@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildHighlightIndex,buildPackedHighlight,nextHighlightOnLine,nextHighlightColumn} from '../viewer/span-index.js'
+import {buildHighlightIndex,buildPackedHighlight,nextHighlightOnLine,nextHighlightColumn} from '../viewer/rendering/span-index.js'
 
 const spans=[{startLine:2,startColumn:2,endLine:2,endColumn:5},
   {startLine:2,startColumn:5000,endLine:2,endColumn:5008},

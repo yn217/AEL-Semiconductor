@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {centerScrollDelta,focusHorizontalDelta} from '../viewer/source-window.mjs'
+import {centerScrollDelta,focusHorizontalDelta} from '../viewer/features/spec-rtl/source-window.mjs'
 const pane={top:100,bottom:500}
 assert.equal(centerScrollDelta({top:150,bottom:180},pane,40),0)
 assert.equal(centerScrollDelta({top:110,bottom:130},pane,40),-200)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from '../viewer/span-wire.mjs'
+import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from '../viewer/rendering/span-wire.mjs'
 const result=unpackDisplaySpans({format:'span4',spans:[1,3,2,5,9,2,9,8]},'RTL')
 assert.deepEqual(result.map(a=>a.snapshot.span),[
   {startLine:1,startColumn:3,endLine:2,endColumn:5},

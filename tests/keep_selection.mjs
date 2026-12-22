@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {isVisible,revealOffset,findVisibleSelection,keepSelectionVisible} from '../viewer/keep-selection.mjs'
+import {isVisible,revealOffset,findVisibleSelection,keepSelectionVisible} from '../viewer/state/keep-selection.mjs'
 
 const pane={top:100,bottom:400}            // 300px pane
 const inside={top:200,bottom:220}, below={top:600,bottom:620}, above={top:20,bottom:40}

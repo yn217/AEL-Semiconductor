@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {createTraceGraph} from '../viewer/trace-graph.mjs'
+import {createTraceGraph} from '../viewer/features/trace-graph/trace-graph.mjs'
 
 const r=id=>({id}), n=id=>({entityRef:r(id),kind:'x',label:id})
 const e=(traceId,a,b,extra={})=>({traceId,from:r(a),to:r(b),relation:'verified_by',reviewState:'candidate',direct:true,...extra})

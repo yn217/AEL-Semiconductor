@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {readTimingSource} from '../viewer/timing-source.mjs'
+import {readTimingSource} from '../viewer/features/waveform/timing-source.mjs'
 
 const file={id:'ART-TIMING',hash:'a'.repeat(64),lines:193}
 const calls=[]

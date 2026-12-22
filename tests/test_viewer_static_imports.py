@@ -13,26 +13,33 @@ IMPORT = re.compile(r"""(?:^|[\s;])(?:import|export)\b[^'"\n;]*?\bfrom\s*['"](\.
 
 class ViewerStaticImports(unittest.TestCase):
     def test_all_bundled_viewer_modules_are_served(self):
-        missing = [path.name for path in (ROOT / 'viewer').iterdir()
+        viewer = ROOT / 'viewer'
+        missing = [path.relative_to(viewer).as_posix() for path in viewer.rglob('*')
                    if path.is_file() and path.suffix in ('.js', '.mjs', '.css')
-                   and '/' + path.name not in serve.STATIC]
+                   and '/' + path.relative_to(viewer).as_posix() not in serve.STATIC]
         self.assertEqual(sorted(missing), [])
 
     def test_every_relative_import_of_a_served_module_is_served(self):
         missing = []
-        for path in sorted((ROOT / 'viewer').glob('*')):
-            if path.suffix not in ('.js', '.mjs') or '/' + path.name not in serve.STATIC:
+        viewer = (ROOT / 'viewer').resolve()
+        for path in sorted(viewer.rglob('*')):
+            if path.suffix not in ('.js', '.mjs') or '/' + path.relative_to(viewer).as_posix() not in serve.STATIC:
                 continue
             for match in IMPORT.finditer(path.read_text(encoding='utf8')):
                 target = match.group(1) or match.group(2)
-                if '/' + target[2:] not in serve.STATIC:
+                resolved = (path.parent / target).resolve()
+                if not resolved.is_file() or '/' + resolved.relative_to(viewer).as_posix() not in serve.STATIC:
                     missing.append(f'{path.name} imports {target}')
         self.assertEqual(missing, [])
 
     def test_every_served_viewer_file_exists(self):
         absent = [name for name in serve.STATIC
-                  if name.endswith(('.js', '.mjs', '.css')) and not (ROOT / 'viewer' / name[1:]).exists()]
+                  if name.endswith(('.js', '.mjs', '.css')) and not (ROOT / 'viewer' / serve.resolve_static(name)).exists()]
         self.assertEqual(absent, [])
+
+    def test_legacy_flat_urls_still_resolve(self):
+        for name in ('/app.js', '/style.css', '/graph.js', '/highlight-worker.js', '/bootstrap.js', '/'):
+            self.assertTrue((ROOT / 'viewer' / serve.resolve_static(name)).is_file(), name)
 
 
 if __name__ == '__main__':

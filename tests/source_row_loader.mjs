@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createSourceRowLoader,createSourcePageCache} from '../viewer/source-window.mjs'
+import {createSourceRowLoader,createSourcePageCache} from '../viewer/features/spec-rtl/source-window.mjs'
 
 const pages=createSourcePageCache({maxPages:2,maxBytes:1024}), calls=[], pending=new Map()
 const fetchRows=(url,signal)=>{

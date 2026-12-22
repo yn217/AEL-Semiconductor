@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { regionRows, overlapRows, accessRow, selectRow } from '../viewer/address-space.mjs'
+import { regionRows, overlapRows, accessRow, selectRow } from '../viewer/features/contracts/address-space.mjs'
 
 const cur = { snapshot: 's1', profile: 'p1' }
 const ev = { decodeAnchor: 'rtl:a', errorSpecAnchor: null }

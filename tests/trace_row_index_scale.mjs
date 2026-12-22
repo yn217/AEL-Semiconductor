@@ -1,7 +1,7 @@
 // CPU-only mounted-row grouping benchmark. DOM layout and HTTP are excluded.
 import assert from 'node:assert/strict'
 import {performance} from 'node:perf_hooks'
-import {createSourceRowCache,groupSourceRows} from '../viewer/trace-edges.mjs'
+import {createSourceRowCache,groupSourceRows} from '../viewer/rendering/trace-edges.mjs'
 
 const rows=Number(process.argv[2]||10000), samples=30, calls=10
 if(!Number.isSafeInteger(rows)||rows<1||rows>1000000)throw Error('Expected 1..1000000 rows')

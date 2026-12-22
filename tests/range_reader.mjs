@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createRangeReader,mapConcurrent,readRangePreview} from '../viewer/range-reader.mjs'
+import {createRangeReader,mapConcurrent,readRangePreview} from '../viewer/services/range-reader.mjs'
 let active=0, peak=0
 const calls=[]
 globalThis.fetch=async (url,{signal})=>{

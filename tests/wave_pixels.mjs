@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {wavePixels,createWaveRenderCache} from '../viewer/wave-pixels.mjs'
+import {wavePixels,createWaveRenderCache} from '../viewer/rendering/wave-pixels.mjs'
 
 const events=[['0','0'],['11','1'],['12','0'],['13','x'],['14','0'],['75','1'],['100',null]]
 const pixels=wavePixels(events,0n,100n,10)

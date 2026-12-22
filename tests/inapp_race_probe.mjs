@@ -19,7 +19,7 @@ window.fetch=async(input,options={})=>{
   return response
 }
 try{
-  await import('/app.js')
+  await import('/app/app.js')
   await wait(()=>find('#jump')?.options.length>1,'Requirement list loaded')
   const select=find('#jump'), ids=[...select.options].map(o=>o.value)
   enabled=true

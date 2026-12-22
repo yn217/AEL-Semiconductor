@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {readSourcePages} from '../viewer/source-window.mjs'
+import {readSourcePages} from '../viewer/features/spec-rtl/source-window.mjs'
 
 let active=0,peak=0
 const result=await readSourcePages(1,10000,10,3,null,async(first,last)=>{

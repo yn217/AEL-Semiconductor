@@ -34,9 +34,9 @@ JS_FSM = dict(
 
 
 def js(expr, **data):
-    """Evaluate an expression against viewer/fsm-editor.mjs in node; `m` is the module, `d` the data."""
+    """Evaluate an expression against viewer/features/operation-combination/fsm-editor.mjs in node; `m` is the module, `d` the data."""
     code = ("import * as m from %s;const d=%s;process.stdout.write(JSON.stringify(%s))"
-            % (json.dumps((ROOT / 'viewer' / 'fsm-editor.mjs').as_uri()), json.dumps(data), expr))
+            % (json.dumps((ROOT / 'viewer' / 'features/operation-combination/fsm-editor.mjs').as_uri()), json.dumps(data), expr))
     out = subprocess.run(['node', '--input-type=module', '-e', code], capture_output=True, text=True, encoding='utf-8', timeout=60)
     if out.returncode:
         raise AssertionError(out.stderr)

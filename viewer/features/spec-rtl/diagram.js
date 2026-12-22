@@ -1,0 +1,179 @@
+import {createDiagramPaint,revealDiagramBounds} from '../../rendering/diagram-paint.mjs'
+
+export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trigger=null){
+  const diagrams=files.filter(f=>f.artifactKind==='diagram'&&/\.svg$/i.test(f.path))
+  const button=trigger||document.createElement('button');button.textContent='回路図'
+  if(!trigger)document.getElementById('evidence-commands').append(button)
+  const panel=document.createElement('dialog')
+  panel.className='diagram-panel';panel.setAttribute('aria-label','回路図ビュー')
+  panel.innerHTML='<header><strong>回路図</strong><span data-info></span><button data-close>閉じる</button></header>'+
+    '<div class="diagram-tools"><select data-file aria-label="回路図"></select>'+
+    '<button data-fit>全体</button><button data-in>拡大</button><button data-out>縮小</button>'+
+    '<button data-highlight>選択仕様を強調</button></div>'+
+    '<div class="diagram-layout"><div data-canvas tabindex="0" aria-label="回路図表示"></div>'+
+    '<aside data-details role="status"></aside></div>'
+  document.body.append(panel)
+  const $=name=>panel.querySelector('[data-'+name+']')
+  const headers={'X-SAEL-Session':snapshot.session||''}
+  const file=$('file'), canvas=$('canvas'), details=$('details')
+  const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
+  for(const f of diagrams){const opt=node('option',f.path);opt.value=f.id;file.append(opt)}
+  let svg=null, original=null, box=null, mapped=new Set(), byId=new Map(), ticket=0
+  let paint=createDiagramPaint(byId)
+  const url=params=>'/api/v1/diagram/'+snapshot.snapshotId+'/'+file.value+
+    (params?'?'+new URLSearchParams(params):'')
+  async function get(params){
+    const response=await fetch(url(params),{headers})
+    if(!response.ok)throw Error('回路図を取得できません。SVG形式と対応要素を確認してください。')
+    return response.json()
+  }
+  function applyBox(){if(svg&&box)svg.setAttribute('viewBox',box.join(' '))}
+  function zoom(factor,point){
+    if(!box)return
+    const [x,y,w,h]=box, p=point||[x+w/2,y+h/2]
+    const nw=w*factor,nh=h*factor
+    if(nw<original[2]/100||nw>original[2]*10)return
+    box=[p[0]+(x-p[0])*factor,p[1]+(y-p[1])*factor,nw,nh];applyBox()
+  }
+  function point(e){
+    const matrix=svg?.getScreenCTM()
+    if(!matrix)return null
+    const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse())
+    return [p.x,p.y]
+  }
+  function highlight(ids){paint.highlight(ids)}
+  function reveal(ids){
+    if(!svg||!box)return
+    const root=svg.getCTM()?.inverse()
+    if(!root)return
+    let fallback=null, inspected=0
+    for(const id of ids){
+      // Bound geometry reads on dense diagrams. Reveal the first linked
+      // element if none of the nearby candidates is already visible.
+      if(inspected++>=32)break
+      const el=byId.get(id)
+      if(!el?.getBBox||!el.getCTM())continue
+      try{
+        const b=el.getBBox(), transform=root.multiply(el.getCTM())
+        const points=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],
+          [b.x+b.width,b.y+b.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(transform))
+        const bounds=[Math.min(...points.map(p=>p.x)),Math.min(...points.map(p=>p.y)),
+          Math.max(...points.map(p=>p.x)),Math.max(...points.map(p=>p.y))]
+        if(!bounds.every(Number.isFinite))continue
+        const next=revealDiagramBounds(box,bounds)
+        if(next[0]===box[0]&&next[1]===box[1])return
+        fallback??=next
+      }catch{}
+    }
+    if(fallback){box=fallback;applyBox()}
+  }
+  async function highlightRequirement(){
+    const id=requirement()
+    if(!svg||!id)return
+    const t=++ticket
+    try{
+      const result=await get({requirement:id})
+      if(t!==ticket)return
+      highlight(result.items)
+      reveal(result.items)
+      details.replaceChildren(node('p',id+' · 対応要素 '+result.items.length+' 件'))
+    }catch(e){if(t===ticket)details.textContent=e.message}
+  }
+  async function selectElement(id){
+    const t=++ticket
+    highlight([]);paint.select(id)
+    details.textContent='関連を取得中…'
+    try{
+      const result=await get({element:id})
+      if(t!==ticket)return
+      details.replaceChildren(node('strong',id))
+      for(const item of result.items){
+        for(const req of item.requirementIds){
+          const b=node('button',req+' → 仕様');b.onclick=()=>chooseRequirement(req);details.append(b)
+        }
+        for(const anchor of item.anchors){
+          const b=node('button',anchor.id+' → 原文')
+          b.onclick=()=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+            artifact:anchor.artifactId,span:anchor.span,relatedIds:item.requirementIds}}))
+          details.append(b)
+        }
+        if(item.unresolvedAnchorIds.length)details.append(node('p','未解決: '+item.unresolvedAnchorIds.join(', ')))
+      }
+      if(!result.items.length)details.append(node('p','関連付け未登録'))
+    }catch(e){if(t===ticket)details.textContent=e.message}
+  }
+  async function load(){
+    const t=++ticket
+    svg=null;box=null;byId=new Map();mapped=new Set();paint=createDiagramPaint(byId)
+    canvas.replaceChildren();details.replaceChildren()
+    if(!file.value){details.textContent='登録済みSVG回路図がありません。';return}
+    details.textContent='取得中…'
+    try{
+      const data=await get()
+      if(t!==ticket)return
+      const parsed=new DOMParser().parseFromString(data.svg,'image/svg+xml')
+      if(parsed.querySelector('parsererror'))throw Error('SVGを解析できません。')
+      svg=document.importNode(parsed.documentElement,true)
+      mapped=new Set(data.mapped)
+      const prefix='sael-diagram-'+file.value+'-'
+      for(const el of [svg,...svg.querySelectorAll('[id]')]){
+        if(!el.id)continue
+        const id=el.id;el.setAttribute('id',prefix+id);el.dataset.diagramId=id;byId.set(id,el)
+        if(mapped.has(id)){el.setAttribute('tabindex','0');el.setAttribute('role','button');el.setAttribute('aria-label',id)}
+      }
+      for(const el of [svg,...svg.querySelectorAll('*')]){
+        for(const attr of [...el.attributes]){
+          const match=attr.value.match(/^url\(#([A-Za-z_][A-Za-z0-9_.-]*)\)$/)
+          if(match)el.setAttribute(attr.name,'url(#'+prefix+match[1]+')')
+        }
+      }
+      original=svg.getAttribute('viewBox').trim().split(/[ ,]+/).map(Number)
+      box=[...original];canvas.append(svg)
+      $('info').textContent=(data.viewId||'SVG')+' · rev '+data.revision+(data.stale?' · 要更新':'')+
+        (data.missingElementIds?.length?' · 欠落要素 '+data.missingElementIds.length:'')
+      $('info').title=(data.missingElementIds||[]).join(', ')
+      details.textContent=data.stale?'原文変更後のため関連付けは無効です。':'要素を選択してください。'
+      let drag=null,moved=false
+      svg.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?.8:1.25,point(e))},{passive:false})
+      svg.onpointerdown=e=>{if(e.button===0){drag={x:e.clientX,y:e.clientY,p:point(e),box:[...box]};moved=false}}
+      svg.onpointermove=e=>{
+        if(!drag||!e.buttons)return
+        if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)<4&&!moved)return
+        moved=true
+        const rect=svg.getBoundingClientRect(), scale=Math.min(rect.width/box[2],rect.height/box[3])
+        box=[drag.box[0]-(e.clientX-drag.x)/scale,drag.box[1]-(e.clientY-drag.y)/scale,drag.box[2],drag.box[3]]
+        applyBox()
+      }
+      svg.onpointerup=svg.onpointerleave=()=>{drag=null}
+      svg.onclick=e=>{
+        if(moved){moved=false;return}
+        let el=e.target
+        while(el&&el!==svg){if(mapped.has(el.dataset?.diagramId)){selectElement(el.dataset.diagramId);return}el=el.parentNode}
+      }
+      svg.onkeydown=e=>{
+        if(e.key!=='Enter'&&e.key!==' ')return
+        let el=e.target
+        while(el&&el!==svg){
+          if(mapped.has(el.dataset?.diagramId)){e.preventDefault();selectElement(el.dataset.diagramId);return}
+          el=el.parentNode
+        }
+      }
+      if(requirement()&&!data.stale)highlightRequirement()
+    }catch(e){if(t===ticket)details.textContent=e.message}
+  }
+  button.onclick=()=>{panel.show();load()}
+  $('close').onclick=()=>panel.close()
+  panel.onclose=()=>{ticket++}
+  file.onchange=load
+  $('fit').onclick=()=>{if(original){box=[...original];applyBox()}}
+  $('in').onclick=()=>zoom(.8)
+  $('out').onclick=()=>zoom(1.25)
+  $('highlight').onclick=highlightRequirement
+  window.addEventListener('sael:requirement-change',()=>{if(panel.open)highlightRequirement()})
+  return id=>{
+    if(!diagrams.some(f=>f.id===id))return
+    file.value=id
+    if(!panel.open)panel.show()
+    load()
+  }
+}

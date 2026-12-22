@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildCoverageView,jumpTarget,validSpan} from '../viewer/code-coverage.mjs'
+import {buildCoverageView,jumpTarget,validSpan} from '../viewer/features/coverage/code-coverage.mjs'
 const sp=(s,e=s,a='rtl/f.sv')=>[{artifactRef:a,startLine:s,endLine:e}]
 const R=(id,metricKind,s,extra={})=>({id,metricKind,instanceRef:'top.u',sourceSpans:sp(s),...extra})
 const report={runId:'r1',snapshot:'S',profile:'P',regions:[

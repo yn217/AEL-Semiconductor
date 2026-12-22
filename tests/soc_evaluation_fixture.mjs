@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {chainStages,evaluateScenario} from '../viewer/soc-evaluation-fixture.mjs'
+import {chainStages,evaluateScenario} from '../viewer/features/contracts/soc-evaluation-fixture.mjs'
 
 const rec=(id,stage,extra={})=>({id,stage,snapshot:'S1',profile:'P1',...extra})
 const full=chainStages.map(s=>rec(s,s))

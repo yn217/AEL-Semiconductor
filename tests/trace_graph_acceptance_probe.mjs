@@ -1,4 +1,4 @@
-import {exploreTraceGraph,highlightIndirect,tableView} from '../viewer/trace-graph.mjs'
+import {exploreTraceGraph,highlightIndirect,tableView} from '../viewer/features/trace-graph/trace-graph.mjs'
 const input=JSON.parse(process.argv[2])
 const out=[]
 for(const c of input){

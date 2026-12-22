@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {slidingSourceFirst} from '../viewer/source-window.mjs'
+import {slidingSourceFirst} from '../viewer/features/spec-rtl/source-window.mjs'
 
 assert.equal(slidingSourceFirst(1,132,10000,192,1),132)
 assert.equal(slidingSourceFirst(161,175,10000,192,-1),1)

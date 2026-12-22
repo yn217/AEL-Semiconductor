@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createSpecEditor,diffView,threeWay} from '../viewer/spec-editor.mjs'
+import {createSpecEditor,diffView,threeWay} from '../viewer/features/spec-rtl/spec-editor.mjs'
 const mk=()=>createSpecEditor({draftId:'d1',artifactId:'a',baseSnapshotId:'s',baseDigest:'x'})
 const op=(id,s,e)=>({id,kind:'replace_span',range:{start:s,end:e},replacement:'z'})
 

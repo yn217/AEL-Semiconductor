@@ -13,7 +13,7 @@ function state(){
     specTab:find('#spec-tabs button.on')?.textContent,artifactTab:find('#artifact-tabs button.on')?.textContent}
 }
 try{
-  await import('/app.js')
+  await import('/app/app.js')
   await wait(()=>find('#jump')?.options.length>1&&find('#spec .raw'),'Workbench loaded')
   document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'p',ctrlKey:true,bubbles:true,cancelable:true}))
   await wait(()=>find('#quick-open')?.open,'Quick search opened')

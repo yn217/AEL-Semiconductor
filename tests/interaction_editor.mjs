@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {createInteractionEditor} from '../viewer/interaction-editor.mjs'
+import {createInteractionEditor} from '../viewer/features/operation-combination/interaction-editor.mjs'
 
 class Element {
   constructor(tag){this.tag=tag;this.children=[];this.value='';this.style={};this.parentElement=null}

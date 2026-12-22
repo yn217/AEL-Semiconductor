@@ -1,4 +1,4 @@
-import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache,tableCells} from '../viewer/markdown-line.js'
+import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache,tableCells} from '../viewer/rendering/markdown-line.js'
 {
   const row='| 😀 ``a`|b`` | `unclosed | 最後 |', chars=Array.from(row)
   const cells=tableCells(row).map(([a,b])=>chars.slice(a,b).join('').trim())

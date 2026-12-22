@@ -35,7 +35,7 @@ def effect(entity="OB1", category="not_applicable", now=NOW, approved=True, subj
 
 
 def node(script, payload):
-    src = ("import('" + (ROOT / "viewer/verification-waiver.mjs").as_uri()
+    src = ("import('" + (ROOT / "viewer/features/verification-plan/verification-waiver.mjs").as_uri()
            + "').then(m=>{const p=JSON.parse(process.argv[1]);" + script + "})")
     out = subprocess.run(["node", "-e", src, json.dumps(payload)], capture_output=True, text=True, timeout=60)
     if out.returncode:

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import * as T from '../viewer/transaction-timeline.mjs'
+import * as T from '../viewer/features/waveform/transaction-timeline.mjs'
 
 const ev = (id, kind, t, o = {}) => ({id, transactionRef: 'T1', instanceRef: 'u0', channelRef: 'wr', domainRef: 'clk', eventKind: kind, absoluteTime: t, localEdge: t, origin: 'observed', ...o})
 const tx = (m, origin) => m.lanes.find(l => l.kind === 'transaction' && l.origin === origin)

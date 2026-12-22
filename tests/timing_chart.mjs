@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {parseTimingChart,timingWindow,timingDensity,timingClockDensity,timingValueAt,timingAdjacentChange,createTimingMarkers} from '../viewer/timing-chart.mjs'
+import {parseTimingChart,timingWindow,timingDensity,timingClockDensity,timingValueAt,timingAdjacentChange,createTimingMarkers} from '../viewer/features/waveform/timing-chart.mjs'
 
 // A pulse and unknown states in one pixel must survive summarization.
 const denseSignal={type:'logic',changes:[['0','0'],['1','1'],['2','0'],['3','x'],['4','z'],['5','0'],['10','1']]}

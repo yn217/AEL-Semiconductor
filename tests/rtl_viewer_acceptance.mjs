@@ -1,9 +1,9 @@
 // docs/69 acceptance checks (CODE-D02..D06, GUI-69-01/02). Expectations are derived from the spec text, not from module output.
 // Prints one JSON line per check: {id, case, ok, detail}. Always exits 0; the Python runner decides pass/fail.
 import assert from 'node:assert/strict'
-import {codeToolbarModel,sourceLocationBarModel,stepAnchor,symbolPopupModel,focusRange} from '../viewer/rtl-viewer.mjs'
-import {currentAnchors,staleAnchors,gutterCandidates,overlappingAnchors,definitionOutcome,visibleFields,scopeLabels,macroRelated,isEditableSource} from '../viewer/code-click.mjs'
-import {createAnchorResolver} from '../viewer/anchor-resolver.mjs'
+import {codeToolbarModel,sourceLocationBarModel,stepAnchor,symbolPopupModel,focusRange} from '../viewer/features/spec-rtl/rtl-viewer.mjs'
+import {currentAnchors,staleAnchors,gutterCandidates,overlappingAnchors,definitionOutcome,visibleFields,scopeLabels,macroRelated,isEditableSource} from '../viewer/features/spec-rtl/code-click.mjs'
+import {createAnchorResolver} from '../viewer/features/spec-rtl/anchor-resolver.mjs'
 
 const results=[]
 async function check(id,name,fn){
@@ -32,12 +32,12 @@ await check('CODE-D02','fault',()=>{
 
 // CODE-D03: fold中のreveal. No pure seam is exported: reveal is private to setupSvFolding.
 await check('CODE-D03','normal',async()=>{
-  const mod=await import('../viewer/sv-folding.mjs')
+  const mod=await import('../viewer/rendering/sv-folding.mjs')
   const seam=Object.keys(mod).filter(k=>/reveal/i.test(k))
   assert.ok(seam.length>0,'sv-folding.mjs exports no observable reveal function (reveal is closure-private); needs a browser or exported seam')
 })
 await check('CODE-D03','fault',async()=>{
-  const mod=await import('../viewer/sv-folding.mjs')
+  const mod=await import('../viewer/rendering/sv-folding.mjs')
   assert.ok(Object.keys(mod).some(k=>/reveal/i.test(k)),'no seam to verify that an on-screen target is not moved or that an invalid line does not unfold')
 })
 

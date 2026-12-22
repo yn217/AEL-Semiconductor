@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import * as m from '../viewer/multi-pane.mjs'
+import * as m from '../viewer/components/multi-pane.mjs'
 
 const t=(artifactId,snapshotId='s1',profileId='p1')=>({artifactId,viewKind:'source',snapshotId,profileId})
 const ctx={snapshotId:'s1',profileId:'p1'}

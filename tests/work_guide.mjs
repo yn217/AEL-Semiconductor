@@ -1,4 +1,4 @@
-import {resumeQuery,guideAction,resumePanes,setupWorkGuide,workModeFor} from '../viewer/work-guide.mjs'
+import {resumeQuery,guideAction,resumePanes,setupWorkGuide,workModeFor} from '../viewer/components/work-guide.mjs'
 function check(ok,message){if(!ok)throw Error(message)}
 for(const kind of ['rtl','spec'])check(workModeFor(kind)==='rtl','spec mode')
 for(const kind of ['pattern','sva','test'])check(workModeFor(kind)==='pattern','verification mode')

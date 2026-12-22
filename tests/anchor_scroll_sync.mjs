@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {anchorScrollDelta,setupAnchorScrollSync,selectedScrollAnchor,createScrollAnchorResolver} from '../viewer/anchor-scroll-sync.mjs'
+import {anchorScrollDelta,setupAnchorScrollSync,selectedScrollAnchor,createScrollAnchorResolver} from '../viewer/rendering/anchor-scroll-sync.mjs'
 
 assert.equal(anchorScrollDelta(30,50,10,10),20)
 assert.equal(anchorScrollDelta(30,50,10,20),10)

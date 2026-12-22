@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createSvContextCache} from '../viewer/source-window.mjs'
+import {createSvContextCache} from '../viewer/features/spec-rtl/source-window.mjs'
 
 const file={id:'RTL',hash:'v1'}, calls=[]
 let finish

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from '../viewer/source-paint.mjs'
-import {sourceColumns} from '../viewer/source-window.mjs'
-import {buildHighlightIndex,buildPackedHighlight,visibleHighlights} from '../viewer/span-index.js'
+import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from '../viewer/rendering/source-paint.mjs'
+import {sourceColumns} from '../viewer/features/spec-rtl/source-window.mjs'
+import {buildHighlightIndex,buildPackedHighlight,visibleHighlights} from '../viewer/rendering/span-index.js'
 
 const spans=[{startLine:2,startColumn:2,endLine:2,endColumn:4},
   {startLine:4,startColumn:3,endLine:6,endColumn:2},

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createCoverageController } from "../viewer/coverage-dashboard.mjs";
+import { createCoverageController } from "../viewer/features/coverage/coverage-dashboard.mjs";
 
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
 

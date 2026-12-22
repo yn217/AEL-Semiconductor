@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createTraceSourceIndex} from '../viewer/trace-edges.mjs'
+import {createTraceSourceIndex} from '../viewer/rendering/trace-edges.mjs'
 
 const targets=Array.from({length:300},(_,i)=>({
   anchor:{artifact:'RTL',snapshot:{span:{startLine:i+1,endLine:i+1,endColumn:2}}},

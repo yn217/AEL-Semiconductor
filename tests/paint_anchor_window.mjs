@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {paintAnchorsInWindow} from '../viewer/span-index.js'
+import {paintAnchorsInWindow} from '../viewer/rendering/span-index.js'
 
 const packed=new Float64Array([1,1,3,1, 3,2,3,5, 8,1,10,1, 12,1,12,4])
 const rows=[...paintAnchorsInWindow({packed},'SPEC',{first:3,last:8})]

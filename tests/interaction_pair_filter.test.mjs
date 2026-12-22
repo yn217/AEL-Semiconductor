@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {setupInteractionPreview} from '../viewer/interaction-preview.mjs'
+import {setupInteractionPreview} from '../viewer/features/operation-combination/interaction-preview.mjs'
 
 // Minimal DOM for exercising the dialog's asynchronous selection state.
 class Element {

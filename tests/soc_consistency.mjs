@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {findingState,navigationPaths,buildDiagnosticTree} from '../viewer/soc-consistency.mjs'
+import {findingState,navigationPaths,buildDiagnosticTree} from '../viewer/features/contracts/soc-consistency.mjs'
 
 const ctx={snapshot:'S1',profile:'P1'}
 const f=(o)=>({id:'F1',ruleId:'R',snapshot:'S1',profile:'P1',classification:'fail',...o})

@@ -1,5 +1,5 @@
 """#481 docs/76 acceptance (COMM-D01..D06, GUI-76-01..05).
-Model-level checks run viewer/review-comments.mjs through node with normal/fault pairs.
+Model-level checks run viewer/features/gap-review/review-comments.mjs through node with normal/fault pairs.
 UI-level checks require a real drawer in the served viewer; they FAIL until it exists (not skipped)."""
 import json
 import subprocess
@@ -21,7 +21,7 @@ def probe():
 
 def viewer_text():
     return "\n".join(p.read_text(encoding="utf-8", errors="replace")
-                     for p in VIEWER.iterdir() if p.suffix in (".js", ".mjs", ".html") and p.name != "review-comments.mjs")
+                     for p in VIEWER.rglob("*") if p.suffix in (".js", ".mjs", ".html") and p.name != "review-comments.mjs")
 
 
 class ModelAcceptance(unittest.TestCase):

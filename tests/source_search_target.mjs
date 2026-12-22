@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {rightSearchPane,usesRtlFilePicker} from '../viewer/source-search-target.mjs'
+import {rightSearchPane,usesRtlFilePicker} from '../viewer/features/spec-rtl/source-search-target.mjs'
 
 for(const kind of ['rtl','spec','test'])assert.equal(rightSearchPane(kind),'rtl')
 assert.equal(rightSearchPane('sva'),'verification')

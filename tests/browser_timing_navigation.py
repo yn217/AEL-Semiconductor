@@ -40,7 +40,7 @@ def main():
             page.evaluate("""async () => {
               document.body.replaceChildren();
               const button=document.createElement('button');document.body.append(button);
-              const {setupTimingChart}=await import('/timing-view.js');
+              const {setupTimingChart}=await import('/features/waveform/timing-view.js');
               setupTimingChart({files:[{id:'SPEC',hash:'a'.repeat(64)},
                 {id:'RTL',artifactKind:'rtl',path:'rtl/fifo.sv',hash:'b'.repeat(64)}],session:'test',
                 requirementContext:()=>({id:'REQ-1',title:'Empty',anchor:{artifact:'SPEC',

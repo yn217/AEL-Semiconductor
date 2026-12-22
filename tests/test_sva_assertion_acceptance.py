@@ -1,5 +1,5 @@
 """docs/59 acceptance (V59-AT-01..05, SVA-D01..06). Oracles are written from the spec text,
-not copied from implementation output. Viewer logic (viewer/sva-assertion.mjs) is driven via node."""
+not copied from implementation output. Viewer logic (viewer/features/waveform/sva-assertion.mjs) is driven via node."""
 import json
 import subprocess
 import sys
@@ -23,7 +23,7 @@ const out=req.map(c=>{
     return {results:res,state:sel.state}
   }catch(e){return {error:String(e.message)}}})
 console.log(JSON.stringify(out))
-""" % (ROOT / "viewer" / "sva-assertion.mjs").as_uri()
+""" % (ROOT / "viewer" / "features/waveform/sva-assertion.mjs").as_uri()
 
 
 def js(*calls):

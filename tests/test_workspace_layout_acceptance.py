@@ -18,7 +18,7 @@ SNAPS = {"s1", "s2"}
 
 
 def js(expr):
-    code = ("import * as L from './viewer/workspace-layout.mjs';"
+    code = ("import * as L from './viewer/state/workspace-layout.mjs';"
             f"console.log(JSON.stringify({expr}))")
     out = subprocess.run(["node", "--input-type=module", "-e", code], cwd=ROOT,
                          capture_output=True, text=True, timeout=60)
@@ -130,7 +130,7 @@ class GuiModel(unittest.TestCase):
 
 
 class GuiBrowser(unittest.TestCase):
-    """Real-browser items. They fail until viewer/app.js uses WorkspaceState."""
+    """Real-browser items. They fail until viewer/app/app.js uses WorkspaceState."""
 
     def run_page(self, fn, width=1280, height=720, scheme="light"):
         from browser_pattern_sections import fixture_server, sync_playwright

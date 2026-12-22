@@ -53,8 +53,8 @@ class ResponsiveHandler(serve.Handler):
 
     def respond(self):
         path = urlsplit(self.path).path
-        if path == '/bootstrap.js':
-            bootstrap = (ROOT / 'viewer/bootstrap.js').read_bytes()
+        if path == '/app/bootstrap.js':
+            bootstrap = (ROOT / 'viewer/app/bootstrap.js').read_bytes()
             return self.send(bootstrap + b"\nif(new URLSearchParams(location.search).has('responsiveProbe')) import('/__responsive.mjs');\n", mime='text/javascript')
         if path == '/__responsive.mjs':
             return self.send((ROOT / 'tests/inapp_responsive_probe.mjs').read_bytes(), mime='text/javascript')

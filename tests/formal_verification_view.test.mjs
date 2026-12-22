@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {formalLane,simLane,compareModel} from '../viewer/formal-verification.mjs'
+import {formalLane,simLane,compareModel} from '../viewer/features/verification-plan/formal-verification.mjs'
 const r={propertyRef:'P',normalizedStatus:'falsified',acceptance:'falsified',outOfScope:[{kind:'blackbox',ref:'u'}],
  counterexample:{steps:[{step:0,domain:'clk',signals:[{symbol:'a',value:1}]},{step:1,domain:null,signals:[{symbol:'b',value:null}]}],
  initialState:null,assumptionRefs:['A1'],violatedProperty:'P',unknown:['initialState']}}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {svWindowAnalysis,packSvAnalysis,unpackSvAnalysis,renderSvSlice} from '../viewer/sv-lex.mjs'
+import {svWindowAnalysis,packSvAnalysis,unpackSvAnalysis,renderSvSlice} from '../viewer/rendering/sv-lex.mjs'
 
 const rows=[
   "logic [7:0] data = 8'hAF; `WIDTH `define FOO",

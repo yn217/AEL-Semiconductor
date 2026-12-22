@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {catalogWindow,CATALOG_ROW_HEIGHT as H} from '../viewer/catalog-window.mjs'
+import {catalogWindow,CATALOG_ROW_HEIGHT as H} from '../viewer/services/catalog-window.mjs'
 
 test('window bounds preserve full scroll extent for large catalogs',()=>{
   for(const top of [0,H*49,H*5000,H*9999]){

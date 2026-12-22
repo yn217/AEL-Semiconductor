@@ -44,7 +44,7 @@ def main():
                 page.goto(f"http://127.0.0.1:{server.server_port}/test-page")
                 page.evaluate("""async () => {
               localStorage.setItem('sael:last-rtl-job:P:default', JSON.stringify({jobId:'JOB-TEST',snapshotId:'snap'}));
-              const {setupTaskRunner}=await import('/task.js');
+              const {setupTaskRunner}=await import('/features/change-review/task.js');
               setupTaskRunner({projectId:'P',profileId:'default',snapshotId:'snap',session:'test',records:[]},
                 ()=>null, record=>{window.reviewed=record.id});
             }""")

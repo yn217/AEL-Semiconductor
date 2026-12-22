@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createIntervalWindow,createIntervalWindowCooperatively} from '../viewer/interval-window.mjs'
+import {createIntervalWindow,createIntervalWindowCooperatively} from '../viewer/rendering/interval-window.mjs'
 
 const rows=Array.from({length:17000},(_,ordinal)=>{
   const start=(ordinal*7919)%17000+1

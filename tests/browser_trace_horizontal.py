@@ -9,7 +9,7 @@ def main():
             page = browser.new_page()
             page.goto(url)
             result = page.evaluate("""async () => {
-              const {sourceRangePoint,invalidateSourceRange}=await import('/trace-edges.mjs')
+              const {sourceRangePoint,invalidateSourceRange}=await import('/rendering/trace-edges.mjs')
               const pane=document.createElement('div'), row=document.createElement('div')
               Object.assign(pane.style,{position:'fixed',left:'30px',top:'40px',width:'360px',
                 height:'60px',overflow:'hidden',zIndex:99999,font:'14px monospace',direction:'ltr'})

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {stimulusForCheckpoint,stimulusTiming} from '../viewer/checkpoint-context.mjs'
+import {stimulusForCheckpoint,stimulusTiming} from '../viewer/state/checkpoint-context.mjs'
 
 const pattern={stimulus:[{id:'ST-1',event:'posedge clk',repeat:3,action:'write'},
   {id:'ST-2',event:'negedge clk',repeat:1,action:'read'}]}

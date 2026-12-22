@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {setupRelationMap} from '../viewer/relation-map.js'
+import {setupRelationMap} from '../viewer/features/spec-rtl/relation-map.js'
 
 let scheduled, reads=0
 class Element{

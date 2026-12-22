@@ -1,4 +1,4 @@
-import {normalizeThread,applyThreadAction,threadView,renderThreadDrawer,renderCommentMarkdown} from '../viewer/review-comments.mjs'
+import {normalizeThread,applyThreadAction,threadView,renderThreadDrawer,renderCommentMarkdown} from '../viewer/features/gap-review/review-comments.mjs'
 const raw={id:'T1',revision:3,baseSnapshotId:'S1',profileId:'P1',targetRefs:['SPEC-1'],anchorRefs:['ANC-1','ANC-2'],status:'open',
   comments:[{id:'C1',actorId:'u',createdAt:'2026-01-01T00:00:00Z',body:'finding',revision:1}],historyRefs:[]}
 const t=normalizeThread(raw).value

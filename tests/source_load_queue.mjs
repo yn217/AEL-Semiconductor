@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createSourceLoadQueue,supersedesSourceRequest} from '../viewer/source-load-queue.mjs'
+import {createSourceLoadQueue,supersedesSourceRequest} from '../viewer/state/source-load-queue.mjs'
 
 const controller=new AbortController(), selection=[]
 Object.assign(controller,{renderArt:'ART',renderActive:selection,renderPrimary:'ANC'})

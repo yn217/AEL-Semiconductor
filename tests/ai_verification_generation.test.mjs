@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildRows, nextUnprocessed, applyFilter, renderHtml } from '../viewer/ai-verification-generation.mjs'
+import { buildRows, nextUnprocessed, applyFilter, renderHtml } from '../viewer/features/verification-plan/ai-verification-generation.mjs'
 
 const ctx = {snapshotId: 'S2', profileId: 'P', viewpointVersion: 'v1'}
 const tk = o => ({obligationId: o, profileId: 'P', viewpointVersion: 'v1'})

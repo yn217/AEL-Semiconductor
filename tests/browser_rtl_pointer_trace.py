@@ -57,8 +57,8 @@ def main():
             # Independent same-line anchors, including a supplementary Unicode
             # character and both halves of each glyph.
             result = page.evaluate("""async () => {
-              const {pointerSourceRange}=await import('/pointer-source-range.mjs')
-              const {buildSpanIndexes,columnHighlights}=await import('/span-index.js')
+              const {pointerSourceRange}=await import('/features/spec-rtl/pointer-source-range.mjs')
+              const {buildSpanIndexes,columnHighlights}=await import('/rendering/span-index.js')
               const row=document.createElement('div')
               Object.assign(row.style,{position:'fixed',left:'30px',top:'30px',zIndex:99999,
                 font:'24px monospace',whiteSpace:'pre',background:'white',color:'black'})

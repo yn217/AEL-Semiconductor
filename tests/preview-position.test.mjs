@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {utf8OffsetAt} from '../viewer/index-preview.mjs'
+import {utf8OffsetAt} from '../viewer/services/index-preview.mjs'
 
 const text='甲😀乙\r\nZ'
 assert.equal(utf8OffsetAt(text,0),0)

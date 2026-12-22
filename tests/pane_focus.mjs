@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {paneFocusShortcut,focusSourcePane} from '../viewer/source-window.mjs'
+import {paneFocusShortcut,focusSourcePane} from '../viewer/features/spec-rtl/source-window.mjs'
 
 const key={ctrlKey:true,altKey:true,code:'Digit1'}
 assert.equal(paneFocusShortcut(key),'spec')

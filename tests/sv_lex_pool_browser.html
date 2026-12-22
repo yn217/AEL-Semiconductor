@@ -4,8 +4,8 @@
 <button id="run">Worker 30回計測</button>
 <p id="result" role="status" aria-live="polite">計測待機中</p>
 <script type="module">
-import {createSvAnalysisPool} from '../viewer/sv-lex-jobs.mjs'
-import {renderSvSlice,svWindowAnalysis} from '../viewer/sv-lex.mjs'
+import {createSvAnalysisPool} from '../viewer/rendering/sv-lex-jobs.mjs'
+import {renderSvSlice,svWindowAnalysis} from '../viewer/rendering/sv-lex.mjs'
 const rows=Array.from({length:256},(_,i)=>('`WIDTH logic signal_'+i+" = 8'hAF; ").repeat(12))
 const reference=svWindowAnalysis(rows)
 const output=document.querySelector('#result'),button=document.querySelector('#run')
@@ -14,7 +14,7 @@ button.onclick=async()=>{
   let created=0
   const pool=createSvAnalysisPool(()=>{
     created++
-    return new Worker('../viewer/sv-lex-worker.mjs',{type:'module'})
+    return new Worker('../viewer/workers/sv-lex-worker.mjs',{type:'module'})
   })
   try{
     const times=[]

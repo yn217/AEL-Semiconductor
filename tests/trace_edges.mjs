@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createRowGeometry,createTracePageCache,createSourceRowCache,traceGutterGeometry,sourceViewportBounds} from '../viewer/trace-edges.mjs'
+import {createRowGeometry,createTracePageCache,createSourceRowCache,traceGutterGeometry,sourceViewportBounds} from '../viewer/rendering/trace-edges.mjs'
 {
   const bounds={left:0,right:400,top:10,bottom:210,width:400,height:200}
   assert.equal(sourceViewportBounds(bounds,null),bounds)
@@ -69,7 +69,7 @@ import {createRowGeometry,createTracePageCache,createSourceRowCache,traceGutterG
   assert.equal(reads,1)
   assert.equal(createRowGeometry()(row).top,2)
 }
-import {traceEdges,candidateRanges,visibleSpanRow,visibleSpanElements,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,invalidateSourceRange,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex,createTextGeometry,createTraceSourceIndex,sourceColumnForTextNode} from '../viewer/trace-edges.mjs'
+import {traceEdges,candidateRanges,visibleSpanRow,visibleSpanElements,visibleLineWindow,visibleSourceLines,textSlice,sourceRangePoint,invalidateSourceRange,createTraceResolutionCache,groupTraceEndpoints,traceEndpointGroups,createTextColumnIndex,createTextGeometry,createTraceSourceIndex,sourceColumnForTextNode} from '../viewer/rendering/trace-edges.mjs'
 
 const resolution=createTraceResolutionCache()
 let resolutions=0

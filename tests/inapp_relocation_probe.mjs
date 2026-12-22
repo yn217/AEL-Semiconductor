@@ -7,7 +7,7 @@ async function wait(test,label){
   throw Error(label)
 }
 try{
-  try{await import('/app.js')}catch(error){throw Error('Workbench module: '+error.message+' '+(error.stack||'').slice(0,500))}
+  try{await import('/app/app.js')}catch(error){throw Error('Workbench module: '+error.message+' '+(error.stack||'').slice(0,500))}
   await wait(()=>find('#jump option'),'Workbench ready')
   const jump=find('#jump')
   jump.value='REQ-FIFO-002'

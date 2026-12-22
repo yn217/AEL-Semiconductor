@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {taskCatalogPage,taskPageWindow,buildTaskCatalogs} from '../viewer/task-catalog.mjs'
+import {taskCatalogPage,taskPageWindow,buildTaskCatalogs} from '../viewer/features/change-review/task-catalog.mjs'
 
 assert.deepEqual(taskPageWindow(0,0),{start:0,end:0,previous:false,next:false})
 assert.deepEqual(taskPageWindow(100001,100000),{start:100000,end:100001,previous:true,next:false})

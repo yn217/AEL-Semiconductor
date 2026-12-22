@@ -38,7 +38,7 @@ class DecisionCsvOracleTest(unittest.TestCase):
         payload = json.dumps(dict(axes=axes, outputs=list(OUTPUTS), rows=rows))
         with tempfile.TemporaryDirectory() as tmp:
             script = Path(tmp) / "run.mjs"
-            url = json.dumps((ROOT / "viewer/decision-preview.mjs").as_uri())
+            url = json.dumps((ROOT / "viewer/features/decision-table/decision-preview.mjs").as_uri())
             script.write_text(SCRIPT % url, encoding="utf8")
             done = subprocess.run(["node", str(script)], input=payload, capture_output=True,
                                   text=True, encoding="utf8", check=True)

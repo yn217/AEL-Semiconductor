@@ -1,4 +1,4 @@
-import {buildHighlightIndex,buildPackedHighlight,anchorsAt,visibleHighlights,columnHighlights,groupRangesByArtifact,createArtifactGroups} from '../viewer/span-index.js'
+import {buildHighlightIndex,buildPackedHighlight,anchorsAt,visibleHighlights,columnHighlights,groupRangesByArtifact,createArtifactGroups} from '../viewer/rendering/span-index.js'
 
 {
   const ranges=Array.from({length:20000},(_,i)=>({artifact:i%2?'RTL-B':'RTL-A',i}))

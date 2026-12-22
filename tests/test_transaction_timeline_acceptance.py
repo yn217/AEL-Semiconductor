@@ -11,8 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import transaction_timeline as tt
 
-MODULE = (ROOT / "viewer" / "transaction-timeline.mjs").as_uri()
-INDEX = (ROOT / "viewer" / "index.html").read_text(encoding="utf8")
+MODULE = (ROOT / "viewer" / "features/waveform/transaction-timeline.mjs").as_uri()
+INDEX = (ROOT / "viewer" / "app/index.html").read_text(encoding="utf8")
 
 
 def ev(i, kind, t, **o):
@@ -193,7 +193,7 @@ class UiAcceptance(unittest.TestCase):
 
     def need_ui(self):
         self.assertTrue('id="transaction-timeline"' in INDEX,
-                        "Transaction timeline UI (#transaction-timeline) is not in viewer/index.html")
+                        "Transaction timeline UI (#transaction-timeline) is not in viewer/app/index.html")
 
     @unittest.expectedFailure
     def test_gui_74_02_stale_and_late_response(self):

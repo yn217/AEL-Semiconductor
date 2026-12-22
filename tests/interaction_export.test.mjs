@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {interactionExport} from '../viewer/interaction-preview.mjs'
+import {interactionExport} from '../viewer/features/operation-combination/interaction-preview.mjs'
 
 const cases=[{id:'A',title:'=SUM(1), "q"',gaps:['missing_value','no_expectation']},{id:'B',title:'ok',gaps:[]}]
 test('CSV neutralises formulas and quotes, keeps gap codes in their own column',()=>{
@@ -25,7 +25,7 @@ test('truncation is recorded inside both file formats',()=>{
   assert.doesNotMatch(interactionExport(cases,'csv',false),/truncated/)
 })
 
-import {expectationValueLabel} from '../viewer/interaction-preview.mjs'
+import {expectationValueLabel} from '../viewer/features/operation-combination/interaction-preview.mjs'
 test('missing and blank expectation values are not shown as if they were values',()=>{
   assert.equal(expectationValueLabel(null),'(値なし)')
   assert.equal(expectationValueLabel(undefined),'(値なし)')

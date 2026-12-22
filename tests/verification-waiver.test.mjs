@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {waiverStatus,evaluateWaivers,renderWaivers} from '../viewer/verification-waiver.mjs'
+import {waiverStatus,evaluateWaivers,renderWaivers} from '../viewer/features/verification-plan/verification-waiver.mjs'
 
 const D='a'.repeat(64)
 const waiver=(extra={})=>({id:'W1',lifecycle:'approved',targetId:'OB1',targetDigest:D,profileId:'P',

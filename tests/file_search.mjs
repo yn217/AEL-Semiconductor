@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {fileCatalog,scopedFileCatalog,searchFiles} from '../viewer/file-search.mjs'
+import {fileCatalog,scopedFileCatalog,searchFiles} from '../viewer/features/spec-rtl/file-search.mjs'
 
 // Search accepts width variants while preserving the artifact's original ID.
 const widthCatalog=fileCatalog([{kind:'Artifact',artifactKind:'spec',id:'ART-WIDTH',

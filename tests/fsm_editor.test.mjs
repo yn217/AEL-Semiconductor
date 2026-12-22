@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import * as m from '../viewer/fsm-editor.mjs'
+import * as m from '../viewer/features/operation-combination/fsm-editor.mjs'
 
 const fsm = {
   states: [{ id: 'S0', label: 'IDLE_WAITING_FOR_START_COMMAND', initial: true, anchors: ['A1'] }, { id: 'S1', label: 'RUN' }],

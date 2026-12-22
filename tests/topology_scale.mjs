@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {topology,topologyView,layoutHierarchy} from '../viewer/topology.js'
+import {topology,topologyView,layoutHierarchy} from '../viewer/features/spec-rtl/topology.js'
 
 const layout=layoutHierarchy([{depth:0},{depth:1},{depth:1},{depth:2}],[[0,1],[0,2],[1,3]])
 assert.equal(layout.positions[0].y,(layout.positions[1].y+layout.positions[2].y)/2)

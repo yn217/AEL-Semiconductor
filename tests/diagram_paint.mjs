@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createDiagramPaint,revealDiagramBounds} from '../viewer/diagram-paint.mjs'
+import {createDiagramPaint,revealDiagramBounds} from '../viewer/rendering/diagram-paint.mjs'
 
 const changes=[]
 const elements=new Map(Array.from({length:20000},(_,i)=>[String(i),{

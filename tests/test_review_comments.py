@@ -56,7 +56,7 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError): rc.accept_reanchor(s, s["revision"], "a", "ANC-X", "ANC-9")
 
     def test_client_logic(self):
-        script = ("import {postOutcome,anchorView} from './viewer/review-comments.mjs';"
+        script = ("import {postOutcome,anchorView} from './viewer/features/gap-review/review-comments.mjs';"
                   "const a=postOutcome('typed',{status:409,ok:false}),b=postOutcome('typed',{status:200,ok:true}),"
                   "c=postOutcome('typed',{status:500,ok:false}),"
                   "v=anchorView({baseSnapshotId:'S1',anchorRefs:['A']},'S2');"

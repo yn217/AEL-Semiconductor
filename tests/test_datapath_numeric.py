@@ -97,7 +97,7 @@ class DatapathNumeric(unittest.TestCase):
                 f()
 
     def test_viewer_radix(self):
-        js = ("import {formatNumeric as f} from './viewer/datapath-numeric.mjs';"
+        js = ("import {formatNumeric as f} from './viewer/features/contracts/datapath-numeric.mjs';"
               "console.log([f(-128,8,'hex'),f(255,8,'signed'),f(-1,8,'unsigned'),f(64,8,'real',6),"
               "f(300,8,'hex'),f(null,8,'hex'),f(1,8,'bin')].join('|'))")
         out = subprocess.run(["node", "--input-type=module", "-e", js], cwd=ROOT, capture_output=True, text=True)

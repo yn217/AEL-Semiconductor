@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {patternConnectorPaths,boundedPatternCandidates} from '../viewer/link-overlay.js'
+import {patternConnectorPaths,boundedPatternCandidates} from '../viewer/rendering/link-overlay.js'
 
 const a={left:0,right:100,top:0,bottom:200}
 const b={left:120,right:220,top:0,bottom:200}
