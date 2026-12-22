@@ -1,0 +1,45 @@
+{
+  "version": "0.1",
+  "status": "draft-review",
+  "note": "run_task(task, exprs, models) の入出力形式で、到達可能(sat)・有界内到達不能(unsat)・時間切れ(timeout)・未対応(unsupported)を同一形式で保存。expectedResult は elapsedMs/inputDigest を除く安定項目。unsat は宣言した有限モデルかつ bound 内の結論で、無界の結論ではない。",
+  "exprs": {
+    "q1": "x < 3",
+    "q2": "x > 3",
+    "tgt": "s == 3"
+  },
+  "models": {
+    "m": {"variables": {"x": {"type": "Int", "min": 0, "max": 7}}},
+    "tm": {
+      "states": {"s": {"type": "Int", "min": 0, "max": 5}},
+      "initial": ["s == 0"],
+      "transition": ["(s == 0 && next_s == 1) || (s == 1 && next_s == 2) || (s == 2 && next_s == 3) || (s == 3 && next_s == 4)"]
+    }
+  },
+  "cases": [
+    {
+      "id": "SOLC-SAT",
+      "task": {"id": "SOLC-SAT", "kind": "gap", "snapshotId": "s", "profileId": "p", "modelDigest": "m", "assumptions": [], "queryExprRef": ["q1", "q2"], "timeoutMs": 2000, "resourceLimit": 10000, "adapterVersion": "a1"},
+      "expectedResult": {"status": "sat", "scope": "bounded", "witness": [{"variableId": "x", "type": "Int", "value": 3, "time": 0}]}
+    },
+    {
+      "id": "SOLC-REACHABLE",
+      "task": {"id": "SOLC-REACHABLE", "kind": "reachability", "snapshotId": "s", "profileId": "p", "modelDigest": "m", "assumptions": [], "queryExprRef": "tgt", "transitionModelRef": "tm", "bound": 3, "timeoutMs": 2000, "resourceLimit": 10000, "adapterVersion": "a1"},
+      "expectedResult": {"status": "sat", "scope": "bounded", "witnessTimes": [0, 1, 2, 3]}
+    },
+    {
+      "id": "SOLC-UNREACHABLE",
+      "task": {"id": "SOLC-UNREACHABLE", "kind": "reachability", "snapshotId": "s", "profileId": "p", "modelDigest": "m", "assumptions": [], "queryExprRef": "tgt", "transitionModelRef": "tm", "bound": 2, "timeoutMs": 2000, "resourceLimit": 10000, "adapterVersion": "a1"},
+      "expectedResult": {"status": "unsat", "scope": "bounded", "witness": null}
+    },
+    {
+      "id": "SOLC-TIMEOUT",
+      "task": {"id": "SOLC-TIMEOUT", "kind": "gap", "snapshotId": "s", "profileId": "p", "modelDigest": "m", "assumptions": [], "queryExprRef": ["q1", "q2"], "timeoutMs": 2000, "resourceLimit": 2, "adapterVersion": "a1"},
+      "expectedResult": {"status": "timeout", "scope": "bounded", "witness": null}
+    },
+    {
+      "id": "SOLC-UNSUPPORTED",
+      "task": {"id": "SOLC-UNSUPPORTED", "kind": "invariant_bounded", "snapshotId": "s", "profileId": "p", "modelDigest": "m", "assumptions": [], "queryExprRef": "tgt", "transitionModelRef": "tm", "bound": 2, "timeoutMs": 2000, "resourceLimit": 10000, "adapterVersion": "a1"},
+      "expectedResult": {"status": "unsupported", "scope": "bounded", "witness": null}
+    }
+  ]
+}
