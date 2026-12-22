@@ -1,0 +1,173 @@
+"""Finite reader for the EXT-108 rule DSL wrapper (rule-1): parse, bind, typecheck only.
+
+No evaluation, no eval/exec, no RTL-derived values. Existing spec_expression is untouched.
+"""
+import re
+
+KINDS = ('invariant', 'forbid_event', 'hold', 'transition')
+PHASES = ('pre_sample', 'sampled', 'post_update')
+ALIAS = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
+TYPE = re.compile(r"(Bool|UInt|Bits<([1-9][0-9]*)(?:,(signed|unsigned))?>)\Z")
+TOKEN = re.compile(r"\s+|(?P<num>[0-9]+)|(?P<id>[A-Za-z_][A-Za-z0-9_]*)"
+                   r"|(?P<unsup><<|>>|&&&|\|\|\|)"
+                   r"|(?P<op>&&|\|\||===|!==|==|!=|<=|>=|[!<>()+-])"
+                   r"|(?P<unsup2>[~&|^*/%?:\[\]{}'=])")
+BINARY = {'||': (1, 'or'), '&&': (2, 'and'), '==': (3, 'eq'), '!=': (3, 'ne'),
+          '===': (3, 'case_eq'), '!==': (3, 'case_ne'), '<': (4, 'lt'), '<=': (4, 'le'),
+          '>': (4, 'gt'), '>=': (4, 'ge'), '+': (5, 'add'), '-': (5, 'sub')}
+MAX_TEXT, MAX_TOKENS, MAX_DEPTH = 4096, 256, 32
+
+
+class Diagnostic(Exception):
+    def __init__(self, code, message, start=0, end=0):
+        super().__init__(message)
+        self.code, self.start, self.end = code, start, end
+
+    def as_dict(self):
+        return dict(code=self.code, message=str(self), startByte=self.start, endByte=self.end)
+
+
+def _tokenize(text):
+    tokens, pos = [], 0
+    while pos < len(text):
+        m = TOKEN.match(text, pos)
+        s = len(text[:pos].encode())
+        if not m:
+            raise Diagnostic('unknown_token', 'Unknown token %r' % text[pos], s, len(text[:pos + 1].encode()))
+        e = len(text[:m.end()].encode())
+        if m.lastgroup in ('unsup', 'unsup2'):
+            raise Diagnostic('unsupported_operator', 'Unsupported operator %r' % m.group(), s, e)
+        if m.group().strip():
+            tokens.append((m.group(), m.lastgroup, s, e))
+            if len(tokens) > MAX_TOKENS:
+                raise Diagnostic('limit', 'Token budget exceeded')
+        pos = m.end()
+    return tokens
+
+
+def parse_expression(text):
+    if not isinstance(text, str):
+        raise Diagnostic('syntax', 'Expression must be text')
+    if len(text) > MAX_TEXT:
+        raise Diagnostic('limit', 'Expression exceeds parser budget')
+    tokens, cur = _tokenize(text), [0]
+    if not tokens:
+        raise Diagnostic('syntax', 'Empty expression')
+
+    def node(minimum, depth):
+        if depth > MAX_DEPTH:
+            raise Diagnostic('limit', 'Expression depth exceeded')
+        if cur[0] >= len(tokens):
+            raise Diagnostic('syntax', 'Unexpected end of expression', len(text.encode()), len(text.encode()))
+        raw, kind, s, e = tokens[cur[0]]
+        cur[0] += 1
+        if raw == '!':
+            child = node(6, depth + 1)
+            left = dict(kind='not', operand=child, startByte=s, endByte=child['endByte'])
+        elif raw == '(':
+            child = node(1, depth + 1)
+            if cur[0] >= len(tokens) or tokens[cur[0]][0] != ')':
+                raise Diagnostic('syntax', 'Missing )', s, e)
+            end = tokens[cur[0]][3]
+            cur[0] += 1
+            left = dict(kind='group', operand=child, startByte=s, endByte=end)
+        elif kind == 'id':
+            if raw in ('true', 'false'):
+                left = dict(kind='bool', value=raw == 'true', startByte=s, endByte=e)
+            else:
+                left = dict(kind='ref', name=raw, startByte=s, endByte=e)
+        elif kind == 'num':
+            left = dict(kind='int', value=int(raw), startByte=s, endByte=e)
+        else:
+            raise Diagnostic('syntax', 'Unexpected %r' % raw, s, e)
+        while cur[0] < len(tokens) and tokens[cur[0]][0] in BINARY:
+            prec, name = BINARY[tokens[cur[0]][0]]
+            if prec < minimum:
+                break
+            cur[0] += 1
+            right = node(prec + 1, depth + 1)
+            left = dict(kind=name, left=left, right=right, startByte=left['startByte'], endByte=right['endByte'])
+        return left
+
+    tree = node(1, 0)
+    if cur[0] != len(tokens):
+        raise Diagnostic('syntax', 'Unexpected %r' % tokens[cur[0]][0], tokens[cur[0]][2], tokens[cur[0]][3])
+    return tree
+
+
+def _type(node, types):
+    k = node['kind']
+    if k == 'ref':
+        if node['name'] not in types:
+            raise Diagnostic('unbound_alias', 'Unbound alias %s' % node['name'], node['startByte'], node['endByte'])
+        return types[node['name']]
+    if k == 'bool':
+        return 'Bool'
+    if k == 'int':
+        return 'UInt'
+    if k == 'group':
+        return _type(node['operand'], types)
+    if k == 'not':
+        t = _type(node['operand'], types)
+        if t != 'Bool':
+            raise Diagnostic('type_mismatch', '! requires Bool, got %s' % t, node['startByte'], node['endByte'])
+        return 'Bool'
+    lt, rt = _type(node['left'], types), _type(node['right'], types)
+    span = (node['startByte'], node['endByte'])
+    if k in ('and', 'or'):
+        ok = lt == rt == 'Bool'
+    elif k in ('add', 'sub', 'lt', 'le', 'gt', 'ge'):
+        ok = lt == rt == 'UInt'
+    elif k in ('case_eq', 'case_ne'):
+        ok = lt == rt and lt.startswith('Bits')
+    else:
+        ok = lt == rt
+    if not ok:
+        raise Diagnostic('type_mismatch', '%s does not accept %s, %s' % (k, lt, rt), *span)
+    return 'UInt' if k in ('add', 'sub') else 'Bool'
+
+
+def check_rule(program):
+    """Return dict(status, diagnostics). status: accepted | rejected."""
+    diags = []
+
+    def fail(code, msg):
+        diags.append(dict(code=code, message=msg, startByte=0, endByte=0))
+
+    if not isinstance(program, dict):
+        return dict(status='rejected', diagnostics=[dict(code='syntax', message='RuleProgram must be an object',
+                                                         startByte=0, endByte=0)])
+    if program.get('version') != 'rule-1':
+        fail('unsupported_version', 'version must be rule-1')
+    for key in ('ruleId', 'profileId', 'componentRef', 'domainRef'):
+        if not isinstance(program.get(key), str) or not program[key]:
+            fail('missing_field', key + ' is required')
+    if program.get('kind') not in KINDS:
+        fail('unsupported_kind', 'kind must be one of %s' % ', '.join(KINDS))
+    types = {}
+    bindings = program.get('bindings')
+    if not isinstance(bindings, dict):
+        fail('missing_field', 'bindings is required')
+        bindings = {}
+    for alias, b in bindings.items():
+        type_ref = b.get('typeRef') if isinstance(b, dict) else None
+        m = TYPE.match(type_ref) if isinstance(type_ref, str) else None
+        if not ALIAS.match(alias) or alias in ('true', 'false'):
+            fail('bad_alias', 'Invalid alias %r' % alias)
+        elif not m or not isinstance(b.get('symbolRef'), str) or not b['symbolRef']:
+            fail('bad_binding', 'Binding %s needs symbolRef and typeRef Bool|UInt|Bits<n>' % alias)
+        elif b.get('phase') not in PHASES:
+            fail('bad_phase', 'Binding %s phase must be one of %s' % (alias, ', '.join(PHASES)))
+        elif isinstance(b.get('cycleOffset', 0), bool) or b.get('cycleOffset', 0) != 0:
+            fail('unsupported_cycle_offset', 'Binding %s: only cycleOffset 0 is supported' % alias)
+        else:
+            types[alias] = m[1] if m[1] in ('Bool', 'UInt') else 'Bits<%s,%s>' % (m[2], m[3] or 'unsigned')
+    for field in ('condition', 'assertion'):
+        try:
+            if field not in program:
+                raise Diagnostic('missing_field', field + ' is required')
+            if _type(parse_expression(program[field]), types) != 'Bool':
+                raise Diagnostic('type_mismatch', field + ' must be Bool')
+        except Diagnostic as d:
+            diags.append(dict(d.as_dict(), field=field))
+    return dict(status='rejected' if diags else 'accepted', diagnostics=diags)
