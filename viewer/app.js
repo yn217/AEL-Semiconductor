@@ -1235,8 +1235,8 @@ function compareSourceAnchors(a,b){
   return (p<q?-1:p>q?1:0)||x.startLine-y.startLine||x.startColumn-y.startColumn||
     (a.id<b.id?-1:a.id>b.id?1:0)
 }
-function firstCandidateCheck(pattern,checkpoint){
-  const kinds=['sva','checker','coverage']
+function firstCandidateCheck(pattern,checkpoint,kinds=['sva','checker','coverage']){
+  const includeStimulus=kinds.includes('test')||kinds.includes('uvm')
   const deferred=deferredPatterns.get(pattern.id)
   let best=null
   const consider=anchor=>{
@@ -1244,19 +1244,24 @@ function firstCandidateCheck(pattern,checkpoint){
        (!best||compareSourceAnchors(anchor,best)<0))best=anchor
   }
   if(deferred){
-    for(const field of observedSummaries(deferred,checkpoint)){
-      if(field.kind!=='observed')continue
+    for(const field of verificationSummaries(deferred,checkpoint,includeStimulus)){
       for(const kind of kinds)consider(field.candidateFirst?.[kind])
-      for(const item of loadedFieldAnchors(pattern.id,field.field))if(!item.approved)consider(item.anchor)
+      for(const item of loadedFieldAnchors(pattern.id,field.field,field.kind))if(!item.approved)consider(item.anchor)
     }
     return best
   }
-  const key=graphRevision+'|'+pattern.id+'|'+(checkpoint||'')
+  const key=graphRevision+'|'+pattern.id+'|'+(checkpoint||'')+'|'+kinds.join(',')
   if(candidateCheckCache.has(key))return candidateCheckCache.get(key)
   const approved=approvedVerificationByCheckpoint.get(pattern.id)
   for(const [field,ids] of checkpointEntries(observedByCheckpoint.get(pattern.id),checkpoint)){
     const approvedIds=new Set(approved?.get(field)||[])
     for(const id of ids)if(!approvedIds.has(id))consider(db.get(id))
+  }
+  if(includeStimulus){
+    for(const trace of outgoing.get(pattern.id+'/realized_by')||[]){
+      if(trace.reviewState==='approved'||checkpoint&&trace.from.fieldId!==checkpoint)continue
+      for(const ref of trace.anchors)consider(db.get(ref.anchorId))
+    }
   }
   candidateCheckCache.set(key,best)
   if(candidateCheckCache.size>256)candidateCheckCache.delete(candidateCheckCache.keys().next().value)
@@ -1671,6 +1676,7 @@ let pendingJump=null
 let lastAutoRTL=null
 let explicitRTL=null
 let lastAutoSVA=null
+let lastAutoTest=null
 let explicitSVA=null
 let explicitTest=null
 function scheduleRender(jump){
@@ -1721,6 +1727,7 @@ function choose(r){
   lastAutoRTL=null
   explicitSVA=null
   lastAutoSVA=null
+  lastAutoTest=null
   workNav?.select(r.id)
   if(r?.kind==='Requirement')setMobilePane('spec')
   clearSearchHighlight()
@@ -3874,10 +3881,23 @@ function render(jump){
       approvedChecks(chosenPattern,selectedCheckpoint,['test','uvm']):
       remotePattern?(remoteTests?.followActive||[]):
       visiblePatterns.flatMap(p=>approvedChecks(p,null,['test','uvm'])).sort(compareSourceAnchors)):[]
-    const file=jumpRTL?jump.artifact:explicitTest?.anchor.artifact||linked[0]?.artifact||
+    const candidate=!linked.length?(remotePattern&&!chosenPattern?remoteTests?.candidateFirst:
+      (chosenPattern?[chosenPattern]:visiblePatterns).map(p=>firstCandidateCheck(p,
+        p===chosenPattern?selectedCheckpoint:null,['test','uvm'])).filter(Boolean).sort(compareSourceAnchors)[0]):null
+    const mode=verificationPreviewMode(linked[0],candidate,{follow,enabled:candidatePreview,explicit:explicitTest})
+    $('candidate-preview').hidden=!mode.hasCandidate
+    showCandidateBadge(mode.candidateShown?mode.anchor:null)
+    const auto=mode.anchor, autoKey=auto?r.id+'|'+auto.id:null
+    const autoLine=autoKey&&autoKey!==lastAutoTest?line(auto):undefined
+    lastAutoTest=autoKey
+    const file=jumpRTL?jump.artifact:explicitTest?.anchor.artifact||auto?.artifact||
       (follow?null:defaultFile('test')||defaultFile('uvm'))
-    const ranges=jumpRTL?[jump]:explicitTest?[explicitTest.anchor]:linked
-    load('rtl',file,ranges,jumpRTL?line(jump):undefined)
+    const ranges=jumpRTL?[jump]:explicitTest?[explicitTest.anchor]:mode.candidateShown?[auto]:linked
+    load('rtl',file,ranges,jumpRTL?line(jump):autoLine)
+    if(!file&&follow&&(!remotePattern||remoteTests))showMissingComparison($('rtl'),{
+      message:candidate?'承認済みのテストコードはありません。候補を明示して確認できます。':
+        '選択中の要求または観測点に承認済みのテストコードがありません。',
+      kinds:['test','uvm'],label:'テスト',hasCandidate:!!candidate})
   }else if(rightKind==='evidence'){
     artifactTabs.invalidate()
     $('rtl').hidden=true

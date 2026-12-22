@@ -35,6 +35,7 @@ class VerificationKindTest(unittest.TestCase):
         self.assertEqual(page['active'][0]['id'], 'ANC-30')
         self.assertEqual(page['followCount'], 2)
         self.assertEqual(page['followActive'][0]['id'], 'ANC-10')
+        self.assertEqual(page['candidateFirst']['id'], 'ANC-2')
         self.assertEqual(len(index.impact_ranges('REQ-1', 'ART-SVA', 1, 40,
                                                 verification=True, artifact_kind='sva')), 3)
 
@@ -89,6 +90,8 @@ class VerificationKindTest(unittest.TestCase):
         page = index.verification_page('REQ-1', 'tests')
         self.assertEqual(page['activeCount'], 2)
         self.assertEqual([a['id'] for a in page['followActive']], ['ANC-TEST'])
+        self.assertEqual(page['candidateFirst']['id'], 'ANC-UVM')
+        self.assertIsNone(index.verification_page('REQ-1', 'sva')['candidateFirst'])
         for kind in ('TEST', 'UVM'):
             ranges = index.impact_ranges('REQ-1', 'ART-' + kind, 1, 10,
                                          verification=True, artifact_kind='tests')

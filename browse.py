@@ -2036,7 +2036,7 @@ class BrowseIndex:
                     return edges
         return dict(groups=list(groups.values()), overflow=False) if grouped else edges
 
-    def verification_impact(self, rid, artifact_kind=None, approved_only=False):
+    def verification_impact(self, rid, artifact_kind=None, approved_only=False, include_candidate=False):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
 
@@ -2078,16 +2078,21 @@ class BrowseIndex:
 
             # Both views share the trace traversal, while their paint indexes
             # and navigation state remain independent.
-            return {"all": summarize(anchors, False), "approved": summarize(approved, True)}
+            candidates = (anchor for aid, anchor in anchors.items() if aid not in approved)
+            return {"all": summarize(anchors, False), "approved": summarize(approved, True),
+                    "candidateFirst": min(candidates, key=order, default=None)}
 
         pair = self._cached_impact(("verification-pair", rid, artifact_kind), build)
+        if include_candidate:
+            return pair
         return pair["approved" if approved_only else "all"]
 
     def verification_page(self, rid, artifact_kind=None):
-        impact = self.verification_impact(rid, artifact_kind)
-        approved = self.verification_impact(rid, artifact_kind, approved_only=True)
+        pair = self.verification_impact(rid, artifact_kind, include_candidate=True)
+        impact, approved = pair["all"], pair["approved"]
         return dict(active=impact["representatives"], activeCount=impact["activeCount"],
-                    followActive=approved["followActive"], followCount=approved["activeCount"])
+                    followActive=approved["followActive"], followCount=approved["activeCount"],
+                    candidateFirst=pair["candidateFirst"])
 
     def verification_step(self, rid, artifact_kind, anchor_id=None, direction=1):
         if artifact_kind not in {"sva", "checker", "coverage", "test", "uvm"} or direction not in (-1, 1):

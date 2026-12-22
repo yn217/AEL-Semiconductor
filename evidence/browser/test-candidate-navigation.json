@@ -1,0 +1,18 @@
+{
+  "scope": "focused in-app browser check",
+  "fixture": "examples/sync_fifo",
+  "requirement": "REQ-FIFO-003-A",
+  "actions": [
+    "select spec-test preset",
+    "open unapproved test candidate"
+  ],
+  "observed": "verif/fifo_verilator.cpp line 69, unapproved candidate badge",
+  "limitations": [
+    "DEMO fixture; candidate navigation does not approve a link or establish a test result",
+    "In-app browser default viewport"
+  ],
+  "images": {
+    "test-candidate-dark.jpg": "4e922bd214afd434b3807f49e5c96bb2bf56d9760ac4c894978729c6d17d431e",
+    "test-candidate-light.jpg": "fbfd822274860bf7f98bba029b27416b97de06b2f38afaaea8d82ad175892468"
+  }
+}
