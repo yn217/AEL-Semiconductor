@@ -56,4 +56,12 @@ try{
     }
   }
 }catch(error){results.push({error:String(error),passed:false})}
-finally{frame.remove();report.textContent=JSON.stringify({scope:'CSS viewport equivalents; browser zoom untested',results},null,2)}
+finally{
+  frame.remove()
+  const result={scope:'CSS viewport equivalents; browser zoom untested',results}
+  report.textContent=JSON.stringify(result,null,2)
+  if(new URLSearchParams(location.search).has('record')){
+    const response=await fetch('/__responsive/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(result)})
+    if(!response.ok)report.textContent+='\nReport recording failed: '+response.status
+  }
+}
