@@ -162,3 +162,28 @@ class InteractionTest(unittest.TestCase):
         self.case['expectations'].append(dict(self.case['expectations'][0]))
         with self.assertRaises(ValueError):
             validate_interaction(self.case, self.ops)
+
+    def test_reference_types_phase_and_case_domain_are_rejected(self):
+        for field, value, message in [("operationId", ["WRITE"], "reference type"),
+                                      ("phaseId", 1, "reference type"),
+                                      ("stepRef", None, "reference type")]:
+            case = deepcopy(self.case)
+            case["occurrences"][0][field] = value
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, message):
+                validate_interaction(case, self.ops)
+        case = deepcopy(self.case)
+        case["relations"][0]["from"] = ["A"]
+        with self.assertRaisesRegex(ValueError, "reference type"):
+            validate_interaction(case, self.ops)
+        case = deepcopy(self.case)
+        case["domainRef"] = "OTHER"
+        with self.assertRaisesRegex(ValueError, "case domain"):
+            validate_interaction(case, self.ops)
+        case["domainRef"] = "CLK"
+        validate_interaction(case, self.ops)
+        case["expectations"][0]["phase"] = "later"
+        with self.assertRaisesRegex(ValueError, "expectation phase"):
+            validate_interaction(case, self.ops)
+        self.ops["READ"]["phases"][0]["samplingPhase"] = "later"
+        with self.assertRaisesRegex(ValueError, "sampling phase"):
+            validate_interaction(self.case, self.ops)
