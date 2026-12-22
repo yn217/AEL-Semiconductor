@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/memory-contract-candidate.schema.json",
+  "title": "SAEL docs/42 memory contract candidate (not part of record.schema.json)",
+  "oneOf": [
+    {"$ref": "#/$defs/memory"},
+    {"$ref": "#/$defs/memoryPort"},
+    {"$ref": "#/$defs/collisionRule"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "count": {"type": "integer", "minimum": 1},
+    "text": {"type": "string", "minLength": 1},
+    "memory": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"const": "Memory"},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "profiles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"}},
+        "instancePath": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "sourceAnchors": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "depth": {"$ref": "#/$defs/count"},
+        "width": {"$ref": "#/$defs/count"},
+        "bankCount": {"$ref": "#/$defs/count"},
+        "addressMapping": {"$ref": "#/$defs/text"},
+        "initializationPolicy": {"$ref": "#/$defs/text"},
+        "portRefs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}}
+      },
+      "required": ["id", "kind", "snapshotId", "profiles", "instancePath", "sourceAnchors", "depth", "width", "bankCount", "addressMapping", "initializationPolicy", "portRefs"],
+      "additionalProperties": false
+    },
+    "memoryPort": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"const": "MemoryPort"},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "profiles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"}},
+        "instancePath": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "sourceAnchors": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "portKind": {"$ref": "#/$defs/text"},
+        "domainRef": {"$ref": "#/$defs/id"},
+        "acceptRule": {"$ref": "#/$defs/text"},
+        "readLatency": {"oneOf": [{"type": "integer", "minimum": 0}, {"const": "unknown"}]},
+        "writeMaskGranularity": {"oneOf": [{"type": "integer", "minimum": 1}, {"const": "unknown"}, {"type": "null"}]}
+      },
+      "required": ["id", "kind", "snapshotId", "profiles", "instancePath", "sourceAnchors", "portKind", "domainRef", "acceptRule", "readLatency", "writeMaskGranularity"],
+      "additionalProperties": false,
+      "$comment": "In the JSON record the spec's MemoryPort.kind is stored as portKind because 'kind' is the record type discriminator."
+    },
+    "collisionRule": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"const": "CollisionRule"},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "profiles": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"}},
+        "instancePath": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "sourceAnchors": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "portPair": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/id"}},
+        "operationPair": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"$ref": "#/$defs/text"}},
+        "addressRelation": {"$ref": "#/$defs/text"},
+        "maskRelation": {"$ref": "#/$defs/text"},
+        "timingRelation": {"$ref": "#/$defs/text"},
+        "readResult": {"enum": ["old", "new", "no_change", "undefined", "unknown"]},
+        "writeResult": {"$ref": "#/$defs/text"},
+        "priority": {"oneOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]}
+      },
+      "required": ["id", "kind", "snapshotId", "profiles", "instancePath", "sourceAnchors", "portPair", "operationPair", "addressRelation", "maskRelation", "timingRelation", "readResult", "writeResult", "priority"],
+      "additionalProperties": false
+    }
+  }
+}
