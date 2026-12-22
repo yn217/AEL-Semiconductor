@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-RTL-ARB",
+  "title": "rtl/noc_vc_arbiter.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "rtl",
+  "path": "rtl/noc_vc_arbiter.sv",
+  "contentHash": "4c5a5e02cebb25e3153f9cfaefeaf0d231d5f99b7a8bb30564fcd79cb2ff2cd3",
+  "profiles": [
+    "default"
+  ]
+}

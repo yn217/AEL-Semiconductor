@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-RTL-OWNER",
+  "title": "rtl/noc_packet_owner.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "rtl",
+  "path": "rtl/noc_packet_owner.sv",
+  "contentHash": "6bb046f60547ba12d70bedc23913a89251ad7be4cd0756930419d1cf5654b914",
+  "profiles": [
+    "default"
+  ]
+}

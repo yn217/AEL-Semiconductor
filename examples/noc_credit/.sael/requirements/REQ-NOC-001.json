@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-NOC-001",
+  "title": "Credit初期化",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-001"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "協調reset edgeで各VCのcreditをCに初期化する。下流bufferも空、in-flight returnなしという環境契約。片側reset時のcredit再同期は対象外。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "C=4 FIFO_DEPTH=4"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "協調reset edgeで各VCのcreditをCに初期化する。下流bufferも空、in-flight returnなしという環境契約。片側reset時のcredit再同期は対象外。",
+      "timing": "clock edgeと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}
