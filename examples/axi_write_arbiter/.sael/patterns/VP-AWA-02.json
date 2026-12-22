@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "id": "VP-AWA-02",
+  "title": "AW target stall、他AW到着",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationPattern",
+  "requirements": [
+    "REQ-AWA-002"
+  ],
+  "viewpoints": [
+    "CONC"
+  ],
+  "profiles": [
+    "default"
+  ],
+  "method": "simulation",
+  "preconditions": [
+    {
+      "id": "PRE-01",
+      "text": "仕様表の前提条件を参照"
+    }
+  ],
+  "stimulus": [
+    {
+      "id": "ST-01",
+      "event": "clkのposedge列",
+      "repeat": 1,
+      "action": "AW target stall、他AW到着"
+    }
+  ],
+  "expected": [
+    {
+      "id": "CP-01",
+      "stimulusRef": "ST-01",
+      "timing": "仕様の対象edgeのpre/post",
+      "expected": "AW payload/owner保持",
+      "observables": [
+        "handshake信号"
+      ],
+      "obligationRefs": [
+        "OB-AWA-02"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "OB-AWA-04",
+  "title": "OB-AWA-04",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationObligation",
+  "requirementId": "REQ-AWA-003",
+  "acceptanceId": "AC-01",
+  "viewpoint": "CONC",
+  "viewpointVersion": 1,
+  "profileId": "default",
+  "condition": "W stall中に他initiator W提示",
+  "applicability": "applicable",
+  "reason": "仕様表に基づくレビュー前の候補。",
+  "reviewId": null
+}

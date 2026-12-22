@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AWA-001",
+  "title": "AW arbitration",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-001"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "IDLE時のみAW要求を選択し、2要求同時ならround-robin pointerで決定。選択した1入力だけAWREADYを許可。受理時にowner、AWID、AWADDR、AWLEN、その他対応payloadを保持しAW_PENDINGへ。未受理時にownerを確定しない。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "ID_W=4 ADDR_W=32 DATA_W=32"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "IDLE時のみAW要求を選択し、2要求同時ならround-robin pointerで決定。選択した1入力だけAWREADYを許可。受理時にowner、AWID、AWADDR、AWLEN、その他対応payloadを保持しAW_PENDINGへ。未受理時にownerを確定しない。",
+      "timing": "clkのposedgeのpre/postと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

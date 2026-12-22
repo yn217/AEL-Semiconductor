@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "OB-AWA-05",
+  "title": "OB-AWA-05",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationObligation",
+  "requirementId": "REQ-AWA-004",
+  "acceptanceId": "AC-01",
+  "viewpoint": "BND",
+  "viewpointVersion": 1,
+  "profileId": "default",
+  "condition": "WLAST=1、WREADY=0",
+  "applicability": "applicable",
+  "reason": "仕様表に基づくレビュー前の候補。",
+  "reviewId": null
+}

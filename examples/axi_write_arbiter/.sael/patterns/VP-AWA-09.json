@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "id": "VP-AWA-09",
+  "title": "1beat/複数beat/最大LEN（合法範囲）",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationPattern",
+  "requirements": [
+    "REQ-AWA-004"
+  ],
+  "viewpoints": [
+    "BND"
+  ],
+  "profiles": [
+    "default"
+  ],
+  "method": "simulation",
+  "preconditions": [
+    {
+      "id": "PRE-01",
+      "text": "仕様表の前提条件を参照"
+    }
+  ],
+  "stimulus": [
+    {
+      "id": "ST-01",
+      "event": "clkのposedge列",
+      "repeat": 1,
+      "action": "1beat/複数beat/最大LEN（合法範囲）"
+    }
+  ],
+  "expected": [
+    {
+      "id": "CP-01",
+      "stimulusRef": "ST-01",
+      "timing": "仕様の対象edgeのpre/post",
+      "expected": "受理数、LAST一致",
+      "observables": [
+        "handshake信号"
+      ],
+      "obligationRefs": [
+        "OB-AWA-09"
+      ]
+    }
+  ]
+}
