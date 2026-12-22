@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/register-map-candidate.schema.json",
+  "title": "SAEL docs/37 8.1 register map record candidate (not part of record.schema.json)",
+  "oneOf": [
+    {"$ref": "#/$defs/registerBlock"},
+    {"$ref": "#/$defs/register"},
+    {"$ref": "#/$defs/field"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "profile": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+    "uint": {"type": "integer", "minimum": 0},
+    "policy": {"enum": ["RO", "RW", "WO", "W1C", "W1S", "RC", "unknown"]},
+    "registerBlock": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "snapshotId", "profileId", "baseBytes", "addressBits", "busBits", "endianness", "alignmentBytes", "registerRefs"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"const": "RegisterBlock"},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "instancePath": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "sourceAnchors": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1},
+        "baseBytes": {"$ref": "#/$defs/uint"},
+        "addressBits": {"type": "integer", "minimum": 1},
+        "busBits": {"type": "integer", "minimum": 8, "multipleOf": 8},
+        "endianness": {"enum": ["little", "big", "unknown"]},
+        "alignmentBytes": {"type": "integer", "minimum": 1},
+        "registerRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}}
+      }
+    },
+    "register": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "snapshotId", "profileId", "offsetBytes", "widthBits", "fieldRefs"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"const": "Register"},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "sourceAnchors": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1},
+        "offsetBytes": {"$ref": "#/$defs/uint"},
+        "widthBits": {"type": "integer", "minimum": 1},
+        "count": {"type": "integer", "minimum": 1},
+        "strideBytes": {"type": "integer", "minimum": 1},
+        "aliasRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "resetDomainRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "fieldRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}}
+      }
+    },
+    "field": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "kind", "snapshotId", "profileId", "lsb", "msb", "resetKnownMask", "swReadPolicy", "swWritePolicy", "hwEffects", "updateRules", "sourceAnchors"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"const": "Field"},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "lsb": {"$ref": "#/$defs/uint"},
+        "msb": {"$ref": "#/$defs/uint"},
+        "resetValue": {"oneOf": [{"$ref": "#/$defs/uint"}, {"type": "null"}]},
+        "resetKnownMask": {"$ref": "#/$defs/uint"},
+        "swReadPolicy": {"$ref": "#/$defs/policy"},
+        "swWritePolicy": {"$ref": "#/$defs/policy"},
+        "hwEffects": {"type": "array"},
+        "updateRules": {"type": "array"},
+        "sourceAnchors": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1}
+      }
+    }
+  }
+}
