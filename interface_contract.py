@@ -86,17 +86,37 @@ def _check_domain(b, p, c):
 
 
 def _check_reset(b, p, c):
-    """リセット仮定(極性・同期/非同期)を両端で照合。片側のみ/未記載は不明。"""
+    """リセット仮定を両端で照合(極性・同期/非同期、resetRefs、resetActiveLow)。片側のみ/未記載は不明。"""
     fields = ("resetPolarity", "resetKind")
     vals = {f: (p.get(f), c.get(f)) for f in fields}
+    has_fields = any(x is not None or y is not None for x, y in vals.values())
     diffs = [f for f, (x, y) in vals.items() if x is not None and y is not None and x != y]
     if diffs:
         return _finding(b, "reset", MISMATCH, "reset_assumption_differs", fields=diffs,
                         producer={f: vals[f][0] for f in fields},
                         consumer={f: vals[f][1] for f in fields})
-    if any(x is None or y is None for x, y in vals.values()):
+    pr, cr = p.get("resetRefs"), c.get("resetRefs")
+    if pr and cr and set(pr) != set(cr):
+        return _finding(b, "reset", MISMATCH, "reset_differs")
+    pa, ca = p.get("resetActiveLow"), c.get("resetActiveLow")
+    if pa is not None and ca is not None and pa != ca:
+        return _finding(b, "reset", MISMATCH, "reset_polarity_differs")
+    if has_fields and any(x is None or y is None for x, y in vals.values()):
         return _finding(b, "reset", UNKNOWN, "reset_assumption_unknown")
-    return _finding(b, "reset", OK, "reset_assumption_equal")
+    if not pr or not cr:
+        if not has_fields:
+            return _finding(b, "reset", UNKNOWN, "reset_unknown")
+    elif pa is None or ca is None:
+        return _finding(b, "reset", UNKNOWN, "reset_polarity_unknown")
+    return _finding(b, "reset", OK, "reset_assumption_equal" if has_fields else "reset_equal")
+
+
+def _check_dependency(b, p, c):
+    resolved = set(p.get("resolvedRefs") or ()) | set(c.get("resolvedRefs") or ())
+    unresolved = sorted({x for e in (p, c) for x in e.get("dependencyRefs") or ()} - resolved)
+    if unresolved:
+        return _finding(b, "dependency", UNKNOWN, "dependency_unresolved", unresolved=unresolved)
+    return _finding(b, "dependency", OK, "dependencies_resolved")
 
 
 def _source(endpoint):
@@ -145,9 +165,8 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=()):
                 _check_width(binding, p, c, set(adapters)),
                 _check_bits(binding, p, c),
                 _check_domain(binding, p, c),
-                *([_check_reset(binding, p, c)]
-                  if any(e.get(f) is not None for e in (p, c)
-                         for f in ("resetPolarity", "resetKind")) else []),
+                _check_reset(binding, p, c),
+                _check_dependency(binding, p, c),
                 _check_profile(binding, p, c, clauses),
                 _check_contract(binding, p, c, clauses)]
     states = {f["status"] for f in findings}

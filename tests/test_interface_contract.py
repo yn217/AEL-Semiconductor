@@ -117,13 +117,41 @@ class ResetAndSourceTest(unittest.TestCase):
     def test_reset_equal_ok_and_absent_skipped(self):
         kw = dict(resetPolarity="active_low", resetKind="sync")
         self.assertEqual(check(self.ev(p=ep("p", "out", **kw), c=ep("c", "in", **kw)), "reset")["status"], "ok")
-        self.assertFalse([f for f in self.ev()["findings"] if f["check"] == "reset"])
+        self.assertEqual(check(self.ev(), "reset")["status"], "unknown")
 
     def test_width_mismatch_regression_with_sources(self):
         c = ep("c", "in", 16, sourceText="16bit")
         r = self.ev(c=c, b=bind(bitMappings=[{"from": [0, 7], "to": [0, 15]}]))
         self.assertEqual(check(r, "width")["status"], "mismatch")
         self.assertEqual(r["sources"]["consumer"]["sourceText"], "16bit")
+
+
+class ResetDependencyTest(BindingTest):
+    def test_reset_match_mismatch_unknown(self):
+        def e(n, d, **kw):
+            return ep(n, d, **{"resetRefs": ["rst_a"], "resetActiveLow": True, **kw})
+        self.assertEqual(check(self.ev(p=e("p", "out"), c=e("c", "in")), "reset")["status"], "ok")
+        r = self.ev(p=e("p", "out"), c=e("c", "in", resetRefs=["rst_b"]))
+        self.assertEqual(check(r, "reset")["reason"], "reset_differs")
+        r = self.ev(p=e("p", "out"), c=e("c", "in", resetActiveLow=False))
+        self.assertEqual(check(r, "reset")["reason"], "reset_polarity_differs")
+        self.assertEqual(check(self.ev(), "reset")["status"], "unknown")
+        r = self.ev(p=ep("p", "out", resetRefs=["r"]), c=ep("c", "in", resetRefs=["r"]))
+        self.assertEqual(check(r, "reset")["reason"], "reset_polarity_unknown")
+
+    def test_unresolved_dependency_not_ok(self):
+        r = self.ev(c=ep("c", "in", dependencyRefs=["ip_rel_9"]))
+        self.assertEqual(check(r, "dependency")["status"], "unknown")
+        r = self.ev(c=ep("c", "in", dependencyRefs=["ip_rel_9"], resolvedRefs=["ip_rel_9"]))
+        self.assertEqual(check(r, "dependency")["status"], "ok")
+
+    def test_two_ip_synthetic_ok_and_ng_pairs(self):
+        good = {"resetRefs": ["rst_n"], "resetActiveLow": True}
+        r = self.ev(p=ep("p", "out", **good), c=ep("c", "in", **good))
+        self.assertEqual([check(r, n)["status"] for n in ("direction", "width", "domain", "reset")], ["ok"] * 4)
+        bad = self.ev(p=ep("p", "out", **good), c=ep("c", "in", 16, domainRefs=["clk_b"], resetRefs=["x"], resetActiveLow=True))
+        self.assertEqual([check(bad, n)["status"] for n in ("width", "domain", "reset")], ["mismatch"] * 3)
+        self.assertNotEqual(bad["status"], "ok")
 
 
 class LoopTest(unittest.TestCase):
