@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from transaction_ordering import analyze_ordering
+from transaction_ordering import analyze, analyze_ordering
 
 
 def ev(time, kind, ident=None, **extra):
@@ -163,6 +163,75 @@ class OrderingTest(unittest.TestCase):
         for c, events in bad:
             with self.assertRaises(ValueError):
                 analyze_ordering(c, events)
+
+
+def dev(seq, kind, id=None, **k):
+    return {"seq": seq, "kind": kind, "id": id, **k}
+
+
+def dkinds(r):
+    return [f["kind"] for f in r["findings"]]
+
+
+DRAFT = {"snapshot": "s1", "profile": "p", "outstandingLimit": 4,
+     "simultaneousRule": "complete-first", "resetRule": "flush",
+     "orderingRules": [{"scope": "same-id", "relation": "in-order"},
+                       {"scope": "different-id", "relation": "free"}]}
+
+
+class DraftOrderingTest(unittest.TestCase):
+    def test_d01_same_id_reverse(self):
+        r = analyze(DRAFT, [dev(1, "accept", "A"), dev(2, "accept", "A"),
+                        dev(3, "complete", "A", acceptSequence=2)])
+        self.assertIn("same-id-order-violation", dkinds(r))
+
+    def test_d02_diff_id_reverse_legal(self):
+        r = analyze(DRAFT, [dev(1, "accept", "A"), dev(2, "accept", "B"),
+                        dev(3, "complete", "B"), dev(4, "complete", "A")])
+        self.assertEqual(dkinds(r), [])
+        self.assertEqual(r["outstandingSet"], [])
+
+    def test_diff_id_reverse_in_order_rule(self):
+        c = {**DRAFT, "orderingRules": [{"scope": "different-id", "relation": "in-order"},
+                                    {"scope": "same-id", "relation": "in-order"}]}
+        r = analyze(c, [dev(1, "accept", "A"), dev(2, "accept", "B"), dev(3, "complete", "B")])
+        self.assertEqual(dkinds(r), ["different-id-order-violation"])
+
+    def test_d03_duplicate_and_extra(self):
+        r = analyze(DRAFT, [dev(1, "accept", "A"), dev(2, "complete", "A"),
+                        dev(3, "complete", "A"), dev(4, "complete", "Z")])
+        self.assertEqual(dkinds(r), ["duplicate-response", "extra-response"])
+
+    def test_d04_reset_flush_and_undefined(self):
+        evs = [dev(1, "accept", "A"), dev(2, "reset"), dev(3, "complete", "A")]
+        self.assertEqual(dkinds(analyze(DRAFT, evs)), ["stale-response-after-flush"])
+        r = analyze({**DRAFT, "resetRule": None}, evs)
+        self.assertIn("unknown", dkinds(r))
+        self.assertNotIn("stale-response-after-flush", dkinds(r))
+        self.assertEqual(dkinds(analyze({**DRAFT, "resetRule": "retain"}, evs)), [])
+
+    def test_d05_boundary_outstanding(self):
+        evs = [dev(1, "accept", "A"), dev(2, "accept", "B"), dev(2, "complete", "A")]
+        r = analyze({**DRAFT, "outstandingLimit": 1}, evs)
+        self.assertEqual([o["count"] for o in r["outstanding"]], [1, 2, 1])
+        self.assertTrue(all(o["known"] for o in r["outstanding"]))
+        r = analyze({**DRAFT, "simultaneousRule": None}, evs)
+        self.assertFalse(r["outstanding"][1]["known"])
+        self.assertIn("unknown", dkinds(r))
+
+    def test_undefined_rules_are_unknown(self):
+        c = {"snapshot": "s", "profile": "p"}
+        r = analyze(c, [dev(1, "accept", "A"), dev(2, "accept", "B"), dev(3, "complete", "B")])
+        self.assertEqual(dkinds(r), ["unknown"])
+        r = analyze(c, [dev(1, "accept", "A"), dev(2, "weird", "A")])
+        self.assertEqual(dkinds(r), ["unknown"])
+
+    def test_limit_and_id_reuse(self):
+        r = analyze({**DRAFT, "outstandingLimit": 1}, [dev(1, "accept", "A"), dev(2, "accept", "B")])
+        self.assertEqual(dkinds(r), ["outstanding-exceeded"])
+        r = analyze(DRAFT, [dev(1, "accept", "A"), dev(2, "complete", "A"), dev(3, "accept", "A")])
+        self.assertEqual([t["epoch"] for t in r["instances"]], [0, 1])
+        self.assertEqual(len(r["outstandingSet"]), 1)
 
 
 if __name__ == "__main__":
