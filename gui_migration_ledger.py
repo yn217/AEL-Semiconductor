@@ -1,0 +1,76 @@
+"""GUI-030 migration ledger: MigrationRecord validation and L/M/V/X set arithmetic."""
+
+STATUSES = ("INVENTORIED", "MAPPED", "UNRESOLVED", "PLANNED", "IMPLEMENTING", "COMPATIBLE",
+            "VERIFIED", "DEPRECATED", "REMOVED", "BLOCKED", "ROLLED_BACK")
+MAPPING_KINDS = ("1:1", "1:N", "N:1", "N:M", "NEW", "LEGACY_ONLY", "CONFLICT", "UNKNOWN")
+STAGES = tuple("M%d" % i for i in range(11))
+REQUIRED = ("legacyId", "sourcePath", "legacyBehavior", "mappingKind", "migrationStrategy",
+            "risk", "owner", "status", "evidenceDigest")
+TARGET_FIELDS = ("targetSpecId", "targetComponentId")
+MAPPED_STATUSES = ("MAPPED", "PLANNED", "IMPLEMENTING", "COMPATIBLE", "VERIFIED",
+                   "DEPRECATED", "REMOVED")
+DEPRECATION_FIELDS = ("alternativePath", "usageImpact", "dataCompatibility", "approval",
+                      "notification", "rollback")
+STRATEGIES = ("reuse", "adapter", "local-refactor", "staged-replace", "new", "deprecation-candidate")
+
+
+def validate_record(rec):
+    if not isinstance(rec, dict):
+        raise ValueError("record must be an object")
+    for k in REQUIRED:
+        if not rec.get(k):
+            raise ValueError("missing field: " + k)
+    if rec["status"] not in STATUSES:
+        raise ValueError("unknown status: %s" % rec["status"])
+    if rec["mappingKind"] not in MAPPING_KINDS:
+        raise ValueError("unknown mappingKind: %s" % rec["mappingKind"])
+    if rec["migrationStrategy"] not in STRATEGIES:
+        raise ValueError("unknown migrationStrategy: %s" % rec["migrationStrategy"])
+    kind, status = rec["mappingKind"], rec["status"]
+    if kind in ("UNKNOWN", "CONFLICT") and status not in ("INVENTORIED", "UNRESOLVED", "BLOCKED"):
+        raise ValueError("%s mapping cannot reach status %s" % (kind, status))
+    if status in MAPPED_STATUSES and kind in ("1:1", "1:N", "N:1", "N:M", "NEW"):
+        if not all(rec.get(f) for f in TARGET_FIELDS):
+            raise ValueError("mapped record needs targetSpecId and targetComponentId")
+    if status in ("COMPATIBLE", "VERIFIED") and not rec.get("testIds"):
+        raise ValueError("%s requires testIds" % status)
+    if status in ("DEPRECATED", "REMOVED"):
+        dep = rec.get("deprecation")
+        if not isinstance(dep, dict) or not all(dep.get(f) for f in DEPRECATION_FIELDS):
+            raise ValueError("deprecation needs " + ", ".join(DEPRECATION_FIELDS))
+        if dep["approval"].get("approver") in (None, "", rec["owner"]) if isinstance(
+                dep["approval"], dict) else True:
+            raise ValueError("deprecation approval must be by a party other than the owner")
+    return rec
+
+
+def validate_ledger(records):
+    seen = set()
+    for r in records:
+        validate_record(r)
+        if r["legacyId"] in seen:
+            raise ValueError("duplicate legacyId: " + r["legacyId"])
+        seen.add(r["legacyId"])
+    return records
+
+
+def summarize(records, legacy_universe=None):
+    """L = legacy functions, M = mapped, V = compatibility verified, X = approved removals.
+
+    A legacy function absent from the ledger is reported as unknown, never as unneeded.
+    """
+    validate_ledger(records)
+    by_id = {r["legacyId"]: r for r in records}
+    L = set(by_id) | set(legacy_universe or ())
+    M = {i for i, r in by_id.items() if r["status"] in MAPPED_STATUSES
+         and r["mappingKind"] not in ("UNKNOWN", "CONFLICT")}
+    V = {i for i, r in by_id.items() if r["status"] in ("COMPATIBLE", "VERIFIED")}
+    X = {i for i, r in by_id.items() if r["status"] in ("DEPRECATED", "REMOVED")}
+    unlisted = L - set(by_id)
+    return {
+        "L": sorted(L), "unmapped": sorted(L - M - X), "unverified": sorted(L - V - X),
+        "unlisted": sorted(unlisted),
+        "unknown": sorted(i for i, r in by_id.items() if r["mappingKind"] == "UNKNOWN"),
+        "complete": bool(L) and not (L - M - X) and not (L - V - X) and not unlisted
+        and all(r["mappingKind"] not in ("UNKNOWN", "CONFLICT") for r in records),
+    }
