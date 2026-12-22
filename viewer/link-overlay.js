@@ -155,15 +155,18 @@ export function setupLinkOverlay(){
     if(!enabled){hide();return}
     const left=panes[0], right=panes[1].hidden?panes[2]:panes[1]
     const a=left.getBoundingClientRect(), b=right.getBoundingClientRect()
-    if(traceState?.rtl){
+    if(traceState?.rtl||traceState?.pattern){
       // Resize/scroll observers may schedule several frames for the same
       // mounted rows. Reuse the rendered connectors until geometry changes.
-      const key=traceFrameKey(geometryEpoch,workspace.classList.contains('stacked'),innerHeight,[a,b],[left,right])
+      const target=traceState.rtl?right:panes[2]
+      const bounds=target===right?b:target.getBoundingClientRect()
+      const key=(traceState.rtl?'rtl/':'pattern/')+traceFrameKey(geometryEpoch,
+        workspace.classList.contains('stacked'),innerHeight,[a,bounds],[left,target])
       if(key===lastTraceFrame)return
       lastTraceFrame=key
-      drawTraces(left,right,a,b)
+      if(traceState.rtl)drawTraces(left,right,a,bounds)
+      else drawPattern(left,target,a,bounds)
     }
-    else if(traceState?.pattern)drawPattern(left,panes[2],a,panes[2].getBoundingClientRect())
     else hide()
   }
   function drawPattern(left,right,a,b){
