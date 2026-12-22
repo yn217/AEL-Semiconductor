@@ -23,7 +23,6 @@ import {mathExpressions,extractMathBlock,openMathPreview} from './math-preview.m
 import {setupDiagramPreviews} from './diagram-preview.mjs'
 import {setupSourceSearch} from './source-search.js'
 import {setupTraceDock} from './trace-dock.mjs'
-import {setupInspector} from './inspector.mjs'
 import {setupAiReviewDock} from './ai-review-dock.mjs'
 import {RecordStore} from './record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from './source-window.mjs'
@@ -35,7 +34,6 @@ import {createCommandRegistry} from './command-registry.mjs'
 import {setupLinkOverlay} from './link-overlay.js'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
-import {setupRelationMap} from './relation-map.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
 import {setupSplitLayout,setupCompareLayout,threePaneAvailable} from './split-layout.mjs'
 import {reconcileSourceRows,anchorPreviewWindow} from './source-window.mjs'
@@ -379,7 +377,10 @@ contextControl.onchange=()=>{
   }
 }
 setupProjectSettings(snapshot)
-const openRelationMap=setupRelationMap()
+const ensureRelationMap=createLazyFeature(async()=>{
+  const {setupRelationMap}=await import('./relation-map.js')
+  return setupRelationMap()
+})
 const ensureSourceDiff=createLazyFeature(async()=>{
   const {setupSourceDiff}=await import('./source-diff.js')
   return setupSourceDiff(snapshot,worker,({patternId,requirementId,checkpointId})=>
@@ -3496,7 +3497,7 @@ function openTraceList(){
   $('trace-dock').scrollIntoView({block:'nearest'})
 }
 traceListToggle.onclick=openTraceList
-const inspector=setupInspector(inspectorToggle,$('workspace'),{
+const inspectorOptions={
   file:id=>db.get(id),
   openSource:(item,requirementId)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
     detail:{artifact:item.artifactId,span:item.span,search:true,relatedIds:[requirementId]}})),
@@ -3518,7 +3519,18 @@ const inspector=setupInspector(inspectorToggle,$('workspace'),{
     preserveSpecScroll=true;render(anchor)
   },
   openAll:openTraceList
+}
+let inspectorView=null, inspectorContext=null
+inspectorToggle.setAttribute('aria-expanded','false')
+const ensureInspector=createLazyFeature(async()=>{
+  const {setupInspector}=await import('./inspector.mjs')
+  inspectorView=setupInspector(inspectorToggle,$('workspace'),inspectorOptions)
+  if(inspectorContext)inspectorView.update(...inspectorContext)
 })
+bindLazyButton(inspectorToggle,ensureInspector,error=>{
+  $('notice').textContent='Inspector を読み込めませんでした。再試行できます。';console.error(error)
+})
+const inspector={update(...context){inspectorContext=context;inspectorView?.update(...context)}}
 const aiDockToggle=document.createElement('button')
 aiDockToggle.id='ai-dock-toggle';aiDockToggle.textContent='AI判断'
 inspectorToggle.after(aiDockToggle)
@@ -3611,6 +3623,8 @@ function render(jump){
       return {total:page.total,items:page.items.slice(0,10).filter(item=>item.anchor?.valid)
         .map(item=>({...item.anchor,linkApproved:item.approved}))}
     }
+    ensureRelationMap().then(openRelationMap=>{
+    if(current?.id!==r.id)return
     openRelationMap({requirement:r,impact:shownImpact,patterns:[],fetchTargets,fetchPatterns,fetchChecks,
     patternOwners:owners.map(id=>db.get(id)||known.get(id)||{id}),
     observed:previewObserved,file:id=>db.get(id),select:async(id,owner)=>{
@@ -3629,6 +3643,7 @@ function render(jump){
       const proxy=document.createElement('button')
       proxy.dataset.id=id;proxy.hidden=true;document.body.append(proxy);proxy.click();proxy.remove()
     }})
+    }).catch(error=>{$('notice').textContent='関連マップを読み込めませんでした。再試行できます。';console.error(error)})
   }
   if(!ps.some(p=>p.id===selectedPattern)){selectedPattern=null;selectedCheckpoint=null}
   if(rightKind==='pattern'&&!leftPattern&&!matrixGap&&!selectedPattern&&ps.length){
