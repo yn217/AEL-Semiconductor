@@ -367,6 +367,79 @@ def validate_record_batch(records):
             errors.append(str(exc))
     return errors
 
+@lru_cache(maxsize=1)
+def arbitration_validator():
+    from jsonschema import Draft202012Validator
+    return Draft202012Validator(read_object(Path(__file__).resolve().parent / "schemas" / "arbitration-contract-candidate.schema.json"))
+
+
+def _specified(record, name):
+    field = record.get(name)
+    return field["value"] if isinstance(field, dict) and field.get("state") == "specified" else None
+
+
+def check_arbitration_contract(records, *, snapshot_id, profile):
+    """Candidate docs/43 §9.1 check. Never fills a missing rule: unspecified fields are listed in `unresolved`."""
+    findings, unresolved, valid = [], [], []
+
+    def finding(code, record, **extra):
+        findings.append(dict(code=code, id=record.get("id") if isinstance(record, dict) else None, **extra))
+
+    for record in records:
+        error = next(arbitration_validator().iter_errors(record), None) if isinstance(record, dict) else True
+        if error:
+            finding("SCHEMA", record, message=str(getattr(error, "message", "not an object"))[:240])
+            continue
+        if record["snapshotId"] != snapshot_id:
+            finding("SNAPSHOT_MISMATCH", record, expected=snapshot_id, actual=record["snapshotId"])
+            continue
+        if record["profile"] != profile:
+            finding("PROFILE_MISMATCH", record, expected=profile, actual=record["profile"])
+            continue
+        valid.append(record)
+    ids = Counter(r["id"] for r in valid)
+    for name, count in ids.items():
+        if count > 1:
+            finding("DUPLICATE_ID", {"id": name})
+    arbiters = {r["id"]: r for r in valid if r["kind"] == "Arbiter"}
+    fairness = {r["id"]: r for r in valid if r["kind"] == "Fairness"}
+    requesters = {}
+    for arbiter in arbiters.values():
+        requesters.setdefault(tuple(arbiter["instancePath"]), set()).update(arbiter["requesterRefs"])
+    for record in valid:
+        kind = record["kind"]
+        for name, field in record.items():
+            if isinstance(field, dict) and field.get("state") in ("unknown", "unjudged", "notApplicable"):
+                unresolved.append(dict(id=record["id"], field=name, state=field["state"]))
+        if kind == "Arbiter":
+            ref = _specified(record, "fairnessRef")
+            if ref is not None and ref not in fairness:
+                finding("FAIRNESS_REF_MISSING", record, fairnessRef=ref)
+            grant, accept = _specified(record, "grantEvent"), _specified(record, "acceptEvent")
+            if grant is not None and grant == accept:
+                finding("GRANT_ACCEPT_CONFLATED", record, event=grant)
+        elif kind == "Fairness":
+            if _specified(record, "bound") is not None and not record["assumptions"]:
+                finding("FAIRNESS_ASSUMPTIONS_MISSING", record)
+            if _specified(record, "bound") is not None and _specified(record, "unit") is None:
+                finding("FAIRNESS_UNIT_MISSING", record)
+        else:
+            known = requesters.get(tuple(record["instancePath"]), set())
+            if record["requesterRef"] not in known:
+                finding("REQUESTER_UNKNOWN", record, requesterRef=record["requesterRef"])
+            owner = _specified(record, "lockOwner")
+            if owner is not None and owner not in known:
+                finding("LOCK_OWNER_UNKNOWN", record, lockOwner=owner)
+            present, accept = _specified(record, "presentEvent"), _specified(record, "acceptEvent")
+            if present is not None and present == accept:
+                finding("GRANT_ACCEPT_CONFLATED", record, event=present)
+            for name in ("pointerPre", "pointerPost"):
+                value = _specified(record, name)
+                if value is not None and known and value >= len(known):
+                    finding("POINTER_OUT_OF_RANGE", record, field=name, value=value, requesters=len(known))
+    return dict(findings=findings, unresolved=unresolved, accepted=[r["id"] for r in valid])
+
+
 def safe_path(root, name):
     win = PureWindowsPath(name)
     if win.anchor or ".." in win.parts or ":" in name or "\0" in name or win.is_reserved():
