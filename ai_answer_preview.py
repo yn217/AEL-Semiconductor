@@ -133,3 +133,54 @@ def preview_answer(model, answer):
                 targetId=', '.join(answer['targetRefs']) or req['id'], inputDigest=digest,
                 modelId=answer['modelLabel'] + '（自己申告）', verdict=answer['verdict'], summary=answer['summary'],
                 findings=findings, limitations=answer['limitations'], status='candidate_review')
+
+
+CITATION_NOTE = 'Exact quote match shows source identity only; it does not establish truth, semantic support, or approval.'
+
+
+def _citation_status(model, item, allowed):
+    if not isinstance(item, dict) or not isinstance(item.get('anchorId'), str) or not isinstance(item.get('quote'), str):
+        return 'malformed', None
+    anchor_id = item['anchorId']
+    anchor = model.records.get(anchor_id)
+    if anchor is None or anchor_id not in model.resolved:
+        return 'invalid_reference', None
+    if anchor_id not in allowed:
+        return 'out_of_scope', None
+    span = model.anchor_spans.get(anchor_id)
+    source = model.sources.get(anchor['artifact'])
+    if not span or source is None:
+        return 'source_unavailable', None
+    try:
+        actual = source.range_text(span['startLine'], span['startColumn'], span['endLine'], span['endColumn'], 4000)
+    except ValueError:
+        return 'source_unavailable', None
+    return ('exact_match' if item['quote'] == actual else 'quote_mismatch'), span
+
+
+def check_citations(model, answer):
+    """Classify each cited quote against the registered source without approving it."""
+    if not isinstance(answer, dict) or not isinstance(answer.get('findings'), list):
+        raise ValueError('Invalid answer fields')
+    stale = answer.get('snapshotId') != model.snapshot_id or answer.get('profileId') != model.profile
+    req_id = answer.get('requirementId')
+    req = model.records.get(req_id) if isinstance(req_id, str) else None
+    refs = answer.get('targetRefs')
+    allowed = set()
+    if (not stale and req and req['kind'] == 'Requirement' and model.profile in req['applicability']['profiles']
+            and isinstance(refs, list) and len(refs) <= 20 and all(isinstance(r, str) for r in refs)):
+        try:
+            allowed = selected_targets(model, req, refs)[0]
+        except ValueError:
+            allowed = set()
+    results = []
+    for item in answer['findings']:
+        status, span = ('stale_version', None) if stale else _citation_status(model, item, allowed)
+        anchor = item.get('anchorId') if isinstance(item, dict) else None
+        results.append(dict(anchorId=anchor, status=status, span=span))
+    counts = {}
+    for r in results:
+        counts[r['status']] = counts.get(r['status'], 0) + 1
+    return dict(snapshotId=model.snapshot_id, profileId=model.profile, citations=results, counts=counts,
+                allExact=bool(results) and all(r['status'] == 'exact_match' for r in results),
+                approved=False, truthAssured=False, note=CITATION_NOTE)

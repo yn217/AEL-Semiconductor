@@ -6,7 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import model_loader
-from ai_answer_preview import preview_answer, question_bundle
+from ai_answer_preview import check_citations, preview_answer, question_bundle
 
 
 class AnswerPreviewTests(unittest.TestCase):
@@ -95,3 +95,31 @@ class AnswerPreviewTests(unittest.TestCase):
             if change == 'anchor': answer['findings'][0]['anchorId'] = 'ANC-UNKNOWN'
             with self.subTest(change=change), self.assertRaises(ValueError):
                 preview_answer(self.model, answer)
+
+    def test_citation_check_exact_match_is_not_approval(self):
+        r = check_citations(self.model, self.answer)
+        self.assertEqual(r['citations'][0]['status'], 'exact_match')
+        self.assertTrue(r['allExact'])
+        self.assertFalse(r['approved'])
+        self.assertFalse(r['truthAssured'])
+
+    def test_citation_check_classifies_abnormal_cases(self):
+        def run(change):
+            answer = copy.deepcopy(self.answer)
+            change(answer)
+            return check_citations(self.model, answer)['citations'][0]['status']
+        self.assertEqual(run(lambda a: a['findings'][0].update(quote='forged')), 'quote_mismatch')
+        self.assertEqual(run(lambda a: a.update(snapshotId='old')), 'stale_version')
+        self.assertEqual(run(lambda a: a.update(profileId='other')), 'stale_version')
+        self.assertEqual(run(lambda a: a['findings'][0].update(anchorId='ANC-UNKNOWN')), 'invalid_reference')
+        self.assertEqual(run(lambda a: a.update(targetRefs=[])), 'out_of_scope')
+        self.assertEqual(run(lambda a: a.update(targetRefs=['TR-UNKNOWN'])), 'out_of_scope')
+        self.assertEqual(run(lambda a: a['findings'].__setitem__(0, 'x')), 'malformed')
+
+    def test_citation_check_empty_and_unresolved(self):
+        self.assertFalse(check_citations(self.model, dict(self.answer, findings=[]))['allExact'])
+        model = copy.copy(self.model)
+        model.resolved = self.model.resolved - {self.anchor}
+        self.assertEqual(check_citations(model, self.answer)['citations'][0]['status'], 'invalid_reference')
+        with self.assertRaises(ValueError):
+            check_citations(self.model, {})
