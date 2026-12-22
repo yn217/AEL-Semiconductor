@@ -1,5 +1,6 @@
 import sys
 import hashlib
+import json
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -7,13 +8,50 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from source_preview import read_spec, spec_paths, indexed_line, indexed_position, WINDOW
+from source_preview import (read_spec, spec_paths, indexed_line, indexed_position, WINDOW,
+                            path_page, _directory_listing, DiskDirectoryListing)
 from source_index import Changed, index_files
 from project_init import initialize
 from types import SimpleNamespace
 
 
 class PreviewTest(unittest.TestCase):
+    def test_wide_directory_pages_reuse_ordered_disk_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "spec.md").write_text("spec", encoding="utf8")
+            (root / "gate.sv").write_text("module gate; endmodule", encoding="utf8")
+            initialize(SimpleNamespace(project=None, root=root, profile=None, spec="spec.md",
+                rtl="gate.sv", top=None, requirement=[], link=[], no_requirements=True, dry_run=False))
+            folder = root / "wide"
+            folder.mkdir()
+            for name in ("z.sv", "甲.sv", "a.sv", "b.sv", "😀.sv", "c.sv"):
+                (folder / name).touch()
+            config_path = root / "sael.project.yaml"
+            config = json.loads(config_path.read_text(encoding="utf8"))
+            config["roots"]["rtl"] = ["wide"]
+            config_path.write_text(json.dumps(config), encoding="utf8")
+            from collections import OrderedDict
+            with patch("source_preview._directory_name_limit", 3), \
+                    patch("source_preview._directory_cache", OrderedDict()), \
+                    patch("source_preview._directory_weight", 0):
+                listing = _directory_listing(folder)
+                self.assertIsInstance(listing, DiskDirectoryListing)
+                self.assertIs(_directory_listing(folder), listing)
+                self.assertEqual([name for name, _ in listing.from_name("b.sv")],
+                                 ["b.sv", "c.sv", "z.sv", "甲.sv", "😀.sv"])
+                cursor, found = None, []
+                while True:
+                    page = path_page(root, kind="rtl", cursor=cursor, limit=2, budget=2)
+                    found.extend(page["items"])
+                    cursor = page["nextCursor"]
+                    if cursor is None:
+                        break
+                self.assertEqual(found, ["wide/" + name for name in
+                    ("a.sv", "b.sv", "c.sv", "z.sv", "甲.sv", "😀.sv")])
+                (folder / "d.sv").touch()
+                self.assertIsNot(_directory_listing(folder), listing)
+
     def test_preview_position_preserves_unicode_columns(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

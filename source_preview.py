@@ -2,9 +2,10 @@
 import codecs
 import base64
 import hashlib
-import heapq
+from itertools import chain
 import json
 import os
+import sqlite3
 from concurrent.futures import Future
 from bisect import bisect_left
 from collections import OrderedDict
@@ -27,6 +28,55 @@ _directory_lock = Lock()
 _directory_name_limit = 200_000
 _directory_entry_limit = 64
 _directory_weight = 0
+
+
+class DiskDirectoryListing:
+    """Ordered directory entries in a temporary database for very wide folders."""
+    def __init__(self, entries, remaining):
+        self._lock = Lock()
+        self._db = sqlite3.connect("", check_same_thread=False)
+        try:
+            self._db.execute("CREATE TABLE entries (name BLOB PRIMARY KEY, directory INTEGER NOT NULL) WITHOUT ROWID")
+            encode = lambda name: name.encode("utf8", "surrogatepass")
+            self._db.executemany("INSERT INTO entries VALUES (?, ?)", ((encode(n), d) for n, d in entries))
+            batch = []
+            for entry in remaining:
+                if not entry.is_symlink():
+                    batch.append((encode(entry.name), entry.is_dir(follow_symlinks=False)))
+                if len(batch) >= 2048:
+                    self._db.executemany("INSERT INTO entries VALUES (?, ?)", batch)
+                    batch.clear()
+            self._db.executemany("INSERT INTO entries VALUES (?, ?)", batch)
+            self._db.commit()
+        except BaseException:
+            self._db.close()
+            raise
+
+    def from_name(self, lower):
+        inclusive = True
+        while True:
+            with self._lock:
+                if lower is None:
+                    rows = self._db.execute("SELECT name, directory FROM entries ORDER BY name LIMIT 2048").fetchall()
+                else:
+                    operator = ">=" if inclusive else ">"
+                    rows = self._db.execute(
+                        f"SELECT name, directory FROM entries WHERE name {operator} ? ORDER BY name LIMIT 2048",
+                        (lower.encode("utf8", "surrogatepass"),)).fetchall()
+            if not rows:
+                return
+            for name, directory in rows:
+                yield name.decode("utf8", "surrogatepass"), directory
+            lower, inclusive = rows[-1][0].decode("utf8", "surrogatepass"), False
+
+    def __del__(self):
+        db = getattr(self, "_db", None)
+        if db is not None:
+            db.close()
+
+
+def _listing_weight(listing):
+    return _directory_name_limit if isinstance(listing, DiskDirectoryListing) else len(listing or ())
 
 
 def _directory_listing(directory):
@@ -52,12 +102,12 @@ def _directory_listing(directory):
             with _directory_lock:
                 old = _directory_cache.pop(directory, None)
                 if old:
-                    _directory_weight -= len(old[1] or ())
+                    _directory_weight -= _listing_weight(old[1])
                 _directory_cache[directory] = (before, listing)
-                _directory_weight += len(listing or ())
+                _directory_weight += _listing_weight(listing)
                 while len(_directory_cache) > _directory_entry_limit or _directory_weight > _directory_name_limit:
                     _, (_, removed) = _directory_cache.popitem(last=False)
-                    _directory_weight -= len(removed or ())
+                    _directory_weight -= _listing_weight(removed)
         pending.set_result(listing)
         return listing
     except BaseException as exc:
@@ -73,11 +123,10 @@ def _build_directory_listing(directory):
     with os.scandir(directory) as entries:
         for entry in entries:
             if len(names) >= _directory_name_limit:
-                names = None
-                break
+                return DiskDirectoryListing(names, chain((entry,), entries))
             if not entry.is_symlink():
                 names.append((entry.name, entry.is_dir(follow_symlinks=False)))
-    return tuple(sorted(names)) if names is not None else None
+    return tuple(sorted(names))
 
 
 def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limit=200, budget=2000):
@@ -123,29 +172,16 @@ def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limi
                     listing = _directory_listing(directory)
                 except (FileNotFoundError, NotADirectoryError, PermissionError):
                     return
+                if isinstance(listing, DiskDirectoryListing):
+                    for name, is_directory in listing.from_name(lower):
+                        yield directory / name, prefix + (name,), bool(is_directory)
+                    return
                 if listing is not None:
                     start = bisect_left(listing, (lower, False)) if lower is not None else 0
                     for position in range(start, len(listing)):
                         name, is_directory = listing[position]
                         yield directory / name, prefix + (name,), is_directory
                     return
-                exclusive = False
-                while True:
-                    try:
-                        with os.scandir(directory) as stream:
-                            candidates = (e for e in stream if lower is None or
-                                          (e.name > lower if exclusive else e.name >= lower))
-                            batch = heapq.nsmallest(2048, candidates, key=lambda e: e.name)
-                        if not batch:
-                            return
-                        for entry in batch:
-                            if not entry.is_symlink():
-                                yield Path(entry.path), prefix + (entry.name,), entry.is_dir(follow_symlinks=False)
-                        if len(batch) < 2048:
-                            return
-                        lower, exclusive = batch[-1].name, True
-                    except (FileNotFoundError, NotADirectoryError, PermissionError):
-                        return
             entries = [children(base, ())]
         while entries:
             try:
