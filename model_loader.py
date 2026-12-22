@@ -1898,3 +1898,54 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
     model.diagnostics.sort(key=lambda d: (d["severity"], d["ruleId"], d["entityId"], d.get("artifactId", ""),
                                           tuple(d.get("span", {}).values()), d["message"]))
     return model
+
+
+@lru_cache(maxsize=1)
+def ras_validator():
+    from jsonschema import Draft202012Validator
+    return Draft202012Validator(read_object(Path(__file__).resolve().parent / "schemas/ras-contract-candidate.schema.json"))
+
+
+def check_ras_records(records, snapshot_id, profile_id):
+    """docs/46 §9.1 candidate check. Returns findings; never infers missing values.
+
+    Records of another snapshot/profile are reported as stale and are not used to resolve refs.
+    """
+    findings = []
+
+    def add(code, record, message):
+        findings.append({"code": code, "id": record.get("id") if isinstance(record, dict) else None, "message": message})
+
+    valid, seen = [], set()
+    for record in records:
+        errors = sorted(ras_validator().iter_errors(record), key=lambda e: list(e.path))
+        if errors:
+            add("RAS-SCHEMA", record, errors[0].message[:200])
+            continue
+        if record["id"] in seen:
+            add("RAS-DUPLICATE-ID", record, "duplicate record id")
+            continue
+        seen.add(record["id"])
+        if record["snapshotId"] != snapshot_id or record["profileId"] != profile_id:
+            add("RAS-STALE", record, "snapshot or profile differs from the current one")
+            continue
+        valid.append(record)
+    by_id = {r["id"]: r for r in valid}
+    for r in valid:
+        if r["kind"] == "Protection":
+            width = r["dataBits"] + r["checkBits"]
+            for field in ("guaranteedDetection", "guaranteedCorrection"):
+                if r[field] != "unknown" and r[field] > width:
+                    add("RAS-GUARANTEE-RANGE", r, field + " exceeds dataBits+checkBits")
+            if "unknown" not in (r["guaranteedDetection"], r["guaranteedCorrection"]) \
+                    and r["guaranteedCorrection"] > r["guaranteedDetection"]:
+                add("RAS-GUARANTEE-ORDER", r, "guaranteedCorrection exceeds guaranteedDetection")
+        elif r["kind"] == "FaultInjection":
+            target = by_id.get(r["targetRef"])
+            if target is None:
+                add("RAS-REF", r, "targetRef not found among current-snapshot records")
+            elif target["kind"] != "Protection":
+                add("RAS-REF-KIND", r, "targetRef is not a Protection")
+            elif max(r["bitPositions"]) >= target["dataBits"] + target["checkBits"]:
+                add("RAS-BIT-RANGE", r, "bitPositions outside dataBits+checkBits")
+    return findings
