@@ -5542,9 +5542,11 @@ if(snapshot.session){
       const ownerBody=selectionElement(allOwners,'div')
       let ownerTicket=0
       const localOwners=()=>{
-        const ids=[...anchorsInSelection(spans.get(range.art),range.first,range.column,range.last,range.endColumn)]
-          .map(anchor=>anchor.id)
-        return reverse(ids).map(owner=>owner.id).sort()
+        function* ids(){
+          for(const anchor of anchorsInSelection(spans.get(range.art),range.first,range.column,range.last,range.endColumn))
+            yield anchor.id
+        }
+        return reverse(ids()).map(owner=>owner.id).sort()
       }
       let localIds=null
       async function showAllOwners(offset=0){
