@@ -293,6 +293,17 @@ class ElaborationConfigTests(unittest.TestCase):
         self.assertTrue(result["truncated"] and result["partial"])
         self.assertEqual([u["name"] for u in result["unresolved"]], ["nopkg"])
 
+    def test_unresolved_typedef_is_listed_but_not_yet_partial(self):
+        # ELAB-D06 typedef half is unimplemented: an undeclared type name is indistinguishable from any
+        # undeclared identifier, so it stays a hard error (no partial hierarchy) while still being listed.
+        with TemporaryDirectory() as tmp:
+            model = _model(Path(tmp), {"rtl/top.sv": "module leaf; endmodule\nmodule top; mytype_t x; leaf u(); endmodule\n"},
+                           self.PROFILE)
+            result = elaboration.compile_profile(elaboration.payload(model))
+        self.assertEqual(result["status"], "error")
+        self.assertEqual(result["items"], [])
+        self.assertEqual([(u["kind"], u["name"]) for u in result["unresolved"]], [("identifier", "mytype_t")])
+
     def test_clean_design_has_no_unresolved_list(self):
         with TemporaryDirectory() as tmp:
             model = _model(Path(tmp), {"rtl/top.sv": "module top; endmodule\n"}, self.PROFILE)
