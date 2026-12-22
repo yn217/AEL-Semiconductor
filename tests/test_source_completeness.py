@@ -64,6 +64,15 @@ class ApprovalTests(unittest.TestCase):
         spec = approval_basis(dict(evidenceRefs=['S1']), self.UNITS)
         self.assertEqual((spec['approvable'], spec['provenance']), (True, 'specification'))
 
+    def test_every_evidence_unit_links_back_to_its_original_source(self):
+        units = [dict(unit('S1'), sourceRef='docs/fifo.md#L10-12'), dict(unit('R1', 'rtl'), sourceRef='rtl/fifo.sv#L40'),
+                 unit('S2', fetched=False, status='unprocessed')]
+        got = approval_basis(dict(evidenceRefs=['S1', 'R1', 'S2']), units)
+        self.assertEqual(got['sourceRefs'], {'R1': 'rtl/fifo.sv#L40', 'S1': 'docs/fifo.md#L10-12', 'S2': None})
+        self.assertEqual(got['provenance'], 'mixed')
+        with self.assertRaises(ValueError):
+            approval_basis(dict(evidenceRefs=['S1']), [dict(unit('S1'), sourceRef='')])
+
     def test_unfetched_unknown_or_missing_evidence_is_not_a_basis(self):
         cases = {'S2': 'specification_unit_not_fetched', 'NOPE': 'unknown_evidence'}
         for ref, reason in cases.items():

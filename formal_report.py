@@ -23,6 +23,41 @@ def _flag(entry, name):
     return value
 
 
+def _counterexample(raw, entry):
+    """Keep step/domain/symbol/value, initial state, assumptions and violated property; absent parts are unknown, never guessed."""
+    steps, bad = [], 0
+    for item in raw.get('steps') if isinstance(raw.get('steps'), list) else []:
+        signals = item.get('signals') if isinstance(item, dict) else None
+        if not isinstance(signals, list) or type(item.get('step')) is not int or item['step'] < 0:
+            bad += 1
+            continue
+        steps.append(dict(step=item['step'], domain=item.get('domain'),
+                          signals=[dict(symbol=g.get('symbol'), value=g.get('value')) for g in signals
+                                   if isinstance(g, dict) and isinstance(g.get('symbol'), str)]))
+    violated = raw.get('violatedProperty', entry.get('propertyRef'))
+    refs = raw.get('assumptionRefs')
+    if refs is None:
+        refs = [a.get('id') for a in entry.get('assumptions') or []] or None
+    unknown = [name for name, value in (('steps', steps or None), ('initialState', raw.get('initialState')),
+                                        ('assumptionRefs', refs), ('violatedProperty', violated)) if value is None]
+    return dict(raw, origin='formal', steps=steps, initialState=raw.get('initialState'), assumptionRefs=refs,
+                violatedProperty=violated, unknown=unknown, rejectedSteps=bad,
+                domains=sorted({s['domain'] for s in steps if isinstance(s['domain'], str)}),
+                domainMissing=any(not isinstance(s['domain'], str) for s in steps))
+
+
+def out_of_scope(result):
+    """Conditions the result does not cover, listed from the data only (no inferred conditions)."""
+    items = [dict(kind='blackbox', ref=str(b)) for b in result['blackboxes']]
+    if result['proofScope'] == 'bounded':
+        items.append(dict(kind='beyond_depth', ref='depth>%s' % result['depth'] if result['depth'] is not None else 'depth unknown'))
+    if result['proofScope'] == 'none':
+        items.append(dict(kind='undecided', ref=result['normalizedStatus']))
+    if result['coverReached'] is False:
+        items.append(dict(kind='antecedent_not_reached', ref=str(result['propertyRef'])))
+    return items
+
+
 def _normalize(entry):
     if not isinstance(entry, dict):
         raise ValueError('Result entry must be an object')
@@ -84,7 +119,8 @@ def _normalize(entry):
                   and provenance.strip().lower() not in UNCOUNTED_PROVENANCE,
                   provenance=KIND, sourceProvenance=entry.get('provenance'))
     if entry.get('counterexample') is not None:
-        result['counterexample'] = dict(entry['counterexample'], origin='formal')  # FORM-D06
+        result['counterexample'] = _counterexample(entry['counterexample'], entry)  # FORM-D06: origin stays 'formal'
+    result['outOfScope'] = out_of_scope(result)
     return result
 
 

@@ -4,6 +4,7 @@ from bisect import bisect_left, bisect_right
 import argparse
 from dataclasses import dataclass
 import json
+from pathlib import Path
 import re
 
 from uvm_adapter import Jobs, MAX_BYTES, mask
@@ -147,6 +148,13 @@ def inspect_bytes(raw, base_line=1, base_column=1):
         if not isinstance(node, slang.syntax.SyntaxNode):
             return
         kind = node.kind.name
+        if kind == "BindDirective":
+            whole = part(node)
+            if whole:
+                rows.append(dict(kind="bind", scope=scope(node), span=whole["span"], name="",
+                                 components=dict(target=part(node.target),
+                                                 instantiation=part(node.instantiation))))
+            return
         if kind != "PropertyDeclaration" and kind not in ASSERTIONS:
             return
         if len(rows) >= MAX_ITEMS:
@@ -185,6 +193,31 @@ def page(result, offset=0, search=""):
              term in (r["kind"] + " " + r["name"] + " " + r["scope"]).casefold()]
     return dict(**{k: v for k, v in result.items() if k != "items"}, items=items[offset:offset+50],
                 total=len(items), nextOffset=offset+50 if offset+50 < len(items) else None)
+
+
+CANDIDATE_SCHEMA = Path(__file__).with_name("schemas") / "sva-assertion-candidate.schema.json"
+COUNTS = ("attemptCount", "nonvacuousPassCount", "vacuousCount", "failCount", "disabledCount", "pendingCount")
+
+
+def validate_candidate(value):
+    """Return error strings for a docs/59 9.1 candidate; empty means valid."""
+    from jsonschema import Draft202012Validator
+    schema = json.loads(CANDIDATE_SCHEMA.read_text(encoding="utf-8"))
+    errors = [e.message for e in Draft202012Validator(schema).iter_errors(value)]
+    if errors:
+        return errors
+    for span in value.get("sourceSpans", ()):
+        if (span["endLine"], span["endColumn"]) < (span["startLine"], span["startColumn"]):
+            errors.append("sourceSpans: end before start")
+    rng = value.get("delayRange")
+    if rng and rng["max"] is not None and rng["max"] < rng["min"]:
+        errors.append("delayRange: max < min")
+    return errors
+
+
+def attempt_statistics(summary):
+    """Absent or null statistics stay None (unknown), never 0."""
+    return {k: summary.get(k) for k in COUNTS}
 
 
 jobs = Jobs(inspect_request)

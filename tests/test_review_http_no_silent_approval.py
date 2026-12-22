@@ -124,6 +124,44 @@ class NoSilentApproval(unittest.TestCase):
         self.assertFalse(any(r.get("targetId") == "TR-CANDIDATE" for r in updated.by_kind["Review"]))   # no review exists for it
         self.assertEqual(self.review_state()["reviewState"], "proposed")                # and the existing link is untouched
 
+    def test_rtl_change_after_approval_blocks_stale_requests_and_a_fresh_review_keeps_the_old_history(self):
+        status, first = self.post("/api/v1/reviews", self.body())
+        self.assertEqual(status, 200, first)
+        old = self.body()
+        rtl = self.project / "rtl/sync_fifo.sv"
+        original = rtl.read_bytes()
+        changed = original.replace(b"else if (wr_accept)", b"else if (!wr_accept)")
+        self.assertNotEqual(original, changed)
+        rtl.write_bytes(changed)
+        self.state.publish(model_loader.load(self.project))
+        self.assertEqual(self.review_state()["reviewState"], "stale")
+        self.assertFalse(self.review_state()["canApprove"])
+        before = tree(self.project)
+        status, _ = self.post("/api/v1/reviews", old)                      # request built before the RTL change
+        self.assertEqual(status, 409)
+        status, _ = self.post("/api/v1/reviews", self.body())              # fresh snapshot, but anchors no longer resolve
+        self.assertGreaterEqual(status, 400)
+        self.assertEqual(tree(self.project), before)
+        self.assertEqual(self.model().records[first["data"]["recordId"]]["decision"], "approved")
+        rtl.write_bytes(original)                                         # restore the reviewed RTL and re-review
+        self.state.publish(model_loader.load(self.project))
+        status, second = self.post("/api/v1/reviews", dict(self.body(), decision="rejected"))
+        self.assertEqual(status, 200, second)
+        record = self.model().records[second["data"]["recordId"]]
+        self.assertEqual(record["previousReviewId"], first["data"]["recordId"])
+        self.assertEqual(self.review_state()["reviewState"], "rejected")
+
+    def test_two_approvals_from_the_same_snapshot_admit_exactly_one(self):
+        body = self.body()
+        results = []
+        threads = [Thread(target=lambda: results.append(self.post("/api/v1/reviews", body)[0])) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        self.assertEqual(sorted(results), [200, 409])
+        self.assertEqual(len([k for k in tree(self.project) if "/reviews/" in k]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

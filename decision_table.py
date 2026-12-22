@@ -54,6 +54,15 @@ def _resolve(candidates):
     return ("undefined" if kind == "undefined" else "unknown" if kind == "unknown" else "defined"), [merged]
 
 
+GAP_KINDS = {"undefined": "spec_missing", "unknown": "evidence_unconfirmed",
+             "needs_review": "evidence_unconfirmed", "conflict": "conflict", "defined": None}
+
+
+def gap_kind(specification_state):
+    """Classify a cell state as spec_missing / evidence_unconfirmed / conflict (None if defined)."""
+    return GAP_KINDS[specification_state]
+
+
 class DecisionTablePreview:
     """Enumerate a finite table by ordinal without materializing its product."""
     def __init__(self, table, *, verified_rule_ids=()):

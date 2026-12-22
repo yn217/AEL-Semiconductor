@@ -46,6 +46,23 @@ class CoverageReportTest(unittest.TestCase):
         self.assertEqual(report(model)["summary"]["rates"]["applicability"],
                          dict(numerator=0, denominator=0, percent=None))
 
+    def test_gap_categories_are_separate_and_empty_is_zero(self):
+        model = fixture()
+        zero = dict(unlinked=0, insufficient_evidence=0, unexecuted=0, failed=0)
+        self.assertEqual(report(model)["summary"]["gaps"], zero)
+        model.by_kind["EvidenceRun"][0]["results"][0]["status"] = "fail"
+        self.assertEqual(report(model)["summary"]["gaps"], dict(zero, failed=1))
+        model.by_kind["EvidenceRun"][0]["results"] = []
+        self.assertEqual(report(model)["summary"]["gaps"], dict(zero, unexecuted=1))
+        model.reviews.pop("TR-V")
+        self.assertEqual(report(model)["summary"]["gaps"], dict(zero, unlinked=1))
+        group = report(model)["groups"][0]
+        self.assertIn("gaps", group)
+        model.by_kind["Requirement"] = []
+        result = report(model)["summary"]
+        self.assertEqual(result["gaps"], zero)
+        self.assertIsNone(result["rates"]["passed"]["percent"])
+
     def test_denominators_and_approved_na(self):
         model = fixture()
         result = report(model, "obligation")

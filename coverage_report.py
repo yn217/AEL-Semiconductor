@@ -3,9 +3,11 @@
 Each obligation is counted once. Only current approvals and current evidence
 can satisfy a metric. Multiple current runs require an explicit selection.
 """
+import json
 from collections import defaultdict
+from pathlib import Path
 
-from model_loader import approved_na
+from model_loader import approved_na, digest
 
 
 def measurements(model, requirement_ids=None, run_id=None):
@@ -66,26 +68,39 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
     def empty_counts():
         return dict.fromkeys(("applicable", "na", "undecided", "plan", "implementation", "evaluated", "passed"), 0)
 
+    def gap_counts():
+        return dict.fromkeys(("unlinked", "insufficient_evidence", "unexecuted", "failed"), 0)
+
+    def add_gaps(gaps, row):
+        if row["applicability"] != "applicable":
+            return
+        insufficient = "select_baseline_run" in row["reasons"] or (row["plan"] and not row["implementation"])
+        gaps["unlinked"] += not row["plan"]
+        gaps["insufficient_evidence"] += bool(insufficient)
+        gaps["unexecuted"] += bool(row["implementation"] and not row["evaluated"] and not insufficient)
+        gaps["failed"] += "fail" in row["reasons"]
+
     def add_count(counts, row):
         counts[{"applicable": "applicable", "NA": "na"}.get(row["applicability"], "undecided")] += 1
         for key in ("plan", "implementation", "evaluated", "passed"):
             counts[key] += row[key]
 
-    def count_metrics(counts):
+    def count_metrics(counts, gaps=None):
         a, n, u = (counts[key] for key in ("applicable", "na", "undecided"))
         def ratio(num, den):
             return dict(numerator=num, denominator=den, percent=round(100 * num / den, 2) if den else None)
-        return dict(counts=counts, rates={"applicability": ratio(a + n, a + n + u),
+        return dict(counts=counts, gaps=gaps if gaps is not None else gap_counts(), rates={"applicability": ratio(a + n, a + n + u),
             **{k: ratio(counts[k], a) for k in ("plan", "implementation", "evaluated", "passed")}})
 
     def metrics(rows):
-        counts = empty_counts()
+        counts, gaps = empty_counts(), gap_counts()
         for row in rows:
             add_count(counts, row)
-        return count_metrics(counts)
+            add_gaps(gaps, row)
+        return count_metrics(counts, gaps)
 
     rows, pattern_groups = [], defaultdict(list)
-    summary_counts = empty_counts()
+    summary_counts, summary_gaps = empty_counts(), gap_counts()
     requirements = sorted((r for r in model.by_kind["Requirement"]
         if (requirement_ids is None or r["id"] in requirement_ids) and r["verificationScope"] == "leaf"
         and r["lifecycle"] != "deprecated" and profile in r["applicability"]["profiles"]), key=lambda r: r["id"])
@@ -138,6 +153,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                         evaluated=bool(evaluated), passed=bool(passed), reasons=issues)
                 row = classify(mapped)
                 add_count(summary_counts, row)
+                add_gaps(summary_gaps, row)
                 if not summary_only:
                     rows.append(row)
                 if by == "pattern" and not summary_only:
@@ -151,7 +167,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
     measured = measurements(model, requirement_ids, run_id)
     measured_rows = None if summary_only else list(measured)
     count = sum(1 for _ in measured) if summary_only else len(measured_rows)
-    summary_result = count_metrics(summary_counts)
+    summary_result = count_metrics(summary_counts, summary_gaps)
     summary_result["functionalCoverage"] = dict(measurements=count)
     if summary_only:
         return dict(summary=summary_result)
@@ -173,3 +189,61 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
 def summary(model):
     """Compute aggregate counts without retaining per-obligation report rows."""
     return report(model, summary_only=True)["summary"]
+
+
+FUNCTIONAL_COVERAGE_SCHEMA = Path(__file__).resolve().parent / "schemas/functional-coverage-candidate.schema.json"
+
+
+def functional_coverage_digest(data):
+    """Digest of definitions and bins only; measurements are bound to it."""
+    return digest({"definitions": data.get("definitions", []), "bins": data.get("bins", [])})
+
+
+def check_functional_coverage(data):
+    """Return error strings for a docs/57 9.1 candidate payload (empty list = consistent)."""
+    from jsonschema import Draft202012Validator
+    schema = json.loads(FUNCTIONAL_COVERAGE_SCHEMA.read_text(encoding="utf8"))
+    errors = [f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: {e.message}"
+              for e in Draft202012Validator(schema).iter_errors(data)]
+    if errors:
+        return sorted(errors)
+    definitions = data.get("definitions", [])
+    bins = data.get("bins", [])
+    parents = {ref for d in definitions for ref in (*d["coverpointRefs"], *d["crossRefs"])}
+    seen = set()
+    for kind, items in (("definition", definitions), ("bin", bins)):
+        for item in items:
+            if (kind, item["id"]) in seen:
+                errors.append(f"duplicate {kind} id: {item['id']}")
+            seen.add((kind, item["id"]))
+    for item in bins:
+        if item["parentRef"] not in parents:
+            errors.append(f"bin {item['id']}: unknown parentRef {item['parentRef']}")
+    bin_ids = {item["id"] for item in bins}
+    keys = set()
+    for m in data.get("measurements", []):
+        if m["binRef"] not in bin_ids:
+            errors.append(f"measurement {m['runId']}/{m['binRef']}: unknown binRef")
+        key = (m["runId"], m["instanceRef"], m["binRef"])
+        if key in keys:
+            errors.append(f"duplicate measurement: {'/'.join(key)}")
+        keys.add(key)
+    return sorted(errors)
+
+
+def measurement_state(measurement, current_digest=None):
+    """Classify one measurement without turning missing data into zero.
+
+    A digest from another definition version is reported as unknown, not reused.
+    """
+    status = measurement.get("status")
+    if current_digest is not None and measurement.get("definitionDigest") != current_digest:
+        return {"state": "unknown", "hitCount": None, "reason": "definition_digest_mismatch"}
+    if status == "measured":
+        count = measurement.get("hitCount")
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            return {"state": "unknown", "hitCount": None, "reason": "measured_without_count"}
+        return {"state": "hit" if count else "zero_hit", "hitCount": count, "reason": None}
+    if status in ("not_collected", "unsupported"):
+        return {"state": status, "hitCount": None, "reason": None}
+    return {"state": "unknown", "hitCount": None, "reason": "status_unknown"}

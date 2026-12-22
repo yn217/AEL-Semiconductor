@@ -78,6 +78,27 @@ class GapDraftTest(unittest.TestCase):
         with self.assertRaises(gap_drafts.DraftConflict):
             gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 1)
 
+    @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
+    def test_one_expectation_fix_shows_impact_on_several_obligations_and_patterns(self, _gaps):
+        # GREV-AT-05
+        req = lambda: dict(kind='Requirement', sourceAnchors=['A'])
+        self.model.records = {
+            'R1': req(), 'R2': req(), 'R9': dict(kind='Requirement', sourceAnchors=['Z']),
+            'OB1': dict(kind='VerificationObligation', requirementId='R1'),
+            'OB2': dict(kind='VerificationObligation', requirementId='R2'),
+            'OB9': dict(kind='VerificationObligation', requirementId='R9'),
+            'VP1': dict(kind='VerificationPattern', requirements=['R1']),
+            'VP2': dict(kind='VerificationPattern', requirements=['R2']),
+        }
+        self.model.reviews = {}
+        first = gap_drafts.save(self.model, self.body)
+        impact = gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 1)['impact']
+        self.assertEqual(impact['requirements'], dict(ids=['R1', 'R2'], total=2))
+        self.assertEqual(impact['obligations'], dict(ids=['OB1', 'OB2'], total=2))
+        self.assertEqual(impact['patterns'], dict(ids=['VP1', 'VP2'], total=2))
+        self.assertEqual((impact['rtl']['status'], impact['verification']['status']), ('no_link', 'no_link'))
+        self.assertEqual(impact['executed'], 'not_assessed')
+
     def test_concurrent_revision_has_one_winner(self):
         first = gap_drafts.save(self.model, self.body)
         def update(token):

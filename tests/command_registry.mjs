@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict'
+import {createCommandRegistry,DEFAULT_COMMAND_BINDINGS,PERSONAL_BINDINGS_KEY,bindingOf} from '../viewer/command-registry.mjs'
+
+const memory=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,v),m}}
+const calls=[]
+function build(opts){
+  const registry=createCommandRegistry(opts)
+  for(const [id,defaultBinding] of Object.entries(DEFAULT_COMMAND_BINDINGS))
+    registry.register({id,label:id,scope:'workbench',ariaLabel:id+' aria',defaultBinding,
+      enabledPredicate:ctx=>ctx.disabled!==id,execute:()=>{calls.push(id);return id}})
+  return registry
+}
+const key=(k,o={})=>({key:k,preventDefault(){this.prevented=true},target:{tagName:'DIV'},...o})
+
+{ // contract shape and validation
+  const r=createCommandRegistry()
+  assert.throws(()=>r.register({id:'a'}),TypeError)
+  const ok={id:'a',label:'A',scope:'s',ariaLabel:'A',enabledPredicate:()=>true,execute:()=>1}
+  r.register(ok);assert.throws(()=>r.register(ok),/Duplicate/)
+  assert.throws(()=>r.register({...ok,id:'b',ariaLabel:''}),TypeError)
+  assert.equal(r.binding('a'),null)
+  assert.equal(r.binding('missing'),undefined)
+}
+{ // menu/toolbar/keyboard share execute; defaults
+  const r=build();calls.length=0
+  assert.deepEqual(await r.run('search.global'),{status:'executed',id:'search.global',result:'search.global'})
+  const e=key('F',{ctrlKey:true,shiftKey:true})
+  assert.deepEqual(await r.handleKey(e),{handled:true,id:'search.global'})
+  assert.ok(e.prevented)
+  assert.equal((await r.handleKey(key('F8',{shiftKey:true}))).id,'related.previous')
+  assert.equal((await r.handleKey(key('F8'))).id,'related.next')
+  assert.equal((await r.handleKey(key('Escape'))).id,'popup.close')
+  assert.equal((await r.handleKey(key('Tab',{shiftKey:true}))).id,'focus.previous')
+  assert.deepEqual(calls.slice(0,2),['search.global','search.global'])
+  assert.deepEqual(r.defaultConflicts(),[])
+}
+{ // disabled / unknown / throwing predicate are not executed or treated as enabled
+  const r=build();calls.length=0
+  assert.equal((await r.run('related.next',{disabled:'related.next'})).status,'disabled')
+  const e=key('F8');assert.equal((await r.handleKey(e,{disabled:'related.next'})).reason,'disabled')
+  assert.ok(!e.prevented)
+  assert.equal((await r.run('nope')).status,'unknown')
+  r.register({id:'bad',label:'b',scope:'s',ariaLabel:'b',enabledPredicate:()=>{throw Error('x')},execute:()=>calls.push('bad')})
+  assert.equal((await r.run('bad')).status,'unknown')
+  assert.equal((await r.run('bad')).id,'bad')
+  assert.ok(!calls.includes('bad'))
+  r.register({id:'maybe',label:'m',scope:'s',ariaLabel:'m',enabledPredicate:()=>undefined,execute:()=>calls.push('maybe')})
+  assert.equal((await r.run('maybe')).status,'unknown')
+  assert.ok(!calls.includes('maybe'))
+}
+{ // IME, reserved, editing are not hijacked
+  const r=build({reserved:['Ctrl+Shift+F']});calls.length=0
+  assert.equal((await r.handleKey(key('F8',{isComposing:true}))).reason,'composing')
+  assert.equal((await r.handleKey(key('Process',{keyCode:229}))).reason,'composing')
+  assert.equal((await r.handleKey(key('F8',{keyCode:229}))).reason,'composing')
+  assert.equal((await r.handleKey(key('F',{ctrlKey:true,shiftKey:true}))).reason,'reserved')
+  assert.equal(r.setBinding('related.next','Ctrl+Shift+F').reason,'reserved')
+  const r2=build();r2.setBinding('search.global','F')
+  const input={tagName:'INPUT',type:'text'}
+  assert.equal((await r2.handleKey(key('f',{target:input}))).reason,'editing')
+  assert.equal((await r2.handleKey(key('f',{target:{tagName:'DIV',isContentEditable:true}}))).reason,'editing')
+  assert.equal((await r2.handleKey(key('f',{target:{tagName:'DIV'}}))).handled,true)
+  assert.equal((await r2.handleKey(key('F8',{target:input}))).handled,true)
+  assert.equal((await r2.handleKey(key('c',{ctrlKey:true,target:input}))).reason,'editing')
+  assert.equal((await r2.handleKey(key('Control',{ctrlKey:true}))).reason,'no-binding')
+  assert.deepEqual(calls,['search.global','related.next'])
+}
+{ // changeable bindings, conflicts, personal storage only
+  const s=memory(),r=build({storage:s})
+  assert.deepEqual(r.setBinding('search.global','F8'),{ok:false,reason:'conflict',with:['related.next']})
+  assert.equal(r.setBinding('search.global','').reason,'invalid-binding')
+  assert.equal(r.setBinding('nope','X').reason,'unknown-command')
+  assert.equal(s.m.size,0)
+  assert.deepEqual(r.setBinding('related.next','F9'),{ok:true})
+  assert.equal(r.binding('related.next'),'F9')
+  assert.equal((await r.handleKey(key('F8'))).reason,'no-binding')
+  assert.equal((await r.handleKey(key('F9'))).id,'related.next')
+  assert.deepEqual(Object.keys(JSON.parse(s.m.get(PERSONAL_BINDINGS_KEY))),['related.next'])
+  assert.equal(build({storage:s}).binding('related.next'),'F9')
+  r.setBinding('related.next',null);assert.equal(r.binding('related.next'),null)
+  r.resetBinding('related.next');assert.equal(r.binding('related.next'),'F8')
+  const failing={getItem:()=>null,setItem:()=>{throw Error('quota')}}
+  const r3=build({storage:failing});assert.equal(r3.setBinding('related.next','F9').reason,'storage')
+  assert.equal(r3.binding('related.next'),'F8')
+  for(const raw of ['{bad','[1]','null','{"related.next":5}'])
+    assert.equal(build({storage:{getItem:()=>raw,setItem(){}}}).binding('related.next'),'F8')
+}
+{ // duplicate default bindings are reported, not silently resolved
+  const r=createCommandRegistry()
+  for(const id of ['x','y'])r.register({id,label:id,scope:'s',ariaLabel:id,defaultBinding:'F2',enabledPredicate:()=>true,execute:()=>id})
+  assert.deepEqual(r.defaultConflicts(),['x','y'])
+  const e=key('F2');assert.deepEqual(await r.handleKey(e),{handled:false,reason:'ambiguous',ids:['x','y']})
+  assert.ok(!e.prevented)
+  assert.equal(bindingOf({key:'a',ctrlKey:true}),'Ctrl+A')
+}
+console.log('command registry ok')

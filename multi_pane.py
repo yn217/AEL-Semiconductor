@@ -1,0 +1,102 @@
+"""Selection event contract of docs/70 6.2 (token, context check, reveal planning).
+
+Unspecified rules (candidate ordering priority, tie-breaks) are not invented:
+candidates keep input order and unknown link kinds are reported as unknown.
+"""
+
+DIRECT, CANDIDATE, INDIRECT = "direct", "candidate", "indirect"
+
+
+def tab_key(tab):
+    key = (tab["artifactId"], tab["viewKind"], tab["snapshotId"], tab["profileId"])
+    return key + (tab["instanceRef"],) if tab.get("instanceRef") else key
+
+
+class SelectionCoordinator:
+    def __init__(self, snapshot_id, profile_id):
+        self.snapshot_id = snapshot_id
+        self.profile_id = profile_id
+        self.context_epoch = 0
+        self._seq = 0
+        self.selection = None
+        self.related = []
+        self.history = []
+
+    def change_context(self, snapshot_id=None, profile_id=None):
+        self.context_epoch += 1
+        self.snapshot_id = snapshot_id or self.snapshot_id
+        self.profile_id = profile_id or self.profile_id
+        return self.context_epoch
+
+    def user_select(self, stable_id, source_pane):
+        """Only a user event issues a token; the newest token wins."""
+        self._seq += 1
+        self.selection = {"token": self._seq, "contextEpoch": self.context_epoch,
+                          "snapshotId": self.snapshot_id, "profileId": self.profile_id,
+                          "stableId": stable_id, "sourcePane": source_pane}
+        self.history.append(("select", stable_id))
+        return dict(self.selection)
+
+    def manual_scroll(self, pane_id):
+        return None  # not a selection change: no token, no history
+
+    def accepts(self, response):
+        s = self.selection
+        reasons = []
+        if s is None:
+            return False, ["no-selection"]
+        if response.get("token") != s["token"]:
+            reasons.append("token")
+        if response.get("contextEpoch") != self.context_epoch:
+            reasons.append("contextEpoch")
+        if (response.get("snapshotId") != self.snapshot_id
+                or response.get("profileId") != self.profile_id):
+            reasons.append("snapshot/profile")
+        return not reasons, reasons
+
+    def resolve(self, response, panes):
+        """response: {token,contextEpoch,snapshotId,profileId,links:[{paneId,tabKey,kind,target}]}
+        panes: {paneId: {"tabKey":tuple, "follow":bool}}
+        A rejected response changes nothing."""
+        ok, reasons = self.accepts(response)
+        if not ok:
+            return {"status": "discarded", "reasons": reasons, "reveals": [], "related": self.related}
+        by_pane = {}
+        for link in response.get("links", []):
+            by_pane.setdefault(link["paneId"], []).append(link)
+        related, reveals, outcomes = [], [], {}
+        for pane_id, pane in panes.items():
+            if pane_id == self.selection["sourcePane"]:
+                continue
+            links = by_pane.get(pane_id, [])
+            tab_links = [l for l in links if tuple(l["tabKey"]) == tuple(pane["tabKey"])]
+            related.extend(links)
+            known = [l for l in tab_links if l["kind"] in (DIRECT, CANDIDATE, INDIRECT)]
+            direct = [l for l in known if l["kind"] == DIRECT]
+            if not links:
+                outcomes[pane_id] = "missing"
+            elif not tab_links:
+                outcomes[pane_id] = "tab-mismatch"
+            elif len(known) != len(tab_links):
+                outcomes[pane_id] = "unknown"
+            elif len(direct) > 1 or (direct and len({l["target"] for l in known}) > 1):
+                outcomes[pane_id] = "ambiguous"
+            elif len(direct) == 1:
+                if not pane.get("follow", True):
+                    outcomes[pane_id] = "follow-off"
+                else:
+                    outcomes[pane_id] = "reveal"
+                    reveals.append({"paneId": pane_id, "target": direct[0]["target"],
+                                    "token": self.selection["token"], "programmatic": True})
+            else:
+                outcomes[pane_id] = "candidate-only" if all(
+                    l["kind"] == CANDIDATE for l in known) else "indirect-only"
+        self.related = related
+        return {"status": "accepted", "reasons": [], "reveals": reveals,
+                "related": related, "outcomes": outcomes}
+
+    def reveal_event(self, reveal, user_initiated=False):
+        """Programmatic reveals never re-enter user_select."""
+        if not user_initiated:
+            return None
+        return self.user_select(reveal["target"], reveal["paneId"])

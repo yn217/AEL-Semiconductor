@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI provider adapter per-target response draft 1 (docs/87 7.2)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["results"],
+  "properties": {
+    "results": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["targetKey", "candidates", "evidenceRefs", "unresolved", "limitations"],
+        "properties": {
+          "targetKey": {"type": "string", "minLength": 1},
+          "candidates": {"type": "array", "items": {"type": "object"}},
+          "evidenceRefs": {"type": "array", "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["artifactId", "quote"],
+            "properties": {"artifactId": {"type": "string", "minLength": 1}, "quote": {"type": "string", "minLength": 1}}}},
+          "unresolved": {"type": "array", "items": {"type": "string"}},
+          "limitations": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    }
+  }
+}

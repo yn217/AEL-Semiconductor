@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "docs/90 8.2 expression engine AST candidate draft (not part of record.schema.json)",
+  "oneOf": [
+    {"$ref": "#/$defs/exprNode"},
+    {"$ref": "#/$defs/evalContext"},
+    {"$ref": "#/$defs/evalResult"}
+  ],
+  "$defs": {
+    "phase": {"enum": ["pre_sample", "sampled", "post_update"]},
+    "text": {"type": "string", "minLength": 1},
+    "literal": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {"enum": ["Bool", "Int", "UInt", "Bits", "Enum", "Quantity"]},
+        "value": {},
+        "width": {"type": "integer", "minimum": 1},
+        "signed": {"type": "boolean"},
+        "logicStates": {"type": "boolean"},
+        "digits": {"type": "string", "pattern": "^[01xz]+$"},
+        "enumRef": {"$ref": "#/$defs/text"},
+        "unit": {"$ref": "#/$defs/text"}
+      }
+    },
+    "exprNode": {
+      "type": "object",
+      "required": ["id", "kind", "sourceSpan", "children", "typeRef", "resolution", "provenance"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/text"},
+        "kind": {"enum": ["literal", "ref", "unary", "binary", "call"]},
+        "sourceSpan": {
+          "type": "object",
+          "required": ["artifactId", "startByte", "endByte"],
+          "properties": {
+            "artifactId": {"$ref": "#/$defs/text"},
+            "startByte": {"type": "integer", "minimum": 0},
+            "endByte": {"type": "integer", "minimum": 0}
+          }
+        },
+        "children": {"type": "array", "items": {"$ref": "#/$defs/exprNode"}},
+        "typeRef": {"type": ["string", "object", "null"]},
+        "resolution": {"type": ["string", "object", "null"]},
+        "provenance": {"type": ["string", "object", "null"]},
+        "literal": {"$ref": "#/$defs/literal"},
+        "ref": {
+          "type": "object",
+          "required": ["symbolRef", "domainRef", "phase", "cycleOffset"],
+          "properties": {
+            "symbolRef": {"$ref": "#/$defs/text"},
+            "domainRef": {"$ref": "#/$defs/text"},
+            "phase": {"$ref": "#/$defs/phase"},
+            "cycleOffset": {"type": "integer", "minimum": 0}
+          }
+        },
+        "operator": {"enum": ["!", "-", "~", "||", "&&", "==", "!=", "===", "!==", "<", "<=", ">", ">=", "+", "*", "/", "%"]},
+        "function": {"enum": ["min", "max", "ceil_div", "clog2", "wrap_inc", "is_known", "prev"]},
+        "functionSpecVersion": {"$ref": "#/$defs/text"}
+      }
+    },
+    "evalContext": {
+      "type": "object",
+      "required": ["snapshotId", "profileId", "scopeRef", "event", "domainRef", "phase", "cycleOffset", "bindings", "inputDigest", "limits"],
+      "additionalProperties": false,
+      "properties": {
+        "snapshotId": {"$ref": "#/$defs/text"},
+        "profileId": {"$ref": "#/$defs/text"},
+        "scopeRef": {"$ref": "#/$defs/text"},
+        "event": {"$ref": "#/$defs/text"},
+        "domainRef": {"$ref": "#/$defs/text"},
+        "phase": {"$ref": "#/$defs/phase"},
+        "cycleOffset": {"type": "integer", "minimum": 0},
+        "bindings": {
+          "type": "array",
+          "description": "(symbolRef, at.phase, at.cycleOffset) must be unique",
+          "items": {
+            "type": "object",
+            "required": ["symbolRef", "at", "value"],
+            "properties": {
+              "symbolRef": {"$ref": "#/$defs/text"},
+              "at": {
+                "type": "object",
+                "required": ["phase", "cycleOffset"],
+                "properties": {"phase": {"$ref": "#/$defs/phase"}, "cycleOffset": {"type": "integer", "minimum": 0}}
+              },
+              "value": {"$ref": "#/$defs/literal"}
+            }
+          }
+        },
+        "inputDigest": {"$ref": "#/$defs/text"},
+        "limits": {"type": "object"}
+      }
+    },
+    "evalResult": {
+      "type": "object",
+      "required": ["status", "diagnosticRefs", "dependencyRefs", "inputDigest"],
+      "additionalProperties": false,
+      "properties": {
+        "status": {"enum": ["value", "unknown", "unsupported", "error", "limit"]},
+        "value": {"$ref": "#/$defs/literal"},
+        "typeRef": {"type": ["string", "object", "null"]},
+        "diagnosticRefs": {"type": "array"},
+        "dependencyRefs": {"type": "array"},
+        "inputDigest": {"$ref": "#/$defs/text"}
+      }
+    }
+  }
+}

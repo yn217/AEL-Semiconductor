@@ -1,0 +1,88 @@
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from multi_pane import SelectionCoordinator
+
+TK = ("rtl", "src", "s1", "p1")
+PANES = {"L": {"tabKey": ("spec", "src", "s1", "p1")}, "R": {"tabKey": TK}}
+
+
+def resp(c, kinds, **kw):
+    d = {"token": c.selection["token"], "contextEpoch": c.context_epoch,
+         "snapshotId": c.snapshot_id, "profileId": c.profile_id,
+         "links": [{"paneId": "R", "tabKey": TK, "kind": k, "target": "t%d" % i}
+                   for i, k in enumerate(kinds)]}
+    d.update(kw)
+    return d
+
+
+def new():
+    c = SelectionCoordinator("s1", "p1")
+    c.user_select("req1", "L")
+    return c
+
+
+def test_direct_reveals_once():
+    c = new()
+    r = c.resolve(resp(c, ["direct"]), PANES)
+    assert r["status"] == "accepted" and len(r["reveals"]) == 1
+    assert r["reveals"][0]["token"] == c.selection["token"]
+    assert c.reveal_event(r["reveals"][0]) is None and c.selection["stableId"] == "req1"
+
+
+def test_late_response_discarded_100():
+    c = SelectionCoordinator("s1", "p1")
+    rs = []
+    for i in range(100):
+        c.user_select("r%d" % i, "L")
+        rs.append(resp(c, ["direct"]))
+    out = [c.resolve(x, PANES)["status"] for x in reversed(rs)]
+    assert out.count("accepted") == 1 and out[0] == "accepted"
+    assert c.selection["stableId"] == "r99"
+
+
+def test_mismatch_discarded():
+    c = new()
+    for kw, why in [({"token": 0}, "token"), ({"contextEpoch": 9}, "contextEpoch"),
+                    ({"snapshotId": "s0"}, "snapshot/profile"), ({"profileId": "p0"}, "snapshot/profile")]:
+        r = c.resolve(resp(c, ["direct"], **kw), PANES)
+        assert r["status"] == "discarded" and why in r["reasons"] and not r["reveals"]
+    c.change_context()
+    assert c.resolve(resp(c, ["direct"], contextEpoch=0), PANES)["status"] == "discarded"
+
+
+def test_no_jump_cases():
+    for k, o in {"candidate": "candidate-only", "indirect": "indirect-only"}.items():
+        c = new()
+        r = c.resolve(resp(c, [k]), PANES)
+        assert r["outcomes"]["R"] == o and not r["reveals"] and r["related"]
+    c = new()
+    r = c.resolve(resp(c, ["direct", "direct"]), PANES)
+    assert r["outcomes"]["R"] == "ambiguous" and not r["reveals"]
+    c = new()
+    assert c.resolve(resp(c, []), PANES)["outcomes"]["R"] == "missing"
+    c = new()
+    assert c.resolve(resp(c, ["weird"]), PANES)["outcomes"]["R"] == "unknown"
+
+
+def test_tab_mismatch_and_follow_off():
+    c = new()
+    r = c.resolve(resp(c, ["direct"]), {"R": {"tabKey": ("rtl", "src", "s0", "p1")}})
+    assert r["outcomes"]["R"] == "tab-mismatch" and not r["reveals"]
+    r = c.resolve(resp(c, ["direct"]), {"R": {"tabKey": TK, "follow": False}})
+    assert r["outcomes"]["R"] == "follow-off" and not r["reveals"] and r["related"]
+
+
+def test_scroll_not_selection():
+    c = new()
+    n = len(c.history)
+    assert c.manual_scroll("R") is None and len(c.history) == n
+    assert c.selection["token"] == 1
+
+
+if __name__ == "__main__":
+    for n, f in list(globals().items()):
+        if n.startswith("test_"):
+            f()
+            print("ok", n)

@@ -117,11 +117,18 @@ def diff(model, revision):
     old_rules = {rule['id']: rule for rule in original['rules']}
     new_rules = {rule['id']: rule for rule in candidate['table']['rules']}
     affected = [key for key in approved if old_rules.get(key) != new_rules.get(key)]
+    old_domain = {a['id']: {x['id'] for x in a['partitions']} for a in original['axes']}
+    new_domain = {a['id']: {x['id'] for x in a['partitions']} for a in candidate['table']['axes']}
+    moved = {a for a in old_domain.keys() | new_domain.keys() if old_domain.get(a) != new_domain.get(a)}
+    # An unchanged rule that leaves an edited axis unspecified now matches a different set of rows.
+    widened = [key for key in approved if key in new_rules and new_rules[key] == old_rules.get(key)
+               and any(a not in new_rules[key]['selector'] for a in moved)]
     domain_changed = bool(result['newCoordinates']['count'] != '0' or result['removedCoordinates']['count'] != '0'
                           or original['outputs'] != candidate['table']['outputs'])
     result.update(revision=revision, baseDigest=digest,
                   baseApprovals=dict(count=len(approved), ids=approved[:100]),
                   approvalImpact=dict(changedRulesCount=len(affected), changedRules=affected[:100],
+                                      coverageChangedRulesCount=len(widened), coverageChangedRules=widened[:100],
                                       domainOrOutputsChanged=domain_changed),
                   approvalNote='保存候補は別の版として再レビューが必要です。')
     return result

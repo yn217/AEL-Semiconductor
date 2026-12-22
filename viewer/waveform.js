@@ -1,8 +1,9 @@
 import {request as fetch} from './connection.mjs'
-import {valueAt} from './waveform-values.mjs'
+import {valueAt,signalEvents} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt} from './wave-window.mjs'
 import {formatWaveValue} from './wave-radix.mjs'
 import {createWaveRenderCache} from './wave-pixels.mjs'
+import {buildSignalTable} from './accessibility.mjs'
 import {createWaveResizeScheduler} from './wave-resize.mjs'
 
 export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementContext=()=>null},trigger=null){
@@ -25,7 +26,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     '<button type="button" data-zoom>カーソル付近を拡大</button>'+
     '<label>バス表示 <select data-radix><option value="binary">2進</option><option value="hex">16進</option>'+
     '<option value="unsigned">符号なし10進</option><option value="signed">符号付き10進</option></select></label></form>'+
-    '<p data-status role="status"></p><div class="wave-canvas"><div class="wave-surface"><canvas></canvas><i data-wave-cursor hidden></i></div></div>'+
+    '<p data-status role="status"></p><div class="wave-canvas"><div class="wave-surface"><canvas role="img" aria-label="VCD 波形。同じ内容は下の表で確認できます"></canvas><i data-wave-cursor hidden></i></div></div>'+
+    '<details data-wave-table><summary>波形の値変化を表で確認</summary><div data-wave-table-body></div></details>'+
     '<form data-cursor-form><button type="button" data-prev-change>前の変化</button>' +
     '<label>カーソル tick <input data-tick inputmode="numeric" maxlength="19"></label><button>移動</button>' +
     '<button type="button" data-next-change>次の変化</button></form>' +
@@ -154,8 +156,9 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     canvas.style.width=width+'px';canvas.style.height=height+'px'
     canvas.width=width*dpr;canvas.height=height*dpr;ctx.scale(dpr,dpr)
     ctx.fillStyle='#111b25';ctx.fillRect(0,0,width,height)
-    if(!wave)return
+    if(!wave){$('wave-table-body').replaceChildren();return}
     const start=BigInt(wave.start), end=BigInt(wave.end), span=end-start||1n
+    if($('wave-table').open)$('wave-table-body').replaceChildren(buildSignalTable(wave.signals.map(sig=>({name:sig.name,width:sig.width,events:signalEvents(sig,start,end)})),(v,w)=>formatWaveValue(v,w,$('radix').value)))
     const px=t=>label+Number((BigInt(t)-start)*1000000n/span)/1000000*(width-label-12)
     ctx.font='12px monospace'
     for(let i=0;i<=5;i++){
@@ -326,6 +329,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   $('end').oninput=()=>{$('end').dataset.edited='yes';updateWindowControls()}
   $('window').onsubmit=e=>{e.preventDefault();loadWave()}
   $('radix').onchange=draw
+  $('wave-table').ontoggle=draw
   $('cursor-form').onsubmit=e=>{
     e.preventDefault()
     const text=$('tick').value

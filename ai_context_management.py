@@ -1,0 +1,146 @@
+"""ContextManifest collection order (docs/86 section 7.1)."""
+
+# 対象原文と受入条件は同一段階、参照先と例外も同一段階として扱う。
+_RANK = {
+    "target_source": 0, "acceptance": 0, "chapter_rules": 1,
+    "references": 2, "exceptions": 2, "terms": 3, "structure": 4,
+    "existing_patterns": 5, "rtl": 6,
+}
+
+
+def _rank(layer):
+    return _RANK.get(layer)
+
+
+def _span_key(span):
+    if isinstance(span, (list, tuple)) and len(span) == 2 and all(isinstance(v, int) for v in span):
+        return tuple(span)
+    return (0, 0)
+
+
+def _sort_key(unit):
+    return (_rank(unit.get("sourceLayer")), str(unit.get("artifactId", "")),
+            _span_key(unit.get("span")), str(unit.get("unitId", "")))
+
+
+def _omit(unit, reason, detail=None):
+    item = {"unitId": unit.get("unitId"), "reason": reason, "required": bool(unit.get("required"))}
+    if detail:
+        item["detail"] = detail
+    return item
+
+
+def _expand_references(candidates, by_id, visited, omitted):
+    """Follow refs in deterministic order; each unit is visited once (cycle-safe)."""
+    result = []
+    queue = sorted(candidates, key=_sort_key)
+    done = set()
+    while queue:
+        unit = queue.pop(0)
+        uid = unit["unitId"]
+        if uid in done:
+            continue
+        done.add(uid)
+        visited.add(uid)
+        result.append(unit)
+        for ref in sorted(unit.get("refs") or ()):
+            if ref in visited:
+                continue
+            target = by_id.get(ref)
+            if target is None:
+                omitted.append({"unitId": ref, "reason": "missing",
+                                "required": bool(unit.get("required")), "detail": f"referenced by {uid}"})
+                visited.add(ref)
+            elif target in queue or ref in done:
+                continue
+            else:
+                queue.append(target)
+                queue.sort(key=_sort_key)
+    return result
+
+
+def _select(units, allowlist, budget):
+    by_id, omitted, visited, candidates = {}, [], set(), []
+    for unit in units:
+        uid = unit.get("unitId")
+        if uid is None or uid in by_id:
+            omitted.append(_omit(unit, "unsupported", "missing or duplicate unitId"))
+            continue
+        by_id[uid] = unit
+    for uid in sorted(by_id):
+        unit = by_id[uid]
+        if _rank(unit.get("sourceLayer")) is None:
+            omitted.append(_omit(unit, "unsupported", "unknown sourceLayer"))
+        elif allowlist is not None and unit.get("artifactId") not in allowlist:
+            omitted.append(_omit(unit, "denied", "artifact not in allowlist"))
+        elif not isinstance(unit.get("tokens"), int) or unit["tokens"] < 0:
+            omitted.append(_omit(unit, "unsupported", "token estimate unknown"))
+        elif unit.get("relevant") is False and not unit.get("required"):
+            omitted.append(_omit(unit, "not_relevant"))
+        else:
+            candidates.append(unit)
+            continue
+        visited.add(uid)
+        del by_id[uid]
+    ordered = sorted(_expand_references(candidates, by_id, visited, omitted), key=_sort_key)
+    required_total = sum(u["tokens"] for u in ordered if u.get("required"))
+    if required_total > budget:
+        return {"provided": [], "omitted": omitted, "visited": sorted(visited),
+                "estimatedTokens": 0, "requiredTokens": required_total, "overBudget": True}
+    used, provided = required_total, []
+    for unit in ordered:
+        if unit.get("required"):
+            provided.append(unit)
+        elif used + unit["tokens"] <= budget:
+            provided.append(unit)
+            used += unit["tokens"]
+        else:
+            omitted.append(_omit(unit, "budget"))
+    return {"provided": provided, "omitted": omitted, "visited": sorted(visited),
+            "estimatedTokens": used, "requiredTokens": required_total, "overBudget": False}
+
+
+def _manifest(target_keys, selected, status, queries, candidate_count, budget, reason=None):
+    provided = [{"unitId": u["unitId"], "artifactId": u.get("artifactId"), "span": u.get("span"),
+                 "rawDigest": u.get("rawDigest"), "representation": u.get("representation", "raw"),
+                 "sourceLayer": u.get("sourceLayer"), "required": bool(u.get("required"))}
+                for u in selected["provided"]]
+    out = {"targetKeys": list(target_keys), "status": status, "providedUnits": provided,
+           "omittedUnits": selected["omitted"], "visited": selected["visited"],
+           "searchQueries": list(queries), "candidateCount": candidate_count,
+           "tokenBudget": budget, "estimatedTokens": selected["estimatedTokens"]}
+    if reason:
+        out["reason"] = reason
+    return out
+
+
+def collect_context(target_keys, units, *, token_budget, artifact_allowlist=None, search_queries=()):
+    """Select units in the section 7.1 order. Returns {"status", "manifests"}.
+
+    status: ready (one manifest) / split (one manifest per target) / blocked
+    (required units exceed the budget and cannot be split further). Required
+    units are never truncated. A unit may carry targetKey to bind it to one
+    target; units without it are shared by every target.
+    """
+    targets = sorted(set(target_keys))
+    allow = None if artifact_allowlist is None else set(artifact_allowlist)
+    units = list(units)
+    first = _select(units, allow, token_budget)
+    if not first["overBudget"]:
+        return {"status": "ready",
+                "manifests": [_manifest(targets, first, "ready", search_queries, len(units), token_budget)]}
+    if len(targets) <= 1:
+        return {"status": "blocked", "manifests": [_manifest(
+            targets, first, "blocked", search_queries, len(units), token_budget,
+            "required units exceed token budget and cannot be split")]}
+    manifests = []
+    for target in targets:
+        subset = [u for u in units if u.get("targetKey") in (None, target)]
+        part = _select(subset, allow, token_budget)
+        if part["overBudget"]:
+            manifests.append(_manifest([target], part, "blocked", search_queries, len(subset), token_budget,
+                                       "required units exceed token budget for this target"))
+        else:
+            manifests.append(_manifest([target], part, "ready", search_queries, len(subset), token_budget))
+    status = "blocked" if any(m["status"] == "blocked" for m in manifests) else "split"
+    return {"status": status, "manifests": manifests}

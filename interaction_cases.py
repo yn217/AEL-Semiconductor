@@ -6,6 +6,15 @@ from decision_table import _unique
 import re
 
 
+SAMPLING_PHASES = ("pre", "sample", "post")
+
+
+def _ref(value, label):
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"Invalid {label} reference type")
+    return value
+
+
 def validate_interaction(case, operations):
     steps = _unique(case["steps"], "step")
     occurrences = _unique(case["occurrences"], "occurrence")
@@ -25,13 +34,20 @@ def validate_interaction(case, operations):
         ref = occurrence.get("transactionRef")
         if ref is not None and (not isinstance(ref, str) or not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", ref)):
             raise ValueError("Invalid transaction reference")
-        op, phase, step = occurrence["operationId"], occurrence["phaseId"], occurrence["stepRef"]
+        op = _ref(occurrence["operationId"], "operation")
+        phase = _ref(occurrence["phaseId"], "phase")
+        step = _ref(occurrence["stepRef"], "step")
         if op not in phases or phase not in phases[op] or step not in steps:
             raise ValueError("Unknown occurrence reference")
         if phases[op][phase]["domainRef"] != steps[step]["domainRef"]:
             raise ValueError("Phase and step domains differ")
+        if "domainRef" in case and case["domainRef"] != steps[step]["domainRef"]:
+            raise ValueError("Step domain differs from case domain")
+        sampling = phases[op][phase].get("samplingPhase")
+        if sampling is not None and sampling not in SAMPLING_PHASES:
+            raise ValueError("Invalid sampling phase")
     for relation in case["relations"]:
-        a, b = relation["from"], relation["to"]
+        a, b = _ref(relation["from"], "occurrence"), _ref(relation["to"], "occurrence")
         if a == b or a not in occurrences or b not in occurrences:
             raise ValueError("Invalid temporal reference")
         left, right = (steps[occurrences[key]["stepRef"]] for key in (a, b))
@@ -98,8 +114,10 @@ def validate_interaction(case, operations):
         if relation["kind"] == "distinct" and root(relation["leftLabel"]) == root(relation["rightLabel"]):
             raise ValueError("Conflicting resource relations")
     for expectation in _unique(case["expectations"], "expectation").values():
-        if expectation["stepRef"] not in steps:
+        if not isinstance(expectation["stepRef"], str) or expectation["stepRef"] not in steps:
             raise ValueError("Unknown expectation step")
+        if "phase" in expectation and expectation["phase"] not in SAMPLING_PHASES:
+            raise ValueError("Invalid expectation phase")
     return {"status": "structurally_valid", "behaviorVerified": False}
 
 

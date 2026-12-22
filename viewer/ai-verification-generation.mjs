@@ -1,0 +1,78 @@
+// Workbench view model for AI verification generation (docs/81 §7.4).
+// Missing facts stay 'unknown'; nothing is inferred or defaulted.
+export const UNKNOWN = 'unknown'
+const FAILED = new Set(['blocked', 'failed', 'needs_input'])
+const present = v => Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== ''
+const show = v => present(v) ? (Array.isArray(v) ? v.join(', ') : String(v)) : UNKNOWN
+
+export function keyOf(k) {
+  if (!k || !present(k.obligationId) || !present(k.profileId) || !present(k.viewpointVersion)) return null
+  return [k.obligationId, k.profileId, k.caseId ?? '', k.expectationId ?? '', k.viewpointVersion].join('|')
+}
+
+// Reason a result cannot count as processed, or null when it is a valid candidate.
+function rejection(c, ctx) {
+  if (c.snapshotId !== ctx.snapshotId) return ['stale', 'snapshot mismatch']
+  if (FAILED.has(c.status)) return [c.status, c.reason || UNKNOWN]
+  if (!present(c.stimulus)) return ['queued', 'stimulus missing']
+  if (!['approved_spec', 'derived_candidate', 'TBD'].includes(c.expectedOrigin)) return ['incomplete', 'expectedOrigin unknown']
+  if (!present(c.expected) && c.expectedOrigin !== 'TBD') return ['incomplete', 'expected missing']
+  if (!present(c.observables)) return ['incomplete', 'observables missing']
+  if (!present(c.sourceAnchorRefs)) return ['incomplete', 'evidence missing']
+  return null
+}
+
+export function buildRows(targets, results, ctx) {
+  const byKey = new Map()
+  for (const r of results || []) {
+    const k = keyOf(r.targetKey)
+    if (k) byKey.set(k, r)
+  }
+  return (targets || []).map(t => {
+    const key = keyOf(t.targetKey)
+    const c = key && byKey.get(key)
+    const row = {key, viewpoint: show(t.viewpoint), specAnchors: t.specAnchors || [], spec: show(t.specText),
+      preconditions: UNKNOWN, stimulus: UNKNOWN, expected: UNKNOWN, timing: UNKNOWN, observables: UNKNOWN,
+      evidence: UNKNOWN, duplicate: UNKNOWN, reason: '', refutation: UNKNOWN, state: 'queued', processed: false}
+    if (!key) return {...row, state: 'needs_input', reason: 'targetKey incomplete'}
+    if (t.targetKey.viewpointVersion !== ctx.viewpointVersion || t.targetKey.profileId !== ctx.profileId)
+      return {...row, state: 'stale', reason: 'profile or viewpoint version mismatch'}
+    if (!c) return {...row, reason: 'no response'}
+    const bad = rejection(c, ctx)
+    Object.assign(row, {
+      preconditions: show(c.preconditions), stimulus: show(c.stimulus), timing: show(c.timing),
+      expected: c.expectedOrigin === 'TBD' ? 'TBD' : show(c.expected), observables: show(c.observables),
+      evidence: show(c.sourceAnchorRefs), duplicate: show(c.duplicateOf), refutation: show(c.refutation)})
+    if (bad) return {...row, state: bad[0], reason: bad[1]}
+    if (!present(c.refutation)) return {...row, state: 'review_pending', reason: 'refutation missing'}
+    return {...row, state: 'processed', processed: true}
+  })
+}
+
+export function applyFilter(rows, f = {}) {
+  return rows.filter(r => (!f.state || r.state === f.state) && (!f.viewpoint || r.viewpoint === f.viewpoint))
+}
+
+// Moves to the next unprocessed row within the filter; selection/filter are untouched when none remains.
+export function nextUnprocessed(rows, state) {
+  const list = applyFilter(rows, state.filter)
+  const at = list.findIndex(r => r.key === state.selected)
+  for (let i = at + 1; i < list.length; i++)
+    if (!list[i].processed) return {...state, selected: list[i].key, boundary: false}
+  return {...state, boundary: true}
+}
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]))
+const COLS = ['viewpoint', 'preconditions', 'stimulus', 'expected', 'timing', 'observables', 'evidence', 'duplicate', 'reason']
+
+export function renderHtml(rows, state) {
+  const list = applyFilter(rows, state.filter)
+  const sel = rows.find(r => r.key === state.selected)
+  const head = COLS.map(c => `<th>${c}</th>`).join('')
+  const body = list.map(r => `<tr data-key="${esc(r.key)}" data-state="${r.state}"${r.key === state.selected ? ' aria-selected="true"' : ''}>` +
+    COLS.map(c => `<td data-col="${c}">${esc(r[c])}</td>`).join('') + '</tr>').join('')
+  return `<table data-zone="list"><tr>${head}</tr>${body}</table>` +
+    `<section data-zone="spec">${sel ? esc(sel.spec) : ''}</section>` +
+    `<section data-zone="pattern">${sel ? esc(`${sel.preconditions} / ${sel.stimulus} / ${sel.expected}`) : ''}</section>` +
+    `<section data-zone="refutation">${sel ? esc(sel.refutation) : ''}</section>`
+}

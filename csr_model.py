@@ -128,3 +128,58 @@ def sw_hw_race(old_bit, sw_clear, hw_set, priority=None):
     if sw_clear:
         return dict(status="resolved", next=0)
     return dict(status="resolved", next=old_bit)
+
+
+def field_width(field):
+    """msb-lsb+1, or None when the range is not a valid integer pair."""
+    lsb, msb = field.get("lsb"), field.get("msb")
+    if type(lsb) is not int or type(msb) is not int or lsb < 0 or msb < lsb:
+        return None
+    return msb - lsb + 1
+
+
+def array_address(base, offset, stride, count, index):
+    """base+offset+index*stride; unknown (not a guess) when stride is unspecified for a multi-element array."""
+    for name, value in (("base", base), ("offset", offset), ("count", count), ("index", index)):
+        if not _is_int(value) or value < 0:
+            raise ValueError(f"{name} must be a non-negative integer")
+    if count < 1 or index >= count:
+        raise ValueError("index must satisfy 0 <= index < count")
+    if stride is None:
+        if count == 1:
+            return dict(status="resolved", address=base + offset)
+        return dict(status="unknown", address=None, reason="stride not specified")
+    if not _is_int(stride) or stride < 0:
+        raise ValueError("stride must be a non-negative integer or None")
+    return dict(status="resolved", address=base + offset + index * stride)
+
+
+def rc_read(old, clear_at):
+    """Read-to-clear: the read returns `old`; the clear point must be stated by the caller, else next is unknown."""
+    if not _is_int(old) or old < 0:
+        raise ValueError("old must be a non-negative integer")
+    if clear_at is None:
+        return dict(status="unknown", returned=old, next=None, reason="clear timing not specified")
+    if not isinstance(clear_at, str) or not clear_at:
+        raise ValueError("clear_at must be a non-empty label or None")
+    return dict(status="resolved", returned=old, next=0, clearAt=clear_at)
+
+
+def concurrent_update(old, proposals, order=None):
+    """Same-edge SW/HW/reset updates. `proposals` maps source -> next value computed from the SAME `old`
+    (None = that source does not update). Distinct values without an explicit `order` (highest priority first) are undefined."""
+    if not isinstance(proposals, dict):
+        raise ValueError("proposals must be a dict of source -> next value or None")
+    active = {k: v for k, v in proposals.items() if v is not None}
+    for value in active.values():
+        if not _is_int(value) or value < 0:
+            raise ValueError("proposed values must be non-negative integers or None")
+    if not active:
+        return dict(status="resolved", next=old)
+    if len(set(active.values())) == 1:
+        return dict(status="resolved", next=next(iter(active.values())), sources=sorted(active))
+    if order is None or len(order) != len(set(order)) or any(s not in order for s in active):
+        return dict(status="undefined", next=None, sources=sorted(active),
+                    reason="priority not specified" if order is None else "priority does not cover all sources")
+    winner = next(s for s in order if s in active)
+    return dict(status="resolved", next=active[winner], priority=winner)

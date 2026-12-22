@@ -263,6 +263,47 @@ def validate(obj, project=False):
         raise ValueError(f"{error.json_path}: {error.message[:240]}")
 
 
+@lru_cache(maxsize=1)
+def interface_contract_validator():
+    from jsonschema import Draft202012Validator
+    return Draft202012Validator(read_object(
+        Path(__file__).resolve().parent / "schemas" / "interface-contract-candidate.schema.json"))
+
+
+def validate_interface_contract(obj):
+    error = next(interface_contract_validator().iter_errors(obj), None)
+    if error:
+        raise ValueError(f"{error.json_path}: {error.message[:240]}")
+
+
+def check_interface_contracts(records):
+    """Candidate-only checks: shape, duplicate ids, one profile/snapshot, dangling refs."""
+    problems, by_id = [], {}
+    for index, record in enumerate(records):
+        try:
+            validate_interface_contract(record)
+        except ValueError as exc:
+            problems.append((index, str(exc)))
+            continue
+        if record["id"] in by_id:
+            problems.append((index, f"duplicate id {record['id']}"))
+        by_id.setdefault(record["id"], record)
+    scopes = {(r["profileId"], r["baseSnapshotId"]) for r in by_id.values()}
+    if len(scopes) > 1:
+        problems.append((None, "records mix profile/snapshot"))
+    for rid, record in by_id.items():
+        refs = []
+        if record["kind"] == "InterfaceDefinition":
+            refs = [("channelRefs", r, "Channel") for r in record["channelRefs"]]
+        elif record["kind"] == "Binding":
+            refs = [(f, record[f], "Endpoint") for f in ("producerRef", "consumerRef") if record[f]]
+        for field, ref, kind in refs:
+            target = by_id.get(ref)
+            if target is None or target["kind"] != kind:
+                problems.append((None, f"{rid}.{field}: {ref} is not a {kind} in this bundle"))
+    return problems
+
+
 @lru_cache(maxsize=2048)
 def _checked_json(raw):
     """Cache schema success by value, never by filename, mtime or mutable object."""
@@ -275,6 +316,51 @@ def check_record(r):
         _checked_json(raw)
     else:
         validate(r)
+
+
+CONFIGURATION_SCHEMA = Path(__file__).resolve().parent / "schemas/configuration-contract-candidate.schema.json"
+_CONFIGURATION_KINDS = {"Parameter": "parameter", "VariantConstraint": "variantConstraint",
+                        "ConfigurationProfile": "profile", "VariantResult": "variantResult"}
+
+
+@lru_cache(maxsize=1)
+def configuration_validators():
+    from jsonschema import Draft202012Validator
+    schema = read_object(CONFIGURATION_SCHEMA)
+    return {kind: Draft202012Validator({"$ref": "#/$defs/" + name, "$defs": schema["$defs"]})
+            for kind, name in _CONFIGURATION_KINDS.items()}
+
+
+def check_configuration_records(records):
+    """Check candidate docs/44 9.1 records. Unresolved refs are diagnostics, never legal/illegal."""
+    errors, by_id = [], {}
+    for index, record in enumerate(records):
+        kind = record.get("kind") if isinstance(record, dict) else None
+        validator = configuration_validators().get(kind)
+        if validator is None:
+            errors.append(dict(index=index, rule="unknown-kind", message="unknown configuration record kind"))
+            continue
+        error = next(validator.iter_errors(record), None)
+        if error:
+            errors.append(dict(index=index, rule="schema", message=f"{error.json_path}: {error.message[:240]}"))
+        elif record["id"] in by_id:
+            errors.append(dict(index=index, rule="duplicate-id", id=record["id"], message="duplicate record id"))
+        else:
+            by_id[record["id"]] = record
+    for record in by_id.values():
+        refs = []
+        if record["kind"] == "Parameter":
+            refs = record["dependencyRefs"]
+        elif record["kind"] == "ConfigurationProfile":
+            refs = [b["parameterRef"] for b in record["parameterBindings"]]
+        for ref in refs:
+            target = by_id.get(ref)
+            if target is None or target["kind"] != "Parameter":
+                errors.append(dict(rule="unresolved-ref", id=record["id"], ref=ref, message="reference does not resolve"))
+            elif (target["baseSnapshotId"], target["profileId"]) != (record["baseSnapshotId"], record["profileId"]):
+                errors.append(dict(rule="snapshot-profile-mismatch", id=record["id"], ref=ref,
+                                   message="reference crosses snapshot or profile"))
+    return errors
 
 
 def validate_bundle_chunk(members, start):
@@ -325,6 +411,79 @@ def validate_record_batch(records):
         except (ValueError, TypeError, RecursionError) as exc:
             errors.append(str(exc))
     return errors
+
+@lru_cache(maxsize=1)
+def arbitration_validator():
+    from jsonschema import Draft202012Validator
+    return Draft202012Validator(read_object(Path(__file__).resolve().parent / "schemas" / "arbitration-contract-candidate.schema.json"))
+
+
+def _specified(record, name):
+    field = record.get(name)
+    return field["value"] if isinstance(field, dict) and field.get("state") == "specified" else None
+
+
+def check_arbitration_contract(records, *, snapshot_id, profile):
+    """Candidate docs/43 §9.1 check. Never fills a missing rule: unspecified fields are listed in `unresolved`."""
+    findings, unresolved, valid = [], [], []
+
+    def finding(code, record, **extra):
+        findings.append(dict(code=code, id=record.get("id") if isinstance(record, dict) else None, **extra))
+
+    for record in records:
+        error = next(arbitration_validator().iter_errors(record), None) if isinstance(record, dict) else True
+        if error:
+            finding("SCHEMA", record, message=str(getattr(error, "message", "not an object"))[:240])
+            continue
+        if record["snapshotId"] != snapshot_id:
+            finding("SNAPSHOT_MISMATCH", record, expected=snapshot_id, actual=record["snapshotId"])
+            continue
+        if record["profile"] != profile:
+            finding("PROFILE_MISMATCH", record, expected=profile, actual=record["profile"])
+            continue
+        valid.append(record)
+    ids = Counter(r["id"] for r in valid)
+    for name, count in ids.items():
+        if count > 1:
+            finding("DUPLICATE_ID", {"id": name})
+    arbiters = {r["id"]: r for r in valid if r["kind"] == "Arbiter"}
+    fairness = {r["id"]: r for r in valid if r["kind"] == "Fairness"}
+    requesters = {}
+    for arbiter in arbiters.values():
+        requesters.setdefault(tuple(arbiter["instancePath"]), set()).update(arbiter["requesterRefs"])
+    for record in valid:
+        kind = record["kind"]
+        for name, field in record.items():
+            if isinstance(field, dict) and field.get("state") in ("unknown", "unjudged", "notApplicable"):
+                unresolved.append(dict(id=record["id"], field=name, state=field["state"]))
+        if kind == "Arbiter":
+            ref = _specified(record, "fairnessRef")
+            if ref is not None and ref not in fairness:
+                finding("FAIRNESS_REF_MISSING", record, fairnessRef=ref)
+            grant, accept = _specified(record, "grantEvent"), _specified(record, "acceptEvent")
+            if grant is not None and grant == accept:
+                finding("GRANT_ACCEPT_CONFLATED", record, event=grant)
+        elif kind == "Fairness":
+            if _specified(record, "bound") is not None and not record["assumptions"]:
+                finding("FAIRNESS_ASSUMPTIONS_MISSING", record)
+            if _specified(record, "bound") is not None and _specified(record, "unit") is None:
+                finding("FAIRNESS_UNIT_MISSING", record)
+        else:
+            known = requesters.get(tuple(record["instancePath"]), set())
+            if record["requesterRef"] not in known:
+                finding("REQUESTER_UNKNOWN", record, requesterRef=record["requesterRef"])
+            owner = _specified(record, "lockOwner")
+            if owner is not None and owner not in known:
+                finding("LOCK_OWNER_UNKNOWN", record, lockOwner=owner)
+            present, accept = _specified(record, "presentEvent"), _specified(record, "acceptEvent")
+            if present is not None and present == accept:
+                finding("GRANT_ACCEPT_CONFLATED", record, event=present)
+            for name in ("pointerPre", "pointerPost"):
+                value = _specified(record, name)
+                if value is not None and known and value >= len(known):
+                    finding("POINTER_OUT_OF_RANGE", record, field=name, value=value, requesters=len(known))
+    return dict(findings=findings, unresolved=unresolved, accepted=[r["id"] for r in valid])
+
 
 def safe_path(root, name):
     win = PureWindowsPath(name)
@@ -379,12 +538,129 @@ def missing_pattern_expectation(record):
         for cp in expected))
 
 
+STEP_KEYS = {"stepRef", "domainRef", "eventRef", "offset", "repeat", "dependsOn", "parallelGroup"}
+BINDING_KEYS = {"patternRef", "checkpointRef", "signalRefs", "phase", "checkerAnchorRefs",
+                "expectedOrigin", "sourceAnchorRefs"}
+
+
+def inspect_pattern_detail(pattern, detail):
+    """Check docs/56 9.1/9.2 extension candidates; never executes them (MVP) nor fills TBD."""
+    diags, manual, unknown = [], [], []
+
+    def diag(code, ref):
+        diags.append({"code": code, "ref": ref})
+
+    pid = pattern.get("id")
+    expected = {e.get("id"): e for e in pattern.get("expected", []) if isinstance(e, dict)}
+    for e in expected.values():
+        if e.get("expected") in ("TBD", "tbd"):
+            diag("expected-tbd-draft", e.get("id"))
+    steps = detail.get("stepSchedules", [])
+    bindings = detail.get("observationBindings", [])
+    by_step = {s.get("stepRef"): s for s in steps}
+    for s in steps:
+        ref = s.get("stepRef")
+        unknown += [{"ref": ref, "attribute": k} for k in s if k not in STEP_KEYS]
+        rep = s.get("repeat")
+        if isinstance(rep, str):
+            manual.append({"ref": ref, "field": "repeat", "value": rep})
+        elif isinstance(rep, bool) or not isinstance(rep, int) or rep <= 0:
+            diag("repeat-not-positive", ref)
+        for dep in s.get("dependsOn", []):
+            if dep not in by_step:
+                diag("unknown-step", ref)
+            elif by_step[dep].get("domainRef") != s.get("domainRef") and s.get("offset") not in (0, None):
+                diag("cross-domain-offset", ref)
+    state = {}
+
+    def visit(ref):
+        if state.get(ref) == 2:
+            return
+        if state.get(ref) == 1:
+            diag("dependency-cycle", ref)
+            return
+        state[ref] = 1
+        for dep in by_step[ref].get("dependsOn", []):
+            if dep in by_step:
+                visit(dep)
+        state[ref] = 2
+
+    for ref in list(by_step):
+        visit(ref)
+    for b in bindings:
+        ref = b.get("checkpointRef")
+        unknown += [{"ref": ref, "attribute": k} for k in b if k not in BINDING_KEYS]
+        if b.get("patternRef") != pid:
+            diag("pattern-ref-mismatch", ref)
+        if ref not in expected:
+            diag("unknown-checkpoint", ref)
+        if not b.get("phase"):
+            diag("expected-time-missing", ref)
+    if steps and not bindings and not expected:
+        diag("stimulus-only", pid)
+    if bindings and not steps and not pattern.get("stimulus"):
+        diag("observation-only", pid)
+    return {"executable": False, "diagnostics": diags, "manualReview": manual,
+            "unknownAttributes": unknown, "status": "unknown" if unknown or manual else "checked"}
+
+
 def profiles(record):
     if record["kind"] == "Requirement":
         return record["applicability"]["profiles"]
     if "profileId" in record:
         return [record["profileId"]]
     return record.get("profiles", record.get("scope", []))
+
+
+_SCOREBOARD_REFS = {
+    "matched": ({"expectedRef", "actualRef"}, set()),
+    "wrong-value": ({"expectedRef", "actualRef"}, set()),
+    "order-violation": ({"expectedRef", "actualRef"}, set()),
+    "duplicate": ({"actualRef"}, set()),
+    "extra": ({"actualRef"}, {"expectedRef"}),
+    "unmatched": ({"expectedRef"}, {"actualRef"}),
+    "missing": ({"expectedRef"}, {"actualRef"}),
+}
+
+
+@lru_cache(maxsize=1)
+def _scoreboard_validator():
+    from jsonschema import Draft202012Validator
+    path = Path(__file__).resolve().parent / "schemas/reference-scoreboard-candidate.schema.json"
+    return Draft202012Validator(read_object(path))
+
+
+def check_reference_scoreboard(obj):
+    """Return error strings for a candidate document; empty means well-formed, not verified."""
+    errors = [f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: {e.message}"
+              for e in _scoreboard_validator().iter_errors(obj)]
+    if errors:
+        return errors
+    seen = set()
+    for i, item in enumerate(obj.get("referenceModels", [])):
+        if item["id"] in seen:
+            errors.append(f"referenceModels/{i}: duplicate id {item['id']!r}")
+        seen.add(item["id"])
+    seen = set()
+    for i, item in enumerate(obj.get("expectedTransactions", [])):
+        ident = (item["key"], item["epoch"])
+        if ident in seen:
+            errors.append(f"expectedTransactions/{i}: duplicate key/epoch {ident!r}")
+        seen.add(ident)
+    for i, policy in enumerate(obj.get("comparisonPolicies", [])):
+        names = [rule["fieldRef"] for rule in policy["fieldRules"]]
+        if len(names) != len(set(names)):
+            errors.append(f"comparisonPolicies/{i}: duplicate fieldRef")
+    for i, m in enumerate(obj.get("matchResults", [])):
+        cls = m["classification"]
+        need, forbid = _SCOREBOARD_REFS.get(cls, (set(), set()))
+        errors += [f"matchResults/{i}: {cls} requires {ref}" for ref in sorted(need - m.keys())]
+        errors += [f"matchResults/{i}: {cls} must not have {ref}" for ref in sorted(forbid & m.keys())]
+        if cls == "wrong-value" and not m["fieldMismatches"]:
+            errors.append(f"matchResults/{i}: wrong-value requires fieldMismatches")
+        if cls == "missing" and not m["timeEvidence"]:
+            errors.append(f"matchResults/{i}: missing requires timeEvidence; otherwise use unmatched or unknown")
+    return errors
 
 
 class Model:
@@ -1496,6 +1772,8 @@ class Model:
                 self.check_anchor(r)
             for aid in r.get("sourceAnchors", []):
                 self.ref(rid, aid, "Anchor")
+            if r["kind"] == "DecisionTable":
+                self.check_decision_table(r)
             if r.get("authority") == "source_document" and not r["sourceAnchors"]:
                 self.report("ANC-001", rid, "Missing source anchor", partial=True)
         done = set()
@@ -1546,6 +1824,36 @@ class Model:
                     self.report("TRC-001", rid, "Only candidates for " + rel, warning=True, partial=True)
         from evidence import evaluate
         evaluate(self)
+
+    def check_decision_table(self, r):
+        rid = r["id"]
+        if r["profileId"] not in self.profiles:
+            self.report("REF-001", rid, "Unknown profile: " + r["profileId"])
+        self.ref(rid, r["componentRef"], "Component")
+        anchors = list(r["sourceAnchorRefs"])
+        anchors += [a for c in r["domainConstraints"] for a in c["sourceAnchorRefs"]]
+        for group in ("axes", "outputs"):
+            anchors += [a for item in r[group] for a in item["sourceAnchorRefs"]]
+        anchors += [a for axis in r["axes"] for p in axis["partitions"] for a in p["sourceAnchorRefs"]]
+        anchors += [a for rule in r["rules"] for key in ("sourceAnchorRefs", "priorityAnchorRefs")
+                    for a in rule[key]]
+        for aid in dict.fromkeys(anchors):
+            self.ref(rid, aid, "Anchor")
+        for label, items in (("axis", r["axes"]), ("output", r["outputs"]), ("rule", r["rules"]),
+                             ("domain constraint", r["domainConstraints"])):
+            if len({i["id"] for i in items}) != len(items):
+                self.report("ID-001", rid, f"Duplicate {label} ID")
+        for axis in r["axes"]:
+            if len({p["id"] for p in axis["partitions"]}) != len(axis["partitions"]):
+                self.report("ID-001", rid, "Duplicate partition ID in axis " + axis["id"])
+        partitions = {a["id"]: {p["id"] for p in a["partitions"]} for a in r["axes"]}
+        outputs = {o["id"] for o in r["outputs"]}
+        for rule in r["rules"]:
+            for axis_id, chosen in rule["selector"].items():
+                if axis_id not in partitions or not set(chosen) <= partitions[axis_id]:
+                    self.report("REF-001", rid, f"Rule {rule['id']} selects an unknown axis or partition")
+            if not set(rule["expectations"]) <= outputs:
+                self.report("REF-001", rid, f"Rule {rule['id']} expects an unknown output")
 
     def waivers(self, baseline):
         waivers = self.by_kind["Waiver"][:]
@@ -1707,3 +2015,54 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
     model.diagnostics.sort(key=lambda d: (d["severity"], d["ruleId"], d["entityId"], d.get("artifactId", ""),
                                           tuple(d.get("span", {}).values()), d["message"]))
     return model
+
+
+@lru_cache(maxsize=1)
+def ras_validator():
+    from jsonschema import Draft202012Validator
+    return Draft202012Validator(read_object(Path(__file__).resolve().parent / "schemas/ras-contract-candidate.schema.json"))
+
+
+def check_ras_records(records, snapshot_id, profile_id):
+    """docs/46 §9.1 candidate check. Returns findings; never infers missing values.
+
+    Records of another snapshot/profile are reported as stale and are not used to resolve refs.
+    """
+    findings = []
+
+    def add(code, record, message):
+        findings.append({"code": code, "id": record.get("id") if isinstance(record, dict) else None, "message": message})
+
+    valid, seen = [], set()
+    for record in records:
+        errors = sorted(ras_validator().iter_errors(record), key=lambda e: list(e.path))
+        if errors:
+            add("RAS-SCHEMA", record, errors[0].message[:200])
+            continue
+        if record["id"] in seen:
+            add("RAS-DUPLICATE-ID", record, "duplicate record id")
+            continue
+        seen.add(record["id"])
+        if record["snapshotId"] != snapshot_id or record["profileId"] != profile_id:
+            add("RAS-STALE", record, "snapshot or profile differs from the current one")
+            continue
+        valid.append(record)
+    by_id = {r["id"]: r for r in valid}
+    for r in valid:
+        if r["kind"] == "Protection":
+            width = r["dataBits"] + r["checkBits"]
+            for field in ("guaranteedDetection", "guaranteedCorrection"):
+                if r[field] != "unknown" and r[field] > width:
+                    add("RAS-GUARANTEE-RANGE", r, field + " exceeds dataBits+checkBits")
+            if "unknown" not in (r["guaranteedDetection"], r["guaranteedCorrection"]) \
+                    and r["guaranteedCorrection"] > r["guaranteedDetection"]:
+                add("RAS-GUARANTEE-ORDER", r, "guaranteedCorrection exceeds guaranteedDetection")
+        elif r["kind"] == "FaultInjection":
+            target = by_id.get(r["targetRef"])
+            if target is None:
+                add("RAS-REF", r, "targetRef not found among current-snapshot records")
+            elif target["kind"] != "Protection":
+                add("RAS-REF-KIND", r, "targetRef is not a Protection")
+            elif max(r["bitPositions"]) >= target["dataBits"] + target["checkBits"]:
+                add("RAS-BIT-RANGE", r, "bitPositions outside dataBits+checkBits")
+    return findings

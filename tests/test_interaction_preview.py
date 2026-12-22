@@ -51,6 +51,8 @@ class InteractionPreviewTest(unittest.TestCase):
             page = interaction_page(model, multi_ops=('READ', 'WRITE'))
             selected = next(c for c in page['cases'] if c['id'] == case['id'])
             self.assertEqual(selected['occurrenceCount'], 3)
+            self.assertEqual(page['coverage']['unexpandedRange'], 'not_enumerated')
+            self.assertEqual(page['coverage']['mode'], 'manual_registration')
             self.assertNotIn(case['id'], [c['id'] for c in interaction_page(model, multi_ops=('RESET',))['cases']])
             with self.assertRaises(ValueError):
                 interaction_page(model, multi_ops=('UNKNOWN',))
@@ -358,7 +360,7 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual(ids(same['OPC-AXX-03']), ids(same['OPC-AXX-04']))
         self.assertEqual(ids(same['OPC-AXX-03']), ['same_edge:WRITE[T1]>WRITE[T2]'])
         self.assertEqual(len({p['id'] for pairs in before.values() for p in pairs}), 3)
-        self.assertEqual(cell, [dict(left='WRITE', right='WRITE', count=3)])  # the operation matrix keeps its meaning
+        self.assertEqual(cell, [dict(left='WRITE', right='WRITE', count=3, diagonal=True, directed=True)])  # the operation matrix keeps its meaning
         for bad in ('', '  ', 5, 'x' * 129, 'T1]>WRITE[T2', 'a:b', 'a b'):
             base['cases'] = [case('OPC-AXX-09', 'before', bad, 'T2')]
             with TemporaryDirectory() as folder:
@@ -367,6 +369,30 @@ class InteractionPreviewTest(unittest.TestCase):
                 model = SimpleNamespace(root=Path(folder).resolve(), profile='default', snapshot_id='S', records={})
                 with self.assertRaises(ValueError, msg=repr(bad)):
                     interaction_page(model, size=5)
+
+    def test_same_and_distinct_resources_are_exposed_per_case(self):
+        """OPC-AT-05: same vs distinct resource relations are returned, never inferred."""
+        base = json.loads((ROOT / 'examples/sync_fifo/analysis/interaction-preview.json').read_text(encoding='utf8'))
+
+        def case(case_id, kind):
+            occ = [dict(id=i, operationId='WRITE', phaseId='request', stepRef='S0', transactionRef=t, resourceLabel=r)
+                   for i, t, r in (('A', 'T1', 'r1'), ('B', 'T2', 'r2'))]
+            return dict(id=case_id, title=case_id, initial='', steps=[dict(id='S0', edge=0, domainRef='CLK')],
+                        expectations=[], occurrences=occ,
+                        relations=[dict(kind='same_edge', domainRef='CLK', **{'from': 'A', 'to': 'B'},
+                                        minOffset=0, maxOffset=0)],
+                        resourceBindings=[dict(label='r1'), dict(label='r2')],
+                        resourceRelations=[] if kind is None else [dict(kind=kind, leftLabel='r1', rightLabel='r2')])
+        base['cases'] = [case('OPC-RS-01', 'same'), case('OPC-RS-02', 'distinct'), case('OPC-RS-03', None)]
+        with TemporaryDirectory() as folder:
+            (Path(folder) / 'analysis').mkdir()
+            (Path(folder) / 'analysis/interaction-preview.json').write_text(json.dumps(base), encoding='utf8')
+            model = SimpleNamespace(root=Path(folder).resolve(), profile='default', snapshot_id='S', records={})
+            got = {k: interaction_page(model, case_id=k)['case']['resourceRelations'] for k in
+                   ('OPC-RS-01', 'OPC-RS-02', 'OPC-RS-03')}
+        self.assertEqual([r['kind'] for r in got['OPC-RS-01']], ['same'])
+        self.assertEqual([r['kind'] for r in got['OPC-RS-02']], ['distinct'])
+        self.assertEqual(got['OPC-RS-03'], [])
 
 
 if __name__ == '__main__':

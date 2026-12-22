@@ -1,0 +1,89 @@
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from coherency_exploration import MODIFIERS, OPERATIONS, explore, is_current
+
+BASE = dict(profile='P1', snapshot='S1', operations=list(OPERATIONS))
+
+
+def find(result, ops, relation, modifier):
+    return next(i for i in result['items'] if i['ops'] == ops and i['relation'] == relation and i['modifier'] == modifier)
+
+
+class ExplorationTests(unittest.TestCase):
+    def test_enumerates_all_axes(self):
+        result = explore(BASE)
+        self.assertEqual(result['summary']['total'], 15 * 2 * len(MODIFIERS))
+        self.assertEqual({i['modifier'] for i in result['items']}, set(MODIFIERS))
+        self.assertEqual(result['summary']['unexplored'], result['summary']['total'])
+        self.assertFalse(result['summary']['complete'])
+        self.assertEqual(len({i['id'] for i in result['items']}), result['summary']['total'])
+
+    def test_different_line_is_not_same_line_conflict(self):  # COH-D05
+        result = explore(BASE)
+        self.assertFalse(find(result, ['write', 'write'], 'different_line', 'conflicting_owner')['sameLineConflict'])
+        self.assertTrue(find(result, ['write', 'write'], 'same_line', 'conflicting_owner')['sameLineConflict'])
+
+    def test_unsourced_expectation_stays_unknown(self):
+        result = explore(dict(BASE, expectations=[dict(match=dict(ops=['evict', 'snoop']), outcome='x')]))
+        item = find(result, ['evict', 'snoop'], 'same_line', 'dirty')
+        self.assertEqual(item['expected'], 'unknown')
+        self.assertEqual(len(result['rejectedRules']), 1)
+
+    def test_sourced_expectation_and_conflict(self):
+        good = dict(match=dict(ops=['evict', 'snoop'], relation='same_line'), outcome='A', anchors=['a1'])
+        result = explore(dict(BASE, expectations=[good]))
+        self.assertEqual(find(result, ['evict', 'snoop'], 'same_line', 'clean')['expected'], 'A')
+        self.assertEqual(find(result, ['evict', 'snoop'], 'different_line', 'clean')['expected'], 'unknown')
+        other = dict(good, outcome='B')
+        result = explore(dict(BASE, expectations=[good, other]))
+        item = find(result, ['evict', 'snoop'], 'same_line', 'clean')
+        self.assertEqual(item['expected'], 'unknown')
+        self.assertTrue(item['expectationConflict'])
+
+    def test_out_of_scope_needs_reason_and_anchor(self):
+        bad = dict(match=dict(modifier='agent_reset'))
+        result = explore(dict(BASE, exclusions=[bad]))
+        self.assertEqual(result['summary']['outOfScope'], 0)
+        self.assertEqual(len(result['rejectedRules']), 1)
+        good = dict(match=dict(modifier='agent_reset'), reason='no reset in this profile', anchors=['s7'])
+        result = explore(dict(BASE, exclusions=[good]))
+        item = find(result, ['read', 'read'], 'same_line', 'agent_reset')
+        self.assertEqual(item['status'], 'out_of_scope')
+        self.assertEqual(item['sourceAnchorRefs'], ['s7'])
+        self.assertEqual(find(result, ['read', 'read'], 'same_line', 'dirty')['status'], 'unexplored')
+        self.assertEqual(result['summary']['outOfScope'], 15 * 2)
+
+    def test_obligation_mapping_and_unmapped(self):
+        result = explore(dict(BASE, obligations=[dict(id='OBL-1', match=dict(modifier='barrier'))]))
+        self.assertEqual(find(result, ['read', 'write'], 'same_line', 'barrier')['obligationRefs'], ['OBL-1'])
+        item = find(result, ['read', 'write'], 'same_line', 'dirty')
+        self.assertEqual(item['obligationRefs'], [])
+        self.assertFalse(item['obligationMapped'])
+        self.assertEqual(result['summary']['unmappedToObligation'], 15 * 2 * 5)
+
+    def test_profile_and_snapshot_change_identity_and_currency(self):
+        a, b = explore(BASE), explore(dict(BASE, profile='P2'))
+        self.assertNotEqual(a['items'][0]['id'], b['items'][0]['id'])
+        self.assertTrue(is_current(a, 'P1', 'S1'))
+        self.assertFalse(is_current(a, 'P1', 'S2'))
+        self.assertEqual(explore(dict(BASE, snapshot='S2'))['items'][0]['id'], a['items'][0]['id'])
+
+    def test_subset_of_operations(self):
+        self.assertEqual(explore(dict(BASE, operations=['read']))['summary']['total'], 2 * len(MODIFIERS))
+
+    def test_invalid_input(self):
+        for bad in (None, dict(BASE, profile=''), dict(BASE, snapshot=None), dict(BASE, operations=[]),
+                    dict(BASE, operations=['read', 'read']), dict(BASE, operations=['fence']),
+                    dict(BASE, obligations=[dict(match=dict(modifier='dirty'))]),
+                    dict(BASE, exclusions=[dict(match=dict(modifier='nope'))]),
+                    dict(BASE, expectations=[dict(match={})]),
+                    dict(BASE, expectations=[dict(match=dict(color='x'))])):
+            with self.assertRaises(ValueError):
+                explore(bad)
+
+
+if __name__ == '__main__':
+    unittest.main()

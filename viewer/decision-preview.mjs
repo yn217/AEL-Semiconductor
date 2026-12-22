@@ -3,6 +3,7 @@ import {setupCombinationNavigation,takeCombinationResume} from './combination-na
 
 const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
 const CSV_ROW_LIMIT=200n
+import {createEvaluationRun,describeEvaluation} from './decision-coverage.mjs'
 const CSV_PAGE_SIZE=100n
 const CSV_GAP_PAGES=10
 
@@ -110,13 +111,16 @@ export function buildTwoAxisMatrix(rows,rowAxis,colAxis,outputId){
 
 // Aggregate bounded server pages without retaining every row. Keep the first
 // evidence reference per cell so it can still open its original source.
-export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,signal,start=0n}){
+// stopSignal ends the scan early and keeps the pages already aggregated.
+export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,signal,start=0n,stopSignal,onProgress}){
   const cells=new Map(),rowValues=new Set(),colValues=new Set()
-  let cursor=start,total=0n,complete=false
+  let cursor=start,total=0n,complete=false,stopped=false
   for(let page=0;page<100&&cursor-start<10000n;page++){
     if(signal.aborted)throw Error('マトリクス集計を中止しました。')
+    if(stopSignal?.aborted){stopped=true;break}
     const data=await fetchPage(cursor)
     if(signal.aborted)throw Error('マトリクス集計を中止しました。')
+    if(stopSignal?.aborted){stopped=true;break}
     const count=BigInt(data.total)
     if((page&&count!==total)||count<cursor)throw Error('マトリクスのページ位置が無効です。')
     total=count
@@ -137,8 +141,9 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
     const next=BigInt(data.next)
     if(next<=cursor||next>total)throw Error('マトリクスのページ位置が無効です。')
     cursor=next
+    onProgress?.(cursor,total)
   }
-  return {cells,rowValues:[...rowValues],colValues:[...colValues],start,scanned:cursor,total,complete}
+  return {cells,rowValues:[...rowValues],colValues:[...colValues],start,scanned:cursor,total,complete,stopped}
 }
 export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
   const columns=['caseId',...axes,...outputs.flatMap(id=>[id+':state',id+':expectation']),'hasGap']
@@ -179,7 +184,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     '<p>Ctrl で複数選択、Shift で範囲選択できます。列境界はドラッグまたは矢印キーで調整します。</p>'+
     '<div class="decision-scroll"><table role="grid"><colgroup></colgroup><thead></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'+
-    '<nav data-matrix-nav hidden><button data-matrix-prev>前の集計範囲</button><button data-matrix-next>次の集計範囲</button></nav>'+
+    '<nav data-matrix-nav hidden><button data-matrix-prev>前の集計範囲</button><button data-matrix-next>次の集計範囲</button><button data-matrix-stop disabled>集計を中断</button></nav>'+
     '<nav data-axis-nav hidden><button data-row-prev>行軸 −</button><button data-row-next>行軸 ＋</button>'+
     '<button data-col-prev>列軸 −</button><button data-col-next>列軸 ＋</button></nav>'+
     '<section data-detail aria-label="セルの根拠"></section>'
@@ -338,7 +343,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
   const matrixRow=dialog.querySelector('[data-matrix-row]')
   const matrixCol=dialog.querySelector('[data-matrix-col]')
   const matrixOutput=dialog.querySelector('[data-matrix-output]')
-  let controller=null, exportController=null, matrixController=null, matrixData=null
+  let controller=null, exportController=null, matrixController=null, matrixData=null, matrixStop=null
+  const matrixRun=createEvaluationRun()
   let offset=0n, following=null, digest=null, reviewDigest=null, lastData=null
   const ruleDialog=document.createElement('dialog')
   ruleDialog.className='decision-preview'
@@ -456,6 +462,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   const matrixHistory=[]
   let matrixStart=0n
   const matrixNav=dialog.querySelector('[data-matrix-nav]')
+  const matrixStopButton=dialog.querySelector('[data-matrix-stop]')
   const matrixPrev=dialog.querySelector('[data-matrix-prev]'),matrixNext=dialog.querySelector('[data-matrix-next]')
   const axisNav=dialog.querySelector('[data-axis-nav]')
   let rowOffset=0,colOffset=0
@@ -665,7 +672,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       data.title+' · 一致 '+visible.length+' 行 / 走査 '+data.scanned+' 行（全 '+data.total+' 件中、開始位置 '+start+'）':
       data.title+' · '+range+' / '+data.total
     if(matrixToggle.checked&&data.axes.length>=2&&data.outputs.length>=1){
-      if(!matrixData){status.textContent='フィルタ範囲を集計中…';return}
+      if(!matrixData){status.textContent='フィルタ範囲を集計中…'+(matrixRun.snapshot()?' · '+describeEvaluation(matrixRun.snapshot()):'');return}
       const rAxis=matrixRow.value||data.axes[0]
       const cAxis=matrixCol.value||data.axes[1]
       const out=matrixOutput.value||data.outputs[0]
@@ -679,7 +686,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
       dialog.querySelector('[data-row-next]').disabled=rowOffset+32>=matrixData.rowValues.length
       dialog.querySelector('[data-col-next]').disabled=colOffset+32>=matrixData.colValues.length
       status.textContent='集計範囲 '+matrixFrom+'–'+scanned+' / '+total+' 行'+
-        (matrixFrom===0n&&complete?'':' · 部分集計')+
+        (matrixFrom===0n&&complete?'':' · 部分集計')+' · '+describeEvaluation(matrixRun.snapshot())+
         (!axisNav.hidden?' · 行軸 '+(rowOffset+1)+'–'+(rowOffset+rowValues.length)+' / '+matrixData.rowValues.length+
           '、列軸 '+(colOffset+1)+'–'+(colOffset+colValues.length)+' / '+matrixData.colValues.length:'')
       const header=document.createElement('tr')
@@ -797,7 +804,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   async function page(start){
     if(start===0n)history.length=0
     controller?.abort()
-    matrixController?.abort();matrixData=null
+    matrixController?.abort();matrixStop?.abort();matrixData=null
     matrixStart=0n;matrixHistory.length=0;rowOffset=colOffset=0
     matrixNav.hidden=!matrixToggle.checked
     const active=controller=new AbortController()
@@ -845,6 +852,14 @@ export function setupDecisionPreview(button,{request,snapshot}){
     matrixController?.abort()
     matrixPrev.disabled=matrixNext.disabled=true
     const active=matrixController=new AbortController()
+    matrixStop?.abort()
+    const stop=matrixStop=new AbortController()
+    const runId=matrixRun.begin(data.total,matrixStart)
+    matrixStopButton.disabled=false
+    matrixStopButton.onclick=()=>{
+      if(!matrixRun.stop(runId))return
+      stop.abort();matrixStopButton.disabled=true
+    }
     const rowAxis=matrixRow.value||data.axes[0],colAxis=matrixCol.value||data.axes[1]
     const outputId=matrixOutput.value||data.outputs[0]
     const selectedFilters=new Map(filters),gaps=gapsOnly.checked,querySearch=search,expectedDigest=digest,expectedReview=reviewDigest
@@ -862,8 +877,14 @@ export function setupDecisionPreview(button,{request,snapshot}){
         if(result.snapshotId!==snapshot.snapshotId||result.previewDigest!==expectedDigest||result.reviewDigest!==expectedReview)
           throw Error('候補の版が変わりました。閉じて開き直してください。')
         return result
-      },{rowAxis,colAxis,outputId,signal:active.signal,start:matrixStart})
+      },{rowAxis,colAxis,outputId,signal:active.signal,start:matrixStart,stopSignal:stop.signal,
+        onProgress:cursor=>{
+          if(active.signal.aborted||!matrixRun.record(runId,cursor)||matrixData)return
+          status.textContent='フィルタ範囲を集計中… · '+describeEvaluation(matrixRun.snapshot())
+        }})
       if(active.signal.aborted||pageController.signal.aborted)return
+      if(!result.stopped)matrixRun.record(runId,result.scanned)
+      matrixStopButton.disabled=true
       matrixData=result;renderRows(data,offset)
       matrixPrev.disabled=!matrixHistory.length;matrixNext.disabled=result.complete
     }catch(error){if(!active.signal.aborted&&!pageController.signal.aborted)status.textContent=error.message}

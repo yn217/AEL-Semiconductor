@@ -31,7 +31,11 @@ BIG_SDC = ''.join(f'set_load {i} [get_ports p{i}]\n' for i in range(230))
 BIG_VCD = ('$timescale 1ns $end\n$scope module t $end\n'
            + ''.join(f'$var wire 1 s{i} sig{i:03d} $end\n' for i in range(230))
            + '$upscope $end\n$enddefinitions $end\n#0\n' + ''.join(f'0s{i}\n' for i in range(230)))
-ARTIFACTS = {'ART-BIGSDC': ('verif/big.sdc', 'other', BIG_SDC), 'ART-BIGVCD': ('verif/big.vcd', 'log', BIG_VCD),
+BIG_SVA = '\n'.join(['module m(input clk, input a);']
+                    + [f'  p{i}: assert property (@(posedge clk) a |-> a);' for i in range(120)] + ['endmodule', ''])
+BIG_UVM = '\n'.join(['package big_pkg;'] + [f'  class c{i:03d};\n  endclass' for i in range(230)] + ['endpackage', ''])
+ARTIFACTS = {'ART-BIGSVA': ('verif/big_assert.sv', 'sva', BIG_SVA), 'ART-BIGUVM': ('verif/big_uvm.sv', 'uvm', BIG_UVM),
+             'ART-BIGSDC': ('verif/big.sdc', 'other', BIG_SDC), 'ART-BIGVCD': ('verif/big.vcd', 'log', BIG_VCD),
              'ART-WAVE2': ('verif/gap.vcd', 'log', GAP_VCD), 'ART-WAVE': ('verif/run.vcd', 'log', VCD), 'ART-SDC': ('verif/c.sdc', 'other', SDC_TEXT),
              'ART-UVM': ('verif/uvm_example.sv', 'uvm', (ROOT / 'tests/fixtures/uvm_example.sv').read_text(encoding='utf8'))}
 
@@ -116,6 +120,36 @@ class EdaPageResponses(unittest.TestCase):
         status, body = self.ready('waveform', 'ART-BIGVCD', '?offset=200')
         validator('waveform').validate(body)
         self.assertEqual((len(body['signals']), body['nextOffset']), (30, None), body)
+
+    def walk(self, kind, artifact, step, total):
+        seen, offset = [], 0
+        while offset is not None:
+            status, body = self.ready(kind, artifact, f'?offset={offset}')
+            self.assertEqual((status, body['state']), (200, 'ready'), body)
+            validator(kind).validate(body)
+            self.assertEqual(body['total'], total, body)
+            self.assertEqual(len(body['items']), min(step, total - offset), body)
+            expected = offset + step if offset + step < total else None
+            self.assertEqual(body['nextOffset'], expected, body)
+            seen += [json.dumps(i, sort_keys=True) for i in body['items']]
+            offset = body['nextOffset']
+        self.assertEqual(len(seen), total)
+        self.assertEqual(len(set(seen)), total)                     # pages neither overlap nor skip
+
+    def test_sva_pages_of_50_chain_to_a_null_nextOffset(self):
+        self.walk('sva', 'ART-BIGSVA', 50, 120)
+
+    def test_uvm_pages_of_100_chain_to_a_null_nextOffset(self):
+        status, body = self.ready('uvm', 'ART-BIGUVM', '?kind=class')
+        self.assertEqual(body['total'], 230, body)
+        seen, offset = [], 0
+        while offset is not None:
+            status, body = self.ready('uvm', 'ART-BIGUVM', f'?kind=class&offset={offset}')
+            validator('uvm').validate(body)
+            self.assertEqual(body['nextOffset'], offset + 100 if offset + 100 < 230 else None, body)
+            seen += [i['name'] for i in body['items']]
+            offset = body['nextOffset']
+        self.assertEqual(sorted(seen), [f'c{i:03d}' for i in range(230)])
 
     def test_sva_page_and_search(self):
         status, body = self.ready('sva', 'ART-SVA')

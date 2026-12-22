@@ -1,3 +1,4 @@
+import {setStatus} from './accessibility.mjs'
 export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   const panel=document.getElementById('work-navigator'), toggle=document.getElementById('navigator-toggle')
   const storage='sael.navigator.'+project+'.'+profile
@@ -45,13 +46,16 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
     const s=state()
     s.start=data.start
     for(const id of data.expanded||[])s.collapsed.delete(id)
-    status.textContent=data.total+' 件'
+    setStatus(status,data.total+' 件')
     panel.querySelector('footer span').textContent=data.total?
       (s.start+1)+'–'+Math.min(s.start+60,data.total):'0'
     prev.disabled=s.start===0;next.disabled=s.start+60>=data.total
     const fragment=document.createDocumentFragment()
     for(const row of data.items){
       const line=document.createElement('div');line.className='navigator-row'
+      line.setAttribute('role','treeitem');line.setAttribute('aria-level',String(Math.min(row.depth||0,8)+1))
+      line.setAttribute('aria-selected',String(row.id===selected||row.id===getCurrent()?.id))
+      if(row.hasChildren&&tab!=='bookmarks'&&!s.term)line.setAttribute('aria-expanded',String(!s.collapsed.has(row.id)))
       line.style.setProperty('--depth',Math.min(row.depth||0,8))
       if(row.hasChildren&&tab!=='bookmarks'&&!s.term){
         const expand=document.createElement('button')
@@ -77,6 +81,7 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
       line.append(item,star);fragment.append(line)
     }
     list.replaceChildren(fragment);list.scrollTop=0
+    list.setAttribute('role',tab==='bookmarks'||s.term?'list':'tree');list.setAttribute('aria-label','ナビゲータの項目')
   })
   function setOpen(value,persist=true){
     open=value;panel.hidden=!value;toggle.setAttribute('aria-expanded',String(value))

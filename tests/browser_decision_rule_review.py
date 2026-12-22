@@ -106,7 +106,7 @@ def main():
                         cell = dialog.locator("tbody td button").first
                         expect(cell).to_be_visible(timeout=30000)
                         cell.click()
-                        dialog.locator("[data-detail] button").first.click()
+                        dialog.locator("[data-detail] button", has_text="規則をレビュー").first.click()
                         review = page.get_by_role("dialog", name="決定規則の候補レビュー")
                         expect(review.locator("[data-rule] pre")).to_be_visible()
                         expect(review.locator("[data-anchors] pre").first).to_be_visible()

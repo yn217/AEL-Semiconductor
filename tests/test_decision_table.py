@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from decision_table import DecisionTablePreview, case_id
+from decision_table import DecisionTablePreview, case_id, gap_kind
 
 
 def literal(n):
@@ -241,6 +241,28 @@ class DecisionTableTest(unittest.TestCase):
         same = fifo_table()
         same["rules"].append(dict(same["rules"][0], id="DUP"))
         self.assertEqual({c["specificationState"] for c in self._states(same).values()}, {"defined"})
+    def test_gap_kinds_keep_missing_unconfirmed_and_conflict_apart(self):
+        # REM-026: three distinct gap kinds; none collapses into another.
+        table = fifo_table()
+        gone = table["rules"].pop(5)
+        table["rules"].append(dict(id="EXTRA", selector={"occ": ["full"], "wr": ["1"]},
+                                   expectations={"wr_accept": literal(9)}, priority=None, priorityAnchorRefs=[]))
+        table["rules"].append(dict(id="MISS", selector=gone["selector"],
+                                   expectations={"wr_accept": dict(kind="undefined", sourceAnchorRefs=["A"])},
+                                   priority=None, priorityAnchorRefs=[]))
+        ids = [r["id"] for r in table["rules"]]
+        kinds = {c["specificationState"]: gap_kind(c["specificationState"]) for c in self._states(table).values()}
+        self.assertEqual(kinds.get("conflict"), "conflict")
+        self.assertEqual(kinds.get("undefined"), "spec_missing")
+        self.assertIsNone(kinds.get("defined"))
+        self.assertEqual({k for k, v in kinds.items() if v == "evidence_unconfirmed"} - {"unknown", "needs_review"}, set())
+        unverified = self._states(table, verified=False)
+        self.assertEqual({gap_kind(c["specificationState"]) for c in unverified.values()}, {"evidence_unconfirmed"})
+        self.assertNotIn("conflict", {c["specificationState"] for c in unverified.values()})
+        self.assertEqual(len({gap_kind(s) for s in ("undefined", "unknown", "conflict")}), 3)
+        with self.assertRaises(KeyError):
+            gap_kind("bogus")
+
     def test_each_output_keeps_its_own_basis_and_expectation_kind(self):
         # D08 (#160, DT-AT-03/04 / DT-D02/D05): one row, many outputs; 0, bool false, X, Z, hold,
         # dont_care, undefined, unknown and text "0" stay different and keep their own anchors.

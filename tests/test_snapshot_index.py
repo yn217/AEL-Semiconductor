@@ -1,0 +1,116 @@
+import sqlite3
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import snapshot_index as si
+
+
+def snap(sid, created="2026-01-01"):
+    return dict(snapshot_id=sid, project_id="p", revision="r", dirty=0, profile_id="mvp",
+                profile_digest="d", parser_version="1", schema_version=1, created_at=created)
+
+
+def rec(eid, kind="requirement"):
+    return dict(entity_id=eid, kind=kind, title=eid, revision=1, content_digest="x",
+                source_path="a.md", json="{}")
+
+
+def tables(n=3):
+    return {"record": [rec(f"R{i}") for i in range(n)],
+            "trace": [dict(trace_id="R2", from_id="R0", to_id="R1", relation="x", role="r",
+                           review_state="s", resolution_state="ok", target_digest="t")],
+            "diagnostic": [dict(diagnostic_id="D1", rule_id="r", severity="warn", blocking=0, json="{}")],
+            "search_fts": [dict(entity_id="R0", title="fifo depth", body="b", identifiers="R0")]}
+
+
+def sids(path):
+    db = sqlite3.connect(path)
+    try:
+        return [r[0] for r in db.execute("SELECT snapshot_id FROM snapshot")]
+    finally:
+        db.close()
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.p = Path(self.d.name) / "index.db"
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def files(self):
+        return [x.name for x in self.p.parent.iterdir()]
+
+    def test_build_records_version_fk_and_state(self):
+        si.build_index(self.p, snap("S1"), tables())
+        db = sqlite3.connect(self.p)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT state FROM snapshot").fetchone()[0], "ready")
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        self.assertEqual(db.execute("SELECT count(*) FROM search_fts WHERE search_fts MATCH 'fifo'").fetchone()[0], 1)
+        db.close()
+        self.assertEqual(self.files(), ["index.db"])
+
+    def test_fk_violation_keeps_old_snapshot(self):
+        si.build_index(self.p, snap("S1"), tables())
+        bad = tables()
+        bad["trace"][0]["to_id"] = "MISSING"
+        with self.assertRaises(sqlite3.IntegrityError):
+            si.build_index(self.p, snap("S2"), bad)
+        self.assertEqual(sids(self.p), ["S1"])
+        self.assertEqual(self.files(), ["index.db"])
+
+    def test_constraint_error_and_cancel_keep_old(self):
+        si.build_index(self.p, snap("S1"), tables())
+        dup = tables()
+        dup["record"].append(rec("R0"))
+        with self.assertRaises(sqlite3.IntegrityError):
+            si.build_index(self.p, snap("S2"), dup)
+        with self.assertRaises(si.IndexBuildError):
+            si.build_index(self.p, snap("S2"), tables(), cancel=lambda: True)
+        self.assertEqual(sids(self.p), ["S1"])
+        self.assertEqual(self.files(), ["index.db"])
+
+    def test_reader_sees_old_during_build_then_new_only(self):
+        si.build_index(self.p, snap("S1"), tables())
+        seen = []
+        si.build_index(self.p, snap("S2"), tables(5), before_publish=lambda: seen.append(sids(self.p)))
+        self.assertEqual(seen, [["S1"]])
+        self.assertEqual(sids(self.p), ["S2"])
+        db = sqlite3.connect(self.p)
+        self.assertEqual(db.execute("SELECT count(*) FROM record").fetchone()[0], 5)
+        self.assertEqual(db.execute("SELECT count(DISTINCT snapshot_id) FROM record").fetchone()[0], 1)
+        db.close()
+
+    def test_concurrent_build_rejected_without_mixing(self):
+        si.build_index(self.p, snap("S1"), tables())
+        inside, go, errs = threading.Event(), threading.Event(), []
+
+        def first():
+            si.build_index(self.p, snap("S2"), tables(), before_publish=lambda: (inside.set(), go.wait(5)))
+        t = threading.Thread(target=first)
+        t.start()
+        inside.wait(5)
+        try:
+            si.build_index(self.p, snap("S3"), tables())
+        except si.IndexBusy as e:
+            errs.append(e)
+        go.set()
+        t.join()
+        self.assertEqual(len(errs), 1)
+        self.assertEqual(sids(self.p), ["S2"])
+
+    def test_rebuild_is_equivalent(self):
+        si.build_index(self.p, snap("S1", "t1"), tables())
+        a = si.logical_dump(self.p)
+        si.build_index(self.p, snap("S1", "t2"), tables())
+        self.assertEqual(a, si.logical_dump(self.p))
+
+
+if __name__ == "__main__":
+    unittest.main()

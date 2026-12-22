@@ -1,0 +1,150 @@
+"""Code coverage import and merge (docs/58 9.2). Conservative: unknown stays unknown."""
+import hashlib
+import json
+
+METRICS = ("line", "statement", "branch", "condition", "toggle", "fsm")
+MERGE_RULES = ("union", "sum")
+HEADER = ("toolId", "toolVersion", "compileDigest", "instrumentationDigest", "sourceDigest")
+
+
+def _digest(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, default=str).encode()).hexdigest()
+
+
+def import_run(report, source_lengths=None):
+    """Validate one CodeCoverageReport; unresolvable spans keep the tool region as unknown.
+
+    source_lengths maps artifactRef -> line count used to resolve spans (None = cannot resolve).
+    """
+    if not isinstance(report, dict) or not report.get("runId"):
+        raise ValueError("runId is required")
+    missing = [k for k in HEADER if not report.get(k)]
+    if missing:
+        raise ValueError("missing report fields: " + ", ".join(missing))
+    lengths = source_lengths or {}
+    regions, seen = {}, set()
+    for reg in report.get("regions", []):
+        kind = reg.get("metricKind")
+        if kind not in METRICS:
+            raise ValueError(f"unsupported metric kind: {kind!r}")
+        key = reg.get("toolRegionKey")
+        if not key or (kind, reg.get("instanceRef"), key) in seen:
+            raise ValueError(f"region key missing or duplicated: {key!r}")
+        seen.add((kind, reg.get("instanceRef"), key))
+        hit = reg.get("hitCount")
+        if hit is not None and (not isinstance(hit, int) or isinstance(hit, bool) or hit < 0):
+            raise ValueError(f"invalid hitCount for {key}")
+        spans = reg.get("sourceSpans") or []
+        limit = lengths.get(reg.get("artifactRef"))
+        resolved = bool(spans) and limit is not None and all(
+            isinstance(s, (list, tuple)) and len(s) == 2 and 1 <= s[0] <= s[1] <= limit for s in spans)
+        status = reg.get("status") or ("unmeasured" if hit is None else "measured")
+        if status == "unmeasured":
+            hit = None
+        regions[(kind, reg.get("instanceRef"), key)] = dict(
+            reg, hitCount=hit, status="unknown" if not resolved else status,
+            spanResolved=resolved, toolStatus=status)
+    run = {k: report[k] for k in HEADER}
+    run.update(runId=report["runId"], regions=regions,
+               contentDigest=_digest([report[k] for k in HEADER] +
+                                     [sorted((str(k), v.get("hitCount")) for k, v in regions.items())]))
+    return run
+
+
+def _universe(run):
+    return frozenset(regions_key for regions_key in run["regions"])
+
+
+def check_compatible(a, b, proof=None):
+    """Return a list of reasons the two runs cannot merge; empty means compatible."""
+    reasons = [f"{k} differs" for k in HEADER if a[k] != b[k] and k != "toolVersion"]
+    if a["toolVersion"] != b["toolVersion"]:
+        if not (proof and proof.get("toolVersionsCompatible")):
+            reasons.append("toolVersion differs")
+    if _universe(a) != _universe(b):
+        reasons.append("metric universe differs")
+    if reasons and proof and proof.get("adapterId") and proof.get("compatibleRuns") \
+            and {a["runId"], b["runId"]} <= set(proof["compatibleRuns"]):
+        return [r for r in reasons if r.startswith("toolId")]
+    return reasons
+
+
+def merge(runs, rule=None, proof=None):
+    """Merge runs of one tool by its own rule ('union' or 'sum'); refuse otherwise.
+
+    rule must be supplied by the tool adapter; it is never guessed.
+    """
+    if rule not in MERGE_RULES:
+        return dict(merged=False, reasons=["tool merge rule is not specified"], regions={}, runIds=[])
+    unique, digests = [], set()
+    duplicates = []
+    for run in runs:
+        key = (run["runId"], run["contentDigest"])
+        if run["runId"] in {r["runId"] for r in unique} or run["contentDigest"] in digests:
+            duplicates.append(run["runId"])
+            continue
+        digests.add(run["contentDigest"])
+        unique.append(run)
+    if not unique:
+        return dict(merged=False, reasons=["no runs"], regions={}, runIds=[], duplicates=duplicates)
+    for other in unique[1:]:
+        reasons = check_compatible(unique[0], other, proof)
+        if reasons:
+            return dict(merged=False, reasons=reasons, regions={}, runIds=[r["runId"] for r in unique],
+                        duplicates=duplicates)
+    out = {}
+    for key in unique[0]["regions"]:
+        rows = [r["regions"][key] for r in unique]
+        if any(r["status"] == "unknown" for r in rows):
+            out[key] = dict(rows[0], status="unknown", hitCount=None)
+            continue
+        hits = [r["hitCount"] for r in rows if r["hitCount"] is not None]
+        if not hits:
+            out[key] = dict(rows[0], status="unmeasured", hitCount=None)
+        elif rule == "sum":
+            out[key] = dict(rows[0], status="measured", hitCount=sum(hits))
+        else:
+            out[key] = dict(rows[0], status="measured", hitCount=None, covered=any(h > 0 for h in hits))
+    return dict(merged=True, reasons=[], regions=out, runIds=[r["runId"] for r in unique],
+                duplicates=duplicates, toolId=unique[0]["toolId"])
+
+
+def _is_covered(reg):
+    return reg["covered"] if "covered" in reg else reg["hitCount"] > 0
+
+
+def summarize(regions):
+    """Per-metric counts only; metrics are never averaged or combined."""
+    out = {}
+    for (kind, _inst, _key), reg in regions.items():
+        row = out.setdefault(kind, dict(covered=0, uncovered=0, unmeasured=0, unknown=0))
+        if reg["status"] == "unknown":
+            row["unknown"] += 1
+        elif reg["status"] == "unmeasured":
+            row["unmeasured"] += 1
+        elif _is_covered(reg):
+            row["covered"] += 1
+        else:
+            row["uncovered"] += 1
+    for row in out.values():
+        total = row["covered"] + row["uncovered"]
+        row["percent"] = round(100 * row["covered"] / total, 2) if total else None
+        row["complete"] = not (row["unknown"] or row["unmeasured"])
+    return out
+
+
+def compare_tools(runs, rules=None, proofs=None):
+    """One column per tool; results of different tools are never merged."""
+    rules, proofs = rules or {}, proofs or {}
+    columns = {}
+    for run in runs:
+        columns.setdefault(run["toolId"], []).append(run)
+    return {tool: _column(group, rules.get(tool), proofs.get(tool)) for tool, group in sorted(columns.items())}
+
+
+def _column(group, rule, proof):
+    if len(group) == 1:
+        return dict(merged=True, reasons=[], summary=summarize(group[0]["regions"]), runIds=[group[0]["runId"]])
+    result = merge(group, rule, proof)
+    result["summary"] = summarize(result["regions"]) if result["merged"] else {}
+    return {k: v for k, v in result.items() if k != "regions"}

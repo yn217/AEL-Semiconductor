@@ -1,0 +1,181 @@
+"""IP間インターフェース契約の解析規則 (docs/39 §7.2)。判定はCoreのみで行う。"""
+
+OK, MISMATCH, UNKNOWN = "ok", "mismatch", "unknown"
+
+
+def _finding(binding, check, status, reason, **extra):
+    return {"bindingRef": binding.get("id"), "check": check, "status": status,
+            "reason": reason, **extra}
+
+
+def _slice_width(endpoint):
+    s = endpoint.get("slice")
+    if s is not None:
+        lo, hi = s.get("lsb"), s.get("msb")
+        if isinstance(lo, int) and isinstance(hi, int) and hi >= lo:
+            return hi - lo + 1
+        return None
+    w = endpoint.get("width")
+    return w if isinstance(w, int) and w > 0 else None
+
+
+def _check_direction(b, p, c):
+    pd, cd = p.get("direction"), c.get("direction")
+    if pd not in ("in", "out", "inout") or cd not in ("in", "out", "inout"):
+        return _finding(b, "direction", UNKNOWN, "direction_undefined")
+    if pd == "in" or cd == "out":
+        return _finding(b, "direction", MISMATCH, "direction_reversed")
+    return _finding(b, "direction", OK, "producer_drives_consumer")
+
+
+def _check_width(b, p, c, adapters):
+    pw, cw = _slice_width(p), _slice_width(c)
+    if pw is None or cw is None:
+        return _finding(b, "width", UNKNOWN, "width_unknown")
+    if pw == cw:
+        return _finding(b, "width", OK, "width_equal", producerWidth=pw, consumerWidth=cw)
+    ref = b.get("adapterRef")
+    if ref and ref in adapters:
+        return _finding(b, "width", OK, "width_conversion_contract", adapterRef=ref,
+                        producerWidth=pw, consumerWidth=cw)
+    reason = "adapter_not_found" if ref else "width_conversion_contract_missing"
+    return _finding(b, "width", MISMATCH, reason, producerWidth=pw, consumerWidth=cw)
+
+
+def _check_bits(b, p, c):
+    mappings = b.get("bitMappings")
+    if not mappings:
+        return _finding(b, "bitMapping", UNKNOWN, "bit_mapping_missing")
+    pw, cw = _slice_width(p), _slice_width(c)
+    if pw is None or cw is None:
+        return _finding(b, "bitMapping", UNKNOWN, "width_unknown")
+    ranges = [(tuple(m["from"]), tuple(m["to"])) for m in mappings]
+    for (flo, fhi), (tlo, thi) in ranges:
+        if fhi < flo or thi < tlo or fhi - flo != thi - tlo:
+            return _finding(b, "bitMapping", MISMATCH, "mapping_range_invalid")
+        if flo < 0 or fhi >= pw or tlo < 0 or thi >= cw:
+            return _finding(b, "bitMapping", MISMATCH, "mapping_out_of_range")
+    for side, key in (("producer", 0), ("consumer", 1)):
+        used = sorted(r[key] for r in ranges)
+        for (_, ahi), (blo, _) in zip(used, used[1:]):
+            if blo <= ahi:
+                return _finding(b, "bitMapping", MISMATCH, "slice_overlap", side=side)
+    pos = 0
+    for lo, hi in sorted(r[1] for r in ranges):
+        if lo > pos:
+            return _finding(b, "bitMapping", MISMATCH, "consumer_slice_gap", firstGap=pos)
+        pos = hi + 1
+    if pos < cw:
+        return _finding(b, "bitMapping", MISMATCH, "consumer_slice_gap", firstGap=pos)
+    return _finding(b, "bitMapping", OK, "bits_fully_mapped")
+
+
+def _check_domain(b, p, c):
+    pd, cd = p.get("domainRefs"), c.get("domainRefs")
+    if not pd or not cd:
+        return _finding(b, "domain", UNKNOWN, "domain_unknown")
+    if set(pd) == set(cd):
+        return _finding(b, "domain", OK, "domain_equal")
+    return _finding(b, "domain", MISMATCH, "domain_differs", crossingContractRequired=True)
+
+
+def _check_profile(b, p, c, clauses):
+    items = [p, c, *clauses]
+    snaps = {x.get("snapshot") for x in items}
+    profs = {x.get("profile") for x in items}
+    if None in snaps or None in profs:
+        return _finding(b, "profile", UNKNOWN, "profile_or_snapshot_missing")
+    if len(snaps) > 1 or len(profs) > 1:
+        return _finding(b, "profile", UNKNOWN, "profile_or_snapshot_differs")
+    return _finding(b, "profile", OK, "same_profile_and_snapshot")
+
+
+def _check_contract(b, p, c, clauses):
+    guarantees = [x for x in clauses if x.get("kind") == "guarantee"
+                  and x.get("endpointRef") == p.get("id")]
+    assumptions = [x for x in clauses if x.get("kind") == "assumption"
+                   and x.get("endpointRef") == c.get("id")]
+    if not guarantees or not assumptions:
+        missing = [n for n, v in (("producerGuarantee", guarantees),
+                                  ("consumerAssumption", assumptions)) if not v]
+        return _finding(b, "contract", UNKNOWN, "clause_missing", missing=missing)
+    # 対応式の充足は docs/91 の反例探索の担当。ここでは okにしない。
+    return _finding(b, "contract", UNKNOWN, "pending_counterexample_search_doc91",
+                    guarantees=[x.get("predicateRef") for x in guarantees],
+                    assumptions=[x.get("predicateRef") for x in assumptions])
+
+
+def evaluate_binding(binding, endpoints, clauses=(), adapters=()):
+    by_id = {e["id"]: e for e in endpoints}
+    p, c = by_id.get(binding.get("producerRef")), by_id.get(binding.get("consumerRef"))
+    if p is None or c is None:
+        missing = [n for n, e in (("producer", p), ("consumer", c)) if e is None]
+        reason = ("unconnected_declared"
+                  if binding.get("unconnectedReason") or binding.get("tieOff") is not None
+                  else "endpoint_unresolved")
+        return {"bindingRef": binding.get("id"), "status": UNKNOWN,
+                "findings": [_finding(binding, "endpoint", UNKNOWN, reason, missing=missing)]}
+    clauses = [x for x in clauses if x.get("endpointRef") in (p["id"], c["id"])]
+    findings = [_check_direction(binding, p, c),
+                _check_width(binding, p, c, set(adapters)),
+                _check_bits(binding, p, c),
+                _check_domain(binding, p, c),
+                _check_profile(binding, p, c, clauses),
+                _check_contract(binding, p, c, clauses)]
+    states = {f["status"] for f in findings}
+    status = MISMATCH if MISMATCH in states else UNKNOWN if UNKNOWN in states else OK
+    return {"bindingRef": binding.get("id"), "status": status, "findings": findings}
+
+
+def comb_loop_candidates(edges):
+    """構造上の組合せ経路の循環を候補として返す。deadlockは判定しない。"""
+    graph = {}
+    for a, b in edges:
+        graph.setdefault(a, set()).add(b)
+        graph.setdefault(b, set())
+    index, low, stack, on, out, counter = {}, {}, [], set(), [], [0]
+
+    def enter(v, work):
+        index[v] = low[v] = counter[0]
+        counter[0] += 1
+        stack.append(v)
+        on.add(v)
+        work.append((v, iter(sorted(graph[v]))))
+
+    for root in sorted(graph):
+        if root in index:
+            continue
+        work = []
+        enter(root, work)
+        while work:
+            v, it = work[-1]
+            for w in it:
+                if w not in index:
+                    enter(w, work)
+                    break
+                if w in on:
+                    low[v] = min(low[v], index[w])
+            else:
+                work.pop()
+                if work:
+                    parent = work[-1][0]
+                    low[parent] = min(low[parent], low[v])
+                if low[v] == index[v]:
+                    comp = []
+                    while True:
+                        w = stack.pop()
+                        on.discard(w)
+                        comp.append(w)
+                        if w == v:
+                            break
+                    if len(comp) > 1 or v in graph[v]:
+                        out.append(sorted(comp))
+    return [{"kind": "comb_loop_candidate", "nodes": c, "deadlock": UNKNOWN,
+             "evidence": "structural_only"} for c in sorted(out)]
+
+
+def analyze(model):
+    results = [evaluate_binding(b, model.get("endpoints", []), model.get("clauses", []),
+                                model.get("adapters", [])) for b in model.get("bindings", [])]
+    return {"results": results,
+            "combLoopCandidates": comb_loop_candidates(model.get("combEdges", []))}

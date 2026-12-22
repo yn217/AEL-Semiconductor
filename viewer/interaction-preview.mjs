@@ -306,7 +306,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
       status.textContent=data.title+' · 操作 '+data.total+' 件 · '+(row+1)+'行 / '+(col+1)+'列'
       el('up').disabled=row===0;el('left').disabled=col===0
       el('down').disabled=row+size>=data.total;el('right').disabled=col+size>=data.total
-      const counts=new Map(data.cells.map(c=>[c.left+'|'+c.right,c.count]))
+      const counts=new Map(data.cells.map(c=>[c.left+'|'+c.right,c.count])), directed=data.cells.some(c=>c.directed)
       const table=node('table',''), head=node('tr','');head.append(node('th','A / B'))
       for(const right of data.columns)head.append(node('th',right))
       table.append(head)
@@ -316,7 +316,9 @@ export function setupInteractionPreview(button,{request,snapshot}){
           const td=node('td',''), count=counts.get(left+'|'+right)||0
           td.append(action(count?String(count):'—',()=>{selectedPair=[left,right];cases(left,right,0)}))
           td.firstChild.dataset.left=left;td.firstChild.dataset.right=right
-          td.firstChild.setAttribute('aria-label',left+' / '+right+' · '+count+' 件')
+          td.firstChild.setAttribute('aria-label',(directed?left+' → '+right:left+' / '+right)+(left===right?' · 対角(同一動作の別発生)':'')+' · '+count+' 件')
+          if(left===right)td.firstChild.dataset.diagonal='1'
+          if(directed)td.firstChild.title=left+' → '+right
           td.firstChild.setAttribute('aria-pressed',String(selectedPair?.[0]===left&&selectedPair?.[1]===right))
           td.firstChild.disabled=!count;tr.append(td)
         }
@@ -348,6 +350,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
         ...(gapsOnly?{gaps:'1'}:{})},signal)
       const list=el('cases')
       list.append(node('h3','3動作以上 · '+data.total+' 件'))
+      if(data.coverage)list.append(node('p','手動登録 '+data.coverage.explored+' 件のみ。未登録の高次組合せは未展開で、探索上限は設定されていません（漏れなしの意味ではありません）。'))
       for(const c of data.cases)list.append(action(c.id+' · '+c.title+' · '+c.occurrenceCount+
         ' 動作 · '+c.operations.join(', ')+(c.gaps.length?' · 不足: '+c.gaps.join(', '):''),()=>detail(c.id)))
       if(start)list.append(action('前の候補',()=>multiCases(ops,Math.max(0,start-20))))

@@ -609,7 +609,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
   for(const [id,label] of [['spec','比較元の原文'],['rtl','比較コードの原文'],['verification','検証原文']]){
     const region=document.getElementById(id)
     region.tabIndex=0
-    region.setAttribute('role','region')
+    if(!region.hasAttribute('role'))region.setAttribute('role','region')
     region.setAttribute('aria-label',label)
   }
   for(const button of document.querySelectorAll('[data-search-pane]')){
