@@ -149,6 +149,26 @@ class IndependentStates(unittest.TestCase):
         self.assertEqual(self.functional, [("RUN-NEW", 3, 4, 75.0)])                       # only the current real measurement
         self.assertEqual(coverage_report.report(model, "obligation")["summary"]["functionalCoverage"]["measurements"], 1)
 
+    def test_not_run_requirement_inside_a_mixed_project_is_counted_as_unexecuted_not_failed_or_passed(self):
+        self.project()
+        chain_b = ("REQ-FIFO-003-B", "TR-VP-003-01-003-B", "TR-RTL-003-B")
+        chain_c = ("REQ-FIFO-003-C", "TR-VP-003-01-003-C", "TR-RTL-003-C")
+        self.approve(CHAIN + chain_b + chain_c)
+        self.run_result(("pass", "fail"), run_id="RUN-NEW", checkpoints=("CP-01", "CP-02"))
+        self.run_result("pass", run_id="RUN-DEMO", provenance="synthetic", checkpoints=("CP-03",))     # DEMO must not count for C
+        model, _, counts = self.state()
+        report = coverage_report.report(model, "obligation")
+        rows = {r["requirementId"]: r for r in report["rows"] if r["requirementId"] in (REQ, chain_b[0], chain_c[0]) and r["implementation"]}
+        self.assertEqual({k: (r["implementation"], r["evaluated"], r["passed"]) for k, r in rows.items()},
+                         {REQ: (True, True, True), chain_b[0]: (True, True, False), chain_c[0]: (True, False, False)})
+        self.assertIn("fail", rows[chain_b[0]]["reasons"])
+        self.assertNotIn("fail", rows[chain_c[0]]["reasons"])                                  # not run is not FAIL
+        self.assertIn("evaluation_incomplete", rows[chain_c[0]]["reasons"])
+        self.assertEqual((counts["implementation"], counts["evaluated"], counts["passed"]), (3, 2, 1))
+        gaps = report["summary"]["gaps"]
+        self.assertEqual((gaps["unexecuted"], gaps["failed"]), (1, 1))
+        self.assertEqual(model.runs["EV-RUN-DEMO"], "demo")
+
     def test_unapproved_and_approved_candidate_links_change_no_number(self):
         results = []
         for variant in ("none", "candidates", "approved-sva"):
