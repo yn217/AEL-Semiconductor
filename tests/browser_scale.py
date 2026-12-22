@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from workbench_scale import summarize
 import serve
+from acceptance_audit import evidence_fingerprint
 
 
 def run(project, samples, channel=None, allow_bundles=False, url=None, auto_follow=False, warm_selection=False,
@@ -23,6 +24,8 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
         raise ValueError("Warm selection requires at least two distinct requirements")
     if startup_samples < 0:
         raise ValueError("startup_samples must be nonnegative")
+    # Hash outside the timed operations. A reused server may run different code.
+    source_fingerprint = evidence_fingerprint() if not url else None
     with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server, sync_playwright() as pw:
         thread = None
         if url:
@@ -222,7 +225,11 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                 long_tasks = page.evaluate("window.__saelLongTasks || []")
                 revision_info = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
                     capture_output=True, text=True, check=False)
+                if source_fingerprint and evidence_fingerprint() != source_fingerprint:
+                    raise RuntimeError("Source changed during benchmark; discard measurements")
                 return {"snapshotId": revision, "browser": browser.version, "channel": channel,
+                        "sourceFingerprint": source_fingerprint,
+                        "sourceUnchanged": True if source_fingerprint else None,
                         "implementationBaseCommit": revision_info.stdout.strip() if revision_info.returncode == 0 else None,
                         "interactiveReadyMs": ready_ms,
                         "startupBenchmark": startup,
