@@ -40,6 +40,13 @@ class GapReviewTest(unittest.TestCase):
         self.advance('reopen')
         self.assertEqual(self.state.disposition, 'open')
 
+    def test_candidate_cannot_resolve_even_with_clearing_recheck(self):
+        before = self.state
+        with self.assertRaises(ValueError):
+            self.apply(self.action('resolve', recheckSnapshotId='S2', evaluationDigest='clear'))
+        self.assertEqual(self.state, before)
+        self.assertEqual((self.state.review, self.state.disposition), ('candidate', 'open'))
+
     def test_reject_reopen_and_risk(self):
         with self.assertRaises(ValueError):
             self.apply(self.action('resolve'))
