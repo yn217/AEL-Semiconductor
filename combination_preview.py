@@ -141,7 +141,8 @@ def decision_page(model, start=0, size=50, filters=None, gaps_only=False, draft=
         if not record or record["kind"] != "Anchor" or key not in model.resolved:
             continue
         anchors[key] = {"artifact": record["artifact"], "span": model.anchor_spans[key]}
-    return dict(page, title=table["title"], snapshotId=model.snapshot_id, reviewDigest=review_digest,
+    return dict(page, title=table["title"], snapshotId=model.snapshot_id, profileId=model.profile,
+                reviewDigest=review_digest,
                 previewDigest=digest, anchors=anchors,
                 relatedLinks=related_links(model, anchors),
                 axes=[a["id"] for a in table["axes"]], outputs=[o["id"] for o in table["outputs"]],
