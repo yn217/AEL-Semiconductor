@@ -30,10 +30,12 @@ def main():
         page = index.selection_page('RTL', 1, 3, 1, 6, size=20)
         times.append((time.perf_counter() - start) * 1000)
         assert state == 'ready' and page['total'] == args.dense
+    first_ms = times[0]
     times.sort()
     print(json.dumps(dict(platform=platform.platform(), python=platform.python_version(),
         anchors=args.anchors, dense=args.dense, samples=args.samples,
         extraIndexBuilt='RTL' in index.selection_indexes,
+        firstMs=round(first_ms, 3),
         p50Ms=round(times[(len(times)-1)//2], 3),
         p95Ms=round(times[(95*len(times)+99)//100-1], 3), maxMs=round(times[-1], 3)), indent=2))
 

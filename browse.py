@@ -2,7 +2,6 @@
 from bisect import bisect_left, bisect_right
 from array import array
 import sys
-from heapq import nsmallest
 from collections import defaultdict, OrderedDict
 from concurrent.futures import Future
 from threading import Lock, Thread, BoundedSemaphore
@@ -138,6 +137,8 @@ class BrowseIndex:
         self.selection_builds = {}
         self.selection_lock = Lock()
         self.selection_weight = 0
+        self.selection_matches = OrderedDict()
+        self.selection_match_weight = 0
         self.selection_jobs = {}
         self.impact_cache = OrderedDict()
         self.dock_cursors = OrderedDict()
@@ -498,14 +499,18 @@ class BrowseIndex:
             raise ValueError("Invalid source selection")
         if self.lazy_anchors and artifact not in self.anchor_indexes:
             return dict(items=[], total=0)
-        sparse = self._indexed_selection_window(artifact, first, last, end_column)
-        if sparse:
-            anchors, _, _, (base, _, maximum), _, _ = sparse[0]
-            stop = sparse[1]
+        indexed = self._indexed_selection_window(artifact, first, last, end_column)
+        if indexed:
+            anchors, _, _, (base, _, maximum), _, _ = indexed[0]
+            stop = indexed[1]
             begin, end = (first, column), (last, end_column)
-            total = 0
-            def matches():
-                nonlocal total
+            key = artifact, first, column, last, end_column
+            with self.selection_lock:
+                matches = self.selection_matches.get(key)
+                if matches is not None:
+                    self.selection_matches.move_to_end(key)
+            if matches is None:
+                matches = []
                 stack = [(1, 0, base)]
                 while stack:
                     node, left, right = stack.pop()
@@ -516,23 +521,32 @@ class BrowseIndex:
                         s = anchor["snapshot"]["span"]
                         a, b = (s["startLine"], s["startColumn"]), (s["endLine"], s["endColumn"])
                         if a < end and b > begin:
-                            total += 1
-                            yield a, b, anchor["id"]
+                            matches.append((a, b, anchor["id"]))
                     else:
                         middle = (left + right) // 2
                         stack.extend(((node * 2 + 1, middle, right), (node * 2, left, middle)))
+                matches.sort()
+                # Snapshots are immutable. Share bounded results across pages and
+                # reverse lookup without rescanning dense source ranges.
+                with self.selection_lock:
+                    if key not in self.selection_matches:
+                        self.selection_matches[key] = matches
+                        self.selection_match_weight += len(matches)
+                        while len(self.selection_matches) > 64 or self.selection_match_weight > 32_768:
+                            _, evicted = self.selection_matches.popitem(last=False)
+                            self.selection_match_weight -= len(evicted)
+                    else:
+                        matches = self.selection_matches[key]
+                        self.selection_matches.move_to_end(key)
             if collect is not None:
-                for _, _, key in matches():
-                    collect(key)
+                for _, _, anchor_id in matches:
+                    collect(anchor_id)
                 return
-            # The line index is not ordered by start column. Retain only the
-            # requested prefix while counting matches, even on dense lines.
-            page = nsmallest(start + size, matches())[start:]
-            return dict(total=total, start=start, items=[
+            return dict(total=len(matches), start=start, items=[
                 dict(id=key, start=a, end=b, match=(
                     "exact" if (a, b) == (begin, end) else "contains" if a <= begin and b >= end
                     else "contained" if begin <= a and end >= b else "overlap"))
-                for a, b, key in page])
+                for a, b, key in matches[start:start + size]])
         with self.selection_lock:
             index = self.selection_indexes.get(artifact)
             if index is not None:

@@ -63,6 +63,27 @@ class SelectionRangesTest(unittest.TestCase):
         self.assertEqual(page["total"], len(rows))
         self.assertIn("RTL", index.selection_indexes)
 
+    def test_dense_pages_and_reverse_share_bounded_matches(self):
+        rows = [dict(id=f"A-{i}", kind="Anchor", artifact="RTL", valid=True,
+                     snapshot=dict(span=dict(startLine=1, startColumn=2, endLine=1, endColumn=200)))
+                for i in range(1100)]
+        index = BrowseIndex(rows, force_lazy_anchors=True)
+        first = index.selection_page("RTL", 1, 3, 1, 190, size=5)
+        original = index.anchor_indexes["RTL"]
+        class NoScan(list):
+            def __getitem__(self, key):
+                raise AssertionError("cached selection rescanned anchors")
+        index.anchor_indexes["RTL"] = (NoScan(original[0]), *original[1:])
+        second = index.selection_page("RTL", 1, 3, 1, 190, start=5, size=5)
+        self.assertEqual(first["total"], second["total"])
+        self.assertNotEqual(first["items"], second["items"])
+        self.assertEqual(index.reverse_selection("RTL", 1, 3, 1, 190)["total"], 0)
+        index.anchor_indexes["RTL"] = original
+        for column in range(4, 75):
+            index.selection_page("RTL", 1, column, 1, 190, size=1)
+        self.assertLessEqual(len(index.selection_matches), 64)
+        self.assertLessEqual(index.selection_match_weight, 32768)
+
     def test_sparse_matches_full_index_for_multiline_ranges(self):
         rng = random.Random(71)
         rows = []

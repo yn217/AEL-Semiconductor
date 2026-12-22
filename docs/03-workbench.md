@@ -170,4 +170,4 @@ python -B tests/browser_file_open_scale.py .sael-cache/scale-repro --channel mse
 
 ### 密集した選択範囲の取得
 
-既存の行索引から最大16,384候補の範囲を直接照会する。広い範囲はバックグラウンド座標索引を使用する。合成10万アンカーのうち同一行に2,000件を配置した Windows / Python 3.10.9 の30回測定では、索引構築後の範囲取得は p50 7.861 ms、p95 9.020 ms、最大9.392 msだった。HTTPと描画は含まない。再現には `python -B tests/dense_selection_scale.py --anchors 100000 --dense 2000 --samples 30` を使用する。
+既存の行索引から最大16,384候補の範囲を直接照会し、結果をページ移動と逆引きで共有する。キャッシュは64範囲、合計32,768件まで保持する。広い範囲はバックグラウンド座標索引を使用する。合成10万アンカーのうち同一行に2,000件を配置した Windows / Python 3.10.9 の30回測定では、初回10.312 ms、全体の p50 0.017 ms、p95 0.038 ms、最大10.312 msだった。HTTPと描画は含まない。再現には `python -B tests/dense_selection_scale.py --anchors 100000 --dense 2000 --samples 30` を使用する。
