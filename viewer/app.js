@@ -45,7 +45,7 @@ import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
 import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {codeIndentGuides} from './code-indent.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
-import {keepSelectionVisible,findVisibleSelection} from './keep-selection.mjs'
+import {keepSelectionVisible} from './keep-selection.mjs'
 import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,createDefaultArtifactLookup,initialRequirement} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
@@ -2608,8 +2608,8 @@ window.addEventListener('resize',()=>{
 // A window or pane resize keeps the item under review in view if it was in view before the resize.
 let lastResizeAt=0,keepTimer=0
 const selectionKeepers=[
-  keepSelectionVisible($('spec'),()=>findVisibleSelection($('spec')),()=>Date.now()-lastResizeAt<500),
-  keepSelectionVisible($('rtl'),()=>findVisibleSelection($('rtl')),()=>Date.now()-lastResizeAt<500)]
+  keepSelectionVisible($('spec'),null,()=>Date.now()-lastResizeAt<500),
+  keepSelectionVisible($('rtl'),null,()=>Date.now()-lastResizeAt<500)]
 window.addEventListener('sael:split-start',()=>{
   for(const keeper of selectionKeepers)keeper.remember()
 })

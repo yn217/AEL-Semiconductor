@@ -18,8 +18,7 @@ export function revealOffset(pane,item,scrollTop,wasVisible){
 
 // A multiline selection may start above the viewport. Keep the visible row
 // the reviewer is reading, using the ordered source rows to find it.
-export function findVisibleSelection(pane){
-  const rows=pane.querySelectorAll('.selected')
+export function findVisibleSelection(pane,rows=pane.querySelectorAll('.selected')){
   if(!rows.length)return null
   const bounds=pane.getBoundingClientRect()
   let lo=0,hi=rows.length
@@ -33,13 +32,23 @@ export function findVisibleSelection(pane){
 
 export function keepSelectionVisible(pane,find,suspended=()=>false){
   let wasVisible=false, remembered=null, identity=null, dimensions=null, userAway=false, userScroll=false
+  let selectedRows=null
+  // Source windows can contain thousands of rows. Reuse the static NodeList
+  // between DOM changes, including across scroll events. takeRecords covers
+  // a selection changed synchronously before the observer callback runs.
+  const findSelection=()=>{
+    if(find)return find()
+    if(observer.takeRecords?.().length)onMutation()
+    if(!selectedRows)selectedRows=pane.querySelectorAll('.selected')
+    return findVisibleSelection(pane,selectedRows)
+  }
   for(const event of ['wheel','touchmove','pointerdown','keydown'])
     pane.addEventListener(event,()=>{userScroll=true},{passive:true})
   const rects=(item)=>{
     return item?{pane:pane.getBoundingClientRect(),item:item.getBoundingClientRect()}:null
   }
   const remember=()=>{
-    remembered=find()
+    remembered=findSelection()
     if(remembered?.dataset?.sourceLine!==identity?.line||remembered?.dataset?.sourceArtifact!==identity?.artifact)
       userAway=false
     const bounds=pane.getBoundingClientRect()
@@ -55,7 +64,7 @@ export function keepSelectionVisible(pane,find,suspended=()=>false){
     const replacement=identity&&/^\d+$/.test(identity.line)?
       pane.querySelector('[data-source-line="'+identity.line+'"]'):null
     const same=replacement?.dataset.sourceArtifact===identity?.artifact&&replacement?.matches('.selected')?replacement:null
-    const item=remembered&&pane.contains(remembered)&&remembered.matches('.selected')?remembered:same||find()
+    const item=remembered&&pane.contains(remembered)&&remembered.matches('.selected')?remembered:same||findSelection()
     const r=rects(item)
     if(!r)return false
     const top=revealOffset(r.pane,r.item,pane.scrollTop,wasVisible||!userAway)
@@ -68,7 +77,7 @@ export function keepSelectionVisible(pane,find,suspended=()=>false){
     const r=pane.getBoundingClientRect()
     const resized=dimensions&&(dimensions[0]!==r.right-r.left||dimensions[1]!==r.bottom-r.top)
     if(userScroll&&!resized){
-      const item=find()
+      const item=findSelection()
       userAway=!!item&&!isVisible(r,item.getBoundingClientRect())
     }
     userScroll=false
@@ -77,17 +86,19 @@ export function keepSelectionVisible(pane,find,suspended=()=>false){
   // Selection can change without scrolling (for example after a request jump).
   // Record the rendered selection while the pane still has its old size.
   let selectionFrame=0
-  const observer=new MutationObserver(()=>{
+  const onMutation=()=>{
+    selectedRows=null
     if(selectionFrame)return
     selectionFrame=requestAnimationFrame(()=>{
       selectionFrame=0
       const r=pane.getBoundingClientRect()
-      const item=find()
+      const item=findSelection()
       // A visible selection is safe to remember even if the pane was hidden
       // or its dimensions changed since the previous render.
       if(!suspended()&&item&&isVisible(r,item.getBoundingClientRect()))remember()
     })
-  })
+  }
+  const observer=new MutationObserver(onMutation)
   observer.observe(pane,{childList:true,subtree:true,attributes:true,attributeFilter:['class']})
   remember()
   // Layout changes can resize a pane without a window resize (splitters,

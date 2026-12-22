@@ -23,6 +23,7 @@ assert.equal(revealOffset(pane,{top:600,bottom:1000},0,true),500)
 // Garbage geometry yields no scroll instead of NaN.
 assert.equal(revealOffset(pane,{top:NaN,bottom:NaN},0,true),null)
 globalThis.MutationObserver=class { observe(){} }
+globalThis.ResizeObserver=class { observe(){} }
 let height=300
 const listeners=new Map()
 const rows=Array.from({length:10},(_,i)=>({

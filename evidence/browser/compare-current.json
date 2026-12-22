@@ -176,11 +176,11 @@
   ],
   "passed": true,
   "viewport": [
-    1280,
-    720
+    782,
+    797
   ],
   "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
-  "sourceFingerprint": "aa9ed8829dcde09e0d2081e8c23a94fa5c6d4a3ca8a4777d9559a3e9255c54d4",
+  "sourceFingerprint": "e5913fe47402641869a0e2ee30b5bbd424e3e38ef3d35aec13a05c7bfd6a6522",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-22T08:26:48.841372+00:00"
+  "receivedAt": "2026-12-22T08:53:50.403383+00:00"
 }
