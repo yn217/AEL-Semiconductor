@@ -339,7 +339,8 @@ def execute(args):
         data = check_bundle(m, json.loads(raw))
         data["inputDigest"] = digest
         result["data"] = data
-        invalid = data["catalogErrors"] or any(c["issues"] for c in data["cases"])
+        invalid = (data["catalogErrors"] or any(c["issues"] for c in data["cases"])
+                   or any(t["issues"] for t in data.get("tables", [])))
         return result, 1 if invalid or data["duplicateCandidates"] else 0
     if args.command == "index":
         result.update(records=len(m.records), files=len(m.sources), anchors=len(m.resolved),

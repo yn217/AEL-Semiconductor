@@ -22,6 +22,15 @@ JSON形式のCLI出力は Workbench の「動作組合せ候補」→「構造�
 版が一致してもレポートの真正性や承認は保証しない。元の入力 digest と診断を確認する。
 `python tests/browser_combination_report.py` は版一致・不一致の表示を検査する。
 
+### 構造化決定表の検査
+
+`combination-check` の入力に任意の `tables` 配列を追加できる。`catalog` と `cases` は必須で、
+決定表のみの場合は `cases: []` とする。軸・出力の観測点、domain、phase、原文参照、
+局所 ID、selector、出力の literal 型と範囲を検査する。結果は `tables` に診断と条件総数を返す。
+入力の lifecycle にかかわらず承認状態は `not_reviewed` とする。条件式の意味や
+domainConstraints の成立は評価しない。限定試験は
+`python -B -m unittest discover -s tests -p test_decision_catalog.py` を使用する。
+
 ## 1. DomainDefinition
 componentRef/instancePath、clock location、edge、clockKind、resetRefs、根拠。IDはprofile内の局所edge基準。同じclock名・周波数でも別domainを同一とみなさない。resetRefsは40の後続ResetDomain正本が未対応のM2では空または明示参照候補とし、非空の未解決は診断。clock locationは既存Componentと手動Observableを照合。同期関係の自動推測禁止。
 ## 2. ResourceDefinition

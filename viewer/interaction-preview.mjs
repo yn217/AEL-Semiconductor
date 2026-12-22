@@ -16,6 +16,10 @@ export function parseCombinationReport(text,snapshotId,profileId){
     c.semanticKey!==null&&!(typeof c.semanticKey==='string'&&/^ICKEY-1:[a-f0-9]{64}$/.test(c.semanticKey)))||
     report.duplicateCandidates.some(g=>!Array.isArray(g)||g.length<2||g.some(x=>!id(x)))||
     Object.entries(report.catalogErrors).some(([k,v])=>!id(k)||!id(v)))throw Error('候補検証レポートの項目が無効です。')
+  if(report.tables!==undefined&&(!Array.isArray(report.tables)||report.tables.some(t=>!t||!id(t.id)||
+    !Array.isArray(t.issues)||t.issues.some(x=>!id(x))||t.approval!=='not_reviewed'||
+    (t.issues.length?t.caseCount!==null:typeof t.caseCount!=='string'||!/^[0-9]{1,128}$/.test(t.caseCount)))))
+    throw Error('決定表レポートの項目が無効です。')
   return report
 }
 export function expectationValueLabel(value){
@@ -172,6 +176,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     add('p','カタログ診断 '+Object.keys(report.catalogErrors).length+' 件 · 重複候補 '+report.duplicateCandidates.length+' 組')
     const rows=[...Object.entries(report.catalogErrors).map(([id,issue])=>id+' · '+issue),
       ...report.duplicateCandidates.map(ids=>'重複候補 · '+ids.join(', ')),
+      ...(report.tables||[]).map(t=>t.id+' · 決定表 · '+(t.issues.length?t.issues.join(', '):
+        t.caseCount+' 条件 · 未承認')),
       ...report.cases.map(c=>c.id+' · '+(c.issues.length?c.issues.join(', '):c.semanticKey||'手動確認'))]
     const perPage=40, pages=Math.max(1,Math.ceil(rows.length/perPage))
     rows.slice(page*perPage,(page+1)*perPage).forEach(row=>add('p',row))

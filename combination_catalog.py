@@ -261,22 +261,38 @@ class CombinationCatalog:
 
 def check_bundle(model, bundle):
     """Read-only candidate report. Duplicate keys are reported without merging."""
-    if (not isinstance(bundle, dict) or set(bundle) != {"catalog", "cases"}
+    if (not isinstance(bundle, dict) or not {"catalog", "cases"} <= set(bundle)
+            or set(bundle) - {"catalog", "cases", "tables"}
             or not isinstance(bundle["catalog"], list) or not isinstance(bundle["cases"], list)
-            or not bundle["cases"]):
-        raise ValueError("Expected catalog and nonempty cases arrays")
+            or not isinstance(bundle.get("tables", []), list) or not (bundle["cases"] or bundle.get("tables"))):
+        raise ValueError("Expected catalog and nonempty cases or tables arrays")
     catalog = CombinationCatalog(model, bundle["catalog"])
     results, groups, ids = [], {}, set()
     for record in bundle["cases"]:
         if not isinstance(record, dict) or not isinstance(record.get("id"), str):
             raise ValueError("Each case requires a string ID")
-        if record["id"] in ids:
-            raise ValueError("Duplicate case ID")
+        if record["id"] in ids or record["id"] in catalog.records:
+            raise ValueError("Duplicate candidate ID")
         ids.add(record["id"])
         key, issues = catalog.interaction_identity(model, record)
         results.append(dict(id=record["id"], semanticKey=key, issues=issues))
         if key:
             groups.setdefault(key, []).append(record["id"])
-    return dict(snapshotId=model.snapshot_id, profileId=model.profile, catalogErrors=catalog.errors,
-                cases=results, duplicateCandidates=[sorted(ids) for ids in groups.values() if len(ids) > 1],
-                approval="not_reviewed")
+    report = dict(snapshotId=model.snapshot_id, profileId=model.profile, catalogErrors=catalog.errors,
+                  cases=results, duplicateCandidates=[sorted(ids) for ids in groups.values() if len(ids) > 1],
+                  approval="not_reviewed")
+    if "tables" in bundle:
+        from decision_catalog import validate_table
+        from decision_table import DecisionTablePreview
+        used = ids | set(catalog.records)
+        tables = []
+        for table in bundle["tables"]:
+            if not isinstance(table, dict) or not isinstance(table.get("id"), str) or table["id"] in used:
+                raise ValueError("Invalid or duplicate table ID")
+            used.add(table["id"])
+            issues = validate_table(model, catalog, table)
+            tables.append(dict(id=table["id"], issues=issues,
+                               caseCount=None if issues else str(DecisionTablePreview(table).total),
+                               approval="not_reviewed"))
+        report["tables"] = tables
+    return report
