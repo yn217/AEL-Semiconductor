@@ -1,0 +1,4 @@
+{
+  "schema": "手動記録。IDごとに実装ファイル・試験・Issue/PR・受入記録を追加する。状態は tools/build_progress_ledger.py が証跡から導く。",
+  "entries": []
+}
