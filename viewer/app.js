@@ -1792,10 +1792,11 @@ $('rtl').addEventListener('sv-fold-changed',()=>{
   edgeWindowRows.invalidate(mounted.get('rtl'))
   queueRemoteEdges()
 })
+const searchArtifacts=createArtifactCatalog(()=>snapshot.records)
 $('interaction-preview-open').hidden=!snapshot.interactionPreview
 bindLazyButton($('interaction-preview-open'),async()=>{
   const {setupInteractionPreview}=await import('./interaction-preview.mjs')
-  setupInteractionPreview($('interaction-preview-open'),{request:fetch,snapshot})
+  setupInteractionPreview($('interaction-preview-open'),{request:fetch,snapshot,artifactCatalog:searchArtifacts})
 },error=>{$('notice').textContent=error.message})
 const inventoryButton=document.createElement('button')
 const planButton=document.createElement('button')
@@ -5322,7 +5323,6 @@ evidenceFeature('検証表',async button=>{
   setupMatrix(worker,compareMatrixRow,snapshot.profileId,snapshot.snapshotId,button)
 },'matrix-open')
 
-const searchArtifacts=createArtifactCatalog(()=>snapshot.records)
 const sourceSearch=createLazySourceSearch(id=>{
   if(id==='spec'&&!raw&&!specTabs.current||id==='verification'&&rightKind!=='sva')return null
   const view=mounted.get(id)

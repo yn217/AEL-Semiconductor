@@ -21,3 +21,19 @@ export function createArtifactCatalog(getRecords){
     get(id){refresh();return byId.get(id)}
   }
 }
+
+// Bound work per interaction even when a query matches no files. The cursor
+// is a position in the snapshot's sorted catalog, including non-matches.
+export function searchArtifactPage(catalog,{kind,query='',start=0,size=40,scanLimit=1000}={}){
+  if(!Number.isSafeInteger(start)||start<0||!Number.isSafeInteger(size)||size<1||
+    !Number.isSafeInteger(scanLimit)||scanLimit<1)throw Error('Invalid catalog page')
+  const files=catalog.list(), needle=query.trim().toLocaleLowerCase(), items=[]
+  if(start>files.length)throw Error('Invalid catalog cursor')
+  let cursor=start, end=Math.min(files.length,start+scanLimit)
+  while(cursor<end&&items.length<size){
+    const file=files[cursor++]
+    if((!kind||file.artifactKind===kind)&&(!needle||
+      (file.path||'').toLocaleLowerCase().includes(needle)||file.id.toLocaleLowerCase().includes(needle)))items.push(file)
+  }
+  return {items,next:cursor<files.length?cursor:null}
+}

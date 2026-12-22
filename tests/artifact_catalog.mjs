@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createArtifactCatalog} from '../viewer/artifact-catalog.mjs'
+import {createArtifactCatalog,searchArtifactPage} from '../viewer/artifact-catalog.mjs'
 
 let reads=0
 let records=Array.from({length:100000},(_,i)=>({
@@ -16,3 +16,21 @@ records=[{kind:'Artifact',artifactKind:'rtl',id:'NEW',hash:'next'}]
 assert.equal(catalog.get('A1'),undefined)
 assert.equal(catalog.get('NEW'),records[0])
 assert.deepEqual(catalog.list(),records)
+
+// Sparse matches must advance even through pages containing no results.
+records=Array.from({length:100000},(_,i)=>({
+  kind:'Artifact',artifactKind:i===99999?'spec':'rtl',id:'A'+i,
+  hash:'hash',path:String(i).padStart(6,'0')+'.sv'
+}))
+let page=searchArtifactPage(catalog,{kind:'spec',scanLimit:1000})
+assert.equal(page.items.length,0)
+assert.equal(page.next,1000)
+let found=[],cursor=0,pages=0
+do{
+  page=searchArtifactPage(catalog,{kind:'spec',start:cursor,scanLimit:1000})
+  found.push(...page.items);cursor=page.next;pages++
+}while(cursor!==null)
+assert.equal(pages,100)
+assert.deepEqual(found,[records[99999]])
+assert.equal(searchArtifactPage(catalog,{query:'a99999',kind:'spec',start:99000}).items[0],records[99999])
+assert.throws(()=>searchArtifactPage(catalog,{start:100001}),/cursor/)

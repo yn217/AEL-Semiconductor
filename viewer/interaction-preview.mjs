@@ -1,6 +1,7 @@
 import {formatDecisionCsvCell} from './decision-preview.mjs'
 import {createInteractionEditor} from './interaction-editor.mjs'
 import {setupCombinationNavigation,takeCombinationResume} from './combination-navigation.mjs'
+import {searchArtifactPage} from './artifact-catalog.mjs'
 
 // CLI reports are local, untrusted files. Matching a snapshot establishes
 // compatibility only; it does not authenticate the report or approve a case.
@@ -134,7 +135,7 @@ export function interactionFindingView(findings,expectations,inspect){
   return box
 }
 
-export function setupInteractionPreview(button,{request,snapshot}){
+export function setupInteractionPreview(button,{request,snapshot,artifactCatalog}){
   const dialog=document.createElement('dialog')
   dialog.className='interaction-preview'
   dialog.setAttribute('aria-label','動作組合せ候補')
@@ -491,13 +492,36 @@ export function setupInteractionPreview(button,{request,snapshot}){
       const counterLabel=label('反証となる仕様原文アンカー ID',counterRef)
       const counterPicker=node('section','')
       const sourceFile=document.createElement('select'), sourceQuery=document.createElement('input')
+      const fileQuery=document.createElement('input'), fileNext=node('button','次のファイル')
+      const filePrev=node('button','前のファイル')
+      const fileStatus=node('small','')
+      fileQuery.placeholder='仕様ファイル名・ID'
+      fileNext.type=filePrev.type='button'
       sourceQuery.placeholder='アンカー ID・行番号'
-      for(const file of snapshot.records.filter(r=>r.kind==='Artifact'&&r.artifactKind==='spec'&&r.hash)){
-        const option=node('option',file.path||file.id);option.value=file.id;sourceFile.append(option)
+      let filesLoaded=false, fileCursor=null, fileHistory=[]
+      function loadFiles(start=0){
+        filesLoaded=true
+        const page=searchArtifactPage(artifactCatalog,{kind:'spec',query:fileQuery.value,start})
+        sourceFile.replaceChildren()
+        for(const file of page.items){
+          const option=node('option',file.path||file.id);option.value=file.id;sourceFile.append(option)
+        }
+        fileCursor=page.next;fileNext.hidden=fileCursor===null
+        filePrev.hidden=!fileHistory.length
+        fileStatus.textContent=page.items.length+' 件表示'+(fileCursor===null?'':' · 続きあり')
+        findCounter.disabled=!page.items.length
       }
       const findCounter=node('button','仕様原文を検索'), counterResults=node('div','')
       findCounter.type='button'
-      counterPicker.append(label('仕様ファイル',sourceFile),label('範囲検索',sourceQuery),findCounter,counterResults)
+      let fileStart=0
+      fileQuery.oninput=()=>{counterTicket++;counterResults.replaceChildren();fileHistory=[];fileStart=0;loadFiles()}
+      fileNext.onclick=()=>{if(fileCursor!==null){counterTicket++;counterResults.replaceChildren()
+        fileHistory.push(fileStart);fileStart=fileCursor;loadFiles(fileStart)}}
+      filePrev.onclick=()=>{if(fileHistory.length){counterTicket++;counterResults.replaceChildren()
+        fileStart=fileHistory.pop();loadFiles(fileStart)}}
+      sourceFile.onchange=()=>{counterTicket++;counterResults.replaceChildren()}
+      counterPicker.append(label('ファイル検索',fileQuery),filePrev,fileNext,fileStatus,
+        label('仕様ファイル',sourceFile),label('範囲検索',sourceQuery),findCounter,counterResults)
       let counterTicket=0
       async function findCounterEvidence(start=0){
         const ticket=++counterTicket, artifact=sourceFile.value
@@ -514,7 +538,8 @@ export function setupInteractionPreview(button,{request,snapshot}){
             const choose=node('button',item.label);choose.type='button'
             choose.onclick=async()=>{
               counterRef.value=item.id
-              const file=snapshot.records.find(r=>r.id===item.artifact), s=item.snapshot.span
+              const file=artifactCatalog.get(item.artifact), s=item.snapshot.span
+              if(!file){counterResults.textContent='仕様ファイルの版が変わりました。';return}
               const preview=node('pre','原文を取得中…')
               counterResults.replaceChildren(preview)
               try{
@@ -543,6 +568,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
         draftRef.required=!draftLabel.hidden
         counterLabel.hidden=decision.value!=='reject'
         counterPicker.hidden=decision.value!=='reject'
+        if(!counterPicker.hidden&&!filesLoaded)loadFiles()
         counterRef.required=!counterLabel.hidden
         refLabel.hidden=decision.value==='reject'||decision.value==='draft_ready'
       }
