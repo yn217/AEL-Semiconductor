@@ -2419,7 +2419,8 @@ def prepare_requirement_task(model, artifact_id, task_id, *, sensitivity="intern
     if max_slice_bytes < 1 or (source.stamp[2] + max_slice_bytes - 1) // max_slice_bytes > MAX_RTL_PLAN_RANGES:
         raise ValueError("specification plan range limit exceeded; increase maxSliceBytes")
     context = source_context_slices(artifact_id, source, max_slice_bytes=max_slice_bytes,
-                                    range_prefix="SPEC", max_ranges=MAX_RTL_PLAN_RANGES, cancel_event=cancel_event)
+                                    range_prefix="SPEC", max_ranges=MAX_RTL_PLAN_RANGES, cancel_event=cancel_event,
+                                    prefer_line_breaks=True)
     preamble = json.dumps({"contextVersion": 1, "projectId": model.config["projectId"],
                            "snapshotId": model.snapshot_id, "profileId": model.profile,
                            "taskKind": "extract_requirement", "artifactId": artifact_id,

@@ -18,6 +18,22 @@ class LocalRequirementProvider:
               'span':{'startLine':1,'startColumn':1,'endLine':1,'endColumn':len(quote)+1},'quote':quote}],
             'unresolved':[]}
 class RequirementTaskTests(unittest.TestCase):
+ def test_specification_windows_preserve_line_boundaries(self):
+  from source_index import open_source
+  from task_router import prepare_requirement_task
+  with tempfile.TemporaryDirectory() as tmp:
+   path=Path(tmp)/'spec.md'
+   content=('要求一の仕様を記載する。\r\n要求二の仕様を記載する。\r\n'*5).encode('utf8')
+   path.write_bytes(content)
+   source=open_source(path)
+   model=SimpleNamespace(records={'ART-SPEC':{'kind':'Artifact','artifactKind':'spec'}},
+       sources={'ART-SPEC':source},config={'projectId':'DEMO'},snapshot_id='a'*64,profile='default')
+   _,context=prepare_requirement_task(model,'ART-SPEC','TASK-SPEC',max_slice_bytes=64)
+   self.assertTrue(context.complete)
+   self.assertEqual(b''.join(content[r.start_byte:r.end_byte] for r in context.slices),content)
+   self.assertTrue(all(content[r.end_byte-1:r.end_byte]==b'\n' for r in context.slices))
+   self.assertTrue(all(r.size_bytes<=64 for r in context.slices))
+
  def test_silent_provider_leaves_ranges_unprocessed(self):
   class SilentProvider(LocalRequirementProvider):
    def generate(self,task,assignment):
