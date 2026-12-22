@@ -10,6 +10,7 @@ let passed=false
 try{
   await waitFor(()=>[...document.querySelectorAll('header button')].find(b=>b.textContent==='波形 VCD'),'wave button')
   ;[...document.querySelectorAll('header button')].find(b=>b.textContent==='波形 VCD').click()
+  await waitFor(()=>find('.wave-panel')?.open,'wave panel initialization')
   const panel=find('.wave-panel')
   const inPanel=s=>panel.querySelector(s)
   await waitFor(()=>[...inPanel('[data-file]').options].some(o=>o.value==='ART-PROBE-WAVE'),'VCD file')
@@ -19,14 +20,17 @@ try{
   inPanel('[data-signals] input').click()
   await waitFor(()=>!inPanel('[data-next-change]').disabled,'wave changes')
   inPanel('[data-next-change]').click()
+  await waitFor(()=>inPanel('[data-tick]').value==='0','first observed tick')
   check(inPanel('[data-tick]').value==='0','First observed tick')
   inPanel('[data-next-change]').click()
+  await waitFor(()=>inPanel('[data-tick]').value==='5','next change tick')
   check(inPanel('[data-tick]').value==='5','Next change tick')
   check(inPanel('[data-cursor]').textContent.includes('=1'),'Cursor value at tick 5')
   inPanel('[data-tick]').value='7'
   inPanel('[data-cursor-form]').requestSubmit()
   check(inPanel('[data-cursor]').textContent.includes('=1'),'Manual tick value')
   inPanel('[data-prev-change]').click()
+  await waitFor(()=>inPanel('[data-tick]').value==='5','previous change tick')
   check(inPanel('[data-tick]').value==='5','Previous change tick')
   const originalEnd=inPanel('[data-end]').value
   inPanel('[data-zoom]').click()

@@ -1,0 +1,69 @@
+{
+  "checks": [
+    {
+      "check": "First observed tick",
+      "passed": true
+    },
+    {
+      "check": "Next change tick",
+      "passed": true
+    },
+    {
+      "check": "Cursor value at tick 5",
+      "passed": true
+    },
+    {
+      "check": "Manual tick value",
+      "passed": true
+    },
+    {
+      "check": "Previous change tick",
+      "passed": true
+    },
+    {
+      "check": "Zoom narrows window",
+      "passed": true
+    },
+    {
+      "check": "Later window available",
+      "passed": true
+    },
+    {
+      "check": "Pan clamps to final tick",
+      "passed": true
+    },
+    {
+      "check": "Earlier window available",
+      "passed": true
+    },
+    {
+      "check": "Signed bus value",
+      "passed": true
+    },
+    {
+      "check": "Unknown bus bits preserved",
+      "passed": true
+    },
+    {
+      "check": "Wave signal opens RTL trace to requirement",
+      "passed": true
+    },
+    {
+      "check": "Wave context shows selected requirement",
+      "passed": true
+    },
+    {
+      "check": "Wave context opens specification source",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    846
+  ],
+  "snapshotId": "9c0d331c1d20f47101d4e7256f0ad4c489dc7a38847c3f7412409e58484dcde3",
+  "sourceFingerprint": "f752678a42841e14744a924e9574d46a5fd790560a337c30134b88c853f38cd2",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-22T04:30:23.746780+00:00"
+}
