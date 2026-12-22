@@ -77,6 +77,11 @@ class McpTests(unittest.TestCase):
         out = {r["id"]: json.loads(r["result"]["content"][0]["text"])["data"] for r in run(msgs)}
         self.assertEqual([out[i]["state"] for i in range(1, 8)],
                          ["unsupported", "stale", "unsupported", "stale", "missing", "ignored", "stale"])
+        loop = {r["id"]: json.loads(r["result"]["content"][0]["text"])["data"] for r in run(
+            [msg(11, snapshotId="old", correlationToken="x"), msg(12, correlationToken="x"),
+             msg(13, correlationToken="x", snapshotId="old")])}
+        self.assertEqual([loop[i]["state"] for i in (11, 12, 13)], ["stale", "ignored", "stale"])
+        self.assertFalse(any(loop[i]["versionVerified"] for i in (11, 12, 13)))
         self.assertTrue(out[1]["versionVerified"])
         self.assertFalse(any(out[i]["versionVerified"] for i in range(2, 8)))
 
