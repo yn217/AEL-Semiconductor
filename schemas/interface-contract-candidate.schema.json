@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/interface-contract-candidate.schema.json",
+  "title": "SAEL docs/39 7.1 interface contract data type candidate",
+  "description": "Candidate only; not part of record.schema.json. null means unspecified/unknown and must not be shown as a confirmed value.",
+  "oneOf": [
+    {"$ref": "#/$defs/interfaceDefinition"},
+    {"$ref": "#/$defs/channel"},
+    {"$ref": "#/$defs/endpoint"},
+    {"$ref": "#/$defs/binding"},
+    {"$ref": "#/$defs/clause"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "nullableId": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+    "nullableText": {"anyOf": [{"type": "string", "minLength": 1}, {"type": "null"}]},
+    "profile": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+    "idList": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+    "bit": {"type": "integer", "minimum": 0, "maximum": 1048576},
+    "slice": {
+      "type": "object",
+      "properties": {"msb": {"$ref": "#/$defs/bit"}, "lsb": {"$ref": "#/$defs/bit"}},
+      "required": ["msb", "lsb"],
+      "additionalProperties": false
+    },
+    "bitMapping": {
+      "type": "object",
+      "properties": {"producerSlice": {"$ref": "#/$defs/slice"}, "consumerSlice": {"$ref": "#/$defs/slice"}},
+      "required": ["producerSlice", "consumerSlice"],
+      "additionalProperties": false
+    },
+    "header": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "baseSnapshotId": {"type": "string", "minLength": 1}
+      },
+      "required": ["schemaVersion", "id", "revision", "lifecycle", "profileId", "baseSnapshotId"]
+    },
+    "anchoredHeader": {
+      "allOf": [{"$ref": "#/$defs/header"}],
+      "properties": {
+        "sourceAnchorRefs": {"allOf": [{"$ref": "#/$defs/idList"}], "minItems": 1}
+      },
+      "required": ["sourceAnchorRefs"]
+    },
+    "interfaceDefinition": {
+      "allOf": [{"$ref": "#/$defs/anchoredHeader"}],
+      "properties": {
+        "kind": {"const": "InterfaceDefinition"},
+        "protocolRef": {"$ref": "#/$defs/id"},
+        "version": {"type": "string", "minLength": 1},
+        "roles": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "uniqueItems": true},
+        "channelRefs": {"$ref": "#/$defs/idList"}
+      },
+      "required": ["kind", "protocolRef", "version", "roles", "channelRefs"],
+      "unevaluatedProperties": false
+    },
+    "channel": {
+      "allOf": [{"$ref": "#/$defs/anchoredHeader"}],
+      "properties": {
+        "kind": {"const": "Channel"},
+        "payloadRefs": {"$ref": "#/$defs/idList"},
+        "acceptPredicate": {"$ref": "#/$defs/nullableId"},
+        "stabilityRule": {"$ref": "#/$defs/nullableId"},
+        "idScope": {"$ref": "#/$defs/nullableText"},
+        "orderingRef": {"$ref": "#/$defs/nullableId"},
+        "outstandingLimit": {"anyOf": [{"type": "integer", "minimum": 1, "maximum": 9007199254740991}, {"type": "null"}]},
+        "errorPolicy": {"$ref": "#/$defs/nullableText"}
+      },
+      "required": ["kind", "payloadRefs", "acceptPredicate", "stabilityRule", "idScope", "orderingRef", "outstandingLimit", "errorPolicy"],
+      "unevaluatedProperties": false
+    },
+    "endpoint": {
+      "allOf": [{"$ref": "#/$defs/anchoredHeader"}],
+      "properties": {
+        "kind": {"const": "Endpoint"},
+        "instanceRef": {"$ref": "#/$defs/id"},
+        "portRef": {"$ref": "#/$defs/id"},
+        "direction": {"enum": ["input", "output", "inout"]},
+        "typeRef": {"$ref": "#/$defs/nullableId"},
+        "domainRefs": {"$ref": "#/$defs/idList"},
+        "role": {"$ref": "#/$defs/nullableText"}
+      },
+      "required": ["kind", "instanceRef", "portRef", "direction", "typeRef", "domainRefs", "role"],
+      "unevaluatedProperties": false
+    },
+    "binding": {
+      "allOf": [{"$ref": "#/$defs/anchoredHeader"}],
+      "properties": {
+        "kind": {"const": "Binding"},
+        "producerRef": {"$ref": "#/$defs/nullableId"},
+        "consumerRef": {"$ref": "#/$defs/nullableId"},
+        "bitMappings": {"type": "array", "items": {"$ref": "#/$defs/bitMapping"}},
+        "adapterRef": {"$ref": "#/$defs/nullableId"},
+        "tieOff": {
+          "anyOf": [
+            {"type": "object", "properties": {"value": {"type": "string", "minLength": 1}}, "required": ["value"], "additionalProperties": false},
+            {"type": "null"}
+          ]
+        },
+        "unconnectedReason": {"$ref": "#/$defs/nullableText"}
+      },
+      "required": ["kind", "producerRef", "consumerRef", "bitMappings", "adapterRef", "tieOff", "unconnectedReason"],
+      "unevaluatedProperties": false
+    },
+    "clause": {
+      "allOf": [{"$ref": "#/$defs/header"}],
+      "properties": {
+        "kind": {"const": "Clause"},
+        "clauseKind": {"enum": ["assumption", "guarantee"]},
+        "predicateRef": {"$ref": "#/$defs/id"},
+        "eventRef": {"$ref": "#/$defs/nullableId"},
+        "sourceAnchors": {"allOf": [{"$ref": "#/$defs/idList"}], "minItems": 1}
+      },
+      "required": ["kind", "clauseKind", "predicateRef", "eventRef", "sourceAnchors"],
+      "unevaluatedProperties": false
+    }
+  }
+}
