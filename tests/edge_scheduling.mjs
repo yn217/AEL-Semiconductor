@@ -18,6 +18,7 @@ const context=vm.createContext({
   visibleLineWindow:(_,first)=>({first,last:first,clips:[[first,clip,100-clip]]}),
   setTimeout:fn=>{const id=++timerId;timers.set(id,fn);return id},
   clearTimeout:id=>timers.delete(id),
+  clearTimeout:id=>timers.delete(id),
   fetch:(url,{signal})=>new Promise(resolve=>requests.push({url,signal,resolve})),
   browse:'/browse/'
 })
@@ -36,18 +37,18 @@ for(let i=2;i<=20;i++){mounted.get('rtl').first=i;call('queueRemoteEdges()')}
 assert.equal(timers.size,0)
 assert.equal(requests[0].signal.aborted,false)
 // An obsolete overflowing viewport must not issue additional page requests.
-requests[0].resolve({ok:true,json:async()=>({groups:[],overflow:true})})
+requests[0].resolve({ok:true,text:async()=>JSON.stringify({groups:[],overflow:true})})
 await first
 const second=runTimer()
 assert.equal(requests.length,2)
 assert.ok(requests[1].url.includes('first=20'))
 call("setRemoteEdges({id:'OTHER',artifact:'RTL',state:'approved'})")
 assert.equal(requests[1].signal.aborted,true)
-requests[1].resolve({ok:true,json:async()=>({groups:[],overflow:false,obsolete:true})})
+requests[1].resolve({ok:true,text:async()=>JSON.stringify({groups:[],overflow:false,obsolete:true})})
 await second
 assert.ok(!emissions.some(event=>event.edges?.obsolete))
 const third=runTimer()
-requests.at(-1).resolve({ok:true,json:async()=>({groups:[],overflow:false})})
+requests.at(-1).resolve({ok:true,text:async()=>JSON.stringify({groups:[],overflow:false})})
 await third
 const before=emissions.length, requestCount=requests.length
 clip=40

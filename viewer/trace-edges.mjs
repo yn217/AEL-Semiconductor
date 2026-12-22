@@ -46,6 +46,9 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
   yieldControl=createTraceYield()}={}){
   const indexes=new WeakMap(), targetIndexes=new WeakMap(), windows=new WeakMap(),
     pending=new WeakSet(), failed=new WeakSet(), largeTargets=new WeakMap()
+  // A selection may visit thousands of roots in the same immutable snapshot.
+  // Bound the strong interval indexes retained across those visits.
+  const recentWindows=new Map()
   let disposed=false, pendingCount=0, hasError=false
   function needsTargetIndex(targets){
     if(targets.length>256)return true
@@ -124,7 +127,7 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     if(pending.has(key)||failed.has(key))return
     pending.add(key);pendingCount++;onStart?.(pendingCount)
     void build(key).catch(error=>{
-      if(disposed)return
+      if(disposed||key.cancelled)return
       pending.delete(key);failed.add(key);pendingCount--;hasError=true;onError?.(error,pendingCount)
     })
   }
@@ -163,7 +166,18 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     let roots=artifacts.get(artifact)
     if(!roots){roots=new Map();artifacts.set(artifact,roots)}
     let entry=roots.get(root)
-    if(!entry){entry={index:null};roots.set(root,entry)}
+    if(!entry){entry={index:null,cancelled:false};roots.set(root,entry)}
+    recentWindows.delete(entry)
+    recentWindows.set(entry,()=>{
+      entry.cancelled=true
+      roots.delete(root)
+      if(!roots.size)artifacts.delete(artifact)
+      if(pending.has(entry)){pending.delete(entry);pendingCount--}
+    })
+    while(recentWindows.size>8){
+      const oldest=recentWindows.keys().next().value
+      recentWindows.get(oldest)();recentWindows.delete(oldest)
+    }
     if(entry.index)return (function*(){
       for(const row of entry.index.iterate(window.first,window.last))yield row.target
     })()
@@ -179,7 +193,7 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
       let work=0
       await yieldControl()
       for(let ordinal=0;ordinal<targets.length;ordinal++){
-        if(disposed)return
+        if(disposed||entry.cancelled)return
         const target=targets[ordinal],span=target.anchor?.snapshot?.span
         if(span&&target.anchor.artifact===artifact){
           let selected=target
@@ -190,7 +204,7 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
                 const key=JSON.stringify([ref.node?.id,ref.t?.id,ref.t?.reviewState])
                 if(!seen.has(key)){seen.add(key);refs.push(ref)}
               }
-              if(++work>=2048){work=0;await yieldControl();if(disposed)return}
+              if(++work>=2048){work=0;await yieldControl();if(disposed||entry.cancelled)return}
             }
             selected=refs.length?{anchor:target.anchor,refs}:null
           }
@@ -198,13 +212,13 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
         }
         if(ordinal%2048===2047)await yieldControl()
       }
-      entry.index=await createIntervalWindowCooperatively(rows,yieldControl,()=>disposed)
-      if(disposed)return
+      entry.index=await createIntervalWindowCooperatively(rows,yieldControl,()=>disposed||entry.cancelled)
+      if(disposed||entry.cancelled)return
       pending.delete(entry);pendingCount--;onReady?.(pendingCount)
     })
     return []
   }
-  resolve.dispose=()=>{disposed=true}
+  resolve.dispose=()=>{disposed=true;recentWindows.clear()}
   resolve.state=()=>({pending:pendingCount,error:hasError})
   return resolve
 }
