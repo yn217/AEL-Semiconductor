@@ -42,6 +42,17 @@ try{
   check(true,'Candidate trace visible in comparison layout')
   await click('#candidate-preview')
   await waitFor(()=>!find('#independent-rtl-notice').hidden,'independent view restored')
+  // Select the requirement from its rendered source, then follow its link.
+  change('#jump','REQ-FIFO-001')
+  await waitFor(()=>find('#jump')?.value==='REQ-FIFO-001'&&find('#spec mark'),'initial requirement')
+  const specRow=[...document.querySelectorAll('#spec [data-hit]')].find(
+    row=>row.textContent.includes('pre[n]でfullの場合、wr_enが1でもwriteを受理しない'))
+  check(!!specRow,'Specification requirement source is navigable')
+  specRow.querySelector('.num').click()
+  await waitFor(()=>find('#status [data-id="REQ-FIFO-003"]'),'source requirement owner')
+  find('#status [data-id="REQ-FIFO-003"]').click()
+  await waitFor(()=>find('#jump')?.value==='REQ-FIFO-003'&&find('#links [data-id="ANC-RTL-WR-ACCEPT"]'),'source selection')
+  check(find('#jump').value==='REQ-FIFO-003','Specification source selects matching requirement')
   change('#jump','REQ-FIFO-003')
   await waitFor(()=>find('#spec .selected')&&find('#links [data-id="ANC-RTL-WR-ACCEPT"]'),'requirement')
   check(find('#jump').value==='REQ-FIFO-003','Requirement selected')

@@ -1,5 +1,6 @@
 {
   "AT-001": {
+    "recordedBrowser": "evidence/browser/compare-current.json",
     "focusedTest": "browser_acceptance_compare.py",
     "tests": [
       "viewer_smoke.py",
