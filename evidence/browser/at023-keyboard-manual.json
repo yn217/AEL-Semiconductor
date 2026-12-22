@@ -1,18 +1,62 @@
 {
   "case": "AT-023",
   "method": "In-app browser, actual Tab and Return keys",
-  "sourceCommit": "361bee8",
+  "sourceFingerprint": "0c89a1dcc60ca57578d880087a7e9c0a1f0715ce55241f7b5f8b8b1e84a78bbb",
+  "sourceUnchanged": true,
   "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
   "fixture": "DEMO-FIFO / default",
   "observations": [
-    {"action": "Tab to specification mapped row", "tabsFromPrevious": 42, "focused": "L31 関連要求を表示"},
-    {"action": "Return", "requirement": "REQ-FIFO-001", "sourceLine": 31},
-    {"action": "Tab to RTL mapped row", "tabsFromPrevious": 30, "focused": "L26 関連要求を表示", "focusVisible": true, "outlineStyle": "solid"},
-    {"action": "Return", "relatedRequirements": ["REQ-FIFO-003-A", "REQ-FIFO-005", "REQ-FIFO-007"]},
-    {"action": "Tab to related requirement", "tabsFromPrevious": 3, "focused": "REQ-FIFO-005"},
-    {"action": "Return", "requirement": "REQ-FIFO-005", "sourceLine": 75},
-    {"action": "Tab to back", "tabsFromPrevious": 12, "focused": "back"},
-    {"action": "Return", "requirement": "REQ-FIFO-001", "sourceLine": 31}
+    {
+      "action": "Tab to specification mapped row",
+      "tabsFromPrevious": 45,
+      "focused": "L31 関連要求を表示",
+      "focusVisible": true,
+      "outlineStyle": "solid"
+    },
+    {
+      "action": "Return",
+      "requirement": "REQ-FIFO-001",
+      "sourceLine": 31
+    },
+    {
+      "action": "Tab to RTL mapped row",
+      "tabsFromPrevious": 31,
+      "focused": "L26 関連要求を表示",
+      "focusVisible": true,
+      "outlineStyle": "solid"
+    },
+    {
+      "action": "Return",
+      "relatedRequirements": [
+        "REQ-FIFO-003-A",
+        "REQ-FIFO-005",
+        "REQ-FIFO-007"
+      ]
+    },
+    {
+      "action": "Tab to related requirement",
+      "tabsFromPrevious": 10,
+      "focused": "REQ-FIFO-005",
+      "focusVisible": true,
+      "outlineStyle": "auto"
+    },
+    {
+      "action": "Return",
+      "requirement": "REQ-FIFO-005",
+      "sourceLine": 75
+    },
+    {
+      "action": "Tab to back",
+      "tabsFromPrevious": 12,
+      "focused": "back",
+      "focusVisible": true,
+      "outlineStyle": "auto"
+    },
+    {
+      "action": "Return",
+      "requirement": "REQ-FIFO-001",
+      "sourceLine": 31
+    }
   ],
-  "limitations": "Manual observation of one fixture and navigation path. Full keyboard accessibility and all focus states remain subject to review."
+  "limitations": "One fixture and navigation path. Initial Tab count includes the first focus movement before a DOM inspection. Full keyboard accessibility and independent review remain required."
 }

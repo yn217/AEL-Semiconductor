@@ -206,6 +206,33 @@ def recorded_focused_state(case, entry, fingerprint):
         return "missing_or_invalid"
 
 
+def manual_keyboard_state(case, record, fingerprint):
+    """Validate the recorded keyboard path without granting accessibility approval."""
+    if case != "AT-023" or not isinstance(record, dict) or record.get("case") != case:
+        return "invalid"
+    if record.get("sourceFingerprint") != fingerprint or record.get("sourceUnchanged") is not True:
+        return "stale"
+    if not re.fullmatch(r"[a-f0-9]{64}", str(record.get("snapshotId", ""))):
+        return "invalid"
+    observations = record.get("observations", [])
+    if len(observations) != 8 or not all(isinstance(item, dict) for item in observations):
+        return "invalid"
+    actions = [item.get("action") for item in observations]
+    if actions != ["Tab to specification mapped row", "Return", "Tab to RTL mapped row", "Return",
+                   "Tab to related requirement", "Return", "Tab to back", "Return"]:
+        return "invalid"
+    if (not all(observations[i].get("focusVisible") is True and observations[i].get("outlineStyle") != "none"
+                and observations[i].get("outlineStyle") for i in (0, 2, 4, 6))
+            or not all(type(observations[i].get("tabsFromPrevious")) is int
+                       and observations[i]["tabsFromPrevious"] > 0 for i in (0, 2, 4, 6))
+            or not all(observations[i].get("requirement") and type(observations[i].get("sourceLine")) is int
+                       and observations[i]["sourceLine"] > 0 for i in (1, 5, 7))
+            or observations[5].get("requirement") not in (observations[3].get("relatedRequirements") or [])
+            or observations[7].get("requirement") != observations[1].get("requirement")):
+        return "invalid"
+    return "current_focused"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", metavar="ID", help="Run the referenced checks for one acceptance ID")
@@ -232,6 +259,12 @@ def main():
             result["browserEvidenceCurrent"] = False
         if args.recorded:
             result["focusedEvidenceState"] = recorded_focused_state(case, entry, report["sourceFingerprint"])
+            if entry.get("manualEvidence"):
+                try:
+                    record = json.loads((ROOT / entry["manualEvidence"]).read_text("utf8"))
+                    result["manualEvidenceState"] = manual_keyboard_state(case, record, report["sourceFingerprint"])
+                except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                    result["manualEvidenceState"] = "missing_or_invalid"
         if entry.get("recordedBrowser") and "sourceFingerprint" in report:
             recorded = json.loads((ROOT / entry["recordedBrowser"]).read_text("utf8"))
             state = browser_evidence_state(case, entry, recorded, report["sourceFingerprint"])
@@ -276,7 +309,8 @@ def main():
                 failed |= proc.returncode != 0
         report["cases"][case] = result
         print(case, "checks=" + str(len(entry["tests"])), "review=" + entry["review"],
-              *( ["focused=" + result["focusedEvidenceState"]] if args.recorded else [] ))
+              *(["focused=" + result["focusedEvidenceState"]] if args.recorded else []),
+              *(["manual=" + result["manualEvidenceState"]] if "manualEvidenceState" in result else []))
     if args.run:
         report["finalSourceFingerprint"] = evidence_fingerprint()
         report["sourceUnchanged"] = report["sourceFingerprint"] == report["finalSourceFingerprint"]

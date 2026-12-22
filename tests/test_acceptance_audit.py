@@ -13,6 +13,25 @@ import acceptance_audit as audit
 
 
 class AcceptanceAuditTest(unittest.TestCase):
+    def test_manual_keyboard_evidence_is_fresh_and_covers_path(self):
+        actions = ["Tab to specification mapped row", "Return", "Tab to RTL mapped row", "Return",
+                   "Tab to related requirement", "Return", "Tab to back", "Return"]
+        observations = [dict(action=action) for action in actions]
+        for i in (0, 2, 4, 6):
+            observations[i].update(tabsFromPrevious=1, focusVisible=True, outlineStyle="solid")
+        for i, req, line in ((1, "REQ-A", 31), (5, "REQ-B", 75), (7, "REQ-A", 31)):
+            observations[i].update(requirement=req, sourceLine=line)
+        observations[3]["relatedRequirements"] = ["REQ-B"]
+        record = dict(case="AT-023", sourceFingerprint="current", sourceUnchanged=True,
+                      snapshotId="a" * 64, observations=observations)
+        self.assertEqual(audit.manual_keyboard_state("AT-023", record, "current"), "current_focused")
+        self.assertEqual(audit.manual_keyboard_state("AT-023", record, "old"), "stale")
+        observations[2]["focusVisible"] = False
+        self.assertEqual(audit.manual_keyboard_state("AT-023", record, "current"), "invalid")
+        observations[2]["focusVisible"] = True
+        observations[3]["relatedRequirements"] = []
+        self.assertEqual(audit.manual_keyboard_state("AT-023", record, "current"), "invalid")
+
     def test_web_acceptance_requires_browser_evidence(self):
         entries = audit.load_map()
         for index in range(1, 11):
