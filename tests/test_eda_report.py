@@ -61,6 +61,18 @@ class EdaTests(unittest.TestCase):
         self.assertEqual(eda.compare(c, dict(m, unit="cycles"))["status"], "incomparable")
         self.assertEqual(eda.compare(c, dict(m, value=.006))["status"], "fail")
 
+    def test_stage_and_power_state_context(self):
+        c = dict(metric="power", operator="<=", value=5, unit="mW", scope="fifo", mode="idle",
+                 corner="ss", domain="clk", conditionsDigest="0"*64, stage="post_route", powerState="on")
+        m = dict(c, value=4)
+        self.assertEqual(eda.compare(c, m)["status"], "pass")
+        self.assertEqual(eda.compare(c, dict(m, stage="pre_cts"))["reasons"], ["stage"])
+        self.assertEqual(eda.compare(c, dict(m, powerState="retention"))["status"], "incomparable")
+        missing = {k: v for k, v in m.items() if k != "powerState"}
+        self.assertEqual(eda.compare(c, missing), dict(status="unknown", reasons=["powerState"]))
+        legacy = {k: v for k, v in c.items() if k not in ("stage", "powerState")}
+        self.assertEqual(eda.compare(legacy, dict(m, stage="pre_cts"))["status"], "pass")
+
     def test_csv_to_evidence(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp) / "project"
