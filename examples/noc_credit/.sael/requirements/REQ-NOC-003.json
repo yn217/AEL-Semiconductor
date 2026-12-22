@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-NOC-003",
+  "title": "Arbiter",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-003"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "packet ownerなし、pending outputなしの場合、headまたはsingleを先頭に持ちpre credit>0の入力VCをround-robin選択。複数候補時は1件のみ。body/tail単独は環境違反。選択候補はstall中保持する。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "C=4 FIFO_DEPTH=4"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "packet ownerなし、pending outputなしの場合、headまたはsingleを先頭に持ちpre credit>0の入力VCをround-robin選択。複数候補時は1件のみ。body/tail単独は環境違反。選択候補はstall中保持する。",
+      "timing": "clock edgeと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}
