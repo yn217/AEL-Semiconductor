@@ -1,0 +1,152 @@
+"""REM-019: combination list/detail/aggregate read routes (candidate contract, not canonical OpenAPI)."""
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import combination_read_api as api
+from api_read import View
+from model_loader import load
+
+
+class CombinationReadApiTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        model = load(ROOT / "examples/sync_fifo")
+        model.preview_link_lock = threading.Lock()
+        model.preview_link_index = None
+        cls.view = View(model)
+
+    def get(self, path, status=200, **params):
+        params.setdefault("snapshot", self.view.snapshot)
+        params.setdefault("profile", self.view.model.profile)
+        code, body = api.get(self.view, "/api/v1/" + path, params)
+        self.assertEqual(code, status, body)
+        if status == 200:
+            self.assertEqual(set(body), {"snapshotId", "profileId", "data", "diagnostics", "nextCursor"})
+        else:
+            self.assertEqual(set(body), {"code", "message", "diagnosticId", "retryable", "details"})
+        return body
+
+    def pages(self, path, items, **params):
+        seen, cursor = [], None
+        while True:
+            extra = dict(params, limit="1", **({"cursor": cursor} if cursor else {}))
+            body = self.get(path, **extra)
+            seen += items(body["data"])
+            cursor = body["nextCursor"]
+            if not cursor:
+                return seen
+
+    def test_lists_page_without_duplicates_and_match_unpaged(self):
+        whole = self.get("operations")["data"]
+        self.assertEqual([x["id"] for x in whole], sorted(x["id"] for x in whole))
+        self.assertEqual(self.pages("operations", lambda d: [x["id"] for x in d]), [x["id"] for x in whole])
+        everything = self.get("interaction-cases")["data"]
+        ids = [c["id"] for c in everything]
+        self.assertEqual(ids, sorted(ids))
+        self.assertEqual(self.pages("interaction-cases", lambda d: [x["id"] for x in d]), ids)
+        self.assertEqual(self.get("decision-tables")["data"][0]["id"], "DT-FIFO-PREVIEW")
+
+    def test_cases_page_by_ordinal_and_state_filter(self):
+        path = "decision-tables/DT-FIFO-PREVIEW/cases"
+        whole = self.get(path, limit="200")["data"]
+        total = int(whole["total"])
+        if total <= 200:
+            self.assertTrue(whole["complete"])
+            self.assertEqual(len(whole["items"]), total)
+        paged = self.pages(path, lambda d: [x["id"] for x in d["items"]])
+        self.assertEqual(paged, [x["id"] for x in whole["items"]] if whole["complete"] else paged)
+        self.assertEqual(len(paged), len(set(paged)))
+        first = self.get(path, limit="1")["data"]["items"][0]
+        self.assertEqual(first["ordinal"], "0")
+        state = first["cells"][0]["specificationState"]
+        filtered = self.get(path, state=state, limit="200")
+        self.assertIsNone(filtered["data"]["total"])
+        for item in filtered["data"]["items"]:
+            self.assertIn(state, [c["specificationState"] for c in item["cells"]])
+        self.assertIn(first["id"], [x["id"] for x in filtered["data"]["items"]])
+
+    def test_case_detail(self):
+        item = self.get("decision-tables/DT-FIFO-PREVIEW/cases", limit="3")["data"]["items"][-1]
+        detail = self.get(f"decision-tables/DT-FIFO-PREVIEW/cases/{item['id']}")["data"]
+        self.assertEqual(detail["case"]["id"], item["id"])
+        self.assertEqual(detail["ordinal"], item["ordinal"])
+        self.get("decision-tables/DT-FIFO-PREVIEW/cases/NOPE", 404)
+        self.get("decision-tables/OTHER/cases", 404)
+        self.get("decision-tables/OTHER/cases/X", 404)
+
+    def test_interaction_filters_and_detail(self):
+        for kind in api.RELATIONS:
+            for case in self.get("interaction-cases", relationKind=kind)["data"]:
+                self.assertIn(kind, [r["kind"] for r in case["relations"]])
+        first = self.get("interaction-cases", limit="1")["data"][0]
+        self.assertEqual(self.get(f"interaction-cases/{first['id']}")["data"], first)
+        self.get("interaction-cases/NOPE", 404)
+        self.get("interaction-cases", 400, operationA="READ")
+        self.get("interaction-cases", 400, operationA="READ", operationB="WRITE")
+        a = self.get("interaction-cases", operationA="READ", operationB="WRITE", relationKind="same_edge")
+        b = self.get("interaction-cases", operationA="WRITE", operationB="READ", relationKind="same_edge")
+        self.assertEqual(a["data"], b["data"])
+
+    def test_matrix_counts_unique_cases_without_double_counting(self):
+        for kind in api.RELATIONS:
+            full = self.get("interaction-matrix", relationKind=kind)
+            data = full["data"]
+            self.assertTrue(data["complete"])
+            self.assertEqual(data["totalCells"], str(len(data["cells"])))
+            by_kind = {c["id"] for c in self.get("interaction-cases", relationKind=kind)["data"]}
+            self.assertEqual(data["uniqueCaseCount"], str(len(by_kind)))
+            pairs = [(c["operationA"], c["operationB"]) for c in data["cells"]]
+            self.assertEqual(len(pairs), len(set(pairs)))
+            if kind == "same_edge":
+                self.assertTrue(all(a <= b for a, b in pairs))
+            paged = self.pages("interaction-matrix", lambda d: [(c["operationA"], c["operationB"]) for c in d["cells"]],
+                               relationKind=kind)
+            self.assertEqual(paged, pairs)
+        self.get("interaction-matrix", 400)
+        self.get("interaction-matrix", 400, relationKind="bogus")
+
+    def test_cursor_binding_and_generation(self):
+        cursor = self.get("operations", limit="1")["nextCursor"]
+        self.assertTrue(cursor)
+        self.get("operations", 400, cursor=cursor + "x")
+        self.get("operations", 400, cursor="garbage")
+        self.get("interaction-cases", 400, cursor=cursor)
+        cases = self.get("interaction-cases", limit="1")["nextCursor"]
+        self.get("interaction-cases", 400, cursor=cases, relationKind="before")
+        stale = api._encode_cursor(self.view, dict(e="operations", s=self.view.snapshot,
+                                                    p=self.view.model.profile, f={}, g="old", k="A"))
+        error = self.get("operations", 409, cursor=stale)
+        self.assertTrue(error["retryable"])
+        self.get("operations", 409, cursor=cursor, snapshot="old")
+
+    def test_argument_errors_and_conflicts(self):
+        self.get("operations", 409, profile="other")
+        self.get("operations", 409, snapshot="old")
+        code, _ = api.get(self.view, "/api/v1/operations", {"profile": "default"})
+        self.assertEqual(code, 400)
+        self.get("operations", 400, limit="201")
+        self.get("operations", 400, limit="0")
+        self.get("operations", 400, extra="1")
+        self.get("decision-tables/DT-FIFO-PREVIEW/cases", 400, sort="id")
+        self.get("decision-tables/DT-FIFO-PREVIEW/cases", 400, state="bogus")
+
+    def test_unindexed_is_503_not_empty(self):
+        with tempfile.TemporaryDirectory() as root:
+            view = SimpleNamespace(model=SimpleNamespace(root=Path(root), profile="default", snapshot_id="S"),
+                                   snapshot="S", key=b"k" * 32)
+            for path in ("operations", "decision-tables", "interaction-cases", "interaction-matrix"):
+                params = dict(snapshot="S", profile="default")
+                if path == "interaction-matrix":
+                    params["relationKind"] = "before"
+                code, body = api.get(view, "/api/v1/" + path, params)
+                self.assertEqual((code, body["code"]), (503, "HTTP_503"), path)
+
+
+if __name__ == "__main__":
+    unittest.main()
