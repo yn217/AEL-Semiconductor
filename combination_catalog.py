@@ -181,7 +181,8 @@ class CombinationCatalog:
                                for a in child):
                             issues.append("unresolved_anchor")
                     elif key == "obligationRefs":
-                        if any(model.records.get(a, {}).get("kind") != "VerificationObligation" for a in child):
+                        if any(model.records.get(a, {}).get("kind") != "VerificationObligation"
+                               or model.records[a].get("profileId") != model.profile for a in child):
                             issues.append("unresolved_obligation")
                     else:
                         check_anchors(child)
@@ -236,11 +237,20 @@ class CombinationCatalog:
                     obs = self.observable(stimulus["observable"], step["domainRef"], stimulus["phase"])
                     if not obs or obs["role"] != "input" or not literal_fits(stimulus["value"], obs["valueType"]):
                         issues.append("invalid_stimulus")
+            observations = {}
             for expectation in record["expectations"]:
                 obs = self.observable(expectation["observable"], domain, expectation["phase"])
                 expected = expectation["expectation"]
                 if not obs or (expected["kind"] == "literal" and not literal_fits(expected["value"], obs["valueType"])):
                     issues.append("invalid_observation")
+                elif expected["kind"] == "literal":
+                    # A step denotes one domain edge. Distinct expectation IDs
+                    # cannot make contradictory literals at that point compatible.
+                    point = (expectation["stepRef"], expectation["phase"], obs["id"])
+                    value = expected["value"]
+                    if point in observations and observations[point] != value:
+                        issues.append("conflicting_observation")
+                    observations[point] = value
         except (KeyError, ValueError, TypeError):
             issues.append("invalid_interaction_references")
         if issues:

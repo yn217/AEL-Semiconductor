@@ -88,6 +88,28 @@ class CombinationCatalogTests(unittest.TestCase):
         self.assertIsNone(key)
         self.assertIn("resource_identity_conflict", issues)
 
+    def test_conflicting_literals_at_same_observation_are_not_validated(self):
+        model, entries, record, expected = fixture()
+        duplicate = deepcopy(record["expectations"][0])
+        duplicate["id"] = "E-OTHER"
+        record["expectations"].append(duplicate)
+        catalog = CombinationCatalog(model, entries)
+        self.assertEqual(catalog.interaction_identity(model, record), (expected, []))
+        duplicate["expectation"]["value"]["value"] = "1"
+        key, issues = catalog.interaction_identity(model, record)
+        self.assertIsNone(key)
+        self.assertIn("conflicting_observation", issues)
+        duplicate["phase"] = "post"
+        self.assertNotIn("conflicting_observation", catalog.interaction_identity(model, record)[1])
+
+    def test_obligation_from_another_profile_is_not_resolved(self):
+        model, entries, record, _ = fixture()
+        model.records["OBL-OTHER"] = dict(kind="VerificationObligation", profileId="other")
+        record["expectations"][0]["obligationRefs"] = ["OBL-OTHER"]
+        key, issues = CombinationCatalog(model, entries).interaction_identity(model, record)
+        self.assertIsNone(key)
+        self.assertIn("unresolved_obligation", issues)
+
     def test_bundle_reports_duplicates_without_merging(self):
         model, entries, record, expected = fixture()
         second = deepcopy(record)

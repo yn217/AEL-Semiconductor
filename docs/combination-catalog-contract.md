@@ -8,6 +8,9 @@
 未解決のreset参照は後続契約が必要なため診断として残す。
 手動プレビューからの自動推定、正本登録、承認は行わない。
 `python -m unittest discover -s tests -p test_combination_catalog.py` で候補の固定ベクタと異常系を検査する。
+同じ step・phase・観測点に異なる literal がある場合は `conflicting_observation` とし、
+候補の同一性確定を保留する。同値の literal は競合にしない。別 profile の検証義務は
+`unresolved_obligation` とする。式の意味同値は自動判定しない。
 
 候補を実プロジェクトと照合するには、`catalog` と `cases` の配列を持つ JSON を
 プロジェクト内に置き、`python sael.py --project PROJECT --format json combination-check --input analysis/candidates.json`
