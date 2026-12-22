@@ -152,6 +152,24 @@ class RecordedFields(unittest.TestCase):
         stored.write_text(json.dumps(dict(record, lifecycle="deprecated")), "utf8")
         self.assertEqual(model_loader.load(self.root).runs["EV-01"], "deprecated")
 
+    def test_another_version_of_an_imported_record_id_is_refused_and_a_stored_duplicate_is_never_current(self):
+        self.assertEqual(self.imported().runs["EV-01"], "current")
+        stored, = list((self.root / ".sael" / "evidence").glob("*.json"))
+        before = stored.read_bytes()
+        model = model_loader.load(self.root)
+        for label, change, pattern in (("same runId, new revision", dict(revision=2, seed=8), "EV-003: manifest conflicts"),
+                                       ("same id, new runId", dict(revision=2, runId="run-002"), "ID-001: duplicate record ID")):
+            with self.subTest(label):
+                self.write_manifest(dict(self.run, **change))
+                with self.assertRaisesRegex(ValueError, pattern):
+                    evidence.import_manifest(model, self.manifest, False)
+                self.assertEqual([p.read_bytes() for p in stored.parent.glob("*.json")], [before])
+        # Same ID placed directly on disk under another file name: the ID is ambiguous.
+        (stored.parent / "copy.json").write_text(json.dumps(dict(self.run, revision=2, runId="run-002")), "utf8")
+        loaded = model_loader.load(self.root)
+        self.assertTrue(any(d["ruleId"] == "ID-001" for d in loaded.diagnostics))
+        self.assertEqual(CheckpointEvidence(loaded).page("VP-FIFO-003-01", "CP-01")["currentCount"], 0)
+
     def test_editing_the_rtl_after_the_run_makes_it_stale_not_current(self):
         loaded = self.imported()
         self.assertEqual(loaded.runs["EV-01"], "current")
