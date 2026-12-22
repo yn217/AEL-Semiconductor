@@ -612,6 +612,57 @@ def profiles(record):
     return record.get("profiles", record.get("scope", []))
 
 
+_SCOREBOARD_REFS = {
+    "matched": ({"expectedRef", "actualRef"}, set()),
+    "wrong-value": ({"expectedRef", "actualRef"}, set()),
+    "order-violation": ({"expectedRef", "actualRef"}, set()),
+    "duplicate": ({"actualRef"}, set()),
+    "extra": ({"actualRef"}, {"expectedRef"}),
+    "unmatched": ({"expectedRef"}, {"actualRef"}),
+    "missing": ({"expectedRef"}, {"actualRef"}),
+}
+
+
+@lru_cache(maxsize=1)
+def _scoreboard_validator():
+    from jsonschema import Draft202012Validator
+    path = Path(__file__).resolve().parent / "schemas/reference-scoreboard-candidate.schema.json"
+    return Draft202012Validator(read_object(path))
+
+
+def check_reference_scoreboard(obj):
+    """Return error strings for a candidate document; empty means well-formed, not verified."""
+    errors = [f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: {e.message}"
+              for e in _scoreboard_validator().iter_errors(obj)]
+    if errors:
+        return errors
+    seen = set()
+    for i, item in enumerate(obj.get("referenceModels", [])):
+        if item["id"] in seen:
+            errors.append(f"referenceModels/{i}: duplicate id {item['id']!r}")
+        seen.add(item["id"])
+    seen = set()
+    for i, item in enumerate(obj.get("expectedTransactions", [])):
+        ident = (item["key"], item["epoch"])
+        if ident in seen:
+            errors.append(f"expectedTransactions/{i}: duplicate key/epoch {ident!r}")
+        seen.add(ident)
+    for i, policy in enumerate(obj.get("comparisonPolicies", [])):
+        names = [rule["fieldRef"] for rule in policy["fieldRules"]]
+        if len(names) != len(set(names)):
+            errors.append(f"comparisonPolicies/{i}: duplicate fieldRef")
+    for i, m in enumerate(obj.get("matchResults", [])):
+        cls = m["classification"]
+        need, forbid = _SCOREBOARD_REFS.get(cls, (set(), set()))
+        errors += [f"matchResults/{i}: {cls} requires {ref}" for ref in sorted(need - m.keys())]
+        errors += [f"matchResults/{i}: {cls} must not have {ref}" for ref in sorted(forbid & m.keys())]
+        if cls == "wrong-value" and not m["fieldMismatches"]:
+            errors.append(f"matchResults/{i}: wrong-value requires fieldMismatches")
+        if cls == "missing" and not m["timeEvidence"]:
+            errors.append(f"matchResults/{i}: missing requires timeEvidence; otherwise use unmatched or unknown")
+    return errors
+
+
 class Model:
     def __init__(self, project, profile, strict):
         self.root = Path(project).resolve()
