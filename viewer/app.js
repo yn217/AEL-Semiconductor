@@ -1,3 +1,4 @@
+import {applyGrid,setStatus} from './accessibility.mjs'
 import {bindLazyButton,createLazyFeature} from './lazy-action.mjs'
 import {createAnchorResolver} from './anchor-resolver.mjs'
 import {createRelatedStepQueue} from './related-step-queue.mjs'
@@ -3359,7 +3360,7 @@ function patternWorkspace(list,offset){
   const selected=items.find(p=>p.id===selectedPattern)||items[0]
   const nav=total>patternPageSize?'<nav class="pattern-pages"><button data-pattern-page="-1" '+(offset===0?'disabled':'')+'>前へ</button><small>'+(offset+1)+'–'+Math.min(offset+patternPageSize,total)+' / '+total+'</small><button data-pattern-page="1" '+(offset+patternPageSize>=total?'disabled':'')+'>次へ</button></nav>':''
   return '<div class="pattern-workspace" style="--pattern-list-height:'+patternListRatio+'%"><div class="pattern-index">'+nav+
-    '<table><thead><tr><th>パタン ID</th><th>検証観点</th><th>手法</th></tr></thead><tbody>'+
+    '<table data-grid-label="検証パタン一覧" data-grid-rows="'+items.length+'"><thead><tr><th>パタン ID</th><th>検証観点</th><th>手法</th></tr></thead><tbody>'+
     items.map(p=>'<tr class="'+(p.id===selected.id?'selected':'')+'"><td><button data-id="'+esc(p.id)+'" aria-current="'+(p.id===selected.id?'true':'false')+'">'+esc(p.id)+'</button></td><td>'+esc(p.title)+'</td><td>'+esc(p.method)+'</td></tr>').join('')+
     '</tbody></table></div><div class="pattern-divider" role="separator" tabindex="0" aria-label="検証一覧の高さ" aria-orientation="horizontal" aria-valuemin="15" aria-valuemax="70" aria-valuenow="'+patternListRatio+'"></div>'+
     '<div class="pattern-detail" data-pattern-id="'+esc(selected.id)+'">'+pattern(selected)+'</div></div>'
@@ -3367,7 +3368,9 @@ function patternWorkspace(list,offset){
 function setPatternRatio(workspace,value){
   patternListRatio=Math.max(15,Math.min(70,Math.round(value)))
   workspace.style.setProperty('--pattern-list-height',patternListRatio+'%')
-  workspace.querySelector('.pattern-divider').setAttribute('aria-valuenow',patternListRatio)
+  const divider=workspace.querySelector('.pattern-divider')
+  divider.setAttribute('aria-valuenow',patternListRatio)
+  divider.setAttribute('aria-valuetext','一覧 '+patternListRatio+'%')
 }
 document.addEventListener('pointerdown',e=>{
   const divider=e.target.closest('.pattern-divider')
@@ -3918,6 +3921,7 @@ function render(jump){
       const oldDetail=$('verification').querySelector('.pattern-detail')
       const detailId=oldDetail?.dataset.patternId, detailScroll=oldDetail?.scrollTop||0
       $('verification').innerHTML=matrixGap?'<article class="matrix-gap"><strong>対応パタンなし</strong><p>'+esc(matrixGap)+'</p></article>':patternWorkspace(ps,patternOffset)
+      for(const grid of $('verification').querySelectorAll('table[data-grid-label]'))applyGrid(grid,{label:grid.dataset.gridLabel,rowCount:Number(grid.dataset.gridRows)})
       const newIndex=$('verification').querySelector('.pattern-index')
       if(newIndex)newIndex.scrollTop=indexScroll
       if(focusedId)newIndex?.querySelector('button[data-id="'+CSS.escape(focusedId)+'"]')?.focus({preventScroll:true})
@@ -4560,7 +4564,7 @@ const quickInput=quickOpen.querySelector('input'), quickResults=quickOpen.queryS
 let quickTicket=0, quickTimer, quickController=null
 function searchQuick(){
   const ticket=++quickTicket, term=quickInput.value
-  quickOpen.querySelector('[role=status]').textContent='検索中…'
+  setStatus(quickOpen.querySelector('[role=status]'),'',{loading:true})
   quickResults.replaceChildren()
   clearTimeout(quickTimer)
   quickTimer=setTimeout(()=>worker.postMessage({type:'palette-search',ticket,term}),80)
@@ -4635,7 +4639,7 @@ async function openCatalogItem(id,impact=null){
 
 worker.addEventListener('message',({data})=>{
   if(data?.type!=='palette-search'||data.ticket!==quickTicket||!quickOpen.open)return
-  quickOpen.querySelector('[role=status]').textContent=data.total+' 件（先頭100件）'
+  setStatus(quickOpen.querySelector('[role=status]'),data.total+' 件（先頭100件）')
   for(const id of data.ids){
     const item=db.get(id)||known.get(id)
     if(!item)continue

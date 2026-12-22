@@ -2,6 +2,7 @@ import {request as fetch} from './connection.mjs'
 import {visibleSourcePosition} from './source-window.mjs'
 import {createSourcePinQueue} from './source-pin-queue.mjs'
 import {isComparableArtifact} from './file-search.mjs'
+import {applyTablist} from './accessibility.mjs'
 const archiveQueue=createSourcePinQueue(2)
 // Manual tabs keep immutable artifact identity. Only the follow view may be
 // replaced by selection changes. The file picker renders a bounded result page.
@@ -29,14 +30,16 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
     if(next===signature)return
     signature=next
     bar.replaceChildren()
-    function button(label,action,selected=false){
+    function button(label,action,selected=false,isTab=false){
       const b=document.createElement('button')
+      b.type='button'
+      if(isTab){b.dataset.tabRole='tab';b.setAttribute('aria-selected',String(selected))}
       b.textContent=label;b.classList.toggle('on',selected)
       b.onclick=action;bar.append(b);return b
     }
-    button('追従表示',()=>select(null),active===null)
+    button('追従表示',()=>select(null),active===null,true)
     for(const [id,t] of tabs){
-      const b=button('📌 '+t.file.path+(t.old?' · 旧版':'')+(t.archiveState==='pending'?' · 保存中':''),()=>select(id),active===id)
+      const b=button('📌 '+t.file.path+(t.old?' · 旧版':'')+(t.archiveState==='pending'?' · 保存中':''),()=>select(id),active===id,true)
       b.title=t.file.path+' · '+snapshot.profileId
       const close=button('×',()=>closeTab(id))
       close.setAttribute('aria-label',t.file.path+' を閉じる')
@@ -45,6 +48,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
     if(selected?.old&&current)button('現行版を開く',()=>open(current))
     if(selected?.archiveState==='failed')button('旧版保存を再試行',()=>archive(selected))
     button('＋ ファイル',()=>{input.value='';filter();dialog.showModal();input.focus()})
+    applyTablist(bar,left?'左ペインのファイルタブ':'比較ファイルのタブ',document.getElementById(left?'spec':paneFor(tabs.get(active)||{kind:'rtl'})))
   }
   function capture(){
     if(!active)return
