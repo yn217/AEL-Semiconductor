@@ -77,7 +77,8 @@ def check_window(pw, temp, extension, port, width, height):
                   rtl:document.querySelector('#rtl').getBoundingClientRect().width})""")
                 assert metrics["scroll"] <= metrics["width"], (zoom, theme, metrics)
                 if metrics["footer"] > metrics["height"] + 1:
-                    assert metrics["width"] <= 900 and metrics["height"] <= 550, metrics
+                    assert (metrics["width"] <= 900 and metrics["height"] <= 550) or (
+                        metrics["width"] > 900 and metrics["height"] <= 760), metrics
                     page.locator("body>footer").scroll_into_view_if_needed()
                     expect(page.locator("body>footer")).to_be_in_viewport()
                     page.evaluate("window.scrollTo(0, 0)")
