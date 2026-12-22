@@ -54,3 +54,25 @@ correctness は対象画面の正しい表示を確認した場合に限り true
 判定は p95 を 1500 / 150 / 500 ms と照合します。失敗、欠測、版不一致は阻害要因です。
 既存の部分計測や Core の読み取り時間は、この証跡の代用になりません。
 キャッシュ条件、計測マーカー、規模と実行環境の実態は独立レビューで確認します。
+
+### 計測手順
+
+コミット済みの作業ツリーで、生成データを `.sael-cache` 配下に配置します。
+以下は PowerShell の例です。生成データと結果はコミット対象から除外してください。
+
+```powershell
+python -B tests/generate_scale_project.py .sael-cache/release-scale --requirements 10000 --rtl-lines 1000000 --bundle-size 100
+python -B tests/add_scale_reviews.py .sael-cache/release-scale --count 35
+python -B tests/scale_workbench_server.py .sael-cache/release-scale --port 8794 --report .sael-cache/release-performance.json
+```
+
+前面のアプリ内ブラウザで `http://127.0.0.1:8794/release-benchmark` を開きます。
+計測中はタブを表示したままにします。各30回の生データを指定ファイルに保存します。
+ブラウザとOSのキャッシュは温まる場合があります。B03 は試行ごとに新しい
+Workbench iframe を使い、アプリ内のソースキャッシュを初期化します。
+合成レビューは計測用であり、実設計の承認証跡には使えません。
+
+動作確認には URL に `?smoke=1` を付けると各2回になります。
+smoke、失敗、低い描画周期、識別子不一致の結果はゲートを通過できません。
+計測開始時と終了時に版を照合します。追跡対象に変更がある場合は
+baselineCommit を記録しません。実測値が目標を超えた場合も判定は阻害されます。

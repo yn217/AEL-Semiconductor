@@ -6,6 +6,7 @@ from http import HTTPStatus
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 import sys
+import subprocess
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import model_loader
@@ -63,9 +64,29 @@ class ReadOnlyHandler(serve.Handler):
         self.error(403, "Scale measurement server is read-only")
 
     def do_GET(self):
-        if self.path in ("/benchmark", "/open-benchmark", "/startup-benchmark", "/calibration", "/diagnostic", "/scale_browser_probe.mjs"):
-            name = "scale_browser_probe.mjs" if self.path.endswith(".mjs") else "scale_browser_probe.html"
+        if self.path.startswith("/release-benchmark?"):
+            data = Path(__file__).with_name("scale_browser_probe.html").read_bytes().replace(
+                b"/scale_browser_probe.mjs", b"/release_browser_probe.mjs")
+            return self.send(data, mime="text/html; charset=utf-8")
+        if self.path == "/release-benchmark-meta":
+            model = self.server.state.versions[0]
+            def git(*args):
+                return subprocess.run(["git", "-C", str(Path(__file__).resolve().parents[1]), *args],
+                                      capture_output=True, text=True, check=False)
+            commit = git("rev-parse", "HEAD")
+            clean = git("diff", "--quiet", "HEAD", "--")
+            tracked = git("ls-files", "--error-unmatch", "tests/release_browser_probe.mjs")
+            return self.send(serve.encode(dict(snapshotId=model.snapshot_id, profileId=model.profile,
+                baselineCommit=commit.stdout.strip() if commit.returncode == clean.returncode == tracked.returncode == 0 else None,
+                fixtureDigest=model.snapshot_id, fixture=dict(requirements=len(model.by_kind.get("Requirement", [])),
+                traces=len(model.by_kind.get("Trace", [])), rtlLines=model.sources["ART-SCALE-RTL"].lines))))
+        if self.path in ("/benchmark", "/open-benchmark", "/startup-benchmark", "/calibration", "/diagnostic",
+                         "/release-benchmark", "/release_browser_probe.mjs", "/scale_browser_probe.mjs"):
+            name = ("release_browser_probe.mjs" if self.path == "/release_browser_probe.mjs" else
+                    "scale_browser_probe.mjs" if self.path.endswith(".mjs") else "scale_browser_probe.html")
             data = Path(__file__).with_name(name).read_bytes()
+            if self.path == "/release-benchmark":
+                data = data.replace(b"/scale_browser_probe.mjs", b"/release_browser_probe.mjs")
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8" if name.endswith("html") else "text/javascript; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))

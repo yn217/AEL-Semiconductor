@@ -41,7 +41,7 @@ class ReleaseGateTest(unittest.TestCase):
                 reviewerType="human", reviewRef="review-1"))
         next(e for e in self.evidence if e["id"] == "must").update(
             requirementId="PRD-001", acceptanceId="AT-001", devTaskId="DEV-005")
-        self.performance = dict(identity, browser="fixture browser", viewport=[1920, 1080],
+        self.performance = dict(identity, browser="fixture browser", viewport=[1920, 1080], frameIntervals=[16.7]*8,
             fixture=dict(requirements=10000, traces=50000, rtlLines=1000000),
             metrics={key: dict(marker=marker, cache=cache,
                 trials=[dict(state="success", elapsedMs=limit - 1, correctness=True) for _ in range(30)])
@@ -137,6 +137,10 @@ class ReleaseGateTest(unittest.TestCase):
     def test_browser_performance_rejects_missing_stale_and_failed_trials(self):
         original = copy.deepcopy(self.performance)
         mutations = (
+            lambda p: p.update(smoke=True),
+            lambda p: p.update(error="interrupted"),
+            lambda p: p.update(snapshotMatches=False),
+            lambda p: p.update(frameIntervals=[1000]*8),
             lambda p: p.update(snapshotId="old"),
             lambda p: p.update(viewport=[1280, 720]),
             lambda p: p["fixture"].update(rtlLines=999),
