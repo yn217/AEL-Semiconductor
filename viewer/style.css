@@ -453,6 +453,20 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
   #workspace[data-mobile-split="true"] #interface{max-height:64px}
   #workspace[data-mobile-split="true"] #links{max-height:72px;overflow:auto}
   #workspace [data-max-pane]{display:none}
+  /* A split pane is much narrower than the viewport. Keep the source
+     readable when headers and auxiliary controls wrap at that width. */
+  body:has(#workspace[data-mobile-split="true"]){height:auto;min-height:100dvh}
+  body:has(#workspace[data-mobile-split="true"]) #work-area{flex:1 0 400px;min-height:400px}
+  #workspace[data-mobile-split="true"]{min-height:400px}
+  #workspace[data-mobile-split="true"] #spec,
+  #workspace[data-mobile-split="true"] #rtl,
+  #workspace[data-mobile-split="true"] #verification{min-height:110px}
+  #workspace[data-mobile-split="true"]:not(.aux-expanded) #interface,
+  #workspace[data-mobile-split="true"]:not(.aux-expanded) #topology{display:none}
+  #workspace[data-mobile-split="true"] #aux-toggle{display:inline-block}
+  #workspace[data-mobile-split="true"] #links{max-height:36px;overflow-x:auto;overflow-y:hidden;flex-wrap:nowrap}
+  #workspace[data-mobile-split="true"] #related-stepper{overflow-x:auto;white-space:nowrap}
+  #workspace[data-mobile-split="true"] h2{gap:3px 5px;padding:4px 6px}
   body>footer{padding:4px 8px;flex-shrink:0}
   body>footer small{display:none}
   #status{max-width:100%}
