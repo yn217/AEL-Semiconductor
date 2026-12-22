@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {linkedColumnPage} from '../viewer/source-window.mjs'
 import {firstRowAfter,reusableWindowRow,sourceColumnLength,sourceColumnOffsets,linkedColumnExcerpt,dirtyRowRuns,restoreSourceJump,changedHighlightRows,rtlPreviewMode,verificationPreviewMode,candidatePreviewOwner} from '../viewer/source-window.mjs'
 import {validSourceJumpSpan} from '../viewer/source-window.mjs'
-import {comparisonSourceFile} from '../viewer/source-window.mjs'
+import {comparisonSourceFile,preferRtlEndpoint} from '../viewer/source-window.mjs'
 import {createDefaultArtifactLookup,initialRequirement} from '../viewer/source-window.mjs'
 
 const catalog=[{id:'PKG',artifactKind:'rtl',path:'rtl/pkg.sv'},
@@ -86,6 +86,13 @@ assert.deepEqual(anchorPreviewWindow({startLine:10,endLine:40},99),{first:31,ind
 }
 
 const approved={id:'approved'}, candidate={id:'candidate'}
+assert.equal(preferRtlEndpoint('child','parent','approved',[1,'a'],null),false)
+assert.equal(preferRtlEndpoint('parent','parent','approved',[0,'a'],null),true)
+assert.equal(preferRtlEndpoint('child','parent','proposed',[1,'a'],null),true)
+assert.equal(preferRtlEndpoint('parent','parent','stale',[0,'a'],null),false)
+assert.equal(preferRtlEndpoint('parent','parent','approved',[0,'a'],[0,'b']),true)
+assert.equal(preferRtlEndpoint('parent','parent','approved',[0,'b'],[0,'a']),false)
+assert.equal(preferRtlEndpoint('parent','parent','approved',[0,'a'],[0,'a']),false)
 assert.equal(candidatePreviewOwner('rtl','REQ-B','REQ-A'),candidatePreviewOwner('rtl','REQ-A',null))
 assert.notEqual(candidatePreviewOwner('rtl','REQ-B',null),candidatePreviewOwner('rtl','REQ-A',null))
 assert.notEqual(candidatePreviewOwner('sva','REQ-A',null,'VP-A','CP-1'),

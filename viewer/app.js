@@ -43,7 +43,7 @@ import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {codeIndentGuides} from './code-indent.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
 import {keepSelectionVisible,findVisibleSelection} from './keep-selection.mjs'
-import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,createDefaultArtifactLookup,initialRequirement} from './source-window.mjs'
+import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,createDefaultArtifactLookup,initialRequirement} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
 $('aux-toggle').addEventListener('click',()=>{
@@ -1018,8 +1018,7 @@ function implementation(r){
           const span=anchor.snapshot.span
           const key=[Number(owner!==r.id),db.get(anchor.artifact)?.path||'',span.startLine,span.startColumn,anchor.id]
           const previous=t.reviewState==='approved'?followKey:previewKey
-          if((t.reviewState!=='approved'||owner===r.id)&&(!previous||key.some((value,i)=>value!==previous[i]&&
-              key.slice(0,i).every((v,j)=>v===previous[j])&&value<previous[i]))){
+          if(preferRtlEndpoint(owner,r.id,t.reviewState,key,previous)){
             if(t.reviewState==='approved'){followKey=key;followAnchor=anchor}
             else{previewKey=key;previewAnchor=anchor}
           }

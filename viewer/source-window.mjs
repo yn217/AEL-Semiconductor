@@ -180,6 +180,17 @@ export function rtlPreviewMode(impact,{follow,enabled,explicit,kind}){
   return {hasCandidate,anchor,candidateShown:!!anchor&&anchor===candidate}
 }
 
+// A parent may list child endpoints, but automatic follow requires a direct
+// approved link. Proposed endpoints are offered for explicit selection.
+export function preferRtlEndpoint(owner,requirement,state,key,previous){
+  if(state!=='proposed'&&(state!=='approved'||owner!==requirement))return false
+  if(!previous)return true
+  for(let i=0;i<key.length;i++){
+    if(key[i]!==previous[i])return key[i]<previous[i]
+  }
+  return false
+}
+
 // Following a requirement must never present an unrelated file as its comparison source.
 export function comparisonSourceFile({jump,explicit,anchor,follow,mounted,fallback}){
   return jump||explicit?.artifact||anchor?.artifact||(follow?null:mounted||fallback)||null
