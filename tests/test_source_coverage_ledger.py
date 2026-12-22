@@ -1,0 +1,170 @@
+from pathlib import Path
+import sys
+import time
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from source_coverage_ledger import aggregate, current_view, find_unprocessed, ratio, validate_result, validate_scope
+
+
+def scope(units, entries, docs=None, **kw):
+    base = dict(coverageScopeId='COV', snapshotId='S', profileId='p', inventoryDigest='i', decompositionDigest='d',
+                policyVersion='c1', denominatorState='FIXED',
+                documents=docs if docs is not None else [dict(sourceId='SRC', registration='REGISTERED')],
+                units=units, entries=entries)
+    return dict(base, **kw)
+
+
+def unit(ref, decomposition='COMPLETE', kind='pdf-page', count=1):
+    return dict(unitRef=ref, kind=kind, sourceId='SRC', decomposition=decomposition, elementCount=count)
+
+
+def entry(eid, ref='P1', state='COMPLETE', disp='EXTRACTED', review='PENDING', **kw):
+    base = dict(entryId=eid, sourceId='SRC', unitRef=ref, processingRole='PRIMARY', processingState=state,
+                disposition=disp, reviewState=review, attemptRefs=['A-' + eid])
+    if disp == 'EXTRACTED':
+        base['requirementRefs'] = ['R-' + eid]
+    return dict(base, **kw)
+
+
+class RatioTests(unittest.TestCase):
+    def test_zero_denominator_is_null_and_rounding_never_hides_remainder(self):
+        r = ratio(0, 0, 'FIXED', 'x')
+        self.assertEqual((r['percent'], r['complete']), (None, False))
+        r = ratio(9999, 10000, 'FIXED', 'x')
+        self.assertEqual((r['percent'], r['complete']), (99.99, False))
+        self.assertTrue(ratio(5, 5, 'PROVISIONAL', 'x')['provisional'])
+        self.assertFalse(ratio(5, 5, 'PROVISIONAL', 'x')['complete'])
+
+
+class AggregateTests(unittest.TestCase):
+    def test_one_unprocessed_page_in_500_is_not_complete(self):
+        units = [unit('P%d' % i) for i in range(500)]
+        units[7] = unit('P7', 'PENDING', count=None)
+        got = aggregate(scope(units, [entry('E%d' % i, 'P%d' % i) for i in range(500) if i != 7]))
+        page = got['unitProcessing']['pdf-page']
+        self.assertEqual((page['numerator'], page['denominator']), (499, 500))
+        self.assertEqual(got['scope']['denominatorState'], 'PROVISIONAL')
+        self.assertIn('DENOMINATOR_PROVISIONAL', got['warnings'])
+        self.assertEqual(got['unitsWithUnknownElementCount'], ['P7'])
+        self.assertFalse(got['semanticCoverageProven'])
+        self.assertIn(dict(ref='P7', category='DECOMPOSITION_PENDING'), find_unprocessed(scope(units, []))['items'])
+
+    def test_spec_example_8420_counts_match_detail(self):
+        spec = [('COMPLETE', 7000), ('PARTIAL', 400), ('FAILED', 120), ('PENDING', 900)]
+        entries, n = [], 0
+        disp = ['EXTRACTED'] * 5200 + ['NO_REQUIREMENT'] * 1000 + ['NOT_APPLICABLE'] * 500 + ['UNCERTAIN'] * 200 + ['CONFLICT'] * 100
+        for state, count in spec:
+            for k in range(count):
+                d = disp[k] if state == 'COMPLETE' else 'UNKNOWN'
+                extra = dict(reason='r', sourcePosition='p') if d in ('NO_REQUIREMENT', 'NOT_APPLICABLE') else {}
+                approved = state == 'COMPLETE' and k < 4800
+                entries.append(entry('E%d' % n, state=state, disp=d, review='APPROVED' if approved else 'PENDING', **extra))
+                n += 1
+        got = aggregate(scope([unit('P1', count=8420)], entries))
+        sp = got['sourceProcessing']
+        self.assertEqual((sp['numerator'], sp['denominator'], sp['percent']), (7000, 8420, 83.14))
+        self.assertEqual(got['sourceDisposition'], dict(UNKNOWN=0, EXTRACTED=5200, NO_REQUIREMENT=1000,
+                                                        NOT_APPLICABLE=500, UNCERTAIN=200, CONFLICT=100))
+        rv = got['sourceReview']
+        self.assertEqual((rv['numerator'], rv['denominator'], rv['percent']), (4800, 7000, 68.57))
+        self.assertEqual(sum(len(v) for v in got['details']['byState'].values()), 8420)
+
+    def test_attempts_duplicates_and_context_are_not_double_counted(self):
+        entries = [entry('E1', attemptRefs=['A1', 'A2', 'A2'], elementId='X'),
+                   entry('E1b', state='FAILED', disp='UNKNOWN', elementId='X'),
+                   dict(entry('C1'), processingRole='CONTEXT', sourceId='SRC-B')]
+        s = scope([unit('P1')], entries)
+        got = aggregate(s)
+        self.assertEqual((got['sourceProcessing']['denominator'], got['sourceProcessing']['numerator']), (1, 1))
+        self.assertEqual(got['contextOnly'], 1)
+        self.assertEqual(current_view(s)['rows'][0]['attempts'], 2)
+
+    def test_containers_are_not_counted_with_their_cells(self):
+        entries = [entry('T', disp='UNKNOWN', state='PENDING'), entry('C1', parentId='T'), entry('C2', parentId='T')]
+        self.assertEqual(aggregate(scope([unit('P1')], entries))['sourceProcessing']['denominator'], 2)
+
+    def test_empty_or_unreasoned_results_are_not_complete_dispositions(self):
+        entries = [entry('E1', disp='EXTRACTED', requirementRefs=[]), entry('E2', disp='NO_REQUIREMENT'),
+                   entry('E3', disp='NOT_APPLICABLE', reason='hdr', sourcePosition='p1', review='APPROVED')]
+        s = scope([unit('P1')], entries)
+        got = aggregate(s)
+        self.assertEqual((got['sourceDisposition']['UNKNOWN'], got['sourceDisposition']['NOT_APPLICABLE']), (2, 1))
+        cats = {i['ref']: i['category'] for i in find_unprocessed(s)['items']}
+        self.assertEqual(cats, dict(E1='UNKNOWN_DISPOSITION', E2='UNKNOWN_DISPOSITION'))
+
+    def test_unapproved_exclusions_uncertain_conflict_and_stale(self):
+        entries = [entry('E1', disp='NO_REQUIREMENT', reason='r', sourcePosition='p'), entry('E2', disp='UNCERTAIN'),
+                   entry('E3', disp='CONFLICT'),
+                   entry('E4', inputDigest='new', resultInputDigest='old', review='APPROVED')]
+        s = scope([unit('P1')], entries)
+        got = aggregate(s)
+        self.assertEqual(got['sourceProcessing']['byState']['STALE'], 1)
+        self.assertEqual(got['sourceReview']['numerator'], 0)
+        cats = {i['ref']: i['category'] for i in find_unprocessed(s)['items']}
+        self.assertEqual(cats, dict(E1='NO_REQUIREMENT_UNAPPROVED', E2='UNCERTAIN', E3='CONFLICT', E4='STALE'))
+
+    def test_partial_ranges_unsupported_documents_and_unresolved_references_stay_visible(self):
+        docs = [dict(sourceId='SRC', registration='REGISTERED', unresolvedReferences=['EXT']),
+                dict(sourceId='IMG', registration='UNSUPPORTED')]
+        region = dict(kind='pdf-region', page=82, reason='FIGURE_NOT_ANALYZED')
+        got = aggregate(scope([unit('P1')], [entry('E1', unprocessedRanges=[region])], docs=docs))
+        self.assertEqual(got['sourceProcessing']['byState']['PARTIAL'], 1)
+        doc = got['documentInventory']
+        self.assertEqual((got['unresolvedRegions']['count'], doc['numerator'], doc['denominator']), (1, 1, 2))
+        self.assertEqual(got['scope']['denominatorState'], 'PROVISIONAL')
+        cats = {i['category'] for i in find_unprocessed(scope([unit('P1')], [], docs=docs))['items']}
+        self.assertTrue({'UNSUPPORTED', 'UNRESOLVED_REFERENCE', 'NO_ENTRIES'} <= cats)
+
+    def test_fixed_requires_complete_decomposition_and_zero_denominator_is_not_100(self):
+        self.assertEqual(aggregate(scope([unit('P1')], [entry('E1')]))['scope']['denominatorState'], 'FIXED')
+        got = aggregate(scope([], [], docs=[]))
+        self.assertEqual((got['sourceProcessing']['percent'], got['sourceProcessing']['complete']), (None, False))
+
+    def test_rebuild_is_deterministic_and_scale(self):
+        entries = [entry('E%d' % i, 'P%d' % (i % 2000)) for i in range(20000)]
+        s = scope([unit('P%d' % i) for i in range(2000)], entries)
+        start = time.perf_counter()
+        first = aggregate(s)
+        self.assertLess(time.perf_counter() - start, 5)
+        self.assertEqual(first, aggregate(dict(s, entries=list(reversed(entries)))))
+
+
+class ValidationTests(unittest.TestCase):
+    def test_invalid_scope_is_rejected(self):
+        with self.assertRaises(ValueError):
+            validate_scope(scope([unit('P1')], [entry('E1', ref='NOPE')]))
+        with self.assertRaises(ValueError):
+            validate_scope(scope([unit('P1')], [entry('E1'), entry('E1')]))
+        with self.assertRaises(ValueError):
+            validate_scope(scope([unit('P1')], [entry('E1', parentId='X')]))
+        with self.assertRaises(ValueError):
+            validate_scope(dict(scope([], []), denominatorState='DONE'))
+
+    def manifest(self):
+        return dict(primaryIds=['A', 'B', 'C'], revisionId='R1', knownIds=['A', 'B', 'C', 'Z'],
+                    inputDigests=dict(A='h1', B='h2', C='h3'))
+
+    def item(self, rid, **kw):
+        digests = dict(A='h1', B='h2', C='h3')
+        return dict(dict(id=rid, revisionId='R1', inputDigest=digests.get(rid), disposition='EXTRACTED'), **kw)
+
+    def test_result_acceptance_detects_each_failure(self):
+        got = validate_result(self.manifest(), dict(complete=True, items=[self.item('A')]))
+        self.assertEqual((got['accepted'], got['missing'], got['partial']), (['A'], ['B', 'C'], True))
+        got = validate_result(self.manifest(), dict(items=[self.item('A'), self.item('A'), self.item('Q'), self.item('Z'),
+                                                          self.item('B', revisionId='R0'), self.item('C', inputDigest='bad')]))
+        kinds = sorted(p['kind'] for p in got['problems'])
+        self.assertEqual(kinds, ['DIGEST_MISMATCH', 'DUPLICATE_ID', 'RANGE_OR_UNKNOWN_ID', 'REVISION_MISMATCH', 'UNKNOWN_ID'])
+        self.assertEqual(got['accepted'], ['A'])
+        got = validate_result(self.manifest(), dict(items=[self.item('A'), self.item('B'), self.item('C')], truncated=True))
+        self.assertEqual((got['hold'], got['accepted']), (True, []))
+        self.assertTrue(validate_result(self.manifest(), 'not json')['hold'])
+        got = validate_result(self.manifest(), dict(items=[self.item('A', disposition='NO_REQUIREMENT')]))
+        self.assertEqual(got['problems'][0]['kind'], 'REASON_OR_POSITION_MISSING')
+        ok = validate_result(self.manifest(), dict(items=[self.item(x) for x in 'ABC']))
+        self.assertEqual((ok['accepted'], ok['problems'], ok['hold']), (['A', 'B', 'C'], [], False))
+
+
+if __name__ == '__main__':
+    unittest.main()

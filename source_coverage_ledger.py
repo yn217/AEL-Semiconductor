@@ -1,0 +1,246 @@
+"""Source-side coverage ledger: expected set, processing evidence, deterministic aggregation (SEC-004, candidate contract).
+
+The denominator is the set of source units/elements that must be given to the AI, never the AI output count.
+Processing, disposition and review are independent axes. No AI call, no I/O; every figure is recomputed from the
+entries so a lost cache cannot hide an unprocessed element. "Processed" is not semantic requirement recall.
+"""
+import hashlib
+import json
+
+PROCESSING = ('PENDING', 'QUEUED', 'RUNNING', 'PARTIAL', 'COMPLETE', 'FAILED', 'CANCELLED', 'STALE')
+DISPOSITIONS = ('UNKNOWN', 'EXTRACTED', 'NO_REQUIREMENT', 'NOT_APPLICABLE', 'UNCERTAIN', 'CONFLICT')
+REVIEWS = ('PENDING', 'IN_REVIEW', 'APPROVED', 'REJECTED', 'STALE')
+DECOMPOSITION = ('PENDING', 'PARTIAL', 'COMPLETE', 'FAILED')
+REGISTRATION = ('REGISTERED', 'MISSING', 'UNSUPPORTED', 'BLOCKED')
+ROLES = ('PRIMARY', 'CONTEXT')
+NEEDS_REASON = ('NO_REQUIREMENT', 'NOT_APPLICABLE')
+WARNINGS = ('SEMANTIC_COVERAGE_NOT_PROVEN',)
+
+
+def _digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def _str(value):
+    return isinstance(value, str) and bool(value)
+
+
+def ratio(numerator, denominator, state, scope_digest):
+    """Zero denominator is None (no target), never 100%; a provisional ratio is flagged, never a final completion rate."""
+    return dict(numerator=numerator, denominator=denominator, state=state, scopeDigest=scope_digest,
+                percent=round(100 * numerator / denominator, 2) if denominator else None,
+                provisional=state != 'FIXED', complete=bool(denominator) and numerator == denominator and state == 'FIXED')
+
+
+def validate_scope(scope):
+    if not isinstance(scope, dict):
+        raise ValueError('scope must be an object')
+    for key in ('coverageScopeId', 'snapshotId', 'profileId', 'inventoryDigest', 'decompositionDigest', 'policyVersion'):
+        if not _str(scope.get(key)):
+            raise ValueError('scope needs ' + key)
+    if scope.get('denominatorState', 'PROVISIONAL') not in ('PROVISIONAL', 'FIXED', 'SUPERSEDED'):
+        raise ValueError('invalid denominatorState')
+    documents, units, entries = scope.get('documents', []), scope.get('units', []), scope.get('entries', [])
+    if not all(isinstance(x, list) for x in (documents, units, entries)):
+        raise ValueError('documents, units and entries must be lists')
+    seen = set()
+    for doc in documents:
+        if not isinstance(doc, dict) or not _str(doc.get('sourceId')) or doc['sourceId'] in seen \
+                or doc.get('registration') not in REGISTRATION:
+            raise ValueError('invalid document')
+        seen.add(doc['sourceId'])
+    unit_ids = set()
+    for unit in units:
+        if not isinstance(unit, dict) or not _str(unit.get('unitRef')) or unit['unitRef'] in unit_ids \
+                or not _str(unit.get('kind')) or unit.get('decomposition') not in DECOMPOSITION \
+                or not _str(unit.get('sourceId')):
+            raise ValueError('invalid unit')
+        count = unit.get('elementCount')
+        if count is not None and (type(count) is not int or count < 0):
+            raise ValueError('invalid elementCount: ' + unit['unitRef'])
+        unit_ids.add(unit['unitRef'])
+    ids = set()
+    for entry in entries:
+        if not isinstance(entry, dict) or not _str(entry.get('entryId')) or entry['entryId'] in ids:
+            raise ValueError('each entry needs a unique entryId')
+        ids.add(entry['entryId'])
+        if entry.get('processingRole') not in ROLES or entry.get('processingState') not in PROCESSING \
+                or entry.get('disposition', 'UNKNOWN') not in DISPOSITIONS \
+                or entry.get('reviewState', 'PENDING') not in REVIEWS or entry.get('unitRef') not in unit_ids \
+                or not _str(entry.get('sourceId')):
+            raise ValueError('invalid entry: ' + entry['entryId'])
+        for key in ('attemptRefs', 'requirementRefs', 'unprocessedRanges'):
+            if not isinstance(entry.get(key, []), list):
+                raise ValueError(key + ' must be a list: ' + entry['entryId'])
+    for entry in entries:
+        parent = entry.get('parentId')
+        if parent is not None and parent not in ids:
+            raise ValueError('unknown parentId: ' + entry['entryId'])
+    return scope
+
+
+def _effective(entry):
+    """Current state of one entry after the deterministic checks; never trusts the declared disposition blindly."""
+    state, disposition = entry['processingState'], entry.get('disposition', 'UNKNOWN')
+    reasons = []
+    if entry.get('resultInputDigest') is not None and entry.get('inputDigest') != entry['resultInputDigest'] \
+            or entry.get('revisionId') != entry.get('currentRevisionId', entry.get('revisionId')):
+        state, reasons = 'STALE', ['INPUT_CHANGED']
+    if state == 'COMPLETE':
+        if disposition in NEEDS_REASON and not (_str(entry.get('reason')) and _str(entry.get('sourcePosition'))):
+            disposition, reasons = 'UNKNOWN', ['REASON_OR_POSITION_MISSING']
+        elif disposition == 'EXTRACTED' and not entry.get('requirementRefs'):
+            disposition, reasons = 'UNKNOWN', ['EMPTY_EXTRACTION']
+        if entry.get('unprocessedRanges'):
+            state, reasons = 'PARTIAL', reasons + ['UNPROCESSED_RANGE']
+    else:
+        disposition = 'UNKNOWN'
+    review = entry.get('reviewState', 'PENDING')
+    if state == 'STALE':
+        review = 'STALE'
+    return state, disposition, review, reasons
+
+
+def current_view(scope):
+    """One effective row per PRIMARY leaf element. Attempts and CONTEXT rows never add to the processed count."""
+    validate_scope(scope)
+    entries = scope.get('entries', [])
+    parents = {e['parentId'] for e in entries if e.get('parentId')}
+    rows, context, containers = {}, [], []
+    for entry in entries:
+        if entry['processingRole'] == 'CONTEXT':
+            context.append(entry['entryId'])
+            continue
+        if entry['entryId'] in parents:
+            containers.append(entry['entryId'])
+            continue
+        key = (entry['sourceId'], entry['unitRef'], entry.get('elementId', entry['entryId']))
+        state, disposition, review, reasons = _effective(entry)
+        row = dict(entryId=entry['entryId'], sourceId=entry['sourceId'], unitRef=entry['unitRef'], state=state,
+                   disposition=disposition, review=review, reasons=reasons,
+                   attempts=len(set(entry.get('attemptRefs', []))), requirementRefs=sorted(set(entry.get('requirementRefs', []))),
+                   unprocessedRanges=list(entry.get('unprocessedRanges', [])))
+        rank = PROCESSING.index(state) if state != 'COMPLETE' else -1
+        if key not in rows or rank < rows[key][0]:      # the same element is counted once
+            rows[key] = (rank, row)
+    return dict(rows=[v[1] for k, v in sorted(rows.items())], contextOnly=sorted(context), containers=sorted(containers))
+
+
+def aggregate(scope):
+    view = current_view(scope)
+    rows, units, documents = view['rows'], scope.get('units', []), scope.get('documents', [])
+    digest = _digest(dict(id=scope['coverageScopeId'], snapshot=scope['snapshotId'], profile=scope['profileId'],
+                          inventory=scope['inventoryDigest'], decomposition=scope['decompositionDigest'],
+                          policy=scope['policyVersion'], entries=[r['entryId'] for r in rows]))
+    unresolved = sorted(d['sourceId'] for d in documents if d.get('unresolvedReferences'))
+    decomposed_all = all(u['decomposition'] == 'COMPLETE' for u in units)
+    state = 'FIXED' if scope.get('denominatorState') == 'FIXED' and decomposed_all and not unresolved \
+        and all(d['registration'] == 'REGISTERED' for d in documents) else 'PROVISIONAL'
+    if scope.get('denominatorState') == 'SUPERSEDED':
+        state = 'SUPERSEDED'
+    registered = sorted(d['sourceId'] for d in documents if d['registration'] == 'REGISTERED')
+    by_kind = {}
+    for u in units:
+        by_kind.setdefault(u['kind'], []).append(u)
+    unit_ratios = {k: ratio(sum(u['decomposition'] == 'COMPLETE' for u in v), len(v), state, digest)
+                   for k, v in sorted(by_kind.items())}
+    ids = lambda pred: sorted(r['entryId'] for r in rows if pred(r))
+    complete = ids(lambda r: r['state'] == 'COMPLETE')
+    detail = {s: ids(lambda r, s=s: r['state'] == s) for s in PROCESSING}
+    dispositions = {d: ids(lambda r, d=d: r['state'] == 'COMPLETE' and r['disposition'] == d) for d in DISPOSITIONS}
+    approved = ids(lambda r: r['state'] == 'COMPLETE' and r['review'] == 'APPROVED')
+    regions = [dict(entryId=r['entryId'], unitRef=r['unitRef'], range=g) for r in rows for g in r['unprocessedRanges']]
+    unknown_count_units = sorted(u['unitRef'] for u in units if u.get('elementCount') is None)
+    out = dict(
+        scope=dict(coverageScopeId=scope['coverageScopeId'], snapshotId=scope['snapshotId'], profileId=scope['profileId'],
+                   policyVersion=scope['policyVersion'], denominatorState=state, scopeDigest=digest),
+        documentInventory=dict(ratio(len(registered), len(documents), state, digest), unresolvedReferences=unresolved,
+                               ids=registered),
+        unitProcessing=unit_ratios,
+        sourceProcessing=dict(ratio(len(complete), len(rows), state, digest), byState={s: len(v) for s, v in detail.items()}),
+        sourceDisposition={d: len(v) for d, v in dispositions.items()},
+        sourceReview=dict(ratio(len(approved), len(complete), state, digest),
+                          note='review targets are all current COMPLETE elements, including NO_REQUIREMENT and NOT_APPLICABLE'),
+        unresolvedRegions=dict(count=len(regions), pages=len({r['unitRef'] for r in regions}), regions=regions),
+        unitsWithUnknownElementCount=unknown_count_units,
+        contextOnly=len(view['contextOnly']),
+        details=dict(byState=detail, byDisposition=dispositions, approved=approved),
+        warnings=list(WARNINGS) + (['DENOMINATOR_PROVISIONAL'] if state != 'FIXED' else [])
+        + (['UNRESOLVED_REFERENCES'] if unresolved else []),
+        semanticCoverageProven=False)
+    if sum(out['sourceProcessing']['byState'].values()) != len(rows) \
+            or sum(out['sourceDisposition'].values()) != len(complete):
+        raise ValueError('aggregate and detail counts disagree')
+    return out
+
+
+def find_unprocessed(scope):
+    """Differences between the expected set and what is validly processed, classified; re-queue candidates included."""
+    validate_scope(scope)
+    view = current_view(scope)
+    items = []
+    for d in scope.get('documents', []):
+        if d['registration'] != 'REGISTERED':
+            items.append(dict(ref=d['sourceId'], category=d['registration']))
+        if d.get('unresolvedReferences'):
+            items.append(dict(ref=d['sourceId'], category='UNRESOLVED_REFERENCE'))
+    seen_units = {r['unitRef'] for r in view['rows']}
+    for u in scope.get('units', []):
+        if u['decomposition'] != 'COMPLETE':
+            items.append(dict(ref=u['unitRef'], category='DECOMPOSITION_' + u['decomposition']))
+        elif u.get('elementCount') == 0 or u['unitRef'] in seen_units:
+            pass
+        elif u.get('elementCount') is None or u['elementCount'] > 0:
+            items.append(dict(ref=u['unitRef'], category='NO_ENTRIES'))
+    for r in view['rows']:
+        if r['state'] != 'COMPLETE':
+            items.append(dict(ref=r['entryId'], category=r['state'], reasons=r['reasons']))
+        elif r['disposition'] == 'UNKNOWN':
+            items.append(dict(ref=r['entryId'], category='UNKNOWN_DISPOSITION', reasons=r['reasons']))
+        elif r['disposition'] in ('UNCERTAIN', 'CONFLICT'):
+            items.append(dict(ref=r['entryId'], category=r['disposition']))
+        elif r['disposition'] in NEEDS_REASON and r['review'] != 'APPROVED':
+            items.append(dict(ref=r['entryId'], category=r['disposition'] + '_UNAPPROVED'))
+    items.sort(key=lambda i: (i['category'], i['ref']))
+    return dict(items=items, requeue=sorted({i['ref'] for i in items if i['category'] in
+                                             ('PENDING', 'QUEUED', 'PARTIAL', 'FAILED', 'CANCELLED', 'STALE', 'NO_ENTRIES')}))
+
+
+def validate_result(manifest, result):
+    """Compare returned ids with the manifest; the AI completion flag alone is never accepted."""
+    if not isinstance(manifest, dict) or not isinstance(manifest.get('primaryIds'), list) \
+            or not _str(manifest.get('revisionId')) or not isinstance(manifest.get('inputDigests'), dict):
+        raise ValueError('invalid manifest')
+    problems, accepted = [], []
+    if not isinstance(result, dict) or not isinstance(result.get('items'), list):
+        return dict(accepted=[], problems=[dict(kind='INVALID_JSON')], missing=sorted(manifest['primaryIds']), hold=True)
+    expected, seen = set(manifest['primaryIds']), set()
+    if result.get('truncated') is True:
+        problems.append(dict(kind='TRUNCATED'))
+    for item in result['items']:
+        rid = item.get('id') if isinstance(item, dict) else None
+        if not _str(rid):
+            problems.append(dict(kind='INVALID_ITEM'))
+            continue
+        bad = None
+        if rid in seen:
+            bad = 'DUPLICATE_ID'
+        elif rid not in expected:
+            bad = 'RANGE_OR_UNKNOWN_ID' if rid in manifest.get('knownIds', ()) else 'UNKNOWN_ID'
+        elif item.get('revisionId') != manifest['revisionId']:
+            bad = 'REVISION_MISMATCH'
+        elif item.get('inputDigest') != manifest['inputDigests'].get(rid):
+            bad = 'DIGEST_MISMATCH'
+        elif item.get('disposition') in NEEDS_REASON and not (_str(item.get('reason')) and _str(item.get('sourcePosition'))):
+            bad = 'REASON_OR_POSITION_MISSING'
+        seen.add(rid)
+        if bad:
+            problems.append(dict(kind=bad, id=rid))
+        else:
+            accepted.append(rid)
+    missing = sorted(expected - seen)
+    if missing:
+        problems.append(dict(kind='MISSING_IDS', ids=missing))
+    unsafe = any(p['kind'] in ('INVALID_ITEM', 'TRUNCATED') for p in problems)
+    return dict(accepted=sorted(accepted) if not unsafe else [], problems=problems, missing=missing,
+                hold=unsafe, partial=bool(accepted) and bool(problems) and not unsafe)
