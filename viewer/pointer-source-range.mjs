@@ -2,7 +2,7 @@ import {sourceColumnLength} from './source-window.mjs'
 import {sourceColumnForTextNode} from './trace-edges.mjs'
 
 // Resolve a DOM selection endpoint to the original Unicode source position.
-export function sourceSelectionPoint(node,offset){
+export function sourceSelectionPoint(node,offset,bias='start'){
   const element=node?.nodeType===1?node:node?.parentElement
   const row=element?.closest('.row,.raw')
   if(!row||row.firstChild?.contains(node))return null
@@ -20,7 +20,37 @@ export function sourceSelectionPoint(node,offset){
     prefix.selectNodeContents(mapped);prefix.setEnd(node,offset)
     return {row,line,column:Number(mapped.dataset.sourceStart)+sourceColumnLength(prefix.toString())+1}
   }
-  if(row.classList.contains('md-rendered'))return null
+  if(row.classList.contains('md-rendered')){
+    // Browser ranges may end on an element boundary (for example after a
+    // <strong> or table cell). Rendered text omits Markdown delimiters, so
+    // resolve the nearest mapped source span instead of counting row text.
+    if(node.nodeType!==1)return null
+    function edge(direction){
+      let parent=node, index=offset+(direction<0?-1:0)
+      while(parent&&row.contains(parent)){
+        const children=parent.childNodes
+        for(;index>=0&&index<children.length;index+=direction){
+          const child=children[index]
+          if(child.nodeType!==1||child.closest('.md-syntax,.num,[aria-hidden="true"]'))continue
+          const spans=child.matches('[data-source-start]')?[child]:[...child.querySelectorAll('[data-source-start]')]
+          const visible=spans.filter(span=>!span.closest('.md-syntax,.num,[aria-hidden="true"]'))
+          const span=direction>0?visible[0]:visible.at(-1)
+          if(span){
+            const start=Number(span.dataset.sourceStart)
+            if(Number.isSafeInteger(start))return start+(direction<0?sourceColumnLength(span.textContent):0)+1
+          }
+        }
+        if(parent===row)break
+        const child=parent;parent=parent.parentElement
+        if(!parent)break
+        index=Array.prototype.indexOf.call(parent.childNodes,child)+direction
+      }
+      return null
+    }
+    const direction=bias==='end'?-1:1
+    const column=edge(direction)??edge(-direction)
+    return column===null?null:{row,line,column}
+  }
   prefix.setStartAfter(row.firstChild);prefix.setEnd(node,offset)
   return {row,line,column:sourceColumnLength(prefix.toString())+1}
 }

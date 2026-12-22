@@ -5542,7 +5542,7 @@ if(snapshot.session){
     if(sel.isCollapsed||!sel.rangeCount)return null
     const range=sel.getRangeAt(0)
     const left=sourceSelectionPoint(range.startContainer,range.startOffset)
-    const right=sourceSelectionPoint(range.endContainer,range.endOffset)
+    const right=sourceSelectionPoint(range.endContainer,range.endOffset,'end')
     if(!left||!right||left.row.parentElement!==right.row.parentElement)return null
     const start=left.line+':'+left.column,end=right.line+':'+right.column
     if(start===end)return null
