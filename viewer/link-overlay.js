@@ -30,6 +30,16 @@ export function patternConnectorPaths(sources,target,a,b,stacked,side){
     return `M${source.x} ${source.y} H${mid} V${target.y} H${target.x}`
   })
 }
+
+// Keep one extra candidate to preserve the overflow indication.
+export function boundedPatternCandidates(candidates){
+  const result=[]
+  for(const candidate of candidates){
+    result.push(candidate)
+    if(result.length===257)break
+  }
+  return result
+}
 const connectorSelector='[data-linked], .cp.selected-cp, article.active'
 export function sourceRowsChanged(change){
   if(change.type==='attributes'){
@@ -105,6 +115,8 @@ export function setupLinkOverlay(){
   let patternCard=null
   const sourceCache=new Map()
   const traceResolution=createTraceResolutionCache()
+  const patternResolution=createTraceResolutionCache(16)
+  function clearResolutions(){traceResolution.clear();patternResolution.clear()}
   function hide(){
     lastTraceFrame=''
     setOverflow(false)
@@ -191,7 +203,11 @@ export function setupLinkOverlay(){
     const artifact=left.querySelector('[data-source-line]')?.dataset.sourceArtifact
     const window=artifact&&visibleSourceLines(sourceRows(left,artifact),sourceBoundsRect,measure,true,true)
     if(!window){hide();return}
-    const candidates=reference.resolveSources?reference.resolveSources(artifact,window):reference.sources
+    // Pixel scrolling changes endpoint geometry, but the candidate set only
+    // changes when the visible source lines change.
+    const candidateKey=JSON.stringify([reference.id,artifact,window.first,window.last])
+    const candidates=patternResolution.get(candidateKey,()=>boundedPatternCandidates(
+      reference.resolveSources?reference.resolveSources(artifact,window):reference.sources||[]))
     let examined=0
     for(const anchor of candidates){
       // Dense overlapping anchors can share one visible point. Bound geometry
@@ -338,14 +354,14 @@ export function setupLinkOverlay(){
     retry.hidden=true
     traceState=event.detail;indexPending=event.detail.indexState?.pending||0;indexError=!!event.detail.indexState?.error
     if(indexPending)button.setAttribute('aria-busy','true');else button.removeAttribute('aria-busy')
-    traceResolution.clear();schedule()
+    clearResolutions();schedule()
   })
   window.addEventListener('sael:trace-index-state',event=>{
     geometryEpoch++;lastTraceFrame=''
     retry.hidden=!event.detail.retryable
     indexPending=event.detail.pending;indexError ||= event.detail.error
     button.setAttribute('aria-busy',String(indexPending>0))
-    traceResolution.clear();schedule()
+    clearResolutions();schedule()
   })
   new ResizeObserver(schedule).observe(workspace)
   document.fonts?.addEventListener('loadingdone',()=>{geometryEpoch++;schedule()})
@@ -375,7 +391,7 @@ export function setupLinkOverlay(){
       if(change.target===pane)redraw=true
     }
     for(const row of changedRows)if(invalidateSourceRange(row)){redraw=true;clear=true}
-    if(clear)traceResolution.clear()
+    if(clear)clearResolutions()
     if(comparePanel&&changes.some(change=>comparePanel.contains(change.target)))redraw=true
     if(redraw||changedRows.size){geometryEpoch++;schedule()}
   })
