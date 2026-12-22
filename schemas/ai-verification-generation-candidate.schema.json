@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/ai-verification-generation-candidate.schema.json",
+  "title": "SAEL docs/81 7.1 generation target candidate (not integrated into record.schema.json)",
+  "type": "object",
+  "properties": {
+    "key": {
+      "type": "array",
+      "prefixItems": [
+        {"type": "string", "minLength": 1},
+        {"type": "string", "minLength": 1},
+        {"type": ["string", "null"]},
+        {"type": ["string", "null"]},
+        {"type": "integer", "minimum": 1}
+      ],
+      "minItems": 5,
+      "maxItems": 5
+    },
+    "viewpoint": {"enum": ["FUNC","BND","CONC","RES","BP","SEQ","FSM","RST","ARB","ERR","CFG","CDC","RDC","CLK","PWR","PERF","END"]},
+    "state": {"enum": ["generatable", "not_applicable_candidate", "spec_undecided", "insufficient_material"]},
+    "reason": {"type": "string"}
+  },
+  "required": ["key", "viewpoint", "state", "reason"],
+  "additionalProperties": false
+}
