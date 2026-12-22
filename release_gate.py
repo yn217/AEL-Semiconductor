@@ -10,6 +10,8 @@ REQUIRED_GATES = frozenset({
     "scope", "must", "contracts", "browser_e2e", "performance",
     "security", "offline_recovery", "independent_review",
 })
+FINDING_KINDS = frozenset({"must_unmet", "p0_defect", "version_mix", "false_pass",
+                           "unauthorized_transmission", "destructive_write", "known_fail"})
 STATUSES = {"pass", "fail", "incomplete", "not_run", "NA", "stale"}
 M2_BROWSER_METRICS = {
     "B01": (1500, "navigation_to_interactive", "published_index"),
@@ -136,7 +138,7 @@ def browser_performance_valid(root, item, scope):
         return False
 
 
-def evaluate(scope, gates, evidence, root, requirement_gates=None):
+def evaluate(scope, gates, evidence, root, requirement_gates=None, findings=None):
     """Return blockers. Approval of a release remains a separate human action."""
     blockers = []
     def block(code, target):
@@ -315,6 +317,26 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
     for field, covered in (("requirementIds", covered_req), ("acceptanceIds", covered_at), ("devTaskIds", covered_dev)):
         for missing in sorted(memberships[field] - covered):
             block("SCOPE_ITEM_UNCOVERED", missing)
+    if not isinstance(findings, list):
+        block("FINDINGS_UNKNOWN", "findings")
+        findings = []
+    seen_findings = set()
+    for finding in findings:
+        fid = finding.get("id") if isinstance(finding, dict) else None
+        if not isinstance(fid, str) or not fid or fid in seen_findings or finding.get("kind") not in FINDING_KINDS:
+            block("FINDING_INVALID", str(fid))
+            continue
+        seen_findings.add(fid)
+        # A risk approval never converts an open finding or known FAIL into a pass.
+        if finding.get("status") == "open":
+            block("FINDING_BLOCKING", fid)
+        elif finding.get("status") == "resolved":
+            fix = evidence_map.get(finding.get("resolutionRef"))
+            if (not fix or fix.get("provenance") != "execution" or fix.get("result") != "pass"
+                    or any(fix.get(k) != scope.get(k) for k in identity) or not reproducible_execution(fix)):
+                block("FINDING_RESOLUTION_UNVERIFIED", fid)
+        else:
+            block("FINDING_INVALID", fid)
     return {"decision": "not_ready" if blockers else "ready_for_review", "blockers": blockers}
 
 
@@ -325,7 +347,7 @@ def main():
     try:
         data = json.loads(args.manifest.read_text(encoding="utf8"))
         result = evaluate(data["scope"], data["gates"], data["evidence"], args.manifest.parent,
-                          data.get("requirementGates"))
+                          data.get("requirementGates"), data.get("findings"))
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         parser.exit(2, f"Invalid release manifest: {error}\n")
     print(json.dumps(result, ensure_ascii=False, indent=2))
