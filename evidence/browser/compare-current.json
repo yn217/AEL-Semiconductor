@@ -1,136 +1,123 @@
 {
-  "scope": "AT-002/003/004/005/006 focused fixture flow",
   "checks": [
     {
-      "check": "Independent RTL is labelled",
+      "check": "Long Unicode trace endpoint matches DOM range",
       "passed": true
     },
     {
-      "check": "Independent RTL has no linked highlight",
+      "check": "Changed Unicode node refreshes trace columns",
       "passed": true
     },
     {
-      "check": "Table exposes a single entry point",
+      "check": "Replaced syntax nodes refresh cached trace columns",
       "passed": true
     },
     {
-      "check": "Table header has one Tab stop",
+      "check": "Horizontal trace visibility before scroll",
       "passed": true
     },
     {
-      "check": "Arrow right moves between cells",
+      "check": "Horizontal trace visibility after scroll",
       "passed": true
     },
     {
-      "check": "Arrow down moves to the next table row",
+      "check": "Wide preset displays three independent panes 269,1167,898,937 / 1197,2001,804,820 / 2009,2545,536,820",
       "passed": true
     },
     {
-      "check": "Picker preview leaves the source pane unchanged",
+      "check": "Wide preset uses 40 percent specification width",
       "passed": true
     },
     {
-      "check": "Both source panes visible",
+      "check": "Wide preset restores two pane mode",
       "passed": true
     },
     {
-      "check": "Candidate remains unapproved",
+      "check": "Comparison splitter supports keyboard resize",
       "passed": true
     },
     {
-      "check": "Candidate trace visible in comparison layout",
+      "check": "Selected comparison rows remain visible after viewport resize [{\"ok\":true,\"line\":\"35\",\"pane\":[356.765625,605.890625],\"row\":[451.140625,475.234375]},{\"ok\":true,\"line\":\"27\",\"pane\":[407.125,605.890625],\"row\":[476.390625,500.4375]}]",
       "passed": true
     },
     {
-      "check": "Rendered specification paragraph is available",
+      "check": "Failed link metadata retains safe unhighlighted source",
       "passed": true
     },
     {
-      "check": "Rendered source text has a coordinate map",
+      "check": "Failed link metadata offers retry",
       "passed": true
     },
     {
-      "check": "Pointer resolves to source",
+      "check": "Markdown list and emphasis retain source mapping",
       "passed": true
     },
     {
-      "check": "Rendered source caret shows original line and column",
+      "check": "Interaction diagnostics open their evidence",
       "passed": true
     },
     {
-      "check": "Source click remains in viewport",
+      "check": "RTL worker transfers packed tokens",
       "passed": true
     },
     {
-      "check": "Pointer selection is collapsed",
+      "check": "Packed RTL tokens render identically",
       "passed": true
     },
     {
-      "check": "Rendered prose click excludes adjacent source anchors",
+      "check": "Candidate requires explicit action",
       "passed": true
     },
     {
-      "check": "Raw specification has source text",
+      "check": "RTL candidate source",
       "passed": true
     },
     {
-      "check": "Raw source click excludes adjacent anchors",
+      "check": "Candidate labelled unapproved",
       "passed": true
     },
     {
-      "check": "Specification requirement source is navigable",
+      "check": "Both comparison panes visible",
       "passed": true
     },
     {
-      "check": "Specification source selects matching requirement",
+      "check": "Independent scroll containers",
       "passed": true
     },
     {
-      "check": "Requirement selected",
+      "check": "Specification scrolling preserves RTL position",
       "passed": true
     },
     {
-      "check": "Exact RTL source span",
+      "check": "Workspace remains visible",
       "passed": true
     },
     {
-      "check": "Exact RTL span ANC-RTL-WR-GUARD",
+      "check": "Registered trace endpoints",
       "passed": true
     },
     {
-      "check": "Exact RTL span ANC-RTL-WR-MEM",
+      "check": "Stacked comparison geometry",
       "passed": true
     },
     {
-      "check": "Exact RTL span ANC-RTL-WR-PTR",
+      "check": "Mobile orientation label",
       "passed": true
     },
     {
-      "check": "Multiple RTL spans preserve requirement",
+      "check": "Global trace state filter",
       "passed": true
     },
     {
-      "check": "Parent without direct patterns has no shortcut",
+      "check": "Version comparison searches RTL files",
       "passed": true
     },
     {
-      "check": "Direct verification navigation preserves requirement",
+      "check": "Missing impact baseline explained",
       "passed": true
     },
     {
-      "check": "Pattern preserves requirement",
-      "passed": true
-    },
-    {
-      "check": "SVA checkpoint preserves requirement",
-      "passed": true
-    },
-    {
-      "check": "RTL switch preserves specification scroll",
-      "passed": true
-    },
-    {
-      "check": "RTL switch preserves specification selection",
+      "check": "Follow initially enabled",
       "passed": true
     },
     {
@@ -138,45 +125,265 @@
       "passed": true
     },
     {
-      "check": "Both panes independently scroll",
+      "check": "Follow enabled",
       "passed": true
     },
     {
-      "check": "Specification scroll leaves RTL unchanged",
+      "check": "Theme switched",
       "passed": true
     },
     {
-      "check": "Manual scroll cancellation has a source row",
+      "check": "Theme restored",
       "passed": true
     },
     {
-      "check": "Wheel cancels pending pane centering",
+      "check": "RTL pinned",
       "passed": true
     },
     {
-      "check": "Resuming follow preserves current scroll positions",
+      "check": "RTL unpinned",
       "passed": true
     },
     {
-      "check": "Write pointer lists all linked requirements",
+      "check": "Pattern comparison opened",
       "passed": true
     },
     {
-      "check": "Multiple reverse matches do not choose automatically",
+      "check": "Comparison checkpoint available",
       "passed": true
     },
     {
-      "check": "Reverse selection opens specification source",
+      "check": "Comparison SVA selected",
+      "passed": true
+    },
+    {
+      "check": "Checkpoint evidence state rendered",
+      "passed": true
+    },
+    {
+      "check": "Pattern cards rendered",
+      "passed": true
+    },
+    {
+      "check": "Checkpoint selected",
+      "passed": true
+    },
+    {
+      "check": "SVA source rendered",
+      "passed": true
+    },
+    {
+      "check": "Return to pattern",
+      "passed": true
+    },
+    {
+      "check": "RTL outline opened",
+      "passed": true
+    },
+    {
+      "check": "RTL outline source module",
+      "passed": true
+    },
+    {
+      "check": "RTL outline navigated",
+      "passed": true
+    },
+    {
+      "check": "RTL unit collapsed",
+      "passed": true
+    },
+    {
+      "check": "RTL folding preserves selection",
+      "passed": true
+    },
+    {
+      "check": "RTL unit expanded",
+      "passed": true
+    },
+    {
+      "check": "RTL always block collapsed",
+      "passed": true
+    },
+    {
+      "check": "RTL always block expanded",
+      "passed": true
+    },
+    {
+      "check": "Decision preview first page",
+      "passed": true
+    },
+    {
+      "check": "Decision gap rows only",
+      "passed": true
+    },
+    {
+      "check": "Decision CSV requests server gap filter",
+      "passed": true
+    },
+    {
+      "check": "Decision gap CSV contains only gaps",
+      "passed": true
+    },
+    {
+      "check": "Decision filter applies across pages",
+      "passed": true
+    },
+    {
+      "check": "Decision multi-cell selection",
+      "passed": true
+    },
+    {
+      "check": "Decision column resize",
+      "passed": true
+    },
+    {
+      "check": "Decision preview pagination",
+      "passed": true
+    },
+    {
+      "check": "Decision matrix aggregates all filtered pages",
+      "passed": true
+    },
+    {
+      "check": "Decision cell linked RTL candidate",
+      "passed": true
+    },
+    {
+      "check": "Symmetric interaction matrix",
+      "passed": true
+    },
+    {
+      "check": "Gap filter preserves selected operation pair",
+      "passed": true
+    },
+    {
+      "check": "Interaction timeline",
+      "passed": true
+    },
+    {
+      "check": "Interaction temporal endpoints available",
+      "passed": true
+    },
+    {
+      "check": "Temporal endpoint focuses its edge",
+      "passed": true
+    },
+    {
+      "check": "Horizontal timing phases",
+      "passed": true
+    },
+    {
+      "check": "Binary expectation waveform available",
+      "passed": true
+    },
+    {
+      "check": "Waveform sample opens evidence",
+      "passed": true
+    },
+    {
+      "check": "Timing signal filter",
+      "passed": true
+    },
+    {
+      "check": "Interaction source evidence",
+      "passed": true
+    },
+    {
+      "check": "Related range buttons available",
+      "passed": true
+    },
+    {
+      "check": "Related range navigation highlights source",
+      "passed": true
+    },
+    {
+      "check": "Specification table cell available",
+      "passed": true
+    },
+    {
+      "check": "Specification cell selected",
+      "passed": true
+    },
+    {
+      "check": "Specification cell related anchors",
+      "passed": true
+    },
+    {
+      "check": "Multiline source jump highlights every intersecting line",
+      "passed": true
+    },
+    {
+      "check": "Registered specification link rendered",
+      "passed": true
+    },
+    {
+      "check": "Registered specification link opens RTL tab",
+      "passed": true
+    },
+    {
+      "check": "Context inspector opens for current requirement",
+      "passed": true
+    },
+    {
+      "check": "Inspector tracks selected related range",
+      "passed": true
+    },
+    {
+      "check": "Inspector closes and restores focus",
+      "passed": true
+    },
+    {
+      "check": "Related range shows position, ownership, file and role",
+      "passed": true
+    },
+    {
+      "check": "Related link prefetch leaves selection unchanged",
+      "passed": true
+    },
+    {
+      "check": "Focused related link opens highlighted RTL",
+      "passed": true
+    },
+    {
+      "check": "AI review opens beside comparison",
+      "passed": true
+    },
+    {
+      "check": "AI dock preserves draft when maximized",
+      "passed": true
+    },
+    {
+      "check": "AI dock restores draft after layout change",
+      "passed": true
+    },
+    {
+      "check": "AI dock pins its question scope",
+      "passed": true
+    },
+    {
+      "check": "AI finding opens its cited source",
+      "passed": true
+    },
+    {
+      "check": "Manual answer probe has a registered source anchor",
+      "passed": true
+    },
+    {
+      "check": "Question preview includes registered source",
+      "passed": true
+    },
+    {
+      "check": "Validated manual answer added as candidate",
       "passed": true
     }
   ],
   "passed": true,
   "viewport": [
-    1280,
-    720
+    782,
+    797
   ],
   "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
-  "sourceFingerprint": "408255a0f52679ae350bc56fe4e5abbec5565aa97dc89eec697d124a8f6dac3e",
+  "sourceFingerprint": "21670fa2b4a080a5e494a641ddcd33ed5de1de9a25ac0f818020c776fbca3f9f",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-22T05:42:43.013816+00:00"
+  "receivedAt": "2026-12-22T05:46:54.572248+00:00"
 }
