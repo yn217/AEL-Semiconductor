@@ -76,9 +76,11 @@ try{
     'source caret position')
   check(true,'Rendered source caret shows original line and column')
   window.getSelection().removeAllRanges()
-  // Recheck the source geometry after the header label updates.
+  // Selection can scroll the source into view. Recenter before measuring.
+  pane.scrollTop+=character.getBoundingClientRect().top-middle
   bounds=character.getBoundingClientRect()
   x=bounds.left+bounds.width*.25;y=bounds.top+bounds.height*.5
+  check(sourceSpan.contains(document.elementFromPoint(x,y)),'Source click remains in viewport')
   check(window.getSelection().isCollapsed,'Pointer selection is collapsed')
   sourceSpan.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1,
     clientX:x,clientY:y}))

@@ -16,13 +16,16 @@ export function sourceLocation(pane,view,anchor){
 
 export function setupSourceLocations(panes,getView,reveal){
   const selected=new Map(), buttons=new Map(), carets=new Map(), positions=new Map()
+  const entries=Object.entries(panes)
   let frame=0
   function update(){
     frame=0
     for(const [id,button] of buttons){
       const anchor=selected.get(id), location=sourceLocation(panes[id],getView(id),anchor)
-      const position=positions.get(id)
-      if(position&&position.art!==getView(id)?.art){positions.delete(id);carets.get(id).hidden=true}
+      const position=positions.get(id), view=getView(id)
+      if(position&&(position.art!==view?.art||position.hash!==view?.hash)){
+        positions.delete(id);carets.get(id).hidden=true
+      }
       button.hidden=!['above','below','folded'].includes(location)
       if(!button.hidden)button.textContent=location==='above'?'↑ 選択範囲へ':location==='below'?'↓ 選択範囲へ':'折り畳み内の選択範囲へ'
     }
@@ -31,12 +34,12 @@ export function setupSourceLocations(panes,getView,reveal){
   function selectionChanged(){
     const selection=window.getSelection(), node=selection?.focusNode
     if(!node)return
-    for(const [id,pane] of Object.entries(panes)){
+    for(const [id,pane] of entries){
       if(!pane.contains(node))continue
       const point=sourceSelectionPoint(node,selection.focusOffset), view=getView(id)
       if(!point||!view||point.row.dataset.sourceArtifact!==view.art)return
       const label=carets.get(id)
-      positions.set(id,{art:view.art})
+      positions.set(id,{art:view.art,hash:view.hash})
       const value=`原文 L${point.line}:${point.column}`
       if(label.textContent!==value)label.textContent=value
       label.hidden=false
@@ -45,9 +48,11 @@ export function setupSourceLocations(panes,getView,reveal){
   }
   let selectionFrame=0
   function onSelection(){
+    const node=window.getSelection()?.focusNode
+    if(!node||!entries.some(([,pane])=>pane.contains(node)))return
     if(!selectionFrame)selectionFrame=requestAnimationFrame(()=>{selectionFrame=0;selectionChanged()})
   }
-  for(const [id,pane] of Object.entries(panes)){
+  for(const [id,pane] of entries){
     const button=document.createElement('button')
     button.type='button';button.className='source-location-jump';button.hidden=true
     button.onclick=()=>{const anchor=selected.get(id),view=getView(id);if(anchor&&view?.art===anchor.artifact)reveal(id,view,anchor)}
