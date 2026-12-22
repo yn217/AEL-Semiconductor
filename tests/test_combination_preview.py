@@ -47,6 +47,31 @@ class CombinationPreviewTest(unittest.TestCase):
         self.assertEqual([x['reviewState'] for x in result['SPEC']['items']], ['approved', 'proposed'])
         self.assertEqual([x['traceId'] for x in result['SPEC']['items']], ['T1', 'T3'])
 
+    def test_shared_anchor_links_distinguish_artifact_kinds_and_skip_non_targets(self):
+        req = dict(kind='Requirement', id='R', lifecycle='draft', sourceAnchors=['SPEC'],
+                   applicability=dict(profiles=['default']))
+        kinds = dict(T1='rtl', T2='sva', T3='test', T4='log')
+        relations = dict(T1='implemented_by', T2='verified_by', T3='verified_by', T4='verified_by')
+        def trace(name):
+            return dict(id=name, scope=['default'], lifecycle='draft', relation=relations[name],
+                        anchors=[dict(anchorId='A' + name)], **{'from': dict(id='R')})
+        records = {}
+        for name, kind in kinds.items():
+            records['A' + name] = dict(kind='Anchor', artifact='ART' + name)
+            records['ART' + name] = dict(artifactKind=kind)
+        model = SimpleNamespace(profile='default', by_kind={'Requirement': [req],
+            'Trace': [trace(n) for n in kinds], 'Review': []},
+            valid_traces=set(kinds), reviews={}, records=records,
+            resolved={'A' + n for n in kinds}, anchor_spans={'A' + n: dict(startLine=1) for n in kinds},
+            preview_link_lock=Lock(), preview_link_index=None)
+        group = related_links(model, ['SPEC'])['SPEC']
+        self.assertEqual(group['total'], 3)
+        self.assertEqual([(x['traceId'], x['artifactKind'], x['relation'], x['reviewState'])
+                          for x in group['items']],
+                         [('T1', 'rtl', 'implemented_by', 'proposed'),
+                          ('T2', 'sva', 'verified_by', 'proposed'),
+                          ('T3', 'test', 'verified_by', 'proposed')])
+
     def test_content_cache_and_resolved_anchors_are_snapshot_local(self):
         table = dict(id="DT", title="Preview", profileId="default",
                      axes=[dict(id="a", partitions=[dict(id="0")])], outputs=[dict(id="out")],
