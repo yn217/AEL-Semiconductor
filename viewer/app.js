@@ -12,7 +12,7 @@ import {setupPatternCatalog} from './pattern-catalog.mjs'
 import {stimulusForCheckpoint,stimulusTiming} from './checkpoint-context.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,verificationSummaries,
-  projectedFieldPage,traceAnchorPage,listMembership,hasCheckerObservation} from './field-pages.mjs'
+  projectedFieldPage,traceAnchorPage,listMembership,hasCheckerObservation,observationKinds} from './field-pages.mjs'
 import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn,paintAnchorsInWindow} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
@@ -2797,8 +2797,8 @@ function fieldContents(p,kind,field){
     (kind==='stimulus'?'刺激コード':
       ({sva:'SVA',test:'テスト',uvm:'UVM',checker:'Checker',coverage:'Coverage',rtl:'RTL'}[
         db.get(a.artifact)?.artifactKind]||'原文'))+' ↗ L'+line(a))).join('')
-  const checkerMissing=kind==='observed'&&!hasCheckerObservation((observedByCheckpoint.get(p.id)?.get(field)||[])
-    .map(id=>db.get(db.get(id)?.artifact)?.artifactKind))
+  const checkerMissing=kind==='observed'&&!hasCheckerObservation(observationKinds(
+    observedByCheckpoint.get(p.id)?.get(field)||[],id=>db.get(id)))
   return buttons+(!buttons&&kind==='observed'?'<small>観測リンクなし</small>':'')+
     (checkerMissing?'<small>SVA/Checkerリンクなし</small>':'')+fieldControls(page)
 }

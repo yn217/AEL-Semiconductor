@@ -59,6 +59,14 @@ export function hasCheckerObservation(kinds){
   return false
 }
 
+// Unresolved anchors cannot supply a usable checker location.
+export function* observationKinds(ids,lookup){
+  for(const id of ids){
+    const anchor=lookup(id)
+    if(anchor?.valid)yield lookup(anchor.artifact)?.artifactKind
+  }
+}
+
 // Test implementations may be linked as stimulus (realized_by), while
 // assertions are normally linked as observations (observed_by).
 export function verificationSummaries(fields,checkpoint,includeStimulus=false){

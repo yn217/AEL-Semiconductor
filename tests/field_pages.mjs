@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict'
-import {hasCheckerObservation} from '../viewer/field-pages.mjs'
+import {hasCheckerObservation,observationKinds} from '../viewer/field-pages.mjs'
 assert.equal(hasCheckerObservation(['test','uvm']),false)
 assert.equal(hasCheckerObservation(['test','sva']),true)
 assert.equal(hasCheckerObservation(['checker']),true)
+{
+  const records=new Map([['bad',{valid:false,artifact:'S'}],['good',{valid:true,artifact:'T'}],
+    ['S',{artifactKind:'sva'}],['T',{artifactKind:'test'}]])
+  assert.equal(hasCheckerObservation(observationKinds(['bad','good'],id=>records.get(id))),false)
+}
 import {fieldPage,itemPosition,tracesForField,checkpointEntries,observedSummaries,verificationSummaries,
   projectedFieldPage,traceAnchorPage,listMembership} from '../viewer/field-pages.mjs'
 
