@@ -1681,17 +1681,25 @@ def selected_module_dependency_hints(root, source, modules, lexical, words, canc
     from sv_adapter import MAX_BYTES, parse_module
     if cancel_event is not None and cancel_event.is_set():
         raise source_index.IndexCancelled("RTL dependency search canceled")
-    try:
-        import pyslang
-    except ImportError:
-        return ()
     import sqlite3
     from contextlib import closing
-    key = sha256(json.dumps(["rtl-dependencies-v3", pyslang.__version__, source.hash,
-                             sorted(modules), list(lexical), sorted(words)],
-                            separators=(",", ":")).encode()).hexdigest()
+    key = None
     database = None
     if root is not None:
+        # Read the installed version without loading the native parser.
+        # Most generated units have no seed dependencies to parse.
+        try:
+            from importlib.metadata import version, PackageNotFoundError
+            parser_version = version("pyslang")
+        except PackageNotFoundError:
+            try:
+                import pyslang
+            except ImportError:
+                return ()
+            parser_version = pyslang.__version__
+        key = sha256(json.dumps(["rtl-dependencies-v3", parser_version, source.hash,
+                                 sorted(modules), list(lexical), sorted(words)],
+                                separators=(",", ":")).encode()).hexdigest()
         try:
             database = source_index.cache_dir(root) / "rtl-partitions-v1.sqlite"
             with closing(sqlite3.connect(database, timeout=2)) as db, db:

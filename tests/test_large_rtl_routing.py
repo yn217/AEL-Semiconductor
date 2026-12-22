@@ -466,6 +466,14 @@ class LargeRtlRoutingTest(unittest.TestCase):
                 hints = task_router.selected_module_dependency_hints(
                     None, source, [("m", 0, len(raw))], [("ready", pos, pos + 5)], {"ready"})
             self.assertEqual(hints, [])
+            # A cached-project path must also avoid importing the native parser
+            # when all selected seeds are unused declarations.
+            with patch.dict(sys.modules, {"pyslang": None}), \
+                 patch("importlib.metadata.version", return_value="11.0.0"), \
+                 patch("sv_adapter.parse_module", side_effect=AssertionError("unnecessary AST")):
+                hints = task_router.selected_module_dependency_hints(
+                    Path(tmp), source, [("m", 0, len(raw))], [("ready", pos, pos + 5)], {"ready"})
+            self.assertEqual(hints, [])
 
     def test_dependency_budget_prefers_distinct_requirement_terms(self):
         with tempfile.TemporaryDirectory() as tmp:
