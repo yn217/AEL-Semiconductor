@@ -154,6 +154,8 @@ class BrowseRouteResponses(unittest.TestCase):
         self.assertEqual(result['offset'] % browse.IMPACT_PAGE, 0)
         status, _ = self.get(f'/api/browse/{self.model.snapshot_id}/impact-step/{self.R}?direction=0')
         self.assertEqual(status, 400)
+        status, _ = self.get(f'/api/browse/{self.model.snapshot_id}/impact-step/{self.R}?direction=1&anchor=UNKNOWN')
+        self.assertEqual(status, 404)
 
     def test_verification_and_anchor_page(self):
         body = self.check('/api/browse/{snapshot}/verification/{requirement}', requirement=self.R)

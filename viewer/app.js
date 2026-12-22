@@ -4664,7 +4664,15 @@ async function navigateRelated(step,fromStart=false){
     if(impact.remoteId){
       const query=new URLSearchParams({direction:String(step),state:candidateMode?'proposed':'all'})
       if(!fromStart&&focused)query.set('anchor',focused)
-      const response=await fetch(browse+'impact-step/'+impact.remoteId+'?'+query,{signal:controller.signal})
+      let response=await fetch(browse+'impact-step/'+impact.remoteId+'?'+query,{signal:controller.signal})
+      if(response.status===404&&query.has('anchor')){
+        // A manual source jump may have left the current related ranges.
+        // Restart explicitly and tell the user why the position changed.
+        query.delete('anchor')
+        response=await fetch(browse+'impact-step/'+impact.remoteId+'?'+query,{signal:controller.signal})
+        if(!controller.signal.aborted&&(pinned||current).id===owner)
+          $('notice').textContent='現在位置は関連範囲に含まれません。関連範囲の端から移動します。'
+      }
       if(!response.ok)throw Error('関連範囲を取得できません。')
       const result=await response.json()
       if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return

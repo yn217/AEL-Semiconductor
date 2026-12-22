@@ -37,6 +37,8 @@ class ImpactStepTests(unittest.TestCase):
     def test_invalid_request(self):
         with self.assertRaises(KeyError):
             self.index.impact_step('UNKNOWN', 1)
+        with self.assertRaises(KeyError):
+            self.index.impact_step('REQ', 1, 'UNKNOWN')
         with self.assertRaises(ValueError):
             self.index.impact_step('REQ', 0)
 

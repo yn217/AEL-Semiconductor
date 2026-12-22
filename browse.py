@@ -1177,6 +1177,32 @@ class BrowseIndex:
                         followAnchor=impact["followAnchor"], previewAnchor=impact["previewAnchor"])
         return page
 
+    @staticmethod
+    def _navigation_index(impact, key, build):
+        """Build a navigation index once without blocking other range operations."""
+        with impact["_rangeLock"]:
+            if key in impact:
+                return impact[key]
+            builds = impact.setdefault("navigationBuilds", {})
+            future = builds.get(key)
+            owner = future is None
+            if owner:
+                future = builds[key] = Future()
+        if not owner:
+            return future.result()
+        try:
+            value = build()
+        except BaseException as exc:
+            with impact["_rangeLock"]:
+                builds.pop(key, None)
+                future.set_exception(exc)
+            raise
+        with impact["_rangeLock"]:
+            impact[key] = value
+            builds.pop(key, None)
+            future.set_result(value)
+        return value
+
     def impact_step(self, rid, direction, anchor_id=None, proposed_only=False):
         """Navigate RTL targets in impact-page order without fetching intervening pages."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
@@ -1184,39 +1210,38 @@ class BrowseIndex:
         if direction not in (-1, 1) or type(proposed_only) is not bool:
             raise ValueError("Invalid impact navigation")
         impact = self.implementation(rid)
-        with impact["_rangeLock"]:
-            if "rtlSteps" not in impact:
-                # Store only target positions; anchors already live in targets.
-                # Dense arrays avoid a tuple and anchor reference per step.
-                positions, all_steps, proposed_steps = {}, array("Q"), array("Q")
-                for position, target in enumerate(impact["targets"]):
-                    anchor = target["anchor"]
-                    if not anchor:
-                        continue
-                    positions[anchor["id"]] = position
-                    if (not anchor["valid"] or
-                            self.records.get(anchor["artifact"], {}).get("artifactKind") != "rtl"):
-                        continue
-                    all_steps.append(position)
-                    if target["anyProposed"]:
-                        proposed_steps.append(position)
-                impact["rtlSteps"] = positions, (all_steps, proposed_steps)
-            positions, variants = impact["rtlSteps"]
-            steps = variants[int(proposed_only)]
-            position = positions.get(anchor_id)
-            if not steps:
-                return None
-            if position is None:
-                index = 0 if direction > 0 else len(steps) - 1
-            else:
-                # The stored target position is unique and the step list is ordered.
-                index = (bisect_right(steps, position) if direction > 0
-                         else bisect_left(steps, position) - 1)
-            if not 0 <= index < len(steps):
-                return None
-            position = steps[index]
-            return dict(anchor=impact["targets"][position]["anchor"],
-                        offset=position // IMPACT_PAGE * IMPACT_PAGE)
+        def build_steps():
+            # Store only target positions; anchors already live in targets.
+            positions, all_steps, proposed_steps = {}, array("Q"), array("Q")
+            for position, target in enumerate(impact["targets"]):
+                anchor = target["anchor"]
+                if not anchor:
+                    continue
+                positions[anchor["id"]] = position
+                if (not anchor["valid"] or
+                        self.records.get(anchor["artifact"], {}).get("artifactKind") != "rtl"):
+                    continue
+                all_steps.append(position)
+                if target["anyProposed"]:
+                    proposed_steps.append(position)
+            return positions, (all_steps, proposed_steps)
+        positions, variants = self._navigation_index(impact, "rtlSteps", build_steps)
+        steps = variants[int(proposed_only)]
+        position = positions.get(anchor_id)
+        if anchor_id is not None and position is None:
+            raise KeyError(anchor_id)
+        if not steps:
+            return None
+        if position is None:
+            index = 0 if direction > 0 else len(steps) - 1
+        else:
+            index = (bisect_right(steps, position) if direction > 0
+                     else bisect_left(steps, position) - 1)
+        if not 0 <= index < len(steps):
+            return None
+        position = steps[index]
+        return dict(anchor=impact["targets"][position]["anchor"],
+                    offset=position // IMPACT_PAGE * IMPACT_PAGE)
 
     def trace_dock_sources(self, rid, start=0):
         """Page the requirement's source anchors without expanding trace pairs."""
@@ -2046,18 +2071,16 @@ class BrowseIndex:
         if artifact_kind not in {"sva", "checker", "coverage", "test", "uvm"} or direction not in (-1, 1):
             raise ValueError("Invalid verification navigation")
         impact = self.verification_impact(rid, artifact_kind)
-        with impact["_rangeLock"]:
-            if "stepAnchors" not in impact:
-                anchors = sorted((t["anchor"] for t in impact["targets"]), key=lambda a: (
-                    a["artifact"], a["snapshot"]["span"]["startLine"],
-                    a["snapshot"]["span"]["startColumn"], a["id"]))
-                impact["stepAnchors"] = anchors
-                impact["stepPositions"] = {a["id"]: i for i, a in enumerate(anchors)}
-            anchors, positions = impact["stepAnchors"], impact["stepPositions"]
-            if anchor_id is not None and anchor_id not in positions:
-                raise KeyError(anchor_id)
-            index = positions[anchor_id] + direction if anchor_id else (0 if direction == 1 else len(anchors) - 1)
-            return anchors[index] if 0 <= index < len(anchors) else None
+        def build_steps():
+            anchors = sorted((t["anchor"] for t in impact["targets"]), key=lambda a: (
+                a["artifact"], a["snapshot"]["span"]["startLine"],
+                a["snapshot"]["span"]["startColumn"], a["id"]))
+            return anchors, {a["id"]: i for i, a in enumerate(anchors)}
+        anchors, positions = self._navigation_index(impact, "verificationSteps", build_steps)
+        if anchor_id is not None and anchor_id not in positions:
+            raise KeyError(anchor_id)
+        index = positions[anchor_id] + direction if anchor_id else (0 if direction == 1 else len(anchors) - 1)
+        return anchors[index] if 0 <= index < len(anchors) else None
 
     def _cached_impact(self, rid, build):
         verification = isinstance(rid, tuple)

@@ -4093,7 +4093,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send(encode(index.impact_step(key, int(params["direction"]),
                         params.get("anchor"), params.get("state") == "proposed")))
                 except KeyError:
-                    return self.error(404, "Unknown requirement")
+                    return self.error(404, "Unknown requirement or anchor")
                 except ValueError:
                     return self.error(400, "Invalid impact navigation")
             if action == "verification-step" and key:
