@@ -1077,6 +1077,7 @@ class TaskRouter:
         unprocessed = []
         large_unprocessed = False
         rtl_pending, rtl_batches = {}, []
+        rtl_planned_bytes = {}
 
         def close_rtl_batch(provider):
             items, _, first = rtl_pending.pop(provider)
@@ -1107,6 +1108,16 @@ class TaskRouter:
                 continue
             provider = current_provider if current_provider in candidates else candidates[0]
             if task.kind == "propose_rtl_links":
+                batch = rtl_pending.get(provider)
+                if batch and batch[1] + item_bytes > budgets[provider]:
+                    close_rtl_batch(provider)
+                    # Spread independent batches across equally preferred models.
+                    # Capacity and the Astra-only policy have already filtered candidates.
+                    preferred = candidates[0].in_flight, candidates[0].priority
+                    peers = (p for p in candidates if (p.in_flight, p.priority) == preferred)
+                    provider = min(peers, key=lambda p: (
+                        rtl_planned_bytes.get(p, 0) / p.max_concurrent_requests,
+                        p.provider_id, p.model_id))
                 current_provider = provider
                 batch = rtl_pending.get(provider)
                 if batch and batch[1] + item_bytes > budgets[provider]:
@@ -1116,6 +1127,7 @@ class TaskRouter:
                     batch = rtl_pending[provider] = [[], 0, position]
                 batch[0].append(item)
                 batch[1] += item_bytes
+                rtl_planned_bytes[provider] = rtl_planned_bytes.get(provider, 0) + item_bytes
                 continue
             if pending and (provider != current_provider or current_bytes + item_bytes > budgets[provider]):
                 close_batch()

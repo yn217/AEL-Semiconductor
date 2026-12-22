@@ -33,6 +33,21 @@ def task(kind, slices, *, allowed=True, sensitivity="internal"):
 
 
 class RouterTests(unittest.TestCase):
+    def test_independent_rtl_batches_balance_equivalent_models(self):
+        caps, sensitivity = frozenset({"propose_rtl_links"}), frozenset({"internal"})
+        providers = [ProviderSpec(name, name, caps, 250, sensitivity, max_concurrent_requests=2)
+                     for name in ("MODEL-B", "MODEL-C", "ASTRA")]
+        refs = [part(f"RTL-{i}", 100, artifact=f"ART-{i}") for i in range(8)]
+        router = TaskRouter(large_context_threshold=2000, envelope_reserve=0)
+        request = task("propose_rtl_links", refs)
+        plan = router.plan(request, providers, external_send_enabled=True)
+        self.assertEqual(plan.status, "queued")
+        self.assertEqual([a.provider_id for a in plan.assignments],
+                         ["MODEL-B", "MODEL-C", "MODEL-B", "MODEL-C"])
+        self.assertEqual([r for a in plan.assignments for r in a.slices],
+                         refs)
+        self.assertEqual(router.plan(request, list(reversed(providers)), external_send_enabled=True), plan)
+
     def test_repeated_window_sizes_preserve_provider_capacity_and_priority(self):
         caps = frozenset({"propose_rtl_links"})
         sensitivity = frozenset({"internal"})
