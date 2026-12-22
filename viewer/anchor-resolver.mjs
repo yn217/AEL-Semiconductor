@@ -1,7 +1,8 @@
+import {yieldToEventLoop} from './cooperative-yield.mjs'
 // Resolve large source-anchor lists in slices. The initial result is a
 // navigation preview; callers must indicate that highlighting is pending.
 export function createAnchorResolver({lookup,revision=()=>0,
-  yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0)),onReady=()=>{}}){
+  yieldControl=yieldToEventLoop,onReady=()=>{}}){
   const cache=new WeakMap()
   return function read(ids,isCurrent=()=>true){
     const version=revision()

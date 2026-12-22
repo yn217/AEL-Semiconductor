@@ -1055,3 +1055,5 @@ RTL階層図は閉じている間、Component件数のみを表示する。初�
 原文検索の成果物一覧とID索引はsnapshotのレコード配列ごとに初回構築する。検索結果とRTL候補の比較ではID索引を再利用する。10万成果物の索引再利用と版切替は `node tests/artifact_catalog.mjs` で確認する。
 
 全体検索はブラウザの成果物一覧を構築せず、Coreの検索結果に含む `artifactKind` でRTL関連要求ボタンを表示する。API契約レビューでは既存のid/path/hashを維持し、任意のartifactKindを追加した。旧クライアントの必須項目は変わらない。同版のCoreとViewerを使用する。HTTP応答は `tests/test_search_index_responses.py` で検査する。
+
+複数RTLの順序を変えて再計画する場合、範囲IDの接頭辞をタスク内の位置に合わせる。接頭辞を変換した範囲も上限付きメモリキャッシュで共有し、同じ順序での再計画時に全範囲を複製しない。原文版と範囲予算の検査は維持する。

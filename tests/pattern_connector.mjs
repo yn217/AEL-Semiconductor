@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {patternConnectorPaths} from '../viewer/link-overlay.js'
+import {patternConnectorPaths,boundedPatternCandidates} from '../viewer/link-overlay.js'
 
 const a={left:0,right:100,top:0,bottom:200}
 const b={left:120,right:220,top:0,bottom:200}
@@ -9,3 +9,13 @@ assert.deepEqual(patternConnectorPaths(sources,target,a,b,false,true),
   ['M90 30 H110 V100 H120','M90 80 H114 V100 H120'])
 assert.deepEqual(patternConnectorPaths(sources,target,b,a,false,true),[])
 assert.equal(patternConnectorPaths(sources,target,a,{...b,top:220,bottom:420},true,true).length,2)
+
+let visited=0
+function* manyCandidates(){
+  for(let i=0;i<100000;i++){visited++;yield i}
+}
+const bounded=boundedPatternCandidates(manyCandidates())
+assert.equal(bounded.length,257)
+assert.equal(visited,257)
+assert.equal(bounded.at(-1),256)
+assert.deepEqual(boundedPatternCandidates([]),[])

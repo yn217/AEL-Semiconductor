@@ -1,6 +1,14 @@
+import {setFoldedSourceRows} from './source-window.mjs'
+
 // Fold only design units whose boundaries were resolved by the Core index.
 export function setupSvFolding({button,getView,request,session,jump}){
   const folded=new Map(),pages=new Map(),details=new Map()
+  const status=document.createElement('div'), message=document.createElement('span'), retry=document.createElement('button')
+  status.className='sv-fold-status';status.setAttribute('role','status');status.hidden=true
+  retry.type='button';retry.textContent='折り畳みを再取得'
+  status.append(message,retry)
+  document.getElementById('rtl').before(status)
+  retry.onclick=()=>refresh(getView(),null)
   let controller=null, generation=0,enabled=false
   button.onclick=()=>{
     enabled=!enabled
@@ -17,10 +25,20 @@ export function setupSvFolding({button,getView,request,session,jump}){
   function refresh(view,requested){
     const ticket=++generation
     controller?.abort()
+    status.hidden=true
     const pane=document.getElementById('rtl')
+    setFoldedSourceRows(pane,null)
     pane.classList.toggle('sv-fold-enabled',enabled&&!!view&&view.file.artifactKind==='rtl'&&!view.archiveFile)
-    for(const row of pane.querySelectorAll('.sv-fold-hidden'))row.classList.remove('sv-fold-hidden')
-    for(const button of pane.querySelectorAll('.sv-fold-control'))button.remove()
+    if(pane.classList.contains('sv-has-folded')){
+      for(const row of pane.querySelectorAll('.sv-fold-hidden'))row.classList.remove('sv-fold-hidden')
+      pane.classList.remove('sv-has-folded')
+    }
+    function clearControls(){
+      if(!pane.classList.contains('sv-has-fold-controls'))return
+      for(const button of pane.querySelectorAll('.sv-fold-control'))button.remove()
+      pane.classList.remove('sv-has-fold-controls')
+    }
+    clearControls()
     if(!enabled||!view||view.archiveFile||view.file.artifactKind!=='rtl')return
     reveal(view,requested)
     const key=fileKey(view), first=view.first,last=first+view.rows.length-1
@@ -28,25 +46,32 @@ export function setupSvFolding({button,getView,request,session,jump}){
     const pageKey=key+'/'+first+'/'+last
     function apply(items,detailItems=[]){
       if(ticket!==generation||getView()!==view)return
-      for(const button of pane.querySelectorAll('.sv-fold-control'))button.remove()
+      clearControls()
       let ranges=folded.get(key)
       if(!ranges){ranges=new Map();folded.set(key,ranges)}
       const rows=[...pane.querySelectorAll('[data-source-line]')]
       const byLine=new Map(rows.map(row=>[Number(row.dataset.sourceLine),row]))
+      const toggles=[],skips=[]
       function paint(){
         const ordered=[...ranges].sort((a,b)=>a[0]-b[0])
-        let next=0, end=0
+        let next=0, end=0, hasHidden=false
+        const visible=[]
         for(const row of rows){
           const line=Number(row.dataset.sourceLine)
           while(next<ordered.length&&ordered[next][0]<line)end=Math.max(end,ordered[next++][1])
-          row.classList.toggle('sv-fold-hidden',line<=end)
+          const hidden=line<=end
+          row.classList.toggle('sv-fold-hidden',hidden)
+          hasHidden||=hidden
+          if(!hidden)visible.push(row)
         }
-        for(const button of pane.querySelectorAll('.sv-fold-toggle')){
+        pane.classList.toggle('sv-has-folded',hasHidden)
+        setFoldedSourceRows(pane,hasHidden?visible:null)
+        for(const button of toggles){
           const start=Number(button.dataset.foldLine), closed=ranges.has(start)
           button.textContent=closed?'▸':'▾';button.setAttribute('aria-expanded',String(!closed))
           button.title=closed?'設計単位を展開':'設計単位を折り畳む'
         }
-        for(const skip of pane.querySelectorAll('.sv-fold-skip'))skip.hidden=!ranges.has(Number(skip.dataset.foldLine))
+        for(const skip of skips)skip.hidden=!ranges.has(Number(skip.dataset.foldLine))
         pane.dispatchEvent(new Event('sv-fold-changed',{bubbles:true}))
       }
       const used=new Set()
@@ -57,6 +82,7 @@ export function setupSvFolding({button,getView,request,session,jump}){
         if(!row)continue
         const button=document.createElement('button')
         button.type='button';button.className='sv-fold-control sv-fold-toggle';button.dataset.foldLine=item.line
+        toggles.push(button)
         button.setAttribute('aria-label',item.name+' の折り畳み')
         button.onclick=event=>{
           event.stopPropagation()
@@ -83,10 +109,12 @@ export function setupSvFolding({button,getView,request,session,jump}){
           const skip=document.createElement('button')
           skip.type='button';skip.className='sv-fold-control sv-fold-skip';skip.textContent='単位の次へ'
           skip.dataset.foldLine=item.line
+          skips.push(skip)
           skip.onclick=event=>{event.stopPropagation();jump(item.endLine+1)}
           row.append(skip)
         }
       }
+      pane.classList.toggle('sv-has-fold-controls',toggles.length>0)
       paint()
     }
     const active=controller=new AbortController()
@@ -126,7 +154,11 @@ export function setupSvFolding({button,getView,request,session,jump}){
           }
         }
       }
-    })().catch(()=>{})
+    })().catch(()=>{
+      if(active.signal.aborted||ticket!==generation||getView()!==view)return
+      message.textContent='RTLの設計単位を取得できませんでした。原文は引き続き表示できます。'
+      status.hidden=false
+    })
   }
   return {refresh}
 }

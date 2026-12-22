@@ -3,6 +3,8 @@ from dataclasses import replace
 import os
 import tempfile
 import unittest
+import urllib.error
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import patch
 from pathlib import Path
@@ -18,6 +20,24 @@ from hashlib import sha256
 
 
 class ProviderTests(unittest.TestCase):
+    def test_opt_in_retry_only_for_transient_http_rejections(self):
+        from providers import _open_with_retry
+        def rejection(code, retry_after=None):
+            headers = {} if retry_after is None else {"Retry-After": retry_after}
+            return urllib.error.HTTPError("https://example.com", code, "rejected", headers, BytesIO())
+        with patch("providers._open_provider", side_effect=[rejection(429), rejection(503), "ok"]) as call, \
+                patch("providers.time.sleep") as sleep:
+            self.assertEqual(_open_with_retry("request", 10, 2), "ok")
+            self.assertEqual(call.call_count, 3)
+            self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2])
+        for error, retries in [(rejection(429), 0), (rejection(401), 3),
+                               (rejection(429, "120"), 3), (TimeoutError(), 3)]:
+            with patch("providers._open_provider", side_effect=error) as call, patch("providers.time.sleep") as sleep:
+                with self.assertRaises((urllib.error.HTTPError, TimeoutError)):
+                    _open_with_retry("request", 10, retries)
+                call.assert_called_once()
+                sleep.assert_not_called()
+
     def setUp(self):
         self.task = SimpleNamespace(task_id="TASK-1", snapshot_id="snap-1",
                                     profile_id="default", kind="propose_rtl_links")
@@ -355,17 +375,16 @@ class ProviderTests(unittest.TestCase):
         return Response(), expected
 
     def _adapter(self, **kw):
-        return ResponsesAdapter("ASTRA", "m", "https://api.openai.com/v1", "SAEL_TEST_KEY",
-                                retry_backoff_seconds=0, **kw)
+        return ResponsesAdapter("ASTRA", "m", "https://api.openai.com/v1", "SAEL_TEST_KEY", **kw)
 
     def test_retries_transient_errors_up_to_limit(self):
         ok, expected = self._ok_response()
-        err = urllib.error.HTTPError("https://x", 503, "unavail", {}, None)
-        with patch.dict(os.environ, {"SAEL_TEST_KEY": "k"}), \
-                patch("providers._open_provider", side_effect=[err, TimeoutError(), ok]) as call:
+        err = urllib.error.HTTPError("https://x", 503, "unavail", {}, BytesIO())
+        with patch.dict(os.environ, {"SAEL_TEST_KEY": "k"}), patch("providers.time.sleep"), \
+                patch("providers._open_provider", side_effect=[err, err, ok]) as call:
             self.assertEqual(self._adapter(max_retries=2).generate(self.task, self.assignment), expected)
         self.assertEqual(call.call_count, 3)
-        with patch.dict(os.environ, {"SAEL_TEST_KEY": "k"}), \
+        with patch.dict(os.environ, {"SAEL_TEST_KEY": "k"}), patch("providers.time.sleep"), \
                 patch("providers._open_provider", side_effect=[err, err, err, ok]) as call:
             with self.assertRaisesRegex(RuntimeError, "request failed"):
                 self._adapter(max_retries=2).generate(self.task, self.assignment)
@@ -382,8 +401,9 @@ class ProviderTests(unittest.TestCase):
     def test_request_budget_counts_retries_and_blocks_before_network(self):
         ok, _ = self._ok_response()
         adapter = self._adapter(max_retries=2, budget=RequestBudget(2))
-        with patch.dict(os.environ, {"SAEL_TEST_KEY": "k"}), \
-                patch("providers._open_provider", side_effect=[TimeoutError(), TimeoutError(), ok]) as call:
+        err = urllib.error.HTTPError("https://x", 429, "limited", {}, BytesIO())
+        with patch.dict(os.environ, {"SAEL_TEST_KEY": "k"}), patch("providers.time.sleep"), \
+                patch("providers._open_provider", side_effect=[err, err, ok]) as call:
             with self.assertRaisesRegex(RuntimeError, "budget exhausted"):
                 adapter.generate(self.task, self.assignment)
             self.assertEqual(call.call_count, 2)
@@ -403,7 +423,7 @@ class ProviderTests(unittest.TestCase):
             _, adapters = load(maxRetries=2, maxRequests=10)
             self.assertEqual(adapters["ASTRA"].max_retries, 2)
             self.assertEqual(adapters["ASTRA"].budget.max_requests, 10)
-            for bad in ({"maxRetries": 6}, {"maxRetries": True}, {"maxRequests": 0}):
+            for bad in ({"maxRetries": 4}, {"maxRetries": True}, {"maxRequests": 0}):
                 with self.assertRaises(ValueError):
                     load(**bad)
 

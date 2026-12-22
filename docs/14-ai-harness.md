@@ -16,7 +16,7 @@ python sael_mcp.py --project examples/sync_fifo --profile default
 ## 2. タスクと状態
 タスク種別: extract_requirement, propose_rtl_links, propose_pattern, propose_checkpoint_links, review_conflict, review_change_impact, propose_na。
 Task = {taskId, kind, projectId, snapshotId, profileId, requirementIds, obligationIds, inputDigests, allowedArtifactIds, status, attempts, outputRefs, diagnostics}
-status=queued/running/proposed/needs_input/blocked/failed/canceled/stale/reviewed。proposedは承認済みではない。RTL jobは `/api/v1/tasks/rtl/jobs/{jobId}/cancel` で協調キャンセルし、実行中の上限付きassignmentバッチを回収後に検査済み結果と未処理範囲をSQLite checkpointとしてユーザーキャッシュへ保存する。保存するのは直近32 jobまで。サーバー再起動時は同じプロジェクト・snapshotで保存済みjobを復元し、provider設定と送信許可を再確認して `/resume` から未完了assignmentを続ける。snapshot変更時は停止してstale扱いにし、新版で別タスクを作る。cacheに保存されるtask preambleと候補データはローカル平文で、現状は永続化を無効にする設定を提供しない。再試行上限、予算、provider呼出timeoutは未実装。プロセス終了とprovider応答のcheckpoint書込が競合したassignmentは再実行され得る（at-least-once）。タスク完了と要求充足を分ける。1件blockedでも独立タスクを続ける。失敗や未処理を一覧から消さない。
+status=queued/running/proposed/needs_input/blocked/failed/canceled/stale/reviewed。proposedは承認済みではない。RTL jobは `/api/v1/tasks/rtl/jobs/{jobId}/cancel` で協調キャンセルし、実行中の上限付きassignmentバッチを回収後に検査済み結果と未処理範囲をSQLite checkpointとしてユーザーキャッシュへ保存する。保存するのは直近32 jobまで。サーバー再起動時は同じプロジェクト・snapshotで保存済みjobを復元し、provider設定と送信許可を再確認して `/resume` から未完了assignmentを続ける。snapshot変更時は停止してstale扱いにし、新版で別タスクを作る。cacheに保存されるtask preambleと候補データはローカル平文で、現状は永続化を無効にする設定を提供しない。provider呼出timeoutは timeoutSeconds、任意の再試行上限は maxRetries で設定する。タスク全体の費用予算は未実装。プロセス終了とprovider応答のcheckpoint書込が競合したassignmentは再実行され得る（at-least-once）。タスク完了と要求充足を分ける。1件blockedでも独立タスクを続ける。失敗や未処理を一覧から消さない。
 
 RTL関連付けのAstra判定は、artifactごとの要求範囲の生バイト数と共通入力の合計で行う。複数の小さい独立ファイルの合計だけではAstraを必須にしない。大きいファイルの範囲はAstraに限定し、利用できない場合も他ファイルの処理可能範囲と未処理範囲を分けて返す。判定は渡された範囲に基づくため、ファイル全体のサイズを示すものではない。
 
@@ -31,6 +31,20 @@ RTLの独立バッチで処理中件数と優先度が同じモデルが複数�
 Astraが利用できない場合も処理可能な範囲と未処理範囲を返す。
 要求抽出の応答では各割当範囲に候補または未解決理由を求める。応答に現れない範囲は
 未処理として残す。範囲への応答があっても、要求の網羅性を保証するものではない。
+
+### プロバイダー呼出しの制限
+
+`timeoutSeconds` は各 HTTP 呼出しのソケット待機時間を指定する。
+`maxRetries` は 0〜3 で、既定値は 0。明示的に設定した場合だけ HTTP 429 / 503 を再試行する。
+待機は 1、2、4 秒を基本とし、4 秒を超える Retry-After や日時形式の場合は停止する。
+タイムアウト、通信切断、応答本文の解析失敗は実行済みの可能性があるため自動再送しない。
+再試行には追加費用が発生し得る。タスク全体の費用上限は別途必要となる。
+
+Core/API の起動環境変数 `SAEL_MAX_TASK_REQUESTS` に正整数を設定すると、
+task ID・snapshot・profile ごとのプロバイダー呼出し数を制限する。
+未設定時は上限なしで予約数を記録する。再開時も同じローカル SQLite の予約数を使用し、
+設定変更で既存上限を引き上げることはできない。再試行分も送信前に最大回数を予約するため、
+未使用の予約が残る場合がある。金額による上限はモデル単価と実使用量の取得が別途必要となる。
 
 ## 3. 自動関連付け手順
 
@@ -188,3 +202,7 @@ RTL計画の共有仕様アンカーは、同一計画内で一度だけ原文�
 ## プロバイダー入力の事前サイズ検査
 
 Responsesアダプターは範囲本文を空にしたメタデータと、各本文のJSONエスケープ後のUTF-8バイト数から入力サイズを算出する。指示文と出力スキーマを加え、上限超過時は全文プロンプトを生成せず拒否する。許可時は従来と同じ形式で送信する。非ASCII本文の検査は範囲単位で行う。境界値と大容量ASCIIの拒否は `tests/test_providers.py` で確認する。
+
+## RTL 分割計画の共有キャッシュ
+
+RTL 分割計画の共有キャッシュには全 byte を被覆した結果だけを保存する。部分結果は別の予算の計画に再利用しない。保存済みの完全な計画も呼び出しごとの範囲数上限を検査し、超過時は明示的に拒否する。

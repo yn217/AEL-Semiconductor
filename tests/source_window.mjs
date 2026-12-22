@@ -72,6 +72,19 @@ import {sourceColumns} from '../viewer/source-window.mjs'
 }
 import {buildHighlightIndex,visibleHighlights,highlightLinesInWindow,buildPackedHighlight} from '../viewer/span-index.js'
 import {visibleSourcePosition} from '../viewer/source-window.mjs'
+import {setFoldedSourceRows,visibleFoldedSourceRows} from '../viewer/source-window.mjs'
+
+// Folded scrolling reuses the paint-time list until the mounted window changes.
+{
+  const rows=[{},{}],fallback=[{}],pane={firstElementChild:{},childElementCount:4,
+    querySelectorAll:()=>fallback}
+  setFoldedSourceRows(pane,rows)
+  assert.equal(visibleFoldedSourceRows(pane),rows)
+  pane.childElementCount++
+  assert.equal(visibleFoldedSourceRows(pane),fallback)
+  setFoldedSourceRows(pane,null)
+  assert.equal(visibleFoldedSourceRows(pane),fallback)
+}
 import {anchorPreviewWindow} from '../viewer/source-window.mjs'
 
 assert.deepEqual(anchorPreviewWindow({startLine:1,endLine:1}),{first:1,index:0,count:1})
@@ -85,9 +98,22 @@ assert.deepEqual(anchorPreviewWindow({startLine:10,endLine:40},99),{first:31,ind
     matches:()=>true,getBoundingClientRect:()=>({top,bottom})})
   const header={classList:{contains:name=>name==='paging'},getBoundingClientRect:()=>({height:32})}
   const pane={getClientRects:()=>[1],getBoundingClientRect:()=>({top:100}),scrollLeft:17,
+    classList:{contains:()=>false},querySelector:()=>{throw Error('Unexpected DOM scan')},
     firstElementChild:header,children:[header,row(40,112,132),row(41,132,172),row(42,172,192)]}
   assert.deepEqual(visibleSourcePosition(pane,40),{line:41,scroll:[17,32]})
   assert.equal(visibleSourcePosition({...pane,getClientRects:()=>[]},40),null)
+}
+
+// Hidden folded rows have zero rectangles, so their positions are not ordered
+// with the visible rows. Preserve the visible source line, not the next fold.
+{
+  const row=(line,top,bottom)=>({dataset:{sourceLine:String(line)},matches:()=>true,
+    getBoundingClientRect:()=>({top,bottom})})
+  const rows=[row(1,100,120),row(2,0,0),row(3,120,140),row(4,0,0),row(5,140,160)]
+  const pane={getClientRects:()=>[1],getBoundingClientRect:()=>({top:125}),scrollLeft:7,
+    firstElementChild:{classList:{contains:()=>false}},children:rows,classList:{contains:()=>true},
+    querySelectorAll:()=>[rows[0],rows[2],rows[4]]}
+  assert.deepEqual(visibleSourcePosition(pane),{line:3,scroll:[7,-5]})
 }
 
 const approved={id:'approved'}, candidate={id:'candidate'}

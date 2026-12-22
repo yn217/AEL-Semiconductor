@@ -175,12 +175,13 @@ class TaskExecutionTests(unittest.TestCase):
         state.versions = (SimpleNamespace(snapshot_id="old"),)
         guarded = state._snapshot_task_adapter("ASTRA", "old")
         self.assertEqual(guarded.provider_id, "ASTRA")
-        guarded.generate("task", "context")
+        task = SimpleNamespace(task_id="TASK-ONE", snapshot_id="old", profile_id="default")
+        guarded.generate(task, "context")
         adapter.generate.assert_called_once()
         adapter.generate.reset_mock()
         state.versions = (SimpleNamespace(snapshot_id="new"),)
         with self.assertRaises(serve.Changed):
-            guarded.generate("task", "context")
+            guarded.generate(task, "context")
         adapter.generate.assert_not_called()
 
     def test_rtl_plan_job_cancels_without_publishing(self):

@@ -1,8 +1,9 @@
+import {yieldToEventLoop} from './cooperative-yield.mjs'
 // Keep review lookups proportional to the selected artifact or requirement.
 export class RecordStore extends Map {
   // Build privately in short slices so the browser can paint and respond
   // while a large catalog is being hydrated.
-  static async create(records, {yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0)),
+  static async create(records, {yieldControl=yieldToEventLoop,
     onProgress=()=>{}, budgetMs=8, now=()=>performance.now()}={}) {
     const store=new RecordStore()
     let started=now()
@@ -100,7 +101,7 @@ export class RecordStore extends Map {
       let count=0
       for(const record of this.destinationsFor(kinds)) {
         if(++count%2000===0) {
-          await new Promise(resolve=>setTimeout(resolve,0))
+          await yieldToEventLoop()
           if(!isCurrent())return []
         }
         if(eligible(record))result.push(record)
@@ -123,7 +124,7 @@ export class RecordStore extends Map {
             entries.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0)
             runs.push(entries)
             entries=[]
-            await new Promise(resolve=>setTimeout(resolve,0))
+            await yieldToEventLoop()
             if(version!==this.destinationVersion(kinds))return []
           }
         }
@@ -147,7 +148,7 @@ export class RecordStore extends Map {
       }
       for(let i=lo;i<entries.length && entries[i][0].startsWith(query);i++) {
         if(++scanned%2000===0) {
-          await new Promise(resolve=>setTimeout(resolve,0))
+          await yieldToEventLoop()
           if(!isCurrent() || version!==this.destinationVersion(kinds))return []
         }
         const record=this.get(entries[i][1].id)

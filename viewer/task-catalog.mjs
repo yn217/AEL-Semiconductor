@@ -1,6 +1,7 @@
+import {yieldToEventLoop} from './cooperative-yield.mjs'
 // Page large task catalogs without creating an option for every artifact.
 export async function buildTaskCatalogs(records,profile,{
-  yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0)),current=()=>true
+  yieldControl=yieldToEventLoop,current=()=>true
 }={}){
   const catalogs=Object.fromEntries(['rtl','spec','source','verify','pattern','trace'].map(key=>
     [key,{rows:[],byId:new Map()}]))
@@ -28,7 +29,7 @@ export async function buildTaskCatalogs(records,profile,{
 }
 
 export async function taskCatalogPage(items,query,start=0,size=50,isCurrent=()=>true,
-  yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))){
+  yieldControl=yieldToEventLoop){
   const needle=query.trim().toLocaleLowerCase(), rows=[]
   let cursor=start
   for(;cursor<items.length;cursor++){

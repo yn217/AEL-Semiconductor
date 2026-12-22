@@ -6,6 +6,7 @@ import {setupSpecFiles} from './spec-files.mjs'
 import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from './work-guide.mjs'
 import {request as fetch} from './connection.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from './source-window.mjs'
+import {createSourceActionSelection} from './source-window.mjs'
 import {cancelCenterOnUserInput} from './source-window.mjs'
 import {setupSourceLocations} from './source-location.mjs'
 import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from './source-paint.mjs'
@@ -22,6 +23,7 @@ import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projec
 import {mathExpressions,extractMathBlock,openMathPreview} from './math-preview.mjs'
 import {setupDiagramPreviews} from './diagram-preview.mjs'
 import {createLazySourceSearch} from './lazy-source-search.mjs'
+import {rightSearchPane} from './source-search-target.mjs'
 import {createArtifactCatalog} from './artifact-catalog.mjs'
 import {rtlAvailability} from './link-availability.mjs'
 import {setupTraceDock} from './trace-dock.mjs'
@@ -46,6 +48,7 @@ import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
 import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {codeIndentGuides} from './code-indent.mjs'
 import {setupSvFolding} from './sv-folding.mjs'
+import {visibleFoldedSourceRows} from './source-window.mjs'
 import {keepSelectionVisible} from './keep-selection.mjs'
 import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,createDefaultArtifactLookup,initialRequirement} from './source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
@@ -201,7 +204,7 @@ function showCandidateBadge(anchor){
 function showMissingComparison(pane,{message,kinds,label,hasCandidate}){
   const text=document.createElement('p');text.textContent=message
   const pick=document.createElement('button');pick.textContent=label+' ファイルを選択'
-  pick.onclick=async()=>{const owner=current.id,file=await artifactTabs.pickFile()
+  pick.onclick=async()=>{const owner=current.id,file=await artifactTabs.pickFile(kinds)
     if(!file||current.id!==owner)return
     if(kinds.includes(file.artifactKind))artifactTabs.openFile(file.id,1)
     else $('notice').textContent=label+' ファイルを選択してください。'}
@@ -2545,8 +2548,8 @@ function prefetchSource(view,first){
 // Shift overlapping source windows near the viewport edges. Keep the first
 // visible row at the same pixel position so scrolling can continue naturally.
 function firstVisibleSourceIndex(pane,base,count,top){
-  if(!pane.querySelector('.sv-fold-hidden'))return firstRowAfter(count,i=>pane.children[base+i].getBoundingClientRect().bottom,top)
-  const rows=[...pane.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')]
+  if(!pane.classList.contains('sv-has-folded'))return firstRowAfter(count,i=>pane.children[base+i].getBoundingClientRect().bottom,top)
+  const rows=visibleFoldedSourceRows(pane)
   const index=firstRowAfter(rows.length,i=>rows[i].getBoundingClientRect().bottom,top)
   return index<0?-1:Number(rows[index].dataset.sourceLine)-Number(pane.children[base].dataset.sourceLine)
 }
@@ -3976,11 +3979,10 @@ function render(jump){
     renderEvidencePane(ps,r)
   }else if(rightKind==='log'){
     $('rtl').hidden=true;$('verification').hidden=false
-    const pane=$('verification'), file=files.find(f=>f.artifactKind==='log'&&/\.(log|txt|json|jsonl|csv|out)$/i.test(f.path))
-    pane.replaceChildren()
-    if(file){const button=document.createElement('button');button.textContent='ログ原文を開く · '+file.path
-      button.onclick=()=>artifactTabs.openFile(file.id,1);pane.append(button)}
-    else pane.textContent='登録済みのテキストログがありません。'
+    const pane=$('verification')
+    cancelSourceLoad('verification');mounted.delete('verification')
+    showMissingComparison(pane,{message:'ログ原文を選択してください。要求に対応する実行ログは「実行証跡」から開けます。',
+      kinds:['log'],label:'ログ'})
   }else if(rightKind==='rtl'){
     artifactTabs.invalidate()
     $('verification').hidden=true
@@ -4054,7 +4056,7 @@ function render(jump){
   const rightSearch=document.querySelector('[data-search-pane="right"]')
   leftSearch.disabled=!specTabs.current&&!raw
   leftSearch.title=leftSearch.disabled?'原文を表示して検索してください':'表示中の原文を検索'
-  rightSearch.disabled=['pattern','evidence'].includes(rightKind)
+  rightSearch.disabled=!rightSearchPane(rightKind)
   rightSearch.title=rightSearch.disabled?'原文の比較対象を選択してください':'表示中の原文を検索'
   $('interface').hidden=rightKind!=='rtl'
   $('links').hidden=rightKind!=='rtl'
@@ -5341,9 +5343,12 @@ evidenceFeature('検証表',async button=>{
 },'matrix-open')
 
 const sourceSearch=createLazySourceSearch(id=>{
-  if(id==='spec'&&!raw&&!specTabs.current||id==='verification'&&rightKind!=='sva')return null
+  if(id==='spec'&&!raw&&!specTabs.current||id==='verification'&&
+      rightSearchPane(rightKind)!=='verification')return null
   const view=mounted.get(id)
-  if(id==='rtl'&&view?.file?.artifactKind!=='rtl')return null
+  if(id==='verification'&&rightKind==='log'&&view?.file?.artifactKind!=='log')return null
+  if(id==='rtl'&&(rightSearchPane(rightKind)!=='rtl'||
+      !(rightKind==='rtl'?['rtl']:rightKind==='spec'?['spec']:['test','uvm']).includes(view?.file?.artifactKind)))return null
   return view&&$(id)?.contains(view.node)?view.file:null
 },searchArtifacts.list,worker,searchArtifacts.get)
 sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
@@ -5584,8 +5589,9 @@ if(snapshot.session){
   const selectionDialog=document.createElement('dialog')
   selectionDialog.setAttribute('aria-label','選択範囲の関連')
   document.body.append(selectionDialog)
-  let selectedRange=null, selectionRequest=null
-  selectionLink.onpointerdown=()=>{selectedRange=captureForAction()}
+  let selectionRequest=null
+  const actionSelections=createSourceActionSelection()
+  selectionLink.onpointerdown=()=>actionSelections.remember(selectionLink,captureForAction())
   const specSelection=document.createElement('button')
   specSelection.id='spec-selection'
   specSelection.dataset.sourceSelectionAction=''
@@ -5623,19 +5629,18 @@ if(snapshot.session){
   $('spec').addEventListener('keydown',event=>{
     if(event.key==='Enter'||event.key===' ')selectSpecCell(event)
   },true)
-  specSelection.onpointerdown=()=>{selectedRange=captureForAction()}
+  specSelection.onpointerdown=()=>actionSelections.remember(specSelection,captureForAction())
   specSelection.onclick=()=>{
-    const range=selectedRange||captureForAction()||
+    const range=actionSelections.take(specSelection,captureForAction)||
       (cellNode?.isConnected&&selectedCell?.art===mounted.get('spec')?.art&&
         selectedCell?.hash===mounted.get('spec')?.hash?selectedCell:null)
-    selectedRange=null
     if(range?.pane!=='spec'||!['spec','rtl'].includes(range.kind)){
       $('notice').textContent='左ペインの原文または表セルを選択してください。';return
     }
     selectionDialog.showModal()
     showSelectionPage(range)
   }
-  selectionDialog.addEventListener('close',()=>{selectionRequest?.abort();selectedRange=null})
+  selectionDialog.addEventListener('close',()=>{selectionRequest?.abort();actionSelections.clear()})
   const selectionLabels={exact:'完全一致',contains:'選択を包含',contained:'選択に包含',overlap:'部分重複'}
   function selectionElement(parent,tag,text){
     const node=document.createElement(tag)
@@ -5767,8 +5772,7 @@ if(snapshot.session){
     }catch(error){if(!controller.signal.aborted)body.textContent=error.message}
   }
   selectionLink.onclick=()=>{
-    const range=selectedRange||captureForAction()
-    selectedRange=null
+    const range=actionSelections.take(selectionLink,captureForAction)
     selectionDialog.showModal()
     if(range&&range.pane!=='spec'){showSelectionPage(range);return}
     const view=mounted.get('rtl')
@@ -5795,12 +5799,10 @@ if(snapshot.session){
   const open=$('review-open')
   const manual=$('manual-requirement')
   manual.dataset.sourceSelectionAction=''
-  let manualSelection=null
   manual.hidden=false
-  manual.onpointerdown=()=>{manualSelection=captureForAction()}
+  manual.onpointerdown=()=>actionSelections.remember(manual,captureForAction())
   manual.onclick=async()=>{
-    const selection=manualSelection||captureForAction()
-    manualSelection=null
+    const selection=actionSelections.take(manual,captureForAction)
     if(selection?.kind!=='spec'){
       $('notice').textContent='仕様本文の範囲を選択してください。'
       return
@@ -5823,6 +5825,18 @@ if(snapshot.session){
     }finally{open.disabled=false}
     open.click()
   }
+  // A pointer press can be canceled or released outside the button. Do not
+  // reuse that selection on a later keyboard activation or another action.
+  // Capture phase runs before each button's own pointerdown handler.
+  function clearActionSelections(){
+    selection=null
+    actionSelections.clear()
+  }
+  document.addEventListener('pointerdown',clearActionSelections,true)
+  document.addEventListener('pointercancel',clearActionSelections,true)
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Enter'||event.key===' ')clearActionSelections()
+  },true)
   const {setupTaskRunner}=await import('./task.js')
   setupTaskRunner(snapshot,()=>current,async candidate=>{
     const review=await ensureReview()

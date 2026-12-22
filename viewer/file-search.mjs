@@ -1,3 +1,4 @@
+import {yieldToEventLoop} from './cooperative-yield.mjs'
 const kinds=new Set(['spec','rtl','test','uvm','sva','checker','coverage'])
 // Normalize only the search key. Artifact IDs and paths retain their source spelling.
 export const searchKey=value=>value.normalize('NFKC').toLowerCase()
@@ -9,13 +10,21 @@ export function isComparableArtifact(record){
 
 export function fileCatalog(records,allArtifacts=false){
   return records.filter(r=>allArtifacts?r.kind==='Artifact'&&!!r.hash&&!!r.path:isComparableArtifact(r))
-    .map(r=>({id:r.id,text:searchKey(r.path+' '+r.id)}))
+    .map(r=>({id:r.id,kind:r.artifactKind,text:searchKey(r.path+' '+r.id)}))
+}
+
+// Restrict the worker catalog before searching so counts and pages describe
+// only the requested artifact types.
+export function scopedFileCatalog(catalog,kinds){
+  if(!Array.isArray(kinds)||!kinds.length)return catalog
+  const allowed=new Set(kinds)
+  return catalog.filter(file=>allowed.has(file.kind))
 }
 
 // Run in the graph worker. Yield periodically so newer searches can cancel
 // a long substring scan. Only IDs and the total cross back to the UI.
 export async function searchFiles(catalog,term,isCurrent=()=>true,
-    yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0)),cache=null,offset=0){
+    yieldControl=yieldToEventLoop,cache=null,offset=0){
   if(!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid file page')
   // Even the immediate empty-query path must not invalidate a newer search.
   if(!isCurrent())return null

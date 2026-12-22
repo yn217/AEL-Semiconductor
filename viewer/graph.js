@@ -8,7 +8,7 @@ self.onmessage=async()=>{
       import('./requirement-search.mjs'),import('./file-search.mjs'),import('./navigator-search.mjs')
     ])
     const {matrixQuery}=matrix,{buildSpanIndexes}=spansModule,{createRequirementSearcher}=search
-    const {fileCatalog,searchFiles,searchKey}=filesModule,{buildNavigatorCatalog,navigatorPage}=navigator
+    const {fileCatalog,scopedFileCatalog,searchFiles,searchKey}=filesModule,{buildNavigatorCatalog,navigatorPage}=navigator
     let response=initial
     let snapshot
     if(response.status===202){
@@ -94,7 +94,7 @@ self.onmessage=async()=>{
       return rtlCatalog
     }
     const files=fileCatalog(snapshot.records), diffFiles=fileCatalog(snapshot.records,true),
-      fileTickets=new Map(), fileCaches=new Map()
+      fileTickets=new Map(), fileCaches=new Map(), fileScopes=new Map()
     const paletteRows=snapshot.records.filter(r=>['Requirement','VerificationPattern'].includes(r.kind))
       .map(r=>({id:r.id,text:searchKey(r.id+' '+r.title)})).concat(files)
     let paletteTicket=-1
@@ -140,13 +140,19 @@ self.onmessage=async()=>{
         return
       }
       if(event.data?.type==='file-search'){
-        const {side,ticket,term}=event.data
+        const {side,ticket,term,kinds}=event.data
         if(!['left','right','diff','rtl-dialog'].includes(side))return
         fileTickets.set(side,ticket)
-        if(!fileCaches.has(side))fileCaches.set(side,{})
+        const scope=JSON.stringify(kinds||[])
+        if(!fileScopes.has(side)||fileScopes.get(side).key!==scope){
+          fileScopes.set(side,{key:scope,catalog:null})
+          fileCaches.set(side,{})
+        }
         const rtl=side==='rtl-dialog'?await getRtlCatalog():null
         if(fileTickets.get(side)!==ticket)return
-        const result=await searchFiles(side==='diff'?diffFiles:rtl?rtl.files:files,term,()=>fileTickets.get(side)===ticket,undefined,fileCaches.get(side),event.data.offset??0)
+        const entry=fileScopes.get(side)
+        entry.catalog??=scopedFileCatalog(side==='diff'?diffFiles:rtl?rtl.files:files,kinds)
+        const result=await searchFiles(entry.catalog,term,()=>fileTickets.get(side)===ticket,undefined,fileCaches.get(side),event.data.offset??0)
         if(result)self.postMessage({type:'file-search',side,ticket,offset:event.data.offset??0,...result,
           ...(rtl?{entries:result.ids.map(id=>rtl.records.get(id))}:{})})
         return

@@ -29,6 +29,21 @@ export function createSelectionLookup(){
   }
 }
 
+// Preserve a pointer selection only for the action that captured it.
+// Keyboard activation and canceled presses clear the pending capture.
+export function createSourceActionSelection(){
+  let pending=null
+  return {
+    remember(action,range){pending={action,range}},
+    take(action,capture){
+      const saved=pending
+      pending=null
+      return saved?.action===action&&saved.range?saved.range:capture()
+    },
+    clear(){pending=null}
+  }
+}
+
 export function firstRowAfter(count,bottomAt,top) {
   let lo=0,hi=count
   while(lo<hi) {
@@ -39,15 +54,33 @@ export function firstRowAfter(count,bottomAt,top) {
   return lo<count?lo:-1
 }
 
+const foldedRowLists=new WeakMap()
+// Folding publishes its visible rows once per paint. Scrolling can then
+// binary-search them without walking the source DOM on every frame.
+export function setFoldedSourceRows(pane,rows){
+  if(!rows){foldedRowLists.delete(pane);return}
+  foldedRowLists.set(pane,{rows,first:pane.firstElementChild,count:pane.childElementCount})
+}
+export function visibleFoldedSourceRows(pane){
+  const entry=foldedRowLists.get(pane)
+  if(entry&&entry.first===pane.firstElementChild&&entry.count===pane.childElementCount)return entry.rows
+  return pane.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')
+}
+
 // Locate the first unobscured source row without scanning the mounted window.
 export function visibleSourcePosition(pane,first=1){
   if(!pane.getClientRects().length)return null
   const bounds=pane.getBoundingClientRect()
   const base=Number(pane.firstElementChild?.classList.contains('paging')||false)
   const header=base?pane.firstElementChild.getBoundingClientRect().height:0
-  const index=firstRowAfter(pane.children.length-base,
-    i=>pane.children[base+i].getBoundingClientRect().bottom,bounds.top+header)
-  const row=index>=0?pane.children[base+index]:null
+  // Folded rows have zero rectangles and break the monotonic ordering needed
+  // by the binary search. Search only mounted, visible source rows in that case.
+  const rows=pane.classList?.contains('sv-has-folded')?
+    visibleFoldedSourceRows(pane):null
+  const count=rows?rows.length:pane.children.length-base
+  const at=i=>rows?rows[i]:pane.children[base+i]
+  const index=firstRowAfter(count,i=>at(i).getBoundingClientRect().bottom,bounds.top+header)
+  const row=index>=0?at(index):null
   if(!row?.matches('.row,.raw'))return null
   return {line:Number(row.dataset.sourceLine)||first+index,
     scroll:[pane.scrollLeft,row.getBoundingClientRect().top-bounds.top]}

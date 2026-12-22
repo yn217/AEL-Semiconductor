@@ -1,4 +1,5 @@
 import {createLazyFeature} from './lazy-action.mjs'
+import {rightSearchPane} from './source-search-target.mjs'
 
 // Preserve keyboard and button entry points while deferring the search UI and
 // its dependencies until a search is requested.
@@ -44,8 +45,8 @@ export function createLazySourceSearch(getFile,getFiles,worker,getArtifact){
     if(!button||button.disabled)return
     event.preventDefault();event.stopImmediatePropagation()
     const kind=document.getElementById('right-kind').value
-    const target=button.dataset.searchPane==='right'?(kind==='sva'?'verification':'rtl'):'spec'
-    request(search=>search.open(target))
+    const target=button.dataset.searchPane==='right'?rightSearchPane(kind):'spec'
+    if(target)request(search=>search.open(target))
   }
   for(const [id,label] of [['spec','比較元の原文'],['rtl','比較コードの原文'],['verification','検証原文']]){
     const region=document.getElementById(id)

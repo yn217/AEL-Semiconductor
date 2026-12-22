@@ -95,7 +95,9 @@ def browser_performance_valid(root, item, scope):
         if not path.is_relative_to(root.resolve()) or not path.is_file() or path.stat().st_size > 4 * 1024 * 1024:
             return False
         report = json.loads(path.read_text(encoding="utf8"))
-        if report.get("error") or report.get("smoke") is True or report.get("snapshotMatches") is False:
+        if (report.get("error") or report.get("smoke") is not False
+                or report.get("snapshotMatches") is not True
+                or report.get("expectedSnapshotId") != scope.get("snapshotId")):
             return False
         if (any(report.get(k) != scope.get(k) for k in
                 ("baselineCommit", "snapshotId", "profileId", "fixtureDigest"))

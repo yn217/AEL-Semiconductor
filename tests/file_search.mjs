@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {fileCatalog,searchFiles} from '../viewer/file-search.mjs'
+import {fileCatalog,scopedFileCatalog,searchFiles} from '../viewer/file-search.mjs'
 
 // Search accepts width variants while preserving the artifact's original ID.
 const widthCatalog=fileCatalog([{kind:'Artifact',artifactKind:'spec',id:'ART-WIDTH',
@@ -21,6 +21,14 @@ const comparisonLogs=fileCatalog([
   {kind:'Artifact',artifactKind:'log',id:'LOG-2',path:'wave.vcd'},
   {kind:'Requirement',artifactKind:'log',id:'NOT-ART',path:'other.log'}])
 assert.deepEqual(await searchFiles(comparisonLogs,'run.log'),{ids:['LOG-1'],total:1})
+const scoped=fileCatalog([
+  {kind:'Artifact',artifactKind:'rtl',id:'RTL-1',path:'fifo.sv'},
+  {kind:'Artifact',artifactKind:'log',id:'LOG-1',path:'fifo.log'},
+  {kind:'Artifact',artifactKind:'sva',id:'SVA-1',path:'fifo_sva.sv'}])
+assert.deepEqual(await searchFiles(scopedFileCatalog(scoped,['log']),'fifo'),{ids:['LOG-1'],total:1})
+assert.deepEqual(await searchFiles(scopedFileCatalog(scoped,['rtl','sva']),''),
+  {ids:['RTL-1','SVA-1'],total:2})
+assert.equal(scopedFileCatalog(scoped,null),scoped)
 const all=await searchFiles(catalog,'')
 assert.equal(all.total,100000)
 assert.equal(all.ids.length,100)

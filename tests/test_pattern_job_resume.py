@@ -26,6 +26,7 @@ def make(count=160):
     provider = ProviderSpec("MODEL-B", "local", frozenset({"propose_pattern"}), 500_000, frozenset({"internal"}), is_local=True)
     plan = TaskRouter().plan(task, [provider])
     state = serve.State.__new__(serve.State)
+    state.task_dispatch_budget = None  # Isolated fixture without provider dispatch.
     state.task_lock, state.task_slots = Lock(), BoundedSemaphore(1)
     state.task_slots.acquire()
     state.task_jobs = {"JOB": {"jobId": "JOB", "taskId": "TASK-ONE", "snapshotId": "snap", "profileId": "default",

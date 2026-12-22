@@ -229,6 +229,10 @@ def _cached_rtl_context(source, artifact, max_slice_bytes, prefix, build, *, max
     # A caller's remaining range budget may differ from another task's.
     # Only successful complete partitions are shared across those budgets.
     pending_key = (*key, max_ranges)
+    def check_budget(result):
+        if max_ranges is not None and len(result.slices) > max_ranges:
+            raise ValueError("RTL plan range limit exceeded; select fewer files or increase maxSliceBytes")
+        return result
     while True:
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("RTL planning canceled")
@@ -256,7 +260,7 @@ def _cached_rtl_context(source, artifact, max_slice_bytes, prefix, build, *, max
                     continue
             with source.path.open("rb") as stream:
                 source.check(stream)
-            return result
+            return check_budget(result)
         except source_index.IndexCancelled:
             # The owner may have canceled its own build. Retry independently
             # unless this caller also requested cancellation.
@@ -266,18 +270,19 @@ def _cached_rtl_context(source, artifact, max_slice_bytes, prefix, build, *, max
         # A cached plan must never conceal a modified or replaced source.
         with source.path.open("rb") as stream:
             source.check(stream)
-        return cached
+        return check_budget(cached)
     try:
         result = build()
         with source.path.open("rb") as stream:
             source.check(stream)
+        check_budget(result)
     except BaseException as exc:
         with _rtl_context_lock:
             _rtl_context_pending.pop(pending_key, None)
             pending.set_exception(exc)
         raise
     weight = max(1, len(result.slices))
-    if weight <= _RTL_CACHE_SLICES:
+    if result.complete and weight <= _RTL_CACHE_SLICES:
         with _rtl_context_lock:
             previous = _rtl_context_cache.pop(key, None)
             if previous is not None:
@@ -290,6 +295,19 @@ def _cached_rtl_context(source, artifact, max_slice_bytes, prefix, build, *, max
     with _rtl_context_lock:
         _rtl_context_pending.pop(pending_key, None)
         pending.set_result(result)
+    return result
+
+
+def _rekey_rtl_context(context, old_prefix, new_prefix, cancel_event=None):
+    """Change task-local range IDs without rereading the source partition."""
+    slices = []
+    for index, item in enumerate(context.slices):
+        if index % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("RTL planning canceled")
+        slices.append(replace(item, range_id=new_prefix + item.range_id[len(old_prefix):]))
+    result = replace(context, slices=tuple(slices))
+    if 'coordinate_digest' in context.__dict__:
+        result.__dict__['coordinate_digest'] = context.coordinate_digest
     return result
 DATE_TIME = re.compile(r"^\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d(?:\.\d+)?(?:[Zz]|[+-]\d\d:\d\d)$")
 
@@ -1046,11 +1064,20 @@ class TaskRouter:
         if task.kind in {"propose_checkpoint_links", "review_change_impact"}:
             try:
                 policy = json.loads(task.preamble.decode("utf8"))
-                source_bytes = policy.get("sourceBytes", 0)
                 if task.kind == "review_change_impact":
-                    source_bytes = max(policy.get("changedSourceBytes", [0]) or [0])
-            except (UnicodeError, json.JSONDecodeError, AttributeError):
-                source_bytes = 0
+                    sizes = policy["changedSourceBytes"]
+                    if not isinstance(sizes, list) or not all(type(n) is int and n >= 0 for n in sizes):
+                        raise ValueError("invalid source sizes")
+                    source_bytes = max(sizes, default=0)
+                else:
+                    source_bytes = policy["sourceBytes"]
+                    if type(source_bytes) is not int or source_bytes < 0:
+                        raise ValueError("invalid source size")
+            except (UnicodeError, ValueError, TypeError, KeyError):
+                # Unknown source size must not silently route a large file to
+                # an ordinary provider. Rebuild the task from its source.
+                return RoutePlan(task.task_id, task.snapshot_id, "incomplete_search", (), task.slices,
+                                 ("invalid source size metadata; rebuild the task before routing",), task.digest)
         # Pattern batches are independently validated and never share a model
         # context. Their aggregate size does not require a large-context model.
         rtl_sizes = {}
@@ -2267,9 +2294,13 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
             raise ValueError("RTL plan range limit exceeded; select fewer files or increase maxSliceBytes")
         remaining_ranges -= len(context.slices)
         if prefix != canonical_prefix:
-            context = replace(context, slices=tuple(
-                replace(ref, range_id=prefix + ref.range_id[len(canonical_prefix):])
-                for ref in context.slices))
+            # Reordered multi-file tasks reuse the same canonical partition.
+            # Cache the task-local projection as well, so repeated plans do
+            # not allocate and validate every range again.
+            original = context
+            context = _cached_rtl_context(source, selected_id, max_slice_bytes, prefix,
+                lambda: _rekey_rtl_context(original, canonical_prefix, prefix, cancel_event),
+                max_ranges=remaining_ranges, cancel_event=cancel_event)
         contexts.append(context)
         source_manifest.append({"artifactId": selected_id, "path": record.get("path", selected_id),
             "contentHash": source.hash, "sourceBytes": context.source_bytes,
@@ -2484,27 +2515,39 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
                 while len(layouts) > 8:
                     layouts.popitem(last=False)
 
-    fitted = []
-    for batch, sizes in zip(batches, layout):
-        item_index = obligation_offset = 0
-        for size in sizes:
-            part = []
-            while size:
-                item = batch[item_index]
-                obligations = item["obligations"]
-                take = min(size, len(obligations) - obligation_offset)
-                part.append(dict(item, obligations=obligations[obligation_offset:obligation_offset + take]))
-                size -= take
-                obligation_offset += take
-                if obligation_offset == len(obligations):
-                    item_index += 1
-                    obligation_offset = 0
-            fitted.append(part)
-    batches = fitted
-    if not isinstance(batch_start, int) or isinstance(batch_start, bool) or not 0 <= batch_start < len(batches):
+    total_batches = sum(map(len, layout))
+    if not isinstance(batch_start, int) or isinstance(batch_start, bool) or not 0 <= batch_start < total_batches:
         raise ValueError("invalid pattern batchStart")
+
+    def fitted_page():
+        # The layout is shared across pages. Skip earlier batches by count and
+        # materialize only the requested page, stopping at the byte budget.
+        position = 0
+        for batch, sizes in zip(batches, layout):
+            if position + len(sizes) <= batch_start:
+                position += len(sizes)
+                continue
+            item_index = obligation_offset = 0
+            for size in sizes:
+                emit = position >= batch_start
+                part = []
+                while size:
+                    item = batch[item_index]
+                    obligations = item["obligations"]
+                    take = min(size, len(obligations) - obligation_offset)
+                    if emit:
+                        part.append(dict(item, obligations=obligations[obligation_offset:obligation_offset + take]))
+                    size -= take
+                    obligation_offset += take
+                    if obligation_offset == len(obligations):
+                        item_index += 1
+                        obligation_offset = 0
+                position += 1
+                if emit:
+                    yield part
+
     ranges, refs, total = {}, [], 0
-    for index, batch in enumerate(batches[batch_start:], batch_start + 1):
+    for index, batch in enumerate(fitted_page(), batch_start + 1):
         payload = encode_batch(batch)
         if total + len(payload) > max_context_bytes:
             break
@@ -2521,8 +2564,8 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
     preamble = json.dumps({"contextVersion": 1, "projectId": model.config["projectId"],
                            "snapshotId": model.snapshot_id, "profileId": model.profile,
                            "taskKind": "propose_pattern",
-                           "batchStart": batch_start, "totalBatches": len(batches),
-                           "nextBatchStart": next_batch if next_batch < len(batches) else None,
+                           "batchStart": batch_start, "totalBatches": total_batches,
+                           "nextBatchStart": next_batch if next_batch < total_batches else None,
                            "unplannedRequirementIds": sorted(item["requirementId"] for item in selected
                                                              if not item["obligations"])}, sort_keys=True,
                           separators=(",", ":")).encode("utf8")

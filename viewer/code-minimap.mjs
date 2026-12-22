@@ -1,3 +1,4 @@
+import {yieldToEventLoop} from './cooperative-yield.mjs'
 export function validateSourceOverview(data,id,hash,lines){
   if(!data||data.artifactId!==id||data.contentHash!==hash||data.lines!==lines||
      data.kind!=='line_byte_density'||!Array.isArray(data.bins)||!data.bins.length||data.bins.length>512)return false
@@ -17,7 +18,7 @@ export function overviewLineAt(fraction,lines){
 // Aggregate anchor intervals into display buckets without expanding their lines.
 // The end column is exclusive, including when it is the first column of a line.
 export async function overviewAnchorBuckets(anchors,artifact,lines,{cancel=()=>false,
-  yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))}={}){
+  yieldControl=yieldToEventLoop}={}){
   if(!Number.isSafeInteger(lines)||lines<1)return null
   const count=Math.min(512,lines), delta=new Float64Array(count+1)
   for(let i=0;i<anchors.length;i++){

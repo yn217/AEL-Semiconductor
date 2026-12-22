@@ -1,6 +1,7 @@
 import {request as fetch} from './connection.mjs'
 import {nextBatchedGlobalSourcePage} from './global-source-search.mjs'
 import {createCandidateCompare} from './candidate-compare.mjs'
+import {rightSearchPane,usesRtlFilePicker} from './source-search-target.mjs'
 
 export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=>getFiles().find(file=>file.id===id)){
   const dialog=document.createElement('dialog')
@@ -199,7 +200,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   function rememberSearch(){
     if(!searchReady||!searchScope||!term)return
     savedSearches.delete(searchScope)
-    savedSearches.set(searchScope,{term,filter:pane==='rtl'?filter.value:'',start:structuredClone(pageStart),history:structuredClone(history),
+    savedSearches.set(searchScope,{term,filter:usesRtlFilePicker(pane,file,document.getElementById('right-kind').value)?filter.value:'',start:structuredClone(pageStart),history:structuredClone(history),
       scroll:dialog.scrollTop,resultScroll:results.scrollTop,
       focus:[...results.querySelectorAll('button')].indexOf(document.activeElement)})
     if(savedSearches.size>12)savedSearches.delete(savedSearches.keys().next().value)
@@ -214,7 +215,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     if(!saved)return
     term=input.value=saved.term
     history=structuredClone(saved.history)
-    if(!globalMode&&pane==='rtl'){filter.value=saved.filter;fillRtlFiles()}
+    if(!globalMode&&usesRtlFilePicker(pane,file,document.getElementById('right-kind').value)){filter.value=saved.filter;fillRtlFiles()}
     await (globalMode?scanGlobal:scan)(structuredClone(saved.start))
     if(!dialog.open||controller?.signal.aborted)return
     const target=results.querySelectorAll('button')[saved.focus]
@@ -252,15 +253,16 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     }
     results.append(button)
   }
-  function open(target){
+  function open(target,forceRtl=false){
     rtlFiles.hidden=true
     globalMode=null
     dialog.querySelector('header strong').textContent='原文を検索'
     dialog.setAttribute('aria-label','原文を検索')
     pane=target||'spec'
     file=getFile(pane)
+    if(forceRtl&&file?.artifactKind!=='rtl')file=null
     offerRestore()
-    if(pane==='rtl'){
+    if(forceRtl||usesRtlFilePicker(pane,file,document.getElementById('right-kind').value)){
       if(file)rtlById.set(file.id,file)
       initRtlCatalog();rtlFiles.hidden=false;filter.value='';fillRtlFiles()
     }
@@ -662,20 +664,22 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   for(const button of document.querySelectorAll('[data-search-pane]')){
     button.onclick=()=>{
       const kind=document.getElementById('right-kind').value
-      open(button.dataset.searchPane==='right'?(kind==='sva'?'verification':'rtl'):'spec')
+      const target=button.dataset.searchPane==='right'?rightSearchPane(kind):'spec'
+      if(target)open(target)
     }
   }
   return {openGlobal,setPane:target=>{pane=target},setSession:(session,snapshot)=>{dialog.dataset.session=session||'';dialog.dataset.snapshot=snapshot||''},
     openTrace:requirement=>{
-      open('rtl')
+      open('rtl',true)
       if(!file){dialog.close();return}
       dialog.querySelector('header strong').textContent='要求からRTL候補'
       dialog.querySelector('form').hidden=true;structure.hidden=true;trace.hidden=false
       trace.elements.requirement.value=requirement
       trace.elements.module.focus()
     },open:(target,term='')=>{
-    open(target)
-    if(term&&target==='rtl'){
+    const forceRtl=!!term&&target==='rtl'
+    open(target,forceRtl)
+    if(forceRtl||term&&usesRtlFilePicker(target,file,document.getElementById('right-kind').value)){
       initRtlCatalog()
       rtlFiles.hidden=false;filter.value=''
       if(!file&&rtlCatalog.length===1)file=rtlCatalog[0]

@@ -13,6 +13,27 @@ import serve
 
 
 class PatternObligationCoverageTest(unittest.TestCase):
+    def test_paged_split_preserves_multiple_requirements(self):
+        ids = ['REQ-A', 'REQ-B', 'REQ-C']
+        model = SimpleNamespace(config={'projectId': 'IP-ONE'}, snapshot_id='snap', profile='default',
+            records={rid: dict(kind='Requirement', title=rid, statement='確認' * 40,
+                applicability={'profiles': ['default']}, acceptance=[{'id': 'AC'}], sourceAnchors=[])
+                for rid in ids},
+            by_kind={'VerificationObligation': [dict(id=f'OB-{rid}-{i}', requirementId=rid,
+                acceptanceId='AC', profileId='default', applicability='applicable',
+                viewpoint='FUNCTIONAL', condition='条件' * 30) for rid in ids for i in range(35)]})
+        cursor, found, total = 0, [], None
+        while cursor is not None:
+            task, ranges = prepare_pattern_task(model, 'TASK-PAGE', ids, max_context_bytes=2500, batch_start=cursor)
+            meta = json.loads(task.preamble)
+            total = meta['totalBatches'] if total is None else total
+            self.assertEqual(meta['totalBatches'], total)
+            for payload in ranges.values():
+                for req in json.loads(payload)['requirements']:
+                    found.extend(ob['obligationId'] for ob in req['obligations'])
+            cursor = meta['nextBatchStart']
+        self.assertEqual(found, [f'OB-{rid}-{i}' for rid in ids for i in range(35)])
+
     def test_oversized_batches_split_without_losing_obligations(self):
         obligations = [dict(id=f'OB-{i:03}', requirementId='REQ-ONE', acceptanceId='AC',
             profileId='default', applicability='applicable', viewpoint='FUNCTIONAL',
@@ -81,6 +102,7 @@ class PatternObligationCoverageTest(unittest.TestCase):
         state.task_slots.acquire()
         state.task_jobs = {"JOB": {"state": "queued", "totalUnits": len(plan.assignments)}}
         state.task_adapters, state.local_adapter_locks = {"MODEL-B": object()}, {}
+        state.task_providers = (provider,)
         state.provider_slots = {}
         state.provider_load_lock, state.provider_load = Lock(), {}
         state.external_send_enabled = False

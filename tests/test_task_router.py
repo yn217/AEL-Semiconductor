@@ -33,6 +33,24 @@ def task(kind, slices, *, allowed=True, sensitivity="internal"):
 
 
 class RouterTests(unittest.TestCase):
+    def test_invalid_source_size_never_routes_to_ordinary_provider(self):
+        for kind, metadata in (
+                ("propose_checkpoint_links", b'{}'),
+                ("propose_checkpoint_links", b'{"sourceBytes":"2000000"}'),
+                ("propose_checkpoint_links", b'{"sourceBytes":true}'),
+                ("review_change_impact", b'{"changedSourceBytes":[1,-2]}'),
+                ("review_change_impact", b'{"changedSourceBytes":[1,"large"]}'),
+                ("review_change_impact", b'not json')):
+            with self.subTest(kind=kind, metadata=metadata):
+                request = TaskRequest("TASK-SIZE", kind, "IP-FIFO", "b" * 64, "default",
+                                      (part("R-1", 100),), preamble=metadata)
+                provider = ProviderSpec("MODEL-B", "B", frozenset({kind}), 10000,
+                                        frozenset({"internal"}), is_local=True)
+                plan = TaskRouter(envelope_reserve=0).plan(request, [provider])
+                self.assertEqual(plan.status, "incomplete_search")
+                self.assertEqual(plan.assignments, ())
+                self.assertEqual(plan.unprocessed, request.slices)
+
     def test_artifact_load_summary_preserves_unassigned_bytes(self):
         caps, sensitivity = frozenset({"propose_rtl_links"}), frozenset({"internal"})
         provider = ProviderSpec("MODEL-B", "B", caps, 800, sensitivity)

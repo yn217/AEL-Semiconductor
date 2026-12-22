@@ -163,3 +163,7 @@ python -B tests/browser_file_open_scale.py .sael-cache/scale-repro --channel mse
 同一モジュール内の入れ子スコープ検索では、識別子ごとの二次索引を共有する。索引は最大8件、合計100万投稿まで保持する。
 [20万投稿の測定](../evidence/core/rtl-nested-scope-scale.json)では、全走査の p95 は156.9 ms、ウォーム索引は0.37 ms。初回索引構築は742.7 ms。合成投稿のみを対象とし、RTL解析とHTTPは含まない。
 再現コマンドは python -B tests/benchmark_rtl_nested_scopes.py --rows 200000 --samples 30。
+
+### ブラウザ性能証跡の版
+
+ローカル起動の比較・ファイル表示ベンチマークは計測前後のソース指紋を照合する。途中で変更された場合は結果を採用せず再計測する。指紋計算は計測時間に含めない。既存サーバーを `--url` で利用する場合、ローカルの指紋では配信版を証明できないため指紋を未記録とする。

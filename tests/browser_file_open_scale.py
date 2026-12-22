@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import model_loader
 import serve
+from acceptance_audit import evidence_fingerprint
 from scale_workbench_server import ReadOnlyHandler, ScaleState
 
 
@@ -25,6 +26,7 @@ def main():
     project = args.project.resolve()
     if model_loader.read_object(project / "sael.project.yaml").get("projectId") != "SCALE-BENCH":
         parser.error("Expected a generated SCALE-BENCH project")
+    source_fingerprint = evidence_fingerprint()
     with serve.ThreadingHTTPServer(("127.0.0.1", 0), ReadOnlyHandler) as server:
         server.project, server.profile, server.report_path = project, None, None
         server.state = ScaleState(server)
@@ -55,6 +57,9 @@ def main():
         finally:
             server.shutdown()
             thread.join()
+    if evidence_fingerprint() != source_fingerprint:
+        raise RuntimeError("Source changed during benchmark; discard measurements")
+    result.update(sourceFingerprint=source_fingerprint, sourceUnchanged=True)
     output = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
     if args.report:
         args.report.write_text(output, encoding="utf8")

@@ -42,6 +42,7 @@ class ReleaseGateTest(unittest.TestCase):
         next(e for e in self.evidence if e["id"] == "must").update(
             requirementId="PRD-001", acceptanceId="AT-001", devTaskId="DEV-005")
         self.performance = dict(identity, browser="fixture browser", viewport=[1920, 1080], frameIntervals=[16.7]*8,
+            smoke=False, snapshotMatches=True, expectedSnapshotId=identity["snapshotId"],
             hostViewport=[1920, 1080], frameFullyVisible=True, devicePixelRatio=1,
             fixture=dict(requirements=10000, traces=50000, rtlLines=1000000),
             metrics={key: dict(marker=marker, cache=cache,
@@ -144,6 +145,9 @@ class ReleaseGateTest(unittest.TestCase):
             lambda p: p.update(smoke=True),
             lambda p: p.update(error="interrupted"),
             lambda p: p.update(snapshotMatches=False),
+            lambda p: p.pop("snapshotMatches"),
+            lambda p: p.pop("smoke"),
+            lambda p: p.update(expectedSnapshotId="old"),
             lambda p: p.update(frameIntervals=[1000]*8),
             lambda p: p.update(snapshotId="old"),
             lambda p: p.update(viewport=[1280, 720]),

@@ -833,10 +833,14 @@ class LargeRtlRoutingTest(unittest.TestCase):
                                          applicability=dict(profiles=["default"]))},
                 sources=sources, sv_indexes={key: SimpleNamespace(parseLevel="L1", nodes=[]) for key in sources},
                 sv_unit_ranges={}, config={"projectId": "IP-ONE"}, snapshot_id="snap", profile="default")
-            with patch.object(task_router, "rtl_context_slices", wraps=task_router.rtl_context_slices) as partition:
+            with patch.object(task_router, "rtl_context_slices", wraps=task_router.rtl_context_slices) as partition, \
+                    patch.object(task_router, '_rekey_rtl_context', wraps=task_router._rekey_rtl_context) as rekey:
                 first, _ = prepare_rtl_task(model, ["ART-A", "ART-B"], "TASK-ONE", ["REQ-ONE"], max_slice_bytes=16)
                 second, _ = prepare_rtl_task(model, ["ART-B", "ART-A"], "TASK-TWO", ["REQ-ONE"], max_slice_bytes=16)
+                repeated, _ = prepare_rtl_task(model, ["ART-A", "ART-B"], "TASK-THREE", ["REQ-ONE"], max_slice_bytes=16)
             self.assertEqual(partition.call_count, 2)
+            self.assertEqual(rekey.call_count, 2)
+            self.assertEqual(first.slices, repeated.slices)
             for request, order in ((first, ("ART-A", "ART-B")), (second, ("ART-B", "ART-A"))):
                 for index, artifact in enumerate(order, 1):
                     refs = [r for r in request.slices if r.artifact_id == artifact]
