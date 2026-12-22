@@ -803,15 +803,20 @@ class RestoredJobStore(OrderedDict):
 
 class SnapshotTaskAdapter:
     """Recheck the published snapshot immediately before provider dispatch."""
-    def __init__(self, adapter, check):
+    def __init__(self, adapter, check, budget=None):
         self._adapter = adapter
         self._check = check
+        self._budget = budget
 
     def __getattr__(self, name):
         return getattr(self._adapter, name)
 
     def generate(self, *args, **kwargs):
         self._check()
+        if self._budget is not None:
+            task = args[0] if args else kwargs["task"]
+            # Reserve the maximum number of HTTP attempts, including retries.
+            self._budget.reserve(task, 1 + getattr(self._adapter, "max_retries", 0))
         return self._adapter.generate(*args, **kwargs)
 
 
@@ -877,6 +882,11 @@ class State:
         self.task_cache = (Path(configured_task_cache) if configured_task_cache else
                            source_index.cache_dir(self.project) / "task-jobs-v1.sqlite")
         self.task_cache.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        import os
+        from task_dispatch_budget import TaskDispatchBudget
+        request_limit = os.environ.get("SAEL_MAX_TASK_REQUESTS")
+        self.task_dispatch_budget = TaskDispatchBudget(
+            self.task_cache, int(request_limit) if request_limit is not None else None)
         with closing(sqlite3.connect(self.task_cache, timeout=15)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS rtl_jobs (job_id TEXT PRIMARY KEY, updated REAL NOT NULL, payload TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS rtl_job_plans (job_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
@@ -1913,7 +1923,8 @@ class State:
 
     def _snapshot_task_adapter(self, provider_id, snapshot_id):
         return SnapshotTaskAdapter(self.task_adapters[provider_id],
-                                   lambda: self._require_current_task_snapshot(snapshot_id))
+                                   lambda: self._require_current_task_snapshot(snapshot_id),
+                                   self.task_dispatch_budget)
 
     def _check_resume_providers(self, assignments, task):
         specs = {spec.provider_id: spec for spec in self.task_providers}
