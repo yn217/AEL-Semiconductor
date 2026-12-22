@@ -23,6 +23,18 @@ selected=false
 pauses.shift()();await new Promise(r=>setImmediate(r))
 assert.equal(canceled.canceled,true)
 assert.equal(ready,1)
+// A second selection can share the same immutable anchor IDs while the
+// first selection's lookup is still yielding.
+version++
+let firstCurrent=true, secondCurrent=true
+const shared=read(ids,()=>firstCurrent)
+firstCurrent=false
+assert.equal(read(ids,()=>secondCurrent),shared)
+while(pauses.length){pauses.shift()();await new Promise(r=>setImmediate(r))}
+assert.equal(shared.canceled,false)
+assert.equal(shared.ranges.length,5001)
+assert.equal(ready,2)
+secondCurrent=false
 const store=new RecordStore(), start=store.anchorVersion
 store.set('A',{id:'A',kind:'Anchor'})
 store.delete('A')
