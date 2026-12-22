@@ -24,7 +24,9 @@ export function exploreTraceGraph(graph,query){
   if(query.profileId!==undefined&&query.profileId!==graph.profileId)return fail('stale','profile_mismatch')
   if(!DIRECTIONS.includes(query.direction))return fail('error','direction_required')
   const maxDepth=query.maxDepth??DEFAULT_MAX_DEPTH,budget=query.nodeBudget??DEFAULT_NODE_BUDGET
+  const edgeBudget=query.edgeBudget??Infinity
   if(!Number.isInteger(maxDepth)||maxDepth<0||!Number.isInteger(budget)||budget<1)return fail('error','invalid_limit')
+  if(edgeBudget!==Infinity&&(!Number.isInteger(edgeBudget)||edgeBudget<1))return fail('error','invalid_limit')
   const roots=(query.rootRefs||[]).map(nodeKey)
   if(!roots.length||roots.includes(null))return fail('error','root_required')
 
@@ -48,10 +50,13 @@ export function exploreTraceGraph(graph,query){
   const take=k=>{if(visited.has(k))return true;if(visited.size>=budget)return false;visited.add(k);order.push(k);return true}
   let frontier=[]
   for(const r of [...new Set(roots)].sort(byText)){if(take(r))frontier.push(r);else omittedNodes.add(r)}
+  let scanned=0,edgeLimited=false,depthLimited=false
   for(let depth=0;depth<maxDepth&&frontier.length;depth++){
     const next=[]
     for(const k of frontier)for(const e of adjacent.get(k)||[]){
       if(edges.has(e.traceId))continue
+      if(scanned>=edgeBudget){edgeLimited=true;omittedEdges.add(e.traceId);continue}
+      scanned++
       const other=nodeKey(e.from)===k?nodeKey(e.to):nodeKey(e.from)
       const wasVisited=visited.has(other)
       if(!take(other)){omittedNodes.add(other);omittedEdges.add(e.traceId);continue}
@@ -60,6 +65,7 @@ export function exploreTraceGraph(graph,query){
     }
     frontier=next
   }
+  for(const k of frontier){if((adjacent.get(k)||[]).some(e=>!edges.has(e.traceId))){depthLimited=true;break}}
   for(const k of [...omittedNodes])if(visited.has(k))omittedNodes.delete(k)
   for(const id of [...omittedEdges])if(edges.has(id))omittedEdges.delete(id)
 
@@ -68,9 +74,11 @@ export function exploreTraceGraph(graph,query){
     return n?{key:k,...n,lane:laneOf(n.kind)}:{key:k,entityRef:k,kind:'unknown',label:k,quality:'unknown',lane:'unknown'}
   })
   const partial=omittedNodes.size>0||omittedEdges.size>0
+  const stopReasons=[...(omittedNodes.size?['node_budget']:[]),...(edgeLimited?['edge_budget']:[])]
   return {state:partial?'partial':'ready',nodes:layoutLanes(nodes),
     edges:[...edges.values()].sort((a,b)=>byText(String(a.traceId),String(b.traceId))),
-    partial,remaining:{nodes:omittedNodes.size,edges:omittedEdges.size},nodeBudget:budget,maxDepth}
+    partial,remaining:{nodes:omittedNodes.size,edges:omittedEdges.size},nodeBudget:budget,maxDepth,
+    edgeBudget:edgeBudget===Infinity?null:edgeBudget,scannedEdges:scanned,stopReasons,depthLimited}
 }
 
 export function layoutLanes(nodes){
