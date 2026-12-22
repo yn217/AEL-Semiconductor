@@ -256,6 +256,15 @@ const overlapping=Array.from({length:10000},(_,i)=>({
     node:i===9999?manyReq:{id:'OTHER-'+i}}]}
 }))
 const directOptions={artifact:'RTL',directOnly:true,destinationWindow:{first:1,last:1}}
+{
+  const parent={id:'P',sourceAnchors:['SP']},child={id:'C',parent:'P',sourceAnchors:['SC']}
+  const records=new Map([['P',parent],['C',child],['SP',anchor('SP','SPEC',1)],['SC',anchor('SC','SPEC',2)]])
+  const target={anchor:anchor('CHILD','RTL',1),refs:[{t:{id:'TC',reviewState:'approved'},node:child}]}
+  const options={...directOptions,onlyAnchor:'CHILD'}
+  assert.equal(traceEndpointGroups({targets:[target]},parent,id=>records.get(id),options).groups.length,0,
+    'Selecting a child target must not draw a direct parent connector')
+  assert.equal(traceEndpointGroups({targets:[target]},child,id=>records.get(id),options).groups.length,1)
+}
 assert.equal(traceEndpointGroups({targets:overlapping},manyReq,id=>manyDb.get(id),directOptions).groups.length,1)
 refReads=0
 assert.equal(traceEndpointGroups({targets:overlapping},manyReq,id=>manyDb.get(id),directOptions).groups.length,1)
