@@ -220,6 +220,17 @@ class ReleaseGateTest(unittest.TestCase):
         entries = json.loads(path.read_text(encoding="utf8"))["entries"]
         self.assertTrue({row["id"] for row in entries if row["stage"] == "M2"} <= M2_ACCEPTANCE)
 
+    def test_m2_policy_requires_every_browser_acceptance(self):
+        import re
+        doc = (Path(__file__).resolve().parents[1] / 'docs/27-browser-workbench-runtime.md').read_text(encoding='utf8')
+        browser_ids = set(re.findall(r'^\s*(WEB-AT-\d{2}):', doc, re.MULTILINE))
+        self.assertEqual(len(browser_ids), 10)
+        self.assertTrue(browser_ids <= M2_ACCEPTANCE)
+        self.policy.stop()
+        self.scope.update(requirementIds=sorted(M2_REQUIREMENTS), devTaskIds=sorted(M2_DEV_TASKS),
+                          acceptanceIds=sorted(M2_ACCEPTANCE - {'WEB-AT-05'}), policyDigest=m2_policy_digest())
+        self.assertIn({'code': 'M2_SCOPE_ITEM_OMITTED', 'target': 'WEB-AT-05'}, self.run_gate()['blockers'])
+
     def test_later_stages_cannot_drop_mvp_obligations(self):
         self.policy.stop()
         for stage in ("M3", "M4", "M5"):

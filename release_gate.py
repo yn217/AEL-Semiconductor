@@ -25,6 +25,7 @@ M2_DEV_TASKS = frozenset(f"DEV-{i:03d}" for i in range(1, 21))
 M2_ACCEPTANCE = frozenset(
     [f"AT-{i:03d}" for i in (*range(1, 28), 30)] +
     [f"UIA-{i:02d}" for i in range(1, 11)] +
+    [f"WEB-AT-{i:02d}" for i in range(1, 11)] +
     [f"DT-AT-{i:02d}" for i in range(1, 9)] +
     [f"OPC-AT-{i:02d}" for i in (1, 2, 5, 6, 7, 8, 10, 11)] +
     [f"EXP-AT-{i:02d}" for i in (1, 3, 4, 5, 7, 8, 9, 10)] +
