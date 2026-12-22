@@ -76,12 +76,22 @@ def check_checkpoint(page):
     page.locator('#verification [data-id="VP-FIFO-003-03"]').click()
     page.locator('#verification .pattern-card.active [data-checkpoint="CP-04"]').click()
     expect(page.locator('#verification [data-checkpoint="CP-04"][aria-pressed=true]')).to_have_count(1)
+    # The comparison target changes independently of the specification pane.
+    def specification_position():
+        return page.locator('#spec').evaluate("""el => ({top: el.scrollTop, left: el.scrollLeft,
+            selected: [...el.querySelectorAll('mark')].map(mark => mark.textContent)})""")
+    before = specification_position()
+    assert before['selected'], 'Expected a selected specification span'
     page.locator('#verification [data-observed-checkpoint="CP-04"] '
                  '[data-id="ANC-SVA-A-FULL-SIMULTANEOUS"]').click()
     expect(page.locator("#right-kind")).to_have_value("sva")
     expect(page.locator("#verification mark").first).to_be_attached()
     expect(page.locator("#verification mark").first).to_contain_text("a_full_simultaneous")
     expect(page.locator("#jump")).to_have_value("REQ-FIFO-003-A")
+    assert specification_position() == before, 'SVA navigation moved the specification'
+    page.locator('#right-kind').select_option('pattern')
+    expect(page.locator('#verification [data-checkpoint="CP-04"][aria-pressed=true]')).to_have_count(1)
+    assert specification_position() == before, 'Returning to the pattern moved the specification'
 
 
 def check_missing_checkpoint(browser):
