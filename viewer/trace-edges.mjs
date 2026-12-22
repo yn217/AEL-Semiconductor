@@ -2,6 +2,9 @@ import {createIntervalWindow,createIntervalWindowCooperatively} from './interval
 // Source spans have an exclusive end column. A span ending at column 1
 // touches no text on that final line.
 const lastSpanLine=span=>span.endLine-Number(span.endLine>span.startLine&&span.endColumn===1)
+// The link bar limits its preview. Locally hydrated comparisons retain the
+// complete set of drawable references separately from that preview.
+const drawingRefs=target=>target.renderRefs||target.refs||[]
 // A trace relates a requirement's source anchors to implementation anchors.
 // These edges describe that relationship, without asserting a finer pairing.
 export function candidateRanges(impact,artifact){
@@ -57,7 +60,7 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     // before the synchronous drawing path attempts to traverse them.
     let count=0
     for(const target of targets){
-      count+=(target.refs||[]).length
+      count+=drawingRefs(target).length
       if(count>256)break
     }
     const large=count>256
@@ -102,7 +105,7 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
     for(const target of targets){
       if(disposed)return
       const refsByOwner=new Map()
-      for(const ref of target.refs||[]){
+      for(const ref of drawingRefs(target)){
         const id=ref.node?.id
         if(id){
           if(!refsByOwner.has(id))refsByOwner.set(id,new Map())
@@ -198,7 +201,7 @@ export function createTraceSourceIndex(lookup,{onStart,onReady,onError,
         const target=targets[ordinal],span=target.anchor?.snapshot?.span
         if(span&&target.anchor.artifact===artifact){
           const refs=[], seen=new Set()
-          for(const ref of target.refs||[]){
+          for(const ref of drawingRefs(target)){
             const state=ref.t?.reviewState
             if((state==='approved'||includeProposed&&state==='proposed')&&(!root||belongs(ref.node?.id))){
               const key=JSON.stringify([ref.node?.id,ref.t?.id,state])
@@ -231,7 +234,7 @@ function directTargets(targets,owner){
     index=new Map()
     for(const target of targets){
       const refsByOwner=new Map()
-      for(const ref of target.refs||[]){
+      for(const ref of drawingRefs(target)){
         const id=ref.node?.id
         if(!id)continue
         if(!refsByOwner.has(id))refsByOwner.set(id,[])
@@ -283,7 +286,7 @@ export function traceEndpointGroups(impact,requirement,lookup,options={}){
     const dest=target.anchor
     if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor))continue
     let destVisible
-    for(const {t,node} of target.refs||[]){
+    for(const {t,node} of drawingRefs(target)){
       if(directOnly&&node?.id!==requirement.id)continue
       if(!inSubtree(node?.id)||t.reviewState!=='approved'&&!(includeProposed&&t.reviewState==='proposed'))continue
       // Geometry reads can trigger layout. Check ownership and review state first,
@@ -418,7 +421,7 @@ export function traceEdges(impact, requirement, lookup, options={}, limit=8){
   for(const target of windowTargets(impact.targets||[],artifact,destinationWindow)){
     const dest=target.anchor
     if(!dest?.valid||dest.artifact!==artifact||(onlyAnchor&&dest.id!==onlyAnchor)||!acceptDest(dest))continue
-    for(const {t,node} of target.refs||[]){
+    for(const {t,node} of drawingRefs(target)){
       if(!inSubtree(node?.id))continue
       if(t.reviewState!=='approved'&&!(includeProposed&&t.reviewState==='proposed'))continue
       const owner=node.id===requirement.id?requirement:lookup(node.id)

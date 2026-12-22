@@ -174,6 +174,19 @@ const groupedVisible=traceEndpointGroups({targets:[
   {anchor:destinations[0],refs:[{t:{id:'T',reviewState:'approved'},node:requirement}]},
   {anchor:destinations[1],refs:[{t:{id:'T',reviewState:'approved'},node:requirement}]}
 ]},requirement,find,{artifact:'RTL'})
+// The bounded link-bar preview may contain only unapproved references.
+{
+  const preview={t:{id:'DRAFT',reviewState:'draft'},node:requirement}
+  const approved={t:{id:'APPROVED',reviewState:'approved'},node:requirement}
+  const targets=[{anchor:destinations[0],refs:Array(20).fill(preview),renderRefs:[approved]}]
+  const sourceIndex=createTraceSourceIndex(find)
+  for(const index of [undefined,sourceIndex]){
+    const result=traceEndpointGroups({targets},requirement,find,{artifact:'RTL',sourceIndex:index,
+      destinationWindow:{first:12,last:12}})
+    assert.equal(result.groups[0]?.trace,'APPROVED')
+  }
+  assert.equal(traceEdges({targets},requirement,find,{artifact:'RTL'})[0]?.trace,'APPROVED')
+}
 assert.equal(groupedVisible.overflow,false)
 let geometryChecks=0
 const filteredGeometry=traceEndpointGroups({targets:[

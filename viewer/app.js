@@ -992,9 +992,8 @@ function implementation(r){
   if(largeImpactEntry?.id===r.id)return largeImpactEntry.value
   const cached=impactCache.get(r.id)
   if(cached){impactCache.delete(r.id);impactCache.set(r.id,cached);return cached.value}
-  // Aggregate directly into the display shape. High fan-out links often point
-  // at the same source anchor; retaining one object per trace wastes memory
-  // because linkBar only renders the first 20 examples for each anchor.
+  // Keep the link-bar preview bounded and preserve drawable references for
+  // the independent trace index.
   const visited=new Set([r.id]),queue=[r.id],groups=new Map()
   let cursor=0,direct=0,indirect=0
   let followAnchor=null,followKey=null,previewAnchor=null,previewKey=null
@@ -1026,7 +1025,7 @@ function implementation(r){
           }
         }
         let group=groups.get(ref.anchorId)
-        if(!group){group={anchor:db.get(ref.anchorId),refs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false,anyDirect:false,anyIndirect:false,anyActive:false,anyStale:false};groups.set(ref.anchorId,group)}
+        if(!group){group={anchor:db.get(ref.anchorId),refs:[],renderRefs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false,anyDirect:false,anyIndirect:false,anyActive:false,anyStale:false};groups.set(ref.anchorId,group)}
         group.count++
         group.allApproved&&=t.reviewState==='approved'
         group.anyApproved||=t.reviewState==='approved'
@@ -1035,7 +1034,9 @@ function implementation(r){
         group.anyActive||=t.reviewState!=='stale'
         group.anyDirect||=owner===r.id
         group.anyIndirect||=owner!==r.id
-        if(group.refs.length<20)group.refs.push({ref,t,node})
+        const entry={ref,t,node}
+        if(group.refs.length<20)group.refs.push(entry)
+        if(t.reviewState==='approved'||t.reviewState==='proposed')group.renderRefs.push(entry)
       }
     }
   }
@@ -1059,7 +1060,7 @@ function implementation(r){
                components:[...components.values()],
                active:targets.filter(x=>x.anyActive).map(x=>x.anchor).filter(a=>a?.valid)}
   // Keep a weighted LRU and at most one oversized result.
-  const weight=Math.max(1,components.size+targets.reduce((sum,target)=>sum+1+target.refs.length,0))
+  const weight=Math.max(1,components.size+targets.reduce((sum,target)=>sum+1+target.refs.length+target.renderRefs.length,0))
   if(weight<=impactCacheBudget){
     const previous=impactCache.get(r.id)
     if(previous)impactCacheWeight-=previous.weight
@@ -3782,7 +3783,7 @@ function render(jump){
   const explicitTarget=rightKind==='rtl'&&explicitRTL&&impact.targets.find(
     target=>target.anchor?.id===explicitRTL.anchor.id)
   const explicitCandidate=explicitTarget?.anchor?.valid&&!explicitTarget.anyApproved&&
-    explicitTarget.refs.some(({t})=>t.reviewState==='proposed')
+    explicitTarget.anyProposed
   showCandidateBadge(explicitCandidate?explicitRTL.anchor:previewMode.candidateShown?autoAnchor:null)
   const autoKey=autoAnchor?code.id+'|'+autoAnchor.id:null
   const autoLine=autoKey&&autoKey!==lastAutoRTL?line(autoAnchor):undefined
