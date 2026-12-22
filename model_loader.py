@@ -1707,3 +1707,82 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
     model.diagnostics.sort(key=lambda d: (d["severity"], d["ruleId"], d["entityId"], d.get("artifactId", ""),
                                           tuple(d.get("span", {}).values()), d["message"]))
     return model
+
+
+@lru_cache(maxsize=1)
+def ai_quality_validator():
+    from jsonschema import Draft202012Validator
+    path = Path(__file__).resolve().parent / "schemas" / "ai-quality-regression-candidate.schema.json"
+    return Draft202012Validator(read_object(path))
+
+
+def validate_ai_quality(obj):
+    """Candidate GoldSet/Experiment check (docs/88 7.1). Raises ValueError on violation."""
+    kind = obj.get("kind") if isinstance(obj, dict) else None
+    if kind not in ("GoldSet", "Experiment"):
+        raise ValueError("unknown AI quality kind")
+    error = next(ai_quality_validator().iter_errors(obj), None)
+    if error:
+        raise ValueError(f"{error.json_path}: {error.message[:240]}")
+    if kind == "GoldSet":
+        ids = [case["id"] for case in obj["cases"]]
+        keys = [case["targetKey"] for case in obj["cases"]]
+        if len(set(ids)) != len(ids) or len(set(keys)) != len(keys):
+            raise ValueError("duplicate GoldSet case id or targetKey")
+        for case in obj["cases"]:
+            if case["authorRef"] in obj["reviewerRefs"]:
+                raise ValueError(f"case {case['id']}: author must be independent of reviewers")
+            if case["label"] == "defined" and not case["requiredAnchors"] and not case["normalControl"]:
+                raise ValueError(f"case {case['id']}: defined case needs requiredAnchors or normalControl")
+            required = {a["anchorRef"] for a in case["requiredAnchors"]}
+            if required & set(case["forbiddenCandidates"]):
+                raise ValueError(f"case {case['id']}: anchor both required and forbidden")
+
+
+def gold_context_leaks(gold, context_items):
+    """Return context items that reference gold content; gold must not enter generation/refutation context."""
+    secrets = {gold["id"], gold["digest"]}
+    for case in gold["cases"]:
+        secrets.add(case["id"])
+        secrets.update(case["forbiddenCandidates"])
+        secrets.update(a["expectation"] for a in case["requiredAnchors"])
+        for group in case["alternatives"]:
+            secrets.update(group)
+    return [item for item in context_items
+            if item in secrets or (isinstance(item, str) and any(s in item for s in (gold["id"], gold["digest"])))]
+
+
+def check_gold_split(development, evaluation):
+    """Development and evaluation GoldSets must be separate and share no target key."""
+    if development.get("split") != "development" or evaluation.get("split") != "evaluation":
+        raise ValueError("split labels must be development/evaluation")
+    if development["id"] == evaluation["id"] or development["digest"] == evaluation["digest"]:
+        raise ValueError("development and evaluation GoldSets must be distinct")
+    shared = {c["targetKey"] for c in development["cases"]} & {c["targetKey"] for c in evaluation["cases"]}
+    if shared:
+        raise ValueError(f"targetKey shared across split: {sorted(shared)[0]}")
+
+
+def compare_experiments(experiments):
+    """A/B/C/D comparison requires one gold, distinct baselines, same limits; otherwise unknown."""
+    if len({e["goldDigest"] for e in experiments}) != 1:
+        return "unknown"
+    if len({e["baselineKind"] for e in experiments}) != len(experiments):
+        return "unknown"
+    limits = {json.dumps(e["limits"], sort_keys=True) for e in experiments}
+    return "comparable" if len(limits) == 1 else "unknown"
+
+
+def trial_distribution(trials, repeat_count):
+    """Outcome counts over all planned trials; missing/failed trials stay in the denominator."""
+    outcomes = ("completed", "failed", "no_response", "budget_stopped")
+    counts = {name: 0 for name in outcomes}
+    for trial in trials:
+        if trial not in outcomes:
+            raise ValueError(f"unknown trial outcome: {trial}")
+        counts[trial] += 1
+    if len(trials) > repeat_count:
+        raise ValueError("more trials than repeatCount")
+    counts["not_run"] = repeat_count - len(trials)
+    counts["denominator"] = repeat_count
+    return counts
