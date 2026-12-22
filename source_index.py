@@ -40,6 +40,17 @@ def markdown_table_cells(text):
     """Split pipe cells using the viewer's escape and code-span rules."""
     if "|" not in text:
         return []
+    # Most specification tables have no escaped pipes or inline code.
+    # Let the string implementation split those rows in C.
+    if "\\" not in text and "`" not in text:
+        parts = text.split("|")
+        start = int(not parts[0].strip())
+        end = len(parts) - int(not parts[-1].strip())
+        return parts[start:end] or [""]
+    return _markdown_table_cells_complex(text)
+
+
+def _markdown_table_cells_complex(text):
     runs, following, nearest = [], {}, {}
     i = 0
     while i < len(text):

@@ -1,0 +1,9 @@
+{
+  "rows": 100000,
+  "equal": true,
+  "python": "3.10.9",
+  "system": "Windows-10-10.0.19045-SP0",
+  "scope": "Cell splitting only",
+  "complexMs": 3456.93,
+  "fastMs": 378.66
+}
