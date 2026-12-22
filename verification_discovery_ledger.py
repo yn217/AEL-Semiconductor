@@ -1,0 +1,190 @@
+"""docs/verification-obligation-discovery-contract.md v0.31 (candidate): target keys, durable queue,
+independent-review union, denominators and completion gate. Library only; approves nothing.
+Unknown denominators are None, never 0 or a guessed value."""
+import json
+
+VIEWPOINTS = ('FUNC', 'BND', 'CONC', 'RES', 'BP', 'SEQ', 'FSM', 'RST', 'ARB', 'ERR', 'CFG', 'CDC', 'RDC',
+              'CLK', 'PWR', 'PERF', 'END')
+STATES = ('queued', 'running', 'candidate', 'needs_input', 'failed', 'blocked', 'stale')
+ASSESSMENTS = ('applicable', 'not_applicable', 'undecided', 'not_assessed')
+FINDINGS = ('finding', 'no_finding', 'blocked', 'not_run')
+BATCH_LIMIT = 5
+MAX_ATTEMPTS = 3
+
+
+class LedgerError(Exception):
+    pass
+
+
+def target_key(requirementId, acceptanceId, profileId, viewpointId, partitionId, ruleVersion,
+               caseId=None, expectationId=None):
+    for name, v in (('requirementId', requirementId), ('acceptanceId', acceptanceId), ('profileId', profileId),
+                    ('partitionId', partitionId), ('ruleVersion', ruleVersion)):
+        if not isinstance(v, str) or not v:
+            raise LedgerError(f'{name} is required')
+    if viewpointId not in VIEWPOINTS:
+        raise LedgerError('viewpointId is not one of the 17 IDs: ' + str(viewpointId))
+    return json.dumps([requirementId, acceptanceId, profileId, viewpointId, partitionId, caseId,
+                       expectationId, ruleVersion], ensure_ascii=False)
+
+
+def viewpoint_assessment(state, reason=None, review_valid=False):
+    """Missing state is not_assessed. Not-applicable needs a reason and a valid review, else undecided."""
+    if state is None:
+        return 'not_assessed'
+    if state not in ASSESSMENTS:
+        raise LedgerError('unknown assessment: ' + str(state))
+    if state == 'not_applicable' and not (reason and review_valid):
+        return 'undecided'
+    return state
+
+
+def split_range(low, high):
+    """Boundary/representative values for an integer range; duplicates removed, no empty range invented."""
+    if not (isinstance(low, int) and isinstance(high, int)) or low > high:
+        return None
+    return sorted({low, low + 1, high - 1, high} & set(range(low, high + 1)))
+
+
+class DiscoveryQueue:
+    def __init__(self, scope_digest, max_attempts=MAX_ATTEMPTS, batch_limit=BATCH_LIMIT):
+        self.scope_digest, self.max_attempts, self.batch_limit = scope_digest, max_attempts, batch_limit
+        self.targets, self.cursor, self.quarantine, self.partial = {}, None, [], False
+        self._lease_seq = 0
+
+    def register(self, keys, cursor):
+        """Targets and the enumeration cursor change together; duplicate keys are idempotent."""
+        for k in keys:
+            json.loads(k)
+        for k in keys:
+            self.targets.setdefault(k, {'state': 'queued', 'attempts': 0, 'leaseToken': None, 'leaseExpiry': None,
+                                        'inputDigest': None, 'resultRefs': [], 'diagnostics': [], 'history': []})
+        self.cursor = cursor
+
+    def claim(self, now, ttl, input_digests, limit=None):
+        """CAS: only queued targets (or running ones whose lease expired) are leased."""
+        limit = min(limit or self.batch_limit, self.batch_limit)
+        picked = []
+        for k, t in self.targets.items():
+            if len(picked) >= limit:
+                break
+            if t['state'] == 'running' and t['leaseExpiry'] is not None and t['leaseExpiry'] <= now:
+                self._requeue(k, 'lease expired')
+            if t['state'] != 'queued':
+                continue
+            if k not in input_digests:
+                continue
+            self._lease_seq += 1
+            t.update(state='running', attempts=t['attempts'] + 1, leaseToken=f'L{self._lease_seq}',
+                     leaseExpiry=now + ttl, inputDigest=input_digests[k])
+            picked.append((k, t['leaseToken']))
+        return picked
+
+    def _requeue(self, key, reason):
+        t = self.targets[key]
+        t['history'].append(reason)
+        t['diagnostics'] = [reason]
+        t.update(leaseToken=None, leaseExpiry=None)
+        t['state'] = 'queued' if t['attempts'] < self.max_attempts else 'failed'
+
+    def commit(self, key, token, input_digest, result_refs):
+        """Valid lease and unchanged input only; otherwise the response is quarantined, state untouched."""
+        t = self.targets.get(key)
+        if t is None:
+            raise LedgerError('unknown target')
+        if t['state'] != 'running' or t['leaseToken'] != token or t['inputDigest'] != input_digest:
+            self.quarantine.append({'key': key, 'token': token, 'inputDigest': input_digest})
+            return False
+        if not result_refs:
+            self._requeue(key, 'empty response')
+            return False
+        t.update(state='candidate', resultRefs=list(result_refs), leaseToken=None, leaseExpiry=None)
+        return True
+
+    def release_unanswered(self, leased_keys, answered_keys):
+        """Batch partially answered: unanswered running targets return to the queue."""
+        for k in leased_keys:
+            if k not in answered_keys and self.targets[k]['state'] == 'running':
+                self._requeue(k, 'missing from batch response')
+
+    def stop_for_budget(self):
+        self.partial = True
+
+    def resume(self, key):
+        """Manual resume adds a new attempt; history is kept."""
+        t = self.targets[key]
+        if t['state'] not in ('failed', 'needs_input', 'blocked'):
+            raise LedgerError('target is not resumable: ' + t['state'])
+        t['state'] = 'queued'
+        t['attempts'] = min(t['attempts'], self.max_attempts - 1)
+        t['history'].append('manual resume')
+
+    def mark_stale(self, scope_digest):
+        """A changed scope keeps old work as stale; it is never moved into the current scope."""
+        self.scope_digest = scope_digest
+        for t in self.targets.values():
+            t['state'], t['leaseToken'] = 'stale', None
+
+    def counts(self):
+        by = {s: 0 for s in STATES}
+        for t in self.targets.values():
+            by[t['state']] += 1
+        return {'registered': len(self.targets), 'byState': by, 'unprocessed': len(self.targets) - by['candidate'],
+                'partial': self.partial, 'quarantined': len(self.quarantine)}
+
+
+def review_union(a, b):
+    """a, b: {ruleId: finding|no_finding|blocked|not_run} from independent passes. Union keeps one-sided findings."""
+    rules = sorted(set(a) | set(b))
+    out = {}
+    for r in rules:
+        va, vb = a.get(r, 'not_run'), b.get(r, 'not_run')
+        for v in (va, vb):
+            if v not in FINDINGS:
+                raise LedgerError('unknown review result: ' + str(v))
+        if 'finding' in (va, vb):
+            status = 'finding'
+        elif 'blocked' in (va, vb):
+            status = 'blocked'
+        elif 'not_run' in (va, vb):
+            status = 'not_run'
+        else:
+            status = 'no_finding'
+        out[r] = {'status': status, 'needsHumanReview': va != vb}
+    return out
+
+
+def rate(numerator, denominator):
+    if not isinstance(denominator, int) or isinstance(denominator, bool) or denominator <= 0:
+        return None
+    return numerator / denominator
+
+
+def denominators(source_units, blocked_artifacts, leaf_acceptances, profiles, target_keys):
+    """None inputs stay unknown. viewpoint denominator = leaf acceptances x profiles x 17."""
+    vp = None if leaf_acceptances is None or profiles is None else leaf_acceptances * profiles * len(VIEWPOINTS)
+    return {'source': source_units, 'sourceBlocked': blocked_artifacts, 'viewpoint': vp,
+            'target': None if target_keys is None else len(target_keys)}
+
+
+def completion_gate(*, queue_counts, assessments, unreviewed_targets, source_blocked, source_unclassified,
+                    scope_fixed):
+    """'固定scope内完了' only when nothing is unprocessed, undecided, not assessed, blocked or unreviewed."""
+    reasons = []
+    if not scope_fixed:
+        reasons.append('scope not fixed')
+    if queue_counts['registered'] == 0:
+        reasons.append('no targets')
+    if queue_counts['unprocessed']:
+        reasons.append('unprocessed targets')
+    if queue_counts['partial']:
+        reasons.append('stopped by budget')
+    if any(a in ('undecided', 'not_assessed') for a in assessments):
+        reasons.append('undecided or not assessed viewpoints')
+    if unreviewed_targets:
+        reasons.append('unreviewed targets')
+    if source_blocked:
+        reasons.append('blocked source artifacts')
+    if source_unclassified:
+        reasons.append('unclassified source units')
+    return {'complete': not reasons, 'label': '固定scope内完了' if not reasons else '未完了', 'reasons': reasons}
