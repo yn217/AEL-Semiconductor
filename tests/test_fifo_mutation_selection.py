@@ -1,12 +1,22 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run_fifo_decisions import MUTATIONS, RTL, input_digests, mutation_cases
+from run_fifo_decisions import MUTATIONS, RTL, input_digests, mutation_cases, run
 
 
 class MutationSelectionTest(unittest.TestCase):
+    def test_sva_defaults_to_baseline_without_behavioral_mutations(self):
+        with patch('run_fifo_sim.prepare_sva'), \
+                patch('run_fifo_decisions.mutation_cases', side_effect=AssertionError('mutation selected')), \
+                patch('run_fifo_decisions.subprocess.run', side_effect=RuntimeError('version probe')):
+            with self.assertRaisesRegex(RuntimeError, 'version probe'):
+                run('verilator', 'make', sva=True)
+        with self.assertRaises(ValueError):
+            run('verilator', 'make', sva=True, mutation_ids=['DATA-ORDER'])
+
     def test_input_fingerprints_include_both_scoreboards_and_optional_sva(self):
         inputs = input_digests()
         self.assertIn('tests/rtl/fifo_decision.cpp', inputs)

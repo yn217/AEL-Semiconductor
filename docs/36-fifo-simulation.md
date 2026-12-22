@@ -154,3 +154,7 @@ python tests/run_fifo_decisions.py --mutation DATA-ORDER \
 実行前後で入力ハッシュを照合し、変化した場合は結果を破棄する。
 記録には原本のハッシュ、各変異のコンパイル入力ハッシュ、make 引数を含む。
 この記録は独立した人による仕様レビューや SVA の合格を示さない。
+
+SVA を有効にした基準RTLのみの実行は `--sva` を指定する。
+故障注入とは併用しない。Linux の Verilator 5.034 で24行と12パタンが成功した
+[実行記録](../evidence/core/fifo-decision-sva-focused.json)を保存した。

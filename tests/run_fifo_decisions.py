@@ -88,7 +88,9 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
     raw = RTL.read_text(encoding='utf8')
     if sva and (mutations or mutation_ids):
         raise ValueError('Run behavioral mutations without --sva to identify the failing checker')
-    cases = mutation_cases(raw, all_mutations=mutations, selected=mutation_ids)
+    # SVA may terminate the simulator on a mutant before the behavioral
+    # checker reports its expected failure. Run the unmodified RTL only.
+    cases = [('baseline', raw, None)] if sva else mutation_cases(raw, all_mutations=mutations, selected=mutation_ids)
     rows = json.loads(ORACLE.read_text(encoding='utf8'))['rows']
     results = []
     with tempfile.TemporaryDirectory(prefix='sael-fifo-decisions-') as tmp:
