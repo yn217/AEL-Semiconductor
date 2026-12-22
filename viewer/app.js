@@ -5042,7 +5042,7 @@ function updateThreePaneAvailability(){
   const available=threePaneAvailable(bounds.width,bounds.height)
   threeButton.disabled=!available
   threeButton.title=available?'仕様・RTL・検証パタンを横並びで表示します。':
-    '仕様・RTL・検証パタンの表示にはワークスペースの幅1040px、高さ360px以上が必要です。'
+    '仕様・RTL・検証パタンの表示にはワークスペースの幅1146px(各ペイン360px以上)、高さ360px以上。収まらない場合は2ペインで表示しますが必要です。'
   if(!available&&threePane)setThreePane(false,true,true)
 }
 threeButton.onclick=()=>setThreePane(!threePane,true,true)

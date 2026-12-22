@@ -27,7 +27,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
     return aiDockAvailableWidth(workspace.getBoundingClientRect().width,
       inFlowRight?panel.getBoundingClientRect().width:0,inFlowRight)
   }
-  function minimumWorkspace(){return workspace.classList.contains('three-pane')?1040:776}
+  function minimumWorkspace(){return workspace.classList.contains('three-pane')?1146:776}
   function canPlaceRight(){return availableWidth()>=minimumWorkspace()+240}
   function layout(){
     const resolved=aiDockPlacement(preferredPlacement,availableWidth(),minimumWorkspace())
