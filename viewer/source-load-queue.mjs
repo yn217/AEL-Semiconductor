@@ -8,13 +8,16 @@ export function createSourceLoadQueue(){
       const prior=pending.get(id)
       if(reusable&&prior?.reusable&&key.length===prior.key.length&&
         key.every((value,index)=>Object.is(value,prior.key[index])))return prior.promise
+      let resolve,reject
+      const result=new Promise((yes,no)=>{resolve=yes;reject=no})
       const entry={key,reusable,promise:null}
-      let result
-      try{result=start()}catch(error){result=Promise.reject(error)}
-      entry.promise=Promise.resolve(result).finally(()=>{
+      entry.promise=result.finally(()=>{
         if(pending.get(id)===entry)pending.delete(id)
       })
       pending.set(id,entry)
+      // Starting a render can synchronously trigger another load. Publish the
+      // entry first so that the nested load can share or supersede it.
+      try{resolve(start())}catch(error){reject(error)}
       return entry.promise
     }
   }

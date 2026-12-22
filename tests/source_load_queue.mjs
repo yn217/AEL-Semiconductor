@@ -22,4 +22,18 @@ finish('next');await nextJump
 queue.forget('spec')
 await assert.rejects(queue.run('spec',key,()=>{throw Error('failed')}),/failed/)
 assert.equal(await queue.run('spec',key,()=>42),42)
+let nested,release
+const outer=queue.run('spec',key,()=>{
+  nested=queue.run('spec',['new'],()=>new Promise(resolve=>{release=resolve}))
+  return 'outer'
+})
+assert.equal(await outer,'outer')
+assert.equal(queue.run('spec',['new'],()=>assert.fail('duplicate nested load')),nested)
+release('nested');assert.equal(await nested,'nested')
+let shared
+const same=queue.run('spec',key,()=>{
+  shared=queue.run('spec',key,()=>assert.fail('duplicate synchronous load'))
+  return 7
+})
+assert.equal(shared,same);assert.equal(await same,7)
 console.log('Source load queue: PASS')
