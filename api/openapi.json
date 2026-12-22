@@ -2411,7 +2411,7 @@
         "summary": "Submit a decision case review (local, not approval)",
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}},
         "responses": {
-          "200": {"description": "Result of the submission", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "200": {"description": "Result of the submission", "content": {"application/json": {"schema": {"type": "object", "required": ["applicability", "reachability", "stimulusLegality", "anchorRefs", "reviewer", "reason", "createdAt", "revision"], "properties": {"applicability": {"type": "string"}, "reachability": {"type": "string"}, "stimulusLegality": {"type": "string"}, "anchorRefs": {"type": "array", "items": {"type": "string"}}, "reviewer": {"type": "string"}, "reason": {"type": "string"}, "createdAt": {"type": "string"}, "revision": {"type": "integer"}}}}}},
           "409": {"description": "Snapshot, profile or revision conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
@@ -2422,7 +2422,7 @@
         "summary": "Submit a decision rule review (local, not approval)",
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}},
         "responses": {
-          "200": {"description": "Result of the submission", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "200": {"description": "Result of the submission", "content": {"application/json": {"schema": {"type": "object", "required": ["decision", "reviewer", "reason", "revision", "createdAt"], "properties": {"decision": {"enum": ["approved", "rejected"]}, "reviewer": {"type": "string"}, "reason": {"type": "string"}, "revision": {"type": "integer"}, "createdAt": {"type": "string"}}}}}},
           "409": {"description": "Snapshot, profile or revision conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
@@ -2433,7 +2433,7 @@
         "summary": "Export a gap draft review bundle",
         "requestBody": {"required": true, "content": {"application/json": {"schema": {"type": "object"}}}},
         "responses": {
-          "200": {"description": "Result of the submission", "content": {"application/json": {"schema": {"type": "object"}}}},
+          "200": {"description": "Result of the submission", "content": {"application/json": {"schema": {"type": "object", "required": ["format", "status", "snapshotId", "profileId", "packets"], "properties": {"format": {"const": "sael-gap-review-bundle-v1"}, "status": {"const": "draft"}, "snapshotId": {"type": "string"}, "profileId": {"type": "string"}, "packets": {"type": "array", "items": {"type": "object", "additionalProperties": true, "required": []}}}}}}},
           "409": {"description": "Snapshot, profile or revision conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
