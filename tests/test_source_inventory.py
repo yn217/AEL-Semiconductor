@@ -1,5 +1,6 @@
 """L11 / REM-041 / EXP-AT-02 / EXP-D02: SourceUnit inventory keeps unprocessed specification units visible."""
 import json
+import hashlib
 import sys
 import unittest
 from pathlib import Path
@@ -44,6 +45,32 @@ def span(first, last, c0=1, c1=None, lines=DOC):
 
 
 class UnitSplit(unittest.TestCase):
+    def test_multiline_units_hash_without_slicing_the_source(self):
+        class Lines:
+            def __init__(self, rows):
+                self.rows = rows
+
+            def __len__(self):
+                return len(self.rows)
+
+            def __getitem__(self, index):
+                if isinstance(index, slice):
+                    raise AssertionError('Source slices materialize entire units')
+                return self.rows[index]
+
+        cases = [('paragraph', ['仕様😀'] * 20000),
+                 ('code_block', ['```sv', *(['assign x = y;'] * 20000), '```']),
+                 ('list_item', ['- 項目', '  続き']),
+                 ('footnote', ['[^1]: 注記', '    続き'])]
+        for kind, lines in cases:
+            with self.subTest(kind=kind):
+                unit, = si.units('A', Lines(lines))
+                content = '\n'.join(lines).encode('utf8')
+                identity = hashlib.sha256(kind.encode() + b'\0' + content).hexdigest()[:12]
+                self.assertEqual(unit['kind'], kind)
+                self.assertEqual(unit['id'], f'A:{identity}-1')
+                self.assertEqual(unit['contentDigest'], hashlib.sha256(content).hexdigest())
+
     def test_code_runs_and_unmatched_ticks_preserve_cell_spans(self):
         row = '| 😀 ``a`|b`` | `unclosed | 最後 |'
         cells = si._cells(row)

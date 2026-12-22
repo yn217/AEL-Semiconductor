@@ -140,19 +140,35 @@ def units(artifact_id, lines, *, emit=None):
 
     def add(kind, first, last, text, start_col=1, end_col=None, **extra):
         nonlocal parent, count
-        key = hashlib.sha256((kind + "\0" + text).encode("utf-8")).hexdigest()[:12]
+        identity = hashlib.sha256((kind + "\0").encode("utf-8"))
+        content = hashlib.sha256()
+        empty = True
+        for part in (text,) if isinstance(text, str) else text:
+            encoded = part.encode("utf-8")
+            identity.update(encoded)
+            content.update(encoded)
+            if part.strip():
+                empty = False
+        key = identity.hexdigest()[:12]
         seen[key] = seen.get(key, 0) + 1
         uid = f"{artifact_id}:{key}-{seen[key]}"
         count += 1
         unit = dict(id=uid, artifactRef=artifact_id, kind=kind, ordinal=count, parentUnitId=parent,
                            startLine=first, endLine=last, startColumn=start_col,
                            endColumn=end_col if end_col is not None else len(lines[last - 1]) + 1,
-                           contentDigest=_digest(text), empty=not text.strip(), **extra)
+                           contentDigest=content.hexdigest(), empty=empty, **extra)
         if emit is None:
             result.append(unit)
         else:
             emit(unit)
         return uid
+
+    def line_text(first, stop):
+        # Preserve the exact join semantics without materializing a whole unit.
+        for position in range(first, stop):
+            if position != first:
+                yield "\n"
+            yield lines[position]
 
     def blank(position):
         return not lines[position].strip()
@@ -171,7 +187,7 @@ def units(artifact_id, lines, *, emit=None):
                         and not lines[probe].strip()[len(closing.group(1)):].strip():
                     end = probe + 1
                     break
-            add("code_block", number, end, "\n".join(lines[index:end]))
+            add("code_block", number, end, line_text(index, end))
             index = end
             continue
         heading = HEADING.match(line)
@@ -205,7 +221,7 @@ def units(artifact_id, lines, *, emit=None):
                     end += 2                  # a blank line between indented paragraphs stays inside the footnote
                 else:
                     break
-            add("footnote", number, end, "\n".join(lines[index:end]))
+            add("footnote", number, end, line_text(index, end))
             index = end
             continue
         if LIST_ITEM.match(line):
@@ -213,7 +229,7 @@ def units(artifact_id, lines, *, emit=None):
             while end < total and lines[end].strip() and not LIST_ITEM.match(lines[end]) \
                     and lines[end].startswith((" ", "\t")):
                 end += 1
-            add("list_item", number, end, "\n".join(lines[index:end]))
+            add("list_item", number, end, line_text(index, end))
             index = end
             continue
         end = index + 1
@@ -221,7 +237,7 @@ def units(artifact_id, lines, *, emit=None):
                 or LIST_ITEM.match(lines[end]) or FOOTNOTE.match(lines[end]) or THEMATIC.match(lines[end])
                 or ("|" in lines[end] and end + 1 < total and TABLE_RULE.match(lines[end + 1]) and "-" in lines[end + 1])):
             end += 1
-        add("paragraph", number, end, "\n".join(lines[index:end]))
+        add("paragraph", number, end, line_text(index, end))
         index = end
     return result
 
