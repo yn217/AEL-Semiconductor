@@ -2342,6 +2342,18 @@ class _ValidationSources:
     def __init__(self, sources, stack, limit=8):
         self.sources, self.stack, self.limit = sources, stack, limit
         self.readers = {}
+        self.overflow_key = None
+        self.overflow = None
+        self.overflow_stack = None
+        # Keep one additional reader for consecutive accesses beyond the fixed
+        # cache. Its lease is closed and checked when the source changes.
+        stack.push(self)
+
+    def __exit__(self, exc_type, exc, tb):
+        if self.overflow_stack is not None:
+            self.overflow_stack.__exit__(exc_type, exc, tb)
+            self.overflow_stack = None
+        return False
 
     def get(self, key):
         source = self.sources.get(key)
@@ -2349,7 +2361,22 @@ class _ValidationSources:
             return None
         if key not in self.readers and len(self.readers) < self.limit:
             self.readers[key] = self.stack.enter_context(source_index.ValidationReader(source))
-        return self.readers.get(key, source)
+        if key in self.readers:
+            return self.readers[key]
+        if key != self.overflow_key:
+            if self.overflow_stack is not None:
+                self.overflow_stack.close()
+                self.overflow_stack = None
+                self.overflow_key = None
+            lease = ExitStack()
+            try:
+                reader = lease.enter_context(source_index.ValidationReader(source))
+            except BaseException:
+                lease.close()
+                raise
+            self.overflow_stack, self.overflow = lease, reader
+            self.overflow_key = key
+        return self.overflow
 
 
 def validate_requirement_response(model, task, plan, assignment, materialized, response):

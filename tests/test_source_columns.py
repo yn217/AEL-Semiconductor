@@ -5,12 +5,45 @@ from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from source_index import Changed, Source, ValidationReader, version
+from source_index import Changed, Source, UnsupportedNewline, ValidationReader, version
 from contextlib import ExitStack
 from task_router import _ValidationSources
 
 
 class SourceColumnsTest(unittest.TestCase):
+    def test_validation_reuses_overflow_reader_and_checks_eviction(self):
+        with tempfile.TemporaryDirectory() as folder:
+            sources = {}
+            for key in ('A', 'B', 'C'):
+                path = Path(folder) / (key + '.sv')
+                path.write_bytes(b'abc\n')
+                sources[key] = Source(path, version(path.stat()))
+            opened = []
+
+            class CountingReader(ValidationReader):
+                def __enter__(self):
+                    opened.append(self.source.path.stem)
+                    return super().__enter__()
+
+            with patch('source_index.ValidationReader', CountingReader), ExitStack() as stack:
+                readers = _ValidationSources(sources, stack, limit=1)
+                readers.get('A')
+                b = readers.get('B')
+                for _ in range(100):
+                    self.assertIs(readers.get('B'), b)
+                readers.get('A')
+                self.assertIs(readers.get('B'), b)
+                readers.get('C')
+                readers.get('B')
+            self.assertEqual(opened, ['A', 'B', 'C', 'B'])
+            with self.assertRaises(Changed):
+                with ExitStack() as stack:
+                    readers = _ValidationSources(sources, stack, limit=1)
+                    readers.get('A')
+                    readers.get('B')
+                    sources['B'].path.write_bytes(b'changed baseline')
+                    readers.get('C')
+
     def test_short_offsets_do_not_read_a_long_line(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "wide.sv"
@@ -65,14 +98,17 @@ class SourceColumnsTest(unittest.TestCase):
                     _ValidationSources({"ART": source}, stack).get("ART").range_text(1, 1, 2, 2)
                     path.write_bytes(b"changed")
 
-    def test_column_pages_preserve_embedded_cr_and_crlf_boundaries(self):
+    def test_column_pages_reject_standalone_cr_and_preserve_crlf_boundaries(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "source.sv"
             path.write_bytes(("😀" * 4 + "\rX\r\n次\n").encode("utf8"))
+            with self.assertRaises(UnsupportedNewline):
+                Source(path, version(path.stat()))
+            path.write_bytes(("😀" * 4 + "XY\r\n次\n").encode("utf8"))
             source = Source(path, version(path.stat()))
             first = source.columns(1, 1, 4)
             self.assertEqual(first, dict(text="😀" * 4, next=5))
-            self.assertEqual(source.columns(1, 5, 2), dict(text="\rX", next=None))
+            self.assertEqual(source.columns(1, 5, 2), dict(text="XY", next=None))
             self.assertEqual(source.columns(1, 7, 1), dict(text="", next=None))
             self.assertEqual(source.columns(2, 1, 1), dict(text="次", next=None))
             for args in ((1, 8, 1), (1, 1, 0), (1, 1, True), (True, 1, 1)):
