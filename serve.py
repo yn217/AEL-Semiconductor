@@ -79,6 +79,7 @@ ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT / "examples/sync_fifo"
 STATIC = {"/", "/app.js", "/artifact-tabs.js", "/style.css", "/graph.js", "/span-index.js", "/markdown-line.js", "/source-search.js", "/topology.js", "/hierarchy.js", "/source-diff.js", "/requirement-search.mjs", "/record-store.mjs", "/range-reader.mjs", "/manual-requirement.mjs", "/index-preview.mjs", "/matrix.js", "/matrix-data.js", "/matrix.css", "/review.js", "/review.css", "/task.js"}
 STATIC.add("/artifact-catalog.mjs")
+STATIC.add("/link-availability.mjs")
 STATIC.add("/deferred-topology.mjs")
 STATIC.add("/lazy-source-search.mjs")
 STATIC.add("/link-overlay.js")
@@ -688,8 +689,20 @@ def requires_trace_windows(rows):
     return False
 
 
+def excluded_rtl_links(records, profile):
+    """Count direct implementation links outside the selected profile."""
+    counts = {}
+    for record in records.values():
+        if (record.get("kind") == "Trace" and record.get("relation") == "implemented_by"
+                and profile not in record.get("scope", [])):
+            owner = record["from"]["id"]
+            counts[owner] = counts.get(owner, 0) + 1
+    return counts
+
+
 def display_records(model, *, compact_reviews=False):
     inline_budget = 512 * 1024
+    excluded = excluded_rtl_links(model.records, model.profile) if len(model.profiles) > 1 else {}
     for key, record in model.records.items():
         # Most record kinds are already immutable snapshot data and need no
         # display-only fields. Share those dictionaries with the model rather
@@ -728,6 +741,8 @@ def display_records(model, *, compact_reviews=False):
                 continue
             item = record.copy()
             item["execution"] = getattr(model,"execution",{}).get(key,"not_run")
+            if key in excluded:
+                item["outOfProfileRtlLinkCount"] = excluded[key]
         elif kind == "EvidenceRun":
             item = record.copy()
             item["freshness"] = getattr(model,"runs",{}).get(key,"unknown")

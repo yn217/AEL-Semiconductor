@@ -150,6 +150,14 @@ python -B tests/browser_file_open_scale.py .sael-cache/scale-repro --channel mse
 
 既定では Ctrl+Alt+1 で仕様、Ctrl+Alt+2 で RTL または検証ペインに移動する。比較バーの「移動キー設定」で各キーを変更または無効化できる。重複する割り当ては保存できない。設定はブラウザに保存される。移動先では選択範囲の行にフォーカスする。
 
+### RTL 関連範囲の空状態
+
+承認済み範囲、未承認候補、未解決アンカー、登録なしを区別する。選択中の要求に直接登録された
+実装リンクが別 profile にだけ存在する場合は、対象外の登録件数を索引で集計し、その旨を示す。
+対象外リンクの承認状態は評価しない。子要求経由の範囲は関連バーで確認する。
+限定試験は `node tests/link_availability.mjs` と
+`python -B -m unittest discover -s tests -p test_link_availability.py` を使用する。
+
 ### RTL の階層内検索
 
 同一モジュール内の入れ子スコープ検索では、識別子ごとの二次索引を共有する。索引は最大8件、合計100万投稿まで保持する。

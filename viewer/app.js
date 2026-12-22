@@ -23,6 +23,7 @@ import {mathExpressions,extractMathBlock,openMathPreview} from './math-preview.m
 import {setupDiagramPreviews} from './diagram-preview.mjs'
 import {createLazySourceSearch} from './lazy-source-search.mjs'
 import {createArtifactCatalog} from './artifact-catalog.mjs'
+import {rtlAvailability} from './link-availability.mjs'
 import {setupTraceDock} from './trace-dock.mjs'
 import {RecordStore} from './record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from './source-window.mjs'
@@ -3772,7 +3773,7 @@ function render(jump){
       leftRtlRanges=[];leftRtlJumpId=null
       cancelSourceLoad('spec');mounted.delete('spec')
       const pane=$('spec'), message=document.createElement('p')
-      message.textContent='この要求に承認済みの RTL リンクはありません。'
+      message.textContent=rtlAvailability(shownImpact,r).label
       pane.replaceChildren(message)
       if(shownImpact.previewAnchor){
         const candidate=document.createElement('button')
@@ -3882,7 +3883,7 @@ function render(jump){
   independentNotice.hidden=!(rightKind==='rtl'&&follow&&!codeFile&&defaultFile('rtl'))
   if(!independentNotice.hidden){
     const label=document.createElement('span')
-    label.textContent='承認済み関連範囲なし · RTL原文を独立表示'
+    label.textContent=rtlAvailability(impact,code).label+' · RTL原文を独立表示'
     independentNotice.replaceChildren(label)
     if(hasPreview){
       const candidate=document.createElement('button')

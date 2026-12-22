@@ -708,7 +708,7 @@ class BrowseIndex:
             row = self.records[key]
             item = {name:row[name] for name in ("id","kind","title","statement","parent",
                         "verificationScope","execution","sourceAnchors","acceptance","applicability",
-                        "requiredRelations") if name in row}
+                        "requiredRelations","outOfProfileRtlLinkCount") if name in row}
             if len(row["sourceAnchors"]) > 5000:
                 item["deferredSourceCount"] = len(row["sourceAnchors"])
                 # Individual IDs remain available through trace-dock-sources.
