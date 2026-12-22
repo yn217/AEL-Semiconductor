@@ -32,6 +32,12 @@ jobs:
           python-version: '3.12'
       - name: Install pinned dependencies
         run: python -m pip install -r requirements.txt
+      - name: Check local links in docs
+        run: python tools/audit_spec_links.py
+      - name: Check import boundaries and viewer static imports
+        run: |
+          python tests/test_import_boundary.py
+          python tests/test_viewer_static_imports.py
       - name: Check offline CLI on clean and changed fixtures
         run: python -m unittest discover -s tests -p test_offline_cli_reproducible.py -v
       - name: Upload reproducibility report
