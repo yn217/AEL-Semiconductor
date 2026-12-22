@@ -208,12 +208,16 @@ def classify(left, right, solver_results=None, snapshot_id=None):
     out.update(matchedCheckpointPairs=matched, unmatchedLeft=[c.get('id') for c in ul],
                unmatchedRight=[c.get('id') for c in ur])
     if ul or ur:
-        if {_check_key(c) for c in ul} & {_check_key(c) for c in ur}:
+        named_l = [c for c in ul if c.get('observationRef') is not None]
+        named_r = [c for c in ur if c.get('observationRef') is not None]
+        if {_check_key(c) for c in named_l} & {_check_key(c) for c in named_r}:
             return done('unknown', 'same observation and time carry different expectations')
-        if {c.get('observationRef') for c in ul} & {c.get('observationRef') for c in ur}:
+        if {c.get('observationRef') for c in named_l} & {c.get('observationRef') for c in named_r}:
             return done('unknown', 'same observation point is checked at different times')
         if matched:
             return done('partial_overlap', 'same stimulus; expectations or observations are missing on one side')
+        if not named_l and not named_r:
+            return done('partial_overlap', 'same stimulus; checks lack observation identity and differ; not merged')
         return done('distinct', 'same stimulus but no expectation is shared')
     if a['obligationRefs'] != b['obligationRefs']:
         return done('partial_overlap', 'same stimulus and checks; obligations differ')
@@ -238,6 +242,59 @@ def classify(left, right, solver_results=None, snapshot_id=None):
                     direction='right_in_left')
     return done('unknown', 'conditions are incomparable in both directions')
 
+
+
+def _query(solver, name, left, right):
+    if not callable(solver):
+        return None
+    return solver(dict(task=name, left=left, right=right))
+
+
+def classify_pair(left, right, solver=None, snapshot_id=None):
+    """Classify two signatures. `solver(task)` returns {status: sat|unsat|...}; any undecided answer gives unknown.
+    Without a solver, strict subsets of preconditionRefs (a conjunction) decide inclusion syntactically."""
+    results = {}
+    if callable(solver):
+        for name in ('leftInRight', 'rightInLeft'):
+            results[name] = _query(solver, name, left, right)
+            status, _ = _usable(results[name], snapshot_id, left.get('profileId'))
+            if status is None:
+                out = classify(left, right, results, snapshot_id)
+                return dict(out, classification='unknown',
+                            rationale='solver result undecided: %s' % name)
+    else:
+        lp, rp = left.get('preconditionRefs'), right.get('preconditionRefs')
+        if isinstance(lp, list) and isinstance(rp, list) and set(lp) != set(rp):
+            if set(lp) < set(rp):
+                results = dict(leftInRight=dict(status='sat'), rightInLeft=dict(status='unsat'))
+            elif set(rp) < set(lp):
+                results = dict(leftInRight=dict(status='unsat'), rightInLeft=dict(status='sat'))
+    return classify(left, right, results, snapshot_id)
+
+
+def propose_merge(left, right, survivor='left', approved=False, legacyEvidence=None, ids=None,
+                  refutations=()):
+    """Candidate only: never merges. Original obligations, ids and old evidence are kept as-is;
+    refuted or non-equivalent pairs are blocked."""
+    if survivor not in ('left', 'right'):
+        raise ValueError('survivor must be left or right')
+    ids = ids or {}
+    result = classify_pair(left, right)
+    refuted = sorted({r for r in refutations if r in (ids.get('left'), ids.get('right'))})
+    blockers = []
+    if result['classification'] not in ('exact', 'equivalence_candidate'):
+        blockers.append('classification is %s' % result['classification'])
+    if refuted:
+        blockers.append('refuted: %s' % ', '.join(refuted))
+    if left.get('obligationRefs') != right.get('obligationRefs'):
+        blockers.append('obligations differ; each must be mapped and reviewed')
+    return dict(state='proposed', autoMerge=False, approvalGranted=False, humanApprovalRequired=True,
+                survivor=survivor, classification=result['classification'],
+                originalIds=[i for i in (ids.get('left'), ids.get('right')) if i],
+                originalObligations=dict(left=list(left.get('obligationRefs') or []),
+                                         right=list(right.get('obligationRefs') or [])),
+                legacyEvidence=copy.deepcopy(legacyEvidence or {}), migratedResults=False,
+                blockers=blockers)
 
 
 STATES = ("proposed", "approved", "rejected")
