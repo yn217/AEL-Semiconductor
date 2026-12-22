@@ -763,6 +763,14 @@ class RouterTests(unittest.TestCase):
                           and item["profileId"] == model.profile
                           and item["applicability"] == "applicable")
         request, ranges = prepare_pattern_task(model, "TASK-PATTERN-001", [requirement_id])
+        import json
+        for ref in request.slices:
+            payload = ranges[ref.range_id]
+            metadata = dict(artifactId=ref.artifact_id, rangeId=ref.range_id,
+                            startByte=ref.start_byte, endByte=ref.end_byte,
+                            startLine=ref.start_line, endLine=ref.end_line,
+                            digest=ref.digest, text=payload.decode('utf8'))
+            self.assertEqual(ref.planning_bytes, len(json.dumps(metadata, ensure_ascii=False).encode('utf8')) + 1)
         provider = ProviderSpec("MODEL-B", "Local-Pattern", frozenset({"propose_pattern"}),
                                 600_000, frozenset({"internal"}), is_local=True)
         plan = TaskRouter().plan(request, [provider])

@@ -2511,7 +2511,10 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
         total += len(payload)
         range_id = f"RANGE-PATTERN-{index:04d}"
         ranges[range_id] = payload
-        refs.append(ContextSlice("ART-VERIF-CONTEXT", range_id, 0, len(payload), sha256(payload).hexdigest()))
+        # Pattern contexts are JSON embedded in a provider JSON string. Account
+        # for escaping and range metadata before choosing a provider budget.
+        refs.append(ContextSlice("ART-VERIF-CONTEXT", range_id, 0, len(payload),
+                                 sha256(payload).hexdigest(), json_text_bytes=_json_text_bytes(payload)))
     if not refs:
         raise ValueError("pattern context exceeds configured byte limit; create smaller tasks")
     next_batch = batch_start + len(refs)
