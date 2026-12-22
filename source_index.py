@@ -1176,9 +1176,17 @@ class Source:
         if not 1 <= len(term) <= 128 or "\n" in term or "\r" in term or not 1 <= line <= self.lines or column < 1:
             raise ValueError("Invalid search arguments")
         with self._cache_lock:
-            known_empty = (line, column) == (1, 1) and term in self._empty_searches
-            if known_empty:
-                self._empty_searches.move_to_end(term)
+            known_empty = False
+            if (line, column) == (1, 1):
+                # Searches are case-sensitive literals. If a fully scanned
+                # source lacks a substring, it also lacks any term containing
+                # that substring. This avoids rereading large files while
+                # users extend an unsuccessful search in the viewer.
+                absent = term if term in self._empty_searches else next(
+                    (value for value in self._empty_searches if value in term), None)
+                known_empty = absent is not None
+                if known_empty:
+                    self._empty_searches.move_to_end(absent)
         if known_empty:
             self.check_cached_path()
             if cancel is not None and cancel.is_set():
