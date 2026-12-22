@@ -1,0 +1,62 @@
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import performance_view as pv
+
+B = dict(id="B1", metricRef="M1", limit=16, comparison=">=", aggregation="mean", unit="GB/s")
+M = dict(id="X1", metricRef="M1", value=16, aggregation="mean", unit="GB/s", sampleCount=5, snapshot="s1", profile="p")
+
+
+class ViewTests(unittest.TestCase):
+    def rows(self, **kw):
+        return pv.budget_vs_measured([B], [dict(M, **kw)], "s1", "p")
+
+    def test_pass_boundary_and_fail(self):
+        self.assertEqual(self.rows()[0]["status"], "pass")
+        self.assertEqual(self.rows(value=15.9)[0]["status"], "fail")
+
+    def test_unknown_cases(self):
+        for kw, reason in [(dict(aggregation="max"), "aggregation_mismatch"), (dict(snapshot="s0"), "stale_snapshot_or_profile"),
+                           (dict(profile="q"), "stale_snapshot_or_profile"), (dict(unit="MB/s"), "unit_mismatch"),
+                           (dict(sampleCount=0), "measurement_undefined"), (dict(value=None), "measurement_undefined")]:
+            r = self.rows(**kw)[0]
+            self.assertEqual((r["status"], r["reason"]), ("unknown", reason))
+        self.assertEqual(pv.budget_vs_measured([B], [], "s1", "p")[0]["reason"], "measurement_missing")
+        self.assertEqual(pv.budget_vs_measured([dict(B, limit=None)], [M], "s1", "p")[0]["reason"], "budget_undefined")
+
+    def test_zero_is_not_missing(self):
+        self.assertEqual(self.rows(value=0)[0]["status"], "fail")
+
+    def test_distribution(self):
+        d = pv.distribution([1, 2, 3, 4], bins=2)
+        self.assertEqual((d["counts"], d["min"], d["max"]), ([2, 2], "1", "4"))
+        self.assertEqual(pv.distribution([5, 5], bins=3)["counts"], [2, 0, 0])
+        self.assertEqual(pv.distribution([])["status"], "unknown")
+        self.assertEqual(pv.distribution([1, "x"])["status"], "unknown")
+
+    def test_timeline(self):
+        t = pv.timeline([dict(id="b", requestNs=5, responseNs=9), dict(id="a", requestNs=1),
+                         dict(id="c"), dict(id="d", requestNs=7, responseNs=3)])
+        self.assertEqual([r["id"] for r in t["items"]], ["a", "b", "d"])
+        self.assertEqual([r["status"] for r in t["items"]], ["incomplete", "complete", "incomplete"])
+        self.assertEqual(t["items"][1]["latencyNs"], "4")
+        self.assertEqual(t["unknown"], [dict(id="c", reason="request_time_missing")])
+
+    def test_stall_causality_needs_evidence(self):
+        c = pv.stall_candidates([dict(resource="fifo"), dict(resource="fifo", evidenceRefs=["E1"]),
+                                 dict(resource="bus"), dict(resource=None)])
+        self.assertEqual([(g["resource"], g["causality"], g["label"]) for g in c],
+                         [("fifo", "evidenced", "candidate"), ("bus", "unknown", "candidate")])
+
+    def test_build_view_requires_snapshot_profile(self):
+        with self.assertRaises(ValueError):
+            pv.build_view({}, "", "p")
+        v = pv.build_view({"budgets": [B], "measurements": [M]}, "s1", "p")
+        self.assertEqual(v["distribution"]["status"], "unknown")
+        self.assertEqual(v["budgets"][0]["status"], "pass")
+
+
+if __name__ == "__main__":
+    unittest.main()
