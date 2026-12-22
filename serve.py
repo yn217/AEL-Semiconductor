@@ -20,6 +20,7 @@ import time
 import uuid
 from datetime import datetime, timezone
 from source_index import version
+import security_confidentiality
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
@@ -3092,18 +3093,17 @@ class Handler(BaseHTTPRequestHandler):
                               and self.headers.get("Sec-Fetch-Site") == "same-site"
                               and self.headers.get("Sec-Fetch-Mode") == "navigate"
                               and self.headers.get("Sec-Fetch-Dest") == "document" and not origin)
-        if (host not in (f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}")
-                or ((write or origin) and origin != "http://" + host)
-                or (self.headers.get("Sec-Fetch-Site", "none") not in ("same-origin","none")
-                    and not project_navigation)):
+        if not security_confidentiality.host_origin_allowed(
+                host, origin, self.server.server_port, write=write, navigation=project_navigation,
+                fetch_site=self.headers.get("Sec-Fetch-Site", "none")):
             self.error(403, "Local origin required")
             return False
         with INIT:
             if not hasattr(self.server, "state"):
                 self.server.state = State(self.server)
         self.state = self.server.state
-        if self.path.startswith("/api/v1/") and not secrets.compare_digest(
-                self.headers.get("X-SAEL-Session", "").encode(), self.state.token.encode()):
+        if self.path.startswith("/api/v1/") and not security_confidentiality.session_valid(
+                self.headers.get("X-SAEL-Session", ""), self.state.token):
             self.error(401, "Invalid session")
             return False
         return True
@@ -3141,7 +3141,7 @@ class Handler(BaseHTTPRequestHandler):
         if compressed:
             self.send_header("Content-Encoding", "gzip")
         self.send_header("X-Content-Type-Options","nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
+        self.send_header("Content-Security-Policy", security_confidentiality.CSP)
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
