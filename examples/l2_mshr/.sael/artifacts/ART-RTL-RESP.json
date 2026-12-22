@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-RTL-RESP",
+  "title": "rtl/l2_mshr_resp_ctrl.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "rtl",
+  "path": "rtl/l2_mshr_resp_ctrl.sv",
+  "contentHash": "bb632af737ee4decf2f410f882973b2c4540d601f50af5d2958cb1eaf43af8af",
+  "profiles": [
+    "default"
+  ]
+}

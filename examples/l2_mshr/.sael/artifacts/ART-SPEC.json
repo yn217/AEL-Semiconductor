@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-SPEC",
+  "title": "specs/l2_mshr.md",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "spec",
+  "path": "specs/l2_mshr.md",
+  "contentHash": "627724717df2db9f03c8d05e40b245f0141e3c78d67656539a836bfd50450faf",
+  "profiles": [
+    "default"
+  ]
+}
