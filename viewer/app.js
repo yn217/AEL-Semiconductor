@@ -395,7 +395,7 @@ const columnDialog=document.createElement('dialog')
 columnDialog.setAttribute('aria-label','原文の列表示')
 columnDialog.innerHTML='<header><strong>原文の列表示</strong><button data-close>閉じる</button></header>'+
   '<form><label>開始列 <input type="number" min="1" required value="1"></label><button>移動</button></form>'+
-  '<p role="status"></p><pre></pre><nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'
+  '<p role="status"></p><pre></pre><nav aria-label="原文の列移動"><button type="button" data-prev>前の列</button><button type="button" data-next>次の列</button></nav>'
 document.body.append(columnDialog)
 const linkedColumnPanels=new Map(['spec','rtl'].map(id=>{
   const panel=document.createElement('aside')
@@ -472,6 +472,9 @@ function paintColumns(text,spans,line,start){
   columnDialog.querySelector('pre').replaceChildren(fragment)
 }
 async function showColumns(start){
+  columnNext=null
+  columnDialog.querySelector('[data-prev]').disabled=true
+  columnDialog.querySelector('[data-next]').disabled=true
   columnRequest?.abort()
   const controller=new AbortController()
   columnRequest=controller

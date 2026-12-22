@@ -572,8 +572,8 @@ export function createSvContextCache(fetchContext,{maxEntries=16,maxPending=3}={
 
 // Warm reads are shared with navigation. Canceling a navigation leaves the
 // bounded warm read available to another consumer of the same immutable URL.
-export function createSourceRowLoader(pages,fetchRows,{maxWarm=3}={}){
-  const pending=new Map(), flights=new Map()
+export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxOversized=128}={}){
+  const pending=new Map(), flights=new Map(), oversized=new Set()
   function sharedRead(url,signal){
     if(signal?.aborted)return Promise.reject(signal.reason||new DOMException('Aborted','AbortError'))
     let flight=flights.get(url)
@@ -581,7 +581,15 @@ export function createSourceRowLoader(pages,fetchRows,{maxWarm=3}={}){
       const controller=new AbortController()
       flight={controller,users:0,done:false}
       flights.set(url,flight)
-      try{flight.promise=Promise.resolve(fetchRows(url,controller.signal))}
+      try{flight.promise=Promise.resolve(fetchRows(url,controller.signal)).then(result=>{
+        // URLs include the source hash and first line. A size rejection is
+        // stable for that version, so subsequent reads can use the preview.
+        if(result?.status===422&&maxOversized>0){
+          oversized.delete(url);oversized.add(url)
+          while(oversized.size>maxOversized)oversized.delete(oversized.values().next().value)
+        }
+        return result
+      })}
       catch(error){flight.promise=Promise.reject(error)}
       const finish=()=>{
         flight.done=true
@@ -611,6 +619,7 @@ export function createSourceRowLoader(pages,fetchRows,{maxWarm=3}={}){
     read(url,signal){
       if(signal?.aborted)return Promise.reject(signal.reason||new DOMException('Aborted','AbortError'))
       if(pages.has(url))return Promise.resolve({status:200,rows:pages.get(url)})
+      if(oversized.has(url))return Promise.resolve({status:422,rows:[]})
       const warm=pending.get(url)
       if(!warm)return sharedRead(url,signal)
       const shared=warm.catch(error=>{
@@ -626,6 +635,7 @@ export function createSourceRowLoader(pages,fetchRows,{maxWarm=3}={}){
     },
     warm(url){
       if(pages.has(url))return Promise.resolve({status:200,rows:pages.get(url)})
+      if(oversized.has(url))return Promise.resolve(null)
       if(pending.has(url))return pending.get(url)
       if(pending.size>=maxWarm)return Promise.resolve(null)
       const task=sharedRead(url).then(result=>{
