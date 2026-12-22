@@ -3,10 +3,20 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from run_fifo_decisions import MUTATIONS, RTL, mutation_cases
+from run_fifo_decisions import MUTATIONS, RTL, input_digests, mutation_cases
 
 
 class MutationSelectionTest(unittest.TestCase):
+    def test_input_fingerprints_include_both_scoreboards_and_optional_sva(self):
+        inputs = input_digests()
+        self.assertIn('tests/rtl/fifo_decision.cpp', inputs)
+        self.assertIn('tests/rtl/fifo_verilator.cpp', inputs)
+        self.assertIn('tests/contracts/fifo-decision-oracle.json', inputs)
+        self.assertNotIn('examples/sync_fifo/verif/fifo_sva.sv', inputs)
+        with_sva = input_digests(True)
+        self.assertTrue(inputs.items() <= with_sva.items())
+        self.assertIn('examples/sync_fifo/verif/fifo_sva.sv', with_sva)
+
     def test_selected_mutations_are_independent_and_deduplicated(self):
         raw = RTL.read_text(encoding='utf8')
         cases = mutation_cases(raw, selected=['MUT-02', 'MUT-02', 'MUT-06'])

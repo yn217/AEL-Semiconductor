@@ -139,3 +139,18 @@ python sael.py --project .sael-cache/fifo-review-20261221 serve
 
 出力先には未作成のディレクトリを指定する。復元は保存済み実行の再表示であり、
 新しいシミュレーションの実行ではない。
+
+## 決定表とデータ順序の限定実行
+
+```sh
+python tests/run_fifo_decisions.py --mutation DATA-ORDER \
+  --make-arg=CXX=g++ --make-arg=AR=ar --make-arg=LINK=g++ \
+  --report .sael-cache/fifo-decision-focused.json
+```
+
+[限定実行記録](../evidence/core/fifo-decision-focused.json)は Linux の Verilator 5.034 を使用した。
+基準RTLで24行と12パタンが成功し、読み出し順序を変更したコピーでは
+`VP-FIFO-001-01 CP-01 data order` が失敗した。SVA は無効。
+実行前後で入力ハッシュを照合し、変化した場合は結果を破棄する。
+記録には原本のハッシュ、各変異のコンパイル入力ハッシュ、make 引数を含む。
+この記録は独立した人による仕様レビューや SVA の合格を示さない。

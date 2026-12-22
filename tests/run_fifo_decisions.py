@@ -74,7 +74,17 @@ def header(rows):
             'static const DecisionRow decision_rows[] = {\n' + ',\n'.join(lines) + '\n};\n')
 
 
+def input_digests(sva=False):
+    """Bind a run to the runner, oracle, RTL and both scoreboard inputs."""
+    paths = [Path(__file__).resolve(), ORACLE, RTL, ROOT / 'tests/rtl/fifo_decision.cpp',
+             ROOT / 'tests/rtl/fifo_verilator.cpp']
+    if sva:
+        paths.extend((ROOT / 'tests/run_fifo_sim.py', ROOT / 'examples/sync_fifo/verif/fifo_sva.sv'))
+    return {path.relative_to(ROOT).as_posix(): sha256(path.read_bytes()).hexdigest() for path in paths}
+
+
 def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None):
+    inputs = input_digests(sva)
     raw = RTL.read_text(encoding='utf8')
     if sva and (mutations or mutation_ids):
         raise ValueError('Run behavioral mutations without --sva to identify the failing checker')
@@ -119,10 +129,14 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
             else:
                 passed = proc.returncode == 1 and any(
                     line.startswith('FAIL ') and expected in line for line in output.splitlines())
-            results.append(dict(mode=mode, passed=passed, exitCode=proc.returncode,
+            results.append(dict(mode=mode, compiledRtlSha256=sha256(source.encode('utf8')).hexdigest(),
+                                passed=passed, exitCode=proc.returncode,
                                 observations=[line for line in output.splitlines()
                                               if line.startswith(('ROW_PASS ', 'CP_PASS ', 'CASE_PASS ', 'FAIL '))]))
-    return dict(tool=version, svaEnabled=sva, oracleSha256=sha256(ORACLE.read_bytes()).hexdigest(),
+    if inputs != input_digests(sva):
+        raise ValueError('FIFO inputs changed during execution; discard this run')
+    return dict(tool=version, svaEnabled=sva, inputSha256=inputs, makeArgs=list(make_args),
+                oracleSha256=sha256(ORACLE.read_bytes()).hexdigest(),
                 rtlSha256=sha256(RTL.read_bytes()).hexdigest(), results=results,
                 passed=all(r['passed'] for r in results))
 
