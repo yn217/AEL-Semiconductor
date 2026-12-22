@@ -3,9 +3,11 @@
 Each obligation is counted once. Only current approvals and current evidence
 can satisfy a metric. Multiple current runs require an explicit selection.
 """
+import json
 from collections import defaultdict
+from pathlib import Path
 
-from model_loader import approved_na
+from model_loader import approved_na, digest
 
 
 def measurements(model, requirement_ids=None, run_id=None):
@@ -173,3 +175,61 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
 def summary(model):
     """Compute aggregate counts without retaining per-obligation report rows."""
     return report(model, summary_only=True)["summary"]
+
+
+FUNCTIONAL_COVERAGE_SCHEMA = Path(__file__).resolve().parent / "schemas/functional-coverage-candidate.schema.json"
+
+
+def functional_coverage_digest(data):
+    """Digest of definitions and bins only; measurements are bound to it."""
+    return digest({"definitions": data.get("definitions", []), "bins": data.get("bins", [])})
+
+
+def check_functional_coverage(data):
+    """Return error strings for a docs/57 9.1 candidate payload (empty list = consistent)."""
+    from jsonschema import Draft202012Validator
+    schema = json.loads(FUNCTIONAL_COVERAGE_SCHEMA.read_text(encoding="utf8"))
+    errors = [f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: {e.message}"
+              for e in Draft202012Validator(schema).iter_errors(data)]
+    if errors:
+        return sorted(errors)
+    definitions = data.get("definitions", [])
+    bins = data.get("bins", [])
+    parents = {ref for d in definitions for ref in (*d["coverpointRefs"], *d["crossRefs"])}
+    seen = set()
+    for kind, items in (("definition", definitions), ("bin", bins)):
+        for item in items:
+            if (kind, item["id"]) in seen:
+                errors.append(f"duplicate {kind} id: {item['id']}")
+            seen.add((kind, item["id"]))
+    for item in bins:
+        if item["parentRef"] not in parents:
+            errors.append(f"bin {item['id']}: unknown parentRef {item['parentRef']}")
+    bin_ids = {item["id"] for item in bins}
+    keys = set()
+    for m in data.get("measurements", []):
+        if m["binRef"] not in bin_ids:
+            errors.append(f"measurement {m['runId']}/{m['binRef']}: unknown binRef")
+        key = (m["runId"], m["instanceRef"], m["binRef"])
+        if key in keys:
+            errors.append(f"duplicate measurement: {'/'.join(key)}")
+        keys.add(key)
+    return sorted(errors)
+
+
+def measurement_state(measurement, current_digest=None):
+    """Classify one measurement without turning missing data into zero.
+
+    A digest from another definition version is reported as unknown, not reused.
+    """
+    status = measurement.get("status")
+    if current_digest is not None and measurement.get("definitionDigest") != current_digest:
+        return {"state": "unknown", "hitCount": None, "reason": "definition_digest_mismatch"}
+    if status == "measured":
+        count = measurement.get("hitCount")
+        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+            return {"state": "unknown", "hitCount": None, "reason": "measured_without_count"}
+        return {"state": "hit" if count else "zero_hit", "hitCount": count, "reason": None}
+    if status in ("not_collected", "unsupported"):
+        return {"state": status, "hitCount": None, "reason": None}
+    return {"state": "unknown", "hitCount": None, "reason": "status_unknown"}
