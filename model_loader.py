@@ -2079,3 +2079,17 @@ def check_ras_records(records, snapshot_id, profile_id):
             elif max(r["bitPositions"]) >= target["dataBits"] + target["checkBits"]:
                 add("RAS-BIT-RANGE", r, "bitPositions outside dataBits+checkBits")
     return findings
+
+
+def load_solver_query(task):
+    """Validate a solver query candidate (docs/91 8.3) and return it unchanged. Not a record kind."""
+    from jsonschema import Draft202012Validator
+    schema = json.loads((Path(__file__).resolve().parent / "schemas/solver-reachability-candidate.schema.json")
+                        .read_text(encoding="utf-8"))
+    error = next(Draft202012Validator(schema).iter_errors(task), None)
+    if error:
+        raise ValueError(f"{error.json_path}: {error.message[:240]}")
+    expectations = task.get("expectations")
+    if expectations is not None and len(expectations) != len(task["queries"]):
+        raise ValueError("$.expectations: one expectation per condition required")
+    return task
