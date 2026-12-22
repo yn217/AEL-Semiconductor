@@ -79,6 +79,13 @@ def load_map():
     if set(entries) != required:
         raise ValueError(f"Acceptance IDs differ: {sorted(set(entries) ^ required)}")
     for case, entry in entries.items():
+        if "manualEvidence" in entry:
+            path = (ROOT / entry["manualEvidence"]).resolve()
+            if not path.is_relative_to(ROOT / "evidence/browser") or not path.is_file():
+                raise ValueError(f"{case}: invalid manual evidence")
+            record = json.loads(path.read_text("utf8"))
+            if record.get("case") != case or not record.get("observations"):
+                raise ValueError(f"{case}: invalid manual evidence record")
         if "recordedBrowser" in entry:
             path = (ROOT / entry["recordedBrowser"]).resolve()
             if not path.is_relative_to(ROOT / "evidence/browser") or not path.is_file():

@@ -242,6 +242,7 @@
     "gap": "CSS画面幅換算の寸法を内蔵ブラウザで確認。実ズームと視認性の独立レビューは未確認"
   },
   "AT-023": {
+    "manualEvidence": "evidence/browser/at023-keyboard-manual.json",
     "tests": [
       "viewer_keyboard.py",
       "browser_keyboard_traversal.py"
