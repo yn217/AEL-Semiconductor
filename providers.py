@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -239,6 +240,25 @@ def _open_provider(request, timeout):
     return urllib.request.build_opener(_NoProviderRedirect()).open(request, timeout=timeout)
 
 
+def _open_with_retry(request, timeout, retries):
+    """Retry only explicit transient HTTP rejections when explicitly enabled."""
+    for attempt in range(retries + 1):
+        try:
+            return _open_provider(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (429, 503) or attempt == retries:
+                raise
+            # Avoid retrying a request earlier than the server permits.
+            delay = min(2 ** attempt, 4)
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            if retry_after is not None:
+                if not retry_after.isdigit() or int(retry_after) > 4:
+                    raise
+                delay = max(delay, int(retry_after))
+            exc.close()
+            time.sleep(delay)
+
+
 @dataclass(frozen=True)
 class ResponsesAdapter:
     provider_id: str
@@ -250,6 +270,7 @@ class ResponsesAdapter:
     is_local: bool = False
     max_input_bytes: int = 850_000
     reasoning_effort: str | None = None
+    max_retries: int = 0
 
     def generate(self, task, assignment):
         key = os.environ.get(self.api_key_env)
@@ -352,7 +373,7 @@ class ResponsesAdapter:
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
             method="POST")
         try:
-            with _open_provider(request, timeout=self.timeout_seconds) as response:
+            with _open_with_retry(request, self.timeout_seconds, self.max_retries) as response:
                 if response.status != 200:
                     raise RuntimeError("provider request failed")
                 expected_origin = urllib.parse.urlsplit(self.base_url)
@@ -392,7 +413,7 @@ def load_provider_config(path):
     for item in config["providers"]:
         required = {"providerId", "modelId", "baseUrl", "apiKeyEnv"}
         allowed = required | {"maxInputBytes", "timeoutSeconds", "maxOutputTokens", "priority", "capabilities",
-                              "maxConcurrentRequests", "reasoningEffort"}
+                              "maxConcurrentRequests", "reasoningEffort", "maxRetries"}
         if not isinstance(item, dict) or set(item) - allowed or not required.issubset(item):
             raise ValueError("invalid provider configuration entry")
         provider_id, model_id, base_url, key_env = (item[k] for k in ("providerId", "modelId", "baseUrl", "apiKeyEnv"))
@@ -407,6 +428,9 @@ def load_provider_config(path):
         priority = item.get("priority", 0)
         concurrency = item.get("maxConcurrentRequests", 2)
         effort = item.get("reasoningEffort")
+        retries = item.get("maxRetries", 0)
+        if type(retries) is not int or not 0 <= retries <= 3:
+            raise ValueError("maxRetries must be between 0 and 3")
         if effort is not None and (not isinstance(effort, str) or effort not in {"low", "medium", "high", "xhigh", "max"}):
             raise ValueError("invalid reasoningEffort")
         if type(concurrency) is not int or not 1 <= concurrency <= 8:
@@ -425,6 +449,6 @@ def load_provider_config(path):
         if os.environ.get(key_env):
             adapters[provider_id] = ResponsesAdapter(provider_id, model_id, base_url, key_env,
                                                       timeout, output_tokens, max_input_bytes=max_bytes,
-                                                      reasoning_effort=effort)
+                                                      reasoning_effort=effort, max_retries=retries)
         seen.add(provider_id)
     return tuple(specs), adapters

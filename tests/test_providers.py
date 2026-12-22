@@ -3,6 +3,8 @@ from dataclasses import replace
 import os
 import tempfile
 import unittest
+import urllib.error
+from io import BytesIO
 from types import SimpleNamespace
 from unittest.mock import patch
 from pathlib import Path
@@ -17,6 +19,24 @@ from hashlib import sha256
 
 
 class ProviderTests(unittest.TestCase):
+    def test_opt_in_retry_only_for_transient_http_rejections(self):
+        from providers import _open_with_retry
+        def rejection(code, retry_after=None):
+            headers = {} if retry_after is None else {"Retry-After": retry_after}
+            return urllib.error.HTTPError("https://example.com", code, "rejected", headers, BytesIO())
+        with patch("providers._open_provider", side_effect=[rejection(429), rejection(503), "ok"]) as call, \
+                patch("providers.time.sleep") as sleep:
+            self.assertEqual(_open_with_retry("request", 10, 2), "ok")
+            self.assertEqual(call.call_count, 3)
+            self.assertEqual([c.args[0] for c in sleep.call_args_list], [1, 2])
+        for error, retries in [(rejection(429), 0), (rejection(401), 3),
+                               (rejection(429, "120"), 3), (TimeoutError(), 3)]:
+            with patch("providers._open_provider", side_effect=error) as call, patch("providers.time.sleep") as sleep:
+                with self.assertRaises((urllib.error.HTTPError, TimeoutError)):
+                    _open_with_retry("request", 10, retries)
+                call.assert_called_once()
+                sleep.assert_not_called()
+
     def setUp(self):
         self.task = SimpleNamespace(task_id="TASK-1", snapshot_id="snap-1",
                                     profile_id="default", kind="propose_rtl_links")
