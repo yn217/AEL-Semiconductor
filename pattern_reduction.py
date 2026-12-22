@@ -140,3 +140,72 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
 def detection_regressions(before, after):
     """Mutation ids killed before reduction that are not killed after (blocks approval)."""
     return sorted(m for m, s in before.items() if s == "killed" and after.get(m) != "killed")
+
+
+MUTATION_KINDS = ("rtl", "spec")
+MUTATION_STATES = ("killed", "survived", "equivalent_candidate", "invalid", "timeout", "not_run")
+
+
+def classify_mutation(case, baseline, mutant):
+    """Mutation state (docs 6). baseline/mutant: {status: PASS|FAIL|compile_error|timeout|not_run, failedCheckers: [...]}."""
+    if not case.get("id") or case.get("mutationKind") not in MUTATION_KINDS:
+        return dict(id=case.get("id"), state="invalid", reason="mutation case or kind unresolved")
+    if not case.get("baselineDigest") or not case.get("mutatedArtifactDigest"):
+        return dict(id=case["id"], state="invalid", reason="artifact digest unresolved")
+    b, m = (baseline or {}).get("status"), (mutant or {}).get("status")
+    if "timeout" in (b, m):
+        return dict(id=case["id"], state="timeout")
+    if b in (None, "not_run") or m in (None, "not_run"):
+        return dict(id=case["id"], state="not_run")
+    if b != "PASS":
+        return dict(id=case["id"], state="invalid", reason="baseline control did not PASS; experiment void")
+    if m == "compile_error":
+        return dict(id=case["id"], state="invalid", reason="compile failure is never killed")
+    if m == "PASS":
+        state = "equivalent_candidate" if case.get("equivalentCandidate") else "survived"
+        return dict(id=case["id"], state=state)
+    if m != "FAIL":
+        return dict(id=case["id"], state="invalid", reason="unknown mutant status")
+    intended = set(case.get("expectedDetectionRefs") or [])
+    failed = set(mutant.get("failedCheckers") or [])
+    if intended and intended & failed:
+        return dict(id=case["id"], state="killed")
+    return dict(id=case["id"], state="survived",
+                reason="failed, but not by an intended checker" if intended else "no expectedDetectionRefs")
+
+
+def mutation_score(results, approved_equivalent=()):
+    """score = killed / approved valid non-equivalent mutants; null when the denominator is 0. Unjudged mutants are counted apart."""
+    approved = set(approved_equivalent)
+    counts = {s: 0 for s in MUTATION_STATES}
+    denominator = killed = unjudged = 0
+    for r in results:
+        counts[r["state"]] += 1
+        if r["state"] == "equivalent_candidate" and r["id"] in approved:
+            continue
+        if r["state"] in ("killed", "survived"):
+            denominator += 1
+            killed += r["state"] == "killed"
+        else:
+            unjudged += 1
+    return dict(score=killed / denominator if denominator else None, killed=killed, denominator=denominator,
+                counts=counts, unjudged=unjudged, complete=unjudged == 0,
+                note="finite mutant set; not proof of complete detection")
+
+
+def quality_metrics(values):
+    """Separate metrics; unexecuted or missing values stay null and are never combined."""
+    names = ("obligationMappingRate", "evidenceResolutionRate", "conditionSplitRate", "observationMappingRate",
+             "falseAlarmRate", "mutationScore", "unprocessedCount", "executionCost")
+    out = {n: values.get(n) for n in names}
+    out["combinedScore"] = None
+    return out
+
+
+def reduction_gate(proposal, before, after):
+    """Approval gate: no unmatched targets and no detection regression (docs 4, 6)."""
+    reasons = []
+    if proposal.get("status") != "ok" or not proposal.get("approvable"):
+        reasons.append("proposal not approvable")
+    reasons += ["detection regression: " + m for m in detection_regressions(before, after)]
+    return dict(approvable=not reasons, reasons=sorted(set(reasons)))
