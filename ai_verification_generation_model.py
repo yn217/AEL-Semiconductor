@@ -1,0 +1,88 @@
+"""docs/81 7.1 target splitting (candidate contract). Never approves, edits obligations, or infers expectations."""
+from verification_plan import VIEWPOINT_ORDER
+
+VIEWPOINT_VERSION = 1
+STATES = ("generatable", "not_applicable_candidate", "spec_undecided", "insufficient_material")
+
+
+def target_key(obligation_id, profile_id, case_id=None, expectation_id=None, viewpoint_version=VIEWPOINT_VERSION):
+    for value in (obligation_id, profile_id):
+        if not isinstance(value, str) or not value:
+            raise ValueError("obligationId and profileId are required")
+    for value in (case_id, expectation_id):
+        if value is not None and (not isinstance(value, str) or not value):
+            raise ValueError("Invalid case/expectation id")
+    if expectation_id is not None and case_id is None:
+        raise ValueError("expectationId requires caseId")
+    if type(viewpoint_version) is not int or viewpoint_version < 1:
+        raise ValueError("Invalid viewpointVersion")
+    return (obligation_id, profile_id, case_id, expectation_id, viewpoint_version)
+
+
+def classify(obligation, expectation=None):
+    """Return (state, reason). Missing evidence is never promoted to generatable."""
+    if obligation.get("viewpoint") not in VIEWPOINT_ORDER:
+        return "spec_undecided", "unknown viewpoint"
+    applicability = obligation.get("applicability")
+    if applicability == "NA":
+        if obligation.get("reviewId"):
+            return "not_applicable_candidate", obligation.get("reason") or "NA"
+        return "spec_undecided", "NA without review"
+    if applicability != "applicable":
+        return "spec_undecided", "applicability undecided"
+    if not obligation.get("sourceAnchorRefs"):
+        return "insufficient_material", "no source anchor"
+    if expectation is not None and expectation.get("expected") in (None, "", "TBD"):
+        return "spec_undecided", "expectation TBD"
+    return "generatable", ""
+
+
+def split_targets(obligations, cases, profile_id):
+    """Join obligations with exploration cases. Returns targets, obligation proposals, merge candidates."""
+    by_id = {}
+    for ob in obligations:
+        if ob["id"] in by_id:
+            raise ValueError("Duplicate obligation id: " + ob["id"])
+        by_id[ob["id"]] = ob
+    targets, proposals, seen = [], [], set()
+
+    def add(ob, case_id=None, exp_id=None, expectation=None):
+        key = target_key(ob["id"], profile_id, case_id, exp_id, ob.get("viewpointVersion", VIEWPOINT_VERSION))
+        if key in seen:
+            return
+        seen.add(key)
+        state, reason = classify(ob, expectation)
+        targets.append(dict(key=key, viewpoint=ob.get("viewpoint"), state=state, reason=reason))
+
+    for ob in obligations:
+        if ob.get("profileId") == profile_id:
+            add(ob)
+    for case in cases:
+        if case.get("profileId") not in (None, profile_id):
+            continue
+        ob = by_id.get(case.get("obligationRef"))
+        if ob is None:
+            proposals.append(dict(caseId=case["id"], obligationRef=case.get("obligationRef"), task="obligation_proposal"))
+            continue
+        if ob.get("profileId") != profile_id:
+            continue
+        expectations = case.get("expectations") or []
+        if not expectations:
+            add(ob, case["id"])
+        for exp in expectations:
+            add(ob, case["id"], exp["id"], exp)
+
+    groups = {}
+    for ob in obligations:
+        if ob.get("profileId") == profile_id and ob.get("condition"):
+            groups.setdefault((ob["requirementId"], ob["acceptanceId"], ob["viewpoint"], ob["condition"]), []).append(ob["id"])
+    merges = [sorted(ids) for ids in groups.values() if len(ids) > 1]
+    return dict(targets=targets, proposals=proposals, mergeCandidates=sorted(merges))
+
+
+def condition_viewpoints(applicable_viewpoints):
+    """Expand to the 17-ID scope. Viewpoints not stated applicable stay unassessed, not skipped."""
+    unknown = set(applicable_viewpoints) - set(VIEWPOINT_ORDER)
+    if unknown:
+        raise ValueError("Unknown viewpoint: " + ", ".join(sorted(unknown)))
+    return {v: ("applicable" if v in applicable_viewpoints else "not_assessed") for v in VIEWPOINT_ORDER}
