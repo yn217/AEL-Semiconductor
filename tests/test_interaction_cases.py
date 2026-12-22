@@ -4,7 +4,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from interaction_cases import validate_interaction, interaction_diagnostics, sequence_diagnostics, classify_interaction_pairs
+from interaction_cases import (validate_interaction, interaction_diagnostics, sequence_diagnostics,
+                               classify_interaction_pairs, event_order, expectation_events)
 
 
 class InteractionTest(unittest.TestCase):
@@ -92,6 +93,30 @@ class InteractionTest(unittest.TestCase):
         case["resourceRelations"] = [dict(leftLabel="a", rightLabel="zz", kind="same")]
         with self.assertRaises(ValueError):
             classify_interaction_pairs(case, ops)
+
+    def test_event_order_separates_phase_and_next_edge(self):
+        ev = lambda d, e, p: dict(domainRef=d, edge=e, phase=p)
+        self.assertEqual(event_order(ev('C', 3, 'pre'), ev('C', 3, 'sample'))['order'], 'before')
+        self.assertEqual(event_order(ev('C', 3, 'post'), ev('C', 3, 'sample'))['order'], 'after')
+        self.assertEqual(event_order(ev('C', 3, 'sample'), ev('C', 3, 'sample'))['order'], 'same')
+        nxt = event_order(ev('C', 3, 'post'), ev('C', 4, 'pre'))
+        self.assertEqual((nxt['order'], nxt['sameEdge'], nxt['edgeDelta']), ('before', False, 1))
+        self.assertEqual(event_order(ev('A', 0, 'pre'), ev('B', 0, 'pre'))['order'], 'unknown')
+
+    def test_event_order_rejects_malformed_events(self):
+        good = dict(domainRef='C', edge=0, phase='pre')
+        for bad in (dict(good, phase='delta'), dict(good, edge=-1), dict(good, edge=True),
+                    dict(good, domainRef=''), dict(good, phase=None)):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                event_order(good, bad)
+
+    def test_expectation_events_use_step_edge_and_skip_phaseless(self):
+        steps = [dict(id='S0', edge=2, domainRef='C')]
+        events = expectation_events(steps, [dict(id='E1', stepRef='S0', phase='post'),
+                                            dict(id='E2', stepRef='S0')])
+        self.assertEqual(events, {'E1': dict(domainRef='C', edge=2, phase='post')})
+        with self.assertRaises(ValueError):
+            expectation_events(steps, [dict(id='E3', stepRef='nope', phase='pre')])
 
     def test_resource_contradiction_is_transitive(self):
         self.case["resourceRelations"] = [

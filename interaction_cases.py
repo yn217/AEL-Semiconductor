@@ -186,6 +186,39 @@ def interaction_diagnostics(expectations, resolved_anchors):
     return findings
 
 
+def event_order(left, right):
+    """Order two {domainRef, edge, phase} events without inferring cross-domain timing.
+
+    Only same-domain events are ordered, by (edge, phase). Post of edge N and
+    pre of edge N+1 stay distinct events; no equality is assumed between them.
+    """
+    for event in (left, right):
+        if (not isinstance(event.get('domainRef'), str) or not event['domainRef']
+                or type(event.get('edge')) is not int or event['edge'] < 0
+                or event.get('phase') not in SAMPLING_PHASES):
+            raise ValueError('Invalid event reference')
+    if left['domainRef'] != right['domainRef']:
+        return dict(order='unknown', reason='different_domains')
+    key = lambda e: (e['edge'], SAMPLING_PHASES.index(e['phase']))
+    a, b = key(left), key(right)
+    order = 'same' if a == b else 'before' if a < b else 'after'
+    return dict(order=order, edgeDelta=right['edge'] - left['edge'],
+                sameEdge=left['edge'] == right['edge'])
+
+
+def expectation_events(steps, expectations):
+    """Attach {domainRef, edge, phase} to expectations; skip those without a phase."""
+    by_step = {step['id']: step for step in steps}
+    events = {}
+    for item in expectations:
+        step, phase = by_step.get(item['stepRef']), item.get('phase')
+        if step is None:
+            raise ValueError('Unknown expectation step')
+        if phase is not None:
+            events[item['id']] = dict(domainRef=step['domainRef'], edge=step['edge'], phase=phase)
+    return events
+
+
 def sequence_diagnostics(steps, expectations):
     """Find explicit integer discontinuities across adjacent same-domain edges.
 
