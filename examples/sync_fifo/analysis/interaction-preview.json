@@ -16,7 +16,8 @@
       "expectations": [
         {"id": "E0", "stepRef": "S0", "phase": "sample", "observable": "wr_accept", "value": "0", "sourceAnchorRefs": ["ANC-SPEC-003-A"]},
         {"id": "E1", "stepRef": "S0", "phase": "sample", "observable": "rd_accept", "value": "1", "sourceAnchorRefs": ["ANC-SPEC-007"]},
-        {"id": "E2", "stepRef": "S0", "phase": "post", "observable": "occupancy", "value": "7", "sourceAnchorRefs": ["ANC-SPEC-007"]}
+        {"id": "E2", "stepRef": "S0", "phase": "post", "observable": "occupancy", "value": "7", "sourceAnchorRefs": ["ANC-SPEC-007"]},
+        {"id": "E3", "stepRef": "S0", "phase": "pre", "observable": "occupancy", "value": "8", "sourceAnchorRefs": ["ANC-SPEC-007"]}
       ]
     },
     {
@@ -31,7 +32,9 @@
       "expectations": [
         {"id": "E0", "stepRef": "S0", "phase": "post", "observable": "occupancy", "value": "7", "sourceAnchorRefs": ["ANC-SPEC-007"]},
         {"id": "E1", "stepRef": "S1", "phase": "sample", "observable": "wr_accept", "value": "1", "sourceAnchorRefs": ["ANC-SPEC-007"]},
-        {"id": "E2", "stepRef": "S1", "phase": "post", "observable": "occupancy", "value": "8", "sourceAnchorRefs": ["ANC-SPEC-007"]}
+        {"id": "E2", "stepRef": "S1", "phase": "post", "observable": "occupancy", "value": "8", "sourceAnchorRefs": ["ANC-SPEC-007"]},
+        {"id": "E3", "stepRef": "S0", "phase": "pre", "observable": "occupancy", "value": "8", "sourceAnchorRefs": ["ANC-SPEC-007"]},
+        {"id": "E4", "stepRef": "S1", "phase": "pre", "observable": "occupancy", "value": "7", "sourceAnchorRefs": ["ANC-SPEC-007"]}
       ]
     },
     {

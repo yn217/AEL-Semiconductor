@@ -315,6 +315,10 @@ class InteractionPreviewTest(unittest.TestCase):
         edges = {s['id']: s['edge'] for s in ordered['steps']}
         self.assertLess(edges['S0'], edges['S1'])
         self.assertEqual({o['id']: o['stepRef'] for o in ordered['occurrences']}, {'R': 'S0', 'W': 'S1'})
+        self.assertEqual(got[('pre', 'occupancy')], str(depth))
+        self.assertEqual(by_step['S0'][('pre', 'occupancy')], str(depth))
+        self.assertEqual(by_step['S1'][('pre', 'occupancy')], str(depth - 1))
+        self.assertEqual(ordered['diagnostics'] if 'diagnostics' in ordered else [], [])
         pairs = interaction_page(self.model, matrix=(0, 0, 'same_edge'), size=12)
         counts = {(c['left'], c['right']): c['count'] for c in pairs['cells']}
         before = interaction_page(self.model, pair=('before', 'READ', 'WRITE'), size=100)
