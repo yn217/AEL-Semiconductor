@@ -32,13 +32,22 @@ TOOLS = {
                     schema({"artifactId": STRING, "first": {"type": "integer", "minimum": 1},
                             "count": {"type": "integer", "minimum": 1, "maximum": PAGE}},
                            ["artifactId", "first", "count"])),
+    "verify_selection": ("Check an external SelectionMessage against the pinned snapshot, profile and artifact digest; never resolves or writes",
+                         schema({"messageId": STRING, "correlationToken": STRING, "snapshotId": STRING,
+                                 "profileId": STRING, "selectionKind": STRING,
+                                 "artifactRef": schema({"artifactId": STRING, "revisionDigest": STRING},
+                                                       ["artifactId", "revisionDigest"])},
+                                ["messageId", "correlationToken", "snapshotId", "profileId",
+                                 "selectionKind", "artifactRef"])),
 }
+SELECTION_KINDS = {"instance", "port", "net", "signal_slice", "time_range", "diagram_element"}
 
 
 class Server:
     def __init__(self, model):
         self.model = model
         self.ids = sorted((rid.casefold(), rid) for rid in model.records)
+        self.seen_tokens = set()
         self.links = defaultdict(list)
         for trace in model.by_kind["Trace"]:
             if model.profile not in trace["scope"]:
@@ -79,12 +88,34 @@ class Server:
             offset, limit = args.get("offset", 0), args.get("limit", 50)
             end = min(offset + limit, len(links))
             return dict(links=links[offset:end], total=len(links), nextOffset=end if end < len(links) else None)
+        if name == "verify_selection":
+            return self.verify(args)
         aid = args["artifactId"]
         source = m.sources.get(aid)
         if source is None:
             raise ValueError("Artifact unavailable in this profile")
         lines = source.read(args["first"], args["count"])
         return dict(artifactId=aid, hash=source.hash, first=args["first"], lines=lines, totalLines=source.lines)
+
+    def verify(self, args):
+        m = self.model
+        ref = args["artifactRef"]
+        if args["snapshotId"] != m.snapshot_id or args["profileId"] != m.profile:
+            state, reason = "stale", "snapshot or profile differs from the pinned one"
+        elif args["correlationToken"] in self.seen_tokens:
+            state, reason = "ignored", "correlation token already processed"
+        elif args["selectionKind"] not in SELECTION_KINDS:
+            state, reason = "unsupported", "unknown selectionKind"
+        elif ref["artifactId"] not in m.sources:
+            state, reason = "missing", "artifact unavailable in this profile"
+        elif ref["revisionDigest"] != m.sources[ref["artifactId"]].hash:
+            state, reason = "stale", "artifact digest differs"
+        else:
+            state, reason = "unsupported", "version verified; no approved payload mapping exists"
+        if state not in ("ignored",):
+            self.seen_tokens.add(args["correlationToken"])
+        return dict(messageId=args["messageId"], state=state, reason=reason,
+                    versionVerified=reason.startswith("version verified"))
 
     def handle(self, message):
         if not isinstance(message, dict) or message.get("jsonrpc") != "2.0" or not isinstance(message.get("method"), str):
