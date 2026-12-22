@@ -69,6 +69,28 @@ class UvmTests(unittest.TestCase):
         self.assertFalse(any("verified" in r or "executed" in r for r in result["items"]))
         self.assertEqual(uvm.page(result, kind="class")["total"], 9)
 
+    def test_every_scope_links_to_an_enclosing_source_span(self):
+        """L06 / REM-038: scope (hierarchy) must resolve to a declaration whose source span contains the item."""
+        def key(span, which):
+            return (span[which + "Line"], span[which + "Column"])
+        for name in ("uvm_example.sv", "uvm_bus_example.sv"):
+            result = uvm.inspect(open_source(ROOT / "tests/fixtures" / name))
+            decls = {}
+            for r in result["items"]:
+                if r["kind"] in ("class", "task", "function"):
+                    decls.setdefault(".".join(filter(None, (r["scope"], r["name"]))), []).append(r)
+            scoped = [r for r in result["items"] if r["scope"]]
+            self.assertTrue(scoped, name)
+            for r in scoped:
+                owners = decls.get(r["scope"])
+                if owners is None:
+                    # package scope has no declaration row; only the leading segment may be unresolved
+                    self.assertNotIn(".", r["scope"], (name, r["scope"]))
+                    continue
+                self.assertTrue(any(key(o["span"], "start") <= key(r["span"], "start")
+                                    and key(r["span"], "end") <= key(o["span"], "end") for o in owners),
+                                (name, r["kind"], r.get("name"), r["scope"]))
+
     def test_conditional_and_comments_are_conservative(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "test.sv"
