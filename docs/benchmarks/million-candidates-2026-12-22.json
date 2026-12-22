@@ -1,0 +1,186 @@
+{
+  "issue": 198,
+  "requirement": "REM-054",
+  "seed": 198,
+  "total": "1030301",
+  "axes": 3,
+  "partitionsPerAxis": 101,
+  "pageSize": 50,
+  "samples": 30,
+  "os": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "cpuCount": 20,
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "core": {
+    "firstMs": 31.299500027671456,
+    "repeats": {
+      "samples": 30,
+      "p50Ms": 33.901600050739944,
+      "p95Ms": 40.94450001139194,
+      "maxMs": 44.41830003634095,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 30,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 0
+        },
+        "p50Ms": 33.901600050739944,
+        "p95Ms": 40.94450001139194,
+        "p99Ms": 44.41830003634095,
+        "maxMs": 44.41830003634095,
+        "verdict": "no_goal"
+      }
+    },
+    "tracemallocPeakBytesSeparatePass": 348892,
+    "rssBeforeBytes": 56242176,
+    "rssAfterTimedPassBytes": 56336384
+  },
+  "http": {
+    "firstMs": 31.489600078202784,
+    "repeats": {
+      "samples": 30,
+      "p50Ms": 30.88699991349131,
+      "p95Ms": 63.200099975802004,
+      "maxMs": 63.54350002948195,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 30,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 0
+        },
+        "p50Ms": 30.88699991349131,
+        "p95Ms": 63.200099975802004,
+        "p99Ms": 63.54350002948195,
+        "maxMs": 63.54350002948195,
+        "verdict": "no_goal"
+      }
+    },
+    "rssAfterBytes": 56995840,
+    "note": "Includes JSON encode/decode, local loopback and server lock"
+  },
+  "browser": {
+    "browser": "159.0.4402.55",
+    "channel": "msedge",
+    "heading": "全 1030301 区間組合せ · 開始 1500 · 期待値は未評価",
+    "rowsPerPage": 50,
+    "pagesVisited": 31,
+    "firstExpandMs": 81.98899996932596,
+    "forwardPages": {
+      "samples": 30,
+      "p50Ms": 134.0134999481961,
+      "p95Ms": 178.02609992213547,
+      "maxMs": 305.35510007757694,
+      "assessment": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 30,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 0
+        },
+        "p50Ms": 134.0134999481961,
+        "p95Ms": 178.02609992213547,
+        "p99Ms": 305.35510007757694,
+        "maxMs": 305.35510007757694,
+        "verdict": "no_goal"
+      }
+    },
+    "backPages": {
+      "samples": 5,
+      "p50Ms": 125.48960000276566,
+      "p95Ms": 143.1569999549538,
+      "maxMs": 143.1569999549538,
+      "assessment": {
+        "samples": 5,
+        "requiredSamples": 5,
+        "counts": {
+          "success": 5,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 0
+        },
+        "p50Ms": 125.48960000276566,
+        "p95Ms": 143.1569999549538,
+        "p99Ms": 143.1569999549538,
+        "maxMs": 143.1569999549538,
+        "verdict": "no_goal"
+      }
+    },
+    "jsHeapBefore": {
+      "usedSize": 4763224,
+      "totalSize": 12656640,
+      "embedderHeapUsedSize": 15785040,
+      "backingStorageSize": 812811
+    },
+    "jsHeapAfter": {
+      "usedSize": 6435200,
+      "totalSize": 10633216,
+      "embedderHeapUsedSize": 23304208,
+      "backingStorageSize": 853405
+    },
+    "domCounters": {
+      "documents": 1,
+      "nodes": 5520,
+      "jsEventListeners": 551
+    },
+    "rawMs": {
+      "forward": [
+        146.73139993101358,
+        305.35510007757694,
+        89.34890001546592,
+        91.37049992568791,
+        129.3188000563532,
+        159.7434999421239,
+        111.1463000997901,
+        89.43230006843805,
+        131.97990006301552,
+        136.60059997346252,
+        94.26509996410459,
+        138.31139996182173,
+        123.2006000354886,
+        147.68990001175553,
+        94.35369994025677,
+        167.540599941276,
+        93.82259997073561,
+        166.17640003096312,
+        178.02609992213547,
+        97.32329996768385,
+        130.64440002199262,
+        143.74209998641163,
+        124.16090001352131,
+        109.17199996765703,
+        149.90830002352595,
+        141.99010003358126,
+        134.0134999481961,
+        176.99639999773353,
+        146.8165999976918,
+        135.96290000714362
+      ],
+      "back": [
+        99.18349992949516,
+        122.6301999995485,
+        139.3163000466302,
+        125.48960000276566,
+        143.1569999549538
+      ]
+    }
+  },
+  "correctness": "Each page's ordinals were checked against the requested start; total checked across layers",
+  "limits": [
+    "Candidates are enumerated as intervals; none is evaluated, executed or approved.",
+    "Browser walks forward from ordinal 0 only; arbitrary-ordinal seeks use Core/HTTP.",
+    "Synthetic sync_fifo fixture with benchmark approvals; not a real SoC.",
+    "Only the local OS was measured; other OS, hardware and the 8core/32GB reference are not run."
+  ]
+}
