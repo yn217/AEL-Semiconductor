@@ -4266,6 +4266,7 @@ async function requestDefinition(view,line,column){
     }
     if(controller.signal.aborted||mounted.get('rtl')!==view)return true
     if(!result){$('notice').textContent='一意に解決できる定義がありません。';return true}
+    if(result.kind==='macro-unresolved'){$('notice').textContent=result.name+' · マクロ定義を解決できません（'+result.reason+'）。展開元のみ特定';return true}
     const label=result.kind==='macro-source-candidate'?result.name+' · マクロ定義候補（展開未評価）':result.name+' の定義'
     if(result.artifactId&&result.artifactId!==view.art){
       artifactTabs.openFile(result.artifactId,result.span.startLine,result.span)
