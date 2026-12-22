@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,displayWindowKey} from '../viewer/span-wire.mjs'
+import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from '../viewer/span-wire.mjs'
 const result=unpackDisplaySpans({format:'span4',spans:[1,3,2,5,9,2,9,8]},'RTL')
 assert.deepEqual(result.map(a=>a.snapshot.span),[
   {startLine:1,startColumn:3,endLine:2,endColumn:5},
@@ -24,4 +24,12 @@ cache.set('oversize',{format:'span4',spans:new Float64Array(9)})
 assert.equal(cache.has('oversize'),false)
 cache.delete('a')
 assert.equal(cache.bytes,32)
+const windows=createDisplayWindowCache({maxBytes:500,maxEntries:4})
+windows.set('a',{active:[],index:{packed:new Float64Array(16)}})
+windows.set('b',{active:[],index:{packed:new Float64Array(16)}})
+assert.equal(windows.has('a'),false)
+assert.equal(windows.has('b'),true)
+windows.set('large',{active:[{},{}],index:null})
+assert.equal(windows.has('large'),false)
+assert.equal(windows.has('b'),true)
 console.log('Span wire: PASS')

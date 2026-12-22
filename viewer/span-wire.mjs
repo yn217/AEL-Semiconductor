@@ -15,7 +15,7 @@ export function displayWindowKey(owner,artifact,first,last){
 }
 // Prefetched windows can contain millions of spans. Bound retained wire
 // buffers by bytes as well as entry count.
-export function createDisplaySpanCache({maxBytes=16*1024*1024,maxEntries=8}={}){
+function createByteCache(sizeOf,{maxBytes,maxEntries}){
   const entries=new Map()
   let bytes=0
   function remove(key){
@@ -35,12 +35,24 @@ export function createDisplaySpanCache({maxBytes=16*1024*1024,maxEntries=8}={}){
     },
     set(key,value){
       remove(key)
-      const size=value?.spans?.buffer?.byteLength
+      const size=sizeOf(value)
       if(!Number.isSafeInteger(size)||size>maxBytes||maxEntries<1)return
       while(entries.size&&(entries.size>=maxEntries||bytes+size>maxBytes))remove(entries.keys().next().value)
       entries.set(key,{value,bytes:size});bytes+=size
     }
   }
+}
+export function createDisplaySpanCache({maxBytes=16*1024*1024,maxEntries=8}={}){
+  return createByteCache(value=>value?.spans?.buffer?.byteLength,{maxBytes,maxEntries})
+}
+// Packed indexes retain their backing buffer. Object indexes also retain
+// anchors, interval trees and per-line maps, so budget them conservatively.
+export function createDisplayWindowCache({maxBytes=32*1024*1024,maxEntries=8}={}){
+  return createByteCache(value=>{
+    if(!value||!Array.isArray(value.active))return NaN
+    return 128+value.active.length*256+(value.index?.packed?.buffer?.byteLength||0)+
+      (value.index?.items?.length||0)*512
+  },{maxBytes,maxEntries})
 }
 export async function readDisplaySpans(response) {
   if(!response.ok)throw Error('Display ranges unavailable')

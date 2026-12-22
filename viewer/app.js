@@ -25,7 +25,7 @@ import {setupInspector} from './inspector.mjs'
 import {setupAiReviewDock} from './ai-review-dock.mjs'
 import {RecordStore} from './record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine} from './source-window.mjs'
-import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,displayWindowKey} from './span-wire.mjs'
+import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,sourceColumnForTextNode,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
@@ -563,7 +563,7 @@ function rememberPatternPage(id,page){
     loaded.delete(oldest)
   }
 }
-const remoteRangeOwners=new WeakMap(), remoteRangePages=new Map()
+const remoteRangeOwners=new WeakMap(), remoteRangePages=createDisplayWindowCache()
 const verificationRanges=new Map()
 let verificationRequest=null
 function rangeEndpoint(owner){
@@ -2141,7 +2141,9 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
       index=items.length>intervalIndexThreshold?buildHighlightIndex(art,items):null
     }
     if(controller.signal.aborted)return null
-    return remember(remoteRangePages,key,{active:items,index},8)
+    const result={active:items,index}
+    remoteRangePages.set(key,result)
+    return result
   }
   let fenced=keep?prior.fenced:null
   const fenceTask=async()=>{
