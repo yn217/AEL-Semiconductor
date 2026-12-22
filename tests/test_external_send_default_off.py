@@ -18,7 +18,7 @@ import model_loader
 import serve
 from task_router import ProviderSpec
 
-REMOTE = ProviderSpec("REMOTE-MODEL", "Remote", frozenset({"propose_rtl_links", "extract_requirement", "propose_pattern"}), 2 * 1024 * 1024, frozenset({"internal"}), is_local=False)
+REMOTE = ProviderSpec("REMOTE-MODEL", "Remote", frozenset({"propose_rtl_links", "extract_requirement", "propose_pattern", "propose_checkpoint_links", "review_conflict"}), 2 * 1024 * 1024, frozenset({"internal"}), is_local=False)
 
 
 class Spy:
@@ -209,6 +209,29 @@ class ExternalSend(unittest.TestCase):
                 status, body = self.post("/api/v1/tasks/patterns/execute", taskId=plan["taskId"], snapshotId=plan["snapshotId"])
                 self.assertEqual(status, 403, body)
                 self.assertEqual((self.spy.calls, self.attempts, set(self.state.task_jobs)), (0, [], jobs_before))
+
+    def test_checkpoint_and_review_execute_are_refused_when_the_server_key_or_the_task_key_is_gone(self):
+        import dataclasses
+        cases = (("checkpoints", {"patternId": "VP-FIFO-001-01", "artifactId": "ART-SVA"}),
+                 ("reviews", {"traceId": "TR-RTL-001"}))
+        for kind, extra in cases:
+            for revoke in ("server", "task"):
+                with self.subTest(kind=kind, revoke=revoke):
+                    self.serve_with(external_send_enabled=True)
+                    _, body = self.post(f"/api/v1/tasks/{kind}/plan", snapshotId=self.model.snapshot_id,
+                                        externalAllowed=True, **extra)
+                    plan = body["data"]
+                    self.assertEqual((plan["status"], plan["assignments"][0]["providerId"]), ("queued", "REMOTE-MODEL"))
+                    if revoke == "server":
+                        self.state.external_send_enabled = False
+                    else:
+                        with self.state.task_lock:
+                            entry = self.state.task_plans[plan["taskId"]]
+                            self.state.task_plans[plan["taskId"]] = (entry[0], dataclasses.replace(entry[1], external_allowed=False)) + tuple(entry[2:])
+                    jobs_before = set(self.state.task_jobs)
+                    status, body = self.post(f"/api/v1/tasks/{kind}/execute", taskId=plan["taskId"], snapshotId=plan["snapshotId"])
+                    self.assertEqual(status, 403, body)
+                    self.assertEqual((self.spy.calls, self.attempts, set(self.state.task_jobs)), (0, [], jobs_before))
 
     def test_resume_provider_check_refuses_remote_assignments_when_either_key_is_gone(self):
         import dataclasses
