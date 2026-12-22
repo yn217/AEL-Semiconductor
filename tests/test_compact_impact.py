@@ -11,6 +11,15 @@ from browse import (BrowseIndex, SUBTREE_WINDOW_LIMIT, IMPLEMENTATION_WINDOW_LIM
 
 
 class CompactImpactTest(unittest.TestCase):
+    def test_target_pagination_does_not_build_range_groups(self):
+        index = BrowseIndex([dict(id="REQ-ROOT", kind="Requirement", title="Root", sourceAnchors=[])])
+        with patch.object(index, "prepare_ranges", side_effect=AssertionError("unexpected full scan")):
+            page = index.impact_page("REQ-ROOT", start=100, include_ranges=False)
+            summary = index.impact_page("REQ-ROOT")
+        self.assertEqual(page, dict(targets=[], targetCount=0, offset=100))
+        self.assertEqual(summary["activeCount"], 0)
+        self.assertNotIn("rangeAnchors", index.implementation("REQ-ROOT"))
+
     def test_impact_overview_covers_whole_file_and_respects_review_state(self):
         rows = [dict(id="REQ", kind="Requirement", title="Root", sourceAnchors=[])]
         for aid, start, end, column, state in [("A", 2, 5, 1, "approved"),
@@ -139,7 +148,9 @@ class CompactImpactTest(unittest.TestCase):
                 "to": {"id": "ART-ONE"}}, relation="implemented_by", reviewState="approved",
                 anchors=[dict(anchorId=aid, role="implementation")]))
         index = BrowseIndex(rows)
-        page = index.impact_page("REQ-ROOT")
+        with patch.object(index, "_group_range_anchors", side_effect=AssertionError("unexpected full scan")):
+            page = index.impact_page("REQ-ROOT")
+            self.assertEqual(index.impact_page("REQ-ROOT", start=2, include_ranges=False)["targetCount"], 4)
         self.assertEqual(page["activeCount"], 4)
         self.assertEqual(len(page["active"]), 1)
         self.assertEqual(len(index.impact_ranges("REQ-ROOT", "ART-ONE", 3, 5)), 1)

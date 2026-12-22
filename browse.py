@@ -1168,7 +1168,6 @@ class BrowseIndex:
         if not isinstance(start, int) or start < 0 or start > 10**9:
             raise ValueError("Invalid impact page")
         impact = self.implementation(rid)
-        self.prepare_ranges(impact)
         page = dict(targets=impact["targets"][start:start + IMPACT_PAGE],
                     targetCount=len(impact["targets"]), offset=start)
         if include_ranges:
@@ -2118,6 +2117,7 @@ class BrowseIndex:
     def _build_implementation(self, rid):
         queue, visited = [rid], {rid}
         groups, components = {}, {}
+        representatives, active_count = {}, 0
         inherited_owners = {}
         direct = indirect = 0
         follow_anchor = follow_key = preview_anchor = preview_key = None
@@ -2179,6 +2179,9 @@ class BrowseIndex:
                         anchor = self.anchors.get(aid)
                         compact_anchor = ({key: anchor[key] for key in
                             ("id", "kind", "valid", "artifact", "snapshot")} if anchor else None)
+                        if anchor and anchor["valid"]:
+                            active_count += 1
+                            representatives.setdefault(anchor["artifact"], compact_anchor)
                         group = groups[aid] = dict(anchor=compact_anchor, refs=[], count=0,
                                                   allApproved=True, anyApproved=False, anyProposed=False,
                                                   anyDirect=False, anyIndirect=False)
@@ -2201,6 +2204,7 @@ class BrowseIndex:
             ancestor = self.records.get(ancestor, {}).get("parent")
         targets = list(groups.values())
         return dict(direct=direct, indirect=indirect, targets=targets, _targetsByAnchor=groups,
+                    activeCount=active_count, representatives=list(representatives.values()),
                     followAnchor=follow_anchor, previewAnchor=preview_anchor,
                     components=list(components.values()))
 
