@@ -118,7 +118,18 @@ class PartitionTests(unittest.TestCase):
             finished = partition_frontier.update(local, dict(advance, expectedNext="3", budget="6", limit=10))
             self.assertTrue(finished["enumerationComplete"])
             self.assertFalse(finished["evaluationComplete"])
-            queue = partition_frontier.targets(local, finished["scopeDigest"], "0", 2)
+            from unittest.mock import patch
+            statements = []
+            connect = partition_frontier.sqlite3.connect
+            def traced_connect(*args, **kwargs):
+                db = connect(*args, **kwargs)
+                db.set_trace_callback(statements.append)
+                return db
+            with patch.object(partition_frontier.sqlite3, "connect", side_effect=traced_connect):
+                queue = partition_frontier.targets(local, finished["scopeDigest"], "0", 2)
+            self.assertEqual(sum("FROM target" in sql for sql in statements), 1)
+            self.assertIn("BEGIN", statements)
+
             self.assertEqual(queue["next"], "2")
             self.assertEqual([r["state"] for r in queue["rows"]], ["queued", "queued"])
             self.assertEqual(len({r["targetKey"] for r in queue["rows"]}), 2)
@@ -140,6 +151,11 @@ class PartitionTests(unittest.TestCase):
             self.assertEqual(approved["state"], "approved")
             summary = partition_frontier.targets(local, finished["scopeDigest"], "0", 1)
             self.assertEqual(summary["rows"][0]["revision"], 2)
+            mixed = partition_frontier.targets(local, finished["scopeDigest"], "0", 3)["rows"]
+            self.assertEqual([(r["state"], r["revision"]) for r in mixed],
+                             [("approved", 2), ("queued", 0), ("queued", 0)])
+            self.assertEqual(mixed[0]["assessment"]["reviewer"], "reviewer")
+
             self.assertEqual((summary["counts"]["approved"], summary["counts"]["queued"]), (1, 5))
             self.assertFalse(summary["evaluationComplete"])
             self.assertFalse(summary["reviewComplete"])

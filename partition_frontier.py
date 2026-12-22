@@ -79,19 +79,33 @@ def targets(model, scope, start, limit):
     if not path.exists():
         raise Conflict("Frontier missing")
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        # Keep the cursor, targets, latest assessments and tally on one read snapshot.
+        db.execute("BEGIN")
         context, total, registered, budget = _context(db, model, scope)
         if offset > int(registered):
             raise ValueError("Cursor exceeds registered targets")
         end = min(int(registered), offset + limit)
         rows, has_journal = [], _journal(db)
-        for ordinal in range(offset, end):
-            item = db.execute("SELECT target_key,payload,state FROM target WHERE scope=? AND ordinal=?",
-                              (scope, str(ordinal))).fetchone()
-            if not item:
-                raise Conflict("Frontier target missing")
-            revision, assessment = _latest(db, scope, str(ordinal)) if has_journal else (0, None)
-            rows.append(dict(targetKey=item[0], state=assessment["state"] if assessment else item[2],
-                             revision=revision, assessment=assessment, **json.loads(item[1])))
+        ordinals = [str(n) for n in range(offset, end)]
+        if ordinals:
+            placeholders = ",".join("?" for _ in ordinals)
+            if has_journal:
+                query = ("SELECT t.ordinal,t.target_key,t.payload,t.state,a.revision,a.payload "
+                         "FROM target t LEFT JOIN assessment a ON a.scope=t.scope AND a.ordinal=t.ordinal "
+                         "AND a.revision=(SELECT revision FROM assessment WHERE scope=t.scope "
+                         "AND ordinal=t.ordinal ORDER BY revision DESC LIMIT 1) "
+                         f"WHERE t.scope=? AND t.ordinal IN ({placeholders})")
+            else:
+                query = ("SELECT ordinal,target_key,payload,state,NULL,NULL FROM target "
+                         f"WHERE scope=? AND ordinal IN ({placeholders})")
+            found = {item[0]: item[1:] for item in db.execute(query, (scope, *ordinals))}
+            for ordinal in ordinals:
+                if ordinal not in found:
+                    raise Conflict("Frontier target missing")
+                key, payload, state, revision, assessment = found[ordinal]
+                assessment = json.loads(assessment) if assessment else None
+                rows.append(dict(targetKey=key, state=assessment["state"] if assessment else state,
+                                 revision=revision or 0, assessment=assessment, **json.loads(payload)))
         return dict(scopeDigest=scope, total=total, registered=registered, budget=budget,
                     rows=rows, next=str(end) if end < int(registered) else None,
                     **_summary(db, scope, int(registered), int(total)))
