@@ -1694,6 +1694,12 @@ class State:
                 "providerLoads": plan.provider_loads,
                 "artifactProviderLoads": plan.artifact_provider_loads,
                 "externalSendEnabled": self.external_send_enabled,
+                "requestBudget": {**self.task_dispatch_budget.status(task),
+                    "plannedAssignments": len(plan.assignments),
+                    "maximumReservations": sum(load["assignmentCount"] *
+                        (1 + getattr(self.task_adapters[load["providerId"]], "max_retries", 0))
+                        for load in plan.provider_loads)
+                        if all(load["providerId"] in self.task_adapters for load in plan.provider_loads) else None},
                 "assignments": (_rtl_plan_page(plan, self.task_adapters)["items"] if summary_only else
                                 [{"providerId": item.provider_id, "modelId": item.model_id,
                                  "isLocal": item.is_local, "contextBytes": item.context_bytes,

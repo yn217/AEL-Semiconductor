@@ -50,11 +50,13 @@ class TaskDispatchBudgetTests(unittest.TestCase):
             path = Path(directory) / "budget.sqlite"
             TaskDispatchBudget(path, 3).reserve(task, 2)
             restarted = TaskDispatchBudget(path, 100)
+            self.assertEqual(restarted.status(task), dict(reserved=2, limit=3, remaining=1))
             restarted.reserve(task)
             with self.assertRaisesRegex(RuntimeError, "budget exhausted"):
                 restarted.reserve(task)
             with self.assertRaisesRegex(RuntimeError, "budget exhausted"):
                 TaskDispatchBudget(path, None).reserve(task)
+            self.assertEqual(restarted.status(task)["remaining"], 0)
 
     def test_parallel_reservations_do_not_exceed_limit(self):
         task = SimpleNamespace(task_id="TASK-1", snapshot_id="SNAP-1", profile_id="default")

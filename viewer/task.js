@@ -99,6 +99,17 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
       (data.unprocessedRangeCount?' · 未割当 '+data.unprocessedRangeCount+' 範囲':'')
     if(data.unplannedRequirementIds?.length)detail.textContent+=' · 適用義務なし '+data.unplannedRequirementIds.join(', ')
     assignments.replaceChildren(detail)
+    if(data.requestBudget){
+      const budget=data.requestBudget, note=document.createElement('p')
+      note.textContent='呼出し予算 · 予約済み '+budget.reserved.toLocaleString()+
+        ' · 残り '+(budget.remaining===null?'上限なし':budget.remaining.toLocaleString())+
+        ' · 割当 '+budget.plannedAssignments.toLocaleString()+
+        ' · 最大予約数 '+(budget.maximumReservations===null?'未確定':budget.maximumReservations.toLocaleString())
+      if(budget.remaining!==null&&budget.maximumReservations!==null&&budget.maximumReservations>budget.remaining){
+        note.textContent+=' · 上限に達すると未処理割当を保持して停止します'
+      }
+      assignments.append(note)
+    }
     if(taskKind==='propose_rtl_links'&&data.providerLoads?.length){
       const section=document.createElement('section'), title=document.createElement('strong')
       title.textContent='プロバイダー別の割当';section.append(title)

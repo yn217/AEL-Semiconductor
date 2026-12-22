@@ -245,6 +245,10 @@ class CompactCheckpointTest(unittest.TestCase):
                     "requirementIds": ["REQ-FIFO-003-A"], "summaryOnly": True}
             result = state.plan_rtl_task(body)
             self.assertTrue(result["canExecute"])
+            budget = result["requestBudget"]
+            self.assertIsNone(budget["remaining"])
+            self.assertEqual(budget["reserved"], 0)
+            self.assertEqual(budget["maximumReservations"], budget["plannedAssignments"])
             self.assertFalse(result["hasRemote"])
             self.assertGreater(result["assignmentCount"], 0)
             self.assertNotIn("ranges", result["assignments"][0])
@@ -302,7 +306,7 @@ class CompactCheckpointTest(unittest.TestCase):
                 load.assert_called_once()
             self.assertEqual(restored["_task"], self.task)
             self.assertEqual(restored["_plan"], self.plan)
-            self.assertEqual(restored["_finishedAssignments"], {0})
+            self.assertEqual(set(restored["_finishedAssignments"]), {0})
             self.assertEqual(restored["state"], "canceled")
             self.assertEqual(restored["_unprocessedRefs"], (self.refs[5], self.refs[1]))
             self.assertEqual(serve.State._public_task_job(restored, compact=True)["data"]["unprocessedRangeCount"], 2)
