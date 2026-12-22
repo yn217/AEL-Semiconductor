@@ -1025,11 +1025,13 @@ function implementation(r){
           }
         }
         let group=groups.get(ref.anchorId)
-        if(!group){group={anchor:db.get(ref.anchorId),refs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false};groups.set(ref.anchorId,group)}
+        if(!group){group={anchor:db.get(ref.anchorId),refs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false,anyDirect:false,anyIndirect:false};groups.set(ref.anchorId,group)}
         group.count++
         group.allApproved&&=t.reviewState==='approved'
         group.anyApproved||=t.reviewState==='approved'
         group.anyProposed||=t.reviewState==='proposed'
+        group.anyDirect||=owner===r.id
+        group.anyIndirect||=owner!==r.id
         if(group.refs.length<20)group.refs.push({ref,t,node})
       }
     }
@@ -1082,15 +1084,17 @@ function linkBar(r,result=implementation(r),offset=0){
   const {targets,direct,indirect,active}=result
   const total=result.targetCount??targets.length
   const count=indirect?'<small>直接 '+direct+' · 子要求経由 '+indirect+' · '+(result.activeCount??active.length)+' 範囲</small>':''
-  const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,allApproved},index)=>{
+  const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,allApproved,anyApproved,anyProposed,anyDirect,anyIndirect},index)=>{
     const ordinal=offset+index+1
     const position=ordinal+'/'+total
     const detail=refs.slice(0,20).map(({ref,t,node})=>t.id+' / '+short(node)+' · '+ref.role+' · '+t.reviewState).join(' | ')+
       (count>20?' | 他 '+(count-20)+' 件':'')
     if(!a?.valid)return '<small>'+position+' · '+esc(detail)+' 未解決</small>'
     const file=db.get(a.artifact)
-    const direct=refs.some(x=>x.node.id===r.id)
-    const label=position+' · '+(allApproved?'承認済':'候補')+' · '+(direct?'直接':'子要求経由')+
+    const direct=anyDirect??refs.some(x=>x.node.id===r.id)
+    const state=anyApproved&&anyProposed?'承認済・候補':allApproved?'承認済':anyApproved?'承認済・要確認':'候補'
+    const origin=direct&&(anyIndirect??refs.some(x=>x.node.id!==r.id))?'直接・子要求経由':direct?'直接':'子要求経由'
+    const label=position+' · '+state+' · '+origin+
       ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+refs[0].ref.role+' · rev '+(file?.revision??'未記録')
     const context='profile '+snapshot.profileId+' · snapshot '+snapshot.snapshotId+' · '+detail
     return '<button title="'+esc(context)+'" data-id="'+a.id+'">'+esc(label)+

@@ -2155,11 +2155,14 @@ class BrowseIndex:
                         compact_anchor = ({key: anchor[key] for key in
                             ("id", "kind", "valid", "artifact", "snapshot")} if anchor else None)
                         group = groups[aid] = dict(anchor=compact_anchor, refs=[], count=0,
-                                                  allApproved=True, anyApproved=False, anyProposed=False)
+                                                  allApproved=True, anyApproved=False, anyProposed=False,
+                                                  anyDirect=False, anyIndirect=False)
                     group["count"] += 1
                     group["allApproved"] &= trace["reviewState"] == "approved"
                     group["anyApproved"] |= trace["reviewState"] == "approved"
                     group["anyProposed"] |= trace["reviewState"] == "proposed"
+                    group["anyDirect"] |= owner == rid
+                    group["anyIndirect"] |= owner != rid
                     if len(group["refs"]) < 20:
                         group["refs"].append(dict(ref=ref, t={"id": trace["id"],
                             "reviewState": trace["reviewState"]}, node={"id": node["id"]}))
