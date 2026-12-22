@@ -297,7 +297,10 @@ def validate_bundle_members(members, pool, check_cancelled):
             check_cancelled()
             chunk = members[position:position + 128]
             try:
-                job = pool.submit(validate_bundle_chunk, chunk, position) if pool and len(chunk) == 128 else None
+                # A generated or imported bundle may contain fewer than 128
+                # records. Validation is CPU-bound under the GIL, so dispatch
+                # substantial tails as well as full chunks to the process pool.
+                job = pool.submit(validate_bundle_chunk, chunk, position) if pool and len(chunk) >= 32 else None
             except BrokenProcessPool:
                 job = None
             jobs.append((job, chunk, position))

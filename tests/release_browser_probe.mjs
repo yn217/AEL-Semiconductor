@@ -25,7 +25,6 @@ async function calibrate(win){
     }
     win.requestAnimationFrame(tick)
   })
-  if([...intervals].sort((a,b)=>a-b)[3]>100)throw Error('Frame cadence too slow')
   return intervals
 }
 async function until(test,label,timeout=60000){
@@ -108,10 +107,26 @@ const metrics={
 }
 let meta,frameIntervals=[],error=null
 try{
+  // Indexing can take minutes for the scale fixture. B01 measures the
+  // published index, so wait for publication before navigating the iframe.
+  const deadline=performance.now()+600000
+  while(true){
+    requireVisible()
+    const state=await (await fetch('/api/status')).json()
+    if(state.snapshotId&&!state.indexing)break
+    if(state.problem&&!state.indexing)throw Error('Index publication failed')
+    if(performance.now()>deadline)throw Error('Index publication timeout')
+    status.textContent='索引公開待ち'
+    await wait(1000)
+  }
   meta=await (await fetch('/release-benchmark-meta')).json()
   for(let i=0;i<count;i++){
     const {win,doc}=await fresh()
-    if(i===0)frameIntervals=await calibrate(win)
+    if(i===0){
+      frameIntervals=await calibrate(win)
+      const median=[...frameIntervals].sort((a,b)=>a-b)[3]
+      if(median>100)throw Error('Frame cadence too slow: '+median.toFixed(1)+' ms')
+    }
     const mark=win.performance.getEntriesByName('sael-interactive-ready','mark')[0]
     const correct=!!doc.querySelector('#spec [data-linked="1"]')&&!!doc.querySelector('#rtl [data-linked="1"]')
     metrics.B01.trials.push(trial(mark.startTime,correct))

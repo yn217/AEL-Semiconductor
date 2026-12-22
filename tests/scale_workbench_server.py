@@ -40,6 +40,8 @@ class ReadOnlyHandler(serve.Handler):
 
     def do_POST(self):
         if self.path == "/benchmark-result":
+            if not self.server.state.versions:
+                return self.error(503, "Index not published")
             try:
                 length = int(self.headers.get("Content-Length", "0"))
                 if not 0 < length <= 65536:
@@ -69,6 +71,8 @@ class ReadOnlyHandler(serve.Handler):
                 b"/scale_browser_probe.mjs", b"/release_browser_probe.mjs")
             return self.send(data, mime="text/html; charset=utf-8")
         if self.path == "/release-benchmark-meta":
+            if not self.server.state.versions:
+                return self.error(503, "Index not published")
             model = self.server.state.versions[0]
             def git(*args):
                 return subprocess.run(["git", "-C", str(Path(__file__).resolve().parents[1]), *args],
