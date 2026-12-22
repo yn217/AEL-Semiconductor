@@ -1,4 +1,7 @@
 """Build db/index-v1.sql into a staging DB and publish it atomically (docs/20, docs/28 §3)."""
+import base64
+import hashlib
+import hmac
 import json
 import os
 import sqlite3
@@ -16,6 +19,28 @@ class IndexBuildError(Exception):
 
 class IndexBusy(IndexBuildError):
     pass
+
+
+class SnapshotGone(IndexBuildError):
+    """Requested snapshot is not current or the retained previous one (HTTP 404, reindex hint)."""
+
+
+class CursorRejected(IndexBuildError):
+    """Cursor does not belong to this snapshot/filter/sort (HTTP 400/409)."""
+
+
+def _prev(db_path):
+    return db_path.with_name(db_path.name + ".prev")
+
+
+def _status(db_path):
+    return db_path.with_name(db_path.name + ".status")
+
+
+def _record_attempt(db_path, outcome, snapshot_id, reason=None):
+    tmp = _status(db_path).with_suffix(".status.tmp")
+    tmp.write_text(json.dumps({"outcome": outcome, "snapshotId": snapshot_id, "reason": reason}), encoding="utf8")
+    os.replace(tmp, _status(db_path))
 
 
 def _insert(db, table, rows):
@@ -77,8 +102,13 @@ def build_index(db_path, snapshot, tables, cancel=None, before_publish=None):
                 before_publish()
             if cancel and cancel():
                 raise IndexBuildError("canceled")
+            if db_path.exists():
+                os.replace(db_path, _prev(db_path))
             os.replace(staging, db_path)
-        except BaseException:
+            _record_attempt(db_path, "published", snapshot["snapshot_id"])
+        except BaseException as exc:
+            if db_path.exists() or _prev(db_path).exists():
+                _record_attempt(db_path, "failed", snapshot["snapshot_id"], type(exc).__name__)
             for suffix in ("", "-journal", "-wal", "-shm"):
                 p = staging.with_name(staging.name + suffix)
                 if p.exists():
@@ -106,3 +136,74 @@ def logical_dump(db_path):
         return out
     finally:
         db.close()
+
+
+def _open_ro(path):
+    return sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+
+
+def _find(db_path, snapshot_id):
+    db_path = Path(db_path)
+    for p in (db_path, _prev(db_path)):
+        if p.exists():
+            db = _open_ro(p)
+            row = db.execute("SELECT state FROM snapshot WHERE snapshot_id=?", (snapshot_id,)).fetchone()
+            if row:
+                return db, row[0]
+            db.close()
+    raise SnapshotGone(f"snapshot {snapshot_id} is no longer retained; reindex")
+
+
+def status(db_path):
+    """Current published snapshot plus the last build attempt; a failed attempt is never shown as latest success."""
+    db_path = Path(db_path)
+    current = None
+    if db_path.exists():
+        db = _open_ro(db_path)
+        try:
+            row = db.execute("SELECT snapshot_id,state FROM snapshot").fetchone()
+            current = {"snapshotId": row[0], "state": row[1]} if row else None
+        finally:
+            db.close()
+    last = json.loads(_status(db_path).read_text(encoding="utf8")) if _status(db_path).exists() else None
+    return {"current": current, "lastAttempt": last,
+            "latestSucceeded": bool(last and last["outcome"] == "published" and current
+                                    and current["snapshotId"] == last["snapshotId"])}
+
+
+def _sign(secret, payload):
+    return hmac.new(secret, payload.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def list_records(db_path, snapshot_id, secret, kind=None, cursor=None, limit=100):
+    """Stable entity_id-ordered page pinned to one snapshot; cursor is bound to snapshot+filter+sort."""
+    if not 1 <= limit <= 500:
+        raise ValueError("limit must be 1..500")
+    binding = json.dumps([snapshot_id, kind, "entity_id"])
+    after = ""
+    if cursor:
+        try:
+            raw = base64.urlsafe_b64decode(cursor.encode()).decode()
+            sig, after = raw.split(":", 1)
+        except (ValueError, UnicodeError):
+            raise CursorRejected("malformed cursor") from None
+        if not hmac.compare_digest(sig, _sign(secret, binding + after)):
+            raise CursorRejected("cursor belongs to another snapshot or filter")
+    db, _ = _find(db_path, snapshot_id)
+    try:
+        sql = "SELECT entity_id,kind,title,revision FROM record WHERE snapshot_id=? AND entity_id>?"
+        args = [snapshot_id, after]
+        if kind:
+            sql += " AND kind=?"
+            args.append(kind)
+        rows = db.execute(sql + " ORDER BY entity_id LIMIT ?", args + [limit + 1]).fetchall()
+    finally:
+        db.close()
+    nxt = None
+    if len(rows) > limit:
+        rows = rows[:limit]
+        last = rows[-1][0]
+        nxt = base64.urlsafe_b64encode(f"{_sign(secret, binding + last)}:{last}".encode()).decode()
+    return {"snapshotId": snapshot_id,
+            "items": [dict(zip(("entityId", "kind", "title", "revision"), r)) for r in rows],
+            "nextCursor": nxt}

@@ -54,7 +54,7 @@ class T(unittest.TestCase):
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
         self.assertEqual(db.execute("SELECT count(*) FROM search_fts WHERE search_fts MATCH 'fifo'").fetchone()[0], 1)
         db.close()
-        self.assertEqual(self.files(), ["index.db"])
+        self.assertEqual([f for f in self.files() if f not in ("index.db.prev", "index.db.status")], ["index.db"])
 
     def test_fk_violation_keeps_old_snapshot(self):
         si.build_index(self.p, snap("S1"), tables())
@@ -63,7 +63,7 @@ class T(unittest.TestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             si.build_index(self.p, snap("S2"), bad)
         self.assertEqual(sids(self.p), ["S1"])
-        self.assertEqual(self.files(), ["index.db"])
+        self.assertEqual([f for f in self.files() if f not in ("index.db.prev", "index.db.status")], ["index.db"])
 
     def test_constraint_error_and_cancel_keep_old(self):
         si.build_index(self.p, snap("S1"), tables())
@@ -74,7 +74,7 @@ class T(unittest.TestCase):
         with self.assertRaises(si.IndexBuildError):
             si.build_index(self.p, snap("S2"), tables(), cancel=lambda: True)
         self.assertEqual(sids(self.p), ["S1"])
-        self.assertEqual(self.files(), ["index.db"])
+        self.assertEqual([f for f in self.files() if f not in ("index.db.prev", "index.db.status")], ["index.db"])
 
     def test_reader_sees_old_during_build_then_new_only(self):
         si.build_index(self.p, snap("S1"), tables())
@@ -110,6 +110,50 @@ class T(unittest.TestCase):
         a = si.logical_dump(self.p)
         si.build_index(self.p, snap("S1", "t2"), tables())
         self.assertEqual(a, si.logical_dump(self.p))
+
+    def test_paging_pinned_to_snapshot_and_previous_retained(self):
+        key = b"k"
+        si.build_index(self.p, snap("S1"), tables(5))
+        page = si.list_records(self.p, "S1", key, limit=2)
+        self.assertEqual([i["entityId"] for i in page["items"]], ["R0", "R1"])
+        si.build_index(self.p, snap("S2"), tables(3))
+        rest = si.list_records(self.p, "S1", key, cursor=page["nextCursor"], limit=10)
+        self.assertEqual([i["entityId"] for i in rest["items"]], ["R2", "R3", "R4"])
+        self.assertIsNone(rest["nextCursor"])
+        with self.assertRaises(si.CursorRejected):
+            si.list_records(self.p, "S2", key, cursor=page["nextCursor"])
+        with self.assertRaises(si.CursorRejected):
+            si.list_records(self.p, "S1", key, kind="x", cursor=page["nextCursor"])
+        with self.assertRaises(si.CursorRejected):
+            si.list_records(self.p, "S1", key, cursor="garbage")
+        si.build_index(self.p, snap("S3"), tables(3))
+        with self.assertRaises(si.SnapshotGone):
+            si.list_records(self.p, "S1", key)
+
+    def test_failed_reindex_is_not_reported_as_latest_success(self):
+        si.build_index(self.p, snap("S1"), tables())
+        self.assertTrue(si.status(self.p)["latestSucceeded"])
+        with self.assertRaises(si.IndexBuildError):
+            si.build_index(self.p, snap("S2"), tables(), cancel=lambda: True)
+        st = si.status(self.p)
+        self.assertEqual(st["current"]["snapshotId"], "S1")
+        self.assertEqual(st["lastAttempt"]["outcome"], "failed")
+        self.assertEqual(st["lastAttempt"]["snapshotId"], "S2")
+        self.assertFalse(st["latestSucceeded"])
+        self.assertEqual(si.list_records(self.p, "S1", b"k")["snapshotId"], "S1")
+
+    def test_source_deleted_during_build_keeps_old(self):
+        si.build_index(self.p, snap("S1"), tables())
+        src = Path(self.d.name) / "a.sv"
+        src.write_text("x")
+
+        def gone():
+            src.unlink()
+            raise si.IndexBuildError("source deleted during build")
+        with self.assertRaises(si.IndexBuildError):
+            si.build_index(self.p, snap("S2"), tables(), before_publish=gone)
+        self.assertEqual(sids(self.p), ["S1"])
+        self.assertFalse(si.status(self.p)["latestSucceeded"])
 
 
 if __name__ == "__main__":
