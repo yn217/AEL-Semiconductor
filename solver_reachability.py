@@ -114,3 +114,44 @@ def run_task(task, exprs, models, cancel=None):
     return _result(task, raw['status'], raw.get('scope', 'bounded'), raw.get('assumptionStatus', 'unknown'),
                    witness, diagnostics + list(raw.get('diagnostics', [])), started, digest,
                    raw.get('solverVersion'))
+
+
+REACHABILITY_STATUS = {'sat': 'reachable_model', 'unsat': 'bounded_no_witness', 'unknown': 'unknown',
+                       'timeout': 'timeout', 'error': 'error', 'unsupported': 'unsupported',
+                       'canceled': 'not_run'}
+
+
+def run_reachability(task, exprs, models, cancel=None):
+    """EXT-128 candidate view (additive): ReachabilityResult built from run_task.
+
+    unsat is reported as bounded_no_witness, never as a proof of unreachability: closureComplete is always
+    False (no fixed point is computed) and exclusionAllowed is always False. Assumptions are attributed to
+    their source anchors, split into used (approved) and unused.
+    """
+    if not isinstance(task, dict) or task.get('kind') != 'reachability':
+        return dict(taskRef=task.get('id') if isinstance(task, dict) else None, status='error',
+                    diagnostics=[dict(code='NOT_A_REACHABILITY_TASK')], closureComplete=False,
+                    exclusionAllowed=False)
+    raw = run_task(task, exprs, models, cancel)
+    status = REACHABILITY_STATUS[raw['status']]
+    witness = raw['witness']
+    explored = None
+    if status == 'reachable_model':
+        explored = max(w['time'] for w in witness)
+    elif status == 'bounded_no_witness':
+        explored = task['bound']
+    assumptions = [dict(id=a.get('id'), sourceAnchorRefs=a.get('sourceAnchorRefs'),
+                        reviewState=a.get('reviewState'), used=a.get('reviewState') == 'approved')
+                   for a in task.get('assumptions') or [] if isinstance(a, dict)]
+    limitations = []
+    if status in ('reachable_model', 'bounded_no_witness'):
+        limitations.append('finite model only; no unbounded proof, no independent proof check')
+    if status == 'bounded_no_witness':
+        limitations.append(f'no target state within {task["bound"]} steps; says nothing beyond that bound')
+    if any(not a['used'] for a in assumptions):
+        limitations.append('unapproved assumptions were not applied')
+    return dict(taskRef=raw['taskId'], status=status, assumptionStatus=raw['assumptionStatus'],
+                bound=task.get('bound'), exploredDepth=explored, closureComplete=False,
+                witness=witness, assumptions=assumptions, limitations=limitations,
+                diagnostics=raw['diagnostics'], inputDigest=raw['inputDigest'],
+                solverVersion=raw['solverVersion'], independentlyChecked=False, exclusionAllowed=False)
