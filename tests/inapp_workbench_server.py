@@ -26,10 +26,13 @@ class ProbeHandler(serve.Handler):
         path = urlsplit(self.path).path
         if path == "/bootstrap.js":
             bootstrap = (ROOT / "viewer/bootstrap.js").read_bytes()
+            bootstrap += b"\nif(new URLSearchParams(location.search).has('cellProbe')) import('/__cell_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('multiProbe')) import('/__multi_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('overviewProbe')) import('/__overview_probe.mjs');\n"
             bootstrap += b"\nif(new URLSearchParams(location.search).has('minimapProbe')) import('/__minimap_probe.mjs');\n"
-            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('historyProbe')) import('/__history_probe.mjs?run='+Date.now()); else if(probeParams.has('conflictProbe')) import('/__conflict_probe.mjs?run='+Date.now()); else if(probeParams.has('raceProbe')) import('/__race_probe.mjs?run='+Date.now()); else if(probeParams.has('layoutChild')) {} else if(probeParams.has('missingObservationProbe')) import('/__missing_observation_probe.mjs?run='+Date.now()); else if(probeParams.has('compareProbe')) import('/__compare_probe.mjs?run='+Date.now()); else if(probeParams.has('relocationProbe')) import('/__relocation_probe.mjs?run='+Date.now()); else if(probeParams.has('linkProbe')) import('/__link_probe.mjs?run='+Date.now()); else if(probeParams.has('gapProbe')) import('/__gap_probe.mjs?run='+Date.now()); else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
+            return self.send(bootstrap + b"\nconst probeParams=new URLSearchParams(location.search); if(probeParams.has('historyProbe')) import('/__history_probe.mjs?run='+Date.now()); else if(probeParams.has('conflictProbe')) import('/__conflict_probe.mjs?run='+Date.now()); else if(probeParams.has('raceProbe')) import('/__race_probe.mjs?run='+Date.now()); else if(probeParams.has('layoutChild')) {} else if(probeParams.has('missingObservationProbe')) import('/__missing_observation_probe.mjs?run='+Date.now()); else if(probeParams.has('compareProbe')) import('/__compare_probe.mjs?run='+Date.now()); else if(probeParams.has('relocationProbe')) import('/__relocation_probe.mjs?run='+Date.now()); else if(probeParams.has('linkProbe')) import('/__link_probe.mjs?run='+Date.now()); else if(probeParams.has('gapProbe')) import('/__gap_probe.mjs?run='+Date.now()); else if(probeParams.has('restartProbe')) import('/__restart_probe.mjs?run='+Date.now()); else if(probeParams.has('waveProbe')) import('/__wave_probe.mjs?run='+Date.now()); else if(probeParams.has('resumeProbe')) import('/__resume_probe.mjs?run='+Date.now()); else if(!probeParams.has('cellProbe')) import('/__probe.mjs?run='+Date.now());\n", mime="text/javascript")
+        if path == "/__cell_probe.mjs":
+            return self.send((ROOT / "tests/inapp_cell_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__history_probe.mjs":
             return self.send((ROOT / "tests/inapp_history_probe.mjs").read_bytes(), mime="text/javascript")
         if path == "/__conflict_probe.mjs":
@@ -121,6 +124,7 @@ class ProbeHandler(serve.Handler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8892)
+    parser.add_argument("--cell-sandbox", action="store_true", help="Add isolated table cell anchors")
     parser.add_argument("--report", type=Path, help="Optional local probe report path")
     parser.add_argument("--relocation-sandbox", action="store_true", help="Pin and edit an isolated specification for relocation review")
     parser.add_argument("--batch-relocation-sandbox", action="store_true", help="Exercise batch relocation in an isolated RTL file")
@@ -159,6 +163,26 @@ def main():
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
             ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.missing_observation_sandbox or args.impact_sandbox or args.long_source_sandbox or args.long_rtl_sandbox or args.wave_sandbox or args.timing_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox or args.rtl_range_sandbox or args.batch_relocation_sandbox else fixture)
+        if args.cell_sandbox and server.project == fixture:
+            server.project = Path(shutil.copytree(fixture, Path(temporary) / "cell-fixture",
+                ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__")))
+        if args.cell_sandbox:
+            lines = (server.project / "specs/fifo.md").read_text(encoding="utf8").splitlines()
+            line_no = next(i for i, line in enumerate(lines, 1) if line.startswith("|wr_en|input|"))
+            for cell, req in (("wr_en", "REQ-FIFO-003-B"), ("input", "REQ-FIFO-003-A")):
+                start = lines[line_no - 1].index(cell) + 1
+                anchor_id = "ANC-PROBE-CELL-" + cell.upper()
+                template = json.loads((server.project / ".sael/anchors/ANC-SPEC-003-B.json").read_text(encoding="utf8"))
+                template.update(id=anchor_id, title=anchor_id)
+                template["locator"]["textHash"] = sha256(cell.encode()).hexdigest()
+                template["snapshot"]["span"] = dict(startLine=line_no, startColumn=start,
+                    endLine=line_no, endColumn=start + len(cell))
+                (server.project / (".sael/anchors/" + anchor_id + ".json")).write_text(
+                    json.dumps(template, indent=2) + "\n", encoding="utf8")
+                path = server.project / (".sael/requirements/" + req + ".json")
+                record = json.loads(path.read_text(encoding="utf8"))
+                record["sourceAnchors"].append(anchor_id)
+                path.write_text(json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
         if args.missing_observation_sandbox:
             (server.project / ".sael/traces/TR-CP-003-03-CP-04.json").unlink()
         if args.gap_sandbox:

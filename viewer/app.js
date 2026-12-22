@@ -5428,7 +5428,7 @@ if(snapshot.session){
   let selectedCell=null,cellNode=null
   function selectSpecCell(event){
     const cell=event.target.closest('[data-cell-start]')
-    if(!cell||!$('spec').contains(cell)||!window.getSelection().isCollapsed)return
+    if(!cell||event.target.closest('button,a')||!$('spec').contains(cell)||!window.getSelection().isCollapsed)return
     const row=cell.closest('[data-source-line]'), view=mounted.get('spec')
     if(!row||!view)return
     const line=Number(row.dataset.sourceLine), column=Number(cell.dataset.cellStart)+1
@@ -5439,6 +5439,17 @@ if(snapshot.session){
     cellNode=cell;cell.classList.add('cell-selected')
     selectedCell={kind:'spec',pane:'spec',art:view.art,hash:view.hash,first:line,column,last:line,endColumn,
       range:line+':'+column+'-'+line+':'+endColumn}
+    // A cell can contain several anchors. Query its exact source interval
+    // while retaining the cell selection for the explicit review tools.
+    hitFromSearch=false
+    hitLine=line
+    hitArtifact=view.art
+    hitRange={column,endColumn}
+    hitAnchorPage=null
+    hitAnchors=snapshot.windowed?[]:columnHighlights(spans.get(view.art),line,column,endColumn).map(a=>a.id)
+    hitAnchorTotal=hitAnchors.length
+    hitAnchorOffset=0;hitOwnerOffset=0;hitLocalOwners=null
+    showHitPage()
   }
   $('spec').addEventListener('click',selectSpecCell,true)
   $('spec').addEventListener('keydown',event=>{
