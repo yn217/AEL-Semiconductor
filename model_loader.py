@@ -1707,3 +1707,65 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
     model.diagnostics.sort(key=lambda d: (d["severity"], d["ruleId"], d["entityId"], d.get("artifactId", ""),
                                           tuple(d.get("span", {}).values()), d["message"]))
     return model
+
+
+P0_TARGETS = {
+    'initial_interactive_p95_ms': 1500,
+    'cached_select_to_counterpart_p95_ms': 150,
+    'uncached_10k_line_open_p95_ms': 500,
+}
+BASELINE_FIXTURE = {'requirements': 10_000, 'links': 50_000, 'rtlLines': 1_000_000}
+STANDARD_ENVIRONMENT = {'cpuCores': 8, 'ramBytes': 32 * 1024 ** 3}
+
+
+@lru_cache(maxsize=1)
+def performance_scale_validator():
+    from jsonschema import Draft202012Validator
+    schema = read_object(Path(__file__).resolve().parent / 'schemas' / 'performance-scale-candidate.schema.json')
+    return Draft202012Validator(schema)
+
+
+def load_performance_scale_candidate(obj):
+    """Validate a candidate document; absent memory fields are normalized to None (not measured)."""
+    error = next(performance_scale_validator().iter_errors(obj), None)
+    if error:
+        raise ValueError(f"{error.json_path}: {error.message[:240]}")
+    ids = [p['id'] for p in obj.get('profiles', [])]
+    if len(ids) != len(set(ids)):
+        raise ValueError('$.profiles: duplicate profile id')
+    result = json.loads(json.dumps(obj))
+    for m in result.get('measurements', []):
+        for key in ('peakCoreRssBytes', 'peakBrowserMemoryBytes', 'transferredBytes'):
+            m.setdefault(key, None)
+    for b in result.get('budgets', []):
+        b.setdefault('limit', None)
+    return result
+
+
+def standard_environment_check(profile):
+    """Per-item 'met'/'unmet'/'unknown' against the docs/05 standard environment; no guessing."""
+    hw = profile.get('hardware') or {}
+    cores, ram = hw.get('cpuCores'), hw.get('ramBytes')
+    os_name = str(profile.get('os') or '').lower()
+    storage = str(hw.get('storage') or '').lower()
+    browser = str(profile.get('browser') or '').lower()
+    return {
+        'cpuCores': 'unknown' if cores is None else 'met' if cores >= STANDARD_ENVIRONMENT['cpuCores'] else 'unmet',
+        'ramBytes': 'unknown' if ram is None else 'met' if ram >= STANDARD_ENVIRONMENT['ramBytes'] else 'unmet',
+        'os': 'unknown' if not os_name else 'met' if re.search(r'windows (10|11)|linux', os_name) else 'unmet',
+        'storage': 'unknown' if not storage else 'met' if 'ssd' in storage else 'unmet',
+        'browser': 'unknown' if not browser else 'met' if 'chrom' in browser else 'unmet',
+    }
+
+
+def environment_differences(profile, reference):
+    """Fields in which two saved profiles differ, as {field: (profile, reference)}."""
+    diffs = {}
+    for key in ('fixtureDigest', 'os', 'browser', 'buildDigest', 'cacheMode', 'repeatCount', 'seed'):
+        if profile.get(key) != reference.get(key):
+            diffs[key] = (profile.get(key), reference.get(key))
+    a, b = profile.get('hardware') or {}, reference.get('hardware') or {}
+    for key in sorted(set(a) | set(b)):
+        if a.get(key) != b.get(key):
+            diffs['hardware.' + key] = (a.get(key), b.get(key))
+    return diffs
