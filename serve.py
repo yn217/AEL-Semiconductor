@@ -803,11 +803,15 @@ class State:
         return tuple(replace(spec, in_flight=load.get(spec.provider_id, 0)) for spec in self.task_providers
                      if not self.task_adapters or spec.provider_id in self.task_adapters)
 
+    def planned_provider_capacities(self, plan):
+        """Return the execution capacity of each provider used by this plan."""
+        providers = {assignment.provider_id for assignment in plan.assignments}
+        return {spec.provider_id: 1 if spec.is_local else spec.max_concurrent_requests
+                for spec in self.task_providers if spec.provider_id in providers}
+
     def provider_parallelism(self, plan):
         """Bound a job by the capacities of providers actually in its plan."""
-        providers = {assignment.provider_id for assignment in plan.assignments}
-        capacity = sum(1 if spec.is_local else spec.max_concurrent_requests
-                       for spec in self.task_providers if spec.provider_id in providers)
+        capacity = sum(self.planned_provider_capacities(plan).values())
         return max(1, min(MAX_PROVIDER_PARALLELISM_PER_JOB, capacity))
 
     @contextmanager
@@ -2779,7 +2783,8 @@ class State:
                         external_send_enabled=self.external_send_enabled, cancelled=cancelled)
 
         try:
-            parallelism = self.provider_parallelism(plan)
+            capacities = self.planned_provider_capacities(plan)
+            parallelism = max(1, min(MAX_PROVIDER_PARALLELISM_PER_JOB, sum(capacities.values())))
             with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="sael-provider") as pool:
                 # Keep positions only in provider queues. A separate iterator
                 # preserves commit order without another full pending array.
