@@ -16,6 +16,9 @@ from acceptance_audit import evidence_fingerprint
 from viewer_helpers import enable_follow, show_candidate
 
 
+TASK_CARD = ROOT / "evidence/first-use/task-card.md"
+
+
 def file_digest(path):
     result = hashlib.sha256()
     with path.open("rb") as stream:
@@ -119,6 +122,8 @@ def main():
     (args.out / "capture.json").write_text(json.dumps(
         {"fixture": "DEMO-FIFO", "snapshotId": snapshot, "sourceFingerprint": fingerprint,
          "viewport": [1920, 1080], "events": events, "videos": videos,
+         "operator": "automation", "independentEvaluation": False,
+         "taskCard": {"path": TASK_CARD.relative_to(ROOT).as_posix(), "sha256": file_digest(TASK_CARD)},
          "review": "Independent review pending"}, indent=2) + "\n", encoding="utf8")
 
 
