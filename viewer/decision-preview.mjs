@@ -76,6 +76,15 @@ export async function streamDecisionExport(fetchPage,write,gapsOnly,signal,onPro
     if(data.next===null)return {scanned:cursor,total,count}
   }
 }
+// Evidence jumps are allowed only inside the snapshot and profile that produced the page.
+export function evidenceJumpBlock(data,snapshot){
+  if(!data)return '表示中の決定表を確認できないため、根拠へ移動できません。'
+  if(data.snapshotId!==snapshot.snapshotId)
+    return '決定表の版（'+data.snapshotId+'）が表示中の版（'+snapshot.snapshotId+'）と異なります。再読込してください。'
+  if(data.profileId!==snapshot.profileId)
+    return '決定表の profile（'+data.profileId+'）が表示中の profile（'+snapshot.profileId+'）と異なるため、根拠を開けません。'
+  return ''
+}
 function valueLabel(value){
   if(value.kind==='literal')return value.value.type+': '+value.value.value
   if(value.kind==='expression')return value.text
@@ -565,6 +574,17 @@ export function setupDecisionPreview(button,{request,snapshot}){
     const title=document.createElement('strong')
     title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)
     detail.append(title)
+    const blocked=evidenceJumpBlock(lastData,snapshot)
+    if(blocked){
+      const notice=document.createElement('p');notice.setAttribute('role','alert');notice.textContent=blocked;detail.append(notice)
+    }
+    // Reopening the table resumes the same page, filters and cell.
+    const evidenceJump=target=>{
+      if(evidenceJumpBlock(lastData,snapshot))return
+      button.dataset.resumeCombination='1'
+      dialog.close()
+      window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:target}))
+    }
     if(row){
       const form=document.createElement('form'), heading=document.createElement('strong')
       heading.textContent='ケースの手動判定 · '+row.id;form.append(heading)
@@ -589,8 +609,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
         const anchor=anchors[id]
         if(!anchor)continue
         const link=document.createElement('button');link.type='button';link.textContent=id+' · 原文へ'
-        link.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{
-          detail:{artifact:anchor.artifact,span:anchor.span,search:true}}))}
+        link.disabled=!!blocked
+        link.onclick=()=>evidenceJump({artifact:anchor.artifact,span:anchor.span,search:true})
         form.append(link)
       }
       const reviewer=input('確認者',prior?.reviewer,100),reason=input('判定理由',prior?.reason,2000)
@@ -629,12 +649,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
       for(const id of value.sourceAnchorRefs){
         const link=document.createElement('button'), anchor=anchors[id]
         link.textContent=id+(anchor?' · 原文へ':' · 根拠未解決')
-        link.disabled=!anchor
-        link.onclick=()=>{
-          dialog.close()
-          window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
-            artifact:anchor.artifact,span:anchor.span,search:true}}))
-        }
+        link.disabled=!anchor||!!blocked
+        link.onclick=()=>evidenceJump({artifact:anchor.artifact,span:anchor.span,search:true})
         detail.append(link)
         const related=relatedLinks[id]
         if(related?.total){
@@ -645,11 +661,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
             const source=document.createElement('button')
             const review={approved:'承認済み',proposed:'候補'}[item.reviewState]||item.reviewState
             source.textContent=item.requirementId+' · '+item.artifactKind+' · '+item.anchorId+' · '+review
-            source.onclick=()=>{
-              dialog.close()
-              window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
-                artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true}}))
-            }
+            source.disabled=!!blocked
+            source.onclick=()=>evidenceJump({
+              artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true})
             detail.append(source)
           }
           if(related.total>related.items.length){

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix,streamDecisionExport} from '../viewer/decision-preview.mjs'
-import {displayCaseId} from '../viewer/decision-preview.mjs'
+import {displayCaseId,evidenceJumpBlock} from '../viewer/decision-preview.mjs'
+const shown={snapshotId:'S1',profileId:'default'}
+assert.equal(evidenceJumpBlock({snapshotId:'S1',profileId:'default'},shown),'')
+assert.match(evidenceJumpBlock({snapshotId:'S0',profileId:'default'},shown),/S0.*S1/)
+assert.match(evidenceJumpBlock({snapshotId:'S1',profileId:'other'},shown),/other/)
+assert.match(evidenceJumpBlock({snapshotId:'S1'},shown),/profile/)
+assert.ok(evidenceJumpBlock(null,shown))
 assert.equal(displayCaseId('DC-0123456789ABCDEF0123456789ABCDEF'), 'DC-01234567…CDEF')
 assert.equal(displayCaseId('CASE-12'), 'CASE-12')
 

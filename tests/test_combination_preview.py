@@ -68,6 +68,7 @@ class CombinationPreviewTest(unittest.TestCase):
             self.assertEqual(first["anchors"], {"A": dict(artifact="DOC", span=dict(startLine=1))})
             self.assertEqual(first["rows"][0]["cells"][0]["specificationState"], "needs_review")
             self.assertEqual(first["previewDigest"], second["previewDigest"])
+            self.assertEqual((first["snapshotId"], first["profileId"]), ("S1", "default"))
             self.assertEqual(_compile_preview.cache_info().hits, 1)
             table["title"] = "Changed"
             path.write_text(json.dumps(table), encoding="utf8")
