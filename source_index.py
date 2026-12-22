@@ -6,7 +6,7 @@ import re
 import sys
 import threading
 from contextlib import nullcontext
-from concurrent.futures import ThreadPoolExecutor, TimeoutError, wait
+from concurrent.futures import Future, ThreadPoolExecutor, TimeoutError, wait
 from array import array
 from bisect import bisect_left, bisect_right, insort
 from collections import OrderedDict
@@ -25,6 +25,7 @@ PREVIEW_CACHE_PAGES = 64
 LINE_BLOCK_CACHE_BYTES = 8 * LIMIT
 LINE_BLOCK_CACHE_COUNT = 1024
 _line_blocks = OrderedDict()
+_line_block_builds = {}
 _line_block_seen = OrderedDict()
 _line_block_lock = threading.Lock()
 _line_block_bytes = 0
@@ -33,6 +34,11 @@ _verification_builds = {}
 _source_cache_init_lock = threading.Lock()
 INVALID_COLUMN = (1 << 64) - 1
 FENCE_MARKER = re.compile(rb"`{3,}|~{3,}")
+
+
+def line_block_weight(offsets, lines):
+    return sys.getsizeof(offsets) + (
+        sys.getsizeof(lines) + sum(map(sys.getsizeof, lines)) if lines is not None else 0)
 
 
 def fence_markers(raw):
@@ -716,8 +722,35 @@ class Source:
             if cached is not None:
                 _line_blocks.move_to_end(key)
                 return cached[0]
-        if not build:
-            return None
+            if not build:
+                return None
+            future = _line_block_builds.get(key)
+            owner = future is None
+            if owner:
+                future = _line_block_builds[key] = Future()
+        if not owner:
+            entry = future.result()
+            return entry[0] if entry is not None else None
+        try:
+            entry = self._build_line_block(stream, block)
+        except BaseException as exc:
+            with _line_block_lock:
+                _line_block_builds.pop(key, None)
+                future.set_exception(exc)
+            raise
+        with _line_block_lock:
+            if entry is not None:
+                _line_blocks[key] = entry
+                _line_block_bytes += line_block_weight(*entry)
+                while (_line_block_bytes > LINE_BLOCK_CACHE_BYTES
+                       or len(_line_blocks) > LINE_BLOCK_CACHE_COUNT):
+                    _, removed = _line_blocks.popitem(last=False)
+                    _line_block_bytes -= line_block_weight(*removed)
+            _line_block_builds.pop(key, None)
+            future.set_result(entry)
+        return entry[0] if entry is not None else None
+
+    def _build_line_block(self, stream, block):
         start = self.offsets[block]
         end = self.offsets[block + 1] if block + 1 < len(self.offsets) else self.stamp[2]
         if end - start > LIMIT:
@@ -741,23 +774,7 @@ class Source:
             except UnicodeDecodeError:
                 # Keep ordinary reads responsible for reporting malformed lines.
                 pass
-        def weight_of(offsets, lines):
-            return sys.getsizeof(offsets) + (
-                sys.getsizeof(lines) + sum(map(sys.getsizeof, lines)) if lines is not None else 0)
-        weight = weight_of(positions, payload)
-        with _line_block_lock:
-            cached = _line_blocks.get(key)
-            if cached is not None:
-                _line_blocks.move_to_end(key)
-                return cached[0]
-            _line_blocks[key] = positions, payload
-            _line_block_bytes += weight
-            while (_line_block_bytes > LINE_BLOCK_CACHE_BYTES
-                   or len(_line_blocks) > LINE_BLOCK_CACHE_COUNT):
-                _, removed = _line_blocks.popitem(last=False)
-                positions_removed, payload_removed = removed
-                _line_block_bytes -= weight_of(positions_removed, payload_removed)
-        return positions
+        return positions, payload
 
     def _skip_line_tail(self, stream, line):
         index = bisect_left(self._checkpoints, (line + 1,))

@@ -15,6 +15,42 @@ import source_index
 
 
 class SourceLineBlockTests(unittest.TestCase):
+    def test_concurrent_block_builds_share_work_and_retry_after_failure(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'shared.sv'
+            path.write_bytes(b'wire x;\n' * 600)
+            source = Source(path, version(path.stat()))
+            entered, release = threading.Event(), threading.Event()
+            original = Source._build_line_block
+            calls = []
+
+            def gated(instance, stream, block):
+                calls.append(block)
+                entered.set()
+                if not release.wait(5):
+                    raise TimeoutError('block build gate')
+                return original(instance, stream, block)
+
+            def read_block():
+                with path.open('rb') as stream:
+                    return source._cached_line_block(stream, 0, build=True)
+
+            with patch.object(Source, '_build_line_block', gated), ThreadPoolExecutor(8) as pool:
+                futures = [pool.submit(read_block) for _ in range(8)]
+                try:
+                    self.assertTrue(entered.wait(5))
+                finally:
+                    release.set()
+                results = [future.result(timeout=5) for future in futures]
+            self.assertEqual(calls, [0])
+            self.assertTrue(all(result is results[0] for result in results))
+
+            with patch.object(Source, '_build_line_block', side_effect=OSError('read failed')):
+                with path.open('rb') as stream, self.assertRaises(OSError):
+                    source._cached_line_block(stream, 1, build=True)
+            with path.open('rb') as stream:
+                self.assertIsNotNone(source._cached_line_block(stream, 1, build=True))
+
     def test_offset_only_blocks_count_against_cache_budget(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'wide-block.sv'
