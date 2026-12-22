@@ -11,7 +11,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from providers import ResponsesAdapter, load_provider_config
+import urllib.error
+from providers import ResponsesAdapter, RequestBudget, load_provider_config
 from task_router import ContextSlice, TaskRequest, TaskRouter
 from hashlib import sha256
 
@@ -340,6 +341,71 @@ class ProviderTests(unittest.TestCase):
                 patch("providers._open_provider", return_value=Response()):
             with self.assertRaisesRegex(RuntimeError, "redirected"):
                 adapter.generate(self.task, self.assignment)
+
+    def _ok_response(self):
+        expected = {"taskId": "TASK-1"}
+        envelope = json.dumps({"status": "completed", "output_text": json.dumps(expected)}).encode()
+
+        class Response:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *_): pass
+            def geturl(self): return "https://api.openai.com/v1/responses"
+            def read(self, _limit): return envelope
+        return Response(), expected
+
+    def _adapter(self, **kw):
+        return ResponsesAdapter("ASTRA", "m", "https://api.openai.com/v1", "SAEL_TEST_KEY",
+                                retry_backoff_seconds=0, **kw)
+
+    def test_retries_transient_errors_up_to_limit(self):
+        ok, expected = self._ok_response()
+        err = urllib.error.HTTPError("https://x", 503, "unavail", {}, None)
+        with patch.dict(os.environ, {"SAEL_TEST_KEY": "k"}), \
+                patch("providers._open_provider", side_effect=[err, TimeoutError(), ok]) as call:
+            self.assertEqual(self._adapter(max_retries=2).generate(self.task, self.assignment), expected)
+        self.assertEqual(call.call_count, 3)
+        with patch.dict(os.environ, {"SAEL_TEST_KEY": "k"}), \
+                patch("providers._open_provider", side_effect=[err, err, err, ok]) as call:
+            with self.assertRaisesRegex(RuntimeError, "request failed"):
+                self._adapter(max_retries=2).generate(self.task, self.assignment)
+        self.assertEqual(call.call_count, 3)
+
+    def test_non_transient_error_is_not_retried(self):
+        err = urllib.error.HTTPError("https://x", 401, "denied", {}, None)
+        with patch.dict(os.environ, {"SAEL_TEST_KEY": "k"}), \
+                patch("providers._open_provider", side_effect=err) as call:
+            with self.assertRaisesRegex(RuntimeError, "request failed"):
+                self._adapter(max_retries=3).generate(self.task, self.assignment)
+        self.assertEqual(call.call_count, 1)
+
+    def test_request_budget_counts_retries_and_blocks_before_network(self):
+        ok, _ = self._ok_response()
+        adapter = self._adapter(max_retries=2, budget=RequestBudget(2))
+        with patch.dict(os.environ, {"SAEL_TEST_KEY": "k"}), \
+                patch("providers._open_provider", side_effect=[TimeoutError(), TimeoutError(), ok]) as call:
+            with self.assertRaisesRegex(RuntimeError, "budget exhausted"):
+                adapter.generate(self.task, self.assignment)
+            self.assertEqual(call.call_count, 2)
+            with self.assertRaisesRegex(RuntimeError, "budget exhausted"):
+                adapter.generate(self.task, self.assignment)
+            self.assertEqual(call.call_count, 2)
+
+    def test_config_validates_retry_and_budget(self):
+        def load(**extra):
+            entry = {"providerId": "ASTRA", "modelId": "m", "baseUrl": "https://api.openai.com/v1",
+                     "apiKeyEnv": "SAEL_TEST_KEY", **extra}
+            with tempfile.TemporaryDirectory() as d:
+                path = Path(d) / "c.json"
+                path.write_text(json.dumps({"providers": [entry]}), encoding="utf-8")
+                return load_provider_config(path)
+        with patch.dict(os.environ, {"SAEL_TEST_KEY": "k"}):
+            _, adapters = load(maxRetries=2, maxRequests=10)
+            self.assertEqual(adapters["ASTRA"].max_retries, 2)
+            self.assertEqual(adapters["ASTRA"].budget.max_requests, 10)
+            for bad in ({"maxRetries": 6}, {"maxRetries": True}, {"maxRequests": 0}):
+                with self.assertRaises(ValueError):
+                    load(**bad)
 
 
 if __name__ == "__main__":
