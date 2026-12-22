@@ -8,6 +8,15 @@ async function waitFor(test,label){
     if(test())return
     await pause()
   }
+  if(label==='Visible candidate trace'){
+    const rect=el=>{if(!el)return null;const r=el.getBoundingClientRect()
+      return [r.left,r.top,r.right,r.bottom].map(Math.round)}
+    const describe=id=>{const pane=find(id);return {rect:rect(pane),scroll:pane?.scrollTop,
+      marks:[...document.querySelectorAll(id+' mark')].slice(0,4).map(el=>[el.textContent.slice(0,32),rect(el)])}}
+    const svg=find('.link-overlay'),path=svg?.querySelector(':scope > path')
+    throw Error('Timeout: '+label+' '+JSON.stringify({spec:describe('#spec'),rtl:describe('#rtl'),
+      svgDisplay:svg?.style.display,pathDisplay:path?.style.display,path:path?.getAttribute('d')}))
+  }
   throw Error('Timeout: '+label)
 }
 function check(value,label){
@@ -64,6 +73,14 @@ try{
   await click('#independent-rtl-notice button')
   await waitFor(()=>find('#rtl mark')&&find('#independent-rtl-notice').hidden,'candidate preview')
   check(find('.candidate-state')?.textContent.includes('未承認'),'Candidate remains unapproved')
+  // The earlier picker check restores the original independent scroll.
+  // Bring the specification endpoint into view before testing a visible
+  // connector; off-screen endpoints must never be drawn.
+  const traceSpecPane=find('#spec'), specMark=find('#spec mark')
+  check(!!specMark,'Specification endpoint is highlighted')
+  const specBox=traceSpecPane.getBoundingClientRect(), markBox=specMark.getBoundingClientRect()
+  traceSpecPane.scrollTop+=markBox.top-specBox.top-specBox.height/2
+
   await waitFor(()=>{
     const overlay=find('.link-overlay'), path=overlay?.querySelector(':scope > path')
     return overlay&&getComputedStyle(overlay).display!=='none'&&path?.style.display!=='none'&&path?.getAttribute('d')

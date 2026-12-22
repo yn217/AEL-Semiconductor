@@ -38,6 +38,10 @@
       "passed": true
     },
     {
+      "check": "Specification endpoint is highlighted",
+      "passed": true
+    },
+    {
       "check": "Candidate trace visible in comparison layout",
       "passed": true
     },
@@ -172,11 +176,11 @@
   ],
   "passed": true,
   "viewport": [
-    782,
-    797
+    1280,
+    720
   ],
   "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
-  "sourceFingerprint": "e0e55ec5f1c10babb1b005f24b3f47115313caadae9c9b3ca70feffdce2d3cfe",
+  "sourceFingerprint": "aa9ed8829dcde09e0d2081e8c23a94fa5c6d4a3ca8a4777d9559a3e9255c54d4",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-22T06:40:25.501037+00:00"
+  "receivedAt": "2026-12-22T08:26:48.841372+00:00"
 }
