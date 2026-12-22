@@ -1,61 +1,706 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://sael.local/schemas/semiconductor-ir-candidate.schema.json",
-  "title": "SAEL M3 semiconductor IR candidate (docs/89 8.1 node/mapping defs + 8.2 common record; not merged into record.schema.json)",
+  "title": "Semiconductor IR candidate (docs/89 8.1 node/mapping defs, 8.2 common record, 8.3 node types; not merged into record.schema.json)",
   "type": "object",
-  "required": ["id", "kind", "layer", "origin", "quality", "diagnosticRefs"],
+  "required": [
+    "id",
+    "kind",
+    "layer",
+    "origin",
+    "quality",
+    "diagnosticRefs"
+  ],
   "properties": {
-    "id": {"type": "string", "minLength": 1},
-    "kind": {"enum": ["DesignUnit", "Instance", "Port", "Signal", "Type", "Endpoint", "Connection", "Process", "Assignment", "Domain", "Operation", "Resource", "Dependency"]},
-    "layer": {"enum": ["intent", "syntax", "elaborated", "evidence"]},
-    "snapshotId": {"type": "string", "minLength": 1},
-    "profileId": {"type": "string", "minLength": 1},
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "kind": {
+      "enum": [
+        "Assignment",
+        "Connection",
+        "Dependency",
+        "DesignUnit",
+        "Domain",
+        "Endpoint",
+        "Instance",
+        "Operation",
+        "Port",
+        "Process",
+        "Resource",
+        "Signal",
+        "Type"
+      ]
+    },
+    "layer": {
+      "enum": [
+        "intent",
+        "syntax",
+        "elaborated",
+        "evidence"
+      ]
+    },
+    "snapshotId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
+    "profileId": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+    },
     "origin": {
       "type": "object",
-      "required": ["adapter", "version", "inputDigest", "sourceSpans"],
+      "required": [
+        "adapter",
+        "version",
+        "inputDigest",
+        "sourceSpans"
+      ],
+      "additionalProperties": false,
       "properties": {
-        "adapter": {"type": "string", "minLength": 1},
-        "version": {"type": "string", "minLength": 1},
-        "inputDigest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "adapter": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "inputDigest": {
+          "type": "string",
+          "pattern": "^([a-f0-9]{64}|sha256:[a-f0-9]+)$"
+        },
         "sourceSpans": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["artifactId", "start", "end"],
+            "required": [
+              "artifactId"
+            ],
+            "additionalProperties": false,
             "properties": {
-              "artifactId": {"type": "string", "minLength": 1},
-              "start": {"type": "integer", "minimum": 0},
-              "end": {"type": "integer", "minimum": 1}
-            },
-            "additionalProperties": false
+              "artifactId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "start": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
           }
         },
-        "generatedReason": {"type": "string", "minLength": 1}
-      },
-      "additionalProperties": false
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "generatedReason": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
     },
-    "quality": {"enum": ["complete", "partial", "unsupported", "unresolved"]},
-    "diagnosticRefs": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true}
+    "quality": {
+      "enum": [
+        "complete",
+        "partial",
+        "unsupported",
+        "unresolved"
+      ]
+    },
+    "diagnosticRefs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+      },
+      "uniqueItems": true
+    }
   },
   "additionalProperties": true,
   "$defs": {
-    "ref": {"type": "object", "required": ["layer", "id"], "additionalProperties": false,
-      "properties": {"layer": {"enum": ["intent", "syntax", "elaborated", "evidence"]}, "id": {"type": "string", "minLength": 1}}},
-    "node": {"type": "object", "required": ["id", "kind", "layer"],
+    "ref": {
+      "type": "object",
+      "required": [
+        "layer",
+        "id"
+      ],
+      "additionalProperties": false,
       "properties": {
-        "id": {"type": "string", "minLength": 1}, "kind": {"type": "string", "minLength": 1},
-        "layer": {"enum": ["intent", "syntax", "elaborated", "evidence"]},
-        "snapshotId": {"type": "string", "minLength": 1}, "profileId": {"type": "string", "minLength": 1},
-        "origin": {"type": "object", "required": ["adapter", "inputDigest"]},
-        "quality": {"enum": ["complete", "partial", "unsupported", "unresolved"]},
-        "diagnosticRefs": {"type": "array", "items": {"type": "string"}}},
-      "allOf": [{"if": {"properties": {"layer": {"enum": ["syntax", "elaborated", "evidence"]}}},
-        "then": {"required": ["snapshotId", "profileId", "origin"],
-          "not": {"anyOf": [{"required": ["approved"]}, {"required": ["approval"]}, {"required": ["approvedBy"]}, {"required": ["approvalState"]}]}}}]},
-    "mappingCandidate": {"type": "object", "required": ["id", "fromRef", "toRef", "basis"],
-      "properties": {"id": {"type": "string", "minLength": 1}, "kind": {"const": "MappingCandidate"},
-        "fromRef": {"$ref": "#/$defs/ref"}, "toRef": {"$ref": "#/$defs/ref"},
-        "basis": {"enum": ["structural", "name", "trace"]}, "traceRef": {"type": "string"},
-        "functionalMatch": {"enum": ["unknown", "unverified"]}}}
-  }
+        "layer": {
+          "enum": [
+            "intent",
+            "syntax",
+            "elaborated",
+            "evidence"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "node": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "layer"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "layer": {
+          "enum": [
+            "intent",
+            "syntax",
+            "elaborated",
+            "evidence"
+          ]
+        },
+        "snapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "origin": {
+          "type": "object",
+          "required": [
+            "adapter",
+            "inputDigest"
+          ]
+        },
+        "quality": {
+          "enum": [
+            "complete",
+            "partial",
+            "unsupported",
+            "unresolved"
+          ]
+        },
+        "diagnosticRefs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "layer": {
+                "enum": [
+                  "syntax",
+                  "elaborated",
+                  "evidence"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "snapshotId",
+              "profileId",
+              "origin"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "approved"
+                  ]
+                },
+                {
+                  "required": [
+                    "approval"
+                  ]
+                },
+                {
+                  "required": [
+                    "approvedBy"
+                  ]
+                },
+                {
+                  "required": [
+                    "approvalState"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "mappingCandidate": {
+      "type": "object",
+      "required": [
+        "id",
+        "fromRef",
+        "toRef",
+        "basis"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "MappingCandidate"
+        },
+        "fromRef": {
+          "$ref": "#/$defs/ref"
+        },
+        "toRef": {
+          "$ref": "#/$defs/ref"
+        },
+        "basis": {
+          "enum": [
+            "structural",
+            "name",
+            "trace"
+          ]
+        },
+        "traceRef": {
+          "type": "string"
+        },
+        "functionalMatch": {
+          "enum": [
+            "unknown",
+            "unverified"
+          ]
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Assignment"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "targetRef",
+          "exprRef",
+          "guardRefs",
+          "updatePhase",
+          "processRef"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Assignment"
+          },
+          "updatePhase": {
+            "enum": [
+              "blocking",
+              "nba",
+              "continuous",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Connection"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "sourceEndpoints",
+          "targetEndpoints",
+          "bitMapping",
+          "conversion",
+          "sourceSpans"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Connection"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Dependency"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "fromRef",
+          "toRef",
+          "dependencyKind",
+          "certainty",
+          "guardRefs"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Dependency"
+          },
+          "dependencyKind": {
+            "enum": [
+              "data",
+              "control",
+              "connect",
+              "clock",
+              "reset"
+            ]
+          },
+          "certainty": {
+            "enum": [
+              "definite",
+              "conservative",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "DesignUnit"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "name",
+          "unitKind",
+          "declarationRefs",
+          "parameterRefs",
+          "portRefs"
+        ],
+        "properties": {
+          "kind": {
+            "const": "DesignUnit"
+          },
+          "unitKind": {
+            "enum": [
+              "module",
+              "interface",
+              "package",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Domain"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "domainKind",
+          "signalRef",
+          "edge",
+          "relationRefs"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Domain"
+          },
+          "domainKind": {
+            "enum": [
+              "clock",
+              "reset",
+              "unknown"
+            ]
+          },
+          "edge": {
+            "enum": [
+              "posedge",
+              "negedge",
+              "none",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Endpoint"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "instanceRef",
+          "portOrSignalRef",
+          "selection"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Endpoint"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Instance"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "pathSegments",
+          "parentRef",
+          "parameterBindings"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Instance"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Operation"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "phaseRefs",
+          "resourceRefs",
+          "guardRefs",
+          "effectRefs"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Operation"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Port"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ownerRef",
+          "name",
+          "direction",
+          "typeRef",
+          "domainRefs"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Port"
+          },
+          "direction": {
+            "enum": [
+              "input",
+              "output",
+              "inout",
+              "ref",
+              "unsupported"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Process"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ownerRef",
+          "processKind",
+          "eventRefs",
+          "assignmentRefs"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Process"
+          },
+          "processKind": {
+            "enum": [
+              "comb",
+              "ff",
+              "latch",
+              "continuous",
+              "unknown"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Resource"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ownerRef",
+          "resourceKind",
+          "identityKeys"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Resource"
+          },
+          "resourceKind": {
+            "enum": [
+              "bank",
+              "entry",
+              "VC",
+              "queue",
+              "other"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Signal"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "ownerRef",
+          "name",
+          "typeRef",
+          "storageKind"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Signal"
+          },
+          "storageKind": {
+            "enum": [
+              "net",
+              "variable",
+              "parameter"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "Type"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "typeKind",
+          "widthState",
+          "signedness",
+          "logicStates",
+          "dimensions"
+        ],
+        "properties": {
+          "kind": {
+            "const": "Type"
+          },
+          "widthState": {
+            "enum": [
+              "known",
+              "unknown",
+              "unsupported"
+            ]
+          },
+          "signedness": {
+            "enum": [
+              "signed",
+              "unsigned",
+              "unknown"
+            ]
+          },
+          "logicStates": {
+            "enum": [
+              "2-state",
+              "4-state",
+              "unknown"
+            ]
+          },
+          "typeKind": {
+            "enum": [
+              "Bool",
+              "Int",
+              "UInt",
+              "Bits",
+              "Enum",
+              "Quantity",
+              "Ref",
+              "Array",
+              "Record",
+              "Text",
+              "Unknown"
+            ]
+          },
+          "width": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[1-9][0-9]*$"
+          }
+        }
+      }
+    }
+  ]
 }
