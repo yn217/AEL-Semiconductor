@@ -120,12 +120,14 @@ try{
     const selected=panes.map(p=>({...findVisibleSelection(p).dataset}))
     layoutFrame.style.height='500px'
     await pause(900)
-    const positions=panes.map((p,i)=>{
+    const currentPositions=()=>panes.map((p,i)=>{
       const row=p.querySelector('[data-source-line="'+selected[i].sourceLine+'"]')
       const bounds=p.getBoundingClientRect(), item=row?.getBoundingClientRect()
       return {ok:row?.dataset.sourceArtifact===selected[i].sourceArtifact&&isVisible(bounds,item),
         line:selected[i].sourceLine, pane:[bounds.top,bounds.bottom], row:item?[item.top,item.bottom]:null}
     })
+    await waitFor(()=>currentPositions().every(p=>p.ok),'selected rows visible after resize',6000)
+    const positions=currentPositions()
     check(positions.every(p=>p.ok),'Selected comparison rows remain visible after viewport resize '+JSON.stringify(positions))
   }finally{layoutFrame.remove()}
   const {renderSourceMetadataFailure}=await import('/source-window.mjs')

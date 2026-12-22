@@ -36,6 +36,44 @@ INVALID_COLUMN = (1 << 64) - 1
 FENCE_MARKER = re.compile(rb"`{3,}|~{3,}")
 
 
+def markdown_table_cells(text):
+    """Split pipe cells using the viewer's escape and code-span rules."""
+    if "|" not in text:
+        return []
+    runs, following, nearest = [], {}, {}
+    i = 0
+    while i < len(text):
+        if text[i] != "`":
+            i += 1
+            continue
+        start = i
+        while i < len(text) and text[i] == "`":
+            i += 1
+        runs.append((start, i))
+    for start, end in reversed(runs):
+        following[start] = nearest.get(end - start, end)
+        nearest[end - start] = end
+    pipes, i = [], 0
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+        elif text[i] == "`":
+            end = i + 1
+            while end < len(text) and text[end] == "`":
+                end += 1
+            i = following.get(i, end)
+        else:
+            if text[i] == "|":
+                pipes.append(i)
+            i += 1
+    if not pipes:
+        return []
+    start = pipes[0] if not text[:pipes[0]].strip() else -1
+    end = pipes[-1] if not text[pipes[-1]+1:].strip() else len(text)
+    bounds = [start, *(p for p in pipes if start < p < end), end]
+    return [text[a+1:b] for a, b in zip(bounds, bounds[1:])]
+
+
 def line_block_weight(offsets, lines):
     return sys.getsizeof(offsets) + (
         sys.getsizeof(lines) + sum(map(sys.getsizeof, lines)) if lines is not None else 0)
@@ -365,7 +403,7 @@ class Source:
             return
         with _source_cache_init_lock:
             if name not in self.__dict__:
-                initial = {"_fence_states": None, "_markdown_block_states": (None, False, False),
+                initial = {"_fence_states": None, "_markdown_block_states": (None, False, False, False, 0),
                            "_sv_states": {"block": False, "string": False}}
                 self.__dict__[name] = LexStateCache(initial[name])
 
@@ -983,7 +1021,7 @@ class Source:
         scan_lock = self._fence_scan_lock if first - checkpoint >= STRIDE else nullcontext()
         with scan_lock:
             with self._cache_lock:
-                line, (fence, comment, math) = self._markdown_block_states.checkpoint(first)
+                line, (fence, comment, math, table, previous_cells) = self._markdown_block_states.checkpoint(first)
             with self.path.open("rb") as stream:
                 self.check(stream)
                 self._seek_line(stream, line)
@@ -994,10 +1032,11 @@ class Source:
                         size = self.offsets[block + 1] - self.offsets[block]
                         if size <= LIMIT:
                             raw = stream.read(size)
-                            if not any(marker in raw for marker in (b"<!--", b"-->", b"```", b"~~~", b"$$")):
+                            if not any(marker in raw for marker in (b"<!--", b"-->", b"```", b"~~~", b"$$", b"|")):
                                 line += STRIDE
+                                table, previous_cells = False, 0
                                 with self._cache_lock:
-                                    self._markdown_block_states[line] = (fence, comment, math)
+                                    self._markdown_block_states[line] = (fence, comment, math, table, previous_cells)
                                 continue
                             stream.seek(-size, os.SEEK_CUR)
                     prefix = stream.readline(64 * 1024)
@@ -1010,6 +1049,14 @@ class Source:
                             marker = None
                         prefix = b'\n'
                     opening = not fence and not comment and re.match(rb"^ {0,3}<!--", prefix)
+                    math_marker = bool(re.fullmatch(rb" {0,3}\$\$[ \t]*(?:\r?\n)?", prefix))
+                    eligible = not (fence or comment or math or opening or marker or math_marker)
+                    complete = prefix.endswith(b"\n") or len(prefix) < 64 * 1024
+                    cells = (markdown_table_cells(prefix.decode("utf8", errors="replace").rstrip("\r\n"))
+                             if eligible and complete and b"|" in prefix else [])
+                    delimiter = bool(cells and all(re.fullmatch(r"\s*:?-{3,}:?\s*", cell) for cell in cells))
+                    table = bool(cells and (table or (delimiter and len(cells) == previous_cells)))
+                    previous_cells = len(cells)
                     if fence:
                         if marker:
                             fence = advance_fence(fence, *marker.groups())
@@ -1018,7 +1065,7 @@ class Source:
                         comment = b"-->" not in prefix[start:]
                     elif marker and not math:
                         fence = advance_fence(None, *marker.groups())
-                    elif re.fullmatch(rb" {0,3}\$\$[ \t]*(?:\r?\n)?", prefix):
+                    elif math_marker:
                         math = not math
                     tail = prefix
                     while tail and not tail.endswith(b"\n"):
@@ -1029,11 +1076,13 @@ class Source:
                     line += 1
                     if (line - 1) % STRIDE == 0:
                         with self._cache_lock:
-                            self._markdown_block_states[line] = (fence, comment, math)
+                            self._markdown_block_states[line] = (fence, comment, math, table, previous_cells)
                 self.check(stream)
             result = dict(fence=fence, comment=comment)
             if include_math:
                 result["math"] = math
+                result["table"] = table
+                result["previousCells"] = previous_cells
             return result
 
     def markdown_fence(self, first):

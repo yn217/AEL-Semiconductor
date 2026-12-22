@@ -2275,7 +2275,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   if(file.artifactKind==='spec'&&formattedMarkdown&&!fenced)
     fenced=markdownFenceRows(rows,first,fenceState,truncated)
   const tables=keep&&prior?.tables?prior.tables:file.artifactKind==='spec'&&formattedMarkdown?
-    markdownTableRows(rows,first,fenced||new Set(),prior?.art===art&&prior.hash===file.hash?prior.tables||new Set():new Set(),markdownNextRow):new Set()
+    markdownTableRows(rows,first,fenced||new Set(),prior?.art===art&&prior.hash===file.hash?prior.tables||new Set():new Set(),markdownNextRow,fenceState):new Set()
   if(epochs.get(id)!==epoch||controller.signal.aborted||sourceLoadTickets.get(id)!==loadTicket)return
   const key=sourceWindowKey(art,file.hash,first,active,formattedMarkdown,selectedIndex,
     searchHighlight||truncated?.size)
