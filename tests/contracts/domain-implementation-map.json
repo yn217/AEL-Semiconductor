@@ -1,0 +1,1538 @@
+{
+ "version": "1",
+ "issue": 39,
+ "sourceDocs": "docs/hardware-domain-integration-detail.md, tests/contracts/hardware-domain-detail-part1/2.json",
+ "blanketPass": false,
+ "note": "同期/非同期、CDC、電力、DFT等を一括合格にしない。各行のresultsは実行時点のunittest結果で、仕様充足や独立受入ではない。",
+ "domains": [
+  {
+   "doc": "37-register-map-workbench.md",
+   "domain": "CSR・レジスタマップ",
+   "prefix": "CSR",
+   "constraints": "docs/37-register-map-workbench.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "CSR-D01",
+     "assertion": "W1C×HW set優先未定義",
+     "basis": "docs/37-register-map-workbench.md 8章 受入ケース CSR-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "CSR-D02",
+     "assertion": "仮set優先 old=1,clear=1,set=1→1",
+     "basis": "docs/37-register-map-workbench.md 8章 受入ケース CSR-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "CSR-D03",
+     "assertion": "byte enable対象外writeは保持",
+     "basis": "docs/37-register-map-workbench.md 8章 受入ケース CSR-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "CSR-D04",
+     "assertion": "reset不明と0を区別",
+     "basis": "docs/37-register-map-workbench.md 8章 受入ケース CSR-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "CSR-D05",
+     "assertion": "明示aliasと偶発重複を区別",
+     "basis": "docs/37-register-map-workbench.md 8章 受入ケース CSR-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "CFG",
+    "IF",
+    "ADDR",
+    "CRD"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 1/18",
+   "requirements": "REM-039 (#83)",
+   "modules": [
+    "csr_model.py",
+    "register_map_view.py",
+    "register_map_exploration.py"
+   ],
+   "tests": [
+    "tests/test_csr_model.py",
+    "tests/test_register_map.py",
+    "tests/test_register_map_model.py",
+    "tests/test_register_map_view.py",
+    "tests/test_register_map_exploration.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "666f523",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_csr_model.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_register_map.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_register_map_model.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_register_map_view.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_register_map_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "38-datapath-numeric-contract.md",
+   "domain": "データパス数値(幅・丸め・飽和)",
+   "prefix": "NUM",
+   "constraints": "docs/38-datapath-numeric-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "NUM-D01",
+     "assertion": "INT8 -128同士4積の和65536",
+     "basis": "docs/38-datapath-numeric-contract.md 8章 受入ケース NUM-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "NUM-D02",
+     "assertion": "nearest-even 3,5,-3,-5→2,2,-2,-2",
+     "basis": "docs/38-datapath-numeric-contract.md 8章 受入ケース NUM-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "NUM-D03",
+     "assertion": "仮INT8飽和128→127とwrap→-128",
+     "basis": "docs/38-datapath-numeric-contract.md 8章 受入ケース NUM-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "NUM-D04",
+     "assertion": "stall中tag/data保持",
+     "basis": "docs/38-datapath-numeric-contract.md 8章 受入ケース NUM-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "NUM-D05",
+     "assertion": "NaN規約未定義をunknown",
+     "basis": "docs/38-datapath-numeric-contract.md 8章 受入ケース NUM-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [],
+   "stage": "後続拡張案(M2以降の候補)。依存順 2/18",
+   "requirements": "未割当(#39は独立評価可と記載、REM番号未確認)",
+   "modules": [
+    "datapath_numeric.py",
+    "datapath_numeric_model.py",
+    "datapath_numeric_exploration.py"
+   ],
+   "tests": [
+    "tests/test_datapath_numeric.py",
+    "tests/test_datapath_numeric_model.py",
+    "tests/test_datapath_numeric_exploration.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "d642f31",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_datapath_numeric.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_datapath_numeric_model.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_datapath_numeric_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "39-interface-contract-workbench.md",
+   "domain": "インターフェース規約",
+   "prefix": "IF",
+   "constraints": "docs/39-interface-contract-workbench.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "IF-D01",
+     "assertion": "仮RV規約 valid=1,ready=0は未受理",
+     "basis": "docs/39-interface-contract-workbench.md 8章 受入ケース IF-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "IF-D02",
+     "assertion": "stall中payload変化不一致",
+     "basis": "docs/39-interface-contract-workbench.md 8章 受入ケース IF-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "IF-D03",
+     "assertion": "32→64変換規約欠落",
+     "basis": "docs/39-interface-contract-workbench.md 8章 受入ケース IF-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "IF-D04",
+     "assertion": "同名別instance分離",
+     "basis": "docs/39-interface-contract-workbench.md 8章 受入ケース IF-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "IF-D05",
+     "assertion": "domain不明は互換unknown",
+     "basis": "docs/39-interface-contract-workbench.md 8章 受入ケース IF-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "CFG"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 3/18",
+   "requirements": "REM-040 (#84)",
+   "modules": [
+    "interface_contract.py",
+    "interface_contract_exploration.py"
+   ],
+   "tests": [
+    "tests/test_interface_contract.py",
+    "tests/test_interface_contract_model.py",
+    "tests/test_interface_contract_exploration.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "562dc68",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_interface_contract.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_interface_contract_model.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_interface_contract_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "40-clock-reset-domain-workbench.md",
+   "domain": "Clock/Reset/CDC/RDC",
+   "prefix": "CRD",
+   "constraints": "docs/40-clock-reset-domain-workbench.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "CRD-D01",
+     "assertion": "同周波数asyncを保持",
+     "basis": "docs/40-clock-reset-domain-workbench.md 8章 受入ケース CRD-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "CRD-D02",
+     "assertion": "2/3段差の診断",
+     "basis": "docs/40-clock-reset-domain-workbench.md 8章 受入ケース CRD-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "CRD-D03",
+     "assertion": "pulse幅未記述で保証unknown",
+     "basis": "docs/40-clock-reset-domain-workbench.md 8章 受入ケース CRD-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "CRD-D04",
+     "assertion": "B停止中同期解除完了を推測しない",
+     "basis": "docs/40-clock-reset-domain-workbench.md 8章 受入ケース CRD-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "CRD-D05",
+     "assertion": "waiver期限・mode・版不一致",
+     "basis": "docs/40-clock-reset-domain-workbench.md 8章 受入ケース CRD-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases+example",
+    "paths": [
+     "examples/async_fifo"
+    ],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "IF",
+    "ADDR"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 4/18",
+   "requirements": "REM-040 (#84)",
+   "modules": [
+    "clock_reset_domain.py",
+    "clock_reset_model.py",
+    "clock_reset_exploration.py",
+    "domain_model.py"
+   ],
+   "tests": [
+    "tests/test_clock_reset_domain.py",
+    "tests/test_clock_reset_domain_model.py",
+    "tests/test_clock_reset_domain_matrix.py",
+    "tests/test_clock_reset_domain_exploration.py",
+    "tests/test_domain_model.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "4450bff",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_clock_reset_domain.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_clock_reset_domain_model.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_clock_reset_domain_matrix.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_clock_reset_domain_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_domain_model.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "41-fsm-contract.md",
+   "domain": "FSM",
+   "prefix": "FSM",
+   "constraints": "docs/41-fsm-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "FSM-D01",
+     "assertion": "IDLE start×reset優先不足",
+     "basis": "docs/41-fsm-contract.md 8章 受入ケース FSM-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "FSM-D02",
+     "assertion": "保持未定義候補",
+     "basis": "docs/41-fsm-contract.md 8章 受入ケース FSM-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "FSM-D03",
+     "assertion": "重複符号拒否",
+     "basis": "docs/41-fsm-contract.md 8章 受入ケース FSM-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "FSM-D04",
+     "assertion": "到達不能と未判定を分離",
+     "basis": "docs/41-fsm-contract.md 8章 受入ケース FSM-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "FSM-D05",
+     "assertion": "自己遷移の副作用保持",
+     "basis": "docs/41-fsm-contract.md 8章 受入ケース FSM-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "CRD"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 5/18",
+   "requirements": "REM-039 (#83)",
+   "modules": [
+    "fsm_contract.py",
+    "fsm_contract_exploration.py",
+    "fsm_view_model.py",
+    "fsm_memory_obligations.py"
+   ],
+   "tests": [
+    "tests/test_fsm_contract.py",
+    "tests/test_fsm_contract_exploration.py",
+    "tests/test_fsm_editor_model.py",
+    "tests/test_fsm_memory_obligations.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "21f7105",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_fsm_contract.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_fsm_contract_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_fsm_editor_model.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_fsm_memory_obligations.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "42-memory-contract.md",
+   "domain": "メモリ",
+   "prefix": "MEM",
+   "constraints": "docs/42-memory-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "MEM-D01",
+     "assertion": "仮old-data old=0x12,new=0x34→read=0x12",
+     "basis": "docs/42-memory-contract.md 8章 受入ケース MEM-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "MEM-D02",
+     "assertion": "仮new-data→read=0x34",
+     "basis": "docs/42-memory-contract.md 8章 受入ケース MEM-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "MEM-D03",
+     "assertion": "no-changeは前回出力保持",
+     "basis": "docs/42-memory-contract.md 8章 受入ケース MEM-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "MEM-D04",
+     "assertion": "重複write優先不足",
+     "basis": "docs/42-memory-contract.md 8章 受入ケース MEM-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "MEM-D05",
+     "assertion": "異domain衝突時点未定義",
+     "basis": "docs/42-memory-contract.md 8章 受入ケース MEM-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases+example",
+    "paths": [
+     "examples/l2_mshr"
+    ],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "CRD"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 6/18",
+   "requirements": "REM-039 (#83)",
+   "modules": [
+    "memory_contract.py",
+    "memory_model.py",
+    "memory_exploration.py"
+   ],
+   "tests": [
+    "tests/test_memory_contract.py",
+    "tests/test_memory_contract_model.py",
+    "tests/test_memory_contract_exploration.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "a934e6d",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_memory_contract.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_memory_contract_model.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_memory_contract_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "43-arbitration-contract.md",
+   "domain": "アービトレーション",
+   "prefix": "ARB",
+   "constraints": "docs/43-arbitration-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "ARB-D01",
+     "assertion": "3要求同時の選択根拠",
+     "basis": "docs/43-arbitration-contract.md 8章 受入ケース ARB-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "ARB-D02",
+     "assertion": "仮受理時更新でstall中pointer保持",
+     "basis": "docs/43-arbitration-contract.md 8章 受入ケース ARB-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "ARB-D03",
+     "assertion": "仮stall中owner保持",
+     "basis": "docs/43-arbitration-contract.md 8章 受入ケース ARB-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "ARB-D04",
+     "assertion": "lock解放境界",
+     "basis": "docs/43-arbitration-contract.md 8章 受入ケース ARB-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "ARB-D05",
+     "assertion": "公平性仮定不足",
+     "basis": "docs/43-arbitration-contract.md 8章 受入ケース ARB-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases+example",
+    "paths": [
+     "examples/axi_write_arbiter/arbitration-contract.fixture.json"
+    ],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "CRD"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 7/18",
+   "requirements": "未割当(REM番号未確認)",
+   "modules": [
+    "arbitration_contract.py",
+    "arbitration_exploration.py"
+   ],
+   "tests": [
+    "tests/test_arbitration_contract.py",
+    "tests/test_arbitration_contract_model.py",
+    "tests/test_arbitration_contract_exploration.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "7f17388",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_arbitration_contract.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_arbitration_contract_model.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_arbitration_contract_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "44-configuration-contract.md",
+   "domain": "構成パラメータ・profile",
+   "prefix": "CFG",
+   "constraints": "docs/44-configuration-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "CFG-D01",
+     "assertion": "仮DEPTH=1 pointer幅1",
+     "basis": "docs/44-configuration-contract.md 8章 受入ケース CFG-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "CFG-D02",
+     "assertion": "DEPTH=3 pointer幅2",
+     "basis": "docs/44-configuration-contract.md 8章 受入ケース CFG-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "CFG-D03",
+     "assertion": "仮合法域>=1で0非法",
+     "basis": "docs/44-configuration-contract.md 8章 受入ケース CFG-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "CFG-D04",
+     "assertion": "合法未検証profileは未実施",
+     "basis": "docs/44-configuration-contract.md 8章 受入ケース CFG-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "CFG-D05",
+     "assertion": "依存式循環診断",
+     "basis": "docs/44-configuration-contract.md 8章 受入ケース CFG-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [],
+   "stage": "後続拡張案(M2以降の候補)。依存順 8/18",
+   "requirements": "REM-040 (#84)",
+   "modules": [
+    "configuration_contract.py",
+    "configuration_exploration.py"
+   ],
+   "tests": [
+    "tests/test_configuration_contract.py",
+    "tests/test_configuration_contract_model.py",
+    "tests/test_configuration_contract_exploration.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "b117275",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_configuration_contract.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_configuration_contract_model.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_configuration_contract_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "45-interrupt-contract.md",
+   "domain": "割込み",
+   "prefix": "IRQ",
+   "constraints": "docs/45-interrupt-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "IRQ-D01",
+     "assertion": "仮通知のみmask中 pending=1,IRQ=0",
+     "basis": "docs/45-interrupt-contract.md 8章 受入ケース IRQ-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "IRQ-D02",
+     "assertion": "unmask後pendingならIRQ=1",
+     "basis": "docs/45-interrupt-contract.md 8章 受入ケース IRQ-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "IRQ-D03",
+     "assertion": "clear×set優先不足",
+     "basis": "docs/45-interrupt-contract.md 8章 受入ケース IRQ-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "IRQ-D04",
+     "assertion": "level再通知未定義",
+     "basis": "docs/45-interrupt-contract.md 8章 受入ケース IRQ-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "IRQ-D05",
+     "assertion": "他source pending保持",
+     "basis": "docs/45-interrupt-contract.md 8章 受入ケース IRQ-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "CSR",
+    "FSM",
+    "MEM",
+    "ARB"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 9/18",
+   "requirements": "REM-039 (#83)",
+   "modules": [
+    "interrupt_contract.py",
+    "interrupt_model.py",
+    "interrupt_exploration.py"
+   ],
+   "tests": [
+    "tests/test_interrupt_contract.py",
+    "tests/test_interrupt_contract_model.py",
+    "tests/test_interrupt_contract_exploration.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "8c0483f",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_interrupt_contract.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_interrupt_contract_model.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_interrupt_contract_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "46-ras-contract.md",
+   "domain": "RAS/ECC",
+   "prefix": "RAS",
+   "constraints": "docs/46-ras-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "RAS-D01",
+     "assertion": "仮SECDED 1bit訂正",
+     "basis": "docs/46-ras-contract.md 8章 受入ケース RAS-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "RAS-D02",
+     "assertion": "仮SECDED 2bit検出",
+     "basis": "docs/46-ras-contract.md 8章 受入ケース RAS-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "RAS-D03",
+     "assertion": "3bit以上保証外",
+     "basis": "docs/46-ras-contract.md 8章 受入ケース RAS-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "RAS-D04",
+     "assertion": "scrub×write優先未定義",
+     "basis": "docs/46-ras-contract.md 8章 受入ケース RAS-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "RAS-D05",
+     "assertion": "注入点/観測点の不一致",
+     "basis": "docs/46-ras-contract.md 8章 受入ケース RAS-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "CSR",
+    "FSM",
+    "MEM",
+    "ARB"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 10/18",
+   "requirements": "未割当(REM番号未確認)",
+   "modules": [
+    "ras_contract.py",
+    "ras_exploration.py"
+   ],
+   "tests": [
+    "tests/test_ras_contract.py",
+    "tests/test_ras_contract_model.py",
+    "tests/test_ras_contract_exploration.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "0e3fc6b",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_ras_contract.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_ras_contract_model.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_ras_contract_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "47-power-contract.md",
+   "domain": "電力",
+   "prefix": "PWR",
+   "constraints": "docs/47-power-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "PWR-D01",
+     "assertion": "遮断前isolation根拠不足",
+     "basis": "docs/47-power-contract.md 8章 受入ケース PWR-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "PWR-D02",
+     "assertion": "仮restore前受付禁止の違反",
+     "basis": "docs/47-power-contract.md 8章 受入ケース PWR-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "PWR-D03",
+     "assertion": "retained/non-retained分離",
+     "basis": "docs/47-power-contract.md 8章 受入ケース PWR-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "PWR-D04",
+     "assertion": "in-flight処理TBD",
+     "basis": "docs/47-power-contract.md 8章 受入ケース PWR-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "PWR-D05",
+     "assertion": "旧UPF証跡stale",
+     "basis": "docs/47-power-contract.md 8章 受入ケース PWR-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "CSR",
+    "FSM",
+    "MEM",
+    "ARB"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 11/18",
+   "requirements": "未割当(REM番号未確認)",
+   "modules": [
+    "power_contract.py",
+    "power_exploration.py"
+   ],
+   "tests": [
+    "tests/test_power_contract_model.py",
+    "tests/test_power_contract_exploration.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "d4c1828",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_power_contract_model.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_power_contract_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "48-performance-contract.md",
+   "domain": "性能",
+   "prefix": "PERF",
+   "constraints": "docs/48-performance-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "PERF-D01",
+     "assertion": "256bit×1GHz×1=32GB/s理論",
+     "basis": "docs/48-performance-contract.md 8章 受入ケース PERF-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "PERF-D02",
+     "assertion": "仮50%受理で16GB/s",
+     "basis": "docs/48-performance-contract.md 8章 受入ケース PERF-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "PERF-D03",
+     "assertion": "最大要求を平均で代替しない",
+     "basis": "docs/48-performance-contract.md 8章 受入ケース PERF-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "PERF-D04",
+     "assertion": "測定窓不明はunknown",
+     "basis": "docs/48-performance-contract.md 8章 受入ケース PERF-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "PERF-D05",
+     "assertion": "異domain cycle直接加算拒否",
+     "basis": "docs/48-performance-contract.md 8章 受入ケース PERF-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "COH",
+    "D2D"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 12/18",
+   "requirements": "未割当(REM番号未確認)",
+   "modules": [
+    "performance_contract.py",
+    "performance_exploration.py",
+    "performance_summary.py",
+    "performance_view.py"
+   ],
+   "tests": [
+    "tests/test_performance_contract_model.py",
+    "tests/test_performance_contract_exploration.py",
+    "tests/test_performance_contract_view.py",
+    "tests/test_performance_summary.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "32e67bf",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_performance_contract_model.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_performance_contract_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_performance_contract_view.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_performance_summary.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "49-dft-contract.md",
+   "domain": "DFT",
+   "prefix": "DFT",
+   "constraints": "docs/49-dft-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "DFT-D01",
+     "assertion": "未割当memory検出",
+     "basis": "docs/49-dft-contract.md 8章 受入ケース DFT-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "DFT-D02",
+     "assertion": "test解除後初期化未定義",
+     "basis": "docs/49-dft-contract.md 8章 受入ケース DFT-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "DFT-D03",
+     "assertion": "shift/capture区別",
+     "basis": "docs/49-dft-contract.md 8章 受入ケース DFT-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "DFT-D04",
+     "assertion": "FAIL/未実行区別",
+     "basis": "docs/49-dft-contract.md 8章 受入ケース DFT-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "DFT-D05",
+     "assertion": "旧ATPG構成不一致",
+     "basis": "docs/49-dft-contract.md 8章 受入ケース DFT-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "CSR",
+    "FSM",
+    "MEM",
+    "ARB"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 13/18",
+   "requirements": "未割当(REM番号未確認)",
+   "modules": [
+    "dft_contract.py",
+    "dft_contract_exploration.py"
+   ],
+   "tests": [
+    "tests/test_dft_contract.py",
+    "tests/test_dft_contract_exploration.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "f61c3a1",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_dft_contract.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_dft_contract_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "50-address-space-contract.md",
+   "domain": "アドレス空間",
+   "prefix": "ADDR",
+   "constraints": "docs/50-address-space-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "ADDR-D01",
+     "assertion": "[0x1000,0x1100)と[0x1100,0x1200)非重複",
+     "basis": "docs/50-address-space-contract.md 8章 受入ケース ADDR-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "ADDR-D02",
+     "assertion": "[0x1000,0x1100)と[0x1080,0x1180)重複",
+     "basis": "docs/50-address-space-contract.md 8章 受入ケース ADDR-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "ADDR-D03",
+     "assertion": "0x10ffの2byteアクセス跨ぎ",
+     "basis": "docs/50-address-space-contract.md 8章 受入ケース ADDR-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "ADDR-D04",
+     "assertion": "明示alias別分類",
+     "basis": "docs/50-address-space-contract.md 8章 受入ケース ADDR-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "ADDR-D05",
+     "assertion": "アドレス上限overflow",
+     "basis": "docs/50-address-space-contract.md 8章 受入ケース ADDR-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "CFG",
+    "IF"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 14/18",
+   "requirements": "未割当(REM番号未確認)",
+   "modules": [
+    "address_space.py",
+    "address_space_exploration.py"
+   ],
+   "tests": [
+    "tests/test_address_space.py",
+    "tests/test_address_space_exploration.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "da0c184",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_address_space.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_address_space_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "51-transaction-ordering-contract.md",
+   "domain": "トランザクション順序",
+   "prefix": "ORD",
+   "constraints": "docs/51-transaction-ordering-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "ORD-D01",
+     "assertion": "仮同ID順序保証で逆順違反",
+     "basis": "docs/51-transaction-ordering-contract.md 8章 受入ケース ORD-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "ORD-D02",
+     "assertion": "仮異ID順序自由で逆順合法",
+     "basis": "docs/51-transaction-ordering-contract.md 8章 受入ケース ORD-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "ORD-D03",
+     "assertion": "重複応答検出",
+     "basis": "docs/51-transaction-ordering-contract.md 8章 受入ケース ORD-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "ORD-D04",
+     "assertion": "reset flush後の旧応答規約確認",
+     "basis": "docs/51-transaction-ordering-contract.md 8章 受入ケース ORD-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "ORD-D05",
+     "assertion": "完了境界outstanding更新",
+     "basis": "docs/51-transaction-ordering-contract.md 8章 受入ケース ORD-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "IRQ",
+    "RAS",
+    "PWR",
+    "DFT"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 15/18",
+   "requirements": "未割当(REM番号未確認)",
+   "modules": [
+    "transaction_ordering.py"
+   ],
+   "tests": [
+    "tests/test_transaction_ordering.py",
+    "tests/test_transaction_timeline_model.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "30f1a18",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_transaction_ordering.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_transaction_timeline_model.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "52-coherency-contract.md",
+   "domain": "コヒーレンシ",
+   "prefix": "COH",
+   "constraints": "docs/52-coherency-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "COH-D01",
+     "assertion": "仮単一write権限invariantの二重owner違反",
+     "basis": "docs/52-coherency-contract.md 8章 受入ケース COH-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "COH-D02",
+     "assertion": "eviction×snoop未定義",
+     "basis": "docs/52-coherency-contract.md 8章 受入ケース COH-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "COH-D03",
+     "assertion": "dirty data source未確認",
+     "basis": "docs/52-coherency-contract.md 8章 受入ケース COH-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "COH-D04",
+     "assertion": "barrier観測規約不足",
+     "basis": "docs/52-coherency-contract.md 8章 受入ケース COH-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "COH-D05",
+     "assertion": "別lineを同line競合にしない",
+     "basis": "docs/52-coherency-contract.md 8章 受入ケース COH-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases+example",
+    "paths": [
+     "examples/l2_mshr"
+    ],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "ORD"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 16/18",
+   "requirements": "未割当(REM番号未確認)",
+   "modules": [
+    "coherency_contract.py",
+    "coherency_exploration.py",
+    "coherency_view.py"
+   ],
+   "tests": [
+    "tests/test_coherency_contract.py",
+    "tests/test_coherency_contract_exploration.py",
+    "tests/test_coherency_contract_view.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "16513e2",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_coherency_contract.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_coherency_contract_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_coherency_contract_view.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "53-chiplet-contract.md",
+   "domain": "チップレット/D2D",
+   "prefix": "D2D",
+   "constraints": "docs/53-chiplet-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "D2D-D01",
+     "assertion": "training中受付規則不足",
+     "basis": "docs/53-chiplet-contract.md 8章 受入ケース D2D-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "D2D-D02",
+     "assertion": "片側reset in-flight未定義",
+     "basis": "docs/53-chiplet-contract.md 8章 受入ケース D2D-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "D2D-D03",
+     "assertion": "lane劣化mapping不一致",
+     "basis": "docs/53-chiplet-contract.md 8章 受入ケース D2D-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "D2D-D04",
+     "assertion": "credit単位差",
+     "basis": "docs/53-chiplet-contract.md 8章 受入ケース D2D-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "D2D-D05",
+     "assertion": "再training後受付条件未確認",
+     "basis": "docs/53-chiplet-contract.md 8章 受入ケース D2D-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "ORD"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 17/18",
+   "requirements": "未割当(REM番号未確認)",
+   "modules": [
+    "chiplet_contract.py",
+    "chiplet_exploration.py"
+   ],
+   "tests": [
+    "tests/test_chiplet_contract.py",
+    "tests/test_chiplet_contract_exploration.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "c0600f4",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_chiplet_contract.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_chiplet_contract_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  },
+  {
+   "doc": "54-soc-consistency-contract.md",
+   "domain": "SoC統合整合性",
+   "prefix": "SOC",
+   "constraints": "docs/54-soc-consistency-contract.mdの契約記述。未記述の規約はRTLから補完せずunknown/conflict候補として扱う(AGENTS.md)。",
+   "counterexamples": [
+    {
+     "id": "SOC-D01",
+     "assertion": "IP単体合法でも接続幅不一致",
+     "basis": "docs/54-soc-consistency-contract.md 8章 受入ケース SOC-D01(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "SOC-D02",
+     "assertion": "address重複",
+     "basis": "docs/54-soc-consistency-contract.md 8章 受入ケース SOC-D02(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "SOC-D03",
+     "assertion": "reset順序矛盾",
+     "basis": "docs/54-soc-consistency-contract.md 8章 受入ケース SOC-D03(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "SOC-D04",
+     "assertion": "未取得IPでpartial",
+     "basis": "docs/54-soc-consistency-contract.md 8章 受入ケース SOC-D04(tests/contracts/hardware-domain-detail-part*.json)"
+    },
+    {
+     "id": "SOC-D05",
+     "assertion": "IP改版で依存証跡stale",
+     "basis": "docs/54-soc-consistency-contract.md 8章 受入ケース SOC-D05(tests/contracts/hardware-domain-detail-part*.json)"
+    }
+   ],
+   "fixture": {
+    "kind": "contract-cases",
+    "paths": [],
+    "note": "反例は契約ケースとtests/内の小規模fixtureで表現。仮規約は製品一般の規範ではない。"
+   },
+   "judgement": "検出は候補(invalid_input/missing_candidate/conflict_candidate/mismatch_candidate/unknown)。確定は人の判断(docs/hardware-domain-integration-detail 1)。",
+   "dependsOn": [
+    "PERF"
+   ],
+   "stage": "後続拡張案(M2以降の候補)。依存順 18/18",
+   "requirements": "未割当(REM番号未確認)",
+   "modules": [
+    "soc_consistency.py",
+    "soc_exploration.py"
+   ],
+   "tests": [
+    "tests/test_soc_consistency.py",
+    "tests/test_soc_consistency_exploration.py"
+   ],
+   "productImplementation": {
+    "state": "library_only",
+    "note": "Python候補ライブラリ。schema/API/DB/GUIへの製品接続は未確認で、製品実装済みとは扱わない。"
+   },
+   "evidence": {
+    "commit": "f3b18b5",
+    "runDate": "2026-12-22",
+    "headAtRun": "HEAD",
+    "results": [
+     {
+      "command": "PYTHONPATH=. python tests/test_soc_consistency.py",
+      "exit": 0,
+      "summary": "OK"
+     },
+     {
+      "command": "PYTHONPATH=. python tests/test_soc_consistency_exploration.py",
+      "exit": 0,
+      "summary": "OK"
+     }
+    ]
+   },
+   "independentAcceptance": {
+    "state": "not_done",
+    "note": "独立レビュー・別OS実行は未実施。"
+   }
+  }
+ ]
+}
