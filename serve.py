@@ -896,6 +896,8 @@ class State:
         self.definition_slots = threading.BoundedSemaphore(2)
         from definition_jobs import DefinitionJobs
         self.definition_jobs = DefinitionJobs()
+        from elaboration_jobs import ElaborationJobs
+        self.elaboration_jobs = ElaborationJobs(ELABORATION_SLOT)
         self.task_plans = OrderedDict()
         self._attached_task_model = None
         self.task_jobs = RestoredJobStore(self._restore_one_job)
@@ -3315,6 +3317,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
+        elaboration_job = re.fullmatch(r"/api/v1/elaboration/jobs/([A-Z][A-Z0-9_-]*)", static_path)
+        if elaboration_job:
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=1)
+            if len(pairs) != 1 or pairs[0][0] != "snapshot" or not pairs[0][1]:
+                return self.error(400, "snapshot is required")
+            return self.send(encode(dict(data=self.state.elaboration_jobs.get(elaboration_job[1], pairs[0][1]))))
         plan_job = re.fullmatch(r"/api/v1/tasks/(rtl|requirements|patterns)/plan-jobs/([A-Z][A-Z0-9_-]*)", static_path)
         if plan_job:
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=1)
@@ -5210,7 +5218,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.authorize(write=True):
             return
         if self.path not in ("/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
-                             "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
+                             "/api/v1/elaboration/jobs", "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan", "/api/v1/tasks/patterns/plan-jobs",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
                              "/api/v1/tasks/checkpoints/plan", "/api/v1/tasks/checkpoints/execute",
@@ -5219,7 +5227,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/requirements/plan", "/api/v1/tasks/requirements/plan-jobs", "/api/v1/tasks/requirements/execute",
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
                              "/api/v1/tasks/reviews/execute") and not re.fullmatch(
-                                 r"/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel)", self.path):
+                                 r"(?:/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
@@ -5471,6 +5479,23 @@ class Handler(BaseHTTPRequestHandler):
                     except gap_drafts.DraftConflict as exc:
                         return self.error(409, str(exc))
                 return self.send(encode(result))
+            if self.path == "/api/v1/elaboration/jobs":
+                if set(body) != {"snapshotId"} or not isinstance(body["snapshotId"], str):
+                    raise ValueError("snapshotId is required")
+                with self.state.lock:
+                    model = next((m for m in self.state.versions if m.snapshot_id == body["snapshotId"]), None)
+                if model is None:
+                    raise Changed("Reload the snapshot")
+                try:
+                    job = self.state.elaboration_jobs.start(model)
+                except RuntimeError:
+                    return self.error(503, "Elaboration is busy")
+                return self.send(encode(dict(data=job)), 202)
+            elaboration_cancel = re.fullmatch(r"/api/v1/elaboration/jobs/([A-Z][A-Z0-9_-]*)/cancel", self.path)
+            if elaboration_cancel:
+                if set(body) != {"snapshotId"} or not isinstance(body["snapshotId"], str):
+                    raise ValueError("snapshotId is required")
+                return self.send(encode(dict(data=self.state.elaboration_jobs.get(elaboration_cancel[1], body["snapshotId"], cancel=True))))
             if self.path == "/api/v1/tasks/rtl/plan-jobs":
                 return self.send(encode(dict(data=self.state.start_rtl_plan(body))), 202)
             if self.path == "/api/v1/tasks/requirements/plan-jobs":

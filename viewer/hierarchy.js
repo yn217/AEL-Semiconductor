@@ -150,6 +150,30 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
     const ticket=Symbol();container.ticket=ticket
     container.textContent='プロファイルを展開中…'
     try{
+      const post=async(path)=>{
+        const response=await fetch(path,{method:'POST',headers:{...headers,'Content-Type':'application/json',
+          'X-SAEL-Confirm':'yes'},body:JSON.stringify({snapshotId})})
+        if(!response.ok)throw Error(response.status===503?'別の展開処理を実行中です。':'展開を開始できません。')
+        return (await response.json()).data
+      }
+      let job=await post('/api/v1/elaboration/jobs')
+      const cancelJob=()=>job.jobId?post('/api/v1/elaboration/jobs/'+job.jobId+'/cancel'):Promise.resolve()
+      const cancel=element('button','展開をキャンセル')
+      cancel.onclick=async()=>{
+        cancel.disabled=true
+        try{await cancelJob()}catch(error){console.debug('elaboration cancellation failed',error)}
+      }
+      if(job.state==='queued'||job.state==='running')container.append(cancel)
+      while(job.state==='queued'||job.state==='running'){
+        await new Promise(resolve=>setTimeout(resolve,400))
+        if(!container.isConnected||container.ticket!==ticket){await cancelJob();return}
+        const response=await fetch('/api/v1/elaboration/jobs/'+job.jobId+'?snapshot='+encodeURIComponent(snapshotId),{headers})
+        if(!response.ok)throw Error('展開状態を取得できません。')
+        job=(await response.json()).data
+      }
+      if(!container.isConnected||container.ticket!==ticket)return
+      if(job.state==='canceled'){container.textContent='展開をキャンセルしました。';return}
+      if(job.state!=='completed')throw Error('展開に失敗しました。入力と解析上限を確認してください。')
       const response=await fetch('/api/elaboration/'+snapshotId+'?offset='+offset,{headers})
       if(!response.ok)throw Error(response.status===503?'展開処理中です。再試行してください。':
         '展開できません。入力または解析上限を確認してください。')
