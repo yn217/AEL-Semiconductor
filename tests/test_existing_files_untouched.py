@@ -77,6 +77,26 @@ class ExistingFilesUntouched(unittest.TestCase):
             self.run_cli(*init)
         self.assertEqual(snapshot(self.root), after_first)
 
+    def test_import_spec_preview_and_apply_leave_existing_files_untouched_and_write_only_under_sidecar(self):
+        self.run_cli("init", "--root", str(self.root), "--spec", "specs/fifo.md", "--rtl", "rtl/sync_fifo.sv", "--top", "sync_fifo")
+        self.run_cli("--project", str(self.root), "index", "--full")
+        self.assert_sources_unchanged()
+        spec = self.root / "specs" / "fifo.md"                                          # the user adds a requirement after adoption
+        extra = "\n### REQ-FIFO-900 追加要求\n\nユーザーが後から追加した要求。\n"
+        spec.write_bytes(spec.read_bytes() + extra.encode("utf8"))
+        self.before = snapshot(self.root)
+        before_preview = snapshot(self.root)
+        preview = self.run_cli("--project", str(self.root), "import-spec", "--file", "specs/fifo.md")
+        self.assertEqual(snapshot(self.root), before_preview)                            # preview writes nothing
+        self.assertIn("new", [entry["state"] for entry in preview["entries"]], preview)
+        self.assertEqual(preview["problems"], [], preview)
+        self.run_cli("--project", str(self.root), "import-spec", "--file", "specs/fifo.md", "--apply", preview["planDigest"])
+        created = self.assert_sources_unchanged()
+        written = [key for key in created if key not in before_preview]
+        self.assertTrue(written)
+        for key in written:
+            self.assertTrue(key.split("/")[0] in GENERATED, key + " was written next to the sources")
+
 
 if __name__ == "__main__":
     unittest.main()
