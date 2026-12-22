@@ -570,6 +570,17 @@ class Source:
 
     def byte_offset(self, line, column=1):
         """Translate a 1-based Unicode column to a raw byte offset without loading the file."""
+        # Cached coordinates belong to the indexed version. Avoid opening a
+        # stream for repeated anchor navigation, while checking path identity.
+        if type(line) is int and type(column) is int:
+            key = (line, column)
+            with self._cache_lock:
+                cached = self._byte_offset_cache.get(key)
+                if cached is not None:
+                    self._byte_offset_cache.move_to_end(key)
+            if cached is not None:
+                self.check_cached_path()
+                return cached
         with self.path.open("rb") as stream:
             self.check(stream)
             result = self._byte_offset(stream, line, column)

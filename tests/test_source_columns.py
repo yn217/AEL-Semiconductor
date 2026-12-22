@@ -11,6 +11,22 @@ from task_router import _ValidationSources
 
 
 class SourceColumnsTest(unittest.TestCase):
+    def test_cached_offsets_avoid_open_and_reject_changed_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "source.sv"
+            path.write_bytes("甲😀abc\r\n次行".encode("utf8"))
+            source = Source(path, version(path.stat()))
+            self.assertEqual(source.byte_offset(1, 1), 0)
+            self.assertEqual(source.byte_offset(1, 3), len("甲😀".encode("utf8")))
+            with patch.object(Path, "open", side_effect=AssertionError("unexpected open")):
+                self.assertEqual(source.byte_offset(1, 1), 0)
+                self.assertEqual(source.byte_offset(1, 3), len("甲😀".encode("utf8")))
+            with self.assertRaises(ValueError):
+                source.byte_offset(True, 1)
+            path.write_bytes(b"changed source")
+            with self.assertRaises(Changed):
+                source.byte_offset(1, 3)
+
     def test_range_and_column_windows_share_one_open_stream(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "source.sv"
