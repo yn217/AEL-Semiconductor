@@ -360,6 +360,26 @@ def authorize_execution(request, approvals=()):
     return request["runnerId"]
 
 
+IMPORT_STATES = STATES + ("failed", "partial", "unsupported")
+
+
+def classify(cap, toolVersion, formatVersion):
+    """Version-only support check (EDA-D01); unsupported versions are never imported as supported."""
+    errors = validate_capability(cap)
+    if errors:
+        return dict(status="unknown", reasons=errors)
+    reasons = [name for name, ok in (("toolVersion", toolVersion in cap["supportedToolVersions"]),
+                                     ("formatVersion", formatVersion in cap["formatVersions"])) if not ok]
+    return dict(status="unsupported" if reasons else "supported", reasons=reasons)
+
+
+def run_external(command, approved=False):
+    """This adapter never launches tools (EDA-D07); an approved runner is a separate feature."""
+    if not approved:
+        raise PermissionError("External tool execution requires explicit approval")
+    raise NotImplementedError("Approved external runner is not implemented")
+
+
 def summary(model, requirement):
     """Tool/version, scope, acquired vs missing metrics, raw and normalized values, diagnostics.
 
