@@ -160,6 +160,7 @@ class SourceUnavailable(ValueError):
 ELABORATION_SLOT = threading.BoundedSemaphore(1)
 IMPACT_PATH_LIMIT = 100
 MAX_PARALLEL_ASSIGNMENTS_PER_JOB = 2
+MAX_PROVIDER_PARALLELISM_PER_JOB = 16
 
 
 class _PatternCanceled(Exception):
@@ -801,6 +802,13 @@ class State:
             load = dict(self.provider_load)
         return tuple(replace(spec, in_flight=load.get(spec.provider_id, 0)) for spec in self.task_providers
                      if not self.task_adapters or spec.provider_id in self.task_adapters)
+
+    def provider_parallelism(self, plan):
+        """Bound a job by the capacities of providers actually in its plan."""
+        providers = {assignment.provider_id for assignment in plan.assignments}
+        capacity = sum(1 if spec.is_local else spec.max_concurrent_requests
+                       for spec in self.task_providers if spec.provider_id in providers)
+        return max(1, min(MAX_PROVIDER_PARALLELISM_PER_JOB, capacity))
 
     @contextmanager
     def provider_execution(self, provider_id, cancelled=lambda: False):
@@ -1871,8 +1879,10 @@ class State:
                     return task_router.execute_change_impact_assignment(model, task, plan, assignment,
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
             completed = 0
-            with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB, thread_name_prefix="sael-impact") as pool:
+            parallelism = self.provider_parallelism(plan)
+            with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="sael-impact") as pool:
                 for index, future in bounded_assignments(pool, execute_one, plan.assignments,
+                        limit=parallelism,
                         before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
                     try: results[index] = future.result()
                     except Exception:
@@ -2079,8 +2089,10 @@ class State:
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
             completed = 0
             last_partial = 0.0
-            with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB, thread_name_prefix="sael-review") as pool:
+            parallelism = self.provider_parallelism(plan)
+            with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="sael-review") as pool:
                 for end, batch in ordered_assignment_batches(pool, execute_one, plan.assignments,
+                        limit=parallelism,
                         before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
                     errors = set()
                     for index, future in batch:
@@ -2182,9 +2194,11 @@ class State:
                     self._require_current_task_snapshot(task.snapshot_id)
                     return task_router.execute_requirement_assignment(model, task, plan, assignment,
                         read_range, adapter, external_send_enabled=self.external_send_enabled)
-            with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB,
+            parallelism = self.provider_parallelism(plan)
+            with ThreadPoolExecutor(max_workers=parallelism,
                                     thread_name_prefix="sael-spec-provider") as pool:
                 for batch_end, batch in ordered_assignment_batches(pool, execute_one, plan.assignments,
+                        limit=parallelism,
                         before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
                     results, errors = {}, set()
                     for index, future in batch:
@@ -2440,10 +2454,11 @@ class State:
                         submitted_indices.append(index)
                         yield plan.assignments[index]
 
-                with ThreadPoolExecutor(max_workers=MAX_PARALLEL_ASSIGNMENTS_PER_JOB,
+                parallelism = self.provider_parallelism(plan)
+                with ThreadPoolExecutor(max_workers=parallelism,
                                         thread_name_prefix="sael-pattern") as pool:
                     for end, batch in ordered_assignment_batches(pool, execute_one,
-                            pending_assignments(),
+                            pending_assignments(), limit=parallelism,
                             before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id),
                             stop_requested=is_canceled):
                         with self.task_lock:
@@ -2764,10 +2779,7 @@ class State:
                         external_send_enabled=self.external_send_enabled, cancelled=cancelled)
 
         try:
-            providers = {assignment.provider_id for assignment in plan.assignments}
-            capacities = {spec.provider_id: 1 if spec.is_local else spec.max_concurrent_requests
-                          for spec in self.task_providers if spec.provider_id in providers}
-            parallelism = max(1, min(16, sum(capacities.values())))
+            parallelism = self.provider_parallelism(plan)
             with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="sael-provider") as pool:
                 # Keep positions only in provider queues. A separate iterator
                 # preserves commit order without another full pending array.
