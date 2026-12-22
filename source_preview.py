@@ -6,13 +6,15 @@ from itertools import chain
 import json
 import os
 import sqlite3
+from functools import lru_cache
+from fnmatch import fnmatch
 from concurrent.futures import Future
 from bisect import bisect_left
 from collections import OrderedDict
 from pathlib import Path
 from threading import Lock
 
-from model_loader import Model, safe_path
+from model_loader import read_object, safe_path, validate
 from source_index import Changed, version
 
 WINDOW = 64 * 1024
@@ -29,6 +31,34 @@ _directory_name_limit = 200_000
 _directory_entry_limit = 64
 _directory_disk_limit = 4
 _directory_weight = 0
+
+
+@lru_cache(maxsize=32)
+def _preview_config(path, stamp):
+    # Cache only validated configuration for this exact file version. Preview
+    # requests must not initialize the full indexing model on every page.
+    config = read_object(path)
+    if version(path.stat()) != stamp:
+        raise Changed
+    validate(config, project=True)
+    return config
+
+
+class PreviewProject:
+    def __init__(self, project, profile=None):
+        self.root = Path(project).resolve()
+        path = safe_path(self.root, 'sael.project.yaml')
+        self.config = _preview_config(path, version(path.stat()))
+        profiles = {p['id']: p for p in self.config['profiles']}
+        self.profile = profile or self.config['defaultProfile']
+        if len(profiles) != len(self.config['profiles']):
+            raise ValueError('ID-001: duplicate profile')
+        if self.profile not in profiles or self.config['defaultProfile'] not in profiles:
+            raise ValueError('REF-001: unknown profile')
+
+    def ignored(self, path):
+        rel = path.relative_to(self.root).as_posix()
+        return any(fnmatch(rel, p) or fnmatch(rel + '/', p) for p in self.config['ignore'])
 
 
 class DiskDirectoryListing:
@@ -136,7 +166,7 @@ def _build_directory_listing(directory):
 
 def path_page(project, profile=None, *, kind="spec", query="", cursor=None, limit=200, budget=2000):
     """Resume a bounded, ordered directory scan without walking completed branches."""
-    model = Model(project, profile, False)
+    model = PreviewProject(project, profile)
     if (kind not in {"spec", "rtl"} or not isinstance(query, str) or len(query) > 200
             or "\0" in query or not 1 <= limit <= 200 or not 1 <= budget <= 20000):
         raise ValueError("Invalid preview search")
@@ -242,7 +272,7 @@ def indexed_line(source, offset, preview_version):
 
 
 def spec_paths(project, profile=None, limit=200, *, kind="spec", query=""):
-    model = Model(project, profile, False)
+    model = PreviewProject(project, profile)
     if kind not in {"spec", "rtl"}:
         raise ValueError("Invalid preview kind")
     if not isinstance(query, str) or len(query) > 200 or "\0" in query:
@@ -296,7 +326,7 @@ def spec_paths(project, profile=None, limit=200, *, kind="spec", query=""):
 
 
 def read_spec(project, profile, relative, offset, expected_version=None, *, kind="spec"):
-    model = Model(project, profile, False)
+    model = PreviewProject(project, profile)
     if kind not in {"spec", "rtl"}:
         raise ValueError("Invalid preview kind")
     extensions = EXTENSIONS if kind == "spec" else RTL_EXTENSIONS

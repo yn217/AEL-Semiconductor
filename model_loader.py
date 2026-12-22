@@ -179,8 +179,8 @@ def inline_local_refs(schema, defs, visiting=frozenset()):
 
 
 @lru_cache(maxsize=1)
-def validators():
-    from jsonschema import Draft202012Validator, FormatChecker
+def schema_formats():
+    from jsonschema import FormatChecker
     formats = FormatChecker()
 
     @formats.checks("date-time", raises=ValueError)
@@ -190,10 +190,23 @@ def validators():
         return bool(re.fullmatch(r"\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d(?:\.\d+)?(?:[Zz]|[+-]\d\d:\d\d)", text)
                     and timestamp(text).tzinfo)
 
+    return formats
+
+
+@lru_cache(maxsize=1)
+def project_validator():
+    from jsonschema import Draft202012Validator
+    schema = read_object(Path(__file__).resolve().parent / "schemas/project.schema.json")
+    return Draft202012Validator(schema, format_checker=schema_formats())
+
+
+@lru_cache(maxsize=1)
+def validators():
+    from jsonschema import Draft202012Validator
+    formats = schema_formats()
     folder = Path(__file__).resolve().parent / "schemas"
-    project = read_object(folder / "project.schema.json")
     defs = read_object(folder / "record.schema.json")["$defs"]
-    result = {None: Draft202012Validator(project, format_checker=formats)}
+    result = {None: project_validator()}
     for schema in defs.values():
         if "kind" in schema.get("properties", {}):
             kind = schema["properties"]["kind"]["const"]
@@ -247,7 +260,7 @@ def validate(obj, project=False):
     kind = obj.get("kind")
     if not project and (not isinstance(kind, str) or kind not in validators()):
         raise ValueError("unknown record kind")
-    validator = validators()[None if project else kind]
+    validator = project_validator() if project else validators()[kind]
     if not project and kind == 'Trace' and obj.get('origin') in ('manual', 'imported'):
         specialized = non_ai_trace_validator()
         if specialized is not None and specialized.is_valid(obj):

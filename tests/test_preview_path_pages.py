@@ -13,6 +13,29 @@ from source_preview import path_page, _directory_listing
 
 
 class PreviewPathPages(unittest.TestCase):
+    def test_preview_uses_cached_config_without_initializing_full_model(self):
+        import json
+        import source_preview
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            config = json.loads((Path(__file__).resolve().parents[1] /
+                                 'examples/sync_fifo/sael.project.yaml').read_text(encoding='utf8'))
+            path = root / 'sael.project.yaml'
+            path.write_text(json.dumps(config), encoding='utf8')
+            with patch('model_loader.Model.__init__', side_effect=AssertionError('full model initialized')), \
+                    patch('model_loader.validators', side_effect=AssertionError('record schemas initialized')), \
+                    patch.object(source_preview, 'read_object', wraps=source_preview.read_object) as read:
+                first = source_preview.PreviewProject(root)
+                self.assertEqual(source_preview.PreviewProject(root).profile, first.profile)
+                self.assertEqual(read.call_count, 1)
+                with self.assertRaises(ValueError):
+                    source_preview.PreviewProject(root, 'unknown-profile')
+                config['defaultProfile'] = 'unknown-profile'
+                path.write_text(json.dumps(config), encoding='utf8')
+                with self.assertRaises(ValueError):
+                    source_preview.PreviewProject(root)
+                self.assertEqual(read.call_count, 2)
+
     def test_concurrent_directory_listing_shares_build_and_retries_failure(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp).resolve()
@@ -65,7 +88,7 @@ class PreviewPathPages(unittest.TestCase):
             for name in ('a.md', 'b.md', 'c.md'):
                 (directory / name).touch()
             model = SimpleNamespace(root=root, config={'roots': {'specs': ['specs']}}, ignored=lambda path: False)
-            with patch('source_preview._directory_name_limit', 2), patch('source_preview.Model', return_value=model):
+            with patch('source_preview._directory_name_limit', 2), patch('source_preview.PreviewProject', return_value=model):
                 first = path_page(root, limit=2)
                 second = path_page(root, limit=2, cursor=first['nextCursor'])
                 self.assertEqual(first['items'] + second['items'], ['specs/a.md', 'specs/b.md', 'specs/c.md'])
@@ -79,7 +102,7 @@ class PreviewPathPages(unittest.TestCase):
                 (directory / f'{i:05}.txt').touch()
             (directory / 'zz.md').touch()
             model = SimpleNamespace(root=root, config={'roots': {'specs': ['specs']}}, ignored=lambda path: False)
-            with patch('source_preview.Model', return_value=model):
+            with patch('source_preview.PreviewProject', return_value=model):
                 result = path_page(root, query='zz', budget=20000)
                 self.assertEqual(result['items'], ['specs/zz.md'])
                 self.assertIsNone(result['nextCursor'])
@@ -93,7 +116,7 @@ class PreviewPathPages(unittest.TestCase):
                 path.write_text('text', encoding='utf8')
             model = SimpleNamespace(root=root, config={'roots': {'specs': ['specs', 'specs/a'], 'rtl': ['specs']}},
                                     ignored=lambda path: False)
-            with patch('source_preview.Model', return_value=model):
+            with patch('source_preview.PreviewProject', return_value=model):
                 cursor, found, pages = None, [], 0
                 while True:
                     page = path_page(root, query='md', cursor=cursor, limit=2, budget=2)
