@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {anchorScrollDelta,setupAnchorScrollSync} from '../viewer/anchor-scroll-sync.mjs'
+import {anchorScrollDelta,setupAnchorScrollSync,selectedScrollAnchor} from '../viewer/anchor-scroll-sync.mjs'
 
 assert.equal(anchorScrollDelta(30,50,10,10),20)
 assert.equal(anchorScrollDelta(30,50,10,20),10)
@@ -19,6 +19,11 @@ const left=pane(0,50),right=pane(0,90)
 const button={setAttribute(name,value){this[name]=value}}
 const sync=setupAnchorScrollSync(button,[left,right])
 const anchor=id=>({id,valid:true,artifact:id,snapshot:{span:{startLine:1}}})
+const first=anchor('FIRST'), second=anchor('SECOND'), explicit={...second,id:'SECOND-2'}
+assert.equal(selectedScrollAnchor([first,second],'SECOND'),second)
+assert.equal(selectedScrollAnchor([first,second],'SECOND',explicit),explicit)
+assert.equal(selectedScrollAnchor([first,second],'OTHER',explicit),null)
+assert.equal(selectedScrollAnchor([{...first,valid:false},second]),second)
 sync.setPair(anchor('LEFT'),anchor('RIGHT'))
 button.onclick()
 assert.equal(right.scrollTop,40)

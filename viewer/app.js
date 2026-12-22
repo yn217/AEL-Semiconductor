@@ -35,7 +35,7 @@ import {syncMarkdownCellTabStops} from './markdown-cell-navigation.mjs'
 import {paneFocusShortcut,focusSourcePane} from './source-window.mjs'
 import {createCommandRegistry} from './command-registry.mjs'
 import {setupLinkOverlay} from './link-overlay.js'
-import {setupAnchorScrollSync} from './anchor-scroll-sync.mjs'
+import {setupAnchorScrollSync,selectedScrollAnchor} from './anchor-scroll-sync.mjs'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
 import {setupProjectSettings} from './project-settings.js'
 import {setupAntecedentCoverage} from './antecedent-coverage.mjs'
@@ -3883,13 +3883,13 @@ function render(jump){
   const autoAnchor=previewMode.candidateShown&&candidateFocus?.owner===code.id?
     candidateFocus.anchor:previewMode.anchor
   rtlPrimaryAnchor=explicitRTL?.anchor||autoAnchor||null
-  anchorScrollSync.setPair(rightKind==='rtl'&&!leftPattern&&!leftRtlFollow&&!specTabs.current&&!artifactTabs.current
-    ?spec(r)[0]:null,rtlPrimaryAnchor)
   let specLocation=null
   if(raw&&!leftPattern&&!leftRtlFollow&&!specTabs.current){
-    const first=spec(r)[0]
-    specLocation=jumpSpec?jump:!selectedSpecFile||first?.artifact===selectedSpecFile.id?first:null
+    const ranges=spec(r)
+    const artifact=jumpSpec?jump.artifact:selectedSpecFile?.owner===r.id?selectedSpecFile.id:null
+    specLocation=selectedScrollAnchor(ranges,artifact,jumpSpec?jump:null)
   }
+  anchorScrollSync.setPair(rightKind==='rtl'&&!artifactTabs.current?specLocation:null,rtlPrimaryAnchor)
   sourceLocations.set('spec',specLocation)
   sourceLocations.set('rtl',rightKind==='rtl'&&!artifactTabs.current?(explicitRTL?.anchor||autoAnchor):null)
   // An explicit jump ends multi-candidate preview, but doesn't approve the link.

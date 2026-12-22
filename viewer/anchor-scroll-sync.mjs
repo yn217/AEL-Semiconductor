@@ -5,6 +5,21 @@ export function anchorScrollDelta(sourceTop,targetTop,sourceHeader=0,targetHeade
   return (targetTop-targetHeader)-(sourceTop-sourceHeader)
 }
 
+const anchorLookups=new WeakMap()
+export function selectedScrollAnchor(anchors,artifact=null,explicit=null){
+  if(explicit?.valid&&(!artifact||explicit.artifact===artifact))return explicit
+  if(!artifact||anchors.length<1024){
+    return anchors.find(anchor=>anchor?.valid&&(!artifact||anchor.artifact===artifact))||null
+  }
+  let cache=anchorLookups.get(anchors)
+  if(!cache){cache=new Map();anchorLookups.set(anchors,cache)}
+  if(!cache.has(artifact)){
+    if(cache.size>=16)cache.delete(cache.keys().next().value)
+    cache.set(artifact,anchors.find(anchor=>anchor?.valid&&anchor.artifact===artifact)||null)
+  }
+  return cache.get(artifact)
+}
+
 export function setupAnchorScrollSync(button,panes){
   let pair=null,enabled=false,frame=0,driver=null
   const expected=new Map()
