@@ -31,7 +31,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.requirement_gates = [dict(requirementId="PRD-001", acceptanceId="AT-001",
                                        devTaskId="DEV-005", status="pass", evidenceRefs=["must"])]
         self.scope['requirementMappingDigest'] = mapping_digest(self.requirement_gates)
-        self.gates, self.evidence = [], []
+        self.gates, self.evidence, self.findings = [], [], []
         for gate in sorted(REQUIRED_GATES):
             self.gates.append(dict(id=gate, status="pass", evidenceRefs=[gate]))
             self.evidence.append(dict(identity, id=gate, gateId=gate, provenance="execution",
@@ -67,7 +67,7 @@ class ReleaseGateTest(unittest.TestCase):
             artifact="performance.json", sha256=hashlib.sha256(data).hexdigest())
 
     def run_gate(self):
-        return evaluate(self.scope, self.gates, self.evidence, self.root, self.requirement_gates)
+        return evaluate(self.scope, self.gates, self.evidence, self.root, self.requirement_gates, self.findings)
 
     def test_ready_requires_all_current_evidence_and_never_approves(self):
         self.assertEqual(self.run_gate(), {"decision": "ready_for_review", "blockers": []})
@@ -248,3 +248,32 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertIn("REQUIREMENT_MAPPING_UNAPPROVED", {b["code"] for b in self.run_gate()["blockers"]})
         self.scope["requirementMappingDigest"] = mapping_digest(self.requirement_gates)
         self.assertIn("SCOPE_APPROVAL_MISSING_OR_STALE", {b["code"] for b in self.run_gate()["blockers"]})
+
+
+class FindingsTest(ReleaseGateTest):
+    def codes(self):
+        return {b["code"] for b in self.run_gate()["blockers"]}
+
+    def test_open_findings_block_even_with_risk_approval(self):
+        for kind in ("must_unmet", "p0_defect", "version_mix", "false_pass",
+                     "unauthorized_transmission", "destructive_write", "known_fail"):
+            with self.subTest(kind=kind):
+                self.findings = [dict(id="F1", kind=kind, status="open", riskApprovalRef="scope-approval")]
+                self.assertIn("FINDING_BLOCKING", self.codes())
+
+    def test_unknown_findings_and_invalid_records_block(self):
+        self.findings = None
+        self.assertIn("FINDINGS_UNKNOWN", self.codes())
+        for bad in (dict(id="F1", kind="other", status="open"), dict(id="F1", kind="p0_defect", status="waived"),
+                    dict(kind="p0_defect", status="open")):
+            self.findings = [bad]
+            self.assertIn("FINDING_INVALID", self.codes())
+
+    def test_resolved_needs_current_passing_execution(self):
+        self.findings = [dict(id="F1", kind="p0_defect", status="resolved", resolutionRef="must")]
+        self.assertEqual(self.run_gate()["blockers"], [])
+        self.findings[0]["resolutionRef"] = "missing"
+        self.assertIn("FINDING_RESOLUTION_UNVERIFIED", self.codes())
+        self.findings[0]["resolutionRef"] = "must"
+        next(e for e in self.evidence if e["id"] == "must")["snapshotId"] = "old"
+        self.assertIn("FINDING_RESOLUTION_UNVERIFIED", self.codes())
