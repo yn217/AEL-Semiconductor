@@ -79,6 +79,25 @@ def _check_domain(b, p, c):
     return _finding(b, "domain", MISMATCH, "domain_differs", crossingContractRequired=True)
 
 
+def _check_reset(b, p, c):
+    """リセット仮定(極性・同期/非同期)を両端で照合。片側のみ/未記載は不明。"""
+    fields = ("resetPolarity", "resetKind")
+    vals = {f: (p.get(f), c.get(f)) for f in fields}
+    diffs = [f for f, (x, y) in vals.items() if x is not None and y is not None and x != y]
+    if diffs:
+        return _finding(b, "reset", MISMATCH, "reset_assumption_differs", fields=diffs,
+                        producer={f: vals[f][0] for f in fields},
+                        consumer={f: vals[f][1] for f in fields})
+    if any(x is None or y is None for x, y in vals.values()):
+        return _finding(b, "reset", UNKNOWN, "reset_assumption_unknown")
+    return _finding(b, "reset", OK, "reset_assumption_equal")
+
+
+def _source(endpoint):
+    return {k: endpoint[k] for k in ("id", "instanceRef", "sourceAnchors", "sourceText")
+            if k in endpoint}
+
+
 def _check_profile(b, p, c, clauses):
     items = [p, c, *clauses]
     snaps = {x.get("snapshot") for x in items}
@@ -120,11 +139,15 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=()):
                 _check_width(binding, p, c, set(adapters)),
                 _check_bits(binding, p, c),
                 _check_domain(binding, p, c),
+                *([_check_reset(binding, p, c)]
+                  if any(e.get(f) is not None for e in (p, c)
+                         for f in ("resetPolarity", "resetKind")) else []),
                 _check_profile(binding, p, c, clauses),
                 _check_contract(binding, p, c, clauses)]
     states = {f["status"] for f in findings}
     status = MISMATCH if MISMATCH in states else UNKNOWN if UNKNOWN in states else OK
-    return {"bindingRef": binding.get("id"), "status": status, "findings": findings}
+    return {"bindingRef": binding.get("id"), "status": status, "findings": findings,
+            "sources": {"producer": _source(p), "consumer": _source(c)}}
 
 
 def comb_loop_candidates(edges):

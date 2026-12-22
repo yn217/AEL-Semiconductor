@@ -97,6 +97,35 @@ class BindingTest(unittest.TestCase):
         self.assertEqual(check(r, "direction")["status"], "ok")
 
 
+class ResetAndSourceTest(unittest.TestCase):
+    ev = BindingTest.ev
+    def test_reset_polarity_differs_returns_both_sources(self):
+        p = ep("p", "out", resetPolarity="active_low", resetKind="async", sourceText="rst_n async")
+        c = ep("c", "in", resetPolarity="active_high", resetKind="async",
+               sourceAnchors=["spec.md#L3"], sourceText="rst sync")
+        r = self.ev(p=p, c=c)
+        f = check(r, "reset")
+        self.assertEqual((f["status"], f["reason"], f["fields"]), ("mismatch", "reset_assumption_differs", ["resetPolarity"]))
+        self.assertEqual(r["status"], "mismatch")
+        self.assertEqual(r["sources"]["producer"]["sourceText"], "rst_n async")
+        self.assertEqual(r["sources"]["consumer"]["sourceAnchors"], ["spec.md#L3"])
+
+    def test_reset_unknown_peer_is_not_mismatch(self):
+        r = self.ev(p=ep("p", "out", resetPolarity="active_low", resetKind="sync"))
+        self.assertEqual(check(r, "reset")["status"], "unknown")
+
+    def test_reset_equal_ok_and_absent_skipped(self):
+        kw = dict(resetPolarity="active_low", resetKind="sync")
+        self.assertEqual(check(self.ev(p=ep("p", "out", **kw), c=ep("c", "in", **kw)), "reset")["status"], "ok")
+        self.assertFalse([f for f in self.ev()["findings"] if f["check"] == "reset"])
+
+    def test_width_mismatch_regression_with_sources(self):
+        c = ep("c", "in", 16, sourceText="16bit")
+        r = self.ev(c=c, b=bind(bitMappings=[{"from": [0, 7], "to": [0, 15]}]))
+        self.assertEqual(check(r, "width")["status"], "mismatch")
+        self.assertEqual(r["sources"]["consumer"]["sourceText"], "16bit")
+
+
 class LoopTest(unittest.TestCase):
     def test_loop_is_candidate_only(self):
         r = comb_loop_candidates([("a", "b"), ("b", "c"), ("c", "a"), ("c", "d"), ("e", "e")])
