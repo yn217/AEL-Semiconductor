@@ -46,6 +46,20 @@ class CoverageReportTest(unittest.TestCase):
         self.assertEqual(report(model)["summary"]["rates"]["applicability"],
                          dict(numerator=0, denominator=0, percent=None))
 
+    def test_mixed_states_group_and_row_counts_match_summary(self):
+        model = fixture()
+        model.reviews.pop("TR-I")
+        result = report(model)
+        counts = result["summary"]["counts"]
+        self.assertEqual((counts["applicable"], counts["na"], counts["undecided"]), (1, 1, 1))
+        self.assertEqual(counts["plan"], 1)
+        self.assertEqual((counts["implementation"], counts["evaluated"], counts["passed"]), (0, 0, 0))
+        self.assertEqual(result["summary"]["rates"]["passed"], dict(numerator=0, denominator=1, percent=0.0))
+        self.assertEqual(result["summary"]["gaps"]["insufficient_evidence"], 1)
+        self.assertEqual(len(result["rows"]), 3)
+        self.assertEqual(sum(g["counts"]["undecided"] for g in result["groups"]), counts["undecided"])
+        self.assertEqual(report(model, summary_only=True)["summary"]["counts"], counts)
+
     def test_gap_categories_are_separate_and_empty_is_zero(self):
         model = fixture()
         zero = dict(unlinked=0, insufficient_evidence=0, unexecuted=0, failed=0)
