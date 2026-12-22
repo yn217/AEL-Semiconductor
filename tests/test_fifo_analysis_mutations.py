@@ -1,0 +1,125 @@
+"""REM-015 / MUT-09..12. Static analysis only: no simulator, so no functional FAIL is claimed."""
+import hashlib
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import evidence
+import model_loader
+import resolver
+from source_index import open_source
+
+FIXTURE = ROOT / 'examples/sync_fifo'
+GUARD = 'rst_n && full && wr_en |->'
+
+
+def anchor(name):
+    return json.loads((FIXTURE / '.sael/anchors' / (name + '.json')).read_text('utf8'))
+
+
+class AnalysisMutationTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = shutil.copytree(FIXTURE, Path(temp.name) / 'project')
+
+    def mutate(self, relative, edit):
+        path = self.root / relative
+        path.write_bytes(edit(path.read_bytes().decode('utf8')).encode('utf8'))
+        return open_source(path)
+
+    def test_mut09_sva_antecedent_change_is_stale_not_functional_fail(self):
+        self.mutate('verif/fifo_sva.sv', lambda s: s.replace(GUARD, 'rst_n && !full && wr_en |->', 1))
+        model = model_loader.load(self.root)
+        self.assertIn('ART-SVA', model.stale)
+        self.assertNotIn('ANC-SVA-A-FULL-REJECT', model.resolved)
+        diagnostics = [d for d in model.diagnostics if d['entityId'] == 'ANC-SVA-A-FULL-REJECT']
+        self.assertTrue(diagnostics and all(d['ruleId'] == 'ANC-001' for d in diagnostics))
+        self.assertFalse(any(model.execution.get(r) == 'fail' for r in model.execution))
+
+    def test_mut10_leading_comments_move_the_range_only(self):
+        source = self.mutate('rtl/sync_fifo.sv', lambda s: '// c\n' * 10 + s)
+        for name in ('ANC-RTL-WR-ACCEPT', 'ANC-RTL-RD-ACCEPT', 'ANC-RTL-WRAP'):
+            record = anchor(name)
+            span = record['snapshot']['span']
+            found = resolver.resolve(source, record)
+            self.assertEqual(found['status'], 'resolved', name)
+            moved = found['candidates'][0]
+            self.assertEqual(moved['startLine'], span['startLine'] + 10)
+            self.assertEqual(moved['endLine'], span['endLine'] + 10)
+            self.assertEqual((moved['startColumn'], moved['endColumn']), (span['startColumn'], span['endColumn']))
+        self.assertIn('ART-RTL', model_loader.load(self.root).stale)
+
+    def test_mut11_duplicate_is_ambiguous_and_deleted_is_missing(self):
+        record = anchor('ANC-RTL-WR-ACCEPT')
+        line = record['snapshot']['span']['startLine']
+
+        def duplicate(text):
+            rows = text.split('\n')
+            rows.insert(line, rows[line - 1])
+            return '\n'.join(rows)
+
+        found = resolver.resolve(self.mutate('rtl/sync_fifo.sv', duplicate), record)
+        self.assertEqual(found['status'], 'ambiguous')
+        self.assertEqual(len(found['candidates']), 2)
+
+    def test_mut11_deleted_range_is_not_relocated(self):
+        record = anchor('ANC-RTL-WR-ACCEPT')
+        line = record['snapshot']['span']['startLine']
+        source = self.mutate('rtl/sync_fifo.sv',
+                             lambda s: '\n'.join(r for i, r in enumerate(s.split('\n'), 1) if i != line))
+        found = resolver.resolve(source, record)
+        self.assertIn(found['status'], ('missing', 'changed'))
+        self.assertFalse(found.get('candidates'))
+
+
+class EvidenceMutationTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = shutil.copytree(FIXTURE, Path(temp.name) / 'project')
+        content = b'CP-01: test fixture only\n'
+        self.log = self.root / 'verif/result.log'
+        self.log.write_bytes(content)
+        artifact = dict(schemaVersion=1, kind='Artifact', id='ART-LOG', title='Fixture log', revision=1,
+                        lifecycle='draft', owner='fixture', artifactKind='log', path='verif/result.log',
+                        contentHash=hashlib.sha256(content).hexdigest(), profiles=['default'])
+        (self.root / '.sael/artifacts/ART-LOG.json').write_text(json.dumps(artifact), 'utf8')
+        self.model = model_loader.load(self.root)
+        self.run = dict(kind='EvidenceRun', schemaVersion=1, id='EV-01', revision=1, runId='run-001',
+                        title='Test', owner='fixture', lifecycle='draft', profileId='default',
+                        tool=dict(name='fixture', version='1.0'), seed=1, startedAt='2026-01-01T00:00:00Z',
+                        endedAt='2026-01-01T00:01:00Z', provenance='imported', artifacts=['ART-LOG'],
+                        results=[dict(patternId='VP-FIFO-003-01', checkpointId='CP-01',
+                                      artifactId='ART-LOG', reason='Fixture', status='pass')],
+                        inputs=dict(evidence.input_digests(self.model), commandDigest='0' * 64))
+        self.model.by_kind['EvidenceRun'].append(self.run)
+
+    def state(self):
+        evidence.evaluate(self.model)
+        return self.model.execution['REQ-FIFO-003-A'], self.model.runs['EV-01']
+
+    def test_mut12_changed_version_is_stale_and_not_counted(self):
+        self.assertEqual(self.state()[1], 'current')
+        self.assertEqual(self.state()[0], 'incomplete')
+        self.run['inputs']['rtlDigest'] = '1' * 64
+        requirement, run = self.state()
+        self.assertEqual(requirement, 'stale')
+        self.assertNotEqual(run, 'current')
+
+    def test_mut12_removed_evidence_is_not_current_success(self):
+        self.run['artifacts'] = []
+        requirement, run = self.state()
+        self.assertNotEqual(run, 'current')
+        self.assertNotEqual(requirement, 'pass')
+        self.run['results'] = []
+        self.assertEqual(self.state()[0], 'not_run')
+
+
+if __name__ == '__main__':
+    unittest.main()
