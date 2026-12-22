@@ -340,7 +340,15 @@
     "gap": "内部SVG要素の関連と差分強調、波形読取の試験候補。外部エディタ連携と実回路の再描画範囲の独立受入は未確認。ブラウザ確認は browser_diagram_paint.py を別途実行。"
   },
   "AT-029": {
+    "focusedUnit": {
+      "module": "test_elaboration.py",
+      "selectors": [
+        "ElaborationTests.test_same_definition_with_different_parameters_is_identified_by_width",
+        "ElaborationTests.test_parameter_variants_keep_instances_apart_and_never_fake_a_width"
+      ]
+    },
     "tests": [
+      "test_elaboration.py",
       "test_semiconductor_model.py"
     ],
     "review": "required",
