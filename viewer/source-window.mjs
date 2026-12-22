@@ -47,7 +47,7 @@ export function visibleSourcePosition(pane,first=1){
   const header=base?pane.firstElementChild.getBoundingClientRect().height:0
   // Folded rows have zero rectangles and break the monotonic ordering needed
   // by the binary search. Search only mounted, visible source rows in that case.
-  const rows=pane.querySelector?.('.sv-fold-hidden')?
+  const rows=pane.classList?.contains('sv-has-folded')?
     pane.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)'):null
   const count=rows?rows.length:pane.children.length-base
   const at=i=>rows?rows[i]:pane.children[base+i]

@@ -85,6 +85,7 @@ assert.deepEqual(anchorPreviewWindow({startLine:10,endLine:40},99),{first:31,ind
     matches:()=>true,getBoundingClientRect:()=>({top,bottom})})
   const header={classList:{contains:name=>name==='paging'},getBoundingClientRect:()=>({height:32})}
   const pane={getClientRects:()=>[1],getBoundingClientRect:()=>({top:100}),scrollLeft:17,
+    classList:{contains:()=>false},querySelector:()=>{throw Error('Unexpected DOM scan')},
     firstElementChild:header,children:[header,row(40,112,132),row(41,132,172),row(42,172,192)]}
   assert.deepEqual(visibleSourcePosition(pane,40),{line:41,scroll:[17,32]})
   assert.equal(visibleSourcePosition({...pane,getClientRects:()=>[]},40),null)
@@ -97,7 +98,7 @@ assert.deepEqual(anchorPreviewWindow({startLine:10,endLine:40},99),{first:31,ind
     getBoundingClientRect:()=>({top,bottom})})
   const rows=[row(1,100,120),row(2,0,0),row(3,120,140),row(4,0,0),row(5,140,160)]
   const pane={getClientRects:()=>[1],getBoundingClientRect:()=>({top:125}),scrollLeft:7,
-    firstElementChild:{classList:{contains:()=>false}},children:rows,querySelector:()=>rows[1],
+    firstElementChild:{classList:{contains:()=>false}},children:rows,classList:{contains:()=>true},
     querySelectorAll:()=>[rows[0],rows[2],rows[4]]}
   assert.deepEqual(visibleSourcePosition(pane),{line:3,scroll:[7,-5]})
 }

@@ -19,7 +19,10 @@ export function setupSvFolding({button,getView,request,session,jump}){
     controller?.abort()
     const pane=document.getElementById('rtl')
     pane.classList.toggle('sv-fold-enabled',enabled&&!!view&&view.file.artifactKind==='rtl'&&!view.archiveFile)
-    for(const row of pane.querySelectorAll('.sv-fold-hidden'))row.classList.remove('sv-fold-hidden')
+    if(pane.classList.contains('sv-has-folded')){
+      for(const row of pane.querySelectorAll('.sv-fold-hidden'))row.classList.remove('sv-fold-hidden')
+      pane.classList.remove('sv-has-folded')
+    }
     for(const button of pane.querySelectorAll('.sv-fold-control'))button.remove()
     if(!enabled||!view||view.archiveFile||view.file.artifactKind!=='rtl')return
     reveal(view,requested)
@@ -35,12 +38,15 @@ export function setupSvFolding({button,getView,request,session,jump}){
       const byLine=new Map(rows.map(row=>[Number(row.dataset.sourceLine),row]))
       function paint(){
         const ordered=[...ranges].sort((a,b)=>a[0]-b[0])
-        let next=0, end=0
+        let next=0, end=0, hasHidden=false
         for(const row of rows){
           const line=Number(row.dataset.sourceLine)
           while(next<ordered.length&&ordered[next][0]<line)end=Math.max(end,ordered[next++][1])
-          row.classList.toggle('sv-fold-hidden',line<=end)
+          const hidden=line<=end
+          row.classList.toggle('sv-fold-hidden',hidden)
+          hasHidden||=hidden
         }
+        pane.classList.toggle('sv-has-folded',hasHidden)
         for(const button of pane.querySelectorAll('.sv-fold-toggle')){
           const start=Number(button.dataset.foldLine), closed=ranges.has(start)
           button.textContent=closed?'▸':'▾';button.setAttribute('aria-expanded',String(!closed))

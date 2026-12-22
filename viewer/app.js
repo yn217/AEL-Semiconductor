@@ -2538,7 +2538,7 @@ function prefetchSource(view,first){
 // Shift overlapping source windows near the viewport edges. Keep the first
 // visible row at the same pixel position so scrolling can continue naturally.
 function firstVisibleSourceIndex(pane,base,count,top){
-  if(!pane.querySelector('.sv-fold-hidden'))return firstRowAfter(count,i=>pane.children[base+i].getBoundingClientRect().bottom,top)
+  if(!pane.classList.contains('sv-has-folded'))return firstRowAfter(count,i=>pane.children[base+i].getBoundingClientRect().bottom,top)
   const rows=[...pane.querySelectorAll('[data-source-line]:not(.sv-fold-hidden)')]
   const index=firstRowAfter(rows.length,i=>rows[i].getBoundingClientRect().bottom,top)
   return index<0?-1:Number(rows[index].dataset.sourceLine)-Number(pane.children[base].dataset.sourceLine)
