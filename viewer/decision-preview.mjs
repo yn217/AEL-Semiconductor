@@ -96,7 +96,7 @@ export function evidenceJumpBlock(data,snapshot){
     return '決定表の profile（'+data.profileId+'）が表示中の profile（'+snapshot.profileId+'）と異なるため、根拠を開けません。'
   return ''
 }
-function valueLabel(value){
+export function valueLabel(value){
   if(value.kind==='literal')return value.value.type+': '+value.value.value
   if(value.kind==='expression')return value.text
   return value.kind+(value.reason?' · '+value.reason:'')
