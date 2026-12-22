@@ -415,7 +415,8 @@ def order_rtl_proposals(proposals, slices, *, task=None):
     proposals.sort(key=lambda item: positions.get(key(item), len(slices)))
 
 
-def bounded_assignments(pool, execute, assignments, limit=MAX_PARALLEL_ASSIGNMENTS_PER_JOB, before_submit=None):
+def bounded_assignments(pool, execute, assignments, limit=MAX_PARALLEL_ASSIGNMENTS_PER_JOB, before_submit=None,
+                        stop_requested=None):
     """Yield completed work with at most limit submitted futures retained."""
     if limit < 1:
         raise ValueError("assignment concurrency must be positive")
@@ -423,6 +424,8 @@ def bounded_assignments(pool, execute, assignments, limit=MAX_PARALLEL_ASSIGNMEN
     pending = {}
     exhausted = False
     while pending or not exhausted:
+        if stop_requested is not None and stop_requested():
+            exhausted = True
         while len(pending) < limit and not exhausted:
             try:
                 index, assignment = next(work)
@@ -482,7 +485,7 @@ def ordered_assignment_batches(pool, execute, assignments, limit=MAX_PARALLEL_AS
         yield offset, batch
 
 
-def provider_ordered_batches(pool, execute, assignments, capacities, limit, before_submit=None):
+def provider_ordered_batches(pool, execute, assignments, capacities, limit, before_submit=None, stop_requested=None):
     """Schedule an indexed plan across providers and yield results in plan order.
 
     Compact provider queues prevent a long run of one provider from hiding
@@ -502,7 +505,12 @@ def provider_ordered_batches(pool, execute, assignments, capacities, limit, befo
     pending, ready = {}, {}
     offset = outstanding = 0
     while offset < len(assignments):
-        while len(pending) < limit:
+        stopping = stop_requested is not None and stop_requested()
+        if stopping and not pending:
+            if ready:
+                yield len(assignments), sorted(ready.items())
+            return
+        while not stopping and len(pending) < limit:
             eligible = []
             for provider, queue in queues.items():
                 cursor = cursors[provider]
@@ -520,6 +528,8 @@ def provider_ordered_batches(pool, execute, assignments, capacities, limit, befo
             outstanding += 1
             pending[pool.submit(execute, assignments[index])] = (index, provider)
         if offset not in ready:
+            if not pending:
+                return
             done, _ = wait(pending, return_when=FIRST_COMPLETED)
             for future in done:
                 index, provider = pending.pop(future)
@@ -532,6 +542,16 @@ def provider_ordered_batches(pool, execute, assignments, capacities, limit, befo
             offset += 1
             outstanding -= 1
         yield offset, batch
+
+
+def stop_on_task_budget(execute, stopped):
+    def guarded(assignment):
+        try:
+            return execute(assignment)
+        except TaskBudgetExhausted:
+            stopped.set()
+            raise
+    return guarded
 
 
 def _pack_context_slice(item):
@@ -1989,6 +2009,7 @@ class State:
             if not job: self.task_slots.release(); return
             job["state"], job["message"] = "running", "変更snapshotから影響する要求・パタンを確認しています"
         results, failed, diagnostics = {}, [], list(plan.diagnostics)
+        budget_stopped = threading.Event()
         try:
             def execute_one(assignment):
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
@@ -1999,9 +2020,10 @@ class State:
             completed = 0
             parallelism = self.provider_parallelism(plan)
             with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="sael-impact") as pool:
-                for index, future in bounded_assignments(pool, execute_one, plan.assignments,
+                for index, future in bounded_assignments(pool, stop_on_task_budget(execute_one, budget_stopped), plan.assignments,
                         limit=parallelism,
-                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
+                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id),
+                        stop_requested=budget_stopped.is_set):
                     try: results[index] = future.result()
                     except Exception:
                         failed.extend(plan.assignments[index].slices)
@@ -2010,6 +2032,10 @@ class State:
                     with self.task_lock:
                         current = self.task_jobs.get(job_id)
                         if current: current["completedUnits"] = completed
+            if budget_stopped.is_set():
+                failed = [ref for index, assignment in enumerate(plan.assignments) if index not in results
+                          for ref in assignment.slices]
+                diagnostics.append("provider request budget exhausted; create a new task to continue")
             reports = [results[i] for i in sorted(results)]
             data = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
                 "baselineSnapshotId": json.loads(task.preamble)["baselineSnapshotId"],
@@ -2022,7 +2048,7 @@ class State:
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
                 if current: current.update(state="completed", message="影響レビューは参考候補です。差分と根拠を確認してください。",
-                    data=data, diagnostics=diagnostics, completedUnits=current["totalUnits"])
+                    data=data, diagnostics=diagnostics, completedUnits=len(results))
         except Exception:
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
@@ -2113,6 +2139,10 @@ class State:
                         result = task_router.execute_checkpoint_link_assignment(model, task, plan, assignment,
                             read_range, adapter, external_send_enabled=self.external_send_enabled)
                     proposals.extend(result["proposals"][:200-len(proposals)]); unresolved.extend(result["unresolved"])
+                except TaskBudgetExhausted:
+                    failed.extend(ref for item in plan.assignments[index:] for ref in item.slices)
+                    diagnostics.append("provider request budget exhausted; create a new task to continue")
+                    break
                 except Exception as exc:
                     failed.extend(assignment.slices); diagnostics.append(f"checkpoint assignment {index + 1} failed validation or transport: {type(exc).__name__}: {exc}")
                     raise
@@ -2193,6 +2223,7 @@ class State:
             if not job: self.task_slots.release(); return
             job["state"], job["message"] = "running", "別モデルが仕様とRTLを独立照合しています"
         results, failed, diagnostics = {}, [], list(plan.diagnostics)
+        budget_stopped = threading.Event()
         try:
             def execute_one(assignment):
                 def read_range(ref):
@@ -2210,9 +2241,10 @@ class State:
             capacities = self.planned_provider_capacities(plan)
             parallelism = max(1, min(MAX_PROVIDER_PARALLELISM_PER_JOB, sum(capacities.values())))
             with ThreadPoolExecutor(max_workers=parallelism, thread_name_prefix="sael-review") as pool:
-                for end, batch in provider_ordered_batches(pool, execute_one, plan.assignments,
+                for end, batch in provider_ordered_batches(pool, stop_on_task_budget(execute_one, budget_stopped), plan.assignments,
                         capacities, limit=parallelism,
-                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
+                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id),
+                        stop_requested=budget_stopped.is_set):
                     errors = set()
                     for index, future in batch:
                         try: results[index] = future.result()
@@ -2238,6 +2270,10 @@ class State:
                     with self.task_lock:
                         current = self.task_jobs.get(job_id)
                         if current: current.update(data=partial, message="独立レビューの途中結果を確認できます")
+            if budget_stopped.is_set():
+                failed = [ref for index, assignment in enumerate(plan.assignments) if index not in results
+                          for ref in assignment.slices]
+                diagnostics.append("provider request budget exhausted; create a new task to continue")
             reviews = [results[k] for k in sorted(results)]
             if failed or plan.unprocessed: verdict = "insufficient"
             elif any(item["verdict"] == "contradicted" for item in reviews): verdict = "contradicted"
@@ -2306,6 +2342,7 @@ class State:
                 "profileId": task.profile_id, "status": "in_progress", "proposals": [], "diagnostics": diagnostics}
         completed_units = 0
         last_partial = 0.0
+        budget_stopped = threading.Event()
         try:
             def execute_one(assignment):
                 adapter = self._snapshot_task_adapter(assignment.provider_id, task.snapshot_id)
@@ -2317,9 +2354,10 @@ class State:
             parallelism = max(1, min(MAX_PROVIDER_PARALLELISM_PER_JOB, sum(capacities.values())))
             with ThreadPoolExecutor(max_workers=parallelism,
                                     thread_name_prefix="sael-spec-provider") as pool:
-                for batch_end, batch in provider_ordered_batches(pool, execute_one, plan.assignments,
+                for batch_end, batch in provider_ordered_batches(pool, stop_on_task_budget(execute_one, budget_stopped), plan.assignments,
                         capacities, limit=parallelism,
-                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id)):
+                        before_submit=lambda: self._require_current_task_snapshot(task.snapshot_id),
+                        stop_requested=budget_stopped.is_set):
                     results, errors = {}, set()
                     for index, future in batch:
                         try: results[index] = future.result()
@@ -2364,6 +2402,8 @@ class State:
                     with self.task_lock:
                         current = self.task_jobs.get(job_id)
                         if current: current.update(data=partial, message="途中候補を確認できます")
+            if budget_stopped.is_set():
+                diagnostics.append("provider request budget exhausted; create a new task to continue")
             remaining_refs = tuple(chain(plan.unprocessed,
                 (ref for index, assignment in enumerate(plan.assignments) if index not in finished
                  for ref in partial_refs.get(index, assignment.slices))))
