@@ -92,12 +92,23 @@ try{
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   check(follow.getAttribute('aria-pressed')==='true'&&specPane.scrollTop===beforeResume&&
     rtlPane.scrollTop===independentRtl,'Resuming follow preserves current scroll positions')
+  await waitFor(()=>find('#rtl [data-hit][data-line="38"]'),'write pointer source')
+  const pointer=find('#rtl [data-hit][data-line="38"]')
+  pointer.querySelector('.num').click()
+  await waitFor(()=>find('#status [data-id="REQ-FIFO-003-B"]'),'reverse pointer requirements')
+  const owners=[...document.querySelectorAll('#status [data-id]')].map(b=>b.dataset.id)
+  check(['REQ-FIFO-001','REQ-FIFO-003-B','REQ-FIFO-006'].every(id=>owners.includes(id)),
+    'Write pointer lists all linked requirements')
+  check(find('#jump').value==='REQ-FIFO-003-A','Multiple reverse matches do not choose automatically')
+  find('#status [data-id="REQ-FIFO-003-B"]').click()
+  await waitFor(()=>find('#jump').value==='REQ-FIFO-003-B'&&find('#spec mark'),'reverse specification jump')
+  check(!!find('#spec mark'),'Reverse selection opens specification source')
 }catch(error){
   checks.push({check:String(error.message),passed:false})
 }
 let snapshotId=null
 try{snapshotId=(await (await fetch('/api/snapshot')).json()).snapshotId}catch{}
-const result={scope:'AT-003/004/005/006 focused fixture flow',checks,passed:checks.every(c=>c.passed),
+const result={scope:'AT-002/003/004/005/006 focused fixture flow',checks,passed:checks.every(c=>c.passed),
   viewport:[innerWidth,innerHeight],snapshotId}
 await fetch('/__probe/result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(result)})
 const status=document.createElement('p')

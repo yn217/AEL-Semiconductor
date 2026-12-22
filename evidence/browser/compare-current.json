@@ -1,5 +1,5 @@
 {
-  "scope": "AT-003/004/005/006 focused fixture flow",
+  "scope": "AT-002/003/004/005/006 focused fixture flow",
   "checks": [
     {
       "check": "Independent RTL is labelled",
@@ -76,15 +76,27 @@
     {
       "check": "Resuming follow preserves current scroll positions",
       "passed": true
+    },
+    {
+      "check": "Write pointer lists all linked requirements",
+      "passed": true
+    },
+    {
+      "check": "Multiple reverse matches do not choose automatically",
+      "passed": true
+    },
+    {
+      "check": "Reverse selection opens specification source",
+      "passed": true
     }
   ],
   "passed": true,
   "viewport": [
-    782,
-    797
+    1280,
+    720
   ],
   "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
-  "sourceFingerprint": "e510596c9769a3700e838299d2f918f4cae0a7b12ef625427e0e1d8b9eac4e13",
+  "sourceFingerprint": "2bb410522b4dce669adf7967892e01740dd4bb11d0e19d780da777ebef87e4b1",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-22T00:43:53.159140+00:00"
+  "receivedAt": "2026-12-22T00:47:43.771989+00:00"
 }
