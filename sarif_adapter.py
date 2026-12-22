@@ -5,6 +5,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 from urllib.parse import unquote, urlsplit
 
+import eda_capability
 import evidence
 import model_loader as loader
 
@@ -59,6 +60,8 @@ def normalize(model, template, artifact, category):
     version = driver.get("semanticVersion") or driver.get("version")
     if driver.get("name") != manifest["tool"]["name"] or version != manifest["tool"]["version"]:
         raise ValueError("SARIF tool name/version differs from the run template")
+    if eda_capability.classify(driver.get("name"), version, "sarif", report["version"])["status"] == "unsupported":
+        raise ValueError("EDA-152-E01 unsupported_version: SARIF tool product or version unknown")
     paths = {r["path"].replace("\\", "/"): aid for aid, r in model.records.items()
              if r["kind"] == "Artifact" and aid in model.sources and aid not in model.stale}
     rules = driver.get("rules", [])
