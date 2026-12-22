@@ -1,0 +1,348 @@
+"""SEC-001: large specification inventory, source preservation ledger and resumable import.
+
+Text-extraction progress only; never evidence of semantic requirement coverage.
+Source files are opened read-only. No AI or network access is used.
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import xml.etree.ElementTree as ET
+import zipfile
+
+from document_source import MAX_DOCUMENT, MAX_TEXT, file_hash
+
+PARSER_ID, PARSER_VERSION = "sael-inventory", "1"
+FORMATS = {"pdf", "docx", "md"}
+UNSUPPORTED = {"xlsx", "xls", "pptx", "png", "jpg", "jpeg", "tif", "tiff", "vsdx", "html", "txt", "csv"}
+MD_BLOCK_LINES = 500
+MAX_ZIP_RATIO, MAX_ZIP_TOTAL = 200, 256 * 1024**2
+DONE_UNIT = {"EXTRACTED", "EMPTY_CONFIRMED", "IMAGE_ONLY", "EMPTY_UNKNOWN"}
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+LEDGER = "inventory-ledger.json"
+UNITS = "inventory-units.jsonl"
+
+
+def _id(prefix, text, n):
+    return f"{prefix}-{hashlib.sha256(text.encode()).hexdigest()[:n].upper()}"
+
+
+def _stamp(st):
+    return (st.st_size, st.st_mtime_ns)
+
+
+def discover(root, spec_roots, files=()):
+    """Return (relative paths, diagnostics). Never leaves the project root; symlinks are not followed."""
+    root = Path(root).resolve()
+    found, diags = {}, []
+    def consider(path, explicit):
+        try:
+            if path.is_symlink() or not path.resolve().is_relative_to(root):
+                diags.append(dict(path=path.as_posix(), code="PATH_ESCAPE"))
+                return
+            if path.is_file():
+                found[path.resolve().relative_to(root).as_posix()] = True
+            elif explicit:
+                diags.append(dict(path=path.as_posix(), code="NOT_FOUND"))
+        except OSError:
+            diags.append(dict(path=path.as_posix(), code="ACCESS_DENIED"))
+    for name in spec_roots:
+        base = root / name
+        if base.is_symlink() or not base.resolve().is_relative_to(root):
+            diags.append(dict(path=name, code="PATH_ESCAPE"))
+            continue
+        for dirpath, dirnames, filenames in os.walk(base, followlinks=False,
+                                                    onerror=lambda e: diags.append(dict(path=str(e.filename), code="ACCESS_DENIED"))):
+            for d in list(dirnames):
+                if (Path(dirpath) / d).is_symlink():
+                    dirnames.remove(d)
+                    diags.append(dict(path=(Path(dirpath) / d).as_posix(), code="PATH_ESCAPE"))
+            for f in filenames:
+                consider(Path(dirpath) / f, False)
+    for name in files:
+        p = Path(name)
+        consider(p if p.is_absolute() else root / p, True)
+    return sorted(found), diags
+
+
+def _docx_units(path):
+    diags = []
+    with zipfile.ZipFile(path) as archive:
+        infos = archive.infolist()
+        total = sum(i.file_size for i in infos)
+        if total > MAX_ZIP_TOTAL or any(i.compress_size and i.file_size / i.compress_size > MAX_ZIP_RATIO
+                                        and i.file_size > 1024**2 for i in infos):
+            raise ValueError("ARCHIVE_BOMB")
+        info = archive.getinfo("word/document.xml")
+        if info.file_size > MAX_TEXT:
+            raise ValueError("LIMIT_EXCEEDED")
+        xml = archive.read(info)
+    upper = xml.upper()
+    if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
+        raise ValueError("XML_ENTITY")
+    root = ET.fromstring(xml)
+    paragraphs = [p for p in root.iter(W + "p")]
+    for tag, code in (("tbl", "TABLE_UNSTRUCTURED"), ("footnoteReference", "FOOTNOTE_NOT_EXTRACTED"),
+                      ("drawing", "FIGURE_NOT_EXTRACTED"), ("pict", "FIGURE_NOT_EXTRACTED")):
+        if next(root.iter(W + tag), None) is not None and not any(d["code"] == code for d in diags):
+            diags.append(dict(code=code, note="structure parsed by SEC-002; not analysed here"))
+    return paragraphs, diags
+
+
+def inspect(root, rel):
+    """Validate one source and compute its revision record. No unit processing."""
+    path = Path(root) / rel
+    fmt = path.suffix.lower().lstrip(".")
+    doc = dict(documentId=_id("DOC", rel, 12), relativePath=rel, format=fmt, diagnostics=[])
+    if fmt not in FORMATS:
+        doc["status"] = "UNSUPPORTED"
+        doc["diagnostics"].append(dict(code="UNSUPPORTED_FORMAT" if fmt in UNSUPPORTED else "UNKNOWN_FORMAT"))
+        return doc
+    try:
+        before = path.stat()
+        doc["byteLength"] = before.st_size
+        if before.st_size > MAX_DOCUMENT:
+            doc.update(status="BLOCKED")
+            doc["diagnostics"].append(dict(code="LIMIT_EXCEEDED", note="exceeds 64 MiB; split path not implemented"))
+            return doc
+        digest = file_hash(path)
+        if _stamp(path.stat()) != _stamp(before):
+            doc.update(status="STALE")
+            doc["diagnostics"].append(dict(code="CHANGED_DURING_READ"))
+            return doc
+    except PermissionError:
+        doc.update(status="BLOCKED")
+        doc["diagnostics"].append(dict(code="ACCESS_DENIED"))
+        return doc
+    except OSError as e:
+        doc.update(status="FAILED")
+        doc["diagnostics"].append(dict(code="IO_ERROR", note=str(e)))
+        return doc
+    doc.update(sha256=digest, revisionId="REV-" + digest[:16].upper(), parserId=PARSER_ID,
+               parserVersion=PARSER_VERSION)
+    try:
+        if fmt == "pdf":
+            from pypdf import PdfReader
+            with path.open("rb") as stream:
+                reader = PdfReader(stream)
+                if reader.is_encrypted:
+                    doc["status"] = "BLOCKED"
+                    doc["diagnostics"].append(dict(code="ENCRYPTED"))
+                    return doc
+                count = len(reader.pages)
+            doc.update(unitKind="page", expectedUnitCount=count)
+        elif fmt == "docx":
+            paragraphs, diags = _docx_units(path)
+            doc.update(unitKind="structure", expectedUnitCount=len(paragraphs), pageCount="unknown")
+            doc["diagnostics"].extend(diags)
+        else:
+            with path.open("rb") as stream:
+                lines = sum(1 for _ in stream)
+            doc.update(unitKind="lineRange", lineCount=lines,
+                       expectedUnitCount=max(1, -(-lines // MD_BLOCK_LINES)))
+    except ValueError as e:
+        doc["status"] = "BLOCKED"
+        doc["diagnostics"].append(dict(code=str(e) if str(e).isupper() else "CORRUPT", note=str(e)))
+        return doc
+    except Exception as e:
+        doc["status"] = "FAILED"
+        doc["diagnostics"].append(dict(code="CORRUPT", note=type(e).__name__))
+        return doc
+    doc["status"] = "REGISTERED"
+    return doc
+
+
+def _unit(status, **extra):
+    return dict(status=status, **extra)
+
+
+def _text_unit(text, **extra):
+    data = text.encode("utf-8")
+    return _unit("EXTRACTED" if text.strip() else "EMPTY_CONFIRMED", charCount=len(text),
+                 textSha256=hashlib.sha256(data).hexdigest(), **extra)
+
+
+def process_units(root, doc, pending, cancel_event=None):
+    """Yield (unit number, result) for requested 1-based unit numbers. One unit in memory at a time."""
+    path, fmt, want = Path(root) / doc["relativePath"], doc["format"], sorted(pending)
+    if fmt == "pdf":
+        from pypdf import PdfReader
+        with path.open("rb") as stream:
+            reader = PdfReader(stream)
+            for n in want:
+                if cancel_event is not None and cancel_event.is_set():
+                    return
+                try:
+                    page = reader.pages[n - 1]
+                    text = page.extract_text() or ""
+                    if text.strip():
+                        yield n, _text_unit(text)
+                        continue
+                    res = page.get("/Resources") or {}
+                    xobj = res.get("/XObject") or {}
+                    images = any((xobj[k].get_object().get("/Subtype") == "/Image") for k in xobj)
+                    has_content = page.get("/Contents") is not None
+                    if images:
+                        yield n, _unit("IMAGE_ONLY", note="figure/table analysis required later")
+                    elif not has_content:
+                        yield n, _unit("EMPTY_CONFIRMED")
+                    else:
+                        yield n, _unit("EMPTY_UNKNOWN", note="parser cannot tell blank from non-text content")
+                except Exception as e:
+                    yield n, _unit("FAILED", error=type(e).__name__)
+    elif fmt == "docx":
+        paragraphs, _ = _docx_units(path)
+        for n in want:
+            if cancel_event is not None and cancel_event.is_set():
+                return
+            text = "".join(node.text or "" if node.tag == W + "t" else "\t" if node.tag == W + "tab" else ""
+                           for node in paragraphs[n - 1].iter())
+            yield n, _text_unit(text)
+    else:
+        with path.open("r", encoding="utf-8", errors="replace", newline="") as stream:
+            lines = stream.read().splitlines()
+        for n in want:
+            if cancel_event is not None and cancel_event.is_set():
+                return
+            first = (n - 1) * MD_BLOCK_LINES + 1
+            last = min(len(lines), n * MD_BLOCK_LINES)
+            yield n, _text_unit("\n".join(lines[first - 1:last]), firstLine=first, lastLine=last)
+
+
+def verify_units(doc, results):
+    """Compare expected unit set 1..N with persisted results."""
+    expected = doc["expectedUnitCount"]
+    nums = [r["unit"] for r in results]
+    seen = set(nums)
+    return dict(
+        missing=[n for n in range(1, expected + 1) if n not in seen],
+        duplicate=sorted({n for n in nums if nums.count(n) > 1}),
+        outOfRange=sorted(n for n in seen if n < 1 or n > expected))
+
+
+def _atomic(path, data):
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("wb") as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(tmp, path)
+
+
+def _load_units(ledger_dir):
+    """Last-record-wins unit records keyed by revisionId; a torn last line is ignored."""
+    table, path = {}, Path(ledger_dir) / UNITS
+    if path.exists():
+        for line in path.read_text("utf8").splitlines():
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            table.setdefault(rec["revisionId"], {})[rec["unit"]] = rec
+    return table
+
+
+def run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=False,
+        cancel_event=None, max_units=None):
+    """Inventory + import. dry_run never writes. max_units simulates a bounded/interrupted run."""
+    root = Path(root).resolve()
+    ledger_dir = Path(ledger_dir) if ledger_dir else root / ".sael" / "inventory"
+    rels, discovery = discover(root, spec_roots, files)
+    docs = [inspect(root, r) for r in rels]
+    stored = _load_units(ledger_dir) if ledger_dir.exists() else {}
+    prior = {}
+    if (ledger_dir / LEDGER).exists():
+        prior = {d["documentId"]: d for d in json.loads((ledger_dir / LEDGER).read_text("utf8"))["documents"]}
+    by_hash, history = {}, []
+    for d in docs:
+        if "sha256" in d:
+            by_hash.setdefault(d["sha256"], []).append(d["relativePath"])
+        old = prior.get(d["documentId"])
+        if old and old.get("sha256") and old.get("sha256") != d.get("sha256"):
+            history.append(dict(documentId=d["documentId"], revisionId=old.get("revisionId"),
+                                sha256=old["sha256"], note="superseded; not current"))
+    for d in docs:
+        if "sha256" in d and len(by_hash[d["sha256"]]) > 1:
+            d["aliasCandidates"] = [p for p in by_hash[d["sha256"]] if p != d["relativePath"]]
+    reprocessed, budget = 0, max_units
+    if not dry_run:
+        ledger_dir.mkdir(parents=True, exist_ok=True)
+    cancelled = False
+    for d in docs:
+        if d["status"] != "REGISTERED":
+            continue
+        rid, total = d["revisionId"], d["expectedUnitCount"]
+        done = {n: r for n, r in stored.get(rid, {}).items() if r["status"] in DONE_UNIT and 1 <= n <= total}
+        pending = [n for n in range(1, total + 1) if n not in done]
+        results = dict(done)
+        if dry_run:
+            d["status"], d["pendingUnits"] = "REGISTERED", len(pending)
+            d["units"] = []
+            continue
+        d["status"] = "IMPORTING"
+        reprocessed += len(pending) if done else 0
+        if budget is not None:
+            pending_run = pending[:max(budget, 0)]
+        else:
+            pending_run = pending
+        with (ledger_dir / UNITS).open("a", encoding="utf8") as log:
+            for n, res in process_units(root, d, pending_run, cancel_event):
+                rec = dict(revisionId=rid, unit=n, **res)
+                log.write(json.dumps(rec, ensure_ascii=True) + "\n")
+                log.flush()
+                os.fsync(log.fileno())
+                results[n] = rec
+        if budget is not None:
+            budget -= len(pending_run)
+        if cancel_event is not None and cancel_event.is_set():
+            cancelled = True
+        d["units"] = [results[n] for n in sorted(results)]
+        check = verify_units(d, d["units"])
+        remaining = [n for n in range(1, total + 1) if results.get(n, {}).get("status") not in DONE_UNIT]
+        d["verification"] = check
+        d["unprocessedRanges"] = _ranges(remaining)
+        d["status"] = ("IMPORTED" if not remaining and not any(check.values())
+                       else "CANCELLED" if cancelled else "PARTIAL")
+    manifest = dict(schema="candidate/inventory-v1", documents=docs, history=history, discovery=discovery,
+                    dryRun=dry_run, reprocessedUnits=reprocessed,
+                    summary=_summary(docs),
+                    notice="IMPORTED means text extraction only; not semantic requirement coverage.")
+    if not dry_run:
+        _atomic(ledger_dir / LEDGER, json.dumps(manifest, ensure_ascii=True, indent=1).encode())
+    return manifest
+
+
+def _ranges(nums):
+    out = []
+    for n in nums:
+        if out and out[-1][1] == n - 1:
+            out[-1][1] = n
+        else:
+            out.append([n, n])
+    return out
+
+
+def _summary(docs):
+    counts, units = {}, {}
+    for d in docs:
+        counts[d["status"]] = counts.get(d["status"], 0) + 1
+        for u in d.get("units", ()):
+            units[u["status"]] = units.get(u["status"], 0) + 1
+    return dict(documentStatus=counts, unitStatus=units)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--project", required=True)
+    parser.add_argument("--specs", nargs="*", default=["specs"])
+    parser.add_argument("--file", nargs="*", default=[])
+    parser.add_argument("--ledger")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+    report = run(args.project, args.specs, args.file, args.ledger, dry_run=args.dry_run)
+    print(json.dumps(report["summary"], indent=2))
+
+
+if __name__ == "__main__":
+    main()

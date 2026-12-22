@@ -1,0 +1,227 @@
+from pathlib import Path
+import json
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import spec_inventory as inv
+
+
+def make_pdf(path, kinds):
+    """kinds: list of 'text' | 'blank' | 'image' | 'nocontent'."""
+    objs, kids = [], []
+    def add(body):
+        objs.append(body)
+        return len(objs)
+    font = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    img = add(b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray "
+              b"/BitsPerComponent 8 /Length 1 >>\nstream\n\x00\nendstream")
+    pages_id = len(objs) + 1 + sum(1 if k == "nocontent" else 2 for k in kinds)
+    for i, k in enumerate(kinds, 1):
+        xo = f" /XObject << /Im1 {img} 0 R >>" if k == "image" else ""
+        res = f"<< /Font << /F1 {font} 0 R >>{xo} >>".encode()
+        if k == "nocontent":
+            content = None
+        else:
+            data = {"text": f"BT /F1 12 Tf 10 10 Td (Page {i}) Tj ET".encode(),
+                    "blank": b" ", "image": b"q 10 0 0 10 0 0 cm /Im1 Do Q"}[k]
+            content = add(b"<< /Length %d >>\nstream\n" % len(data) + data + b"\nendstream")
+        extra = b"" if content is None else b" /Contents %d 0 R" % content
+        kids.append(add(b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 100 100] /Resources " % pages_id
+                        + res + extra + b" >>"))
+    assert add(b"<< /Type /Pages /Count %d /Kids [%s] >>" % (
+        len(kids), b" ".join(b"%d 0 R" % k for k in kids))) == pages_id
+    cat = add(b"<< /Type /Catalog /Pages %d 0 R >>" % pages_id)
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for i, body in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % i + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1)
+    out += b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    out += b"trailer\n<< /Root %d 0 R /Size %d >>\nstartxref\n%d\n%%%%EOF\n" % (cat, len(objs) + 1, xref)
+    path.write_bytes(bytes(out))
+
+
+def make_docx(path, body, extra_entries=()):
+    xml = ('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+           f'<w:body>{body}</w:body></w:document>')
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("word/document.xml", xml)
+        for name, data in extra_entries:
+            z.writestr(name, data)
+
+
+def para(text):
+    return f"<w:p><w:r><w:t>{text}</w:t></w:r></w:p>"
+
+
+class InventoryTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        (self.root / "specs").mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_inv(self, **kw):
+        return inv.run(self.root, ("specs",), ledger_dir=self.root / "ledger", **kw)
+
+    def doc(self, report, name):
+        return next(d for d in report["documents"] if d["relativePath"] == "specs/" + name)
+
+    def test_large_pdf_complete_page_set(self):
+        make_pdf(self.root / "specs" / "big.pdf", ["text"] * 500)
+        d = self.doc(self.run_inv(), "big.pdf")
+        self.assertEqual(d["status"], "IMPORTED")
+        self.assertEqual([u["unit"] for u in d["units"]], list(range(1, 501)))
+        self.assertEqual(d["verification"], dict(missing=[], duplicate=[], outOfRange=[]))
+
+    def test_verify_detects_missing_duplicate_out_of_range(self):
+        doc = dict(expectedUnitCount=2000)
+        results = [dict(unit=n) for n in range(1, 2001) if n != 7] + [dict(unit=9), dict(unit=2001)]
+        self.assertEqual(inv.verify_units(doc, results),
+                         dict(missing=[7], duplicate=[9], outOfRange=[2001]))
+
+    def test_blank_image_unknown_distinguished(self):
+        make_pdf(self.root / "specs" / "m.pdf", ["text", "image", "nocontent", "blank"])
+        units = self.doc(self.run_inv(), "m.pdf")["units"]
+        self.assertEqual([u["status"] for u in units],
+                         ["EXTRACTED", "IMAGE_ONLY", "EMPTY_CONFIRMED", "EMPTY_UNKNOWN"])
+
+    def test_resume_after_interruption_does_not_duplicate(self):
+        make_pdf(self.root / "specs" / "r.pdf", ["text"] * 10)
+        first = self.doc(self.run_inv(max_units=4), "r.pdf")
+        self.assertEqual(first["status"], "PARTIAL")
+        self.assertEqual(first["unprocessedRanges"], [[5, 10]])
+        second = self.run_inv()
+        d = self.doc(second, "r.pdf")
+        self.assertEqual(d["status"], "IMPORTED")
+        self.assertEqual(second["reprocessedUnits"], 6)
+        lines = (self.root / "ledger" / inv.UNITS).read_text().splitlines()
+        self.assertEqual(len(lines), 10)
+        third = self.run_inv()
+        self.assertEqual(third["reprocessedUnits"], 0)
+        self.assertEqual(len((self.root / "ledger" / inv.UNITS).read_text().splitlines()), 10)
+
+    def test_cancel_marks_cancelled_and_resumable(self):
+        make_pdf(self.root / "specs" / "c.pdf", ["text"] * 3)
+        ev = Event()
+        ev.set()
+        d = self.doc(self.run_inv(cancel_event=ev), "c.pdf")
+        self.assertEqual(d["status"], "CANCELLED")
+        self.assertEqual(self.doc(self.run_inv(), "c.pdf")["status"], "IMPORTED")
+
+    def test_dry_run_writes_nothing(self):
+        make_pdf(self.root / "specs" / "d.pdf", ["text"] * 3)
+        report = self.run_inv(dry_run=True)
+        self.assertFalse((self.root / "ledger").exists())
+        self.assertEqual(self.doc(report, "d.pdf")["pendingUnits"], 3)
+
+    def test_unsupported_encrypted_corrupt_blocked_and_listed(self):
+        (self.root / "specs" / "t.xlsx").write_bytes(b"x")
+        (self.root / "specs" / "bad.pdf").write_bytes(b"not a pdf")
+        (self.root / "specs" / "bad.docx").write_bytes(b"not a zip")
+        report = self.run_inv()
+        self.assertEqual(self.doc(report, "t.xlsx")["status"], "UNSUPPORTED")
+        self.assertEqual(self.doc(report, "bad.pdf")["status"], "FAILED")
+        self.assertEqual(self.doc(report, "bad.docx")["diagnostics"][0]["code"], "CORRUPT")
+        from pypdf import PdfWriter
+        writer = PdfWriter()
+        writer.add_blank_page(100, 100)
+        writer.encrypt("pw")
+        with (self.root / "specs" / "enc.pdf").open("wb") as f:
+            writer.write(f)
+        d = self.doc(self.run_inv(), "enc.pdf")
+        self.assertEqual((d["status"], d["diagnostics"][0]["code"]), ("BLOCKED", "ENCRYPTED"))
+
+    def test_size_limit_blocked(self):
+        make_pdf(self.root / "specs" / "s.pdf", ["text"])
+        old = inv.MAX_DOCUMENT
+        inv.MAX_DOCUMENT = 10
+        try:
+            d = self.doc(self.run_inv(), "s.pdf")
+        finally:
+            inv.MAX_DOCUMENT = old
+        self.assertEqual((d["status"], d["diagnostics"][0]["code"]), ("BLOCKED", "LIMIT_EXCEEDED"))
+
+    def test_docx_structure_diagnostics_and_xxe(self):
+        make_docx(self.root / "specs" / "a.docx",
+                  para("one") + "<w:tbl><w:tr><w:tc>" + para("cell") + "</w:tc></w:tr></w:tbl>"
+                  "<w:r><w:drawing/></w:r>")
+        d = self.doc(self.run_inv(), "a.docx")
+        self.assertEqual(d["status"], "IMPORTED")
+        self.assertEqual(d["unitKind"], "structure")
+        self.assertEqual(d["pageCount"], "unknown")
+        codes = {x["code"] for x in d["diagnostics"]}
+        self.assertTrue({"TABLE_UNSTRUCTURED", "FIGURE_NOT_EXTRACTED"} <= codes)
+        (self.root / "specs" / "x.docx").unlink(missing_ok=True)
+        xml = '<!DOCTYPE d [<!ENTITY e "v">]><w:document xmlns:w="http://x"/>'
+        with zipfile.ZipFile(self.root / "specs" / "x.docx", "w") as z:
+            z.writestr("word/document.xml", xml)
+        self.assertEqual(self.doc(self.run_inv(), "x.docx")["diagnostics"][0]["code"], "XML_ENTITY")
+
+    def test_markdown_ranges_and_alias_and_revision_history(self):
+        (self.root / "specs" / "a.md").write_text("\n".join(f"L{i}" for i in range(1200)))
+        (self.root / "specs" / "b.md").write_text("\n".join(f"L{i}" for i in range(1200)))
+        report = self.run_inv()
+        a = self.doc(report, "a.md")
+        self.assertEqual(a["expectedUnitCount"], 3)
+        self.assertEqual(a["units"][2]["firstLine"], 1001)
+        self.assertEqual(a["aliasCandidates"], ["specs/b.md"])
+        self.assertNotEqual(a["documentId"], self.doc(report, "b.md")["documentId"])
+        (self.root / "specs" / "a.md").write_text("changed")
+        report = self.run_inv()
+        self.assertEqual(len(report["history"]), 1)
+        self.assertNotEqual(self.doc(report, "a.md")["revisionId"], a["revisionId"])
+
+    def test_source_unchanged_and_path_escape(self):
+        make_pdf(self.root / "specs" / "p.pdf", ["text"])
+        before = (self.root / "specs" / "p.pdf").read_bytes()
+        outside = TemporaryDirectory()
+        try:
+            (Path(outside.name) / "o.md").write_text("x")
+            link = self.root / "specs" / "link.md"
+            try:
+                link.symlink_to(Path(outside.name) / "o.md")
+            except (OSError, NotImplementedError):
+                link = None
+            report = self.run_inv(files=[str(Path(outside.name) / "o.md")])
+        finally:
+            outside.cleanup()
+        codes = [d["code"] for d in report["discovery"]]
+        self.assertIn("PATH_ESCAPE", codes)
+        self.assertNotIn("o.md", [Path(d["relativePath"]).name for d in report["documents"]])
+        self.assertEqual((self.root / "specs" / "p.pdf").read_bytes(), before)
+
+    def test_changed_during_read_is_stale(self):
+        make_pdf(self.root / "specs" / "ch.pdf", ["text"])
+        real = inv.file_hash
+        def mutate(path):
+            h = real(path)
+            path.write_bytes(path.read_bytes() + b"\n%x")
+            return h
+        inv.file_hash = mutate
+        try:
+            d = self.doc(self.run_inv(), "ch.pdf")
+        finally:
+            inv.file_hash = real
+        self.assertEqual((d["status"], d["diagnostics"][0]["code"]), ("STALE", "CHANGED_DURING_READ"))
+
+    def test_manifest_written_atomically_and_notice(self):
+        (self.root / "specs" / "a.md").write_text("# REQ-1\n")
+        report = self.run_inv()
+        stored = json.loads((self.root / "ledger" / inv.LEDGER).read_text())
+        self.assertEqual(stored["summary"], report["summary"])
+        self.assertFalse(list((self.root / "ledger").glob("*.tmp")))
+        self.assertIn("not semantic", stored["notice"])
+
+
+if __name__ == "__main__":
+    unittest.main()
