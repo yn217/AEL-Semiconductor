@@ -1,8 +1,10 @@
+import copy
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import product_integration_review as pir
 from model_loader import check_release_scope, is_mvp_must, STAGE_NAMES, M2_SPEC_TO_DEV_TASK
 
 
@@ -54,6 +56,60 @@ class ProductIntegrationModelTest(unittest.TestCase):
         self.assertFalse(is_mvp_must({"priority": "P0"}))
         self.assertFalse(is_mvp_must({"mvpMust": "true"}))
         self.assertTrue(is_mvp_must({"priority": "P0", "mvpMust": True}))
+
+
+D = "a" * 64
+GOOD = dict(reviewId="REV-01", targetDigests={"docs/100-product-integration-acceptance.md": D},
+            findingIds=["F-1"], diffRefs=["abc"], verification=dict(result="pass", command="x"),
+            approval=dict(state="approved", approverKind="human", approver="yn217", decidedAt="2026-12-22"))
+CUR = {"docs/100-product-integration-acceptance.md": D}
+
+
+class ProductIntegrationTest(unittest.TestCase):
+    def mod(self, **kw):
+        r = copy.deepcopy(GOOD)
+        r.update(kw)
+        return r
+
+    def test_valid_review_passes(self):
+        self.assertEqual(pir.check_review(GOOD, CUR), [])
+        self.assertEqual(pir.review_status(GOOD, CUR), "pass")
+
+    def test_stale_digest(self):
+        self.assertEqual(pir.review_status(GOOD, {"docs/100-product-integration-acceptance.md": "b" * 64}), "stale")
+
+    def test_missing_fields_are_unknown(self):
+        self.assertEqual(pir.review_status({}), "unknown")
+        self.assertEqual(pir.review_status(self.mod(targetDigests={})), "unknown")
+
+    def test_ai_approval_rejected(self):
+        r = self.mod(approval=dict(state="approved", approverKind="ai", approver="x", decidedAt="t"))
+        self.assertIn("APPROVAL_NOT_HUMAN", pir.check_review(r))
+        self.assertEqual(pir.review_status(r), "unknown")
+
+    def test_not_run_or_unapproved_is_incomplete(self):
+        self.assertEqual(pir.review_status(self.mod(verification=dict(result="not_run"))), "incomplete")
+        self.assertEqual(pir.review_status(self.mod(approval=dict(state="unapproved"))), "incomplete")
+
+    def test_fail_and_duplicate_ids(self):
+        self.assertEqual(pir.review_status(self.mod(verification=dict(result="fail"))), "fail")
+        self.assertIn("FINDINGIDS_DUPLICATE", pir.check_review(self.mod(findingIds=["a", "a"])))
+
+    def test_no_rate_conversion(self):
+        self.assertIn("FORBIDDEN_RATE:releaseRate", pir.check_review(self.mod(releaseRate=0.9)))
+
+    def test_summary_missing_reviews_unknown(self):
+        s = pir.summarize([GOOD], CUR)
+        self.assertEqual(s["reviews"]["REV-01"], "pass")
+        self.assertEqual(s["reviews"]["REV-02"], "unknown")
+        self.assertFalse(s["allPass"])
+        self.assertEqual(pir.summarize([GOOD, GOOD], CUR)["reviews"]["REV-01"], "unknown")
+        full = [self.mod(reviewId=i) for i in pir.REVIEW_IDS]
+        self.assertTrue(pir.summarize(full, CUR)["allPass"])
+
+    def test_schema_enum_matches(self):
+        s = pir.load_schema()
+        self.assertEqual(tuple(s["properties"]["reviewId"]["enum"]), pir.REVIEW_IDS)
 
 
 if __name__ == "__main__":
