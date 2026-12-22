@@ -51,6 +51,8 @@ class InteractionPreviewTest(unittest.TestCase):
             page = interaction_page(model, multi_ops=('READ', 'WRITE'))
             selected = next(c for c in page['cases'] if c['id'] == case['id'])
             self.assertEqual(selected['occurrenceCount'], 3)
+            self.assertEqual(page['coverage']['unexpandedRange'], 'not_enumerated')
+            self.assertEqual(page['coverage']['mode'], 'manual_registration')
             self.assertNotIn(case['id'], [c['id'] for c in interaction_page(model, multi_ops=('RESET',))['cases']])
             with self.assertRaises(ValueError):
                 interaction_page(model, multi_ops=('UNKNOWN',))

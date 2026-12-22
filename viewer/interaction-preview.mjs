@@ -348,6 +348,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
         ...(gapsOnly?{gaps:'1'}:{})},signal)
       const list=el('cases')
       list.append(node('h3','3動作以上 · '+data.total+' 件'))
+      if(data.coverage)list.append(node('p','手動登録 '+data.coverage.explored+' 件のみ。未登録の高次組合せは未展開で、探索上限は設定されていません（漏れなしの意味ではありません）。'))
       for(const c of data.cases)list.append(action(c.id+' · '+c.title+' · '+c.occurrenceCount+
         ' 動作 · '+c.operations.join(', ')+(c.gaps.length?' · 不足: '+c.gaps.join(', '):''),()=>detail(c.id)))
       if(start)list.append(action('前の候補',()=>multiCases(ops,Math.max(0,start-20))))
