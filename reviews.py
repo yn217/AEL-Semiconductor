@@ -154,10 +154,42 @@ def describe(model, trace, *, include_digest=True):
         state = model.reviews.get(key, {}).get("decision", "stale")
         if state == "approved" and not allowed:
             state = "stale"
+    head = model.records.get(previous) if previous else None
+    if head and state == "proposed" and head.get("reproposalOf"):
+        state = "reproposed"
     result = dict(reviewState=state, canApprove=allowed, previousReviewId=previous)
+    if head and head.get("reproposalOf"):
+        result["reproposalOf"] = head["reproposalOf"]
     if include_digest:
         result["targetDigest"] = model.target_digest(key)
     return result
+
+
+def _reproposal_origin(model, body, previous):
+    origin = body.get("reproposalOf")
+    if origin is None:
+        return None
+    rejected = model.records.get(origin)
+    if not rejected or rejected["kind"] != "Review" or rejected["decision"] != "rejected":
+        raise ValueError("reproposalOf must name a rejected review")
+    if rejected["targetDigest"] == body["targetDigest"]:
+        raise ValueError("A reproposal needs a changed candidate; the rejected digest is unchanged")
+    if previous and previous == origin:
+        raise ValueError("Re-evaluate a changed candidate before reproposing")
+    return origin
+
+
+def rejection_ledger(model):
+    """Every rejected or deferred review, including superseded ones, with its reproposals."""
+    by_origin = defaultdict(list)
+    for item in model.by_kind.get("Review", []):
+        if item.get("reproposalOf"):
+            by_origin[item["reproposalOf"]].append(item)
+    return [dict(reviewId=item["id"], targetId=item["targetId"], decision=item["decision"],
+                 reason=item["reason"], reviewer=item["reviewer"],
+                 reproposals=[dict(reviewId=r["id"], targetId=r["targetId"], reason=r["reason"])
+                              for r in by_origin.get(item["id"], [])])
+            for item in model.by_kind.get("Review", []) if item["decision"] in {"rejected", "deferred"}]
 
 
 def _review(model, body):
@@ -168,7 +200,8 @@ def _review(model, body):
     if model.profile not in loader.profiles(item) or body["targetDigest"] != model.target_digest(key):
         raise Conflict("Target digest or profile changed")
     previous = _history(model, key)
-    if body["decision"] not in {"approved", "rejected"}:
+    origin = _reproposal_origin(model, body, previous)
+    if body["decision"] not in {"approved", "rejected", "deferred"} | ({"proposed"} if origin else set()):
         raise ValueError("Invalid decision")
     if body["decision"] == "approved":
         if item["kind"] == "Trace" and not _eligible(model, item):
@@ -182,6 +215,8 @@ def _review(model, body):
                   decision=body["decision"], reason=body["reason"].strip(), previousReviewId=previous,
                   targetDigest=body["targetDigest"], profileDigest=loader.digest(model.profiles[model.profile]),
                   extensions={"snapshotId": model.snapshot_id, "profileId": model.profile})
+    if origin:
+        record["reproposalOf"] = origin
     loader.validate(record)
     return record
 
@@ -400,7 +435,10 @@ def write(project: Path, model: loader.Model, path: str, body: dict) -> str:
         "/api/v1/pattern-proposals": {"record", "reason"},
         "/api/v1/requirement-proposals": {"record", "anchors", "reason"},
     }
-    if path not in fields or not isinstance(body, dict) or set(body) != fields[path] | {"expectedSnapshotId", "profileId"}:
+    optional = {"reproposalOf"} if path == "/api/v1/reviews" else set()
+    if (path not in fields or not isinstance(body, dict)
+            or not fields[path] | {"expectedSnapshotId", "profileId"} <= set(body)
+            or set(body) - fields[path] - {"expectedSnapshotId", "profileId"} - optional):
         raise ValueError("Invalid write request")
     if not all(isinstance(v, str) and v.strip() for k, v in body.items() if k not in {"record", "anchors"}):
         raise ValueError("Expected nonempty strings")

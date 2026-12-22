@@ -19028,8 +19028,14 @@
           "decision": {
             "enum": [
               "approved",
-              "rejected"
+              "rejected",
+              "deferred",
+              "proposed"
             ]
+          },
+          "reproposalOf": {
+            "type": "string",
+            "minLength": 1
           },
           "reason": {
             "type": "string",

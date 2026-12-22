@@ -2039,8 +2039,13 @@
           "enum": [
             "approved",
             "rejected",
-            "proposed"
+            "proposed",
+            "deferred"
           ]
+        },
+        "reproposalOf": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_-]*$"
         },
         "reviewer": {
           "type": "string",
