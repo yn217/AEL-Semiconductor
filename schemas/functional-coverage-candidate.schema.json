@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Functional coverage data candidate (docs/57 section 9.1; not part of record.schema.json)",
+  "type": "object",
+  "properties": {
+    "definitions": {"type": "array", "items": {"$ref": "#/$defs/CoverageDefinition"}},
+    "bins": {"type": "array", "items": {"$ref": "#/$defs/BinDefinition"}},
+    "measurements": {"type": "array", "items": {"$ref": "#/$defs/CoverageMeasurement"}}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "id": {"type": "string", "minLength": 1},
+    "CoverageDefinition": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "covergroupRef": {"$ref": "#/$defs/id"},
+        "coverpointRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+        "crossRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+        "sampleEvent": {"$ref": "#/$defs/id"},
+        "iffRef": {"$ref": "#/$defs/id"},
+        "options": {"type": "object"},
+        "sourceAnchors": {"type": "array"}
+      },
+      "required": ["id", "covergroupRef", "coverpointRefs", "crossRefs", "sampleEvent", "options", "sourceAnchors"],
+      "additionalProperties": false
+    },
+    "BinDefinition": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "parentRef": {"$ref": "#/$defs/id"},
+        "kind": {"enum": ["normal", "ignore", "illegal"]},
+        "rangeSpec": {"not": {"type": "null"}},
+        "transitionSpec": {"not": {"type": "null"}},
+        "wildcard": {"type": "boolean"},
+        "atLeast": {"type": "integer", "minimum": 1},
+        "weight": {"type": "number", "minimum": 0},
+        "sourceAnchors": {"type": "array"}
+      },
+      "required": ["id", "parentRef", "kind", "rangeSpec", "wildcard", "atLeast", "weight", "sourceAnchors"],
+      "additionalProperties": false
+    },
+    "CoverageMeasurement": {
+      "type": "object",
+      "properties": {
+        "runId": {"$ref": "#/$defs/id"},
+        "definitionDigest": {"$ref": "#/$defs/id"},
+        "instanceRef": {"$ref": "#/$defs/id"},
+        "binRef": {"$ref": "#/$defs/id"},
+        "hitCount": {"type": ["integer", "null"], "minimum": 0},
+        "status": {"enum": ["measured", "not_collected", "unsupported", "unknown"]},
+        "toolMetricRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}}
+      },
+      "required": ["runId", "definitionDigest", "instanceRef", "binRef", "status", "toolMetricRefs"],
+      "if": {"properties": {"status": {"const": "measured"}}},
+      "then": {"required": ["hitCount"], "properties": {"hitCount": {"type": "integer"}}},
+      "else": {"properties": {"hitCount": {"type": "null"}}},
+      "additionalProperties": false
+    }
+  }
+}
