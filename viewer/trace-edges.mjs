@@ -627,11 +627,17 @@ export function textSlice(text,start,first,last){
 // DOM Range offsets use UTF-16 while source columns use code points.
 export function createTextColumnIndex(text){
   const stride=256, offsets=[0]
-  let length=0,offset=0
-  for(const ch of text){
-    offset+=ch.length;length++
-    if(length%stride===0)offsets.push(offset)
+  // Only valid surrogate pairs change the code-point/UTF-16 offset. Let the
+  // native regexp engine skip ordinary text, including unpaired surrogates.
+  const pairs=/[\uD800-\uDBFF][\uDC00-\uDFFF]/g
+  let pair,extra=0,next=stride
+  while((pair=pairs.exec(text))!==null){
+    const before=pair.index-extra
+    while(next<=before){offsets.push(next+extra);next+=stride}
+    extra++
   }
+  const length=text.length-extra
+  while(next<=length){offsets.push(next+extra);next+=stride}
   function offsetAt(column){
     column=Math.max(0,Math.min(length,column))
     const block=Math.floor(column/stride)
