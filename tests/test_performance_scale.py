@@ -1,8 +1,10 @@
+import subprocess
 import sys
 from pathlib import Path
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 from performance_scale import build_measurement, group_by_condition
 import performance_scale as ps
 
@@ -114,6 +116,13 @@ class PerformanceScaleLimitTests(unittest.TestCase):
         for key, code in (('snapshotId', 'snapshot_mismatch'), ('profileId', 'profile_mismatch'),
                           ('cacheMode', 'cache_mode_mixed')):
             self.assertEqual(ps.check_measurement_set([base, dict(base, **{key: 'x'})])['diagnostic'], code)
+
+
+class PerformanceScaleNodeTests(unittest.TestCase):
+    def test_node_contract_tests(self):
+        r = subprocess.run(['node', '--test', 'tests/performance_scale.test.mjs'], cwd=ROOT,
+                           capture_output=True, text=True, encoding='utf-8', errors='replace')
+        self.assertEqual(r.returncode, 0, (r.stdout or '') + (r.stderr or ''))
 
 
 if __name__ == '__main__':
