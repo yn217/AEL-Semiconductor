@@ -1185,7 +1185,7 @@ class TaskRouter:
 def source_context_slices(artifact_id, source, *, max_slice_bytes=256 * 1024,
                           max_total_bytes=None, range_prefix="SRC", semantic_spans=(),
                           strategy="fixed_byte_window", cancel_event=None, max_ranges=None,
-                          prefer_line_breaks=False):
+                          prefer_line_breaks=False, prefer_paragraph_breaks=False):
     """Create digest-addressed bounded context slices using sparse source offsets.
 
     Reads bounded chunks from a source_index.Source. It never loads the whole file;
@@ -1271,7 +1271,13 @@ def source_context_slices(artifact_id, source, *, max_slice_bytes=256 * 1024,
                     # Preserve complete RTL lines when a nearby boundary exists.
                     # Oversized physical lines still split at a UTF-8 boundary.
                     newline = data.rfind(b"\n", 0, count)
-                    if newline >= count // 2:
+                    paragraph_end = 0
+                    if prefer_paragraph_breaks:
+                        for boundary in re.finditer(rb"\r?\n[ \t]*\r?\n", data[:count]):
+                            paragraph_end = boundary.end()
+                    if paragraph_end >= count // 2 and paragraph_end:
+                        count = paragraph_end
+                    elif newline >= count // 2:
                         count = newline + 1
                     elif count > 1 and data[count-1:count+1] == b"\r\n":
                         count -= 1
@@ -2420,7 +2426,7 @@ def prepare_requirement_task(model, artifact_id, task_id, *, sensitivity="intern
         raise ValueError("specification plan range limit exceeded; increase maxSliceBytes")
     context = source_context_slices(artifact_id, source, max_slice_bytes=max_slice_bytes,
                                     range_prefix="SPEC", max_ranges=MAX_RTL_PLAN_RANGES, cancel_event=cancel_event,
-                                    prefer_line_breaks=True)
+                                    prefer_line_breaks=True, prefer_paragraph_breaks=True)
     preamble = json.dumps({"contextVersion": 1, "projectId": model.config["projectId"],
                            "snapshotId": model.snapshot_id, "profileId": model.profile,
                            "taskKind": "extract_requirement", "artifactId": artifact_id,

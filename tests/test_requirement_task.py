@@ -18,6 +18,20 @@ class LocalRequirementProvider:
               'span':{'startLine':1,'startColumn':1,'endLine':1,'endColumn':len(quote)+1},'quote':quote}],
             'unresolved':[]}
 class RequirementTaskTests(unittest.TestCase):
+ def test_specification_windows_prefer_paragraph_boundaries(self):
+  from source_index import open_source
+  from task_router import prepare_requirement_task
+  with tempfile.TemporaryDirectory() as tmp:
+   path=Path(tmp)/'spec.md'
+   first=b'Requirement one has two lines.\r\nKeep this rule.\r\n \r\n'
+   content=first+b'Requirement two starts here.\r\nIts condition follows.\r\n'
+   path.write_bytes(content)
+   model=SimpleNamespace(records={'ART-SPEC':{'kind':'Artifact','artifactKind':'spec'}},
+       sources={'ART-SPEC':open_source(path)},config={'projectId':'DEMO'},snapshot_id='a'*64,profile='default')
+   _,context=prepare_requirement_task(model,'ART-SPEC','TASK-SPEC',max_slice_bytes=64)
+   self.assertEqual(context.slices[0].end_byte,len(first))
+   self.assertEqual(b''.join(content[r.start_byte:r.end_byte] for r in context.slices),content)
+
  def test_specification_windows_preserve_line_boundaries(self):
   from source_index import open_source
   from task_router import prepare_requirement_task
