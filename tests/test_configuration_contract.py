@@ -76,6 +76,40 @@ class ConfigurationContractTests(unittest.TestCase):
         self.assertEqual(len(d["changed"]), 1)
         self.assertEqual(cc.active_instance_diff(left, left), {"added": [], "removed": [], "changed": []})
 
+    def test_profile_diff(self):
+        reqs = [{"id": "REQ-A"}, {"id": "REQ-WIDE", "applicableWhen": "DEPTH > 4"},
+                {"id": "REQ-UNK", "applicableWhen": "OTHER > 1"}]
+        widths = {"ptr": "max(1, clog2(DEPTH))"}
+        l, r = {"id": "p8", "overrides": {"DEPTH": 8}}, {"id": "p3", "overrides": {"DEPTH": 3}}
+        lid = cc.profile_identity("p8", cc.resolve(PARAMS, l["overrides"]))
+        ev = [{"id": "E1", "profileRef": "p8", "profileIdentity": lid, "requirementRef": "REQ-A", "result": "pass"},
+              {"id": "E2", "profileRef": "p8", "profileIdentity": lid, "requirementRef": "REQ-WIDE", "result": "pass"},
+              {"id": "E3", "profileRef": "p3", "profileIdentity": "sha256:stale", "requirementRef": "REQ-A", "result": "pass"}]
+        d = cc.profile_diff(PARAMS, l, r, widths=widths, requirements=reqs, evidence=ev)
+        self.assertFalse(d["sameIdentity"])
+        self.assertEqual([c["name"] for c in d["changes"]["parameters"]], ["DEPTH", "PTR_W"])
+        self.assertEqual(d["left"]["widths"]["ptr"]["value"], 3)
+        self.assertEqual(d["right"]["widths"]["ptr"]["value"], 2)
+        self.assertEqual(d["right"]["requirements"]["REQ-WIDE"]["applicability"], "not_applicable")
+        self.assertEqual(d["left"]["requirements"]["REQ-WIDE"]["applicability"], "applicable")
+        self.assertEqual(d["left"]["requirements"]["REQ-UNK"]["applicability"], "unknown")
+        self.assertEqual([c["id"] for c in d["changes"]["requirements"]], ["REQ-WIDE"])
+        self.assertEqual(d["right"]["evidence"], [])
+        self.assertEqual(len(d["left"]["evidence"]), 2)
+        self.assertEqual(d["rightUnverifiedRequirements"], ["REQ-A"])
+        self.assertEqual(d["reuse"], "not_reviewed")
+
+    def test_profile_diff_same_and_unsupported(self):
+        l = {"id": "a", "overrides": {"DEPTH": 8}}
+        d = cc.profile_diff(PARAMS, l, {"id": "b", "overrides": {"DEPTH": 8}})
+        self.assertTrue(d["sameIdentity"])
+        self.assertEqual(d["changes"], {"parameters": [], "widths": [], "requirements": []})
+        d = cc.profile_diff(PARAMS, l, {"id": "c", "overrides": {"DEPTH": 1}}, widths={"p": "clog2(DEPTH)"})
+        self.assertEqual(d["right"]["widths"]["p"]["status"], "error")
+        self.assertEqual(d["unresolvedRefs"], ["PTR_W"])
+        bad = cc.profile_diff(PARAMS, l, {"id": "d", "overrides": {"DEPTH": 0}})
+        self.assertEqual(bad["right"]["legalStatus"], "illegal")
+
 
 if __name__ == "__main__":
     unittest.main()

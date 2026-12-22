@@ -168,3 +168,64 @@ def active_instance_diff(left, right):
     changed = sorted(k for k in a.keys() & b.keys() if a[k].get("definition") != b[k].get("definition")
                      or a[k].get("parameters") != b[k].get("parameters"))
     return {"added": sorted(b.keys() - a.keys()), "removed": sorted(a.keys() - b.keys()), "changed": changed}
+
+
+def profile_identity(profile_id, resolved):
+    """Identity from resolved per-parameter values; a display name or one shared value never makes profiles equal."""
+    import hashlib
+    import json
+    items = {n: [e.get("legalStatus"), e.get("value")] for n, e in sorted(resolved["parameters"].items())}
+    blob = json.dumps(items, sort_keys=True, default=str)
+    return "sha256:" + hashlib.sha256(blob.encode()).hexdigest()
+
+
+def _applicability(requirement, resolved):
+    text = requirement.get("applicableWhen")
+    if text is None:
+        return {"applicability": "applicable", "basis": "unconditional"}
+    outcome = _constraint({"predicateText": text}, resolved["values"], resolved["parameters"])
+    state = {LEGAL: "applicable", ILLEGAL: "not_applicable"}.get(outcome["legalStatus"], "unknown")
+    return {"applicability": state, "basis": "predicate"}
+
+
+def _profile_view(profile, parameters, constraints, widths, requirements, evidence):
+    resolved = resolve(parameters, profile.get("overrides"), constraints)
+    digest = profile_identity(profile["id"], resolved)
+    return {
+        "id": profile["id"], "identity": digest, "legalStatus": resolved["status"],
+        "parameters": resolved["parameters"],
+        "widths": {n: width(e, resolved) for n, e in widths.items()},
+        "requirements": {r["id"]: _applicability(r, resolved) for r in requirements},
+        "evidence": [dict(e, currentForProfile=True) for e in evidence
+                     if e.get("profileRef") == profile["id"] and e.get("profileIdentity") == digest],
+    }
+
+
+def profile_diff(parameters, left, right, constraints=(), widths=None, requirements=(), evidence=()):
+    """Diff two profiles of one module: parameter values, widths, requirement applicability, current evidence.
+
+    Evidence counts for a profile only if it names that profile and its identity digest; evidence of the other
+    profile is never carried over (docs/92 section 6: other profiles default to unverified, reuse needs review).
+    """
+    widths = widths or {}
+    a, b = [_profile_view(p, parameters, constraints, widths, requirements, evidence) for p in (left, right)]
+    changes = {"parameters": [], "widths": [], "requirements": []}
+    for name in sorted(a["parameters"].keys() | b["parameters"].keys()):
+        x, y = a["parameters"].get(name), b["parameters"].get(name)
+        if x != y:
+            changes["parameters"].append({"name": name, "left": x, "right": y})
+    for name in sorted(widths):
+        if a["widths"][name] != b["widths"][name]:
+            changes["widths"].append({"name": name, "left": a["widths"][name], "right": b["widths"][name]})
+    for rid in sorted(a["requirements"]):
+        if a["requirements"][rid] != b["requirements"][rid]:
+            changes["requirements"].append({"id": rid, "left": a["requirements"][rid], "right": b["requirements"][rid]})
+    unverified = sorted({e["requirementRef"] for e in a["evidence"]} - {e["requirementRef"] for e in b["evidence"]})
+    return {
+        "left": a, "right": b, "changes": changes,
+        "sameIdentity": a["identity"] == b["identity"],
+        "rightUnverifiedRequirements": [r for r in unverified
+                                        if b["requirements"].get(r, {}).get("applicability") != "not_applicable"],
+        "reuse": "not_reviewed" if a["evidence"] else "none",
+        "unresolvedRefs": sorted({n for v in (a, b) for n, e in v["parameters"].items() if e["legalStatus"] == UNKNOWN}),
+    }
