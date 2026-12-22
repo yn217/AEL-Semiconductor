@@ -83,6 +83,7 @@ STATIC.add("/link-availability.mjs")
 STATIC.add("/deferred-topology.mjs")
 STATIC.add("/lazy-source-search.mjs")
 STATIC.add("/link-overlay.js")
+STATIC.add("/coverage-dashboard.mjs")
 STATIC.add("/project-settings.js")
 STATIC.add("/review-export.js")
 STATIC.add("/markdown-cell-navigation.mjs")
@@ -3690,6 +3691,21 @@ class Handler(BaseHTTPRequestHandler):
                 rows = model.functional_coverage_rows
                 return self.send(encode(dict(snapshotId=model.snapshot_id, total=len(rows), start=start,
                                              items=rows[start:start + size])))
+        board = re.fullmatch(r"/api/browse/([a-f0-9]{64})/coverage-dashboard", request_url.path)
+        if board:
+            from coverage_report import dashboard
+            model = next((m for m in versions if m.snapshot_id == board[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
+            params = dict(pairs)
+            if len(params) != len(pairs) or set(params) - {"run"} or len(params.get("run", "")) > 200:
+                return self.error(400, "Invalid coverage arguments")
+            try:
+                with model.matrix_coverage_lock:
+                    return self.send(encode(dashboard(model, params.get("run") or None)))
+            except ValueError:
+                return self.error(400, "Unknown run for this profile")
         coverage = re.fullmatch(r"/api/browse/([a-f0-9]{64})/matrix-coverage", request_url.path)
         if coverage:
             if request_url.query:

@@ -80,6 +80,7 @@ async function loadCoverage(container, profile, snapshotId) {
       const {numerator, denominator, percent} = rates[key]
       add(container, 'span', `${label} ${numerator}/${denominator} (${percent === null ? '分母なし' : percent + '%'})`)
     }
+    add(container,'button','Coverage画面').onclick=async()=>(await import('./coverage-dashboard.mjs')).openCoverageDashboard(snapshotId)
     const n=data.summary.functionalCoverage?.measurements||0
     const measured=add(container,'button',n?'実測 Coverage · '+n+' 件':'実測 Coverage · 未測定')
     measured.disabled=!n
