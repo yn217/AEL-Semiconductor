@@ -47,6 +47,12 @@ assert.equal(cache.query,'beta')
 reads=0
 assert.deepEqual(await searchFiles(small,'beta',()=>true,async()=>{},cache),{ids:['2'],total:1})
 assert.equal(reads,0)
+// A superseded empty query must leave the newer query's cache intact.
+const savedPositions=cache.positions
+assert.equal(await searchFiles(small,'',()=>false,async()=>{},cache),null)
+assert.equal(cache.query,'beta')
+assert.equal(cache.positions,savedPositions)
+assert.deepEqual(await searchFiles(small,'beta',()=>true,async()=>{},cache),{ids:['2'],total:1})
 
 let largeReads=0
 const large=Array.from({length:420002},(_,i)=>({

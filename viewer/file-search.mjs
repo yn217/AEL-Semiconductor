@@ -15,6 +15,8 @@ export function fileCatalog(records,allArtifacts=false){
 export async function searchFiles(catalog,term,isCurrent=()=>true,
     yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0)),cache=null,offset=0){
   if(!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid file page')
+  // Even the immediate empty-query path must not invalidate a newer search.
+  if(!isCurrent())return null
   const query=term.toLocaleLowerCase(), ids=[]
   if(!query){
     if(cache){cache.query='';cache.positions=null;cache.checkpoints=null}
