@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Reference Model / Scoreboard candidate types (docs/64 9.1, review draft)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version"],
+  "properties": {
+    "version": {"const": "candidate-0.23"},
+    "referenceModels": {"type": "array", "items": {"$ref": "#/$defs/ReferenceModel"}},
+    "comparisonPolicies": {"type": "array", "items": {"$ref": "#/$defs/ComparisonPolicy"}},
+    "expectedTransactions": {"type": "array", "items": {"$ref": "#/$defs/ExpectedTransaction"}},
+    "matchResults": {"type": "array", "items": {"$ref": "#/$defs/MatchResult"}}
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "refs": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+    "ReferenceModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "versionDigest", "implementationArtifactRef", "sourceAnchorRefs",
+                   "inputContract", "outputContract", "stateContract", "independenceNotes"],
+      "properties": {
+        "id": {"$ref": "#/$defs/text"},
+        "versionDigest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+        "implementationArtifactRef": {"$ref": "#/$defs/text"},
+        "sourceAnchorRefs": {"$ref": "#/$defs/refs"},
+        "inputContract": {"type": "object"},
+        "outputContract": {"type": "object"},
+        "stateContract": {"type": "object"},
+        "independenceNotes": {"type": "object"}
+      }
+    },
+    "FieldRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fieldRef", "metric"],
+      "properties": {
+        "fieldRef": {"$ref": "#/$defs/text"},
+        "metric": {"$ref": "#/$defs/text"},
+        "limit": {},
+        "zeroReferencePolicy": {},
+        "specialValuePolicy": {}
+      }
+    },
+    "ComparisonPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identityScope", "matchingRule", "orderingRule", "fieldRules", "timeoutRule", "resetRule"],
+      "properties": {
+        "identityScope": {"$ref": "#/$defs/text"},
+        "matchingRule": {"$ref": "#/$defs/text"},
+        "orderingRule": {"$ref": "#/$defs/text"},
+        "fieldRules": {"type": "array", "items": {"$ref": "#/$defs/FieldRule"}},
+        "timeoutRule": {"type": "object"},
+        "resetRule": {"type": "object"}
+      }
+    },
+    "ExpectedTransaction": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["key", "epoch", "acceptOrder", "expectedFields", "sourceRefs"],
+      "properties": {
+        "key": {"$ref": "#/$defs/text"},
+        "epoch": {"type": "integer", "minimum": 0},
+        "acceptOrder": {"type": "integer", "minimum": 0},
+        "expectedFields": {"type": "object"},
+        "sourceRefs": {"$ref": "#/$defs/refs"}
+      }
+    },
+    "MatchResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["classification", "fieldMismatches", "timeEvidence"],
+      "properties": {
+        "expectedRef": {"$ref": "#/$defs/text"},
+        "actualRef": {"$ref": "#/$defs/text"},
+        "classification": {"enum": ["matched", "wrong-value", "order-violation", "extra",
+                                    "duplicate", "unmatched", "missing", "unknown"]},
+        "fieldMismatches": {"type": "array", "items": {"type": "object"}},
+        "timeEvidence": {"type": "object"}
+      }
+    }
+  }
+}
