@@ -47,3 +47,7 @@ ReleaseDecision {scopeDigest,gateDigest,decision,reviewerRefs,unresolvedRefs,ris
 - REL-D05: 未承認NAで合格不可。
 - REL-D06: 性能・安全・E2E根拠不足で合格不可。
 - REL-D07: 人以外のrelease承認拒否。
+
+### 独立レビューの識別
+
+M2のReleaseScopeに `implementationAuthorIds` を記録し、scope digestに含める。独立レビューの `reviewerId` はこの一覧に含まれてはならない。著者一覧が未指定、重複、空の場合も独立レビューは未確認とする。scope変更後は人による再承認が必要となる。

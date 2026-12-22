@@ -40,7 +40,7 @@ def scope_digest(scope):
     """Bind approval to the declared release scope and its policy."""
     fields = ("baselineCommit", "snapshotId", "profileId", "fixtureDigest", "stage",
               "requirementIds", "acceptanceIds", "devTaskIds", "excludedIds", "requiredGateIds", "policyDigest",
-              "requirementMappingDigest")
+              "requirementMappingDigest", "implementationAuthorIds")
     return hashlib.sha256(json.dumps({k: scope.get(k) for k in fields},
         sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf8")).hexdigest()
 
@@ -60,6 +60,15 @@ def identified_human_approval(record):
     return (isinstance(record, dict) and record.get("provenance") == "human_approval"
             and record.get("reviewerType") == "human" and record.get("result") == "approved"
             and isinstance(record.get("reviewerId"), str) and bool(record["reviewerId"].strip()))
+
+
+def independent_reviewer(review, scope):
+    """Require an identified reviewer outside the approved implementation authors."""
+    authors = scope.get("implementationAuthorIds")
+    return (isinstance(authors, list) and bool(authors)
+            and all(isinstance(author, str) and author.strip() == author and author for author in authors)
+            and len(set(authors)) == len(authors) and identified_human_approval(review)
+            and review["reviewerId"].strip() not in authors)
 
 
 def reproducible_execution(record):
@@ -228,7 +237,7 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None):
                 review_ref = item.get("reviewRef")
                 review = evidence_map.get(review_ref) if isinstance(review_ref, str) else None
                 if (item.get("reviewerType") != "human" or not review
-                        or not identified_human_approval(review) or review.get("gateId") != gate_id
+                        or not independent_reviewer(review, scope) or review.get("gateId") != gate_id
                         or review.get("scopeDigest") != scope_digest(scope)
                         or review.get("reviewedEvidenceId") != ref
                         or review.get("reviewedEvidenceSha256") != item.get("sha256")

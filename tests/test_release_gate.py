@@ -25,7 +25,7 @@ class ReleaseGateTest(unittest.TestCase):
         (self.root / "result.txt").write_text("recorded result", encoding="utf8")
         identity = dict(baselineCommit="commit", snapshotId="snap", profileId="fifo",
                         fixtureDigest="fixture")
-        self.scope = dict(identity, requiredGateIds=sorted(REQUIRED_GATES),
+        self.scope = dict(identity, implementationAuthorIds=["implementer"], requiredGateIds=sorted(REQUIRED_GATES),
                           requirementIds=["PRD-001"], acceptanceIds=["AT-001"], devTaskIds=["DEV-005"],
                           stage="M2", policyDigest=m2_policy_digest(), approvalRef="scope-approval")
         self.requirement_gates = [dict(requirementId="PRD-001", acceptanceId="AT-001",
@@ -204,6 +204,14 @@ class ReleaseGateTest(unittest.TestCase):
                 self.assertIn("HUMAN_REVIEW_MISSING", {b["code"] for b in self.run_gate()["blockers"]})
                 review[field] = original
         self.evidence.remove(review)
+        self.assertIn("HUMAN_REVIEW_MISSING", {b["code"] for b in self.run_gate()["blockers"]})
+
+    def test_implementation_author_cannot_approve_independent_review(self):
+        review = next(e for e in self.evidence if e["id"] == "review-1")
+        review["reviewerId"] = "implementer"
+        self.assertIn("HUMAN_REVIEW_MISSING", {b["code"] for b in self.run_gate()["blockers"]})
+        review["reviewerId"] = "reviewer"
+        self.scope.pop("implementationAuthorIds")
         self.assertIn("HUMAN_REVIEW_MISSING", {b["code"] for b in self.run_gate()["blockers"]})
 
     def test_m2_cannot_omit_mandatory_scope_even_with_approval(self):
