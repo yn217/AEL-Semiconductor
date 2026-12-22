@@ -15,6 +15,7 @@ UNITS = {
     "cycles": ("cycles", "1"), "count": ("count", "1"), "%": ("ratio", ".01"), "ratio": ("ratio", "1"),
 }
 CONTEXT = ("scope", "mode", "corner", "domain", "conditionsDigest")
+OPTIONAL_CONTEXT = ("stage", "powerState")
 CSV_FIELDS = ("id", "requirementId", "metric", "value", "unit", *CONTEXT, "method")
 
 
@@ -30,9 +31,14 @@ def number(value):
 
 def compare(constraint, measurement):
     mismatch = [key for key in ("metric", *CONTEXT) if constraint[key] != measurement[key]]
+    mismatch += [key for key in OPTIONAL_CONTEXT
+                 if key in constraint and key in measurement and constraint[key] != measurement[key]]
     a, b = UNITS.get(constraint["unit"]), UNITS.get(measurement["unit"])
     if mismatch or not a or not b or a[0] != b[0]:
         return dict(status="incomparable", reasons=mismatch + ([] if a and b and a[0] == b[0] else ["unit"]))
+    absent = [key for key in OPTIONAL_CONTEXT if key in constraint and key not in measurement]
+    if absent:
+        return dict(status="unknown", reasons=absent)
     limit = number(constraint["value"])
     value = number(measurement["value"]) * Decimal(b[1]) / Decimal(a[1])
     op = constraint["operator"]
