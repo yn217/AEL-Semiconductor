@@ -124,6 +124,37 @@ class NoSilentApproval(unittest.TestCase):
         self.assertFalse(any(r.get("targetId") == "TR-CANDIDATE" for r in updated.by_kind["Review"]))   # no review exists for it
         self.assertEqual(self.review_state()["reviewState"], "proposed")                # and the existing link is untouched
 
+    def test_an_ai_origin_candidate_stays_draft_and_is_approved_only_by_an_explicit_review(self):
+        model = self.model()
+        draft = deepcopy(model.records[TARGET])
+        draft.update(id="TR-AI-CANDIDATE", origin="ai", proposalMetadata=dict(
+            model="test-model", templateVersion="1", generatedAt="2026-12-22T00:00:00Z", inputDigest="a" * 64, searchedArtifacts=[]))
+        anchors = []
+        for i, ref in enumerate(draft["anchors"]):
+            anchor = dict(model.records[ref["anchorId"]], id=f"ANC-AI-{i}")
+            ref["anchorId"] = anchor["id"]
+            anchors.append(anchor)
+        draft["extensions"] = {"newAnchors": anchors}
+        status, reply = self.post("/api/v1/proposals", dict(profileId=model.profile, expectedSnapshotId=model.snapshot_id, record=draft))
+        self.assertEqual(status, 200, reply)
+        key = "TR-AI-CANDIDATE"
+        updated = self.model()
+        self.assertEqual(updated.records[key]["origin"], "ai")
+        self.assertEqual(updated.records[key]["lifecycle"], "draft")
+        self.assertEqual(reviews.describe(updated, updated.records[key])["reviewState"], "proposed")
+        self.assertFalse(any(r.get("targetId") == key for r in updated.by_kind["Review"]))
+        before = tree(self.project)
+        digest = reviews.describe(updated, updated.records[key])["targetDigest"]
+        body = dict(profileId=updated.profile, expectedSnapshotId=updated.snapshot_id, targetId=key,
+                    targetDigest=digest, decision="approved", reason="Reviewed the AI candidate")
+        self.assertEqual(self.post("/api/v1/reviews", body, confirm=False)[0], 403)
+        self.assertEqual(tree(self.project), before)
+        status, reply = self.post("/api/v1/reviews", body)
+        self.assertEqual(status, 200, reply)
+        record = self.model().records[reply["data"]["recordId"]]
+        self.assertEqual((record["targetId"], record["decision"]), (key, "approved"))
+        self.assertEqual(self.model().records[key]["origin"], "ai")
+
     def test_rtl_change_after_approval_blocks_stale_requests_and_a_fresh_review_keeps_the_old_history(self):
         status, first = self.post("/api/v1/reviews", self.body())
         self.assertEqual(status, 200, first)
