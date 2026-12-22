@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-MSHR-007",
+  "title": "Reset",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-007"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "reset edgeで全entry FREE、valid/送信/応答保持状態を無効化。環境は未完了memory request/refillを協調廃棄する。reset前応答がreset後の新entryに誤対応しないことを環境契約と合わせて確認。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "N=4 WAITERS=2"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "reset edgeで全entry FREE、valid/送信/応答保持状態を無効化。環境は未完了memory request/refillを協調廃棄する。reset前応答がreset後の新entryに誤対応しないことを環境契約と合わせて確認。",
+      "timing": "pre状態で判定しpost更新",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

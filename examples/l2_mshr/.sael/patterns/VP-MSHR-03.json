@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "VP-MSHR-03",
+  "title": "同一line waiter満杯、別FREEあり",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationPattern",
+  "requirements": [
+    "REQ-MSHR-003"
+  ],
+  "viewpoints": [
+    "BND"
+  ],
+  "profiles": [
+    "default"
+  ],
+  "method": "simulation",
+  "preconditions": [
+    {
+      "id": "PRE-01",
+      "text": "仕様表の前提条件を参照"
+    }
+  ],
+  "stimulus": [
+    {
+      "id": "ST-01",
+      "event": "request/refill/response handshake",
+      "repeat": 1,
+      "action": "同一line waiter満杯、別FREEあり"
+    }
+  ],
+  "expected": [
+    {
+      "id": "CP-01",
+      "stimulusRef": "ST-01",
+      "timing": "仕様の対象edge",
+      "expected": "stall、重複割当なし",
+      "observables": [
+        "req_ready",
+        "mem_valid",
+        "resp_valid"
+      ],
+      "obligationRefs": [
+        "OB-MSHR-03"
+      ]
+    }
+  ]
+}

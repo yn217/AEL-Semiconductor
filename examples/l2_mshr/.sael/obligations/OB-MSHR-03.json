@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "OB-MSHR-03",
+  "title": "OB-MSHR-03",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationObligation",
+  "requirementId": "REQ-MSHR-003",
+  "acceptanceId": "AC-01",
+  "viewpoint": "BND",
+  "viewpointVersion": 1,
+  "profileId": "default",
+  "condition": "同一line waiter満杯、別FREEあり",
+  "applicability": "applicable",
+  "reason": "仕様表に基づくレビュー前の候補。",
+  "reviewId": null
+}

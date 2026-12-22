@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "VP-MSHR-02",
+  "title": "全entry使用、同一line waiter空き",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationPattern",
+  "requirements": [
+    "REQ-MSHR-003"
+  ],
+  "viewpoints": [
+    "FUNC"
+  ],
+  "profiles": [
+    "default"
+  ],
+  "method": "simulation",
+  "preconditions": [
+    {
+      "id": "PRE-01",
+      "text": "仕様表の前提条件を参照"
+    }
+  ],
+  "stimulus": [
+    {
+      "id": "ST-01",
+      "event": "request/refill/response handshake",
+      "repeat": 1,
+      "action": "全entry使用、同一line waiter空き"
+    }
+  ],
+  "expected": [
+    {
+      "id": "CP-01",
+      "stimulusRef": "ST-01",
+      "timing": "仕様の対象edge",
+      "expected": "merge可能、追加memory cmdなし",
+      "observables": [
+        "req_ready",
+        "mem_valid",
+        "resp_valid"
+      ],
+      "obligationRefs": [
+        "OB-MSHR-02"
+      ]
+    }
+  ]
+}

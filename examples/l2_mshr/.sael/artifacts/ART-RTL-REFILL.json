@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-RTL-REFILL",
+  "title": "rtl/l2_mshr_refill_ctrl.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "rtl",
+  "path": "rtl/l2_mshr_refill_ctrl.sv",
+  "contentHash": "de56fa3358d6f1e588556776ba697f577498abdbf1ca060c62ecb688d7e6d9cc",
+  "profiles": [
+    "default"
+  ]
+}

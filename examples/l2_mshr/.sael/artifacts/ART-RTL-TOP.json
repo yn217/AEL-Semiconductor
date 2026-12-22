@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-RTL-TOP",
+  "title": "rtl/l2_mshr.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "rtl",
+  "path": "rtl/l2_mshr.sv",
+  "contentHash": "5f0544f281af223f01aa829d225cc0bb59f7870d790fc9c558afebefe9fc55bd",
+  "profiles": [
+    "default"
+  ]
+}

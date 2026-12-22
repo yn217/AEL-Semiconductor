@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-MSHR-002",
+  "title": "新規割当",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-002"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "受理requestと同一lineの非FREE entryがなく、preでFREE entryがある場合にのみ新規割当。最低番号FREEを選択する評価案。WAIT_REFILL、最初のwaiter、送信未完状態を設定。FREEがなくhit mergeも不可ならrequest backpressure。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "N=4 WAITERS=2"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "受理requestと同一lineの非FREE entryがなく、preでFREE entryがある場合にのみ新規割当。最低番号FREEを選択する評価案。WAIT_REFILL、最初のwaiter、送信未完状態を設定。FREEがなくhit mergeも不可ならrequest backpressure。",
+      "timing": "pre状態で判定しpost更新",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}
