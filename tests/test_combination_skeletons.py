@@ -117,3 +117,32 @@ class CombinationSkeletonTests(unittest.TestCase):
             explore(model, entries + [entries[0]], "simultaneous_pair", ["OP-RD"])
         with self.assertRaises(ValueError):
             explore(model, entries, "simultaneous_pair", ["OP-RD"], [])
+
+    def test_ai_count_and_self_evaluation_never_end_a_partly_enumerated_run(self):
+        model, entries, _, _ = fixture()
+        model.config = {"projectId": "P"}
+        ops = ["OP-RD", "OP-WR"]
+        t0, t1, t2 = ("2026-12-22T00:00:0%dZ" % n for n in (0, 1, 2))
+        later = "2026-12-22T01:00:00Z"
+        claim = json.dumps(dict(selfEvaluation="complete", generatedCount=999, allCovered=True))
+
+        tokens = iter(range(100))
+
+        def finish_two(conn):
+            for _ in range(2):
+                token = "w%d" % next(tokens)
+                lease = queue.acquire(conn, "R", token, t0, later)
+                queue.commit_item(conn, "R", lease["targetKey"], token, "proposed", t1, claim)
+
+        with closing(queue.open_queue(":memory:")) as conn:
+            first = register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            self.assertEqual(first["progress"]["remaining"], "2")
+            finish_two(conn)
+            self.assertEqual(queue.finalize(conn, "R", t2), "partial")
+            view = inspect_run(model, entries, "ordered_pair", ops, conn, "R")
+            self.assertEqual(view["progress"]["remaining"], "2")
+            self.assertFalse(view["progress"]["exhausted"])
+            register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            self.assertEqual(queue.finalize(conn, "R", t2), "partial")
+            finish_two(conn)
+            self.assertEqual(queue.finalize(conn, "R", t2), "completed")
