@@ -4,11 +4,16 @@ InterruptSource, Route and ExceptionRule records carry the common fields (id, sn
 sourceAnchorRefs, lifecycle). Nothing is inferred: a field is either a stated value or an explicit state marker
 {"state": "unknown" | "undefined" | "notApplicable"}; a missing field is MISSING_FIELD, never a default. Priority is never
 ordered here, and unresolved items are reported as unresolved, not as a verdict.
+
+No inference in the route/event semantics either (docs/45 §9.1, §9.2, §9.4, §9.5): a missing maskStage, clearRule or priority yields
+`unknown`/`undefined`; route/observe rows carry the anchorRef/span of their source.
 """
 import json
 from pathlib import Path
 
 import jsonschema
+
+import csr_model
 
 SCHEMA = json.loads((Path(__file__).resolve().parent / "schemas/interrupt-contract-candidate.schema.json").read_text(encoding="utf8"))
 KINDS = {"InterruptSource": "interruptSource", "Route": "route", "ExceptionRule": "exceptionRule"}
@@ -88,3 +93,78 @@ def check_set(records, *, snapshot_id, profile_id):
             if isinstance(ref, str) and ref not in by_id:
                 findings.append(dict(code="REF_UNRESOLVED", field=name, ref=ref, **label))
     return findings
+
+TRIGGERS = ("edge", "level")
+MASK_STAGES = ("pending", "notify")
+TRIGGERS = ("edge", "level")
+MASK_STAGES = ("pending", "notify")
+
+
+def _anchor_label(record):
+    return {k: record[k] for k in ("id", "anchorRef", "span") if k in record}
+
+
+def route_view(sources, routes, csr_fields=(), destinations=()):
+    """Source -> CSR -> destination rows. A dangling reference is `unknown` with the missing ref named."""
+    src = {s.get("id"): s for s in sources}
+    csr_by_id = {c.get("id"): c for c in csr_fields}
+    dst = {d.get("id"): d for d in destinations}
+    rows = []
+    for route in routes:
+        missing = []
+        source = src.get(route.get("sourceRef"))
+        if source is None:
+            missing.append(dict(kind="source", ref=route.get("sourceRef")))
+        dest = dst.get(route.get("destinationRef"))
+        if dest is None:
+            missing.append(dict(kind="destination", ref=route.get("destinationRef")))
+        csr_ref = route.get("csrRef")
+        csr = csr_by_id.get(csr_ref) if csr_ref is not None else None
+        if csr_ref is not None and csr is None:
+            missing.append(dict(kind="csr", ref=csr_ref))
+        rows.append(dict(
+            route=_anchor_label(route),
+            source=_anchor_label(source) if source else None,
+            csr=_anchor_label(csr) if csr else None,
+            destination=_anchor_label(dest) if dest else None,
+            status="unknown" if missing else "resolved",
+            missing=missing,
+            csrDeclared=csr_ref is not None,
+        ))
+    return rows
+
+
+def observe(source, pending, mask, event, clear=False):
+    """One step for one source. Returns raw/pending/mask/irq as separate observations (docs/45 §9.2)."""
+    if source.get("triggerKind") not in TRIGGERS:
+        return dict(status="unknown", reason="triggerKind", raw=bool(event), pending=None, mask=mask, irq=None)
+    stage = source.get("maskStage")
+    if stage not in MASK_STAGES:
+        return dict(status="unknown", reason="maskStage", raw=bool(event), pending=None, mask=mask, irq=None)
+    raw = bool(event)
+    gen = raw and not (mask and stage == "pending")
+    if clear and gen:
+        race = csr_model.sw_hw_race(int(pending), True, True, source.get("priority"))
+        if race["status"] == "undefined":
+            return dict(status="undefined", reason="clear_set_priority", raw=raw, pending=None, mask=mask, irq=None)
+        nxt = bool(race["next"])
+    elif clear:
+        nxt = False
+    else:
+        nxt = bool(pending) or gen
+    return dict(status="ok", reason=None, raw=raw, pending=nxt, mask=mask, irq=nxt and not mask)
+
+
+def level_renotify(source):
+    """IRQ-D04: re-notification of a level source after clear is only defined when stated."""
+    if source.get("triggerKind") != "level":
+        return dict(status="not_applicable")
+    rule = source.get("clearRule")
+    if rule in ("renotify", "no_renotify"):
+        return dict(status="defined", renotify=rule == "renotify")
+    return dict(status="undefined", reason="level re-notification not specified")
+
+
+def other_source_held(pendings, cleared_id):
+    """IRQ-D05: clearing one source must keep other sources' pending bits."""
+    return {k: (False if k == cleared_id else v) for k, v in pendings.items()}
