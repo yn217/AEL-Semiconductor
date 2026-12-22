@@ -1,0 +1,5816 @@
+{
+  "source": "docs/readiness-trace-matrix.json",
+  "links": "management/requirements/evidence-links.json",
+  "rows": [
+    {
+      "id": "PRD-001",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 23
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-001",
+          "AT-021"
+        ],
+        "devRefs": [
+          "DEV-005",
+          "DEV-008"
+        ],
+        "remRefs": [
+          "REM-006",
+          "REM-009"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-002",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 24
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-017",
+          "AT-018",
+          "AT-027"
+        ],
+        "devRefs": [
+          "DEV-007",
+          "DEV-012",
+          "DEV-015"
+        ],
+        "remRefs": [
+          "REM-008",
+          "REM-014",
+          "REM-030"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-003",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 25
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-003",
+          "AT-004",
+          "AT-005",
+          "AT-011",
+          "AT-014",
+          "AT-030"
+        ],
+        "devRefs": [
+          "DEV-006",
+          "DEV-010",
+          "DEV-014",
+          "DEV-016"
+        ],
+        "remRefs": [
+          "REM-007",
+          "REM-011",
+          "REM-028"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-004",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 26
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-001",
+          "AT-002",
+          "AT-006",
+          "AT-007"
+        ],
+        "devRefs": [
+          "DEV-004",
+          "DEV-005",
+          "DEV-013"
+        ],
+        "remRefs": [
+          "REM-005",
+          "REM-006",
+          "REM-029"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-005",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 27
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-003"
+        ],
+        "devRefs": [
+          "DEV-005",
+          "DEV-013"
+        ],
+        "remRefs": [
+          "REM-006",
+          "REM-029"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-006",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 28
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-003",
+          "AT-005"
+        ],
+        "devRefs": [
+          "DEV-005",
+          "DEV-013"
+        ],
+        "remRefs": [
+          "REM-006",
+          "REM-029"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-007",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 29
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-008",
+          "AT-009",
+          "AT-010"
+        ],
+        "devRefs": [
+          "DEV-009",
+          "DEV-010"
+        ],
+        "remRefs": [
+          "REM-010",
+          "REM-011"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-008",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 30
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-009",
+          "AT-010",
+          "AT-011",
+          "AT-012",
+          "AT-027"
+        ],
+        "devRefs": [
+          "DEV-010",
+          "DEV-014",
+          "DEV-015"
+        ],
+        "remRefs": [
+          "REM-011",
+          "REM-028",
+          "REM-030"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-009",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 31
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-014",
+          "AT-015",
+          "AT-016",
+          "AT-026",
+          "AT-030"
+        ],
+        "devRefs": [
+          "DEV-014",
+          "DEV-016"
+        ],
+        "remRefs": [
+          "REM-028"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-010",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 32
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-014",
+          "AT-015",
+          "AT-016",
+          "AT-030"
+        ],
+        "devRefs": [
+          "DEV-016"
+        ],
+        "remRefs": [
+          "REM-028"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-011",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 33
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-008",
+          "AT-009",
+          "AT-027",
+          "GREV-AT-05"
+        ],
+        "devRefs": [
+          "DEV-010",
+          "DEV-015"
+        ],
+        "remRefs": [
+          "REM-011",
+          "REM-030"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-012",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 34
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-011",
+          "AT-013",
+          "AT-017",
+          "AT-025"
+        ],
+        "devRefs": [
+          "DEV-011",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-013",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-013",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 35
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-011",
+          "AT-014",
+          "AT-019",
+          "AT-026",
+          "DT-AT-08"
+        ],
+        "devRefs": [
+          "DEV-014",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-022",
+          "REM-026",
+          "REM-028"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-014",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 36
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-012",
+          "AT-018",
+          "AT-027",
+          "GREV-AT-03",
+          "GREV-AT-04"
+        ],
+        "devRefs": [
+          "DEV-015",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-027",
+          "REM-030"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-015",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 37
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-020",
+          "AT-025"
+        ],
+        "devRefs": [
+          "DEV-001",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-001",
+          "REM-002",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-016",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 38
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-053"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-017",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 39
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-029"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-032"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-018",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 40
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-028"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-046",
+          "REM-047",
+          "REM-048"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-019",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 41
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-004",
+          "AT-005",
+          "AT-008",
+          "AT-010"
+        ],
+        "devRefs": [
+          "DEV-006",
+          "DEV-009"
+        ],
+        "remRefs": [
+          "REM-007",
+          "REM-010"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-020",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 42
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-038",
+          "REM-040",
+          "REM-052",
+          "REM-053"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-021",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 43
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-026",
+          "DT-AT-02",
+          "DT-D05",
+          "GREV-AT-06"
+        ],
+        "devRefs": [
+          "DEV-014",
+          "DEV-019",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-022",
+          "REM-026",
+          "REM-027",
+          "REM-028"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-022",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 44
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-048"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-023",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 45
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "DT-AT-08",
+          "OPC-AT-11"
+        ],
+        "devRefs": [
+          "DEV-019",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-022",
+          "REM-023",
+          "REM-024",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "PRD-024",
+      "kind": "要求",
+      "source": {
+        "path": "docs/01-product-requirements.md",
+        "line": 46
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-018",
+          "AT-020",
+          "GREV-AT-03",
+          "GREV-D07"
+        ],
+        "devRefs": [
+          "DEV-001",
+          "DEV-015",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-001",
+          "REM-027",
+          "REM-030",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-001",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 6
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-001",
+          "AT-002",
+          "AT-004",
+          "AT-022"
+        ],
+        "devRefs": [
+          "DEV-002",
+          "DEV-005",
+          "DEV-006",
+          "DEV-013"
+        ],
+        "remRefs": [
+          "REM-003",
+          "REM-006",
+          "REM-007",
+          "REM-029"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-002",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 7
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-001",
+          "AT-006",
+          "AT-021"
+        ],
+        "devRefs": [
+          "DEV-004",
+          "DEV-005",
+          "DEV-008"
+        ],
+        "remRefs": [
+          "REM-005",
+          "REM-006",
+          "REM-009"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-003",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 8
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-022"
+        ],
+        "devRefs": [
+          "DEV-002"
+        ],
+        "remRefs": [
+          "REM-003"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-004",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 9
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-022"
+        ],
+        "devRefs": [
+          "DEV-002",
+          "DEV-006"
+        ],
+        "remRefs": [
+          "REM-003",
+          "REM-007"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-005",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 10
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-019",
+          "AT-022"
+        ],
+        "devRefs": [
+          "DEV-002",
+          "DEV-004"
+        ],
+        "remRefs": [
+          "REM-003",
+          "REM-005"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-006",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 11
+      },
+      "scope": "UNCLASSIFIED",
+      "sourceScope": "SCOPE_UNDECIDED",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-022"
+        ],
+        "devRefs": [
+          "DEV-002"
+        ],
+        "remRefs": [
+          "REM-003"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-010",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 33
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-001",
+          "AT-003",
+          "AT-007"
+        ],
+        "devRefs": [
+          "DEV-004",
+          "DEV-005",
+          "DEV-013"
+        ],
+        "remRefs": [
+          "REM-005",
+          "REM-006",
+          "REM-029"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-011",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 34
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-002",
+          "AT-003"
+        ],
+        "devRefs": [
+          "DEV-005",
+          "DEV-010"
+        ],
+        "remRefs": [
+          "REM-006",
+          "REM-011"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-012",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 35
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-003",
+          "AT-023"
+        ],
+        "devRefs": [
+          "DEV-005",
+          "DEV-006"
+        ],
+        "remRefs": [
+          "REM-006",
+          "REM-007"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-013",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 36
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-001",
+          "AT-002",
+          "AT-021"
+        ],
+        "devRefs": [
+          "DEV-005",
+          "DEV-008",
+          "DEV-009"
+        ],
+        "remRefs": [
+          "REM-006",
+          "REM-009",
+          "REM-010"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-014",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 37
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-003",
+          "AT-022"
+        ],
+        "devRefs": [
+          "DEV-002",
+          "DEV-005"
+        ],
+        "remRefs": [
+          "REM-003",
+          "REM-006"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-015",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 38
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-006"
+        ],
+        "devRefs": [
+          "DEV-004",
+          "DEV-013"
+        ],
+        "remRefs": [
+          "REM-005",
+          "REM-029"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-016",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 39
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-007",
+          "AT-010",
+          "AT-024"
+        ],
+        "devRefs": [
+          "DEV-004",
+          "DEV-010",
+          "DEV-012"
+        ],
+        "remRefs": [
+          "REM-005",
+          "REM-011",
+          "REM-014"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-017",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 40
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-003",
+          "AT-009",
+          "AT-012"
+        ],
+        "devRefs": [
+          "DEV-005",
+          "DEV-006",
+          "DEV-010"
+        ],
+        "remRefs": [
+          "REM-006",
+          "REM-007",
+          "REM-011"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-018",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 41
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-010",
+          "AT-014",
+          "AT-024",
+          "AT-030"
+        ],
+        "devRefs": [
+          "DEV-010",
+          "DEV-012",
+          "DEV-013"
+        ],
+        "remRefs": [
+          "REM-011",
+          "REM-014",
+          "REM-029"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "UI-019",
+      "kind": "要求",
+      "source": {
+        "path": "docs/03-workbench.md",
+        "line": 42
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-012",
+          "AT-018",
+          "GREV-AT-03",
+          "GREV-D07"
+        ],
+        "devRefs": [
+          "DEV-015",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-027",
+          "REM-030"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REQ-FIFO-001",
+      "kind": "要求",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 30
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "DT-AT-01",
+          "OPC-AT-02",
+          "OPC-D05"
+        ],
+        "devRefs": [
+          "DEV-003",
+          "DEV-019",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-015",
+          "REM-021"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REQ-FIFO-002",
+      "kind": "要求",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 34
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "DT-AT-01",
+          "DT-D06"
+        ],
+        "devRefs": [
+          "DEV-003",
+          "DEV-019",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-015",
+          "REM-021"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REQ-FIFO-003",
+      "kind": "要求",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 38
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "DT-AT-01",
+          "DT-D06",
+          "OPC-AT-02"
+        ],
+        "devRefs": [
+          "DEV-003",
+          "DEV-019",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-015",
+          "REM-021"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REQ-FIFO-004",
+      "kind": "要求",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 42
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "DT-AT-01",
+          "DT-D06"
+        ],
+        "devRefs": [
+          "DEV-003",
+          "DEV-019",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-015",
+          "REM-021"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REQ-FIFO-007",
+      "kind": "要求",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 46
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "DT-AT-01",
+          "DT-D06",
+          "OPC-AT-02",
+          "OPC-D05"
+        ],
+        "devRefs": [
+          "DEV-003",
+          "DEV-019",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-015",
+          "REM-021"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REQ-FIFO-006",
+      "kind": "要求",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 64
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "DT-AT-01"
+        ],
+        "devRefs": [
+          "DEV-003",
+          "DEV-019",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-015",
+          "REM-021"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REQ-FIFO-008",
+      "kind": "要求",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 68
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "DT-AT-01",
+          "OPC-AT-02"
+        ],
+        "devRefs": [
+          "DEV-003",
+          "DEV-019",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-015",
+          "REM-021"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REQ-FIFO-005",
+      "kind": "要求",
+      "source": {
+        "path": "examples/sync_fifo/specs/fifo.md",
+        "line": 74
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "DT-AT-01",
+          "DT-D06",
+          "OPC-AT-08"
+        ],
+        "devRefs": [
+          "DEV-003",
+          "DEV-019",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-015",
+          "REM-021"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-001",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 35
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-005",
+          "DEV-013",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-006",
+          "REM-029",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-002",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 36
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-005",
+          "DEV-013",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-006",
+          "REM-029",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-003",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 37
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-005",
+          "DEV-013",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-006",
+          "REM-029",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-004",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 38
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-006",
+          "DEV-013",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-007",
+          "REM-029",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-005",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 39
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-006",
+          "DEV-013",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-007",
+          "REM-029",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-006",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 40
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-004",
+          "DEV-013",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-005",
+          "REM-029",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-007",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 41
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-004",
+          "DEV-013",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-005",
+          "REM-029",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-008",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 42
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-009",
+          "DEV-010",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-010",
+          "REM-011",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-009",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 43
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-009",
+          "DEV-010",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-010",
+          "REM-011",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-010",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 44
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-009",
+          "DEV-010",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-010",
+          "REM-011",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-011",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 45
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-010",
+          "DEV-011",
+          "DEV-014",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-011",
+          "REM-012",
+          "REM-013",
+          "REM-028",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-012",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 46
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-014",
+          "DEV-015",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-028",
+          "REM-030",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-013",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 47
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-011",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-013",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-014",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 48
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-014",
+          "DEV-016",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-028",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-015",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 49
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-016",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-028",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-016",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 50
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-016",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-028",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-017",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 51
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-007",
+          "DEV-011",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-008",
+          "REM-013",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-018",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 52
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-012",
+          "DEV-015",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-014",
+          "REM-030",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-019",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 53
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-004",
+          "DEV-013",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-005",
+          "REM-029",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-020",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 54
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-021",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 55
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-005",
+          "DEV-008",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-006",
+          "REM-009",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-022",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 56
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-002",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-003",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-023",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 57
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-002",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-003",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-024",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 58
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-010",
+          "DEV-012",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-012",
+          "REM-014",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-025",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 59
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-011",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-013",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-026",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 60
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-014",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-028",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-027",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 61
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-010",
+          "DEV-015",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-011",
+          "REM-030",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-028",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 62
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-046",
+          "REM-047",
+          "REM-048"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-029",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 63
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-032"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "AT-030",
+      "kind": "受入",
+      "source": {
+        "path": "docs/05-acceptance.md",
+        "line": 64
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-016",
+          "DEV-017"
+        ],
+        "remRefs": [
+          "REM-028",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-AT-01",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 48
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-021",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-AT-02",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 49
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-026",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-AT-03",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 50
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-019",
+          "REM-026",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-AT-04",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 51
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-016",
+          "REM-022",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-AT-05",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 52
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-019",
+          "REM-022",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-AT-06",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 53
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-020",
+          "REM-022",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-AT-07",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 54
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-025",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-AT-08",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 55
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-022",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-D01",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-016",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-D02",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-016",
+          "REM-022",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-D03",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-026",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-D04",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-016",
+          "REM-020",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-D05",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-016",
+          "REM-026",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-D06",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-021",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-D07",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-020",
+          "REM-030",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DT-D08",
+      "kind": "受入",
+      "source": {
+        "path": "docs/33-decision-table-workbench.md",
+        "line": 72
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-025",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-AT-01",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 133
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-023",
+          "REM-024",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-AT-02",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 134
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-023",
+          "REM-024",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-AT-03",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 135
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-049"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-AT-04",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 136
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-037",
+          "REM-050"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-AT-05",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 137
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-023",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-AT-06",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 138
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-018",
+          "REM-027",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-AT-07",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 139
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-023",
+          "REM-024",
+          "REM-027",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-AT-08",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 140
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-023",
+          "REM-024",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-AT-09",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 141
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-035",
+          "REM-036"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-AT-10",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 142
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-018",
+          "REM-027",
+          "REM-028",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-AT-11",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 143
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-023",
+          "REM-024",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-D01",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-017",
+          "REM-023",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-D02",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-017",
+          "REM-023",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-D03",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-017",
+          "REM-023",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-D04",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-017",
+          "REM-024",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-D05",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-023",
+          "REM-024",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-D06",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-023",
+          "REM-024",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-D07",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-017",
+          "REM-024",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "OPC-D08",
+      "kind": "受入",
+      "source": {
+        "path": "docs/34-operation-combination-workbench.md",
+        "line": 154
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-017",
+          "REM-018",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-AT-01",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 46
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-035"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-AT-02",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 47
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-042"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-AT-03",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 48
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-016",
+          "REM-025",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-AT-04",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 49
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-025",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-AT-05",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 50
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-020",
+          "REM-025",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-AT-06",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 51
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-034"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-AT-07",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 52
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-041"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-AT-08",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 53
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-025",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-AT-09",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 54
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-026",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-AT-10",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 55
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-025",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-D01",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "scope": "LATER",
+      "sourceScope": "LATER",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-035"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-D02",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-025",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-D03",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-025",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-D04",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-025",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-D05",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-025",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-D06",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-020",
+          "REM-025",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "EXP-D07",
+      "kind": "受入",
+      "source": {
+        "path": "docs/35-operation-extraction-and-exploration.md",
+        "line": 62
+      },
+      "scope": "MVP_PARTIAL",
+      "sourceScope": "MVP_PARTIAL",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-019"
+        ],
+        "remRefs": [
+          "REM-025",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-AT-01",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 34
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-018",
+          "REM-027",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-AT-02",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 35
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-018",
+          "REM-027",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-AT-03",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 36
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-027",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-AT-04",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 37
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-027",
+          "REM-030",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-AT-05",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 38
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-027",
+          "REM-028",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-AT-06",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 39
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-027",
+          "REM-028",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-AT-07",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 40
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-027",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-D01",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-018",
+          "REM-027",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-D02",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-018",
+          "REM-027",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-D03",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-027",
+          "REM-030",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-D04",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-027",
+          "REM-030",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-D05",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-027",
+          "REM-028",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-D06",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-018",
+          "REM-028",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "GREV-D07",
+      "kind": "受入",
+      "source": {
+        "path": "docs/36-specification-gap-review-workbench.md",
+        "line": 46
+      },
+      "scope": "MVP",
+      "sourceScope": "MVP",
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-020"
+        ],
+        "remRefs": [
+          "REM-027",
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-001",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 9
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-001",
+          "REM-002"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-002",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 10
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-022",
+          "AT-023"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-003"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-003",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 11
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-004",
+          "REM-015",
+          "REM-021"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-004",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 12
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-006",
+          "AT-007",
+          "AT-019"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-005"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-005",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 13
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-001",
+          "AT-002",
+          "AT-003",
+          "AT-021"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-006"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-006",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 14
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-004",
+          "AT-005"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-007"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-007",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 15
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-017"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-008"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-008",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 16
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-021"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-009"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-009",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 17
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-008",
+          "AT-009",
+          "AT-010"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-010"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-010",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 18
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-008",
+          "AT-009",
+          "AT-010",
+          "AT-011",
+          "AT-024",
+          "AT-027"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-011",
+          "REM-012"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-011",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 19
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-011",
+          "AT-013",
+          "AT-017",
+          "AT-025"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-013"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-012",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 20
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-018",
+          "AT-024"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-014"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-013",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 21
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-001",
+          "AT-002",
+          "AT-003",
+          "AT-004",
+          "AT-005",
+          "AT-006",
+          "AT-007",
+          "AT-019"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-029"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-014",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 22
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-011",
+          "AT-012",
+          "AT-014",
+          "AT-026"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-028"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-015",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 23
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-012",
+          "AT-018",
+          "AT-027"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-027",
+          "REM-030"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-016",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 24
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-014",
+          "AT-015",
+          "AT-016",
+          "AT-030"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-028"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-017",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 25
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "AT-001",
+          "AT-002",
+          "AT-003",
+          "AT-004",
+          "AT-005",
+          "AT-006",
+          "AT-007",
+          "AT-008",
+          "AT-009",
+          "AT-010",
+          "AT-011",
+          "AT-012",
+          "AT-013",
+          "AT-014",
+          "AT-015",
+          "AT-016",
+          "AT-017",
+          "AT-018",
+          "AT-019",
+          "AT-020",
+          "AT-021",
+          "AT-022",
+          "AT-023",
+          "AT-024",
+          "AT-025",
+          "AT-026",
+          "AT-027",
+          "AT-030",
+          "DT-AT-01",
+          "DT-AT-02",
+          "DT-AT-03",
+          "DT-AT-04",
+          "DT-AT-05",
+          "DT-AT-06",
+          "DT-AT-07",
+          "DT-AT-08",
+          "DT-D01",
+          "DT-D02",
+          "DT-D03",
+          "DT-D04",
+          "DT-D05",
+          "DT-D06",
+          "DT-D07",
+          "DT-D08",
+          "EXP-AT-03",
+          "EXP-AT-04",
+          "EXP-AT-05",
+          "EXP-AT-08",
+          "EXP-AT-09",
+          "EXP-AT-10",
+          "EXP-D02",
+          "EXP-D03",
+          "EXP-D04",
+          "EXP-D05",
+          "EXP-D06",
+          "EXP-D07",
+          "GREV-AT-01",
+          "GREV-AT-02",
+          "GREV-AT-03",
+          "GREV-AT-04",
+          "GREV-AT-05",
+          "GREV-AT-06",
+          "GREV-AT-07",
+          "GREV-D01",
+          "GREV-D02",
+          "GREV-D03",
+          "GREV-D04",
+          "GREV-D05",
+          "GREV-D06",
+          "GREV-D07",
+          "OPC-AT-01",
+          "OPC-AT-02",
+          "OPC-AT-05",
+          "OPC-AT-06",
+          "OPC-AT-07",
+          "OPC-AT-08",
+          "OPC-AT-10",
+          "OPC-AT-11",
+          "OPC-D01",
+          "OPC-D02",
+          "OPC-D03",
+          "OPC-D04",
+          "OPC-D05",
+          "OPC-D06",
+          "OPC-D07",
+          "OPC-D08"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-018",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 26
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": [
+          "REM-031"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-019",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 27
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "DT-AT-01",
+          "DT-AT-02",
+          "DT-AT-03",
+          "DT-AT-04",
+          "DT-AT-05",
+          "DT-AT-06",
+          "DT-AT-07",
+          "DT-AT-08",
+          "DT-D01",
+          "DT-D02",
+          "DT-D03",
+          "DT-D04",
+          "DT-D05",
+          "DT-D06",
+          "DT-D07",
+          "DT-D08",
+          "EXP-AT-03",
+          "EXP-AT-04",
+          "EXP-AT-05",
+          "EXP-AT-08",
+          "EXP-AT-09",
+          "EXP-AT-10",
+          "EXP-D02",
+          "EXP-D03",
+          "EXP-D04",
+          "EXP-D05",
+          "EXP-D06",
+          "EXP-D07"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-016",
+          "REM-019",
+          "REM-020",
+          "REM-021",
+          "REM-022",
+          "REM-025",
+          "REM-026"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "DEV-020",
+      "kind": "DEV",
+      "source": {
+        "path": "docs/11-mvp-implementation-plan.md",
+        "line": 28
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": null,
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [
+          "GREV-AT-01",
+          "GREV-AT-02",
+          "GREV-AT-03",
+          "GREV-AT-04",
+          "GREV-AT-05",
+          "GREV-AT-06",
+          "GREV-AT-07",
+          "GREV-D01",
+          "GREV-D02",
+          "GREV-D03",
+          "GREV-D04",
+          "GREV-D05",
+          "GREV-D06",
+          "GREV-D07",
+          "OPC-AT-01",
+          "OPC-AT-02",
+          "OPC-AT-05",
+          "OPC-AT-06",
+          "OPC-AT-07",
+          "OPC-AT-08",
+          "OPC-AT-10",
+          "OPC-AT-11",
+          "OPC-D01",
+          "OPC-D02",
+          "OPC-D03",
+          "OPC-D04",
+          "OPC-D05",
+          "OPC-D06",
+          "OPC-D07",
+          "OPC-D08"
+        ],
+        "devRefs": [],
+        "remRefs": [
+          "REM-017",
+          "REM-018",
+          "REM-023",
+          "REM-024",
+          "REM-027"
+        ]
+      },
+      "sourceStatus": null,
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-001",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/0"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M0",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-001"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-002",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/1"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M0",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-001"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-003",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/2"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M0",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-002"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-004",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/3"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M0",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-003"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-005",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/4"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M0",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-004"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-006",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/5"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M0",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-005"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-007",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/6"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M0",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-006"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-008",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/7"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M1",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-007"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-009",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/8"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M1",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-008"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-010",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/9"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M1",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-009"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-011",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/10"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M1",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-010"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-012",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/11"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M1",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-010"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-013",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/12"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M1",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-011"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-014",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/13"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M1",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-012"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-015",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/14"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M1",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-003"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-016",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/15"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-019"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-017",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/16"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-020"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-018",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/17"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-020"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-019",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/18"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-019"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-020",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/19"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-019"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-021",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/20"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-003",
+          "DEV-019"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-022",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/21"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-019"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-023",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/22"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-020"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-024",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/23"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-020"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-025",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/24"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-019"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-026",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/25"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-019"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-027",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/26"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-015",
+          "DEV-020"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-028",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/27"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-014",
+          "DEV-016"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-029",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/28"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-013"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-030",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/29"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-015"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-031",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/30"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M2",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [
+          "DEV-017",
+          "DEV-018"
+        ],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-032",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/31"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M3",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-033",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/32"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M3",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-034",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/33"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M3",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-035",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/34"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M3",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-036",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/35"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M3",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-037",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/36"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M3",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-038",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/37"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M3",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-039",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/38"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M3",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-040",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/39"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M3",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-041",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/40"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M4",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-042",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/41"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M4",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-043",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/42"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M4",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-044",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/43"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M4",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-045",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/44"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M4",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-046",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/45"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M4",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-047",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/46"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M4",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-048",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/47"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M4",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-049",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/48"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M5",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-050",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/49"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M5",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-051",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/50"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M5",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-052",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/51"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M5",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-053",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/52"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M5",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-054",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/53"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M5",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-055",
+      "kind": "REM",
+      "source": {
+        "path": "tests/contracts/remaining-work.json",
+        "pointer": "/items/54"
+      },
+      "scope": "N/A",
+      "sourceScope": null,
+      "stage": "M5",
+      "state": "未着手",
+      "refs": {
+        "acceptanceRefs": [],
+        "devRefs": [],
+        "remRefs": []
+      },
+      "sourceStatus": "open",
+      "issues": [],
+      "prs": []
+    }
+  ]
+}
