@@ -6,7 +6,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
   const dialog=document.createElement('dialog')
   dialog.id='source-search'
   dialog.setAttribute('aria-label','原文を検索')
-  dialog.innerHTML='<header><strong>原文を検索</strong><button data-close>閉じる</button></header>'+
+  dialog.innerHTML='<header><strong>原文を検索</strong><button type="button" data-restore hidden>前回の検索を復元</button><button data-close>閉じる</button></header>'+
     '<form><fieldset data-rtl-files hidden><legend>検索対象 RTL</legend><label>パスで絞り込み <input data-file-filter type="search" maxlength="128"></label>'+
     '<label>ファイル <select data-file-select></select></label></fieldset><label>文字列（大文字小文字を区別） <input type="search" required maxlength="128"></label><button>検索</button></form>'+
     '<form data-structure hidden><label>モジュール <input name="module" required maxlength="256"></label>'+
@@ -70,6 +70,8 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
   fileSelect.onchange=()=>{
     controller?.abort();cursor=null;history=[];results.replaceChildren();next.disabled=prev.disabled=true
     file=rtlById.get(fileSelect.value)||null
+    searchReady=false
+    offerRestore()
     dialog.querySelector('form').hidden=false
     status.textContent=file?.path||'RTLファイルを選択してください。'
   }
@@ -187,6 +189,41 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
     return details
   }
   let pane='spec',file=null,cursor=null,term='',controller=null,pageStart=null,history=[],globalFiles=null
+  // Keep only navigation metadata in this tab. Results are fetched again
+  // against the same snapshot when the user returns to the search.
+  const savedSearches=new Map(), restoreButton=dialog.querySelector('[data-restore]')
+  let searchScope=null, searchReady=false
+  function scopeKey(global=false){
+    return JSON.stringify([dialog.dataset.snapshot,global?'global':pane,global?'':file?.id,global?'':file?.hash])
+  }
+  function rememberSearch(){
+    if(!searchReady||!searchScope||!term)return
+    savedSearches.delete(searchScope)
+    savedSearches.set(searchScope,{term,filter:pane==='rtl'?filter.value:'',start:structuredClone(pageStart),history:structuredClone(history),
+      scroll:dialog.scrollTop,resultScroll:results.scrollTop,
+      focus:[...results.querySelectorAll('button')].indexOf(document.activeElement)})
+    if(savedSearches.size>12)savedSearches.delete(savedSearches.keys().next().value)
+  }
+  function offerRestore(global=false){
+    searchReady=false
+    searchScope=scopeKey(global)
+    restoreButton.hidden=!savedSearches.has(searchScope)
+  }
+  restoreButton.onclick=async()=>{
+    const saved=savedSearches.get(searchScope)
+    if(!saved)return
+    term=input.value=saved.term
+    history=structuredClone(saved.history)
+    if(!globalFiles&&pane==='rtl'){filter.value=saved.filter;fillRtlFiles()}
+    await (globalFiles?scanGlobal:scan)(structuredClone(saved.start))
+    if(!dialog.open||controller?.signal.aborted)return
+    const target=results.querySelectorAll('button')[saved.focus]
+    target?.focus({preventScroll:true})
+    dialog.scrollTop=saved.scroll
+    results.scrollTop=saved.resultScroll
+  }
+  // Capture the result position before a jump closes the dialog.
+  results.addEventListener('click',rememberSearch,true)
   async function requestPage(params,signal,endpoint='/api/v1/source-search'){
     const searchId=crypto.randomUUID().replaceAll('-','')
     params.set('searchId',searchId)
@@ -222,6 +259,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
     dialog.setAttribute('aria-label','原文を検索')
     pane=target||'spec'
     file=getFile(pane)
+    offerRestore()
     if(pane==='rtl'){
       if(file)rtlById.set(file.id,file)
       initRtlCatalog();rtlFiles.hidden=false;filter.value='';fillRtlFiles()
@@ -237,6 +275,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
   function openGlobal(){
     rtlFiles.hidden=true
     controller?.abort();globalFiles=getFiles();file=null;cursor=null;history=[]
+    offerRestore(true)
     dialog.querySelector('header strong').textContent='全体原文検索'
     dialog.setAttribute('aria-label','全体原文検索')
     results.replaceChildren();next.disabled=prev.disabled=true
@@ -247,6 +286,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
     dialog.showModal();input.focus();input.select()
   }
   async function scanGlobal(start={index:0,position:{line:1,column:1}}){
+    searchReady=false
     controller?.abort()
     const current=controller=new AbortController()
     pageStart=start;cursor=null;results.replaceChildren();next.disabled=prev.disabled=true
@@ -284,9 +324,11 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
       }
       status.textContent=(page.file?`${page.file.path} · ${page.items.length} 件`:'一致なし')+(cursor?' · 続きあり':' · 終了')
       next.disabled=!cursor;prev.disabled=!history.length
+      searchReady=true;rememberSearch()
     }catch(error){if(!current.signal.aborted)status.textContent=error.message}
   }
   async function scan(start={line:1,column:1}){
+    searchReady=false
     controller?.abort()
     const current=new AbortController()
     controller=current;next.disabled=true
@@ -340,11 +382,13 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
       status.textContent=file.path+' · '+page.items.length+' 件'+(cursor?' · 続きあり':' · 終了')
       next.disabled=!cursor
       prev.disabled=!history.length
+      searchReady=true;rememberSearch()
     }catch(error){if(controller===current&&!current.signal.aborted&&error.name!=='AbortError')status.textContent=error.message}
   }
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
   trace.onsubmit=async event=>{
     event.preventDefault()
+    searchReady=false
     if(!file||trace.hidden)return
     controller?.abort()
     const current=controller=new AbortController(), data=new FormData(trace)
@@ -523,6 +567,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
   }
   structure.onsubmit=async event=>{
     event.preventDefault()
+    searchReady=false
     if(!file||structure.hidden)return
     controller?.abort()
     const current=controller=new AbortController()
@@ -576,6 +621,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
   }
   dialog.onclose=()=>controller?.abort()
   input.addEventListener('input',()=>{
+    searchReady=false
     controller?.abort()
     controller=null;cursor=null;history=[]
     results.replaceChildren()
