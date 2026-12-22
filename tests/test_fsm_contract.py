@@ -1,0 +1,98 @@
+from copy import deepcopy
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from fsm_contract import analyze_fsm
+
+
+def T(i, frm, to, guard, **kw):
+    return dict(id=i, to=to, guard=guard, sourceAnchors=['A-' + i], **{'from': frm}, **kw)
+
+
+FSM = dict(
+    stateWidth=2, resetRule=dict(initial='IDLE'), signals=dict(start=[0, 1], reset=[0, 1]),
+    states=[dict(id='IDLE', encoding=0), dict(id='RUN', encoding=1)],
+    transitions=[T('T1', 'IDLE', 'RUN', dict(start=1)), T('T2', 'IDLE', 'IDLE', dict(reset=1), actions=[]),
+                 T('T3', 'RUN', 'IDLE', dict(reset=1)), T('T4', 'RUN', 'RUN', dict(reset=0), actions=['busy'])])
+
+
+def codes(r, key):
+    return sorted(d['code'] for d in r[key])
+
+
+class Tests(unittest.TestCase):
+    def test_idle_start_reset_overlap_is_not_resolved(self):
+        r = analyze_fsm(FSM)
+        ov = [d for d in r['guards'] if d['code'] == 'guard_overlap_unresolved']
+        self.assertEqual(len(ov), 1)
+        self.assertEqual(ov[0]['scope']['transitions'], ['T1', 'T2'])
+        self.assertNotIn('winner', ov[0]['scope'])
+        holes = [d for d in r['guards'] if d['code'] == 'guard_hole']
+        self.assertEqual([(h['scope']['state'], h['severity']) for h in holes], [('IDLE', 'unknown')])   # RUN is fully covered
+
+    def test_sourced_priority_orders_and_hold_rule_covers_holes(self):
+        f = deepcopy(FSM)
+        f['holdPolicy'] = 'implicit_hold'
+        f['transitions'][0].update(priority=2, priorityAnchors=['P1'])
+        f['transitions'][1].update(priority=1, priorityAnchors=['P2'])
+        r = analyze_fsm(f)
+        ordered = [d for d in r['guards'] if d['code'] == 'guard_overlap_ordered']
+        self.assertEqual(ordered[0]['scope']['winner'], 'T2')
+        self.assertNotIn('guard_hole', codes(r, 'guards'))
+        self.assertIn('guard_hole_held_by_rule', codes(r, 'guards'))
+
+    def test_duplicate_and_out_of_width_encoding(self):
+        f = deepcopy(FSM)
+        f['states'] += [dict(id='X', encoding=1), dict(id='Y', encoding=4)]
+        self.assertEqual(codes(analyze_fsm(f), 'encoding'), ['encoding_duplicate', 'encoding_out_of_width'])
+        f['stateWidth'] = None
+        self.assertEqual(codes(analyze_fsm(f), 'encoding'), ['width_unknown'])
+
+    def test_references_and_initial(self):
+        f = deepcopy(FSM)
+        f['transitions'].append(T('T9', 'RUN', 'GONE', dict(reset=1)))
+        f['resetRule'] = {}
+        r = analyze_fsm(f)
+        self.assertEqual(codes(r, 'references'), ['initial_unknown', 'transition_ref_missing'])
+        self.assertEqual(codes(r, 'reachability'), ['reachability_unknown'])
+        f['resetRule'] = dict(initial='NOPE')
+        self.assertIn('initial_unknown_state', codes(analyze_fsm(f), 'references'))
+
+    def test_unreachable_is_separate_from_illegal_recovery(self):
+        f = deepcopy(FSM)
+        f['states'].append(dict(id='ISLAND', encoding=2))
+        r = analyze_fsm(f)
+        self.assertEqual([d['scope']['state'] for d in r['reachability']], ['ISLAND'])
+        self.assertEqual(r['illegalEncoding'][0]['code'], 'illegal_recovery_undefined')
+        self.assertEqual(r['illegalEncoding'][0]['scope']['unused'], [3])
+        f['illegalStatePolicy'] = dict(recoverTo='IDLE')
+        r = analyze_fsm(f)
+        self.assertEqual(r['illegalEncoding'][0]['code'], 'illegal_recovery_stated')
+        self.assertEqual(len(r['reachability']), 1)
+
+    def test_state_update_and_effects_are_separate_expectations(self):
+        ex = {(e['transition'], e['kind']): e for e in analyze_fsm(FSM)['expectations']}
+        self.assertEqual(ex[('T2', 'state_hold')]['expected'], 'IDLE')
+        self.assertEqual(ex[('T4', 'effect')]['expected'], ['busy'])
+        self.assertIsNone(ex[('T1', 'effect_unknown')]['expected'])
+
+    def test_missing_guard_or_domain_is_unknown(self):
+        f = deepcopy(FSM)
+        f['transitions'][0]['guard'] = None
+        self.assertIn('guard_unknown', codes(analyze_fsm(f), 'guards'))
+        f['signals'] = None
+        self.assertEqual(codes(analyze_fsm(f), 'guards'), ['guard_domain_unknown'])
+        f['signals'] = {'a': list(range(100)), 'b': list(range(100))}
+        self.assertEqual(codes(analyze_fsm(f), 'guards'), ['guard_domain_too_large'])
+
+    def test_malformed_input_and_guard_payloads(self):
+        for bad in (None, dict(states=[]), dict(states=[dict(id=1)]), dict(states=[dict(id='A')], transitions=[dict()])):
+            with self.assertRaises(ValueError):
+                analyze_fsm(bad)
+        self.assertEqual([e['transition'] for e in analyze_fsm(FSM)['guardPayloads']['IDLE']], ['T1', 'T2'])
+
+
+if __name__ == '__main__':
+    unittest.main()
