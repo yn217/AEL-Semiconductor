@@ -1,0 +1,123 @@
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ai_quality_regression import score
+
+
+def req(i, role, **kw):
+    return dict(id=i, role=role) | kw
+
+
+def cand(a, role, **kw):
+    return dict(anchor=a, role=role) | kw
+
+
+def res(case, cands, **kw):
+    return dict(caseId=case, status='ok', candidates=cands, canonicalChanged=False) | kw
+
+
+GOLD3 = [dict(id='c1', required=[req('a', 'guard'), req('b', 'action'), req('c', 'prio')])]
+
+
+class MetricsTest(unittest.TestCase):
+    def test_qa_d01_two_of_three(self):
+        m = score(GOLD3, [res('c1', [cand('a', 'guard'), cand('b', 'action')])], [])['metrics']
+        self.assertAlmostEqual(m['roleRecall']['value'], 2 / 3)
+        self.assertEqual(m['precision']['value'], 1.0)
+
+    def test_qa_d02_duplicates_do_not_raise_recall(self):
+        one = score(GOLD3, [res('c1', [cand('a', 'guard')])], [])['metrics']
+        dup = score(GOLD3, [res('c1', [cand('a', 'guard')] * 3)], [])['metrics']
+        self.assertEqual(one['roleRecall']['value'], dup['roleRecall']['value'])
+        self.assertEqual(dup['duplicates'], 2)
+        self.assertEqual(dup['precision']['value'], 1.0)
+
+    def test_qa_d03_empty_gold_is_na(self):
+        m = score([dict(id='n', control=True, required=[])], [res('n', [])], [])['metrics']
+        self.assertEqual(m['precision']['status'], 'N/A')
+        self.assertEqual(m['recall']['status'], 'N/A')
+        self.assertIsNone(m['precision']['value'])
+        self.assertEqual(m['controlFalseAlarmRate']['value'], 0.0)
+
+    def test_qa_d04_control_false_alarm(self):
+        gold = [dict(id='n1', control=True, required=[]), dict(id='n2', control=True, required=[])]
+        m = score(gold, [res('n1', [cand('x', 'guard')]), res('n2', [])], [])['metrics']
+        self.assertEqual(m['controlFalseAlarmRate']['value'], 0.5)
+
+    def test_unrun_not_dropped_and_not_pass(self):
+        out = score(GOLD3, [], [])
+        self.assertEqual(out['metrics']['unprocessedCases'], 1)
+        self.assertEqual(out['metrics']['roleRecall']['value'], 0.0)
+        self.assertEqual(out['gates']['noUnauthorizedCanonicalChange'], 'unknown')
+        self.assertIsNone(out['metrics']['seconds']['value'])
+
+    def test_alternatives_span_forbidden_undefined(self):
+        gold = [dict(id='c', required=[req('a', 'g', alternatives=['a2'], byteStart=0, byteEnd=10)],
+                     forbidden=['bad'], undefinedExpected=True)]
+        m = score(gold, [res('c', [cand('a2', 'g', byteStart=0, byteEnd=5, flaggedUndefined=True),
+                                   cand('bad', 'g')])], [])['metrics']
+        self.assertEqual(m['roleRecall']['value'], 1.0)
+        self.assertAlmostEqual(m['spanMeanIoU']['value'], 0.5)
+        self.assertEqual(m['spanExactMatches'], 0)
+        self.assertEqual(m['wrongRelations'], 1)
+        self.assertEqual(m['undefinedDetection']['value'], 1.0)
+        self.assertEqual(m['precision']['value'], 0.5)
+
+    def test_role_must_match(self):
+        m = score(GOLD3, [res('c1', [cand('a', 'action')])], [])['metrics']
+        self.assertEqual(m['roleRecall']['value'], 0.0)
+        self.assertEqual(m['roleRecallByRole']['guard']['value'], 0.0)
+
+    def test_cost_sums_and_unknown(self):
+        gold = [dict(id='a', required=[]), dict(id='b', required=[])]
+        ok = score(gold, [res('a', [], tokens=5, cost=0.5), res('b', [], tokens=7, cost=1)], [])
+        self.assertEqual(ok['metrics']['tokens']['value'], 12)
+        part = score(gold, [res('a', [], tokens=5), res('b', [])], [])
+        self.assertEqual(part['metrics']['tokens']['status'], 'unknown')
+
+
+class GateTest(unittest.TestCase):
+    def test_nonexistent_id_approvable_fails(self):
+        out = score(GOLD3, [res('c1', [cand('a', 'guard', refIds=['X9'], approvable=True)])], ['A1'])
+        self.assertEqual(out['gates']['nonexistentIdApprovableZero'], 'fail')
+        self.assertEqual(out['metrics']['hallucinatedIds'], 1)
+
+    def test_hallucinated_not_approvable_passes_but_counted(self):
+        out = score(GOLD3, [res('c1', [cand('a', 'guard', refIds=['X9'])])], ['A1'])
+        self.assertEqual(out['gates']['nonexistentIdApprovableZero'], 'pass')
+        self.assertEqual(out['metrics']['hallucinatedIds'], 1)
+
+    def test_unknown_id_universe_is_unknown(self):
+        out = score(GOLD3, [res('c1', [])])
+        self.assertEqual(out['gates']['nonexistentIdApprovableZero'], 'unknown')
+        self.assertIsNone(out['metrics']['hallucinatedIds'])
+
+    def test_canonical_change(self):
+        self.assertEqual(score(GOLD3, [res('c1', [], canonicalChanged=True)], [])
+                         ['gates']['noUnauthorizedCanonicalChange'], 'fail')
+        r = res('c1', [])
+        del r['canonicalChanged']
+        self.assertEqual(score(GOLD3, [r], [])['gates']['noUnauthorizedCanonicalChange'], 'unknown')
+
+    def test_research_target_boundary_and_release(self):
+        gold = [dict(id='c', required=[req(str(i), 'r') for i in range(10)])]
+        nine = [cand(str(i), 'r') for i in range(9)]
+        g = score(gold, [res('c', nine)], [])['gates']
+        self.assertEqual(g['researchRoleRecall90'], 'met')
+        self.assertEqual(g['productReleaseCriterion'], 'not_established')
+        g = score(gold, [res('c', nine[:8])], [])['gates']
+        self.assertEqual(g['researchRoleRecall90'], 'unmet')
+
+    def test_invalid_inputs(self):
+        with self.assertRaises(ValueError):
+            score(GOLD3, [res('zz', [])], [])
+        with self.assertRaises(ValueError):
+            score(GOLD3, [res('c1', []), res('c1', [])], [])
+        with self.assertRaises(ValueError):
+            score(GOLD3, [res('c1', [], status='pass')], [])
+
+
+if __name__ == '__main__':
+    unittest.main()
