@@ -267,6 +267,8 @@ assert.equal(checked,2)
 assert.ok(candidateRanges({targets:largeTargets.map(t=>({...t,refs:[{t:{reviewState:'proposed'}}]}))},'RTL')
   .some(a=>a.id==='L9999'))
 const candidate=anchor('D3','RTL',30),other=anchor('D4','OTHER',40)
+assert.deepEqual(candidateRanges({targets:[{anchor:candidate,anyProposed:true,
+  refs:[{t:{reviewState:'approved'}}]}]},'RTL'),[candidate])
 assert.deepEqual(candidateRanges({...impact,previewAnchor:destinations[1],targets:[
   ...impact.targets,{anchor:candidate,refs:[{t:{reviewState:'proposed'}}]},
   {anchor:other,refs:[{t:{reviewState:'proposed'}}]},

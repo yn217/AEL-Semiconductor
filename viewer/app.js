@@ -1025,10 +1025,11 @@ function implementation(r){
           }
         }
         let group=groups.get(ref.anchorId)
-        if(!group){group={anchor:db.get(ref.anchorId),refs:[],count:0,allApproved:true,anyApproved:false};groups.set(ref.anchorId,group)}
+        if(!group){group={anchor:db.get(ref.anchorId),refs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false};groups.set(ref.anchorId,group)}
         group.count++
         group.allApproved&&=t.reviewState==='approved'
         group.anyApproved||=t.reviewState==='approved'
+        group.anyProposed||=t.reviewState==='proposed'
         if(group.refs.length<20)group.refs.push({ref,t,node})
       }
     }

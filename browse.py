@@ -1634,8 +1634,7 @@ class BrowseIndex:
         with source["_rangeLock"]:
             if key not in source:
                 targets = [target for target in source["targets"] if (
-                    any(ref["t"]["reviewState"] == "proposed" for ref in target["refs"])
-                    if proposed_only else target["anyApproved"])]
+                    target["anyProposed"] if proposed_only else target["anyApproved"])]
                 source[key] = {"targets": targets, "_rangeLock": Lock()}
             return source[key]
 

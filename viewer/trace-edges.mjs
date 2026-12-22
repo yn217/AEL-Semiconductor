@@ -14,7 +14,7 @@ export function candidateRanges(impact,artifact){
   // The preview can live outside the currently loaded impact page.
   add(impact?.previewAnchor)
   for(const target of impact?.targets||[]){
-    if(target.refs?.some(ref=>ref.t?.reviewState==='proposed'))add(target.anchor)
+    if(target.anyProposed??target.refs?.some(ref=>ref.t?.reviewState==='proposed'))add(target.anchor)
   }
   return ranges
 }

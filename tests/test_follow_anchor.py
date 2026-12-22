@@ -61,6 +61,17 @@ class FollowAnchorTests(unittest.TestCase):
         self.assertEqual(len(all_ranges), 2)
         self.assertEqual([a["id"] for a in approved], ["ANC-A"])
 
+    def test_proposed_paint_uses_full_group_beyond_reference_preview_limit(self):
+        rows = [trace(f"TR-{i}", "REQ-A", "ANC-A") for i in range(25)]
+        rows += [trace("TR-P", "REQ-A", "ANC-A", "proposed"),
+                 trace("TR-B", "REQ-A", "ANC-B")]
+        index = self.index(rows)
+        group = index.implementation("REQ-A")["_targetsByAnchor"]["ANC-A"]
+        self.assertEqual(len(group["refs"]), 20)
+        self.assertTrue(group["anyProposed"])
+        ranges = index.impact_ranges("REQ-A", "ART-RTL", 1, 30, proposed_only=True)
+        self.assertEqual([a["id"] for a in ranges], ["ANC-A"])
+
     def test_verification_follow_and_ranges_exclude_candidates(self):
         pattern = dict(id="VP-A", kind="VerificationPattern", title="Pattern",
                        profiles=["default"], lifecycle="draft", requirements=["REQ-A"])
