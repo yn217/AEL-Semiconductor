@@ -72,6 +72,16 @@ class RequirementIdentity(unittest.TestCase):
         restored = model_loader.load(self.root)
         self.assertFalse(any(d["ruleId"] == "REF-001" and d["entityId"] == REQ for d in restored.diagnostics))
 
+    def test_a_missing_parent_cannot_be_approved(self):
+        self.edit(parent="REQ-NOPE")
+        model = model_loader.load(self.root)
+        state = reviews.describe(model, model.records[REQ])
+        self.assertFalse(state["canApprove"])
+        with self.assertRaises(ValueError):
+            reviews.write(self.root, model, "/api/v1/reviews", dict(
+                profileId=model.profile, expectedSnapshotId=model.snapshot_id, targetId=REQ,
+                targetDigest=state["targetDigest"], decision="approved", reason="fixture"))
+
     def test_registering_with_an_unknown_parent_is_refused_and_writes_nothing(self):
         model = model_loader.load(self.root)
         artifact = model.records["ART-SPEC"]
