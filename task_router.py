@@ -296,6 +296,19 @@ def _cached_rtl_context(source, artifact, max_slice_bytes, prefix, build, *, max
         _rtl_context_pending.pop(pending_key, None)
         pending.set_result(result)
     return result
+
+
+def _rekey_rtl_context(context, old_prefix, new_prefix, cancel_event=None):
+    """Change task-local range IDs without rereading the source partition."""
+    slices = []
+    for index, item in enumerate(context.slices):
+        if index % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("RTL planning canceled")
+        slices.append(replace(item, range_id=new_prefix + item.range_id[len(old_prefix):]))
+    result = replace(context, slices=tuple(slices))
+    if 'coordinate_digest' in context.__dict__:
+        result.__dict__['coordinate_digest'] = context.coordinate_digest
+    return result
 DATE_TIME = re.compile(r"^\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d(?:\.\d+)?(?:[Zz]|[+-]\d\d:\d\d)$")
 
 
@@ -2281,9 +2294,13 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
             raise ValueError("RTL plan range limit exceeded; select fewer files or increase maxSliceBytes")
         remaining_ranges -= len(context.slices)
         if prefix != canonical_prefix:
-            context = replace(context, slices=tuple(
-                replace(ref, range_id=prefix + ref.range_id[len(canonical_prefix):])
-                for ref in context.slices))
+            # Reordered multi-file tasks reuse the same canonical partition.
+            # Cache the task-local projection as well, so repeated plans do
+            # not allocate and validate every range again.
+            original = context
+            context = _cached_rtl_context(source, selected_id, max_slice_bytes, prefix,
+                lambda: _rekey_rtl_context(original, canonical_prefix, prefix, cancel_event),
+                max_ranges=remaining_ranges, cancel_event=cancel_event)
         contexts.append(context)
         source_manifest.append({"artifactId": selected_id, "path": record.get("path", selected_id),
             "contentHash": source.hash, "sourceBytes": context.source_bytes,
