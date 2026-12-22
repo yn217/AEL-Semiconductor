@@ -351,14 +351,72 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None, findings=None
     return {"decision": "not_ready" if blockers else "ready_for_review", "blockers": blockers}
 
 
+def collect_report(scope, gates, evidence, requirement_gates, blockers):
+    """List what is not accepted and how each execution record can be repeated."""
+    gates = [g for g in gates if isinstance(g, dict)]
+    rows = [r for r in requirement_gates if isinstance(r, dict)] if isinstance(requirement_gates, list) else []
+    passed = {r.get("requirementId"): r.get("status") for r in rows}
+    unaccepted = {"gates": [], "requirements": [], "acceptance": [], "devTasks": []}
+    for gate in sorted(gates, key=lambda g: str(g.get("id"))):
+        if gate.get("status") != "pass":
+            unaccepted["gates"].append({"id": gate.get("id"), "status": gate.get("status", "not_run")})
+    blocked = {b["target"] for b in blockers if b["code"].startswith("REQUIREMENT_")
+               or b["code"] in ("SCOPE_ITEM_UNCOVERED", "ARTIFACT_DIGEST_MISMATCH", "ARTIFACT_UNAVAILABLE")}
+    for field, key in (("requirementIds", "requirements"), ("acceptanceIds", "acceptance"), ("devTaskIds", "devTasks")):
+        values = scope.get(field)
+        for value in sorted(values) if isinstance(values, list) and all(isinstance(v, str) for v in values) else []:
+            if value in blocked or (key == "requirements" and passed.get(value) != "pass"):
+                unaccepted[key].append(value)
+    reproduction = []
+    for item in evidence:
+        if isinstance(item, dict) and item.get("provenance") == "execution":
+            reproduction.append({"id": item.get("id"), "gateId": item.get("gateId"), "result": item.get("result"),
+                                 "reproducible": reproducible_execution(item), "testId": item.get("testId"),
+                                 "command": item.get("command"), "environment": item.get("environment"),
+                                 "artifact": item.get("artifact"), "sha256": item.get("sha256")})
+    return {"unaccepted": unaccepted, "reproduction": reproduction}
+
+
+def verify_distribution(directory):
+    """Cross-check manifest, wheel files and the hash-locked dependency list."""
+    import release_bundle
+    directory = Path(directory)
+    release_bundle.verify(directory)
+    locked = {}
+    for line in (directory / "requirements.lock").read_text(encoding="utf8").splitlines():
+        match = re.fullmatch(r"(\S+)==(\S+) --hash=sha256:([a-f0-9]{64})", line)
+        if not match:
+            raise ValueError(f"Invalid lock line: {line}")
+        locked[match[3]] = match[1]
+    wheels = {release_bundle.digest(p): p.name for p in (directory / "wheels").glob("*.whl")}
+    if set(locked) != set(wheels):
+        raise ValueError("Locked dependencies and wheel files differ")
+    sbom = json.loads((directory / "sbom.json").read_text(encoding="utf8"))
+    if {p["sha256"] for p in sbom["packages"]} != set(wheels):
+        raise ValueError("SBOM and wheel files differ")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("manifest", type=Path)
+    parser.add_argument("--bundle", type=Path, help="offline distribution directory to cross-check")
     args = parser.parse_args()
     try:
         data = json.loads(args.manifest.read_text(encoding="utf8"))
         result = evaluate(data["scope"], data["gates"], data["evidence"], args.manifest.parent,
                           data.get("requirementGates"), data.get("findings"))
+        result.update(collect_report(data["scope"], data["gates"], data["evidence"],
+                                     data.get("requirementGates"), result["blockers"]))
+        if args.bundle:
+            try:
+                verify_distribution(args.bundle)
+                result["distribution"] = "verified"
+            except (OSError, ValueError, KeyError, TypeError) as error:
+                result["distribution"] = f"unverified: {error}"
+                result["blockers"].append({"code": "DISTRIBUTION_UNVERIFIED", "target": "bundle"})
+                result["decision"] = "not_ready"
+        else:
+            result["distribution"] = "not_checked"
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         parser.exit(2, f"Invalid release manifest: {error}\n")
     print(json.dumps(result, ensure_ascii=False, indent=2))
