@@ -12,6 +12,18 @@ from source_index import open_source
 
 
 class ElaborationTests(unittest.TestCase):
+    def test_include_scan_ignores_comments_strings_and_escaped_names(self):
+        text = ('// `include "missing1.svh"\n'
+                '/* `include "missing2.svh"\n */\n'
+                'string s = "\\\"`include missing3";\n'
+                '\\escaped`include  \n'
+                '`include "real.svh" // registered\r\n')
+        self.assertEqual(list(elaboration.literal_includes(text)), ['real.svh'])
+        for directive in ('`include `HEADER\n', '`include "../outside.svh"\n',
+                          '`include "/outside.svh"\n'):
+            with self.assertRaises(ValueError):
+                list(elaboration.literal_includes(directive))
+
     def test_repeated_includes_are_resolved_once_and_keep_source_order(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

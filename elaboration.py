@@ -14,6 +14,24 @@ from pathlib import PurePosixPath, PureWindowsPath
 MAX_INPUT = 32 * 1024**2
 MAX_NODES = 20000
 
+# Skip comments, strings and escaped identifiers before inspecting directives.
+# Keep match offsets rather than slicing the remaining file for each include.
+_SV_DIRECTIVE_TOKENS = re.compile(
+    r'//[^\r\n]*|/\*[\s\S]*?(?:\*/|\Z)|"(?:\\[\s\S]|[^"\\])*(?:"|\Z)|'
+    r'\\[^\s]+|`[A-Za-z_][A-Za-z0-9_$]*')
+_LITERAL_INCLUDE = re.compile(r'[ \t]+"([^"\r\n]+)"[ \t]*(?://[^\r\n]*)?(?:\r?\n|\Z)')
+
+
+def literal_includes(text):
+    """Yield actual literal include directives without interpreting source text."""
+    for token in _SV_DIRECTIVE_TOKENS.finditer(text):
+        if token.group() != '`include':
+            continue
+        match = _LITERAL_INCLUDE.match(text, token.end())
+        if match is None:
+            raise ValueError("Only literal include paths are supported")
+        yield model_loader_path(match[1])
+
 
 def payload(model):
     profile = model.profiles[model.profile]
@@ -54,12 +72,8 @@ def payload(model):
         if size > MAX_INPUT:
             raise ValueError("Elaboration input exceeds 32 MiB")
         text = raw.decode("utf-8-sig")
-        for directive in re.finditer(r"`\s*include\b([^\r\n]*)", text):
+        for name in literal_includes(text):
             has_includes = True
-            match = re.match(r'\s*"([^"]+)"\s*(?://.*)?$', directive[1])
-            if not match:
-                raise ValueError("Only literal include paths are supported")
-            name = model_loader_path(match[1])
             found = resolve_include(str(PurePosixPath(path).parent), name)
             edges.setdefault(aid, set()).add(by_path[found])
             if found not in scheduled:
