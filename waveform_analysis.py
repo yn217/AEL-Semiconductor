@@ -1,0 +1,101 @@
+"""61章 9.3 時点評価: 証跡の情報範囲だけで値と対応を返す。根拠がなければ unknown。"""
+from fractions import Fraction
+import re
+
+UNITS_FS = {"fs": 1, "ps": 10**3, "ns": 10**6, "us": 10**9, "ms": 10**12, "s": 10**15}
+MODES = ("pre", "post", "region")
+
+
+def unit_fs(tick_unit):
+    """'1ns' / '1000 ps' 等を厳密なfs倍率(Fraction)にする。不正は ValueError。"""
+    m = re.fullmatch(r"\s*(\d+)\s*(fs|ps|ns|us|ms|s)\s*", str(tick_unit))
+    if not m or int(m.group(1)) == 0:
+        raise ValueError(f"invalid tickUnit: {tick_unit!r}")
+    return Fraction(int(m.group(1)) * UNITS_FS[m.group(2)])
+
+
+def absolute_fs(tick, tick_unit):
+    if isinstance(tick, bool) or not isinstance(tick, int) or tick < 0:
+        raise ValueError(f"invalid tick: {tick!r}")
+    return tick * unit_fs(tick_unit)
+
+
+def convert_tick(tick, from_unit, to_unit):
+    """絶対時刻が相手domainの整数tickに一致する場合のみ int、それ以外は None。"""
+    value = absolute_fs(tick, from_unit) / unit_fs(to_unit)
+    return int(value) if value.denominator == 1 else None
+
+
+def unknown(reason, **extra):
+    return {"status": "unknown", "reason": reason, "value": None, **extra}
+
+
+def _in_ranges(tick, ranges):
+    return any(a <= tick < b for a, b in ranges)
+
+
+def _changes(events, signal):
+    rows = [(i, e) for i, e in enumerate(events) if e["signalId"] == signal]
+    rows.sort(key=lambda r: (r[1]["tick"], r[1].get("sequenceWithinTick", r[0])))
+    return [e for _, e in rows]
+
+
+def evaluate(events, signal, tick, *, mode, covered_ranges, region=None):
+    """mode: pre=tickより前の既知値 / post=tickの全変化後 / region=指定regionのevent値。
+    値(0/1/X/Z/ベクタ文字列等)は変換せずそのまま返す。"""
+    if mode not in MODES:
+        raise ValueError(f"invalid mode: {mode!r}")
+    rows = _changes(events, signal)
+    same = [e for e in rows if e["tick"] == tick]
+    ordered = [{"value": e["value"], "sequenceWithinTick": e.get("sequenceWithinTick"),
+                "region": e.get("region")} for e in same]
+    base = {"signalId": signal, "tick": tick, "mode": mode,
+            "changesAtTick": ordered, "regionInferred": False}
+    if mode == "region":
+        if not region:
+            return {**base, **unknown("region-not-specified")}
+        if not _in_ranges(tick, covered_ranges):
+            return {**base, **unknown("dump-gap")}
+        hit = [e for e in same if e.get("region") == region]
+        if not hit:
+            return {**base, **unknown("region-not-evidenced")}
+        return {**base, "status": "known", "value": hit[-1]["value"], "region": region}
+    if mode == "pre" and tick == 0:
+        return {**base, **unknown("no-prior-observation")}
+    ref = tick - 1 if mode == "pre" else tick
+    if not _in_ranges(ref, covered_ranges):
+        return {**base, **unknown("dump-gap")}
+    limit = (lambda e: e["tick"] < tick) if mode == "pre" else (lambda e: e["tick"] <= tick)
+    # 直前値は同じcovered range内に限る。dump gapを跨いで値を持ち越さない
+    start = next(a for a, b in covered_ranges if a <= ref < b)
+    prior = [e for e in rows if limit(e) and e["tick"] >= start]
+    if not prior:
+        return {**base, **unknown("uninitialized")}
+    return {**base, "status": "known", "value": prior[-1]["value"]}
+
+
+def correspond(tick, unit_a, unit_b, *, causal_links=()):
+    """異domainは絶対時刻の厳密一致か因果リンクでのみ対応づける。"""
+    for link in causal_links:
+        if link.get("from") == tick and link.get("evidence"):
+            return {"status": "known", "tick": link["to"], "basis": "causal-link",
+                    "evidence": link["evidence"]}
+    t = convert_tick(tick, unit_a, unit_b)
+    if t is None:
+        return unknown("not-aligned-to-target-tick")
+    return {"status": "known", "tick": t, "basis": "absolute-time"}
+
+
+def evaluate_at_edge(events, clock_artifact, data_artifact, signal, edge_tick, *,
+                     mode, covered_ranges, region=None, causal_links=()):
+    """clock edge に対する data の sample/post。run/digestが異なる証跡は混用せず unknown。"""
+    if clock_artifact["runId"] != data_artifact["runId"] or \
+            clock_artifact["sourceDigest"] != data_artifact["sourceDigest"]:
+        return unknown("artifact-mismatch", signalId=signal)
+    mapped = correspond(edge_tick, clock_artifact["tickUnit"], data_artifact["tickUnit"],
+                        causal_links=causal_links)
+    if mapped["status"] != "known":
+        return {**mapped, "signalId": signal}
+    out = evaluate(events, signal, mapped["tick"], mode=mode,
+                   covered_ranges=covered_ranges, region=region)
+    return {**out, "edgeTick": edge_tick, "correspondence": mapped["basis"]}
