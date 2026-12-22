@@ -1,5 +1,6 @@
-// SVA for noc_credit (REQ-NOC-002/004/005/006). Evaluation fixture; NOT yet compiled or run
-// with any tool. Bind: bind noc_credit noc_credit_sva #(.C(C)) u_sva (.*, .credit(credit),
+// SVA for noc_credit (REQ-NOC-002/004/005/006, REM-050). Evaluation fixture; NOT compiled or run
+// with any tool. Also keeps a per-VC credit ledger and packet tracker from ports only.
+// Bind: bind noc_credit noc_credit_sva #(.C(C)) u_sva (.*, .credit(credit),
 // .owner_valid(owner_valid), .owner_src(owner_src));
 `timescale 1ns/100ps
 module noc_credit_sva #(
@@ -47,4 +48,37 @@ module noc_credit_sva #(
   // REQ-NOC-005: release only on an accepted tail; tail valid alone does not release.
   a_release: assert property (@(posedge clk) disable iff (!rst_n)
     $fell(owner_valid) |-> $past(accept && out_type == 2'd2));
+
+  logic [2:0] ledger [2];
+  wire head_or_single = out_type == 2'd0 || out_type == 2'd3;
+
+  always_ff @(posedge clk) begin
+    for (int v = 0; v < 2; v++) begin
+      if (!rst_n) ledger[v] <= 3'(C);
+      else ledger[v] <= ledger[v] - 3'(accept && out_vc == 1'(v)) + 3'(credit_return[v]);
+    end
+  end
+
+  // REQ-NOC-002: a presented flit needs pre-edge credit; a same-edge return does not count.
+  a_send_needs_ledger_credit: assert property (@(posedge clk) rst_n && out_valid |-> ledger[out_vc] != 0);
+
+  // REQ-NOC-004/005: ledger of the packet in flight, from accepted flits only.
+  logic in_packet;
+  always_ff @(posedge clk) begin
+    if (!rst_n) in_packet <= 1'b0;
+    else if (accept) in_packet <= out_type == 2'd0 ? 1'b1 : (out_type == 2'd2 ? 1'b0 : in_packet);
+  end
+  a_start_head: assert property (@(posedge clk) rst_n && out_valid && !in_packet |-> head_or_single);
+  a_body_in_packet: assert property (@(posedge clk) rst_n && out_valid && in_packet |-> !head_or_single);
+  // The owner (VC) cannot change inside a packet.
+  logic owner_vc;
+  always_ff @(posedge clk) if (accept && out_type == 2'd0) owner_vc <= out_vc;
+  a_same_vc: assert property (@(posedge clk) rst_n && out_valid && in_packet |-> out_vc == owner_vc);
+
+  // Environment assumption (not a DUT check): no return at full credit without a send.
+  m_return_not_full: assume property (@(posedge clk) rst_n && credit_return[0] |-> ledger[0] != 3'(C) || (accept && !out_vc));
+  m_return_not_full1: assume property (@(posedge clk) rst_n && credit_return[1] |-> ledger[1] != 3'(C) || (accept && out_vc));
+
+  c_exhaust: cover property (@(posedge clk) rst_n && ledger[0] == 0);
+  c_tail_stall: cover property (@(posedge clk) out_valid && out_type == 2'd2 && !out_ready);
 endmodule
