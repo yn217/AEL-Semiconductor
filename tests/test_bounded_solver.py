@@ -70,7 +70,7 @@ class BoundedSolverTests(unittest.TestCase):
         self.assertEqual((got['status'], got['assumptionStatus']), ('timeout', 'unknown'))
         self.assertIn('SEARCH_SPACE_LIMIT', [d['code'] for d in got['diagnostics']])
         # A huge domain is rejected from its arithmetic size, before any value list is built.
-        with patch.object(bounded_solver, '_values', side_effect=AssertionError('materialized')):
+        with patch.object(bounded_solver, '_combinations', side_effect=AssertionError('enumerated')):
             huge = solve(dict(id='T', kind='satisfiability', variables={'x': dict(type='Int', min=0, max=10**12)},
                               queries=['x < 0'], maxAssignments=10))
         self.assertEqual(huge['status'], 'timeout')
@@ -95,6 +95,19 @@ class BoundedSolverTests(unittest.TestCase):
             solve(dict(id='T', kind='satisfiability', variables={'x': dict(type='Real')}, queries=['x']))
         with self.assertRaises(ValueError):
             solve(dict(id='T', kind='satisfiability', variables={'b': dict(type='Bits', width=40)}, queries=['b']))
+
+    def test_repeated_undecided_diagnostics_are_bounded(self):
+        diagnostics = []
+        for _ in range(100):
+            self.assertIsNone(bounded_solver._truth('missing == 0', {}, diagnostics))
+        self.assertEqual(len(diagnostics), 65)
+        self.assertEqual(diagnostics[-1]['code'], 'DIAGNOSTICS_TRUNCATED')
+
+    def test_large_domain_is_lazy_and_first_witness_is_available(self):
+        wide = dict(id='large', kind='satisfiability', variables={'x': dict(type='Int', min=0, max=10**12)},
+                    queries=['x == 0'], maxAssignments=10**12 + 1, timeoutMs=1000)
+        result = solve(wide)
+        self.assertEqual((result['status'], result['witness'], result['scanned']), ('sat', {'x': 0}, 1))
 
     def test_input_digest_is_stable_and_changes_with_inputs(self):
         a, b = solve(task('gap', ['x < 3', 'x > 3'])), solve(task('gap', ['x < 3', 'x > 3']))
@@ -204,10 +217,18 @@ class BoundedReachabilityTests(unittest.TestCase):
                          ('sat', 'D1', 'spec', ['A1']))
         self.assertEqual(reach(chain(3, domainRef=['D1', 'D2']))['status'], 'unsupported')
 
+    def test_initial_state_enumeration_obeys_deadline(self):
+        model = dict(id='large', states={'x': dict(type='Int', min=0, max=10**12)},
+                     initial=['x == 0'], target='x == 1', bound=0,
+                     maxAssignments=10**12 + 1, timeoutMs=0)
+        result = reach(model)
+        self.assertEqual(result['status'], 'timeout')
+        self.assertIn('TIMEOUT', [d['code'] for d in result['diagnostics']])
+
     def test_a_huge_state_space_is_limited_even_at_bound_zero(self):
         wide = dict(id='R', states={'a': dict(type='Int', min=0, max=3000), 'b': dict(type='Int', min=0, max=3000)},
                     initial=['a == 0'], transition=['a == 0'], target='a == 1', bound=0, timeoutMs=500)
-        with patch.object(bounded_solver, '_values', side_effect=AssertionError('materialized')):
+        with patch.object(bounded_solver, '_combinations', side_effect=AssertionError('enumerated')):
             got = reach(wide)
         self.assertEqual(got['status'], 'timeout')
         self.assertIn('SEARCH_SPACE_LIMIT', [d['code'] for d in got['diagnostics']])

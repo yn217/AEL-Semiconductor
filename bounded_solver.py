@@ -10,7 +10,6 @@ Only approved assumptions are used. Nothing here is verified evidence or a requi
 """
 from copy import deepcopy
 from hashlib import sha256
-from itertools import product
 import json
 import time
 
@@ -42,29 +41,47 @@ def _digest(task):
     return sha256(json.dumps(task, sort_keys=True, separators=(',', ':'), default=str).encode()).hexdigest()
 
 
-def _values(variable):
-    kind = variable.get('type')
+def _value_at(variable, ordinal):
+    kind = variable['type']
     if kind == 'Bool':
-        return [dict(type='Bool', value=v) for v in (False, True)]
+        return dict(type='Bool', value=bool(ordinal))
     if kind == 'Int':
-        low, high = variable['min'], variable['max']
-        if type(low) is not int or type(high) is not int or high < low:
-            raise ValueError('Invalid Int range')
-        return [dict(type='Int', value=v) for v in range(low, high + 1)]
+        return dict(type='Int', value=variable['min'] + ordinal)
+    width = variable['width']
+    return dict(type='Bits', width=width, signed=bool(variable.get('signed')),
+                bits=format(ordinal, f'0{width}b'))
+
+
+def _combinations(variables):
+    """Enumerate without materializing the individual domains or their product."""
+    sizes = [_size(variable) for variable in variables]
+    digits = [0] * len(sizes)
+    while True:
+        yield tuple(_value_at(variable, digit) for variable, digit in zip(variables, digits))
+        for index in range(len(digits) - 1, -1, -1):
+            digits[index] += 1
+            if digits[index] < sizes[index]:
+                break
+            digits[index] = 0
+        else:
+            return
+
+
+def _from_shown(variable, value):
+    kind = variable['type']
     if kind == 'Bits':
-        width = variable['width']
-        if type(width) is not int or not 1 <= width <= 16:
-            raise ValueError('Bits width must be 1..16 for enumeration')
-        return [dict(type='Bits', width=width, signed=bool(variable.get('signed')), bits=format(n, f'0{width}b'))
-                for n in range(1 << width)]
-    raise ValueError('Unsupported variable type')
+        return dict(type=kind, width=variable['width'], signed=bool(variable.get('signed')), bits=value)
+    return dict(type=kind, value=value)
 
 
 def _truth(text, bindings, diagnostics):
     result = evaluate_condition(text, bindings)
     if result['status'] != 'value' or result['value']['type'] != 'Bool':
-        diagnostics.append(dict(code='UNDECIDED', expression=text, status=result['status'],
-                                detail=result['diagnostics'][:3]))
+        if len(diagnostics) < 64:
+            diagnostics.append(dict(code='UNDECIDED', expression=text, status=result['status'],
+                                    detail=result['diagnostics'][:3]))
+        elif len(diagnostics) == 64:
+            diagnostics.append(dict(code='DIAGNOSTICS_TRUNCATED'))
         return None
     return result['value']['value']
 
@@ -105,9 +122,8 @@ def solve(task):
         diagnostics.append(dict(code='SEARCH_SPACE_LIMIT', size=size, limit=limit))
         return finish('timeout', 'unknown')
 
-    domains = [_values(variables[name]) for name in names]  # only after the size limit has been checked
     legal_seen, undecided, scanned, found = False, False, 0, None
-    for combo in product(*domains):
+    for combo in _combinations([variables[name] for name in names]):
         if time.monotonic() > deadline:
             diagnostics.append(dict(code='TIMEOUT', scanned=scanned))
             return finish('timeout', 'consistent' if legal_seen else 'unknown', scanned=scanned)
@@ -200,25 +216,30 @@ def reach(model):
         diagnostics.append(dict(code='SEARCH_SPACE_LIMIT', size=cost, limit=limit))
         return finish('timeout', witness=None)
     deadline = time.monotonic() + model.get('timeoutMs', 5000) / 1000
-    state_domains = [_values(states[n]) for n in names]
-    input_domains = [_values(inputs[n]) for n in in_names]
+    state_domains = [states[n] for n in names]
+    input_domains = [inputs[n] for n in in_names]
     undecided = False
 
     def bind(values, extra=None):
         return dict(zip(names, values), **(extra or {}))
 
     layer = {}
-    for combo in product(*state_domains):
+    for combo in _combinations(state_domains):
+        if time.monotonic() > deadline:
+            diagnostics.append(dict(code='TIMEOUT', step=0))
+            return finish('timeout', witness=None)
         decisions = [_truth(t, bind(combo), diagnostics) for t in model.get('initial', [])]
         if any(d is None for d in decisions):
             undecided = True
         elif all(decisions):
             layer[tuple(_show(v) for v in combo)] = [tuple(_show(v) for v in combo)]
-    lookup = {tuple(_show(v) for v in combo): combo for combo in product(*state_domains)}
+    def state_values(key):
+        return tuple(_from_shown(states[name], value) for name, value in zip(names, key))
+
     seen = set(layer)
     for step in range(bound + 1):
         for key, path in layer.items():
-            hit = _truth(model['target'], bind(lookup[key]), diagnostics)
+            hit = _truth(model['target'], bind(state_values(key)), diagnostics)
             if hit is None:
                 undecided = True
             elif hit:
@@ -227,15 +248,15 @@ def reach(model):
             break
         following = {}
         for key, path in layer.items():
-            for in_combo in product(*input_domains):
-                for next_combo in product(*state_domains):
+            for in_combo in _combinations(input_domains):
+                for next_combo in _combinations(state_domains):
                     if time.monotonic() > deadline:
                         diagnostics.append(dict(code='TIMEOUT', step=step))
                         return finish('timeout', witness=None)
                     nxt = tuple(_show(v) for v in next_combo)
                     if nxt in seen:
                         continue
-                    env = bind(lookup[key], dict(zip(in_names, in_combo)))
+                    env = bind(state_values(key), dict(zip(in_names, in_combo)))
                     env.update({'next_' + n: v for n, v in zip(names, next_combo)})
                     decisions = [_truth(t, env, diagnostics) for t in list(model.get('transition', [])) +
                                  [a['expr'] for a in approved]]
