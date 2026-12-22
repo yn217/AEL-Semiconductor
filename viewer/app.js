@@ -13,7 +13,7 @@ import {stimulusForCheckpoint,stimulusTiming} from './checkpoint-context.mjs'
 import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,verificationSummaries,
   projectedFieldPage,traceAnchorPage,listMembership,hasCheckerObservation,observationKinds} from './field-pages.mjs'
-import {anchorsAt,anchorsPageAt,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn,paintAnchorsInWindow} from './span-index.js'
+import {anchorsAt,anchorsPageAt,anchorsInSelection,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn,paintAnchorsInWindow} from './span-index.js'
 import {topologyView,layoutTopology} from './topology.js'
 import {setupHierarchy,ancestors} from './hierarchy.js'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
@@ -5524,16 +5524,16 @@ if(snapshot.session){
       }else{
         const cmp=(a,b)=>a[0]-b[0]||a[1]-b[1]
         const begin=[range.first,range.column], end=[range.last,range.endColumn]
-        const all=[]
-        for(const anchor of anchors){
-          if(anchor.artifact!==range.art)continue
+        const items=[]
+        let total=0
+        for(const anchor of anchorsInSelection(spans.get(range.art),range.first,range.column,range.last,range.endColumn)){
           const s=anchor.snapshot.span,a=[s.startLine,s.startColumn],b=[s.endLine,s.endColumn]
-          if(cmp(a,end)>=0||cmp(b,begin)<=0)continue
+          if(total++<start||items.length>=20)continue
           const match=cmp(a,begin)===0&&cmp(b,end)===0?'exact':cmp(a,begin)<=0&&cmp(b,end)>=0?'contains':
             cmp(begin,a)<=0&&cmp(end,b)>=0?'contained':'overlap'
-          all.push({id:anchor.id,start:a,end:b,match})
+          items.push({id:anchor.id,start:a,end:b,match})
         }
-        page={items:all.slice(start,start+20),total:all.length}
+        page={items,total}
       }
       if(controller.signal.aborted)return
       body.replaceChildren()
@@ -5543,13 +5543,8 @@ if(snapshot.session){
       const ownerBody=selectionElement(allOwners,'div')
       let ownerTicket=0
       const localOwners=()=>{
-        const cmp=(a,b)=>a[0]-b[0]||a[1]-b[1]
-        const begin=[range.first,range.column],end=[range.last,range.endColumn]
-        const ids=anchors.filter(anchor=>{
-          if(anchor.artifact!==range.art)return false
-          const s=anchor.snapshot.span
-          return cmp([s.startLine,s.startColumn],end)<0&&cmp([s.endLine,s.endColumn],begin)>0
-        }).map(anchor=>anchor.id)
+        const ids=[...anchorsInSelection(spans.get(range.art),range.first,range.column,range.last,range.endColumn)]
+          .map(anchor=>anchor.id)
         return reverse(ids).map(owner=>owner.id).sort()
       }
       let localIds=null

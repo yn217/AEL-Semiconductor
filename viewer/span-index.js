@@ -159,6 +159,30 @@ export function anchorsAt(index,line){
   return anchorsPageAt(index,line,0,Infinity).items
 }
 
+// Visit only intervals intersecting a half-open source selection.
+export function* anchorsInSelection(index,first,column,last,endColumn){
+  if(!index||first>last||first===last&&column>=endColumn)return
+  const before=(line,col,otherLine,otherCol)=>line<otherLine||line===otherLine&&col<otherCol
+  let lo=0,hi=index.items.length
+  while(lo<hi){
+    const mid=(lo+hi)>>>1
+    if(index.items[mid].snapshot.span.startLine<=last)lo=mid+1
+    else hi=mid
+  }
+  function* visit(node,left,right){
+    if(left>=lo||index.maxEnd[node]<first)return
+    if(right-left===1){
+      const anchor=index.items[left], s=anchor?.snapshot.span
+      if(s&&before(s.startLine,s.startColumn,last,endColumn)&&before(first,column,s.endLine,s.endColumn))yield anchor
+      return
+    }
+    const mid=(left+right)>>>1
+    yield* visit(node*2,left,mid)
+    yield* visit(node*2+1,mid,right)
+  }
+  yield* visit(1,0,index.base)
+}
+
 // Highlighting needs the union of spans, whereas link navigation needs every
 // anchor. Keep those indexes separate so dense overlaps cost one paint range.
 export function buildHighlightIndex(artifact,anchors){
