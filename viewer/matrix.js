@@ -172,10 +172,13 @@ function build(dialog, worker, profile, snapshotId, compare) {
   for (const name of ['要求 ↗','義務・観点 ▾','適用','RTL','パターン / 期待','SVA','UVM','Coverage','図・波形','証跡','要確認'])
     add(head, 'th', name)
   const body = add(table, 'tbody')
-  let start=0, ticket=0, searchTimer=0
+  let start=0, ticket=0, searchTimer=0, requestStarted=0, requestKind='initial', measure=false
   const size=100
-  function render(offset){
+  function render(offset,kind='page',inputStarted){
     clearTimeout(searchTimer)
+    measure=document.documentElement.hasAttribute('data-render-metrics')
+    requestStarted=measure?(inputStarted??performance.now()):0
+    requestKind=kind
     retry.hidden=true
     prev.disabled=next.disabled=true
     worker.postMessage({ticket:++ticket,start:offset,size,
@@ -190,6 +193,10 @@ function build(dialog, worker, profile, snapshotId, compare) {
       return
     }
     if(!metrics.childElementCount)displayMetrics(data.summary)
+    const timed=measure, started=requestStarted, kind=requestKind
+    const phase=name=>window.dispatchEvent(new CustomEvent('sael:render-phase',{
+      detail:{phase:'matrix-'+kind+'-'+name,ms:performance.now()-started}}))
+    if(timed)phase('response')
     start=data.start
     const current=ticket
     body.replaceChildren()
@@ -205,6 +212,9 @@ function build(dialog, worker, profile, snapshotId, compare) {
     count.textContent=data.total?(start+1)+'–'+Math.min(start+size,data.total)+' / '+data.total+' 行':'該当なし'
     prev.disabled=start===0
     next.disabled=start+size>=data.total
+    if(timed)requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(ticket===current&&dialog.open&&document.documentElement.hasAttribute('data-render-metrics'))phase('paint')
+    }))
   })
   input.oninput=()=>{
     clearTimeout(searchTimer)
@@ -212,12 +222,13 @@ function build(dialog, worker, profile, snapshotId, compare) {
     worker.postMessage({type:'matrix-cancel'})
     prev.disabled=next.disabled=true
     count.textContent='検索中…'
-    searchTimer=setTimeout(()=>render(0),150)
+    const inputStarted=performance.now()
+    searchTimer=setTimeout(()=>render(0,'filter',inputStarted),150)
   }
-  filter.onchange=()=>render(0)
+  filter.onchange=()=>render(0,'filter')
   retry.onclick=()=>render(0)
   prev.onclick=()=>render(start-size)
   next.onclick=()=>render(start+size)
-  render(0)
+  render(0,'initial')
   loadCoverage(coverage, profile, snapshotId)
 }
