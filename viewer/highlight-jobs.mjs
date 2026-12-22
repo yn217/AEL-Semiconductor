@@ -1,9 +1,10 @@
 import {buildPackedHighlight} from './span-index.js'
+import {yieldToEventLoop} from './cooperative-yield.mjs'
 
 // Copy coordinates in bounded slices before transferring them to a worker.
 // Large selections must remain cancellable even while preparing the message.
 export async function packHighlightCooperatively(ranges,packed,signal,
-  yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))){
+  yieldControl=yieldToEventLoop){
   signal.throwIfAborted()
   const count=packed?packed.spans.length/4:ranges.length
   if(!Number.isInteger(count))throw Error('Invalid coordinates')
@@ -25,7 +26,7 @@ export async function packHighlightCooperatively(ranges,packed,signal,
 
 // Cooperative fallback for browsers where a Worker cannot be created.
 export async function buildHighlightCooperatively(artifact,ranges,packed,signal,
-  yieldControl=()=>new Promise(resolve=>setTimeout(resolve,0))){
+  yieldControl=yieldToEventLoop){
   signal.throwIfAborted()
   const count=packed?packed.spans.length/4:ranges.length, runs=[]
   if(!Number.isInteger(count))throw Error('Invalid coordinates')

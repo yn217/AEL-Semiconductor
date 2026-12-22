@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {performance} from 'node:perf_hooks'
 import {buildHighlightCooperatively} from '../viewer/highlight-jobs.mjs'
 import {buildPackedHighlight} from '../viewer/span-index.js'
+import {yieldToEventLoop} from '../viewer/cooperative-yield.mjs'
 
 const count=Number(process.argv[2]||100000)
 if(!Number.isSafeInteger(count)||count<1||count>1000000)throw Error('Invalid span count')
@@ -14,13 +15,16 @@ for(const order of ['ordered','reversed']){
     spans.set([line,2,line,4],i*4)
   }
   const expected=buildPackedHighlight('RTL',spans)
-  let yields=0
-  const start=performance.now()
-  const actual=await buildHighlightCooperatively('RTL',null,{spans},new AbortController().signal,
-    ()=>{yields++;return new Promise(resolve=>setTimeout(resolve,0))})
-  const elapsed=performance.now()-start
-  assert.deepEqual(actual,expected)
-  results.push({order,elapsedMs:+elapsed.toFixed(2),yields,merged:actual.packed.length/4,equivalent:true})
+  for(const [method,yieldTask] of [['timer',()=>new Promise(resolve=>setTimeout(resolve,0))],
+    ['task',yieldToEventLoop]]){
+    let yields=0
+    const start=performance.now()
+    const actual=await buildHighlightCooperatively('RTL',null,{spans},new AbortController().signal,
+      ()=>{yields++;return yieldTask()})
+    const elapsed=performance.now()-start
+    assert.deepEqual(actual,expected)
+    results.push({order,method,elapsedMs:+elapsed.toFixed(2),yields,merged:actual.packed.length/4,equivalent:true})
+  }
 }
 console.log(JSON.stringify({scope:'Cooperative CPU fallback only; DOM and workers excluded',
   node:process.version,platform:process.platform,spans:count,results},null,2))
