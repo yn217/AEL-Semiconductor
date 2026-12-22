@@ -42,6 +42,14 @@
       "passed": true
     },
     {
+      "check": "Raw specification has source text",
+      "passed": true
+    },
+    {
+      "check": "Raw source click excludes adjacent anchors",
+      "passed": true
+    },
+    {
       "check": "Specification requirement source is navigable",
       "passed": true
     },
@@ -120,11 +128,11 @@
   ],
   "passed": true,
   "viewport": [
-    1280,
-    720
+    782,
+    797
   ],
   "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
-  "sourceFingerprint": "409633df1c6f13232eeef0d2792436c6dd10b0908eb30cb54c2c264631f12189",
+  "sourceFingerprint": "030192fba4d36efcfd7b45c74d0462a16ac729e8e19b00b8b3b66bc2e8f2ef7f",
   "sourceUnchanged": true,
-  "receivedAt": "2026-12-22T01:18:48.602868+00:00"
+  "receivedAt": "2026-12-22T01:22:34.247466+00:00"
 }

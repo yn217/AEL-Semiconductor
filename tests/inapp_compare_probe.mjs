@@ -80,6 +80,37 @@ try{
   await waitFor(()=>find('#jump')?.value==='REQ-FIFO-003-B','specific requirement')
   change('#jump','REQ-FIFO-001')
   await waitFor(()=>find('#jump')?.value==='REQ-FIFO-001'&&find('#spec mark'),'restore initial requirement')
+  if(find('#source-format').hidden)find('#source').click()
+  await waitFor(()=>!find('#source-format').hidden,'source format control')
+  if(find('#source-format').textContent.includes('Markdown'))find('#source-format').click()
+  await waitFor(()=>find('#spec .raw:not(.md-rendered)[data-source-line="39"]'),'raw specification')
+  let rawRow=find('#spec .raw:not(.md-rendered)[data-source-line="39"]')
+  rawRow.scrollIntoView({block:'center',behavior:'instant'})
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  rawRow=find('#spec .raw:not(.md-rendered)[data-source-line="39"]')
+  const rawWalker=document.createTreeWalker(rawRow,NodeFilter.SHOW_TEXT)
+  let rawNode,remaining=50
+  while((rawNode=rawWalker.nextNode())){
+    if(rawNode.parentElement.closest('.num'))continue
+    const chars=Array.from(rawNode.data)
+    if(remaining<chars.length)break
+    remaining-=chars.length
+  }
+  check(!!rawNode,'Raw specification has source text')
+  const rawOffset=Array.from(rawNode.data).slice(0,remaining).join('').length
+  const rawChar=document.createRange()
+  rawChar.setStart(rawNode,rawOffset);rawChar.setEnd(rawNode,rawOffset+1)
+  const rawPane=find('#spec'), rawPaneBounds=rawPane.getBoundingClientRect()
+  rawPane.scrollTop+=rawChar.getBoundingClientRect().top-
+    (Math.max(0,rawPaneBounds.top)+Math.min(innerHeight,rawPaneBounds.bottom))/2
+  const rawBounds=rawChar.getBoundingClientRect()
+  rawNode.parentElement.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1,
+    clientX:rawBounds.left+rawBounds.width*.25,clientY:rawBounds.top+rawBounds.height*.5}))
+  await waitFor(()=>find('#status [data-id="REQ-FIFO-003-B"]'),'raw specific specification owners')
+  check(!find('#status [data-id="REQ-FIFO-003-A"]')&&!find('#status [data-id="REQ-FIFO-003-C"]'),
+    'Raw source click excludes adjacent anchors')
+  find('#source-format').click()
+  await waitFor(()=>find('#spec .md-rendered[data-source-line="39"]'),'formatted specification restored')
   const specRow=[...document.querySelectorAll('#spec [data-hit]')].find(
     row=>row.textContent.includes('pre[n]でfullの場合、wr_enが1でもwriteを受理しない'))
   check(!!specRow,'Specification requirement source is navigable')
