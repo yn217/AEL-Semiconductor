@@ -132,6 +132,9 @@ def location(value):
     return match[1], int(match[2]), int(match[3]) if match[3] else None
 
 
+CHECK_ENGINE = dict(id="sael-check", version="1", determinismClass="pure_deterministic")
+
+
 def report(m, rules=None):
     ds = m.diagnostics
     if rules:
@@ -146,7 +149,7 @@ def report(m, rules=None):
                    warnings=sum(d["severity"] == "warning" for d in ds),
                    waived=sum("waiverId" in d for d in ds))
     return dict(schemaVersion=1, profileId=m.profile, snapshotId=m.snapshot_id,
-                complete=m.complete, diagnostics=ds, summary=summary)
+                complete=m.complete, diagnostics=ds, summary=summary, checkEngine=CHECK_ENGINE)
 
 
 def at_source(m, path, line, column=None):
