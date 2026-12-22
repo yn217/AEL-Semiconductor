@@ -40,7 +40,7 @@ import {reconcileSourceRows,anchorPreviewWindow,linkedSpanFirstColumn,linkedSpan
 import {comparePresets,comparisonPreset,initialComparisonCheckpoint} from './compare-presets.mjs'
 import {setupWorkNavigator} from './navigator.js'
 import {createHighlightJobs} from './highlight-jobs.mjs'
-import {createSourceLoadQueue} from './source-load-queue.mjs'
+import {createSourceLoadQueue,supersedesSourceRequest} from './source-load-queue.mjs'
 import {svWindowAnalysis,renderSvSlice} from './sv-lex.mjs'
 import {prepareSvAnalysis} from './sv-lex-jobs.mjs'
 import {codeIndentGuides} from './code-indent.mjs'
@@ -1990,6 +1990,11 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   const file=archiveFile||db.get(art), pane=$(id)
   const primary=id==='rtl'&&rightKind==='rtl'&&!artifactTabs.current&&rtlPrimaryAnchor?.artifact===art?
     rtlPrimaryAnchor:null
+  // Range grouping and highlighting may take several frames. Release the
+  // previous network reads immediately while the new indexes are prepared.
+  const previousRequest=requests.get(id)
+  if(supersedesSourceRequest(previousRequest,art,active,primary?.id,requested,windowMove))
+    previousRequest.abort()
   if(!file){
     requests.get(id)?.abort();mounted.delete(id);pane.textContent='対象ファイルなし'
     const name=pane.parentNode.querySelector('h2 small')
@@ -2106,6 +2111,8 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   requests.get(id)?.abort()
   const controller=new AbortController()
   controller.renderActive=inputActive
+  controller.renderArt=art
+  controller.renderPrimary=primary?.id
   controller.jump=!windowMove&&requested!=null
   controller.jumpArt=art;controller.jumpLine=target;controller.jumpOwner=current?.id
   requests.set(id,controller)

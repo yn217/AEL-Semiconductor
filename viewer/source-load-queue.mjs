@@ -1,5 +1,12 @@
 // Share identical in-progress source renders. Explicit jumps and window moves
 // always start a new render, even when their keys match.
+// Abort obsolete I/O before waiting for a new selection's index to be built.
+export function supersedesSourceRequest(request,art,active,primary,requested,windowMove){
+  return !!request&&!request.signal.aborted&&(
+    request.renderArt!==art||request.renderActive!==active||request.renderPrimary!==primary||
+    requested!=null||!!windowMove)
+}
+
 export function createSourceLoadQueue(){
   const pending=new Map()
   return {

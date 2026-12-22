@@ -1,5 +1,17 @@
 import assert from 'node:assert/strict'
-import {createSourceLoadQueue} from '../viewer/source-load-queue.mjs'
+import {createSourceLoadQueue,supersedesSourceRequest} from '../viewer/source-load-queue.mjs'
+
+const controller=new AbortController(), selection=[]
+Object.assign(controller,{renderArt:'ART',renderActive:selection,renderPrimary:'ANC'})
+assert.equal(supersedesSourceRequest(null,'ART',selection,'ANC'),false)
+assert.equal(supersedesSourceRequest(controller,'ART',selection,'ANC'),false)
+assert.equal(supersedesSourceRequest(controller,'ART',[],'ANC'),true)
+assert.equal(supersedesSourceRequest(controller,'OTHER',selection,'ANC'),true)
+assert.equal(supersedesSourceRequest(controller,'ART',selection,'OTHER'),true)
+assert.equal(supersedesSourceRequest(controller,'ART',selection,'ANC',1),true)
+assert.equal(supersedesSourceRequest(controller,'ART',selection,'ANC',null,{}),true)
+controller.abort()
+assert.equal(supersedesSourceRequest(controller,'OTHER',[]),false)
 
 const queue=createSourceLoadQueue(), key=['artifact',{},'rev1']
 let finish,starts=0
