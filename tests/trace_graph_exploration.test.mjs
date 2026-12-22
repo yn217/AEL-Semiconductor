@@ -39,4 +39,26 @@ assert.equal(t.edgeRows.length,r.edges.length);assert.equal(t.nodeRows.length,r.
 assert.equal(t.edgeRows.find(x=>x.traceId==='T4').directness,'indirect')
 assert.ok(t.edgeRows.find(x=>x.traceId==='T1').cycle&&t.edgeRows.find(x=>x.traceId==='T5').cycle)
 assert.equal(tableView(exploreTraceGraph({...graph,edges:[e('X','REQ','VP',{direct:undefined})]},q())).edgeRows[0].directness,'unknown')
+// EXT-147 bounds: cycle and large fan-out fixtures
+const ring=Array.from({length:50},(_,i)=>e('C'+String(i).padStart(2,'0'),'N'+i,'N'+((i+1)%50)))
+const rg={snapshotId:'S1',profileId:'P1',nodes:[],edges:ring}
+const rq={snapshotId:'S1',profileId:'P1',rootRefs:['N0'],direction:'out'}
+r=exploreTraceGraph(rg,{...rq,maxDepth:100})
+assert.equal(r.nodes.length,50);assert.equal(r.edges.length,50);assert.equal(r.state,'ready');assert.equal(r.depthLimited,false)
+r=exploreTraceGraph(rg,{...rq,maxDepth:5})
+assert.equal(r.nodes.length,6);assert.equal(r.depthLimited,true);assert.deepEqual(r.stopReasons,[])
+const hub=Array.from({length:500},(_,i)=>e('F'+String(i).padStart(4,'0'),'H','L'+i))
+const hg={snapshotId:'S1',profileId:'P1',nodes:[],edges:hub}
+const hq={snapshotId:'S1',profileId:'P1',rootRefs:['H'],direction:'out'}
+r=exploreTraceGraph(hg,hq)
+assert.equal(r.nodes.length,100);assert.equal(r.state,'partial');assert.deepEqual(r.stopReasons,['node_budget'])
+assert.equal(r.edges.length,99);assert.equal(r.remaining.nodes,401)
+assert.deepEqual(r.edges.map(x=>x.traceId),hub.slice(0,99).map(x=>x.traceId))
+assert.deepEqual(exploreTraceGraph({...hg,edges:[...hub].reverse()},hq),r)
+r=exploreTraceGraph(hg,{...hq,edgeBudget:10})
+assert.equal(r.state,'partial');assert.deepEqual(r.stopReasons,['edge_budget'])
+assert.equal(r.edges.length,10);assert.equal(r.scannedEdges,10);assert.equal(r.remaining.edges,490)
+assert.deepEqual(r.edges.map(x=>x.traceId),hub.slice(0,10).map(x=>x.traceId))
+assert.equal(exploreTraceGraph(hg,{...hq,edgeBudget:0}).reason,'invalid_limit')
+assert.equal(exploreTraceGraph(hg,{...hq,edgeBudget:500,nodeBudget:1000}).state,'ready')
 console.log('trace graph exploration ok')
