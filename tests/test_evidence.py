@@ -142,6 +142,24 @@ class EvidenceTests(unittest.TestCase):
         self.assertNotEqual(self.m.execution["REQ-FIFO-003-B"], "pass")
         self.assertEqual(CheckpointEvidence(self.m).page("VP-FIFO-003-01", "CP-03")["currentCount"], 1)
 
+    def test_successful_run_without_pattern_verdict_stays_not_run(self):
+        """AT-030: a current, successfully imported run says nothing about patterns it has no result for."""
+        def execution(results):
+            self.m.by_kind["EvidenceRun"] = [dict(self.run, provenance="imported", results=results)]
+            evidence.evaluate(self.m)
+            self.assertEqual(self.m.runs["EV-01"], "current", self.m.diagnostics[-5:])
+            return CheckpointEvidence(self.m)
+
+        index = execution([])
+        for cp in ("CP-01", "CP-02", "CP-03"):
+            self.assertEqual(index.page("VP-FIFO-003-01", cp)["state"], "not_run")
+        self.assertNotEqual(self.m.execution["REQ-FIFO-003-A"], "pass")
+        index = execution([dict(self.result, status="pass")])
+        self.assertEqual(index.page("VP-FIFO-003-01", "CP-01")["state"], "pass")
+        for cp in ("CP-02", "CP-03"):
+            self.assertEqual(index.page("VP-FIFO-003-01", cp)["state"], "not_run")
+        self.assertNotEqual(self.m.execution["REQ-FIFO-003-A"], "pass")
+
     def test_invalid(self):
         for change in (dict(results=[dict(self.result, artifactId=None)]),
                        dict(results=[self.result, self.result]), dict(endedAt="invalid"),
