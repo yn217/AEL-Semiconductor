@@ -226,11 +226,13 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0):
                       if indexed else "signals WHERE signals.name LIKE ? ESCAPE '\\'")
             params = ('"' + search + '"', pattern) if indexed else (pattern,)
             select = "SELECT signals.id,signals.name,width,type FROM " + source
+            # Ordering by the FTS rowid lets SQLite stream the first page
+            # without sorting every matching signal in a broad search.
+            key = "signal_search.rowid" if indexed else "signals.id"
             if after is None:
-                rows = db.execute(select + " ORDER BY signals.id LIMIT 101 OFFSET ?", (*params, offset)).fetchall()
+                rows = db.execute(select + " ORDER BY " + key + " LIMIT 101 OFFSET ?", (*params, offset)).fetchall()
             else:
-                key = "signal_search.rowid" if indexed else "signals.id"
-                rows = db.execute(select + " AND " + key + ">? ORDER BY signals.id LIMIT 101", (*params, after)).fetchall()
+                rows = db.execute(select + " AND " + key + ">? ORDER BY " + key + " LIMIT 101", (*params, after)).fetchall()
             return dict(meta=meta, signals=[dict(id=r[0], name=r[1], width=r[2], type=r[3]) for r in rows[:100]],
                         nextOffset=offset + 100 if len(rows) > 100 and after is None else None,
                         nextAfter=rows[99][0] if len(rows) > 100 else None)

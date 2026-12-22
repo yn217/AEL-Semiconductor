@@ -235,6 +235,8 @@ class WaveformTests(unittest.TestCase):
             with patch.object(waveform.sqlite3, "connect", side_effect=bounded_connect):
                 page = waveform.query(db, search="top.bus", after=20000)
                 self.assertEqual(page["signals"][0]["id"], 20002)
+                page = waveform.query(db, search="top.bus", after=0)
+                self.assertEqual(page["nextAfter"], 1198)
             with self.assertRaises(ValueError):
                 waveform.query(db, after=100, offset=1)
 
