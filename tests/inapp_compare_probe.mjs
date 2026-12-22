@@ -76,12 +76,28 @@ try{
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   check(specScroll>0&&Math.abs(specPane.scrollTop-specScroll)<=1,'RTL switch preserves specification scroll')
   check(!!selectedText&&find('#spec mark')?.textContent===selectedText,'RTL switch preserves specification selection')
+  const follow=find('#follow'), rtlPane=find('#rtl')
+  follow.click()
+  check(follow.getAttribute('aria-pressed')==='false','Follow disabled')
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  specPane.scrollTop=80;rtlPane.scrollTop=120
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  const independentSpec=specPane.scrollTop, independentRtl=rtlPane.scrollTop
+  check(independentSpec>0&&independentRtl>0,'Both panes independently scroll')
+  specPane.scrollTop=independentSpec+20
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  check(rtlPane.scrollTop===independentRtl,'Specification scroll leaves RTL unchanged')
+  const beforeResume=specPane.scrollTop
+  follow.click()
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  check(follow.getAttribute('aria-pressed')==='true'&&specPane.scrollTop===beforeResume&&
+    rtlPane.scrollTop===independentRtl,'Resuming follow preserves current scroll positions')
 }catch(error){
   checks.push({check:String(error.message),passed:false})
 }
 let snapshotId=null
 try{snapshotId=(await (await fetch('/api/snapshot')).json()).snapshotId}catch{}
-const result={scope:'AT-003/004/005 focused fixture flow',checks,passed:checks.every(c=>c.passed),
+const result={scope:'AT-003/004/005/006 focused fixture flow',checks,passed:checks.every(c=>c.passed),
   viewport:[innerWidth,innerHeight],snapshotId}
 await fetch('/__probe/result',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(result)})
 const status=document.createElement('p')
