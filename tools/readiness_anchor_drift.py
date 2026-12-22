@@ -82,6 +82,16 @@ def file_change(path, old, new, include_diffs):
     return result
 
 
+def unmapped_declarations(current, matrix):
+    """Find current declarations absent from the pinned trace, including new IDs."""
+    rows = []
+    for group in ("requirements", "acceptance", "devTasks"):
+        mapped = {row["id"] for row in matrix[group]}
+        for uid in sorted(set(current[group]) - mapped):
+            rows.append(dict(group=group, id=uid, source=current[group][uid]["source"]))
+    return rows
+
+
 def compare(root, include_diffs=False):
     root = Path(root).resolve()
     matrix = read_json(root / MATRIX)
@@ -125,6 +135,7 @@ def compare(root, include_diffs=False):
             if state != "unchanged":
                 rows.append(dict(id=uid, state=state, baseline=old, current=new))
     return dict(baselineCommit=commit, diagnostics=diagnostics, changedFiles=changed_files, changes=rows,
+                unmappedDeclarations=unmapped_declarations(current, matrix),
                 note="Suggestions only. Review scope, evidence and dependencies before updating pins.")
 
 
