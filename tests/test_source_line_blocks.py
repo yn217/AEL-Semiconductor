@@ -4,8 +4,10 @@ import sys
 import tempfile
 import threading
 import unittest
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import LIMIT, LINE_BLOCK_CACHE_COUNT, Source, version
@@ -13,6 +15,20 @@ import source_index
 
 
 class SourceLineBlockTests(unittest.TestCase):
+    def test_offset_only_blocks_count_against_cache_budget(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'wide-block.sv'
+            path.write_bytes((b'x' * 300 + b'\n') * 600)
+            source = Source(path, version(path.stat()))
+            with patch.object(source_index, '_line_blocks', OrderedDict()), \
+                 patch.object(source_index, '_line_block_bytes', 0), \
+                 patch.object(source_index, 'LINE_BLOCK_CACHE_BYTES', 1000):
+                with path.open('rb') as stream:
+                    positions = source._cached_line_block(stream, 0, build=True)
+                self.assertEqual(len(positions), 257)
+                self.assertEqual(source_index._line_block_bytes, 0)
+                self.assertEqual(len(source_index._line_blocks), 0)
+
     def test_optional_caches_are_allocated_once_on_demand(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'small.sv'

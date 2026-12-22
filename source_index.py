@@ -742,8 +742,8 @@ class Source:
                 # Keep ordinary reads responsible for reporting malformed lines.
                 pass
         def weight_of(offsets, lines):
-            return (sys.getsizeof(offsets) + (sys.getsizeof(lines) + sum(map(sys.getsizeof, lines))
-                    if lines is not None else 0))
+            return sys.getsizeof(offsets) + (
+                sys.getsizeof(lines) + sum(map(sys.getsizeof, lines)) if lines is not None else 0)
         weight = weight_of(positions, payload)
         with _line_block_lock:
             cached = _line_blocks.get(key)
