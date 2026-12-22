@@ -281,3 +281,45 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertIn("REQUIREMENT_MAPPING_UNAPPROVED", {b["code"] for b in self.run_gate()["blockers"]})
         self.scope["requirementMappingDigest"] = mapping_digest(self.requirement_gates)
         self.assertIn("SCOPE_APPROVAL_MISSING_OR_STALE", {b["code"] for b in self.run_gate()["blockers"]})
+
+    def test_report_lists_unaccepted_items_and_reproduction_records(self):
+        from release_gate import collect_report
+        ready = self.run_gate()
+        report = collect_report(self.scope, self.gates, self.evidence, self.requirement_gates, ready["blockers"])
+        self.assertEqual(report["unaccepted"], {"gates": [], "requirements": [], "acceptance": [], "devTasks": []})
+        self.assertEqual(len(report["reproduction"]), len(REQUIRED_GATES))
+        self.assertTrue(all(r["reproducible"] for r in report["reproduction"]))
+        next(g for g in self.gates if g["id"] == "browser_e2e")["status"] = "not_run"
+        self.requirement_gates[0]["status"] = "fail"
+        del self.evidence[0]["command"]
+        result = self.run_gate()
+        report = collect_report(self.scope, self.gates, self.evidence, self.requirement_gates, result["blockers"])
+        self.assertEqual(result["decision"], "not_ready")
+        self.assertIn({"id": "browser_e2e", "status": "not_run"}, report["unaccepted"]["gates"])
+        self.assertEqual(report["unaccepted"]["requirements"], ["PRD-001"])
+        self.assertFalse(next(r for r in report["reproduction"] if r["id"] == self.evidence[0]["id"])["reproducible"])
+
+    def test_distribution_check_detects_wheel_and_lock_mismatch(self):
+        from release_gate import verify_distribution
+        import release_bundle
+        dist = self.root / "dist"
+        (dist / "wheels").mkdir(parents=True)
+        wheel = dist / "wheels" / "a-1-py3-none-any.whl"
+        wheel.write_bytes(b"wheel")
+        sha = release_bundle.digest(wheel)
+        (dist / "requirements.lock").write_text(f"a==1 --hash=sha256:{sha}\n", encoding="utf8")
+        (dist / "sbom.json").write_text(json.dumps({"packages": [{"sha256": sha}]}), encoding="utf8")
+
+        def seal():
+            files = {p.relative_to(dist).as_posix(): release_bundle.digest(p)
+                     for p in dist.rglob("*") if p.is_file() and p.name != "manifest.json"}
+            (dist / "manifest.json").write_text(json.dumps(files), encoding="utf8")
+        seal()
+        verify_distribution(dist)
+        (dist / "requirements.lock").write_text("a==1 --hash=sha256:" + "0" * 64 + "\n", encoding="utf8")
+        seal()
+        with self.assertRaises(ValueError):
+            verify_distribution(dist)
+        wheel.write_bytes(b"tampered")
+        with self.assertRaises(ValueError):
+            verify_distribution(dist)
