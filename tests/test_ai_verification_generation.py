@@ -142,6 +142,44 @@ class Gen(unittest.TestCase):
         r.next_batch()
         self.assertIn('"snapshot": "S1"', r.to_json())
 
+    def test_stop_at_50_then_resume_keeps_70_AI_81_01_02(self):
+        import os, tempfile
+        r, ks = run(120)
+        r.enumerate_targets()
+        for _ in range(10):
+            b = r.next_batch()['targets']
+            r.submit('S1', {k: [cand(k)] for k in b})
+            for k in b:
+                ok(r, k)
+        lost = r.next_batch()['targets']
+        self.assertEqual(r.counts()['targetsProcessed'], 50)
+        self.assertEqual(r.counts()['unprocessed'], 70)
+        path = os.path.join(tempfile.mkdtemp(), 'queue.json')
+        r.save(path)
+        self.assertEqual([f for f in os.listdir(os.path.dirname(path)) if f.endswith('.tmp')], [])
+        r2 = GenerationRun.load(path, iter(ks))
+        self.assertEqual(len(r2.targets), 120)
+        self.assertEqual(r2.counts()['unprocessed'], 70)
+        self.assertTrue(all(r2.targets[k]['state'] == 'queued' for k in lost))
+        self.assertEqual(r2.targets[lost[0]]['attempts'], 0)
+        while True:
+            b = r2.next_batch()['targets']
+            if not b:
+                break
+            r2.submit('S1', {k: [cand(k)] for k in b})
+            for k in b:
+                ok(r2, k)
+        c = r2.counts()
+        self.assertEqual((c['targetsRegistered'], c['targetsProcessed'], c['unprocessed']), (120, 120, 0))
+
+    def test_resume_keeps_lazy_cursor_without_duplicates(self):
+        r, ks = run(20)
+        r.next_batch()
+        r2 = GenerationRun.from_json(r.to_json(), iter(ks))
+        r2.enumerate_targets()
+        self.assertEqual(len(r2.targets), 20)
+        self.assertTrue(r2.exhausted)
+
 
 if __name__ == '__main__':
     unittest.main()
