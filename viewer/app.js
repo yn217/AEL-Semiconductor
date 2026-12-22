@@ -1018,8 +1018,8 @@ function implementation(r){
           const span=anchor.snapshot.span
           const key=[Number(owner!==r.id),db.get(anchor.artifact)?.path||'',span.startLine,span.startColumn,anchor.id]
           const previous=t.reviewState==='approved'?followKey:previewKey
-          if(!previous||key.some((value,i)=>value!==previous[i]&&
-              key.slice(0,i).every((v,j)=>v===previous[j])&&value<previous[i])){
+          if((t.reviewState!=='approved'||owner===r.id)&&(!previous||key.some((value,i)=>value!==previous[i]&&
+              key.slice(0,i).every((v,j)=>v===previous[j])&&value<previous[i]))){
             if(t.reviewState==='approved'){followKey=key;followAnchor=anchor}
             else{previewKey=key;previewAnchor=anchor}
           }

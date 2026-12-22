@@ -39,7 +39,7 @@ class FollowAnchorTests(unittest.TestCase):
             self.assertIsNone(page["followAnchor"])
             self.assertEqual(page["previewAnchor"]["id"], "ANC-A")
         page = self.index(rows + [trace("TR-D", "REQ-B", "ANC-B")]).impact_page("REQ-A")
-        self.assertEqual(page["followAnchor"]["id"], "ANC-B")
+        self.assertIsNone(page["followAnchor"])
         self.assertEqual(page["previewAnchor"]["id"], "ANC-A")
 
     def test_direct_approved_precedes_child_and_is_stable(self):
@@ -47,10 +47,12 @@ class FollowAnchorTests(unittest.TestCase):
         for ordered in (rows, list(reversed(rows))):
             self.assertEqual(self.index(ordered).impact_page("REQ-A")["followAnchor"]["id"], "ANC-A")
 
-    def test_approved_child_is_available_without_direct_approval(self):
+    def test_approved_child_is_available_without_automatic_follow(self):
         page = self.index([trace("TR-A", "REQ-A", "ANC-A", "draft"),
                            trace("TR-B", "REQ-B", "ANC-B")]).impact_page("REQ-A")
-        self.assertEqual(page["followAnchor"]["id"], "ANC-B")
+        self.assertIsNone(page["followAnchor"])
+        self.assertEqual(page["indirect"], 1)
+        self.assertTrue(any(t["anchor"]["id"] == "ANC-B" for t in page["targets"]))
 
     def test_rtl_approved_paint_excludes_candidates_but_keeps_shared_anchors(self):
         index = self.index([trace("TR-A", "REQ-A", "ANC-A"),

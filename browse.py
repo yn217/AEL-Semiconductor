@@ -2143,7 +2143,9 @@ class BrowseIndex:
                         artifact = self.records.get(anchor["artifact"], {})
                         key = (owner != rid, artifact.get("path", ""), span["startLine"],
                                span["startColumn"], aid)
-                        if trace["reviewState"] == "approved" and (follow_key is None or key < follow_key):
+                        # Parent requirements expose child links in the range bar.
+                        # Follow only a direct, approved implementation link.
+                        if owner == rid and trace["reviewState"] == "approved" and (follow_key is None or key < follow_key):
                             follow_key, follow_anchor = key, {
                                 k: anchor[k] for k in ("id", "kind", "valid", "artifact", "snapshot")}
                         elif trace["reviewState"] == "proposed" and (preview_key is None or key < preview_key):
