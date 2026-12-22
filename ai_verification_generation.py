@@ -1,0 +1,202 @@
+"""docs/81 §7.3 durable generation processing (library; no model call, no Core/API wiring).
+
+Targets are tracked per target key. A model response only completes a target when at least one
+candidate passes validation; empty, partial, refused, failed and stale responses never do. Nothing
+is approved here: valid candidates end in `needs_review` (human review queue). Counts are separate.
+"""
+import json
+
+BATCH_LIMIT = 5
+MAX_ATTEMPTS = 3
+KEY_FIELDS = ('obligationId', 'profileId', 'caseId', 'expectationId', 'viewpointVersion')
+CAND_LIST = ('preconditions', 'stimulus', 'expected', 'observables', 'obligationRefs', 'profiles',
+             'sourceAnchorRefs')
+CHECKS = ('sideEffect', 'retention', 'conditionInversion')
+ORIGINS = ('approved_spec', 'derived_candidate', 'TBD')
+STATES = ('queued', 'in_flight', 'needs_input', 'needs_review', 'awaiting_independent', 'blocked', 'failed')
+
+
+class GenerationError(Exception):
+    pass
+
+
+def target_key(obligationId, profileId, viewpointVersion, caseId=None, expectationId=None):
+    for name, v in (('obligationId', obligationId), ('profileId', profileId), ('viewpointVersion', viewpointVersion)):
+        if not isinstance(v, str) or not v:
+            raise GenerationError(f'{name} is required')
+    return json.dumps([obligationId, profileId, caseId, expectationId, viewpointVersion], ensure_ascii=False)
+
+
+def validate_candidate(cand, target, anchors):
+    """Return a list of rejection reasons; empty means the candidate passed the format/evidence checks."""
+    if not isinstance(cand, dict):
+        return ['candidate is not an object']
+    bad = []
+    obligation, profile = json.loads(target)[:2]
+    for f in CAND_LIST:
+        if f == 'expected':
+            continue
+        if not isinstance(cand.get(f), list) or not cand[f]:
+            bad.append(f'{f} missing or empty')
+    if not isinstance(cand.get('method'), str) or not cand.get('method'):
+        bad.append('method missing')
+    if not isinstance(cand.get('limitations'), list):
+        bad.append('limitations missing')
+    if not isinstance(cand.get('detectionRationale'), str) or not cand.get('detectionRationale'):
+        bad.append('detectionRationale missing')
+    origin = cand.get('expectedOrigin')
+    if origin not in ORIGINS:
+        bad.append('expectedOrigin invalid')
+    expected = cand.get('expected')
+    if origin == 'TBD':
+        if expected:
+            bad.append('TBD must not carry an executable expected value')
+    elif origin in ORIGINS and (not isinstance(expected, list) or not expected):
+        bad.append('stimulus without expected result')
+    if isinstance(cand.get('obligationRefs'), list) and obligation not in cand['obligationRefs']:
+        bad.append('obligationRefs does not reference the target obligation')
+    if isinstance(cand.get('profiles'), list) and profile not in cand['profiles']:
+        bad.append('profiles does not include the target profile')
+    refs = cand.get('sourceAnchorRefs')
+    if isinstance(refs, list):
+        unknown = [r for r in refs if r not in anchors]
+        if unknown:
+            bad.append('sourceAnchorRefs not found in approved anchors: ' + ', '.join(map(str, unknown)))
+    if origin == 'approved_spec' and not (isinstance(refs, list) and refs):
+        bad.append('approved_spec expected needs anchors')
+    return bad
+
+
+class GenerationRun:
+    """snapshot/profile-bound run. `keys` may be a lazy iterable; call enumerate_targets to pull more."""
+
+    def __init__(self, snapshot, profile, keys, anchors=None, batch_limit=BATCH_LIMIT, max_attempts=MAX_ATTEMPTS):
+        self.snapshot, self.profile = snapshot, profile
+        self.batch_limit, self.max_attempts = batch_limit, max_attempts
+        self._source = iter(keys)
+        self.exhausted = False
+        self.anchors = dict(anchors or {})  # targetKey -> set of approved anchor refs
+        self.targets = {}
+        self.candidates = {}  # targetKey -> list of accepted candidate records
+        self.generated = 0
+
+    def enumerate_targets(self, limit=None):
+        n = 0
+        while limit is None or n < limit:
+            try:
+                key = next(self._source)
+            except StopIteration:
+                self.exhausted = True
+                return n
+            if json.loads(key)[1] != self.profile:
+                raise GenerationError('target profile differs from run profile: ' + key)
+            if key not in self.targets:
+                self.targets[key] = {'state': 'queued', 'attempts': 0, 'reason': None, 'history': []}
+                n += 1
+        return n
+
+    def next_batch(self, budget=None):
+        limit = self.batch_limit if budget is None else min(self.batch_limit, budget)
+        if limit <= 0:
+            return {'snapshot': self.snapshot, 'targets': [], 'partial': True, 'reason': 'budget exhausted'}
+        if sum(t['state'] == 'queued' for t in self.targets.values()) < limit and not self.exhausted:
+            self.enumerate_targets(limit)
+        picked = [k for k, t in self.targets.items() if t['state'] == 'queued'][:limit]
+        for k in picked:
+            self.targets[k]['state'] = 'in_flight'
+            self.targets[k]['attempts'] += 1
+        return {'snapshot': self.snapshot, 'targets': picked, 'partial': False, 'reason': None}
+
+    def _retry(self, key, reason, terminal_state='failed'):
+        t = self.targets[key]
+        t['reason'] = reason
+        t['history'].append(reason)
+        t['state'] = 'queued' if t['attempts'] < self.max_attempts else terminal_state
+
+    def submit(self, snapshot, responses):
+        """responses: targetKey -> list of candidates | {'refused': reason} | {'error': reason}."""
+        if snapshot != self.snapshot:
+            raise GenerationError('stale snapshot response rejected')
+        for key in responses:
+            if key not in self.targets or self.targets[key]['state'] != 'in_flight':
+                raise GenerationError('response for a target that is not in flight: ' + key)
+        for key, t in self.targets.items():
+            if t['state'] != 'in_flight':
+                continue
+            if key not in responses:
+                self._retry(key, 'missing from model response', 'needs_input')
+                continue
+            resp = responses[key]
+            if isinstance(resp, dict) and ('refused' in resp or 'error' in resp):
+                self._retry(key, 'refused: ' + str(resp['refused']) if 'refused' in resp else 'failed: ' + str(resp['error']))
+                continue
+            if not isinstance(resp, list) or not resp:
+                self._retry(key, 'empty response', 'needs_input')
+                continue
+            good, reasons = [], []
+            anchors = self.anchors.get(key, set())
+            for c in resp:
+                bad = validate_candidate(c, key, anchors)
+                (reasons.append(bad) if bad else good.append(c))
+            self.generated += len(resp)
+            if not good:
+                self._retry(key, 'no valid candidate: ' + '; '.join(sorted({r for b in reasons for r in b})), 'blocked')
+                continue
+            self.candidates[key] = [{'candidate': c, 'duplicates': [], 'independent': None} for c in good]
+            t['state'], t['reason'] = 'awaiting_independent', None
+
+    def check_duplicates(self, key, finder):
+        """finder(candidate) -> list of related ids (docs/82). Duplicates are flagged; the obligation is kept."""
+        for rec in self._records(key):
+            rec['duplicates'] = list(finder(rec['candidate']))
+
+    def independent_review(self, key, reviewer, generator, checker):
+        """checker(candidate) -> {sideEffect, retention, conditionInversion: True|False|None}."""
+        if reviewer == generator:
+            raise GenerationError('independent review needs a different agent')
+        recs = self._records(key)
+        outcomes = []
+        for rec in recs:
+            r = checker(rec['candidate'])
+            res = {c: (r.get(c) if r.get(c) in (True, False) else None) for c in CHECKS}
+            rec['independent'] = {'reviewer': reviewer, **res}
+            outcomes.append(res)
+        t = self.targets[key]
+        if any(v is False for o in outcomes for v in o.values()) and all(
+                any(v is False for v in o.values()) for o in outcomes):
+            self._retry(key, 'independent review rejected all candidates', 'blocked')
+        elif any(all(v is True for v in o.values()) for o in outcomes):
+            t['state'], t['reason'] = 'needs_review', None
+        else:
+            t['reason'] = 'independent check unknown'
+
+    def _records(self, key):
+        if self.targets.get(key, {}).get('state') != 'awaiting_independent':
+            raise GenerationError('target is not awaiting review steps: ' + key)
+        return self.candidates[key]
+
+    def mark_stale(self, snapshot):
+        """A newer snapshot invalidates committed work; targets return to queued under the new snapshot."""
+        self.snapshot = snapshot
+        self.candidates.clear()
+        for t in self.targets.values():
+            t.update(state='queued', reason='stale snapshot', attempts=0)
+
+    def counts(self):
+        by = {s: 0 for s in STATES}
+        for t in self.targets.values():
+            by[t['state']] += 1
+        done = by['needs_review']
+        return {'targetsRegistered': len(self.targets), 'enumerationComplete': self.exhausted,
+                'candidatesGenerated': self.generated,
+                'targetsProcessed': done,
+                'candidatesValid': sum(len(v) for k, v in self.candidates.items()
+                                       if self.targets[k]['state'] == 'needs_review'),
+                'humanApproved': 0, 'obligationsSatisfied': None,
+                'unprocessed': len(self.targets) - done, 'byState': by,
+                'partial': not self.exhausted or len(self.targets) - done > 0}
+
+    def to_json(self):
+        return json.dumps({'snapshot': self.snapshot, 'profile': self.profile, 'targets': self.targets,
+                           'candidates': self.candidates, 'generated': self.generated,
+                           'exhausted': self.exhausted}, ensure_ascii=False, sort_keys=True)
