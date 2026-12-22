@@ -1707,3 +1707,66 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
     model.diagnostics.sort(key=lambda d: (d["severity"], d["ruleId"], d["entityId"], d.get("artifactId", ""),
                                           tuple(d.get("span", {}).values()), d["message"]))
     return model
+
+
+SOC_FIXTURE_STAGES = {"sync_fifo": "MVP", "async_fifo": "M3", "axi_write_arbiter": "M3",
+                      "l2_mshr": "M5", "noc_credit": "M5"}
+SOC_INSTANCE_FIXTURES = {"u_host": None, "u_dma": None, "u_arb": "axi_write_arbiter", "u_noc": "noc_credit",
+                         "u_l2": "l2_mshr", "u_cdc_req": "async_fifo", "u_cdc_resp": "async_fifo"}
+SOC_SHAPES = {"u_arb": {"requesters": 2}, "u_noc": {"inputs": 2, "vcs": 2}, "u_l2": {"mshr": 4, "banks": 2}}
+
+
+def check_soc_evaluation_fixture(obj, root=None):
+    """Return diagnostics for a docs/99 8.1 candidate; an empty list means no violation was found."""
+    from jsonschema import Draft202012Validator
+    schema = read_object(Path(__file__).resolve().parent / "schemas" / "soc-evaluation-fixture-candidate.schema.json")
+    errors = [f"{'/'.join(map(str, e.absolute_path))}: {e.message}" for e in Draft202012Validator(schema).iter_errors(obj)]
+    if errors:
+        return errors
+    fixtures = {}
+    for f in obj["fixtures"]:
+        if f["id"] in fixtures:
+            errors.append(f"duplicate fixture {f['id']}")
+        fixtures[f["id"]] = f
+        if f["stage"] != SOC_FIXTURE_STAGES[f["id"]]:
+            errors.append(f"fixture {f['id']} stage must be {SOC_FIXTURE_STAGES[f['id']]}")
+        if f["path"] != "examples/" + f["id"]:
+            errors.append(f"fixture {f['id']} path mismatch")
+        elif root is not None and not (Path(root) / f["path"]).is_dir():
+            errors.append(f"fixture {f['id']} path not found")
+    names = set()
+    for inst in obj["instances"]:
+        name = inst["name"]
+        if name in names:
+            errors.append(f"duplicate instance {name}")
+        names.add(name)
+        if inst["fixtureRef"] != SOC_INSTANCE_FIXTURES[name]:
+            errors.append(f"instance {name} fixtureRef must be {SOC_INSTANCE_FIXTURES[name]}")
+        elif inst["fixtureRef"] and inst["fixtureRef"] not in fixtures:
+            errors.append(f"instance {name} references undeclared fixture {inst['fixtureRef']}")
+        for key, want in SOC_SHAPES.get(name, {}).items():
+            got = inst.get("shape", {}).get(key)
+            if got is not None and got != want:
+                errors.append(f"instance {name} shape {key} must be {want}")
+    for missing in sorted(set(SOC_INSTANCE_FIXTURES) - names):
+        errors.append(f"missing instance {missing}")
+    bridges = {b["id"]: b for b in obj["bridges"]}
+    if len(bridges) != len(obj["bridges"]):
+        errors.append("duplicate bridge id")
+    for b in obj["bridges"]:
+        if b["from"] not in names or b["to"] not in names:
+            errors.append(f"bridge {b['id']} endpoint is not an instance")
+    for c in obj["connections"]:
+        ends = (c["from"], c["to"])
+        via = c.get("viaBridge")
+        if any(e not in names for e in ends):
+            errors.append(f"connection {ends} endpoint is not an instance")
+        elif "u_arb" in ends and any(e in ("u_noc", "u_l2") for e in ends) and not via:
+            errors.append(f"direct connection {ends[0]}->{ends[1]} requires an explicit bridge")
+        if via is not None and (via not in bridges or {bridges[via]["from"], bridges[via]["to"]} != set(ends)):
+            errors.append(f"connection {ends} bridge {via} does not match endpoints")
+    for key, conv in obj["conventions"].items():
+        ref = conv.get("sourceFixtureRef")
+        if ref is not None and (ref not in fixtures or fixtures[ref]["acceptance"] != "accepted"):
+            errors.append(f"convention {key} source {ref} is not an accepted fixture")
+    return errors
