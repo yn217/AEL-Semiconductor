@@ -3765,7 +3765,8 @@ class Handler(BaseHTTPRequestHandler):
             index = bisect_right(locations, line, key=lambda loc: loc["firstLine"]) - 1
             location = locations[index] if index >= 0 and line <= locations[index]["lastLine"] else None
             return self.send(encode(dict(path=provenance["path"], format=provenance["format"],
-                                         location=location, stale=document[2] in model.stale)))
+                                         location=location, documentHash=provenance["hash"],
+                                         stale=document[2] in model.stale)))
         checkpoint = re.fullmatch(r"/api/browse/([a-f0-9]{64})/checkpoint-evidence/([A-Z][A-Z0-9_-]*)", request_url.path)
         if checkpoint:
             from checkpoint_evidence import CheckpointEvidence
