@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI provider adapter interface candidate (docs/87 7.1)",
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["providerId", "modelId", "structuredOutput", "locality", "toolPolicy", "cancelSupported"],
+      "properties": {
+        "providerId": {"$ref": "#/$defs/text"},
+        "modelId": {"$ref": "#/$defs/text"},
+        "modelVersion": {"$ref": "#/$defs/text"},
+        "contextLimit": {"type": "integer", "minimum": 1},
+        "structuredOutput": {"type": "boolean"},
+        "locality": {"$ref": "#/$defs/text"},
+        "toolPolicy": {"$ref": "#/$defs/text"},
+        "cancelSupported": {"type": "boolean"}
+      }
+    },
+    "modelRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "taskId", "role", "templateVersion", "contextManifestRef",
+                   "allowedTargetKeys", "outputSchemaRef", "maxOutputTokens", "timeoutMs", "policyRef"],
+      "properties": {
+        "requestId": {"$ref": "#/$defs/text"},
+        "taskId": {"$ref": "#/$defs/text"},
+        "role": {"$ref": "#/$defs/text"},
+        "templateVersion": {"$ref": "#/$defs/text"},
+        "contextManifestRef": {"$ref": "#/$defs/text"},
+        "allowedTargetKeys": {"type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+        "outputSchemaRef": {"$ref": "#/$defs/text"},
+        "maxOutputTokens": {"type": "integer", "minimum": 1},
+        "timeoutMs": {"type": "integer", "minimum": 1},
+        "policyRef": {"$ref": "#/$defs/text"}
+      }
+    },
+    "modelResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestId", "status", "diagnostics"],
+      "properties": {
+        "requestId": {"$ref": "#/$defs/text"},
+        "status": {"enum": ["success", "partial", "refused", "invalid_output", "timeout",
+                            "rate_limited", "transport_error", "canceled", "blocked"]},
+        "modelVersion": {"$ref": "#/$defs/text"},
+        "rawArtifactRef": {"$ref": "#/$defs/text"},
+        "parsedOutput": {},
+        "usage": {"type": ["object", "null"]},
+        "finishReason": {"$ref": "#/$defs/text"},
+        "diagnostics": {"type": "array"}
+      }
+    }
+  }
+}

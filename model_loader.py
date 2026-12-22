@@ -1707,3 +1707,22 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
     model.diagnostics.sort(key=lambda d: (d["severity"], d["ruleId"], d["entityId"], d.get("artifactId", ""),
                                           tuple(d.get("span", {}).values()), d["message"]))
     return model
+
+
+_ADAPTER_CANDIDATE_SCHEMA = Path(__file__).resolve().parent / "schemas/ai-provider-adapter-candidate.schema.json"
+ADAPTER_CANDIDATE_TYPES = ("capabilities", "modelRequest", "modelResult")
+
+
+@lru_cache(maxsize=1)
+def adapter_candidate_validators():
+    from jsonschema import Draft202012Validator
+    schema = json.loads(_ADAPTER_CANDIDATE_SCHEMA.read_text("utf8"))
+    return {name: Draft202012Validator({"$ref": "#/$defs/" + name, "$defs": schema["$defs"]})
+            for name in ADAPTER_CANDIDATE_TYPES}
+
+
+def check_adapter_candidate(name, value):
+    """Return sorted schema error messages for a docs/87 7.1 candidate type."""
+    if name not in ADAPTER_CANDIDATE_TYPES:
+        raise ValueError("unknown adapter candidate type")
+    return sorted(error.message for error in adapter_candidate_validators()[name].iter_errors(value))
