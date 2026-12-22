@@ -16,7 +16,7 @@ import {setWritable,statusMode} from './connection.mjs'
 import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,verificationSummaries,
   projectedFieldPage,traceAnchorPage,listMembership,hasCheckerObservation,observationKinds} from './field-pages.mjs'
 import {anchorsAt,anchorsPageAt,anchorsInSelection,selectionAnchorPage,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn,paintAnchorsInWindow} from './span-index.js'
-import {topologyView,layoutTopology} from './topology.js'
+import {createDeferredTopology} from './deferred-topology.mjs'
 import {setupHierarchy,ancestors} from './hierarchy.js'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
 import {mathExpressions,extractMathBlock,openMathPreview} from './math-preview.mjs'
@@ -3361,7 +3361,9 @@ function updateSelectionDock(r,ps){
 }
 const pendingFocus=new Set()
 let rendering=false
-let topologyComponents=null
+const deferredTopology=createDeferredTopology($('topology'),error=>{
+  $('notice').textContent='階層図を読み込めませんでした。再度開いてください。';console.error(error)
+})
 let interfaceComponents=null
 let preserveSpecScroll=false
 let preserveRightScroll=false
@@ -3824,15 +3826,7 @@ function render(jump){
     interfaceComponents=shownImpact.components
     $('interface').innerHTML=interfaceBar(shownImpact)
   }
-  if(topologyComponents!==shownImpact.components){
-    const panel=$('topology'), open=panel.querySelector('details')?.open??false
-    topologyComponents=shownImpact.components
-    panel.innerHTML=topologyView(topologyComponents,item=>item.component)
-    layoutTopology(panel)
-    panel.hidden=!panel.childElementCount
-    const details=panel.querySelector('details')
-    if(details)details.open=open
-  }
+  deferredTopology.update(shownImpact.components)
   const previewMode=rtlPreviewMode(impact,{follow,enabled:candidatePreview,explicit:explicitRTL,kind:rightKind})
   const hasPreview=previewMode.hasCandidate
   $('candidate-preview').hidden=rightKind!=='rtl'||!hasPreview

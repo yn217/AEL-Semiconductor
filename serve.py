@@ -78,6 +78,7 @@ def source_range_reader(sources, limit=8):
 ROOT = Path(__file__).resolve().parent
 PROJECT = ROOT / "examples/sync_fifo"
 STATIC = {"/", "/app.js", "/artifact-tabs.js", "/style.css", "/graph.js", "/span-index.js", "/markdown-line.js", "/source-search.js", "/topology.js", "/hierarchy.js", "/source-diff.js", "/requirement-search.mjs", "/record-store.mjs", "/range-reader.mjs", "/manual-requirement.mjs", "/index-preview.mjs", "/matrix.js", "/matrix-data.js", "/matrix.css", "/review.js", "/review.css", "/task.js"}
+STATIC.add("/deferred-topology.mjs")
 STATIC.add("/lazy-source-search.mjs")
 STATIC.add("/link-overlay.js")
 STATIC.add("/project-settings.js")
