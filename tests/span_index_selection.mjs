@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildSpanIndexes,anchorsInSelection} from '../viewer/span-index.js'
+import {buildSpanIndexes,anchorsInSelection,selectionAnchorPage} from '../viewer/span-index.js'
 
 let reads=0
 function anchor(id,startLine,startColumn,endLine,endColumn){
@@ -18,3 +18,37 @@ assert.deepEqual(ids(9001,1,9001,2),['LONG'])
 assert.deepEqual(ids(9000,4,9001,3),['A8999','A9000','BOUNDARY','LONG'])
 assert.deepEqual(ids(1,2,1,2),[])
 assert.deepEqual([...anchorsInSelection(null,1,1,1,2)],[])
+
+for(const [first,column,last,endColumn] of [[1,1,10001,1],[8999,3,9002,2],[9001,1,9001,4],[1,1,1,3]]){
+  const expected=[...anchorsInSelection(index,first,column,last,endColumn)]
+  for(const start of [0,1,20,100,9999,10001]){
+    const page=selectionAnchorPage(index,first,column,last,endColumn,start,20)
+    assert.equal(page.total,expected.length)
+    assert.deepEqual(page.items,expected.slice(start,start+20))
+  }
+}
+reads=0
+const wide=selectionAnchorPage(index,1,1,10001,1,8000,20)
+assert.equal(wide.total,10002)
+assert.equal(wide.items.length,20)
+assert.ok(reads<200,'wide selections must count covered subtrees without scanning')
+
+let seed=17
+const random=n=>{seed=(seed*1664525+1013904223)>>>0;return seed%n}
+const mixed=Array.from({length:600},(_,i)=>{
+  const line=random(50)+1,col=random(20)+1,extra=random(5)
+  return anchor('M'+i,line,col,line+extra,extra?random(20)+1:col+random(5)+1)
+})
+const mixedIndex=buildSpanIndexes(mixed).get('SPEC')
+const before=(a,b)=>a[0]<b[0]||a[0]===b[0]&&a[1]<b[1]
+for(let i=0;i<150;i++){
+  const first=random(50)+1,column=random(20)+1,last=first+random(8),endColumn=random(20)+1
+  const begin=[first,column],end=[last,endColumn],start=random(100)
+  const expected=before(begin,end)?mixedIndex.items.filter(a=>{
+    const s=a.snapshot.span
+    return before([s.startLine,s.startColumn],end)&&before(begin,[s.endLine,s.endColumn])
+  }):[]
+  const actual=selectionAnchorPage(mixedIndex,first,column,last,endColumn,start,13)
+  assert.equal(actual.total,expected.length)
+  assert.deepEqual(actual.items,expected.slice(start,start+13))
+}

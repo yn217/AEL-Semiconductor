@@ -183,6 +183,48 @@ export function* anchorsInSelection(index,first,column,last,endColumn){
   yield* visit(1,0,index.base)
 }
 
+// Count fully covered subtrees without visiting each anchor. Only boundary
+// nodes need exact column checks; deep pages can skip whole matching subtrees.
+export function selectionAnchorPage(index,first,column,last,endColumn,start=0,size=20){
+  const items=[]
+  if(!index||!Number.isInteger(start)||start<0||!Number.isInteger(size)||size<0||
+    first>last||first===last&&column>=endColumn)return {items,total:0}
+  const before=(line,col,otherLine,otherCol)=>line<otherLine||line===otherLine&&col<otherCol
+  function lowerLine(line){
+    let lo=0,hi=index.items.length
+    while(lo<hi){
+      const mid=(lo+hi)>>>1
+      if(index.items[mid].snapshot.span.startLine<line)lo=mid+1
+      else hi=mid
+    }
+    return lo
+  }
+  const fullStart=lowerLine(last), afterLast=lowerLine(last+1)
+  let total=0
+  function visit(node,left,right){
+    if(left>=afterLast||index.maxEnd[node]<first)return
+    if(right<=fullStart&&index.minEnd[node]>first){
+      const count=right-left, offset=Math.max(0,start-total)
+      const take=Math.min(count-offset,size-items.length)
+      if(take>0)for(let i=left+offset;i<left+offset+take;i++)items.push(index.items[i])
+      total+=count
+      return
+    }
+    if(right-left===1){
+      const anchor=index.items[left], s=anchor?.snapshot.span
+      if(s&&before(s.startLine,s.startColumn,last,endColumn)&&before(first,column,s.endLine,s.endColumn)){
+        if(total>=start&&items.length<size)items.push(anchor)
+        total++
+      }
+      return
+    }
+    const mid=(left+right)>>>1
+    visit(node*2,left,mid);visit(node*2+1,mid,right)
+  }
+  visit(1,0,index.base)
+  return {items,total}
+}
+
 // Highlighting needs the union of spans, whereas link navigation needs every
 // anchor. Keep those indexes separate so dense overlaps cost one paint range.
 export function buildHighlightIndex(artifact,anchors){
