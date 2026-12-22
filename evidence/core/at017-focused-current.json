@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T03:39:07.854229+00:00",
+  "generatedAt": "2026-12-22T06:45:13.000787+00:00",
   "cases": {
     "AT-017": {
       "focusedUnit": {
@@ -24,8 +24,8 @@
             "TestModelCLI.test_strict_loader_rejects_isolated_identity_relation_and_hierarchy_faults"
           ],
           "commandForm": "repository-relative",
-          "startedAt": "2026-12-22T03:39:10.685767+00:00",
-          "endedAt": "2026-12-22T03:39:21.115890+00:00",
+          "startedAt": "2026-12-22T06:45:17.848635+00:00",
+          "endedAt": "2026-12-22T06:45:38.607828+00:00",
           "exitCode": 0,
           "scope": "focused",
           "counts": {
@@ -42,11 +42,11 @@
       "notRun": []
     }
   },
-  "sourceFingerprint": "8a8fff292812bc240436bf537bc6a9915a057e89c1843bb5a5d133d2464e34ac",
+  "sourceFingerprint": "e0e55ec5f1c10babb1b005f24b3f47115313caadae9c9b3ca70feffdce2d3cfe",
   "environment": {
     "platform": "Windows-10-10.0.19045-SP0",
     "python": "3.10.9"
   },
-  "finalSourceFingerprint": "8a8fff292812bc240436bf537bc6a9915a057e89c1843bb5a5d133d2464e34ac",
+  "finalSourceFingerprint": "e0e55ec5f1c10babb1b005f24b3f47115313caadae9c9b3ca70feffdce2d3cfe",
   "sourceUnchanged": true
 }

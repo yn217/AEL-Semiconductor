@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T06:24:11.308750+00:00",
+  "generatedAt": "2026-12-22T06:44:23.043473+00:00",
   "cases": {
     "AT-013": {
       "focusedUnit": {
@@ -24,8 +24,8 @@
             "TestModelCLI.test_missing_pattern_expectation_or_observable"
           ],
           "commandForm": "repository-relative",
-          "startedAt": "2026-12-22T06:24:16.823028+00:00",
-          "endedAt": "2026-12-22T06:24:28.731364+00:00",
+          "startedAt": "2026-12-22T06:44:25.228516+00:00",
+          "endedAt": "2026-12-22T06:44:35.575265+00:00",
           "exitCode": 0,
           "scope": "focused",
           "counts": {
@@ -42,11 +42,11 @@
       "notRun": []
     }
   },
-  "sourceFingerprint": "042b60230ce8a15a272c6b06b173ea40f1beca4d3f39c7c921cb1a833a5ad40c",
+  "sourceFingerprint": "e0e55ec5f1c10babb1b005f24b3f47115313caadae9c9b3ca70feffdce2d3cfe",
   "environment": {
     "platform": "Windows-10-10.0.19045-SP0",
     "python": "3.10.9"
   },
-  "finalSourceFingerprint": "042b60230ce8a15a272c6b06b173ea40f1beca4d3f39c7c921cb1a833a5ad40c",
+  "finalSourceFingerprint": "e0e55ec5f1c10babb1b005f24b3f47115313caadae9c9b3ca70feffdce2d3cfe",
   "sourceUnchanged": true
 }
