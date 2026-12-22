@@ -121,6 +121,47 @@ def validate_interaction(case, operations):
     return {"status": "structurally_valid", "behaviorVerified": False}
 
 
+def classify_interaction_pairs(case, operations):
+    """Classify occurrence pairs by time domain and resource relation, separately.
+
+    Pairs in different domains are never ordered or merged by edge number; they
+    stay unexpanded until an approved shared clock schedule exists. Resource
+    relations come only from explicit declarations (unknown otherwise).
+    """
+    validate_interaction(case, operations)
+    steps = {step["id"]: step for step in case["steps"]}
+    occurrences = sorted(case["occurrences"], key=lambda o: o["id"])
+    group = {}
+    for relation in case["resourceRelations"]:
+        if relation["kind"] == "same":
+            left, right = relation["leftLabel"], relation["rightLabel"]
+            merged = group.get(left, {left}) | group.get(right, {right})
+            for label in merged:
+                group[label] = merged
+    distinct = [(r["leftLabel"], r["rightLabel"]) for r in case["resourceRelations"] if r["kind"] == "distinct"]
+    pairs = []
+    for i, a in enumerate(occurrences):
+        for b in occurrences[i + 1:]:
+            same_domain = steps[a["stepRef"]]["domainRef"] == steps[b["stepRef"]]["domainRef"]
+            la, lb = a.get("resourceLabel"), b.get("resourceLabel")
+            if la is None or lb is None:
+                resource = "unbound"
+            else:
+                ga, gb = group.get(la, {la}), group.get(lb, {lb})
+                if lb in ga:
+                    resource = "same"
+                elif any((x in ga and y in gb) or (y in ga and x in gb) for x, y in distinct):
+                    resource = "distinct"
+                else:
+                    resource = "unknown"
+            pairs.append(dict(occurrences=[a["id"], b["id"]],
+                              timing="same_domain" if same_domain else "cross_domain_unexpanded",
+                              resource=resource))
+    return dict(pairs=pairs,
+                expansion="three_or_more_unexpanded" if len(occurrences) > 2 else "pair",
+                behaviorVerified=False)
+
+
 def interaction_diagnostics(expectations, resolved_anchors):
     """Report candidate gaps without deriving behavior from RTL or prose."""
     findings, literals = [], {}

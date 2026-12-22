@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from interaction_cases import validate_interaction, interaction_diagnostics, sequence_diagnostics
+from interaction_cases import validate_interaction, interaction_diagnostics, sequence_diagnostics, classify_interaction_pairs
 
 
 class InteractionTest(unittest.TestCase):
@@ -56,6 +56,42 @@ class InteractionTest(unittest.TestCase):
         relation = dict(kind="before", domainRef="RCLK", **{"from": "A", "to": "B"}, minOffset=1, maxOffset=1)
         self.assertEqual(validate_interaction(dict(case, steps=same, relations=[relation]), ops)["status"],
                          "structurally_valid")
+
+    def test_pairs_separate_time_domain_from_resource_and_flag_three_or_more(self):
+        """REM-035 / OPC-AT-09: hand-written finite oracle for 3 occurrences over 2 domains."""
+        ops = {"W": {"phases": [dict(id="p", domainRef="WCLK")]},
+               "R": {"phases": [dict(id="p", domainRef="RCLK")]}}
+        steps = [dict(id="S0", edge=0, domainRef="WCLK"), dict(id="S1", edge=0, domainRef="WCLK"),
+                 dict(id="S2", edge=0, domainRef="RCLK")]
+        # Distinct steps needed per domain edge: W occurrences use S0 and a second WCLK edge.
+        steps[1]["edge"] = 1
+        occ = [dict(id="A", operationId="W", phaseId="p", stepRef="S0", resourceLabel="a"),
+               dict(id="B", operationId="W", phaseId="p", stepRef="S1", resourceLabel="b"),
+               dict(id="C", operationId="R", phaseId="p", stepRef="S2", resourceLabel="c")]
+        case = dict(steps=steps, occurrences=occ, relations=[],
+                    resourceBindings=[dict(label=x) for x in "abcd"],
+                    resourceRelations=[dict(leftLabel="a", rightLabel="c", kind="same"),
+                                       dict(leftLabel="b", rightLabel="c", kind="distinct")],
+                    expectations=[])
+        result = classify_interaction_pairs(case, ops)
+        got = {tuple(p["occurrences"]): (p["timing"], p["resource"]) for p in result["pairs"]}
+        self.assertEqual(got, {("A", "B"): ("same_domain", "distinct"),
+                               ("A", "C"): ("cross_domain_unexpanded", "same"),
+                               ("B", "C"): ("cross_domain_unexpanded", "distinct")})
+        self.assertEqual(result["expansion"], "three_or_more_unexpanded")
+        self.assertFalse(result["behaviorVerified"])
+        # Unrelated resources stay unknown; missing label is unbound; two occurrences are a plain pair.
+        case["resourceRelations"] = []
+        del case["occurrences"][1]["resourceLabel"], case["occurrences"][2]
+        result = classify_interaction_pairs(case, ops)
+        self.assertEqual(result["expansion"], "pair")
+        self.assertEqual(result["pairs"][0]["resource"], "unbound")
+        case["occurrences"][1]["resourceLabel"] = "d"
+        self.assertEqual(classify_interaction_pairs(case, ops)["pairs"][0]["resource"], "unknown")
+        # Invalid cases are still rejected before classification.
+        case["resourceRelations"] = [dict(leftLabel="a", rightLabel="zz", kind="same")]
+        with self.assertRaises(ValueError):
+            classify_interaction_pairs(case, ops)
 
     def test_resource_contradiction_is_transitive(self):
         self.case["resourceRelations"] = [
