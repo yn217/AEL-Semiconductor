@@ -2726,3 +2726,40 @@ def check_soc_evaluation_fixture(obj, root=None):
         if ref is not None and (ref not in fixtures or fixtures[ref]["acceptance"] != "accepted"):
             errors.append(f"convention {key} source {ref} is not an accepted fixture")
     return errors
+
+
+STAGE_NAMES = {
+    "M0": "操作プロトタイプ", "M1": "実データCore", "M2": "ブラウザMVP",
+    "M3": "複雑IP/解析/実証跡", "M4": "AI/外部連携", "M5": "大規模SoC/追加EDA",
+}
+# docs/11: 33/35 (combination, exploration) -> DEV-019, 34/36 (operation, gap review) -> DEV-020.
+M2_SPEC_TO_DEV_TASK = {"33": "DEV-019", "34": "DEV-020", "35": "DEV-019", "36": "DEV-020"}
+
+
+def check_release_scope(scope):
+    """Return (status, diagnostics) for a ReleaseScope candidate.
+
+    status is "invalid", "unknown" (stage policy not reviewed) or "defined".
+    "defined" only means the shape is valid; it never means release-ready.
+    """
+    from jsonschema import Draft202012Validator
+    schema = read_object(Path(__file__).resolve().parent / "schemas/product-integration-candidate.schema.json")
+    diagnostics = [{"code": "SCHEMA", "path": "/".join(map(str, e.absolute_path)), "message": e.message}
+                   for e in Draft202012Validator(schema).iter_errors(scope)]
+    if diagnostics:
+        return "invalid", diagnostics
+    for key in ("requirementIds", "acceptanceIds", "devTaskIds"):
+        for item in sorted(set(scope[key]) & set(scope["excludedIds"])):
+            diagnostics.append({"code": "INCLUDED_AND_EXCLUDED", "path": key, "message": item})
+    if scope["stage"] == "M2" and not {"DEV-019", "DEV-020"} <= set(scope["devTaskIds"]):
+        diagnostics.append({"code": "M2_DEV_TASK_MISSING", "path": "devTaskIds", "message": "DEV-019/DEV-020"})
+    if diagnostics:
+        return "invalid", diagnostics
+    if scope["stage"] != "M2":
+        return "unknown", [{"code": "STAGE_POLICY_NOT_REVIEWED", "path": "stage", "message": scope["stage"]}]
+    return "defined", []
+
+
+def is_mvp_must(item):
+    """P0 detail priority is not MVP MUST; only an explicit reviewed flag counts."""
+    return isinstance(item, dict) and item.get("mvpMust") is True

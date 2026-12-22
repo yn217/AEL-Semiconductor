@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Product integration candidate (docs/100 8.1 ReleaseScope)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["stage", "baselineCommit", "requirementIds", "acceptanceIds", "devTaskIds", "excludedIds", "policyDigest", "approvalRef"],
+  "properties": {
+    "stage": {"enum": ["M0", "M1", "M2", "M3", "M4", "M5"]},
+    "baselineCommit": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "requirementIds": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^PRD-[0-9]{3}$"}},
+    "acceptanceIds": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "devTaskIds": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^DEV-[0-9]{3}$"}},
+    "excludedIds": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "policyDigest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "approvalRef": {"type": ["string", "null"], "minLength": 1}
+  }
+}
