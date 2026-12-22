@@ -4,7 +4,7 @@ import vm from 'node:vm'
 
 // Exercise the benchmark's event protocol without launching a browser.
 const source=readFileSync(new URL('./browser_scale.py',import.meta.url),'utf8')
-const matches=[...source.matchAll(/selection = page\.evaluate\("""([\s\S]*?)""", samples\)/g)]
+const matches=[...source.matchAll(/selection = page\.evaluate\("""([\s\S]*?)""", (?:samples|\{"samples")/g)]
 assert.equal(matches.length,2)
 const listeners=new Set()
 const emit=(pane,id)=>{for(const fn of [...listeners])fn({detail:{pane,requirementId:id,windowMove:false,hydrated:true,linked:true}})}
@@ -22,7 +22,7 @@ const context={
   document:{querySelector:s=>s==='#follow'?{getAttribute:()=> 'true'}:s==='#jump'?select:s==='#links'?links:s==='#rtl'?{
     getBoundingClientRect:()=>({top:0,bottom:100}),querySelector:()=>({getBoundingClientRect:()=>({top:20,bottom:40})})}:null},
   window:{addEventListener:(_,fn)=>listeners.add(fn),removeEventListener:(_,fn)=>listeners.delete(fn)},
-  Event:class {},performance,setTimeout,clearTimeout
+  Event:class {},performance,location:{href:'http://127.0.0.1/'},URL,setTimeout,clearTimeout
 }
 const run=vm.runInNewContext('('+matches[1][1]+')',context)
 const result=await run(2)
@@ -32,7 +32,7 @@ for(const key of ['spec','candidate','total']){
 }
 assert.equal(listeners.size,0)
 const follow=vm.runInNewContext('('+matches[0][1]+')',context)
-const followed=await follow(2)
-for(const key of ['spec','rtl','total'])assert.equal(followed[key].length,2)
+const followed=await follow({samples:2,warm:false})
+for(const key of ['spec','rtl','total','httpWait','httpTransfer','render'])assert.equal(followed[key].length,2)
 assert.equal(listeners.size,0)
 console.log('browser scale event protocol OK')

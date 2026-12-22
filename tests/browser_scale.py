@@ -91,7 +91,26 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                       if(ids.length<2)throw Error('Scale project needs two selectable requirements')
                       if(document.querySelector('#follow').getAttribute('aria-pressed')!=='true')
                         throw Error('Approved follow must be enabled')
-                      const times={spec:[],rtl:[],total:[]}, first={spec:[],rtl:[],total:[]}
+                      const keys=['spec','rtl','total','httpWait','httpTransfer','render']
+                      const make=()=>Object.fromEntries(keys.map(k=>[k,[]]))
+                      const times=make(), first=make()
+                      const union=spans=>{
+                        let sum=0,end=-Infinity
+                        for(const [a,b] of spans.filter(x=>x[1]>x[0]).sort((x,y)=>x[0]-y[0])){
+                          if(b<=end)continue
+                          sum+=b-Math.max(a,end);end=b
+                        }
+                        return sum
+                      }
+                      // Resource Timing splits Core/server wait, HTTP transfer, and the remaining render time.
+                      const split=(start,now)=>{
+                        const api=performance.getEntriesByType('resource').filter(e=>
+                          new URL(e.name,location.href).pathname.startsWith('/api/')&&e.startTime>=start&&e.responseEnd<=now)
+                        const wait=union(api.map(e=>[e.requestStart||e.startTime,e.responseStart||e.responseEnd]))
+                        const transfer=union(api.map(e=>[e.responseStart||e.responseEnd,e.responseEnd]))
+                        const all=union(api.map(e=>[e.startTime,e.responseEnd]))
+                        return {httpWait:wait,httpTransfer:transfer,render:Math.max(0,now-start-all)}
+                      }
                       const chosen=warm?ids.slice(0,samples):ids
                       const iterations=warm?chosen.length*2:samples+2
                   for(let i=0;i<iterations;i++){
@@ -103,7 +122,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                           function finish(error){
                             if(done)return
                             done=true;clearTimeout(timer);window.removeEventListener('sael:pane-rendered',on)
-                            if(error)reject(error);else resolve({spec:specMs,rtl:rtlMs,total:performance.now()-start})
+                            if(error)reject(error);else{const now=performance.now();resolve({spec:specMs,rtl:rtlMs,total:now-start,...split(start,now)})}
                           }
                           function on(e){
                             const d=e.detail
@@ -237,6 +256,11 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         "selectionToSpecPaint": summarize(selection["spec"]),
                         ("selectionToApprovedRTLPaint" if auto_follow else "explicitCandidateToRTLPaint"): summarize(selection["rtl" if auto_follow else "candidate"]),
                         ("selectionToBothPanesPaint" if auto_follow else "selectionAndExplicitCandidateToPaint"): summarize(selection["total"]),
+                        "approvedFollowBreakdown": ({
+                            "scope": "Approved follow only; excludes explicit candidate clicks. Wait is request-to-first-byte (Core and server handler), transfer is first-to-last byte, render is the remainder",
+                            "reuse": {key: summarize(selection[key]) for key in ("httpWait", "httpTransfer", "render")},
+                            "firstPass": ({key: summarize(selection["firstPass"][key]) for key in ("httpWait", "httpTransfer", "render")}
+                                          if warm_selection else None)} if auto_follow else None),
                         "scrollWindowToPaint": summarize(scrolling),
                         "rawMs": {"selection": selection, "scrollWindow": scrolling},
                         "firstPass": ({key: summarize(values) for key, values in selection["firstPass"].items()}
