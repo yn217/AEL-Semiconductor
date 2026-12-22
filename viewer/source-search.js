@@ -666,7 +666,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker){
     }
     button.disabled=false
   }
-  return {setSession:(session,snapshot)=>{dialog.dataset.session=session||'';dialog.dataset.snapshot=snapshot||''},
+  return {openGlobal,setPane:target=>{pane=target},setSession:(session,snapshot)=>{dialog.dataset.session=session||'';dialog.dataset.snapshot=snapshot||''},
     openTrace:requirement=>{
       open('rtl')
       if(!file){dialog.close();return}

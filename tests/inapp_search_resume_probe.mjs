@@ -12,7 +12,8 @@ const report=document.createElement('output')
 report.style.cssText='position:fixed;bottom:8px;left:8px;z-index:99999;background:#172433;color:white;padding:8px'
 document.body.append(report)
 try{
-  await waitFor(()=>document.querySelector('#source-search')&&document.querySelector('#spec .row,#spec .raw'))
+  await waitFor(()=>document.querySelector('#jump')?.value&&document.querySelector('#spec .row,#spec .raw'))
+  if(document.querySelector('#source-search'))throw Error('Search loaded eagerly')
   globalSearch()
   const dialog=await waitFor(()=>document.querySelector('#source-search[open]'))
   const input=dialog.querySelector('form input:not([data-file-filter])')

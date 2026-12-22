@@ -21,7 +21,7 @@ import {setupHierarchy,ancestors} from './hierarchy.js'
 import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from './markdown-line.js'
 import {mathExpressions,extractMathBlock,openMathPreview} from './math-preview.mjs'
 import {setupDiagramPreviews} from './diagram-preview.mjs'
-import {setupSourceSearch} from './source-search.js'
+import {createLazySourceSearch} from './lazy-source-search.mjs'
 import {setupTraceDock} from './trace-dock.mjs'
 import {RecordStore} from './record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from './source-window.mjs'
@@ -5311,7 +5311,7 @@ evidenceFeature('検証表',async button=>{
   setupMatrix(worker,compareMatrixRow,snapshot.profileId,snapshot.snapshotId,button)
 },'matrix-open')
 
-const sourceSearch=setupSourceSearch(id=>{
+const sourceSearch=createLazySourceSearch(id=>{
   if(id==='spec'&&!raw&&!specTabs.current||id==='verification'&&rightKind!=='sva')return null
   const view=mounted.get(id)
   if(id==='rtl'&&view?.file?.artifactKind!=='rtl')return null
