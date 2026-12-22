@@ -1,0 +1,62 @@
+"""EXT-103 candidate: spec change (add/remove/modify) yields impacted requirement/link IDs only."""
+import sys, unittest
+from pathlib import Path
+from types import SimpleNamespace
+ROOT = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(ROOT))
+import change_impact
+
+
+def snap(sid, records, profile="P"):
+    return SimpleNamespace(root="R", profile=profile, snapshot_id=sid, records=records,
+                           record_digests={k: repr(sorted(v.items(), key=str)) for k, v in records.items()},
+                           sources={}, resolved=set(), runs={})
+
+
+def req(i, text, anchors=()):
+    return {"kind": "Requirement", "id": i, "statement": text, "sourceAnchors": list(anchors)}
+
+
+def trace(i, src, dst):
+    return {"kind": "Trace", "id": i, "from": {"id": src}, "to": {"id": dst}, "anchors": []}
+
+
+def base():
+    return {"REQ-A": req("REQ-A", "a"), "REQ-B": req("REQ-B", "b"),
+            "TR-A": trace("TR-A", "REQ-A", "REQ-A"), "TR-B": trace("TR-B", "REQ-B", "REQ-B")}
+
+
+def ids(rows):
+    return {r["id"] for r in rows}
+
+
+class SpecDeltaImpact(unittest.TestCase):
+    def test_modified_requirement_flags_only_its_links(self):
+        cur = base(); cur["REQ-A"] = req("REQ-A", "a2")
+        rows = change_impact.compare(snap("S1", base()), snap("S2", cur))
+        self.assertEqual(ids(rows), {"REQ-A", "TR-A"})
+        self.assertEqual(next(r for r in rows if r["id"] == "REQ-A")["change"], "record_changed")
+
+    def test_added_requirement_and_link(self):
+        cur = base(); cur["REQ-C"] = req("REQ-C", "c"); cur["TR-C"] = trace("TR-C", "REQ-C", "REQ-A")
+        rows = change_impact.compare(snap("S1", base()), snap("S2", cur))
+        self.assertEqual({r["id"]: r["change"] for r in rows if r["change"] != "review_candidate"},
+                         {"REQ-C": "added", "TR-C": "added"})
+        self.assertNotIn("TR-B", ids(rows)); self.assertNotIn("REQ-B", ids(rows))
+
+    def test_removed_requirement_still_reports_former_links(self):
+        cur = base(); del cur["REQ-A"]; del cur["TR-A"]
+        rows = change_impact.compare(snap("S1", base()), snap("S2", cur))
+        self.assertEqual(ids(rows), {"REQ-A", "TR-A"})
+        self.assertTrue(all(not r["present"] for r in rows))
+
+    def test_no_change_returns_nothing(self):
+        self.assertEqual(change_impact.compare(snap("S1", base()), snap("S2", base())), [])
+
+    def test_invalid_snapshot_pairs_rejected(self):
+        with self.assertRaises(ValueError):
+            change_impact.compare(snap("S1", base()), snap("S1", base()))
+        with self.assertRaises(ValueError):
+            change_impact.compare(snap("S1", base()), snap("S2", base(), profile="Q"))
+
+
+if __name__ == "__main__": unittest.main()
