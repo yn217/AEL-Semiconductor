@@ -8,7 +8,8 @@
     "docs/33-decision-table-workbench.md",
     "docs/34-operation-combination-workbench.md",
     "docs/35-operation-extraction-and-exploration.md",
-    "docs/36-specification-gap-review-workbench.md"
+    "docs/36-specification-gap-review-workbench.md",
+    "docs/27-browser-workbench-runtime.md"
   ],
   "rows": [
     {
@@ -495,16 +496,67 @@
       "requirementId": "PRD-024",
       "devTaskId": "DEV-018",
       "acceptanceId": "UIA-10"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-013",
+      "acceptanceId": "WEB-AT-01"
+    },
+    {
+      "requirementId": "PRD-015",
+      "devTaskId": "DEV-012",
+      "acceptanceId": "WEB-AT-02"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-005",
+      "acceptanceId": "WEB-AT-03"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-004",
+      "acceptanceId": "WEB-AT-04"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-002",
+      "acceptanceId": "WEB-AT-05"
+    },
+    {
+      "requirementId": "PRD-014",
+      "devTaskId": "DEV-015",
+      "acceptanceId": "WEB-AT-06"
+    },
+    {
+      "requirementId": "PRD-015",
+      "devTaskId": "DEV-017",
+      "acceptanceId": "WEB-AT-07"
+    },
+    {
+      "requirementId": "PRD-011",
+      "devTaskId": "DEV-012",
+      "acceptanceId": "WEB-AT-08"
+    },
+    {
+      "requirementId": "PRD-004",
+      "devTaskId": "DEV-017",
+      "acceptanceId": "WEB-AT-09"
+    },
+    {
+      "requirementId": "PRD-015",
+      "devTaskId": "DEV-001",
+      "acceptanceId": "WEB-AT-10"
     }
   ],
   "sourceDigests": {
     "docs/01-product-requirements.md": "457ca1d538f50d0117716b6e7f6988db0e0f7feee9b236b852eff08c2c695c70",
     "docs/05-acceptance.md": "9ae82791993869dd1b1391bbc6faa245aee7d52591a216fd1f02bc12bac82d36",
     "docs/07-workbench-interaction-detail.md": "c9d6e5dbcc9878f6135f554875ef93808e1a8390cf022b0c43f3a370aa3a2147",
-    "docs/11-mvp-implementation-plan.md": "6ea41c0336dbb8ead8ab6b6c8e5e7bb7b764fb67c299f29b6e770f720ec33a2e",
+    "docs/11-mvp-implementation-plan.md": "ae230dacfcd857fefd72f73aeb2ec30af108ab41780bb84129741918e80f273f",
     "docs/33-decision-table-workbench.md": "21da9020fe23ffbee102163bff59e1f546169f172547acb73e3ff68e9116b596",
     "docs/34-operation-combination-workbench.md": "0175d4345f874a90741dc4958b1e4895fd98e3e395c4ecacb9c12689e380b2d6",
-    "docs/35-operation-extraction-and-exploration.md": "982a1f6c3a2ede12fb24ad0a0cf84ab4ac5375c7e7ac5de0e3dc54af30e1c289",
-    "docs/36-specification-gap-review-workbench.md": "72b3cae96c36c849a170036b588f9b196d3483aeb01505b5f96de762982665df"
+    "docs/35-operation-extraction-and-exploration.md": "a3204aa52bcc6d99ccf838be53e658b62b963e959aace0c496cffd21a8f9d96e",
+    "docs/36-specification-gap-review-workbench.md": "72b3cae96c36c849a170036b588f9b196d3483aeb01505b5f96de762982665df",
+    "docs/27-browser-workbench-runtime.md": "77a6fbf7a61819096801fbb06fd8ec82e720ae0be7724e972277946631262241"
   }
 }

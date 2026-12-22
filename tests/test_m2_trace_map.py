@@ -46,3 +46,15 @@ class M2TraceMapTest(unittest.TestCase):
             target.write_bytes(target.read_bytes() + b'\nChanged requirement\n')
             with self.assertRaisesRegex(ValueError, 'Source document changed'):
                 validate(self.document, root)
+
+    def test_browser_acceptance_requires_its_source_and_mapping(self):
+        document = copy.deepcopy(self.document)
+        document['rows'] = [row for row in document['rows'] if row['acceptanceId'] != 'WEB-AT-06']
+        with self.assertRaisesRegex(ValueError, 'WEB-AT-06'):
+            validate(document)
+        document = copy.deepcopy(self.document)
+        name = 'docs/27-browser-workbench-runtime.md'
+        document['sources'].remove(name)
+        del document['sourceDigests'][name]
+        with self.assertRaisesRegex(ValueError, 'WEB-AT-'):
+            validate(document)

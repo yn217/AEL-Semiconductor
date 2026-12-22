@@ -33,7 +33,7 @@ def validate(document, root=ROOT):
         if sha256(content).hexdigest() != digests[name]:
             raise ValueError('Source document changed; review required: ' + name)
         texts.append(content.decode('utf8'))
-    source_ids = set(re.findall(r'\b(?:PRD|DEV|AT|UIA|DT-AT|OPC-AT|EXP-AT|GREV-AT)-\d+\b', '\n'.join(texts)))
+    source_ids = set(re.findall(r'\b(?:PRD|DEV|AT|UIA|WEB-AT|DT-AT|OPC-AT|EXP-AT|GREV-AT)-\d+\b', '\n'.join(texts)))
     required = (M2_REQUIREMENTS, M2_DEV_TASKS, M2_ACCEPTANCE)
     seen, coverage = set(), [set(), set(), set()]
     rows = document.get('rows')
