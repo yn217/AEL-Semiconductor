@@ -130,6 +130,11 @@ def _eligible(model, trace):
     return all(key in model.resolved and model.records[key]["lifecycle"] != "deprecated" for key in ids)
 
 
+def _parent_exists(model, item):
+    parent = item.get("parent") if item.get("kind") == "Requirement" else None
+    return not parent or parent in model.records
+
+
 def describe(model, trace, *, include_digest=True):
     key = trace["id"]
     if trace.get("kind") == "Trace":
@@ -139,7 +144,7 @@ def describe(model, trace, *, include_digest=True):
                    and model.profile in loader.profiles(trace)
                    and trace.get("lifecycle") != "deprecated"
                    and set(trace.get("sourceAnchors", [])) <= model.resolved)
-    allowed = allowed and model.review_sources_resolved(key)
+    allowed = allowed and model.review_sources_resolved(key) and _parent_exists(model, trace)
     state = "proposed"
     try:
         previous = _history(model, key)
@@ -168,7 +173,7 @@ def _review(model, body):
     if body["decision"] == "approved":
         if item["kind"] == "Trace" and not _eligible(model, item):
             raise ValueError("Trace is invalid or its anchors are unresolved")
-        if item["lifecycle"] == "deprecated" or not model.review_sources_resolved(key):
+        if item["lifecycle"] == "deprecated" or not model.review_sources_resolved(key) or not _parent_exists(model, item):
             raise ValueError("Inactive or unresolved target")
     reviewer = getpass.getuser()
     record = dict(schemaVersion=1, id="REV-" + uuid.uuid4().hex.upper(), title="Review " + key,
