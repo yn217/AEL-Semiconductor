@@ -1,15 +1,23 @@
-"""Agent task DAG and state contract (docs/85 7.2, state machine of docs/35). In-memory, no I/O."""
+"""Agent task DAG/state contract (docs/85 7.2, state machine of docs/35) and scheduler rules (docs/85 7.3).
+In-memory and pure decisions; no I/O, no model calls."""
 from dataclasses import dataclass, replace
 from threading import RLock
+from typing import Optional
 
 ROLES = frozenset({"inventory", "author", "linker", "planner", "counter_reviewer", "integrator", "validator", "human"})
-STATUSES = frozenset({"queued", "running", "proposed", "needs_review", "blocked", "failed", "canceled", "stale", "reviewed"})
+STATUSES = frozenset({"queued", "running", "proposed", "needs_review", "blocked", "failed", "canceled", "stale",
+                      "reviewed", "partial"})
 GENERATION_ROLES = frozenset({"author", "linker", "planner"})
 # Statuses whose output may be consumed ("valid"); the reviewed requirement is a separate, explicit mode.
 VALID_STATUSES = frozenset({"proposed", "needs_review", "reviewed"})
 REQUIRE_MODES = frozenset({"valid", "reviewed", "valid_or_blocked"})
 COMMIT_STATUSES = frozenset({"proposed", "needs_review", "blocked", "failed", "canceled"})
 NEEDS_INPUT_TARGETS = frozenset({"blocked", "needs_review"})
+
+UNKNOWN = "unknown"
+VALID_ARTIFACT_STATES = VALID_STATUSES
+DEFAULT_WORKERS, DEFAULT_RETRIES, DEFAULT_TIMEOUT_S = 2, 3, 120
+FORBIDDEN_CAPABILITIES = frozenset({"shell", "canonical_write", "external_exec"})
 
 
 class OrchestrationError(ValueError):
@@ -27,22 +35,30 @@ class Dependency:
 @dataclass(frozen=True)
 class AgentTask:
     id: str
-    role: str
-    taskKind: str
-    targetKey: str
-    inputDigest: str
-    contextManifestRef: str
-    attemptPolicy: dict
-    budgetRef: str
+    priority: int = 0
+    registered_at: float = 0
+    state: str = "queued"
     dependencies: tuple = ()
-    status: str = "queued"
-    revision: int = 0
+    reviewed_dependencies: frozenset = frozenset()
     attempts: int = 0
+    cost: int = 0
+    reason: Optional[str] = None
+    role: str = None
+    taskKind: str = None
+    targetKey: str = None
+    inputDigest: str = None
+    contextManifestRef: str = None
+    attemptPolicy: dict = None
+    budgetRef: str = None
+    revision: int = 0
     leaseToken: str = None
     leaseUntil: str = None
-    reason: str = None
     outputRefs: tuple = ()
     diagnostics: tuple = ()
+
+    @property
+    def status(self):
+        return self.state
 
 
 def _text(value, name):
@@ -73,7 +89,7 @@ def _validated(task):
     deps = tuple(_dependency(d) for d in task.dependencies)
     if len({d.taskId for d in deps}) != len(deps) or task.id in {d.taskId for d in deps}:
         raise OrchestrationError("invalid_dependency", f"duplicate or self dependency in {task.id}")
-    if task.status != "queued" or task.revision or task.attempts:
+    if task.state != "queued" or task.revision or task.attempts:
         raise OrchestrationError("invalid_field", "new tasks must start queued with revision 0 and no attempts")
     return replace(task, dependencies=deps)
 
@@ -182,7 +198,7 @@ class Orchestrator:
                 raise OrchestrationError("dependencies_not_ready", task_id)
             if task.attempts >= task.attemptPolicy["maxAttempts"]:
                 raise OrchestrationError("retry_exhausted", task_id)
-            task = replace(task, status="running", attempts=task.attempts + 1, leaseToken=lease_token,
+            task = replace(task, state="running", attempts=task.attempts + 1, leaseToken=lease_token,
                            leaseUntil=lease_until, reason=None)
             return self._put(task, "acquired", leaseToken=lease_token)
 
@@ -205,7 +221,7 @@ class Orchestrator:
                 raise OrchestrationError("missing_diagnostics", "blocked requires an explicit diagnostic")
             if status in ("proposed", "needs_review") and not outputRefs:
                 raise OrchestrationError("missing_output", f"{status} requires outputRefs")
-            task = replace(task, status=status, leaseToken=None, leaseUntil=None, reason=reason,
+            task = replace(task, state=status, leaseToken=None, leaseUntil=None, reason=reason,
                            outputRefs=tuple(outputRefs), diagnostics=task.diagnostics + tuple(diagnostics))
             return self._put(task, "committed", to=status)
 
@@ -218,7 +234,7 @@ class Orchestrator:
                     exhausted = task.attempts >= task.attemptPolicy["maxAttempts"]
                     to = "failed" if exhausted else "queued"
                     diag = task.diagnostics + (("retry_exhausted",) if exhausted else ())
-                    task = replace(task, status=to, leaseToken=None, leaseUntil=None, reason="lease_expired", diagnostics=diag)
+                    task = replace(task, state=to, leaseToken=None, leaseUntil=None, reason="lease_expired", diagnostics=diag)
                     changed.append(self._put(task, "lease_expired", to=to).id)
             return tuple(changed)
 
@@ -230,7 +246,7 @@ class Orchestrator:
             task = self._cas(task_id, expected_revision)
             if task.status not in ("proposed", "needs_review"):
                 raise OrchestrationError("invalid_transition", f"{task.status} -> reviewed")
-            return self._put(replace(task, status="reviewed", reason=None), "reviewed", actor=actor)
+            return self._put(replace(task, state="reviewed", reason=None), "reviewed", actor=actor)
 
     def retry(self, task_id, expected_revision):
         """Explicit retry: blocked/failed/canceled -> queued, refused once attempts reached the policy limit."""
@@ -240,7 +256,7 @@ class Orchestrator:
                 raise OrchestrationError("invalid_transition", f"{task.status} -> queued")
             if task.attempts >= task.attemptPolicy["maxAttempts"]:
                 raise OrchestrationError("retry_exhausted", task_id)
-            return self._put(replace(task, status="queued", reason=None), "retried")
+            return self._put(replace(task, state="queued", reason=None), "retried")
 
     def mark_stale(self, task_id, expected_revision, new_input_digest=None):
         """Any state -> stale after the input version changed. Output and logs are kept."""
@@ -250,5 +266,201 @@ class Orchestrator:
                 raise OrchestrationError("invalid_transition", "already stale")
             if new_input_digest is not None and new_input_digest == task.inputDigest:
                 raise OrchestrationError("not_stale", "input digest unchanged")
-            return self._put(replace(task, status="stale", leaseToken=None, leaseUntil=None, reason="input_changed"),
+            return self._put(replace(task, state="stale", leaseToken=None, leaseUntil=None, reason="input_changed"),
                              "stale", newInputDigest=new_input_digest)
+
+
+@dataclass(frozen=True)
+class SchedulerConfig:
+    workers: int = DEFAULT_WORKERS
+    max_retries: int = DEFAULT_RETRIES
+    timeout_s: int = DEFAULT_TIMEOUT_S
+    # The spec does not say whether a larger priority number runs first, nor the
+    # aging threshold or backoff values; None means "unknown", never a guess.
+    priority_order: Optional[str] = None
+    aging_after_s: Optional[float] = None
+    backoff_base_s: Optional[float] = None
+    backoff_cap_s: Optional[float] = None
+
+
+def config_for_provider(provider_limits=None, **overrides):
+    """Initial candidates, lowered (never raised) by provider-declared limits."""
+    limits = provider_limits or {}
+    cfg = SchedulerConfig(**overrides)
+    values = {}
+    for field_name, key in (("workers", "max_workers"), ("max_retries", "max_retries"),
+                            ("timeout_s", "timeout_s")):
+        cap = limits.get(key)
+        if cap is not None:
+            if type(cap) is not int or cap < 1:
+                raise ValueError(f"invalid provider limit {key}")
+            values[field_name] = min(getattr(cfg, field_name), cap)
+    return replace(cfg, **values)
+
+
+def _dep_id(d):
+    return d.taskId if isinstance(d, Dependency) else d
+
+
+def detect_cycle(tasks):
+    """Return a task id on a dependency cycle (or unknown dependency), else None."""
+    ids = {t.id for t in tasks}
+    deps = {t.id: tuple(_dep_id(d) for d in t.dependencies) for t in tasks}
+    for t in tasks:
+        for d in deps[t.id]:
+            if d not in ids:
+                return d
+    color = {}
+    for root in deps:
+        stack = [(root, iter(deps[root]))]
+        color.setdefault(root, 1)
+        while stack:
+            node, it = stack[-1]
+            for nxt in it:
+                if color.get(nxt) == 1:
+                    return nxt
+                if nxt not in color:
+                    color[nxt] = 1
+                    stack.append((nxt, iter(deps[nxt])))
+                    break
+            else:
+                color[node] = 2
+                stack.pop()
+    return None
+
+
+def _check_dag(tasks):
+    bad = detect_cycle(tasks)
+    if bad is not None:
+        raise ValueError(f"dependency cycle or unknown dependency: {bad}")
+
+
+def dependency_status(task, by_id):
+    """'satisfied' | 'failed' | 'waiting'. Only a failed dependency fails downstream."""
+    waiting = False
+    for item in task.dependencies:
+        d = _dep_id(item)
+        dep = by_id[d]
+        reviewed = d in task.reviewed_dependencies or (isinstance(item, Dependency) and item.require == "reviewed")
+        need = {"reviewed"} if reviewed else VALID_ARTIFACT_STATES
+        if dep.state == "failed" or (dep.state == "blocked" and dep.reason == "dependency_failed"):
+            return "failed"
+        if dep.state not in need:
+            waiting = True
+    return "waiting" if waiting else "satisfied"
+
+
+def propagate_blocked(tasks):
+    """Mark queued tasks with a failed dependency blocked (transitively); others untouched."""
+    _check_dag(tasks)
+    cur = {t.id: t for t in tasks}
+    changed = True
+    while changed:
+        changed = False
+        for t in list(cur.values()):
+            if t.state == "queued" and dependency_status(t, cur) == "failed":
+                cur[t.id] = replace(t, state="blocked", reason="dependency_failed")
+                changed = True
+    return [cur[t.id] for t in tasks]
+
+
+def sort_key(task, order):
+    return (-task.priority if order == "high_first" else task.priority, task.registered_at, task.id)
+
+
+def select_ready(tasks, config, running=0, now=None):
+    """Return (selected, aging_candidates). selected is None if priority_order is unknown."""
+    _check_dag(tasks)
+    by_id = {t.id: t for t in tasks}
+    ready = [t for t in tasks if t.state == "queued" and dependency_status(t, by_id) == "satisfied"]
+    aging = None
+    if config.aging_after_s is not None and now is not None:
+        aging = sorted(t.id for t in ready if now - t.registered_at >= config.aging_after_s)
+    if config.priority_order not in ("high_first", "low_first"):
+        return None, aging
+    slots = max(0, config.workers - running)
+    ready.sort(key=lambda t: sort_key(t, config.priority_order))
+    return [t.id for t in ready[:slots]], aging
+
+
+class Budget:
+    """Reserve before calling; a failed reservation means partial, not a call."""
+
+    def __init__(self, remaining):
+        if type(remaining) is not int or remaining < 0:
+            raise ValueError("invalid budget")
+        self.remaining = remaining
+        self._held = {}
+
+    def reserve(self, task_id, amount):
+        if amount < 0 or task_id in self._held:
+            raise ValueError("invalid reservation")
+        if amount > self.remaining:
+            return False
+        self.remaining -= amount
+        self._held[task_id] = amount
+        return True
+
+    def settle(self, task_id, actual):
+        held = self._held.pop(task_id)
+        self.remaining += max(0, held - actual)
+
+    def release(self, task_id):
+        self.remaining += self._held.pop(task_id)
+
+
+def start_task(task, budget):
+    """Reserve budget; return the task as running, or as partial when budget is short."""
+    if task.state != "queued":
+        raise ValueError("only queued tasks start")
+    if not budget.reserve(task.id, task.cost):
+        return replace(task, state="partial", reason="budget_exhausted"), False
+    return replace(task, state="running", attempts=task.attempts + 1), True
+
+
+def backoff_delay(attempt, config):
+    """Capped exponential delay; None (unknown) when base/cap are not configured."""
+    if config.backoff_base_s is None or config.backoff_cap_s is None:
+        return None
+    return min(config.backoff_cap_s, config.backoff_base_s * 2 ** max(0, attempt - 1))
+
+
+def decide_outcome(task, outcome, config):
+    """outcome: 'ok' | 'rate_limited' | 'malformed' | 'insufficient_evidence' | other.
+    Returns (new_task, retry_delay_s). Unclassified failures are not retried or guessed."""
+    if outcome == "ok":
+        return replace(task, state="proposed", reason=None), None
+    if outcome == "insufficient_evidence":
+        return replace(task, state="blocked", reason="needs_input"), None
+    if outcome in ("rate_limited", "malformed"):
+        if task.attempts > config.max_retries:
+            return replace(task, state="failed", reason="retry_limit"), None
+        reason = "backoff" if outcome == "rate_limited" else "repair_retry"
+        delay = backoff_delay(task.attempts, config) if outcome == "rate_limited" else 0
+        return replace(task, state="queued", reason=reason), delay
+    return replace(task, state="failed", reason=UNKNOWN), None
+
+
+def snapshot(tasks, artifacts, cursor):
+    return {"tasks": [vars(t) | {"dependencies": list(t.dependencies),
+                                 "reviewed_dependencies": sorted(t.reviewed_dependencies)}
+                      for t in tasks],
+            "artifacts": dict(artifacts), "cursor": cursor}
+
+
+def resume(snap):
+    """Restore tasks; running tasks return to queued (lease lost); nothing is dropped."""
+    tasks = []
+    for d in snap["tasks"]:
+        d = dict(d, dependencies=tuple(d["dependencies"]),
+                 reviewed_dependencies=frozenset(d["reviewed_dependencies"]))
+        if d["state"] == "running":
+            d["state"] = "queued"
+        tasks.append(AgentTask(**d))
+    return tasks, dict(snap["artifacts"]), snap["cursor"]
+
+
+def authorize_model_request(capabilities):
+    """Models get no shell or canonical-write capability."""
+    denied = sorted(set(capabilities) & FORBIDDEN_CAPABILITIES)
+    return (False, denied) if denied else (True, [])
