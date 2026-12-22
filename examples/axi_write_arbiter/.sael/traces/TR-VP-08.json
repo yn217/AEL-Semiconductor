@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-VP-08",
+  "title": "TR-VP-08",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-AWA-007"
+  },
+  "relation": "verified_by",
+  "to": {
+    "id": "VP-AWA-08"
+  },
+  "anchors": [],
+  "role": "verification",
+  "rationale": "仕様表に基づく未承認パタン候補。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

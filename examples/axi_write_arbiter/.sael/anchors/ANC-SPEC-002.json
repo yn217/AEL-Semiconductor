@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "ANC-SPEC-002",
+  "title": "ANC-SPEC-002",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Anchor",
+  "artifact": "ART-SPEC",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "50555aaf5fe19905f468028a47b7b79e80b68692c7ce8802c067c6759681eb67"
+  },
+  "snapshot": {
+    "contentHash": "cae3f91d18cef87629be6e8b3dfff099c4acd814e69619d4592c7282df9f37e3",
+    "span": {
+      "startLine": 14,
+      "startColumn": 1,
+      "endLine": 15,
+      "endColumn": 97
+    }
+  }
+}

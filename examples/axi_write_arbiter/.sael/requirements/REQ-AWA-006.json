@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AWA-006",
+  "title": "Fairness",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-006"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "transaction完了時にround-robin pointerを完了ownerの次へ更新する。2 initiatorが継続要求し、各transactionが有限時間で完了する仮定の下で、連続して同一initiatorだけを選択しない。絶対cycle待ち上限はtarget/initiator stallが無制限のため規定しない。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "ID_W=4 ADDR_W=32 DATA_W=32"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "transaction完了時にround-robin pointerを完了ownerの次へ更新する。2 initiatorが継続要求し、各transactionが有限時間で完了する仮定の下で、連続して同一initiatorだけを選択しない。絶対cycle待ち上限はtarget/initiator stallが無制限のため規定しない。",
+      "timing": "clkのposedgeのpre/postと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}
