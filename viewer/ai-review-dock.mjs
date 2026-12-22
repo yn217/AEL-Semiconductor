@@ -1,4 +1,5 @@
 import {request as fetch} from './connection.mjs'
+import {compareJudgments,conclusionLabel} from './ai-judgment-compare.mjs'
 import {aiDockPlacement,aiDockAvailableWidth} from './ai-dock-placement.mjs'
 // Displays source-validated review candidates from the task runner. Results
 // stay in this page session and never change an approval or execution record.
@@ -106,6 +107,17 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
     const scope=currentKey(), rows=results.get(scope)||[]
     content.append(node('p',follow?'対象 · '+(requirement?.id||'未選択'):'固定対象 · '+scope.split('/').at(-1)))
     if(!rows.length)content.append(node('p','この対象の判断候補はありません。'))
+    if(rows.length>1){
+      const comparison=compareJudgments(rows), box=node('section','')
+      box.className='ai-judgment-compare';box.append(node('strong','複数AI判断の比較（多数決・自動承認なし）'))
+      if(comparison.inputDiffers)box.append(node('p','入力版が異なる回答があります。異なる版の値は比較せず別群で表示します。'))
+      for(const group of comparison.groups){
+        box.append(node('p','入力 '+String(group.inputDigest).slice(0,12)+' · '+conclusionLabel[group.conclusion]+' · '+group.models.join(', ')))
+        for(const item of group.evidence)box.append(node('small',(item.shared?'共通根拠 ':'根拠差 ')+item.artifactId+' L'+
+          item.span.startLine+'–'+item.span.endLine+' · '+item.models.join(', ')))
+      }
+      content.append(box)
+    }
     for(const result of rows){
       const card=node('article','')
       const verdict={supported:'現入力で支持',contradicted:'反証候補',insufficient:'判断材料不足'}[result.verdict]||'未判定'
