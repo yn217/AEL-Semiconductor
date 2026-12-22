@@ -143,51 +143,114 @@ def detection_regressions(before, after):
 
 
 MUTATION_STATUSES = ("killed", "survived", "equivalent_candidate", "invalid", "timeout", "not_run")
-MUTATION_KINDS = ("spec", "rtl")
+MUTATION_STATES = MUTATION_STATUSES
+MUTATION_KINDS = ("rtl", "spec")
+
+
+class MutationResult(str):
+    """Mutation state that compares equal to its state string and also exposes dict-style access."""
+
+    def __new__(cls, state, **details):
+        obj = super().__new__(cls, state)
+        obj.details = dict(details, state=state)
+        return obj
+
+    def __getitem__(self, key):
+        if isinstance(key, str):
+            return self.details[key]
+        return str.__getitem__(self, key)
+
+    def get(self, key, default=None):
+        return self.details.get(key, default)
+
+
+def _run_status(run):
+    if run is None:
+        return None
+    return run.get("status", run.get("result"))
 
 
 def classify_mutation(case, baseline, mutant, compiled=True, equivalent_reviewed=False):
-    """Mutation status (docs 6). baseline/mutant: dict(result=PASS|FAIL|timeout, failedCheckers=[...]) or None.
+    """Mutation state (docs 6). baseline/mutant: dict(status|result=PASS|FAIL|compile_error|timeout|not_run, failedCheckers=[...]) or None.
 
-    killed only if the baseline PASSes and an expected checker FAILs on a compiled mutant.
+    killed only if the baseline PASSes and an intended checker FAILs on a compiled mutant.
+    Returns a MutationResult (a str equal to the state, with ["state"], ["id"], ["reason"] access).
     """
+    cid = case.get("id")
+
+    def res(state, reason=None):
+        extra = dict(id=cid)
+        if reason:
+            extra["reason"] = reason
+        return MutationResult(state, **extra)
+
     if case.get("mutationKind") not in MUTATION_KINDS:
-        return "invalid"
-    if baseline is None or mutant is None:
-        return "not_run"
-    if "timeout" in (baseline.get("result"), mutant.get("result")):
-        return "timeout"
-    if baseline.get("result") != "PASS" or not compiled:
-        return "invalid"
-    if mutant.get("result") == "FAIL":
-        expected = set(case.get("expectedDetectionRefs") or [])
-        return "killed" if expected & set(mutant.get("failedCheckers") or []) else "survived"
-    if mutant.get("result") == "PASS":
-        return "equivalent_candidate" if equivalent_reviewed else "survived"
-    return "invalid"
+        return res("invalid", "mutation case or kind unresolved")
+    if ("baselineDigest" in case or "mutatedArtifactDigest" in case) and not (
+            case.get("baselineDigest") and case.get("mutatedArtifactDigest")):
+        return res("invalid", "artifact digest unresolved")
+    b, m = _run_status(baseline), _run_status(mutant)
+    if "timeout" in (b, m):
+        return res("timeout")
+    if b in (None, "not_run") or m in (None, "not_run"):
+        return res("not_run")
+    if b != "PASS":
+        return res("invalid", "baseline control did not PASS; experiment void")
+    if not compiled or m == "compile_error":
+        return res("invalid", "compile failure is never killed")
+    if m == "PASS":
+        reviewed = equivalent_reviewed or case.get("equivalentCandidate")
+        return res("equivalent_candidate" if reviewed else "survived")
+    if m != "FAIL":
+        return res("invalid", "unknown mutant status")
+    intended = set(case.get("expectedDetectionRefs") or [])
+    failed = set(mutant.get("failedCheckers") or [])
+    if intended and intended & failed:
+        return res("killed")
+    return res("survived", "failed, but not by an intended checker" if intended else "no expectedDetectionRefs")
 
 
-def mutation_score(statuses, approved_equivalent=()):
-    """killed / approved valid non-equivalent mutations; unresolved ones are listed and block completion."""
-    excluded = set(approved_equivalent)
-    killed = denom = 0
+def mutation_score(results, approved_equivalent=()):
+    """score = killed / approved valid non-equivalent mutants; null when the denominator is 0.
+
+    results: {id: state} or [{id, state}]. Unresolved mutants are listed and block completion.
+    """
+    if isinstance(results, dict):
+        items = sorted(results.items())
+    else:
+        items = [(r["id"], r["state"]) for r in results]
+    approved = set(approved_equivalent)
+    counts = {s: 0 for s in MUTATION_STATES}
+    denominator = killed = 0
     unresolved = []
-    for mid, s in sorted(statuses.items()):
-        if s == "invalid" or (mid in excluded and s == "equivalent_candidate"):
+    for mid, state in items:
+        counts[state] = counts.get(state, 0) + 1
+        if state == "invalid" or (mid in approved and state == "equivalent_candidate"):
             continue
-        if s in ("killed", "survived"):
-            denom += 1
-            killed += s == "killed"
+        if state in ("killed", "survived"):
+            denominator += 1
+            killed += state == "killed"
         else:
             unresolved.append(mid)
-    return dict(score=killed / denom if denom else None, killed=killed, denominator=denom,
-                unresolved=unresolved, complete=not unresolved and denom > 0,
+    return dict(score=killed / denominator if denominator else None, killed=killed, denominator=denominator,
+                counts=counts, unresolved=unresolved, unjudged=len(unresolved),
+                complete=not unresolved and denominator > 0,
                 note="finite mutation set; not proof of complete detection capability")
 
 
-def quality_metrics(universe, patterns, mutation=None):
-    """Separate indicators (docs 7), no aggregate score. Not-run or unknown values are None."""
+def quality_metrics(universe, patterns=None, mutation=None):
+    """Separate indicators (docs 7), no aggregate score. Not-run or unknown values are None.
+
+    Given a dict of precomputed values, passes them through; given (universe, patterns[, mutation]), computes them.
+    """
+    if isinstance(universe, dict) and patterns is None:
+        names = ("obligationMappingRate", "evidenceResolutionRate", "conditionSplitRate", "observationMappingRate",
+                 "falseAlarmRate", "mutationScore", "unprocessedCount", "executionCost")
+        out = {n: universe.get(n) for n in names}
+        out["combinedScore"] = None
+        return out
     universe = set(universe)
+    patterns = list(patterns or [])
     covered = set()
     for p in patterns:
         covered |= valid_covers(p) & universe
@@ -198,4 +261,13 @@ def quality_metrics(universe, patterns, mutation=None):
     return dict(obligationCoverage=len(covered) / len(universe) if universe else None,
                 unhandledCount=len(universe - covered), unhandled=sorted(universe - covered),
                 mutationScore=mutation_score(mutation)["score"] if mutation is not None else None,
-                executionCost=cost)
+                executionCost=cost, combinedScore=None)
+
+
+def reduction_gate(proposal, before, after):
+    """Approval gate: no unmatched targets and no detection regression (docs 4, 6)."""
+    reasons = []
+    if proposal.get("status") != "ok" or not proposal.get("approvable"):
+        reasons.append("proposal not approvable")
+    reasons += ["detection regression: " + m for m in detection_regressions(before, after)]
+    return dict(approvable=not reasons, reasons=sorted(set(reasons)))
