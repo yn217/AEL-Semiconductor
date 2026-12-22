@@ -24,7 +24,7 @@ import {setupTraceDock} from './trace-dock.mjs'
 import {setupInspector} from './inspector.mjs'
 import {setupAiReviewDock} from './ai-review-dock.mjs'
 import {RecordStore} from './record-store.mjs'
-import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine} from './source-window.mjs'
+import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from './source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
@@ -2292,6 +2292,10 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     syntaxAnalysis={tokens:rows.map(()=>[]),states:[],failed:true}
   }
   if(controller.signal.aborted||epochs.get(id)!==epoch||sourceLoadTickets.get(id)!==loadTicket)return
+  if(savedScroll){
+    const latest=latestSourceScroll(savedScroll,pane,prior?.node)
+    savedScroll[0]=latest[0];savedScroll[1]=latest[1]
+  }
   const domStarted=renderMetrics?performance.now():0
   const codeTokens=syntaxAnalysis?.tokens
   if(keep){
@@ -4977,7 +4981,12 @@ $('candidate-preview').onclick=()=>{
 }
 $('follow').onclick=()=>{
   follow=!follow
-  if(!follow){pinned=null;render();return}
+  if(!follow){
+    pinned=null
+    for(const id of ['spec','rtl','verification'])centerPane.cancel($(id))
+    preserveSpecScroll=true;preserveRTLScroll=true;preserveRightScroll=true
+    render();return
+  }
   // Resume on the next selection without moving either pane.
   $('follow').classList.add('on');$('follow').textContent='承認リンク追従 ON'
   $('follow').setAttribute('aria-pressed','true')

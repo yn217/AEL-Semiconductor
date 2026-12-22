@@ -86,7 +86,7 @@ export function focusHorizontalDelta(mark,pane){
 export function createPaneCenterQueue(requestFrame=callback=>requestAnimationFrame(callback)){
   const pending=new Map()
   let scheduled=false
-  return (pane,row,controls,isCurrent=()=>true,contextLines=0)=>{
+  const enqueue=(pane,row,controls,isCurrent=()=>true,contextLines=0)=>{
     if(!row)return
     pending.set(pane,{row,controls,isCurrent,contextLines})
     if(scheduled)return
@@ -110,6 +110,8 @@ export function createPaneCenterQueue(requestFrame=callback=>requestAnimationFra
       }
     })
   }
+  enqueue.cancel=pane=>pending.delete(pane)
+  return enqueue
 }
 
 // Return the old row index only for unchanged source text in the overlap.
@@ -689,4 +691,8 @@ export function syncMappedTabStop(pane,preferredLine){
   for(const row of rows)if(row.tabIndex!==(row===stop?0:-1))row.tabIndex=row===stop?0:-1
   if(stop)mappedStops.set(pane,stop)
   else mappedStops.delete(pane)
+}
+// Preserve the latest user scroll when an asynchronous source refresh finishes.
+export function latestSourceScroll(saved,pane,previousNode){
+  return saved&&previousNode&&pane.contains(previousNode)?[pane.scrollLeft,pane.scrollTop]:saved
 }

@@ -30,6 +30,11 @@ frame()
 assert.deepEqual(events,['read a','read b','write a','write b'])
 assert.equal(a.scrollTop,110)
 assert.equal(stale.scrollTop,0)
+const canceled=pane('canceled')
+center(canceled,row('canceled'),false)
+center.cancel(canceled)
+frame()
+assert.equal(canceled.scrollTop,0)
 const wide={
   scrollTop:0,scrollLeft:0,
   contains:()=>true,

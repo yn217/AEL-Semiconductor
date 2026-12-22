@@ -151,6 +151,11 @@ try{
   const specScroll=specPane.scrollTop, selectedText=find('#spec mark')?.textContent
   change('#right-kind','rtl')
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  if(!(specScroll>0&&Math.abs(specPane.scrollTop-specScroll)<=1))checks.push({
+    check:'Specification scroll diagnostics',passed:false,before:specScroll,after:specPane.scrollTop,
+    scrollHeight:specPane.scrollHeight,clientHeight:specPane.clientHeight,
+    split:find('#workspace')?.dataset.mobileSplit
+  })
   check(specScroll>0&&Math.abs(specPane.scrollTop-specScroll)<=1,'RTL switch preserves specification scroll')
   check(!!selectedText&&find('#spec mark')?.textContent===selectedText,'RTL switch preserves specification selection')
   const follow=find('#follow'), rtlPane=find('#rtl')
