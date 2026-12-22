@@ -484,7 +484,7 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
   body{height:auto;min-height:100dvh}
   #work-area{flex:1 0 380px;min-height:380px}
   #workspace{min-height:380px}
-  #workspace #spec,#workspace #rtl,#workspace #verification{min-height:110px}
+  #workspace #spec,#workspace #rtl,#workspace #verification{min-height:110px!important}
   #workspace #links,#workspace #interface,#workspace #topology{max-height:56px;overflow:auto;flex-shrink:0}
   body>footer{flex-shrink:0}
 }
