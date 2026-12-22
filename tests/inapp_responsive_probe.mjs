@@ -38,6 +38,16 @@ try{
           find('[data-pane="spec"]').click()
         }else{
           checks.panes=visible(spec)&&visible(rtl)&&[spec,rtl].every(p=>rect(p).width>=300&&rect(p).height>=110)
+          if(w<=1100&&h<=650){
+            const split=find('#split-orientation'), swap=find('#swap')
+            const wasStacked=split.getAttribute('aria-pressed')
+            split.click()
+            checks.alternateSplit=[spec,rtl].every(p=>visible(p)&&rect(p).width>=300&&rect(p).height>=100)
+            swap.click()
+            checks.swapped=[spec,rtl].every(p=>visible(p)&&rect(p).height>=100)
+            swap.click();split.click()
+            checks.orientationRestored=split.getAttribute('aria-pressed')===wasStacked
+          }
         }
         results.push({window:[width,height],zoomEquivalent:zoom,viewport:[win.innerWidth,win.innerHeight],theme,
           panes:[spec,rtl].map(e=>[rect(e).width,rect(e).height].map(Math.round)),

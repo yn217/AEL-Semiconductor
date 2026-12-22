@@ -15,7 +15,7 @@
       "panes": [
         [
           435,
-          217
+          253
         ],
         [
           532,
@@ -43,7 +43,7 @@
       "panes": [
         [
           435,
-          217
+          253
         ],
         [
           532,
@@ -81,7 +81,10 @@
       "checks": {
         "theme": true,
         "noPageOverflow": true,
-        "panes": true
+        "panes": true,
+        "alternateSplit": true,
+        "swapped": true,
+        "orientationRestored": true
       },
       "passed": true
     },
@@ -109,7 +112,10 @@
       "checks": {
         "theme": true,
         "noPageOverflow": true,
-        "panes": true
+        "panes": true,
+        "alternateSplit": true,
+        "swapped": true,
+        "orientationRestored": true
       },
       "passed": true
     },
