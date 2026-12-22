@@ -63,6 +63,11 @@ class ResolverTest(unittest.TestCase):
                  patch("resolver._windows", side_effect=AssertionError):
                 self.assertEqual(resolve(moved, anchor, search=False)["status"], "changed")
             self.assertEqual(resolve(moved, anchor)["span"]["startLine"], 27)
+            ten = edited("ten", "".join("// c%d\n" % i for i in range(10)) + text)
+            result = resolve(ten, anchor)
+            self.assertEqual(result["status"], "resolved")
+            self.assertEqual(result["span"]["startLine"], anchor["snapshot"]["span"]["startLine"] + 10)
+            self.assertEqual(len(result["candidates"]), 1)
             duplicate = edited("duplicate", text.replace(line, line + "\n  " + line))
             result = resolve(duplicate, anchor)
             self.assertEqual(result["status"], "ambiguous")
