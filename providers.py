@@ -9,7 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from task_router import ProviderSpec
+from task_router import ProviderSpec, _json_text_bytes
 
 
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
@@ -198,7 +198,7 @@ def _endpoint(base_url):
     return base_url.rstrip("/") + "/responses"
 
 
-def _context(task, assignment):
+def _context(task, assignment, *, include_text=True):
     try:
         requirements = json.loads(assignment.preamble.decode("utf-8"))
     except (UnicodeError, json.JSONDecodeError) as exc:
@@ -208,7 +208,7 @@ def _context(task, assignment):
         ranges.append({"artifactId": ref.artifact_id, "rangeId": ref.range_id,
                        "startByte": ref.start_byte, "endByte": ref.end_byte,
                        "startLine": ref.start_line, "endLine": ref.end_line,
-                       "digest": ref.digest, "text": raw.decode("utf-8", errors="replace")})
+                       "digest": ref.digest, "text": raw.decode("utf-8", errors="replace") if include_text else ""})
     return {"task": {"taskId": task.task_id, "snapshotId": task.snapshot_id,
                      "profileId": task.profile_id, "kind": task.kind,
                      "inputDigest": assignment.input_digest},
@@ -323,10 +323,23 @@ class ResponsesAdapter:
             schema_name = "sael_verification_pattern_candidates"
         else:
             raise ValueError("provider adapter does not support this task kind")
+        # Serialize metadata with empty text first. JSON string bodies can be
+        # sized independently, so oversized assignments never need a decoded
+        # copy or a full serialized prompt.
+        context = _context(task, assignment, include_text=False)
+        context_bytes = len(json.dumps(context, ensure_ascii=False).encode("utf-8"))
+        context_bytes += sum(_json_text_bytes(raw) for _, raw in assignment.contexts)
+        logical_input_bytes = (len(instructions.encode("utf-8")) + context_bytes +
+                               len(json.dumps(schema, ensure_ascii=False,
+                                              separators=(",", ":")).encode("utf-8")))
+        if logical_input_bytes > self.max_input_bytes:
+            raise ValueError("serialized provider input exceeds configured maxInputBytes")
+        for entry, (_, raw) in zip(context["assignedRanges"], assignment.contexts):
+            entry["text"] = raw.decode("utf-8", errors="replace")
         payload = {
             "model": self.model_id,
             "instructions": instructions,
-            "input": json.dumps(_context(task, assignment), ensure_ascii=False),
+            "input": json.dumps(context, ensure_ascii=False),
             "store": False,
             "max_output_tokens": self.max_output_tokens,
             "text": {"format": {"type": "json_schema", "name": schema_name,
@@ -334,15 +347,6 @@ class ResponsesAdapter:
         }
         if self.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.reasoning_effort}
-        # Provider route planning bounds raw context bytes. This second check
-        # measures the actual logical prompt after JSON escaping, including
-        # instructions and the structured-output schema, before network I/O.
-        logical_input_bytes = (len(payload["instructions"].encode("utf-8")) +
-                               len(payload["input"].encode("utf-8")) +
-                               len(json.dumps(schema, ensure_ascii=False,
-                                              separators=(",", ":")).encode("utf-8")))
-        if logical_input_bytes > self.max_input_bytes:
-            raise ValueError("serialized provider input exceeds configured maxInputBytes")
         request = urllib.request.Request(
             _endpoint(self.base_url), data=json.dumps(payload).encode("utf-8"),
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},

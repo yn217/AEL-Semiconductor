@@ -1,4 +1,5 @@
 import json
+from dataclasses import replace
 import os
 import tempfile
 import unittest
@@ -54,6 +55,43 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(body["text"]["format"]["type"], "json_schema")
         self.assertEqual(body["model"], "configured-model")
         self.assertEqual(body["reasoning"], {"effort": "high"})
+
+    def test_prompt_preflight_matches_wire_size_at_boundary(self):
+        assignment = SimpleNamespace(**vars(self.assignment))
+        assignment.contexts = ((self.ref, b'ASCII "\n\\\x01'),
+                               (self.ref, "日本語😀".encode("utf8")),
+                               (self.ref, b"invalid\xff"))
+        adapter = ResponsesAdapter("ASTRA", "configured-model", "https://api.openai.com/v1",
+                                   "TEST_PROVIDER_KEY", max_input_bytes=1_000_000)
+        with patch.dict(os.environ, {"TEST_PROVIDER_KEY": "test"}), \
+                patch("providers._open_provider", side_effect=RuntimeError("transport reached")) as call:
+            with self.assertRaisesRegex(RuntimeError, "transport reached"):
+                adapter.generate(self.task, assignment)
+            body = json.loads(call.call_args.args[0].data)
+            schema = body["text"]["format"]["schema"]
+            size = (len(body["instructions"].encode("utf8")) + len(body["input"].encode("utf8"))
+                    + len(json.dumps(schema, ensure_ascii=False, separators=(",", ":")).encode("utf8")))
+            call.reset_mock()
+            with self.assertRaisesRegex(RuntimeError, "transport reached"):
+                replace(adapter, max_input_bytes=size).generate(self.task, assignment)
+            self.assertEqual(call.call_count, 1)
+            call.reset_mock()
+            with self.assertRaisesRegex(ValueError, "serialized provider input"):
+                replace(adapter, max_input_bytes=size-1).generate(self.task, assignment)
+            call.assert_not_called()
+
+    def test_oversized_ascii_context_is_not_decoded(self):
+        class NoDecode(bytes):
+            def decode(self, *_args, **_kwargs):
+                raise AssertionError("oversized source was decoded")
+        assignment = SimpleNamespace(**vars(self.assignment))
+        assignment.contexts = ((self.ref, NoDecode(b"x" * 1_000_000)),)
+        adapter = ResponsesAdapter("ASTRA", "configured-model", "https://api.openai.com/v1",
+                                   "TEST_PROVIDER_KEY", max_input_bytes=15_000)
+        with patch.dict(os.environ, {"TEST_PROVIDER_KEY": "test"}), patch("providers._open_provider") as call:
+            with self.assertRaisesRegex(ValueError, "serialized provider input"):
+                adapter.generate(self.task, assignment)
+            call.assert_not_called()
 
     def test_reasoning_effort_config_is_validated(self):
         config = {"providers": [{"providerId": "ASTRA", "modelId": "configured-model",
