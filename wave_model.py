@@ -1,0 +1,153 @@
+"""Candidate data model for docs/61 9.1 (WaveArtifact, SignalBinding, WaveEvent)."""
+import json
+import re
+from fractions import Fraction
+from pathlib import Path
+
+UNIT_FS = {"fs": 1, "ps": 10**3, "ns": 10**6, "us": 10**9, "ms": 10**12, "s": 10**15}
+UNIT_RE = re.compile(r"(1|10|100)(fs|ps|ns|us|ms|s)")
+SCHEMA = Path(__file__).resolve().parent / "schemas" / "waveform-analysis-candidate.schema.json"
+
+ARTIFACT_KEYS = {"artifactRef", "runId", "format", "tickUnit", "sourceDigest", "signalTableRef", "coveredRanges"}
+BINDING_KEYS = {"waveSignalId", "instancePath", "declaredRange", "type", "aliasGroup", "rtlSignalRef", "quality"}
+EVENT_KEYS = {"signalId", "tick", "value", "region", "sequenceWithinTick"}
+
+
+def _tick(value, name):
+    if type(value) is not int or value < 0:
+        raise ValueError(f"{name} must be a non-negative integer")
+    return value
+
+
+def _keys(obj, allowed, required, name):
+    if not isinstance(obj, dict):
+        raise ValueError(f"{name} must be an object")
+    extra = set(obj) - allowed
+    missing = required - set(obj)
+    if extra or missing:
+        raise ValueError(f"{name}: unexpected {sorted(extra)} missing {sorted(missing)}")
+
+
+def _text(obj, key):
+    if not isinstance(obj[key], str) or not obj[key]:
+        raise ValueError(f"{key} must be a non-empty string")
+
+
+def unit_femtoseconds(tick_unit):
+    match = UNIT_RE.fullmatch(tick_unit) if isinstance(tick_unit, str) else None
+    if not match:
+        raise ValueError(f"unsupported tickUnit {tick_unit!r}")
+    return int(match.group(1)) * UNIT_FS[match.group(2)]
+
+
+def ticks_to_femtoseconds(tick, tick_unit):
+    return _tick(tick, "tick") * unit_femtoseconds(tick_unit)
+
+
+def convert_tick(tick, from_unit, to_unit):
+    """Exact conversion; the result is a Fraction, never rounded."""
+    return Fraction(ticks_to_femtoseconds(tick, from_unit), unit_femtoseconds(to_unit))
+
+
+def check_ranges(ranges):
+    """Half-open [start,end) ranges, sorted and non-overlapping. Ticks between them are dump gaps."""
+    previous_end = None
+    for item in ranges:
+        _keys(item, {"start", "end"}, {"start", "end"}, "range")
+        start, end = _tick(item["start"], "start"), _tick(item["end"], "end")
+        if start >= end:
+            raise ValueError("range must have start < end")
+        if previous_end is not None and start < previous_end:
+            raise ValueError("ranges must be sorted and non-overlapping")
+        previous_end = end
+
+
+def gaps(ranges):
+    check_ranges(ranges)
+    return [{"start": a["end"], "end": b["start"]} for a, b in zip(ranges, ranges[1:]) if a["end"] < b["start"]]
+
+
+def check_value(value):
+    if not isinstance(value, dict) or value.get("kind") not in ("logic", "real"):
+        raise ValueError("value.kind must be logic or real")
+    if value["kind"] == "logic":
+        _keys(value, {"kind", "bits"}, {"kind", "bits"}, "value")
+        if not isinstance(value["bits"], str) or not re.fullmatch(r"[01XZxz]+", value["bits"]):
+            raise ValueError("logic bits must be 0/1/X/Z")
+    else:
+        _keys(value, {"kind", "value"}, {"kind", "value"}, "value")
+        if not isinstance(value["value"], str) or not value["value"]:
+            raise ValueError("real value must be a non-empty string")
+        try:
+            Fraction(value["value"])
+        except (ValueError, ZeroDivisionError):
+            raise ValueError("real value must be an exact decimal or fraction string") from None
+
+
+def check_artifact(obj):
+    _keys(obj, ARTIFACT_KEYS, ARTIFACT_KEYS, "WaveArtifact")
+    for key in ("artifactRef", "runId", "format", "signalTableRef"):
+        _text(obj, key)
+    unit_femtoseconds(obj["tickUnit"])
+    if not isinstance(obj["sourceDigest"], str) or not re.fullmatch(r"sha256:[a-f0-9]{64}", obj["sourceDigest"]):
+        raise ValueError("sourceDigest must be sha256:<64 hex>")
+    if not isinstance(obj["coveredRanges"], list):
+        raise ValueError("coveredRanges must be an array")
+    check_ranges(obj["coveredRanges"])
+    return obj
+
+
+def check_binding(obj):
+    _keys(obj, BINDING_KEYS, BINDING_KEYS - {"aliasGroup", "rtlSignalRef"}, "SignalBinding")
+    for key in ("waveSignalId", "instancePath", "aliasGroup", "rtlSignalRef"):
+        if key in obj:
+            _text(obj, key)
+    declared = obj["declaredRange"]
+    if declared is not None:
+        _keys(declared, {"msb", "lsb"}, {"msb", "lsb"}, "declaredRange")
+        if any(type(declared[k]) is not int for k in declared):
+            raise ValueError("declaredRange msb/lsb must be integers")
+    if obj["type"] not in ("logic", "real", "unknown"):
+        raise ValueError("type must be logic, real or unknown")
+    if obj["quality"] not in ("exact", "inferred", "unknown"):
+        raise ValueError("quality must be exact, inferred or unknown")
+    return obj
+
+
+def check_event(obj):
+    _keys(obj, EVENT_KEYS, {"signalId", "tick", "value"}, "WaveEvent")
+    _text(obj, "signalId")
+    _tick(obj["tick"], "tick")
+    check_value(obj["value"])
+    if "region" in obj:
+        _text(obj, "region")
+    if "sequenceWithinTick" in obj:
+        _tick(obj["sequenceWithinTick"], "sequenceWithinTick")
+    return obj
+
+
+def value_at(artifact, events, signal_id, tick):
+    """Value of a signal at `tick`. Ticks in a dump gap, or whose latest value lies
+    before the covering range, are unknown; gaps are never filled from earlier values."""
+    _tick(tick, "tick")
+    covering = next((r for r in artifact["coveredRanges"] if r["start"] <= tick < r["end"]), None)
+    if covering is None:
+        return {"state": "unknown", "reason": "dump-gap"}
+    best = None
+    for event in events:
+        if event["signalId"] != signal_id or event["tick"] > tick:
+            continue
+        key = (event["tick"], event.get("sequenceWithinTick", -1))
+        if best is None or key >= best[0]:
+            best = (key, event)
+    if best is None:
+        return {"state": "unknown", "reason": "no-prior-value"}
+    previous = [r for r in artifact["coveredRanges"] if r["end"] <= covering["start"]]
+    contiguous = previous and previous[-1]["end"] == covering["start"]
+    if best[1]["tick"] < covering["start"] and not (contiguous or covering["start"] == 0):
+        return {"state": "unknown", "reason": "dump-gap"}
+    return {"state": "known", "value": best[1]["value"], "tick": best[1]["tick"]}
+
+
+def schema():
+    return json.loads(SCHEMA.read_text(encoding="utf-8"))
