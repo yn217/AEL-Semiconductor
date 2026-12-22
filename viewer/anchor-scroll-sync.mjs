@@ -32,10 +32,15 @@ export function selectedScrollAnchor(anchors,artifact=null,explicit=null){
 export function createScrollAnchorResolver({yieldControl=yieldToEventLoop,onReady=()=>{}}={}){
   const entries=new WeakMap()
   return function resolve(anchors,artifact=null,explicit=null){
+    const existing=entries.get(anchors)
+    if(existing)existing.wanted=explicit?.valid&&(!artifact||explicit.artifact===artifact)?null:artifact
     if(explicit?.valid&&(!artifact||explicit.artifact===artifact))return explicit
     if(!artifact||anchors.length<1024)return selectedScrollAnchor(anchors,artifact,explicit)
     let entry=entries.get(anchors)
     if(!entry){entry={first:new Map(),cursor:0,pending:false,done:false,overflow:false,extra:new Map()};entries.set(anchors,entry)}
+    // A file switch can arrive while an earlier lookup is yielding. Keep the
+    // latest request even when it is already cached.
+    entry.wanted=artifact
     if(entry.first.has(artifact))return entry.first.get(artifact)
     if(entry.extra.has(artifact))return entry.extra.get(artifact)
     if(!entry.pending&&!entry.done){
@@ -43,6 +48,7 @@ export function createScrollAnchorResolver({yieldControl=yieldToEventLoop,onRead
       void (async()=>{
         while(entry.cursor<anchors.length){
           await yieldControl()
+          if(entry.wanted===null)break
           const end=Math.min(entry.cursor+2048,anchors.length)
           for(;entry.cursor<end;entry.cursor++){
             const anchor=anchors[entry.cursor]
@@ -51,7 +57,7 @@ export function createScrollAnchorResolver({yieldControl=yieldToEventLoop,onRead
               entry.first.set(anchor.artifact,anchor)
             }
           }
-          if(entry.overflow||entry.first.has(artifact))break
+          if(entry.overflow||entry.first.has(entry.wanted))break
         }
         entry.pending=false;entry.done=entry.overflow||entry.cursor>=anchors.length
         onReady(anchors)
@@ -59,19 +65,25 @@ export function createScrollAnchorResolver({yieldControl=yieldToEventLoop,onRead
     }
     if(entry.pending||!entry.overflow)return null
     entry.pending=true
+    const requested=artifact
     void (async()=>{
       let found=null
       // An uncached file may have appeared before the index reached its cap.
       for(let first=0;first<anchors.length;first+=2048){
         await yieldControl()
+        if(entry.wanted!==requested){
+          entry.pending=false
+          onReady(anchors)
+          return
+        }
         for(let i=first;i<Math.min(first+2048,anchors.length);i++){
           const anchor=anchors[i]
-          if(anchor?.valid&&anchor.artifact===artifact){found=anchor;break}
+          if(anchor?.valid&&anchor.artifact===requested){found=anchor;break}
         }
         if(found)break
       }
       if(entry.extra.size>=16)entry.extra.delete(entry.extra.keys().next().value)
-      entry.extra.set(artifact,found);entry.pending=false
+      entry.extra.set(requested,found);entry.pending=false
       onReady(anchors)
     })().catch(()=>{entry.pending=false})
     return null

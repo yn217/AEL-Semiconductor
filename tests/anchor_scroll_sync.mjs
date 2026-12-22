@@ -51,6 +51,37 @@ await settled
 assert.equal(resolve(many,'FILE-5000'),many[10000])
 assert.equal(resolve(many,'FILE-100'),many[200])
 assert.equal(resolve(many,'FILE-5000',many[10001]),many[10001])
+
+// An obsolete overflow scan must stop at its next yield after a file switch.
+let resumeYield, notifications=0, visits=0
+const unique=new Proxy(Array.from({length:10000},(_,i)=>anchor('U-'+i)),{
+  get(target,key,receiver){
+    if(typeof key==='string'&&/^\d+$/.test(key))visits++
+    return Reflect.get(target,key,receiver)
+  }
+})
+const switchable=createScrollAnchorResolver({
+  yieldControl:()=>new Promise(done=>{resumeYield=done}),
+  onReady:()=>notifications++
+})
+async function releaseSlice(){resumeYield();await Promise.resolve();await Promise.resolve()}
+assert.equal(switchable(unique,'U-9999'),null)
+while(!notifications)await releaseSlice()
+assert.equal(switchable(unique,'U-9999'),null)
+const beforeSwitch=visits
+assert.equal(switchable(unique,'U-1').artifact,'U-1')
+await releaseSlice()
+assert.equal(visits,beforeSwitch,'obsolete scan stops before reading another slice')
+assert.equal(notifications,2)
+assert.equal(switchable(unique,'U-9998'),null)
+while(notifications<3)await releaseSlice()
+assert.equal(switchable(unique,'U-9998').artifact,'U-9998')
+assert.equal(switchable(unique,'U-9000'),null)
+const explicitAnchor=anchor('U-9000')
+assert.equal(switchable(unique,'U-9000',explicitAnchor),explicitAnchor)
+const beforeExplicit=visits
+await releaseSlice()
+assert.equal(visits,beforeExplicit,'explicit selection cancels the pending search')
 sync.setPair(anchor('LEFT'),anchor('RIGHT'))
 button.onclick()
 assert.equal(right.scrollTop,40)
