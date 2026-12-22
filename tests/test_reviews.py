@@ -164,6 +164,19 @@ class ReviewTests(unittest.TestCase):
         with self.assertRaises(reviews.Conflict):
             self.write(self.body)
 
+    def test_old_snapshot_write_is_rejected_without_touching_history(self):
+        stale = self.body
+        first = self.write(stale)
+        self.reload()
+        files = {p: p.read_bytes() for p in self.sidecar.rglob("*.json")}
+        for decision in ("approved", "rejected"):
+            with self.assertRaises(reviews.Conflict):
+                self.write(dict(stale, decision=decision))
+        self.assertEqual(files, {p: p.read_bytes() for p in self.sidecar.rglob("*.json")})
+        self.reload()
+        self.assertEqual(self.state["reviewState"], "approved")
+        self.assertEqual(self.state["previousReviewId"], first)
+
     def test_stale_anchor_blocks_approval(self):
         self.write(self.body)
         rtl = self.project / "rtl/sync_fifo.sv"
