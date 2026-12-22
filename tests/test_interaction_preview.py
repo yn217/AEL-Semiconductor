@@ -360,7 +360,7 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual(ids(same['OPC-AXX-03']), ids(same['OPC-AXX-04']))
         self.assertEqual(ids(same['OPC-AXX-03']), ['same_edge:WRITE[T1]>WRITE[T2]'])
         self.assertEqual(len({p['id'] for pairs in before.values() for p in pairs}), 3)
-        self.assertEqual(cell, [dict(left='WRITE', right='WRITE', count=3)])  # the operation matrix keeps its meaning
+        self.assertEqual(cell, [dict(left='WRITE', right='WRITE', count=3, diagonal=True, directed=True)])  # the operation matrix keeps its meaning
         for bad in ('', '  ', 5, 'x' * 129, 'T1]>WRITE[T2', 'a:b', 'a b'):
             base['cases'] = [case('OPC-AXX-09', 'before', bad, 'T2')]
             with TemporaryDirectory() as folder:

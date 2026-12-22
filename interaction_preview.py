@@ -275,7 +275,8 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
                 a, b = (right, left) if kind == 'same_edge' and right < left else (left, right)
                 count = len(pairs.get((kind, a, b), ()))
                 if count:
-                    cells.append(dict(left=left, right=right, count=count))
+                    cells.append(dict(left=left, right=right, count=count, diagonal=left == right,
+                                      directed=kind != 'same_edge'))
         return dict(common, rows=rows, columns=columns, cells=cells, total=len(operations),
                     relationKinds=indexes.relation_kinds)
     if pair is not None:

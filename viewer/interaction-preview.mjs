@@ -306,7 +306,7 @@ export function setupInteractionPreview(button,{request,snapshot}){
       status.textContent=data.title+' · 操作 '+data.total+' 件 · '+(row+1)+'行 / '+(col+1)+'列'
       el('up').disabled=row===0;el('left').disabled=col===0
       el('down').disabled=row+size>=data.total;el('right').disabled=col+size>=data.total
-      const counts=new Map(data.cells.map(c=>[c.left+'|'+c.right,c.count]))
+      const counts=new Map(data.cells.map(c=>[c.left+'|'+c.right,c.count])), directed=data.cells.some(c=>c.directed)
       const table=node('table',''), head=node('tr','');head.append(node('th','A / B'))
       for(const right of data.columns)head.append(node('th',right))
       table.append(head)
@@ -316,7 +316,9 @@ export function setupInteractionPreview(button,{request,snapshot}){
           const td=node('td',''), count=counts.get(left+'|'+right)||0
           td.append(action(count?String(count):'—',()=>{selectedPair=[left,right];cases(left,right,0)}))
           td.firstChild.dataset.left=left;td.firstChild.dataset.right=right
-          td.firstChild.setAttribute('aria-label',left+' / '+right+' · '+count+' 件')
+          td.firstChild.setAttribute('aria-label',(directed?left+' → '+right:left+' / '+right)+(left===right?' · 対角(同一動作の別発生)':'')+' · '+count+' 件')
+          if(left===right)td.firstChild.dataset.diagonal='1'
+          if(directed)td.firstChild.title=left+' → '+right
           td.firstChild.setAttribute('aria-pressed',String(selectedPair?.[0]===left&&selectedPair?.[1]===right))
           td.firstChild.disabled=!count;tr.append(td)
         }
