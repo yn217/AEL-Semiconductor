@@ -1866,6 +1866,7 @@ if(new URLSearchParams(location.search).get('metrics')==='1')await enableRenderM
 else showMetricsEnable()
 const highlightJobs=createHighlightJobs(()=>new Worker('/highlight-worker.js',{type:'module'}))
 const sourceLoadTickets=new Map()
+const paneCenterEpochs=new Map()
 const cancelHighlight=pane=>highlightJobs.cancel(pane)
 const prepareHighlight=(...args)=>highlightJobs.run(...args)
 window.addEventListener('pagehide',()=>highlightJobs.close())
@@ -1954,6 +1955,7 @@ function load(id,art,active,requested,preserveScroll=false,windowMove=null,archi
     ()=>loadSource(id,art,active,requested,preserveScroll,windowMove,archiveFile),reusable)
 }
 async function loadSource(id,art,active,requested,preserveScroll=false,windowMove=null,archiveFile=null){
+  const centerEpoch=paneCenterEpochs.get(id)||0
   const page=currentSourcePage()
   const started=renderMetrics?performance.now():0
   const metricSelection=renderMetrics?current?.id:null
@@ -2384,7 +2386,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   const highlightChanged=prior?.inputActive!==inputActive||prior?.highlightIndex!==selectedIndex
   const hasHighlights=active.length>0||!!selectedIndex?.packed?.length
   function centerInPane(row){
-    if(!row||savedScroll)return
+    if(!row||savedScroll||centerEpoch!==(paneCenterEpochs.get(id)||0))return
     // A no-op reload can advance the load ticket before the queued frame.
     // Keep the jump if its row and selection still belong to this pane.
     const owner=current?.id, rtlSelection=explicitRTL
@@ -2409,7 +2411,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     if(!windowMove&&(!keep||requested||highlightChanged&&hasHighlights))centerInPane(pane.children[target-first+1])
   }else if(requested){
     centerInPane(pane.querySelectorAll('.row,.raw')[target-1])
-  }else if(hasHighlights&&(!keep||highlightChanged))queueFocus(id)
+  }else if(hasHighlights&&(!keep||highlightChanged)&&centerEpoch===(paneCenterEpochs.get(id)||0))queueFocus(id)
   if(savedScroll){
     if(pane.scrollLeft!==savedScroll[0])pane.scrollLeft=savedScroll[0]
     if(pane.scrollTop!==savedScroll[1])pane.scrollTop=savedScroll[1]
@@ -5062,6 +5064,7 @@ $('follow').onclick=()=>{
   $('follow').setAttribute('aria-pressed','true')
 }
 function selectRightKind(kind,restoreComparison=false,redraw=true){
+  paneCenterEpochs.set('spec',(paneCenterEpochs.get('spec')||0)+1)
   centerPane.cancel($('spec'))
   artifactTabs.follow();artifactTabs.invalidate()
   rightKind=kind;assertions=kind==='sva';cancelNavigation()
@@ -5070,6 +5073,7 @@ function selectRightKind(kind,restoreComparison=false,redraw=true){
   const restore=restoreComparison&&kind==='rtl'&&explicitRTL?.owner===(pinned||current).id?
     explicitRTL.anchor:undefined
   if(redraw)render(restore)
+  selectionKeepers[0].preserveScroll()
 }
 $('right-kind').onchange=e=>selectRightKind(e.target.value)
 $('open-related-patterns').onclick=()=>selectRightKind('pattern')

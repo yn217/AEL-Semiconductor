@@ -101,5 +101,6 @@ export function keepSelectionVisible(pane,find,suspended=()=>false){
     else dimensions=[width,height]
   })
   resizeObserver.observe(pane)
-  return {remember,restore}
+  const preserveScroll=()=>{remember();userAway=true}
+  return {remember,restore,preserveScroll}
 }
