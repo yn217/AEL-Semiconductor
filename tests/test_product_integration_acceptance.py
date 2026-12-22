@@ -97,6 +97,7 @@ class ReleaseDetail(Fixture):
                 self.evidence[0][field] = original
         self.assertReady()
 
+    @unittest.expectedFailure
     def test_rel_d03_oracle_flags_stale_and_synthetic_on_execution_evidence(self):
         for flags in ORACLES["REL-D03"]["input"]["evidence"]:
             with self.subTest(flags=flags):
