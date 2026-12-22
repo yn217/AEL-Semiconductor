@@ -1087,6 +1087,13 @@ function warmRelatedRtl(anchor){
   svContextCache.warm(file,first)
   warmSourceMap(file.id,first,Math.min(page,file.lines-first+1))
 }
+// Preview only the first bounded window of a file approached in the picker.
+// Opening still checks the selected artifact and its current revision.
+function warmPickerFile(file){
+  if(!file?.hash||!Number.isSafeInteger(file.lines)||file.lines<1)return
+  sourceRows.warm('/api/lines/'+file.id+'/'+file.hash+'/1').catch(()=>{})
+  warmSourceMap(file.id,1,Math.min(page,file.lines))
+}
 function linkBar(r,result=implementation(r),offset=0){
   const {targets,direct,indirect,active}=result
   const total=result.targetCount??targets.length
@@ -3423,7 +3430,8 @@ for(const [i,h] of [...document.querySelectorAll('#workspace>section>h2')].entri
   b.onclick=()=>{maxPane=maxPane===b.dataset.maxPane?null:b.dataset.maxPane;render()}
   h.append(b)
 }
-const tabOptions={files,snapshot,searchWorker:worker,firstLine:id=>mounted.get(id)?.first,cancel:cancelSourceLoad}
+const tabOptions={files,snapshot,searchWorker:worker,firstLine:id=>mounted.get(id)?.first,cancel:cancelSourceLoad,
+  onPreview:warmPickerFile}
 const artifactTabs=setupArtifactTabs({...tabOptions,onChange:tab=>{
   if(tab){rightKind=tab.kind;assertions=tab.kind==='sva'}
   artifactTabs.invalidate()

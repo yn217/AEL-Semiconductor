@@ -29,6 +29,20 @@ try{
     find('#independent-rtl-notice:not([hidden])'),'initial independent RTL')
   check(find('#independent-rtl-notice').textContent.includes('独立表示'),'Independent RTL is labelled')
   check(!find('#rtl mark'),'Independent RTL has no linked highlight')
+  const pickerOpen=[...document.querySelectorAll('#spec-tabs button')].find(b=>b.textContent==='＋ ファイル')
+  pickerOpen.click()
+  const picker=find('dialog[aria-label="左ペインのファイルを開く"]')
+  const pickerInput=picker.querySelector('input')
+  pickerInput.value='fifo_sva.sv'
+  pickerInput.dispatchEvent(new Event('input',{bubbles:true}))
+  await waitFor(()=>[...picker.querySelectorAll('[data-results] button')].some(b=>b.textContent.includes('fifo_sva.sv')),
+    'picker preview result')
+  const previewButton=[...picker.querySelectorAll('[data-results] button')].find(b=>b.textContent.includes('fifo_sva.sv'))
+  previewButton.focus()
+  await waitFor(()=>performance.getEntriesByType('resource').some(e=>e.name.includes('/api/lines/ART-SVA/')),
+    'bounded source prefetch')
+  check(!find('#spec [data-source-artifact="ART-SVA"]'),'Picker preview leaves the source pane unchanged')
+  picker.querySelector('[data-close]').click()
   const specBounds=find('#spec').getBoundingClientRect(), rtlBounds=find('#rtl').getBoundingClientRect()
   check(specBounds.width>0&&specBounds.height>0&&rtlBounds.width>0&&rtlBounds.height>0&&
     (specBounds.right<=rtlBounds.left+1||specBounds.bottom<=rtlBounds.top+1),'Both source panes visible')

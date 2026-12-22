@@ -6,7 +6,7 @@ import {applyTablist} from './accessibility.mjs'
 const archiveQueue=createSourcePinQueue(2)
 // Manual tabs keep immutable artifact identity. Only the follow view may be
 // replaced by selection changes. The file picker renders a bounded result page.
-export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,searchWorker,side='right'}) {
+export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,searchWorker,onPreview,side='right'}) {
   const left=side==='left'
   const bar=document.getElementById(left?'spec-tabs':'artifact-tabs')
   const dialog=document.createElement('dialog')
@@ -94,7 +94,20 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
       t.archived=true;delete t.archiveState
     },()=>{t.archiveState='failed'}).then(()=>paint())
   }
-  let ticket=0, timer
+  let ticket=0, timer, previewTimer, previewButton
+  function cancelPreview(button){
+    if(button&&button!==previewButton)return
+    clearTimeout(previewTimer);previewButton=null
+  }
+  function preview(button,file){
+    cancelPreview()
+    if(!onPreview)return
+    previewButton=button
+    previewTimer=setTimeout(()=>{
+      if(dialog.open&&button.isConnected)onPreview(file)
+      previewButton=null
+    },120)
+  }
   function filter(offset=0){
     const current=++ticket
     results.textContent='検索中…'
@@ -111,6 +124,10 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
       const f=byId.get(id)
       if(!f)continue
       const b=document.createElement('button');b.textContent=f.path+' · '+f.artifactKind
+      b.addEventListener('pointerenter',event=>{if(event.pointerType!=='touch')preview(b,f)})
+      b.addEventListener('pointerleave',()=>cancelPreview(b))
+      b.addEventListener('focus',()=>preview(b,f))
+      b.addEventListener('blur',()=>cancelPreview(b))
       b.onclick=()=>open(f);results.append(b)
     }
     const nav=document.createElement('nav')
@@ -123,6 +140,7 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
     if(nav.childElementCount)results.append(nav)
   })
   function cancelSearch(){
+    cancelPreview()
     clearTimeout(timer);ticket++
     searchWorker.postMessage({type:'file-search-cancel',side})
   }
