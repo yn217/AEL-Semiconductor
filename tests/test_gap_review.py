@@ -82,6 +82,23 @@ class GapReviewTest(unittest.TestCase):
         self.assertFalse(applied)
         self.assertEqual(result.review, 'candidate')
 
+    def test_confirmation_requires_specification_basis(self):
+        from source_completeness import approval_basis
+        units = [dict(id='S1', origin='spec', fetched=True, status='extracted', sourceRef='spec#1'),
+                 dict(id='S2', origin='spec', fetched=False, status='unprocessed'),
+                 dict(id='R1', origin='rtl', fetched=True, status='extracted')]
+        ok = lambda *_a, **_k: True
+        for refs in (['R1'], ['S2'], ['R1', 'S2'], []):
+            basis = approval_basis(dict(evidenceRefs=refs), units)
+            with self.assertRaises(ValueError, msg=refs):
+                apply_action(self.state, self.action('confirm'), verify_review=ok,
+                             references=self.refs, snapshot_id='S2', rechecks=self.rechecks, basis=basis)
+        basis = approval_basis(dict(evidenceRefs=['S1', 'R1']), units)
+        state, applied = apply_action(self.state, self.action('confirm'), verify_review=ok,
+                                      references=self.refs, snapshot_id='S2', rechecks=self.rechecks, basis=basis)
+        self.assertTrue(applied)
+        self.assertEqual(state.review, 'confirmed')
+
 
 if __name__ == '__main__':
     unittest.main()
