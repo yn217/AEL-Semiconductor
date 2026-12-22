@@ -60,7 +60,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
   // Task kinds whose jobs can be canceled at an assignment boundary and resumed from a checkpoint.
   const resumableKinds=new Set(['propose_rtl_links','propose_pattern'])
   const resumablePath=kind=>kind==='propose_pattern'?'patterns':'rtl'
-  const planningKind=()=>taskKind==='extract_requirement'?'requirements':'rtl'
+  const planningKind=()=>taskKind==='extract_requirement'?'requirements':taskKind==='propose_pattern'?'patterns':'rtl'
   el('plan-cancel').onclick=async()=>{
     if(!planningJob)return
     el('plan-cancel').disabled=true
@@ -676,7 +676,7 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         {snapshotId:snapshot.snapshotId,summaryOnly:true,
           ...(artifactPicker.values().length>1?{artifactIds:artifactPicker.values()}:{artifactId:artifactPicker.value()}),
           requirementIds:[requirement.id],externalAllowed:external.checked}
-      const asyncPlan=['propose_rtl_links','extract_requirement'].includes(taskKind)
+      const asyncPlan=['propose_rtl_links','extract_requirement','propose_pattern'].includes(taskKind)
       const response=await fetch(asyncPlan?`/api/v1/tasks/${planningKind()}/plan-jobs`:`/api/v1/tasks/${path}/plan`,{method:'POST',headers:header(),
         body:JSON.stringify(request)})
       patternBatchStart=0

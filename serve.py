@@ -1607,8 +1607,10 @@ class State:
             try:
                 with self.task_lock:
                     job["state"] = "running"
-                planner = self.plan_rtl_task if kind == "rtl" else self.plan_requirement_task
-                result = planner(dict(body, summaryOnly=True), cancel_event=event)
+                planner = {"rtl": self.plan_rtl_task, "requirements": self.plan_requirement_task,
+                           "patterns": self.plan_pattern_task}[kind]
+                options = dict(body) if kind == "patterns" else dict(body, summaryOnly=True)
+                result = planner(options, cancel_event=event)
                 with self.task_lock:
                     job.update(state="completed", result=result)
             except source_index.IndexCancelled:
@@ -1728,7 +1730,7 @@ class State:
         return {**self.task_dispatch_budget.status(task),
                 "plannedAssignments": len(plan.assignments), "maximumReservations": maximum}
 
-    def plan_pattern_task(self, body):
+    def plan_pattern_task(self, body, *, cancel_event=None):
         allowed = {"snapshotId", "requirementIds", "taskId", "sensitivity",
                    "externalAllowed", "maxContextBytes", "batchStart"}
         if not isinstance(body, dict) or set(body) - allowed:
@@ -1757,12 +1759,13 @@ class State:
         task, context_ranges = task_router.prepare_pattern_task(
             model, task_id, requirements, sensitivity=sensitivity,
             external_allowed=external_allowed, max_context_bytes=max_context_bytes,
-            batch_start=body.get("batchStart", 0))
+            batch_start=body.get("batchStart", 0), cancel_event=cancel_event)
         context_bytes = sum(len(payload) for payload in context_ranges.values())
         metadata = json.loads(task.preamble)
         unplanned = metadata.get("unplannedRequirementIds", [])
         plan = task_router.TaskRouter().plan(
-            task, self.routing_providers(), external_send_enabled=self.external_send_enabled)
+            task, self.routing_providers(), external_send_enabled=self.external_send_enabled,
+            cancel_event=cancel_event)
         def ref_data(ref):
             return {"artifactId": ref.artifact_id, "rangeId": ref.range_id,
                     "startByte": ref.start_byte, "endByte": ref.end_byte, "digest": ref.digest}
@@ -1785,6 +1788,8 @@ class State:
                   "unprocessedRanges": [ref_data(ref) for ref in plan.unprocessed],
                   "diagnostics": list(plan.diagnostics)}
         with self.task_lock:
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("pattern planning canceled")
             if task.task_id in self.task_plans or task.task_id in self.task_jobs:
                 raise ValueError("taskId already exists")
             self.task_plans[task.task_id] = (model, task, plan, context_ranges)
@@ -3309,7 +3314,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
-        plan_job = re.fullmatch(r"/api/v1/tasks/(rtl|requirements)/plan-jobs/([A-Z][A-Z0-9_-]*)", static_path)
+        plan_job = re.fullmatch(r"/api/v1/tasks/(rtl|requirements|patterns)/plan-jobs/([A-Z][A-Z0-9_-]*)", static_path)
         if plan_job:
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=1)
             if len(pairs) != 1 or pairs[0][0] != "snapshot" or not pairs[0][1]:
@@ -5205,7 +5210,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path not in ("/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
                              "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
-                             "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan",
+                             "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan", "/api/v1/tasks/patterns/plan-jobs",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
                              "/api/v1/tasks/checkpoints/plan", "/api/v1/tasks/checkpoints/execute",
                              "/api/v1/tasks/checkpoints/save",
@@ -5213,7 +5218,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/requirements/plan", "/api/v1/tasks/requirements/plan-jobs", "/api/v1/tasks/requirements/execute",
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
                              "/api/v1/tasks/reviews/execute") and not re.fullmatch(
-                                 r"/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel)", self.path):
+                                 r"/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel)", self.path):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
             return self.error(403,"Explicit confirmation required")
@@ -5469,7 +5474,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(encode(dict(data=self.state.start_rtl_plan(body))), 202)
             if self.path == "/api/v1/tasks/requirements/plan-jobs":
                 return self.send(encode(dict(data=self.state.start_rtl_plan(body, kind="requirements"))), 202)
-            plan_cancel = re.fullmatch(r"/api/v1/tasks/(rtl|requirements)/plan-jobs/([A-Z][A-Z0-9_-]*)/cancel", self.path)
+            if self.path == "/api/v1/tasks/patterns/plan-jobs":
+                return self.send(encode(dict(data=self.state.start_rtl_plan(body, kind="patterns"))), 202)
+            plan_cancel = re.fullmatch(r"/api/v1/tasks/(rtl|requirements|patterns)/plan-jobs/([A-Z][A-Z0-9_-]*)/cancel", self.path)
             if plan_cancel:
                 if set(body) != {"snapshotId"} or not isinstance(body["snapshotId"], str):
                     raise ValueError("snapshotId is required")

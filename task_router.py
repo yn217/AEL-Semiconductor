@@ -2410,13 +2410,19 @@ def _pattern_context_index(model):
 
 
 def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="internal",
-                         external_allowed=False, max_context_bytes=400_000, batch_start=0):
+                         external_allowed=False, max_context_bytes=400_000, batch_start=0, cancel_event=None):
     """Build a bounded, snapshot-bound task for verification-pattern candidates."""
     if not isinstance(requirement_ids, (list, tuple)) or not 1 <= len(requirement_ids) <= 32:
         raise ValueError("pattern task requires 1..32 requirement IDs")
+    def check_cancelled():
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("pattern planning canceled")
+    check_cancelled()
     obligations_by_requirement, existing_by_requirement = _pattern_context_index(model)
+    check_cancelled()
     selected = []
     for requirement_id in dict.fromkeys(requirement_ids):
+        check_cancelled()
         requirement = model.records.get(requirement_id)
         if not requirement or requirement.get("kind") != "Requirement":
             raise ValueError("task context includes an unknown requirement")
@@ -2477,6 +2483,7 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
         return json.dumps(context, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")
 
     def fit_batch(batch):
+        check_cancelled()
         # Split only oversized batches. Preserve every obligation and its
         # requirement context, so cursors remain deterministic for this limit.
         if len(encode_batch(batch)) <= max_context_bytes:
@@ -2524,6 +2531,7 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
         # materialize only the requested page, stopping at the byte budget.
         position = 0
         for batch, sizes in zip(batches, layout):
+            check_cancelled()
             if position + len(sizes) <= batch_start:
                 position += len(sizes)
                 continue
@@ -2571,7 +2579,7 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
                           separators=(",", ":")).encode("utf8")
     request = TaskRequest(task_id, "propose_pattern", model.config["projectId"],
                           model.snapshot_id, model.profile, tuple(refs), sensitivity,
-                          external_allowed, preamble)
+                          external_allowed, preamble, cancel_event=cancel_event)
     return request, ranges
 
 
