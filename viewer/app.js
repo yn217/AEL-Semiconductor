@@ -5808,6 +5808,19 @@ if(snapshot.session){
     }finally{open.disabled=false}
     open.click()
   }
+  // A pointer press can be canceled or released outside the button. Do not
+  // reuse that selection on a later keyboard activation or another action.
+  // Capture phase runs before each button's own pointerdown handler.
+  function clearActionSelections(){
+    selection=null
+    selectedRange=null
+    manualSelection=null
+  }
+  document.addEventListener('pointerdown',clearActionSelections,true)
+  document.addEventListener('pointercancel',clearActionSelections,true)
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Enter'||event.key===' ')clearActionSelections()
+  },true)
   const {setupTaskRunner}=await import('./task.js')
   setupTaskRunner(snapshot,()=>current,async candidate=>{
     const review=await ensureReview()
