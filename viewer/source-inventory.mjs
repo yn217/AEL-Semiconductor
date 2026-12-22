@@ -1,5 +1,5 @@
 const kinds={heading:'見出し',paragraph:'段落',list_item:'箇条書き',table_header:'表見出し',
-  table_cell:'表セル',footnote:'脚注',code_block:'コードブロック'}
+  table_cell:'表セル',footnote:'脚注',code_block:'コードブロック',unparsed:'未解析の長い行'}
 const states={extracted:'抽出済み',partial:'一部関連付け',unprocessed:'未処理'}
 
 // Source spans use one-based columns and an exclusive end.
@@ -61,7 +61,7 @@ export function setupSourceInventory(button,{request,snapshot,files}){
       for(const unit of data.units){
         const row=document.createElement('tr')
         for(const value of [unit.startLine+':'+unit.startColumn+'–'+unit.endLine+':'+unit.endColumn,
-          kinds[unit.kind]||unit.kind,states[unit.disposition]||unit.disposition,
+          kinds[unit.kind]||unit.kind,(states[unit.disposition]||unit.disposition)+(unit.opaque?' · 構造要確認':''),
           (unit.anchorRefs||[]).join(', ')||'—']){
           const cell=document.createElement('td');cell.textContent=value;row.append(cell)
         }

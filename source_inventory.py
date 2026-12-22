@@ -20,7 +20,25 @@ from interval_index import IntervalIndex
 
 import source_completeness
 
-PARSER_VERSION = "md-inventory-4"
+PARSER_VERSION = "md-inventory-5"
+
+
+class LongLine(str):
+    """Opaque source line too large for Markdown tokenization. Read it in chunks."""
+
+    def __new__(cls, source, number):
+        obj = super().__new__(cls, "")
+        obj.source, obj.number = source, number
+        return obj
+
+    def chunks(self):
+        column = 1
+        while True:
+            page = self.source.columns(self.number, column, 8192)
+            yield page["text"]
+            column = page["next"]
+            if column is None:
+                break
 
 
 class IndexedLines:
@@ -54,9 +72,12 @@ class IndexedLines:
                 try:
                     chunk = self.source.read(first, size)
                     break
-                except ValueError:
+                except ValueError as exc:
                     if size == 1:
-                        raise
+                        if str(exc) != "Line window exceeds 1 MiB":
+                            raise
+                        chunk = [LongLine(self.source, first)]
+                        break
                     size //= 2
             if not chunk:
                 raise ValueError("Source returned an empty line window")
@@ -136,19 +157,38 @@ def units(artifact_id, lines, *, emit=None):
     Each unit carries a line/column span (columns 1-based, end exclusive, as anchor spans) and a content-derived id:
     inserting a paragraph elsewhere does not rename the other units (duplicates are told apart by occurrence)."""
     result, parent, seen, stack = [], None, {}, []
+    uncertain = False
     index, total, count = 0, len(lines), 0
 
     def add(kind, first, last, text, start_col=1, end_col=None, **extra):
-        nonlocal parent, count
+        nonlocal parent, count, uncertain
         identity = hashlib.sha256((kind + "\0").encode("utf-8"))
         content = hashlib.sha256()
         empty = True
+        opaque = False
+        long_lengths = {}
         for part in (text,) if isinstance(text, str) else text:
-            encoded = part.encode("utf-8")
-            identity.update(encoded)
-            content.update(encoded)
-            if part.strip():
-                empty = False
+            if isinstance(part, LongLine):
+                opaque = True
+                long_lengths[part.number] = 0
+                chunks = part.chunks()
+            else:
+                chunks = (part,)
+            for chunk in chunks:
+                encoded = chunk.encode("utf-8")
+                identity.update(encoded)
+                content.update(encoded)
+                if isinstance(part, LongLine):
+                    long_lengths[part.number] += len(chunk)
+                if chunk.strip():
+                    empty = False
+        # A line we could not tokenize may change Markdown block structure.
+        # Keep subsequent units open for manual review as well.
+        uncertain = uncertain or opaque
+        if uncertain:
+            extra["opaque"] = True
+        if end_col is None and last in long_lengths:
+            end_col = long_lengths[last] + 1
         key = identity.hexdigest()[:12]
         seen[key] = seen.get(key, 0) + 1
         uid = f"{artifact_id}:{key}-{seen[key]}"
@@ -175,6 +215,10 @@ def units(artifact_id, lines, *, emit=None):
 
     while index < total:
         line, number = lines[index], index + 1
+        if isinstance(line, LongLine):
+            add("unparsed", number, number, iter((line,)))
+            index += 1
+            continue
         if blank(index) or THEMATIC.match(line):
             index += 1
             continue
@@ -259,6 +303,8 @@ def marker(anchors):
                     for ref, s in anchors), key=lambda row: (row[0], row[1], row[2]))
     index = IntervalIndex(spans)
     def classify(unit):
+        if unit.get("opaque"):
+            return dict(unit, anchorRefs=[], disposition="unprocessed")
         first = unit["startLine"], unit["startColumn"]
         stop = unit["endLine"], unit["endColumn"]
         # Empty table cells have a point span. Preserve containment at either

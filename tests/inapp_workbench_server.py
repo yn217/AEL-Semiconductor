@@ -148,6 +148,7 @@ def main():
     parser.add_argument("--long-source-sandbox", action="store_true",
                         help="Extend an isolated specification for source-window resume testing")
     parser.add_argument("--long-rtl-sandbox", action="store_true", help="Extend isolated RTL for minimap navigation")
+    parser.add_argument("--long-line-sandbox", action="store_true", help="Add an oversized specification line to an isolated fixture")
     parser.add_argument("--evidence-sandbox", action="store_true", help="Add explicitly synthetic checkpoint evidence in an isolated fixture")
     parser.add_argument("--coverage-sandbox", action="store_true", help="Load recorded FIFO counters in an isolated fixture")
     parser.add_argument("--wave-sandbox", action="store_true",
@@ -172,6 +173,9 @@ def main():
         fixture = ROOT / "examples/sync_fifo"
         server.project = (Path(shutil.copytree(fixture, Path(temporary) / "fixture",
             ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))) if args.review_sandbox or args.gap_sandbox or args.missing_observation_sandbox or args.impact_sandbox or args.long_source_sandbox or args.long_rtl_sandbox or args.wave_sandbox or args.timing_sandbox or args.coverage_sandbox or args.evidence_sandbox or args.definition_sandbox or args.navigation_sandbox or args.source_diff_sandbox or args.relocation_sandbox or args.rtl_range_sandbox or args.batch_relocation_sandbox else fixture)
+        if args.long_line_sandbox and server.project == fixture:
+            server.project = Path(shutil.copytree(fixture, Path(temporary) / "long-line-fixture",
+                ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__")))
         if args.cell_sandbox and server.project == fixture:
             server.project = Path(shutil.copytree(fixture, Path(temporary) / "cell-fixture",
                 ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__")))
@@ -311,6 +315,19 @@ def main():
             for anchor_path in (server.project / '.sael/anchors').glob('*.json'):
                 anchor = json.loads(anchor_path.read_text(encoding='utf8'))
                 if anchor.get('artifact') == 'ART-RTL':
+                    anchor['snapshot']['contentHash'] = record['contentHash']
+                    anchor_path.write_text(json.dumps(anchor, indent=2) + '\n', encoding='utf8')
+        if args.long_line_sandbox:
+            source = server.project / 'specs/fifo.md'
+            with source.open('ab') as stream:
+                stream.write(b'\n\n' + b'x' * (1024 * 1024 + 1) + b'\n\nAfter oversized line.\n')
+            artifact = server.project / '.sael/artifacts/ART-SPEC.json'
+            record = json.loads(artifact.read_text(encoding='utf8'))
+            record['contentHash'] = sha256(source.read_bytes()).hexdigest()
+            artifact.write_text(json.dumps(record, indent=2) + '\n', encoding='utf8')
+            for anchor_path in (server.project / '.sael/anchors').glob('*.json'):
+                anchor = json.loads(anchor_path.read_text(encoding='utf8'))
+                if anchor.get('artifact') == 'ART-SPEC':
                     anchor['snapshot']['contentHash'] = record['contentHash']
                     anchor_path.write_text(json.dumps(anchor, indent=2) + '\n', encoding='utf8')
         if args.long_source_sandbox:

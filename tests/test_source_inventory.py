@@ -1,6 +1,7 @@
 """L11 / REM-041 / EXP-AT-02 / EXP-D02: SourceUnit inventory keeps unprocessed specification units visible."""
 import json
 import hashlib
+import tempfile
 import sys
 import unittest
 from pathlib import Path
@@ -9,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import model_loader
 import source_inventory as si
+from source_index import Source, version
 from api_read import View
 
 DOC = """# 仕様
@@ -45,6 +47,37 @@ def span(first, last, c0=1, c1=None, lines=DOC):
 
 
 class UnitSplit(unittest.TestCase):
+    def test_oversized_line_is_hashed_and_remains_unprocessed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'spec.md'
+            long_line = '😀' * 270000
+            path.write_bytes(('# Before\r\n\r\n' + long_line + '\r\n\r\nAfter\r\n').encode())
+            source = Source(path, version(path.stat()))
+            inventory = si.build_paged('A', si.IndexedLines(source), [
+                ('R', dict(startLine=1, startColumn=1, endLine=5, endColumn=999999))])
+            try:
+                rows, count = inventory['pages'].page(0, 10)
+                self.assertEqual(count, 3)
+                self.assertEqual([r['disposition'] for r in rows], ['extracted', 'unprocessed', 'unprocessed'])
+                self.assertEqual(rows[1]['contentDigest'], hashlib.sha256(long_line.encode()).hexdigest())
+                self.assertEqual(rows[1]['endColumn'], len(long_line) + 1)
+                self.assertTrue(rows[1]['opaque'])
+                self.assertFalse(inventory['complete'])
+            finally:
+                inventory['pages'].close()
+
+    def test_oversized_line_inside_fence_preserves_full_digest(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'spec.md'
+            block = '```sv\n' + 'x' * (1024 * 1024 + 1) + '\n```'
+            path.write_text(block + '\n\nAfter\n', encoding='utf8')
+            source = Source(path, version(path.stat()))
+            rows = si.units('A', si.IndexedLines(source))
+            self.assertEqual([r['kind'] for r in rows], ['code_block', 'paragraph'])
+            self.assertEqual(rows[0]['contentDigest'], hashlib.sha256(block.encode()).hexdigest())
+            self.assertTrue(all(r['opaque'] for r in rows))
+            self.assertTrue(all(r['disposition'] == 'unprocessed' for r in si.mark(rows, [])))
+
     def test_multiline_units_hash_without_slicing_the_source(self):
         class Lines:
             def __init__(self, rows):

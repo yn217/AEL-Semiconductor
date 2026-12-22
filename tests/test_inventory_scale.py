@@ -55,7 +55,7 @@ class InventoryScaleTests(unittest.TestCase):
             view.inventory_cache = OrderedDict()
             view.inventory_builds = {}
             view.inventory_slots = threading.BoundedSemaphore(2)
-            with patch.object(inventory, 'build', wraps=inventory.build) as build:
+            with patch.object(inventory, 'build_paged', wraps=inventory.build_paged) as build:
                 first = view._source_inventory('ART-SPEC', source)
                 self.assertEqual(first['unitCount'], 410)
                 self.assertIs(view._source_inventory('ART-SPEC', source), first)
