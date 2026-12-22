@@ -9,6 +9,35 @@ export function unpackDisplaySpans(payload,artifact) {
   return anchors
 }
 const littleEndian=new Uint8Array(new Uint16Array([1]).buffer)[0]===1
+// Prefetched windows can contain millions of spans. Bound retained wire
+// buffers by bytes as well as entry count.
+export function createDisplaySpanCache({maxBytes=16*1024*1024,maxEntries=8}={}){
+  const entries=new Map()
+  let bytes=0
+  function remove(key){
+    const entry=entries.get(key)
+    if(!entry)return false
+    bytes-=entry.bytes
+    return entries.delete(key)
+  }
+  return {
+    get size(){return entries.size},get bytes(){return bytes},
+    has:key=>entries.has(key),delete:remove,keys:()=>entries.keys(),
+    get(key){
+      const entry=entries.get(key)
+      if(!entry)return undefined
+      entries.delete(key);entries.set(key,entry)
+      return entry.value
+    },
+    set(key,value){
+      remove(key)
+      const size=value?.spans?.buffer?.byteLength
+      if(!Number.isSafeInteger(size)||size>maxBytes||maxEntries<1)return
+      while(entries.size&&(entries.size>=maxEntries||bytes+size>maxBytes))remove(entries.keys().next().value)
+      entries.set(key,{value,bytes:size});bytes+=size
+    }
+  }
+}
 export async function readDisplaySpans(response) {
   if(!response.ok)throw Error('Display ranges unavailable')
   const buffer=await response.arrayBuffer()

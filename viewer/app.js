@@ -25,7 +25,7 @@ import {setupInspector} from './inspector.mjs'
 import {setupAiReviewDock} from './ai-review-dock.mjs'
 import {RecordStore} from './record-store.mjs'
 import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine} from './source-window.mjs'
-import {unpackDisplaySpans,readDisplaySpans} from './span-wire.mjs'
+import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache} from './span-wire.mjs'
 import {setupArtifactTabs} from './artifact-tabs.js'
 import {setupLinkOverlay} from './link-overlay.js'
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,sourceColumnForTextNode,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from './trace-edges.mjs'
@@ -1893,7 +1893,10 @@ function warmFenceContext(file,first){
   pendingFenceContexts.set(key,task)
   task.catch(()=>{})
 }
-const prefetchedRangeData=new Map()
+const prefetchedRangeData=createDisplaySpanCache()
+// Share in-flight range responses between scroll prefetch and foreground jumps.
+const displaySpanReads=createSourceRowLoader({has:()=>false},async(url,signal)=>
+  readDisplaySpans(await fetch(url,{signal})))
 const svContextCache=createSvContextCache(async(file,first,signal)=>{
   const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
   const response=await fetch('/api/v1/sv-context?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
@@ -2124,7 +2127,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     const key=remoteOwner+'/'+art+'/'+first
     if(remoteRangePages.has(key))return remoteRangePages.get(key)
     const query=new URLSearchParams({artifact:art,first:String(first),last:String(first+expectedRows-1),columns:'4096',format:'f64le',includeNext:'1'})
-    const packed=prefetchedRangeData.get(key)??await readDisplaySpans(await fetch(rangeUrl(remoteOwner,query),{signal:controller.signal}))
+    const packed=prefetchedRangeData.get(key)??await displaySpanReads.read(rangeUrl(remoteOwner,query),controller.signal)
     prefetchedRangeData.delete(key)
     if(controller.signal.aborted)return null
     let items,index
@@ -2457,10 +2460,6 @@ function prefetchSource(view,first){
   if(sourcePrefetch.has(key)||sourcePrefetch.size>=3)return
   sourcePrefetch.add(key)
   if(file.artifactKind!=='spec')svContextCache.warm(file,first)
-  const save=(cache,k,value,limit)=>{
-    if(cache.size>=limit&&!cache.has(k))cache.delete(cache.keys().next().value)
-    cache.set(k,value)
-  }
   ;(async()=>{
     // The visible window length is known from the indexed file. Start link
     // metadata alongside the source read so a selection can reuse both.
@@ -2478,8 +2477,8 @@ function prefetchSource(view,first){
       const rangeKey=owner+'/'+file.id+'/'+first
       if(!remoteRangePages.has(rangeKey)&&!prefetchedRangeData.has(rangeKey)){
         const query=params();query.set('columns','4096');query.set('format','f64le');query.set('includeNext','1')
-        tasks.push(fetch(rangeUrl(owner,query)).then(readDisplaySpans)
-          .then(items=>save(prefetchedRangeData,rangeKey,items,8)))
+        tasks.push(displaySpanReads.read(rangeUrl(owner,query))
+          .then(items=>prefetchedRangeData.set(rangeKey,items)))
       }
     }
     const fenceKey=file.id+'/'+file.hash+'/'+first

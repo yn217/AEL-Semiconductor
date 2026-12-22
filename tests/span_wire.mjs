@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {unpackDisplaySpans,readDisplaySpans} from '../viewer/span-wire.mjs'
+import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache} from '../viewer/span-wire.mjs'
 const result=unpackDisplaySpans({format:'span4',spans:[1,3,2,5,9,2,9,8]},'RTL')
 assert.deepEqual(result.map(a=>a.snapshot.span),[
   {startLine:1,startColumn:3,endLine:2,endColumn:5},
@@ -12,4 +12,14 @@ const buffer=new ArrayBuffer(32),view=new DataView(buffer)
 const binary=await readDisplaySpans(new Response(buffer))
 assert.deepEqual(unpackDisplaySpans(binary,'RTL')[0].snapshot.span,result[0].snapshot.span)
 await assert.rejects(()=>readDisplaySpans(new Response(new ArrayBuffer(3))))
+const cache=createDisplaySpanCache({maxBytes:64,maxEntries:3})
+const window=()=>({format:'span4',spans:new Float64Array(4)})
+cache.set('a',window());cache.set('b',window());cache.get('a');cache.set('c',window())
+assert.equal(cache.has('b'),false)
+assert.equal(cache.has('a'),true)
+assert.equal(cache.bytes,64)
+cache.set('oversize',{format:'span4',spans:new Float64Array(9)})
+assert.equal(cache.has('oversize'),false)
+cache.delete('a')
+assert.equal(cache.bytes,32)
 console.log('Span wire: PASS')
