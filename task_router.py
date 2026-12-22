@@ -1642,6 +1642,38 @@ def _large_rtl_search_hints(root, source, slices, words, cancel_event=None, *, c
     return found
 
 
+def _unused_rtl_declarations(raw, seeds):
+    """Prove seeds occur only as simple uninitialized net declarations.
+
+    Anything outside this narrow syntax still goes through the SV parser.
+    Strip line comments only when block comments and preprocessing are absent.
+    Quotes or escapes in the remaining text force the normal parser.
+    """
+    if not seeds or len(seeds) > 64 or b'`' in raw or b'/*' in raw:
+        return False
+    raw = re.sub(rb"//[^\r\n]*", b"", raw)
+    if b'"' in raw or b'\\' in raw:
+        return False
+    names = {name.encode("ascii") for name in seeds}
+    missing = names.copy()
+    for match in re.finditer(
+            rb"(?m)^[ \t]*(?:wire|logic|reg)[ \t]+([A-Za-z_$][A-Za-z0-9_$]*)[ \t]*;[ \t]*(?://[^\r\n]*)?\r?$", raw):
+        missing.discard(match.group(1))
+        if not missing:
+            break
+    if missing:
+        return False
+    alternatives = b"|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+    occurrences = re.compile(rb"(?<![A-Za-z0-9_$])(?:" + alternatives + rb")(?![A-Za-z0-9_$])")
+    seen = set()
+    for match in occurrences.finditer(raw):
+        name = match.group()
+        if name in seen:
+            return False
+        seen.add(name)
+    return seen == names
+
+
 def selected_module_dependency_hints(root, source, modules, lexical, words, cancel_event=None):
     """Expand lexical hits within a bounded number of syntax-parsed modules."""
     if not modules or not lexical or not words:
@@ -1698,6 +1730,21 @@ def selected_module_dependency_hints(root, source, modules, lexical, words, canc
         if hi - lo > budget:
             continue
         budget -= hi - lo
+        # A generated unit may contain a declaration with no uses among
+        # millions of unrelated assignments. Such a seed cannot enter the
+        # assignment dependency graph. Avoid constructing an entire AST.
+        with source.path.open("rb") as stream:
+            source.check(stream)
+            stream.seek(lo)
+            raw = stream.read(hi - lo)
+            source.check(stream)
+        if len(raw) != hi - lo:
+            raise ValueError("source changed during RTL dependency search")
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("RTL dependency search canceled")
+        if _unused_rtl_declarations(raw, seeds):
+            continue
+        del raw
         line, column = source.coordinate_at_byte(lo)
         index = parse_module(source, name, unit_ranges=[(lo, hi, line, column)], cancel=cancel_event)
         if index.parseLevel != "L1-selective":

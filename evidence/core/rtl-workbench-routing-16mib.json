@@ -10,10 +10,10 @@
     "ASTRA": 261452,
     "MODEL-B": 16523225
   },
-  "indexMs": 382.76,
-  "sliceMs": 4582.64,
-  "planMs": 8.02,
-  "verifyMs": 714.97,
+  "indexMs": 284.75,
+  "sliceMs": 1913.0,
+  "planMs": 8.81,
+  "verifyMs": 672.24,
   "largestSerializedContextBytes": 339980,
   "scope": "Synthetic source; no network or browser"
 }

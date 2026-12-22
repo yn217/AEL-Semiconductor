@@ -446,6 +446,27 @@ class LargeRtlRoutingTest(unittest.TestCase):
         ordered = task_router.prioritize_rtl_slices(model, refs, [], known_spans=known)
         self.assertEqual(ordered, (refs[2], refs[0], refs[1], refs[3]))
 
+    def test_unused_declarations_skip_only_proven_unreferenced_seeds(self):
+        check = task_router._unused_rtl_declarations
+        raw = b"module m;\n  wire ready;\n  logic valid;\n  assign x = y;\nendmodule\n"
+        self.assertTrue(check(raw, {"ready", "valid"}))
+        self.assertFalse(check(raw, {"missing"}))
+        self.assertFalse(check(raw + b"assign x = ready;\n", {"ready"}))
+        self.assertTrue(check(raw + b"// ready \"quoted\" \\ path\n", {"ready"}))
+        self.assertFalse(check(raw + b'initial $display("// ready");\n', {"ready"}))
+        self.assertFalse(check(raw + b"`include \"other.svh\"\n", {"ready"}))
+        self.assertFalse(check(b"wire ready = x;\n", {"ready"}))
+        self.assertFalse(check(raw + b"\\escaped ", {"ready"}))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rtl.sv"
+            path.write_bytes(raw)
+            source = open_source(path)
+            pos = raw.index(b"ready")
+            with patch("sv_adapter.parse_module", side_effect=AssertionError("unnecessary AST")):
+                hints = task_router.selected_module_dependency_hints(
+                    None, source, [("m", 0, len(raw))], [("ready", pos, pos + 5)], {"ready"})
+            self.assertEqual(hints, [])
+
     def test_dependency_budget_prefers_distinct_requirement_terms(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "rtl.sv"
