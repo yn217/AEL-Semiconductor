@@ -1,0 +1,647 @@
+{
+  "schemaVersion": 1,
+  "status": "test-design-not-executed",
+  "source": "issue #644 (GUI-002)",
+  "note": "Design contract only. Steps are standard paths, not enforced order. Not executed against a browser; the issue states formal spec, implementation and UX comparison are not done.",
+  "common": [
+    "noRepeatSearch",
+    "noStaleResultApplied",
+    "unsavedEditCancel",
+    "backRestoresSelection",
+    "directJumpToEvidence",
+    "noWrongRelationLine",
+    "keyboardOperable",
+    "externalSendPermission",
+    "unimplementedNotShownAsSuccess"
+  ],
+  "scenarios": [
+    {
+      "id": "SC-01",
+      "name": "新規IPの仕様書を作成する",
+      "start": "上位仕様・制約・IP選択",
+      "steps": [
+        "要求追加",
+        "条件/効果/例外/時間/範囲を編集",
+        "原文リンク",
+        "差分preview",
+        "保存"
+      ],
+      "panes": [
+        "仕様編集",
+        "関連仕様",
+        "回路図",
+        "未決一覧"
+      ],
+      "roles": "AI:記述不足候補/人間:動作と制約を確定",
+      "exceptions": [
+        "根拠不足は未決",
+        "保存競合は差分再確認"
+      ],
+      "end": "draft保存と未決記録、承認は別",
+      "acceptance": "SC-T01",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-02",
+      "name": "既存IPの仕様書とRTLを取り込む",
+      "start": "原本・RTL・profile・権限",
+      "steps": [
+        "ファイル選択",
+        "版/hash確認",
+        "解析preview",
+        "階層/原文範囲確認",
+        "登録"
+      ],
+      "panes": [
+        "原本棚卸し",
+        "解析範囲",
+        "RTL階層",
+        "未解析"
+      ],
+      "roles": "AI:要求候補/人間:対象範囲承認",
+      "exceptions": [
+        "暗号化/未対応/重複/中断を保持",
+        "再開"
+      ],
+      "end": "原本登録と解析残件の明示",
+      "acceptance": "SC-T02",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-03",
+      "name": "仕様の未定義条件を発見する",
+      "start": "要求・条件軸・出力",
+      "steps": [
+        "軸選択",
+        "組合せ生成",
+        "未定義行選択",
+        "原文逆引き",
+        "指摘登録"
+      ],
+      "panes": [
+        "真理値表",
+        "原文",
+        "到達性",
+        "根拠"
+      ],
+      "roles": "AI:軸候補/人間:仕様漏れ裁定",
+      "exceptions": [
+        "未解析原文があれば未確定",
+        "到達不能と未定義を分離"
+      ],
+      "end": "探索範囲と残件、指摘保存",
+      "acceptance": "SC-T03",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-04",
+      "name": "同時動作の仕様漏れを発見する",
+      "start": "共有資源・イベント",
+      "steps": [
+        "Read/Write等選択",
+        "同時条件生成",
+        "優先/排他/競合確認",
+        "指摘"
+      ],
+      "panes": [
+        "イベント表",
+        "資源",
+        "原文",
+        "波形"
+      ],
+      "roles": "AI:競合候補/人間:許容動作判断",
+      "exceptions": [
+        "REQとACCEPTを区別",
+        "非同期同時性を仮定しない"
+      ],
+      "end": "条件と競合根拠保存",
+      "acceptance": "SC-T04",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-05",
+      "name": "複数サイクル動作の矛盾を発見する",
+      "start": "状態・時間起点・イベント",
+      "steps": [
+        "sequence生成",
+        "境界cycle選択",
+        "期待動作比較",
+        "反例確認"
+      ],
+      "panes": [
+        "波形",
+        "FSM",
+        "時間制約",
+        "原文"
+      ],
+      "roles": "AI:sequence候補/人間:時間意味確認",
+      "exceptions": [
+        "探索上限・未探索frontier保持"
+      ],
+      "end": "反例と探索範囲保存",
+      "acceptance": "SC-T05",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-06",
+      "name": "仕様に対応するRTLを確認する",
+      "start": "要求・RTL版・instance",
+      "steps": [
+        "要求選択",
+        "候補表示",
+        "関連線",
+        "条件/効果/時間比較",
+        "判断"
+      ],
+      "panes": [
+        "原文",
+        "RTL",
+        "信号依存",
+        "AI根拠"
+      ],
+      "roles": "AI:リンク候補/人間:意味承認",
+      "exceptions": [
+        "未リンクと不一致を分離"
+      ],
+      "end": "対応と意味判断記録",
+      "acceptance": "SC-T06",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-07",
+      "name": "RTLから仕様を逆引きする",
+      "start": "RTL anchor・instance",
+      "steps": [
+        "信号/文選択",
+        "逆引き",
+        "要求候補比較",
+        "原文移動"
+      ],
+      "panes": [
+        "RTL",
+        "要求一覧",
+        "原文",
+        "階層"
+      ],
+      "roles": "AI:関連候補/人間:適用範囲確認",
+      "exceptions": [
+        "同名信号別instanceを混同しない"
+      ],
+      "end": "根拠付き対応または未対応記録",
+      "acceptance": "SC-T07",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-08",
+      "name": "RTLの実装漏れを発見する",
+      "start": "要求と期待実装義務",
+      "steps": [
+        "未対応filter",
+        "検索範囲確認",
+        "候補比較",
+        "実装漏れ指摘"
+      ],
+      "panes": [
+        "要求",
+        "RTL検索範囲",
+        "未処理",
+        "反証"
+      ],
+      "roles": "AI:不足候補/人間:実装漏れ裁定",
+      "exceptions": [
+        "検索未完了なら未確定"
+      ],
+      "end": "指摘と検索証跡保存",
+      "acceptance": "SC-T08",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-09",
+      "name": "仕様から検証項目を抽出する",
+      "start": "要求・観点・profile",
+      "steps": [
+        "対象選択",
+        "AI task preview",
+        "抽出",
+        "重複/根拠確認",
+        "draft登録"
+      ],
+      "panes": [
+        "原文",
+        "検証観点",
+        "パタン",
+        "残件"
+      ],
+      "roles": "AI:候補生成/人間:期待値承認",
+      "exceptions": [
+        "打切り/未定義期待値を保持"
+      ],
+      "end": "パタンdraftと未検証義務保存",
+      "acceptance": "SC-T09",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-10",
+      "name": "検証パタンの抜け漏れを確認する",
+      "start": "期待組合せ・既存パタン",
+      "steps": [
+        "条件表生成",
+        "未対応行",
+        "既存パタン比較",
+        "不足追加"
+      ],
+      "panes": [
+        "組合せ",
+        "パタン",
+        "適用性",
+        "到達性"
+      ],
+      "roles": "AI:対応候補/人間:対象外裁定",
+      "exceptions": [
+        "pairwiseを全組合せと扱わない"
+      ],
+      "end": "未対応集合と根拠保存",
+      "acceptance": "SC-T10",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-11",
+      "name": "検証パタンとUVMを照合する",
+      "start": "パタン・UVM版",
+      "steps": [
+        "刺激/制約/sequence選択",
+        "コード比較",
+        "観測点確認"
+      ],
+      "panes": [
+        "パタン",
+        "UVM",
+        "RTL信号",
+        "関連線"
+      ],
+      "roles": "AI:コード候補/人間:刺激実現性確認",
+      "exceptions": [
+        "random生成可能と実行済みを区別"
+      ],
+      "end": "刺激対応と不足保存",
+      "acceptance": "SC-T11",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-12",
+      "name": "SVA・Checkerの不足を確認する",
+      "start": "期待値・観測義務・checker",
+      "steps": [
+        "義務選択",
+        "assertion/scoreboard比較",
+        "sample/disable条件確認"
+      ],
+      "panes": [
+        "期待動作",
+        "SVA",
+        "Checker",
+        "波形"
+      ],
+      "roles": "AI:不足候補/人間:判定意味確認",
+      "exceptions": [
+        "vacuous pass・無効化・未観測を分離"
+      ],
+      "end": "checker対応と不足保存",
+      "acceptance": "SC-T12",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-13",
+      "name": "シミュレーションFAILを解析する",
+      "start": "run・FAIL・版",
+      "steps": [
+        "FAIL選択",
+        "cycle移動",
+        "期待/実測比較",
+        "RTL/仕様逆引き",
+        "原因候補"
+      ],
+      "panes": [
+        "ログ",
+        "波形",
+        "期待値",
+        "RTL",
+        "原文"
+      ],
+      "roles": "AI:原因候補/人間:原因裁定",
+      "exceptions": [
+        "旧版/欠損波形/不明時刻を表示"
+      ],
+      "end": "再現条件・指摘・再検証対象保存",
+      "acceptance": "SC-T13",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-14",
+      "name": "カバレッジ不足の原因を確認する",
+      "start": "coverage report・期待集合",
+      "steps": [
+        "未達bin選択",
+        "刺激/到達性/checker確認",
+        "不足分類"
+      ],
+      "panes": [
+        "coverage",
+        "条件表",
+        "run",
+        "未実行"
+      ],
+      "roles": "AI:原因候補/人間:除外承認",
+      "exceptions": [
+        "分母不明・未実行・到達不能を区別"
+      ],
+      "end": "残件と対策保存",
+      "acceptance": "SC-T14",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-15",
+      "name": "仕様変更の影響を調査する",
+      "start": "新旧仕様版",
+      "steps": [
+        "差分選択",
+        "依存graph",
+        "影響要求/RTL/検証",
+        "失効preview"
+      ],
+      "panes": [
+        "新旧原文",
+        "影響一覧",
+        "証跡"
+      ],
+      "roles": "AI:間接影響候補/人間:範囲確定",
+      "exceptions": [
+        "曖昧対応・未探索frontier保持"
+      ],
+      "end": "再分析計画保存",
+      "acceptance": "SC-T15",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-16",
+      "name": "RTL変更による再検証対象を抽出する",
+      "start": "新旧RTL・profile",
+      "steps": [
+        "差分",
+        "信号/階層依存",
+        "要求/パタン/checker逆引き",
+        "再実行候補"
+      ],
+      "panes": [
+        "RTL差分",
+        "依存",
+        "検証結果"
+      ],
+      "roles": "AI:候補/人間:再検証範囲判断",
+      "exceptions": [
+        "同名別instance・未解決依存保持"
+      ],
+      "end": "再検証義務保存",
+      "acceptance": "SC-T16",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-17",
+      "name": "AIに判断させ、その根拠を確認する",
+      "start": "選択対象・質問・送信許可",
+      "steps": [
+        "対象preview",
+        "実行/手動package",
+        "結果検査",
+        "根拠へ移動",
+        "採否"
+      ],
+      "panes": [
+        "AI dock",
+        "原文",
+        "反証",
+        "未確認範囲"
+      ],
+      "roles": "AI:判断候補/人間:採否",
+      "exceptions": [
+        "quota/打切り/旧版/送信拒否を明示"
+      ],
+      "end": "結果と根拠・採否保存",
+      "acceptance": "SC-T17",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-18",
+      "name": "IPの検証完了・受入を判断する",
+      "start": "snapshot・gate・coverage",
+      "steps": [
+        "残件",
+        "証跡",
+        "waiver",
+        "承認",
+        "backend判定"
+      ],
+      "panes": [
+        "多軸coverage",
+        "gate",
+        "指摘",
+        "承認履歴"
+      ],
+      "roles": "AI:残件整理/人間:受入判断",
+      "exceptions": [
+        "暫定分母/旧証跡/waiverをPASSにしない"
+      ],
+      "end": "判定と対象版保存",
+      "acceptance": "SC-T18",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-19",
+      "name": "複数IP間の仕様整合性を確認する",
+      "start": "接続・両IP仕様・clock/reset",
+      "steps": [
+        "interface選択",
+        "両端条件/幅/時間比較",
+        "矛盾候補",
+        "参照確認"
+      ],
+      "panes": [
+        "両仕様",
+        "回路図",
+        "信号表",
+        "波形"
+      ],
+      "roles": "AI:不整合候補/人間:契約裁定",
+      "exceptions": [
+        "異なるprofile/domainの比較を明示"
+      ],
+      "end": "対応と指摘保存",
+      "acceptance": "SC-T19",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    },
+    {
+      "id": "SC-20",
+      "name": "中断した作業を再開する",
+      "start": "保存session・job checkpoint",
+      "steps": [
+        "履歴選択",
+        "版/権限確認",
+        "選択/filter/scroll復元",
+        "残件再開"
+      ],
+      "panes": [
+        "作業履歴",
+        "job状態",
+        "変更差分"
+      ],
+      "roles": "AI:残件説明/人間:再開範囲選択",
+      "exceptions": [
+        "旧版はrebase候補",
+        "未保存内容と確定結果を分離"
+      ],
+      "end": "同一対象で再開または明示的移行",
+      "acceptance": "SC-T20",
+      "preserved": [
+        "project",
+        "snapshot",
+        "profile",
+        "instance",
+        "selection"
+      ],
+      "requiresRealData": true
+    }
+  ]
+}
