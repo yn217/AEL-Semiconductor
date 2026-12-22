@@ -1694,12 +1694,7 @@ class State:
                 "providerLoads": plan.provider_loads,
                 "artifactProviderLoads": plan.artifact_provider_loads,
                 "externalSendEnabled": self.external_send_enabled,
-                "requestBudget": {**self.task_dispatch_budget.status(task),
-                    "plannedAssignments": len(plan.assignments),
-                    "maximumReservations": sum(load["assignmentCount"] *
-                        (1 + getattr(self.task_adapters[load["providerId"]], "max_retries", 0))
-                        for load in plan.provider_loads)
-                        if all(load["providerId"] in self.task_adapters for load in plan.provider_loads) else None},
+                "requestBudget": self._task_plan_budget(task, plan),
                 "assignments": (_rtl_plan_page(plan, self.task_adapters)["items"] if summary_only else
                                 [{"providerId": item.provider_id, "modelId": item.model_id,
                                  "isLocal": item.is_local, "contextBytes": item.context_bytes,
@@ -1724,6 +1719,14 @@ class State:
             while len(self.task_plans) > 32:
                 self.task_plans.popitem(last=False)
         return result
+
+    def _task_plan_budget(self, task, plan):
+        adapters = self.task_adapters
+        maximum = (sum(1 + getattr(adapters[item.provider_id], "max_retries", 0)
+                       for item in plan.assignments)
+                   if all(item.provider_id in adapters for item in plan.assignments) else None)
+        return {**self.task_dispatch_budget.status(task),
+                "plannedAssignments": len(plan.assignments), "maximumReservations": maximum}
 
     def plan_pattern_task(self, body):
         allowed = {"snapshotId", "requirementIds", "taskId", "sensitivity",
@@ -1771,6 +1774,7 @@ class State:
                   "batchStart": metadata["batchStart"], "totalBatches": metadata["totalBatches"],
                   "nextBatchStart": metadata["nextBatchStart"], "contextBytes": task.context_bytes,
                   "unplannedRequirementIds": unplanned,
+                  "requestBudget": self._task_plan_budget(task, plan),
                   "externalSendEnabled": self.external_send_enabled,
                   "assignments": [{"providerId": item.provider_id, "modelId": item.model_id,
                       "isLocal": item.is_local, "contextBytes": item.context_bytes,

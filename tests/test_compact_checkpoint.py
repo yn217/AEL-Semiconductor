@@ -255,6 +255,24 @@ class CompactCheckpointTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 state.plan_rtl_task(dict(body, summaryOnly="true"))
 
+    def test_pattern_plan_reports_retry_reservations(self):
+        import model_loader
+        root = Path(__file__).resolve().parents[1] / "examples/sync_fifo"
+        with TemporaryDirectory() as tmp:
+            provider = ProviderSpec("ASTRA", "Astra", frozenset({"propose_pattern"}),
+                                    2_000_000, frozenset({"internal"}), is_local=True)
+            state = serve.State(SimpleNamespace(project=root, profile=None, task_cache=Path(tmp) / "jobs.db",
+                task_providers=(provider,), task_adapters={"ASTRA": SimpleNamespace(
+                    provider_id="ASTRA", model_id="Astra", is_local=True, max_retries=2)},
+                external_send_enabled=False))
+            model = model_loader.load(root)
+            state.versions = (model,)
+            result = state.plan_pattern_task({"snapshotId": model.snapshot_id,
+                "requirementIds": ["REQ-FIFO-003-A"]})
+            budget = result["requestBudget"]
+            self.assertGreater(budget["plannedAssignments"], 0)
+            self.assertEqual(budget["maximumReservations"], 3 * budget["plannedAssignments"])
+
     def test_compact_progress_does_not_expand_remaining_ranges(self):
         job = dict(jobId="JOB", taskId="TASK", snapshotId="snapshot", profileId="default",
                    state="running", completedUnits=1, totalUnits=len(self.plan.assignments),
