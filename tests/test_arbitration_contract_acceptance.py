@@ -10,8 +10,7 @@ docs/43 section 9.2 (not product results):
   * after acceptance the owner holds the lock until a cycle with last=1; the
     next grant is presented in the cycle after the release (ARB-D04).
 The oracle below is written from these rules and is independent of the product
-module `arbitration_contract`, which does not exist yet; tests that need it
-fail with ImportError on purpose (not skipped).
+module `arbitration_contract`; tests are never skipped or marked expectedFailure.
 """
 import copy
 import importlib
