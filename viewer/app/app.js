@@ -611,6 +611,19 @@ bindLazyButton(coherencyButton,async()=>{
       detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
   }})
 },error=>{$('notice').textContent=error.message})
+const timelineButton=document.createElement('button')
+timelineButton.textContent='Transactionタイムライン'
+diagnosticsButton.before(timelineButton)
+bindLazyButton(timelineButton,async()=>{
+  const {setupTransactionTimeline}=await import('../features/waveform/transaction-timeline.mjs')
+  setupTransactionTimeline(timelineButton,{request:fetch,snapshot,jump:(kind,ref)=>{
+    const anchor=byKind('Anchor').find(a=>a.id===ref&&a.valid)
+    const file=files.find(f=>f.id===ref||f.path===ref)
+    if(!anchor&&!file){$('notice').textContent='リンク先を解決できません: '+kind+' '+ref;return}
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{
+      detail:anchor?{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[ref]}:{artifact:file.id,search:true}}))
+  }})
+},error=>{$('notice').textContent=error.message})
 const uvmEnvironmentSource=files.find(f=>f.artifactKind==='uvm'&&/\.svh?$/i.test(f.path))||files.find(f=>f.artifactKind==='test'&&/\.svh?$/i.test(f.path))
 if(uvmEnvironmentSource){
   const uvmEnvironmentButton=document.createElement('button')

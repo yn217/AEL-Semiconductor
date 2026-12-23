@@ -194,6 +194,8 @@ class UiAcceptance(unittest.TestCase):
     def need_ui(self):
         self.assertTrue('id="transaction-timeline"' in INDEX,
                         "Transaction timeline UI (#transaction-timeline) is not in viewer/app/index.html")
+        evidence = ROOT / "evidence" / "browser" / "transaction-timeline-probe.json"
+        self.assertTrue(evidence.is_file(), "real-browser run of tests/workbench_transaction_timeline_browser.cjs has not been recorded")
 
     @unittest.expectedFailure
     def test_gui_74_02_stale_and_late_response(self):

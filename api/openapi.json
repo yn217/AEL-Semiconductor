@@ -4287,6 +4287,54 @@
         }
       }
     },
+    "/api/transaction-timeline/{snapshot}": {
+      "get": {
+        "operationId": "readTransactionTimeline",
+        "description": "Returns only the lanes overlapping the visible window of the snapshot-pinned transaction timeline (docs/74 6.2 candidate, not a formal type). Dump gaps and observation coverage are returned as ranges and never bridged. No order verdict (docs/51, 64) is derived: verdicts is empty and the UI shows it as unknown. Cycle on several clock domains and time with several unit/base are refused as unknown, never compared.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "axis", "in": "query", "required": true, "schema": {"enum": ["time", "cycle"]}},
+          {"name": "from", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 0}},
+          {"name": "to", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 0}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Timeline window; status is unknown when no timeline record exists or the axis cannot be decided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "status", "axis", "range", "events", "gaps", "coverage", "unplaced", "excluded", "verdicts"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "status": {"enum": ["ok", "unknown"]},
+                    "reason": {"type": ["string", "null"]},
+                    "axis": {"enum": ["time", "cycle"]},
+                    "range": {"type": "array", "items": {"type": "integer"}},
+                    "extent": {"type": ["array", "null"], "items": {"type": "integer"}},
+                    "events": {"type": "array", "items": {"type": "object"}},
+                    "gaps": {"type": "array", "items": {"type": "object"}},
+                    "coverage": {"type": "array", "items": {"type": "object"}},
+                    "unplaced": {"type": "array", "items": {"type": "string"}},
+                    "excluded": {"type": "array", "items": {"type": "object"}},
+                    "verdicts": {"type": "object"}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid axis/from/to.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/uvm-environment/{snapshot}/{source}": {
       "get": {
         "operationId": "readUvmEnvironment",

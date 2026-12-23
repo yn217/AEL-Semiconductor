@@ -3790,6 +3790,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(coherency_view.read_view(
                 model.snapshot_id, model.profile,
                 [r for kind in coherency_view.KINDS for r in model.by_kind.get(kind, [])])))
+        timeline_route = re.fullmatch(r"/api/transaction-timeline/([a-f0-9]{64})", request_url.path)
+        if timeline_route:
+            import transaction_timeline
+            model = next((m for m in versions if m.snapshot_id == timeline_route[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+            query = dict(pairs)
+            if (len(query) != len(pairs) or set(query) != {"axis", "from", "to"} or query["axis"] not in ("time", "cycle")
+                    or not all(re.fullmatch(r"(0|[1-9][0-9]{0,15})", query[k]) for k in ("from", "to"))
+                    or int(query["from"]) > int(query["to"])):
+                return self.error(400, "Invalid timeline range")
+            return self.send(encode(transaction_timeline.read_view(
+                model.snapshot_id, model.profile,
+                [r for kind in transaction_timeline.KINDS for r in model.by_kind.get(kind, [])],
+                query["axis"], int(query["from"]), int(query["to"]))))
         config_diff = re.fullmatch(r"/api/configuration-diff/([a-f0-9]{64})/([a-f0-9]{64})", request_url.path)
         if config_diff:
             import configuration_contract
