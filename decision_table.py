@@ -96,6 +96,25 @@ def partition_candidate_rows(table_id, profile_id, partition_set):
             for part in partition_set["partitions"]]
 
 
+def interface_candidate_rows(table_id, profile_id, items):
+    """Register explored interface-contract candidates as unverified combination rows.
+
+    Only unexplored/registered candidates are registered; unknown and not-applicable ones are
+    skipped. Returns (rows, registrations) where registrations maps candidate id -> row id."""
+    rows, registrations = [], {}
+    for item in items:
+        if item["status"] not in ("unexplored", "registered"):
+            continue
+        selections = {"channel": item["channelId"], "category": item["category"]}
+        row_id = case_id(table_id, profile_id, selections)
+        rows.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                         specificationState="unknown", gapKind=gap_kind("unknown"),
+                         candidateValue=None, verified=False,
+                         obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return rows, registrations
+
+
 class DecisionTablePreview:
     """Enumerate a finite table by ordinal without materializing its product."""
     def __init__(self, table, *, verified_rule_ids=()):

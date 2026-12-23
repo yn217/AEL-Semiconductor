@@ -203,6 +203,17 @@ def map_split_to_obligations(rows, mapping, known_obligation_ids):
                                       evaluated=0, passed=0))
 
 
+def map_interface_candidates_to_obligations(items, mapping, known_obligation_ids):
+    """Map registered interface candidates to 09 obligations via their combination row id.
+
+    mapping: {combinationRef: [obligation ids]}. Returns the split-style result plus
+    obligationMap {candidateId: ids} (mapped only) for explore(); nothing is evaluated."""
+    rows = [dict(id=i["combinationRef"], candidateId=i["id"]) for i in items if i["status"] == "registered"]
+    result = map_split_to_obligations(rows, mapping, known_obligation_ids)
+    result["obligationMap"] = {r["candidateId"]: r["obligationRefs"] for r in result["rows"] if r["obligationRefs"]}
+    return result
+
+
 def summary(model):
     """Compute aggregate counts without retaining per-obligation report rows."""
     return report(model, summary_only=True)["summary"]
