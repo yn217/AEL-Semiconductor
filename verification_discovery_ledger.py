@@ -2,6 +2,7 @@
 independent-review union, denominators and completion gate. Library only; approves nothing.
 Unknown denominators are None, never 0 or a guessed value."""
 import json
+import os
 
 VIEWPOINTS = ('FUNC', 'BND', 'CONC', 'RES', 'BP', 'SEQ', 'FSM', 'RST', 'ARB', 'ERR', 'CFG', 'CDC', 'RDC',
               'CLK', 'PWR', 'PERF', 'END')
@@ -46,11 +47,79 @@ def split_range(low, high):
     return sorted({low, low + 1, high - 1, high} & set(range(low, high + 1)))
 
 
+SOURCE_CLASSES = ('normative', 'informative', 'definition', 'assumption', 'reference', 'unclassified')
+
+
+def partition_proposal(axis, partitionId, predicate, sourceAnchorRefs, representativeValues=(), boundaryValues=(),
+                       assumptions=(), exclusive=None, total=None):
+    """Exclusive/total must both be explicitly True to be 'confirmed'; anything unconfirmed is 'unknown'."""
+    for name, v in (('axis', axis), ('partitionId', partitionId), ('predicate', predicate)):
+        if not isinstance(v, str) or not v:
+            raise LedgerError(f'{name} is required')
+    boundary = []
+    for v in boundaryValues:
+        if v not in boundary:
+            boundary.append(v)
+    return {'axis': axis, 'partitionId': partitionId, 'predicate': predicate,
+            'sourceAnchorRefs': list(sourceAnchorRefs), 'representativeValues': list(representativeValues),
+            'boundaryValues': boundary, 'assumptions': list(assumptions),
+            'status': 'confirmed' if exclusive is True and total is True else 'unknown'}
+
+
+def source_disposition(unitId, classification, requirementRefs=(), gapCandidateRefs=(), reason=None, reviewRef=None):
+    """Normative units need a requirement or a gap candidate; otherwise they stay unprocessed (not guessed).
+    A reviewRef records the disposition review only, not the correctness of the requirement."""
+    if not isinstance(unitId, str) or not unitId:
+        raise LedgerError('unitId is required')
+    if classification not in SOURCE_CLASSES:
+        raise LedgerError('unknown classification: ' + str(classification))
+    refs = list(dict.fromkeys(requirementRefs))
+    if classification == 'normative' and not refs and not gapCandidateRefs:
+        status = 'unprocessed'
+    elif classification == 'unclassified':
+        status = 'unprocessed'
+    else:
+        status = 'processed'
+    return {'unitId': unitId, 'requirementRefs': refs, 'gapCandidateRefs': list(gapCandidateRefs),
+            'classification': classification, 'reason': reason, 'reviewRef': reviewRef, 'status': status}
+
+
+def unit_requirement_map(units, dispositions):
+    """Every inventory unit maps to its disposition; units without one are listed as unprocessed."""
+    by = {d['unitId']: d for d in dispositions}
+    return {'mapped': {u: by[u] for u in units if u in by}, 'unprocessed': [u for u in units if u not in by
+            or by[u]['status'] == 'unprocessed']}
+
+
 class DiscoveryQueue:
-    def __init__(self, scope_digest, max_attempts=MAX_ATTEMPTS, batch_limit=BATCH_LIMIT):
+    def __init__(self, scope_digest, max_attempts=MAX_ATTEMPTS, batch_limit=BATCH_LIMIT, path=None):
         self.scope_digest, self.max_attempts, self.batch_limit = scope_digest, max_attempts, batch_limit
         self.targets, self.cursor, self.quarantine, self.partial = {}, None, [], False
         self._lease_seq = 0
+        self.path = path
+
+    def to_dict(self):
+        return {'scopeDigest': self.scope_digest, 'maxAttempts': self.max_attempts, 'batchLimit': self.batch_limit,
+                'targets': self.targets, 'cursor': self.cursor, 'quarantine': self.quarantine,
+                'partial': self.partial, 'leaseSeq': self._lease_seq}
+
+    def save(self):
+        """Atomic write: the whole state (targets and cursor) lands together or not at all."""
+        if not self.path:
+            return
+        tmp = self.path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(self.to_dict(), f, ensure_ascii=False)
+        os.replace(tmp, self.path)
+
+    @classmethod
+    def load(cls, path):
+        with open(path, encoding='utf-8') as f:
+            d = json.load(f)
+        q = cls(d['scopeDigest'], d['maxAttempts'], d['batchLimit'], path)
+        q.targets, q.cursor, q.quarantine = d['targets'], d['cursor'], d['quarantine']
+        q.partial, q._lease_seq = d['partial'], d['leaseSeq']
+        return q
 
     def register(self, keys, cursor):
         """Targets and the enumeration cursor change together; duplicate keys are idempotent."""
@@ -60,6 +129,7 @@ class DiscoveryQueue:
             self.targets.setdefault(k, {'state': 'queued', 'attempts': 0, 'leaseToken': None, 'leaseExpiry': None,
                                         'inputDigest': None, 'resultRefs': [], 'diagnostics': [], 'history': []})
         self.cursor = cursor
+        self.save()
 
     def claim(self, now, ttl, input_digests, limit=None):
         """CAS: only queued targets (or running ones whose lease expired) are leased."""
@@ -78,6 +148,7 @@ class DiscoveryQueue:
             t.update(state='running', attempts=t['attempts'] + 1, leaseToken=f'L{self._lease_seq}',
                      leaseExpiry=now + ttl, inputDigest=input_digests[k])
             picked.append((k, t['leaseToken']))
+        self.save()
         return picked
 
     def _requeue(self, key, reason):
@@ -94,11 +165,14 @@ class DiscoveryQueue:
             raise LedgerError('unknown target')
         if t['state'] != 'running' or t['leaseToken'] != token or t['inputDigest'] != input_digest:
             self.quarantine.append({'key': key, 'token': token, 'inputDigest': input_digest})
+            self.save()
             return False
         if not result_refs:
             self._requeue(key, 'empty response')
+            self.save()
             return False
         t.update(state='candidate', resultRefs=list(result_refs), leaseToken=None, leaseExpiry=None)
+        self.save()
         return True
 
     def release_unanswered(self, leased_keys, answered_keys):
@@ -106,9 +180,11 @@ class DiscoveryQueue:
         for k in leased_keys:
             if k not in answered_keys and self.targets[k]['state'] == 'running':
                 self._requeue(k, 'missing from batch response')
+        self.save()
 
     def stop_for_budget(self):
         self.partial = True
+        self.save()
 
     def resume(self, key):
         """Manual resume adds a new attempt; history is kept."""
@@ -118,12 +194,14 @@ class DiscoveryQueue:
         t['state'] = 'queued'
         t['attempts'] = min(t['attempts'], self.max_attempts - 1)
         t['history'].append('manual resume')
+        self.save()
 
     def mark_stale(self, scope_digest):
         """A changed scope keeps old work as stale; it is never moved into the current scope."""
         self.scope_digest = scope_digest
         for t in self.targets.values():
             t['state'], t['leaseToken'] = 'stale', None
+        self.save()
 
     def counts(self):
         by = {s: 0 for s in STATES}
