@@ -1856,6 +1856,13 @@
             "required": false,
             "description": "1 limits the case list (all cases, or one left/right pair) to cases with specification gaps. Not valid with case or row/col.",
             "schema": {"type": "string", "enum": ["0", "1"]}
+          },
+          {
+            "name": "execution",
+            "in": "query",
+            "required": false,
+            "description": "Adds a per-case `status` (execution/plan/specification states, separate axes) to case lists. A state other than `all` also limits the list to cases in that execution state. Not valid with case or row/col.",
+            "schema": {"type": "string", "enum": ["all", "not_run", "stale", "fail", "pass", "partial", "inconclusive"]}
           }
         ],
         "responses": {

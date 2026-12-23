@@ -41,6 +41,16 @@ export function expectationValueLabel(value){
   if(typeof value==='string'&&!value.trim())return '(空文字)'
   return String(value)
 }
+// Execution state is separate from specification gaps. Only approved verified_by links plus current runs count.
+export const executionLabels={not_run:'未実施',stale:'旧版',fail:'FAIL',pass:'PASS',partial:'一部のみ',inconclusive:'判定不能'}
+export function executionOptions(){
+  return '<option value="">全て（実行状態を表示しない）</option><option value="all">全て（実行状態を表示）</option>'+
+    ['not_run','stale','fail'].map(k=>'<option value="'+k+'">'+executionLabels[k]+'のみ</option>').join('')
+}
+export function caseStatusText(status){
+  if(!status)return ''
+  return ' · 実行: '+(executionLabels[status.execution]||status.execution)
+}
 export function interactionExport(cases,kind,gapsOnly,truncated=false){
   // Spec-side gap state only. Execution/verification state is a separate axis and is not exported here.
   const rows=cases.map(c=>({id:c.id,title:c.title,specificationGaps:c.gaps||[]}))
@@ -161,6 +171,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     <p>手動候補の期待です。実測結果や承認を表しません。</p>
     <label>時間関係 <select data-kind></select></label>
     <label><input type="checkbox" data-gaps> 仕様不足のある候補のみ</label>
+    <label>実行状態 <select data-execution>${executionOptions()}</select></label>
     <button data-export-csv>CSV 出力</button><button data-export-json>JSON 出力</button>
     <button data-export-cancel hidden>出力を中止</button>
     <label><input type="checkbox" data-draft-view> 保存候補を表示</label><p role="status"></p>
@@ -321,6 +332,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }catch(error){message.textContent=error.message}
     finally{bundleBusy=false;renderBundle()}
   }
+  const executionQuery=()=>el('execution').value?{execution:el('execution').value}:{}
   function begin(){controller?.abort();controller=new AbortController();return controller.signal}
   async function get(params,signal){
     const query=new URLSearchParams({snapshot:snapshot.snapshotId,...params})
@@ -378,9 +390,9 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       cell.setAttribute('aria-pressed',String(cell.dataset.left===left&&cell.dataset.right===right))
     el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
-      const data=await get({left,right,relation:kind,start:String(start),size:'20',...(gapsOnly?{gaps:'1'}:{})},signal)
+      const data=await get({left,right,relation:kind,start:String(start),size:'20',...(gapsOnly?{gaps:'1'}:{}),...executionQuery()},signal)
       const list=el('cases');list.append(node('h3',left+' / '+right+' · '+data.total+' 件'))
-      for(const c of data.cases)list.append(action(c.id+' · '+c.title+(c.pairs&&c.pairs.length?' · '+c.pairs.map(p=>p.id.slice(p.id.indexOf(':')+1)).join(', '):'')+(c.gaps&&c.gaps.length?' · 不足: '+c.gaps.join(', '):''),()=>detail(c.id)))
+      for(const c of data.cases)list.append(action(c.id+' · '+c.title+(c.pairs&&c.pairs.length?' · '+c.pairs.map(p=>p.id.slice(p.id.indexOf(':')+1)).join(', '):'')+(c.gaps&&c.gaps.length?' · 不足: '+c.gaps.join(', '):'')+caseStatusText(c.status),()=>detail(c.id)))
       if(start)list.append(action('前の候補',()=>cases(left,right,Math.max(0,start-20))))
       if(data.next!==null)list.append(action('次の候補',()=>cases(left,right,data.next)))
     }catch(error){fail(error,signal)}
@@ -391,12 +403,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     el('cases').replaceChildren();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
       const data=await get({multi:'1',start:String(start),size:'20',...(ops.length?{ops:ops.join(',')}:{ }),
-        ...(gapsOnly?{gaps:'1'}:{})},signal)
+        ...(gapsOnly?{gaps:'1'}:{}),...executionQuery()},signal)
       const list=el('cases')
       list.append(node('h3','3動作以上 · '+data.total+' 件'))
       if(data.coverage)list.append(node('p','手動登録 '+data.coverage.explored+' 件のみ。未登録の高次組合せは未展開で、探索上限は設定されていません（漏れなしの意味ではありません）。'))
       for(const c of data.cases)list.append(action(c.id+' · '+c.title+' · '+c.occurrenceCount+
-        ' 動作 · '+c.operations.join(', ')+(c.gaps.length?' · 不足: '+c.gaps.join(', '):''),()=>detail(c.id)))
+        ' 動作 · '+c.operations.join(', ')+(c.gaps.length?' · 不足: '+c.gaps.join(', '):'')+caseStatusText(c.status),()=>detail(c.id)))
       if(start)list.append(action('前の候補',()=>multiCases(ops,Math.max(0,start-20))))
       if(data.next!==null)list.append(action('次の候補',()=>multiCases(ops,data.next)))
     }catch(error){fail(error,signal)}
@@ -716,6 +728,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }
   }
   el('gaps').onchange=e=>{gapsOnly=e.target.checked;matrix()}
+  el('execution').onchange=()=>matrix()
   el('export-csv').onclick=()=>exportAll('csv')
   el('export-json').onclick=()=>exportAll('json')
   el('export-cancel').onclick=()=>exportController?.abort()

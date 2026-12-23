@@ -509,6 +509,54 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual(status(SimpleNamespace(profile='p', snapshot_id='S', records={}))['specification']['groups'],
                          ['basis_unconfirmed'])
 
+    def test_execution_axis_in_pages_and_filter(self):
+        """OPC-AT-10: execution state (not_run/stale/fail) is returned and filterable apart from spec gaps."""
+        base = json.loads((ROOT / 'examples/sync_fifo/analysis/interaction-preview.json').read_text(encoding='utf8'))
+        cases = base['cases'][:3]
+        anchors = ['ANC-A', 'ANC-B', 'ANC-C']
+        for case, anchor in zip(cases, anchors):
+            for e in case['expectations']:
+                e['sourceAnchorRefs'] = [anchor]
+        data = dict(base, cases=cases)
+        run = lambda i, status: dict(id=i, profileId='default', provenance='simulation',
+                                     results=[dict(patternId='PAT-' + i, checkpointId='CP', status=status)])
+        with TemporaryDirectory() as folder:
+            (Path(folder) / 'analysis').mkdir()
+            (Path(folder) / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+            reqs = [dict(id='REQ-' + a, sourceAnchors=[a]) for a in anchors]
+            traces = [dict(id='T-' + a, relation='verified_by', to=dict(id='PAT-' + r), scope=['default'],
+                           **{'from': dict(id='REQ-' + a)})
+                      for a, r in zip(anchors, ('X', 'Y', 'Z'))]
+            model = SimpleNamespace(
+                root=Path(folder).resolve(), profile='default', snapshot_id='S', records={},
+                by_kind=dict(Requirement=reqs, Trace=traces,
+                             VerificationPattern=[dict(id='PAT-' + r) for r in ('X', 'Y', 'Z')],
+                             EvidenceRun=[run('X', 'fail'), run('Y', 'pass')]),
+                reviews={t['id']: dict(decision='approved') for t in traces},
+                valid_traces={t['id'] for t in traces}, runs={'X': 'current', 'Y': 'stale'})
+            ids = [c['id'] for c in cases]
+            plain = interaction_page(model, size=100)
+            self.assertNotIn('status', plain['cases'][0])
+            everything = interaction_page(model, size=100, execution='all')
+            self.assertEqual({c['id']: c['status']['execution'] for c in everything['cases']},
+                             dict(zip(ids, ('fail', 'stale', 'not_run'))))
+            self.assertEqual({c['id']: c['status']['execution'] for c in interaction_page(
+                model, size=100, execution='fail')['cases']}, {ids[0]: 'fail'})
+            stale = interaction_page(model, size=100, execution='stale')
+            self.assertEqual([c['id'] for c in stale['cases']], [ids[1]])
+            self.assertEqual(stale['total'], 1)
+            self.assertEqual([c['id'] for c in interaction_page(model, size=100, execution='not_run')['cases']], [ids[2]])
+            self.assertEqual(interaction_page(model, size=100, execution='pass')['total'], 0)
+            # Spec gaps are a separate axis: a failing case still reports its own gaps unchanged.
+            for c in everything['cases']:
+                self.assertEqual(c['gaps'], plain['cases'][ids.index(c['id'])]['gaps'])
+            both = interaction_page(model, size=100, execution='fail', gaps_only=True)
+            self.assertTrue(set(c['id'] for c in both['cases']) <= {ids[0]})
+            for c in both['cases']:
+                self.assertTrue(c['gaps'])
+            with self.assertRaises(ValueError):
+                interaction_page(model, execution='failed')
+
 
 if __name__ == '__main__':
     unittest.main()

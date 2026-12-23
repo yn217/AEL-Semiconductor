@@ -4698,7 +4698,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(409, "Draft context unavailable")
                 return self.send(encode(context))
             if url.path == "/api/v1/interaction-preview":
-                keys = set(params) - {"gaps", "draft"}
+                keys = set(params) - {"gaps", "draft", "execution"}
                 if keys not in ({"snapshot", "start", "size"}, {"snapshot", "case", "start", "size"},
                                 {"snapshot", "row", "col", "size", "relation"},
                                 {"snapshot", "left", "right", "relation", "start", "size"},
@@ -4718,6 +4718,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid interaction page")
                 if "draft" in params and int(params["draft"]) < 1:
                     return self.error(400, "Invalid interaction draft")
+                if "execution" in params and ("case" in keys or "row" in keys or params["execution"] not in (
+                        "all", "not_run", "stale", "fail", "pass", "partial", "inconclusive")):
+                    return self.error(400, "Invalid interaction arguments")
                 if any(not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", params[k])
                        for k in keys & {"case", "left", "right"}):
                     return self.error(400, "Invalid interaction case")
@@ -4735,7 +4738,7 @@ class Handler(BaseHTTPRequestHandler):
                         matrix=(int(params["row"]), int(params["col"]), params["relation"]) if "row" in params else None,
                         pair=(params["relation"], params["left"], params["right"]) if "left" in params else None,
                         multi_ops=tuple(params["ops"].split(",")) if "ops" in params else () if "multi" in keys else None,
-                        gaps_only=params.get("gaps") == "1",
+                        gaps_only=params.get("gaps") == "1", execution=params.get("execution"),
                         draft_revision=int(params["draft"]) if "draft" in params else None)
                 except FileNotFoundError:
                     return self.error(404, "Interaction preview unavailable")
