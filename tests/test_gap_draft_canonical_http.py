@@ -153,6 +153,86 @@ class GapDraftCanonical(unittest.TestCase):
             expectation=EXPECTATION, draft=saved['draftId'])))
         self.assertEqual(sorted(row['revision'] for row in history['history']), [1, 2])  # history kept, nothing overwritten
 
+    def recheck_body(self, saved, **changes):
+        base = dict(caseId=CASE, expectationId=EXPECTATION, draftId=saved['draftId'], revision=saved['revision'],
+                    requestId='1' * 32, reason='checked impact')
+        return dict(base, **changes)
+
+    def rechecks(self, ctx, saved):
+        return self.call('/api/v1/gap-drafts?' + urlencode(dict(snapshot=ctx['snapshotId'], case=CASE,
+            expectation=EXPECTATION, draft=saved['draftId'], rechecks='1')))
+
+    def test_draft_impact_then_recheck_is_recorded_over_http_without_touching_canonical_files(self):
+        _, ctx = self.context()
+        _, saved = self.call('/api/v1/gap-drafts', self.body(ctx))
+        before = canonical_digest(self.project)
+        status, packet = self.call('/api/v1/gap-drafts?' + urlencode(dict(snapshot=ctx['snapshotId'], case=CASE,
+            expectation=EXPECTATION, draft=saved['draftId'], export='1')))
+        self.assertEqual(status, 200, packet)
+        self.assertEqual((packet['impact']['impactType'], packet['impact']['executed']), ('candidate', 'not_assessed'))
+        self.assertEqual(self.rechecks(ctx, saved), (200, dict(rechecks=[])))
+        status, record = self.call('/api/v1/gap-draft-rechecks', self.recheck_body(saved))
+        self.assertEqual(status, 200, record)
+        self.assertEqual((record['outcome'], record['gapResolved'], record['revision']), ('current', False, 1))
+        self.assertEqual(record['impact'], packet['impact'])
+        self.assertEqual(self.call('/api/v1/gap-draft-rechecks', self.recheck_body(saved)), (200, record))  # replay
+        self.assertEqual(self.rechecks(ctx, saved), (200, dict(rechecks=[record])))
+        self.assertEqual(canonical_digest(self.project), before)
+
+    def test_recheck_after_the_base_changed_is_recorded_as_stale(self):
+        _, ctx = self.context()
+        _, saved = self.call('/api/v1/gap-drafts', self.body(ctx))
+        preview = self.project / 'analysis' / 'interaction-preview.json'
+        data = json.loads(preview.read_text(encoding='utf-8'))
+        data['title'] = data['title'] + ' (revised)'
+        preview.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+        edited = canonical_digest(self.project)
+        status, record = self.call('/api/v1/gap-draft-rechecks', self.recheck_body(saved))
+        self.assertEqual(status, 200, record)
+        self.assertEqual((record['outcome'], record['impact'], record['gapResolved']), ('stale', None, False))
+        self.assertEqual(record['conflict'], 'Draft basis changed')
+        self.assertEqual(canonical_digest(self.project), edited)
+        self.assertEqual(self.rechecks(ctx, saved)[1]['rechecks'], [record])
+
+    def test_invalid_recheck_requests_are_refused_and_record_nothing(self):
+        _, ctx = self.context()
+        _, saved = self.call('/api/v1/gap-drafts', self.body(ctx))
+        ok = self.call('/api/v1/gap-draft-rechecks', self.recheck_body(saved))
+        self.assertEqual(ok[0], 200, ok)
+        before = canonical_digest(self.project)
+        cases = {
+            'unknown revision': (self.recheck_body(saved, revision=9, requestId='2' * 32), 422),
+            'unknown draft': (self.recheck_body(saved, draftId='GDR-' + 'B' * 32, requestId='3' * 32), 422),
+            'blank reason': (self.recheck_body(saved, reason='  ', requestId='4' * 32), 422),
+            'bad request id': (self.recheck_body(saved, requestId='nope'), 422),
+            'extra field': (dict(self.recheck_body(saved, requestId='5' * 32), gapResolved=True), 422),
+            'bad draft id': (self.recheck_body(saved, draftId='x', requestId='6' * 32), 422),
+            'request id reused with other reason': (self.recheck_body(saved, reason='different'), 409),
+        }
+        for name, (body, expected) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.call('/api/v1/gap-draft-rechecks', body)[0], expected)
+        self.assertEqual(len(self.rechecks(ctx, saved)[1]['rechecks']), 1)
+        self.assertEqual(canonical_digest(self.project), before)
+        for path in ('/api/v1/gap-drafts?' + urlencode(dict(snapshot=ctx['snapshotId'], case=CASE, expectation=EXPECTATION,
+                                                          draft=saved['draftId'], rechecks='2')),
+                     '/api/v1/gap-drafts?' + urlencode(dict(snapshot=ctx['snapshotId'], case=CASE, expectation=EXPECTATION,
+                                                          rechecks='1'))):
+            with self.subTest(path):
+                self.assertEqual(self.call(path)[0], 400)
+
+    def test_recheck_requires_confirmation_header(self):
+        _, ctx = self.context()
+        _, saved = self.call('/api/v1/gap-drafts', self.body(ctx))
+        request = Request(self.base + '/api/v1/gap-draft-rechecks', data=json.dumps(self.recheck_body(saved)).encode(),
+                          headers={'X-SAEL-Session': self.state.token, 'Content-Type': 'application/json',
+                                   'Origin': self.base}, method='POST')
+        with self.assertRaises(HTTPError) as caught:
+            urlopen(request, timeout=30)
+        self.assertEqual(caught.exception.code, 403)
+        caught.exception.close()
+        self.assertEqual(self.rechecks(ctx, saved)[1]['rechecks'], [])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -2702,11 +2702,25 @@
             "in": "query",
             "required": false,
             "schema": {"type": "string", "pattern": "^[0-9]{1,15}$"}
+          },
+          {
+            "name": "export",
+            "in": "query",
+            "required": false,
+            "description": "With draft: exports that revision as review material including the impact scope (sael-gap-review-v1).",
+            "schema": {"type": "string", "pattern": "^[0-9]{1,15}$"}
+          },
+          {
+            "name": "rechecks",
+            "in": "query",
+            "required": false,
+            "description": "With draft: lists recorded recheck results for the draft, newest first (up to 50).",
+            "schema": {"const": "1"}
           }
         ],
         "responses": {
           "200": {
-            "description": "Draft context and paginated drafts, or immutable revision history when draft is specified",
+            "description": "Draft context and paginated drafts, or immutable revision history when draft is specified, or {rechecks} when rechecks=1",
             "content": {
               "application/json": {
                 "schema": {
@@ -2849,6 +2863,47 @@
           "403": {"description": "Session, origin, or explicit confirmation rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
           "409": {"description": "Snapshot, preview, revision, target, rebase, or request ID conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
           "422": {"description": "Invalid project", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/gap-draft-rechecks": {
+      "post": {
+        "operationId": "recheckGapDraft",
+        "description": "Re-evaluates one saved draft revision's impact against the current snapshot and appends the outcome (current or stale) to the local workspace. The record is evidence only: gapResolved is always false and source files are never modified. Requires X-SAEL-Confirm: yes and the current session. Replaying the same requestId with the same content returns the stored record.",
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {
+            "type": "object",
+            "required": ["caseId", "expectationId", "draftId", "revision", "requestId", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "caseId": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"},
+              "expectationId": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]{0,127}$"},
+              "draftId": {"type": "string", "pattern": "^GDR-[A-F0-9]{32}$"},
+              "revision": {"type": "integer", "minimum": 1},
+              "requestId": {"type": "string", "pattern": "^[a-f0-9]{32}$"},
+              "reason": {"type": "string", "minLength": 1, "maxLength": 2000}
+            }
+          }}}
+        },
+        "responses": {
+          "200": {"description": "Recheck record", "content": {"application/json": {"schema": {
+            "type": "object",
+            "required": ["recheckId", "draftId", "revision", "caseId", "expectationId", "snapshotId", "profileId", "reason", "gapResolved", "createdAt", "outcome", "conflict", "impact"],
+            "properties": {
+              "recheckId": {"type": "string"}, "draftId": {"type": "string"}, "revision": {"type": "integer"},
+              "caseId": {"type": "string"}, "expectationId": {"type": "string"},
+              "snapshotId": {"type": "string"}, "profileId": {"type": "string"}, "reason": {"type": "string"},
+              "gapResolved": {"const": false}, "createdAt": {"type": "string"},
+              "outcome": {"enum": ["current", "stale"]},
+              "conflict": {"type": ["string", "null"]},
+              "impact": {"type": ["object", "null"]}
+            }
+          }}}},
+          "400": {"description": "Invalid recheck request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session, origin, or explicit confirmation rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "requestId reused with different content, or recheck unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Invalid fields, unknown draft revision, or invalid project", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },

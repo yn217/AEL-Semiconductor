@@ -824,6 +824,63 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         renderBundle();message.textContent='修正案を一括レビューに追加しました。'
       })
       bundleButton.type='button'
+      const impactPanel=node('section',''), recheckList=node('section',''), recheckReason=document.createElement('textarea')
+      recheckReason.maxLength=2000
+      const sessionHeaders={'X-SAEL-Session':snapshot.session||''}
+      const selectedDraft=()=>drafts.find(item=>item.draftId===selection.value)
+      function renderRechecks(items){
+        recheckList.replaceChildren(node('p','再確認の記録(原文・ギャップ状態は変更されません)'))
+        for(const r of items){
+          const entry=node('details','')
+          entry.append(node('summary',r.createdAt+' · r'+r.revision+' · '+(r.outcome==='current'?'現行':'旧版')+' · 解消: なし'),
+            node('p',r.reason))
+          if(r.conflict)entry.append(node('p',r.conflict))
+          if(r.impact)entry.append(node('p','要求 '+r.impact.requirements.total+' · 義務 '+r.impact.obligations.total+
+            ' · パターン '+r.impact.patterns.total+' · ギャップ '+r.impact.gapCount))
+          recheckList.append(entry)
+        }
+      }
+      const impactButton=action('影響範囲を表示',async()=>{
+        const d=selectedDraft()
+        if(!d||impactButton.disabled)return
+        impactButton.disabled=true
+        try{
+          const q=new URLSearchParams({snapshot:snapshot.snapshotId,case:caseId,expectation:expectationId,
+            draft:d.draftId,export:String(d.revision)})
+          const res=await request('/api/v1/gap-drafts?'+q,{signal,headers:sessionHeaders})
+          if(!res.ok)throw Error('版または原文が変わりました。修正案を開き直してください。')
+          const packet=await res.json(), i=packet.impact
+          if(signal.aborted||selection.value!==d.draftId)return
+          const list=(label,v)=>node('p',label+' ('+v.total+'件): '+(v.ids.join(', ')||'なし'))
+          impactPanel.replaceChildren(node('p','影響範囲(候補・未評価) · 根拠: 共有する原文アンカー'),
+            node('p','ギャップ ('+i.gapCount+'件): '+(i.gapRefs.join(', ')||'なし')),
+            list('要求',i.requirements),list('検証義務',i.obligations),list('検証パターン',i.patterns),
+            node('p','RTL: '+i.rtl.status+' · 検証: '+i.verification.status+' · 実行結果: 未評価'))
+        }catch(error){if(!signal.aborted)status.textContent=error.message}
+        finally{impactButton.disabled=false}
+      })
+      impactButton.type='button'
+      const recheckButton=action('再確認を記録',async()=>{
+        const d=selectedDraft()
+        if(!d||recheckButton.disabled||!recheckReason.value.trim())return
+        recheckButton.disabled=true
+        try{
+          const fields={caseId,expectationId,draftId:d.draftId,revision:d.revision,reason:recheckReason.value}
+          const signature=JSON.stringify(fields)
+          if(!recheckPending||recheckPending.signature!==signature)recheckPending={signature,id:crypto.randomUUID().replaceAll('-','')}
+          const res=await request('/api/v1/gap-draft-rechecks',{method:'POST',headers:{'Content-Type':'application/json',
+            ...sessionHeaders,'X-SAEL-Confirm':'yes'},body:JSON.stringify({...fields,requestId:recheckPending.id})})
+          if(!res.ok)throw Error('再確認を記録できませんでした。同じ内容で再送できます。')
+          const record=await res.json();recheckPending=null
+          status.textContent=record.recheckId+' を記録しました('+(record.outcome==='current'?'現行':'旧版')+')。ギャップは解消されません。'
+          const list=await request('/api/v1/gap-drafts?'+new URLSearchParams({snapshot:snapshot.snapshotId,case:caseId,
+            expectation:expectationId,draft:d.draftId,rechecks:'1'}),{signal,headers:sessionHeaders})
+          if(list.ok&&!signal.aborted&&selection.value===d.draftId)renderRechecks((await list.json()).rechecks)
+        }catch(error){if(!signal.aborted)status.textContent=error.message}
+        finally{recheckButton.disabled=false}
+      })
+      recheckButton.type='button'
+      let recheckPending=null
       function updateExport(){
         const d=drafts.find(item=>item.draftId===selection.value)
         exportButton.disabled=!d||d.snapshotId!==ctx.snapshotId||d.profileId!==ctx.profileId||
@@ -841,6 +898,11 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         const stale=!!d&&(d.snapshotId!==ctx.snapshotId||d.previewDigest!==ctx.previewDigest)
         rebasePanel.hidden=!stale;acknowledge.checked=false;oldText.textContent=stale?d.anchor.text:''
         replacement.value=d?.replacement??anchor.text;reason.value=stale?'':d?.reason??''
+        impactPanel.replaceChildren();recheckList.replaceChildren();recheckPending=null
+        if(d)request('/api/v1/gap-drafts?'+new URLSearchParams({snapshot:snapshot.snapshotId,case:caseId,
+          expectation:expectationId,draft:d.draftId,rechecks:'1'}),{signal,headers:sessionHeaders})
+          .then(r=>r.ok?r.json():null).then(data=>{if(data&&!signal.aborted&&selection.value===d.draftId)renderRechecks(data.rechecks)})
+          .catch(()=>{})
         updateExport()
       }
       let pending=null, busy=false
@@ -867,7 +929,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           let option=Array.from(selection.options).find(o=>o.value===saved.draftId)
           if(!option){option=document.createElement('option');option.value=saved.draftId;selection.append(option)}
           option.textContent=saved.draftId+' · r'+saved.revision;selection.value=saved.draftId
-          rebasePanel.hidden=true;acknowledge.checked=false
+          rebasePanel.hidden=true;acknowledge.checked=false;impactPanel.replaceChildren();recheckPending=null
           historyPanel.replaceChildren();historyDraft=null;historyCursor=null
           historyButton.disabled=false;historyButton.textContent='修正案の履歴を表示'
           updateExport()
@@ -876,7 +938,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       updateExport()
       form.append(label('修正案',selection),more,historyButton,historyPanel,node('p','原文 · '+anchorId),original,
-        rebasePanel,label('修正後の原文案',replacement),label('理由',reason),submit,exportButton,bundleButton,status)
+        rebasePanel,label('修正後の原文案',replacement),label('理由',reason),submit,exportButton,bundleButton,
+        impactButton,impactPanel,label('再確認の理由',recheckReason),recheckButton,recheckList,status)
       panel.replaceChildren(node('strong','仕様修正案の下書き'),form)
     }catch(error){if(!signal.aborted)panel.replaceChildren(node('p',error.message))}
   }

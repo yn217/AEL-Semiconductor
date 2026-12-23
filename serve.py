@@ -4663,7 +4663,8 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/v1/gap-drafts":
                 base = {"snapshot", "case", "expectation"}
                 if (set(params) not in (base, base | {"offset"}, base | {"draft"}, base | {"draft", "before"},
-                                       base | {"draft", "export"})
+                                       base | {"draft", "export"}, base | {"draft", "rechecks"})
+                        or "rechecks" in params and params["rechecks"] != "1"
                         or "offset" in params and (not params["offset"].isascii() or not params["offset"].isdecimal()
                             or len(params["offset"]) > 7)
                         or "draft" in params and not re.fullmatch(r"GDR-[A-F0-9]{32}", params["draft"])
@@ -4683,6 +4684,8 @@ class Handler(BaseHTTPRequestHandler):
                             return self.error(409, "Snapshot changed")
                         return self.send(encode(gap_drafts.export_review(model, params["case"],
                             params["expectation"], params["draft"], int(params["export"]))))
+                    if "rechecks" in params:
+                        return self.send(encode(dict(rechecks=gap_drafts.list_rechecks(model, params["draft"]))))
                     if "draft" in params:
                         history, cursor = gap_drafts.draft_history(model, params["case"], params["expectation"],
                             params["draft"], int(params["before"]) if "before" in params else None)
@@ -5158,7 +5161,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_post(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
+        if self.path not in ("/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
                              "/api/v1/elaboration/jobs", "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan", "/api/v1/tasks/patterns/plan-jobs",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -5413,6 +5416,29 @@ class Handler(BaseHTTPRequestHandler):
                         result = gap_drafts.export_bundle(model, body["entries"])
                     except gap_drafts.DraftConflict as exc:
                         return self.error(409, str(exc))
+                return self.send(encode(result))
+            if self.path == "/api/v1/gap-draft-rechecks":
+                import gap_drafts
+                fields = {"caseId", "expectationId", "draftId", "revision", "requestId", "reason"}
+                if (set(body) != fields or any(not isinstance(body[k], str) for k in fields - {"revision"})
+                        or type(body["revision"]) is not int or body["revision"] < 1
+                        or any(not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,127}", body[k]) for k in ("caseId", "expectationId"))
+                        or not re.fullmatch(r"GDR-[A-F0-9]{32}", body["draftId"])):
+                    raise ValueError("Invalid recheck request")
+                with self.state.lock, publication_lock(self.state.project):
+                    previous = self.state.versions[0] if self.state.versions else None
+                    model = model_loader.load(self.state.project, self.state.profile, previous=previous, verify=True)
+                    if model.fatal:
+                        return self.error(422, "Invalid project")
+                    if previous is None or model.snapshot_id != previous.snapshot_id:
+                        model = self.state.publish(model)
+                    try:
+                        result = gap_drafts.recheck(model, body["caseId"], body["expectationId"], body["draftId"],
+                                                    body["revision"], body["requestId"], body["reason"])
+                    except gap_drafts.DraftConflict as exc:
+                        return self.error(409, str(exc))
+                    except (KeyError, OSError, sqlite3.Error):
+                        return self.error(409, "Recheck unavailable")
                 return self.send(encode(result))
             if self.path == "/api/v1/gap-drafts":
                 import gap_drafts
