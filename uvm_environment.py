@@ -13,14 +13,18 @@ import uvm_adapter
 UNKNOWN = "unknown"
 CREATE_NAME = re.compile(r"^(?P<type>[A-Za-z_][\w:]*?)::type_id::create$")
 PORT_DECL = re.compile(r"\b(uvm_analysis_(?:port|export|imp)|uvm_(?:blocking_)?(?:put|get)_imp)\s*(?:#\s*\(([^;]*?)\))?\s+([A-Za-z_]\w*)\s*;")
-OVERRIDE_CALL = re.compile(r"set_(type|inst)_override(_by_type)?\s*\(")
+FIELD_DECL = re.compile(r"(?:^|(?<=;))\s*(?:(?:rand|randc|local|protected|static|const|var|virtual)\s+)*"
+                        r"(?P<type>[A-Za-z_][\w:]*(?:\s*#\s*\([^;]*?\))?)\s+(?P<names>[A-Za-z_]\w*[^;()]*);")
+NOT_A_TYPE = {"return", "import", "typedef", "class", "extends", "package", "module", "endclass", "end", "else", "begin", "export"}
+OVERRIDE_CALL =re.compile(r"set_(type|inst)_override(_by_type)?\s*\(")
 STRING = re.compile(r'"((?:\\.|[^"\\])*)"')
 CREATE = re.compile(r"([A-Za-z_]\w*)\s*(?:#\s*\([^)]*\))?\s*::\s*type_id\s*::\s*create\s*\(")
 REGISTRATION = {"uvm_component_utils": "component", "uvm_object_utils": "object",
                 "uvm_component_utils_begin": "component", "uvm_object_utils_begin": "object",
                 "uvm_component_param_utils": "component", "uvm_object_param_utils": "object"}
 DIAGNOSTIC_KINDS = ("connection_type_mismatch", "required_monitor_unobserved", "checker_not_reached",
-                    "monitor_connection_unknown", "monitor_unconnected", "manifest_run_mismatch")
+                    "monitor_connection_unknown", "monitor_unconnected", "manifest_run_mismatch",
+                    "manifest_snapshot_mismatch", "manifest_profile_mismatch", "manifest_not_run", "manifest_demo")
 
 
 def _text(lines, span):
@@ -84,11 +88,14 @@ def _first_param(params):
     return "".join(cur).strip() or None
 
 
-def analyze(inventory, source_text, manifest=None, run_id=None, required_monitors=(), checkers=()):
+def analyze(inventory, source_text, manifest=None, run_id=None, required_monitors=(), checkers=(),
+            snapshot_id=None, profile=None):
     """Index and check one adapter inventory. `source_text` must be the text `inventory` was built from.
 
-    manifest: optional dict {runId, components[{path,declaredClass,actualClass}], connections[{from,to,
-    transactionType}], observedMonitors[], reachedCheckers[], connectionsComplete}.
+    manifest: optional dict {runId, snapshotId, profile, status, demo, components[{path,declaredClass,
+    actualClass}], connections[{from,to,transactionType}], observedMonitors[], reachedCheckers[],
+    connectionsComplete}. When snapshot_id/profile are given the manifest must carry the same values;
+    a missing or different value, status "not_run" or demo=True keeps the manifest out of the result.
     """
     lines = source_text.splitlines()
     clean = _strip_comments(source_text).splitlines()
@@ -119,6 +126,20 @@ def analyze(inventory, source_text, manifest=None, run_id=None, required_monitor
                 index["phases"].append(row)
             if r["kind"] == "task":
                 index["tasks"].append(row)
+    routines = [r["span"] for r in items if r["kind"] in ("task", "function")]
+    def inside(span, outers):
+        return any((o["startLine"], o["startColumn"]) <= (span["startLine"], span["startColumn"]) and
+                   (span["endLine"], span["endColumn"]) <= (o["endLine"], o["endColumn"]) for o in outers)
+    class_spans = [c["span"] for c in classes]
+    for line_no, line in enumerate(clean, 1):
+        for m in FIELD_DECL.finditer(line):
+            if m.group("type").split("#")[0].split("::")[0] in NOT_A_TYPE or PORT_DECL.search(m.group(0)):
+                continue
+            span = dict(startLine=line_no, startColumn=m.start() + 1, endLine=line_no, endColumn=m.end() + 1)
+            if inside(span, routines) or not inside(span, class_spans):
+                continue
+            for name in re.findall(r"([A-Za-z_]\w*)\s*(?:\[[^\]]*\])?\s*(?:=[^,;]*)?(?:,|;)", m.group("names") + ";"):
+                index["fields"].append(dict(name=name, class_=owner(span), type=m.group("type").strip(), span=span))
     ports = {}
     for line_no, line in enumerate(clean, 1):
         for m in PORT_DECL.finditer(line):
@@ -145,10 +166,13 @@ def analyze(inventory, source_text, manifest=None, run_id=None, required_monitor
         args = _args(text)
         if r["category"] == "factory" and OVERRIDE_CALL.search(name + "("):
             req = rep = None
-            if args is not None and len(args) >= 2:
+            prefix = re.match(r"\s*([A-Za-z_]\w*)\s*(?:#\s*\([^)]*\))?\s*::\s*type_id\s*::", name)
+            if prefix and args is not None and len(args) >= 1:
+                req, rep = prefix.group(1) + "::get_type()", args[0]
+            elif args is not None and len(args) >= 2:
                 req, rep = args[0], args[1]
             m = re.search(r"set_(type|inst)_override(_by_type)?", name)
-            row = dict(requestedType=_type_name(req), replacementType=_type_name(rep), instance=args[2] if m.group(1) == "inst" and args and len(args) > 2 else None,
+            row = dict(requestedType=_type_name(req), replacementType=_type_name(rep), instance=args[1 if prefix else 2] if m.group(1) == "inst" and args and len(args) > (1 if prefix else 2) else None,
                        registrationOrder=len(overrides), span=r["span"], class_=owner_cls)
             overrides.append(row)
             spans["factory_override"].append(row)
@@ -225,6 +249,8 @@ def analyze(inventory, source_text, manifest=None, run_id=None, required_monitor
         elif not manifest.get("runId"):
             diagnostics.append(dict(kind="manifest_run_mismatch", expectedRunId=run_id,
                                     manifestRunId=None, status="unknown"))
+        elif _manifest_scope_diagnostics(manifest, snapshot_id, profile, diagnostics):
+            pass
         else:
             manifest_used = True
             m_components = [dict(c, runId=manifest["runId"], quality="observed") for c in manifest.get("components", [])]
@@ -237,6 +263,7 @@ def analyze(inventory, source_text, manifest=None, run_id=None, required_monitor
 
     observed = set(manifest.get("observedMonitors", [])) if manifest_used and "observedMonitors" in manifest else None
     reached = set(manifest.get("reachedCheckers", [])) if manifest_used and "reachedCheckers" in manifest else None
+    complete_conn = manifest_used and manifest.get("connectionsComplete") is True
     for mon in required_monitors:
         if observed is None:
             diagnostics.append(dict(kind="required_monitor_unobserved", monitor=mon, status="unknown",
@@ -266,8 +293,48 @@ def analyze(inventory, source_text, manifest=None, run_id=None, required_monitor
                            overridden=bool(act and declared and act != declared),
                            status="observed" if act else "unknown"))
     return dict(level="syntax_only", index=index, spans=spans, candidates=candidates,
-                connections=connection_rows, runtime=dict(used=manifest_used, components=actual, connections=m_connections),
+                connections=connection_rows, runtime=dict(used=manifest_used, components=actual, connections=m_connections,
+                                               reconciliation=_reconcile(connects, m_connections, complete_conn) if manifest_used else []),
                 diagnostics=diagnostics)
+
+
+def _manifest_scope_diagnostics(manifest, snapshot_id, profile, diagnostics):
+    """Append diagnostics and return True when the manifest must not be used as observed evidence."""
+    blocked = False
+    for want, key, kind in ((snapshot_id, "snapshotId", "manifest_snapshot_mismatch"),
+                            (profile, "profile", "manifest_profile_mismatch")):
+        if want is None:
+            continue
+        got = manifest.get(key)
+        if got != want:
+            diagnostics.append(dict(kind=kind, expected=want, actual=got, runId=manifest.get("runId"),
+                                    status="error" if got else "unknown"))
+            blocked = True
+    if manifest.get("status") == "not_run":
+        diagnostics.append(dict(kind="manifest_not_run", runId=manifest.get("runId"), status="unknown"))
+        blocked = True
+    if manifest.get("demo") is True:
+        diagnostics.append(dict(kind="manifest_demo", runId=manifest.get("runId"), status="unknown"))
+        blocked = True
+    return blocked
+
+
+def _reconcile(static_connects, m_connections, complete):
+    """Pair run connections with static connect calls by port path tail. Unmatched runtime wiring is not an error."""
+    def hit(path, expr):
+        return bool(path) and (path == expr or path.endswith("." + expr))
+    rows, matched = [], set()
+    for i, mc in enumerate(m_connections):
+        found = [j for j, sc in enumerate(static_connects) if hit(mc.get("from"), sc["fromExpr"]) and hit(mc.get("to"), sc["toExpr"])]
+        matched.update(found)
+        rows.append(dict(source="runtime", fromPath=mc.get("from"), toPath=mc.get("to"),
+                         status="matched" if found else "runtime_only",
+                         staticSpans=[static_connects[j]["span"] for j in found]))
+    for j, sc in enumerate(static_connects):
+        if j not in matched:
+            rows.append(dict(source="static", fromExpr=sc["fromExpr"], toExpr=sc["toExpr"], span=sc["span"],
+                             status="not_observed" if complete else UNKNOWN))
+    return rows
 
 
 def _type_name(arg):

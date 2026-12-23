@@ -63,7 +63,7 @@ endpackage
 CREATE_LINES = {"d0": 27, "d1": 28, "m": 29, "s": 30}
 CONNECT_LINE = 35
 CONFIG_SET_LINE, CONFIG_GET_LINE = 31, 32
-OVERRIDE_LINE = 41
+OVERRIDE_LINE = 42
 
 
 def run(text=FIXTURE, **kw):
@@ -91,7 +91,6 @@ class UvmDetailAcceptance(unittest.TestCase):
                                               dict(path="top.env.d1", declaredClass="drv")]), run_id="r1")
         self.assertEqual([c["path"] for c in r["runtime"]["components"]], ["top.env.d0", "top.env.d1"])
 
-    @unittest.expectedFailure
     def test_d02_declared_vs_actual_type(self):
         m = manifest(components=[dict(path="top.env.d0", declaredClass="drv", actualClass="drv2"),
                                  dict(path="top.env.d1", declaredClass="drv", actualClass="drv")])
@@ -174,20 +173,79 @@ class UvmAcceptance(unittest.TestCase):
         r = run()
         self.assertIn("navigation", r, "no source/code/evidence bidirectional links are produced")
 
-    @unittest.expectedFailure
     def test_at04_different_snapshot_or_profile_not_mixed(self):
         m = manifest("r1", snapshotId="s2", profile="p2", components=[dict(path="a", declaredClass="drv")])
         r = run(manifest=m, run_id="r1", snapshot_id="s1", profile="p1")
         self.assertFalse(r["runtime"]["used"])
         self.assertEqual(r["runtime"]["components"], [])
 
-    @unittest.expectedFailure
     def test_at05_not_run_and_demo_not_counted(self):
         for flag in (dict(status="not_run"), dict(demo=True)):
             m = manifest("r1", components=[dict(path="a", declaredClass="drv", actualClass="drv2")], **flag)
             r = run(manifest=m, run_id="r1")
             self.assertFalse(r["runtime"]["used"], flag)
             self.assertEqual(r["runtime"]["components"], [], flag)
+
+
+class UvmFieldAndScopeTests(unittest.TestCase):
+    def test_general_fields_indexed_with_owner_and_line(self):
+        fields = {(f["class_"], f["name"]): f for f in run()["index"]["fields"]}
+        want = {("env", "d0"): (25, "drv"), ("env", "d1"): (25, "drv"), ("env", "m"): (25, "mon"),
+                ("env", "s"): (25, "sb"), ("env", "mode"): (37, "int")}
+        for key, (line, typ) in want.items():
+            self.assertEqual((fields[key]["span"]["startLine"], fields[key]["type"]), (line, typ), key)
+        self.assertIn(("mon", "ap"), fields)
+
+    def test_locals_and_arguments_are_not_fields(self):
+        names = {(f["class_"], f["name"]) for f in run()["index"]["fields"]}
+        self.assertNotIn(("sb", "t"), names)
+        local = FIXTURE.replace("    d0 = drv::type_id::create", "    int tmp;\n    d0 = drv::type_id::create", 1)
+        self.assertNotIn("tmp", {f["name"] for f in run(local)["index"]["fields"]})
+        self.assertEqual(run("package p;\nendpackage\n")["index"]["fields"], [])
+
+    def test_multiple_names_in_one_declaration(self):
+        text = FIXTURE.replace("  int mode;", "  int a, b = 3;")
+        names = {f["name"] for f in run(text)["index"]["fields"] if f["class_"] == "env"}
+        self.assertTrue({"a", "b"} <= names)
+
+    def test_manifest_connection_reconciled_with_static_connect(self):
+        conn = [dict(**{"from": "top.env.m.ap", "to": "top.env.s.imp"})]
+        rec = run(manifest=manifest(connections=conn), run_id="r1")["runtime"]["reconciliation"]
+        self.assertEqual([r["status"] for r in rec], ["matched"])
+        self.assertEqual(rec[0]["staticSpans"][0]["startLine"], CONNECT_LINE)
+
+    def test_runtime_only_and_static_only_connections_not_asserted(self):
+        other = [dict(**{"from": "top.env.x.ap", "to": "top.env.y.imp"})]
+        rec = run(manifest=manifest(connections=other), run_id="r1")["runtime"]["reconciliation"]
+        self.assertEqual({(r["source"], r["status"]) for r in rec}, {("runtime", "runtime_only"), ("static", "unknown")})
+        done = run(manifest=manifest(connections=other, connectionsComplete=True), run_id="r1")["runtime"]["reconciliation"]
+        self.assertIn(("static", "not_observed"), {(r["source"], r["status"]) for r in done})
+
+    def test_snapshot_and_profile_each_gate_the_manifest(self):
+        comps = [dict(path="a", declaredClass="drv")]
+        for kw, kind in ((dict(snapshotId="s2", profile="p1"), "manifest_snapshot_mismatch"),
+                         (dict(snapshotId="s1", profile="p2"), "manifest_profile_mismatch")):
+            r = run(manifest=manifest(components=comps, **kw), run_id="r1", snapshot_id="s1", profile="p1")
+            self.assertEqual((r["runtime"]["used"], len(diags(r, kind))), (False, 1), kind)
+        ok = run(manifest=manifest(components=comps, snapshotId="s1", profile="p1"), run_id="r1", snapshot_id="s1", profile="p1")
+        self.assertTrue(ok["runtime"]["used"])
+
+    def test_manifest_without_snapshot_is_unknown_not_accepted(self):
+        r = run(manifest=manifest(components=[dict(path="a", declaredClass="drv")]), run_id="r1", snapshot_id="s1")
+        self.assertFalse(r["runtime"]["used"])
+        self.assertEqual(diags(r, "manifest_snapshot_mismatch")[0]["status"], "unknown")
+
+    def test_not_run_and_demo_report_diagnostic(self):
+        for flag, kind in ((dict(status="not_run"), "manifest_not_run"), (dict(demo=True), "manifest_demo")):
+            r = run(manifest=manifest(**flag), run_id="r1", required_monitors=["m"])
+            self.assertEqual(len(diags(r, kind)), 1)
+            self.assertEqual(diags(r, "required_monitor_unobserved")[0]["status"], "unknown")
+
+    def test_inst_override_via_type_id_keeps_instance_path(self):
+        text = FIXTURE.replace("drv::type_id::set_type_override(drv2::get_type());",
+                               'drv::type_id::set_inst_override(drv2::get_type(), "top.env.d0");')
+        ov = run(text)["spans"]["factory_override"][0]
+        self.assertEqual((ov["requestedType"], ov["replacementType"], ov["instance"]), ("drv", "drv2", '"top.env.d0"'))
 
 
 if __name__ == "__main__":
