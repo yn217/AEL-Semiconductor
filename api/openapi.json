@@ -2942,6 +2942,48 @@
         }
       }
     },
+    "/api/v1/waveform/timing-binding": {
+      "post": {
+        "operationId": "resolveTimingBinding",
+        "description": "Maps Timing Chart signal ids and a cycle range to VCD signal ids and a tick window (request), or a VCD signal and tick back to a chart signal and cycle (reverse), using the supplied version-pinned binding. Exactly one of request or reverse is required. Version, clock domain, signal, width, and time-unit mismatches are reported as status values and never return a partial window. Read-only.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["snapshotId", "artifactId", "binding"],
+                "additionalProperties": false,
+                "oneOf": [{"required": ["request"]}, {"required": ["reverse"]}],
+                "properties": {
+                  "snapshotId": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+                  "artifactId": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+                  "binding": {"type": "object"},
+                  "request": {"type": "object"},
+                  "reverse": {
+                    "type": "object",
+                    "required": ["waveSignalId", "tick", "domainId"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "waveSignalId": {"type": "integer"},
+                      "tick": {"type": "string", "pattern": "^[0-9]{1,19}$"},
+                      "domainId": {"type": "string"}
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {"description": "state is ready with a status of ok, versionMismatch, invalidRequest, unsupported, missing, domainOrSignalMismatch, or outOfRange; otherwise the VCD index is not ready", "content": {"application/json": {"schema": {"type": "object", "required": ["state"], "properties": {"state": {"type": "string"}, "status": {"type": "string"}}}}}},
+          "202": {"description": "VCD index is still being built", "content": {"application/json": {"schema": {"type": "object", "required": ["state"], "properties": {"state": {"type": "string"}}}}}},
+          "400": {"description": "Invalid request", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Session or origin rejected", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Registered VCD not found", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/source-pin": {
       "post": {
         "operationId": "pinSourceSnapshot",

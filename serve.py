@@ -5175,7 +5175,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_post(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel",
+        if self.path not in ("/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
                              "/api/v1/elaboration/jobs", "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan", "/api/v1/tasks/patterns/plan-jobs",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -5509,6 +5509,42 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(404, "Registered VCD not found")
                 waveform.jobs.cancel(source, source_index.cache_dir(model.root))
                 return self.send(encode(dict(canceling=True)))
+            if self.path == "/api/v1/waveform/timing-binding":
+                import timing_binding
+                import waveform
+                head = {"snapshotId", "artifactId", "binding"}
+                if (set(body) not in (head | {"request"}, head | {"reverse"})
+                        or not isinstance(body["snapshotId"], str) or not isinstance(body["artifactId"], str)
+                        or not isinstance(body["binding"], dict)
+                        or not isinstance(body.get("request", body.get("reverse")), dict)):
+                    return self.error(400, "Invalid timing binding request")
+                model = next((m for m in self.state.versions if m.snapshot_id == body["snapshotId"]), None)
+                source = model.sources.get(body["artifactId"]) if model else None
+                if not source or source.path.suffix.lower() != ".vcd":
+                    return self.error(404, "Registered VCD not found")
+                with source.path.open("rb") as stream:
+                    source.check(stream)
+                status, path = waveform.jobs.start(source, source_index.cache_dir(model.root))
+                if status != "ready":
+                    return self.send(encode(dict(state=status)), 202 if status in ("running", "busy") else 200)
+                try:
+                    meta, wave_signals = timing_binding.load(path)
+                    if "request" in body:
+                        result = timing_binding.resolve(body["binding"], body["request"], meta, wave_signals)
+                        if result["status"] == "ok":
+                            result["start"], result["end"] = str(result["start"]), str(result["end"])
+                    else:
+                        rev = body["reverse"]
+                        tick = rev.get("tick")
+                        if (set(rev) != {"waveSignalId", "tick", "domainId"} or type(rev["waveSignalId"]) is not int
+                                or not isinstance(tick, str) or not re.fullmatch(r"[0-9]{1,19}", tick)
+                                or not isinstance(rev["domainId"], str)):
+                            return self.error(400, "Invalid timing binding request")
+                        result = timing_binding.reverse(body["binding"], meta, wave_signals,
+                                                        rev["waveSignalId"], int(tick), rev["domainId"])
+                except (sqlite3.Error, AttributeError, TypeError):
+                    return self.error(400, "Invalid timing binding request")
+                return self.send(encode(dict(state="ready", **result)))
             if self.path == "/api/v1/review-export":
                 import review_export
                 if (set(body) not in ({"snapshotId", "requirements", "kind"},
