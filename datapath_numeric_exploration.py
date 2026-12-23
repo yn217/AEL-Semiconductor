@@ -64,8 +64,31 @@ def _cand(kind, scope, operands, expect, obligations, anchors, status='unexplore
                 explorationState=status, reason=reason, reviewState='candidate', generated=True)
 
 
-def numeric_candidates(spec):
+def numeric_candidates(spec, profile=None):
+    """With spec['profiles'] ({profileId: overrides}), the overrides of `profile` replace top-level keys.
+    A profile the spec does not define yields candidates whose channels are all unknown (nothing guessed)."""
     _need(isinstance(spec, dict), 'Spec must be an object')
+    profiles = spec.get('profiles')
+    _need(profiles is None or isinstance(profiles, dict), 'profiles must be an object')
+    base = {k: v for k, v in spec.items() if k != 'profiles'}
+    if profiles is None:
+        return _tag(_numeric_candidates(base), profile, spec.get('version'), None)
+    if profile not in profiles:
+        items = _numeric_candidates(base)
+        for c in items:
+            c['expectations'] = {ch: dict(state='unknown', value=None) for ch in CHANNELS}
+        return _tag(items, profile, spec.get('version'), 'profile is not defined in the spec')
+    _need(isinstance(profiles[profile], dict), 'profile overrides must be an object')
+    return _tag(_numeric_candidates(dict(base, **profiles[profile])), profile, spec.get('version'), None)
+
+
+def _tag(items, profile, version, unknown_reason):
+    for c in items:
+        c['profileId'], c['specVersion'], c['profileUnknownReason'] = profile, version, unknown_reason
+    return items
+
+
+def _numeric_candidates(spec):
     out, anchors, obligations = [], spec.get('sourceAnchors'), spec.get('obligationMap') or {}
     _need(isinstance(obligations, dict), 'obligationMap must be an object')
     excluded = {}

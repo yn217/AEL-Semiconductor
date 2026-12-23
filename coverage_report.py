@@ -191,7 +191,32 @@ def summary(model):
     return report(model, summary_only=True)["summary"]
 
 
-FUNCTIONAL_COVERAGE_SCHEMA = Path(__file__).resolve().parent / "schemas/functional-coverage-candidate.schema.json"
+def map_numeric_candidates(model, registered):
+    """Map registered numeric candidates to this profile's non-deprecated 09 obligations by explicit ref only.
+
+    Refs naming no such obligation are `danglingRefs`; candidates with no resolvable ref are `unmapped`.
+    out_of_scope candidates are listed apart so they are not counted as missing. Nothing is inferred from names.
+    """
+    known = {ob["id"] for ob in model.by_kind["VerificationObligation"]
+             if ob["profileId"] == model.profile and ob.get("lifecycle") != "deprecated"}
+    mapped, unmapped, dangling, out_of_scope = {}, [], {}, []
+    for c in sorted(registered, key=lambda r: r["id"]):
+        if c["explorationState"] == "out_of_scope":
+            out_of_scope.append(c["id"])
+            continue
+        good = [r for r in c["obligationRefs"] if r in known]
+        bad = [r for r in c["obligationRefs"] if r not in known]
+        if bad:
+            dangling[c["id"]] = bad
+        if good:
+            mapped[c["id"]] = good
+        else:
+            unmapped.append(c["id"])
+    return dict(mapped=mapped, unmapped=unmapped, danglingRefs=dangling, outOfScope=out_of_scope,
+                obligationsWithoutCandidate=sorted(known - {o for refs in mapped.values() for o in refs}))
+
+
+FUNCTIONAL_COVERAGE_SCHEMA =Path(__file__).resolve().parent / "schemas/functional-coverage-candidate.schema.json"
 
 
 def functional_coverage_digest(data):

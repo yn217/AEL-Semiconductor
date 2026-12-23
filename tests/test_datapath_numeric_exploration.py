@@ -3,7 +3,10 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from types import SimpleNamespace
 from datapath_numeric_exploration import numeric_candidates, round_shift_nearest_even, coverage_summary
+from interaction_cases import register_numeric_candidates
+from coverage_report import map_numeric_candidates
 
 SPEC = dict(operand=dict(width=8, signed=True), result=dict(width=16, signed=True), accumulateLengths=[1, 4, 5],
             rounding=dict(shift=1, mode='nearest_even'), lanes=2, overflowPolicy='saturate',
@@ -99,6 +102,88 @@ class NumericExplorationTest(unittest.TestCase):
                     dict(pipeline=dict(stallRule='x')), []):
             with self.assertRaises(ValueError):
                 numeric_candidates(bad)
+
+
+PROFILE_SPEC = dict(SPEC, version='v1', profiles={
+    'p': dict(overflowPolicy='saturate', result=dict(width=8, signed=True)),
+    'q': dict(overflowPolicy='wrap', result=dict(width=8, signed=True))})
+
+
+def model(ids, profile='p'):
+    obs = [dict(id=i, profileId=profile, requirementId='R', acceptanceId='A') for i in ids]
+    obs.append(dict(id='OB-OLD', profileId=profile, requirementId='R', acceptanceId='A', lifecycle='deprecated'))
+    return SimpleNamespace(profile=profile, by_kind={'VerificationObligation': obs})
+
+
+class ProfileVersionTest(unittest.TestCase):
+    def above(self, profile):
+        items = numeric_candidates(PROFILE_SPEC, profile)
+        return pick(items, 'overflow', name='above_max')[0]
+
+    def test_profile_changes_expectation(self):
+        self.assertEqual(self.above('p')['expectations']['value']['value'], 127)
+        self.assertEqual(self.above('q')['expectations']['value']['value'], -128)
+        self.assertEqual(self.above('q')['profileId'], 'q')
+
+    def test_undefined_profile_is_unknown(self):
+        for profile in ('zzz', None):
+            items = numeric_candidates(PROFILE_SPEC, profile)
+            self.assertTrue(items)
+            for c in items:
+                self.assertTrue(all(v['state'] == 'unknown' for v in c['expectations'].values()))
+                self.assertTrue(c['profileUnknownReason'])
+
+    def test_invalid_profiles(self):
+        with self.assertRaises(ValueError):
+            numeric_candidates(dict(SPEC, profiles=[]), 'p')
+        with self.assertRaises(ValueError):
+            numeric_candidates(dict(SPEC, profiles=dict(p=1)), 'p')
+
+    def test_registration_filters_profile_and_version(self):
+        items = numeric_candidates(PROFILE_SPEC, 'p')
+        reg = register_numeric_candidates(items, 'p', 'v1')
+        self.assertEqual(len(reg['registered']), len(items))
+        self.assertFalse(reg['behaviorVerified'])
+        other = register_numeric_candidates(items, 'q', 'v1')
+        self.assertEqual({r['reason'] for r in other['rejected']}, {'profile_mismatch'})
+        self.assertEqual(other['registered'], [])
+        newer = register_numeric_candidates(items, 'p', 'v2')
+        self.assertEqual({r['reason'] for r in newer['rejected']}, {'version_mismatch'})
+        unk = register_numeric_candidates(numeric_candidates(PROFILE_SPEC, 'zzz'), 'zzz', 'v1')
+        self.assertEqual({r['reason'] for r in unk['rejected']}, {'profile_unknown'})
+
+    def test_registration_registers_combinations_and_keeps_scope_state(self):
+        spec = dict(SPEC, outOfScope=[dict(kind='mask_lane', reason='n/a')])
+        reg = register_numeric_candidates(numeric_candidates(spec, None), None)['registered']
+        stall = [r for r in reg if r['kind'] == 'accept_stall'][0]
+        self.assertEqual((stall['operands'], stall['arity']), (['accept', 'stall'], 2))
+        self.assertIn('exception', stall['unknownChannels'])
+        self.assertEqual({r['explorationState'] for r in reg if r['kind'] == 'mask_lane'}, {'out_of_scope'})
+        with self.assertRaises(ValueError):
+            register_numeric_candidates(reg and numeric_candidates(spec) * 2, None)
+
+    def test_obligation_mapping_against_model(self):
+        spec = dict(SPEC, outOfScope=[dict(kind='mask_lane', reason='n/a')],
+                    obligationMap={'boundary_value': ['OB-1'], 'rounding_tie': ['OB-MISSING', 'OB-2'],
+                                   'overflow': ['OB-OLD']})
+        reg = register_numeric_candidates(numeric_candidates(spec, None), None)['registered']
+        res = map_numeric_candidates(model(['OB-1', 'OB-2', 'OB-3']), reg)
+        by_kind = {r['id']: r['kind'] for r in reg}
+        self.assertTrue(all(by_kind[i] == 'boundary_value' or by_kind[i] == 'rounding_tie' for i in res['mapped']))
+        self.assertEqual({by_kind[i] for i in res['danglingRefs']}, {'rounding_tie', 'overflow'})
+        self.assertEqual({by_kind[i] for i in res['unmapped']} - {'accumulate_length', 'accept_stall',
+                                                                    'valid_flush', 'reset_output'}, {'overflow'})
+        self.assertTrue(all(by_kind[i] == 'mask_lane' for i in res['outOfScope']))
+        self.assertFalse(set(res['outOfScope']) & set(res['unmapped']))
+        self.assertEqual(res['obligationsWithoutCandidate'], ['OB-3'])
+
+    def test_mapping_ignores_other_profile_obligations(self):
+        reg = register_numeric_candidates(numeric_candidates(SPEC), None)['registered']
+        res = map_numeric_candidates(model(['OB-1', 'OB-2'], profile='other-profile-of-model'), reg)
+        self.assertTrue(res['mapped'])
+        other = SimpleNamespace(profile='p', by_kind={'VerificationObligation': [
+            dict(id='OB-1', profileId='x', requirementId='R', acceptanceId='A')]})
+        self.assertEqual(map_numeric_candidates(other, reg)['mapped'], {})
 
 
 if __name__ == '__main__':

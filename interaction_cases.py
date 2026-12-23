@@ -162,6 +162,37 @@ def classify_interaction_pairs(case, operations):
                 behaviorVerified=False)
 
 
+def register_numeric_candidates(candidates, profile_id, spec_version=None):
+    """Register doc 38 s8.3 numeric candidates as 33-35 combination candidates for one profile/spec version.
+
+    Candidates from another profile or version are not registered as current; they come back as `rejected`
+    with a reason. Registration never marks anything explored, approved or verified.
+    """
+    registered, rejected, seen = [], [], set()
+    for c in candidates:
+        if c["id"] in seen:
+            raise ValueError("Duplicate candidate id")
+        seen.add(c["id"])
+        reason = None
+        if c.get("profileId") != profile_id:
+            reason = "profile_mismatch"
+        elif spec_version is not None and c.get("specVersion") != spec_version:
+            reason = "version_mismatch"
+        elif c.get("profileUnknownReason"):
+            reason = "profile_unknown"
+        if reason:
+            rejected.append(dict(id=c["id"], reason=reason))
+            continue
+        registered.append(dict(
+            id=c["id"], source="datapath_numeric", kind=c["kind"], profileId=profile_id,
+            operands=list(c["combination"]["operands"]), arity=len(c["combination"]["operands"]),
+            explorationState=c["explorationState"], reason=c.get("reason"), reviewState="candidate",
+            obligationRefs=list(c["obligationRefs"]),
+            unknownChannels=sorted(k for k, v in c["expectations"].items() if v["state"] == "unknown")))
+    return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
+                behaviorVerified=False)
+
+
 def interaction_diagnostics(expectations, resolved_anchors):
     """Report candidate gaps without deriving behavior from RTL or prose."""
     findings, literals = [], {}
