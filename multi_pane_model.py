@@ -3,6 +3,7 @@
 LAYOUT_MODES = ("two", "three", "maximized")
 FOLLOW_MODES = ("on", "off")
 WORKSPACE_FIELDS = ("context", "panes", "activePaneId", "layoutMode", "history", "historyIndex", "selection", "contextEpoch")
+VIEW_KINDS = ("spec_document", "spec_requirement", "sv_source", "pattern_list", "pattern_detail", "evidence", "matrix", "diagram", "timing", "diff")
 TAB_KEY_FIELDS = ("artifactId", "viewKind", "snapshotId", "profileId")
 
 
@@ -61,6 +62,13 @@ def validate_workspace(ws, milestone="M2"):
         pane_ids.add(pid)
         if pane.get("followMode") not in FOLLOW_MODES:
             errors.append(pid + ": followMode must be on/off")
+        ratio = pane.get("widthRatio")
+        if isinstance(ratio, bool) or not isinstance(ratio, (int, float)):
+            errors.append(pid + ": widthRatio must be a number")
+        if not isinstance(pane.get("scrollState"), dict):
+            errors.append(pid + ": scrollState must be an object")
+        if not isinstance(pane.get("focused"), bool):
+            errors.append(pid + ": focused must be boolean")
         tabs = pane.get("tabs")
         if not isinstance(tabs, list):
             errors.append(pid + ": tabs must be an array")
@@ -77,6 +85,12 @@ def validate_workspace(ws, milestone="M2"):
             local.add(tid)
             if not isinstance(tab.get("pinned"), bool):
                 errors.append(tid + ": pinned must be boolean")
+            if tab.get("viewKind") not in VIEW_KINDS and _text(tab.get("viewKind")):
+                errors.append(tid + ": viewKind not in docs/07 list")
+            if not isinstance(tab.get("viewState"), dict):
+                errors.append(tid + ": viewState must be an object")
+            if "anchorId" in tab and not _text(tab["anchorId"]):
+                errors.append(tid + ": anchorId must be a non-empty string when present")
             try:
                 key = tab_key(tab)
             except ValueError as exc:
