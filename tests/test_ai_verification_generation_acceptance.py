@@ -214,6 +214,29 @@ class GenD(unittest.TestCase):
         self.assertEqual(r.counts()['targetsRegistered'], 1)
         self.assertEqual(r.counts()['unprocessed'], 1)
 
+    def test_d07_fault_no_duplicate_detected_records_nothing(self):
+        r, _ = make(1)
+        k = r.next_batch()['targets'][0]
+        r.submit('S1', {k: [cand(k)]})
+        r.check_duplicates(k, lambda c: [])
+        self.assertEqual(r.candidates[k][0]['duplicates'], [])
+        r.check_duplicates(k, lambda c: ['PAT-9'])
+        self.assertNotEqual(r.candidates[k][0]['duplicates'], [])
+
+    def test_d07_fault_duplicate_flag_does_not_remove_or_complete_obligation(self):
+        r, _ = make(2)
+        r.enumerate_targets()
+        ks = r.next_batch()['targets']
+        r.submit('S1', {k: [cand(k)] for k in ks})
+        before = r.counts()
+        for k in ks:
+            r.check_duplicates(k, lambda c: ['PAT-9'])
+        after = r.counts()
+        self.assertEqual(set(r.targets), set(ks))
+        self.assertEqual(after['targetsRegistered'], before['targetsRegistered'])
+        self.assertEqual(after['unprocessed'], before['unprocessed'])
+        self.assertEqual(after['humanApproved'], 0)
+
     def test_d08_stale_response_rejected_current_accepted(self):
         r, _ = make(1)
         k = r.next_batch()['targets'][0]
