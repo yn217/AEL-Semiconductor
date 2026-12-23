@@ -169,6 +169,62 @@ def search_outcome(trace, hit_count):
     return "NOT_FOUND" if search_trace_status(trace) == "COMPLETE" else "NOT_FOUND_SEARCH_INCOMPLETE"
 
 
+def missing_description_status(trace, hit_count, followup, applies=None):
+    """Progress of a 'description not found' search; never a formal absence.
+
+    followup: {"relatedChaptersChecked": bool, "externalReferencesChecked": bool, "unresolvedExternalRefs": [...]}.
+    applies: applicability condition result (TRUE/FALSE/UNKNOWN/CONFLICT) when the perspective is conditional,
+    e.g. the Gray-code description only matters for an asynchronous FIFO.
+    UNDEFINED_CANDIDATE is a candidate for the later undefined-specification confirmation (SEC-024), not a decision.
+    """
+    if applies == "FALSE":
+        return "NOT_APPLICABLE_CANDIDATE"
+    if applies in ("UNKNOWN", "CONFLICT"):
+        return "INSUFFICIENT_CONTEXT"
+    outcome = search_outcome(trace, hit_count)
+    if outcome != "NOT_FOUND":
+        return outcome
+    if not (followup.get("relatedChaptersChecked") and followup.get("externalReferencesChecked")):
+        return "NOT_FOUND"
+    if followup.get("unresolvedExternalRefs"):
+        return "INSUFFICIENT_CONTEXT"
+    return "UNDEFINED_CANDIDATE"
+
+
+# Search/diagnostic states are not dispositions; they map to the existing UNCERTAIN disposition.
+OPEN_STATES = {"NOT_FOUND", "NOT_FOUND_SEARCH_INCOMPLETE", "UNDEFINED_CANDIDATE", "INSUFFICIENT_CONTEXT",
+               "UNANALYZABLE", "AMBIGUOUS", "DEFERRED"}
+
+
+def to_obligation_result(decision, ctx, scope_id, state="PENDING"):
+    """Map a negative decision to the existing SEC-005 obligation result row (extraction_perspectives)."""
+    nd = decision["negativeDecision"]
+    review = state if state in ("APPROVED", "REJECTED") else "PENDING"
+    evidence = []
+    for ref in nd["evidenceRefs"]:
+        ev = ctx["evidence"].get(ref) or {}
+        evidence.append({"quote": ev.get("quote"), "locatorRef": ev.get("locatorRef")})
+    row = {"scopeId": scope_id, "occurrenceId": decision["occurrenceId"], "perspectiveId": decision["perspectiveId"],
+           "perspectiveRevision": decision["perspectiveRevision"], "processingState": "COMPLETE",
+           "disposition": decision["disposition"], "reviewState": review, "requirementRefs": [],
+           "sourceEvidence": evidence, "unresolvedReferences": list(nd["unresolvedReferenceRefs"]),
+           "reason": nd["reason"]}
+    if decision["disposition"] == "NOT_APPLICABLE":
+        row["applicableScope"] = nd["applicabilityRuleRef"]
+    return row
+
+
+def open_state_result(obligation, state, reason, unresolved=()):
+    """obligation: (scopeId, occurrenceId, perspectiveId, revision). Open states stay UNCERTAIN, never negative."""
+    if state not in OPEN_STATES:
+        raise ValueError("not_an_open_state")
+    scope_id, occurrence_id, perspective_id, revision = obligation
+    return {"scopeId": scope_id, "occurrenceId": occurrence_id, "perspectiveId": perspective_id,
+            "perspectiveRevision": revision, "processingState": "COMPLETE", "disposition": "UNCERTAIN",
+            "reviewState": "PENDING", "requirementRefs": [], "sourceEvidence": [],
+            "unresolvedReferences": list(unresolved), "reason": "%s: %s" % (state, reason)}
+
+
 def is_stale(decision, current):
     """current: {occurrenceVersion, perspectiveRevision, profileDigest, referenceDigest}."""
     return any(decision["basis"].get(k) != current.get(k)
