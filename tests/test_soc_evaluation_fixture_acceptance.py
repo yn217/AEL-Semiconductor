@@ -4,9 +4,10 @@ Expected values are hand-written from the spec text, not copied from outputs.
 Items that need a product not yet implemented (examples/soc_eval fixture,
 manifest/mutation runner, credit ledger) fail explicitly; they are not skipped.
 """
-import copy, importlib, sys, unittest
+import copy, importlib, json, sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]; sys.path.insert(0, str(ROOT))
+import soc_evaluation_fixture as fx
 import soc_consistency as sc
 import transaction_ordering as to
 
@@ -86,13 +87,22 @@ class CreditAndOrdering(unittest.TestCase):  # SOCFX-D05
         self.assertEqual(codes(ok), set())
         self.assertEqual(codes(bad), {"same_id_order_violation"})
 
-    @unittest.expectedFailure
     def test_credit_leak_pair(self):
-        need_fixture_product(self, "credit ledger checker for noc_credit")
+        ev = [{"vc": "0", "op": "consume"}, {"vc": "0", "op": "release"}]
+        mk = lambda: {"0": fx.CreditLedger(4), "1": fx.CreditLedger(4)}
+        self.assertEqual(fx.credit_findings(mk(), ev), [])
+        self.assertEqual(fx.credit_findings(mk(), ev[:1]), [{"code": "credit_leak", "vc": "0", "leaked": 1}])
+        self.assertEqual([f["code"] for f in fx.credit_findings(mk(), ev + ev[1:])], ["credit_double_return"])
 
-    @unittest.expectedFailure
     def test_credit_and_ordering_are_distinct_findings(self):
-        need_fixture_product(self, "separate credit_leak / ordering_violation findings")
+        mk = lambda: {"0": fx.CreditLedger(4)}
+        leak = fx.credit_findings(mk(), [{"vc": "0", "op": "consume"}])
+        order = [{"op": "request", "id": "1", "tag": "a"}, {"op": "request", "id": "1", "tag": "b"},
+                 {"op": "respond", "id": "1", "tag": "b"}]
+        self.assertEqual({f["code"] for f in leak}, {"credit_leak"})
+        self.assertEqual({f["code"] for f in fx.ordering_findings(order)}, {"ordering_violation"})
+        self.assertEqual(fx.credit_findings(mk(), []), [])
+        self.assertEqual(fx.ordering_findings(order[:2]), [])
 
 
 class SnapshotProfileMixing(unittest.TestCase):  # SYS-99-02
@@ -112,35 +122,90 @@ class UnsupportedExplicit(unittest.TestCase):  # SYS-99-03 (part)
         self.assertEqual(r["verdict"], "PARTIAL")
         self.assertIn("ip.unavailable", rule_ids(r))
 
-    @unittest.expectedFailure
     def test_failed_run_protects_canonical_sources(self):
-        need_fixture_product(self, "mutation runner that leaves baseline digests unchanged on failure/abort")
+        arts, base, mut, patches = mutation_setup()
+        def boom(m):
+            raise RuntimeError("tool crashed")
+        r = fx.run_protected(arts, base, mut, patches, boom)
+        self.assertEqual((r["status"], r["sourcesUnchanged"]), ("aborted", True))
+        self.assertEqual(arts, mutation_setup()[0])
+        bad = dict(mut, baseDigest="sha256:0")
+        r = fx.run_protected(arts, base, bad, patches, lambda m: "x")
+        self.assertEqual((r["status"], r["sourcesUnchanged"]), ("aborted", True))
+        ok = fx.run_protected(arts, base, mut, patches, lambda m: m["a.sv"])
+        self.assertEqual((ok["status"], ok["result"], ok["sourcesUnchanged"]), ("ran", "w=64", True))
+
+
+def mutation_setup():
+    arts = {"a.sv": "w=32"}
+    base = fx.freeze_baseline(arts)
+    mut = {"id": "M1", "baseDigest": base["artifactDigests"]["a.sv"], "targetArtifactRef": "a.sv",
+           "patchRef": "p1", "expectedFindingRefs": ["conn.width_mismatch"], "negativeControlRef": "ctl"}
+    return arts, base, mut, {"p1": {"find": "32", "replace": "64"}}
 
 
 class ProductPending(unittest.TestCase):
-    @unittest.expectedFailure
     def test_socfx_d01_manifest_inventory(self):
-        need_fixture_product(self, "FixtureManifest inventory of specs/rtl/verif/oracles/mutations/evidence")
+        self.assertEqual(fx.inventory(FIXTURE_ROOT), {"missing": [], "status": "complete"})
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "specs").mkdir()
+            inv = fx.inventory(d)
+            self.assertEqual(inv["status"], "incomplete")
+            self.assertIn("rtl", inv["missing"])
+            self.assertFalse((Path(d) / "rtl").exists())
 
-    @unittest.expectedFailure
     def test_socfx_d02_baseline_and_single_mutation(self):
-        need_fixture_product(self, "baseline digest + one mutation applied at a time")
+        arts, base, mut, patches = mutation_setup()
+        mutated = fx.apply_mutation(arts, base, mut, patches)
+        self.assertEqual((arts["a.sv"], mutated["a.sv"]), ("w=32", "w=64"))
+        with self.assertRaisesRegex(ValueError, "multiple_mutations_not_allowed"):
+            fx.apply_mutation(arts, base, [mut, mut], patches)
+        with self.assertRaises(ValueError):
+            fx.apply_mutation({"a.sv": "w=33"}, base, mut, patches)
 
-    @unittest.expectedFailure
     def test_socfx_d06_spec_gap_vs_run_fail(self):
-        need_fixture_product(self, "static spec-gap finding separate from runtime FAIL")
+        manifest = json.loads((FIXTURE_ROOT / "manifest.json").read_text(encoding="utf-8"))
+        gaps = [i["item"] for i in fx.open_items_as_unknown(manifest)]
+        self.assertIn("BR-WIDTH", gaps)
+        self.assertEqual(fx.classify_outcome(gaps, [])["verdict"], "unknown")
+        self.assertEqual(fx.classify_outcome([], [])["verdict"], "no_findings")
+        r = fx.classify_outcome(gaps, ["conn.width_mismatch"])
+        self.assertEqual((r["verdict"], r["runFailures"], r["specGaps"]), ("FAIL", ["conn.width_mismatch"], gaps))
+        text = (FIXTURE_ROOT / "specs" / "bridge-contract.md").read_text(encoding="utf-8")
+        self.assertEqual(fx.width_judgement(fx.bridge_statuses(text), 32, 32)["status"], "unknown")
 
-    @unittest.expectedFailure
     def test_socfx_d07_not_run_and_demo_excluded(self):
-        need_fixture_product(self, "not_run/not_implemented/DEMO excluded from achievements")
+        items = [{"id": "a", "status": "not_run"}, {"id": "b", "status": "not_implemented"},
+                 {"id": "c", "status": "DEMO"}, {"id": "d", "status": "pass"},
+                 {"id": "e", "status": "pass", "executionRef": "ev/e.json"}, {"id": "f", "status": "weird"}]
+        r = fx.achievement_summary(items)
+        self.assertEqual(r["achieved"], ["e"])
+        self.assertEqual([x["id"] for x in r["excluded"]], ["a", "b", "c"])
+        self.assertEqual(r["unknown"], ["d", "f"])
+        m = json.loads((FIXTURE_ROOT / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(fx.achievement_summary(m["oracleRefs"] + m["mutationRefs"])["achieved"], [])
 
-    @unittest.expectedFailure
     def test_sys_99_01_each_fault_alone_and_demo_distinct(self):
-        need_fixture_product(self, "per-fault detection + control false-alarm record")
+        mut = {"id": "M1", "expectedFindingRefs": ["conn.width_mismatch"]}
+        hit = [{"ref": "conn.width_mismatch", "kind": "static_spec"}]
+        r = fx.evaluate_detection(mut, hit, [])
+        self.assertEqual((r["status"], r["negativeControlClean"]), ("detected", True))
+        r = fx.evaluate_detection(mut, hit, [{"ref": "noise", "kind": "runtime_fail"}])
+        self.assertEqual((r["negativeControlClean"], [f["ref"] for f in r["falsePositives"]]), (False, ["noise"]))
+        self.assertEqual(fx.evaluate_detection(mut, None, [])["status"], "unknown")
+        self.assertEqual(fx.achievement_summary([{"id": "x", "status": "DEMO"}])["achieved"], [])
 
-    @unittest.expectedFailure
     def test_sys_99_04_oracle_repro_and_evidence_stored(self):
-        need_fixture_product(self, "independent oracle, repro steps, evidence; not_run is not pass")
+        oracles = fx.load_oracles(FIXTURE_ROOT / "oracles")
+        o = oracles["functional"][0]
+        r = fx.run_oracle(o)
+        self.assertEqual(r["status"], "match")
+        self.assertEqual(r["reproduce"]["stimuli"], o["stimuli"])
+        with tempfile.TemporaryDirectory() as d:
+            p = fx.store_evidence(d, r)
+            self.assertEqual(json.loads(p.read_text(encoding="utf-8"))["reproduce"], r["reproduce"])
+        pending = {"id": o["id"], "status": "not_run"}
+        self.assertEqual(fx.achievement_summary([pending])["achieved"], [])
 
 
 if __name__ == "__main__":

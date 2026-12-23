@@ -1,0 +1,25 @@
+{
+  "kind": "functional",
+  "oracle": {
+    "id": "ORC-MSHR-TABLE",
+    "targetRefs": ["u_l2"],
+    "initialState": {"model": "mshr", "entries": 4, "maxWaiters": 2},
+    "stimuli": [
+      {"op": "miss", "line": "A", "waiter": "r1"},
+      {"op": "miss", "line": "A", "waiter": "r2"},
+      {"op": "miss", "line": "A", "waiter": "r3"},
+      {"op": "miss", "line": "B", "waiter": "r4"},
+      {"op": "miss", "line": "C", "waiter": "r5"},
+      {"op": "miss", "line": "D", "waiter": "r6"},
+      {"op": "miss", "line": "E", "waiter": "r7"},
+      {"op": "fill", "line": "A"},
+      {"op": "fill", "line": "Z"}
+    ],
+    "expectedObservations": ["allocated", "merged", "stall", "allocated", "allocated", "allocated", "full", "filled:r1,r2", "unknown_line"],
+    "allowedOutcomes": ["allocated", "merged", "stall", "full", "filled", "unknown_line"],
+    "sourceAnchors": [
+      {"file": "examples/l2_mshr/specs/l2_mshr.md", "anchor": "REQ-MSHR-001..003, VP-MSHR-01, VP-MSHR-03"}
+    ],
+    "reviewRefs": []
+  }
+}

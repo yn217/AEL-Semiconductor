@@ -67,6 +67,7 @@ def check_manifest(manifest, oracles=None):
                 findings.append(_f("ORACLE_KIND_MIXED", oracleId=oid))
         refs = manifest.get("oracleRefs")
         for ref in refs if isinstance(refs, list) else []:
+            ref = ref.get("id") if isinstance(ref, dict) else ref
             if ref not in ids:
                 findings.append(_f("UNRESOLVED_ORACLE_REF", ref=ref))
     return findings
@@ -92,7 +93,7 @@ def check_oracle(oracle):
 def check_compatible(a, b):
     """SYS-99-02: manifests with different profileRefs are rejected, not merged."""
     pa, pb = a.get("profileRefs"), b.get("profileRefs")
-    if not pa or not pb:
+    if not pa or not pb or "unspecified" in pa or "unspecified" in pb:
         return dict(status="unknown", code="NO_PROFILE")
     if set(pa) != set(pb):
         return dict(status="rejected", code="PROFILE_MISMATCH")
@@ -164,13 +165,15 @@ class CreditLedger:
 class MshrWaiterTable:
     """Miss-status table: waiters merge on a line already tracked; a full table refuses a new line."""
 
-    def __init__(self, entries):
+    def __init__(self, entries, max_waiters=None):
         if type(entries) is not int or entries < 1:
             raise ValueError("entries must be a positive int")
-        self.entries, self.table = entries, {}
+        self.entries, self.max_waiters, self.table = entries, max_waiters, {}
 
     def miss(self, line, waiter):
         if line in self.table:
+            if self.max_waiters is not None and len(self.table[line]) >= self.max_waiters:
+                return "stall"
             self.table[line].append(waiter)
             return "merged"
         if len(self.table) >= self.entries:
@@ -291,3 +294,208 @@ def category_coverage(mutations):
     present = {m.get("category") for m in mutations}
     return {"covered": [c for c in CATEGORIES if c in present],
             "missing": [c for c in CATEGORIES if c not in present]}
+
+
+# --- oracle execution (functional oracles) and trace-span classification (docs/99 8.2) ---
+import json  # noqa: E402
+import re  # noqa: E402
+
+
+def _expand(stimuli):
+    for s in stimuli:
+        for _ in range(int(s.get("repeat", 1))):
+            yield s
+
+
+def _build_model(state):
+    m = state.get("model")
+    if m == "queue":
+        return AbstractQueue(state["depth"])
+    if m == "transaction_table":
+        return TransactionTable()
+    if m == "credit_ledger":
+        return {vc: CreditLedger(n) for vc, n in state["vcs"].items()}
+    if m == "mshr":
+        return MshrWaiterTable(state["entries"], state.get("maxWaiters"))
+    return None
+
+
+def _step(kind, model, s):
+    op = s.get("op")
+    if kind == "queue" and op == "push":
+        return model.push(s.get("item"))
+    if kind == "queue" and op == "pop":
+        st, item = model.pop()
+        return "ok:%s" % item if st == "ok" else st
+    if kind == "transaction_table" and op == "request":
+        model.request(s["id"], s["tag"])
+        return "ok"
+    if kind == "transaction_table" and op == "respond":
+        return model.respond(s["id"], s["tag"])
+    if kind == "credit_ledger" and op in ("consume", "release") and s.get("vc") in model:
+        return getattr(model[s["vc"]], op)(s.get("n", 1))
+    if kind == "mshr" and op == "miss":
+        return model.miss(s["line"], s["waiter"])
+    if kind == "mshr" and op == "fill":
+        w = model.fill(s["line"])
+        return "unknown_line" if w is None else "filled:" + ",".join(w)
+    return None
+
+
+def run_oracle(oracle, kind="functional"):
+    """Replay `stimuli` on the oracle's model and compare with `expectedObservations`.
+
+    Statuses: match / mismatch / unknown (not executable, malformed, or an outcome outside `allowedOutcomes`).
+    A trace_span oracle is never run here; it is classified against the bridge text instead.
+    """
+    oid = oracle.get("id") if isinstance(oracle, dict) else None
+    base = dict(oracleId=oid, observations=[], reproduce=None)
+    if kind != "functional" or check_oracle(oracle)["findings"]:
+        return dict(base, status="unknown", reason="not_functional_or_malformed")
+    state = oracle["initialState"]
+    model = _build_model(state)
+    if model is None:
+        return dict(base, status="unknown", reason="unknown_model")
+    obs = []
+    for s in _expand(oracle["stimuli"]):
+        try:
+            r = _step(state["model"], model, s)
+        except (KeyError, TypeError, ValueError):
+            r = None
+        if r is None:
+            return dict(base, observations=obs, status="unknown", reason="unknown_stimulus")
+        obs.append(r)
+    expected = list(oracle["expectedObservations"])
+    allowed = set(oracle["allowedOutcomes"])
+    repro = dict(initialState=copy.deepcopy(state), stimuli=copy.deepcopy(oracle["stimuli"]))
+    if any(o not in allowed and not o.split(":")[0] in allowed for o in obs + expected):
+        return dict(base, observations=obs, reproduce=repro, status="unknown", reason="outcome_not_allowed")
+    return dict(base, observations=obs, reproduce=repro,
+                status="match" if obs == expected else "mismatch")
+
+
+def load_oracles(oracle_dir):
+    """{kind: [oracle,...]} from oracles/*.json; each file holds {"kind": ..., "oracle": {...}}."""
+    out = {}
+    for p in sorted(Path(oracle_dir).glob("*.json")):
+        d = json.loads(p.read_text(encoding="utf-8"))
+        out.setdefault(d["kind"], []).append(d["oracle"])
+    return out
+
+
+def bridge_statuses(text):
+    """{BR-ID: status cell} from the bridge-contract table; nothing is guessed for rows that do not parse."""
+    out = {}
+    for line in text.splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 4 and re.fullmatch(r"BR-[A-Z0-9-]+", cells[0]):
+            out[cells[0]] = cells[2]
+    return out
+
+
+def judge_span(span_id, statuses):
+    """ASSUME stays `assumed` (not confirmed); OPEN/contradiction/absent are `unknown`, never pass or fail."""
+    s = statuses.get(span_id)
+    if s == "ASSUME":
+        return dict(span=span_id, status="assumed")
+    if s == "OPEN":
+        return dict(span=span_id, status="unknown", reason="open_item")
+    if s and s.startswith("矛盾"):
+        return dict(span=span_id, status="unknown", reason="spec_contradiction")
+    return dict(span=span_id, status="unknown", reason="not_in_spec")
+
+
+def run_span_oracle(oracle, bridge_text):
+    """Trace-span oracle: expectedObservations[i] is the expected spec status of targetRefs[i]."""
+    if check_oracle(oracle)["findings"]:
+        return dict(oracleId=oracle.get("id"), status="unknown", reason="malformed")
+    st = bridge_statuses(bridge_text)
+    got = [st.get(t, "absent") for t in oracle["targetRefs"]]
+    return dict(oracleId=oracle["id"], observations=got,
+                judgements=[judge_span(t, st) for t in oracle["targetRefs"]],
+                status="match" if got == list(oracle["expectedObservations"]) else "mismatch")
+
+
+def width_judgement(statuses, from_width, to_width):
+    """BR-WIDTH open => width equality is never a pass (SOCFX-D03)."""
+    if statuses.get("BR-WIDTH") != "FIXED":
+        return dict(status="unknown", reason="BR-WIDTH_not_fixed")
+    return dict(status="pass" if from_width == to_width else "fail")
+
+
+def classify_outcome(spec_gaps, run_failures):
+    """SOCFX-D06: a spec gap is not a run FAIL; a run FAIL wins only when something actually failed."""
+    if run_failures:
+        return dict(verdict="FAIL", specGaps=list(spec_gaps), runFailures=list(run_failures))
+    return dict(verdict="unknown" if spec_gaps else "no_findings", specGaps=list(spec_gaps), runFailures=[])
+
+
+def open_items_as_unknown(manifest):
+    return [dict(item=i, status="unknown") for i in manifest.get("openItems", [])]
+
+
+def achievement_summary(items):
+    """SOCFX-D07: only an item with a pass status AND an executionRef counts; not_run/not_implemented/DEMO never do."""
+    out = dict(achieved=[], excluded=[], unknown=[])
+    for it in items:
+        s = it.get("status")
+        if s in ("pass", "passed") and it.get("executionRef"):
+            out["achieved"].append(it["id"])
+        elif s in EXECUTION_STATUS:
+            out["excluded"].append(dict(id=it.get("id"), status=s))
+        else:
+            out["unknown"].append(it.get("id"))
+    return out
+
+
+def credit_findings(ledgers, events):
+    """Credit-leak / double-return findings, kept apart from ordering findings."""
+    found = []
+    for e in events:
+        led = ledgers[e["vc"]]
+        r = led.consume() if e["op"] == "consume" else led.release()
+        if r == "over_release":
+            found.append(dict(code="credit_double_return", vc=e["vc"]))
+        elif r == "no_credit":
+            found.append(dict(code="credit_exhausted_send", vc=e["vc"]))
+    found += [dict(code="credit_leak", vc=vc, leaked=l.leaked()) for vc, l in sorted(ledgers.items()) if l.leaked()]
+    return found
+
+
+def ordering_findings(events):
+    t, found = TransactionTable(), []
+    for e in events:
+        if e["op"] == "request":
+            t.request(e["id"], e["tag"])
+            continue
+        r = t.respond(e["id"], e["tag"])
+        if r != "ok":
+            found.append(dict(code="ordering_violation" if r == "order_violation" else r, id=e["id"]))
+    return found
+
+
+def missing_reset_order(required, domain_refs):
+    """required = {resetRef: [resetRef that must precede]}; returns the (reset, predecessor) pairs not declared."""
+    have = {d.get("resetRef"): set(d.get("after") or []) for d in domain_refs}
+    return [(r, a) for r, afters in sorted(required.items()) for a in afters if a not in have.get(r, set())]
+
+
+def store_evidence(evidence_dir, record):
+    """Write one run record (oracle id, repro steps, observations, status); a not_run record stays not_run."""
+    d = Path(evidence_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    p = d / ("%s.json" % record["oracleId"])
+    p.write_text(json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+    return p
+
+
+def run_protected(artifacts, baseline, mutation, patches, runner):
+    """Run `runner(mutated)` on a copy; any failure/abort leaves `artifacts` byte-identical to the baseline."""
+    before = freeze_baseline(artifacts)
+    try:
+        mutated = apply_mutation(artifacts, baseline, mutation, patches)
+        result = runner(mutated)
+        status = "ran"
+    except Exception as e:  # noqa: BLE001 - abort must be reported, not raised past the source guard
+        result, status = repr(e), "aborted"
+    return dict(status=status, result=result, sourcesUnchanged=freeze_baseline(artifacts) == before)

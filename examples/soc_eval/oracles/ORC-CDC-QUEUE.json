@@ -1,0 +1,23 @@
+{
+  "kind": "functional",
+  "oracle": {
+    "id": "ORC-CDC-QUEUE",
+    "targetRefs": ["u_cdc_req", "u_cdc_resp"],
+    "initialState": {"model": "queue", "depth": 8},
+    "stimuli": [
+      {"op": "push", "item": "f0"},
+      {"op": "push", "item": "f1", "repeat": 7},
+      {"op": "push", "item": "f8"},
+      {"op": "pop"},
+      {"op": "pop", "repeat": 7},
+      {"op": "pop"}
+    ],
+    "expectedObservations": ["ok", "ok", "ok", "ok", "ok", "ok", "ok", "ok", "overflow",
+                             "ok:f0", "ok:f1", "ok:f1", "ok:f1", "ok:f1", "ok:f1", "ok:f1", "ok:f1", "underflow"],
+    "allowedOutcomes": ["ok", "overflow", "underflow"],
+    "sourceAnchors": [
+      {"file": "examples/soc_eval/specs/bridge-contract.md", "anchor": "section 2 BR-CDC-REQ (DEPTH=8, FIFO order = packet order)"}
+    ],
+    "reviewRefs": []
+  }
+}

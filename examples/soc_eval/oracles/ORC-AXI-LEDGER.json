@@ -1,0 +1,22 @@
+{
+  "kind": "functional",
+  "oracle": {
+    "id": "ORC-AXI-LEDGER",
+    "targetRefs": ["u_arb"],
+    "initialState": {"model": "transaction_table"},
+    "stimuli": [
+      {"op": "request", "id": "1", "tag": "a"},
+      {"op": "request", "id": "1", "tag": "b"},
+      {"op": "respond", "id": "1", "tag": "b"},
+      {"op": "respond", "id": "1", "tag": "a"},
+      {"op": "respond", "id": "1", "tag": "b"},
+      {"op": "respond", "id": "2", "tag": "x"}
+    ],
+    "expectedObservations": ["ok", "ok", "order_violation", "ok", "ok", "unexpected_response"],
+    "allowedOutcomes": ["ok", "order_violation", "unexpected_response"],
+    "sourceAnchors": [
+      {"file": "examples/soc_eval/specs/bridge-contract.md", "anchor": "section 4 same-ID order is a failure separate from credit"}
+    ],
+    "reviewRefs": []
+  }
+}
