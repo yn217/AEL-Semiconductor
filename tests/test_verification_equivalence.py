@@ -75,6 +75,30 @@ class EquivalenceTest(unittest.TestCase):
         e["stimulusSequence"][0]["value"] = float("nan")
         self.assertEqual(normalize_signature(e)["status"], "unknown")
 
+    def test_observation_time_and_range_change_digest(self):
+        def with_checks(**kw):
+            b = base()
+            b["expectedChecks"] = [dict(id="E1", observationRef="full", time="t1", type="eq", value=1)]
+            b["expectedChecks"][0].update(kw)
+            return b
+        ref = normalize_signature(with_checks())["digest"]
+        for change in (dict(observationRef="empty"), dict(time="t2"), dict(type="ne"), dict(value=0),
+                       dict(quantifier="forall", range=[0, 3])):
+            self.assertNotEqual(ref, normalize_signature(with_checks(**change))["digest"], change)
+        a, b = with_checks(range=[0, 3]), with_checks(range=[0, 4])
+        self.assertEqual(compare_exact(a, b)["differingFields"], ["expectedChecks"])
+        b["expectedChecks"][0]["range"] = [0, 3]
+        self.assertEqual(compare_exact(a, b)["result"], "exact")
+
+    def test_observation_ref_ids_are_labelled_not_compared_by_name(self):
+        a, b = base(), base()
+        a["expectedChecks"][0]["observationRef"] = "S1"
+        b["stimulusSequence"][1]["id"] = "Q"
+        b["temporalRelations"][0]["to"] = "Q"
+        b["expectedChecks"][0].update(observationRef="Q", stepRef="Q")
+        a["expectedChecks"][0]["stepRef"] = "S1"
+        self.assertEqual(compare_exact(a, b)["result"], "exact")
+
     def test_input_not_mutated(self):
         a = base()
         copy = deepcopy(a)
@@ -160,6 +184,32 @@ class EquivalenceTests(unittest.TestCase):
         other = dict(res('unsat'), snapshotId='s2')
         r = classify(l, rr, dict(leftInRight=other, rightInLeft=res('unsat')), snapshot_id='s1')
         self.assertEqual(r['classification'], 'unknown')
+
+    def test_classify_does_not_sort_order_dependent_arrays(self):
+        two = dict(preconditionRefs=['A', 'B'])
+        rev = dict(preconditionRefs=['B', 'A'])
+        self.assertNotEqual(signature_hash(sig('L', **two)), signature_hash(sig('R', **rev)))
+        self.assertEqual(classify(sig('L', **two), sig('R', **rev))['classification'], 'unknown')
+        c2 = dict(id='c2', observationRef='empty', time='t1', expected='0')
+        self.assertNotEqual(signature_hash(sig('L', expectedChecks=[CHK, c2])),
+                            signature_hash(sig('R', expectedChecks=[c2, CHK])))
+        self.assertNotEqual(signature_hash(sig('L', resourceRelations=['a', 'b'])),
+                            signature_hash(sig('R', resourceRelations=['b', 'a'])))
+        r = classify(sig('L', obligationRefs=['O1', 'O2']), sig('R', obligationRefs=['O2', 'O1']))
+        self.assertEqual(r['classification'], 'unknown')
+
+    def test_precondition_subset_is_not_inclusion_without_solver(self):
+        from verification_equivalence import classify_pair
+        l, rr = sig('L', preconditionRefs=['A']), sig('R', preconditionRefs=['A', 'B'])
+        self.assertEqual(classify_pair(l, rr)['classification'], 'unknown')
+        self.assertEqual(classify_pair(rr, l)['classification'], 'unknown')
+
+    def test_check_observation_time_and_type_differences(self):
+        for change in (dict(time='t2'), dict(observationRef='x'), dict(type='ne'), dict(range=[0, 1])):
+            r = classify(sig('L'), sig('R', expectedChecks=[dict(CHK, **change)]))
+            self.assertNotEqual(r['classification'], 'exact', change)
+            self.assertNotEqual(signature_hash(sig('L')),
+                                signature_hash(sig('R', expectedChecks=[dict(CHK, **change)])))
 
     def test_reachability_assumption_difference_is_unknown(self):
         r = classify(sig('L'), sig('R', reachabilityAssumptionRefs=['reach1']))

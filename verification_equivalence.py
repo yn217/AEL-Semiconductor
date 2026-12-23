@@ -121,28 +121,28 @@ CLASSES = ('exact', 'equivalence_candidate', 'left_included', 'right_included',
 _SIGNATURE_KEYS = ('profileId', 'scopeRef', 'preconditionRefs', 'stimulusSequence', 'temporalRelations',
                    'resourceRelations', 'expectedChecks', 'obligationRefs', 'semanticVersion',
                    'reachabilityAssumptionRefs')
-# Lists whose order is meaningful must never be sorted; the rest are sets.
-_UNORDERED = ('preconditionRefs', 'obligationRefs', 'reachabilityAssumptionRefs', 'resourceRelations')
-
-
 def _canon(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
 
 
 def _normal(signature):
+    # docs/82 7.1: order-dependent arrays are never sorted; only ids are dropped from checks.
     result = {}
     for key in _SIGNATURE_KEYS:
         value = signature.get(key)
-        if key in _UNORDERED and isinstance(value, list):
-            value = sorted(value, key=_canon)
         if key == 'expectedChecks' and isinstance(value, list):
-            value = sorted((_without_id(c) for c in value), key=_canon)
+            value = [_without_id(c) for c in value]
         result[key] = value
     return result
 
 
 def _without_id(check):
     return {k: v for k, v in check.items() if k != 'id'}
+
+
+def _same_elements(x, y):
+    return (isinstance(x, list) and isinstance(y, list)
+            and sorted(map(_canon, x)) == sorted(map(_canon, y)))
 
 
 def signature_hash(signature):
@@ -220,6 +220,8 @@ def classify(left, right, solver_results=None, snapshot_id=None):
             return done('partial_overlap', 'same stimulus; checks lack observation identity and differ; not merged')
         return done('distinct', 'same stimulus but no expectation is shared')
     if a['obligationRefs'] != b['obligationRefs']:
+        if _same_elements(a['obligationRefs'], b['obligationRefs']):
+            return done('unknown', 'obligationRefs differ only in order; the spec gives no ordering rule')
         return done('partial_overlap', 'same stimulus and checks; obligations differ')
 
     if a['preconditionRefs'] == b['preconditionRefs']:
@@ -252,7 +254,7 @@ def _query(solver, name, left, right):
 
 def classify_pair(left, right, solver=None, snapshot_id=None):
     """Classify two signatures. `solver(task)` returns {status: sat|unsat|...}; any undecided answer gives unknown.
-    Without a solver, strict subsets of preconditionRefs (a conjunction) decide inclusion syntactically."""
+    Without a solver, condition inclusion is never decided (docs/82 gives no syntactic rule)."""
     results = {}
     if callable(solver):
         for name in ('leftInRight', 'rightInLeft'):
@@ -262,13 +264,6 @@ def classify_pair(left, right, solver=None, snapshot_id=None):
                 out = classify(left, right, results, snapshot_id)
                 return dict(out, classification='unknown',
                             rationale='solver result undecided: %s' % name)
-    else:
-        lp, rp = left.get('preconditionRefs'), right.get('preconditionRefs')
-        if isinstance(lp, list) and isinstance(rp, list) and set(lp) != set(rp):
-            if set(lp) < set(rp):
-                results = dict(leftInRight=dict(status='sat'), rightInLeft=dict(status='unsat'))
-            elif set(rp) < set(lp):
-                results = dict(leftInRight=dict(status='unsat'), rightInLeft=dict(status='sat'))
     return classify(left, right, results, snapshot_id)
 
 

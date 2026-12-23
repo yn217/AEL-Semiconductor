@@ -139,9 +139,17 @@ class EqD(unittest.TestCase):
     def test_eq_d03(self):
         wide, narrow = base(), base()
         narrow["preconditionRefs"] = ["C1", "C2"]
-        r1 = api("classify_pair")(wide, narrow)
-        r2 = api("classify_pair")(narrow, wide)
-        self.assertEqual({r1["classification"], r2["classification"]}, {"left_included", "right_included"})
+        def solver(inclusion_left_in_right):
+            def run(task):
+                holds = inclusion_left_in_right if task["task"] == "leftInRight" else not inclusion_left_in_right
+                return dict(taskId=task["task"], status="unsat" if holds else "sat", assumptionStatus="consistent")
+            return run
+        r1 = api("classify_pair")(wide, narrow, solver=solver(True))
+        r2 = api("classify_pair")(narrow, wide, solver=solver(False))
+        self.assertEqual((r1["classification"], r2["classification"]), ("left_included", "right_included"))
+        self.assertNotEqual(r1["direction"], r2["direction"])
+        # a syntactic subset of preconditionRefs alone is not evidence of inclusion
+        self.assertEqual(api("classify_pair")(wide, narrow)["classification"], "unknown")
 
     def test_eq_d04(self):
         other = base()
