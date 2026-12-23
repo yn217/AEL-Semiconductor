@@ -6,6 +6,7 @@ Inputs are draft shapes, not a formal schema.
 """
 UNKNOWN = "unknown"
 KINDS = ("level", "pulse", "multibit", "gray", "handshake", "async_fifo")
+EVIDENCE_CATEGORIES = ("cdc", "rdc", "sta")
 COHERENT_KINDS = ("gray", "handshake", "async_fifo")
 
 
@@ -43,19 +44,53 @@ def check_domain_relations(clocks, relations):
     return out
 
 
+STRUCTURE_FEATURES = {"dual_clock_fifo": "async_fifo", "gray_encoder": "gray",
+                      "req_ack": "handshake", "toggle_sync": "pulse"}
+
+
+def classify_crossing_detail(crossing):
+    """Category from RTL structure features, cross-checked with the declared transferKind.
+
+    Structure features (crossing["structure"]) are tags extracted from RTL. Gray pointers
+    inside a dual-clock FIFO belong to the FIFO. Several unrelated features, or a feature
+    that contradicts the declared kind, give unknown. A declared kind alone is reported as
+    declared_only, not as a structural determination.
+    """
+    declared = crossing.get("transferKind")
+    declared = declared if declared in KINDS else None
+    diags = []
+    found = {STRUCTURE_FEATURES[f] for f in crossing.get("structure") or [] if f in STRUCTURE_FEATURES}
+    if "async_fifo" in found:
+        found.discard("gray")
+    if len(found) > 1:
+        return {"category": UNKNOWN, "basis": "unknown", "diagnostics": [_diag(
+            "structure_ambiguous", "RTL structure matches several transfer kinds: " + ", ".join(sorted(found)))]}
+    if found:
+        kind = next(iter(found))
+        if declared and declared != kind:
+            return {"category": UNKNOWN, "basis": "unknown", "diagnostics": [_diag(
+                "kind_conflict", "declared %s but RTL structure shows %s" % (declared, kind))]}
+        return {"category": kind, "basis": "structure" if not declared else "structure_and_declared",
+                "diagnostics": diags}
+    if declared:
+        return {"category": declared, "basis": "declared_only", "diagnostics": [_diag(
+            "declared_only", "transfer kind not confirmed by RTL structure")]}
+    return {"category": UNKNOWN, "basis": "unknown", "diagnostics": []}
+
+
 def classify_crossing(crossing):
     """Transfer category: gray/handshake/pulse/async_fifo/level/multibit, else unknown."""
-    kind = crossing.get("transferKind")
-    if kind in KINDS:
-        return kind
-    return UNKNOWN
+    return classify_crossing_detail(crossing)["category"]
 
 
 def check_synchronizer(crossing):
     """Compare spec stages with RTL structure. Never asserts safety."""
     spec, rtl = crossing.get("specStages"), crossing.get("rtlStages")
     diags = []
-    if spec is None or rtl is None:
+    if any(v is not None and (isinstance(v, bool) or not isinstance(v, int) or v < 1) for v in (spec, rtl)):
+        match = UNKNOWN
+        diags.append(_diag("stages_invalid", "stage count must be an integer >= 1"))
+    elif spec is None or rtl is None:
         match = UNKNOWN
         diags.append(_diag("stages_unknown", "spec or RTL stage count missing"))
     elif spec == rtl:
@@ -72,7 +107,9 @@ def check_coherence(crossing):
     kind = classify_crossing(crossing)
     if width is None:
         return {"coherence": UNKNOWN, "diagnostics": [_diag("width_unknown", "bus width missing")]}
-    if width <= 1:
+    if isinstance(width, bool) or not isinstance(width, int) or width < 1:
+        return {"coherence": UNKNOWN, "diagnostics": [_diag("width_invalid", "bus width must be an integer >= 1")]}
+    if width == 1:
         return {"coherence": "single_bit", "diagnostics": []}
     if kind in COHERENT_KINDS:
         return {"coherence": "coherent", "diagnostics": []}
@@ -107,6 +144,17 @@ def check_reset_deassert(reset):
 
 def check_reconvergence(crossing):
     """Flag signals of one source crossing into the destination via several paths."""
+    syncs = crossing.get("synchronizers")
+    if syncs is not None:
+        by_sink = {}
+        for s in syncs:
+            for sink in s.get("sinks") or []:
+                by_sink.setdefault(sink, set()).add(s.get("id"))
+        shared = {k: sorted(map(str, v)) for k, v in by_sink.items() if len(v) > 1}
+        if shared:
+            return {"reconvergence": "detected", "sinks": shared, "diagnostics": [_diag(
+                "reconvergence_detected", "synchronizer outputs reach the same sink: " + ", ".join(sorted(shared)))]}
+        return {"reconvergence": "none_in_given_structure", "diagnostics": []}
     flag = crossing.get("reconvergence")
     if flag is None:
         return {"reconvergence": UNKNOWN, "diagnostics": [_diag("reconvergence_unchecked", "no reconvergence data")]}
@@ -122,17 +170,25 @@ def check_gating(gating):
     for g in gating:
         kind, diags = g.get("kind"), []
         if kind == "icg":
-            for key in ("enableSpec", "testEnableSpec"):
+            for key, rtl in (("enableSpec", "rtlEnable"), ("testEnableSpec", "rtlTestEnable")):
                 if g.get(key) is None:
                     diags.append(_diag(key + "_missing", "%s not specified" % key))
+                elif g.get(rtl) is not None and g[key] != g[rtl]:
+                    diags.append(_diag(key + "_mismatch", "spec %s, RTL %s" % (g[key], g[rtl])))
         elif kind == "clock_mux":
             if g.get("switchCondition") is None:
                 diags.append(_diag("switch_condition_missing", "clock mux switch condition not specified"))
+            elif g.get("rtlSelect") is not None and g["switchCondition"] != g["rtlSelect"]:
+                diags.append(_diag("switch_condition_mismatch", "spec %s, RTL %s" % (g["switchCondition"], g["rtlSelect"])))
             if g.get("glitchFree") is None:
                 diags.append(_diag("glitch_free_unknown", "glitch-free switching not stated"))
+            elif g["glitchFree"] and g.get("rtlGlitchFreeStructure") is False:
+                diags.append(_diag("glitch_free_not_in_rtl", "glitch-free stated but RTL structure not confirmed"))
         else:
             diags.append(_diag("kind_unknown", "unsupported gating kind"))
-        out.append({"id": g.get("id"), "kind": kind,
+        compared = any(g.get(k) is not None for k in
+                       ("rtlEnable", "rtlTestEnable", "rtlSelect", "rtlGlitchFreeStructure"))
+        out.append({"id": g.get("id"), "kind": kind, "rtlCompared": compared,
                     "status": "ok" if not diags else UNKNOWN, "diagnostics": diags})
     return out
 
@@ -144,20 +200,50 @@ def reconcile_evidence(crossings, evidence):
     for e in evidence:
         c = by_id.get(e.get("crossingId"))
         diags = []
+        if e.get("category") is not None and e["category"] not in EVIDENCE_CATEGORIES:
+            diags.append(_diag("category_unsupported", "evidence category must be cdc, rdc or sta"))
         if c is None:
             diags.append(_diag("crossing_unmatched", "evidence matches no crossing"))
         else:
-            if e.get("snapshot") != c.get("snapshot"):
-                diags.append(_diag("snapshot_mismatch", "evidence snapshot differs from crossing"))
-            if e.get("mode") != c.get("mode"):
-                diags.append(_diag("mode_mismatch", "evidence mode differs from crossing"))
-        out.append({"tool": e.get("tool"), "crossingId": e.get("crossingId"),
-                    "status": "usable" if not diags else "rejected", "diagnostics": diags})
+            for key in ("snapshot", "mode", "profile"):
+                ev, cv = e.get(key), c.get(key)
+                if ev is None or cv is None:
+                    if key != "profile":
+                        diags.append(_diag(key + "_unknown", "%s missing on evidence or crossing" % key))
+                elif ev != cv:
+                    diags.append(_diag(key + "_mismatch", "evidence %s differs from crossing" % key))
+        rejected = any(not d["code"].endswith("_unknown") for d in diags)
+        status = "rejected" if rejected else (UNKNOWN if diags else "usable")
+        out.append({"tool": e.get("tool"), "category": e.get("category"), "ruleId": e.get("ruleId"),
+                    "crossingId": e.get("crossingId"), "status": status,
+                    "safety": "not_proven", "diagnostics": diags})
     return out
 
 
+def evidence_from_report(raw, category, links, profile=None):
+    """Parse a docs/25 STA/CDC/RDC text report (sta_cdc_text) into evidence entries.
+
+    links maps the report line number to {"crossingId", "snapshot", "mode"}; the report
+    itself carries none of these, so an unlinked result gets crossingId None and is
+    rejected by reconcile_evidence instead of being guessed. A passing/empty report
+    is never converted to a safety claim.
+    """
+    import sta_cdc_text
+    header, results, unsupported = sta_cdc_text.parse(raw)
+    out = []
+    for number, level, rule, message, _file, _line in results:
+        link = links.get(number) or {}
+        out.append({"tool": header.get("tool"), "toolVersion": header.get("version"), "category": category,
+                    "ruleId": rule, "level": level, "message": message, "line": number,
+                    "crossingId": link.get("crossingId"), "snapshot": link.get("snapshot"),
+                    "mode": link.get("mode"), "profile": profile})
+    return out, unsupported
+
+
 def analyze_crossing(crossing):
-    return {"id": crossing.get("id"), "category": classify_crossing(crossing),
+    detail = classify_crossing_detail(crossing)
+    return {"id": crossing.get("id"), "category": detail["category"], "categoryBasis": detail["basis"],
+            "categoryDiagnostics": detail["diagnostics"],
             "synchronizer": check_synchronizer(crossing), "coherence": check_coherence(crossing),
             "pulse": check_pulse(crossing), "reconvergence": check_reconvergence(crossing)}
 
@@ -170,3 +256,17 @@ def analyze(model):
                        for r in model.get("resets", [])],
             "gating": check_gating(model.get("gating", [])),
             "evidence": reconcile_evidence(crossings, model.get("evidence", []))}
+
+
+def main():
+    import argparse
+    import json
+    parser = argparse.ArgumentParser(description="Analyze a clock/reset/CDC model JSON (docs/40 8.2)")
+    parser.add_argument("model")
+    args = parser.parse_args()
+    with open(args.model, encoding="utf-8") as stream:
+        print(json.dumps(analyze(json.load(stream)), ensure_ascii=False, indent=2))
+
+
+if __name__ == "__main__":
+    main()
