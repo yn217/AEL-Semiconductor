@@ -69,6 +69,30 @@ class Targets(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.condition_viewpoints({"CDC/RDC"})
 
+    def test_leaf_chain_checked(self):
+        reqs = [dict(id="REQ-1", verificationScope="leaf", acceptance=[dict(id="AC-1")]),
+                dict(id="REQ-2", verificationScope="composite", acceptance=[dict(id="AC-1")])]
+        obs = [ob("OB1"), ob("OB2", requirementId="REQ-2"), ob("OB3", acceptanceId="AC-9"), ob("OB4", requirementId="REQ-9")]
+        cases = [dict(id="C1", obligationRef="OB2"), dict(id="C2", obligationRef="OB1")]
+        r = m.split_leaf_targets(reqs, obs, cases, "P1")
+        self.assertEqual([t["key"] for t in r["targets"]], [("OB1", "P1", None, None, 1), ("OB1", "P1", "C2", None, 1)])
+        self.assertEqual([(u["obligationId"], u["code"]) for u in r["unresolved"]],
+                         [("OB2", "requirement_not_leaf"), ("OB3", "acceptance_missing"), ("OB4", "requirement_missing")])
+        self.assertEqual(r["proposals"], [])
+        self.assertEqual(r["targets"][0]["conditionScope"]["FUNC"], "applicable")
+        self.assertEqual(r["targets"][0]["conditionScope"]["BND"], "not_assessed")
+        with self.assertRaises(ValueError):
+            m.split_leaf_targets(reqs + reqs[:1], obs, [], "P1")
+
+    def test_loader_entry(self):
+        from types import SimpleNamespace
+        import model_loader
+        model = SimpleNamespace(profile="P1", by_kind={
+            "Requirement": [dict(id="REQ-1", verificationScope="leaf", acceptance=[dict(id="AC-1")])],
+            "VerificationObligation": [ob("OB1"), ob("OB2", lifecycle="deprecated")]})
+        r = model_loader.load_generation_targets(model)
+        self.assertEqual([t["key"][0] for t in r["targets"]], ["OB1"])
+
     def test_schema_enums_match(self):
         schema = json.loads((ROOT / "schemas/ai-verification-generation-candidate.schema.json").read_text(encoding="utf-8"))
         self.assertEqual(tuple(schema["properties"]["viewpoint"]["enum"]), VIEWPOINT_ORDER)
