@@ -153,6 +153,26 @@ def interrupt_candidate_rows(table_id, profile_id, plan_rows):
     return rows, registrations
 
 
+def power_candidate_rows(table_id, profile_id, candidates):
+    """Register power exploration candidates (power_exploration.register()["candidates"]) as unverified rows.
+
+    Only unexplored and stale candidates are registered; explored, unknown and not_applicable
+    ones are skipped. Returns (rows, registrations) with candidate id -> row id."""
+    rows, registrations = [], {}
+    for item in candidates:
+        if item["status"] not in ("unexplored", "stale"):
+            continue
+        selections = {"powerDomain": item["domainId"], "powerCategory": item["category"],
+                      "powerRefs": "+".join(item["refs"])}
+        row_id = case_id(table_id, profile_id, selections)
+        rows.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                         specificationState="unknown", gapKind=gap_kind("unknown"),
+                         candidateValue=None, verified=False,
+                         obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return rows, registrations
+
+
 class DecisionTablePreview:
     """Enumerate a finite table by ordinal without materializing its product."""
     def __init__(self, table, *, verified_rule_ids=()):

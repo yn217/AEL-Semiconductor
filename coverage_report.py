@@ -243,6 +243,13 @@ def map_interrupt_candidates_to_obligations(registrations, mapping, known_obliga
     return map_split_to_obligations(rows, {registrations[c]: ids for c, ids in mapping.items()}, known_obligation_ids)
 
 
+def map_power_candidates_to_obligations(registrations, mapping, known_obligation_ids):
+    """Map registered power candidates to 09 obligations; same contract as the interrupt mapping.
+
+    docs/09 states no power obligation kind, so candidates absent from mapping stay unmapped."""
+    return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
+
+
 def summary(model):
     """Compute aggregate counts without retaining per-obligation report rows."""
     return report(model, summary_only=True)["summary"]
