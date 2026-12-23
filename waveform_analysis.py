@@ -86,12 +86,47 @@ def correspond(tick, unit_a, unit_b, *, causal_links=()):
     return {"status": "known", "tick": t, "basis": "absolute-time"}
 
 
+EDGES = ("rise", "fall")
+
+
+def verify_clock_edge(events, clock_signal, edge_tick, edge, clock_ranges):
+    """edge_tick に clock の指定方向の変化が証跡にあるときだけ known。
+    同tick複数変化・0/1以外の値・変化なし・向き不一致・dump gapは unknown。"""
+    if edge not in EDGES:
+        raise ValueError(f"invalid edge: {edge!r}")
+    pre = evaluate(events, clock_signal, edge_tick, mode="pre", covered_ranges=clock_ranges)
+    if pre["status"] != "known":
+        return unknown("clock-" + pre["reason"], signalId=clock_signal)
+    post = evaluate(events, clock_signal, edge_tick, mode="post", covered_ranges=clock_ranges)
+    if post["status"] != "known":
+        return unknown("clock-" + post["reason"], signalId=clock_signal)
+    changes = post["changesAtTick"]
+    if not changes:
+        return unknown("no-clock-edge", signalId=clock_signal)
+    if len(changes) > 1:
+        return unknown("ambiguous-clock-edge", signalId=clock_signal)
+    before, after = pre["value"], post["value"]
+    if before not in ("0", "1") or after not in ("0", "1"):
+        return unknown("clock-value-not-binary", signalId=clock_signal)
+    if before == after:
+        return unknown("no-clock-edge", signalId=clock_signal)
+    if (before, after) != (("0", "1") if edge == "rise" else ("1", "0")):
+        return unknown("clock-edge-direction-mismatch", signalId=clock_signal)
+    return {"status": "known", "value": None, "signalId": clock_signal, "edge": edge}
+
+
 def evaluate_at_edge(events, clock_artifact, data_artifact, signal, edge_tick, *,
-                     mode, covered_ranges, region=None, causal_links=()):
-    """clock edge に対する data の sample/post。run/digestが異なる証跡は混用せず unknown。"""
+                     mode, covered_ranges, clock_signal, edge, clock_ranges=None,
+                     region=None, causal_links=()):
+    """clock edge に対する data の sample/post。run/digestが異なる証跡は混用せず unknown。
+    edge_tick に clock の edge(rise/fall) が実在しなければ unknown。"""
     if clock_artifact["runId"] != data_artifact["runId"] or \
             clock_artifact["sourceDigest"] != data_artifact["sourceDigest"]:
         return unknown("artifact-mismatch", signalId=signal)
+    checked = verify_clock_edge(events, clock_signal, edge_tick, edge,
+                                covered_ranges if clock_ranges is None else clock_ranges)
+    if checked["status"] != "known":
+        return checked
     mapped = correspond(edge_tick, clock_artifact["tickUnit"], data_artifact["tickUnit"],
                         causal_links=causal_links)
     if mapped["status"] != "known":

@@ -157,6 +157,14 @@ EV = [
     {"signalId": "d", "tick": 20, "value": "1", "sequenceWithinTick": 1},
     {"signalId": "z", "tick": 5, "value": "z"},
     {"signalId": "r", "tick": 30, "value": "1", "region": "active"},
+    {"signalId": "c", "tick": 0, "value": "0"},
+    {"signalId": "c", "tick": 1, "value": "1"},
+    {"signalId": "c", "tick": 20, "value": "0"},
+    {"signalId": "c", "tick": 40, "value": "1"},
+    {"signalId": "c", "tick": 50, "value": "0", "sequenceWithinTick": 0},
+    {"signalId": "c", "tick": 50, "value": "1", "sequenceWithinTick": 1},
+    {"signalId": "c", "tick": 60, "value": "x"},
+    {"signalId": "c", "tick": 70, "value": "1"},
 ]
 
 
@@ -225,24 +233,54 @@ class Correspond(unittest.TestCase):
 class Edge(unittest.TestCase):
     A = {"runId": "r1", "sourceDigest": "s", "tickUnit": "1ns"}
 
+    def edge(self, tick, edge="rise", a=None, b=None, **kw):
+        kw.setdefault("covered_ranges", COV)
+        return wa.evaluate_at_edge(EV, a or self.A, b or self.A, "d", tick, mode="post",
+                                   clock_signal="c", edge=edge, **kw)
+
     def test_profile_mismatch(self):
         for key, val in (("sourceDigest", "other"), ("runId", "r2")):
             b = {**self.A, key: val}
-            r = wa.evaluate_at_edge(EV, self.A, b, "d", 20, mode="post", covered_ranges=COV)
-            self.assertEqual(r["reason"], "artifact-mismatch")
+            self.assertEqual(self.edge(1, b=b)["reason"], "artifact-mismatch")
 
     def test_cross_unit_edge(self):
         a = {**self.A, "tickUnit": "1ns"}
         b = {**self.A, "tickUnit": "1ps"}
-        r = wa.evaluate_at_edge(EV, a, b, "d", 1, mode="pre", covered_ranges=[(0, 5000)])
+        r = wa.evaluate_at_edge(EV, a, b, "d", 1, mode="pre", covered_ranges=[(0, 5000)],
+                                clock_signal="c", edge="rise")
         self.assertEqual(r["correspondence"], "absolute-time")
         self.assertEqual(r["tick"], 1000)
         self.assertEqual((r["status"], r["value"]), ("known", "1"))
 
     def test_cross_unit_not_aligned(self):
         a = {**self.A, "tickUnit": "1ps"}
-        r = wa.evaluate_at_edge(EV, a, self.A, "d", 1, mode="post", covered_ranges=COV)
-        self.assertEqual(r["reason"], "not-aligned-to-target-tick")
+        self.assertEqual(self.edge(1, a=a)["reason"], "not-aligned-to-target-tick")
+
+    def test_real_edges_known(self):
+        self.assertEqual(self.edge(40)["status"], "known")
+        r = self.edge(20, "fall")
+        self.assertEqual((r["status"], r["edgeTick"], r["value"]), ("known", 20, "1"))
+
+    def test_edge_not_in_clock_evidence_unknown(self):
+        for tick in (10, 30, 55):
+            self.assertEqual(self.edge(tick)["reason"], "no-clock-edge")
+
+    def test_wrong_direction_unknown(self):
+        self.assertEqual(self.edge(1, "fall")["reason"], "clock-edge-direction-mismatch")
+        self.assertEqual(self.edge(20, "rise")["reason"], "clock-edge-direction-mismatch")
+
+    def test_ambiguous_x_and_gap_clock_unknown(self):
+        self.assertEqual(self.edge(50)["reason"], "ambiguous-clock-edge")
+        self.assertEqual(self.edge(60)["reason"], "clock-value-not-binary")
+        self.assertEqual(self.edge(70)["reason"], "clock-value-not-binary")
+        self.assertEqual(self.edge(0)["reason"], "clock-no-prior-observation")
+        self.assertEqual(self.edge(40, clock_ranges=[(0, 30)])["reason"], "clock-dump-gap")
+        for r in (self.edge(10), self.edge(60)):
+            self.assertIsNone(r["value"])
+
+    def test_invalid_edge(self):
+        with self.assertRaises(ValueError):
+            self.edge(1, "both")
 
 
 if __name__ == "__main__":
