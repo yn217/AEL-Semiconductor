@@ -1,0 +1,10 @@
+{
+  "command": "python tests/benchmark_source_evidence_links.py --pages 500 1000 2000",
+  "environment": "Windows 10 Home, local single run, synthetic fixture (10 sections/page, 40 code points/section, one PDF_BBOX link per page); no performance threshold approved",
+  "note": "indexBuildSeconds grows roughly quadratically: inspect_link scans the whole text per quote for L4 ambiguity detection (str.find twice per link). Not changed here because capping or indexing ambiguity detection is a spec decision. Values vary run to run (first runs: 3.8/14.9/58.0 s).",
+  "results": [
+    {"pages": 500, "sections": 5000, "links": 5000, "indexBuildSeconds": 1.9105, "storeCommitSeconds": 0.2714, "searchSeconds": 0.2363, "searchProbes": 1000, "storeBytes": 3305472, "peakRssBytes": 47132672},
+    {"pages": 1000, "sections": 10000, "links": 10000, "indexBuildSeconds": 13.4562, "storeCommitSeconds": 0.9673, "searchSeconds": 0.502, "searchProbes": 1000, "storeBytes": 6574080, "peakRssBytes": 70983680},
+    {"pages": 2000, "sections": 20000, "links": 20000, "indexBuildSeconds": 48.3694, "storeCommitSeconds": 1.0402, "searchSeconds": 0.2915, "searchProbes": 1000, "storeBytes": 13676544, "peakRssBytes": 121344000}
+  ]
+}
