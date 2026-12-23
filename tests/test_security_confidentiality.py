@@ -254,6 +254,24 @@ class PolicyTests(unittest.TestCase):
         for bad in ("tomorrow", "2027-01-01T00:00:00"):
             self.assertIn("expiry-unknown", sc.check_send(policy(expiresAt=bad), "ASTRA", ["ART-RTL"], "internal", NOW))
 
+    def test_telemetry_default_off_and_only_explicit_true_enables(self):
+        for settings in (None, {}, {"telemetry": False}, {"telemetry": "true"}, {"telemetry": 1}, "on", []):
+            self.assertFalse(sc.telemetry_enabled(settings))
+        self.assertTrue(sc.telemetry_enabled({"telemetry": True}))
+
+    def test_unknown_values_are_never_reported_as_allowed(self):
+        for bad in ("", "2027", None, "9999-99-99T00:00:00Z"):
+            try:
+                p = policy(expiresAt=bad)
+            except ValueError:
+                continue
+            reasons = sc.check_send(p, "ASTRA", ["ART-RTL"], "internal", NOW)
+            self.assertIn("expiry-unknown", reasons)
+        self.assertNotEqual(sc.check_send(policy(), None, ["ART-RTL"], "internal", NOW), [])
+        self.assertNotEqual(sc.check_send(policy(), "ASTRA", ["ART-RTL"], None, NOW), [])
+        with self.assertRaises(sc.SendDenied):
+            sc.require_send(policy(expiresAt="tomorrow"), "ASTRA", ["ART-RTL"], "internal", NOW)
+
     def test_malformed_policy_rejected(self):
         for over in ({"allowExternal": "true"}, {"allowedProviderIds": "ASTRA"}, {"extra": 1}):
             with self.assertRaises(ValueError):

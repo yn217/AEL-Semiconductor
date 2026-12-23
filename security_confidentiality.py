@@ -394,6 +394,11 @@ def require_send(policy, provider_id, artifact_ids, classification, now=None):
         raise SendDenied(reasons)
 
 
+def telemetry_enabled(settings=None):
+    """Telemetry is OFF unless settings explicitly hold the boolean True."""
+    return isinstance(settings, dict) and settings.get("telemetry") is True
+
+
 def secret_values(env_names):
     """Resolve secrets from the process environment only (never from files or logs)."""
     return tuple(v for v in (os.environ.get(n) for n in env_names) if v and len(v) >= 4)
