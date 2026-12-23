@@ -50,6 +50,36 @@ def validate_task(task):
     return problems
 
 
+# docs/91 §8.4 TransitionModel field -> engine (bounded_solver.reach) field. Either name is accepted.
+TRANSITION_MODEL_FIELDS = dict(stateRefs='states', inputRefs='inputs', initialPredicate='initial',
+                               transitionPredicate='transition', domainRef='domainRef',
+                               assumptionRefs='assumptionRefs', sourceLayer='sourceLayer')
+
+
+def normalize_transition_model(model):
+    """Return (engine-named model, problems). Presence of initial/transition is left to the engine, which
+    answers unknown without starting; nothing is completed here."""
+    if not isinstance(model, dict):
+        return None, ['transition model must be an object']
+    problems, out = [], dict(model)
+    for spec_name, engine_name in TRANSITION_MODEL_FIELDS.items():
+        if spec_name == engine_name or spec_name not in model:
+            continue
+        if engine_name in model:
+            problems.append(f'{spec_name} and {engine_name} are both given')
+        out[engine_name] = out.pop(spec_name)
+    for key in ('states', 'inputs'):
+        if key in out and not isinstance(out[key], dict):
+            problems.append(f'{key} must be an object of domains')
+    for key in ('initial', 'transition', 'assumptionRefs'):
+        if key in out and (not isinstance(out[key], list) or not all(isinstance(x, str) for x in out[key])):
+            problems.append(f'{key} must be a list of strings')
+    for key in ('domainRef', 'sourceLayer'):
+        if key in out and (not isinstance(out[key], str) or not out[key]):
+            problems.append(f'{key} must be a non-empty string')
+    return out, problems
+
+
 def _result(task, status, scope='bounded', assumption_status='unknown', witness=None, diagnostics=None,
             started=None, digest=None, version=None):
     if scope not in SCOPES or scope == 'unbounded':
@@ -95,6 +125,11 @@ def run_task(task, exprs, models, cancel=None):
     refs = task['queryExprRef'] if isinstance(task['queryExprRef'], list) else [task['queryExprRef']]
     model_key = task['transitionModelRef'] if kind == 'reachability' else task['modelDigest']
     model = models.get(model_key)
+    if kind == 'reachability' and model:
+        model, model_problems = normalize_transition_model(model)
+        if model_problems:
+            return _result(task, 'error', started=started, digest=digest,
+                           diagnostics=diagnostics + [dict(code='INVALID_TRANSITION_MODEL', detail=model_problems)])
     missing = [r for r in refs if r not in exprs] + ([] if model else [model_key])
     if missing:
         return _result(task, 'unknown', started=started, digest=digest,
