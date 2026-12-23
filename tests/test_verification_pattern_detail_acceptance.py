@@ -165,7 +165,6 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual(both.page("VP-FULL", "CP1")["state"], "multiple")
 
     # V56-AT-05: not-run and DEMO are not results
-    @unittest.expectedFailure
     def test_at05_demo_and_not_run_excluded(self):
         runs = [run("DEMO", [("CP1", "pass"), ("CP2", "pass")], provenance="synthetic"),
                 run("REAL", [("CP2", "pass"), ("CP3", "not_run")])]
@@ -178,7 +177,6 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual(status(["pass", "pass", "pass", "pass"]), "pass")
 
     # VPD-D03
-    @unittest.expectedFailure
     def test_d03_one_unevaluated_mandatory_checkpoint_is_incomplete(self):
         status = product_fn("aggregate_pattern_status")
         self.assertEqual(status(ORACLES["VPD-D03"]["input"]["mandatory"]),
@@ -206,12 +204,23 @@ class AcceptanceTests(unittest.TestCase):
         self.assertTrue({"dependency-cycle", "unknown-step"} <= found)
 
     # VPD-D05
-    @unittest.expectedFailure
     def test_d05_partial_repeat_does_not_pass_all_iterations(self):
         evaluate = product_fn("repeat_status")
         self.assertEqual(evaluate(3, [True, False, False]), "incomplete")
         self.assertEqual(evaluate(3, [True, True, True]), "pass")
         self.assertEqual(evaluate(3, [True, False, True]), "incomplete")
+        self.assertEqual(evaluate(3, [True]), "incomplete")
+        self.assertEqual(evaluate(3, []), "incomplete")
+        self.assertEqual(evaluate(0, []), "unknown")
+        self.assertEqual(evaluate(True, [True]), "unknown")
+
+    def test_aggregate_pattern_status_edges(self):
+        status = product_fn("aggregate_pattern_status")
+        self.assertEqual(status([]), "unknown")
+        self.assertEqual(status(["pass", "stale", "pass"]), "incomplete")
+        self.assertEqual(status(["pass", "NA"]), "incomplete")
+        self.assertEqual(status(["fail", "demo"]), "fail")
+        self.assertEqual(status(["multiple", "pass"]), "incomplete")
 
     # VPD-D06
     def test_d06_tbd_expected_cannot_be_approved(self):
