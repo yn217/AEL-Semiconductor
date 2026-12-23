@@ -64,7 +64,7 @@ class ExpressionEvaluatorTests(unittest.TestCase):
     def test_bad_bindings_are_errors_and_budgets_are_limits(self):
         self.assertEqual(codes(run("x == 4'hf", dict(x=dict(type='Bits', width=4, signed=False, bits='11')))), ['BAD_BINDING'])
         self.assertEqual(codes(run("x == 1", dict(x=dict(type='Real', value=1.0)))), ['BAD_BINDING'])
-        deep = "(" * 40 + "a" + ")" * 40
+        deep = "(" * 200 + "a" + ")" * 200  # docs/90: depth limit 128
         self.assertIn(run(deep, dict(a=dict(type='Bool', value=True)))['status'], ('unsupported', 'limit'))
 
     def test_bool_equality_and_malformed_inputs_never_crash(self):
