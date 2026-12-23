@@ -25,5 +25,33 @@ total = ipp.summarize(scopes, packs, COMMON, {})["totalObligations"]
 agg = time.perf_counter() - t
 peak = tracemalloc.get_traced_memory()[1]
 assert n == total
+
+
+def peak_rss_mib():
+    if sys.platform == "win32":
+        import ctypes
+        from ctypes import wintypes
+
+        class Counters(ctypes.Structure):
+            _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
+                (name, ctypes.c_size_t) for name in (
+                    "PeakWorkingSetSize", "WorkingSetSize", "QuotaPeakPagedPoolUsage", "QuotaPagedPoolUsage",
+                    "QuotaPeakNonPagedPoolUsage", "QuotaNonPagedPoolUsage", "PagefileUsage", "PeakPagefileUsage")]
+        c = Counters()
+        c.cb = ctypes.sizeof(c)
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.GetCurrentProcess.restype = wintypes.HANDLE
+        psapi = ctypes.WinDLL("psapi", use_last_error=True)
+        psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+        if not psapi.GetProcessMemoryInfo(kernel.GetCurrentProcess(), ctypes.byref(c), c.cb):
+            return None
+        return c.PeakWorkingSetSize / 2**20
+    import resource
+    kb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return kb / (2**20 if sys.platform == "darwin" else 1024)
+
+
+rss = peak_rss_mib()
 print(f"elements={ipp.requirement_count(scopes)} obligations={n} generate_s={gen:.2f} aggregate_s={agg:.3f} "
-      f"tracemalloc_peak_MiB={peak / 2**20:.1f} (python heap only; RSS not measured)")
+      f"tracemalloc_peak_MiB={peak / 2**20:.1f} peak_rss_MiB={'n/a' if rss is None else f'{rss:.1f}'} "
+      f"(whole process incl. interpreter; UI response not measured)")
