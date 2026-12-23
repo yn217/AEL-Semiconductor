@@ -203,10 +203,15 @@ class At04(unittest.TestCase):
 
 
 class At05(unittest.TestCase):
-    @unittest.expectedFailure
     def test_old_evidence_is_not_current_pass_after_profile_or_snapshot_change(self):
         fn = getattr(A, "evaluate_evidence", None) or getattr(A, "mark_stale", None)
-        self.assertIsNotNone(fn, "NOT IMPLEMENTED: address_space has no profile/snapshot staleness handling (docs/50 section 4, docs/10)")
+        self.assertIsNotNone(fn)
+        old = {"snapshot": "s1", "profile": "p1", "status": "ok"}
+        self.assertEqual(fn(old, "s1", "p1")["state"], "current")
+        self.assertEqual(fn(old, "s2", "p1")["state"], "stale")
+        self.assertEqual(fn(old, "s1", "p2")["state"], "stale")
+        self.assertEqual(fn(old, None, "p1")["state"], "unknown")
+        self.assertEqual(fn({"status": "ok"}, "s1", "p1")["state"], "unknown")
 
 
 if __name__ == "__main__":

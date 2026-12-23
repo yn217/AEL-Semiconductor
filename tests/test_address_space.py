@@ -148,6 +148,29 @@ class AnalyzedAddressSpaceTests(unittest.TestCase):
         o = aspace(R("a", 0, 16), R("b", 0, 16, aliasRef="a"))["overlaps"]
         self.assertEqual(o[0]["kind"], "alias")
 
+    def _alias_verdict(self, trs, **kw):
+        s = {"addressBits": 16, "unit": "byte", "translations": trs, "regions": [
+            R("a", 0, 16, priority=1),
+            R("b", 0, 16, aliasRef="a", translationRef="t", **kw)]}
+        return analyze_space(s, "s1", "p1")["overlaps"][0]
+
+    def test_analyzed_alias_requires_anchor_mode_priority(self):
+        tr = {"t": {"id": "t", "kind": "remap"}}
+        ok = self._alias_verdict(tr, anchor="spec#1", priority=2)
+        self.assertEqual(ok["aliasVerdict"], "explicit_alias")
+        self.assertEqual(self._alias_verdict(tr, priority=2)["aliasVerdict"], "unknown")
+        self.assertEqual(self._alias_verdict({}, anchor="spec#1", priority=2)["aliasVerdict"], "unknown")
+        self.assertEqual(self._alias_verdict(tr, anchor="spec#1")["aliasVerdict"], "unknown")
+        self.assertEqual(self._alias_verdict(tr, anchor="spec#1", priority=1)["aliasVerdict"], "conflict")
+        self.assertIsNone(aspace(R("a", 0, 16), R("b", 8, 16))["overlaps"][0]["aliasVerdict"])
+
+    def test_evaluate_evidence_stale_on_change(self):
+        from address_space import evaluate_evidence
+        r = check_access(aspace(R("a", 0, 16, permissions=["read"])), {"address": 0, "lengthBytes": 1, "operation": "read"})
+        self.assertEqual(evaluate_evidence(r, "s1", "p1")["state"], "current")
+        self.assertEqual(evaluate_evidence(r, "s2", "p1")["state"], "stale")
+        self.assertEqual(evaluate_evidence(r, "s1", "p2")["state"], "stale")
+
     def test_d05_overflow(self):
         a = aspace(R("a", 0xff00, 0x100))
         self.assertEqual(a["regions"][0]["status"], "ok")

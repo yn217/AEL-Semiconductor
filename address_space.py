@@ -232,6 +232,10 @@ def analyze_space(space, snapshot=None, profile=None):
     limit = 1 << bits
     regions = [_region(r, limit) for r in space.get("regions", [])]
     valid = [r for r in regions if r["status"] == "ok"]
+    raw = {r.get("id"): r for r in space.get("regions", [])}
+    trs = space.get("translations") or {}
+    if isinstance(trs, list):
+        trs = {t.get("id"): t for t in trs if isinstance(t, dict)}
     overlaps = []
     for i, a in enumerate(valid):
         for b in valid[i + 1:]:
@@ -239,11 +243,14 @@ def analyze_space(space, snapshot=None, profile=None):
                 continue
             explicit = a["aliasRef"] == b["id"] or b["aliasRef"] == a["id"]
             kind = "alias" if explicit else "overlap"
+            verdict = classify_overlap(raw[a["id"]], raw[b["id"]], trs)
             if a["priority"] is None or b["priority"] is None or a["priority"] == b["priority"]:
                 winner = UNKNOWN
             else:
                 winner = a["id"] if a["priority"] > b["priority"] else b["id"]
             overlaps.append({"regions": [a["id"], b["id"]], "kind": kind,
+                             "aliasVerdict": verdict["class"] if explicit else None,
+                             "aliasReasons": verdict["reasons"] if explicit else [],
                              "start": max(a["base"], b["base"]),
                              "end": min(a["end"], b["end"]), "decodeWinner": winner,
                              "evidence": [_evidence(a), _evidence(b)]})
@@ -301,6 +308,18 @@ def _check_analyzed_access(analysis, access):
     else:
         res["result"] = "hit"
     return res
+
+
+def evaluate_evidence(result, snapshot, profile):
+    """Judge a stored result against the current snapshot/profile: current / stale / unknown.
+    Never returns a current pass for evidence from a different snapshot or profile."""
+    old_s, old_p = result.get("snapshot"), result.get("profile")
+    if snapshot is None or profile is None or old_s is None or old_p is None:
+        return {"state": UNKNOWN, "reason": "snapshot/profile missing; cannot confirm currency"}
+    if old_s != snapshot or old_p != profile:
+        changed = [n for n, o, c in (("snapshot", old_s, snapshot), ("profile", old_p, profile)) if o != c]
+        return {"state": "stale", "reason": "changed: " + ",".join(changed)}
+    return {"state": "current", "reason": None}
 
 
 def check_access(*args):
