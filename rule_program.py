@@ -118,7 +118,7 @@ def check_rule_program(program):
         if not isinstance(program[field], str):
             diags.append(_diag('parse', 'invalid_wrapper', field + ' must be text', field=field))
             continue
-        tree = parse_condition(program[field])
+        tree = parse_condition(program[field], arithmetic=False)
         if tree['kind'] == 'unknown':
             diags.append(_diag('parse', tree['code'], tree['reason'], field=field,
                                span=tree.get('diagnosticSpan')))

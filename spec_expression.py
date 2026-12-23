@@ -33,10 +33,10 @@ class _Unsupported(Exception):
 ARITHMETIC = ('+', '-', '*', '/', '%')
 
 
-def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32, arithmetic=False):
+def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32, arithmetic=True):
     """Budgets default to the conservative parser values; None disables a budget. A budget
     overrun is returned as kind=unknown, code=limit_exceeded, budget=<name> so callers can report a limit.
-    Arithmetic outside function arguments is unsupported unless arithmetic=True (the evaluator text path)."""
+    Arithmetic outside function arguments is unsupported when arithmetic=False (rule programs)."""
     if not isinstance(text, str):
         raise ValueError('Condition must be text')
 

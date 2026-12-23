@@ -36,7 +36,7 @@ class ParseDiagnosticsTest(unittest.TestCase):
         self.assertEqual(parse_condition('空')['code'], 'unknown_token')
         for text, op in (('a + b', '+'), ('a = 1', '='), ('a << 1', '<<'), ('a ? b : c', '?'), ('~&a', '~&')):
             with self.subTest(text=text):
-                result = parse_condition(text)
+                result = parse_condition(text, arithmetic=False)
                 self.assertEqual(result['code'], 'unsupported_operator')
                 self.assertIn(op, result['reason'])
         for text in ('', 'a &&', '(a', 'a b'):
@@ -47,7 +47,7 @@ class ParseDiagnosticsTest(unittest.TestCase):
         self.assertEqual(parse_condition("1'bF")['code'], 'invalid_literal')
         self.assertEqual(parse_condition('a' * 5000)['code'], 'limit_exceeded')
         self.assertEqual(parse_condition('!' * 40 + 'a')['code'], 'limit_exceeded')
-        result = parse_condition('ab + c')
+        result = parse_condition('ab + c', arithmetic=False)
         self.assertEqual((result['diagnosticSpan']['startByte'], result['diagnosticSpan']['endByte']), (3, 4))
 
     def test_valid_expression_has_no_diagnostic(self):
