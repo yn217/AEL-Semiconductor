@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "scope": "interaction preview structure only; RTL not executed",
+  "previewDigest": "1e2bb835bc5236ba8d5408807f52f451fc4ef806724e365d60cb32d0eed54ce7",
+  "rtlExecution": "not_run",
+  "cases": [
+    {
+      "id": "OPC-FIFO-01",
+      "relation": "same_edge",
+      "structureReproduced": true,
+      "behaviorVerified": false
+    },
+    {
+      "id": "OPC-FIFO-02",
+      "relation": "before",
+      "structureReproduced": true,
+      "behaviorVerified": false
+    },
+    {
+      "id": "OPC-FIFO-03",
+      "relation": "same_edge",
+      "structureReproduced": true,
+      "behaviorVerified": false
+    },
+    {
+      "id": "OPC-FIFO-04",
+      "relation": "before",
+      "structureReproduced": true,
+      "behaviorVerified": false
+    },
+    {
+      "id": "OPC-FIFO-05",
+      "relation": "same_edge",
+      "structureReproduced": true,
+      "behaviorVerified": false
+    },
+    {
+      "id": "OPC-FIFO-06",
+      "relation": "before",
+      "structureReproduced": true,
+      "behaviorVerified": false
+    },
+    {
+      "id": "OPC-FIFO-07",
+      "relation": "before",
+      "structureReproduced": true,
+      "behaviorVerified": false
+    },
+    {
+      "id": "OPC-FIFO-08",
+      "relation": "same_edge",
+      "structureReproduced": true,
+      "behaviorVerified": false
+    },
+    {
+      "id": "OPC-FIFO-09",
+      "relation": "before",
+      "structureReproduced": true,
+      "behaviorVerified": false
+    }
+  ],
+  "abnormalScenarios": [
+    {
+      "id": "OPC-MUT-01",
+      "detected": true
+    },
+    {
+      "id": "OPC-MUT-02",
+      "detected": true
+    },
+    {
+      "id": "OPC-MUT-03",
+      "detected": true
+    },
+    {
+      "id": "OPC-MUT-04",
+      "detected": true
+    }
+  ]
+}

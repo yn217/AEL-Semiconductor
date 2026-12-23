@@ -32,7 +32,105 @@ def with_preview(data):
     return folder, model_for(Path(folder.name).resolve())
 
 
+RUN_LOG = ROOT / 'tests/contracts/operation-combination-run-log.json'
+
+
+def interrupted_preview(data):
+    """Synthetic test data (not a spec case): READ is interrupted_by WRITE inside a WRITE interval."""
+    case = dict(
+        id='SYN-INT-01', title='synthetic interruption', initial='synthetic',
+        steps=[dict(id=f'S{i}', edge=i, domainRef='CLK', stimuli={}) for i in range(3)],
+        occurrences=[dict(id='A', operationId='WRITE', phaseId='request', stepRef='S0', transactionRef='T1'),
+                     dict(id='B', operationId='READ', phaseId='request', stepRef='S1', transactionRef='T2'),
+                     dict(id='AE', operationId='WRITE', phaseId='request', stepRef='S2', transactionRef='T1'),
+                     dict(id='BE', operationId='READ', phaseId='request', stepRef='S1', transactionRef='T2')],
+        relations=[{'kind': 'interrupted_by', 'domainRef': 'CLK', 'from': 'A', 'to': 'B',
+                    'fromEnd': 'AE', 'toEnd': 'BE'}],
+        resourceRelations=[], expectations=[])
+    return dict(data, cases=data['cases'] + [case])
+
+
+def build_run_record():
+    """Re-runs the nine cases and four abnormal scenarios against the preview. RTL is not run."""
+    model = model_for(ROOT / 'examples/sync_fifo')
+    data = json.loads(PREVIEW.read_text(encoding='utf8'))
+    cases = []
+    for contract in CONTRACT['cases']:
+        page = interaction_page(model, case_id=contract['id'])
+        case = page['case']
+        wanted = {OPERATION[name.split()[0]] for name in contract['operations']}
+        ok = ({r['kind'] for r in case['relations']} == {contract['relation']}
+              and {o['operationId'] for o in case['occurrences']} == wanted
+              and len(case['occurrences']) == OCCURRENCES.get(contract['id'], len(contract['operations'])))
+        cases.append(dict(id=contract['id'], relation=contract['relation'], structureReproduced=ok,
+                          behaviorVerified=page['behaviorVerified']))
+    mutated = json.loads(json.dumps(data))
+    next(c for c in mutated['cases'] if c['id'] == 'OPC-FIFO-02')['relations'][0].update(
+        kind='same_edge', minOffset=0, maxOffset=0)
+    folder, bad = with_preview(mutated)
+    with folder:
+        try:
+            interaction_page(bad, size=5)
+            mut03 = False
+        except ValueError:
+            mut03 = True
+    mutated = json.loads(json.dumps(data))
+    next(c for c in mutated['cases'] if c['id'] == 'OPC-FIFO-01')['expectations'] = []
+    folder, bad = with_preview(mutated)
+    with folder:
+        mut01 = ('OPC-FIFO-01' in {c['id'] for c in interaction_page(bad, gaps_only=True, size=50)['cases']}
+                 and not interaction_page(bad, case_id='OPC-FIFO-01')['behaviorVerified'])
+    mutated = json.loads(json.dumps(data))
+    first = next(c for c in mutated['cases'] if c['id'] == 'OPC-FIFO-01')['expectations']
+    first.append(dict(first[0], id='E-MUT-02', value='0' if first[0]['value'] != '0' else '1'))
+    folder, bad = with_preview(mutated)
+    with folder:
+        diagnostics = {d['code'] for d in interaction_page(bad, case_id='OPC-FIFO-01')['diagnostics']}
+        mut02 = 'conflicting_literals' in diagnostics
+    window = interaction_page(model, start=0, size=2)
+    mut04 = window['total'] == 9 and window['next'] == 2
+    muts = [('OPC-MUT-01', mut01), ('OPC-MUT-02', mut02), ('OPC-MUT-03', mut03), ('OPC-MUT-04', mut04)]
+    return dict(schemaVersion=1, scope='interaction preview structure only; RTL not executed',
+                previewDigest=interaction_page(model, size=1)['previewDigest'],
+                rtlExecution='not_run', cases=cases,
+                abnormalScenarios=[dict(id=k, detected=v) for k, v in muts])
+
+
 class OperationCombinationContractTest(unittest.TestCase):
+    def test_interrupted_by_is_listed_separately_from_before_and_same_edge(self):
+        folder, model = with_preview(interrupted_preview(json.loads(PREVIEW.read_text(encoding='utf8'))))
+        with folder:
+            kinds = interaction_page(model, matrix=(0, 0, 'same_edge'), size=10)['relationKinds']
+            self.assertEqual(sorted(kinds), ['before', 'interrupted_by', 'same_edge'])
+            cells = interaction_page(model, matrix=(0, 0, 'interrupted_by'), size=10)['cells']
+            self.assertEqual([(c['left'], c['right'], c['count'], c['directed']) for c in cells],
+                             [('WRITE', 'READ', 1, True)])
+            page = interaction_page(model, pair=('interrupted_by', 'WRITE', 'READ'), size=10)
+            self.assertEqual([c['id'] for c in page['cases']], ['SYN-INT-01'])
+            self.assertEqual([p['id'] for p in page['cases'][0]['pairs']], ['interrupted_by:WRITE[T1]>READ[T2]'])
+            for other in ('before', 'same_edge'):
+                self.assertNotIn('SYN-INT-01',
+                                 {c['id'] for c in interaction_page(model, pair=(other, 'WRITE', 'READ'), size=100)['cases']})
+            self.assertEqual(interaction_page(model, pair=('interrupted_by', 'READ', 'WRITE'), size=10)['total'], 0)
+
+    def test_interrupted_by_with_second_occurrence_outside_the_interval_is_rejected(self):
+        data = interrupted_preview(json.loads(PREVIEW.read_text(encoding='utf8')))
+        data['cases'][-1]['steps'].append(dict(id='S3', edge=3, domainRef='CLK', stimuli={}))
+        data['cases'][-1]['occurrences'][1]['stepRef'] = 'S3'
+        data['cases'][-1]['occurrences'][3]['stepRef'] = 'S3'
+        folder, model = with_preview(data)
+        with folder, self.assertRaises(ValueError):
+            interaction_page(model, size=5)
+
+    def test_run_log_matches_a_fresh_run_and_does_not_claim_rtl_execution(self):
+        record = build_run_record()
+        self.assertEqual(record, json.loads(RUN_LOG.read_text(encoding='utf8')))
+        self.assertEqual(len(record['cases']), 9)
+        self.assertTrue(all(c['structureReproduced'] and not c['behaviorVerified'] for c in record['cases']))
+        self.assertEqual([m['id'] for m in record['abnormalScenarios']], [m['id'] for m in CONTRACT['negativeScenarios']])
+        self.assertTrue(all(m['detected'] for m in record['abnormalScenarios']))
+        self.assertEqual(record['rtlExecution'], 'not_run')
+
     def setUp(self):
         self.model = model_for(ROOT / 'examples/sync_fifo')
         self.data = json.loads(PREVIEW.read_text(encoding='utf8'))
