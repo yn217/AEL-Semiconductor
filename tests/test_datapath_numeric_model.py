@@ -72,6 +72,20 @@ class DatapathNumericTest(unittest.TestCase):
         self.assertTrue(m.validate_record(budget(id='bad id')))
         self.assertTrue(m.validate_record(fmt(anchor={})))
 
+    def test_anchor_follows_doc19_fields(self):
+        good = {'id': 'ANC-1', 'artifact': 'ART-1', 'anchorKind': 'md_block',
+                'locator': {'type': 'md_block', 'fingerprint': 'a' * 64}}
+        self.assertEqual(m.validate_record(fmt(anchor=good)), [])
+        for bad in ({**good, 'id': 'anc 1'}, {**good, 'artifact': 'art'}, {**good, 'anchorKind': 'file'},
+                    {**good, 'locator': 'x'}, {**good, 'locator': {'fingerprint': 'A' * 64}},
+                    {**good, 'locator': {'fingerprint': 'a' * 63}}, 'ANC-1', []):
+            self.assertTrue(m.validate_record(fmt(anchor=bad)), bad)
+
+    def test_snapshot_id_must_be_nonempty_string(self):
+        for bad in ('', 1, None):
+            self.assertTrue(m.validate_record(fmt(snapshotId=bad)))
+        self.assertEqual(m.validate_record(fmt(snapshotId='a' * 64)), [])
+
     def test_snapshot_and_profile_mismatch(self):
         self.assertTrue(m.validate_record(fmt(), 'snap2', 'default'))
         self.assertTrue(m.validate_record(fmt(), 'snap1', 'other'))

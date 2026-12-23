@@ -14,7 +14,9 @@ FIELDS = {
 COMMON = ('id', 'type', 'snapshotId', 'profileId')
 ID_RE = re.compile(r'^[A-Z][A-Z0-9_-]*$')
 PROFILE_RE = re.compile(r'^[A-Za-z0-9_.-]+$')
-REF_LISTS = {'operandRefs', 'intermediateFormats', 'inputRefs', 'outputRefs'}
+HASH_RE = re.compile(r'^[a-f0-9]{64}$')
+ANCHOR_KINDS = {'md_block', 'sv_ast', 'range', 'pattern_field'}
+REF_LISTS ={'operandRefs', 'intermediateFormats', 'inputRefs', 'outputRefs'}
 NONNEG_INTS = {'fractionBits', 'latency', 'ii'}
 POSITIVE_INTS = {'width', 'laneCount'}
 
@@ -38,6 +40,24 @@ def _check_field(name, value, errors):
     elif name not in POSITIVE_INTS | NONNEG_INTS | {'signed'} | REF_LISTS:
         if isinstance(value, bool) or not isinstance(value, (str, int, float)) or value == '':
             errors.append(f'{name}: non-empty scalar or "unknown" required')
+
+
+def _check_anchor(anchor, errors):
+    """docs/19 Anchor fields (id, artifact, anchorKind, locator.fingerprint) are checked when present."""
+    if not (isinstance(anchor, dict) and anchor):
+        errors.append('anchor: non-empty object required')
+        return
+    for key in ('id', 'artifact'):
+        if key in anchor and not (isinstance(anchor[key], str) and ID_RE.match(anchor[key])):
+            errors.append(f'anchor.{key}: invalid ID')
+    if 'anchorKind' in anchor and anchor['anchorKind'] not in ANCHOR_KINDS:
+        errors.append(f'anchor.anchorKind: one of {sorted(ANCHOR_KINDS)} required')
+    locator = anchor.get('locator')
+    if 'locator' in anchor and not isinstance(locator, dict):
+        errors.append('anchor.locator: object required')
+    elif isinstance(locator, dict) and 'fingerprint' in locator and not (
+            isinstance(locator['fingerprint'], str) and HASH_RE.match(locator['fingerprint'])):
+        errors.append('anchor.locator.fingerprint: 64 lowercase hex required')
 
 
 def validate_record(record, expected_snapshot=None, expected_profile=None):
@@ -66,8 +86,8 @@ def validate_record(record, expected_snapshot=None, expected_profile=None):
         errors.append('profileId: differs from the selected profile')
     if 'instance' in record and not (isinstance(record['instance'], str) and record['instance']):
         errors.append('instance: non-empty string required')
-    if 'anchor' in record and not (isinstance(record['anchor'], dict) and record['anchor']):
-        errors.append('anchor: non-empty object required')
+    if 'anchor' in record:
+        _check_anchor(record['anchor'], errors)
     for name in FIELDS[kind]:
         if name in record:
             _check_field(name, record[name], errors)
