@@ -283,6 +283,19 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
         }
         container.append(button,result)
       }
+      if(start===0&&ancestors.length===1){
+        const button=element('button','メモリ契約比較'), result=element('div')
+        button.onclick=async()=>{
+          try{
+            const response=await fetch('/api/v1/memory-contract/comparison?'+new URLSearchParams({snapshot:snapshotId}),{headers})
+            if(!response.ok)throw Error('メモリ契約を取得できません。')
+            const body=await response.json()
+            const {renderMemoryContract}=await import('/memory-contract.mjs')
+            renderMemoryContract(result,body.data,{snapshot:body.snapshotId,profile:null},selection=>{result.dataset.selected=JSON.stringify(selection)})
+          }catch(error){result.textContent=error.message}
+        }
+        container.append(button,result)
+      }
       if(!data.total)container.append(element('small',' 直接のインスタンス宣言なし'))
       for(const edge of data.items){
         const row=element('details'), summary=element('summary',edge.instance+' · '+edge.module+

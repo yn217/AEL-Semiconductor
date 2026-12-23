@@ -349,3 +349,22 @@ def compare_views(memory, cycle, observations, snapshot=None, profile=None):
                 rows.append(dict(source=source, kind=kind, key=key, expected=expected[key], observed=value,
                                  status='stale' if stale else _judge(expected[key], value)))
     return dict(rows=rows, notes=cycle['notes'], snapshot=snapshot, profile=profile)
+
+
+def _expectation(pair):
+    return dict(state=pair[0], value=pair[1] if pair[0] == 'value' else None,
+                reason=pair[1] if pair[0] != 'value' else None)
+
+
+def comparison_payload(memory, pre, accesses, observations, snapshot, profile, previous_output=None):
+    """Read-API payload for the viewer: port combinations, pre/post memory, read responses and spec/macro/RTL verdicts."""
+    cycle = expected_cycle(memory, pre, accesses, previous_output)
+    compared = compare_views(memory, cycle, observations, snapshot, profile)
+    return dict(
+        snapshot=snapshot, profile=profile,
+        portCombinations=port_combinations(memory),
+        pre=[dict(address=a, value=v) for a, v in sorted(pre.items())],
+        post=[dict(address=a, **_expectation(p)) for a, p in sorted(cycle['post'].items())],
+        reads=[dict(port=k, **_expectation(p)) for k, p in sorted(cycle['reads'].items(), key=lambda kv: str(kv[0]))],
+        rows=[dict(r, expected=_expectation(r['expected'])) for r in compared['rows']],
+        notes=cycle['notes'])

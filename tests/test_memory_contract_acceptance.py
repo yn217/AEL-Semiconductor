@@ -109,7 +109,6 @@ class AT04Navigation(unittest.TestCase):
     def test_fixture_with_spec_rtl_and_pattern_anchors_exists(self):
         self.assertTrue(FIXTURE_DIR.is_dir(), 'memory fixture %s is not implemented' % FIXTURE_DIR)
 
-    @unittest.expectedFailure
     def test_gui_scenario_for_memory_is_defined(self):
         scenarios = (ROOT / 'tests' / 'contracts' / 'workbench-scenarios.json').read_text(encoding='utf-8')
         self.assertIn('memory', scenarios.lower())

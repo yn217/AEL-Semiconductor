@@ -5114,6 +5114,26 @@ class Handler(BaseHTTPRequestHandler):
                     if cancel is not None:
                         self.state.source_searches.finish(params["searchId"])
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
+            if url.path == "/api/v1/memory-contract/comparison":
+                import memory_contract
+                if set(params) != {"snapshot"}:
+                    return self.error(400, "snapshot is required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                cases = getattr(model, "memory_contract_cases", None)
+                if not cases:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="no reviewed memory contract data"))))
+                try:
+                    items = [memory_contract.comparison_payload(
+                        c["memory"], c.get("pre", {}), c.get("accesses", []), c.get("observations", {}),
+                        model.snapshot_id, c.get("profile"), c.get("previousOutput")) for c in cases]
+                except (ValueError, KeyError, TypeError) as error:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="memory contract data is invalid: %s" % error))))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                    status="available", items=items, total=len(items)))))
             if url.path in {"/api/v1/hierarchy", "/api/v1/hierarchy/net", "/api/v1/interface-contract/connections"}:
                 import hierarchy
                 allowed = {"snapshot", "module", "start", "size"}

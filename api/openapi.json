@@ -6765,6 +6765,149 @@
         }
       }
     },
+    "/api/v1/memory-contract/comparison": {
+      "get": {
+        "operationId": "getMemoryContractComparison",
+        "description": "Snapshot-pinned read of memory/SRAM contract comparisons: port combinations, pre/post memory, read responses and spec/macro/RTL verdicts judged by Core. Without reviewed memory contract data, or with invalid data, status is 'unknown' and no items are returned; clients must not present unknown as a confirmed value. Candidate API (docs/42 section 9.4); the formal type is reviewed separately.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Comparison items. status 'unknown' returns no items and a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "items",
+                        "total"
+                      ],
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "available",
+                            "unknown"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "snapshot",
+                              "profile",
+                              "portCombinations",
+                              "pre",
+                              "post",
+                              "reads",
+                              "rows",
+                              "notes"
+                            ],
+                            "properties": {
+                              "snapshot": {
+                                "type": "string"
+                              },
+                              "profile": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "portCombinations": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "pre": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "post": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "reads": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "rows": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "notes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Snapshot changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/review-export": {
       "post": {
         "operationId": "exportScopedReview",

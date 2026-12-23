@@ -355,6 +355,34 @@
         "AT-018",
         "WEB-AT-06"
       ]
+    },
+    {
+      "id": "E2E-MEM-01",
+      "fixture": "memory-fixture-required",
+      "mode": "isolated-memory-fixture-required",
+      "steps": [
+        {
+          "action": "openMemoryContractComparison"
+        },
+        {
+          "assert": "portCombinationsVisible"
+        },
+        {
+          "assert": "preAndPostMemoryVisible"
+        },
+        {
+          "assert": "readResponseVisible"
+        },
+        {
+          "assert": "unspecifiedRuleShownAsUnknown"
+        },
+        {
+          "assert": "staleEvidenceShownAsStale"
+        }
+      ],
+      "covers": [
+        "42-AT-04"
+      ]
     }
   ]
 }
