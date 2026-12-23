@@ -78,6 +78,24 @@ def overlap(left, right):
     return "overlap" if max(left[1], right[1]) <= min(left[2], right[2]) else None
 
 
+def instance_domains(page, clock_ports, reset_ports=()):
+    """Original clock/reset expressions per instance from a children() page, for caller-declared port names only.
+    Which ports are clocks/resets is never guessed; clocks and resets stay separate; nothing says whether a crossing is safe."""
+    rows = []
+    if not isinstance(page, dict) or page.get("status") != "available":
+        return rows
+    for edge in page.get("items", ()):
+        if edge.get("connectionMode") != "named":
+            rows.append(dict(instance=edge.get("instance"), clocks=[], resets=[], status="connections_unsupported"))
+            continue
+        pick = lambda ports: [dict(port=c["name"], expression=c.get("expression")) for c in edge["connections"]
+                              if c["name"] in ports]
+        rows.append(dict(instance=edge["instance"], module=edge["module"], status="ok",
+                         anchorRef=f"{page['artifactId']}#{page['module']}/{edge['instance']}",
+                         clocks=pick(set(clock_ports)), resets=pick(set(reset_ports))))
+    return rows
+
+
 def children(model, module, start=0, size=50, signal=None):
     if not 0 <= start <= 1_000_000 or not 1 <= size <= 100:
         raise ValueError("invalid hierarchy page")
