@@ -53,7 +53,28 @@ class LayoutD(unittest.TestCase):
         self.assertEqual(dims["defaultRatio"], [45, 55])
         w = js("L.splitPaneWidths(1920-240)")
         self.assertAlmostEqual(w["left"] / (w["left"] + w["right"]), 0.45, places=6)
-        # fault: a wrong ratio must not equal the default
+
+    def test_d01_invalid_dimensions_and_ratio(self):
+        # fault: extreme ratio is clamped so each pane keeps the 360px minimum
+        usable = 1920 - 240 - 8
+        for ratio in (0, 1, 99, 100, -50, 500):
+            w = js(f"L.splitPaneWidths(1920-240,{ratio})")
+            self.assertGreaterEqual(w["left"], 360, ratio)
+            self.assertGreaterEqual(w["right"], 360, ratio)
+            self.assertAlmostEqual(w["left"] + w["right"], usable, places=6)
+        # fault: too narrow for two panes -> no split widths
+        self.assertIsNone(js("L.splitPaneWidths(700)"))
+        # fault: navigator width outside 180..360 is clamped; non-numeric falls back to 240
+        self.assertEqual(js("L.navigatorWidth(50,false)"), 180)
+        self.assertEqual(js("L.navigatorWidth(9999,false)"), 360)
+        self.assertEqual(js("L.navigatorWidth('x',false)"), 240)
+        # fault: persisted invalid ratios / navigator width / drawer fall back to defaults
+        for bad in ([1, 1], [0, 100], "x", [45], None):
+            s, diag = restore(state(paneRatios=bad))
+            self.assertEqual(s["paneRatios"], [45, 55], bad)
+            self.assertTrue(any(d.get("field") == "paneRatios" for d in diag), bad)
+        s, _ = restore(state(navigatorState={"width": 9999}))
+        self.assertLessEqual(s["navigatorState"]["width"], 360)
         self.assertNotEqual(ws.default_state("p")["paneRatios"], [50, 50])
 
     def test_d02_viewport_change_keeps_operations(self):
@@ -227,7 +248,6 @@ class GuiBrowser(unittest.TestCase):
         self.run_page(short, 1280, 500)
 
     # docs/77 6.2 restore of WorkspaceState is not part of 6.1 and is not implemented.
-    @unittest.expectedFailure
     def test_gui01_browser_restart_restores_pane_ratio(self):
         def fn(page, ctx, url):
             page.evaluate("""() => localStorage.setItem('sael:workspace:'+(window.snapshot&&snapshot.projectId||''),
@@ -237,7 +257,6 @@ class GuiBrowser(unittest.TestCase):
                                  "viewer does not expose/restore WorkspaceState")
         self.run_page(fn)
 
-    @unittest.expectedFailure
     def test_gui02_stale_response_not_displayed(self):
         def fn(page, ctx, url):
             self.assertGreater(page.locator("[data-snapshot-id]").count(), 0,
