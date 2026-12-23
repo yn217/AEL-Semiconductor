@@ -187,6 +187,28 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
   assert.equal(partial.total,5000n)
 }
 {
+  // A stop returns at once with already aggregated rows even if the next page never answers.
+  const stop=new AbortController(),abort=new AbortController()
+  const mkRow=n=>({id:'R'+n,selections:{rst:'0',wr:String(n)},cells:[{outputId:'o',specificationState:'defined'}]})
+  const result=collectDecisionMatrix(cursor=>cursor===0n?
+    Promise.resolve({total:'5000',rows:[mkRow(0)],next:'1000'}):new Promise(()=>{}),
+  {rowAxis:'rst',colAxis:'wr',outputId:'o',signal:abort.signal,stopSignal:stop.signal})
+  await new Promise(r=>setTimeout(r,10))
+  stop.abort()
+  const partial=await result
+  assert.equal(partial.stopped,true)
+  assert.equal(partial.complete,false)
+  assert.equal(partial.scanned,1000n)
+  assert.equal(partial.cells.size,1)
+  // A rejected late page after the stop is swallowed.
+  const stop2=new AbortController()
+  const late=collectDecisionMatrix(()=>new Promise((_,reject)=>setTimeout(()=>reject(Error('late')),20)),
+    {rowAxis:'rst',colAxis:'wr',outputId:'o',signal:abort.signal,stopSignal:stop2.signal})
+  stop2.abort()
+  assert.equal((await late).stopped,true)
+  await new Promise(r=>setTimeout(r,40))
+}
+{
   const ac=new AbortController()
   const written=[]
   let err

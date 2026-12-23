@@ -144,9 +144,13 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
   for(let page=0;page<100&&cursor-start<10000n;page++){
     if(signal.aborted)throw Error('マトリクス集計を中止しました。')
     if(stopSignal?.aborted){stopped=true;break}
-    const data=await fetchPage(cursor)
+    const pending=fetchPage(cursor)
+    pending.catch(()=>{})
+    const data=stopSignal?await Promise.race([pending,new Promise(resolve=>{
+      if(stopSignal.aborted)resolve(null);else stopSignal.addEventListener('abort',()=>resolve(null),{once:true})
+    })]):await pending
     if(signal.aborted)throw Error('マトリクス集計を中止しました。')
-    if(stopSignal?.aborted){stopped=true;break}
+    if(stopSignal?.aborted||data===null){stopped=true;break}
     const count=BigInt(data.total)
     if((page&&count!==total)||count<cursor)throw Error('マトリクスのページ位置が無効です。')
     total=count
@@ -900,6 +904,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     const stop=matrixStop=new AbortController()
     const runId=matrixRun.begin(data.total,matrixStart)
     matrixStopButton.disabled=false
+    status.textContent='フィルタ範囲を集計中… · '+describeEvaluation(matrixRun.snapshot())
     matrixStopButton.onclick=()=>{
       if(!matrixRun.stop(runId))return
       stop.abort();matrixStopButton.disabled=true
