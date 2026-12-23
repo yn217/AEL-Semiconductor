@@ -6,6 +6,7 @@ formal_report output. Items the product does not implement yet fail on purpose (
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -138,6 +139,14 @@ class V60AT01(unittest.TestCase):
         for n in range(1, 7):
             self.assertIn('FORM-D0%d' % n, ids)
 
+    def test_every_oracle_expected_is_checked(self):
+        oracle_ids = {c['id'] for c in cases(ORACLES) if c.get('id', '').startswith('FORM-')}
+        self.assertEqual(oracle_ids, {'FORM-D01'})  # D02-D06 have no oracle expected yet; adding one needs a spec decision
+        case = oracle('FORM-D01')
+        result = one(toolStatus='bounded_pass', depth=case['input']['depth'])
+        self.assertEqual(result['normalizedStatus'], case['input']['normalizedStatus'])
+        self.assertEqual(gate_of(result, case['input']['requiredScope']), case['expected']['gate'])
+
     def test_statuses_match_independent_table(self):
         table = {'proved': 'proven', 'cex': 'falsified', 'timeout': 'timeout', 'cancelled': 'canceled', 'weird': 'unknown'}
         for raw, expected in table.items():
@@ -166,10 +175,30 @@ class V60AT02(unittest.TestCase):
 
 
 class V60AT03(unittest.TestCase):
-    @unittest.expectedFailure
+    def _load(self, entries):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'report.json'
+            path.write_text(json.dumps(dict(kind='formal', snapshotId='S', profileId='d', results=entries)), encoding='utf-8')
+            rep = json.loads(path.read_text(encoding='utf-8'))
+        return normalize_report(rep, 'S', 'd')['results']
+
     def test_bidirectional_navigation_between_source_code_and_evidence(self):
-        links = getattr(formal_report, 'navigation_links', None)
-        self.assertIsNotNone(links, 'formal_report.navigation_links is not implemented (spec/code/evidence links)')
+        out = formal_report.navigation_links(self._load([dict(GOOD, anchorRef='spec#3.2', codeRef='rtl/a.sv:10')]))
+        pairs = {(l['from']['kind'], l['from']['ref'], l['to']['kind'], l['to']['ref']) for l in out['links']}
+        expected = {('spec', 'spec#3.2', 'evidence', 'T'), ('evidence', 'T', 'spec', 'spec#3.2'),
+                    ('code', 'rtl/a.sv:10', 'evidence', 'T'), ('evidence', 'T', 'code', 'rtl/a.sv:10'),
+                    ('spec', 'spec#3.2', 'code', 'rtl/a.sv:10'), ('code', 'rtl/a.sv:10', 'spec', 'spec#3.2')}
+        self.assertEqual(pairs, expected)
+        self.assertEqual(out['unresolved'], [])
+
+    def test_missing_end_is_unresolved_not_guessed(self):
+        out = formal_report.navigation_links(self._load([dict(GOOD, anchorRef='spec#3.2')]))
+        self.assertEqual(out['unresolved'], [dict(taskRef='T', missing=['code'])])
+        self.assertEqual({(l['from']['kind'], l['to']['kind']) for l in out['links']},
+                         {('spec', 'evidence'), ('evidence', 'spec')})
+        none = formal_report.navigation_links(self._load([GOOD]))
+        self.assertEqual(none['links'], [])
+        self.assertEqual(none['unresolved'], [dict(taskRef='T', missing=['spec', 'code'])])
 
 
 class V60AT04(unittest.TestCase):

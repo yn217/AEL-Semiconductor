@@ -23,6 +23,29 @@ def _flag(entry, name):
     return value
 
 
+def _ref(value):
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def navigation_links(results):
+    """Two-way links spec anchor <-> code <-> evidence (V60-AT-03) from refs the entries carry (candidate shape: anchorRef, codeRef, taskRef).
+
+    A missing end is listed as unresolved and never guessed; a link existing does not mean verified.
+    """
+    links, unresolved = [], []
+    for result in results:
+        ends = [(kind, result.get(key)) for kind, key in (('spec', 'anchorRef'), ('code', 'codeRef'), ('evidence', 'taskRef'))]
+        missing = [kind for kind, ref in ends if not ref]
+        if missing:
+            unresolved.append(dict(taskRef=result.get('taskRef'), missing=missing))
+        present = [dict(kind=kind, ref=ref) for kind, ref in ends if ref]
+        for a in present:
+            for b in present:
+                if a is not b:
+                    links.append(dict(**{'from': a, 'to': b}))
+    return dict(links=links, unresolved=unresolved)
+
+
 def _counterexample(raw, entry):
     """Keep step/domain/symbol/value, initial state, assumptions and violated property; absent parts are unknown, never guessed."""
     steps, bad = [], 0
@@ -117,7 +140,8 @@ def _normalize(entry):
                   tool=entry.get('tool'), toolVersion=entry.get('toolVersion'),
                   countable=isinstance(provenance, str) and bool(provenance.strip())
                   and provenance.strip().lower() not in UNCOUNTED_PROVENANCE,
-                  provenance=KIND, sourceProvenance=entry.get('provenance'))
+                  provenance=KIND, sourceProvenance=entry.get('provenance'),
+                  anchorRef=_ref(entry.get('anchorRef')), codeRef=_ref(entry.get('codeRef')))
     if entry.get('counterexample') is not None:
         result['counterexample'] = _counterexample(entry['counterexample'], entry)  # FORM-D06: origin stays 'formal'
     result['outOfScope'] = out_of_scope(result)
