@@ -40,6 +40,7 @@ MOVED = {
     "decision-preview.mjs": "features/decision-table/decision-preview.mjs",
     "deferred-topology.mjs": "features/spec-rtl/deferred-topology.mjs",
     "dft-contract.mjs": "features/contracts/dft-contract.mjs",
+    "design-decision.mjs": "features/contracts/design-decision.mjs",
     "diagnostics.mjs": "components/diagnostics.mjs",
     "diagram-paint.mjs": "rendering/diagram-paint.mjs",
     "diagram-preview.mjs": "features/spec-rtl/diagram-preview.mjs",
