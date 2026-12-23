@@ -105,13 +105,37 @@ class AT03UndefinedNotConfused(unittest.TestCase):
 
 
 class AT04Navigation(unittest.TestCase):
-    @unittest.expectedFailure
-    def test_fixture_with_spec_rtl_and_pattern_anchors_exists(self):
-        self.assertTrue(FIXTURE_DIR.is_dir(), 'memory fixture %s is not implemented' % FIXTURE_DIR)
+    def anchors(self):
+        return json.loads((FIXTURE_DIR / 'anchors.json').read_text(encoding='utf-8'))
 
-    def test_gui_scenario_for_memory_is_defined(self):
-        scenarios = (ROOT / 'tests' / 'contracts' / 'workbench-scenarios.json').read_text(encoding='utf-8')
-        self.assertIn('memory', scenarios.lower())
+    def resolves(self, anchor):
+        lines = (FIXTURE_DIR / anchor['file']).read_text(encoding='utf-8').splitlines()
+        return anchor['line'] <= len(lines) and anchor['contains'] in lines[anchor['line'] - 1]
+
+    def test_fixture_with_spec_rtl_and_pattern_anchors_exists(self):
+        data = self.anchors()
+        self.assertEqual({a['kind'] for a in data['anchors']}, {'spec', 'rtl', 'pattern'})
+        self.assertTrue(all(self.resolves(a) for a in data['anchors']))
+
+    def test_fault_shifted_anchor_is_detected(self):
+        anchor = dict(self.anchors()['anchors'][0], line=1)
+        self.assertFalse(self.resolves(anchor))
+
+    def test_links_are_bidirectional_between_spec_and_rtl_and_pattern(self):
+        links = {(l['from'], l['to']) for l in self.anchors()['links']}
+        for other in ('A-RTL-READ', 'A-VP-SAME'):
+            self.assertIn(('A-MEM-SAME', other), links)
+            self.assertIn((other, 'A-MEM-SAME'), links)
+
+    def test_gui_scenario_for_memory_navigation_is_defined(self):
+        data = json.loads((ROOT / 'tests' / 'contracts' / 'workbench-scenarios.json').read_text(encoding='utf-8'))
+        scenario = next(s for s in data['scenarios'] if s['id'] == 'E2E-MEM-02')
+        anchors = {a['id'] for a in self.anchors()['anchors']}
+        for step in scenario['steps']:
+            ref = step.get('anchor') or step.get('assert', '').partition(':')[2]
+            if ref:
+                self.assertIn(ref, anchors)
+        self.assertIn('42-AT-04', scenario['covers'])
 
 
 class AT05Staleness(unittest.TestCase):

@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "projectId": "DEMO-MEM-SRAM",
+  "title": "SAEL provisional SRAM fixture (docs/42, evaluation only)",
+  "roots": {
+    "specs": ["specs"],
+    "rtl": ["rtl"],
+    "verif": ["verif"],
+    "sidecar": ".sael"
+  },
+  "ignore": [".sael-cache/**"],
+  "defaultProfile": "default",
+  "profiles": [
+    {
+      "id": "default",
+      "topModules": ["sram"],
+      "orderedSources": ["rtl/sram.sv"],
+      "includeDirs": [],
+      "defines": {},
+      "parameterOverrides": {"WIDTH": "8", "DEPTH": "8"},
+      "languageMode": "systemverilog",
+      "toolMode": "generic"
+    }
+  ]
+}
