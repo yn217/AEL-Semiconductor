@@ -174,7 +174,6 @@ class UvmAcceptance(unittest.TestCase):
                    manifest=manifest(observedMonitors=["m"], reachedCheckers=[]), run_id="r1")
         self.assertEqual({d["kind"]: d["status"] for d in seen["diagnostics"]}, {"checker_not_reached": "error"})
 
-    @unittest.expectedFailure
     def test_at03_bidirectional_navigation(self):
         r = run()
         self.assertIn("navigation", r, "no source/code/evidence bidirectional links are produced")
