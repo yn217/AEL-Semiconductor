@@ -1,5 +1,6 @@
 """#345 docs/46 §9.1 data types (candidate schema). Fixture values are provisional, not product results."""
 import copy
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -77,6 +78,61 @@ class RasContract(unittest.TestCase):
         self.assertEqual(codes([mod(PROT, instancePath=[])]), ["RAS-SCHEMA"])
         self.assertEqual(codes([mod(PROT, approval="auto")]), ["RAS-SCHEMA"])
         self.assertEqual(codes([mod(PROT, kind="Recovery")]), ["RAS-SCHEMA"])
+
+
+class CommonFieldsAlignWithRecordSchema(unittest.TestCase):
+    """docs/89 §8.2 + docs/19: common fields of the candidate must match schemas/record.schema.json."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = Path(__file__).resolve().parents[1] / "schemas"
+        cls.rec = json.loads((root / "record.schema.json").read_text(encoding="utf-8"))
+        cls.cand = json.loads((root / "ras-contract-candidate.schema.json").read_text(encoding="utf-8"))
+
+    def rec_def(self, name):
+        return self.rec["$defs"][name]
+
+    def cand_props(self, kind):
+        return self.cand["$defs"][kind]["properties"]
+
+    def test_id_and_profile_patterns_equal_record_schema(self):
+        self.assertEqual(self.cand["$defs"]["id"]["pattern"], self.rec_def("id")["pattern"])
+        self.assertEqual(self.cand_props("protection")["profileId"]["pattern"], self.rec_def("profile")["pattern"])
+
+    def test_instance_path_and_anchor_items_align(self):
+        for kind in ("protection", "faultInjection", "errorClass"):
+            p = self.cand_props(kind)
+            self.assertEqual(p["instancePath"]["minItems"], 1)
+            self.assertEqual(p["instancePath"]["items"], {"$ref": "#/$defs/name"})
+            self.assertEqual(self.cand["$defs"]["name"], {"type": "string", "minLength": 1})
+            self.assertEqual(p["sourceAnchorRefs"], {"$ref": "#/$defs/idList"})
+            self.assertEqual(p["snapshotId"], {"$ref": "#/$defs/name"})
+        il = self.cand["$defs"]["idList"]
+        self.assertEqual(il["items"], {"$ref": "#/$defs/id"})
+        self.assertTrue(il["uniqueItems"])
+
+    def test_anchor_refs_are_stricter_than_record_minimum(self):
+        # docs/19:59 requires >=1 anchor for fine-grained relations; record schema allows 0 for some kinds.
+        self.assertEqual(self.cand["$defs"]["idList"]["minItems"], 1)
+        self.assertEqual(codes([mod(PROT, sourceAnchorRefs=[])]), ["RAS-SCHEMA"])
+        self.assertEqual(codes([mod(PROT, sourceAnchorRefs=["ANC-1", "ANC-1"])]), ["RAS-SCHEMA"])
+        self.assertEqual(codes([mod(PROT, sourceAnchorRefs=["anc-1"])]), ["RAS-SCHEMA"])
+
+    def test_id_format_boundaries(self):
+        for bad in ("", "1A", "A B", "a", "-A"):
+            self.assertEqual(codes([mod(PROT, id=bad)]), ["RAS-SCHEMA"], bad)
+        for ok in ("A", "A0_-"):
+            self.assertEqual(codes([mod(PROT, id=ok)]), [], ok)
+
+    def test_profile_format_and_blank_snapshot(self):
+        self.assertEqual(codes([mod(PROT, profileId="a b")]), ["RAS-SCHEMA"])
+        self.assertEqual(codes([mod(PROT, snapshotId="")]), ["RAS-SCHEMA"])
+        self.assertEqual(codes([mod(PROT, instancePath=["top", ""])]), ["RAS-SCHEMA"])
+
+    def test_no_approval_means_not_parser_output(self):
+        # docs/89:41 parser output carries no approval flag; candidate records are structured intent and must carry one.
+        p = copy.deepcopy(PROT); del p["approval"]
+        self.assertEqual(codes([p]), ["RAS-SCHEMA"])
 
 
 if __name__ == "__main__":
