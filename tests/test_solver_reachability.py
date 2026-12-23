@@ -287,6 +287,52 @@ class ExclusionTests(unittest.TestCase):
         self.assertIsNone(sr.exclusion_candidate(m, dict(reach(m), status='timeout')))
 
 
+class RunTaskIntegrationTests(unittest.TestCase):
+    def _patched(self, name, witness):
+        import bounded_solver
+        original = getattr(bounded_solver, name)
+        setattr(bounded_solver, name, lambda p: dict(original(p), witness=witness))
+        self.addCleanup(setattr, bounded_solver, name, original)
+
+    def test_valid_results_pass_validation_for_every_engine_kind(self):
+        for kind, refs, status in (('satisfiability', ('q1',), 'sat'), ('gap', ('q1', 'q2'), 'sat'),
+                                   ('overlap', ('q1', 'q1'), 'sat'), ('inclusion', ('q1', 'q2'), 'sat'),
+                                   ('equivalence', ('q1', 'q2'), 'sat')):
+            r = run(task(kind, refs))
+            self.assertEqual(r['status'], status, kind)
+            self.assertNotIn('WITNESS_MODEL_MISMATCH', [d['code'] for d in r['diagnostics']], kind)
+        self.assertEqual(run(task())['kind'], 'gap')
+
+    def test_tampered_solve_witness_through_run_task_is_error(self):
+        for bad in (dict(x=3, y=1), dict(x=99), dict(x=2), {}):
+            self._patched('solve', bad)
+            r = run(task())
+            self.assertEqual(r['status'], 'error', bad)
+            self.assertIsNone(r['witness'])
+            self.assertIn('WITNESS_MODEL_MISMATCH', [d['code'] for d in r['diagnostics']])
+
+    def test_tampered_reach_path_through_run_task_is_error(self):
+        self._patched('reach', [dict(x=0), dict(x=3)])
+        r = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))
+        self.assertEqual(r['status'], 'error')
+        self.assertIsNone(r['witness'])
+        self.assertIn('WITNESS_MODEL_MISMATCH', [d['code'] for d in r['diagnostics']])
+
+    def test_unsat_reachability_result_yields_pending_exclusion_candidate(self):
+        r = run_task(dict(reach_task(), bound=1), EXPRS, dict(tm=TM_SPEC))
+        self.assertEqual(r['status'], 'unsat')
+        c = sr.exclusion_candidate(None, r)
+        self.assertEqual((c['requiresHumanReview'], c['excluded'], c['reviewState'], c['bound']),
+                         (True, False, 'pending', 1))
+        self.assertIsNone(sr.exclusion_candidate(None, run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))))
+
+    def test_validate_witness_without_kind_in_result_does_not_false_error(self):
+        t = bs_task('gap', ['x < 3', 'x > 3'])
+        r = solve(t)
+        r.pop('kind', None)
+        self.assertEqual(sr.validate_witness(t, r)['status'], 'sat')
+
+
 class WorkerTests(unittest.TestCase):
     def test_completes_normally(self):
         got = sr.run_cancellable('solve', bs_task('gap', ['x < 3', 'x > 3']))
