@@ -14,6 +14,7 @@ import urllib.request
 
 from task_router import ProviderSpec, _json_text_bytes
 import security_confidentiality
+from ai_policy_gate import NO_GATE, require_ai_policy
 
 
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
@@ -293,8 +294,11 @@ class ResponsesAdapter:
     budget: RequestBudget = field(default_factory=lambda: RequestBudget(None), compare=False)
     send_policy: object | None = None
     enforce_send_policy: bool = False
+    ai_policy: object = NO_GATE
+    ai_policy_external_send_enabled: bool = False
 
     def generate(self, task, assignment):
+        require_ai_policy(self.ai_policy, task, self, self.ai_policy_external_send_enabled)
         key = os.environ.get(self.api_key_env)
         if not key:
             raise RuntimeError("provider credentials are not configured")

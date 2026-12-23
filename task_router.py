@@ -21,6 +21,7 @@ from weakref import ref
 from typing import Callable, Iterable, Protocol
 import uuid
 import source_index
+from ai_policy_gate import NO_GATE, PolicyNotReady, require_ai_policy
 
 TASK_KINDS = frozenset({
     "extract_requirement", "propose_rtl_links", "propose_pattern",
@@ -2770,11 +2771,12 @@ def _validate_requirement_response(model, task, plan, assignment, materialized, 
 
 
 def execute_requirement_assignment(model, task, plan, assignment, read_range, adapter: ProviderAdapter, *,
-                                   external_send_enabled=False):
+                                   external_send_enabled=False, ai_policy=NO_GATE):
     if (getattr(adapter, "provider_id", None) != assignment.provider_id
             or getattr(adapter, "model_id", None) != assignment.model_id
             or getattr(adapter, "is_local", None) != assignment.is_local):
         raise ValueError("provider adapter does not match assigned route")
+    require_ai_policy(ai_policy, task, adapter, external_send_enabled)
     materialized = TaskRouter.materialize(task, plan, assignment, read_range,
         external_send_enabled=external_send_enabled)
     response = adapter.generate(task, materialized)
@@ -3038,11 +3040,12 @@ def validate_checkpoint_link_response(model, task, plan, assignment, materialize
 
 
 def execute_checkpoint_link_assignment(model, task, plan, assignment, read_range, adapter: ProviderAdapter, *,
-                                       external_send_enabled=False):
+                                       external_send_enabled=False, ai_policy=NO_GATE):
     if (getattr(adapter, "provider_id", None) != assignment.provider_id
             or getattr(adapter, "model_id", None) != assignment.model_id
             or getattr(adapter, "is_local", None) != assignment.is_local):
         raise ValueError("provider adapter does not match assigned route")
+    require_ai_policy(ai_policy, task, adapter, external_send_enabled)
     materialized = TaskRouter.materialize(task, plan, assignment, read_range,
         external_send_enabled=external_send_enabled)
     response = adapter.generate(task, materialized)
@@ -3128,11 +3131,12 @@ def validate_change_impact_response(model, task, plan, assignment, materialized,
 
 
 def execute_change_impact_assignment(model, task, plan, assignment, read_range, adapter: ProviderAdapter, *,
-                                     external_send_enabled=False):
+                                     external_send_enabled=False, ai_policy=NO_GATE):
     if (getattr(adapter, "provider_id", None) != assignment.provider_id
             or getattr(adapter, "model_id", None) != assignment.model_id
             or getattr(adapter, "is_local", None) != assignment.is_local):
         raise ValueError("provider adapter does not match assigned route")
+    require_ai_policy(ai_policy, task, adapter, external_send_enabled)
     materialized = TaskRouter.materialize(task, plan, assignment, read_range,
         external_send_enabled=external_send_enabled)
     response = adapter.generate(task, materialized)
@@ -3391,11 +3395,12 @@ def validate_conflict_review_response(model, task, plan, assignment, materialize
 
 
 def execute_conflict_review_assignment(model, task, plan, assignment, read_range, adapter: ProviderAdapter, *,
-                                       external_send_enabled=False):
+                                       external_send_enabled=False, ai_policy=NO_GATE):
     if (getattr(adapter, "provider_id", None) != assignment.provider_id
             or getattr(adapter, "model_id", None) != assignment.model_id
             or getattr(adapter, "is_local", None) != assignment.is_local):
         raise ValueError("provider adapter does not match assigned route")
+    require_ai_policy(ai_policy, task, adapter, external_send_enabled)
     materialized = TaskRouter.materialize(task, plan, assignment, read_range,
         external_send_enabled=external_send_enabled)
     response = adapter.generate(task, materialized)
@@ -3546,11 +3551,12 @@ def validate_pattern_response(model, task, plan, assignment, materialized, respo
 
 
 def execute_pattern_assignment(model, task, plan, assignment, read_range, adapter: ProviderAdapter, *,
-                              external_send_enabled=False):
+                              external_send_enabled=False, ai_policy=NO_GATE):
     if (getattr(adapter, "provider_id", None) != assignment.provider_id
             or getattr(adapter, "model_id", None) != assignment.model_id
             or getattr(adapter, "is_local", None) != assignment.is_local):
         raise ValueError("provider adapter does not match assigned route")
+    require_ai_policy(ai_policy, task, adapter, external_send_enabled)
     materialized = TaskRouter.materialize(task, plan, assignment, read_range,
                                           external_send_enabled=external_send_enabled)
     response = adapter.generate(task, materialized)
@@ -3754,7 +3760,7 @@ def _validate_rtl_response(model, task, plan, assignment, materialized, response
 
 
 def execute_assignment(model, task, plan, assignment, read_range, adapter: ProviderAdapter, *,
-                       external_send_enabled=False, cancelled=None):
+                       external_send_enabled=False, cancelled=None, ai_policy=NO_GATE):
     """Run one routed batch through an injected adapter and validate its draft output.
 
     This function contains no transport or credential logic. It verifies that the
@@ -3765,6 +3771,7 @@ def execute_assignment(model, task, plan, assignment, read_range, adapter: Provi
             or getattr(adapter, "model_id", None) != assignment.model_id
             or getattr(adapter, "is_local", None) != assignment.is_local):
         raise ValueError("provider adapter does not match assigned route")
+    require_ai_policy(ai_policy, task, adapter, external_send_enabled)
     def check_cancelled():
         if cancelled is not None and cancelled():
             raise source_index.IndexCancelled("RTL assignment canceled before dispatch")
