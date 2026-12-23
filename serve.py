@@ -3409,6 +3409,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(dict(state="ready", stale=uvm_env[2] in model.stale,
                 **uvm_environment_view.read_view(model.snapshot_id, model.profile, uvm_env[2],
                                                  entry["result"]["items"], params.get("run") or None))))
+        code_cov = re.fullmatch(r"/api/code-coverage/([a-f0-9]{64})", request_url.path)
+        if code_cov:
+            import code_coverage_view
+            model = next((m for m in versions if m.snapshot_id == code_cov[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Invalid code coverage query")
+            counts = {key: source.lines for key, source in model.sources.items()
+                      if model.records[key]["artifactKind"] == "rtl"}
+            return self.send(encode(dict(state="ready",
+                **code_coverage_view.read_view(model.snapshot_id, model.profile, counts))))
         diag = re.fullmatch(r"/api/v1/eda-diagnostics/([a-f0-9]{64})", request_url.path)
         if diag:
             import eda_report

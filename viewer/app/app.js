@@ -611,6 +611,18 @@ if(uvmEnvironmentSource){
     }})
   },error=>{$('notice').textContent=error.message})
 }
+if(files.some(f=>f.artifactKind==='rtl')){
+  const codeCoverageButton=document.createElement('button')
+  codeCoverageButton.textContent='Code Coverage'
+  diagnosticsButton.before(codeCoverageButton)
+  bindLazyButton(codeCoverageButton,async()=>{
+    const {setupCodeCoverage}=await import('../features/coverage/code-coverage.mjs')
+    setupCodeCoverage(codeCoverageButton,{request:fetch,snapshot,profileId:snapshot.profileId,waivers:()=>byKind('Waiver'),jump:target=>{
+      window.dispatchEvent(new CustomEvent('sael:source-jump',{
+        detail:{artifact:target.artifactRef,span:{startLine:target.line,startColumn:1,endLine:target.line,endColumn:2},search:true}}))
+    }})
+  },error=>{$('notice').textContent=error.message})
+}
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
 const artifactPaths=new Map()
 for(const file of files){

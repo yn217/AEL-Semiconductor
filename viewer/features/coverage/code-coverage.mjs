@@ -85,27 +85,106 @@ export function buildCoverageView(report,{snapshot,profile,lineCounts={}}={}){
   return {snapshot,profile,runId:report?.runId??null,rows:[...rows.values()].sort((a,b)=>a.path<b.path?-1:1),gutter,items,breakdown,rejected}
 }
 
-export function renderCodeCoverage(doc,view,onJump){
+const UNDECIDED='未判定'
+const STATE_LABEL={hit:'hit',hit0:'hit 0',unmeasured:'未計測',excluded:'除外',unknown:'不明'}
+const add=(doc,parent,tag,text,data={})=>{
+  const el=doc.createElement(tag);el.textContent=text;Object.assign(el.dataset,data);parent.append(el);return el
+}
+
+export function acceptCodeCoverageResponse(result,snapshot){
+  if(!result||typeof result!=='object'||result.state!=='ready'||typeof result.lineCounts!=='object'||!result.lineCounts
+    ||!['ok','unknown','rejected'].includes(result.status))return {ok:false,reason:'invalid'}
+  if(result.snapshotId!==snapshot)return {ok:false,reason:'version-mismatch'}
+  return {ok:true}
+}
+
+export function renderCodeCoverage(doc,view,{onJump,onExclusion}={}){
   const root=doc.createElement('section');root.className='code-coverage';root.dataset.snapshot=view.snapshot;root.dataset.profile=view.profile
-  const table=doc.createElement('table');table.className='cc-table'
-  const head=table.createTHead().insertRow();for(const h of ['instance',...METRICS])head.appendChild(doc.createElement('th')).textContent=h
-  const body=table.createTBody()
+  for(const r of view.rejected)add(doc,root,'p',`${UNDECIDED}: 取り込み拒否 (${r.reason}${r.regionRef?' '+r.regionRef:''})`,{ccRejected:r.reason})
+  const table=add(doc,root,'table','',{cc:'table'});table.className='cc-table'
+  const head=doc.createElement('tr');table.append(head)
+  for(const h of ['instance',...METRICS])add(doc,head,'th',h)
   for(const row of view.rows){
-    const tr=body.insertRow();tr.dataset.instance=row.path
-    const th=tr.insertCell();th.textContent=row.path;th.style.paddingLeft=row.depth+'em'
+    const tr=add(doc,table,'tr','',{instance:row.path,depth:String(row.depth)})
+    const th=add(doc,tr,'th',row.path)
+    if(th.style)th.style.paddingLeft=row.depth+'em'
     for(const k of METRICS){
-      const c=row.cells[k],td=tr.insertCell();td.dataset.metric=k
-      td.textContent=c.total?(c.percent==null?'不明':c.percent+'%')+` (${c.hit}/${c.hit+c.hit0}`+(c.unmeasured?`, 未計測${c.unmeasured}`:'')+(c.unknown?`, 不明${c.unknown}`:'')+(c.excluded?`, 除外${c.excluded}`:'')+')':'—'
+      const c=row.cells[k]
+      add(doc,tr,'td',c.total?(c.percent==null?'不明':c.percent+'%')+` (${c.hit}/${c.hit+c.hit0}`+(c.unmeasured?`, 未計測${c.unmeasured}`:'')+(c.unknown?`, 不明${c.unknown}`:'')+(c.excluded?`, 除外${c.excluded}`:'')+')':'—',
+        {metric:k,percent:c.percent==null?'unknown':String(c.percent)})
     }
   }
-  root.appendChild(table)
-  const list=doc.createElement('ul');list.className='cc-items'
-  for(const it of view.items){
-    const li=doc.createElement('li');li.dataset.regionId=it.id;li.dataset.state=it.state
-    li.textContent=`${it.metric}${it.detail?' '+it.detail:''}: ${GUTTER_MARK[gutterState([it.state])]}`+(it.exclusionRef?` (理由 ${it.exclusionRef})`:'')
-    if(it.jump&&onJump){const b=doc.createElement('button');b.type='button';b.textContent=`L${it.jump.line}`;b.onclick=()=>onJump(it.jump);li.appendChild(b)}
-    list.appendChild(li)
+  const breakdown=add(doc,root,'div','',{cc:'breakdown'})
+  for(const [metric,details] of Object.entries(view.breakdown))for(const [detail,b] of Object.entries(details)){
+    add(doc,breakdown,'div',`${metric} ${detail==='unknown'?UNDECIDED:detail}: hit ${b.hit} / hit 0 ${b.hit0} / 未計測 ${b.unmeasured} / 除外 ${b.excluded} / 不明 ${b.unknown}`,
+      {breakdownMetric:metric,breakdownDetail:detail})
   }
-  root.appendChild(list)
+  const list=add(doc,root,'ul','',{cc:'items'});list.className='cc-items'
+  for(const it of view.items){
+    const li=add(doc,list,'li',`${it.metric}${it.detail?' '+it.detail:''}: ${GUTTER_MARK[gutterState([it.state])]}`,{regionId:it.id,state:it.state})
+    if(it.jump){
+      const b=add(doc,li,'button',`L${it.jump.line}`,{jump:'source'});b.type='button'
+      b.onclick=()=>onJump?.(it.jump)
+    }else add(doc,li,'span',' 原文位置: 不正または不明 (ジャンプ不可)',{jumpBlocked:'true'})
+    if(it.exclusionRef){
+      const b=add(doc,li,'button',`除外理由 ${it.exclusionRef} (65章)`,{exclusionRef:it.exclusionRef});b.type='button'
+      b.onclick=()=>onExclusion?.(it.exclusionRef)
+    }
+  }
+  const gutter=add(doc,root,'div','',{cc:'gutter'})
+  for(const [artifact,lines] of Object.entries(view.gutter)){
+    const box=add(doc,gutter,'div','',{gutterArtifact:artifact});add(doc,box,'strong',artifact)
+    for(const line of Object.keys(lines).map(Number).sort((a,b)=>a-b)){
+      const row=add(doc,box,'div','',{line:String(line)});add(doc,row,'span',String(line))
+      for(const k of METRICS)if(lines[line][k])add(doc,row,'span',` ${k} ${GUTTER_MARK[lines[line][k]]}`,{metric:k,gutterState:lines[line][k]})
+      const b=add(doc,row,'button','原文へ',{jump:'source'});b.type='button'
+      b.onclick=()=>onJump?.({artifactRef:artifact,line})
+    }
+  }
   return root
 }
+
+export function setupCodeCoverage(button,{request,snapshot,currentSnapshot=()=>snapshot.snapshotId,jump,waivers=()=>[],profileId}){
+  const dialog=document.createElement('dialog')
+  dialog.id='code-coverage-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','Code Coverage')
+  dialog.innerHTML='<header><strong>Code Coverage</strong><button data-cc-reload>再読込</button><button data-close>閉じる</button></header>'+
+    '<p role="status" data-cc-status></p><div data-cc-body></div><div data-cc-waiver></div>'
+  document.body.append(dialog)
+  const status=dialog.querySelector('[data-cc-status]'),body=dialog.querySelector('[data-cc-body]'),waiverHost=dialog.querySelector('[data-cc-waiver]')
+  const jumpLog=[]
+  dialog.dataset.ccJumpLog='[]'
+  let active=null
+  const showWaiver=async ref=>{
+    waiverHost.replaceChildren()
+    const waiver=waivers().find(w=>w.id===ref)
+    if(!waiver){add(document,waiverHost,'p',`${UNDECIDED}: 65章のWaiver記録が見つかりません (${ref})`,{ccWaiverMissing:ref});return}
+    const {evaluateWaivers,renderWaivers}=await import('../verification-plan/verification-waiver.mjs')
+    renderWaivers(waiverHost,evaluateWaivers([waiver],[],{profileId,now:new Date().toISOString(),digests:{}}))
+  }
+  const load=async()=>{
+    active?.abort()
+    const controller=active=new AbortController(),asked=currentSnapshot()
+    status.textContent='取得中…';dialog.dataset.ccStale='true'
+    try{
+      const response=await request(`/api/code-coverage/${asked}`,{signal:controller.signal})
+      if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
+      const data=await response.json()
+      if(controller.signal.aborted||asked!==currentSnapshot())return
+      if(!acceptCodeCoverageResponse(data,asked).ok)throw new Error('版が一致しない応答を破棄しました')
+      dialog.dataset.ccVersion=data.snapshotId;dialog.dataset.ccStale='false'
+      body.replaceChildren();waiverHost.replaceChildren()
+      if(data.status!=='ok'||!data.report){status.textContent=`${UNDECIDED}: ${data.reason||''}`;return}
+      status.textContent=`取得済み (profile ${data.profileId})`
+      const view=buildCoverageView(data.report,{snapshot:data.snapshotId,profile:data.profileId,lineCounts:data.lineCounts})
+      body.append(renderCodeCoverage(document,view,{
+        onJump:target=>{jumpLog.push(target);dialog.dataset.ccJumpLog=JSON.stringify(jumpLog);jump?.(target)},
+        onExclusion:showWaiver}))
+    }catch(error){
+      if(error.name!=='AbortError'){status.textContent=error.message;body.replaceChildren()}
+    }
+  }
+  dialog.querySelector('[data-close]').onclick=()=>dialog.close()
+  dialog.querySelector('[data-cc-reload]').onclick=load
+  button.onclick=()=>{dialog.showModal();load()}
+}
+

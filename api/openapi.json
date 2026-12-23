@@ -4333,6 +4333,45 @@
         }
       }
     },
+    "/api/code-coverage/{snapshot}": {
+      "get": {
+        "operationId": "readCodeCoverage",
+        "description": "Returns the snapshot-pinned code coverage GUI payload (docs/58 9.4 candidate, not a formal type): RTL line counts used to validate source spans and, when a report of the same snapshot/profile is registered, that report. The report registration contract is pending (docs/58 section 8), so without a registered report status is unknown. A report of another snapshot/profile is rejected, never mixed in. No query parameters are accepted.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Code coverage payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["state", "snapshotId", "profileId", "status", "lineCounts"],
+                  "properties": {
+                    "state": {"type": "string"},
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "status": {"enum": ["ok", "unknown", "rejected"]},
+                    "reason": {"type": ["string", "null"]},
+                    "lineCounts": {"type": "object", "additionalProperties": {"type": "integer"}},
+                    "report": {"type": ["object", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/address-space/{snapshot}": {
       "get": {
         "operationId": "readAddressSpace",
