@@ -117,7 +117,8 @@ def analyze_ordering(contract, events, observation_complete=False):
                           same_rule, diff_rule, find, rule_status)
         if accept_first is None:
             accept_first = len(outstanding)
-        samples.append(dict(time=time, settled=len(outstanding), acceptFirst=accept_first))
+        samples.append(dict(time=time, settled=len(outstanding), acceptFirst=accept_first,
+                            simultaneous=any(k == 1 for k, _ in step) and any(k == 2 for k, _ in step)))
 
     _check_limit(contract, samples, find)
     for inst in outstanding:
@@ -128,7 +129,20 @@ def analyze_ordering(contract, events, observation_complete=False):
             find("resend_not_tracked", "unknown", transactionKey=inst["transactionKey"])
         elif inst["status"] == "reset_unspecified":
             find("reset_rule_unspecified", "unknown", transactionKey=inst["transactionKey"])
-    return dict(instances=instances, findings=findings, outstanding=samples, behaviorVerified=False)
+    return dict(instances=instances, findings=findings, outstanding=samples, behaviorVerified=False,
+                snapshotId=contract.get("snapshotId"), profileId=contract.get("profileId"))
+
+
+def _anchor_extra(rule):
+    anchors = rule.get("sourceAnchors") if rule else None
+    return dict(sourceAnchors=anchors) if anchors else {}
+
+
+def is_stale(result, snapshot_id, profile_id):
+    """Evidence is current only when bound to exactly this snapshot and profile."""
+    if result.get("snapshotId") is None or result.get("profileId") is None:
+        return True
+    return result["snapshotId"] != snapshot_id or result["profileId"] != profile_id
 
 
 def _complete(e, time, outstanding, limbo, instances, unresolved_retry, reset_rule,
@@ -164,10 +178,11 @@ def _complete(e, time, outstanding, limbo, instances, unresolved_retry, reset_ru
         if other["id"] == ident:
             find("same_id_order_violation" if rule_status(same_rule, True) == "violation" else "same_id_reorder",
                  rule_status(same_rule, True), time=time, transactionKey=target["transactionKey"],
-                 overtook=other["transactionKey"])
+                 overtook=other["transactionKey"], **_anchor_extra(same_rule))
         else:
             find("different_id_reorder", rule_status(diff_rule, True), time=time,
-                 transactionKey=target["transactionKey"], overtook=other["transactionKey"])
+                 transactionKey=target["transactionKey"], overtook=other["transactionKey"],
+                 **_anchor_extra(diff_rule))
     target["events"].append(e)
     target["status"] = "completed"
     outstanding.remove(target)
@@ -180,7 +195,7 @@ def _check_limit(contract, samples, find):
     for s in samples:
         if s["settled"] > limit:
             find("outstanding_limit_exceeded", "violation", time=s["time"], count=s["settled"])
-        elif s["acceptFirst"] > limit:
+        elif s["simultaneous"] and s["acceptFirst"] > limit:
             status = {"accept_first": "violation", "settled": "legal"}.get(measure, "unknown")
             find("outstanding_boundary_" + ("exceeded" if status == "violation" else "simultaneous"),
                  status, time=s["time"], settled=s["settled"], acceptFirst=s["acceptFirst"])
