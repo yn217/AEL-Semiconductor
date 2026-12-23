@@ -53,7 +53,7 @@ class BoundedSolverTests(unittest.TestCase):
             self.assertIn('ASSUMPTION_UNAPPROVED', [d['code'] for d in got['diagnostics']])
 
     def test_undecided_evaluations_are_unknown_never_unsat(self):
-        for query in ('x + 1 < 4', 'y < 4', 'x'):
+        for query in ('x << 1 < 4', 'y < 4', 'x'):
             got = solve(task('satisfiability', [query]))
             self.assertEqual(got['status'], 'unknown', query)
             self.assertIn('UNDECIDED', [d['code'] for d in got['diagnostics']])
@@ -171,7 +171,7 @@ class BoundedReachabilityTests(unittest.TestCase):
         model['transition'] = ['!go && n == 0 && next_n == 2 && go']
         self.assertEqual(reach(model)['status'], 'unsat')
         arithmetic = chain(3)
-        arithmetic['transition'] = ['next_n == n + 1']  # arithmetic is outside the evaluator: undecided, not unreachable
+        arithmetic['transition'] = ['next_n == n << 1']  # shift is outside the evaluator: undecided, not unreachable
         got = reach(arithmetic)
         self.assertEqual(got['status'], 'unknown')
         self.assertIn('UNDECIDED', [d['code'] for d in got['diagnostics']])
@@ -262,7 +262,7 @@ class SolverCacheTests(unittest.TestCase):
         self.assertEqual(cache.solve(slow)['status'], 'timeout')
         self.assertIsNone(cache.get(slow))
         self.assertFalse(cache.solve(slow)['cached'])
-        unknown = dict(self.task, queries=['x + 1 < 3', 'x > 3'])
+        unknown = dict(self.task, queries=['x << 1 < 3', 'x > 3'])
         self.assertEqual(cache.solve(unknown)['status'], 'unknown')
         self.assertIsNone(cache.get(unknown))
         cache.solve(self.task)

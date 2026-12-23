@@ -1,4 +1,6 @@
 """#433: scoreboard matching (docs/64 §9.2, SB-D01..D06). Provisional fixtures, not product results."""
+import json
+import math
 import sys
 import unittest
 from pathlib import Path
@@ -137,6 +139,96 @@ class Scoreboard(unittest.TestCase):
         s.accept("A", {"x": nan}, "spec"); s.accept("B", {"x": nan}, "spec")
         self.assertEqual(s.respond("A", {"x": nan})["classification"], "match")
         self.assertEqual(s.respond("B", {"x": 1.0})["classification"], "value_mismatch")
+
+
+class ScoreboardGap(unittest.TestCase):
+    def test_expectation_copied_from_dut_rejected(self):
+        s = board()
+        obj = {"d": 1}
+        s.respond("A", obj)
+        with self.assertRaises(ValueError):
+            s.accept("A", obj, "spec")
+        with self.assertRaises(ValueError):
+            s.accept("A", {"d": 1}, "spec")  # copy of an unclaimed (extra) response
+        s.accept("A", {"d": 2}, "spec")  # independent expectation is fine
+
+    def test_claimed_response_does_not_block_later_expectation(self):
+        s = board()
+        s.accept("A", {"d": 1}, "spec")
+        s.respond("A", {"d": 1})
+        s.accept("A", {"d": 1}, "spec")
+
+    def test_ulp_metric(self):
+        r = dict(metric="ulp", limit=1, format="float64")
+        one = 1.0
+        nxt = math.nextafter(one, 2.0)
+        far = math.nextafter(nxt, 2.0)
+        self.assertEqual(sb._compare_field(r, one, nxt)[0], "ok")
+        self.assertEqual(sb._compare_field(r, one, far)[0], "mismatch")
+        self.assertEqual(sb._compare_field(r, 0.0, -0.0)[0], "ok")
+        self.assertEqual(sb._compare_field(dict(metric="ulp", format="float64"), one, nxt)[0], "unknown")
+        self.assertEqual(sb._compare_field(dict(metric="ulp", limit=1), one, nxt)[0], "unknown")
+        self.assertEqual(sb._compare_field(r, 1, 1)[0], "unknown")
+
+    def test_bit_exact_metric(self):
+        r = dict(metric="bit_exact")
+        self.assertEqual(sb._compare_field(r, 0x5A, 0x5A)[0], "ok")
+        self.assertEqual(sb._compare_field(r, 0x5A, 0x5B)[0], "mismatch")
+        self.assertEqual(sb._compare_field(r, 0.0, -0.0)[0], "mismatch")
+        self.assertEqual(sb._compare_field(r, 1.5, 1.5)[0], "ok")
+        self.assertEqual(sb._compare_field(r, 1, 1.0)[0], "mismatch")
+
+    def test_error_budget_domain(self):
+        r = dict(metric="abs", limit=0.5, domain=dict(min=-1.0, max=1.0))
+        self.assertEqual(sb._compare_field(r, 0.5, 0.9)[0], "ok")
+        self.assertEqual(sb._compare_field(r, 2.0, 2.1)[0], "unknown")
+
+    def test_mean_error_cannot_satisfy_max_requirement(self):
+        b = dict(metric="abs", limit=0.5, statistic="max")
+        self.assertEqual(sb.check_error_budget(b, dict(max=0.4))["status"], "ok")
+        self.assertEqual(sb.check_error_budget(b, dict(max=0.6, mean=0.1))["status"], "mismatch")
+        self.assertEqual(sb.check_error_budget(b, dict(mean=0.1))["status"], "unknown")
+        self.assertEqual(sb.check_error_budget(dict(limit=0.5), dict(max=0.1))["status"], "unknown")
+        self.assertEqual(sb.check_error_budget(dict(b, statistic="mean"), dict(mean=0.5))["status"], "ok")
+
+    def test_reset_retain_matches_old_epoch_response(self):
+        s = board(resetRule="retain")
+        s.accept("A", {"d": 1}, "spec")
+        s.reset()
+        self.assertEqual(s.finish(1)[0]["status"], "pending")
+        self.assertEqual(s.respond("A", {"d": 1}, epoch=0)["classification"], "match")
+        self.assertEqual(s.respond("A", {"d": 1}, epoch=0)["classification"], "duplicate")
+        s = board(resetRule="retain")
+        s.reset()
+        self.assertEqual(s.respond("A", {"d": 1}, epoch=0)["classification"], "extra")
+
+    def test_profile_difference_is_unknown_and_keeps_expectation(self):
+        s = board()
+        s.accept("A", {"d": 1}, "spec", profile_id="p1")
+        r = s.respond("A", {"d": 1}, profile_id="p2")
+        self.assertEqual(r["classification"], "unknown")
+        self.assertEqual(s.finish(1)[0]["status"], "pending")
+        self.assertEqual(s.respond("A", {"d": 1}, profile_id="p1")["classification"], "match")
+        s.accept("B", {"d": 1}, "spec")
+        self.assertEqual(s.respond("B", {"d": 1}, profile_id="p2")["classification"], "match")  # profile unstated
+
+    def test_fifo_oracle_connection(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import run_fifo_decisions as rfd
+        rows = json.loads(rfd.ORACLE.read_text(encoding="utf8"))["rows"]
+        observed = {r["id"]: dict(r["expected"]) for r in rows}
+        results, left = rfd.score_decisions(observed)
+        self.assertEqual({r["classification"] for r in results}, {"match"})
+        self.assertEqual(len(results), len(rows))
+        self.assertEqual(left, [])
+        bad = dict(observed)
+        first = rows[0]["id"]
+        bad[first] = dict(bad[first], post_occupancy=bad[first]["post_occupancy"] + 1)
+        results, _ = rfd.score_decisions(bad)
+        self.assertEqual([r["classification"] for r in results].count("value_mismatch"), 1)
+        del bad[first]
+        results, left = rfd.score_decisions(bad)
+        self.assertEqual([x["status"] for x in left], ["missing_candidate"])
 
 
 MODEL = dict(versionDigest="v2", sharedImplementationDigests=[], derivedFromDut=False, rtlDependencies=[])

@@ -24,6 +24,10 @@ def _classify(bin_def, items):
         return "unmeasured", "missing"
     item = items[0]
     status = item.get("status")
+    if status == "demo" or item.get("demo") is True:
+        return "unmeasured", "demo"
+    if status == "not_run":
+        return "unmeasured", "not_run"
     if status != "measured":
         return "unmeasured", status if status in {"not_collected", "unsupported", "unknown"} else "unknown"
     hit = item.get("hitCount")
@@ -40,7 +44,9 @@ def aggregate(bins, measurements, *, definition_digest, instance_ref, profile, t
     """
     by_bin, rejected = {}, []
     for m in measurements:
-        if m.get("definitionDigest") != definition_digest or m.get("instanceRef") != instance_ref:
+        if m.get("profile") is not None and m["profile"] != profile:
+            rejected.append({"binRef": m.get("binRef"), "runId": m.get("runId"), "reason": "profile_mismatch"})
+        elif m.get("definitionDigest") != definition_digest or m.get("instanceRef") != instance_ref:
             rejected.append({"binRef": m.get("binRef"), "runId": m.get("runId"), "reason": "scope_mismatch"})
         else:
             by_bin.setdefault(m.get("binRef"), []).append(m)
@@ -100,6 +106,23 @@ def aggregate(bins, measurements, *, definition_digest, instance_ref, profile, t
     return result
 
 
+def merge(*results):
+    """Compatibility gate for merging aggregate() results.
+
+    Scope (definition digest, instance, profile) must match, else ValueError.
+    The merge rule (hit summing, weight, goal) is not specified, so no merged
+    rate or hit count is computed: inputs are kept raw and the merged rate is unknown.
+    """
+    if len(results) < 2:
+        raise ValueError("merge needs at least two results")
+    scope = results[0]["scope"]
+    for r in results[1:]:
+        if r["scope"] != scope:
+            raise ValueError("incompatible scope: definitionDigest/instanceRef/profile must match")
+    return {"scope": dict(scope), "inputs": list(results),
+            "mergedRate": None, "rateStatus": "unknown", "reason": "merge_rule_unspecified"}
+
+
 def _is_count(value):
     return isinstance(value, int) and not isinstance(value, bool)
 
@@ -156,6 +179,17 @@ def map_obligations(links, bins, measurements, reviews, *, profile, definition_d
         else:
             row["stimulusObserved"] = "unknown"
     return out
+
+
+def checkpoint_status(coverage_result, *, expectation_verified=False):
+    """Coverage -> checkpoint gate: coverage alone never yields 'pass'.
+
+    The rule for combining coverage with expected-value evidence is not
+    specified, so even with expectation_verified=True this returns 'unknown'.
+    """
+    if expectation_verified is not True:
+        return "not_verified"
+    return "unknown"
 
 
 def plan_gap_candidates(required, definition_bin_ids):
@@ -252,7 +286,8 @@ class CoverageView:
 
     def covergroups(self):
         return [dict(id=d["id"], digest=d.get("digest"), instances=self.instances(d["id"]),
-                     sampleEvent=d.get("sampleEvent"), iffRef=d.get("iffRef"))
+                     sampleEvent=d.get("sampleEvent"), iffRef=d.get("iffRef"),
+                     crossRefs=list(d.get("crossRefs", [])))
                 for d in sorted(self.defs.values(), key=lambda d: d["id"])]
 
     def _row(self, b, instance):
@@ -301,7 +336,9 @@ class CoverageView:
         out = [dict(row=b["coord"][0], col=b["coord"][1], **self._row(b, instance)) for b in cells
                if row_start <= b["coord"][0] < row_start + row_size and col_start <= b["coord"][1] < col_start + col_size]
         return dict(crossId=cross_id, instanceRef=instance, cells=sorted(out, key=lambda c: (c["row"], c["col"])),
-                    totalCells=len(cells), rowStart=row_start, colStart=col_start)
+                    totalCells=len(cells), rowStart=row_start, colStart=col_start,
+                    rowCount=max((b["coord"][0] + 1 for b in cells), default=0),
+                    colCount=max((b["coord"][1] + 1 for b in cells), default=0))
 
     def cell_detail(self, bin_id, instance):
         b = self.bins.get(bin_id)

@@ -192,7 +192,7 @@ SAMPLES = [
     node("Port", "p1x", ownerRef="u1", name="d", direction="input", typeRef="t8", domainRefs=["d1"]),
     node("Signal", "sg1", ownerRef="u1", name="q", typeRef="t8", storageKind="variable"),
     bits("t8"),
-    node("Endpoint", "e1", instanceRef="i1", portOrSignalRef="sg1", selection={"selectionKind": "whole"}),
+    node("Endpoint", "e1", instanceRef="i1", portOrSignalRef="sg1", selection={"kind": "whole"}),
     node("Connection", "c1", sourceEndpoints=["e1"], targetEndpoints=["e1"], sourceSpans=[],
          bitMapping=[{"sourceEndpointId": "e1", "targetEndpointId": "e1", "sourceLsbOffset": 0,
                       "targetLsbOffset": 0, "length": 8, "order": "forward"}],
@@ -319,16 +319,43 @@ class TypeWidthTest(unittest.TestCase):
 class EndpointConnectionTest(unittest.TestCase):
     def test_selection_variants(self):
         ep = SAMPLES[5]
-        good = [{"selectionKind": "packed_slice", "left": 3, "right": 0}, {"selectionKind": "unpacked_index", "index": 2},
-                {"selectionKind": "dynamic", "certainty": "conservative", "rangeLeft": 7, "rangeRight": 0},
-                {"selectionKind": "dynamic", "certainty": "unknown", "rangeLeft": 7, "rangeRight": 0}]
+        good = [{"kind": "whole"}, {"kind": "packed_slice", "left": 3, "right": 0},
+                {"kind": "unpacked_index", "index": 2},
+                {"kind": "dynamic", "certainty": "conservative", "low": 0, "high": 7},
+                {"kind": "dynamic", "certainty": "unknown", "low": 0, "high": 7},
+                {"kind": "dynamic", "certainty": "unknown"}]
         for sel in good:
             self.assertEqual(ir.validate_node({**ep, "selection": sel}), [], sel)
-        bad = [{"selectionKind": "packed_slice", "left": 3}, {"selectionKind": "whole", "left": 1},
-               {"selectionKind": "dynamic", "certainty": "exact", "rangeLeft": 1, "rangeRight": 0},
-               {"selectionKind": "bit"}, "whole"]
+        bad = [{"kind": "packed_slice", "left": 3}, {"kind": "whole", "left": 1},
+               {"kind": "dynamic", "certainty": "exact", "low": 1, "high": 0},
+               {"kind": "dynamic", "certainty": "unknown", "low": 1},
+               {"kind": "dynamic"}, {"selectionKind": "whole"}, {"kind": "bit"}, "whole"]
         for sel in bad:
             self.assertTrue({p.split(".")[0] for p in paths({**ep, "selection": sel})} & {"selection"}, sel)
+
+    def test_validate_node_and_check_format_agree_on_selection(self):
+        ep = SAMPLES[5]
+        samples = [{"kind": "whole"}, {"kind": "packed_slice", "left": 3, "right": 0},
+                   {"kind": "packed_slice", "left": 3}, {"kind": "unpacked_index", "index": 2},
+                   {"kind": "dynamic", "certainty": "conservative", "low": 0, "high": 7},
+                   {"kind": "dynamic", "certainty": "unknown"}, {"kind": "dynamic", "certainty": "exact"},
+                   {"kind": "dynamic", "certainty": "unknown", "low": 1}, {"kind": "bit"},
+                   {"selectionKind": "whole"}]
+        for sel in samples:
+            node = {**ep, "selection": sel}
+            strict = not ir.validate_node(node)
+            fmt = not ir.check_format(node, node["snapshotId"], node["profileId"])
+            self.assertEqual(strict, fmt, sel)
+
+    def test_validate_node_and_check_format_agree_on_unpacked_direction(self):
+        for direction in ("ascending", "descending", "up", "down", None):
+            for count in (4, 0):
+                t = bits("a")
+                t["dimensions"]["unpacked"] = [{"count": count, "direction": direction}]
+                strict = not ir.validate_node(t)
+                fmt = not ir.check_format(t, t["snapshotId"], t["profileId"])
+                self.assertEqual(strict, fmt, (direction, count))
+                self.assertEqual(strict, direction in ("ascending", "descending") and count == 4)
 
     def test_connection_mapping_and_conversion(self):
         c = copy.deepcopy(SAMPLES[6])
@@ -408,6 +435,128 @@ class SchemaTest(unittest.TestCase):
         self.assertTrue(list(v.iter_errors({**SAMPLES[2], "direction": "in"})))
         self.assertTrue(list(v.iter_errors({**bits("a"), "width": "0"})))
         self.assertTrue(list(v.iter_errors({k: x for k, x in SAMPLES[2].items() if k != "typeRef"})))
+
+
+CASES = ROOT / "tests/contracts/operation-combination-cases.json"
+
+
+class ManualCaseReuseTest(unittest.TestCase):
+    def test_cases_load_as_intent_nodes_and_enter_store(self):
+        nodes = ir.load_manual_cases(CASES)
+        raw = json.loads(CASES.read_text(encoding="utf8"))["cases"]
+        self.assertEqual([n["id"] for n in nodes], [c["id"] for c in raw])
+        s = IRStore()
+        for n in nodes:
+            self.assertEqual(n["layer"], "intent")
+            s.add(n)
+        self.assertEqual(s.get("intent", raw[0]["id"])["operations"], raw[0]["operations"])
+
+    def test_states_are_carried_not_promoted(self):
+        for n in ir.load_manual_cases(CASES):
+            self.assertNotIn(n["verificationState"], ("pass", "verified"))
+            self.assertNotEqual(n["executionState"], "pass")
+
+    def test_missing_states_are_unknown(self):
+        p = Path(self._tmp()) / "c.json"
+        p.write_text(json.dumps({"cases": [{"id": "X1", "operations": ["a"]}]}), encoding="utf8")
+        n = ir.load_manual_cases(p)[0]
+        self.assertEqual((n["relation"], n["specificationState"], n["verificationState"], n["executionState"]),
+                         ("unknown",) * 4)
+
+    def test_bad_input_rejected(self):
+        for bad in ({"cases": "x"}, {"cases": [{"id": "X", "operations": []}]}, {"cases": [{"operations": ["a"]}]}):
+            p = Path(self._tmp()) / "b.json"
+            p.write_text(json.dumps(bad), encoding="utf8")
+            with self.assertRaises(IRError):
+                ir.load_manual_cases(p)
+
+    def test_not_mixed_into_record_schema_v1(self):
+        text = (ROOT / "contracts/schemas/record.schema.json").read_text(encoding="utf8")
+        self.assertNotIn("OperationCombinationCase", text)
+
+    def _tmp(self):
+        import tempfile
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        return d.name
+
+
+class InsufficientEvidenceTest(unittest.TestCase):
+    def _store(self):
+        s = IRStore(); s.add(intent()); s.add(syn()); return s
+
+    def test_structural_mapping_defaults_to_unknown(self):
+        s = self._store()
+        for basis, extra in (("structural", {}), ("name", {}), ("trace", {"traceRef": "T1"})):
+            s.add_mapping({"id": "m-" + basis, "fromRef": ref("intent", "u1"), "toRef": ref("syntax", "u1"), "basis": basis, **extra})
+        self.assertEqual({m["functionalMatch"] for m in s.mappings_for("intent", "u1")}, {"unknown"})
+
+    def test_functional_match_cannot_be_asserted(self):
+        s = self._store()
+        for v in ("match", "verified", True):
+            with self.assertRaises(IRError):
+                s.add_mapping({"id": "m" + str(v), "fromRef": ref("intent", "u1"), "toRef": ref("syntax", "u1"),
+                               "basis": "structural", "functionalMatch": v})
+
+    def test_trace_basis_without_trace_ref_rejected(self):
+        with self.assertRaises(IRError):
+            self._store().add_mapping({"id": "m", "fromRef": ref("intent", "u1"), "toRef": ref("syntax", "u1"), "basis": "trace"})
+
+    def test_unresolved_type_and_generated_node_are_explicit(self):
+        t = ir.unresolved_type("missing", "a")
+        self.assertEqual((t["width"], t["widthState"]), (None, "unknown"))
+        with self.assertRaises(IRError):
+            ir.make_node("Assignment", [], None)
+        self.assertEqual(ir.make_node("Assignment", [], "gen")["origin"]["generatedReason"], "gen")
+        self.assertEqual(ir.make_node("A", [], "r"), ir.make_node("A", [], "r"))
+
+    def test_link_rejects_mixed_snapshot_and_profile(self):
+        a = ir.make_node("S", [], "r", snapshotId="S1", profileId="P1")
+        with self.assertRaises(IRError):
+            ir.link([a, ir.make_node("S", [], "r", snapshotId="S2", profileId="P1")])
+        with self.assertRaises(IRError):
+            ir.link([a, ir.make_node("S", [], "r", snapshotId="S1", profileId="P2")])
+        self.assertEqual(len(ir.link([a, a])), 2)
+
+
+class IdScopeAnchorApprovalTest(unittest.TestCase):
+    def test_id_scope_by_layer(self):
+        self.assertEqual(ir.id_scope("intent"), "canonical")
+        for layer in ("syntax", "elaborated", "evidence"):
+            self.assertEqual(ir.id_scope(layer), "analysis")
+        for bad in ("x", None, ""):
+            with self.assertRaises(IRError):
+                ir.id_scope(bad)
+
+    def test_same_analysis_id_in_two_snapshots_is_two_records(self):
+        a, b = variant(), variant(snapshotId="s2")
+        self.assertEqual(validate_records([a, b], {}), [])
+        dup = {r for r, _ in validate_records([a, copy.deepcopy(a)], {})}
+        self.assertEqual(dup, {"IR-ID"})
+
+    def test_analysis_id_is_not_an_anchor(self):
+        anchors = {"ANC-1": {"artifactId": "A1", "start": 0, "end": 4}}
+        self.assertEqual(ir.resolve_anchor("ANC-1", anchors), anchors["ANC-1"])
+        s = IRStore(); s.add(syn("u1"))
+        self.assertIsNone(ir.resolve_anchor("u1", anchors))
+        self.assertIsNone(ir.resolve_anchor("u1", {}))
+        self.assertIsNone(ir.resolve_anchor(None, anchors))
+        self.assertIsNone(ir.resolve_anchor("ANC-1", None))
+
+    def test_canonical_records_carry_no_approval_flag(self):
+        for field, value in (("approved", True), ("approval", "ok"), ("approvedBy", "x"),
+                             ("approvalState", "approved"), ("reviewId", "R1"),
+                             ("lifecycle", "approved"), ("reviewStatus", "approved")):
+            self.assertEqual(rules(variant(layer="intent", **{field: value})), {"IR-APPROVAL"}, field)
+            with self.assertRaises(IRError):
+                IRStore().add(syn(**{field: value}))
+
+    def test_undefined_inputs_are_not_guessed(self):
+        self.assertEqual(rules(variant(kind="Anchor")), {"IR-FORM"})
+        self.assertEqual(rules(variant(profileId="")), {"IR-FORM"})
+        self.assertEqual(rules({}), {"IR-FORM"})
+        self.assertEqual(rules(variant(quality="unresolved")), {"IR-QUALITY"})
+        self.assertEqual(ir.validate_records([variant(snapshotId="s1")], {"d": ("s1", "p1")}), [])
 
 
 if __name__ == "__main__":

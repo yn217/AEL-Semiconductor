@@ -27,6 +27,7 @@ _LATER_TOKENS = (('[', 'slice'), ('{', 'concat'), ('<<', 'shift'), ('>>', 'shift
                  ('?', 'conditional'), (':', 'conditional'))
 _LITERAL = re.compile(r"[0-9]+'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+")
 _ARITHMETIC =('+', '-', '*', '/', '%')
+_FUNCTIONS = ('is_known', 'min', 'max', 'ceil_div', 'wrap_inc', 'clog2')
 
 
 def profile():
@@ -42,6 +43,9 @@ def _later_kind(tree, text):
             return _LATER_EXTENSIONS[node['kind']]
         for key in ('left', 'right', 'operand'):
             if key in node and (found := walk(node[key])):
+                return found
+        for arg in node.get('args', []):
+            if found := walk(arg):
                 return found
         return None
     found = walk(tree)
@@ -67,7 +71,12 @@ def evaluate_spec_expression(text, bindings=None, language=GRAMMAR):
     if tree['kind'] == 'unknown' and any(op in text for op in _ARITHMETIC):
         return dict(status='unsupported', diagnostics=[dict(
             code='BITS_ARITHMETIC', message='arithmetic needs explicit cast/width contracts; unsupported')])
-    return expr_eval.evaluate(tree, bindings)
+    result = expr_eval.evaluate(tree, bindings)
+    if result['status'] == 'unknown' and any(item['kind'] in expr_eval._ARITHMETIC for item, _ in _walk(tree)):
+        # untyped operands cannot be told apart from Bits, whose arithmetic is unsupported
+        return dict(status='unsupported', diagnostics=[dict(
+            code='BITS_ARITHMETIC', message='arithmetic needs explicit cast/width contracts; unsupported')])
+    return result
 
 
 def evaluate_predicate_text(_text, _bindings=None):
@@ -96,6 +105,8 @@ def _walk(item, depth=0):
     for key in ('operand', 'left', 'right'):
         if key in item:
             yield from _walk(item[key], depth + 1)
+    for arg in item.get('args', []):
+        yield from _walk(arg, depth + 1)
 
 
 def _fail(status, code, message, stage):
@@ -137,6 +148,17 @@ def _static_type(item, bindings, scope):
             if left[0] == 'Bool' and kind not in ('eq', 'ne'):
                 raise _Stop('error', 'NOT_ORDERED', 'Bool values have no order')
         return ('Bool',)
+    if kind == 'call':
+        if item['name'] not in _FUNCTIONS:
+            raise _Stop('unsupported', 'FUNCTION_NOT_ALLOWED', f"function {item['name']!r} is not in the allow-list")
+        for arg in item['args']:
+            _static_type(arg, bindings, scope)
+        return None
+    if kind in expr_eval._ARITHMETIC:
+        types = [_static_type(item[side], bindings, scope) for side in ('left', 'right')]
+        if any(t is not None and t[0] == 'Bits' for t in types):
+            raise _Stop('unsupported', 'BITS_ARITHMETIC', 'arithmetic on Bits is unsupported')
+        return None
     raise _Stop('unsupported', 'UNSUPPORTED_NODE', f'unsupported node kind {kind!r}')
 
 
@@ -144,7 +166,13 @@ def analyze(source, bindings=None, scope=None):
     """source: condition text or an AST from spec_expression. scope: optional {name: type tuple or None}
     of declared symbols; without it any name resolves as an observable that may be unobserved."""
     bindings = bindings or {}
-    tree = parse_condition(source) if isinstance(source, str) else source
+    if isinstance(source, str):
+        # a node needs at most 2 tokens (group), so more tokens than 2*MAX_NODES means more than MAX_NODES nodes
+        tree = parse_condition(source, max_chars=None, max_tokens=2 * MAX_NODES, max_depth=MAX_DEPTH)
+        if tree.get('budget'):
+            return _fail('limit', 'AST_LIMIT', 'expression exceeds the depth or node limit', 'parse')
+    else:
+        tree = source
     count = 0
     for item, depth in _walk(tree):
         count += 1

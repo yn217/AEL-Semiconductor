@@ -106,10 +106,16 @@ class ExpressionEngineTest(unittest.TestCase):
         self.assertEqual(codes(analyze('a && b', scope={'a': ('Int',), 'b': ('Bool',)})), ['NOT_BOOL'])
 
     def test_unsupported_and_code_like_input_never_runs(self):
-        for text in ('__import__("os")', 'a.b == 1', 'open(f)', 'http://x', 'a + 1',
+        for text in ('__import__("os")', 'a.b == 1', 'http://x',
                      'when full then reject', '', 'a == 1; b'):
             r = analyze(text, dict(a=I(1)))
             self.assertEqual((r['status'], r['stage']), ('unsupported', 'parse'), text)
+        r = analyze('open(f)', dict(a=I(1)))
+        self.assertEqual((r['status'], r['stage'], codes(r)), ('unsupported', 'operations', ['FUNCTION_NOT_ALLOWED']))
+        r = analyze('a + 1', dict(a=I(1)))
+        self.assertEqual((r['status'], r['value']['value']), ('value', 2))
+        r = analyze("a + 1", dict(a=bits('01')))
+        self.assertEqual((r['status'], codes(r)), ('unsupported', ['BITS_ARITHMETIC']))
 
     def test_limits(self):
         self.assertEqual(analyze("a == 4097'b0", {})['status'], 'limit')
@@ -124,6 +130,41 @@ class ExpressionEngineTest(unittest.TestCase):
         for _ in range(10000):
             wide = dict(kind='group', operand=wide, startByte=0, endByte=1)
         self.assertEqual(analyze(wide, dict(a=B(True)))['status'], 'limit')
+
+    def test_text_input_limits(self):
+        a = dict(a=B(True))
+        for text, expected in (('!' * 127 + 'a', 'value'), ('!' * 128 + 'a', 'limit'),
+                               ('(' * 127 + 'a' + ')' * 127, 'value'), ('(' * 128 + 'a' + ')' * 128, 'limit'),
+                               ('(' * 300 + 'a' + ')' * 300, 'limit'),
+                               ('a' + ' && a' * 6000, 'limit'), ('a' + ' && a' * 127, 'value'),
+                               ('a' + ' && a' * 128, 'limit')):
+            r = analyze(text, a)
+            self.assertEqual(r['status'], expected, text[:20])
+            if expected == 'limit':
+                self.assertEqual((r['stage'], codes(r)), ('parse', ['AST_LIMIT']))
+
+        def balanced(leaves):
+            if leaves == 1:
+                return 'a'
+            half = leaves // 2
+            return f'({balanced(half)} && {balanced(leaves - half)})'
+
+        def nodes(text):
+            return sum(1 for _ in engine._walk(parse_condition(text, None, None, None)))
+        exact = balanced(3334)
+        self.assertEqual(nodes(exact), 10000)
+        self.assertEqual(analyze(exact, a)['status'], 'value')
+        over = '(' + exact + ')'
+        self.assertEqual(nodes(over), 10001)
+        self.assertEqual(analyze(over, a)['status'], 'limit')
+        self.assertEqual(analyze('a && ' + 'a && ' * 30000 + 'a', a)['status'], 'limit')
+        self.assertEqual(analyze("a == 4097'b0", {})['status'], 'limit')
+
+    def test_parser_budgets_are_unchanged_for_default_callers(self):
+        self.assertEqual(parse_condition('(' * 300 + 'a' + ')' * 300)['reason'], 'Condition exceeds token budget')
+        self.assertEqual(parse_condition('a' + ' && a' * 6000)['kind'], 'unknown')
+        self.assertEqual(parse_condition('(' * 33 + 'a' + ')' * 33)['kind'], 'unknown')
+        self.assertEqual(parse_condition('(' * 100 + 'a' + ')' * 100, max_tokens=None, max_depth=128)['kind'], 'group')
 
     def test_four_state_and_unobserved_stay_unknown_with_distinct_codes(self):
         self.assertEqual(codes(analyze('a == b', dict(a=bits('0x'), b=bits('00')))), ['FOUR_STATE'])

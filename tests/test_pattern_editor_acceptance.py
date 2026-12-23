@@ -7,6 +7,7 @@ exist yet fail on purpose; nothing is skipped or marked xfail.
 """
 import copy
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 
@@ -131,14 +132,14 @@ class PatternEditorAcceptance(unittest.TestCase):
             with self.assertRaises(pd.PatternDraftError):
                 pd.create_from_case(sync_fifo(SIMULTANEOUS), 1, *bad)
 
-    @unittest.expectedFailure
     def test_pat_d05_reverse_lookup_from_case(self):
-        # No reverse lookup (case/expectation ID -> drafts/checkpoints) exists yet.
-        finder = getattr(pd, "find_by_case", None)
-        self.assertTrue(callable(finder), "pattern_drafts.find_by_case is not implemented")
         d = pd.create_from_case(sync_fifo(SIMULTANEOUS), 1, "OPC-FIFO-01", "E0", ["ANC-SPEC-003-A"])
-        self.assertEqual(len(finder([d], "OPC-FIFO-01", "E0")), 1)
-        self.assertEqual(finder([d], "OPC-FIFO-02", "E0"), [])
+        e = pd.create_from_case(sync_fifo(SIMULTANEOUS), 1, "OPC-FIFO-01", "E1", ["ANC-SPEC-003-A"])
+        self.assertEqual(pd.find_by_case([d, e], "OPC-FIFO-01", "E0"), [d])
+        self.assertEqual(pd.find_by_case([d, e], "OPC-FIFO-02", "E0"), [])
+        self.assertEqual(pd.find_by_case([d, e], "OPC-FIFO-01", "E9"), [])
+        self.assertEqual(pd.find_by_case([], "OPC-FIFO-01", "E0"), [])
+        self.assertEqual(pd.find_by_case([{"patternId": "X"}], "OPC-FIFO-01", "E0"), [])
 
     def test_pat_d06_old_evidence_not_applied_after_change(self):
         d = pe.new_draft(sync_fifo(SIMULTANEOUS))
@@ -165,7 +166,12 @@ class PatternEditorAcceptance(unittest.TestCase):
         self.assertIn("REV-001", [x["ruleId"] for x in pd.validate(
             pd.create_from_case(sync_fifo(SIMULTANEOUS), 1, "C", "E", ["A"]), 2, {}, set())])
 
-    @unittest.expectedFailure
+    def test_gui_68_02_late_response_not_shown_for_other_version_or_selection(self):
+        r = subprocess.run(["node", str(ROOT / "tests/pattern_editor_gate.test.mjs")],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("response gate: PASS", r.stdout)
+
     def test_gui_68_03_to_05_browser_acceptance_script_exists(self):
         # Needs a real-browser run (bidirectional navigation, history restore,
         # 3 resolutions x light/dark x 125/150%, DOM/selected-ID/operation log).

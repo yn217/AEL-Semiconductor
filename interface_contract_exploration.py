@@ -28,14 +28,18 @@ def _check_id(value, what):
 
 
 def explore(channels, profile, registrations=None, obligations=None,
-            obligation_map=None, not_applicable=None):
+            obligation_map=None, not_applicable=None, known_combinations=None):
     """channels: [{id, profile, features:[...], clauses:{category:{kind:{value,sourceAnchors}}}}].
 
     registrations: {candidateId: combinationId} (docs 33-35 registration).
     obligations: set of known 09 obligation ids; obligation_map: {candidateId: [ids]}.
     not_applicable: {candidateId: {reason, sourceAnchors}}.
+    known_combinations: when given, every registration target must be in this set.
     """
     registrations, obligation_map = registrations or {}, obligation_map or {}
+    if known_combinations is not None and any(
+            ref not in set(known_combinations) for ref in registrations.values()):
+        raise ValueError("Registration refers to unknown combination")
     not_applicable, known = not_applicable or {}, set(obligations or ())
     seen, items = set(), []
     for channel in channels:

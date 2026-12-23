@@ -88,6 +88,86 @@ class SvaTimingTests(unittest.TestCase):
         self.assertEqual(timing.interpret(row)["status"], "unknown")
 
 
+NAMED_SRC = b"""module m(input logic clk, a, b);
+  sequence s1; a ##1 b; endsequence
+  a_named: assert property (@(posedge clk) s1 |-> b);
+  a_named_next: assert property (@(posedge clk) s1 |=> b);
+  a_simple: assert property (@(posedge clk) a |-> b);
+endmodule
+"""
+
+
+def _span(line=1, col=1, end_col=2):
+    return dict(startLine=line, startColumn=col, endLine=line, endColumn=end_col)
+
+
+def _row(ante_text="a", temporal=(), ante_extra=None, **comp):
+    ante = dict(text=ante_text, span=_span())
+    ante.update(ante_extra or {})
+    c = dict(clock=dict(span=_span(), text="@(posedge clk)"), implication="|->", antecedent=ante,
+             consequent=dict(text="b", span=_span(1, 10, 11)), temporal=list(temporal))
+    c.update(comp)
+    return dict(kind="assert", name="x", components=c)
+
+
+class SvaTimingBoundaryTests(unittest.TestCase):
+    def named(self, name):
+        rs = {r["name"]: r for r in sva.inspect_bytes(NAMED_SRC)["items"]}
+        return timing.interpret(rs[name])
+
+    def test_bare_identifier_reference_is_not_resolved(self):
+        for name, offset in (("a_named", 0), ("a_named_next", 1)):
+            result = self.named(name)
+            self.assertIn("named sequence reference is not resolved", result.get("note", ""))
+            self.assertEqual(result["relation"]["antecedentShape"], "single_cycle_syntax")
+            self.assertEqual(result["relation"]["consequentEdgeOffset"], offset)
+
+    def test_bare_identifier_note_only_for_identifier(self):
+        self.assertNotIn("note", timing.interpret(_row("a & b")))
+        # a plain signal is syntactically indistinguishable from a sequence name, so it is flagged too
+        self.assertIn("note", self.named("a_simple"))
+        self.assertIn("note", timing.interpret(_row("s1")))
+        self.assertIn("note", timing.interpret(_row("_s$1")))
+        self.assertNotIn("note", timing.interpret(_row("1s")))
+
+    def test_truncated_antecedent_without_sequence_is_unknown(self):
+        result = timing.interpret(_row("a ##", ante_extra=dict(truncated=True)))
+        self.assertEqual(result["status"], "unknown")
+        self.assertIsNone(result["relation"])
+
+    def test_temporal_limit_boundary(self):
+        filler = dict(kind="InvocationExpression", text="$rose(a)", span=_span(2, 1, 5))
+        self.assertEqual(timing.interpret(_row(temporal=[filler] * 15))["status"], "determined")
+        self.assertEqual(timing.interpret(_row(temporal=[filler] * 16))["status"], "unknown")
+
+    def test_sequence_inside_antecedent_only(self):
+        seq_in = dict(kind="DelayedSequenceExpr", text="a ##1 b", span=_span())
+        seq_out = dict(kind="DelayedSequenceExpr", text="c ##1 d", span=_span(5, 1, 9))
+        self.assertEqual(timing.interpret(_row(temporal=[seq_in]))["relation"]["antecedentShape"], "sequence")
+        self.assertEqual(timing.interpret(_row(temporal=[seq_out]))["relation"]["antecedentShape"],
+                         "single_cycle_syntax")
+
+    def test_empty_clock_and_missing_parts_are_unknown(self):
+        self.assertEqual(timing.interpret(_row(clock=None))["status"], "unknown")
+        self.assertEqual(timing.interpret(_row(consequent=None))["status"], "unknown")
+        self.assertEqual(timing.interpret(_row(antecedent=None))["status"], "unknown")
+
+    def test_unknown_implication_operators_are_unknown(self):
+        for op in ("#-#", "#=#", "->", ""):
+            self.assertEqual(timing.interpret(_row(implication=op))["status"], "unknown", op)
+
+    def test_version_and_profile_inputs_are_not_interpreted(self):
+        # 9.2 has no version/profile rule, so interpret() must not invent one.
+        base = timing.interpret(_row())
+        other = _row()
+        other.update(profileId="other-profile", version="v2", specVersion="9.9")
+        self.assertEqual(timing.interpret(other), base)
+        with self.assertRaises(TypeError):
+            timing.interpret(_row(), profile="other-profile")
+        self.assertNotIn("profile", base)
+        self.assertNotIn("version", base)
+
+
 import sva_assertion as sa
 
 
@@ -155,13 +235,61 @@ class SvaAssertionTests(unittest.TestCase):
         b = sa.evaluate_assertion(inst(ref="i2"), summ(ref="i2"))
         self.assertEqual(sa.evaluate_checkpoint(self.cp(), [a, b])["reason"], "aggregation_rule_not_approved")
         self.assertEqual(sa.evaluate_checkpoint(self.cp(), [a, b], dict(approved=False))["status"], "unknown")
-        self.assertEqual(sa.evaluate_checkpoint(self.cp(), [a, b], dict(approved=True))["status"], "supported")
         assume = sa.evaluate_assertion(inst("assume", "i3"), summ(ref="i3"))
         r = sa.evaluate_checkpoint(self.cp(), [assume])
         self.assertEqual(r["reason"], "no_assert_evidence")
         self.assertEqual(sa.evaluate_checkpoint(dict(id="c"), [a])["reason"], "checkpoint_needs_undefined")
+        empty = self.cp(needs=dict(antecedent="a", observation="", completion=None))
+        self.assertEqual(sa.evaluate_checkpoint(empty, [a])["missing"], ["observation", "completion"])
+
+    RULE = dict(approved=True, ruleId="r1", source="docs/x", approvedBy="reviewer")
+
+    def test_aggregation_provenance_and_undefined_content(self):
+        a = sa.evaluate_assertion(inst(ref="i1"), summ())
+        b = sa.evaluate_assertion(inst(ref="i2"), summ(ref="i2"))
+        r = sa.evaluate_checkpoint(self.cp(), [a, b], dict(approved=True))
+        self.assertEqual(r["reason"], "aggregation_rule_not_approved")
+        self.assertEqual(r["problems"], ["missing_ruleId", "missing_source", "missing_approvedBy"])
+        self.assertEqual(sa.validate_aggregation_rule(self.RULE), [])
+        self.assertEqual(sa.validate_aggregation_rule(dict(self.RULE, source="")), ["missing_source"])
+        # even a provenance-complete rule has no content defined by the spec: never met/failed/supported
+        r = sa.evaluate_checkpoint(self.cp(), [a, b], self.RULE)
+        self.assertEqual((r["status"], r["reason"]), ("unknown", "aggregation_rule_content_undefined"))
         bad = sa.evaluate_assertion(inst(ref="i2"), summ(ref="i2", failCount=1))
-        self.assertEqual(sa.evaluate_checkpoint(self.cp(), [a, bad], dict(approved=True))["status"], "failed")
+        r = sa.evaluate_checkpoint(self.cp(), [a, bad], self.RULE)
+        self.assertEqual(r["status"], "unknown")
+        self.assertEqual([s for _, s in r["perAssertion"]], ["nonvacuous_pass", "failed"])
+
+    def test_checkpoint_matches_needs_against_evidence(self):
+        ok = sa.evaluate_assertion(inst(), summ())
+        r = sa.evaluate_checkpoint(self.cp(), [ok])
+        self.assertEqual(r["needChecks"], dict(antecedent="satisfied", observation="satisfied", completion="satisfied"))
+        self.assertEqual(sa.check_needs(dict(attemptCount=0, nonvacuousPassCount=0, failCount=0, pendingCount=0)),
+                         dict(antecedent="unsatisfied", observation="unsatisfied", completion="satisfied"))
+        self.assertEqual(sa.check_needs(dict(attemptCount=3, nonvacuousPassCount=0, failCount=0, pendingCount=1)),
+                         dict(antecedent="unsatisfied", observation="satisfied", completion="unsatisfied"))
+        self.assertEqual(sa.check_needs(dict(attemptCount=3, nonvacuousPassCount=None, failCount=0, pendingCount=None)),
+                         dict(antecedent="unknown", observation="satisfied", completion="unknown"))
+
+    def test_checkpoint_does_not_pass_on_inconsistent_or_missing_evidence(self):
+        # a forged "nonvacuous_pass" whose counts do not support the needs must not become supported
+        forged = dict(kind="assert", instanceRef="i1", status="nonvacuous_pass",
+                      counts=dict(attemptCount=3, nonvacuousPassCount=0, failCount=0, pendingCount=1))
+        r = sa.evaluate_checkpoint(self.cp(), [forged])
+        self.assertEqual((r["status"], r["unmet"]), ("unmet_needs", ["antecedent", "completion"]))
+        unknown = dict(forged, counts=dict(attemptCount=3, nonvacuousPassCount=None, failCount=0, pendingCount=0))
+        self.assertEqual(sa.evaluate_checkpoint(self.cp(), [unknown])["reason"], "need_evidence_unknown")
+        nocounts = dict(kind="assert", instanceRef="i1", status="nonvacuous_pass")
+        self.assertEqual(sa.evaluate_checkpoint(self.cp(), [nocounts])["status"], "unknown")
+        for kw in (dict(failCount=1), dict(nonvacuousPassCount=0, disabledCount=5), dict(attemptCount=0, nonvacuousPassCount=0)):
+            res = sa.evaluate_assertion(inst(), summ(**kw))
+            self.assertNotIn(sa.evaluate_checkpoint(self.cp(), [res])["status"], ("supported", "partial"))
+
+    def test_single_assert_status_is_not_reordered(self):
+        for kw, want in ((dict(failCount=1), "failed"), (dict(pendingCount=1), "pending"),
+                         (dict(attemptCount=0, nonvacuousPassCount=0), "attempt0")):
+            res = sa.evaluate_assertion(inst(), summ(**kw))
+            self.assertEqual(sa.evaluate_checkpoint(self.cp(), [res])["status"], want)
 
 
 if __name__ == "__main__":

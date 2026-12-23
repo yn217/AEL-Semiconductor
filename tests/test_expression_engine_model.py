@@ -123,6 +123,48 @@ class ContextResultTests(unittest.TestCase):
         a, b = context(), context(snapshotId='s2')
         self.assertNotEqual(json.dumps(a, sort_keys=True), json.dumps(b, sort_keys=True))
         self.assertEqual(m.context_problems(b), [])
+        self.assertNotEqual(m.context_identity(a), m.context_identity(b))
+        self.assertNotEqual(m.context_identity(a), m.context_identity(context(profileId='p2')))
+        self.assertEqual(m.context_identity(a), m.context_identity(context(inputDigest='sha256:cd')))
+
+    def test_snapshot_or_profile_mismatch_is_rejected(self):
+        self.assertEqual(m.context_mismatch_problems(context(), context()), [])
+        self.assertTrue(m.context_mismatch_problems(context(), context(snapshotId='s2')))
+        self.assertTrue(m.context_mismatch_problems(context(), context(profileId='p2')))
+        self.assertTrue(m.context_mismatch_problems(context(), context(profileId='')))  # invalid side
+
+    def test_function_spec_version_difference_is_rejected(self):
+        call = node('call', [lit(dict(type='UInt', value='1'))], id='f', function='clog2', functionSpecVersion='1')
+        self.assertEqual(m.function_version_problems(call, dict(clog2='1')), [])
+        self.assertTrue(m.function_version_problems(call, dict(clog2='2')))
+        self.assertTrue(m.function_version_problems(call, {}))  # no known version: not guessed
+        nested = node('unary', [call], id='u', operator='!')
+        self.assertTrue(m.function_version_problems(nested, dict(clog2='2')))
+
+    def test_missing_evidence_is_unknown_not_a_value(self):
+        tree = node('binary', [ref('a'), ref('b')], id='root', operator='&&')
+        tree['children'][0]['ref']['symbolRef'] = 'a'
+        tree['children'][1]['ref']['symbolRef'] = 'zz'
+        result = m.result_if_evidence_missing(tree, context())
+        self.assertEqual(result['status'], 'unknown')
+        self.assertNotIn('value', result)
+        self.assertEqual(m.result_problems(result), [])
+        self.assertTrue(result['diagnosticRefs'])
+        self.assertEqual(result['dependencyRefs'], ['zz'])  # 'a' is bound
+        self.assertEqual(result['inputDigest'], 'sha256:ab')
+
+    def test_time_point_is_part_of_the_evidence(self):
+        tree = ref('a')
+        tree['ref'].update(symbolRef='a', phase='sampled', cycleOffset=1)  # bound only at offset 0
+        self.assertEqual(m.result_if_evidence_missing(tree, context())['status'], 'unknown')
+        tree['ref']['cycleOffset'] = 0
+        self.assertIsNone(m.result_if_evidence_missing(tree, context()))  # decided elsewhere
+        tree['ref']['phase'] = 'pre_sample'
+        self.assertEqual(m.result_if_evidence_missing(tree, context())['status'], 'unknown')
+
+    def test_invalid_input_is_not_turned_into_unknown(self):
+        self.assertIsNone(m.result_if_evidence_missing(node('mux'), context()))
+        self.assertIsNone(m.result_if_evidence_missing(ref(), context(phase='x')))
 
     def test_result_statuses(self):
         digest = dict(diagnosticRefs=[], dependencyRefs=['sym.a'], inputDigest='sha256:ab')

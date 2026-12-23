@@ -3,9 +3,31 @@
 Core-only judgement. Anything the policy does not state is returned as "unknown", never guessed.
 """
 import math
+import struct
 
 CLASSES = ("match", "value_mismatch", "order_violation", "extra", "duplicate", "stale_epoch", "ambiguous", "unknown")
 ORIGINS = ("spec", "approved_input")
+
+
+def _ordered(x):
+    """Map a float64 to an integer so that adjacent representable values differ by 1."""
+    bits = struct.unpack(">q", struct.pack(">d", x))[0]
+    return bits if bits >= 0 else -(bits & 0x7FFFFFFFFFFFFFFF)
+
+
+def check_error_budget(budget, observed):
+    """docs/38 ErrorBudget {metric,limit,domain,zeroReferencePolicy} plus the required statistic (max or mean).
+
+    observed maps statistic name to the measured error. A mean never satisfies a max requirement.
+    """
+    stat = budget.get("statistic")
+    if stat not in ("max", "mean") or budget.get("limit") is None:
+        return dict(status="unknown", detail="statistic or limit not stated")
+    if stat not in observed:
+        extra = " (mean error cannot satisfy a max-error requirement)" if stat == "max" and "mean" in observed else ""
+        return dict(status="unknown", detail="required statistic %r not observed%s" % (stat, extra))
+    ok = observed[stat] <= budget["limit"]
+    return dict(status="ok" if ok else "mismatch", detail="%s error %r limit %r" % (stat, observed[stat], budget["limit"]))
 
 
 def _compare_field(rule, expected, actual):
@@ -23,8 +45,29 @@ def _compare_field(rule, expected, actual):
         if policy == "mismatch":
             return "mismatch", "specialValuePolicy=mismatch"
         return "unknown", "unrecognized specialValuePolicy"
+    domain = rule.get("domain")
+    if domain is not None and isinstance(expected, (int, float)):
+        lo, hi = domain.get("min"), domain.get("max")
+        if (lo is not None and expected < lo) or (hi is not None and expected > hi):
+            return "unknown", "expected value outside ErrorBudget domain"
     if metric == "exact":
         return ("ok" if expected == actual else "mismatch"), "exact"
+    if metric == "bit_exact":
+        if isinstance(expected, float) or isinstance(actual, float):
+            if not (isinstance(expected, float) and isinstance(actual, float)):
+                return "mismatch", "bit_exact: float vs non-float"
+            same = struct.pack(">d", expected) == struct.pack(">d", actual)
+        else:
+            same = type(expected) is type(actual) and expected == actual
+        return ("ok" if same else "mismatch"), "bit_exact"
+    if metric == "ulp":
+        limit = rule.get("limit")
+        if limit is None:
+            return "unknown", "ulp metric without limit"
+        if rule.get("format") != "float64" or not isinstance(expected, float) or not isinstance(actual, float):
+            return "unknown", "ulp metric needs format=float64 and float values"
+        dist = abs(_ordered(expected) - _ordered(actual))
+        return ("ok" if dist <= limit else "mismatch"), "ulp err=%r limit=%r" % (dist, limit)
     if metric in ("abs", "rel"):
         limit = rule.get("limit")
         if limit is None:
@@ -67,15 +110,25 @@ class Scoreboard:
         self._seq = 0
         self._pending = []
         self._done = []  # matched expected records, kept to recognise duplicates
+        self._dut_fields = []
+        self._unclaimed = []
         self.results = []
 
-    def accept(self, key, fields, origin, time=0, source_refs=()):
-        """Register an expected transaction at its accept event. Expectations must not be derived from DUT output."""
+    def accept(self, key, fields, origin, time=0, source_refs=(), profile_id=None):
+        """Register an expected transaction at its accept event. Expectations must not be derived from DUT output.
+
+        Beyond the origin label, an expectation is rejected when it is the very object a DUT response carried, or
+        when it equals a DUT response for the same key and epoch that no expectation had claimed (copied after the fact).
+        """
         if origin not in ORIGINS:
             raise ValueError("expected values must come from the spec or approved input, not %r" % (origin,))
+        if any(fields is f for f in self._dut_fields):
+            raise ValueError("expected fields are the DUT response object")
+        if any(k == key and e == self.epoch and f == dict(fields) for k, e, f in self._unclaimed):
+            raise ValueError("expected fields copy an unclaimed DUT response")
         self._seq += 1
         exp = dict(key=key, epoch=self.epoch, acceptOrder=self._seq, expectedFields=dict(fields),
-                   sourceRefs=list(source_refs), acceptTime=time)
+                   sourceRefs=list(source_refs), acceptTime=time, profileId=profile_id)
         self._pending.append(exp)
         return exp
 
@@ -98,11 +151,17 @@ class Scoreboard:
         self.results.append(r)
         return r
 
-    def respond(self, key, fields, epoch=None, time=0, ref=None):
+    def respond(self, key, fields, epoch=None, time=0, ref=None, profile_id=None):
         actual = dict(key=key, fields=dict(fields), ref=ref)
         epoch = self.epoch if epoch is None else epoch
         ev = dict(time=time)
+        self._dut_fields.append(fields)
         same = [e for e in self._pending if e["key"] == key and e["epoch"] == epoch]
+        if not same:
+            self._unclaimed.append((key, epoch, dict(fields)))
+        if profile_id is not None and any(e["profileId"] is not None and e["profileId"] != profile_id for e in same):
+            return self._emit("unknown", same[0], actual,
+                              [dict(field=None, status="unknown", detail="expectation recorded for a different profile")], ev)
         if not same:
             if any(d["key"] == key and d["epoch"] == epoch for d in self._done):
                 return self._emit("duplicate", None, actual, [], ev)
@@ -219,6 +278,20 @@ def classify_evidence(evidence, model, snapshot_id, profile_id):
     return dict(state="current", reason="")
 
 
+def select_evidence(evidence, snapshot_id, profile_id):
+    """Keep only evidence recorded for exactly this snapshot and profile; never mix others."""
+    if not snapshot_id or not profile_id:
+        return []
+    return [e for e in evidence if e.get("snapshot") == snapshot_id and e.get("profile") == profile_id]
+
+
+def summarize_actuals(evidence):
+    """List evidence ids that count as actual results; not-run, unrecorded and demo evidence are excluded."""
+    executed = [e["id"] for e in evidence
+                if not e.get("demo") and e.get("status") not in (None, "not_run")]
+    return dict(executed=executed)
+
+
 def cross_references(entries):
     """Link formula, monitor, scoreboard and expected/actual transactions in both directions."""
     ids = {e["id"] for e in entries}
@@ -233,6 +306,28 @@ def cross_references(entries):
     return dict(links={k: sorted(v) for k, v in links.items()}, dangling=dangling)
 
 
+def build_scoreboard_links(rows, known_anchors=None):
+    """Forward (result -> anchor/code/evidence) and backward (anchor/evidence -> results) links.
+
+    When known_anchors is given, a spec anchor outside it is rejected; without it anchors are not verified.
+    """
+    fwd, back = {}, {}
+    for row in rows:
+        result = row.get("result")
+        if not isinstance(result, str) or not result:
+            raise ValueError("link row needs a result id")
+        if result in fwd:
+            raise ValueError("duplicate result id %r" % (result,))
+        anchor = row.get("spec_anchor")
+        if anchor and known_anchors is not None and anchor not in known_anchors:
+            raise ValueError("unresolved spec anchor %r" % (anchor,))
+        fwd[result] = {k: row.get(k) for k in ("spec_anchor", "code_ref", "evidence")}
+        for k in ("spec_anchor", "evidence"):
+            if row.get(k):
+                back.setdefault(row[k], []).append(result)
+    return fwd, back
+
+
 def runner_decision(runner):
     """Model auto-execution is deferred: only a later-phase, explicitly permitted runner may run."""
     if not isinstance(runner, dict) or runner.get("permitted") is not True:
@@ -240,3 +335,22 @@ def runner_decision(runner):
     if runner.get("phase") != "later":
         return dict(allowed=False, reason="automatic execution is not in MVP scope")
     return dict(allowed=True, reason="")
+
+
+def view(model, rtl_digests, evidence, runner, snapshot_id, profile_id):
+    """Read-only judgement for the API/Viewer, pinned to snapshot and profile. Nothing is run."""
+    if not isinstance(model, dict):
+        raise ValueError("model must be an object")
+    if not isinstance(rtl_digests, list) or not isinstance(evidence, list):
+        raise ValueError("rtlDigests and evidence must be arrays")
+    ids = [e.get("id") if isinstance(e, dict) else None for e in evidence]
+    if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids):
+        raise ValueError("every evidence entry needs a unique string id")
+    items = []
+    for e in evidence:
+        c = classify_evidence(e, model, snapshot_id, profile_id)
+        items.append(dict(id=e["id"], state=c["state"], reason=c["reason"], kept=c.get("kept", False)))
+    return dict(snapshotId=snapshot_id, profileId=profile_id,
+                independence=assess_independence(model, rtl_digests),
+                evidence=items,
+                runner=runner_decision(runner))

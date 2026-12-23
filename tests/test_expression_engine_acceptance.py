@@ -32,11 +32,10 @@ def val(result):
     if result['status'] != 'value':
         return None
     v = result['value']
-    return v['value'] if v['type'] in ('Bool', 'Int') else v
+    return v['value'] if v['type'] in ('Bool', 'Int', 'UInt') else v
 
 
 class ExprD01(unittest.TestCase):
-    @unittest.expectedFailure
     def test_int_255_plus_1_is_256(self):
         r = run('255 + 1')
         self.assertEqual((r['status'], val(r)), ('value', 256))
@@ -46,12 +45,10 @@ class ExprD01(unittest.TestCase):
 
 
 class ExprD02(unittest.TestCase):
-    @unittest.expectedFailure
     def test_division_truncates_toward_zero(self):
         r = run('-7 / 3')
         self.assertEqual((r['status'], val(r)), ('value', -2))
 
-    @unittest.expectedFailure
     def test_remainder_takes_dividend_sign(self):
         r = run('-7 % 3')
         self.assertEqual((r['status'], val(r)), ('value', -1))
@@ -97,24 +94,19 @@ class ExprD05(unittest.TestCase):
 
 
 class ExprD06(unittest.TestCase):
-    @unittest.expectedFailure
     def test_clog2_zero_is_error(self):
         self.assertEqual(run('clog2(0)')['status'], 'error')
 
-    @unittest.expectedFailure
     def test_clog2_valid(self):
         r = run('clog2(5)')
         self.assertEqual((r['status'], val(r)), ('value', 3))
 
-    @unittest.expectedFailure
     def test_division_by_zero_is_error(self):
         self.assertEqual(run('5 / 0')['status'], 'error')
 
-    @unittest.expectedFailure
     def test_wrap_inc_out_of_range_is_error(self):
         self.assertEqual(run('wrap_inc(8, 8)')['status'], 'error')
 
-    @unittest.expectedFailure
     def test_wrap_inc_in_range_wraps(self):
         r = run('wrap_inc(7, 8)')
         self.assertEqual((r['status'], val(r)), ('value', 0))
@@ -125,12 +117,10 @@ class ExprD07(unittest.TestCase):
     def cyc(domain):
         return dict(type='Int', value=1, domain=domain)
 
-    @unittest.expectedFailure
     def test_cross_domain_cycle_addition_rejected(self):
         r = run('a + b', dict(a=self.cyc('clk_a'), b=self.cyc('clk_b')))
         self.assertEqual(r['status'], 'error')
 
-    @unittest.expectedFailure
     def test_same_domain_cycle_addition_accepted(self):
         r = run('a + b', dict(a=self.cyc('clk_a'), b=self.cyc('clk_a')))
         self.assertEqual((r['status'], val(r)), ('value', 2))
@@ -140,17 +130,14 @@ class ExprD08(unittest.TestCase):
     def test_disallowed_function_rejected(self):
         self.assertIn(run('system(1)')['status'], ('error', 'unsupported'))
 
-    @unittest.expectedFailure
     def test_allowed_function_is_evaluated(self):
         r = run('min(1, 2) == 1')
         self.assertEqual((r['status'], val(r)), ('value', True))
 
-    @unittest.expectedFailure
     def test_huge_ast_hits_limit(self):
         text = ' && '.join(['x'] * expr_eval.MAX_NODES)
         self.assertEqual(run(text, dict(x=boolean(True)))['status'], 'limit')
 
-    @unittest.expectedFailure
     def test_deep_nesting_hits_limit(self):
         text = '(' * 200 + 'x' + ')' * 200
         self.assertEqual(run(text, dict(x=boolean(True)))['status'], 'limit')
@@ -175,7 +162,6 @@ class ExprD09(unittest.TestCase):
 
 
 class Sys9001(unittest.TestCase):
-    @unittest.expectedFailure
     def test_8bit_unsigned_255_plus_1_8bit_vs_extended(self):
         self.assertEqual(val(run('255 + 1')), 256)
         self.assertNotEqual(run("8'hff + 8'h01")['status'], 'value')
@@ -199,7 +185,6 @@ class Sys9002(unittest.TestCase):
     def tagged(snapshot, profile):
         return dict(bits('1'), snapshotId=snapshot, profileId=profile)
 
-    @unittest.expectedFailure
     def test_mixed_snapshot_or_profile_rejected(self):
         self.assertTrue(hasattr(expr_eval, 'evaluate_in_context'), 'no EvalContext API')
         ctx = dict(snapshotId='s1', profileId='p1')
@@ -207,7 +192,6 @@ class Sys9002(unittest.TestCase):
             r = expr_eval.evaluate_in_context('x == y', ctx, dict(x=self.tagged(*other), y=self.tagged('s1', 'p1')))
             self.assertEqual(r['status'], 'error', other)
 
-    @unittest.expectedFailure
     def test_same_snapshot_and_profile_accepted(self):
         self.assertTrue(hasattr(expr_eval, 'evaluate_in_context'), 'no EvalContext API')
         r = expr_eval.evaluate_in_context('x == y', dict(snapshotId='s1', profileId='p1'),
@@ -216,7 +200,6 @@ class Sys9002(unittest.TestCase):
 
 
 class Sys9003(unittest.TestCase):
-    @unittest.expectedFailure
     def test_failure_and_unsupported_are_explicit_and_not_value(self):
         for text, status in (("8'hff + 8'h01", 'unsupported'), ('a ? b : c', 'unsupported'), ('5 / 0', 'error')):
             r = run(text)
@@ -245,7 +228,6 @@ class Sys9004(unittest.TestCase):
         for want in ('EXPR-D01-A', 'EXPR-D02-A', 'EXPR-D03-A', 'EXPR-D06-A'):
             self.assertIn(want, ids)
 
-    @unittest.expectedFailure
     def test_every_oracle_case_runs_and_matches(self):
         failures = []
         for case in CASES['expression']:

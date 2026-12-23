@@ -1,6 +1,4 @@
 """#435: docs/64 acceptance (V64-AT-01..05, SB-D01..D06). Expected values are hand-written from the spec, not copied from output.
-
-AT-03/04/05 need product functions that do not exist yet; those tests fail by design (no skip/xfail).
 """
 import sys
 import unittest
@@ -85,9 +83,12 @@ class At(unittest.TestCase):
         self.assertEqual({r["expectedRef"][0]: r["status"] for r in s.finish(0)}["M"], "pending")
         self.assertEqual({r["expectedRef"][0]: r["status"] for r in s.finish(10)}["M"], "missing")
 
-    @unittest.expectedFailure
     def test_at03_bidirectional_navigation(self):
-        links = need("build_scoreboard_links")
+        build = need("build_scoreboard_links")
+
+        def links(rows):
+            return build(rows, known_anchors={"ANC-1"})
+
         fwd, back = links([dict(result="R1", spec_anchor="ANC-1", code_ref="model.py:3", evidence="EV-1")])
         self.assertEqual(fwd["R1"], dict(spec_anchor="ANC-1", code_ref="model.py:3", evidence="EV-1"))
         self.assertEqual(back["ANC-1"], ["R1"])
@@ -95,19 +96,20 @@ class At(unittest.TestCase):
         with self.assertRaises(ValueError):
             links([dict(result="R2", spec_anchor="ANC-404", code_ref=None, evidence=None)])
 
-    @unittest.expectedFailure
     def test_at04_snapshot_profile_not_mixed(self):
         select = need("select_evidence")
-        ev = [dict(id="E1", snapshot="S1", profile="P1"), dict(id="E2", snapshot="S2", profile="P1"), dict(id="E3", snapshot="S1", profile="P2")]
+        ev = [dict(id="E1", snapshot="S1", profile="P1"), dict(id="E2", snapshot="S2", profile="P1"), dict(id="E3", snapshot="S1", profile="P2"), dict(id="E4")]
         self.assertEqual([e["id"] for e in select(ev, "S1", "P1")], ["E1"])
         self.assertEqual(select(ev, "S9", "P1"), [])
+        self.assertEqual(select(ev, None, None), [])
+        self.assertNotIn("E1", [e["id"] for e in select(ev, "S1", "P2")])
 
-    @unittest.expectedFailure
     def test_at05_unrun_and_demo_excluded(self):
         summarize = need("summarize_actuals")
-        ev = [dict(id="E1", status="pass", demo=False), dict(id="E2", status="not_run", demo=False), dict(id="E3", status="pass", demo=True)]
+        ev = [dict(id="E1", status="pass", demo=False), dict(id="E2", status="not_run", demo=False), dict(id="E3", status="pass", demo=True), dict(id="E4")]
         self.assertEqual(summarize(ev)["executed"], ["E1"])
         self.assertEqual(summarize([])["executed"], [])
+        self.assertEqual(summarize([dict(id="E5", status="fail")])["executed"], ["E5"])
 
 
 if __name__ == "__main__":

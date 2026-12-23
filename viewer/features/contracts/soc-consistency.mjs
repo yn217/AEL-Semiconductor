@@ -1,6 +1,6 @@
 // docs/54 9.4: hierarchical SoC diagnostics with navigation to both IP sources.
 // Judgement stays in Core; this module only groups, labels and routes what Core returned.
-const KNOWN = new Set(['fail', 'pass', 'partial', 'unknown', 'not-applicable', 'unjudged'])
+const KNOWN = new Set(['fail', 'pass', 'partial', 'unknown', 'not-applicable', 'unjudged', 'stale', 'derived'])
 const ROLES = ['spec', 'rtl', 'diagram']
 
 export function findingState(finding, context) {

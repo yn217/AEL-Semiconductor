@@ -1,4 +1,5 @@
 from copy import deepcopy
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -103,6 +104,76 @@ class DftExplorationTests(unittest.TestCase):
         for spec in bad:
             with self.assertRaises(ValueError, msg=spec):
                 explore(spec, obligations=['OB-1'])
+
+
+OB_DIR = Path(__file__).resolve().parents[1] / 'examples' / 'axi_write_arbiter' / '.sael' / 'obligations'
+
+
+def real_obligations():
+    return [json.loads(p.read_text(encoding='utf8')) for p in sorted(OB_DIR.glob('*.json'))]
+
+
+class RegistrationTests(unittest.TestCase):
+    def test_registers_unexplored_and_stale_only_and_splits_interaction_families(self):
+        from decision_table import dft_candidate_rows
+        from interaction_cases import dft_interaction_candidates, DFT_INTERACTION_FAMILIES
+        base = explore(SPEC)
+        ids = [c['id'] for c in base['candidates']]
+        spec = dict(deepcopy(SPEC), dispositions=[
+            dict(candidateId=ids[0], status='explored', evidenceRefs=['R']),
+            dict(candidateId=ids[2], status='not_applicable', reason='n/a', sourceAnchorRefs=['A9']),
+            dict(candidateId=ids[3], status='explored', evidenceRefs=['R'], snapshot='S0')])
+        r = explore(spec)
+        rows, reg = dft_candidate_rows('T1', 'P1', r)
+        self.assertEqual(set(reg), set(ids) - {ids[0], ids[2]})
+        self.assertTrue(all(x['verified'] is False and x['specificationState'] == 'unknown' for x in rows))
+        inter, ireg = dft_interaction_candidates('T1', 'P1', r)
+        fam = {c['id']: c['family'] for c in r['candidates']}
+        self.assertTrue(ireg and all(fam[k] in DFT_INTERACTION_FAMILIES for k in ireg))
+        self.assertTrue(any(fam[k] == 'mode_entry_exit' for k in reg))
+        self.assertFalse(any(fam[k] == 'mode_entry_exit' for k in ireg))
+        self.assertTrue(all(c['behaviorVerified'] is False and c['timing'] == 'unknown' for c in inter))
+
+    def test_unknown_candidates_are_not_registered(self):
+        from decision_table import dft_candidate_rows
+        spec = deepcopy(SPEC)
+        del spec['memoryTests'][0]['repairPolicy']
+        r = explore(spec)
+        unknown = {c['id'] for c in r['candidates'] if c['status'] == 'unknown'}
+        self.assertTrue(unknown)
+        self.assertFalse(unknown & set(dft_candidate_rows('T1', 'P1', r)[1]))
+
+    def test_registration_ids_depend_on_table_and_profile(self):
+        from decision_table import dft_candidate_rows
+        r = explore(SPEC)
+        a = dft_candidate_rows('T1', 'P1', r)[1]
+        self.assertNotEqual(a, dft_candidate_rows('T2', 'P1', r)[1])
+        self.assertNotEqual(a, dft_candidate_rows('T1', 'P2', r)[1])
+
+
+class RealObligationMappingTests(unittest.TestCase):
+    def setUp(self):
+        from decision_table import dft_candidate_rows
+        self.r = explore(SPEC)
+        self.regs = dft_candidate_rows('T1', 'default', self.r)[1]
+        self.obs = real_obligations()
+        self.ids = sorted(self.regs)
+
+    def test_maps_to_real_09_obligations_and_leaves_rest_unmapped(self):
+        from coverage_report import map_dft_candidates_to_obligations as m
+        result = m(self.regs, {self.ids[0]: ['OB-AWA-01']}, self.obs, 'default')
+        self.assertEqual(result['counts']['mapped'], 1)
+        self.assertEqual(result['counts']['unmapped'], len(self.ids) - 1)
+        self.assertEqual((result['counts']['evaluated'], result['counts']['passed']), (0, 0))
+
+    def test_unknown_other_profile_deprecated_and_unregistered_stay_unmapped(self):
+        from coverage_report import map_dft_candidates_to_obligations as m
+        self.assertEqual(m(self.regs, {self.ids[0]: ['OB-AWA-99']}, self.obs, 'default')['counts']['mapped'], 0)
+        self.assertEqual(m(self.regs, {self.ids[0]: ['OB-AWA-01']}, self.obs, 'other')['counts']['mapped'], 0)
+        dep = [dict(o, lifecycle='deprecated') for o in self.obs]
+        self.assertEqual(m(self.regs, {self.ids[0]: ['OB-AWA-01']}, dep, 'default')['counts']['mapped'], 0)
+        with self.assertRaises(ValueError):
+            m(self.regs, {'DFTX-NOPE': ['OB-AWA-01']}, self.obs, 'default')
 
 
 if __name__ == '__main__':

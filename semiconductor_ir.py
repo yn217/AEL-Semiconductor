@@ -10,6 +10,7 @@ import threading
 from hashlib import sha256
 from types import MappingProxyType
 import json
+import os
 import re
 from pathlib import Path
 
@@ -128,16 +129,21 @@ def _type_errors(node, err):
 
 
 def _selection_errors(sel, err):
-    kind = sel.get("selectionKind") if isinstance(sel, dict) else None
+    kind = sel.get("kind") if isinstance(sel, dict) else None
     if kind not in ENUMS["selectionKind"]:
-        err("selection", "selectionKind must be one of %s" % ", ".join(ENUMS["selectionKind"]))
+        err("selection", "kind must be one of %s" % ", ".join(ENUMS["selectionKind"]))
         return
     expected = {"whole": set(), "packed_slice": {"left", "right"}, "unpacked_index": {"index"},
-                "dynamic": {"certainty", "rangeLeft", "rangeRight"}}[kind]
-    if set(sel) - {"selectionKind"} != expected:
+                "dynamic": {"certainty", "low", "high"}}[kind]
+    extra = set(sel) - {"kind"}
+    if kind == "dynamic":
+        valid = extra == expected or extra == {"certainty"}
+    else:
+        valid = extra == expected
+    if not valid:
         err("selection", "%s selection needs exactly %s" % (kind, sorted(expected) or "no extra fields"))
         return
-    for field in ("left", "right", "index", "rangeLeft", "rangeRight"):
+    for field in ("left", "right", "index", "low", "high"):
         if field in sel and not _is_int(sel[field]):
             err("selection." + field, "must be an integer")
     if kind == "dynamic" and sel["certainty"] not in ("conservative", "unknown"):
@@ -531,6 +537,83 @@ class IRStore:
                 if any((m[k]["layer"], m[k]["id"]) == (layer, node_id) for k in ("fromRef", "toRef"))]
 
 
+def id_scope(layer):
+    """intent ids are canonical (project-wide, docs/19 3); analysis-layer ids are scoped to one snapshot/profile."""
+    if layer == "intent":
+        return "canonical"
+    if layer in ANALYSIS_LAYERS:
+        return "analysis"
+    raise IRError("IR-ID", f"layer 不正: {layer!r}")
+
+
+def resolve_anchor(ref, anchors):
+    """Resolve only against the persistent anchor registry (docs/19 Anchor); an analysis id is never an anchor.
+
+    Returns the anchor, or None (unknown) when ref is not a registered anchor id.
+    """
+    if not isinstance(ref, str) or not isinstance(anchors, dict):
+        return None
+    return anchors.get(ref)
+
+
+def make_node(kind,sourceSpans=None, reason=None, layer="syntax", snapshotId=None, profileId=None, adapter="ir"):
+    spans = list(sourceSpans or [])
+    if not spans and not reason:
+        raise IRError("IR-SPAN", "原文位置の無いノードには生成理由が必要")
+    origin = {"adapter": adapter, "inputDigest": "none", "sourceSpans": spans}
+    if reason:
+        origin["generatedReason"] = reason
+    digest = sha256(json.dumps([kind, layer, snapshotId, profileId, spans, reason], sort_keys=True).encode()).hexdigest()
+    node = {"id": "N-" + digest[:12], "kind": kind, "layer": layer, "origin": origin}
+    if snapshotId is not None:
+        node["snapshotId"] = snapshotId
+    if profileId is not None:
+        node["profileId"] = profileId
+    return node
+
+
+def link(nodes):
+    nodes = list(nodes)
+    if len({(n.get("snapshotId"), n.get("profileId")) for n in nodes}) > 1:
+        raise IRError("IR-XVERSION", "異なる snapshot/profile の混用は不可")
+    return nodes
+
+
+def unresolved_type(module, port):
+    return {"kind": "Type", "typeKind": "Unknown", "width": None, "widthState": "unknown",
+            "reason": "unresolved module %s: width of port %s is not defined" % (module, port)}
+
+
+def load_manual_cases(path):
+    """Read M2 manual operation-combination cases (docs/33-36) as intent-layer candidates.
+
+    The cases carry their own specificationState/verificationState/executionState; none is
+    promoted. Missing states stay "unknown" instead of being inferred.
+    """
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    cases = data.get("cases") if isinstance(data, dict) else None
+    if not isinstance(cases, list):
+        raise IRError("cases が配列でない")
+    nodes = []
+    for case in cases:
+        if not isinstance(case, dict):
+            raise IRError("case はobject")
+        _text(case, "id")
+        ops = case.get("operations")
+        if not isinstance(ops, list) or not ops or not all(isinstance(o, str) and o for o in ops):
+            raise IRError("%s: operations が不正" % case["id"])
+        node = {"id": case["id"], "kind": "OperationCombinationCase", "layer": "intent",
+                "operations": list(ops), "relation": case.get("relation", "unknown"),
+                "requirements": list(case.get("requirements", [])), "expected": case.get("expected"),
+                "specificationState": case.get("specificationState", "unknown"),
+                "verificationState": case.get("verificationState", "unknown"),
+                "executionState": case.get("executionState", "unknown")}
+        validate_store_node(node)
+        nodes.append(node)
+    return nodes
+
+
 SCHEMA = candidate_schema()
 _VALIDATOR = Draft202012Validator({k: v for k, v in SCHEMA.items() if k != "allOf"})
 
@@ -703,6 +786,120 @@ def dynamic_select(endpoint, candidate_lo=None, candidate_hi=None, certainty="co
             "certainty": certainty}
 
 
+def lsb_offset(left, right, index):
+    return index_to_offset(declared_range(left, right), index)
+
+
+def declared_index(left, right, offset):
+    return offset_to_index(declared_range(left, right), offset)
+
+
+def _pos_width(value, name):
+    if type(value) is not int or value < 1:
+        raise IRError("width", f"{name} must be a positive integer")
+    return value
+
+
+def _check_value(value, width):
+    if type(value) is not int or value < 0 or value >> width:
+        raise IRError("value", f"value does not fit in {width} bits")
+
+
+def sign_extend(value, from_width, to_width):
+    _pos_width(from_width, "from_width"), _pos_width(to_width, "to_width")
+    if to_width < from_width:
+        raise IRError("conversion", f"sign_extend cannot narrow {from_width} to {to_width}")
+    _check_value(value, from_width)
+    if value >> (from_width - 1):
+        value |= ((1 << to_width) - 1) ^ ((1 << from_width) - 1)
+    return value
+
+
+def zero_extend(value, from_width, to_width):
+    _pos_width(from_width, "from_width"), _pos_width(to_width, "to_width")
+    if to_width < from_width:
+        raise IRError("conversion", f"zero_extend cannot narrow {from_width} to {to_width}")
+    _check_value(value, from_width)
+    return value
+
+
+def truncate(value, from_width, to_width):
+    _pos_width(from_width, "from_width"), _pos_width(to_width, "to_width")
+    if to_width > from_width:
+        raise IRError("conversion", f"truncate cannot widen {from_width} to {to_width}")
+    _check_value(value, from_width)
+    return value & ((1 << to_width) - 1)
+
+
+def concat(parts):
+    """parts: [(name, width)] MSB first. Returns total width and each part's LSB offset."""
+    if not parts:
+        raise IRError("concat", "concat needs at least one part")
+    offset, placed = 0, []
+    for name, width in reversed(list(parts)):
+        placed.append({"name": name, "lsbOffset": offset, "length": _pos_width(width, "part width")})
+        offset += width
+    return {"width": offset, "parts": list(reversed(placed))}
+
+
+def slice_bits(width, msb, lsb):
+    """Normalized LSB-based slice of a [width-1:0] vector."""
+    _pos_width(width, "width")
+    if type(msb) is not int or type(lsb) is not int or lsb < 0 or msb < lsb or msb >= width:
+        raise IRError("range", f"slice [{msb}:{lsb}] is outside [{width - 1}:0]")
+    return {"lsbOffset": lsb, "length": msb - lsb + 1}
+
+
+def select_dependency(width, index):
+    """Constant index -> exactly that bit; anything else -> the whole range, conservative."""
+    _pos_width(width, "width")
+    if type(index) is int:
+        if not 0 <= index < width:
+            raise IRError("range", f"index {index} is outside [{width - 1}:0]")
+        return {"lsbOffset": index, "length": 1, "certainty": "definite"}
+    return {"lsbOffset": 0, "length": width, "certainty": "conservative"}
+
+
+def connect(source_endpoint, target_endpoint, source_width, target_width, conversion=None,
+            snapshot_id=None, profile_id=None, source_spans=(), reason=None, diagnostic_refs=()):
+    """Connection node plus, when widths change, a separate conversion node.
+
+    Differing known widths need an explicit conversion kind (none is guessed); unknown widths need a diagnostic
+    reference and get no bitMapping.
+    """
+    known = _width(source_width) is not None and _width(target_width) is not None
+    spans = list(source_spans)
+    if not spans and not reason:
+        raise IRError("IR-SPAN", "a connection without a source span needs a generated reason")
+    if known and source_width != target_width and conversion in (None, "none"):
+        raise IRError("conversion", f"widths {source_width} and {target_width} differ: conversion kind is required")
+    if not known and not diagnostic_refs:
+        raise IRError("width", "unknown width needs a diagnostic reference")
+    kind = conversion or "none"
+    if kind != "none" and kind not in CONVERSIONS:
+        raise IRError("conversion", f"unsupported conversion {kind!r}")
+    mapping = []
+    if known:
+        mapping = [bit_segment(source_endpoint, target_endpoint, 0, 0, min(source_width, target_width))]
+    digest = sha256(json.dumps([source_endpoint, target_endpoint, kind, source_width, target_width,
+                                snapshot_id, profile_id], sort_keys=True).encode()).hexdigest()
+    origin = {"adapter": "ir", "version": "1", "inputDigest": "none", "sourceSpans": spans}
+    if reason:
+        origin["reason"] = reason
+    node = {"id": "CONN-" + digest[:12], "kind": "Connection", "layer": "elaborated",
+            "snapshotId": snapshot_id, "profileId": profile_id, "origin": origin,
+            "quality": "complete" if known else "unresolved", "diagnosticRefs": list(diagnostic_refs),
+            "sourceEndpoints": [source_endpoint], "targetEndpoints": [target_endpoint], "bitMapping": mapping,
+            "conversion": {"kind": kind, "sourceWidth": str(source_width) if _width(source_width) else None,
+                           "targetWidth": str(target_width) if _width(target_width) else None},
+            "sourceSpans": spans}
+    conv = None
+    if kind != "none":
+        conv = conversion_node(kind, source_endpoint, target_endpoint, source_width, target_width)
+        conv["connectionId"] = node["id"]
+    return {"connection": node, "conversionNode": conv}
+
+
 def analyze_drivers(net_id, net_kind, drivers):
     """drivers: [{"id", "condition"?, "direction"?}]. No resolution or priority is inferred."""
     ids = [d["id"] for d in drivers]
@@ -869,7 +1066,7 @@ def _check_type(node):
     errors = []
     for d in dims.get("unpacked", []):
         if not (isinstance(d, dict) and _isint(d.get("count")) and d["count"] > 0
-                and d.get("direction") in ("up", "down")):
+                and d.get("direction") in ENUMS["indexDirection"]):
             errors.append("unpacked dimension needs positive count and direction")
     width = node.get("width")
     if state == "known":
@@ -1323,3 +1520,66 @@ class SnapshotStore:
         with self._lock:
             self._current = result
         return result
+
+
+def check_hierarchy(parents):
+    """parents: {id: parent id or None}. Raises ValueError on a parent cycle; returns None otherwise."""
+    for start in parents:
+        seen, cur = set(), start
+        while cur is not None and cur in parents:
+            if cur in seen:
+                raise ValueError("hierarchy cycle through %s" % cur)
+            seen.add(cur)
+            cur = parents[cur]
+    return None
+
+
+def signal_sccs(edges):
+    return find_sccs(edges)
+
+
+def _analyse_file(text):
+    return {"digest": sha256(text.encode("utf8")).hexdigest()}
+
+
+def analyze(spec):
+    return {"files": {name: _analyse_file(text) for name, text in sorted(spec["files"].items())}}
+
+
+def analyze_incremental(previous, spec, force_wrong=False):
+    """Re-analyse only files whose text changed; force_wrong keeps the stale result (negative control)."""
+    if force_wrong:
+        return copy.deepcopy(previous)
+    old = {name: entry["digest"] for name, entry in previous["files"].items()}
+    files = {}
+    for name, text in sorted(spec["files"].items()):
+        digest = sha256(text.encode("utf8")).hexdigest()
+        files[name] = previous["files"][name] if old.get(name) == digest else _analyse_file(text)
+    return {"files": copy.deepcopy(files)}
+
+
+def publish_snapshot(path, data, fail=False):
+    """Write data to path via a temp file and os.replace; on failure the existing file is untouched."""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(json.dumps(data, sort_keys=True), encoding="utf8")
+        if fail:
+            raise OSError("publication failed before replace")
+        os.replace(tmp, path)
+    except OSError as exc:
+        if tmp.exists():
+            tmp.unlink()
+        return {"status": "failed", "reason": str(exc)}
+    return {"status": "published"}
+
+
+def record_run(oracle, executed, command=None, result=None):
+    """Execution record; only an executed run with oracle, command and result can be a pass."""
+    if not executed:
+        verdict = "not-run"
+    elif _nonempty(oracle) and _nonempty(command) and _nonempty(result):
+        verdict = "pass"
+    else:
+        verdict = "incomplete"
+    return {"verdict": verdict, "oracle": oracle, "command": command, "result": result, "executed": bool(executed)}

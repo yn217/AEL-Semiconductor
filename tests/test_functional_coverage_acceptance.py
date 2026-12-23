@@ -77,14 +77,16 @@ class FcovDetailTest(unittest.TestCase):
         r = agg([b("a"), b("x", "illegal")], [m("a", 1), m("x", 0)])
         self.assertEqual(r["illegal"]["hits"], [])
 
-    @unittest.expectedFailure
     def test_d05_coverage_hit_does_not_pass_checkpoint(self):
         r = agg([b("a")], [m("a", 5)])
         self.assertEqual(r["normal"]["rateStatus"], "final")
-        self.assertTrue(hasattr(fc, "checkpoint_status"), "coverage->checkpoint gate not implemented")
         self.assertNotEqual(fc.checkpoint_status(r, expectation_verified=False), "pass")
+        self.assertNotEqual(fc.checkpoint_status(r), "pass")
+        self.assertNotEqual(fc.checkpoint_status(r, expectation_verified=True), "pass")
+        self.assertEqual(fc.checkpoint_status(r, expectation_verified=True), "unknown")
+        undetermined = agg([b("a")], [])
+        self.assertNotEqual(fc.checkpoint_status(undetermined, expectation_verified=False), "pass")
 
-    @unittest.expectedFailure
     def test_d06_definition_digest_mismatch_merge_rejected(self):
         self.assertTrue(hasattr(fc, "merge"), "merge not implemented")
         a = agg([b("a")], [m("a", 1)], digest=D)
@@ -93,6 +95,22 @@ class FcovDetailTest(unittest.TestCase):
             fc.merge(a, c)
         ok = fc.merge(a, agg([b("a")], [m("a", 2, run="R2")], digest=D))
         self.assertEqual(ok["scope"]["definitionDigest"], D)
+
+    def test_d06_merge_does_not_recompute_and_rejects_other_scope(self):
+        a = agg([b("a")], [m("a", 1)])
+        a2 = agg([b("a")], [m("a", 2, run="R2")])
+        ok = fc.merge(a, a2)
+        self.assertIsNone(ok["mergedRate"])
+        self.assertEqual(ok["rateStatus"], "unknown")
+        self.assertEqual(ok["inputs"], [a, a2])
+        other_profile = fc.aggregate([b("a")], [], definition_digest=D, instance_ref=I, profile="profB")
+        with self.assertRaises(ValueError):
+            fc.merge(a, other_profile)
+        other_inst = fc.aggregate([b("a")], [], definition_digest=D, instance_ref="tb.i1", profile=P)
+        with self.assertRaises(ValueError):
+            fc.merge(a, other_inst)
+        with self.assertRaises(ValueError):
+            fc.merge(a)
 
 
 class V57AcceptanceTest(unittest.TestCase):
@@ -105,6 +123,23 @@ class V57AcceptanceTest(unittest.TestCase):
         states = {x["binRef"]: x["state"] for x in r["bins"]}
         self.assertEqual(states["c4"], "zero_hit")
         self.assertEqual(states["c5"], "unmeasured")
+
+    def test_at01_fault_pair_changed_input_changes_result(self):
+        bins, ms = cross_fixture()
+        ms[3] = m("c4", 1)
+        ms[4] = m("c5", 1)
+        r = agg(bins, ms)
+        self.assertEqual((r["normal"]["denominator"], r["normal"]["knownCovered"], r["normal"]["unmeasured"]),
+                         (5, 5, 0))
+        self.assertEqual(r["normal"]["simpleBinRate"], 100.0)
+        self.assertEqual(r["normal"]["rateStatus"], "final")
+
+    def test_at02_normal_measured_pair(self):
+        r = agg([b("a"), b("z")], [m("a", 2), m("z", 0)])
+        self.assertEqual({x["binRef"]: x["hitCount"] for x in r["bins"]}, {"a": 2, "z": 0})
+        self.assertEqual({x["binRef"]: x["state"] for x in r["bins"]}, {"a": "covered", "z": "zero_hit"})
+        self.assertEqual(r["rejectedMeasurements"], [])
+        self.assertTrue(all(x.get("reason") not in ("missing", "unknown", "unsupported") for x in r["bins"]))
 
     def test_at02_missing_mismatch_unknown_distinguished(self):
         bins = [b("miss"), b("unk"), b("unsup"), b("mis")]
@@ -119,20 +154,32 @@ class V57AcceptanceTest(unittest.TestCase):
     def test_at03_bidirectional_navigation(self):
         self.assertTrue(hasattr(fc, "navigate"), "source/code/evidence navigation not implemented")
 
-    @unittest.expectedFailure
     def test_at04_other_snapshot_profile_not_mixed(self):
         r = agg([b("a"), b("c")], [m("a", 1, digest="old"), m("c", 1, inst="tb.i1")])
         self.assertEqual(r["normal"]["knownCovered"], 0)
         self.assertEqual(len(r["rejectedMeasurements"]), 2)
         r = agg([b("a")], [m("a", 1, profile="profB")])
         self.assertEqual(r["normal"]["knownCovered"], 0, "measurement of another profile was counted")
+        self.assertEqual([x["reason"] for x in r["rejectedMeasurements"]], ["profile_mismatch"])
+        self.assertEqual(r["bins"][0]["reason"], "missing")
 
-    @unittest.expectedFailure
+    def test_at04_same_profile_counted(self):
+        r = agg([b("a")], [m("a", 1, profile=P)])
+        self.assertEqual(r["normal"]["knownCovered"], 1)
+        self.assertEqual(r["rejectedMeasurements"], [])
+
     def test_at05_not_run_and_demo_not_counted(self):
         r = agg([b("a"), b("c")], [m("a", 1, status="not_run"), m("c", 1, status="demo")])
         self.assertEqual(r["normal"]["knownCovered"], 0)
+        self.assertEqual({x["binRef"]: x["reason"] for x in r["bins"]}, {"a": "not_run", "c": "demo"})
         r = agg([b("a")], [m("a", 1, demo=True)])
         self.assertEqual(r["normal"]["knownCovered"], 0, "DEMO measurement was counted as actual")
+        self.assertEqual(r["normal"]["rateStatus"], "undetermined")
+        self.assertIsNone(r["normal"]["simpleBinRate"])
+
+    def test_at05_demo_false_is_counted(self):
+        r = agg([b("a")], [m("a", 1, demo=False)])
+        self.assertEqual(r["normal"]["knownCovered"], 1)
 
 
 if __name__ == "__main__":

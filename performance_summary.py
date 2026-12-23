@@ -2,6 +2,35 @@
 import math
 
 
+P0_OPERATION_GOALS_MS = (('initial_display', 1500), ('select_counterpart', 150), ('open_10k_file', 500))
+INITIAL_INDEX_OPERATION = 'initial_indexing'
+P0_REPEAT_COUNT = 30
+
+
+def p0_measurement_plan(*, fixture_digest):
+    """Bind the three docs/96 P0 goals to one fixtureDigest; initial indexing is separate with no goal."""
+    if not isinstance(fixture_digest, str) or not fixture_digest.strip():
+        raise ValueError('fixture_digest is required')
+    return dict(
+        fixtureDigest=fixture_digest,
+        operations=[dict(operationId=name, goalMs=goal, repeatCount=P0_REPEAT_COUNT)
+                    for name, goal in P0_OPERATION_GOALS_MS],
+        separateOperations=[dict(operationId=INITIAL_INDEX_OPERATION, goalMs=None, goalState='unknown',
+                                 repeatCount=P0_REPEAT_COUNT)])
+
+
+def summarize_by_cache_mode(trials, *, required_count, goal_ms=None):
+    """Summarize cold and warm trials separately; each trial must carry cacheMode cold or warm."""
+    groups = {'cold': [], 'warm': []}
+    for trial in trials:
+        mode = trial.get('cacheMode')
+        if mode not in groups:
+            raise ValueError('cacheMode must be cold or warm')
+        groups[mode].append(trial)
+    return {mode: summarize_trials(items, required_count=required_count, goal_ms=goal_ms)
+            for mode, items in groups.items()}
+
+
 def summarize_trials(trials, *, required_count, goal_ms=None):
     """Nearest-rank latency statistics for explicitly verified successful trials.
 

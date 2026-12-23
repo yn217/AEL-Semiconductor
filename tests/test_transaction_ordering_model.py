@@ -74,6 +74,75 @@ class TransactionOrderingModelTest(unittest.TestCase):
         r = rule(); r["sourceAnchorRefs"] = []
         self.bad([r])
 
+    def test_common_fields_match_record_schema(self):
+        import json
+        rec = json.loads((ROOT / "contracts" / "schemas" / "record.schema.json").read_text(encoding="utf-8"))["$defs"]
+        cand = json.loads((ROOT / "contracts" / "schemas" / "transaction-ordering-candidate.schema.json")
+                          .read_text(encoding="utf-8"))["$defs"]
+        self.assertEqual(cand["id"], rec["id"])
+        self.assertEqual(cand["profile"], rec["profile"])
+        table = rec["decisionTable"]["properties"]
+        self.assertEqual(cand["text"], {"type": "string", "minLength": 1})
+        for name in ("schemaVersion", "revision", "lifecycle", "instancePath"):
+            for kind in ("transactionContract", "orderingRule", "transactionInstance"):
+                got = copy.deepcopy(cand[kind]["properties"][name])
+                if name == "instancePath":
+                    got["items"] = cand["text"]
+                self.assertEqual(got, table[name], (kind, name))
+        self.assertEqual(cand["transactionContract"]["properties"]["baseSnapshotId"], {"$ref": "#/$defs/text"})
+        self.assertEqual(table["baseSnapshotId"], cand["text"])
+
+    def test_anchor_resolution(self):
+        recs = [rule(), contract(), instance()]
+        load_transaction_ordering(recs, anchor_ids={"ANC-1"})
+        self.bad(recs, anchor_ids={"ANC-2"})
+        c = contract(); c["retryRule"] = {"state": "defined", "description": "x", "sourceAnchorRefs": ["ANC-9"]}
+        self.bad([rule(), c], anchor_ids={"ANC-1"})
+        load_transaction_ordering(recs)
+
+    def test_boundaries(self):
+        r = rule(); r["revision"] = 9007199254740991
+        load_transaction_ordering([r])
+        for bad_rev in (0, 9007199254740992, "1", 1.5):
+            r = rule(); r["revision"] = bad_rev
+            self.bad([r])
+        for path in ([], [""], "top"):
+            r = rule(); r["instancePath"] = path
+            self.bad([r])
+        i = instance(); i["epoch"] = "00"
+        self.bad([rule(), contract(), i])
+        i = instance(); i["epoch"] = "-1"
+        self.bad([rule(), contract(), i])
+        i = instance(); i["acceptSequence"] = "007"
+        self.bad([rule(), contract(), i])
+        i = instance(); i["acceptSequence"] = "7"
+        load_transaction_ordering([rule(), contract(), i])
+        c = contract(); c["outstandingLimit"] = {"state": "defined", "value": "01"}
+        self.bad([rule(), c])
+
+    def test_lifecycle_and_version(self):
+        for value in ("final", "Draft", "", None):
+            r = rule(); r["lifecycle"] = value
+            self.bad([r])
+        for ok in ("draft", "reviewed", "approved", "deprecated"):
+            r = rule(); r["lifecycle"] = ok
+            load_transaction_ordering([r])
+        for v in (0, 2, "1"):
+            r = rule(); r["schemaVersion"] = v
+            self.bad([r])
+
+    def test_ordering_rule_cannot_be_unknown(self):
+        r = rule(); r["scope"] = UNKNOWN
+        self.bad([r])
+        r = rule(); r["relation"] = ""
+        self.bad([r])
+        c = contract(); c["orderingRules"] = [UNKNOWN]
+        self.bad([rule(), c])
+        c = contract(); c["orderingRules"] = UNKNOWN
+        self.assertEqual(load_transaction_ordering([c])["TXC-1"]["orderingRules"], UNKNOWN)
+        c = contract(); c["orderingRules"] = ["ORD-1", "ORD-1"]
+        self.bad([rule(), c])
+
 
 if __name__ == "__main__":
     unittest.main()

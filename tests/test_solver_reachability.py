@@ -194,6 +194,88 @@ class CacheTests(unittest.TestCase):
         self.assertFalse(cache.put(t, dict(solve(t), solverVersion='other')))
 
 
+TM_SPEC = dict(stateRefs={'x': dict(type='Int', min=0, max=3)}, inputRefs={}, initialPredicate=['x == 0'],
+               transitionPredicate=['(x == 0 && next_x == 1) || (x == 1 && next_x == 2)'],
+               domainRef='clk_main', assumptionRefs=['A1'], sourceLayer='spec')
+
+
+def reach_task(**extra):
+    return task('reachability', ('tgt',), transitionModelRef='tm', bound=3, **extra)
+
+
+class TransitionModelTests(unittest.TestCase):
+    def test_seven_spec_fields_map_to_engine_fields_and_pass_through(self):
+        self.assertEqual(set(sr.TRANSITION_MODEL_FIELDS), {'stateRefs', 'inputRefs', 'initialPredicate',
+                         'transitionPredicate', 'domainRef', 'assumptionRefs', 'sourceLayer'})
+        model, problems = sr.normalize_transition_model(TM_SPEC)
+        self.assertEqual(problems, [])
+        self.assertEqual((model['states'], model['initial']), (TM_SPEC['stateRefs'], ['x == 0']))
+        r = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))
+        self.assertEqual(r['status'], 'sat')
+        self.assertEqual([w['time'] for w in r['witness']], [0, 1, 2])
+
+    def test_engine_names_still_work(self):
+        tm = dict(states=TM_SPEC['stateRefs'], initial=['x == 0'], transition=TM_SPEC['transitionPredicate'])
+        self.assertEqual(run_task(reach_task(), EXPRS, dict(tm=tm))['status'], 'sat')
+
+    def test_malformed_fields_and_double_naming_are_errors(self):
+        for bad in (dict(TM_SPEC, stateRefs=['x']), dict(TM_SPEC, initialPredicate='x == 0'),
+                    dict(TM_SPEC, transitionPredicate=[1]), dict(TM_SPEC, domainRef=''),
+                    dict(TM_SPEC, sourceLayer=3), dict(TM_SPEC, assumptionRefs='A1'),
+                    dict(TM_SPEC, states=TM_SPEC['stateRefs'])):
+            r = run_task(reach_task(), EXPRS, dict(tm=bad))
+            self.assertEqual(r['status'], 'error', bad)
+            self.assertEqual(r['diagnostics'][-1]['code'], 'INVALID_TRANSITION_MODEL')
+        self.assertEqual(sr.normalize_transition_model([])[1], ['transition model must be an object'])
+
+    def test_undefined_initial_or_transition_does_not_start_and_is_not_completed(self):
+        no_init = {k: v for k, v in TM_SPEC.items() if k != 'initialPredicate'}
+        r = run_task(reach_task(), EXPRS, dict(tm=no_init))
+        self.assertEqual(r['status'], 'unknown')
+        self.assertIn('INITIAL_STATE_UNDEFINED', [d['code'] for d in r['diagnostics']])
+        no_trans = {k: v for k, v in TM_SPEC.items() if k != 'transitionPredicate'}
+        r = run_task(reach_task(), EXPRS, dict(tm=no_trans))
+        self.assertEqual(r['status'], 'unknown')
+        self.assertIn('TRANSITION_UNDEFINED', [d['code'] for d in r['diagnostics']])
+
+    def test_multiple_domains_are_unsupported(self):
+        r = run_task(reach_task(), EXPRS, dict(tm=dict(TM_SPEC, domainRef=['a', 'b'])))
+        self.assertNotEqual(r['status'], 'sat')
+
+    def test_domain_and_source_layer_reach_the_engine_result(self):
+        model, _ = sr.normalize_transition_model(TM_SPEC)
+        raw = reach(dict(model, id='T', bound=3, target='x == 2'))
+        self.assertEqual((raw['domainRef'], raw['sourceLayer'], raw['assumptionRefs']),
+                         ('clk_main', 'spec', ['A1']))
+
+
+class ReachabilityVersionProfileTests(unittest.TestCase):
+    def test_snapshot_profile_and_adapter_change_digest_and_cache_key(self):
+        base = reach_task()
+        run_ = lambda t: run_task(t, EXPRS, dict(tm=TM_SPEC))
+        for variant in (dict(base, snapshotId='s2'), dict(base, profileId='p2'), dict(base, adapterVersion='a2')):
+            self.assertNotEqual(run_(variant)['inputDigest'], run_(base)['inputDigest'])
+        keyed_ = lambda t: dict(t, states=TM_SPEC['stateRefs'], initial=['x == 0'], target='x == 2')
+        key = sr.cache_key(keyed_(base))
+        self.assertNotEqual(sr.cache_key(keyed_(dict(base, snapshotId='s2'))), key)
+        self.assertNotEqual(sr.cache_key(keyed_(dict(base, profileId='p2'))), key)
+        self.assertNotEqual(sr.cache_key(keyed_(dict(base, bound=2))), key)
+
+    def test_cache_isolated_by_profile_and_rejects_other_solver_version(self):
+        cache, t = sr.ReachabilityCache(), dict(reach_task(), states=TM_SPEC['stateRefs'], target='x == 2')
+        result = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))
+        self.assertTrue(cache.put(t, result))
+        self.assertIsNone(cache.get(dict(t, profileId='p2')))
+        self.assertIsNone(cache.get(dict(t, snapshotId='s2')))
+        self.assertFalse(cache.put(dict(t, profileId='p3'), dict(result, solverVersion='other')))
+        self.assertEqual(cache.invalidate(profile_id='p'), 1)
+
+    def test_reachability_view_reports_bound_and_never_allows_exclusion(self):
+        view = sr.run_reachability(dict(reach_task(), bound=1), EXPRS, dict(tm=TM_SPEC))
+        self.assertEqual(view['status'], 'bounded_no_witness')
+        self.assertEqual((view['exploredDepth'], view['exclusionAllowed'], view['closureComplete']), (1, False, False))
+
+
 class ExclusionTests(unittest.TestCase):
     def test_unreachable_is_review_required_candidate_only(self):
         m = chain(2)
@@ -203,6 +285,52 @@ class ExclusionTests(unittest.TestCase):
         self.assertIsNone(sr.exclusion_candidate(chain(3), reach(chain(3))))
         self.assertIsNone(sr.exclusion_candidate(m, dict(reach(m), status='unknown')))
         self.assertIsNone(sr.exclusion_candidate(m, dict(reach(m), status='timeout')))
+
+
+class RunTaskIntegrationTests(unittest.TestCase):
+    def _patched(self, name, witness):
+        import bounded_solver
+        original = getattr(bounded_solver, name)
+        setattr(bounded_solver, name, lambda p: dict(original(p), witness=witness))
+        self.addCleanup(setattr, bounded_solver, name, original)
+
+    def test_valid_results_pass_validation_for_every_engine_kind(self):
+        for kind, refs, status in (('satisfiability', ('q1',), 'sat'), ('gap', ('q1', 'q2'), 'sat'),
+                                   ('overlap', ('q1', 'q1'), 'sat'), ('inclusion', ('q1', 'q2'), 'sat'),
+                                   ('equivalence', ('q1', 'q2'), 'sat')):
+            r = run(task(kind, refs))
+            self.assertEqual(r['status'], status, kind)
+            self.assertNotIn('WITNESS_MODEL_MISMATCH', [d['code'] for d in r['diagnostics']], kind)
+        self.assertEqual(run(task())['kind'], 'gap')
+
+    def test_tampered_solve_witness_through_run_task_is_error(self):
+        for bad in (dict(x=3, y=1), dict(x=99), dict(x=2), {}):
+            self._patched('solve', bad)
+            r = run(task())
+            self.assertEqual(r['status'], 'error', bad)
+            self.assertIsNone(r['witness'])
+            self.assertIn('WITNESS_MODEL_MISMATCH', [d['code'] for d in r['diagnostics']])
+
+    def test_tampered_reach_path_through_run_task_is_error(self):
+        self._patched('reach', [dict(x=0), dict(x=3)])
+        r = run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))
+        self.assertEqual(r['status'], 'error')
+        self.assertIsNone(r['witness'])
+        self.assertIn('WITNESS_MODEL_MISMATCH', [d['code'] for d in r['diagnostics']])
+
+    def test_unsat_reachability_result_yields_pending_exclusion_candidate(self):
+        r = run_task(dict(reach_task(), bound=1), EXPRS, dict(tm=TM_SPEC))
+        self.assertEqual(r['status'], 'unsat')
+        c = sr.exclusion_candidate(None, r)
+        self.assertEqual((c['requiresHumanReview'], c['excluded'], c['reviewState'], c['bound']),
+                         (True, False, 'pending', 1))
+        self.assertIsNone(sr.exclusion_candidate(None, run_task(reach_task(), EXPRS, dict(tm=TM_SPEC))))
+
+    def test_validate_witness_without_kind_in_result_does_not_false_error(self):
+        t = bs_task('gap', ['x < 3', 'x > 3'])
+        r = solve(t)
+        r.pop('kind', None)
+        self.assertEqual(sr.validate_witness(t, r)['status'], 'sat')
 
 
 class WorkerTests(unittest.TestCase):

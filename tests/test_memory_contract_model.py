@@ -103,5 +103,35 @@ class Memory(unittest.TestCase):
         self.assertEqual(schema["$defs"]["collisionRule"]["properties"]["readResult"]["enum"], list(mm.READ_RESULTS))
 
 
+class Loader(unittest.TestCase):
+    def load(self, records, snapshot="SNAP-1", profile="p1"):
+        import model_loader
+        return model_loader.load_memory_candidate(records, snapshot=snapshot, profile=profile)
+
+    def test_well_formed_records_are_accepted(self):
+        accepted, problems = self.load([memory(), port("P-A"), port("P-B"), rule()])
+        self.assertEqual(problems, [])
+        self.assertEqual(len(accepted), 4)
+
+    def test_stale_snapshot_and_profile_are_rejected(self):
+        records = [memory(), port("P-A"), port("P-B"), rule()]
+        for kw in (dict(snapshot="SNAP-2"), dict(profile="other")):
+            accepted, problems = self.load(records, **kw)
+            self.assertEqual(accepted, [])
+            self.assertEqual({p["code"] for p in problems}, {"stale"})
+
+    def test_invalid_read_result_and_dangling_ref_are_reported(self):
+        accepted, problems = self.load([memory(), port("P-A"), rule(readResult="maybe")])
+        codes_ = {(p["id"], p["code"]) for p in problems}
+        self.assertIn(("COL-1", "BAD_READ_RESULT"), codes_)
+        self.assertIn(("MEM-1", "DANGLING_REF"), codes_)
+        self.assertEqual([r["id"] for r in accepted], ["P-A"])
+
+    def test_non_object_record_is_a_problem(self):
+        accepted, problems = self.load(["x"])
+        self.assertEqual(accepted, [])
+        self.assertEqual(problems[0]["code"], "NOT_AN_OBJECT")
+
+
 if __name__ == "__main__":
     unittest.main()

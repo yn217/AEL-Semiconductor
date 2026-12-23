@@ -133,10 +133,14 @@ class At01(unittest.TestCase):
         self.assertEqual(pairs(r), [])
         self.assertEqual(max(s["settled"] for s in r["outstanding"]), 2)
 
-    @unittest.expectedFailure
     def test_boundary_limit_exceeded_by_one(self):
         r = run(contract(outstandingLimit=1), [
             ev(0, "accept", "A"), ev(1, "accept", "B"), ev(2, "resp", "A"), ev(3, "resp", "B")])
+        self.assertEqual(pairs(r), [("outstanding_limit_exceeded", "violation")])
+
+    def test_no_simultaneous_finding_without_same_time_accept(self):
+        r = run(contract(outstandingLimit=0, outstandingMeasure="settled"), [
+            ev(0, "accept", "A"), ev(1, "resp", "A")])
         self.assertEqual(pairs(r), [("outstanding_limit_exceeded", "violation")])
 
     def test_id_reuse_after_completion_is_separate_instance(self):
@@ -208,7 +212,12 @@ class At03(unittest.TestCase):
 class At04(unittest.TestCase):
     """GUI bidirectional navigation needs source anchors on findings and a viewer entry point."""
 
-    @unittest.expectedFailure
+    def test_rule_without_anchors_gives_finding_without_anchors(self):
+        r = run(contract(orderingRules=SAME_IN_ORDER), [
+            ev(0, "accept", "A"), ev(1, "accept", "A"),
+            ev(2, "resp", "A", acceptSequence=2), ev(3, "resp", "A", acceptSequence=1)])
+        self.assertNotIn("sourceAnchors", r["findings"][0])
+
     def test_findings_carry_source_anchors_for_navigation(self):
         c = contract(orderingRules=[dict(scope="same_id", relation="in_order",
                                          sourceAnchors=[dict(file="spec.md", line=10)])])
@@ -224,17 +233,42 @@ class At04(unittest.TestCase):
         self.assertTrue(hits, "no viewer/API consumer of transaction ordering results")
 
 
+class At04Draft(unittest.TestCase):
+    RULES = [dict(scope="same-id", relation="in-order", sourceAnchors=[dict(file="spec.md", line=10)])]
+    EVENTS = [dict(seq=0, kind="accept", id="A"), dict(seq=1, kind="accept", id="A"),
+              dict(seq=2, kind="complete", id="A", acceptSequence=2)]
+
+    def test_draft_violation_carries_rule_anchor(self):
+        r = transaction_ordering.analyze(dict(orderingRules=self.RULES), self.EVENTS)
+        f = [x for x in r["findings"] if x["kind"] == "same-id-order-violation"]
+        self.assertEqual(f[0]["sourceAnchors"], [dict(file="spec.md", line=10)])
+
+    def test_draft_violation_without_anchor_has_none(self):
+        rules = [dict(scope="same-id", relation="in-order")]
+        r = transaction_ordering.analyze(dict(orderingRules=rules), self.EVENTS)
+        f = [x for x in r["findings"] if x["kind"] == "same-id-order-violation"]
+        self.assertNotIn("sourceAnchors", f[0])
+
+
 class At05(unittest.TestCase):
     """Changing profile or snapshot must stop old evidence from counting as current pass."""
 
-    @unittest.expectedFailure
     def test_result_is_bound_to_snapshot_and_profile(self):
         r = run(contract(snapshotId="s1", profileId="p1"), [ev(0, "accept", "A"), ev(1, "resp", "A")])
         self.assertEqual((r.get("snapshotId"), r.get("profileId")), ("s1", "p1"))
 
-    @unittest.expectedFailure
     def test_staleness_check_exists(self):
         self.assertTrue(hasattr(transaction_ordering, "is_stale"), "no staleness check for ordering evidence")
+
+    def test_staleness_detects_snapshot_and_profile_change(self):
+        r = run(contract(snapshotId="s1", profileId="p1"), [ev(0, "accept", "A"), ev(1, "resp", "A")])
+        self.assertFalse(transaction_ordering.is_stale(r, "s1", "p1"))
+        self.assertTrue(transaction_ordering.is_stale(r, "s2", "p1"))
+        self.assertTrue(transaction_ordering.is_stale(r, "s1", "p2"))
+
+    def test_unbound_result_is_stale(self):
+        r = run(contract(), [ev(0, "accept", "A"), ev(1, "resp", "A")])
+        self.assertTrue(transaction_ordering.is_stale(r, "s1", "p1"))
 
 
 if __name__ == "__main__":

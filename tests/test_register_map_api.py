@@ -40,7 +40,7 @@ class Fixture(unittest.TestCase):
 
 class ReadApi(unittest.TestCase):
     def test_openapi_documents_route_pinned(self):
-        api = json.loads((ROOT / "api" / "openapi.json").read_text(encoding="utf-8"))
+        api = json.loads((ROOT / "contracts" / "api" / "openapi.json").read_text(encoding="utf-8"))
         params = {p["name"]: p for p in api["paths"][URL]["get"]["parameters"]}
         self.assertTrue(params["snapshot"]["required"] and params["profile"]["required"])
         self.assertEqual(params["radix"]["schema"]["enum"], ["hex", "dec"])

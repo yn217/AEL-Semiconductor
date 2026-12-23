@@ -3,10 +3,12 @@ for the proposed docs/100 section 8.5 contract."""
 import hashlib
 import json
 import re
+from datetime import datetime
 from release_gate import scope_digest, identified_human_approval
 
 
 STATUSES = ("pass", "fail", "incomplete", "not_run", "NA", "stale")
+APPLICABILITIES = ("required", "NA", "not_applicable")
 RESULTS = {"pass", "fail"}
 ARTIFACT_KINDS = {"screenshot", "json_expectation", "execution_log", "test_spec"}
 EVIDENCE_FIELDS = ("testId", "commit", "fixtureDigest", "environment", "command", "expected", "actual", "result")
@@ -57,7 +59,15 @@ def evaluate_gate(gate, evidence_by_ref, commit, fixture_digest, approvals=None)
     declared = gate.get("status")
     if declared not in STATUSES:
         return _result(gate, "unknown", f"status {declared!r} is not one of {'/'.join(STATUSES)}")
-    if declared == "NA" or gate.get("applicability") in ("NA", "not_applicable"):
+    applicability = gate.get("applicability")
+    if applicability not in APPLICABILITIES:
+        return _result(gate, "unknown", f"applicability {applicability!r} is not one of {'/'.join(APPLICABILITIES)}")
+    refs_field = gate.get("evidenceRefs")
+    if refs_field is not None and (not isinstance(refs_field, list) or any(not isinstance(r, str) for r in refs_field)):
+        return _result(gate, "unknown", "evidenceRefs must be a list of strings")
+    if gate.get("blockingReason") is not None and not isinstance(gate.get("blockingReason"), str):
+        return _result(gate, "unknown", "blockingReason must be a string")
+    if declared == "NA" or applicability in ("NA", "not_applicable"):
         approval = (approvals or {}).get(gate.get("naApprovalRef"))
         if declared != "NA" or not isinstance(approval, dict) or not _text(approval.get("approver")) \
                 or not _text(approval.get("rationale")):
@@ -95,7 +105,7 @@ def evaluate_gate(gate, evidence_by_ref, commit, fixture_digest, approvals=None)
 # The Core only produces not_ready / ready_for_review. approved and rejected are
 # recorded solely from an explicit, identified human action. History is append-only.
 
-DECISIONS = ("not_ready", "ready_for_review", "approved", "rejected")
+DECISIONS = ("not_ready", "ready_for_review", "unknown", "approved", "rejected")
 
 
 def gate_digest(gate_result):
@@ -112,14 +122,22 @@ def _refs(values, name):
 
 
 def _time(value):
-    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)", value):
+    match = (re.fullmatch(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-](\d\d):(\d\d))", value)
+             if isinstance(value, str) else None)
+    if not match:
         raise ValueError("decidedAt must be an ISO 8601 timestamp with offset")
+    try:
+        datetime.strptime(match.group(1), "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        raise ValueError("decidedAt is not a valid date/time")
+    if match.group(4) and (int(match.group(4)) > 23 or int(match.group(5)) > 59):
+        raise ValueError("decidedAt has an invalid offset")
     return value
 
 
-def compute_decision(scope, gate_result, decided_at, risk_refs=()):
+def compute_decision(scope, gate_result, decided_at, risk_refs=[]):
     """Core-derived decision: never approved or rejected."""
-    if (not isinstance(gate_result, dict) or gate_result.get("decision") not in ("not_ready", "ready_for_review")
+    if (not isinstance(gate_result, dict) or gate_result.get("decision") not in ("not_ready", "ready_for_review", "unknown")
             or not isinstance(gate_result.get("blockers"), list)):
         raise ValueError("Unrecognized gate result")
     blockers = gate_result["blockers"]
@@ -128,7 +146,7 @@ def compute_decision(scope, gate_result, decided_at, risk_refs=()):
     unresolved = sorted({f"{b.get('code')}:{b.get('target')}" for b in blockers})
     return {"scopeDigest": scope_digest(scope), "gateDigest": gate_digest(gate_result),
             "decision": gate_result["decision"], "reviewerRefs": [],
-            "unresolvedRefs": unresolved, "riskRefs": _refs(list(risk_refs), "riskRefs"),
+            "unresolvedRefs": unresolved, "riskRefs": _refs(risk_refs, "riskRefs"),
             "decidedAt": _time(decided_at)}
 
 
@@ -136,7 +154,7 @@ def current(history):
     return history[-1] if history else None
 
 
-def recompute(history, scope, gate_result, decided_at, risk_refs=()):
+def recompute(history, scope, gate_result, decided_at, risk_refs=[]):
     """Return a new history. A version change appends a fresh Core decision;
     earlier entries (including an approval) are kept unchanged but no longer current."""
     new = compute_decision(scope, gate_result, decided_at, risk_refs)

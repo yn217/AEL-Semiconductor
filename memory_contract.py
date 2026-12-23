@@ -114,6 +114,27 @@ def read_response(read_result, old, new, previous_output):
     return dict(status=read_result, value=value)
 
 
+def read_result(policy, old, new, previous):
+    """Expected read data for a same-address read/write; None when the policy gives no value."""
+    return read_response(policy, old, new, previous)["value"]
+
+
+def check_read(policy, old, new, previous, observed):
+    """pass/fail/unknown of observed read data against the policy, with evidence."""
+    expected = read_result(policy, old, new, previous)
+    evidence = dict(policy=policy, old=old, new=new, previous=previous, expected=expected, observed=observed)
+    if expected is None or observed is None:
+        return dict(result=UNKNOWN, evidence=evidence)
+    return dict(result="pass" if expected == observed else "fail", evidence=evidence)
+
+
+def evidence_state(run, profile, snapshot):
+    """current only when the run was made for the same profile and snapshot; otherwise stale."""
+    if run.get("profile") is None or run.get("snapshot") is None:
+        return UNKNOWN
+    return "current" if run["profile"] == profile and run["snapshot"] == snapshot else "stale"
+
+
 def memory_update(write_result, old, new):
     """Memory content after the cycle, decided from the write side only (independent of the read response)."""
     if write_result == "written":
@@ -328,3 +349,22 @@ def compare_views(memory, cycle, observations, snapshot=None, profile=None):
                 rows.append(dict(source=source, kind=kind, key=key, expected=expected[key], observed=value,
                                  status='stale' if stale else _judge(expected[key], value)))
     return dict(rows=rows, notes=cycle['notes'], snapshot=snapshot, profile=profile)
+
+
+def _expectation(pair):
+    return dict(state=pair[0], value=pair[1] if pair[0] == 'value' else None,
+                reason=pair[1] if pair[0] != 'value' else None)
+
+
+def comparison_payload(memory, pre, accesses, observations, snapshot, profile, previous_output=None):
+    """Read-API payload for the viewer: port combinations, pre/post memory, read responses and spec/macro/RTL verdicts."""
+    cycle = expected_cycle(memory, pre, accesses, previous_output)
+    compared = compare_views(memory, cycle, observations, snapshot, profile)
+    return dict(
+        snapshot=snapshot, profile=profile,
+        portCombinations=port_combinations(memory),
+        pre=[dict(address=a, value=v) for a, v in sorted(pre.items())],
+        post=[dict(address=a, **_expectation(p)) for a, p in sorted(cycle['post'].items())],
+        reads=[dict(port=k, **_expectation(p)) for k, p in sorted(cycle['reads'].items(), key=lambda kv: str(kv[0]))],
+        rows=[dict(r, expected=_expectation(r['expected'])) for r in compared['rows']],
+        notes=cycle['notes'])

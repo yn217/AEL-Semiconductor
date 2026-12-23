@@ -73,7 +73,7 @@ class ScaleSeparation(unittest.TestCase):
 
 class ReadApi(unittest.TestCase):
     def test_openapi_documents_route_with_all_kinds(self):
-        api = json.loads((ROOT / "api" / "openapi.json").read_text(encoding="utf-8"))
+        api = json.loads((ROOT / "contracts" / "api" / "openapi.json").read_text(encoding="utf-8"))
         op = api["paths"]["/api/v1/soc-evaluation"]["get"]
         params = {p["name"]: p for p in op["parameters"]}
         self.assertTrue(params["snapshot"]["required"] and params["profile"]["required"])

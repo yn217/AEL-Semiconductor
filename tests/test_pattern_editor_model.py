@@ -106,6 +106,35 @@ class PatternEditorModelTest(unittest.TestCase):
                          dict(observablePresent=False, checkerLink="approved"))
         self.assertEqual(ob(existing_observables=[], approved_trace_ids=set())["checkerLink"], "none")
 
+    def test_profile_is_kept_from_base_and_not_inferred(self):
+        profiles = self.d["base"]["profiles"]
+        other = dict(base(), profiles=["__other_profile__"])
+        d2 = pe.new_draft(other)
+        self.assertEqual(d2["working"]["profiles"], ["__other_profile__"])
+        self.assertEqual(self.d["working"]["profiles"], profiles)
+        self.assertNotEqual(profiles, d2["working"]["profiles"])
+        for draft in (self.d, d2):
+            self.assertEqual(pe.diff(draft), [])
+            self.assertEqual(pe.check(draft), [])
+            self.assertEqual(pe.observation_status(draft, "CP-01"),
+                             dict(observablePresent="unknown", checkerLink="unknown"))
+
+    def test_typed_field_content_is_not_validated_without_spec(self):
+        pe.set_typed_field(self.d, "post", typed={})
+        self.assertEqual(self.d["typedFields"]["post"], dict(mode="typed", value={}))
+        with self.assertRaises(pe.DraftError):
+            pe.set_typed_field(self.d, "post", typed=["x"])
+        with self.assertRaises(pe.DraftError):
+            pe.set_typed_field(self.d, "post", free_text=1)
+        pe.set_typed_field(self.d, "post")
+        self.assertNotIn("post", self.d["typedFields"])
+
+    def test_new_draft_boundaries(self):
+        with self.assertRaises(pe.DraftError):
+            pe.new_draft(dict(base(), revision=None))
+        with self.assertRaises(pe.DraftError):
+            pe.new_draft(None)
+
     def test_save_revision_conflict(self):
         self.assertEqual(pe.check_save(self.d, 1), [])
         with self.assertRaises(pe.DraftError):

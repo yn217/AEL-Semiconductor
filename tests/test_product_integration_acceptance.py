@@ -39,7 +39,8 @@ class Fixture(unittest.TestCase):
 
     def assertBlocked(self, *wanted):
         result = self.run_gate()
-        self.assertEqual(result["decision"], "not_ready")
+        expected = "unknown" if set(wanted) <= {"STAGE_POLICY_NOT_IMPLEMENTED"} else "not_ready"
+        self.assertEqual(result["decision"], expected)
         self.assertTrue(set(wanted) <= {b["code"] for b in result["blockers"]}, result["blockers"])
 
     def add_requirement(self, status):
@@ -97,15 +98,14 @@ class ReleaseDetail(Fixture):
                 self.evidence[0][field] = original
         self.assertReady()
 
-    @unittest.expectedFailure
     def test_rel_d03_oracle_flags_stale_and_synthetic_on_execution_evidence(self):
         for flags in ORACLES["REL-D03"]["input"]["evidence"]:
             with self.subTest(flags=flags):
+                original = dict(self.evidence[0])
                 self.evidence[0].update(flags)
-                self.assertNotEqual(self.run_gate()["decision"], "ready_for_review",
-                                    "stale/synthetic evidence accepted; validEvidenceCount must be 0")
-                for key in flags:
-                    self.evidence[0].pop(key)
+                self.assertBlocked("EVIDENCE_NOT_PASS")
+                self.evidence[0].clear()
+                self.evidence[0].update(original)
         self.assertReady()
 
     def test_rel_d04_later_scope_not_mixed_into_mvp(self):

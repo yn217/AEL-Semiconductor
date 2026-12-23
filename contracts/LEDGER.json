@@ -258,7 +258,7 @@
    "legacy_path": "schemas/power-contract-candidate.schema.json",
    "area": "schemas",
    "status": "candidate",
-   "sha256": "f7795b4059146de18c1bd59d9fe63127d56555471bff3db5a0d79d3ec0fa2e1f"
+   "sha256": "89d09eddc220c6333c1648676ccfd0d01d51d0d3c995f715e6bbe3f2a72f6116"
   },
   {
    "path": "contracts/schemas/product-integration-candidate.schema.json",
@@ -440,7 +440,7 @@
    "legacy_path": "api/openapi.json",
    "area": "api",
    "status": "official",
-   "sha256": "b166cba58054f7ab3a744ddf7436523d61be2140f85d896f29f5211c41450db2"
+   "sha256": "0bfb0acdfe168006feb6209d775edf73d02352b279a3e03ba8fac8cb31c87f59"
   },
   {
    "path": "contracts/api/semantic-trace-openapi-candidate.json",

@@ -26,6 +26,16 @@ class FunctionalCoverageModelTest(unittest.TestCase):
     def test_valid_payload(self):
         self.assertEqual(cr.check_functional_coverage(sample()), [])
 
+    def test_transition_spec_and_iff_ref_valid(self):
+        d = sample()
+        d["definitions"][0]["iffRef"] = "en"
+        d["bins"][0]["transitionSpec"] = "0=>1=>2"
+        self.assertEqual(cr.check_functional_coverage(d), [])
+        d["bins"][0]["transitionSpec"] = None
+        self.assertTrue(cr.check_functional_coverage(d))
+        d = sample(); d["definitions"][0]["iffRef"] = ""
+        self.assertTrue(cr.check_functional_coverage(d))
+
     def test_kinds_and_statuses(self):
         for kind in ("normal", "ignore", "illegal"):
             d = sample(); d["bins"][0]["kind"] = kind

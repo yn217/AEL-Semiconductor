@@ -48,6 +48,7 @@ export function setFollow(ws,paneId,on){
 export function applyReveal(ws,paneId,tab,viewState){
   const target=pane(ws,paneId)
   if(!target||target.followMode==='off'||target.pinned.includes(target.activeTab))return {ws,applied:false}
+  if(tab.snapshotId!==ws.context.snapshotId||tab.profileId!==ws.context.profileId)return {ws,applied:false}
   const next=clone(ws), copy=pane(next,paneId), key=tabKey(tab)
   if(!copy.tabs.some(item=>tabKey(item)===key))copy.tabs.push(tab)
   copy.activeTab=key
@@ -171,4 +172,29 @@ export function threePaneLayout(width){
     for(const i of free)panes[i]=rest*raw[i]/weight
   }
   return {mode:'three',panes}
+}
+
+// 3→2 retreat only changes the layout mode; hidden panes keep tabs, pins and viewState (docs/70 §6.4).
+export function retreatToTwo(ws){
+  if(ws.layoutMode==='maximized')return ws
+  const next=clone(ws)
+  next.layoutMode='two'
+  return next
+}
+
+// Only what docs/70 §6.4 decides is 'decided'/'fallback'; four panes and an unmeasurable width stay 'unknown'.
+export function resolveLayout(width,requestedPanes=3){
+  if(requestedPanes>3)return {status:'unknown',mode:null,panes:null,reason:'four-pane-undecided'}
+  if(typeof width!=='number'||!Number.isFinite(width))return {status:'unknown',mode:null,panes:null,reason:'width-unknown'}
+  const layout=threePaneLayout(width)
+  return layout.mode==='three'?{status:'decided',...layout,reason:null}:{status:'fallback',...layout,reason:'below-pane-minimum'}
+}
+
+// Switching the layout never edits panes, so tabs, pins and viewState of a hidden pane survive.
+export function applyLayout(ws,layout){
+  if(layout.status==='unknown'||!layout.mode)return {ws,error:'layout-unknown'}
+  if(ws.layoutMode==='maximized')return {ws,error:'maximized'}
+  const next=clone(ws)
+  next.layoutMode=layout.mode
+  return {ws:next}
 }

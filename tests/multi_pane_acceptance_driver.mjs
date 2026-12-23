@@ -25,6 +25,7 @@ for (const [op, ...a] of input.ops) {
     if (typeof m.retreatToTwo !== 'function') throw new Error('not-implemented: viewer/components/multi-pane.mjs has no retreatToTwo (docs/70 6.4)')
     ws = m.retreatToTwo(ws)
   }
+  else if (op === 'layout') { res = m.applyLayout(ws, m.resolveLayout(a[0])); ws = res.ws }
   else if (op === 'select') ws = { ...ws, selection: a[0] }
   else throw new Error('unknown op ' + op)
   log.push({ op, res: { applied: res.applied, accepted: res.accepted, reason: res.reason, error: res.error, missing: res.missing }, ws })

@@ -98,10 +98,20 @@ class SvaD(unittest.TestCase):
         self.assertEqual(timing.interpret(r["a1"])["kind"], "assert")
         self.assertEqual(timing.interpret(r["u1"])["kind"], "assume")
 
-    @unittest.expectedFailure
     def test_d05_attempt_result_distinguishes_assume(self):
         s = state(dict(kind="assume", attemptCount=2, failCount=1))
         self.assertEqual(s.get("kind"), "assume", "attemptState has no assert/assume discriminator (unimplemented)")
+
+    def test_d05_kind_distinguished_and_unknown_kind_not_guessed(self):
+        counts = dict(attemptCount=2, nonvacuousPassCount=2, vacuousCount=0)
+        kinds = [state(dict(counts, kind=k)) for k in ("assert", "assume", "cover")]
+        self.assertEqual([k["kind"] for k in kinds], ["assert", "assume", "cover"])
+        self.assertEqual(len({k["label"] for k in kinds}), 3)
+        for bad in (None, "bogus"):
+            s = state(dict(counts, kind=bad))
+            self.assertIsNone(s["kind"])
+            self.assertIn("種別不明", s["label"])
+        self.assertEqual(state(None)["state"], "unavailable")
 
     def test_d06_bind_instances_distinguished(self):
         a = dict(definitionRef="P1", bindTargetRef="u0", instanceRef="top.u0.a", profileId="p")
@@ -128,6 +138,33 @@ class V59AT(unittest.TestCase):
         self.assertIn('"overlappedConsequentEdge": 5', text[i:i + 300])
         self.assertIn('"nonoverlappedConsequentEdge": 6', text[i:i + 300])
 
+    def _oracle_d01(self):
+        data = json.loads((ROOT / "tests/contracts/verification-evidence-oracles.json").read_text(encoding="utf-8"))
+        cases = [c for v in data.values() if isinstance(v, list) for c in v
+                 if isinstance(c, dict) and c.get("id") == "SVA-D01"]
+        self.assertEqual(len(cases), 1)
+        return cases[0]
+
+    def _impl_edges(self, same_row, next_row, base):
+        return (edge(base, timing.interpret(same_row)["relation"]),
+                edge(base, timing.interpret(next_row)["relation"]))
+
+    def test_at01_implementation_matches_independent_oracle(self):
+        o = self._oracle_d01()
+        r = rows()
+        self.assertTrue(o["input"]["antecedentSingleCycle"])
+        self.assertEqual(self._impl_edges(r["a_same"], r["p_ack"], o["input"]["antecedentEdge"]),
+                         (o["expected"]["overlappedConsequentEdge"], o["expected"]["nonoverlappedConsequentEdge"]))
+
+    def test_at01_fault_oracle_mismatch_detected(self):
+        o = self._oracle_d01()
+        r = rows()
+        swapped = json.loads(json.dumps(r["a_same"]))
+        swapped["components"]["implication"] = "|=>"
+        got = self._impl_edges(swapped, r["p_ack"], o["input"]["antecedentEdge"])
+        self.assertNotEqual(got, (o["expected"]["overlappedConsequentEdge"],
+                                  o["expected"]["nonoverlappedConsequentEdge"]))
+
     def test_at02_missing_mismatch_unknown_distinct(self):
         missing = state(None)["state"]
         unknown = state(dict(attemptCount=None))["state"]
@@ -145,9 +182,16 @@ class V59AT(unittest.TestCase):
         self.assertEqual(out["results"][0]["spans"], [r["components"]["antecedent"]["span"]])
         self.assertEqual((out["state"]["attemptRef"], out["state"]["sourceTime"]), ("a1", 40))
 
-    @unittest.expectedFailure
     def test_at03_reverse_source_to_evidence_lookup(self):
-        self.assertTrue(hasattr(sva, "evidence_for_span"), "span -> evidence lookup not implemented")
+        def sp(a, b):
+            return dict(startLine=a, startColumn=1, endLine=b, endColumn=10)
+        ev = lambda ref, span, **k: {**dict(attemptRef=ref, snapshotId="S", profileId="p", sourceSpan=span), **k}
+        evs = [ev("hit", sp(5, 5)), ev("far", sp(20, 20)), ev("demo", sp(5, 5), demo=True),
+               ev("otherprof", sp(5, 5), profileId="q"), ev("nospan", None), ev("bad", sp(9, 3))]
+        got = sva.evidence_for_span(sp(4, 6), evs, "S", "p")
+        self.assertEqual([e["attemptRef"] for e in got], ["hit"])
+        self.assertEqual(sva.evidence_for_span(sp(4, 6), evs, "S2", "p"), [])
+        self.assertEqual(sva.evidence_for_span(dict(startLine=1), evs, "S", "p"), [])
 
     def test_at04_foreign_snapshot_profile_not_mixed(self):
         base = dict(snapshotId="S", profileId="p", assertionInstanceRef="i", attemptRef="a", time=1)
@@ -167,10 +211,11 @@ class V59AT(unittest.TestCase):
         self.assertTrue(all(c["status"] == "not_run" for c in items))
         self.assertEqual(state(None)["state"], "unavailable")
 
-    @unittest.expectedFailure
     def test_at05_demo_evidence_excluded(self):
         s = state(dict(demo=True, attemptCount=3, nonvacuousPassCount=3, vacuousCount=0))
-        self.assertNotEqual(s["state"], "nonvacuous-pass", "DEMO summary counted as a real result (unimplemented)")
+        self.assertEqual(s["state"], "excluded-demo")
+        real = state(dict(demo=False, attemptCount=3, nonvacuousPassCount=3, vacuousCount=0))
+        self.assertEqual(real["state"], "nonvacuous-pass")
 
 
 if __name__ == "__main__":

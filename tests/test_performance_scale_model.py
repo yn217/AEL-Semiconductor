@@ -1,5 +1,6 @@
 import copy
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -77,6 +78,48 @@ class PerformanceScaleModel(unittest.TestCase):
         self.assertEqual(ml.environment_differences(a, copy.deepcopy(a)), {})
         b = profile(cacheMode='warm', hardware={'cpuCores': 16, 'ramBytes': 32 * GB, 'storage': 'NVMe SSD'})
         self.assertEqual(set(ml.environment_differences(a, b)), {'cacheMode', 'hardware.cpuCores'})
+
+    def test_profile_persist_roundtrip(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'profile.json'
+            ml.save_benchmark_profile(path, profile())
+            self.assertEqual(ml.load_benchmark_profile(path), profile())
+
+    def test_profile_persist_rejects_invalid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'profile.json'
+            with self.assertRaises(ValueError):
+                ml.save_benchmark_profile(path, profile(cacheMode='mixed'))
+            self.assertFalse(path.exists())
+            path.write_text('{"id": "p1"}', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                ml.load_benchmark_profile(path)
+
+    def test_compare_environment_reports_differences(self):
+        same = ml.compare_environment(profile(), profile())
+        self.assertTrue(same['comparable'])
+        self.assertEqual(same['differences'], {})
+        other = ml.compare_environment(profile(), profile(os='Linux', buildDigest='b2'))
+        self.assertFalse(other['comparable'])
+        self.assertEqual(set(other['differences']), {'os', 'buildDigest'})
+        self.assertEqual(other['standardEnvironment']['os'], 'met')
+
+    def test_initial_indexing_is_separate_and_unknown(self):
+        self.assertEqual(ml.operation_goal_state('initial_indexing'),
+                         {'operationId': 'initial_indexing', 'goalMs': None, 'state': 'unknown'})
+        self.assertEqual(ml.operation_goal_state('open_10k_file')['goalMs'], 500)
+        self.assertEqual(ml.operation_goal_state('select_counterpart')['goalMs'], 150)
+        self.assertEqual(ml.operation_goal_state('initial_display')['goalMs'], 1500)
+        self.assertEqual(ml.operation_goal_state('no_such_op')['state'], 'unknown')
+
+    def test_plan_separates_initial_indexing(self):
+        import performance_summary as ps
+        plan = ps.p0_measurement_plan(fixture_digest='sha256:aa')
+        self.assertNotIn('initial_indexing', [o['operationId'] for o in plan['operations']])
+        self.assertEqual(plan['separateOperations'][0]['goalMs'], None)
+        goalless = ps.summarize_trials([{'state': 'success', 'elapsedMs': 5, 'correctness': True}] * 30,
+                                       required_count=30, goal_ms=None)
+        self.assertEqual(goalless['verdict'], 'no_goal')
 
 
 if __name__ == '__main__':

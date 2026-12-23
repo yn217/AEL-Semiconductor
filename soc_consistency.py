@@ -6,7 +6,7 @@ A local (per-IP) PASS is never promoted to an SoC PASS by itself.
 from collections import defaultdict, deque
 
 STAGES = ("ip_version", "hierarchy", "connection", "address",
-          "domain", "interrupt", "performance", "evidence")
+          "domain", "interrupt", "transaction", "performance", "evidence")
 VERDICTS = ("FAIL", "PARTIAL", "UNKNOWN", "PASS")
 
 
@@ -47,11 +47,23 @@ def _hierarchy(c, out):
         seen.add(i)
 
 
-def _connection(c, out):
+def _end_contracts(c, e):
+    refs = e.get("contractRefs")
+    if refs:
+        return set(refs)
+    for b in c.get("ipBindings") or []:
+        if b.get("instanceRef") == e.get("instanceRef") and b.get("contractRefs"):
+            return set(b["contractRefs"])
+    return None
+
+
+def _connection(c, out, ctx):
     insts = {b.get("instanceRef") for b in c.get("ipBindings") or []}
+    elab = ctx.get("elaboration")
     for k in c.get("connectionRefs") or []:
         ends = [k.get("from") or {}, k.get("to") or {}]
         refs = [k["id"]] + [e.get("instanceRef") for e in ends if e.get("instanceRef")]
+        anchors = k.get("sourceAnchors") or ()
         if any(e.get("instanceRef") not in insts for e in ends):
             out.append(_finding("conn.dangling", "connection", refs, "fail",
                                 "endpoint instance is not bound"))
@@ -62,10 +74,8 @@ def _connection(c, out):
                                 "port width missing on an endpoint"))
         elif w[0] != w[1]:
             out.append(_finding("conn.width_mismatch", "connection", refs, "fail",
-                                f"width {w[0]} != {w[1]} (both IPs may be legal alone)",
-                                k.get("sourceAnchors") or ()))
-        anchors = k.get("sourceAnchors") or ()
-        d = [e.get("direction") for e in ends]
+                                f"width {w[0]} != {w[1]} (both IPs may be legal alone)", anchors))
+        d =[e.get("direction") for e in ends]
         if d[0] not in ("out", "in", "inout") or d[1] not in ("out", "in", "inout"):
             out.append(_finding("conn.direction_unknown", "connection", refs, "unknown",
                                 "port direction missing on an endpoint"))
@@ -85,6 +95,43 @@ def _connection(c, out):
             elif v[0] != v[1]:
                 out.append(_finding(f"conn.{kind}_domain_mismatch", "connection", refs, "fail",
                                     f"{kind} domain {v[0]} != {v[1]}; crossing candidate", anchors))
+        cr =[_end_contracts(c, e) for e in ends]
+        if any(x is not None for x in cr):
+            if None in cr:
+                out.append(_finding("conn.contract_unknown", "connection", refs, "unknown",
+                                    "contractRefs missing on one endpoint", anchors))
+            elif not (cr[0] & cr[1]):
+                out.append(_finding("conn.contract_mismatch", "connection", refs, "fail",
+                                    "endpoints share no contractRef", anchors))
+        if elab is not None:
+            ek = (elab.get("connections") or {}).get(k["id"])
+            if not isinstance(ek, dict):
+                out.append(_finding("conn.elab_unknown", "connection", refs, "unknown",
+                                    "connection absent from elaboration result", anchors))
+                continue
+            ew = [_int((ek.get(s) or {}).get("width")) for s in ("from", "to")]
+            if None in ew or None in w:
+                out.append(_finding("conn.elab_unknown", "connection", refs, "unknown",
+                                    "width missing in elaboration or contract", anchors))
+            elif ew != w:
+                out.append(_finding("conn.elab_mismatch", "connection", refs, "fail",
+                                    f"contract widths {w} != elaboration widths {ew}", anchors))
+
+
+def _transaction(c, out):
+    conns = {k.get("id") for k in c.get("connectionRefs") or []}
+    for t in c.get("transactionRefs") or []:
+        refs = [t.get("id")] + [t.get("initiator"), t.get("target")]
+        refs = [r for r in refs if r]
+        route = t.get("route")
+        if not t.get("initiator") or not t.get("target") or not route:
+            out.append(_finding("txn.undefined", "transaction", refs, "unknown",
+                                "initiator/target/route undefined"))
+            continue
+        missing = [r for r in route if r not in conns]
+        if missing:
+            out.append(_finding("txn.route_dangling", "transaction", refs + list(route), "fail",
+                                "route uses undefined connection: " + ", ".join(map(str, missing))))
 
 
 def _address(c, out):
@@ -185,6 +232,15 @@ def _evidence(c, ctx, out):
     for ref, res in sorted((ctx.get("localResults") or {}).items()):
         if res == "FAIL":
             out.append(_finding("local.fail", "evidence", [ref], "fail", "individual check failed"))
+    for lc in ctx.get("localChecks") or []:
+        res = lc.get("result")
+        refs = list(lc.get("affectedRefs") or [])
+        if res == "FAIL":
+            out.append(_finding("local.fail", "evidence", refs, "fail",
+                                f"individual check failed: {lc.get('module')}"))
+        elif res != "PASS":
+            out.append(_finding("local.unknown", "evidence", refs, "unknown",
+                                f"individual check not judged: {lc.get('module')}"))
     return current, local
 
 
@@ -227,10 +283,11 @@ def analyze(contract, ctx=None):
     out, partial = [], set()
     _ip_version(contract, out, partial)
     _hierarchy(contract, out)
-    _connection(contract, out)
+    _connection(contract, out, ctx)
     _address(contract, out)
     _domain(contract, out)
     _interrupt(contract, out)
+    _transaction(contract, out)
     _performance(contract, out)
     current, local = _evidence(contract, ctx, out)
     for i, f in enumerate(out):
@@ -266,6 +323,7 @@ def analyze(contract, ctx=None):
     return {"snapshotId": ctx.get("snapshotId"), "profileRef": contract.get("profileRef"),
             "stages": list(STAGES), "findings": out, "partialInstances": sorted(partial),
             "verdict": verdict,
+            "verdictPrecedenceNote": "FAIL>PARTIAL>UNKNOWN precedence is an implementation choice; docs/54 does not specify it",
             "promotionNote": ("local PASS only; not promoted to SoC PASS"
                               if local and verdict != "PASS" else "")}
 
@@ -274,10 +332,12 @@ def reevaluate(contract, ctx, changed):
     """Re-run analysis and report which findings/refs fall in the change closure."""
     closure = dependency_closure(contract_dependencies(contract), set(changed))
     ctx = dict(ctx or {})
-    ctx["evidence"] = [dict(e, snapshotId=None) if closure & set(e.get("dependsOn") or ()) else e
+    hit = {e.get("ref") for e in ctx.get("evidence") or [] if closure & set(e.get("dependsOn") or ())}
+    ctx["evidence"] = [dict(e, snapshotId=None) if e.get("ref") in hit else e
                        for e in ctx.get("evidence") or []]
     result = analyze(contract, ctx)
     result["staleRefs"] = sorted(closure)
     result["findings"] = [f for f in result["findings"]
-                          if closure & (set(f["affectedRefs"]) | set(f["dependencyRefs"]))]
+                          if closure & (set(f["affectedRefs"]) | set(f["dependencyRefs"]))
+                          or (f["ruleId"] == "evid.stale" and set(f["affectedRefs"]) & hit)]
     return result

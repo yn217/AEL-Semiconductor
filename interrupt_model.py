@@ -94,8 +94,48 @@ def check_set(records, *, snapshot_id, profile_id):
                 findings.append(dict(code="REF_UNRESOLVED", field=name, ref=ref, **label))
     return findings
 
-TRIGGERS = ("edge", "level")
-MASK_STAGES = ("pending", "notify")
+RECORD_SCHEMA_PATH = Path(__file__).resolve().parent / "contracts/schemas/record.schema.json"
+
+
+def common_field_conformance(record_schema=None):
+    """Compare the candidate's common fields (id, profileId, instancePath, sourceAnchorRefs item, lifecycle) with the
+    definitions in schemas/record.schema.json. Returns findings (empty = same definition). Cardinality (minItems) of
+    sourceAnchorRefs is reported separately by `anchor_cardinality_difference`, not treated as a mismatch."""
+    if record_schema is None:
+        record_schema = json.loads(RECORD_SCHEMA_PATH.read_text(encoding="utf8"))
+    ref, rec = SCHEMA["$defs"], record_schema["$defs"]
+    table = rec["decisionTable"]["properties"]
+    candidate = ref["interruptSource"]["properties"]
+    pairs = [
+        ("id", ref["id"], rec["id"]),
+        ("profileId", ref["profile"], rec["profile"]),
+        ("lifecycle", candidate["lifecycle"], table["lifecycle"]),
+        ("instancePath", candidate["instancePath"], table["instancePath"]),
+        ("sourceAnchorRefs.items", candidate["sourceAnchorRefs"]["items"], {"$ref": "#/$defs/id"}),
+    ]
+    findings = []
+    for name, ours, theirs in pairs:
+        if ours != theirs:
+            findings.append(dict(code="COMMON_FIELD_DIFFERS", field=name, candidate=ours, record=theirs))
+    for kind, name in KINDS.items():
+        props = ref[name]["properties"]
+        for field in ("id", "profileId", "lifecycle", "instancePath", "sourceAnchorRefs"):
+            if props[field] != candidate[field]:
+                findings.append(dict(code="COMMON_FIELD_INCONSISTENT", field=field, kind=kind))
+        if "snapshotId" not in ref[name]["required"] or "profileId" not in ref[name]["required"]:
+            findings.append(dict(code="SNAPSHOT_PROFILE_NOT_REQUIRED", kind=kind))
+    return findings
+
+
+def anchor_cardinality_difference(record_schema=None):
+    """minItems of sourceAnchorRefs: candidate vs record.schema.json (a difference is reported, not judged)."""
+    if record_schema is None:
+        record_schema = json.loads(RECORD_SCHEMA_PATH.read_text(encoding="utf8"))
+    ours = SCHEMA["$defs"]["interruptSource"]["properties"]["sourceAnchorRefs"].get("minItems")
+    theirs = record_schema["$defs"]["decisionTable"]["properties"]["sourceAnchorRefs"].get("minItems")
+    return dict(candidate=ours, record=theirs, differs=ours != theirs)
+
+
 TRIGGERS = ("edge", "level")
 MASK_STAGES = ("pending", "notify")
 

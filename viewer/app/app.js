@@ -39,6 +39,8 @@ import {setupAnchorScrollSync,createScrollAnchorResolver} from '../rendering/anc
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from '../rendering/trace-edges.mjs'
 import {setupProjectSettings} from '../services/project-settings.js'
 import {setupAntecedentCoverage} from '../features/gap-review/antecedent-coverage.mjs'
+import {createWorkspace,tabKey,resolveLayout} from '../components/multi-pane.mjs'
+import {mountMultiPanePanel} from '../components/multi-pane-panel.mjs'
 import {setupSplitLayout,setupCompareLayout,threePaneAvailable} from '../components/split-layout.mjs'
 import {reconcileSourceRows,anchorPreviewWindow,linkedSpanFirstColumn,linkedSpanLastLine} from '../features/spec-rtl/source-window.mjs'
 import {comparePresets,comparisonPreset,initialComparisonCheckpoint} from '../features/spec-rtl/compare-presets.mjs'
@@ -1940,6 +1942,35 @@ $('decision-preview-open').before(inventoryButton)
 bindLazyButton(inventoryButton,async()=>{
   const {setupSourceInventory}=await import('../services/source-inventory.mjs')
   setupSourceInventory(inventoryButton,{request:fetch,snapshot,files})
+})
+const arbitrationButton=document.createElement('button')
+arbitrationButton.textContent='Arbitration契約'
+arbitrationButton.hidden=!files.some(file=>file.artifactKind==='spec')
+inventoryButton.after(arbitrationButton)
+bindLazyButton(arbitrationButton,async()=>{
+  const {setupArbitrationContract}=await import('../features/contracts/arbitration-contract.mjs')
+  setupArbitrationContract(arbitrationButton,{request:fetch,snapshot,files})
+})
+const dftButton=document.createElement('button')
+dftButton.textContent='DFT契約'
+arbitrationButton.after(dftButton)
+bindLazyButton(dftButton,async()=>{
+  const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
+  setupDftContract(dftButton,{request:fetch,snapshot})
+})
+const patternVerdictButton=document.createElement('button')
+patternVerdictButton.textContent='検証パタン判定'
+dftButton.after(patternVerdictButton)
+bindLazyButton(patternVerdictButton,async()=>{
+  const {setupPatternVerdict}=await import('../features/verification-plan/verification-pattern-detail.mjs')
+  setupPatternVerdict(patternVerdictButton,{request:fetch,snapshot})
+})
+const referenceScoreboardButton=document.createElement('button')
+referenceScoreboardButton.textContent='参照モデル独立性'
+patternVerdictButton.after(referenceScoreboardButton)
+bindLazyButton(referenceScoreboardButton,async()=>{
+  const {setupReferenceScoreboard}=await import('../features/verification-plan/reference-scoreboard.mjs')
+  setupReferenceScoreboard(referenceScoreboardButton,{request:fetch,snapshot})
 })
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
@@ -5097,6 +5128,16 @@ $('jump').onchange=e=>choose(db.get(e.target.value))
 $('back').onclick=()=>moveHistory(pos-1)
 $('next').onclick=()=>moveHistory(pos+1)
 $('swap').onclick=()=>{swapped=!swapped;render()}
+{
+  const context={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId}
+  const tab=artifactId=>({artifactId,viewKind:'source',snapshotId:context.snapshotId,profileId:context.profileId})
+  const key=artifactId=>tabKey(tab(artifactId))
+  window.saelMultiPane=mountMultiPanePanel({document,root:$('multi-pane-panel'),
+    workspace:createWorkspace({context,panes:[
+      {id:'L',tabs:[tab('spec')],activeTab:key('spec')},{id:'R',tabs:[tab('right')],activeTab:key('right')}]}),
+    available:entry=>entry?.snapshotId===snapshot.snapshotId&&entry?.profileId===snapshot.profileId,
+    openCurrent:()=>{$('notice').textContent='現行版 '+snapshot.snapshotId+' を表示しています'}})
+}
 const narrowViewport=matchMedia('(max-width: 900px)')
 function setMobilePane(pane){
   $('workspace').dataset.mobilePane=pane
@@ -5385,7 +5426,9 @@ function updateThreePaneAvailability(){
   const bounds=$('workspace').getBoundingClientRect()
   const available=threePaneAvailable(bounds.width,bounds.height)
   threeButton.disabled=!available
-  threeButton.title=available?'仕様・RTL・検証パタンを横並びで表示します。':
+  const layout=resolveLayout(bounds.width)
+  threeButton.dataset.layoutStatus=layout.status
+  threeButton.title=layout.status==='unknown'?'3ペインの配置は未判定です(幅を測定できません)。4ペインと比率の根拠は仕様上未決のため確定表示しません。':available?'仕様・RTL・検証パタンを横並びで表示します。':
     '仕様・RTL・検証パタンの表示にはワークスペースの幅1146px(各ペイン360px以上)、高さ360px以上。収まらない場合は2ペインで表示しますが必要です。'
   if(!available&&threePane)setThreePane(false,true,true)
 }

@@ -10,8 +10,7 @@ docs/43 section 9.2 (not product results):
   * after acceptance the owner holds the lock until a cycle with last=1; the
     next grant is presented in the cycle after the release (ARB-D04).
 The oracle below is written from these rules and is independent of the product
-module `arbitration_contract`, which does not exist yet; tests that need it
-fail with ImportError on purpose (not skipped).
+module `arbitration_contract`; tests are never skipped or marked expectedFailure.
 """
 import copy
 import importlib
@@ -86,23 +85,18 @@ class ArbitrationAcceptance(unittest.TestCase):
         self.assertIn("expected", hits[0])
         self.assertIn("observed", hits[0])
 
-    @unittest.expectedFailure
     def test_ARB_D01_three_simultaneous(self):
         self.pair("ARB-D01", D01_IN, 0, "grant", 2)
 
-    @unittest.expectedFailure
     def test_ARB_D02_pointer_held_during_stall(self):
         self.pair("ARB-D02", D02_IN, 1, "pointer", 1)
 
-    @unittest.expectedFailure
     def test_ARB_D03_owner_held_during_stall(self):
         self.pair("ARB-D03", D03_IN, 1, "grant", 0)
 
-    @unittest.expectedFailure
     def test_ARB_D04_lock_release_boundary(self):
         self.pair("ARB-D04", D04_IN, 2, "grant", 1)
 
-    @unittest.expectedFailure
     def test_ARB_D05_fairness_assumption_missing(self):
         p = product()
         base = {"bound": 8, "unit": "cycle", "scope": "arb0",
@@ -114,7 +108,6 @@ class ArbitrationAcceptance(unittest.TestCase):
             self.assertTrue(res["missing"])
         self.assertNotEqual(p.judge_fairness(base, finite_run_only=True)["status"], "proven")
 
-    @unittest.expectedFailure
     def test_AT01_normal_and_boundary_against_oracle(self):
         for inputs in (D01_IN, D02_IN, D03_IN, D04_IN,
                        [{"req": 0b001, "ready": 1}],
@@ -122,7 +115,6 @@ class ArbitrationAcceptance(unittest.TestCase):
             self.assertEqual(self.check(inputs, good_observed(inputs))["findings"], [])
         self.assertEqual(oracle([{"req": 0b100, "ready": 1}])[0]["grant"], 2)
 
-    @unittest.expectedFailure
     def test_AT02_fault_injection_shows_basis(self):
         for rule, inputs, c, k, v in (("ARB-D01", D01_IN, 0, "grant", 1),
                                       ("ARB-D03", D03_IN, 1, "grant", 0)):
@@ -131,7 +123,6 @@ class ArbitrationAcceptance(unittest.TestCase):
             self.assertTrue(f)
             self.assertTrue(f[0].get("basis"), "basis must be shown")
 
-    @unittest.expectedFailure
     def test_AT03_undefined_unjudged_not_applicable_distinct(self):
         p = product()
         st = {p.classify(x)["status"] for x in (
@@ -140,7 +131,6 @@ class ArbitrationAcceptance(unittest.TestCase):
             {"rule": "lock", "defined": True, "applicable": False})}
         self.assertEqual(st, {"undefined", "unjudged", "not_applicable"})
 
-    @unittest.expectedFailure
     def test_AT04_bidirectional_navigation(self):
         p = product()
         f = self.check(D01_IN, fault(D01_IN, 0, "grant", 2))["findings"][0]
@@ -150,7 +140,6 @@ class ArbitrationAcceptance(unittest.TestCase):
         self.assertEqual(p.locate_from_anchor(fwd["rtl_anchor"])["rule"], f["rule"])
         self.assertEqual(p.locate_from_anchor(fwd["spec_anchor"])["rule"], f["rule"])
 
-    @unittest.expectedFailure
     def test_AT05_stale_after_profile_or_snapshot_change(self):
         p = product()
         ev = {"rule": "ARB-D01", "status": "pass", "profile": "p1", "snapshot": "s1"}

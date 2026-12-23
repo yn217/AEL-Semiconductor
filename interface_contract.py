@@ -14,7 +14,18 @@ def _finding(binding, check, status, reason, **extra):
             "reason": reason, **extra}
 
 
+SELECTIONS = ("whole", "packed_slice", "unpacked_index", "dynamic")
+ADAPTER_FIELDS = ("packing", "byteEnable", "ordering")
+
+
 def _slice_width(endpoint):
+    sel = endpoint.get("selection")
+    if sel is not None and sel not in SELECTIONS:
+        return None
+    if sel in ("dynamic", "unpacked_index") and endpoint.get("slice") is None:
+        return None
+    if sel == "packed_slice" and endpoint.get("slice") is None:
+        return None
     s = endpoint.get("slice")
     if s is not None:
         lo, hi = s.get("lsb"), s.get("msb")
@@ -42,6 +53,12 @@ def _check_width(b, p, c, adapters):
         return _finding(b, "width", OK, "width_equal", producerWidth=pw, consumerWidth=cw)
     ref = b.get("adapterRef")
     if ref and ref in adapters:
+        spec = adapters[ref] if isinstance(adapters, dict) else None
+        if isinstance(adapters, dict):
+            missing = [f for f in ADAPTER_FIELDS if not (spec or {}).get(f)]
+            if missing:
+                return _finding(b, "width", MISMATCH, "width_adapter_contract_incomplete",
+                                adapterRef=ref, missing=missing, producerWidth=pw, consumerWidth=cw)
         return _finding(b, "width", OK, "width_conversion_contract", adapterRef=ref,
                         producerWidth=pw, consumerWidth=cw)
     reason = "adapter_not_found" if ref else "width_conversion_contract_missing"
@@ -162,7 +179,7 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=()):
                 "findings": [_finding(binding, "endpoint", UNKNOWN, reason, missing=missing)]}
     clauses = [x for x in clauses if x.get("endpointRef") in (p["id"], c["id"])]
     findings = [_check_direction(binding, p, c),
-                _check_width(binding, p, c, set(adapters)),
+                _check_width(binding, p, c, adapters if isinstance(adapters, dict) else set(adapters)),
                 _check_bits(binding, p, c),
                 _check_domain(binding, p, c),
                 _check_reset(binding, p, c),
@@ -173,6 +190,88 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=()):
     status = MISMATCH if MISMATCH in states else UNKNOWN if UNKNOWN in states else OK
     return {"bindingRef": binding.get("id"), "status": status, "findings": findings,
             "sources": {"producer": _source(p), "consumer": _source(c)}}
+
+
+_WIDTH_CODES = {"width_conversion_contract_missing": "width_adapter_contract_missing"}
+
+
+def check_binding(binding, producer, consumer, adapters=None):
+    """Width/adapter findings as [{code, ...}]; empty means no finding."""
+    f = _check_width(binding, producer, consumer, adapters if adapters is not None else {})
+    if f["status"] == OK:
+        return []
+    return [{**f, "code": _WIDTH_CODES.get(f["reason"], f["reason"])}]
+
+
+def compatibility(guarantee, assumption):
+    """Domain-gated clause compatibility. Only identical predicates in a known same domain are
+    'compatible'; any other predicate pair needs the docs/91 counterexample search (unknown)."""
+    gd, ad = guarantee.get("domain"), assumption.get("domain")
+    if not gd or not ad:
+        return {"verdict": UNKNOWN, "basis": "domain_unknown"}
+    if gd != ad:
+        return {"verdict": "incompatible", "basis": "domain_differs", "crossingContractRequired": True}
+    if guarantee.get("predicate") and guarantee.get("predicate") == assumption.get("predicate"):
+        return {"verdict": "compatible", "basis": "identical_predicate"}
+    return {"verdict": UNKNOWN, "basis": "pending_counterexample_search_doc91"}
+
+
+def accepted_cycles(channel, rows):
+    """Cycles where the provisional RV rule 'valid&&ready' holds (docs/39 IF-D01)."""
+    if channel.get("accept") != "valid&&ready":
+        raise ValueError("unsupported accept rule: %r" % channel.get("accept"))
+    return [i for i, r in enumerate(rows) if r["valid"] and r["ready"]]
+
+
+def check_stability(channel, rows):
+    """Payload must hold while valid && !ready (docs/39 IF-D02)."""
+    if channel.get("stability") != "payload_hold_while_valid_and_not_ready":
+        raise ValueError("unsupported stability rule: %r" % channel.get("stability"))
+    out = []
+    for i in range(1, len(rows)):
+        prev, cur = rows[i - 1], rows[i]
+        if prev["valid"] and not prev["ready"] and (not cur["valid"] or cur["payload"] != prev["payload"]):
+            out.append({"code": "payload_changed_during_stall", "cycle": i,
+                        "anchorRef": channel.get("anchorRef"), "channelRef": channel.get("id")})
+    return out
+
+
+def _resolve(model):
+    """Longest-instance-path match per connection side; same path on two instances is ambiguous."""
+    by_path = {}
+    for inst in model.get("instances", []):
+        by_path.setdefault(inst["path"], []).append(inst)
+    endpoints, findings = [], []
+    for conn in model.get("connections", []):
+        for side in ("from_", "to"):
+            path = conn.get(side) or ""
+            parts = path.split(".")
+            match = next((".".join(parts[:n]) for n in range(len(parts) - 1, 0, -1)
+                          if ".".join(parts[:n]) in by_path), None)
+            if match is None:
+                # a net directly under the top (<=2 components) is not an instance port
+                if len(parts) > 2:
+                    findings.append({"code": "unresolved_endpoint", "connectionId": conn["id"],
+                                     "side": side, "path": path})
+                continue
+            candidates = by_path[match]
+            if len(candidates) > 1:
+                findings.append({"code": "ambiguous_instance_path", "connectionId": conn["id"],
+                                 "side": side, "path": match,
+                                 "instanceIds": sorted(i["id"] for i in candidates)})
+                continue
+            endpoints.append({"id": "%s:%s" % (conn["id"], side), "connectionId": conn["id"],
+                              "side": side, "instanceId": candidates[0]["id"],
+                              "port": path[len(match) + 1:]})
+    return endpoints, findings
+
+
+def resolve_endpoints(model):
+    return _resolve(model)[0]
+
+
+def resolve_endpoints_findings(model):
+    return _resolve(model)[1]
 
 
 def comb_loop_candidates(edges):

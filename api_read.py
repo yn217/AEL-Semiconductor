@@ -372,6 +372,94 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         unavailableArtifacts=unavailable, units=units)
+        elif route == "arbitration-contract":
+            # Candidate contract (docs/43 9.4); read-only, judged by the Core.
+            import arbitration_contract
+            artifact = p.get("artifact")
+            require(artifact, 400, "artifact is required")
+            source = self._source(artifact)
+            require(self.records[artifact].get("artifactKind") == "spec", 422, "Not a specification")
+            require(source.lines <= 20000, 422, "Specification too large")
+            requests = p.get("requests")
+            require(requests is None or re.fullmatch("[01]{1,64}", requests))
+            state = p.get("state")
+            require(state is None or re.fullmatch("[A-Za-z_]{1,32}", state))
+            events = None
+            if "events" in p:
+                require(len(p["events"]) <= 8000)
+                try:
+                    events = json.loads(p["events"])
+                except ValueError:
+                    raise RequestError(400, "Invalid events")
+                require(isinstance(events, list) and len(events) <= 500 and all(
+                    isinstance(e, dict) and isinstance(e.get("kind"), str) and type(e.get("cycle")) is int and
+                    (e.get("requester") is None or type(e["requester"]) is int) for e in events))
+            text = "\n".join(line for first in range(1, source.lines + 1, PAGE)
+                             for line in source.read(first, PAGE))
+            try:
+                data = arbitration_contract.view(
+                    text, self.snapshot, m.profile,
+                    None if requests is None else [int(c) for c in requests], state, events)
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from exc
+            data["artifactId"] = artifact
+        elif route == "dft-contract":
+            # Candidate contract (docs/49 9.4); read-only. The DFT plan and external report are supplied by the caller
+            # and judged by the Core; nothing is inferred from the RTL.
+            import dft_contract
+            parsed = {}
+            for key in ("contract", "report"):
+                if key in p:
+                    require(len(p[key]) <= 16000)
+                    try:
+                        parsed[key] = json.loads(p[key])
+                    except ValueError:
+                        raise RequestError(400, f"Invalid {key}")
+                    require(isinstance(parsed[key], dict), 400, f"Invalid {key}")
+            require("contract" in parsed, 400, "contract is required")
+            contract = parsed["contract"]
+            require(contract.get("profile") == m.profile and contract.get("snapshot") == self.snapshot,
+                    409, "Contract snapshot/profile conflict")
+            for key in ("modes", "chains", "memories", "memoryTests"):
+                require(isinstance(contract.get(key, []), list) and all(isinstance(r, dict) for r in contract.get(key, [])))
+            results = parsed.get("report", {}).get("results", [])
+            require(isinstance(results, list) and all(isinstance(r, dict) for r in results))
+            try:
+                data = dft_contract.build_view(contract, parsed.get("report"), m.profile, self.snapshot)
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from exc
+        elif route == "verification-pattern-detail":
+            # docs/56 9.4; read-only. Checkpoints are supplied by the caller; nothing is inferred from RTL.
+            import verification_pattern_detail
+            require("checkpoints" in p and len(p["checkpoints"]) <= 16000, 400, "checkpoints is required")
+            try:
+                checkpoints = json.loads(p["checkpoints"])
+            except ValueError:
+                raise RequestError(400, "Invalid checkpoints")
+            require(isinstance(checkpoints, list) and all(isinstance(c, dict) for c in checkpoints), 400, "Invalid checkpoints")
+            try:
+                data = verification_pattern_detail.pattern_verdict(m.profile, self.snapshot, checkpoints)
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from exc
+        elif route == "reference-scoreboard":
+            # docs/64 9.3; read-only. Model record, RTL digests and evidence are supplied by the caller; nothing is run.
+            import reference_scoreboard
+            parsed = {}
+            for key, default in (("model", None), ("rtlDigests", []), ("evidence", []), ("runner", None)):
+                if key in p:
+                    require(len(p[key]) <= 16000, 400, f"Invalid {key}")
+                    try:
+                        parsed[key] = json.loads(p[key])
+                    except ValueError:
+                        raise RequestError(400, f"Invalid {key}")
+                else:
+                    parsed[key] = default
+            require(parsed["model"] is not None, 400, "model is required")
+            try:
+                data = reference_scoreboard.view(parsed["model"], parsed["rtlDigests"], parsed["evidence"],
+                                                 parsed["runner"], self.snapshot, m.profile)
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from exc
         elif route == "verification-plan":
             import verification_plan
             import plan_assessments

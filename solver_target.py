@@ -54,6 +54,9 @@ def classify_expression(text, variables):
             code = 'DYNAMIC_FUNCTION' if '$' in source or '(' in source else 'UNSUPPORTED_OPERATION'
             issues.append(_issue(code, 'unsupported', source[:80]))
             return
+        if kind == 'call':
+            issues.append(_issue('DYNAMIC_FUNCTION', 'unsupported', node['name']))
+            return
         if kind not in SUPPORTED_NODES:
             issues.append(_issue('UNSUPPORTED_OPERATION', 'unsupported', kind))
             return

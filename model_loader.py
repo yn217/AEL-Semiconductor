@@ -398,11 +398,27 @@ def _dft_validator():
     return Draft202012Validator(read_object(path))
 
 
-def check_dft_records(records, profile, snapshot, known_ids=()):
+def _instance_cycles(instances):
+    """Ids of docs/89 Instance entries (id -> {parentRef, pathSegments}) on a parentRef cycle."""
+    bad = set()
+    for start in instances:
+        seen, cur = set(), start
+        while cur in instances and cur not in seen:
+            seen.add(cur)
+            cur = instances[cur].get("parentRef")
+        if cur in seen:
+            bad.add(start)
+    return bad
+
+
+def check_dft_records(records, profile, snapshot, known_ids=(), anchor_ids=None, component_ids=None, instances=None):
     """Candidate check of docs/49 section 9.1 records; nothing is inferred.
 
     Returns {"findings", "undetermined"}. A marker value ({"status": ...}) is reported as
     undetermined, never as a value; an empty list stays a specified empty value.
+    sourceAnchorRefs, componentRef and instancePath are resolved only against the
+    anchor_ids / component_ids / instances (docs/89 Instance: parentRef, pathSegments)
+    given; a source left as None is not checked. instances with a parentRef cycle are rejected.
     """
     findings, undetermined, by_id = [], [], {}
     for record in records:
@@ -429,7 +445,21 @@ def check_dft_records(records, profile, snapshot, known_ids=()):
                 undetermined.append(dict(id=rid, field=name, status=value["status"]))
     known = set(known_ids)
     modes = {i for i, r in by_id.items() if r["kind"] == "TestMode"}
+    paths, cyclic = set(), set()
+    if instances is not None:
+        cyclic = _instance_cycles(instances)
+        paths = {tuple(v["pathSegments"]) for k, v in instances.items() if k not in cyclic}
+        for iid in sorted(cyclic):
+            findings.append(dict(code="INSTANCE_CYCLE", id=iid))
     for rid, record in by_id.items():
+        if anchor_ids is not None:
+            for aid in record["sourceAnchorRefs"]:
+                if aid not in anchor_ids:
+                    findings.append(dict(code="UNRESOLVED_ANCHOR", id=rid, ref=aid))
+        if component_ids is not None and record["componentRef"] not in component_ids:
+            findings.append(dict(code="UNRESOLVED_COMPONENT", id=rid, ref=record["componentRef"]))
+        if instances is not None and tuple(record["instancePath"]) not in paths:
+            findings.append(dict(code="UNRESOLVED_INSTANCE", id=rid, path=list(record["instancePath"])))
         if record["kind"] == "ScanChain" and isinstance(record["modeRef"], str) and record["modeRef"] not in modes:
             findings.append(dict(code="UNRESOLVED_REF", id=rid, field="modeRef", ref=record["modeRef"]))
         if record["kind"] == "ScanChain" and isinstance(record["clockDomainRef"], str) and record["clockDomainRef"] not in known:
@@ -444,8 +474,11 @@ def transaction_ordering_validator():
     return Draft202012Validator(read_object(path))
 
 
-def load_transaction_ordering(records, profile=None, snapshot=None):
-    """Validate docs/51 9.1 candidate records; unknown slots stay unknown."""
+def load_transaction_ordering(records, profile=None, snapshot=None, anchor_ids=None):
+    """Validate docs/51 9.1 candidate records; unknown slots stay unknown.
+
+    sourceAnchorRefs are resolved only when anchor_ids is given; otherwise they
+    are format-checked and explicitly left unresolved."""
     by_id = {}
     for r in records:
         error = next(transaction_ordering_validator().iter_errors(r), None)
@@ -458,6 +491,15 @@ def load_transaction_ordering(records, profile=None, snapshot=None):
         if snapshot is not None and r["baseSnapshotId"] != snapshot:
             raise ValueError(f"{r['id']}: snapshot mismatch")
         by_id[r["id"]] = r
+    if anchor_ids is not None:
+        known = set(anchor_ids)
+        for r in by_id.values():
+            slots = [r["sourceAnchorRefs"]]
+            slots += [v["sourceAnchorRefs"] for v in r.values()
+                      if isinstance(v, dict) and v.get("state") == "defined" and "sourceAnchorRefs" in v]
+            for aid in (a for refs in slots for a in refs):
+                if aid not in known:
+                    raise ValueError(f"{r['id']}: unresolved source anchor {aid}")
     for r in by_id.values():
         refs = (r["orderingRules"] if r["kind"] == "TransactionContract" and isinstance(r["orderingRules"], list)
                 else [])
@@ -700,8 +742,11 @@ def _specified(record, name):
     return field["value"] if isinstance(field, dict) and field.get("state") == "specified" else None
 
 
-def check_arbitration_contract(records, *, snapshot_id, profile):
-    """Candidate docs/43 §9.1 check. Never fills a missing rule: unspecified fields are listed in `unresolved`."""
+def check_arbitration_contract(records, *, snapshot_id, profile, anchor_ids=None, instance_paths=None):
+    """Candidate docs/43 §9.1 check. Never fills a missing rule: unspecified fields are listed in `unresolved`.
+
+    anchor_ids / instance_paths (real Anchor record IDs / known instance paths) are matched only when
+    given; otherwise anchorRef / instancePath are reported as unjudged, not accepted as resolved."""
     findings, unresolved, valid = [], [], []
 
     def finding(code, record, **extra):
@@ -718,7 +763,17 @@ def check_arbitration_contract(records, *, snapshot_id, profile):
         if record["profile"] != profile:
             finding("PROFILE_MISMATCH", record, expected=profile, actual=record["profile"])
             continue
+        if anchor_ids is not None and record["anchorRef"] not in anchor_ids:
+            finding("ANCHOR_UNRESOLVED", record, anchorRef=record["anchorRef"])
+            continue
+        if instance_paths is not None and tuple(record["instancePath"]) not in instance_paths:
+            finding("INSTANCE_UNRESOLVED", record, instancePath=record["instancePath"])
+            continue
         valid.append(record)
+        if anchor_ids is None:
+            unresolved.append(dict(id=record["id"], field="anchorRef", state="unjudged"))
+        if instance_paths is None:
+            unresolved.append(dict(id=record["id"], field="instancePath", state="unjudged"))
     ids = Counter(r["id"] for r in valid)
     for name, count in ids.items():
         if count > 1:
@@ -901,8 +956,25 @@ BINDING_KEYS = {"patternRef", "checkpointRef", "signalRefs", "phase", "checkerAn
                 "expectedOrigin", "sourceAnchorRefs"}
 
 
+@lru_cache(maxsize=1)
+def _pattern_detail_validator():
+    from jsonschema import Draft202012Validator
+    path = Path(__file__).resolve().parent / "contracts/schemas/verification-pattern-detail-candidate.schema.json"
+    return Draft202012Validator(read_object(path))
+
+
+def check_pattern_detail_schema(detail):
+    """Return error strings against the candidate schema; empty means well-formed, not verified."""
+    return [f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: {e.message}"
+            for e in _pattern_detail_validator().iter_errors(detail)]
+
+
 def inspect_pattern_detail(pattern, detail):
     """Check docs/56 9.1/9.2 extension candidates; never executes them (MVP) nor fills TBD."""
+    schema_errors = check_pattern_detail_schema(detail)
+    if schema_errors:
+        return {"executable": False, "diagnostics": [], "manualReview": [], "unknownAttributes": [],
+                "schemaErrors": schema_errors, "status": "invalid"}
     diags, manual, unknown = [], [], []
 
     def diag(code, ref):
@@ -959,7 +1031,8 @@ def inspect_pattern_detail(pattern, detail):
     if bindings and not steps and not pattern.get("stimulus"):
         diag("observation-only", pid)
     return {"executable": False, "diagnostics": diags, "manualReview": manual,
-            "unknownAttributes": unknown, "status": "unknown" if unknown or manual else "checked"}
+            "unknownAttributes": unknown, "schemaErrors": [],
+            "status": "unknown" if unknown or manual else "checked"}
 
 
 def profiles(record):
@@ -2440,6 +2513,13 @@ def load_solver_query(task):
     return task
 
 
+def load_generation_targets(model, cases=()):
+    """docs/81 7.1: split targets from loaded leaf Requirement/Obligation records. Candidates only."""
+    from ai_verification_generation_model import split_leaf_targets
+    obligations = [o for o in model.by_kind["VerificationObligation"] if o.get("lifecycle") != "deprecated"]
+    return split_leaf_targets(model.by_kind["Requirement"], obligations, list(cases), model.profile)
+
+
 CHIPLET_SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/chiplet-contract-candidate.schema.json"
 
 
@@ -2512,6 +2592,26 @@ def load_elaborated_candidate(record):
     return (None if problems else record), problems
 
 
+def load_memory_candidate(records, *, snapshot, profile):
+    """Check docs/42 9.1 candidate records. Returns (accepted, problems); nothing is defaulted or repaired."""
+    import memory_model
+    records = list(records or [])
+    problems, fresh = [], []
+    for index, record in enumerate(records):
+        ok = isinstance(record, dict)
+        where = record.get("id") if ok and isinstance(record.get("id"), str) else "#%d" % index
+        if ok and (record.get("snapshotId") != snapshot or profile not in (record.get("profiles") or [])):
+            problems.append({"id": where, "code": "stale", "detail": "snapshot/profile mismatch"})
+        else:
+            fresh.append(record)
+    for finding in memory_model.check_model(fresh):
+        problems.append({"id": finding.get("id"), "code": finding["code"],
+                         "detail": finding.get("field") or finding.get("ref") or ""})
+    bad = {p["id"] for p in problems}
+    accepted = [r for r in fresh if isinstance(r, dict) and r.get("id") not in bad]
+    return accepted, problems
+
+
 SOC_CANDIDATE_SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/soc-consistency-candidate.schema.json"
 
 
@@ -2564,6 +2664,17 @@ def load_soc_candidates(records):
         elif kind == "IpBinding" and record["instanceRef"] not in record["instanceScope"]:
             bad("instance_outside_scope", record["instanceRef"])
     return accepted, problems
+
+
+def soc_finding_judgement(record):
+    """Return the classification to display for a Finding; 'unknown' when evidence is absent or classification is unknown."""
+    if not isinstance(record, dict) or record.get("kind") != "Finding":
+        return "unknown"
+    classification = record.get("classification")
+    if (not isinstance(classification, str) or classification == "unknown"
+            or record.get("missingEvidence") is True or not record.get("sourceAnchors")):
+        return "unknown"
+    return classification
 
 
 _ADAPTER_CANDIDATE_SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/ai-provider-adapter-candidate.schema.json"
@@ -2790,6 +2901,41 @@ def environment_differences(profile, reference):
         if a.get(key) != b.get(key):
             diffs['hardware.' + key] = (a.get(key), b.get(key))
     return diffs
+
+
+def save_benchmark_profile(path, profile):
+    """Validate and persist one BenchmarkProfile as JSON."""
+    doc = load_performance_scale_candidate({'version': '0.24-candidate', 'profiles': [profile]})
+    Path(path).write_text(json.dumps(doc['profiles'][0], ensure_ascii=False, indent=2, sort_keys=True), encoding='utf-8')
+
+
+def load_benchmark_profile(path):
+    """Read back a saved BenchmarkProfile, re-validating it."""
+    profile = read_object(Path(path))
+    return load_performance_scale_candidate({'version': '0.24-candidate', 'profiles': [profile]})['profiles'][0]
+
+
+def compare_environment(profile, reference):
+    """Result record that states environment differences and per-item standard-environment status."""
+    diffs = environment_differences(profile, reference)
+    return {'profileId': profile.get('id'), 'referenceId': reference.get('id'),
+            'comparable': not diffs, 'differences': {k: list(v) for k, v in diffs.items()},
+            'standardEnvironment': standard_environment_check(profile)}
+
+
+INITIAL_INDEX_OPERATION = 'initial_indexing'
+
+
+def operation_goal_state(operation_id):
+    """P0 p95 goal for an operation; initial indexing is measured separately with no fixed goal (unknown)."""
+    if operation_id == INITIAL_INDEX_OPERATION:
+        return {'operationId': operation_id, 'goalMs': None, 'state': 'unknown'}
+    goals = {'initial_display': P0_TARGETS['initial_interactive_p95_ms'],
+             'select_counterpart': P0_TARGETS['cached_select_to_counterpart_p95_ms'],
+             'open_10k_file': P0_TARGETS['uncached_10k_line_open_p95_ms']}
+    if operation_id not in goals:
+        return {'operationId': operation_id, 'goalMs': None, 'state': 'unknown'}
+    return {'operationId': operation_id, 'goalMs': goals[operation_id], 'state': 'defined'}
 
 
 SOC_FIXTURE_STAGES = {"sync_fifo": "MVP", "async_fifo": "M3", "axi_write_arbiter": "M3",

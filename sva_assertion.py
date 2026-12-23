@@ -91,8 +91,53 @@ def _unknown(reason, **extra):
     return dict(status="unknown", reason=reason, **extra)
 
 
-def evaluate_assertion(instance, summary=None, snapshot=None, profile=None):
-    """Classify one AssertionInstance with its AttemptSummary. Returns status plus separate flags."""
+TOOL_SEMANTICS_FIELDS = ("vacuousCount", "disabledCount", "pendingCount")
+TOOL_SEMANTICS_RULES = ("included_in_attemptCount", "excluded_from_attemptCount", "unspecified")
+# Intentionally empty: how a concrete tool counts is not stated by docs/59, so no tool is pre-registered.
+TOOL_SEMANTICS = {}
+
+
+def validate_tool_semantics(entry):
+    """Check one toolSemanticsRef definition: how the tool counts vacuous/disabled/pending attempts."""
+    if not isinstance(entry, dict):
+        return ["entry must be an object"]
+    errors = []
+    for key in ("ref", "tool", "toolVersion"):
+        if not isinstance(entry.get(key), str) or not entry[key]:
+            errors.append(key + " must be a non-empty string")
+    counting = entry.get("counting")
+    if not isinstance(counting, dict) or set(counting) != set(TOOL_SEMANTICS_FIELDS):
+        errors.append("counting must define exactly " + ", ".join(TOOL_SEMANTICS_FIELDS))
+    else:
+        errors += [k + ": must be one of " + "/".join(TOOL_SEMANTICS_RULES)
+                   for k, v in counting.items() if v not in TOOL_SEMANTICS_RULES]
+    extra = set(entry) - {"ref", "tool", "toolVersion", "counting"}
+    if extra:
+        errors.append("unknown fields: " + ", ".join(sorted(extra)))
+    return errors
+
+
+def resolve_tool_semantics(ref, registry=None):
+    """Return the registered, valid definition for a toolSemanticsRef, else None (unresolved)."""
+    entry = (TOOL_SEMANTICS if registry is None else registry).get(ref) if isinstance(ref, str) else None
+    if entry is None or validate_tool_semantics(entry) or entry["ref"] != ref:
+        return None
+    return entry
+
+
+def partition_attempt_summaries(summaries):
+    """Group summaries by (profileId, snapshot, toolSemanticsRef). Groups are never summed or merged:
+    counts from different profiles, versions or counting rules are not comparable."""
+    groups = {}
+    for s in summaries:
+        key = (s.get("profileId"), s.get("snapshot"), s.get("toolSemanticsRef"))
+        groups.setdefault(key, []).append(s)
+    return groups
+
+
+def evaluate_assertion(instance, summary=None, snapshot=None, profile=None, tool_semantics=None):
+    """Classify one AssertionInstance with its AttemptSummary. Returns status plus separate flags.
+    tool_semantics: expected toolSemanticsRef; a summary counted under another rule is not interpreted."""
     kind = instance.get("kind")
     base = dict(instanceRef=instance.get("instanceRef"), kind=kind, autoPass=False)
     if kind not in KINDS:
@@ -104,6 +149,8 @@ def evaluate_assertion(instance, summary=None, snapshot=None, profile=None):
     if (snapshot is not None and summary.get("snapshot") != snapshot) or \
        (profile is not None and (summary.get("profileId") or instance.get("profileId")) != profile):
         return dict(base, **_unknown("snapshot_or_profile_mismatch"))
+    if tool_semantics is not None and summary.get("toolSemanticsRef") != tool_semantics:
+        return dict(base, **_unknown("tool_semantics_mismatch"))
     counts = {k: summary.get(k) for k in COUNTS}
     flags = dict(counts=counts, unknownCounts=[k for k, v in counts.items() if v is None])
     if any(v is not None and (not isinstance(v, int) or isinstance(v, bool) or v < 0) for v in counts.values()):
@@ -122,24 +169,64 @@ def evaluate_assertion(instance, summary=None, snapshot=None, profile=None):
         if good is None or pend is None:
             return dict(base, **_unknown("cover_statistics_unknown"), **flags)
         return dict(base, status="pending" if pend else "not_covered", **flags)
+    # docs/59 9.3 lists these states as separate displays and gives no precedence between them:
+    # when more than one holds, report unknown with every condition instead of picking one.
+    conditions = []
     if fail:
-        return dict(base, status="failed", **flags)
+        conditions.append("failed")
     if attempts == 0:
-        return dict(base, status="attempt0", **flags)
+        conditions.append("attempt0")
     if pend:
-        return dict(base, status="pending", **flags)
+        conditions.append("pending")
+    if attempts and dis == attempts:
+        conditions.append("disabled")
+    if attempts and good == 0 and vac:
+        conditions.append("vacuous_only")
+    if len(conditions) > 1:
+        return dict(base, **_unknown("status_precedence_unspecified"), conditions=conditions, **flags)
+    if conditions == ["failed"] or conditions == ["attempt0"] or conditions == ["pending"]:
+        return dict(base, status=conditions[0], **flags)
     if None in (attempts, good, vac, fail, dis, pend):
         return dict(base, **_unknown("statistics_unknown"), **flags)
-    if dis == attempts:
-        return dict(base, status="disabled", **flags)
+    if conditions:
+        return dict(base, status=conditions[0], **flags)
     if good == 0:
-        return dict(base, status="vacuous_only", **flags)
+        return dict(base, **_unknown("counts_not_classifiable"), **flags)
     return dict(base, status="nonvacuous_pass", **flags)
+
+
+NEEDS = ("antecedent", "observation", "completion")
+RULE_PROVENANCE = ("ruleId", "source", "approvedBy")
+
+
+def check_needs(counts):
+    """Match the three checkpoint needs against one assertion's attempt counts.
+    antecedent: some attempt reached a non-vacuous antecedent match (nonvacuous pass or fail);
+    observation: at least one attempt was observed; completion: no attempt is pending.
+    A need whose counts are unknown is "unknown", never satisfied."""
+    attempts, good, fail, pend = (counts.get(k) for k in ("attemptCount", "nonvacuousPassCount", "failCount", "pendingCount"))
+
+    def tri(ok, *vals):
+        if ok is not None and ok:
+            return "satisfied"
+        return "unknown" if any(v is None for v in vals) else "unsatisfied"
+    return dict(antecedent=tri(None if good is None or fail is None else (good + fail) > 0, good, fail),
+                observation=tri(None if attempts is None else attempts > 0, attempts),
+                completion=tri(None if pend is None else pend == 0, pend))
+
+
+def validate_aggregation_rule(rule):
+    """Provenance of an aggregation rule. The rule's content is not defined by docs/59, so only
+    approval and origin are checked; a valid rule still cannot be applied (see evaluate_checkpoint)."""
+    if not isinstance(rule, dict) or rule.get("approved") is not True:
+        return ["not_approved"]
+    return ["missing_" + k for k in RULE_PROVENANCE if not isinstance(rule.get(k), str) or not rule[k]]
 
 
 def evaluate_checkpoint(checkpoint, results, aggregation_rule=None):
     """checkpoint: {id, needs:{antecedent,observation,completion}, remainingObligations:[...]}.
-    results: outputs of evaluate_assertion. Multiple asserts aggregate only under an approved rule."""
+    results: outputs of evaluate_assertion. Needs are matched against the assertion evidence.
+    No cross-assertion precedence is defined by docs/59, so several asserts are never merged."""
     needs = checkpoint.get("needs") or {}
     out = dict(checkpointId=checkpoint.get("id"), autoPass=False,
                remainingObligations=list(checkpoint.get("remainingObligations") or []))
@@ -147,19 +234,24 @@ def evaluate_checkpoint(checkpoint, results, aggregation_rule=None):
     out["ignoredNonAssert"] = [r.get("instanceRef") for r in results if r.get("kind") != "assert"]
     if not asserts:
         return dict(out, **_unknown("no_assert_evidence"))
-    missing = [k for k in ("antecedent", "observation", "completion") if k not in needs]
+    missing = [k for k in NEEDS if not needs.get(k)]
     if missing:
         return dict(out, **_unknown("checkpoint_needs_undefined", missing=missing))
     per = [(r["instanceRef"], r["status"]) for r in asserts]
-    if len(asserts) > 1 and not (aggregation_rule or {}).get("approved"):
-        return dict(out, **_unknown("aggregation_rule_not_approved"), perAssertion=per)
-    statuses = [r["status"] for r in asserts]
-    if "failed" in statuses:
-        status = "failed"
-    elif all(s == "nonvacuous_pass" for s in statuses):
-        status = "partial" if out["remainingObligations"] else "supported"
-    elif "unknown" in statuses:
-        status = "unknown"
-    else:
-        status = next(s for s in statuses if s != "nonvacuous_pass")
-    return dict(out, status=status, perAssertion=per)
+    if len(asserts) > 1:
+        problems = validate_aggregation_rule(aggregation_rule)
+        if problems:
+            return dict(out, **_unknown("aggregation_rule_not_approved", problems=problems), perAssertion=per)
+        return dict(out, **_unknown("aggregation_rule_content_undefined"), perAssertion=per)
+    r = asserts[0]
+    if "counts" not in r:
+        return dict(out, **_unknown("need_evidence_unknown"), perAssertion=per, needChecks=None)
+    checks = check_needs(r["counts"])
+    out.update(perAssertion=per, needChecks=checks)
+    if r["status"] != "nonvacuous_pass":
+        return dict(out, status=r["status"])
+    if any(v == "unknown" for v in checks.values()):
+        return dict(out, **_unknown("need_evidence_unknown"))
+    if any(v != "satisfied" for v in checks.values()):
+        return dict(out, status="unmet_needs", unmet=[k for k, v in checks.items() if v != "satisfied"])
+    return dict(out, status="partial" if out["remainingObligations"] else "supported")

@@ -3,8 +3,11 @@ proposal, so this is a library only and adds no schema/OpenAPI type.
 
 raw event / pending / mask / IRQ / ack are separate observations. Any rule the source spec does not state
 (mask stage, clear x set priority, level re-notify, reset value, multi-source priority, polarity, trigger kind)
-yields UNKNOWN; nothing is guessed from RTL. CSR details are delegated to csr_model (docs/37), CDC to docs/40 references.
+yields UNKNOWN; nothing is guessed from RTL. CSR details are delegated to csr_model (docs/37), CDC to clock_reset_domain (docs/40).
 """
+import clock_reset_domain
+import csr_model
+
 UNKNOWN = "unknown"
 TRIGGERS = ("edge", "level")
 POLARITIES = ("high", "low")
@@ -19,8 +22,17 @@ def _bit(value, name):
     return value
 
 
-def check_source(spec, csr_field=None, destination_domain=None):
-    """Findings for rules the spec leaves undefined, plus CSR (37) / CDC (40) cross references."""
+def _anchors(spec):
+    refs = spec.get("sourceAnchorRefs")
+    return list(refs) if isinstance(refs, (list, tuple)) else []
+
+
+def check_source(spec, csr_field=None, destination_domain=None, csr_register=None, crossing=None, clocks=(), relations=()):
+    """Findings for rules the spec leaves undefined, plus CSR (37) / CDC (40) cross references.
+
+    Every finding carries `sourceAnchorRefs` (the anchors of the source spec; an empty list means no evidence was supplied).
+    csr_register ({width, fields}) is checked with csr_model; crossing/clocks/relations with clock_reset_domain.
+    """
     f = []
     for key, allowed, code in (("triggerKind", TRIGGERS, "TRIGGER_UNKNOWN"), ("polarity", POLARITIES, "POLARITY_UNKNOWN"),
                                ("maskStage", MASK_STAGES, "MASK_STAGE_UNKNOWN"), ("clearSetPriority", CLEAR_SET, "CLEAR_SET_PRIORITY_UNKNOWN")):
@@ -35,13 +47,85 @@ def check_source(spec, csr_field=None, destination_domain=None):
     for item in f:
         item["status"] = UNKNOWN
     if csr_field is not None:
-        if csr_field.get("access") != "W1C" and spec.get("clearRule") == "sw_w1c":
-            f.append(dict(code="CSR_ACCESS_MISMATCH", access=csr_field.get("access")))
-        if csr_field.get("reset") is not None and spec.get("resetPending") in (0, 1) and csr_field["reset"] != spec["resetPending"]:
-            f.append(dict(code="CSR_RESET_MISMATCH", csr=csr_field["reset"], source=spec["resetPending"]))
+        f += _csr_field_findings(spec, csr_field)
+    if csr_register is not None:
+        f += _csr_register_findings(spec, csr_register)
     if destination_domain is not None and spec.get("domainRef") != destination_domain and not spec.get("domainCrossingRef"):
         f.append(dict(code="CDC_CROSSING_UNREFERENCED", source=spec.get("domainRef"), destination=destination_domain))
+    if crossing is not None:
+        f += _cdc_findings(spec, crossing, destination_domain, clocks, relations)
+    anchors = _anchors(spec)
+    for item in f:
+        item["sourceAnchorRefs"] = list(anchors)
     return f
+
+
+def _csr_field_findings(spec, csr_field):
+    f = []
+    if csr_field.get("access") != "W1C" and spec.get("clearRule") == "sw_w1c":
+        f.append(dict(code="CSR_ACCESS_MISMATCH", access=csr_field.get("access")))
+    if csr_field.get("reset") is not None and spec.get("resetPending") in (0, 1) and csr_field["reset"] != spec["resetPending"]:
+        f.append(dict(code="CSR_RESET_MISMATCH", csr=csr_field["reset"], source=spec.get("resetPending")))
+    return f
+
+
+def _csr_register_findings(spec, register):
+    """Cross-check the source against a docs/37 register (csr_model): field lookup, csr_model's own findings, W1C/reset/priority."""
+    name = spec.get("csrFieldRef")
+    fields = register.get("fields") or []
+    field = next((x for x in fields if x.get("name") == name), None) if name is not None else None
+    if field is None:
+        return [dict(code="CSR_FIELD_UNRESOLVED", ref=name, status=UNKNOWN)]
+    f = []
+    for finding in csr_model.check_register(register.get("width"), fields):
+        if finding.get("name") == name or finding["code"] == "BAD_WIDTH":
+            f.append(dict(finding, code="CSR_" + finding["code"]))
+    f += _csr_field_findings(spec, field)
+    declared = field.get("priority")
+    if declared is not None and declared not in CLEAR_SET:
+        raise ValueError("csr field priority must be hw_set or sw_clear")
+    if declared is not None and spec.get("clearSetPriority") is not None and declared != spec["clearSetPriority"]:
+        f.append(dict(code="CSR_PRIORITY_MISMATCH", csr=declared, source=spec["clearSetPriority"]))
+    return f
+
+
+def _cdc_findings(spec, crossing, destination_domain, clocks, relations):
+    """Cross-check the source with a docs/40 crossing (clock_reset_domain). Safety is never asserted here."""
+    f = []
+    if spec.get("domainCrossingRef") and crossing.get("id") != spec["domainCrossingRef"]:
+        f.append(dict(code="CDC_CROSSING_REF_MISMATCH", ref=spec["domainCrossingRef"], found=crossing.get("id")))
+    result = clock_reset_domain.analyze_crossing(crossing)
+    if result["category"] == clock_reset_domain.UNKNOWN:
+        f.append(dict(code="CDC_TRANSFER_KIND_UNKNOWN", status=UNKNOWN))
+    for part in ("synchronizer", "coherence", "pulse", "reconvergence"):
+        for diag in result[part]["diagnostics"]:
+            f.append(dict(code="CDC_" + diag["code"].upper(), message=diag["message"], status=UNKNOWN))
+    src, dst = spec.get("domainRef"), destination_domain
+    if src is not None and dst is not None and src != dst:
+        rel = [r for r in clock_reset_domain.check_domain_relations(clocks, relations)
+               if {r["a"], r["b"]} == {src, dst}]
+        if not rel or any(r["relation"] == UNKNOWN for r in rel):
+            f.append(dict(code="CDC_RELATION_UNKNOWN", source=src, destination=dst, status=UNKNOWN))
+    return f
+
+
+def source_payload(source_id, spec, snapshot, profile, **cross):
+    """Core judgement for one source, shipped to the API/UI: each rule is `defined` or `unknown`, plus anchored findings."""
+    findings = check_source(spec, **cross)
+    anchors = _anchors(spec)
+    rules = []
+    for key in ("triggerKind", "polarity", "maskStage", "clearSetPriority", "levelRenotify", "resetPending"):
+        if key == "levelRenotify" and spec.get("triggerKind") != "level":
+            continue
+        value = spec.get(key)
+        if key == "levelRenotify":
+            ok = value in LEVEL_RENOTIFY
+        elif key == "resetPending":
+            ok = value in (0, 1) and not isinstance(value, bool)
+        else:
+            ok = value is not None
+        rules.append(dict(rule=key, state="defined" if ok else UNKNOWN, value=value if ok else None, sourceAnchorRefs=list(anchors)))
+    return dict(id=source_id, snapshot=snapshot, profile=profile, rules=rules, findings=findings, sourceAnchorRefs=list(anchors))
 
 
 def _active(spec, event):

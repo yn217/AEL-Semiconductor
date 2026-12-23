@@ -189,7 +189,12 @@ class GenD(unittest.TestCase):
         self.assertTrue(validate_candidate(cand(k, expectedOrigin='TBD', expected=['full=1']), k, {'A1'}))
         self.assertEqual(validate_candidate(cand(k, expectedOrigin='TBD', expected=[]), k, {'A1'}), [])
 
-    @unittest.expectedFailure
+    def test_d06_checkpoint_missing_or_empty_rejected(self):
+        k = keys(1)[0]
+        for item in ({'check': 'wr_ptr unchanged'}, {'checkpoint': '', 'check': 'x'}, {'checkpoint': 3, 'check': 'x'}):
+            self.assertTrue(validate_candidate(cand(k, expected=[item]), k, {'A1'}))
+        self.assertEqual(validate_candidate(cand(k, expected=[{'checkpoint': 'cp1', 'check': 'x'}]), k, {'A1'}), [])
+
     def test_d06_pointer_hold_and_occupancy_in_separate_checkpoints(self):
         k = keys(1)[0]
         sep = [{'checkpoint': 'cp1', 'check': 'wr_ptr unchanged'},
@@ -208,6 +213,29 @@ class GenD(unittest.TestCase):
         self.assertIn(k, r.targets)
         self.assertEqual(r.counts()['targetsRegistered'], 1)
         self.assertEqual(r.counts()['unprocessed'], 1)
+
+    def test_d07_fault_no_duplicate_detected_records_nothing(self):
+        r, _ = make(1)
+        k = r.next_batch()['targets'][0]
+        r.submit('S1', {k: [cand(k)]})
+        r.check_duplicates(k, lambda c: [])
+        self.assertEqual(r.candidates[k][0]['duplicates'], [])
+        r.check_duplicates(k, lambda c: ['PAT-9'])
+        self.assertNotEqual(r.candidates[k][0]['duplicates'], [])
+
+    def test_d07_fault_duplicate_flag_does_not_remove_or_complete_obligation(self):
+        r, _ = make(2)
+        r.enumerate_targets()
+        ks = r.next_batch()['targets']
+        r.submit('S1', {k: [cand(k)] for k in ks})
+        before = r.counts()
+        for k in ks:
+            r.check_duplicates(k, lambda c: ['PAT-9'])
+        after = r.counts()
+        self.assertEqual(set(r.targets), set(ks))
+        self.assertEqual(after['targetsRegistered'], before['targetsRegistered'])
+        self.assertEqual(after['unprocessed'], before['unprocessed'])
+        self.assertEqual(after['humanApproved'], 0)
 
     def test_d08_stale_response_rejected_current_accepted(self):
         r, _ = make(1)

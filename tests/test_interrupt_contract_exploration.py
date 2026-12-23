@@ -85,5 +85,45 @@ class InterruptExplorationTest(unittest.TestCase):
             enumerate_candidates([dict(id="bad id")])
 
 
+class EvidenceBindingAndRegistrationTest(unittest.TestCase):
+    def state(self, explored, **kw):
+        return {r["id"]: r for r in build_plan(SOURCES, explored=explored, **kw)}["event_mask:A"]["explorationState"]
+
+    def test_evidence_bound_to_snapshot_and_profile(self):
+        good = {"event_mask:A": dict(snapshot="S1", profile="P1")}
+        self.assertEqual(self.state(good, snapshot="S1", profile="P1"), "explored")
+        self.assertEqual(self.state(good, snapshot="S2", profile="P1"), "stale_evidence")
+        self.assertEqual(self.state(good, snapshot="S1", profile="P2"), "stale_evidence")
+
+    def test_unbound_evidence_is_stale_when_plan_names_snapshot_or_profile(self):
+        self.assertEqual(self.state(["event_mask:A"], snapshot="S1"), "stale_evidence")
+        self.assertEqual(self.state(["event_mask:A"], profile="P1"), "stale_evidence")
+        self.assertEqual(self.state({"event_mask:A": "junk"}, snapshot="S1"), "stale_evidence")
+        self.assertEqual(self.state(["event_mask:A"]), "explored")
+
+    def test_registers_unexplored_and_stale_in_decision_table_and_maps_obligations(self):
+        from decision_table import interrupt_candidate_rows
+        from coverage_report import map_interrupt_candidates_to_obligations
+        plan = build_plan(SOURCES, explored={"event_mask:A": dict(snapshot="S0", profile="P1"),
+                                             "event_mask:B": dict(snapshot="S1", profile="P1")},
+                          excluded={"event_clear:A": "out of scope"}, snapshot="S1", profile="P1")
+        rows, regs = interrupt_candidate_rows("T1", "P1", plan)
+        self.assertIn("event_mask:A", regs)
+        self.assertNotIn("event_mask:B", regs)
+        self.assertNotIn("event_clear:A", regs)
+        self.assertNotIn("level_continuation:A", regs)
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+        self.assertTrue(all(r["verified"] is False and r["specificationState"] == "unknown" for r in rows))
+        result = map_interrupt_candidates_to_obligations(regs, {"event_mask:A": ["OB-1"]}, {"OB-1"})
+        states = {r["candidateId"]: r["obligationState"] for r in result["rows"]}
+        self.assertEqual(states["event_mask:A"], "mapped")
+        self.assertEqual(states["event_clear:B"], "unmapped")
+        self.assertEqual((result["counts"]["evaluated"], result["counts"]["passed"]), (0, 0))
+        dangling = map_interrupt_candidates_to_obligations(regs, {"event_mask:A": ["OB-1"]}, set())
+        self.assertEqual(dangling["counts"]["mapped"], 0)
+        with self.assertRaises(ValueError):
+            map_interrupt_candidates_to_obligations(regs, {"event_mask:B": ["OB-1"]}, {"OB-1"})
+
+
 if __name__ == "__main__":
     unittest.main()

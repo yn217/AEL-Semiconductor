@@ -73,7 +73,7 @@ def _known(value):
 
 
 def _number(value):
-    if value['type'] == 'Int':
+    if value['type'] in ('Int', 'UInt'):
         return value['value']
     number = int(value['bits'], 2)
     return number - (1 << value['width']) if value['signed'] and value['bits'][0] == '1' else number
@@ -86,6 +86,23 @@ def _comparable(a, b):
         return
     if a['type'] == 'Bits' and (a['width'], a['signed']) != (b['width'], b['signed']):
         raise _Stop('error', 'WIDTH_MISMATCH', 'Bits operands need the same width and signedness')
+
+
+_ARITHMETIC = {'add': '+', 'sub': '-', 'mul': '*', 'div': '/', 'mod': '%'}
+
+
+def _applied(result):
+    if result['status'] == 'value':
+        return result['value']
+    if result['status'] == 'unknown':
+        return None
+    raise _Stop(result['status'], result['code'], result['message'])
+
+
+def _same_domain(a, b):
+    """An Int carrying a clock domain is a cycle count; docs/90 §8.4 requires the domains to match."""
+    if a is not None and b is not None and a.get('domain') != b.get('domain'):
+        raise _Stop('error', 'DOMAIN_MISMATCH', 'cycle values need the same explicit clock domain')
 
 
 def _truth(value, op):
@@ -131,9 +148,20 @@ def evaluate(tree, bindings=None):
             if left is short or right is short:
                 return _bool(short)
             return None if left is None or right is None else _bool(not short)
-        if kind not in _COMPARISONS and kind not in ('case_eq', 'case_ne'):
+        if kind == 'call':
+            import expression_engine
+            args = [node(arg, depth + 1) for arg in item['args']]
+            return _applied(expression_engine.apply(item['name'], *args))
+        if kind not in _COMPARISONS and kind not in ('case_eq', 'case_ne') and kind not in _ARITHMETIC:
             raise _Stop('unsupported', 'UNSUPPORTED_NODE', f'unsupported node kind {kind!r}')
         left, right = node(item['left'], depth + 1), node(item['right'], depth + 1)
+        if kind in _ARITHMETIC:
+            import expression_engine
+            _same_domain(left, right)
+            result = _applied(expression_engine.apply(_ARITHMETIC[kind], left, right))
+            if result is not None and left and right and 'domain' in left:
+                result = dict(result, domain=left['domain'])
+            return result
         if kind in ('case_eq', 'case_ne'):
             if left is None or right is None:
                 return None
@@ -145,6 +173,7 @@ def evaluate(tree, bindings=None):
         if left is None or right is None:
             return None
         _comparable(left, right)
+        _same_domain(left, right)
         if not (_known(left) and _known(right)):
             diagnostics.append(dict(code='FOUR_STATE', operator=kind))
             return None
@@ -193,4 +222,20 @@ def binding_from_text(text):
 
 
 def evaluate_condition(text, bindings=None):
-    return evaluate(parse_condition(text), bindings)
+    tree = parse_condition(text, max_chars=None, max_tokens=2 * MAX_NODES, max_depth=MAX_DEPTH)
+    if tree.get('budget'):
+        return dict(status='limit', diagnostics=[dict(
+            code='AST_LIMIT', message='expression exceeds the depth or node limit')])
+    return evaluate(tree, bindings)
+
+
+def evaluate_in_context(text, context, bindings=None):
+    """Evaluate under an EvalContext (docs/90 §2): a binding tagged with another snapshotId or
+    profileId than the context is rejected, never mixed. Untagged bindings are not checked."""
+    for name, value in sorted((bindings or {}).items()):
+        for key in ('snapshotId', 'profileId'):
+            if key in value and value[key] != (context or {}).get(key):
+                return dict(status='error', diagnostics=[dict(
+                    code='CONTEXT_MISMATCH', message=f'binding {name} has {key} {value[key]!r}, '
+                    f'context has {(context or {}).get(key)!r}')])
+    return evaluate_condition(text, bindings)

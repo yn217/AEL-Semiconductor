@@ -4769,6 +4769,53 @@
         }
       }
     },
+    "/api/browse/{snapshot}/functional-coverage/view": {
+      "get": {
+        "operationId": "readFunctionalCoverageView",
+        "description": "Snapshot- and profile-pinned read of a docs/57 9.1 candidate payload held in a current-profile coverage Artifact (content hash must match). op=matrix returns only the requested visible row/column window (each size 1..200) of a sparse cross matrix. Runs are never merged: with several runs, run is required (409). Missing or unsupported evidence is state not_collected/unsupported/unknown and percent stays null while any normal bin is unmeasured. Cross bins need an optional two-integer coord (view extension pending contract review).",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "op", "in": "query", "required": true, "schema": {"enum": ["groups", "bins", "denominator", "matrix", "cell"]}},
+          {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "run", "in": "query", "schema": {"type": "string"}},
+          {"name": "group", "in": "query", "schema": {"type": "string"}},
+          {"name": "instance", "in": "query", "schema": {"type": "string"}},
+          {"name": "cross", "in": "query", "schema": {"type": "string"}},
+          {"name": "bin", "in": "query", "schema": {"type": "string"}},
+          {"name": "start", "in": "query", "schema": {"type": "integer", "minimum": 0}},
+          {"name": "size", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}},
+          {"name": "row_start", "in": "query", "schema": {"type": "integer", "minimum": 0}},
+          {"name": "row_size", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}},
+          {"name": "col_start", "in": "query", "schema": {"type": "integer", "minimum": 0}},
+          {"name": "col_size", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Pinned view. Always carries snapshotId, profileId, artifactId, contentHash, definitionDigest, runId and runs plus the op payload (covergroups, table, denominator, matrix or cell).",
+            "content": {"application/json": {"schema": {
+              "type": "object",
+              "required": ["snapshotId", "profileId", "artifactId", "contentHash", "definitionDigest", "runs"],
+              "properties": {
+                "snapshotId": {"type": "string"}, "profileId": {"type": "string"}, "artifactId": {"type": "string"},
+                "contentHash": {"type": "string"}, "definitionDigest": {"type": "string"},
+                "runId": {"type": ["string", "null"]}, "runs": {"type": "array", "items": {"type": "string"}},
+                "covergroups": {"type": "array", "items": {"type": "object"}},
+                "rejected": {"type": "array", "items": {"type": "object"}},
+                "table": {"type": "object"}, "denominator": {"type": "object"},
+                "matrix": {"type": "object", "properties": {
+                  "cells": {"type": "array", "maxItems": 40000, "items": {"type": "object"}},
+                  "totalCells": {"type": "integer"}, "rowCount": {"type": "integer"}, "colCount": {"type": "integer"}}},
+                "cell": {"type": "object"}
+              }
+            }}}
+          },
+          "400": {"description": "Invalid arguments, window or unknown id.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Artifact is not a coverage artifact of this profile.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot unavailable, file changed after the snapshot, or several runs without run.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "File is not a valid candidate payload.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/browse/{snapshot}/selection-page": {
       "get": {
         "operationId": "readSelectionAnchors",
@@ -7178,6 +7225,712 @@
           },
           "422": {
             "description": "Invalid hierarchy query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/interface-contract/connections": {
+      "get": {
+        "operationId": "getInterfaceContractConnections",
+        "description": "Snapshot-pinned read of named instance port connections of one RTL module, grouped by shared net slice in instantiation order. Only RTL structure is reported. Spec/SVA sides, direction and compatibility are 'unknown' because no reviewed contract data exists; clients must not present them as confirmed values. Candidate API; the formal type is reviewed separately.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "module",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_$]{0,255}$"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connection candidates. status other than 'available' returns no items.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "items",
+                        "total"
+                      ],
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "available",
+                            "missing",
+                            "ambiguous",
+                            "unsupported"
+                          ]
+                        },
+                        "module": {
+                          "type": "string"
+                        },
+                        "artifactId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "complete": {
+                          "type": "boolean"
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "net",
+                              "endpoints",
+                              "sides",
+                              "direction",
+                              "compatibility"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "net": {
+                                "type": "string"
+                              },
+                              "slice": {
+                                "type": [
+                                  "array",
+                                  "null"
+                                ]
+                              },
+                              "endpoints": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "sides": {
+                                "type": "object"
+                              },
+                              "direction": {
+                                "enum": [
+                                  "unknown"
+                                ]
+                              },
+                              "compatibility": {
+                                "enum": [
+                                  "unknown"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Snapshot changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/memory-contract/comparison": {
+      "get": {
+        "operationId": "getMemoryContractComparison",
+        "description": "Snapshot-pinned read of memory/SRAM contract comparisons: port combinations, pre/post memory, read responses and spec/macro/RTL verdicts judged by Core. Without reviewed memory contract data, or with invalid data, status is 'unknown' and no items are returned; clients must not present unknown as a confirmed value. Candidate API (docs/42 section 9.4); the formal type is reviewed separately.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Comparison items. status 'unknown' returns no items and a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "items",
+                        "total"
+                      ],
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "available",
+                            "unknown"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "snapshot",
+                              "profile",
+                              "portCombinations",
+                              "pre",
+                              "post",
+                              "reads",
+                              "rows",
+                              "notes"
+                            ],
+                            "properties": {
+                              "snapshot": {
+                                "type": "string"
+                              },
+                              "profile": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "portCombinations": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "pre": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "post": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "reads": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "rows": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "notes": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Snapshot changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/interrupt-contract/analysis": {
+      "get": {
+        "operationId": "getInterruptContractAnalysis",
+        "description": "Snapshot-pinned read of interrupt source rule judgements made by Core (docs/45 section 9.2): each rule is 'defined' or 'unknown', and every finding carries its sourceAnchorRefs (empty = no evidence supplied). Without reviewed interrupt contract data, or with invalid data, status is 'unknown' and no items are returned; clients must not present unknown as a confirmed value. Candidate API; the formal type is reviewed separately.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Interrupt source judgements. status 'unknown' returns no items and a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "items",
+                        "total"
+                      ],
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "available",
+                            "unknown"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "snapshot",
+                              "profile",
+                              "rules",
+                              "findings",
+                              "sourceAnchorRefs"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "snapshot": {
+                                "type": "string"
+                              },
+                              "profile": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "rules": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "findings": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "sourceAnchorRefs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Snapshot changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/soc-consistency/view": {
+      "get": {
+        "operationId": "getSocConsistencyView",
+        "description": "Snapshot-pinned read of SoC consistency findings judged by Core (docs/54 section 9.4). Each finding carries the snapshot and profile it was evaluated under, so clients can mark mismatches stale. Findings lacking hierarchyPath, sourceAnchors or dependencyRefs are returned without them; clients must show them as unjudged. Without reviewed data, or with invalid data (including snapshot/profile mismatch), status is 'unknown' and no items are returned. Candidate API; the formal type is reviewed separately.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "SoC consistency views. status 'unknown' returns no items and a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "data"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "data": {
+                      "type": "object",
+                      "required": ["status", "items", "total"],
+                      "properties": {
+                        "status": {"enum": ["available", "unknown"]},
+                        "reason": {"type": "string"},
+                        "total": {"type": "integer", "minimum": 0},
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["id", "profile", "result"],
+                            "properties": {
+                              "id": {"type": "string"},
+                              "profile": {"type": ["string", "null"]},
+                              "result": {
+                                "type": "object",
+                                "required": ["verdict", "findings"],
+                                "properties": {
+                                  "verdict": {"enum": ["FAIL", "PARTIAL", "UNKNOWN", "PASS"]},
+                                  "findings": {"type": "array", "items": {"type": "object"}}
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid query", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/transaction-ordering/view": {
+      "get": {
+        "operationId": "getTransactionOrderingView",
+        "description": "Snapshot-pinned read of per-ID timelines, the outstanding set, ordering findings and optional monitor/scoreboard reports, judged by Core (docs/51 section 9.4). Rules the contract does not state are returned as findings of kind 'unknown'; clients must not present them as confirmed. Without reviewed data, or with invalid data (including snapshot/profile mismatch), status is 'unknown' and no items are returned. Structural judgement only; behavior is not verified. Candidate API; the formal type is reviewed separately.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Transaction ordering views. status 'unknown' returns no items and a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "data"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "data": {
+                      "type": "object",
+                      "required": ["status", "items", "total"],
+                      "properties": {
+                        "status": {"enum": ["available", "unknown"]},
+                        "reason": {"type": "string"},
+                        "total": {"type": "integer", "minimum": 0},
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["id", "profile", "result"],
+                            "properties": {
+                              "id": {"type": "string"},
+                              "profile": {"type": ["string", "null"]},
+                              "result": {
+                                "type": "object",
+                                "required": ["snapshot", "profile", "timeline", "instances", "outstandingSet", "outstanding", "findings"],
+                                "properties": {
+                                  "snapshot": {"type": ["string", "null"]},
+                                  "profile": {"type": ["string", "null"]},
+                                  "timeline": {"type": "object"},
+                                  "instances": {"type": "array", "items": {"type": "object"}},
+                                  "outstandingSet": {"type": "array", "items": {"type": "string"}},
+                                  "outstanding": {"type": "array", "items": {"type": "object"}},
+                                  "findings": {"type": "array", "items": {"type": "object"}}
+                                }
+                              },
+                              "report": {"type": ["array", "null"], "items": {"type": "object"}}
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid query", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/power-contract/view": {
+      "get": {
+        "operationId": "getPowerContractView",
+        "description": "Snapshot-pinned read of the power state table, power sequence table and evidence status built by Core (docs/47 section 9.4). Missing facts are returned as 'unknown', cyclic orders are marked 'cycle' with no confirmed position, and evidence from another snapshot/profile is 'stale'. Without reviewed power contract data, or with invalid data (including snapshot/profile mismatch), status is 'unknown' and no items are returned; clients must not present unknown as a confirmed value. Candidate API; the formal type is reviewed separately.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Power contract views. status 'unknown' returns no items and a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "items",
+                        "total"
+                      ],
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "available",
+                            "unknown"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "view"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "view": {
+                                "type": "object",
+                                "required": [
+                                  "snapshotId",
+                                  "profileId",
+                                  "domains",
+                                  "states",
+                                  "sequence",
+                                  "evidence",
+                                  "diagnostics"
+                                ],
+                                "properties": {
+                                  "snapshotId": {
+                                    "type": "string"
+                                  },
+                                  "profileId": {
+                                    "type": "string"
+                                  },
+                                  "domains": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object"
+                                    }
+                                  },
+                                  "states": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object"
+                                    }
+                                  },
+                                  "sequence": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object"
+                                    }
+                                  },
+                                  "evidence": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object"
+                                    }
+                                  },
+                                  "diagnostics": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Snapshot changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -17713,6 +18466,234 @@
               }
             }
           }
+        }
+      }
+    },
+    "/api/v1/arbitration-contract": {
+      "get": {
+        "operationId": "getArbitrationContract",
+        "description": "Read-only arbitration contract view of a Markdown specification (docs/43 9.4): requester condition table, grant/accept timeline and pointer update rule, pinned to snapshot and profile. Candidate contract: the data fields are not an adopted schema. Rules the specification does not state are returned as unknown/null and must not be shown as confirmed values.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "requests", "in": "query", "required": false, "description": "Request vector, one 0/1 character per requester.", "schema": {"type": "string", "pattern": "^[01]{1,64}$"}},
+          {"name": "state", "in": "query", "required": false, "description": "Arbiter state; when omitted, eligibility of requesting requesters is unknown.", "schema": {"type": "string", "pattern": "^[A-Za-z_]{1,32}$"}},
+          {"name": "events", "in": "query", "required": false, "description": "JSON array of {cycle, kind, requester} events (kind: reset, grant_present, accept, complete).", "schema": {"type": "string", "maxLength": 8000}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["artifactId", "contract", "fairnessJudgment", "requesterTable", "timeline"],
+                      "properties": {
+                        "artifactId": {"type": "string", "minLength": 1},
+                        "contract": {"type": "object"},
+                        "fairnessJudgment": {"type": "object"},
+                        "requesterTable": {"type": ["object", "null"]},
+                        "timeline": {"type": "object"}
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"$ref": "#/components/schemas/Diagnostic"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/dft-contract": {
+      "get": {
+        "operationId": "getDftContract",
+        "description": "Read-only DFT/Scan/MBIST contract view (docs/49 9.4): mode table, chain list, memory assignment and comparison of an external DFT report with the plan, pinned to snapshot and profile. The plan and report are supplied as JSON query parameters; the contract's own snapshot/profile must equal the requested ones (409 otherwise). Candidate contract: the data fields are not an adopted schema. Missing fields are returned as the string unknown, absent report results as notRun, and report results taken under another snapshot/profile as stale; none of them is a confirmed value.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "contract", "in": "query", "required": true, "description": "JSON object {profile, snapshot, modes, chains, memories, memoryTests}.", "schema": {"type": "string", "maxLength": 16000}},
+          {"name": "report", "in": "query", "required": false, "description": "JSON object {results: [{testRef, result, profile, snapshot, anchorRef}]} from an external DFT tool.", "schema": {"type": "string", "maxLength": 16000}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["profile", "snapshot", "modes", "chains", "memories", "report"],
+                      "properties": {
+                        "profile": {"type": "string"},
+                        "snapshot": {"type": "string"},
+                        "modes": {"type": "object"},
+                        "chains": {"type": "object"},
+                        "memories": {"type": "object"},
+                        "report": {"type": "object"}
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"$ref": "#/components/schemas/Diagnostic"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/verification-pattern-detail": {
+      "get": {
+        "operationId": "getVerificationPatternDetail",
+        "description": "Read-only verification pattern verdict (docs/56 9.4), pinned to snapshot and profile. Checkpoints are supplied by the caller as a JSON array. Only current pass/fail evidence of the same snapshot/profile counts: any required fail gives fail, all required pass gives pass, all required approved NA gives na, otherwise incomplete; no required checkpoint or an undefined pass/NA mix gives unknown. Result and freshness are separate fields; a checkpoint whose own snapshot/profile differs is returned with mismatch true and freshness none. Unknown result/freshness values or duplicate ids return 400.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "checkpoints", "in": "query", "required": true, "description": "JSON array of {id, required, result, freshness, profileId, snapshotId, naApproved}.", "schema": {"type": "string", "maxLength": 16000}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["status", "reason", "profileId", "snapshotId", "checkpoints"],
+                      "properties": {
+                        "status": {"enum": ["pass", "fail", "incomplete", "na", "unknown"]},
+                        "reason": {"type": "string"},
+                        "profileId": {"type": "string"},
+                        "snapshotId": {"type": "string"},
+                        "checkpoints": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["id", "required", "result", "freshness", "counted", "mismatch"],
+                            "properties": {
+                              "id": {"type": "string"},
+                              "required": {"type": "boolean"},
+                              "result": {"enum": ["pass", "fail", "not_run", "inconclusive", "blocked", "na"]},
+                              "freshness": {"enum": ["current", "stale", "demo", "blocked", "none"]},
+                              "counted": {"enum": ["pass", "fail", "na", null]},
+                              "mismatch": {"type": "boolean"}
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"$ref": "#/components/schemas/Diagnostic"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/reference-scoreboard": {
+      "get": {
+        "operationId": "getReferenceScoreboard",
+        "description": "Read-only reference model independence and evidence staleness (docs/64 9.3), pinned to snapshot and profile. The model record, RTL digests, evidence and runner are supplied by the caller as JSON; nothing is run. Independence is never confirmed: a shared digest, derivedFromDut or rtlDependencies gives risk, unrecorded fields give unknown. Evidence of another snapshot/profile or not-run/demo is excluded, a different model version digest is stale (kept), a missing version is unknown. A runner is allowed only when permitted and phase is later. Malformed JSON, shape or duplicate evidence ids return 400.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "model", "in": "query", "required": true, "description": "JSON object {versionDigest, sharedImplementationDigests, derivedFromDut, rtlDependencies}.", "schema": {"type": "string", "maxLength": 16000}},
+          {"name": "rtlDigests", "in": "query", "required": false, "description": "JSON array of RTL implementation digests.", "schema": {"type": "string", "maxLength": 16000}},
+          {"name": "evidence", "in": "query", "required": false, "description": "JSON array of {id, status, demo, snapshotId, profileId, modelVersionDigest}.", "schema": {"type": "string", "maxLength": 16000}},
+          {"name": "runner", "in": "query", "required": false, "description": "JSON object {permitted, phase}.", "schema": {"type": "string", "maxLength": 16000}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["snapshotId", "profileId", "independence", "evidence", "runner"],
+                      "properties": {
+                        "snapshotId": {"type": "string"},
+                        "profileId": {"type": "string"},
+                        "independence": {
+                          "type": "object",
+                          "required": ["status", "independentOracle", "reasons"],
+                          "properties": {
+                            "status": {"enum": ["risk", "unknown", "no_recorded_dependency"]},
+                            "independentOracle": {"const": false},
+                            "reasons": {"type": "array", "items": {"type": "string"}}
+                          }
+                        },
+                        "evidence": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["id", "state", "reason", "kept"],
+                            "properties": {
+                              "id": {"type": "string"},
+                              "state": {"enum": ["current", "stale", "excluded", "unknown"]},
+                              "reason": {"type": "string"},
+                              "kept": {"type": "boolean"}
+                            }
+                          }
+                        },
+                        "runner": {
+                          "type": "object",
+                          "required": ["allowed", "reason"],
+                          "properties": {"allowed": {"type": "boolean"}, "reason": {"type": "string"}}
+                        }
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"$ref": "#/components/schemas/Diagnostic"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },

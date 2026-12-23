@@ -201,8 +201,8 @@ class At05Staleness(unittest.TestCase):
 
 class IdFormatMatchesCanonicalSchema(unittest.TestCase):
     def test_candidate_id_profile_and_anchor_patterns_equal_record_schema(self):
-        cand = json.loads((ROOT / "schemas" / "configuration-contract-candidate.schema.json").read_text(encoding="utf-8"))
-        canon = json.loads((ROOT / "schemas" / "record.schema.json").read_text(encoding="utf-8"))
+        cand = json.loads((ROOT / "contracts" / "schemas" / "configuration-contract-candidate.schema.json").read_text(encoding="utf-8"))
+        canon = json.loads((ROOT / "contracts" / "schemas" / "record.schema.json").read_text(encoding="utf-8"))
         cd, kd = cand["$defs"], canon["$defs"]
         self.assertEqual(cd["id"]["pattern"], kd["id"]["pattern"])
         self.assertEqual(cd["profileName"]["pattern"], kd["profile"]["pattern"])
@@ -215,7 +215,7 @@ class IdFormatMatchesCanonicalSchema(unittest.TestCase):
     def test_fault_lowercase_id_is_rejected_by_both_patterns(self):
         import re
         for schema in ("configuration-contract-candidate", "record"):
-            doc = json.loads((ROOT / "schemas" / (schema + ".schema.json")).read_text(encoding="utf-8"))
+            doc = json.loads((ROOT / "contracts" / "schemas" / (schema + ".schema.json")).read_text(encoding="utf-8"))
             pattern = doc["$defs"]["id"]["pattern"]
             self.assertTrue(re.match(pattern, "P-1"))
             self.assertFalse(re.match(pattern, "p-1"))

@@ -341,6 +341,12 @@ def memory_obligations(memory):
         else:
             out.append(_item(GAP, 'mem_write_collision_undefined', dict(writePorts=writes),
                              'result of two writes to the same address is not stated', anchors))
+    cross = sorted({tuple(sorted((a['id'], b['id']))) for a in ports for b in ports
+                    if 'w' in a['kind'] and a['id'] != b['id'] and a.get('domainRef') and b.get('domainRef')
+                    and a['domainRef'] != b['domainRef']})
+    for pair in cross:
+        out.append(_item(GAP, 'mem_cross_domain_collision_undefined', dict(ports=list(pair)),
+                         'collision timing between different clock domains is undefined; no common edge may be assumed', anchors))
     if memory.get('byteMask'):
         out.append(_item(OBLIGATION, 'mem_mask_isolation', dict(writePorts=writes), 'unmasked bytes keep their value',
                          anchors, 'unchanged'))

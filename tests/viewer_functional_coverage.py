@@ -55,6 +55,10 @@ def main():
                 dialog = page.get_by_role("dialog", name="実測機能カバレッジ")
                 expect(dialog).to_contain_text("fifo_cg · 3/4 (75%)")
                 expect(dialog).to_contain_text("RUN-COV")
+                dialog.get_by_role("button", name="bin 詳細 · ART-COV").click()
+                expect(dialog.locator("[data-functional-coverage] [role=status]")).to_contain_text("Not a functional coverage")
+                expect(dialog.locator("[data-functional-coverage] button[data-group]")).to_have_count(0)
+                expect(dialog).to_contain_text("fifo_cg · 3/4 (75%)")
             finally:
                 browser.close()
                 server.shutdown()

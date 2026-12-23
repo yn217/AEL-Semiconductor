@@ -140,7 +140,7 @@ class RegisterMapLoader(unittest.TestCase):
         self.assertEqual(result["unknownResetFields"], [])
 
     def test_id_pattern_matches_record_schema_common_id(self):
-        schema = (ROOT / "schemas" / "record.schema.json").read_text(encoding="utf8")
+        schema = (ROOT / "contracts" / "schemas" / "record.schema.json").read_text(encoding="utf8")
         self.assertIn('"pattern": "^[A-Z][A-Z0-9_-]*$"', schema)
         for bad in ("blk-a", "1BLK", "BLK A", ""):
             self.assertIn("BAD_ID", codes([block(id=bad)]))

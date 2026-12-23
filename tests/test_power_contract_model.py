@@ -74,6 +74,41 @@ class PowerContract(unittest.TestCase):
         rec["anchorRefs"] = []
         self.assertTrue(pc.validate_record(rec))
 
+    def test_common_types_match_record_schema(self):
+        import json
+        rec_schema = json.loads((Path(__file__).resolve().parents[1] / "contracts" / "schemas" / "record.schema.json").read_text(encoding="utf-8"))
+        cand = json.loads(pc.SCHEMA_PATH.read_text(encoding="utf-8"))["$defs"]
+        self.assertEqual(cand["id"]["pattern"], rec_schema["$defs"]["id"]["pattern"])
+        self.assertEqual(cand["common"]["properties"]["profileId"]["pattern"], rec_schema["$defs"]["profile"]["pattern"])
+        # instance path: same shape as record.schema.json instancePath (non-empty string segments, >= 1)
+        path = next(v["properties"]["instancePath"] for k, v in rec_schema["$defs"].items()
+                    if isinstance(v, dict) and "instancePath" in v.get("properties", {}))
+        scope = cand["common"]["properties"]["instanceScope"]
+        self.assertEqual({k: scope[k] for k in ("type", "items", "minItems")},
+                         {k: path[k] for k in ("type", "items", "minItems")})
+
+    def test_profile_id_follows_record_profile_pattern(self):
+        for bad in ("PROF:1", "", "PROF 1"):
+            rec = bundle()[0]
+            rec["profileId"] = bad
+            self.assertTrue(pc.validate_record(rec), bad)
+        for ok in ("PROF.1-a_b", "prof1"):
+            rec = bundle()[0]
+            rec["profileId"] = ok
+            self.assertEqual(pc.validate_record(rec), [], ok)
+
+    def test_instance_scope_is_a_path_and_instance_refs_are_ids(self):
+        rec = bundle()[0]
+        rec["instanceScope"] = ["top", "u_core", "top"]      # repeated segments are legal in a path
+        self.assertEqual(pc.validate_record(rec), [])
+        for bad in ([], [""], "top.u_core"):
+            rec = bundle()[0]
+            rec["instanceScope"] = bad
+            self.assertTrue(pc.validate_record(rec), repr(bad))
+        rec = bundle()[0]
+        rec["instanceRefs"] = ["top.u_core"]                 # a path is not a definition/instance ID
+        self.assertTrue(pc.validate_record(rec))
+
     def test_unknown_kind_rejected(self):
         rec = bundle()[0]
         rec["kind"] = "PowerIsland"

@@ -13,8 +13,28 @@ export function expectedTiming(row){
     label:c.implication==='|->'?'同じ sample edge':'次の sample edge'}
 }
 
+const KINDS=['assert','assume','cover']
+
 export function attemptState(summary){
+  const base=attemptStateCore(summary)
+  if(!summary)return base
+  const kind=KINDS.includes(summary.kind)?summary.kind:null
+  return {...base,kind,label:(kind?'['+kind+'] ':'[種別不明] ')+base.label}
+}
+
+export function panelModel(row,summary){
+  const exp=expectedTiming(row),act=attemptState(summary)
+  return {
+    expected:{status:exp.status,offset:exp.offset,
+      text:exp.status==='derived'?'期待: '+exp.label+'（構文上の期待。実測ではない）':'未判定: '+exp.reason},
+    measured:{state:act.state,text:'実測: '+act.label,
+      series:Array.isArray(summary?.attempts)?summary.attempts.filter(a=>Number.isFinite(a?.time)):[]},
+  }
+}
+
+function attemptStateCore(summary){
   if(!summary)return {state:'unavailable',label:'証跡なし'}
+  if(summary.demo===true)return {state:'excluded-demo',label:'DEMO証跡（実結果に数えない）'}
   const n=k=>Number.isInteger(summary[k])?summary[k]:null
   if(n('attemptCount')===null)return {state:'unknown',label:'統計不明'}
   if(n('failCount'))return {state:'failed',label:'失敗あり'}

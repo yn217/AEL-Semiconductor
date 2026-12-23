@@ -334,12 +334,45 @@ def test_sync_d07_normal():
     assert out["layoutMode"] == "two"
     assert pane(out, "C")["tabs"] == [T("pattern")] and pane(out, "C")["viewState"]["scrollTop"] == 4
     assert [t["artifactId"] for t in pane(out, "R")["tabs"]] == ["rtl", "tb"]
+    # docs/70 6.4: 3 panes need 360*3 + chrome(66) = 1146px; 1920 fits three, 1000 retreats to two.
+    out = drive([["layout", 1920], ["scroll", "C", 8], ["layout", 1000]], ws=ws)
+    assert out["log"][0]["ws"]["layoutMode"] == "three" and out["final"]["layoutMode"] == "two"
+    assert len(out["final"]["panes"]) == 3 and pane(out["final"], "C")["viewState"]["scrollTop"] == 8
+    assert pane(out["final"], "C")["tabs"] == [T("pattern")]
+    out = drive([["maximize", "R"], ["retreat"]], ws=ws)["final"]
+    assert out["layoutMode"] == "maximized", "retreat must not break a maximized pane"
 
 
 def test_sync_d07_fault():
     third = {"id": "C", "tabs": [T("pattern")], "activeTab": "pattern|source|s1|p1", "viewState": {"scrollTop": 4}}
     out = drive([], ws=workspace(extra_panes=[third]))["final"]
     assert out["layoutMode"] == "two" and len(out["panes"]) == 3, "fixture must hold 3 panes so retention is observable"
+
+
+def test_sync_d07_fault_unknown_width_no_retreat():
+    out = drive([["layout", 1920], ["layout", None]], ws=workspace(extra_panes=[
+        {"id": "C", "tabs": [T("pattern")], "activeTab": "pattern|source|s1|p1", "viewState": {"scrollTop": 4}}]))
+    assert out["final"]["layoutMode"] == "three" and out["log"][-1]["res"]["error"] == "layout-unknown", \
+        "an unmeasurable width must not force a retreat"
+    third = {"id": "C", "tabs": [T("pattern")], "activeTab": "pattern|source|s1|p1", "viewState": {"scrollTop": 4}}
+    out = drive([], ws=workspace(extra_panes=[third]))["final"]
+    assert out["layoutMode"] == "two" and len(out["panes"]) == 3, "fixture must hold 3 panes so retention is observable"
+
+
+import unittest  # noqa: E402
+
+
+class MultiPaneAcceptanceTests(unittest.TestCase):
+    pass
+
+
+def _wrap(fn):
+    return lambda self: fn()
+
+
+for _n, _f in list(globals().items()):
+    if _n.startswith("test_") and callable(_f):
+        setattr(MultiPaneAcceptanceTests, _n, _wrap(_f))
 
 
 if __name__ == "__main__":

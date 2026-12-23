@@ -6,8 +6,9 @@ type inference, four-state evaluation or natural-language interpretation.
 import re
 
 TOKEN = re.compile(r"\s+|[0-9]+'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+"
-                   r"|[0-9]+|[A-Za-z_][A-Za-z0-9_]*|&&|\|\||===|!==|==|!=|<=|>=|[!<>()~&^|]")
-OPS = {'||': (1, 'or'), '&&': (2, 'and'), '|': (3, 'bit_or'), '^': (4, 'bit_xor'),
+                   r"|[0-9]+|[A-Za-z_][A-Za-z0-9_]*|&&|\|\||===|!==|==|!=|<=|>=|[!<>()~&^|+\-*/%,]")
+OPS = {'*': (10, 'mul'), '/': (10, 'div'), '%': (10, 'mod'), '+': (9, 'add'), '-': (9, 'sub'),
+'||': (1, 'or'), '&&': (2, 'and'), '|': (3, 'bit_or'), '^': (4, 'bit_xor'),
        '&': (5, 'bit_and'), '==': (6, 'eq'), '!=': (6, 'ne'),
        '===': (6, 'case_eq'), '!==': (6, 'case_ne'),
        '<': (7, 'lt'), '<=': (7, 'le'), '>': (7, 'gt'), '>=': (7, 'ge')}
@@ -21,19 +22,27 @@ class LiteralError(ValueError):
     pass
 
 
-def parse_condition(text):
+class _Budget(Exception):
+    pass
+
+
+def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32):
+    """Budgets default to the conservative parser values; None disables a budget. A budget
+    overrun is returned as kind=unknown, code=limit_exceeded, budget=<name> so callers can report a limit."""
     if not isinstance(text, str):
         raise ValueError('Condition must be text')
 
-    def unknown(reason, code='syntax_error', span=None):
+    def unknown(reason, code='syntax_error', span=None, budget=None):
         result = dict(kind='unknown', text=text, reason=reason, code=code,
                       startByte=0, endByte=len(text.encode('utf8')))
         if span:
             result['diagnosticSpan'] = dict(startByte=span[0], endByte=span[1])
+        if budget:
+            result['budget'] = budget
         return result
 
-    if len(text) > 4096:
-        return unknown('Condition exceeds parser budget', 'limit_exceeded')
+    if max_chars is not None and len(text) > max_chars:
+        return unknown('Condition exceeds parser budget', 'limit_exceeded', budget='chars')
     tokens, pos = [], 0
     while pos < len(text):
         unsupported = next((op for op in UNSUPPORTED_MULTI if text.startswith(op, pos)), None)
@@ -51,26 +60,27 @@ def parse_condition(text):
         raw = match.group()
         if not raw.isspace():
             tokens.append((raw, len(text[:pos].encode()), len(text[:match.end()].encode())))
-            if len(tokens) > 256:
-                return unknown('Condition exceeds token budget', 'limit_exceeded')
+            if max_tokens is not None and len(tokens) > max_tokens:
+                return unknown('Condition exceeds token budget', 'limit_exceeded', budget='tokens')
         pos = match.end()
     cursor = 0
-    depth_exceeded = False
 
     def expression(minimum=1, depth=0):
         nonlocal cursor
-        nonlocal depth_exceeded
-        if depth > 32:
-            depth_exceeded = True
-            raise ValueError
+        if max_depth is not None and depth > max_depth:
+            raise _Budget
         if cursor >= len(tokens):
             raise ValueError
         raw, start, end = tokens[cursor]
         cursor += 1
         if raw in ('!', '~'):
-            child = expression(8, depth+1)
+            child = expression(11, depth+1)
             left = dict(kind='not' if raw == '!' else 'bit_not', operand=child,
                         startByte=start, endByte=child['endByte'])
+        elif raw == '-' and cursor < len(tokens) and tokens[cursor][0].isdigit() and tokens[cursor][1] == end:
+            left = dict(kind='literal', text='-' + tokens[cursor][0], startByte=start,
+                        endByte=tokens[cursor][2], type='unknown')
+            cursor += 1
         elif raw == '(':
             child = expression(1, depth+1)
             if cursor >= len(tokens) or tokens[cursor][0] != ')':
@@ -79,7 +89,25 @@ def parse_condition(text):
             cursor += 1
             left = dict(kind='group', operand=child, startByte=start, endByte=end)
         elif raw[0].isalpha() or raw[0] == '_':
-            left = dict(kind='ref', text=raw, startByte=start, endByte=end, type='unknown')
+            if cursor < len(tokens) and tokens[cursor][0] == '(':
+                cursor += 1
+                args = []
+                if cursor < len(tokens) and tokens[cursor][0] == ')':
+                    end = tokens[cursor][2]
+                    cursor += 1
+                else:
+                    while True:
+                        args.append(expression(1, depth+1))
+                        if cursor >= len(tokens) or tokens[cursor][0] not in (',', ')'):
+                            raise ValueError
+                        closing = tokens[cursor][0] == ')'
+                        end = tokens[cursor][2]
+                        cursor += 1
+                        if closing:
+                            break
+                left = dict(kind='call', name=raw, args=args, startByte=start, endByte=end)
+            else:
+                left = dict(kind='ref', text=raw, startByte=start, endByte=end, type='unknown')
         elif raw[0].isdigit():
             if "'" in raw:
                 width, literal = raw.split("'", 1)
@@ -98,6 +126,8 @@ def parse_condition(text):
             precedence, kind = OPS[op]
             if precedence < minimum:
                 break
+            if kind in ('lt', 'le', 'gt', 'ge') and left['kind'] in ('lt', 'le', 'gt', 'ge'):
+                raise ValueError
             cursor += 1
             right = expression(precedence+1, depth+1)
             left = dict(kind=kind, left=left, right=right, startByte=left['startByte'], endByte=right['endByte'])
@@ -110,9 +140,9 @@ def parse_condition(text):
         return tree
     except LiteralError as error:
         return unknown('Invalid literal', 'invalid_literal', (error.args[0], error.args[1]))
+    except _Budget:
+        return unknown('Condition exceeds depth budget', 'limit_exceeded', budget='depth')
     except ValueError:
-        if depth_exceeded:
-            return unknown('Condition exceeds depth budget', 'limit_exceeded')
         return unknown('Invalid or unsupported expression', 'syntax_error')
 
 
@@ -192,6 +222,8 @@ def acceptance_references(acceptance, descriptions):
         for key in ('left', 'right', 'operand'):
             if key in tree:
                 visit(tree[key], aid)
+        for arg in tree.get('args', []):
+            visit(arg, aid)
     for ac, description in zip(acceptance, descriptions):
         for signal in ac['observables']:
             add(signal, 'observable', ac['id'])

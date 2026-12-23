@@ -187,5 +187,30 @@ class CompareTests(unittest.TestCase):
         self.assertEqual([r['status'] for r in rows if r['kind'] == 'read'], ['unknown'])
 
 
+class ReadCheckAndEvidenceTests(unittest.TestCase):
+    def test_read_result_values_and_invalid_policy(self):
+        self.assertEqual(mc.read_result("old", 1, 2, 3), 1)
+        self.assertEqual(mc.read_result("new", 1, 2, 3), 2)
+        self.assertEqual(mc.read_result("no_change", 1, 2, 3), 3)
+        self.assertIsNone(mc.read_result("undefined", 1, 2, 3))
+        with self.assertRaises(ValueError):
+            mc.read_result("bogus", 1, 2, 3)
+
+    def test_check_read_pass_fail_unknown(self):
+        self.assertEqual(mc.check_read("new", 1, 2, 3, 2)["result"], "pass")
+        bad = mc.check_read("new", 1, 2, 3, 1)
+        self.assertEqual((bad["result"], bad["evidence"]["expected"]), ("fail", 2))
+        self.assertEqual(mc.check_read("undefined", 1, 2, 3, 2)["result"], "unknown")
+        self.assertEqual(mc.check_read("no_change", 1, 2, None, 2)["result"], "unknown")
+        self.assertEqual(mc.check_read("old", 0, 2, 3, 0)["result"], "pass")
+
+    def test_evidence_state(self):
+        run = dict(profile="P1", snapshot="S1")
+        self.assertEqual(mc.evidence_state(run, "P1", "S1"), "current")
+        self.assertEqual(mc.evidence_state(run, "P2", "S1"), "stale")
+        self.assertEqual(mc.evidence_state(run, "P1", "S2"), "stale")
+        self.assertEqual(mc.evidence_state(dict(profile="P1"), "P1", "S1"), "unknown")
+
+
 if __name__ == "__main__":
     unittest.main()

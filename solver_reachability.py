@@ -50,13 +50,44 @@ def validate_task(task):
     return problems
 
 
+# docs/91 §8.4 TransitionModel field -> engine (bounded_solver.reach) field. Either name is accepted.
+TRANSITION_MODEL_FIELDS = dict(stateRefs='states', inputRefs='inputs', initialPredicate='initial',
+                               transitionPredicate='transition', domainRef='domainRef',
+                               assumptionRefs='assumptionRefs', sourceLayer='sourceLayer')
+
+
+def normalize_transition_model(model):
+    """Return (engine-named model, problems). Presence of initial/transition is left to the engine, which
+    answers unknown without starting; nothing is completed here."""
+    if not isinstance(model, dict):
+        return None, ['transition model must be an object']
+    problems, out = [], dict(model)
+    for spec_name, engine_name in TRANSITION_MODEL_FIELDS.items():
+        if spec_name == engine_name or spec_name not in model:
+            continue
+        if engine_name in model:
+            problems.append(f'{spec_name} and {engine_name} are both given')
+        out[engine_name] = out.pop(spec_name)
+    for key in ('states', 'inputs'):
+        if key in out and not isinstance(out[key], dict):
+            problems.append(f'{key} must be an object of domains')
+    for key in ('initial', 'transition', 'assumptionRefs'):
+        if key in out and (not isinstance(out[key], list) or not all(isinstance(x, str) for x in out[key])):
+            problems.append(f'{key} must be a list of strings')
+    for key in ('domainRef', 'sourceLayer'):
+        if key in out and (not isinstance(out[key], str) or not out[key]):
+            problems.append(f'{key} must be a non-empty string')
+    return out, problems
+
+
 def _result(task, status, scope='bounded', assumption_status='unknown', witness=None, diagnostics=None,
             started=None, digest=None, version=None):
     if scope not in SCOPES or scope == 'unbounded':
         scope = 'bounded'  # the initial M3 provides no unbounded proof
     task_id = task.get('id') if isinstance(task, dict) else None
     elapsed = int((time.monotonic() - started) * 1000) if started else 0
-    return dict(taskId=task_id, status=status, scope=scope, assumptionStatus=assumption_status,
+    return dict(taskId=task_id, kind=task.get('kind') if isinstance(task, dict) else None,
+                bound=task.get('bound') if isinstance(task, dict) else None, status=status, scope=scope, assumptionStatus=assumption_status,
                 witness=witness, proofArtifactRef=None, diagnostics=diagnostics or [], elapsedMs=elapsed,
                 inputDigest=digest or '', solverVersion=version or bounded_solver.SOLVER_VERSION,
                 independentlyChecked=False,  # solver report only: no proof artifact was checked
@@ -95,6 +126,11 @@ def run_task(task, exprs, models, cancel=None):
     refs = task['queryExprRef'] if isinstance(task['queryExprRef'], list) else [task['queryExprRef']]
     model_key = task['transitionModelRef'] if kind == 'reachability' else task['modelDigest']
     model = models.get(model_key)
+    if kind == 'reachability' and model:
+        model, model_problems = normalize_transition_model(model)
+        if model_problems:
+            return _result(task, 'error', started=started, digest=digest,
+                           diagnostics=diagnostics + [dict(code='INVALID_TRANSITION_MODEL', detail=model_problems)])
     missing = [r for r in refs if r not in exprs] + ([] if model else [model_key])
     if missing:
         return _result(task, 'unknown', started=started, digest=digest,
@@ -102,15 +138,24 @@ def run_task(task, exprs, models, cancel=None):
     limits = dict(timeoutMs=task['timeoutMs'], maxAssignments=task['resourceLimit'])
     try:
         if kind == 'reachability':
-            raw = bounded_solver.reach(dict(model, id=task['id'], bound=task['bound'], target=exprs[refs[0]],
-                                            assumptions=approved, **limits))
+            payload = dict(model, id=task['id'], bound=task['bound'], target=exprs[refs[0]],
+                           assumptions=approved, **limits)
+            raw = bounded_solver.reach(payload)
+        else:
+            payload = dict(id=task['id'], kind=kind, variables=model['variables'],
+                           domain=model.get('domain', []), assumptions=approved,
+                           queries=[exprs[r] for r in refs], **limits)
+            raw = bounded_solver.solve(payload)
+        if raw.get('status') == 'sat':
+            checked = validate_witness(payload, dict(raw, kind=kind))
+            if checked['status'] != 'sat':
+                return _result(task, 'error', started=started, digest=digest,
+                               diagnostics=diagnostics + checked['diagnostics'])
+        if kind == 'reachability':
             path = raw.get('witness')
             witness = [dict(variableId=n, type=(model['states'].get(n) or {}).get('type'), value=v, time=t)
                        for t, state in enumerate(path or []) for n, v in sorted(state.items())] or None
         else:
-            raw = bounded_solver.solve(dict(id=task['id'], kind=kind, variables=model['variables'],
-                                            domain=model.get('domain', []), assumptions=approved,
-                                            queries=[exprs[r] for r in refs], **limits))
             witness = _witness(raw['witness'], model['variables']) if raw.get('witness') else None
     except (ValueError, KeyError) as error:
         return _result(task, 'error', started=started, digest=digest,
@@ -159,6 +204,9 @@ def _bind(variables, shown):
     """Rebuild typed bindings from displayed values; ValueError if a value is outside its declared domain."""
     if not isinstance(shown, dict):
         raise ValueError('witness must be an object')
+    extra = sorted(set(shown) - set(variables))
+    if extra:
+        raise ValueError('undeclared ' + ', '.join(map(str, extra)))
     bindings = {}
     for name, domain in variables.items():
         if name not in shown:
@@ -179,7 +227,8 @@ def validate_witness(task, result):
         return result
     problems = []
     try:
-        if result['kind'] == 'reachability':
+        kind = result.get('kind') or task.get('kind') or ('reachability' if 'target' in task else None)
+        if kind == 'reachability':
             problems = _check_path(task, result['witness'])
         else:
             bindings = _bind(task.get('variables') or {}, result['witness'])
@@ -192,7 +241,7 @@ def validate_witness(task, result):
             else:
                 hit = {'satisfiability': lambda: values[0], 'overlap': lambda: all(values),
                        'gap': lambda: not any(values), 'inclusion': lambda: values[0] and not values[1],
-                       'equivalence': lambda: values[0] != values[1]}[result['kind']]()
+                       'equivalence': lambda: values[0] != values[1]}[kind]()
                 if not hit:
                     problems.append('query not satisfied')
     except (ValueError, KeyError, TypeError) as exc:

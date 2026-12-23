@@ -1,0 +1,16 @@
+{
+  "provisional": true,
+  "anchors": [
+    {"id": "A-MEM", "kind": "spec", "file": "specs/sram.md", "line": 5, "contains": "MEM-SPEC-01"},
+    {"id": "A-MEM-SAME", "kind": "spec", "file": "specs/sram.md", "line": 8, "contains": "MEM-SPEC-02"},
+    {"id": "A-RTL-READ", "kind": "rtl", "file": "rtl/sram.sv", "line": 13, "contains": "rdata <= mem[raddr]"},
+    {"id": "A-RTL-WRITE", "kind": "rtl", "file": "rtl/sram.sv", "line": 14, "contains": "mem[waddr] <= wdata"},
+    {"id": "A-VP-SAME", "kind": "pattern", "file": "verif/sram_pattern.md", "line": 3, "contains": "VP-MEM-01"}
+  ],
+  "links": [
+    {"from": "A-MEM-SAME", "to": "A-RTL-READ"},
+    {"from": "A-MEM-SAME", "to": "A-VP-SAME"},
+    {"from": "A-RTL-READ", "to": "A-MEM-SAME"},
+    {"from": "A-VP-SAME", "to": "A-MEM-SAME"}
+  ]
+}

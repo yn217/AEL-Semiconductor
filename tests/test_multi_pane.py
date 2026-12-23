@@ -81,8 +81,63 @@ def test_scroll_not_selection():
     assert c.selection["token"] == 1
 
 
+def test_full_flow_run_and_unknown_not_confirmed():
+    index = {"req1": [{"paneId": "R", "tabKey": TK, "kind": "direct", "target": "t0"}],
+             "req2": [{"paneId": "R", "tabKey": TK, "kind": "weird", "target": "t1"}],
+             "req3": []}
+    c = SelectionCoordinator("s1", "p1")
+    r = c.run("req1", "L", index, PANES)
+    assert r["status"] == "accepted" and r["reveals"][0]["target"] == "t0"
+    r = c.run("req2", "L", index, PANES)
+    assert r["outcomes"]["R"] == "unknown" and not r["reveals"]
+    r = c.run("req3", "L", index, PANES)
+    assert r["outcomes"]["R"] == "missing" and not r["reveals"] and r["related"] == []
+    sel = c.user_select("req1", "L")
+    c.change_context(profile_id="p2")
+    assert c.resolve(c.search(sel, index), PANES)["status"] == "discarded"
+
+
+import unittest  # noqa: E402
+
+
+class MultiPaneTests(unittest.TestCase):
+    pass
+
+
+def _wrap(fn):
+    return lambda self: fn()
+
+
+for _n, _f in list(globals().items()):
+    if _n.startswith("test_") and callable(_f):
+        setattr(MultiPaneTests, _n, _wrap(_f))
+
+
+class MultiPanePanelTests(unittest.TestCase):
+    def test_node_panel(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.fail("node is required (not installed)")
+        p = subprocess.run([node, os.path.join(os.path.dirname(__file__), "multi_pane_panel.mjs")],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("multi-pane panel: ok", p.stdout)
+
+
+class SelectionEventViewerTests(unittest.TestCase):
+    def test_node_selection_event(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.fail("node is required (not installed)")
+        p = subprocess.run([node, os.path.join(os.path.dirname(__file__), "selection_event.mjs")],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("selection-event: ok", p.stdout)
+
+
 if __name__ == "__main__":
-    for n, f in list(globals().items()):
-        if n.startswith("test_"):
-            f()
-            print("ok", n)
+    unittest.main()

@@ -64,6 +64,26 @@ class DftContract(unittest.TestCase):
         self.assertEqual(codes(result), ["UNRESOLVED_REF", "UNRESOLVED_REF"])
         self.assertEqual(run(dict(CHAIN, modeRef={"status": "unknown"}))["findings"], [])
 
+    def test_anchor_component_instance_resolved(self):
+        inst = {"I1": dict(parentRef=None, pathSegments=["top"])}
+        ok = model_loader.check_dft_records([MEM], "P1", "SNAP1", anchor_ids={"ANC-1"},
+                                            component_ids={"CMP-TOP"}, instances=inst)
+        self.assertEqual(ok["findings"], [])
+
+    def test_anchor_component_instance_unresolved(self):
+        inst = {"I1": dict(parentRef=None, pathSegments=["other"])}
+        result = model_loader.check_dft_records([MEM], "P1", "SNAP1", anchor_ids={"ANC-9"},
+                                                component_ids={"CMP-X"}, instances=inst)
+        self.assertEqual(codes(result), ["UNRESOLVED_ANCHOR", "UNRESOLVED_COMPONENT", "UNRESOLVED_INSTANCE"])
+
+    def test_instance_parent_cycle_rejected(self):
+        inst = {"A": dict(parentRef="B", pathSegments=["top"]), "B": dict(parentRef="A", pathSegments=["x"])}
+        result = model_loader.check_dft_records([MEM], "P1", "SNAP1", instances=inst)
+        self.assertEqual(codes(result), ["INSTANCE_CYCLE", "INSTANCE_CYCLE", "UNRESOLVED_INSTANCE"])
+
+    def test_unchecked_when_sources_not_given(self):
+        self.assertEqual(run(MEM)["findings"], [])
+
     def test_duplicate_id(self):
         self.assertEqual(codes(run(MEM, MEM)), ["DUPLICATE_ID"])
 

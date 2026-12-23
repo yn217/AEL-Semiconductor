@@ -130,6 +130,120 @@ def fairness_verdict(bound, required, confirmed, observed_max_wait=None):
     return dict(status="not_refuted_in_trace", missing=[], reason="finite trace; not a proof")
 
 
+def _absent(value):
+    if isinstance(value, dict):
+        return value.get("state") != "specified"
+    return value is None or value == "" or value == UNKNOWN or value == []
+
+
+def judge_fairness(fairness, finite_run_only=False):
+    """docs/43 9.1 Fairness {bound, unit, assumptions, scope}. Never 'proven': at best the declared
+    assumptions are taken as given ('assumed_holds'), and a finite run only 'not_refuted_in_trace'."""
+    if not isinstance(fairness, dict):
+        raise ValueError("fairness must be a dict")
+    missing = [k for k in ("bound", "unit", "scope", "assumptions") if _absent(fairness.get(k))]
+    if missing:
+        return dict(status="unknown", missing=missing, reason="fairness fields or assumptions missing")
+    return dict(status="not_refuted_in_trace" if finite_run_only else "assumed_holds", missing=[],
+                reason="holds only under the declared assumptions; not a proof")
+
+
+def classify(item):
+    """Distinguish undefined / unjudged / not_applicable (43-AT-03); nothing is merged into pass or fail."""
+    if item.get("applicable") is False:
+        return dict(status="not_applicable")
+    if item.get("defined") is False:
+        return dict(status="undefined")
+    if item.get("defined") is True and item.get("evaluated") is True:
+        return dict(status="judged")
+    return dict(status="unjudged")
+
+
+def current_status(evidence, profile, snapshot):
+    """Old evidence is never reported as current (43-AT-05); evidence without profile/snapshot is unknown."""
+    if evidence.get("profile") is None or evidence.get("snapshot") is None:
+        return "unknown"
+    if (evidence["profile"], evidence["snapshot"]) != (profile, snapshot):
+        return "stale"
+    return evidence.get("status", "unknown")
+
+
+# --- Trace check against the TENTATIVE fixture rules of docs/43 9.2/9.5 (not product rules; not adopted).
+TENTATIVE_BASIS = {
+    "ARB-D01": "tentative: search starts at pointer+1 with wrap; first eligible requester is presented",
+    "ARB-D02": "tentative: pointer (last accepted requester) changes only at acceptance, not at presentation",
+    "ARB-D03": "tentative: a presented grant is held until accepted even when other requests arrive",
+    "ARB-D04": "tentative: owner holds the lock until last=1; next grant is presented the cycle after release",
+}
+_SPEC_PATH = "docs/43-arbitration-contract.md"
+_RTL_PATH = "examples/axi_write_arbiter/rtl/axi_write_arbiter.sv"
+
+
+def _expected_trace(n, pointer, inputs):
+    held, owner, out = None, None, []
+    for c in inputs:
+        released = owner is not None and bool(c.get("last"))
+        carried = held is not None
+        if owner is None and held is None and c["req"]:
+            for k in range(1, n + 1):
+                i = (pointer + k) % n
+                if c["req"] >> i & 1:
+                    held = i
+                    break
+        out.append({"grant": held, "pointer": pointer, "owner": owner, "carried": carried})
+        if held is not None and c["ready"] and owner is None:
+            pointer, owner, held = held, held, None
+        if released:
+            owner = None
+    return out
+
+
+def check_trace(config, inputs, observed):
+    """Compare an observed per-cycle trace (grant/pointer/owner) with the tentative rules. Keys absent from
+    `observed` are reported as unjudged, never as pass."""
+    n, pointer = config.get("requesters"), config.get("pointer")
+    if type(n) is not int or n < 1 or type(pointer) is not int or not 0 <= pointer < n:
+        raise ValueError("config needs requesters >= 1 and pointer in range")
+    if len(inputs) != len(observed):
+        raise ValueError("inputs and observed must have the same number of cycles")
+    expected = _expected_trace(n, pointer, inputs)
+    findings, unjudged = [], []
+    for cycle, (exp, obs) in enumerate(zip(expected, observed)):
+        for key in ("grant", "pointer", "owner"):
+            if key not in obs:
+                unjudged.append({"cycle": cycle, "key": key})
+            elif obs[key] != exp[key]:
+                if key == "pointer":
+                    rule = "ARB-D02"
+                elif key == "owner" or (exp["grant"] is None and exp["owner"] is not None):
+                    rule = "ARB-D04"
+                elif exp["carried"]:
+                    rule = "ARB-D03"
+                else:
+                    rule = "ARB-D01"
+                finding = {"rule": rule, "cycle": cycle, "key": key, "expected": exp[key],
+                           "observed": obs[key], "basis": TENTATIVE_BASIS[rule]}
+                findings.append(dict(finding, **locate(finding)))
+    return {"findings": findings, "unjudged": unjudged, "tentative": True}
+
+
+def locate(finding):
+    """Forward navigation: finding -> spec / RTL / pattern anchors. The RTL anchor is rule-level only (no line
+    span is established); no verification pattern is registered, so pattern_anchor is None (unresolved)."""
+    rule = finding["rule"]
+    if rule not in TENTATIVE_BASIS:
+        raise ValueError("unknown rule")
+    return {"spec_anchor": f"{_SPEC_PATH}#{rule}", "rtl_anchor": f"{_RTL_PATH}#{rule}", "pattern_anchor": None}
+
+
+def locate_from_anchor(anchor):
+    """Reverse navigation: anchor -> rule. Unknown anchors return None."""
+    path, _, rule = str(anchor).partition("#")
+    if path in (_SPEC_PATH, _RTL_PATH) and rule in TENTATIVE_BASIS:
+        return {"rule": rule, "anchor": anchor}
+    return None
+
+
 # --- Arbitration contract view (docs/43 9.4): requester table, grant/accept timeline, pointer update.
 # Derived from spec text; unstated rules are returned as "unknown".
 UNKNOWN = "unknown"
@@ -173,10 +287,17 @@ def requester_table(contract, requests, state):
     n = len(contract["requesters"])
     if len(requests) != n:
         raise ValueError("request vector length %d != requester count %d" % (len(requests), n))
-    rows = [{"requester": r["id"], "request": bool(q), "eligible": bool(q) and state == "IDLE"}
+    def elig(q):
+        if not q:
+            return False
+        return None if state is None else state == "IDLE"
+
+    rows = [{"requester": r["id"], "request": bool(q), "eligible": elig(q)}
             for r, q in zip(contract["requesters"], requests)]
-    eligible = [r["requester"] for r in rows if r["eligible"]]
-    if len(eligible) == 1:
+    eligible = [r["requester"] for r in rows if r["eligible"] is not False]
+    if any(r["eligible"] is None for r in rows):
+        sel = UNKNOWN
+    elif len(eligible) == 1:
         sel = eligible[0]
     elif not eligible:
         sel = None
@@ -219,3 +340,16 @@ def timeline(contract, events, snapshot=None, profile=None):
         out.append({"cycle": cyc, "kind": kind, "requester": req, "pointerPre": pre,
                     "pointerPost": pointer, "owner": owner})
     return {"status": "stale" if stale else "current", "events": out, "issues": issues}
+
+
+def view(spec_text, snapshot, profile, requests=None, state=None, events=None):
+    """Read-only payload for the common Viewer: requester table, grant/accept timeline, pointer update rule.
+    Judgements stay in the Core; fields that the spec does not state are reported as unknown."""
+    contract = build_contract(spec_text, snapshot, profile)
+    fairness = judge_fairness(contract["fairness"] | {"assumptions": []})
+    return {
+        "contract": contract,
+        "fairnessJudgment": fairness,
+        "requesterTable": None if requests is None else requester_table(contract, requests, state),
+        "timeline": timeline(contract, events or [], snapshot, profile),
+    }

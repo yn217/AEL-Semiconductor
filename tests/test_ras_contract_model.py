@@ -85,7 +85,7 @@ class CommonFieldsAlignWithRecordSchema(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        root = Path(__file__).resolve().parents[1] / "schemas"
+        root = Path(__file__).resolve().parents[1] / "contracts" / "schemas"
         cls.rec = json.loads((root / "record.schema.json").read_text(encoding="utf-8"))
         cls.cand = json.loads((root / "ras-contract-candidate.schema.json").read_text(encoding="utf-8"))
 

@@ -97,6 +97,48 @@ class BindingTest(unittest.TestCase):
         self.assertEqual(check(r, "direction")["status"], "ok")
 
 
+class AdapterAndSelectionTest(unittest.TestCase):
+    ev = BindingTest.ev
+    wide = ep("c", "in", 16)
+    b = bind(adapterRef="pack", bitMappings=[{"from": [0, 7], "to": [0, 15]}])
+
+    def test_adapter_contents_required_when_given_as_dict(self):
+        full = {"pack": {"packing": "lo_first", "byteEnable": "declared", "ordering": "in_order"}}
+        self.assertEqual(check(self.ev(c=self.wide, b=self.b, adapters=full), "width")["status"], "ok")
+        part = {"pack": {"packing": "lo_first"}}
+        f = check(self.ev(c=self.wide, b=self.b, adapters=part), "width")
+        self.assertEqual((f["status"], f["reason"]), ("mismatch", "width_adapter_contract_incomplete"))
+        self.assertEqual(f["missing"], ["byteEnable", "ordering"])
+
+    def test_89_selection_kinds(self):
+        for sel in ("dynamic", "unpacked_index", "bogus"):
+            c = ep("c", "in", 8, selection=sel)
+            self.assertEqual(check(self.ev(c=c), "width")["status"], "unknown", sel)
+        self.assertEqual(check(self.ev(c=ep("c", "in", 8, selection="packed_slice")), "width")["status"], "unknown")
+        c = ep("c", "in", 32, selection="packed_slice", slice={"lsb": 0, "msb": 7})
+        self.assertEqual(check(self.ev(c=c), "width")["status"], "ok")
+        self.assertEqual(check(self.ev(c=ep("c", "in", 8, selection="whole")), "width")["status"], "ok")
+
+    def test_compatibility_never_confirmed_without_basis(self):
+        from interface_contract import compatibility
+        g = {"predicate": "a", "domain": "clk_a"}
+        self.assertEqual(compatibility(g, {"predicate": "b", "domain": "clk_a"})["verdict"], "unknown")
+        self.assertEqual(compatibility(g, {"predicate": "a", "domain": "clk_b"})["verdict"], "incompatible")
+        self.assertEqual(compatibility({"predicate": "a"}, g)["basis"], "domain_unknown")
+
+    def test_added_rules_stay_unknown_when_evidence_missing(self):
+        # reset/dependency checks are not docs/39 §7.2 rules; absent data must not yield ok
+        r = self.ev()
+        self.assertEqual(check(r, "reset")["status"], "unknown")
+        self.assertNotEqual(r["status"], "ok")
+
+    def test_connections_output_never_confirmed(self):
+        items = connections(page([edge("a", "x", [("p", "n")]), edge("b", "y", [("q", "n")])]))["items"]
+        for item in items:
+            self.assertIn(item["compatibility"], ("unknown",))
+            self.assertNotIn(item["direction"], ("ok", "compatible", "in", "out"))
+
+
 class ResetAndSourceTest(unittest.TestCase):
     ev = BindingTest.ev
     def test_reset_polarity_differs_returns_both_sources(self):

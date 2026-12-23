@@ -344,6 +344,25 @@ class FindingsTest(ReleaseGateTest):
             self.findings = [bad]
             self.assertIn("FINDING_INVALID", self.codes())
 
+    def test_missing_findings_alone_is_unknown_not_a_verdict(self):
+        self.findings = None
+        result = self.run_gate()
+        self.assertEqual(result["decision"], "unknown")
+        self.assertEqual([b["code"] for b in result["blockers"]], ["FINDINGS_UNKNOWN"])
+
+    def test_unknown_does_not_mask_a_definite_failure(self):
+        self.findings = None
+        self.gates[0]["status"] = "fail"
+        self.assertEqual(self.run_gate()["decision"], "not_ready")
+
+    def test_unimplemented_stage_alone_is_unknown(self):
+        self.scope["stage"] = "M1"
+        next(e for e in self.evidence if e["id"] == "scope-approval")["scopeDigest"] = scope_digest(self.scope)
+        self.refresh_review_scope()
+        result = self.run_gate()
+        self.assertEqual(result["decision"], "unknown")
+        self.assertEqual({b["code"] for b in result["blockers"]}, {"STAGE_POLICY_NOT_IMPLEMENTED"})
+
     def test_resolved_needs_current_passing_execution(self):
         self.findings = [dict(id="F1", kind="p0_defect", status="resolved", resolutionRef="must")]
         self.assertEqual(self.run_gate()["blockers"], [])

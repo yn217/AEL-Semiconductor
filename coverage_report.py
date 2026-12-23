@@ -186,6 +186,117 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                 note="Functional coverage uses reported bin counts from current evidence runs; runs are not merged.")
 
 
+def map_split_to_obligations(rows, mapping, known_obligation_ids):
+    """Attach explicitly supplied verification obligations to split candidate rows.
+
+    A row is mapped only when every listed obligation exists; there is no inferred mapping,
+    and a mapped row is a plan link, never evaluated or passed (no evidence is consulted)."""
+    out, mapped = [], 0
+    for row in rows:
+        ids = sorted(mapping.get(row["id"], []))
+        ok = bool(ids) and all(i in known_obligation_ids for i in ids)
+        mapped += ok
+        out.append(dict(row, obligationRefs=ids if ok else [],
+                        obligationState="mapped" if ok else "unmapped" if not ids else "unknown_obligation",
+                        evaluated=False, passed=False))
+    return dict(rows=out, counts=dict(total=len(rows), mapped=mapped, unmapped=len(rows) - mapped,
+                                      evaluated=0, passed=0))
+
+
+def map_interface_candidates_to_obligations(items, mapping, known_obligation_ids):
+    """Map registered interface candidates to 09 obligations via their combination row id.
+
+    mapping: {combinationRef: [obligation ids]}. Returns the split-style result plus
+    obligationMap {candidateId: ids} (mapped only) for explore(); nothing is evaluated."""
+    rows = [dict(id=i["combinationRef"], candidateId=i["id"]) for i in items if i["status"] == "registered"]
+    result = map_split_to_obligations(rows, mapping, known_obligation_ids)
+    result["obligationMap"] = {r["candidateId"]: r["obligationRefs"] for r in result["rows"] if r["obligationRefs"]}
+    return result
+
+
+def map_memory_cells_to_obligations(cells, registrations, known_obligation_ids):
+    """Map registered memory exploration cells to their 09 obligations via the registered row id.
+
+    registrations: {cell id: combination row id}. Cells without an obligation kind in 09 stay
+    unmapped and keep obligationState; nothing is evaluated or passed."""
+    by_row = {registrations[c["id"]]: c for c in cells if c["id"] in registrations}
+    mapping = {row_id: c["obligationRefs"] for row_id, c in by_row.items()}
+    rows = [dict(id=row_id, candidateId=c["id"]) for row_id, c in by_row.items()]
+    result = map_split_to_obligations(rows, mapping, known_obligation_ids)
+    for row in result["rows"]:
+        cell = by_row[row["id"]]
+        if row["obligationState"] == "unmapped":
+            row["obligationState"] = cell["obligationState"]
+    return result
+
+
+def map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids):
+    """Map registered interrupt candidates to 09 obligations.
+
+    registrations: {candidate id: combination row id}; mapping: {candidate id: [obligation ids]}.
+    docs/09 states no interrupt obligation kind, so candidates absent from mapping stay unmapped;
+    nothing is inferred, evaluated or passed."""
+    unknown = set(mapping) - set(registrations)
+    if unknown:
+        raise ValueError("Mapping names an unregistered candidate: " + ", ".join(sorted(unknown)))
+    rows = [dict(id=row_id, candidateId=cid) for cid, row_id in registrations.items()]
+    return map_split_to_obligations(rows, {registrations[c]: ids for c, ids in mapping.items()}, known_obligation_ids)
+
+
+def map_power_candidates_to_obligations(registrations, mapping, known_obligation_ids):
+    """Map registered power candidates to 09 obligations; same contract as the interrupt mapping.
+
+    docs/09 states no power obligation kind, so candidates absent from mapping stay unmapped."""
+    return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
+
+
+def map_ordering_candidates_to_obligations(registrations, mapping, known_obligation_ids):
+    """Map registered transaction-ordering candidates to 09 obligations; same contract as the interrupt mapping.
+
+    Candidates absent from mapping stay unmapped."""
+    return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
+
+
+def known_obligation_ids(obligations, profile_id):
+    """IDs of real 09 VerificationObligation records usable for mapping in this profile.
+
+    Deprecated records and records of other profiles are excluded."""
+    return {o["id"] for o in obligations if o.get("kind") == "VerificationObligation"
+            and o.get("profileId") == profile_id and o.get("lifecycle") != "deprecated"}
+
+
+def map_arbitration_candidates_to_obligations(registrations, mapping, obligations, profile_id):
+    """Map registered arbitration candidates (docs/43 9.3) to real 09 obligations.
+
+    mapping: {candidate id: [obligation ids]} supplied by a reviewer; no mapping is inferred from
+    obligation text. Unknown, other-profile or deprecated obligation IDs leave the candidate unmapped."""
+    return map_interrupt_candidates_to_obligations(
+        registrations, mapping, known_obligation_ids(obligations, profile_id))
+
+
+def map_dft_candidates_to_obligations(registrations, mapping, obligations, profile_id):
+    """Map registered DFT/Scan/MBIST candidates (docs/49 9.3) to real 09 obligations.
+
+    mapping is reviewer-supplied {candidate id: [obligation ids]}; nothing is inferred from obligation
+    text. Unknown, other-profile or deprecated obligation IDs leave the candidate unmapped."""
+    return map_interrupt_candidates_to_obligations(
+        registrations, mapping, known_obligation_ids(obligations, profile_id))
+
+
+def map_soc_candidates_to_obligations(registrations, evaluated_rows, known_obligation_ids):
+    """Map registered SoC cross-IP candidates to 09 obligations.
+
+    The obligation is the evaluate() row's obligationRef (caller supplied per category); it is
+    attached only when it exists in known_obligation_ids, otherwise the candidate stays unmapped.
+    Nothing is inferred, evaluated or passed."""
+    by_id = {r["candidateId"]: r for r in evaluated_rows}
+    unknown = set(registrations) - set(by_id)
+    if unknown:
+        raise ValueError("Registration names an unevaluated candidate: " + ", ".join(sorted(unknown)))
+    mapping = {cid: [by_id[cid]["obligationRef"]] for cid in registrations if by_id[cid]["obligationRef"]}
+    return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
+
+
 def summary(model):
     """Compute aggregate counts without retaining per-obligation report rows."""
     return report(model, summary_only=True)["summary"]

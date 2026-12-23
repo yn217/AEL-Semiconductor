@@ -24,7 +24,9 @@ RUN_RECORD_VERSION = 'solver-run-1'
 
 
 def _reproduction(entry, task, digest):
+    """Replay record: the exact input and engine version that produced the result (not a spec'd schema)."""
     return dict(entry=entry, solverVersion=SOLVER_VERSION, inputDigest=digest, task=deepcopy(task),
+                replay=f'bounded_solver.{entry}(task)',
                 steps=['load task from this record', f'call bounded_solver.{entry}(task)',
                        'compare status, witness and inputDigest with the stored result'])
 
@@ -134,7 +136,7 @@ def solve(task, cancel=None):
     def finish(status, assumption_status, witness=None, scanned=0):
         # Downstream coverage PASS is allowed only when D and A are known to be jointly satisfiable.
         return dict(base, status=status, assumptionStatus=assumption_status, witness=witness,
-                    diagnostics=diagnostics, scanned=scanned,
+                    diagnostics=diagnostics, scanned=scanned, reproduction=_reproduction('solve', task, digest),
                     downstreamCoverageAllowed=assumption_status == 'consistent' and status in ('sat', 'unsat'),
                     regionNote='result holds only inside the stated legal region D and approved assumptions A')
 
@@ -237,7 +239,8 @@ def reach(model, cancel=None):
             base[key] = model[key]
 
     def finish(status, **extra):
-        return dict(base, status=status, diagnostics=diagnostics, **extra)
+        return dict(base, status=status, diagnostics=diagnostics, reproduction=_reproduction('reach', model, digest),
+                    **extra)
 
     # Undefined parts are never completed (no "all states initial", no self-loop): the search does not start.
     initial = model.get('initial')

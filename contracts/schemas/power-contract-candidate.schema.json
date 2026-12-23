@@ -29,8 +29,8 @@
         "schemaVersion": {"const": 1},
         "id": {"$ref": "#/$defs/id"},
         "snapshotId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"},
-        "profileId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"},
-        "instanceScope": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "uniqueItems": true},
+        "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instanceScope": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
         "anchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
         "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]}
       },

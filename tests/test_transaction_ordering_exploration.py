@@ -74,5 +74,44 @@ class OrderingExplorationTest(unittest.TestCase):
         self.assertEqual(len(stale_candidates(rows, "P2", "snap1")), 7)
 
 
+class RegistrationTest(unittest.TestCase):
+    def rows(self):
+        decl = {"timeout": dict(applicability="applicable"),
+                "retry_x_response": dict(applicability="applicable"),
+                "reset_x_stall": dict(applicability="applicable"),
+                "multiple_in_flight": dict(applicability="not_applicable", sourceAnchors=A)}
+        return reg(declarations=decl, explored=["retry_x_response"])
+
+    def test_registers_unexplored_and_maps_obligations(self):
+        from decision_table import ordering_candidate_rows
+        from coverage_report import map_ordering_candidates_to_obligations
+        rows, regs = ordering_candidate_rows("T1", "P1", "snap1", self.rows())
+        self.assertEqual(set(regs), {"TC1:timeout", "TC1:reset_x_stall"})
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+        self.assertTrue(all(r["verified"] is False and r["specificationState"] == "unknown" for r in rows))
+        result = map_ordering_candidates_to_obligations(regs, {"TC1:timeout": ["OB-1"]}, {"OB-1"})
+        states = {r["candidateId"]: r["obligationState"] for r in result["rows"]}
+        self.assertEqual(states, {"TC1:timeout": "mapped", "TC1:reset_x_stall": "unmapped"})
+        self.assertEqual((result["counts"]["evaluated"], result["counts"]["passed"]), (0, 0))
+
+    def test_unknown_explored_and_excluded_not_registered_but_stale_is(self):
+        from decision_table import ordering_candidate_rows
+        _, regs = ordering_candidate_rows("T1", "P1", "snap1", self.rows())
+        self.assertNotIn("TC1:retry_x_response", regs)
+        self.assertNotIn("TC1:multiple_in_flight", regs)
+        self.assertNotIn("TC1:order_inversion", regs)
+        _, stale_regs = ordering_candidate_rows("T1", "P1", "snap2", self.rows())
+        self.assertIn("TC1:retry_x_response", stale_regs)
+        self.assertNotIn("TC1:multiple_in_flight", stale_regs)
+
+    def test_dangling_and_unregistered_mapping(self):
+        from decision_table import ordering_candidate_rows
+        from coverage_report import map_ordering_candidates_to_obligations
+        _, regs = ordering_candidate_rows("T1", "P1", "snap1", self.rows())
+        self.assertEqual(map_ordering_candidates_to_obligations(regs, {"TC1:timeout": ["OB-1"]}, set())["counts"]["mapped"], 0)
+        with self.assertRaises(ValueError):
+            map_ordering_candidates_to_obligations(regs, {"TC1:none": ["OB-1"]}, {"OB-1"})
+
+
 if __name__ == "__main__":
     unittest.main()

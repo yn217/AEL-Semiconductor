@@ -63,6 +63,40 @@ class Tests(unittest.TestCase):
                        dict(state="unknown"), dict(state="deferred")):
             self.assertFalse(ep.prune_candidate(**dict(base, **change))["skipDescendants"])
 
+    def test_partitions_register_and_map_to_obligations(self):
+        import coverage_report
+        import decision_table
+        rows = decision_table.partition_candidate_rows("T1", "p1", fifo())
+        self.assertEqual(len(rows), 5)
+        self.assertEqual(len({r["id"] for r in rows}), 5)
+        self.assertTrue(all(not r["verified"] and r["specificationState"] == "unknown" for r in rows))
+        r = coverage_report.map_split_to_obligations(rows, {rows[0]["id"]: ["OB1"], rows[1]["id"]: ["NOPE"]}, {"OB1"})
+        self.assertEqual(r["counts"], dict(total=5, mapped=1, unmapped=4, evaluated=0, passed=0))
+        self.assertEqual(r["rows"][1]["obligationState"], "unknown_obligation")
+        self.assertFalse(any(x["passed"] or x["evaluated"] for x in r["rows"]))
+
+    def test_profile_and_version_differences(self):
+        import decision_table
+        base = dict(axis="occupancy", lower="0", upper="8", boundaries=["1"], comparisons=[])
+        a = ip.propose(context=dict(profileId="p1"), **base)
+        b = ip.propose(context=dict(profileId="p2"), **base)
+        self.assertEqual(a, ip.propose(context=dict(profileId="p1"), **base))
+        self.assertNotEqual(a["scopeDigest"], b["scopeDigest"])
+        self.assertNotEqual([p["id"] for p in a["partitions"]], [p["id"] for p in b["partitions"]])
+        ra = decision_table.partition_candidate_rows("T1", "p1", a)
+        rb = decision_table.partition_candidate_rows("T1", "p2", a)
+        self.assertTrue({r["id"] for r in ra}.isdisjoint(r["id"] for r in rb))
+        for bad in (dict(a, version="integer-cuts-0"), {k: v for k, v in a.items() if k != "version"}, None):
+            with self.assertRaises(ValueError):
+                decision_table.partition_candidate_rows("T1", "p1", bad)
+
+    def test_prune_requires_matching_proof_metadata(self):
+        base = dict(state="proven_unsat", assumptions_approved=True, monotone=True, scope="S")
+        self.assertFalse(ep.prune_candidate(query_digest="", solver_version="s1", **base)["skipDescendants"])
+        self.assertFalse(ep.prune_candidate(query_digest="d", solver_version="", **base)["skipDescendants"])
+        with self.assertRaises(ValueError):
+            ep.prune_candidate(query_digest="d", solver_version="s1", **dict(base, state="bogus"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -267,6 +267,102 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
         button.onclick=()=>elaborated(result)
         container.append(button,result)
       }
+      if(start===0&&ancestors.length===1){
+        const button=element('button','接続一覧(契約比較)'), result=element('div')
+        button.onclick=async()=>{
+          try{
+            const query=new URLSearchParams({snapshot:snapshotId,module,start:'0',size:'50'})
+            const response=await fetch('/api/v1/interface-contract/connections?'+query,{headers})
+            if(!response.ok)throw Error('接続一覧を取得できません。')
+            const body=await response.json()
+            const {renderInterfaceContract}=await import('/interface-contract.mjs')
+            renderInterfaceContract(result,body.data,{snapshot:body.snapshotId,profile:'rtl-structure'},selection=>{
+              if(selection.role==='rtl'){const hit=selection.endpoints.find(e=>e.artifactId);if(hit)openSource(hit.artifactId,1)}
+            })
+          }catch(error){result.textContent=error.message}
+        }
+        container.append(button,result)
+      }
+      if(start===0&&ancestors.length===1){
+        const button=element('button','メモリ契約比較'), result=element('div')
+        button.onclick=async()=>{
+          try{
+            const response=await fetch('/api/v1/memory-contract/comparison?'+new URLSearchParams({snapshot:snapshotId}),{headers})
+            if(!response.ok)throw Error('メモリ契約を取得できません。')
+            const body=await response.json()
+            const {renderMemoryContract}=await import('/memory-contract.mjs')
+            renderMemoryContract(result,body.data,{snapshot:body.snapshotId,profile:null},selection=>{result.dataset.selected=JSON.stringify(selection)})
+          }catch(error){result.textContent=error.message}
+        }
+        container.append(button,result)
+      }
+      if(start===0&&ancestors.length===1){
+        const button=element('button','割込み契約'), result=element('div')
+        button.onclick=async()=>{
+          try{
+            const response=await fetch('/api/v1/interrupt-contract/analysis?'+new URLSearchParams({snapshot:snapshotId}),{headers})
+            if(!response.ok)throw Error('割込み契約を取得できません。')
+            const body=await response.json()
+            const {renderInterruptContract}=await import('/interrupt-contract.mjs')
+            renderInterruptContract(result,body.data,{snapshot:body.snapshotId,profile:null},selection=>{result.dataset.selected=JSON.stringify(selection)})
+          }catch(error){result.textContent=error.message}
+        }
+        container.append(button,result)
+      }
+      if(start===0&&ancestors.length===1){
+        const button=element('button','電源契約'), result=element('div')
+        button.onclick=async()=>{
+          try{
+            const response=await fetch('/api/v1/power-contract/view?'+new URLSearchParams({snapshot:snapshotId}),{headers})
+            if(!response.ok)throw Error('電源契約を取得できません。')
+            const body=await response.json()
+            const {renderPowerContract}=await import('/power-contract.mjs')
+            result.replaceChildren()
+            if(body.data.status!=='available'){result.textContent='未判定: '+(body.data.reason||'電源契約なし');return}
+            for(const item of body.data.items){
+              const host=element('div');host.dataset.powerItem=item.id;result.append(host)
+              renderPowerContract(host,item.view,{onSelect:row=>{result.dataset.selected=JSON.stringify({id:row.id,anchor:row.anchor??null,snapshot:body.snapshotId,profile:item.view.profileId})}})
+            }
+          }catch(error){result.textContent=error.message}
+        }
+        container.append(button,result)
+      }
+      if(start===0&&ancestors.length===1){
+        const button=element('button','Transaction順序'), result=element('div')
+        button.onclick=async()=>{
+          try{
+            const response=await fetch('/api/v1/transaction-ordering/view?'+new URLSearchParams({snapshot:snapshotId}),{headers})
+            if(!response.ok)throw Error('Transaction順序を取得できません。')
+            const body=await response.json()
+            const {renderOrdering}=await import('/transaction-ordering.mjs')
+            result.replaceChildren()
+            if(body.data.status!=='available'){result.textContent='未判定: '+(body.data.reason||'順序契約なし');return}
+            for(const item of body.data.items){
+              const host=element('div');host.dataset.orderingItem=item.id;result.append(host)
+              renderOrdering(host,item,{snapshot:body.snapshotId,profile:item.profile})
+            }
+          }catch(error){result.textContent=error.message}
+        }
+        container.append(button,result)
+      }
+      if(start===0&&ancestors.length===1){
+        const button=element('button','SoC整合'), result=element('div')
+        button.onclick=async()=>{
+          try{
+            const response=await fetch('/api/v1/soc-consistency/view?'+new URLSearchParams({snapshot:snapshotId}),{headers})
+            if(!response.ok)throw Error('SoC整合を取得できません。')
+            const body=await response.json()
+            const {renderSocConsistency}=await import('/soc-consistency.mjs')
+            result.replaceChildren()
+            if(body.data.status!=='available'){result.textContent='未判定: '+(body.data.reason||'SoC整合データなし');return}
+            for(const item of body.data.items){
+              const host=element('div');host.dataset.socItem=item.id;result.append(host)
+              renderSocConsistency(host,item.result,{snapshot:body.snapshotId,profile:item.profile},selection=>{result.dataset.selected=JSON.stringify(selection)})
+            }
+          }catch(error){result.textContent=error.message}
+        }
+        container.append(button,result)
+      }
       if(!data.total)container.append(element('small',' 直接のインスタンス宣言なし'))
       for(const edge of data.items){
         const row=element('details'), summary=element('summary',edge.instance+' · '+edge.module+

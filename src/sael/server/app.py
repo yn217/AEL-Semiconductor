@@ -3775,6 +3775,14 @@ class Handler(BaseHTTPRequestHandler):
                     int(params.get("start", "0")), int(params.get("size", "20")))))
             except ValueError:
                 return self.error(400, "Invalid evidence page")
+        coverage_view = re.fullmatch(r"/api/browse/([a-f0-9]{64})/functional-coverage/view", request_url.path)
+        if coverage_view:
+            import functional_coverage_api
+            model = next((m for m in versions if m.snapshot_id == coverage_view[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            status, body = functional_coverage_api.respond(model, request_url.query)
+            return self.send(encode(body), status)
         measured = re.fullmatch(r"/api/browse/([a-f0-9]{64})/functional-coverage", request_url.path)
         if measured:
             from coverage_report import measurements
@@ -5222,7 +5230,121 @@ class Handler(BaseHTTPRequestHandler):
                     if cancel is not None:
                         self.state.source_searches.finish(params["searchId"])
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
-            if url.path in {"/api/v1/hierarchy", "/api/v1/hierarchy/net"}:
+            if url.path == "/api/v1/memory-contract/comparison":
+                import memory_contract
+                if set(params) != {"snapshot"}:
+                    return self.error(400, "snapshot is required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                cases = getattr(model, "memory_contract_cases", None)
+                if not cases:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="no reviewed memory contract data"))))
+                try:
+                    items = [memory_contract.comparison_payload(
+                        c["memory"], c.get("pre", {}), c.get("accesses", []), c.get("observations", {}),
+                        model.snapshot_id, c.get("profile"), c.get("previousOutput")) for c in cases]
+                except (ValueError, KeyError, TypeError) as error:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="memory contract data is invalid: %s" % error))))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                    status="available", items=items, total=len(items)))))
+            if url.path == "/api/v1/interrupt-contract/analysis":
+                import interrupt_contract
+                if set(params) != {"snapshot"}:
+                    return self.error(400, "snapshot is required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                cases = getattr(model, "interrupt_contract_cases", None)
+                if not cases:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="no reviewed interrupt contract data"))))
+                try:
+                    items = [interrupt_contract.source_payload(
+                        c["id"], c["spec"], model.snapshot_id, c.get("profile"),
+                        **{k: c[k] for k in ("csr_register", "destination_domain", "crossing", "clocks", "relations") if k in c})
+                        for c in cases]
+                except (ValueError, KeyError, TypeError) as error:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="interrupt contract data is invalid: %s" % error))))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                    status="available", items=items, total=len(items)))))
+            if url.path == "/api/v1/power-contract/view":
+                import power_contract
+                if set(params) != {"snapshot"}:
+                    return self.error(400, "snapshot is required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                cases = getattr(model, "power_contract_cases", None)
+                if not cases:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="no reviewed power contract data"))))
+                try:
+                    items = [dict(id=c["id"], view=power_contract.build_view(
+                        c["contract"], model.snapshot_id, c.get("profile", c["contract"].get("profileId")))) for c in cases]
+                except (ValueError, KeyError, TypeError) as error:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="power contract data is invalid: %s" % error))))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                    status="available", items=items, total=len(items)))))
+            if url.path == "/api/v1/soc-consistency/view":
+                import soc_consistency
+                if set(params) != {"snapshot"}:
+                    return self.error(400, "snapshot is required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                cases = getattr(model, "soc_consistency_cases", None)
+                if not cases:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="no reviewed soc consistency data"))))
+                try:
+                    items = []
+                    for c in cases:
+                        contract = c["contract"]
+                        profile = c.get("profile", contract.get("profileRef"))
+                        ctx = dict(c.get("ctx") or {})
+                        if ctx.get("snapshotId", model.snapshot_id) != model.snapshot_id or profile != contract.get("profileRef"):
+                            raise ValueError("snapshot or profile mismatch")
+                        ctx["snapshotId"] = model.snapshot_id
+                        result = soc_consistency.analyze(contract, ctx)
+                        result["findings"] = [dict(f, snapshot=model.snapshot_id, profile=profile) for f in result["findings"]]
+                        items.append(dict(id=c["id"], profile=profile, result=result))
+                except (ValueError, KeyError, TypeError, AttributeError) as error:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="soc consistency data is invalid: %s" % error))))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                    status="available", items=items, total=len(items)))))
+            if url.path == "/api/v1/transaction-ordering/view":
+                import transaction_ordering
+                if set(params) != {"snapshot"}:
+                    return self.error(400, "snapshot is required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                cases = getattr(model, "transaction_ordering_cases", None)
+                if not cases:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="no reviewed transaction ordering data"))))
+                try:
+                    items = []
+                    for c in cases:
+                        contract = c["contract"]
+                        profile = c.get("profile", contract.get("profile"))
+                        if contract.get("snapshot") != model.snapshot_id or contract.get("profile") != profile:
+                            raise ValueError("snapshot or profile mismatch")
+                        items.append(dict(id=c["id"], profile=profile,
+                                          result=transaction_ordering.analyze(contract, c["events"]),
+                                          report=c.get("report")))
+                except (ValueError, KeyError, TypeError, AttributeError) as error:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="transaction ordering data is invalid: %s" % error))))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                    status="available", items=items, total=len(items)))))
+            if url.path in {"/api/v1/hierarchy", "/api/v1/hierarchy/net", "/api/v1/interface-contract/connections"}:
                 import hierarchy
                 allowed = {"snapshot", "module", "start", "size"}
                 if url.path.endswith("/net"):
@@ -5241,6 +5363,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not start.isdecimal() or not size.isdecimal() or len(start) > 7 or len(size) > 3:
                     return self.error(400, "Invalid hierarchy page")
                 result = hierarchy.children(model, module, int(start), int(size), params.get("signal"))
+                if url.path.startswith("/api/v1/interface-contract/"):
+                    import interface_contract
+                    result = interface_contract.connections(result)
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             model = next((m for m in versions if m.snapshot_id == params.get("snapshot")),versions[0])
             with self.state.view_lock if not hasattr(model,"view") else nullcontext():

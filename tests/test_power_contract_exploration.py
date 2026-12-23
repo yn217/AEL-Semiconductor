@@ -98,5 +98,50 @@ class PowerExplorationTest(unittest.TestCase):
         self.assertEqual(by_cat(register(c))["request_x_power_down"][0]["status"], "unknown")
 
 
+class RegistrationTest(unittest.TestCase):
+    def test_registers_unexplored_and_stale_and_maps_obligations(self):
+        from decision_table import power_candidate_rows
+        from coverage_report import map_power_candidates_to_obligations
+        wake =by_cat(register(contract()))["wake_x_reset"][0]["id"]
+        c = contract()
+        c["explored"] = {wake: dict(snapshot="S0", profile="P1")}
+        cands = register(c)["candidates"]
+        rows, regs = power_candidate_rows("T1", "P1", cands)
+        self.assertIn(wake, regs)
+        statuses = {x["id"]: x["status"] for x in cands}
+        self.assertEqual(statuses[wake], "stale")
+        self.assertEqual(set(regs), {i for i, s in statuses.items() if s in ("unexplored", "stale")})
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+        self.assertTrue(all(r["verified"] is False and r["specificationState"] == "unknown" for r in rows))
+        result = map_power_candidates_to_obligations(regs, {wake: ["OB-1"]}, {"OB-1"})
+        states = {r["candidateId"]: r["obligationState"] for r in result["rows"]}
+        self.assertEqual(states[wake], "mapped")
+        self.assertEqual(sum(1 for s in states.values() if s == "unmapped"), len(regs) - 1)
+        self.assertEqual((result["counts"]["evaluated"], result["counts"]["passed"]), (0, 0))
+
+    def test_unknown_explored_and_not_applicable_not_registered(self):
+        from decision_table import power_candidate_rows
+        c = contract()
+        del c["domains"][0]["operations"]["reset"]
+        c["domains"][0]["operations"]["write"] = []
+        c["exclusions"] = [dict(domainId="PD1", category="save_x_write", reason="no write", anchorRefs=["A1"])]
+        wake_ok = by_cat(register(contract()))["isolation_x_boundary_output"][0]["id"]
+        c["explored"] = {wake_ok: dict(snapshot="S1", profile="P1")}
+        cands = register(c)["candidates"]
+        _, regs = power_candidate_rows("T1", "P1", cands)
+        skipped = {x["status"] for x in cands if x["id"] not in regs}
+        self.assertEqual(skipped, {"unknown", "not_applicable", "explored"})
+
+    def test_dangling_and_unregistered_mapping(self):
+        from decision_table import power_candidate_rows
+        from coverage_report import map_power_candidates_to_obligations
+        cands = register(contract())["candidates"]
+        _, regs = power_candidate_rows("T1", "P1", cands)
+        cid = next(iter(regs))
+        self.assertEqual(map_power_candidates_to_obligations(regs, {cid: ["OB-1"]}, set())["counts"]["mapped"], 0)
+        with self.assertRaises(ValueError):
+            map_power_candidates_to_obligations(regs, {"PWRX:none": ["OB-1"]}, {"OB-1"})
+
+
 if __name__ == "__main__":
     unittest.main()

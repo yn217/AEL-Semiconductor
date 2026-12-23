@@ -4,6 +4,7 @@ and 8.3 scale/anomaly rules (pure decisions; unknown inputs yield 'unknown').
 import hashlib
 import json
 from itertools import islice
+from pathlib import Path
 from performance_summary import summarize_trials
 
 
@@ -55,8 +56,35 @@ def group_by_condition(records):
     return out
 
 
+def save_measurement_report(path, records, *, fixture_digest):
+    """Store records (p50/p95/max, failedCount, rawTrials) as JSON; mixed or duplicate conditions are refused."""
+    if not isinstance(fixture_digest, str) or not fixture_digest.strip():
+        raise ValueError('fixture_digest is required')
+    records = list(records)
+    if not records:
+        raise ValueError('no measurement records')
+    group_by_condition(records)
+    for key in ('warmupCount', 'cacheClearMethod', 'rawTrials', 'failedCount', 'summary'):
+        if any(key not in record for record in records):
+            raise ValueError('record lacks ' + key)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + '.tmp')
+    temp.write_text(json.dumps(dict(schemaVersion=1, fixtureDigest=fixture_digest, records=records),
+                               ensure_ascii=False, indent=2) + '\n', 'utf-8')
+    temp.replace(path)
+    return path
+
+
 MAX_PAGE_ITEMS = 1000
 MAX_LINE_WINDOW = 5000
+# docs/96 8.3 gives no numeric transfer limits; these are provisional engineering defaults.
+LIMIT_BASIS = 'unspecified_provisional'
+
+
+def limit_basis():
+    """The transfer limits are not derived from the spec, so they must not be shown as confirmed values."""
+    return dict(maxPageItems=MAX_PAGE_ITEMS, maxLineWindow=MAX_LINE_WINDOW, basis=LIMIT_BASIS, confirmed=False)
 
 
 def check_transfer(request):

@@ -66,7 +66,7 @@ class SolverAcceptance(unittest.TestCase):
         self.assertEqual(big['status'], 'timeout')
         self.assertEqual(solve(task('satisfiability', ['y < 4']))['status'], 'unknown')
         self.assertEqual(reach(counter(3, maxAssignments=2))['status'], 'timeout')
-        arithmetic = dict(counter(3), transition=['next_s == s + 1'])  # unsupported syntax is not 'unreachable'
+        arithmetic = dict(counter(3), transition=['next_s == s << 1'])  # unsupported syntax is not 'unreachable'
         self.assertEqual(reach(arithmetic)['status'], 'unknown')
         cache = SolverCache()
         t = dict(task('satisfiability', ['x < 4'], maxAssignments=2), snapshotId='S', profileId='P')
@@ -109,6 +109,33 @@ class SolverAcceptance(unittest.TestCase):
         self.assertEqual(cache.invalidate(snapshot_id='S1'), 1)
         self.assertIsNone(cache.get(t))
 
+    def test_cancel_returns_canceled_not_unsat(self):
+        got = solve(task('gap', ['x < 4', 'x >= 4']), cancel=lambda: True)
+        self.assertEqual((got['status'], got['witness']), ('canceled', None))
+        self.assertNotEqual(got['assumptionStatus'], 'consistent')
+        self.assertEqual(reach(counter(3), cancel=lambda: True)['status'], 'canceled')
+        self.assertEqual(solve(task('gap', ['x < 4', 'x >= 4']), cancel=lambda: False)['status'], 'unsat')
+        cache = SolverCache()
+        t = dict(task('gap', ['x < 4', 'x >= 4']), snapshotId='S', profileId='P')
+        self.assertFalse(cache.put(t, solve(t, cancel=lambda: True)))
+
+    def test_reproduction_replays_to_same_result(self):
+        t = task('gap', ['x < 3', 'x > 3'])
+        got = solve(t)
+        rep = got['reproduction']
+        self.assertEqual(rep['inputDigest'], got['inputDigest'])
+        self.assertEqual(solve(rep['task'])['witness'], got['witness'])
+        r = reach(counter(3))
+        self.assertEqual(reach(r['reproduction']['task'])['witness'], r['witness'])
+
+    def test_invalid_inputs_are_rejected(self):
+        with self.assertRaises(ValueError):
+            solve(task('satisfiability', ['x < 1', 'x < 2']))
+        with self.assertRaises(ValueError):
+            reach(dict(counter(3), bound=True))
+        with self.assertRaises(ValueError):
+            reach(dict(counter(3), bound=65))
+
     def test_sys_91_03_failure_cancel_unsupported_explicit(self):
         with self.assertRaises(ValueError):
             solve(dict(task('gap', ['x < 3']), kind='bogus'))
@@ -120,8 +147,15 @@ class SolverAcceptance(unittest.TestCase):
         before = json.dumps(t, sort_keys=True)
         solve(t)
         self.assertEqual(json.dumps(t, sort_keys=True), before)  # input is not mutated
-        self.assertIn('canceled', getattr(bounded_solver, 'STATUSES', ()),
-                      'docs/91 §8.2 status canceled/error/unsupported is not implemented')
+        for status in ('canceled', 'error', 'unsupported'):
+            self.assertIn(status, bounded_solver.STATUSES)
+        for bad_bound in ('3', 3.0, None):
+            with self.assertRaises(ValueError):
+                reach(dict(counter(3), bound=bad_bound))
+        with self.assertRaises(ValueError):
+            solve(dict(task('gap', ['x < 3']), variables={'x': dict(type='Int', min='0', max=7)}))
+        unsupported = reach(dict(counter(3), domainRef=['D1', 'D2']))
+        self.assertEqual((unsupported['status'], unsupported['witness']), ('unsupported', None))
 
     def test_sys_91_03_cancel_is_partial_and_never_unsat_or_cached(self):
         t = dict(task('gap', ['x < 4', 'x >= 4']), snapshotId='S', profileId='P')
@@ -148,6 +182,11 @@ class SolverAcceptance(unittest.TestCase):
         self.assertIn('reproduction', got)
         self.assertEqual(got['reproduction']['inputDigest'], got['inputDigest'])
         self.assertTrue(got['reproduction']['steps'])
+        rep = got['reproduction']
+        self.assertEqual((rep['solverVersion'], rep['inputDigest']), (bounded_solver.SOLVER_VERSION, got['inputDigest']))
+        self.assertTrue(rep['replay'])
+        self.assertEqual(got['scanned'], 4)  # x=0..3 scanned before the hole at 3 is found
+        self.assertEqual(reach(counter(3))['reproduction']['replay'], 'bounded_solver.reach(task)')
 
     def test_sys_91_04_saved_run_reloads_and_replays_same_format(self):
         import tempfile

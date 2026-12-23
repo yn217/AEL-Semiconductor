@@ -66,5 +66,38 @@ class ExplorationTest(unittest.TestCase):
             explore([channel()], "P", registrations={"CH9:reset": "C"})
 
 
+class IntegrationTest(unittest.TestCase):
+    def test_register_in_decision_table_and_map_to_obligations(self):
+        from decision_table import interface_candidate_rows
+        from coverage_report import map_interface_candidates_to_obligations
+        na = {"CH0:id": dict(reason="no ids", sourceAnchors=["A"])}
+        items = explore([channel()], "P", not_applicable=na)
+        rows, regs = interface_candidate_rows("T1", "P", items)
+        self.assertNotIn("CH0:id", regs)
+        self.assertEqual(len(rows), len(items) - 1)
+        self.assertTrue(all(r["verified"] is False and r["specificationState"] == "unknown" for r in rows))
+        items = explore([channel()], "P", registrations=regs, not_applicable=na,
+                        known_combinations={r["id"] for r in rows})
+        self.assertEqual(summarize(items)["counts"]["registered"], len(rows))
+        mapped = map_interface_candidates_to_obligations(
+            items, {regs["CH0:reset"]: ["OB1"], regs["CH0:valid_ready"]: ["NOPE"]}, {"OB1"})
+        self.assertEqual(mapped["obligationMap"], {"CH0:reset": ["OB1"]})
+        self.assertEqual(mapped["counts"]["passed"], 0)
+        final = explore([channel()], "P", registrations=regs, not_applicable=na,
+                        obligations={"OB1"}, obligation_map=mapped["obligationMap"])
+        self.assertNotIn("CH0:reset", summarize(final)["unmapped"])
+        self.assertIn("CH0:valid_ready", summarize(final)["unmapped"])
+
+    def test_unknown_candidates_are_not_registered(self):
+        from decision_table import interface_candidate_rows
+        items = explore([dict(id="C", profile="P", features=["valid", "ready"])], "P")
+        _, regs = interface_candidate_rows("T1", "P", items)
+        self.assertNotIn("C:id", regs)
+
+    def test_registration_to_nonexistent_combination_rejected(self):
+        with self.assertRaises(ValueError):
+            explore([channel()], "P", registrations={"CH0:reset": "FAKE"}, known_combinations={"REAL"})
+
+
 if __name__ == "__main__":
     unittest.main()

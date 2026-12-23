@@ -168,7 +168,7 @@ class TypeTest(unittest.TestCase):
 
     def test_unpacked_dimension_needs_count_and_direction(self):
         t = vtype("T", 7, 0)
-        t["dimensions"]["unpacked"] = [{"count": 0, "direction": "up"}]
+        t["dimensions"]["unpacked"] = [{"count": 0, "direction": "ascending"}]
         self.assertIn("T", build([t])["quarantined"])
 
 
@@ -196,7 +196,7 @@ class EndpointTest(unittest.TestCase):
 
     def test_unpacked_index(self):
         t = vtype("T", 7, 0)
-        t["dimensions"]["unpacked"] = [{"count": 4, "direction": "up"}]
+        t["dimensions"]["unpacked"] = [{"count": 4, "direction": "ascending"}]
         mk = lambda i: build([unit("U"), t, signal("S", "U", "T"), endpoint("E", "S", {"kind": "unpacked_index", "index": i})])
         self.assertEqual(codes(mk(3), "E"), set())
         self.assertIn("IR-SLICE", codes(mk(4), "E"))
@@ -437,6 +437,70 @@ class ConnectionTest(unittest.TestCase):
         for kwargs in ({"candidate_lo": None}, {"candidate_lo": 5, "candidate_hi": 2}, {"certainty": "exact"}):
             with self.assertRaises(ir.IRError):
                 ir.dynamic_select("x", **{"candidate_lo": 0, "candidate_hi": 1, **kwargs})
+
+    def test_connect_without_conversion_maps_whole_width(self):
+        out = ir.connect("a", "b", 8, 8, snapshot_id="S1", profile_id="P1", reason="test")
+        conn = out["connection"]
+        self.assertIsNone(out["conversionNode"])
+        self.assertEqual(conn["conversion"], {"kind": "none", "sourceWidth": "8", "targetWidth": "8"})
+        self.assertEqual(conn["bitMapping"][0]["length"], 8)
+        self.assertEqual(ir.validate_node(conn), [])
+
+    def test_connect_with_conversion_makes_separate_node_and_keeps_widths(self):
+        out = ir.connect("a", "b", 4, 8, conversion="sign_extend", snapshot_id="S1", profile_id="P1", reason="test")
+        conv = out["conversionNode"]
+        self.assertEqual((conv["sourceWidth"], conv["targetWidth"], conv["connectionId"]), (4, 8, out["connection"]["id"]))
+        self.assertEqual(out["connection"]["conversion"], {"kind": "sign_extend", "sourceWidth": "4", "targetWidth": "8"})
+        self.assertEqual(out["connection"]["bitMapping"][0]["length"], 4)
+        self.assertEqual(ir.validate_node(out["connection"]), [])
+        trunc = ir.connect("a", "b", 8, 3, conversion="truncate", snapshot_id="S1", profile_id="P1", reason="t")
+        self.assertEqual(trunc["connection"]["bitMapping"][0]["length"], 3)
+
+    def test_connect_does_not_guess_conversion_or_width(self):
+        with self.assertRaises(ir.IRError):
+            ir.connect("a", "b", 4, 8, snapshot_id="S1", profile_id="P1", reason="t")
+        with self.assertRaises(ir.IRError):
+            ir.connect("a", "b", 8, 4, conversion="zero_extend", snapshot_id="S1", profile_id="P1", reason="t")
+        with self.assertRaises(ir.IRError):
+            ir.connect("a", "b", None, 8, conversion="cast", snapshot_id="S1", profile_id="P1", reason="t")
+        with self.assertRaises(ir.IRError):
+            ir.connect("a", "b", 4, 4, snapshot_id="S1", profile_id="P1")
+        out = ir.connect("a", "b", None, 8, conversion="cast", snapshot_id="S1", profile_id="P1", reason="t",
+                         diagnostic_refs=["D1"])
+        self.assertEqual((out["connection"]["bitMapping"], out["connection"]["quality"]), ([], "unresolved"))
+        self.assertEqual(out["conversionNode"]["sourceWidth"], "unknown")
+        self.assertEqual(ir.validate_node(out["connection"]), [])
+
+    def test_connection_differs_by_snapshot_and_profile(self):
+        a = ir.connect("a", "b", 8, 8, snapshot_id="S1", profile_id="P1", reason="t")["connection"]
+        b = ir.connect("a", "b", 8, 8, snapshot_id="S1", profile_id="P2", reason="t")["connection"]
+        c = ir.connect("a", "b", 8, 8, snapshot_id="S2", profile_id="P1", reason="t")["connection"]
+        self.assertEqual(len({a["id"], b["id"], c["id"]}), 3)
+        with self.assertRaises(ir.IRError):
+            ir.link([a, b])
+        with self.assertRaises(ir.IRError):
+            ir.link([a, c])
+        self.assertEqual(len(ir.link([a, a.copy()])), 2)
+
+    def test_value_helpers_and_select_dependency_boundaries(self):
+        self.assertEqual(ir.zero_extend(0b1000, 4, 8), 0b1000)
+        self.assertEqual(ir.truncate(0b10110, 5, 3), 0b110)
+        self.assertEqual(ir.sign_extend(0b1, 1, 1), 1)
+        self.assertEqual(ir.concat([("a", 3), ("b", 5)])["parts"][1], {"name": "b", "lsbOffset": 0, "length": 5})
+        for call in (lambda: ir.sign_extend(16, 4, 8), lambda: ir.truncate(1, 4, 8), lambda: ir.zero_extend(1, 0, 8),
+                     lambda: ir.concat([]), lambda: ir.slice_bits(8, 2, 5), lambda: ir.select_dependency(8, 8),
+                     lambda: ir.select_dependency(8, -1), lambda: ir.select_dependency(0, "i")):
+            with self.assertRaises(ir.IRError):
+                call()
+        self.assertEqual(ir.select_dependency(8, 7), {"lsbOffset": 7, "length": 1, "certainty": "definite"})
+        self.assertEqual(ir.select_dependency(8, None)["certainty"], "conservative")
+
+    def test_unspecified_rules_return_unknown(self):
+        multi = ir.analyze_drivers("n", "wire", [{"id": "a", "condition": "x"}, {"id": "b", "condition": "!x"}])
+        self.assertEqual(multi["diagnosticCandidate"]["mutuallyExclusive"], "unknown")
+        self.assertEqual(multi["resolution"], "unknown")
+        self.assertEqual(ir.analyze_drivers("n", "bogus", [{"id": "a"}])["resolution"], "unknown")
+        self.assertIsNone(ir.dynamic_select("x", certainty="unknown")["candidateRange"])
 
     def test_drivers(self):
         single = ir.analyze_drivers("n", "wire", [{"id": "d1"}])

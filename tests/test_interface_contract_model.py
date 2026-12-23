@@ -114,6 +114,33 @@ class InterfaceContractModelTest(unittest.TestCase):
         rows = bundle() + [endpoint("EP-A", "INST-Z")]
         self.assertTrue(any("duplicate" in p[1] for p in model_loader.check_interface_contracts(rows)))
 
+    def test_common_id_rules_pinned(self):
+        # docs/19 s3: IDs unique and never reused; docs/89 s8.2: layer-local id.
+        # Neither doc fixes a character pattern; the candidate schema is stricter
+        # than record.schema.json and that difference is a recorded decision.
+        for bad in ("ep-a", "EP A", "1EP", "", "EP.A", "EP_Ä"):
+            with self.assertRaises(ValueError, msg=bad):
+                model_loader.validate_interface_contract(dict(bundle()[2], id=bad))
+        for good in ("EP-A", "EP_A", "E1"):
+            model_loader.validate_interface_contract(dict(bundle()[2], id=good))
+        for bad in ("", "a b", "x/y"):
+            with self.assertRaises(ValueError, msg=bad):
+                model_loader.validate_interface_contract(dict(bundle()[2], profileId=bad))
+        with self.assertRaises(ValueError):
+            model_loader.validate_interface_contract(dict(bundle()[2], baseSnapshotId=""))
+
+    def test_anchor_refs_use_common_id_and_are_unique(self):
+        for bad in (["a-1"], ["A-1", "A-1"]):
+            with self.assertRaises(ValueError):
+                model_loader.validate_interface_contract(dict(bundle()[2], sourceAnchorRefs=bad))
+        with self.assertRaises(ValueError):
+            model_loader.validate_interface_contract(dict(bundle()[-1], sourceAnchors=["a-1"]))
+
+    def test_instance_ref_is_instance_not_definition_name(self):
+        row = dict(bundle()[2], instanceRef="")
+        with self.assertRaises(ValueError):
+            model_loader.validate_interface_contract(row)
+
 
 if __name__ == "__main__":
     unittest.main()

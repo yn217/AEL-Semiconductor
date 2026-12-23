@@ -89,4 +89,31 @@ for(let i=0;i<100;i++)ws=m.issueToken(ws,'R','t'+i)
 ws.pending=Object.fromEntries(Object.entries(ws.pending).filter(([k])=>k==='t99'))
 assert.equal(m.acceptResponse(ws,{token:'t5',epoch:0,snapshotId:'s1',profileId:'p1',tabKey:m.tabKey(t('tb'))}).accepted,false)
 assert.equal(m.acceptResponse(ws,{token:'t99',epoch:0,snapshotId:'s1',profileId:'p1',tabKey:m.tabKey(t('tb'))}).accepted,true)
+// three-pane fallback keeps hidden pane tabs, pins and viewState
+{
+  let w=m.createWorkspace({context:ctx,panes:[
+    {id:'L',tabs:[t('spec')],activeTab:m.tabKey(t('spec')),viewState:{scrollTop:10}},
+    {id:'R',tabs:[t('rtl')],activeTab:m.tabKey(t('rtl')),viewState:{scrollTop:20}},
+    {id:'P',tabs:[t('pat'),t('pat2')],activeTab:m.tabKey(t('pat2')),viewState:{scrollTop:30}}]})
+  w=m.setPinned(w,'P',m.tabKey(t('pat'))).ws
+  const wide=m.applyLayout(w,m.resolveLayout(2066))
+  assert.equal(wide.ws.layoutMode,'three')
+  const narrow=m.applyLayout(wide.ws,m.resolveLayout(1145))
+  assert.equal(narrow.ws.layoutMode,'two')
+  assert.deepEqual(narrow.ws.panes,w.panes)
+  const scrolled=m.scrollPane(narrow.ws,'P',77)
+  const back=m.applyLayout(scrolled,m.resolveLayout(2066)).ws
+  assert.equal(back.layoutMode,'three');assert.equal(back.panes[2].viewState.scrollTop,77)
+  assert.equal(back.panes[2].tabs.length,2);assert.deepEqual(back.panes[2].pinned,[m.tabKey(t('pat'))])
+  assert.equal(back.panes[2].activeTab,m.tabKey(t('pat2')))
+}
+
+// undecided items are 'unknown', never a confirmed layout
+assert.equal(m.resolveLayout(2066,4).status,'unknown');assert.equal(m.resolveLayout(2066,4).reason,'four-pane-undecided')
+assert.equal(m.resolveLayout(2066,4).mode,null)
+for(const bad of [NaN,undefined,'1200',Infinity]){const l=m.resolveLayout(bad);assert.equal(l.status,'unknown');assert.equal(l.mode,null)}
+assert.equal(m.resolveLayout(1145).status,'fallback');assert.equal(m.resolveLayout(1145).mode,'two')
+assert.equal(m.resolveLayout(1146).status,'decided')
+assert.equal(m.applyLayout(base(),m.resolveLayout(NaN)).error,'layout-unknown')
+assert.equal(m.applyLayout(m.maximize(base(),'R'),m.resolveLayout(2066)).error,'maximized')
 console.log('multi-pane state: ok')

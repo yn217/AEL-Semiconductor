@@ -134,7 +134,75 @@ class Soc(unittest.TestCase):
         self.assertIn("evid.stale", rules(sc.analyze(c, dict(CTX, evidence=[dict(CTX["evidence"][0], snapshotId=None)]))))
 
     def test_stage_order(self):
-        self.assertEqual(sc.analyze(contract(), CTX)["stages"][:3], ["ip_version", "hierarchy", "connection"])
+        self.assertEqual(sc.analyze(contract(), CTX)["stages"],
+                         ["ip_version", "hierarchy", "connection", "address", "domain",
+                          "interrupt", "transaction", "performance", "evidence"])
+
+    def test_transaction_stage(self):
+        c = contract()
+        c["transactionRefs"] = [{"id": "t1", "initiator": "u_a", "target": "u_b", "route": ["c1"]}]
+        r = sc.analyze(c, CTX)
+        self.assertEqual((r["verdict"], r["findings"]), ("PASS", []))
+        c["transactionRefs"][0]["route"] = ["c9"]
+        r = sc.analyze(c, CTX)
+        f = rules(r)["txn.route_dangling"]
+        self.assertEqual((r["verdict"], f["stage"]), ("FAIL", "transaction"))
+        c["transactionRefs"][0]["route"] = []
+        r = sc.analyze(c, CTX)
+        self.assertEqual((r["verdict"], rules(r)["txn.undefined"]["classification"]), ("UNKNOWN", "unknown"))
+
+    def test_transaction_derived_from_unavailable_ip(self):
+        c = contract(); c["ipBindings"][1]["available"] = False
+        c["transactionRefs"] = [{"id": "t1", "initiator": "u_a", "target": "u_b", "route": ["c9"]}]
+        f = rules(sc.analyze(c, CTX))
+        self.assertEqual(f["txn.route_dangling"]["classification"], "derived")
+
+    def test_connection_contract_refs(self):
+        c = contract()
+        c["connectionRefs"][0]["from"]["contractRefs"] = ["axi"]
+        c["connectionRefs"][0]["to"]["contractRefs"] = ["axi", "x"]
+        self.assertEqual(sc.analyze(c, CTX)["verdict"], "PASS")
+        c["connectionRefs"][0]["to"]["contractRefs"] = ["apb"]
+        r = sc.analyze(c, CTX)
+        self.assertEqual((r["verdict"], "conn.contract_mismatch" in rules(r)), ("FAIL", True))
+        c["connectionRefs"][0]["to"].pop("contractRefs")
+        r = sc.analyze(c, CTX)
+        self.assertEqual((r["verdict"], rules(r)["conn.contract_unknown"]["classification"]), ("UNKNOWN", "unknown"))
+        c["ipBindings"][1]["contractRefs"] = ["axi"]  # binding-level contract used for the end
+        self.assertEqual(sc.analyze(c, CTX)["verdict"], "PASS")
+
+    def test_elaboration_comparison(self):
+        el = {"connections": {"c1": {"from": {"width": 32}, "to": {"width": 32}}}}
+        self.assertEqual(sc.analyze(contract(), dict(CTX, elaboration=el))["verdict"], "PASS")
+        el = {"connections": {"c1": {"from": {"width": 32}, "to": {"width": 16}}}}
+        r = sc.analyze(contract(), dict(CTX, elaboration=el))
+        self.assertEqual((r["verdict"], "conn.elab_mismatch" in rules(r)), ("FAIL", True))
+        r = sc.analyze(contract(), dict(CTX, elaboration={"connections": {}}))
+        self.assertEqual((r["verdict"], rules(r)["conn.elab_unknown"]["classification"]), ("UNKNOWN", "unknown"))
+
+    def test_local_checks_fail_and_unknown(self):
+        x = dict(CTX, localChecks=[{"module": "address_space", "result": "PASS", "affectedRefs": ["as_a"]}])
+        self.assertEqual(sc.analyze(contract(), x)["verdict"], "PASS")
+        x = dict(CTX, localChecks=[{"module": "address_space", "result": "FAIL", "affectedRefs": ["as_a"]}])
+        r = sc.analyze(contract(), x)
+        self.assertEqual((r["verdict"], rules(r)["local.fail"]["affectedRefs"]), ("FAIL", ["as_a"]))
+        x = dict(CTX, localChecks=[{"module": "clock_reset", "affectedRefs": ["r_a"]}])
+        r = sc.analyze(contract(), x)
+        self.assertEqual((r["verdict"], "local.unknown" in rules(r)), ("UNKNOWN", True))
+
+    def test_reevaluate_closure_boundary(self):
+        r = sc.reevaluate(contract(), copy.deepcopy(CTX), {"u_b"})
+        self.assertNotIn("evid.stale", rules(r))
+        r = sc.reevaluate(contract(), copy.deepcopy(CTX), {"u_a"})
+        self.assertEqual(rules(r)["evid.stale"]["affectedRefs"], ["e1"])
+
+    def test_precedence_is_declared_unspecified(self):
+        self.assertIn("not specify", sc.analyze(contract(), CTX)["verdictPrecedenceNote"])
+
+    def test_viewer_does_not_judge(self):
+        src = (ROOT / "viewer/features/contracts/soc-consistency.mjs").read_text(encoding="utf8")
+        for token in ("addr.overlap", "conn.width", "dom.reset", "irq.conflict", "perf.over_budget", "txn."):
+            self.assertNotIn(token, src)
 
 
 if __name__ == "__main__":

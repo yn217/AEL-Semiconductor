@@ -80,6 +80,34 @@ def split_targets(obligations, cases, profile_id):
     return dict(targets=targets, proposals=proposals, mergeCandidates=sorted(merges))
 
 
+def split_leaf_targets(requirements, obligations, cases, profile_id):
+    """Check Requirement(leaf)->Acceptance->Obligation, then join cases. Broken chains are reported, never targeted."""
+    reqs = {}
+    for req in requirements:
+        if req.get("id") in reqs:
+            raise ValueError("Duplicate requirement id: " + str(req.get("id")))
+        reqs[req.get("id")] = req
+    chained, unresolved = [], []
+    for ob in obligations:
+        req = reqs.get(ob.get("requirementId"))
+        if req is None:
+            code = "requirement_missing"
+        elif req.get("verificationScope") != "leaf":
+            code = "requirement_not_leaf"
+        elif ob.get("acceptanceId") not in [a.get("id") for a in req.get("acceptance") or [] if isinstance(a, dict)]:
+            code = "acceptance_missing"
+        else:
+            chained.append(ob)
+            continue
+        unresolved.append(dict(obligationId=ob.get("id"), code=code))
+    broken = {u["obligationId"] for u in unresolved}
+    result = split_targets(chained, [c for c in cases if c.get("obligationRef") not in broken], profile_id)
+    for target in result["targets"]:
+        target["conditionScope"] = condition_viewpoints({target["viewpoint"]} & set(VIEWPOINT_ORDER))
+    result["unresolved"] = unresolved
+    return result
+
+
 def condition_viewpoints(applicable_viewpoints):
     """Expand to the 17-ID scope. Viewpoints not stated applicable stay unassessed, not skipped."""
     unknown = set(applicable_viewpoints) - set(VIEWPOINT_ORDER)
