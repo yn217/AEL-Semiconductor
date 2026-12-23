@@ -2,6 +2,8 @@ import sys
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -33,7 +35,7 @@ class SendPolicyTests(unittest.TestCase):
     def test_one_disallowed_artifact_blocks(self):
         m = MAN + [{"artifactId": "A2", "classification": "internal"}]
         d = check_send(pol(), REMOTE, m, NOW)
-        self.assertEqual(d["status"], "block")
+        self.assertEqual(d["status"], "blocked")
         self.assertEqual(d["counts"]["artifactViolations"], 1)
 
     def test_classification_and_provider(self):
@@ -47,14 +49,14 @@ class SendPolicyTests(unittest.TestCase):
             self.assertIn("expiry-unknown", check_send(pol(expiresAt=bad), REMOTE, MAN, NOW)["reasons"])
 
     def test_missing_policy_empty_or_bad_manifest(self):
-        self.assertEqual(check_send(None, REMOTE, MAN, NOW)["status"], "block")
+        self.assertEqual(check_send(None, REMOTE, MAN, NOW)["status"], "blocked")
         self.assertIn("manifest-empty", check_send(pol(), REMOTE, [], NOW)["reasons"])
         self.assertIn("manifest-invalid", check_send(pol(), REMOTE, None, NOW)["reasons"])
 
     def test_local_provider_needs_no_external_flag_but_still_allowlist(self):
         local = {"providerId": "P1", "locality": "local"}
         self.assertEqual(check_send(pol(allowExternal=False), local, MAN, NOW)["status"], "allow")
-        self.assertEqual(check_send(pol(allowExternal=False), {"providerId": "P1"}, MAN, NOW)["status"], "block")
+        self.assertEqual(check_send(pol(allowExternal=False), {"providerId": "P1"}, MAN, NOW)["status"], "blocked")
 
     def test_forbidden_tools_block_and_sanitize(self):
         p = dict(REMOTE, toolPolicy={"shell": True})
@@ -75,6 +77,107 @@ class SendPolicyTests(unittest.TestCase):
         rec = log_record(pol(), "P1", MAN, d, "SECRET-TEXT sk-abc")
         self.assertNotIn("SECRET-TEXT", repr(rec))
         self.assertEqual(len(rec["inputDigest"]), 64)
+
+
+class UndeterminedTests(unittest.TestCase):
+    def test_unknown_locality_and_classification_are_listed_not_allowed(self):
+        d = check_send(pol(), {"providerId": "P1"}, [{"artifactId": "A1"}], NOW)
+        self.assertEqual(d["status"], "blocked")
+        self.assertEqual(d["undetermined"], ["classification-unknown", "locality-unknown"])
+        self.assertEqual(d["counts"]["classificationViolations"], 0)
+
+    def test_decided_block_has_no_undetermined(self):
+        d = check_send(pol(allowExternal=False), REMOTE, MAN, NOW)
+        self.assertEqual(d["undetermined"], [])
+
+    def test_expiry_unknown_is_undetermined(self):
+        self.assertEqual(check_send(pol(expiresAt="x"), REMOTE, MAN, NOW)["undetermined"], ["expiry-unknown"])
+
+
+class SecretDetectionIndependenceTests(unittest.TestCase):
+    def test_clean_text_but_disallowed_artifact_still_blocks(self):
+        import security_confidentiality as sc
+        text = "plain fifo depth 8, no secrets"
+        self.assertEqual(sc.redact(text), text)
+        d = check_send(pol(), REMOTE, [{"artifactId": "NOT-LISTED", "classification": "internal"}], NOW)
+        self.assertEqual(d["status"], "blocked")
+
+    def test_disallowed_classification_blocks_even_without_secret_pattern(self):
+        d = check_send(pol(), REMOTE, [{"artifactId": "A1", "classification": "confidential"}], NOW)
+        self.assertIn("classification-not-allowed", d["reasons"])
+
+
+class VersionProfileTests(unittest.TestCase):
+    def test_policy_has_no_version_or_profile_field(self):
+        for key in ("version", "profileId", "snapshotId"):
+            with self.assertRaises(ValueError):
+                policy_from_dict({"id": "x", key: "v1"})
+
+    def test_decision_does_not_depend_on_manifest_version_or_profile(self):
+        a = check_send(pol(), REMOTE, [dict(MAN[0], snapshotId="S1", profileId="P-A")], NOW)
+        b = check_send(pol(), REMOTE, [dict(MAN[0], snapshotId="S2", profileId="P-B")], NOW)
+        self.assertEqual(a, b)
+
+
+class AdapterIntegrationTests(unittest.TestCase):
+    def setUp(self):
+        import security_confidentiality as sc
+        self.sc = sc
+        self.task = SimpleNamespace(task_id="T", snapshot_id="s", profile_id="d", kind="propose_rtl_links")
+        ref = SimpleNamespace(artifact_id="ART-RTL", range_id="R", start_byte=0, end_byte=3,
+                              start_line=1, end_line=1, digest="a" * 64)
+        self.assignment = SimpleNamespace(preamble=b'{"requirements": []}', contexts=((ref, b"rtl-text"),),
+                                          input_digest="b" * 64)
+
+    def send_policy(self, **kw):
+        data = {"id": "POL", "allowedProviderIds": ["ASTRA"], "allowedArtifactIds": ["ART-RTL"],
+                "allowedClassification": ["internal"], "allowExternal": True,
+                "expiresAt": "2099-01-01T00:00:00Z", "approvalRef": "AP"}
+        data.update(kw)
+        return self.sc.parse_policy(data)
+
+    def adapter(self, **kw):
+        import providers
+        return providers.ResponsesAdapter("ASTRA", "m", "https://api.openai.com/v1", "K_TEST", **kw)
+
+    def test_allowed_send_logs_digest_and_counts_only_and_sanitizes(self):
+        import providers
+        logs = []
+        ad = self.adapter(send_policy=self.send_policy(), enforce_send_policy=True, send_logger=logs.append)
+        with patch.dict("os.environ", {"K_TEST": "sk-SECRETKEY123"}), \
+                patch("providers._open_provider", side_effect=OSError("stop")) as opened, \
+                patch("providers.ai_provider_adapter.sanitize_request", wraps=sanitize_request) as san:
+            with self.assertRaises(RuntimeError):
+                ad.generate(self.task, self.assignment)
+        san.assert_called_once()
+        opened.assert_called_once()
+        self.assertEqual(len(logs), 1)
+        self.assertEqual(logs[0]["status"], "allow")
+        self.assertEqual(logs[0]["manifestCount"], 1)
+        self.assertEqual(len(logs[0]["inputDigest"]), 64)
+        text = repr(logs[0])
+        self.assertNotIn("rtl-text", text)
+        self.assertNotIn("sk-SECRETKEY123", text)
+
+    def test_local_adapter_with_unlisted_provider_is_blocked_before_network(self):
+        ad = self.adapter(send_policy=self.send_policy(allowedProviderIds=["OTHER"]), enforce_send_policy=True)
+        with patch.dict("os.environ", {"K_TEST": "sk-SECRETKEY123"}), patch("providers._open_provider") as opened:
+            with self.assertRaises(self.sc.SendDenied):
+                ad.generate(self.task, self.assignment)
+        opened.assert_not_called()
+
+    def test_forbidden_capability_in_payload_blocks_before_network(self):
+        ad = self.adapter()
+        real = sanitize_request
+
+        def inject(payload):
+            return real(dict(payload, tools=[{"type": "shell"}]))
+
+        with patch.dict("os.environ", {"K_TEST": "sk-SECRETKEY123"}), patch("providers._open_provider") as opened, \
+                patch("providers.ai_provider_adapter.sanitize_request", side_effect=inject):
+            with self.assertRaises(ValueError):
+                ad.generate(self.task, self.assignment)
+        opened.assert_not_called()
 
 
 if __name__ == "__main__":

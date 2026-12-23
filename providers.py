@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 
 from task_router import ProviderSpec, _json_text_bytes
+import ai_provider_adapter
 import provider_prompt
 import security_confidentiality
 
@@ -295,6 +296,27 @@ class ResponsesAdapter:
     send_policy: object | None = None
     enforce_send_policy: bool = False
     context_resolver: Any = field(default=None, compare=False)
+    send_logger: Any = field(default=None, compare=False)
+
+    def _guard_send(self, artifact_ids, body, payload):
+        """Pre-send enforcement: policy/manifest intersection, forbidden capabilities, log-safe record."""
+        sanitized = ai_provider_adapter.sanitize_request(payload)
+        if not self.enforce_send_policy:
+            return sanitized
+        security_confidentiality.require_send(
+            self.send_policy, self.provider_id, sorted(artifact_ids), next(iter(SENSITIVITY)))
+        sp = self.send_policy
+        policy = ai_provider_adapter.Policy(
+            sp.id, sp.allowed_provider_ids, sp.allowed_artifact_ids, sp.allowed_classification,
+            sp.allow_external, sp.expires_at, sp.approval_ref)
+        manifest = [{"artifactId": a, "classification": next(iter(SENSITIVITY))} for a in sorted(artifact_ids)]
+        decision = ai_provider_adapter.check_send(
+            policy, {"providerId": self.provider_id, "locality": "local" if self.is_local else "remote"}, manifest)
+        if self.send_logger is not None:
+            self.send_logger(ai_provider_adapter.log_record(policy, self.provider_id, manifest, decision, body))
+        if decision["status"] != "allow":
+            raise security_confidentiality.SendDenied(decision["reasons"])
+        return sanitized
 
     def capabilities(self):
         return AdapterCapabilities(
@@ -328,9 +350,6 @@ class ResponsesAdapter:
                 request.allowedTargetKeys, resolved["materials"], resolved["allowedArtifactIds"],
                 resolved.get("outputSchema"))
             allowed_artifacts = set(resolved["allowedArtifactIds"])
-            if self.enforce_send_policy:
-                security_confidentiality.require_send(
-                    self.send_policy, self.provider_id, sorted(allowed_artifacts), next(iter(SENSITIVITY)))
         except (KeyError, TypeError, ValueError, security_confidentiality.SendDenied) as exc:
             return done("blocked", ["context not available or send not permitted: " + type(exc).__name__])
         body = json.dumps(prompt, ensure_ascii=False)
@@ -342,6 +361,10 @@ class ResponsesAdapter:
                                         "strict": True, "schema": prompt["outputSchema"]}}}
         if self.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.reasoning_effort}
+        try:
+            self._guard_send(allowed_artifacts, body, payload)
+        except (ValueError, security_confidentiality.SendDenied) as exc:
+            return done("blocked", ["send not permitted: " + type(exc).__name__])
         http = urllib.request.Request(
             _endpoint(self.base_url), data=json.dumps(payload).encode("utf-8"),
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, method="POST")
@@ -499,10 +522,7 @@ class ResponsesAdapter:
         }
         if self.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.reasoning_effort}
-        if self.enforce_send_policy:
-            security_confidentiality.require_send(
-                self.send_policy, self.provider_id,
-                [ref.artifact_id for ref, _ in assignment.contexts], next(iter(SENSITIVITY)))
+        self._guard_send([ref.artifact_id for ref, _ in assignment.contexts], payload["input"], payload)
         request = urllib.request.Request(
             _endpoint(self.base_url), data=json.dumps(payload).encode("utf-8"),
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
@@ -519,7 +539,13 @@ class ResponsesAdapter:
                         (expected_origin.scheme, expected_origin.netloc)):
                     raise RuntimeError("provider redirected outside its configured HTTPS origin")
                 raw = response.read(MAX_OUTPUT_BYTES + 1)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                raise RuntimeError("provider request failed: rate limited") from exc
+            raise RuntimeError("provider request failed") from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
+                raise RuntimeError("provider request failed: timeout") from exc
             raise RuntimeError("provider request failed") from exc
         if len(raw) > MAX_OUTPUT_BYTES:
             raise RuntimeError("provider response exceeded configured limit")

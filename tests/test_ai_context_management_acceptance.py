@@ -168,7 +168,7 @@ class CTX_D04(unittest.TestCase):
         self.assertEqual(allow["status"], "allow")
         block = check_send(policy, prov, [{"artifactId": "ART-A", "classification": "public"},
                                           {"artifactId": "ART-DENY", "classification": "public"}])
-        self.assertEqual(block["status"], "block")
+        self.assertEqual(block["status"], "blocked")
         self.assertIn("artifact-not-allowed", block["reasons"])
 
 
