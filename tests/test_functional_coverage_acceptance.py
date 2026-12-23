@@ -124,6 +124,23 @@ class V57AcceptanceTest(unittest.TestCase):
         self.assertEqual(states["c4"], "zero_hit")
         self.assertEqual(states["c5"], "unmeasured")
 
+    def test_at01_fault_pair_changed_input_changes_result(self):
+        bins, ms = cross_fixture()
+        ms[3] = m("c4", 1)
+        ms[4] = m("c5", 1)
+        r = agg(bins, ms)
+        self.assertEqual((r["normal"]["denominator"], r["normal"]["knownCovered"], r["normal"]["unmeasured"]),
+                         (5, 5, 0))
+        self.assertEqual(r["normal"]["simpleBinRate"], 100.0)
+        self.assertEqual(r["normal"]["rateStatus"], "final")
+
+    def test_at02_normal_measured_pair(self):
+        r = agg([b("a"), b("z")], [m("a", 2), m("z", 0)])
+        self.assertEqual({x["binRef"]: x["hitCount"] for x in r["bins"]}, {"a": 2, "z": 0})
+        self.assertEqual({x["binRef"]: x["state"] for x in r["bins"]}, {"a": "covered", "z": "zero_hit"})
+        self.assertEqual(r["rejectedMeasurements"], [])
+        self.assertTrue(all(x.get("reason") not in ("missing", "unknown", "unsupported") for x in r["bins"]))
+
     def test_at02_missing_mismatch_unknown_distinguished(self):
         bins = [b("miss"), b("unk"), b("unsup"), b("mis")]
         ms = [m("unk", status="unknown"), m("unsup", status="unsupported"), m("mis", 1, digest="old")]
