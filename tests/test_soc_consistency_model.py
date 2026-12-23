@@ -75,6 +75,16 @@ class SocConsistencyModelTest(unittest.TestCase):
         self.assertEqual(codes([finding(missingEvidence=True)]), ["missing_evidence_contradiction"])
         self.assertEqual(codes([finding(dependencyRefs=["F-1"])]), ["self_dependency"])
 
+    def test_unknown_judgement_contract(self):
+        j = model_loader.soc_finding_judgement
+        self.assertEqual(j(finding(classification="width_mismatch")), "width_mismatch")
+        self.assertEqual(j(finding(classification="unknown")), "unknown")
+        self.assertEqual(j(finding(classification="width_mismatch", sourceAnchors=[], missingEvidence=True)), "unknown")
+        self.assertEqual(j(finding(classification="width_mismatch", sourceAnchors=[])), "unknown")
+        self.assertEqual(j(contract()), "unknown")
+        self.assertEqual(j("text"), "unknown")
+        self.assertEqual(j({"kind": "Finding"}), "unknown")
+
     def test_binding_instance_scope(self):
         self.assertEqual(codes([binding(instanceScope=["OTHER"])]), ["instance_outside_scope"])
 

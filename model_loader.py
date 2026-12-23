@@ -2544,6 +2544,17 @@ def load_soc_candidates(records):
     return accepted, problems
 
 
+def soc_finding_judgement(record):
+    """Return the classification to display for a Finding; 'unknown' when evidence is absent or classification is unknown."""
+    if not isinstance(record, dict) or record.get("kind") != "Finding":
+        return "unknown"
+    classification = record.get("classification")
+    if (not isinstance(classification, str) or classification == "unknown"
+            or record.get("missingEvidence") is True or not record.get("sourceAnchors")):
+        return "unknown"
+    return classification
+
+
 _ADAPTER_CANDIDATE_SCHEMA = Path(__file__).resolve().parent / "schemas/ai-provider-adapter-candidate.schema.json"
 ADAPTER_CANDIDATE_TYPES = ("capabilities", "modelRequest", "modelResult")
 
