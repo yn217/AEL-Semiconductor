@@ -66,10 +66,139 @@
               }
             }
           },
-          "401": {"description": "Invalid session"},
-          "403": {"description": "Local origin or confirmation required"},
-          "422": {"description": "Unknown or unavailable project"},
-          "503": {"description": "Project selection unavailable"}
+          "401": {"description": "Invalid session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Local origin or confirmation required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Unknown or unavailable project", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "503": {"description": "Project selection unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/source-overview": {
+      "get": {
+        "operationId": "getSourceOverview",
+        "summary": "Line and byte density bins of one registered source, without reading its text",
+        "parameters": [
+          {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "hash", "in": "query", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "At most 512 bins of [firstLine, endLineExclusive, bytes]",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["artifactId", "contentHash", "lines", "bins", "kind"], "properties": {"artifactId": {"type": "string"}, "contentHash": {"type": "string"}, "lines": {"type": "integer", "minimum": 0}, "bins": {"type": "array", "maxItems": 512, "items": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "integer", "minimum": 0}}}, "kind": {"const": "line_byte_density"}}}}}
+          },
+          "400": {"description": "Artifact and hash are required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/requirement-source-check": {
+      "get": {
+        "operationId": "checkRequirementSource",
+        "summary": "Compare a requirement statement with the text of its source anchors (whitespace-normalized substring; not an approval)",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "requirement", "in": "query", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Comparison result. When no anchor exists, more than 8 exist or the statement exceeds 16384 characters, only status unknown, reason and sources are returned.",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId", "data"], "properties": {"snapshotId": {"type": "string"}, "data": {"type": "object", "required": ["status", "sources"], "properties": {"requirementId": {"type": "string"}, "snapshotId": {"type": "string"}, "status": {"enum": ["contained", "different", "empty", "unknown"]}, "reason": {"type": "string"}, "statement": {"type": "string"}, "comparison": {"const": "whitespace_normalized_substring"}, "sources": {"type": "array", "items": {"type": "object", "required": ["anchorId", "artifactId", "status"], "properties": {"anchorId": {"type": "string"}, "artifactId": {"type": ["string", "null"]}, "status": {"enum": ["available", "unavailable", "unresolved"]}, "span": {"type": "object"}, "text": {"type": "string"}}}}}}}}}}
+          },
+          "400": {"description": "Snapshot and requirement are required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Unknown requirement", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/trace-diff": {
+      "get": {
+        "operationId": "compareTraceFields",
+        "summary": "Compare a Trace record with the same ID in a Git commit",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "trace", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "revision", "in": "query", "required": true, "schema": {"type": "string", "maxLength": 128}},
+          {"name": "start", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 0, "maximum": 10000, "default": 0}},
+          {"name": "oldPath", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 1024}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Up to 100 field changes",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId", "data"], "properties": {"snapshotId": {"type": "string"}, "data": {"type": "object", "required": ["traceId", "commit", "snapshotId", "total", "start", "next", "changes", "comparedPath", "currentPath", "currentPresent", "scope"], "properties": {"traceId": {"type": "string"}, "commit": {"type": "string"}, "snapshotId": {"type": "string"}, "total": {"type": "integer", "minimum": 0}, "start": {"type": "integer", "minimum": 0}, "next": {"type": ["integer", "null"], "minimum": 1}, "changes": {"type": "array", "items": {"type": "object", "required": ["path", "kind", "old", "new"], "properties": {"path": {"type": "string"}, "kind": {"enum": ["add", "remove", "replace"]}, "old": {}, "new": {}}}}, "comparedPath": {"type": ["string", "null"]}, "currentPath": {"type": ["string", "null"]}, "currentPresent": {"type": "boolean"}, "scope": {"enum": ["explicit_path", "discovered_path", "same_path"]}}}}}}}
+          },
+          "400": {"description": "Snapshot, trace and revision are required, or the page is invalid", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Invalid trace, revision, old path or Git file", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/elaboration/jobs": {
+      "post": {
+        "operationId": "startElaborationJob",
+        "summary": "Queue a background elaboration of one snapshot",
+        "description": "Returns the already queued or running job for the snapshot, or {snapshotId, state: completed} without jobId when the result is already cached. Answers 503 while another elaboration holds the slot and 409 when the snapshot is no longer published.",
+        "parameters": [
+          {"name": "X-SAEL-Confirm", "in": "header", "required": true, "schema": {"const": "yes"}}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId"], "properties": {"snapshotId": {"type": "string"}}, "additionalProperties": false}}}
+        },
+        "responses": {
+          "202": {
+            "description": "Elaboration job state",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["data"], "properties": {"data": {"$ref": "#/components/schemas/ElaborationJob"}}}}}
+          },
+          "400": {"description": "Expected bounded JSON object", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "Invalid session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Local origin or confirmation required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot is not the published version", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "snapshotId is required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "503": {"description": "Elaboration is busy", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/elaboration/jobs/{jobId}": {
+      "get": {
+        "operationId": "getElaborationJob",
+        "summary": "Read one elaboration job",
+        "parameters": [
+          {"name": "jobId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^ELAB-[0-9A-F]+$"}},
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Elaboration job state",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["data"], "properties": {"data": {"$ref": "#/components/schemas/ElaborationJob"}}}}}
+          },
+          "400": {"description": "snapshot is required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "Invalid session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Unknown job or job of another snapshot", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/elaboration/jobs/{jobId}/cancel": {
+      "post": {
+        "operationId": "cancelElaborationJob",
+        "summary": "Request cancellation of a queued or running elaboration job",
+        "parameters": [
+          {"name": "jobId", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^ELAB-[0-9A-F]+$"}},
+          {"name": "X-SAEL-Confirm", "in": "header", "required": true, "schema": {"const": "yes"}}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId"], "properties": {"snapshotId": {"type": "string"}}, "additionalProperties": false}}}
+        },
+        "responses": {
+          "200": {
+            "description": "Job state after the cancel request; finished jobs keep their state",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["data"], "properties": {"data": {"$ref": "#/components/schemas/ElaborationJob"}}}}}
+          },
+          "400": {"description": "Expected bounded JSON object", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "401": {"description": "Invalid session", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Local origin or confirmation required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Unknown job or job of another snapshot", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "snapshotId is required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },
@@ -2417,6 +2546,23 @@
       }
     },
     "/api/v1/decision-rule-review": {
+      "get": {
+        "operationId": "getDecisionRuleReview",
+        "summary": "Read one decision rule with its resolved source anchors and current local review",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "rule", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,128}$"}},
+          {"name": "draft", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Rule, its latest local review (null if none) and anchors with excerpts for at most 12 of them",
+            "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId", "profileId", "previewDigest", "draftRevision", "rule", "review", "anchors", "unresolved"], "properties": {"snapshotId": {"type": "string"}, "profileId": {"type": "string"}, "previewDigest": {"type": "string"}, "draftRevision": {"type": "integer", "minimum": 0}, "rule": {"type": "object"}, "review": {"type": ["object", "null"]}, "anchors": {"type": "object", "additionalProperties": {"type": "object", "required": ["artifact", "span"], "properties": {"artifact": {"type": "string"}, "span": {"type": "object"}, "excerpt": {"type": "string"}, "excerptUnavailable": {"const": true}}}}, "unresolved": {"type": "array", "items": {"type": "string"}}}}}}
+          },
+          "400": {"description": "Invalid rule review context, or the rule or preview is unavailable", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot unavailable or decision preview conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      },
       "post": {
         "operationId": "submitDecisionRuleReview",
         "summary": "Submit a decision rule review (local, not approval)",
@@ -4924,6 +5070,7 @@
     },
     "/api/browse/{snapshot}/impact-overview/{requirement}": {
       "get": {
+        "operationId": "readImpactOverview",
         "summary": "Whole-file linked-range occupancy for the RTL minimap",
         "parameters": [
           {
@@ -5013,10 +5160,12 @@
             }
           },
           "404": {
-            "description": "Unknown requirement"
+            "description": "Unknown requirement",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
           },
           "409": {
-            "description": "Snapshot or source hash mismatch"
+            "description": "Snapshot or source hash mismatch",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
           }
         }
       }
@@ -18213,10 +18362,12 @@
             }
           },
           "400": {
-            "description": "Invalid query"
+            "description": "Invalid query",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
           },
           "404": {
-            "description": "Unknown requirement"
+            "description": "Unknown requirement",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
           }
         }
       }
@@ -18562,6 +18713,7 @@
       }
     },
     "schemas": {
+      "ElaborationJob": {"type": "object", "required": ["snapshotId", "state"], "properties": {"jobId": {"type": "string", "pattern": "^ELAB-[0-9A-F]+$", "description": "Absent when the elaboration result was already cached."}, "snapshotId": {"type": "string"}, "state": {"enum": ["queued", "running", "completed", "canceled", "failed"]}, "errorCode": {"enum": ["timeout", "source_changed", "invalid_input", "worker_failed"], "description": "Present only when state is failed."}, "message": {"type": "string", "description": "Present only when state is failed."}}},
       "GapDownstreamStanding": {"type": "object", "required": ["status", "approvedLinks", "candidateLinks", "rejectedLinks"], "properties": {"status": {"type": "string", "enum": ["no_link", "candidate_only", "approved"]}, "approvedLinks": {"type": "array", "items": {"type": "string"}}, "candidateLinks": {"type": "array", "items": {"type": "string"}}, "rejectedLinks": {"type": "array", "items": {"type": "string"}}}},
       "Span": {
         "type": "object",
