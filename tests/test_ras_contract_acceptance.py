@@ -1,7 +1,7 @@
 """#349 / docs/46 §7 46-AT-01..05 and §9.5 RAS-D01..D05. Provisional SECDED fixture, not a product result.
 
 The oracle is an independent extended-Hamming(8,4) codec written here; expectations come from actually decoding
-flipped codewords, not from ras_contract output. AT-04 (GUI navigation) has no implementation and fails on purpose.
+flipped codewords, not from ras_contract output. AT-04 covers the Core navigation (ras_view); the browser GUI wiring is not run here.
 """
 import importlib
 import itertools
@@ -112,13 +112,32 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(states["RAS-weight-1-data-read"], "not_explored")
         self.assertEqual(states["RAS-weight-3+-data-read"], "unknown")
 
-    @unittest.expectedFailure
-    def test_at04_gui_navigation_between_source_and_rtl_pattern(self):
-        try:
-            view = importlib.import_module("ras_view")
-        except ImportError:
-            self.fail("ras_view not implemented: no GUI/API path from RAS records to source/RTL/pattern anchors")
-        self.assertTrue(hasattr(view, "navigate"))
+    def test_at04_navigation_between_records_and_source_rtl_pattern_anchors(self):
+        view = importlib.import_module("ras_view")
+        anchors = [dict(id="ANC-SPEC", kind="Anchor", anchorKind="md_block", artifact="SPEC", locator={"type": "md_block"}),
+                   dict(id="ANC-RTL", kind="Anchor", anchorKind="sv_ast", artifact="RTL", locator={"type": "sv_ast"}),
+                   dict(id="ANC-PAT", kind="Anchor", anchorKind="pattern_field", artifact="PAT", locator={})]
+        records = [dict(id="PROT-1", kind="Protection", sourceAnchorRefs=["ANC-SPEC", "ANC-RTL"]),
+                   dict(id="FI-1", kind="FaultInjection", sourceAnchorRefs=["ANC-PAT", "ANC-SPEC"])]
+        fwd = view.navigate(records, anchors, "PROT-1")
+        self.assertEqual((fwd["status"], [(t["anchorRef"], t["role"]) for t in fwd["targets"]]),
+                         ("ok", [("ANC-SPEC", "spec"), ("ANC-RTL", "rtl")]))
+        self.assertEqual([t["role"] for t in view.navigate(records, anchors, "FI-1")["targets"]], ["pattern", "spec"])
+        self.assertEqual(view.reverse(records, anchors, "ANC-SPEC")["recordIds"], ["FI-1", "PROT-1"])
+        self.assertEqual(view.reverse(records, anchors, "ANC-RTL")["recordIds"], ["PROT-1"])
+        for target in fwd["targets"]:
+            self.assertIn("PROT-1", view.reverse(records, anchors, target["anchorRef"])["recordIds"])
+
+    def test_at04_fault_missing_anchor_or_record_is_unknown_not_guessed(self):
+        view = importlib.import_module("ras_view")
+        records = [dict(id="PROT-1", kind="Protection", sourceAnchorRefs=["ANC-GONE"])]
+        r = view.navigate(records, [], "PROT-1")
+        self.assertEqual((r["status"], r["targets"], r["unresolved"]), ("unknown", [], ["ANC-GONE"]))
+        self.assertEqual(view.navigate(records, [], "NOPE")["reason"], "record_not_found")
+        self.assertEqual(view.reverse(records, [], "ANC-GONE")["reason"], "anchor_not_found")
+        anchors = [dict(id="ANC-R", kind="Anchor", anchorKind="range", artifact="X")]
+        self.assertEqual(view.navigate([dict(id="P", sourceAnchorRefs=["ANC-R"])], anchors, "P")["targets"][0]["role"], "range")
+        self.assertEqual(view.reverse(records, anchors, "ANC-R")["status"], "unknown")
 
     def test_at05_old_snapshot_or_profile_is_stale_not_current(self):
         common = dict(snapshotId="S1", profileId="p", instancePath=["top"], sourceAnchorRefs=["A"], approval="draft")
