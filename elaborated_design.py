@@ -29,7 +29,7 @@ UNSUPPORTED = {2: "macro definition/call/expansion span mapping is not produced"
                7: "port actual to Connection normalization is not produced",
                8: "process and read/write/control dependency extraction is not produced"}
 PARTIAL = {2: "macro definition and call spans only; expansion span mapping is not produced",
-           7: "per-port actual form, widths and conversion from the frontend; not the 89 Connection schema",
+           7: "per-port actual form, widths and conversion from the frontend, converted by connection_ir to the 89 Connection shape (declared-range offsets and process-level dependencies not complete)",
            8: "multiple-driver structure only; read/control dependencies are not extracted"}
 
 _DIRECTIVES = re.compile(
@@ -386,6 +386,8 @@ def from_result(result, top=None):
     out = normalize(raw, top)
     out["unselected"] = list((result or {}).get("unselected") or [])
     out["status"] = (result or {}).get("status")
+    out["connectionIR"] = {row["path"]: [connection_ir(c) for c in row.get("connections") or []]
+                           for row in (result or {}).get("items") or [] if isinstance(row.get("path"), str)}
     return out
 
 
@@ -400,7 +402,7 @@ MAX_PARTS = 64
 PORT_KINDS = {"input": "input", "output": "output", "inout": "inout",
               "ref": "unsupported", "interface": "interface"}
 PROCESS_KINDS = {"continuous": "continuous_assign", "blocking": "blocking_assign",
-                 "nba": "nonblocking_assign"}
+                 "nba": "nonblocking_assign", "alias": "alias"}
 
 
 def span(start, end):
@@ -585,7 +587,7 @@ def _expr(text, widths, depth):
         return {"kind": "bit_select" if low == high else "part_select", "signal": name,
                 "low": low, "high": high, "width": high - low + 1}
     if re.fullmatch(rf"{_IDENT}\s*\[.*\]", text, re.S):
-        return {"kind": "unknown", "reason": "dynamic_index"}
+        return {"kind": "unknown", "reason": "dynamic_index", "baseSignal": re.match(_IDENT, text)[0]}
     repl = _REPL.fullmatch(text)
     if repl and re.fullmatch(r"\d+", repl.group(1)):
         inner = expression_ir(repl.group(2), widths, None, depth + 1)
@@ -642,6 +644,9 @@ def classify_process(proc):
     out = {"statementKind": kind or "unknown", "spans": {}, "diagnostics": []}
     if kind is None:
         out["diagnostics"].append({"code": "unknown_process_kind"})
+    if kind == "alias":
+        out["certainty"] = "unknown"
+        out["diagnostics"].append({"code": "alias_not_resolved"})
     for role in ("lhs", "rhs", "guard", "clock", "reset"):
         item = proc.get(role)
         if item and item.get("span"):
@@ -655,9 +660,13 @@ def classify_process(proc):
 
 def classify_driver_load(processes):
     """Structural driver/load rows. Ordering between processes is never asserted."""
-    drivers, loads, unknown = {}, {}, []
+    drivers, loads, unknown, aliased = {}, {}, [], set()
     for proc in processes:
         info = classify_process(proc)
+        if info["statementKind"] == "alias":
+            aliased.update(_signals(info.get("lhs")) + _signals(info.get("rhs")))
+            unknown.append(proc.get("id"))
+            continue
         if info.get("lhs", {}).get("kind", "unknown") == "unknown":
             unknown.append(proc.get("id"))
         for ref in _signals(info.get("lhs")):
@@ -669,7 +678,8 @@ def classify_driver_load(processes):
                     loads.setdefault(ref, []).append(proc.get("id"))
     return {"drivers": drivers, "loads": loads, "unknownDriverProcesses": unknown, "ordering": "unspecified",
             "timing": "not_modeled", "propagation": "structural_only",
-            "multipleDrivers": sorted(s for s, p in drivers.items() if len(set(p)) > 1)}
+            "multipleDrivers": sorted(s for s, p in drivers.items() if len(set(p)) > 1 and s not in aliased),
+            "aliasedSignals": sorted(aliased)}
 
 
 def _signals(node):
@@ -683,6 +693,194 @@ def _signals(node):
     for part in node.get("parts", ()):
         found += _signals(part)
     return found
+
+
+def _direction(row):
+    if row.get("formKind") == "interface":
+        return "interface"
+    text = str(row.get("direction") or row.get("portKind") or "").lower()
+    for key, name in (("inout", "inout"), ("ref", "ref"), ("out", "output"), ("in", "input")):
+        if key in text:
+            return name
+    return "unknown"
+
+
+def _pieces(node, casts):
+    """Source pieces of an expression IR node, most significant first."""
+    kind = node["kind"]
+    if kind == "signal":
+        return [dict(ref=node["signal"], selection="whole", width=node.get("width"))]
+    if kind in ("bit_select", "part_select"):
+        return [dict(ref=node["signal"], selection="packed_slice", low=node["low"], high=node["high"],
+                     width=node["width"])]
+    if kind == "literal":
+        return [dict(ref=None, selection="constant", width=node.get("width"))]
+    if kind == "concat":
+        return [p for part in node["parts"] for p in _pieces(part, casts)]
+    if kind == "replicate":
+        return _pieces(node["operand"], casts) * node["count"]
+    if kind == "cast":
+        operand = _pieces(node["operand"], casts)
+        widths = [p["width"] for p in operand]
+        casts.append(dict(kind="cast", castType=node["castType"], fromWidth=sum(widths) if None not in widths else None,
+                          toWidth=node.get("width")))
+        return operand
+    if node.get("reason") == "dynamic_index":
+        return [dict(ref=node["baseSignal"], selection="dynamic", width=None)]
+    return [dict(ref=None, selection="unknown", width=None)]
+
+
+def connection_ir(row, signal_ranges=None, signal_widths=None):
+    """Convert one frontend connection row (actualText/actualSpan/formalWidth/direction) into the 89 8.3/8.4
+    Connection shape. Anything not evidenced stays None/unknown; nothing is inferred from RTL conventions.
+    Endpoint ids are local to this Connection. signal_ranges: {name: (left, right)} declared packed ranges,
+    used only for descending ranges; ascending or missing ranges leave sourceLsbOffset None."""
+    port = row.get("port")
+    direction = _direction(row)
+    target = dict(endpointId="target", portOrSignalRef=port, selection="whole")
+    out = dict(port=port, direction=direction, state=row.get("state"), sourceEndpoints=[],
+               targetEndpoints=[target], bitMapping=None, conversion=[], sourceSpans={},
+               certainty="unknown", reason=None)
+    if row.get("actualSpan"):
+        out["sourceSpans"]["actual"] = dict(row["actualSpan"], text=row.get("actualText"))
+    if direction in ("inout", "ref", "interface", "unknown"):
+        out["reason"] = {"inout": "bidirectional_not_single_driver", "ref": "ref_unsupported",
+                         "interface": "interface_unsupported", "unknown": "direction_unknown"}[direction]
+        return out
+    if row.get("state") != "connected" or not row.get("actualText"):
+        out["reason"] = "not_connected" if row.get("state") == "unconnected" else "connection_unresolved"
+        return out
+    formal = row.get("formalWidth")
+    node = expression_ir(row["actualText"], signal_widths, formal)
+    if node["kind"] == "signal" and node.get("width") is None and isinstance(row.get("actualWidth"), int):
+        node["width"] = row["actualWidth"]
+        node = _extend(node, formal)
+    casts = []
+    pieces = _pieces(node, casts)
+    ranges = signal_ranges or {}
+    segments, offset, known = [], 0, True
+    for number, piece in enumerate(pieces):
+        piece["endpointId"] = "source%d" % number
+        if piece["width"] is None:
+            known = False
+    for piece in reversed(pieces):
+        if piece["width"] is None:
+            break
+        if piece["selection"] != "constant":
+            lsb = 0 if piece["selection"] == "whole" else None
+            if piece["selection"] == "packed_slice":
+                declared = ranges.get(piece["ref"])
+                if declared and declared[0] >= declared[1]:
+                    lsb = piece["low"] - declared[1]
+            segments.append(dict(sourceEndpointId=piece["endpointId"], targetEndpointId="target",
+                                 sourceLsbOffset=lsb, targetLsbOffset=offset, length=piece["width"],
+                                 order="forward" if lsb is not None else "unknown"))
+        offset += piece["width"]
+    for piece in pieces:
+        if piece["selection"] != "constant":
+            end = dict(endpointId=piece["endpointId"], portOrSignalRef=piece["ref"], selection=piece["selection"])
+            if piece["selection"] == "packed_slice":
+                end.update(low=piece["low"], high=piece["high"])
+            out["sourceEndpoints"].append(end)
+    conversion = list(casts)
+    shape = node.get("conversion") or {}
+    if shape.get("kind") == "extension":
+        frontend = row.get("conversion")
+        conversion.append(dict(kind=frontend if frontend in ("sign_extend", "zero_extend") else "extension",
+                               fromWidth=shape["from"], toWidth=shape["to"]))
+    elif shape.get("kind") == "truncation":
+        conversion.append(dict(kind="truncate", fromWidth=shape["from"], toWidth=shape["to"]))
+    elif shape.get("kind") == "unknown":
+        conversion.append(dict(kind="unknown", fromWidth=None, toWidth=shape["targetWidth"]))
+    out["conversion"] = conversion
+    if known and node["kind"] != "unknown":
+        out["bitMapping"] = segments
+        unresolved = any(s["sourceLsbOffset"] is None for s in segments) or any(c["kind"] == "unknown" for c in conversion)
+        out["certainty"] = "unknown" if unresolved else "exact"
+    else:
+        out["reason"] = "dynamic_select" if any(p["selection"] == "dynamic" for p in pieces) else "width_unknown"
+        out["certainty"] = "conservative" if out["reason"] == "dynamic_select" else "unknown"
+    return out
+
+
+def extract_processes(text):
+    """Assignment records with separate LHS/RHS/guard/clock/reset source spans, from one SystemVerilog text
+    (offsets index into `text`). Clock/reset are set only when the sensitivity list and the outermost
+    `if` condition give evidence: a reset is an event signal that is the outermost condition (optionally
+    negated); a clock is the single remaining event. Otherwise the role is left out (unknown)."""
+    import pyslang as slang
+    manager = slang.SourceManager()
+    bag = slang.Bag()
+    tree = slang.syntax.SyntaxTree.fromBuffers([manager.assignText("src", text)], manager, bag)
+    compilation = slang.ast.Compilation(bag)
+    compilation.addSyntaxTree(tree)
+    records = []
+
+    def item(node):
+        rng = node.sourceRange
+        return dict(text=text[rng.start.offset:rng.end.offset], span=dict(start=rng.start.offset, end=rng.end.offset))
+
+    def assign_record(node, kind, guard, clock, reset):
+        return dict(id="p%d" % len(records), kind=kind, lhs=item(node.left), rhs=item(node.right),
+                    guard=guard, clock=clock, reset=reset)
+
+    def walk(stmt, guard, clock, reset, top):
+        name = type(stmt).__name__
+        if name == "ConditionalStatement":
+            cond = item(stmt.conditions[0].expr)
+            if top and reset is None:
+                found_reset, found_clock = _reset_clock(cond, top)
+                if found_reset is not None:
+                    reset, clock = found_reset, found_clock
+            walk(stmt.ifTrue, cond, clock, reset, None)
+            if stmt.ifFalse is not None:
+                walk(stmt.ifFalse, cond, clock, reset, None)
+            return
+        found = []
+
+        def visitor(node):
+            if isinstance(node, slang.ast.AssignmentExpression):
+                found.append(node)
+        stmt.visit(visitor)
+        for node in found:
+            records.append(assign_record(node, "nba" if node.isNonBlocking else "blocking", guard, clock, reset))
+
+    def collect(scope):
+        for child in scope:
+            if isinstance(child, slang.ast.ContinuousAssignSymbol):
+                records.append(assign_record(child.assignment, "continuous", None, None, None))
+            elif isinstance(child, slang.ast.ProceduralBlockSymbol):
+                stmt, events = child.body, []
+                if type(stmt).__name__ == "TimedStatement":
+                    timing = stmt.timing
+                    events = [item(e.expr) for e in (getattr(timing, "events", None) or [timing])
+                              if hasattr(e, "expr")]
+                    stmt = stmt.stmt
+                walk(stmt, None, events[0] if len(events) == 1 else None, None, events or None)
+            elif isinstance(child, (slang.ast.GenerateBlockSymbol,)) and not child.isUninstantiated:
+                collect(child)
+            elif isinstance(child, slang.ast.GenerateBlockArraySymbol):
+                for entry in child.entries:
+                    collect(entry)
+
+    for top in compilation.getRoot().topInstances:
+        collect(top.body)
+    alias = getattr(slang.ast, "NetAliasSymbol", None)
+    if alias is not None:
+        for top in compilation.getRoot().topInstances:
+            for child in top.body:
+                if isinstance(child, alias):
+                    records.append(dict(id="p%d" % len(records), kind="alias"))
+    return records
+
+
+def _reset_clock(cond, events):
+    name = re.sub(r"^\s*[!~]\s*", "", cond["text"]).strip()
+    resets = [e for e in events if e["text"] == name]
+    others = [e for e in events if e["text"] != name]
+    if len(resets) == 1 and len(others) == 1:
+        return resets[0], others[0]
+    return None, None
 
 
 IMPACT_STAGES = ["changed_file", "include_dependency", "definition", "instance", "connection_type_dependency", "trace_candidate"]

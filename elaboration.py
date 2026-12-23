@@ -340,6 +340,12 @@ def _connections(slang, instance):
                 actual = expr.operand
             row.update(state="connected", actualWidth=_width(actual),
                        formKind=_FORMS.get(str(actual.kind).split(".")[-1], "expression"))
+            try:
+                rng = actual.sourceRange
+                row.update(actualText=str(actual.syntax).strip(),
+                           actualSpan=dict(start=rng.start.offset, end=rng.end.offset))
+            except Exception:
+                pass
             a, f = row["actualWidth"], row["formalWidth"]
             if a is None or f is None or "InOut" in direction:
                 row["conversion"] = "none" if a == f and a is not None else "unknown"

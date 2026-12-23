@@ -670,5 +670,153 @@ class FrontendResultTests(unittest.TestCase):
         self.assertNotIn("value", got["instances"][0]["parameters"][0])
 
 
+def crow(text, **kw):
+    row = dict(port="p", direction="ArgumentDirection.In", state="connected", actualText=text,
+               actualSpan=dict(start=10, end=10 + len(text or "")), formalWidth=None)
+    row.update(kw)
+    return row
+
+
+class ConnectionIRTests(unittest.TestCase):
+    W = {"a": 4, "b": 8}
+    R = {"b": (7, 0), "a": (3, 0)}
+
+    def test_concat_part_select_and_extension_map_to_bit_segments(self):
+        ir = ed.connection_ir(crow("{a, b[3:0], 2'b01}", formalWidth=16, conversion="zero_extend"), self.R, self.W)
+        self.assertEqual(ir["certainty"], "exact")
+        self.assertEqual([(s["targetLsbOffset"], s["length"], s["sourceLsbOffset"]) for s in ir["bitMapping"]],
+                         [(2, 4, 0), (6, 4, 0)])
+        self.assertEqual({e["selection"] for e in ir["sourceEndpoints"]}, {"whole", "packed_slice"})
+        self.assertEqual(ir["conversion"], [dict(kind="zero_extend", fromWidth=10, toWidth=16)])
+        self.assertEqual(ir["sourceSpans"]["actual"]["start"], 10)
+
+    def test_cast_truncation_and_unknown_signedness_extension(self):
+        ir = ed.connection_ir(crow("8'(a)", formalWidth=8), None, self.W)
+        self.assertEqual(ir["conversion"][0]["kind"], "cast")
+        self.assertEqual(ed.connection_ir(crow("b", formalWidth=4), None, self.W)["conversion"][0]["kind"], "truncate")
+        self.assertEqual(ed.connection_ir(crow("a", formalWidth=8), None, self.W)["conversion"][0]["kind"], "extension")
+
+    def test_missing_declared_range_and_dynamic_index_are_not_guessed(self):
+        ir = ed.connection_ir(crow("b[3:0]", formalWidth=4), None, self.W)
+        self.assertIsNone(ir["bitMapping"][0]["sourceLsbOffset"])
+        self.assertEqual(ir["certainty"], "unknown")
+        asc = ed.connection_ir(crow("b[3:0]", formalWidth=4), {"b": (0, 7)}, self.W)
+        self.assertIsNone(asc["bitMapping"][0]["sourceLsbOffset"])
+        dyn = ed.connection_ir(crow("b[i]", formalWidth=1), None, self.W)
+        self.assertEqual((dyn["bitMapping"], dyn["certainty"], dyn["reason"]), (None, "conservative", "dynamic_select"))
+        self.assertEqual([(e["portOrSignalRef"], e["selection"]) for e in dyn["sourceEndpoints"]], [("b", "dynamic")])
+        self.assertEqual(ed.connection_ir(crow("f(a)"), None, self.W)["certainty"], "unknown")
+
+    def test_special_directions_and_unconnected(self):
+        for direction, reason in (("ArgumentDirection.InOut", "bidirectional_not_single_driver"),
+                                  ("ArgumentDirection.Ref", "ref_unsupported")):
+            ir = ed.connection_ir(crow("x", direction=direction))
+            self.assertEqual((ir["bitMapping"], ir["reason"]), (None, reason))
+        self.assertEqual(ed.connection_ir(crow("x", formKind="interface"))["reason"], "interface_unsupported")
+        self.assertEqual(ed.connection_ir(crow(None, state="unconnected"))["reason"], "not_connected")
+        self.assertEqual(ed.connection_ir(crow("x", state="unresolved"))["reason"], "connection_unresolved")
+
+    def test_real_frontend_result_reaches_connection_ir(self):
+        text = ("module leaf(input [7:0] d, output [3:0] q, input [15:0] w); endmodule\n"
+                "module top; wire [7:0] a; wire [3:0] o; wire [3:0] c; wire [3:0] e;\n"
+                "leaf u(.d(a), .q(o), .w({c, e, a})); endmodule\n")
+        result = compile_text(text)
+        out = ed.from_result(result, top="top")
+        rows = {c["port"]: c for c in out["connectionIR"]["top.u"]}
+        item = {r["path"]: r for r in result["items"]}["top.u"]
+        raw = {c["port"]: c for c in item["connections"]}
+        self.assertEqual(text[raw["d"]["actualSpan"]["start"]:raw["d"]["actualSpan"]["end"]], "a")
+        self.assertEqual((rows["d"]["certainty"], rows["d"]["bitMapping"][0]["length"]), ("exact", 8))
+        self.assertEqual(rows["q"]["direction"], "output")
+        self.assertEqual(rows["w"]["conversion"][-1]["kind"], "unknown")
+        self.assertEqual(out["connectionIR"]["top"], [])
+
+    def test_profile_changes_the_converted_connection(self):
+        text = ("module leaf #(parameter W=4)(input [W-1:0] d); endmodule\n"
+                "module top #(parameter N=4); wire [7:0] a; leaf #(.W(N)) u(.d(a)); endmodule\n")
+
+        def conv(params):
+            data = dict(sources=[dict(id="A", path="t.sv", text=text)], includes=[], tops=["top"],
+                        defines={}, parameters=params, includeDirs=[], hasIncludes=False)
+            ir = ed.from_result(elaboration.compile_profile(data), top="top")["connectionIR"]["top.u"][0]
+            return [(c["kind"], c["toWidth"]) for c in ir["conversion"]]
+        self.assertEqual(conv({}), [("truncate", 4)])
+        self.assertEqual(conv({"N": "8"}), [])
+        self.assertEqual(ed.from_result(None)["connectionIR"], {})
+
+
+class ProcessExtractionTests(unittest.TestCase):
+    SRC = ("module top(input clk, input rst_n, input en, input d, output reg q, output w, output reg m);\n"
+           "assign w = d;\n"
+           "always_ff @(posedge clk or negedge rst_n) if (!rst_n) q <= 1'b0; else if (en) q <= d;\n"
+           "always @(posedge clk) m = d;\n"
+           "endmodule\n")
+
+    def setUp(self):
+        self.records = ed.extract_processes(self.SRC)
+        self.by_kind = {}
+        for r in self.records:
+            self.by_kind.setdefault(r["kind"], []).append(r)
+
+    def text(self, item):
+        return self.SRC[item["span"]["start"]:item["span"]["end"]]
+
+    def test_each_role_is_cut_from_the_real_source(self):
+        cont = self.by_kind["continuous"][0]
+        self.assertEqual((self.text(cont["lhs"]), self.text(cont["rhs"])), ("w", "d"))
+        nba = self.by_kind["nba"]
+        self.assertEqual(len(nba), 2)
+        first, second = nba
+        self.assertEqual((self.text(first["clock"]), self.text(first["reset"]), self.text(first["guard"])),
+                         ("clk", "rst_n", "!rst_n"))
+        self.assertEqual(self.text(second["guard"]), "en")
+        self.assertEqual(self.text(second["reset"]), "rst_n")
+        blocking = self.by_kind["blocking"][0]
+        self.assertEqual(self.text(blocking["clock"]), "clk")
+        self.assertIsNone(blocking["reset"])
+
+    def test_reset_span_is_saved_separately_by_classify_process(self):
+        info = classify_process(self.by_kind["nba"][0])
+        self.assertEqual(set(info["spans"]), {"lhs", "rhs", "guard", "clock", "reset"})
+        self.assertEqual(info["spans"]["reset"]["text"], "rst_n")
+        self.assertEqual(info["statementKind"], "nonblocking_assign")
+        self.assertEqual(classify_process(self.by_kind["continuous"][0])["statementKind"], "continuous_assign")
+
+    def test_ambiguous_sensitivity_leaves_roles_unknown(self):
+        src = "module t(input a, input b, input d, output reg q);\nalways @(posedge a or posedge b) q <= d;\nendmodule\n"
+        rec = ed.extract_processes(src)[0]
+        self.assertEqual((rec["clock"], rec["reset"]), (None, None))
+        self.assertEqual(ed.extract_processes("module t; endmodule\n"), [])
+
+    def test_driver_load_over_real_records_does_not_order_processes(self):
+        r = classify_driver_load(self.records)
+        self.assertEqual((r["ordering"], r["timing"]), ("unspecified", "not_modeled"))
+        self.assertEqual(r["multipleDrivers"], ["q"])
+        self.assertIn("d", r["loads"])
+
+
+class AliasTests(unittest.TestCase):
+    def proc(self, kind, pid, lhs, rhs):
+        return {"id": pid, "kind": kind, "lhs": {"text": lhs, "span": {"start": 0, "end": 1}},
+                "rhs": {"text": rhs, "span": {"start": 4, "end": 5}}}
+
+    def test_alias_is_unknown_and_not_a_driver(self):
+        info = classify_process(self.proc("alias", "a", "x", "y"))
+        self.assertEqual((info["statementKind"], info["certainty"]), ("alias", "unknown"))
+        self.assertIn("alias_not_resolved", [d["code"] for d in info["diagnostics"]])
+        r = classify_driver_load([self.proc("alias", "a", "x", "y"), self.proc("continuous", "p1", "x", "d"),
+                                  self.proc("nba", "p2", "x", "e")])
+        self.assertEqual(r["aliasedSignals"], ["x", "y"])
+        self.assertEqual(r["multipleDrivers"], [])
+        self.assertIn("a", r["unknownDriverProcesses"])
+        self.assertNotIn("y", r["drivers"])
+
+    def test_real_alias_record_if_frontend_reports_it(self):
+        records = ed.extract_processes("module t(wire x, wire y); alias x = y; endmodule\n")
+        for rec in records:
+            if rec["kind"] == "alias":
+                self.assertEqual(classify_process(rec)["certainty"], "unknown")
+
+
 if __name__ == '__main__':
     unittest.main()
