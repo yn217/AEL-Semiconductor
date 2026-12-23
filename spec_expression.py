@@ -13,31 +13,57 @@ OPS = {'||': (1, 'or'), '&&': (2, 'and'), '|': (3, 'bit_or'), '^': (4, 'bit_xor'
        '<': (7, 'lt'), '<=': (7, 'le'), '>': (7, 'gt'), '>=': (7, 'ge')}
 
 
+UNSUPPORTED_MULTI = ('<<<', '>>>', '<<', '>>', '**', '~&', '~|', '~^', '^~')
+UNSUPPORTED_SINGLE = '+-*/%=?:{}[].,;@'
+
+
+class LiteralError(ValueError):
+    pass
+
+
 def parse_condition(text):
     if not isinstance(text, str):
         raise ValueError('Condition must be text')
 
-    def unknown(reason):
-        return dict(kind='unknown', text=text, reason=reason, startByte=0, endByte=len(text.encode('utf8')))
+    def unknown(reason, code='syntax_error', span=None):
+        result = dict(kind='unknown', text=text, reason=reason, code=code,
+                      startByte=0, endByte=len(text.encode('utf8')))
+        if span:
+            result['diagnosticSpan'] = dict(startByte=span[0], endByte=span[1])
+        return result
 
     if len(text) > 4096:
-        return unknown('Condition exceeds parser budget')
+        return unknown('Condition exceeds parser budget', 'limit_exceeded')
     tokens, pos = [], 0
     while pos < len(text):
-        match = TOKEN.match(text, pos)
+        unsupported = next((op for op in UNSUPPORTED_MULTI if text.startswith(op, pos)), None)
+        match = None if unsupported else TOKEN.match(text, pos)
+        if unsupported is None and not match and text[pos] in UNSUPPORTED_SINGLE:
+            unsupported = text[pos]
+        if unsupported:
+            start = len(text[:pos].encode())
+            return unknown('Unsupported operator: ' + unsupported, 'unsupported_operator',
+                           (start, start + len(unsupported.encode())))
         if not match:
-            return unknown('Unsupported syntax')
+            start = len(text[:pos].encode())
+            return unknown('Unknown token: ' + text[pos], 'unknown_token',
+                           (start, start + len(text[pos].encode())))
         raw = match.group()
         if not raw.isspace():
             tokens.append((raw, len(text[:pos].encode()), len(text[:match.end()].encode())))
             if len(tokens) > 256:
-                return unknown('Condition exceeds token budget')
+                return unknown('Condition exceeds token budget', 'limit_exceeded')
         pos = match.end()
     cursor = 0
+    depth_exceeded = False
 
     def expression(minimum=1, depth=0):
         nonlocal cursor
-        if depth > 32 or cursor >= len(tokens):
+        nonlocal depth_exceeded
+        if depth > 32:
+            depth_exceeded = True
+            raise ValueError
+        if cursor >= len(tokens):
             raise ValueError
         raw, start, end = tokens[cursor]
         cursor += 1
@@ -63,7 +89,7 @@ def parse_condition(text):
                 allowed = {'b': '01xz?', 'o': '01234567xz?', 'd': '0123456789xz?',
                            'h': '0123456789abcdefxz?'}[base]
                 if not width.strip('0') or not digits or any(d not in allowed for d in digits):
-                    raise ValueError
+                    raise LiteralError(start, end)
             left = dict(kind='literal', text=raw, startByte=start, endByte=end, type='unknown')
         else:
             raise ValueError
@@ -82,8 +108,12 @@ def parse_condition(text):
         if cursor != len(tokens):
             raise ValueError
         return tree
+    except LiteralError as error:
+        return unknown('Invalid literal', 'invalid_literal', (error.args[0], error.args[1]))
     except ValueError:
-        return unknown('Invalid or unsupported expression')
+        if depth_exceeded:
+            return unknown('Condition exceeds depth budget', 'limit_exceeded')
+        return unknown('Invalid or unsupported expression', 'syntax_error')
 
 
 def parse_expected(text):
