@@ -249,15 +249,31 @@ class V61AT02(unittest.TestCase):
             self.assertEqual(got, ("0", "x", None))
             self.assertIsNone(window(db, 1, 14, 14)["initial"])
 
-    @unittest.expectedFailure
     def test_mismatch_between_expected_and_measured_is_reported(self):
         self.assertTrue(hasattr(wm, "compare_expected"), "no expected-vs-measured comparison exists yet")
         got = wm.compare_expected({"s1": {"tick": 5, "bits": "1"}}, artifact(), [ev(5, "0")])
         self.assertEqual(got["s1"]["state"], "mismatch")
 
+    def test_expected_comparison_match_and_undecided_cases(self):
+        exp = {"s1": {"tick": 5, "bits": "1"}}
+        self.assertEqual(wm.compare_expected(exp, artifact(), [ev(5, "1")])["s1"]["state"], "match")
+        self.assertEqual(wm.compare_expected(exp, artifact(), [ev(5, "X")])["s1"]["state"], "unknown")
+        self.assertEqual(wm.compare_expected(exp, artifact(), [ev(5, "11")])["s1"]["reason"], "width-differs")
+        self.assertEqual(wm.compare_expected(exp, artifact(), [ev(9, "1")])["s1"]["reason"], "no-prior-value")
+        gap = artifact(coveredRanges=[{"start": 0, "end": 4}, {"start": 8, "end": 20}])
+        self.assertEqual(wm.compare_expected(exp, gap, [ev(2, "1")])["s1"]["reason"], "dump-gap")
+
 
 class V61AT03(unittest.TestCase):
-    @unittest.expectedFailure
+    def test_unknown_quality_and_unbound_signals_do_not_navigate(self):
+        b = {"waveSignalId": "s1", "instancePath": "top.clk", "declaredRange": None, "type": "logic",
+             "quality": "unknown", "rtlSignalRef": "rtl/fifo.sv#clk"}
+        self.assertIsNone(wm.rtl_for_signal([b], "s1"))
+        self.assertEqual(wm.signals_for_rtl([b], "rtl/fifo.sv#clk"), [])
+        self.assertIsNone(wm.rtl_for_signal([], "s1"))
+        unbound = {k: v for k, v in b.items() if k != "rtlSignalRef"}
+        self.assertIsNone(wm.rtl_for_signal([dict(unbound, quality="exact")], "s1"))
+
     def test_bidirectional_navigation_between_wave_signal_and_rtl_source(self):
         for name in ("signals_for_rtl", "rtl_for_signal"):
             self.assertTrue(hasattr(wm, name), f"wave_model.{name} does not exist yet")

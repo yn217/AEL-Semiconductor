@@ -51,6 +51,28 @@ export function checkpointMarkers(checkpoints,start,end,width){
   return {placed,unplaced}
 }
 
+// Per-pixel aggregation of changes in [start,end]. A bucket holding two or more changes
+// is a "changed" mark (never dropped); at detail zoom (span < width) raw events are returned.
+export function decimateChanges(changes,start,end,width){
+  const inside=changes.filter(([t])=>BigInt(t)>=start&&BigInt(t)<=end)
+  if(end<start||width<1||end-start<BigInt(width))return {mode:'raw',items:inside.map(([t,v])=>({tick:t,value:v}))}
+  const buckets=new Map()
+  for(const [t,v] of inside){
+    const x=tickToX(BigInt(t),start,end,width)
+    const b=buckets.get(x)
+    if(b)b.events.push({tick:t,value:v});else buckets.set(x,{x,events:[{tick:t,value:v}]})
+  }
+  const items=[...buckets.values()].sort((a,b)=>a.x-b.x).map(b=>
+    b.events.length===1?{x:b.x,...b.events[0]}:{x:b.x,changed:true,count:b.events.length,tick:b.events[0].tick,value:null})
+  return {mode:'aggregated',items}
+}
+
+// A wave read is "current" only when snapshot and profile both match; missing ids are unknown.
+export function snapshotState(wave,current){
+  if(!wave||!current||!wave.snapshotId||!wave.profileId||!current.snapshotId||!current.profileId)return 'unknown'
+  return wave.snapshotId===current.snapshotId&&wave.profileId===current.profileId?'current':'stale'
+}
+
 // Expected waveform lanes stay separate from recorded lanes; no match verdict.
 export function buildLanes(recorded,expected=[]){
   return [

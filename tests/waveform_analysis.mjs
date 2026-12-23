@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {buildHierarchy,parseSlice,sliceValue,tickToX,checkpointMarkers,buildLanes} from '../viewer/features/waveform/waveform-analysis.mjs'
+import {buildHierarchy,parseSlice,sliceValue,tickToX,checkpointMarkers,buildLanes,decimateChanges,snapshotState} from '../viewer/features/waveform/waveform-analysis.mjs'
 
 const h=buildHierarchy([{id:1,name:'top.u.clk'},{id:2,name:'top.u.d'},{id:3,name:'top.rst'},{id:4,name:'solo'}])
 assert.equal([...h.children.keys()].join(),'top')
@@ -35,4 +35,28 @@ const lanes=buildLanes([{id:1,name:'a'}],[{id:'e1',name:'exp'}])
 assert.deepEqual(lanes.map(l=>l.kind),['recorded','expected'])
 assert.equal(lanes[1].verdict,'unknown')
 assert.equal(lanes[0].verdict,undefined)
+// Decimation keeps "changed" for dense buckets and returns raw events at detail zoom.
+const dense=[['0','0'],['1','1'],['2','0'],['3','1'],['500','1']]
+const agg=decimateChanges(dense,0n,1000n,10)
+assert.equal(agg.mode,'aggregated')
+assert.deepEqual(agg.items.map(i=>[i.x,i.changed===true,i.count??1]),[[0,true,4],[5,false,1]])
+assert.equal(agg.items[0].value,null)
+const raw=decimateChanges(dense,0n,5n,10)
+assert.equal(raw.mode,'raw')
+assert.equal(raw.items.length,4)
+assert.deepEqual(decimateChanges(dense,2000n,3000n,10).items,[])
+assert.equal(decimateChanges(dense,10n,0n,10).items.length,0)
+const win=decimateChanges(dense,2n,3n,10)
+assert.deepEqual(win.items.map(i=>i.tick),['2','3'])
+
+// Snapshot/profile mismatch or missing ids are never shown as current.
+const cur={snapshotId:'S1',profileId:'default'}
+assert.equal(snapshotState({...cur},cur),'current')
+assert.equal(snapshotState({...cur,profileId:'other'},cur),'stale')
+assert.equal(snapshotState({...cur,snapshotId:'S0'},cur),'stale')
+assert.equal(snapshotState({snapshotId:'S1'},cur),'unknown')
+assert.equal(snapshotState(null,cur),'unknown')
+
+// Expected lane never carries a confirmed verdict from the GUI helper.
+for(const l of buildLanes([],[{id:'e',name:'x'}]))assert.notEqual(l.verdict,'match')
 console.log('Waveform analysis helpers: PASS')

@@ -156,5 +156,38 @@ def value_at(artifact, events, signal_id, tick):
     return {"state": "known", "value": latest[0]["value"], "tick": last_tick}
 
 
+def rtl_for_signal(bindings, wave_signal_id):
+    """RTL ref of a wave signal, or None when unbound or the binding quality is unknown."""
+    for b in bindings:
+        if b["waveSignalId"] == wave_signal_id and b.get("rtlSignalRef") and b["quality"] != "unknown":
+            return b["rtlSignalRef"]
+    return None
+
+
+def signals_for_rtl(bindings, rtl_ref):
+    return [b["waveSignalId"] for b in bindings
+            if b.get("rtlSignalRef") == rtl_ref and b["quality"] != "unknown"]
+
+
+def compare_expected(expected, artifact, events):
+    """Per signal: match / mismatch / unknown. Expected lane values are never merged into
+    measured data. X/Z, a width difference, or an unobserved tick is unknown, not a verdict."""
+    result = {}
+    for signal_id, want in expected.items():
+        got = value_at(artifact, events, signal_id, want["tick"])
+        if got["state"] != "known":
+            result[signal_id] = {"state": "unknown", "reason": got["reason"]}
+            continue
+        value = got["value"]
+        bits = value.get("bits") if value["kind"] == "logic" else None
+        if bits is None or re.search(r"[xz]", bits, re.I):
+            result[signal_id] = {"state": "unknown", "reason": "measured-not-binary"}
+        elif len(bits) != len(want["bits"]):
+            result[signal_id] = {"state": "unknown", "reason": "width-differs"}
+        else:
+            result[signal_id] = {"state": "match" if bits == want["bits"] else "mismatch"}
+    return result
+
+
 def schema():
     return json.loads(SCHEMA.read_text(encoding="utf-8"))
