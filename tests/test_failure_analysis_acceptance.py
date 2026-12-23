@@ -47,7 +47,6 @@ class AcceptanceTest(unittest.TestCase):
         self.assertEqual(r["failure"]["checkpointRef"], "CP-SB")
 
     # --- DBG-D02
-    @unittest.expectedFailure
     def test_d02_earlier_not_confirmed(self):
         r = run()
         self.assertTrue(r["candidates"])
@@ -129,7 +128,6 @@ class AcceptanceTest(unittest.TestCase):
         fa.classify(r["failure"], "rtl", "yn217")
         self.assertEqual(r["failure"], before)
 
-    @unittest.expectedFailure
     def test_d06_fix_run_pass_keeps_original_fail(self):
         fn = getattr(fa, "record_rerun", None)
         self.assertIsNotNone(fn, "history API for fixed-run PASS (docs/62 9.3) is not implemented")
@@ -138,7 +136,6 @@ class AcceptanceTest(unittest.TestCase):
         self.assertIn("R3", [h["runId"] for h in history])
 
     # --- V62-AT-03: bidirectional navigation
-    @unittest.expectedFailure
     def test_at03_bidirectional_links(self):
         fn = getattr(fa, "navigation_links", None)
         self.assertIsNotNone(fn, "source/code/evidence bidirectional navigation is not implemented")
@@ -146,7 +143,6 @@ class AcceptanceTest(unittest.TestCase):
         self.assertTrue(links.get("forward") and links.get("backward"))
 
     # --- V62-AT-05: not_run / DEMO excluded
-    @unittest.expectedFailure
     def test_at05_synthetic_blocked(self):
         for prov in ("synthetic", "demo"):
             r = run(run_=dict(RUN, provenance=prov))

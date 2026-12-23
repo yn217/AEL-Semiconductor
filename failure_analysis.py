@@ -11,10 +11,14 @@ def check_freshness(session, run):
     reasons = []
     if not run:
         return False, ["run_missing"]
+    reasons += ["manifest_missing_" + k for k in ("runId", "snapshotId", "profileId")
+                if not isinstance(run.get(k), str) or not run.get(k)]
     if run.get("freshness") != "current":
         reasons.append("run_" + str(run.get("freshness") or UNKNOWN))
-    if run.get("provenance") == "synthetic":
+    if str(run.get("provenance") or "").lower() == "synthetic":
         reasons.append("synthetic_run")
+    if str(run.get("provenance") or "").lower() == "demo":
+        reasons.append("demo_run")
     if run.get("snapshotId") != session.get("snapshotId"):
         reasons.append("snapshot_mismatch")
     if run.get("profileId") != session.get("profileId"):
@@ -47,8 +51,31 @@ def prior_mismatches(failure, events):
     return out
 
 
+STRUCTURAL_KINDS = ("data", "control", "connect", "clock", "reset")
+
+
+def build_dependency_graph(edges):
+    """docs/75 6.1 PathEdge list {fromEndpoint,toEndpoint,kind} -> {load: [drivers]}. Structural edges only;
+    malformed edges are rejected rather than guessed. certainty/guards are not interpreted here."""
+    graph = {}
+    for edge in edges:
+        if not isinstance(edge, dict):
+            raise ValueError("PathEdge must be an object")
+        src, dst = edge.get("fromEndpoint"), edge.get("toEndpoint")
+        if not all(isinstance(x, str) and x for x in (src, dst)):
+            raise ValueError("PathEdge needs fromEndpoint and toEndpoint")
+        if edge.get("kind") not in STRUCTURAL_KINDS:
+            raise ValueError("PathEdge kind must be one of " + ",".join(STRUCTURAL_KINDS))
+        ups = graph.setdefault(dst, [])
+        if src not in ups:
+            ups.append(src)
+    return graph
+
+
 def upstream_paths(graph, start, limit=100):
     """Step 4: BFS over structural dependencies (node -> upstream nodes), cycle-safe. Returns {node: path}."""
+    if not isinstance(graph, dict):
+        graph = build_dependency_graph(graph)
     paths, queue = {}, deque([(start, (start,))])
     seen = {start}
     while queue and len(paths) < limit:
@@ -98,7 +125,7 @@ def build_candidates(failure, mismatches, paths, verification):
             counter.append(f"mismatch_not_earlier:{m['relation']}")
         if contradicted:
             counter.append("wave_or_log_differs_from_reported_actual")
-        out.append(dict(failureRef=failure["checkpointRef"], upstreamRefs=[ref], dependencyPaths=[path],
+        out.append(dict(failureRef=failure["checkpointRef"], upstreamRefs=[ref], dependencyPaths=[" -> ".join(path)],
                         observedMismatchRefs=[m["checkpointRef"]], hypothesis="upstream_mismatch",
                         counterEvidenceRefs=counter, missingEvidenceRefs=list(verification["missingEvidence"]),
                         reviewState="candidate"))
@@ -106,6 +133,34 @@ def build_candidates(failure, mismatches, paths, verification):
                     hypothesis="checker_error", counterEvidenceRefs=[],
                     missingEvidenceRefs=list(verification["missingEvidence"]), reviewState="candidate"))
     return out
+
+
+def reproduction_request(failure):
+    """A request for the explicit docs/63 rerun operation. Nothing is executed or approved here."""
+    return dict(operation="63_explicit_rerun", state="not_executed", approval="required",
+                runId=failure["runId"], checkpointRef=failure["checkpointRef"])
+
+
+def record_rerun(history, rerun):
+    """Append a rerun result (made by the 63 operation) to the history. Earlier entries, including the
+    original FAIL, are kept; a runId is never reused (docs/63 9.1)."""
+    for key in ("runId", "status"):
+        if not isinstance(rerun.get(key), str) or not rerun[key]:
+            raise ValueError("rerun needs " + key)
+    if any(h.get("runId") == rerun["runId"] for h in history):
+        raise ValueError("runId already in history")
+    return [dict(h) for h in history] + [dict(rerun, origin="63_explicit_rerun")]
+
+
+def navigation_links(failure):
+    """Both directions between the FAIL and its evidence refs. Only refs the failure already carries."""
+    targets = ([("checkpoint", failure["checkpointRef"]), ("instance", failure.get("instanceRef"))]
+               + [("log", r) for r in failure.get("logAnchorRefs", ())]
+               + [("wave", r) for r in failure.get("waveRefs", ())])
+    targets = [(k, r) for k, r in targets if r and r != UNKNOWN]
+    key = dict(runId=failure["runId"], checkpointRef=failure["checkpointRef"])
+    return dict(forward=[dict(kind=k, ref=r) for k, r in targets],
+                backward=[dict(kind=k, ref=r, failure=key) for k, r in targets])
 
 
 def classify(record, category, reviewer):
@@ -128,7 +183,7 @@ def analyze(session, run, row, events, graph, wave=None, log=None):
     verification = verify_values(failure, wave, log)
     return dict(state="analyzed", failure=failure, mismatches=mismatches, verification=verification,
                 candidates=build_candidates(failure, mismatches, paths, verification),
-                reproduction="requires_explicit_63_operation")
+                reproduction="requires_explicit_63_operation", reproductionRequest=reproduction_request(failure))
 
 
 # Read-only display model for FAIL analysis (docs/62 9.3). Manual records only; nothing is inferred.

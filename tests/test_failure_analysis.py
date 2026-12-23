@@ -77,6 +77,49 @@ class FailureAnalysisTest(unittest.TestCase):
             fa.classify({}, "rtl", "")
 
 
+class ProcedureGapTest(unittest.TestCase):
+    def test_demo_and_incomplete_manifest_blocked(self):
+        for prov in ("demo", "DEMO", "synthetic"):
+            self.assertFalse(fa.check_freshness(SESSION, dict(RUN, provenance=prov))[0])
+        ok, reasons = fa.check_freshness(dict(snapshotId=None, profileId="P", runId="R1"), dict(RUN, snapshotId=None))
+        self.assertFalse(ok)
+        self.assertIn("manifest_missing_snapshotId", reasons)
+        self.assertIn("manifest_missing_runId", fa.check_freshness(SESSION, dict(RUN, runId=""))[1])
+
+    def test_graph_from_path_edges_integration(self):
+        edges = [dict(fromEndpoint="top.ptr", toEndpoint="top.model_loader", kind="data"),
+                 dict(fromEndpoint="top.model_loader", toEndpoint="top.sb", kind="control"),
+                 dict(fromEndpoint="top.sb", toEndpoint="top.ptr", kind="clock")]
+        self.assertEqual(fa.build_dependency_graph(edges)["top.sb"], ["top.model_loader"])
+        self.assertEqual(fa.upstream_paths(edges, "top.sb")["top.ptr"], ["top.sb", "top.model_loader", "top.ptr"])
+        r = fa.analyze(SESSION, RUN, ROW, EVENTS, edges)
+        up = [c for c in r["candidates"] if c["hypothesis"] == "upstream_mismatch"]
+        self.assertEqual(up[0]["dependencyPaths"], ["top.sb -> top.model_loader -> top.ptr"])
+
+    def test_bad_path_edges_rejected(self):
+        for bad in (dict(fromEndpoint="a", toEndpoint="b", kind="dynamic"), dict(fromEndpoint="a", kind="data"),
+                    dict(fromEndpoint="", toEndpoint="b", kind="data"), "x"):
+            with self.assertRaises(ValueError):
+                fa.build_dependency_graph([bad])
+
+    def test_rerun_history_and_request(self):
+        r = fa.analyze(SESSION, RUN, ROW, EVENTS, GRAPH)
+        self.assertEqual(r["reproductionRequest"]["state"], "not_executed")
+        h = fa.record_rerun([r["failure"]], dict(runId="R3", status="pass"))
+        self.assertEqual([x["runId"] for x in h], ["R1", "R3"])
+        self.assertEqual(h[0]["actual"], 4)
+        for bad in (dict(runId="R1", status="pass"), dict(runId="R4"), dict(status="pass")):
+            with self.assertRaises(ValueError):
+                fa.record_rerun(h, bad)
+
+    def test_navigation_links_skip_unknown(self):
+        f = fa.restore_failure(dict(status="fail", checkpointRef="C"), "R1")
+        links = fa.navigation_links(f)
+        self.assertEqual([x["ref"] for x in links["forward"]], ["C"])
+        full = fa.navigation_links(fa.restore_failure(ROW, "R1"))
+        self.assertEqual([x["kind"] for x in full["backward"]], ["checkpoint", "instance", "log", "wave"])
+
+
 from failure_analysis import build_view
 
 S = dict(id="DS-1", snapshotId="SNAP-1", profileId="default", runId="RUN-2")
