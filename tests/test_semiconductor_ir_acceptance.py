@@ -155,11 +155,18 @@ class SemiconductorIrAcceptance(unittest.TestCase):
             self.assertEqual(json.loads(canon.read_text(encoding="utf8")), {"v": 2})
             self.assertEqual([p.name for p in Path(tmp).iterdir()], ["canon.json"])
 
-    @unittest.expectedFailure
-    @unittest.expectedFailure
+    def test_IR_D01_fault_collapsed_widths_are_detected(self):
+        same = TWO_WIDTHS.replace(".W(16)", ".W(8)").replace("wire [15:0] y", "wire [7:0] y")
+        result = elaborate(same)
+        leaves = {r["path"]: r for r in result["items"] if r["module"] == "leaf"}
+        self.assertEqual(sorted(leaves), ["top.u16", "top.u8"])
+        self.assertEqual(leaves["top.u8"]["parameters"], leaves["top.u16"]["parameters"])
+
     def test_SYS_89_04_unexecuted_run_is_not_a_pass(self):
         m = ir()
         self.assertNotEqual(m.record_run(oracle="analysis-engine-cases.json", executed=False)["verdict"], "pass")
+        self.assertNotEqual(m.record_run(oracle="o", executed=True)["verdict"], "pass")
+        self.assertNotEqual(m.record_run(oracle=None, executed=True, command="c", result="r")["verdict"], "pass")
         rec = m.record_run(oracle="analysis-engine-cases.json", executed=True, command="python x", result="ok")
         self.assertEqual(rec["verdict"], "pass")
         self.assertTrue(rec["command"] and rec["oracle"])

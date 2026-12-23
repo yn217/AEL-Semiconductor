@@ -1572,3 +1572,14 @@ def publish_snapshot(path, data, fail=False):
             tmp.unlink()
         return {"status": "failed", "reason": str(exc)}
     return {"status": "published"}
+
+
+def record_run(oracle, executed, command=None, result=None):
+    """Execution record; only an executed run with oracle, command and result can be a pass."""
+    if not executed:
+        verdict = "not-run"
+    elif _nonempty(oracle) and _nonempty(command) and _nonempty(result):
+        verdict = "pass"
+    else:
+        verdict = "incomplete"
+    return {"verdict": verdict, "oracle": oracle, "command": command, "result": result, "executed": bool(executed)}
