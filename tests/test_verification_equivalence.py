@@ -378,5 +378,60 @@ class OracleTest(unittest.TestCase):
         self.assertEqual(r["status"], "unknown")
 
 
+import pattern_reduction as pr
+
+
+class PatternReductionTests(unittest.TestCase):
+    def test_greedy_rejects_mixed_cost_units(self):
+        pats = [dict(id="A", cost=1, costUnit="s", covers=["k"]), dict(id="B", cost=1, costUnit="cycles", covers=["k"])]
+        with self.assertRaises(ValueError):
+            pr.greedy_reduce(["k"], pats)
+        with self.assertRaises(ValueError):
+            pr.greedy_reduce(["k"], [dict(id="A", cost=1, costUnit="s", covers=["k"]), dict(id="B", cost=1, covers=[])])
+        same = [dict(p, costUnit="s") for p in pats]
+        self.assertEqual(pr.greedy_reduce(["k"], same), dict(selected=["A"], remaining=[]))
+
+    def test_merge_proposal_blocks_mixed_cost_units(self):
+        pats = [dict(id="OLD", cost=3, costUnit="s", covers=["o"]), dict(id="NEW", cost=2, costUnit="cycles", covers=["o"])]
+        m = pr.build_merge_proposal("M", ["OLD"], ["NEW"], pats, "d")
+        self.assertFalse(m["approvable"])
+        self.assertIsNone(m["estimatedCostBefore"])
+        self.assertTrue(any("costUnit" in d for d in m["diagnostics"]))
+        ok = pr.build_merge_proposal("M", ["OLD"], ["NEW"], [dict(p, costUnit="s") for p in pats], "d")
+        self.assertEqual((ok["approvable"], ok["costUnit"], ok["estimatedCostAfter"]), (True, "s", 2))
+
+    def test_plan_and_evidence_validity_are_separate(self):
+        pats = [dict(id="OLD", cost=1, covers=["o"]), dict(id="NEW", cost=1, covers=["o"])]
+        m = pr.build_merge_proposal("M", ["OLD"], ["NEW"], pats, "d")
+        self.assertEqual((m["planValidity"], m["executedEvidenceValidity"]), ("plan_only", "not_carried_over"))
+
+    def test_reduction_diff(self):
+        pats = [dict(id="A", cost=1, covers=["o1"]), dict(id="B", cost=1, covers=["o2"]),
+                dict(id="C", cost=1, covers=[dict(key="o3", basis="approved_equivalence")])]
+        d = pr.reduction_diff(["o1", "o2", "o3"], ["A", "B", "C"], ["A"], pats, mandatory=["B"],
+                              before_mutation=dict(m="killed"), after_mutation=dict(m="survived"))
+        self.assertEqual((d["unsatisfiedBefore"], d["unsatisfiedAfter"]), (["o3"], ["o2", "o3"]))
+        self.assertEqual((d["newlyUnsatisfied"], d["mandatoryRemoved"], d["removedPatterns"]),
+                         (["o2"], ["B"], ["B", "C"]))
+        self.assertEqual(d["detectionRegressions"], ["m"])
+        self.assertIsNone(pr.reduction_diff(["o1"], ["A"], ["A"], pats)["detectionRegressions"])
+
+    def test_scope_version_differences(self):
+        a = dict(snapshotId="s", profileId="p", scopeDigest="d", signatureVersion="1",
+                 assumptionDigest="a", checkerSemanticsVersion="1")
+        self.assertEqual(pr.scope_mismatch(a, dict(a, signatureVersion="2")), ["signatureVersion"])
+        self.assertEqual(pr.scope_mismatch(a, dict(a, profileId="q")), ["profileId"])
+
+    def test_cas_rolls_back_on_stale_state(self):
+        pats = [dict(id="OLD", cost=2, covers=["o"]), dict(id="NEW", cost=1, covers=["o"])]
+        state = dict(version=1, patterns=["OLD", "NEW"], aliases={})
+        prop = pr.build_merge_proposal("M", ["OLD"], ["NEW"], pats, "d")
+        r = pr.apply_merge_proposal(state, prop, pats, 2, "d")
+        self.assertFalse(r["applied"])
+        self.assertIs(r["state"], state)
+        r = pr.apply_merge_proposal(state, prop, pats, 1, "d")
+        self.assertEqual(r["state"]["aliases"], {"OLD": "NEW"})
+
+
 if __name__ == "__main__":
     unittest.main()

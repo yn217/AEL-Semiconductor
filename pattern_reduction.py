@@ -103,6 +103,8 @@ def valid_covers(pattern):
 def greedy_reduce(universe, patterns, mandatory=()):
     """Cover-per-cost greedy; ties by ascending id; stops when no gain. Unapproved covers ignored."""
     by_id = {p["id"]: p for p in patterns}
+    if len({p.get("costUnit") for p in patterns}) > 1:
+        raise ValueError("costUnit differs or is unresolved; costs are not comparable")
     left, selected = set(universe), []
     for pid in mandatory:
         if pid not in by_id:
@@ -141,6 +143,10 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
     for f in COMBINE_GUARD_FIELDS:
         if len({repr(by_id[i].get(f)) for i in list(remove_ids) + list(survivor_ids)}) > 1:
             diagnostics.append("%s differs or is unresolved; no silent merge" % f)
+    involved = list(remove_ids) + list(survivor_ids)
+    units = {by_id[i].get("costUnit") for i in involved}
+    if len(units) > 1:
+        diagnostics.append("costUnit differs or is unresolved; costs are not mixed")
     mappings, unmatched = [], []
     for key in targets:
         found = next((s for s in sorted(survivor_ids) if key in valid_covers(by_id[s])), None)
@@ -155,10 +161,35 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
     return dict(id=proposal_id, status="ok", sourcePatternRefs=sorted(remove_ids),
                 survivorRefs=sorted(survivor_ids), scopeDigest=scope_digest,
                 obligationMappings=mappings, unmatchedTargets=unmatched,
-                estimatedCostBefore=cost(list(remove_ids) + list(survivor_ids)),
-                estimatedCostAfter=cost(survivor_ids), diagnostics=diagnostics,
+                estimatedCostBefore=None if len(units) > 1 else cost(involved),
+                estimatedCostAfter=None if len(units) > 1 else cost(survivor_ids),
+                costUnit=units.pop() if len(units) == 1 else None, diagnostics=diagnostics,
                 approvable=not unmatched and not diagnostics,
+                planValidity="plan_only", executedEvidenceValidity="not_carried_over",
                 note="plan only; executed evidence of removed patterns is not carried over")
+
+
+def reduction_diff(universe, before_ids, after_ids, patterns, mandatory=(), before_mutation=None, after_mutation=None):
+    """Before/after display data (docs 5): unsatisfied obligations, mandatory patterns, detection difference."""
+    by_id = {p["id"]: p for p in patterns}
+
+    def unsatisfied(ids):
+        covered = set()
+        for i in ids:
+            if i in by_id:
+                covered |= valid_covers(by_id[i])
+        return sorted(set(universe) - covered)
+
+    before, after = unsatisfied(before_ids), unsatisfied(after_ids)
+    out = dict(unsatisfiedBefore=before, unsatisfiedAfter=after,
+               newlyUnsatisfied=sorted(set(after) - set(before)),
+               removedPatterns=sorted(set(before_ids) - set(after_ids)),
+               mandatory=list(mandatory),
+               mandatoryRemoved=sorted(set(mandatory) - set(after_ids)),
+               detectionRegressions=None)
+    if before_mutation is not None and after_mutation is not None:
+        out["detectionRegressions"] = detection_regressions(before_mutation, after_mutation)
+    return out
 
 
 def detection_regressions(before, after):
