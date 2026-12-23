@@ -14,7 +14,18 @@ def _finding(binding, check, status, reason, **extra):
             "reason": reason, **extra}
 
 
+SELECTIONS = ("whole", "packed_slice", "unpacked_index", "dynamic")
+ADAPTER_FIELDS = ("packing", "byteEnable", "ordering")
+
+
 def _slice_width(endpoint):
+    sel = endpoint.get("selection")
+    if sel is not None and sel not in SELECTIONS:
+        return None
+    if sel in ("dynamic", "unpacked_index") and endpoint.get("slice") is None:
+        return None
+    if sel == "packed_slice" and endpoint.get("slice") is None:
+        return None
     s = endpoint.get("slice")
     if s is not None:
         lo, hi = s.get("lsb"), s.get("msb")
@@ -42,6 +53,12 @@ def _check_width(b, p, c, adapters):
         return _finding(b, "width", OK, "width_equal", producerWidth=pw, consumerWidth=cw)
     ref = b.get("adapterRef")
     if ref and ref in adapters:
+        spec = adapters[ref] if isinstance(adapters, dict) else None
+        if isinstance(adapters, dict):
+            missing = [f for f in ADAPTER_FIELDS if not (spec or {}).get(f)]
+            if missing:
+                return _finding(b, "width", MISMATCH, "width_adapter_contract_incomplete",
+                                adapterRef=ref, missing=missing, producerWidth=pw, consumerWidth=cw)
         return _finding(b, "width", OK, "width_conversion_contract", adapterRef=ref,
                         producerWidth=pw, consumerWidth=cw)
     reason = "adapter_not_found" if ref else "width_conversion_contract_missing"
@@ -162,7 +179,7 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=()):
                 "findings": [_finding(binding, "endpoint", UNKNOWN, reason, missing=missing)]}
     clauses = [x for x in clauses if x.get("endpointRef") in (p["id"], c["id"])]
     findings = [_check_direction(binding, p, c),
-                _check_width(binding, p, c, set(adapters)),
+                _check_width(binding, p, c, adapters if isinstance(adapters, dict) else set(adapters)),
                 _check_bits(binding, p, c),
                 _check_domain(binding, p, c),
                 _check_reset(binding, p, c),
@@ -173,6 +190,30 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=()):
     status = MISMATCH if MISMATCH in states else UNKNOWN if UNKNOWN in states else OK
     return {"bindingRef": binding.get("id"), "status": status, "findings": findings,
             "sources": {"producer": _source(p), "consumer": _source(c)}}
+
+
+_WIDTH_CODES = {"width_conversion_contract_missing": "width_adapter_contract_missing"}
+
+
+def check_binding(binding, producer, consumer, adapters=None):
+    """Width/adapter findings as [{code, ...}]; empty means no finding."""
+    f = _check_width(binding, producer, consumer, adapters if adapters is not None else {})
+    if f["status"] == OK:
+        return []
+    return [{**f, "code": _WIDTH_CODES.get(f["reason"], f["reason"])}]
+
+
+def compatibility(guarantee, assumption):
+    """Domain-gated clause compatibility. Only identical predicates in a known same domain are
+    'compatible'; any other predicate pair needs the docs/91 counterexample search (unknown)."""
+    gd, ad = guarantee.get("domain"), assumption.get("domain")
+    if not gd or not ad:
+        return {"verdict": UNKNOWN, "basis": "domain_unknown"}
+    if gd != ad:
+        return {"verdict": "incompatible", "basis": "domain_differs", "crossingContractRequired": True}
+    if guarantee.get("predicate") and guarantee.get("predicate") == assumption.get("predicate"):
+        return {"verdict": "compatible", "basis": "identical_predicate"}
+    return {"verdict": UNKNOWN, "basis": "pending_counterexample_search_doc91"}
 
 
 def comb_loop_candidates(edges):

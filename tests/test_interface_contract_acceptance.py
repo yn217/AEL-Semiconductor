@@ -44,7 +44,6 @@ class InterfaceContractAcceptance(unittest.TestCase):
         self.assertEqual(found[0]['cycle'], 1)
         self.assertEqual(found[0]['anchorRef'], 'ANC-RV')
 
-    @unittest.expectedFailure
     def test_d03_32_to_64_without_packing_contract_is_reported(self):
         m = ic()
         src = dict(id='EP-P', instance='u_a', port='out', width=32)
@@ -69,7 +68,6 @@ class InterfaceContractAcceptance(unittest.TestCase):
         dup = dict(model, instances=model['instances'] + [dict(id='I3', path='top.u_b.u_fifo', module='fifo')])
         self.assertIn('ambiguous_instance_path', codes(m.resolve_endpoints_findings(dup)))
 
-    @unittest.expectedFailure
     def test_d05_unknown_domain_is_compatibility_unknown(self):
         m = ic()
         guarantee = dict(kind='guarantee', predicate='payload_hold', domain='clk_a', anchorRef='A1')
