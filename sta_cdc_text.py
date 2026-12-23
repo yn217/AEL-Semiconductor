@@ -39,6 +39,11 @@ def parse(raw):
 
 
 def normalize(model, template, artifact, category):
+    manifest, unsupported, _ = normalize_with_summary(model, template, artifact, category)
+    return manifest, unsupported
+
+
+def normalize_with_summary(model, template, artifact, category):
     if category not in {"cdc", "rdc", "sta"}:
         raise ValueError("Category must be cdc, rdc or sta")
     manifest = loader.read_object(Path(template))
@@ -58,6 +63,9 @@ def normalize(model, template, artifact, category):
     tool = manifest["tool"]
     if header.get("tool") != tool["name"] or header.get("version") != tool["version"]:
         raise ValueError("Report tool/version header differs from the run template")
+    conditions = header.get("conditions", "").strip()
+    if not conditions:
+        raise ValueError("Report conditions header is required")
     if len(results) > MAX_RESULTS:
         raise ValueError("Report exceeds 10,000 results")
     paths = {r["path"].replace("\\", "/"): aid for aid, r in model.records.items()
@@ -82,7 +90,12 @@ def normalize(model, template, artifact, category):
     _, errors = evidence.validate_run(model, manifest, evidence.input_digests(model))
     if errors:
         raise ValueError("; ".join(message for _, message in errors))
-    return manifest, unsupported
+    summary = dict(artifactId=artifact, contentHash=source.hash, category=category,
+                   tool=dict(name=tool["name"], version=tool["version"]), conditions=conditions,
+                   resultCount=len(items), unresolvedLocationCount=sum("unresolvedLocation" in i for i in items),
+                   unsupportedLineCount=len(unsupported), unsupportedLines=unsupported,
+                   notExecuted=["Tcl", "UPF"])
+    return manifest, unsupported, summary
 
 
 def main():
@@ -93,11 +106,16 @@ def main():
     parser.add_argument("--artifact", required=True)
     parser.add_argument("--category", required=True, choices=["cdc", "rdc", "sta"])
     parser.add_argument("--output", required=True)
+    parser.add_argument("--summary-output")
     args = parser.parse_args()
     model = loader.load(args.project, args.profile)
-    run, unsupported = normalize(model, args.template, args.artifact, args.category)
+    run, unsupported, summary = normalize_with_summary(model, args.template, args.artifact, args.category)
+    summary_path = Path(args.summary_output or args.output + ".summary.json")
     with Path(args.output).open("x", encoding="utf-8") as stream:
         json.dump(run, stream, ensure_ascii=False, indent=2)
+        stream.write("\n")
+    with summary_path.open("x", encoding="utf-8") as stream:
+        json.dump(summary, stream, ensure_ascii=False, indent=2)
         stream.write("\n")
     if unsupported:
         print(f"unsupported lines skipped: {len(unsupported)} (first: {unsupported[:20]})")
