@@ -239,6 +239,18 @@ def open_checked(root, name):
     return handle
 
 
+def open_under(roots, path):
+    """Open an absolute path for reading only if it lies below one allowed root (open_checked rules)."""
+    for root in roots:
+        try:
+            relative = os.path.relpath(path, Path(root).resolve(strict=True))
+        except ValueError:
+            continue
+        if relative != "." and not relative.startswith(".."):
+            return open_checked(root, relative)
+    raise ValueError("outside allowed roots")
+
+
 def check_write(kind, allowed_kinds, expected_snapshot_id, current_snapshot_id,
                 target_digest, current_digest):
     """Return (status, reason); status is ok, rejected, conflict or unknown."""

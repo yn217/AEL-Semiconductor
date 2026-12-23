@@ -589,7 +589,9 @@ def impact(stored, data):
 def run(model, cancel_event=None, baseline=None):
     from source_index import IndexCancelled
     data = payload(model, cancel_event=cancel_event)
-    command = [sys.executable, str(Path(__file__).resolve()), "--worker"]
+    import security_confidentiality
+    command = security_confidentiality.check_external_args(
+        [sys.executable, str(Path(__file__).resolve()), "--worker"], {sys.executable: {"--worker"}})
     if cancel_event is None:
         process = subprocess.run(command, input=json.dumps(data), capture_output=True,
                                  text=True, encoding="utf-8", timeout=20)

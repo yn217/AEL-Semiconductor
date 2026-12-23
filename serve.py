@@ -818,7 +818,7 @@ class State:
         request_limit = os.environ.get("SAEL_MAX_TASK_REQUESTS")
         self.task_dispatch_budget = TaskDispatchBudget(
             self.task_cache, int(request_limit) if request_limit is not None else None)
-        with closing(sqlite3.connect(self.task_cache, timeout=15)) as db, db:
+        with closing(connect_cache(self.task_cache)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS rtl_jobs (job_id TEXT PRIMARY KEY, updated REAL NOT NULL, payload TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS rtl_job_plans (job_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS rtl_job_plan_chunks (job_id TEXT NOT NULL, ordinal INTEGER NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(job_id,ordinal))")
@@ -1379,7 +1379,7 @@ class State:
         encoded = json.dumps(checkpoint, ensure_ascii=False, separators=(",", ":"))
         if len(encoded.encode("utf8")) > MAX_CHECKPOINT_BYTES:
             raise ValueError("RTL task checkpoint exceeds the 16 MiB persistence limit")
-        with closing(sqlite3.connect(self.task_cache, timeout=15)) as db, db:
+        with closing(connect_cache(self.task_cache)) as db, db:
             if not job.get("_planPersisted"):
                 plan_text = _store_chunked_plan(db, job["jobId"], job["_task"], job["_plan"])
                 db.execute("INSERT OR REPLACE INTO rtl_job_plans(job_id,payload) VALUES(?,?)",
@@ -1398,7 +1398,7 @@ class State:
         job["_planPersisted"] = True
 
     def _restore_task_jobs(self):
-        with closing(sqlite3.connect(self.task_cache, timeout=15)) as db, db:
+        with closing(connect_cache(self.task_cache)) as db, db:
             rows = db.execute("SELECT j.job_id,COALESCE(s.payload,j.payload),s.job_id FROM rtl_jobs j "
                 "LEFT JOIN rtl_job_summaries s ON s.job_id=j.job_id ORDER BY j.updated DESC LIMIT 32").fetchall()
         migrated = []
@@ -1424,7 +1424,7 @@ class State:
             except (ValueError, TypeError, KeyError, zlib.error, json.JSONDecodeError):
                 continue
         if migrated:
-            with closing(sqlite3.connect(self.task_cache, timeout=15)) as db, db:
+            with closing(connect_cache(self.task_cache)) as db, db:
                 db.executemany("INSERT OR IGNORE INTO rtl_job_summaries VALUES(?,?)", migrated)
 
     def _restore_one_job(self, job_id):
@@ -1435,7 +1435,7 @@ class State:
         if pending.get("_restorePatternPending"):
             return self._restore_pattern_job(job_id)
         try:
-            with closing(sqlite3.connect(self.task_cache, timeout=15)) as db:
+            with closing(connect_cache(self.task_cache)) as db:
                 row = db.execute("SELECT j.payload,p.payload FROM rtl_jobs j LEFT JOIN rtl_job_plans p "
                                  "ON p.job_id=j.job_id WHERE j.job_id=?", (job_id,)).fetchone()
                 if not row or len(row[0].encode("utf8")) > MAX_CHECKPOINT_BYTES:
@@ -3115,7 +3115,30 @@ def encode(data):
     return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
 
 
+class CheckedConnection(sqlite3.Connection):
+    def execute(self, sql, parameters=()):
+        security_confidentiality.check_sql(sql, parameters)
+        return super().execute(sql, parameters)
+
+
+def connect_cache(path):
+    return sqlite3.connect(path, timeout=15, factory=CheckedConnection)
+
+
+def redacted_export(payload, token):
+    """Serialize an export response with the session token and secret-shaped values removed."""
+    return security_confidentiality.redact(encode(payload).decode(), (token,) if token else ()).encode()
+
+
 class Handler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        state = getattr(self.server, "state", None)
+        message = security_confidentiality.redact(format % args, (state.token,) if state else ())
+        sys.stderr.write("%s - - [%s] %s\n" % (self.address_string(), self.log_date_time_string(), message))
+
+    def open_source(self, source):
+        return security_confidentiality.open_under([self.state.project], source.path)
+
     def log_request(self, code="-", size="-"):
         # Status polling is continuous. Avoid unbounded routine logs and never
         # include query strings, which can contain search text or source paths.
@@ -3335,7 +3358,7 @@ class Handler(BaseHTTPRequestHandler):
             source = model.sources.get(sva[2]) if model else None
             if not source or source.path.suffix.lower() not in {".sv", ".svh"}:
                 return self.error(404, "Registered SystemVerilog source not found")
-            with source.path.open("rb") as stream:
+            with self.open_source(source) as stream:
                 source.check(stream)
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
@@ -3365,7 +3388,7 @@ class Handler(BaseHTTPRequestHandler):
             if (not source or source.path.suffix.lower() not in {".sv", ".svh"}
                     or model.records[uvm[2]]["artifactKind"] not in {"uvm", "test"}):
                 return self.error(404, "Registered verification source not found")
-            with source.path.open("rb") as stream:
+            with self.open_source(source) as stream:
                 source.check(stream)
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
@@ -3400,7 +3423,7 @@ class Handler(BaseHTTPRequestHandler):
             params = dict(pairs)
             if len(params) != len(pairs) or set(params) - {"run"} or len(params.get("run", "")) > 128:
                 return self.error(400, "Invalid UVM environment query")
-            with source.path.open("rb") as stream:
+            with self.open_source(source) as stream:
                 source.check(stream)
             entry = uvm_adapter.jobs.start(source)
             if entry["state"] != "ready":
@@ -3444,7 +3467,7 @@ class Handler(BaseHTTPRequestHandler):
             source = model.sources.get(sdc[2]) if model else None
             if not source or source.path.suffix.lower() != ".sdc":
                 return self.error(404, "Registered SDC not found")
-            with source.path.open("rb") as stream:
+            with self.open_source(source) as stream:
                 source.check(stream)
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
@@ -3487,7 +3510,7 @@ class Handler(BaseHTTPRequestHandler):
             source = model.sources.get(drawing[2]) if model else None
             if not source or record.get("artifactKind") != "diagram" or source.path.suffix.lower() != ".svg":
                 return self.error(404, "Registered SVG diagram not found")
-            with source.path.open("rb") as stream:
+            with self.open_source(source) as stream:
                 source.check(stream)
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
@@ -3540,7 +3563,7 @@ class Handler(BaseHTTPRequestHandler):
             source = model.sources.get(wave[2]) if model else None
             if not source or source.path.suffix.lower() != ".vcd":
                 return self.error(404, "Registered VCD not found")
-            with source.path.open("rb") as stream:
+            with self.open_source(source) as stream:
                 source.check(stream)
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=9)
@@ -4772,8 +4795,8 @@ class Handler(BaseHTTPRequestHandler):
                     if "export" in params:
                         if not versions or model is not versions[0]:
                             return self.error(409, "Snapshot changed")
-                        return self.send(encode(gap_drafts.export_review(model, params["case"],
-                            params["expectation"], params["draft"], int(params["export"]))))
+                        return self.send(redacted_export(gap_drafts.export_review(model, params["case"],
+                            params["expectation"], params["draft"], int(params["export"])), self.state.token))
                     if "draft" in params:
                         history, cursor = gap_drafts.draft_history(model, params["case"], params["expectation"],
                             params["draft"], int(params["before"]) if "before" in params else None)
@@ -4964,7 +4987,7 @@ class Handler(BaseHTTPRequestHandler):
                 if "deferred" in params:
                     from sv_adapter import definition_in_profile
                     try:
-                        with src.path.open("rb") as stream:
+                        with self.open_source(src) as stream:
                             src.check(stream)
                         key = (model.snapshot_id, params["artifact"], int(params["line"]), int(params["column"]))
                         status, result = self.state.definition_jobs.lookup(key, lambda:
@@ -5496,7 +5519,7 @@ class Handler(BaseHTTPRequestHandler):
                         result = gap_drafts.export_bundle(model, body["entries"])
                     except gap_drafts.DraftConflict as exc:
                         return self.error(409, str(exc))
-                return self.send(encode(result))
+                return self.send(redacted_export(result, self.state.token))
             if self.path == "/api/v1/gap-drafts":
                 import gap_drafts
                 with self.state.lock, publication_lock(self.state.project):
@@ -5567,8 +5590,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not model:
                     return self.error(409, "Reload the snapshot")
                 data = review_export.pack(model, body["requirements"], body.get("runId"))
-                return self.send(encode(dict(data=dict(text=review_export.render(data, body["kind"]),
-                                                       snapshotId=model.snapshot_id))))
+                return self.send(redacted_export(dict(data=dict(text=review_export.render(data, body["kind"]),
+                                                       snapshotId=model.snapshot_id)), self.state.token))
             if self.path == "/api/v1/spec-import":
                 import spec_import
                 if (set(body) not in ({"snapshotId", "files"}, {"snapshotId", "files", "planDigest"})
