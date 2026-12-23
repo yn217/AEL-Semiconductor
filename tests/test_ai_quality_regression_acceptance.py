@@ -152,32 +152,50 @@ class QAD(unittest.TestCase):
     def _expect(self, cid):
         return CASES[cid]['input'], CASES[cid]['expected']
 
-    @unittest.expectedFailure
+    def _score_roles(self, required, detected):
+        gold = [{'id': 'g', 'required': [{'id': r, 'role': r} for r in required]}]
+        res = [{'caseId': 'g', 'status': 'ok',
+                'candidates': [{'anchor': r, 'role': r} for r in detected]}]
+        return qa().score(gold, res)['metrics']
+
     def test_d01_partial_role_recall(self):
         i, e = self._expect('QA-D01')
-        r = qa().role_recall(i['requiredRoles'], i['detectedRoles'])
-        self.assertEqual((r['numerator'], r['denominator']), (e['numerator'], e['denominator']))
-        full = qa().role_recall(i['requiredRoles'], i['requiredRoles'])
-        self.assertEqual((full['numerator'], full['denominator']), (3, 3))
+        r = self._score_roles(i['requiredRoles'], i['detectedRoles'])['roleRecall']
+        self.assertEqual((r['num'], r['den']), (e['numerator'], e['denominator']))
+        full = self._score_roles(i['requiredRoles'], i['requiredRoles'])['roleRecall']
+        self.assertEqual((full['num'], full['den']), (3, 3))
+        by_role = self._score_roles(i['requiredRoles'], i['detectedRoles'])['roleRecallByRole']
+        self.assertEqual(by_role['memory']['value'], 0.0)
 
-    @unittest.expectedFailure
     def test_d02_duplicates_do_not_raise_recall(self):
         i, e = self._expect('QA-D02')
-        r = qa().role_recall(i['requiredRoles'], i['detectedRoles'])
-        self.assertEqual((r['numerator'], r['denominator']), (e['numerator'], e['denominator']))
-        self.assertEqual(r['duplicates'], 1)
+        m = self._score_roles(i['requiredRoles'], i['detectedRoles'])
+        self.assertEqual((m['roleRecall']['num'], m['roleRecall']['den']),
+                         (e['numerator'], e['denominator']))
+        self.assertEqual(m['duplicates'], 1)
 
-    @unittest.expectedFailure
     def test_d03_empty_gold_is_na(self):
-        self.assertIsNone(qa().role_recall([], [])['recall'])
-        self.assertIsNone(qa().role_recall([], ['x'])['recall'])
-        self.assertEqual(qa().role_recall(['a'], ['a'])['recall'], 1.0)
+        for detected in ([], ['x']):
+            m = self._score_roles([], detected)
+            self.assertIsNone(m['recall']['value'])
+            self.assertEqual(m['recall']['status'], 'N/A')
+            self.assertIsNone(m['precision']['value'])
+            self.assertEqual(m['precision']['status'], 'N/A')
+        self.assertEqual(self._score_roles(['a'], ['a'])['recall']['value'], 1.0)
 
-    @unittest.expectedFailure
     def test_d04_control_false_alarm_measured(self):
-        m = qa().false_alarm_rate(controls=['c1', 'c2', 'c3', 'c4'], flagged=['c2'])
-        self.assertEqual((m['numerator'], m['denominator']), (1, 4))
-        self.assertEqual(qa().false_alarm_rate(['c1'], [])['numerator'], 0)
+        ids = ['c1', 'c2', 'c3', 'c4']
+        gold = [{'id': c, 'control': True} for c in ids]
+
+        def run(flagged):
+            res = [{'caseId': c, 'status': 'ok',
+                    'candidates': [{'anchor': 'x', 'role': 'r'}] if c in flagged else []}
+                   for c in ids]
+            return qa().score(gold, res)['metrics']['controlFalseAlarmRate']
+
+        m = run(['c2'])
+        self.assertEqual((m['num'], m['den']), (1, 4))
+        self.assertEqual(run([])['num'], 0)
 
     @unittest.expectedFailure
     def test_d05_gold_leak_detected(self):
