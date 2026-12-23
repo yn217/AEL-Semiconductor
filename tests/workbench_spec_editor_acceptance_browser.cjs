@@ -25,6 +25,24 @@ const doc={createElement:t=>new El(t)}
   }
   out.guiSelection={chapter:sel[0],cellFromWrongSource:sel[1]}
   out.version=[render({snapshotId:'S1'}),render({snapshotId:'S2'})].map(n=>n.find(x=>'version' in x.dataset).textContent)
+  const mountDiff=currentDigest=>{
+    const editor=m.createSpecEditor({draftId:'d',artifactId:'a',baseSnapshotId:'S1',baseDigest:'old'});editor.startEdit()
+    const host=new El('div')
+    const els=[{id:'c1',kind:'table_cell',text:'旧文',sourceMap:{resolved:true,byteSpan:{start:0,end:3}}}]
+    const v=m.mountSpecEditor(doc,host,{editor,elements:els,snapshotId:'S1',currentDigest,baseText:'旧版',currentText:'現行',
+      impact:{requirements:['REQ-1'],anchors:['A-1'],patterns:['PAT-1']},
+      newOp:()=>({id:'n1',kind:'replace_span',range:{start:0,end:3},replacement:'候補'})})
+    v.select('table_cell','gutter','c1');v.action('add');v.action('diff')
+    log.push({op:'diff',currentDigest})
+    const nodes=host.all()
+    const text=k=>nodes.find(x=>k in x.dataset)?.textContent
+    return {kind:nodes.find(x=>x.dataset.pane==='right').dataset.kind,
+      autoMerge:nodes.find(x=>x.dataset.pane==='right').dataset.autoMerge,
+      old:text('old'),candidate:text('candidate'),requirements:text('requirements'),anchors:text('anchors'),patterns:text('patterns'),
+      base:text('base'),theirs:text('theirs'),mine:text('mine'),ops:editor.draft.operations.length}
+  }
+  out.diffSame=mountDiff('old')
+  out.diffChanged=mountDiff('new')
   out.noInspector=!ed.some(n=>n.attrs.role==='complementary'||n.tag==='aside')
   out.opLog=log.length
   console.log(JSON.stringify(out))

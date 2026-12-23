@@ -74,17 +74,32 @@ class SpecEditorAcceptance(unittest.TestCase):
     def test_ed_d03_ime_undo(self):
         need_session()  # expected: undo after composition leaves no partial text
 
-    @unittest.expectedFailure
     def test_ed_d04_conflict_keeps_source(self):
-        need_session()  # expected: baseDigest 'old' vs current 'new' -> conflict, source bytes unchanged
+        c = self.obs["diffChanged"]
+        self.assertEqual(c["kind"], "merge")
+        self.assertEqual(c["autoMerge"], "false")
+        self.assertEqual((c["base"], c["theirs"], c["mine"]), ("旧版: 旧版", "現行原本: 現行", "自分の候補: 候補"))
+        self.assertEqual(c["ops"], 1)  # draft input kept, nothing merged
+        self.assertEqual(self.obs["diffSame"]["kind"], "diff")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "spec.md"
+            p.write_text(SPEC, encoding="utf-8")
+            before = p.read_bytes()
+            self.assertEqual(m.check_base_version(
+                {"draftId": "draft:1", "artifactId": "A", "baseSnapshotId": "S1", "baseDigest": dg("old"),
+                 "revision": 0, "operations": [], "diagnostics": [], "status": "dirty"}, "S1", dg("new"))["state"], "conflict")
+            self.assertEqual(p.read_bytes(), before)
 
     @unittest.expectedFailure
     def test_ed_d05_dirty_close_cancel(self):
         need_session()  # expected: cancel on dirty tab close keeps input and draft
 
-    @unittest.expectedFailure
     def test_ed_d06_diff_and_impact_before_commit(self):
-        need_session()  # expected: old text, candidate, affected requirements/anchors/patterns shown
+        s = self.obs["diffSame"]
+        self.assertEqual(s["kind"], "diff")
+        self.assertEqual((s["old"], s["candidate"]), ("旧: 旧文", "候補: 候補"))
+        self.assertEqual((s["requirements"], s["anchors"], s["patterns"]),
+                         ("要求: REQ-1", "アンカー: A-1", "パタン: PAT-1"))
 
     @unittest.expectedFailure
     def test_gui_67_01_unrelated_chapter_ids(self):

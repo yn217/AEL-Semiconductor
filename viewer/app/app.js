@@ -6010,7 +6010,7 @@ window.addEventListener('sael:open-spec-editor',async event=>{
   if(!host){host=document.createElement('section');host.id='spec-editor-viewer';document.getElementById('workspace').append(host)}
   const editor=createSpecEditor({draftId:detail.draftId,artifactId:detail.artifactId,baseSnapshotId:snapshot.snapshotId,baseDigest:detail.baseDigest})
   if(detail.edit)editor.startEdit()
-  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,check:detail.check,newOp:detail.newOp,onSelect:detail.onSelect})
+  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,check:detail.check,newOp:detail.newOp,onSelect:detail.onSelect})
 })
 window.addEventListener('sael:spec-editor-select',event=>{
   const {kind,source,id}=event.detail||{}

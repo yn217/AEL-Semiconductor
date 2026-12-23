@@ -10,7 +10,7 @@ export const toolbarActions = Object.freeze([
   {id:'redo',label:'redo'},{id:'validate',label:'検査'},{id:'diff',label:'差分確認'}
 ])
 export const draftStates = Object.freeze(['read_only','editing','dirty','validating','review_ready','submitted','conflict','discarded'])
-const rightKinds = new Set(['rtl','pattern','diff'])
+const rightKinds = new Set(['rtl','pattern','diff','merge'])
 const editingStates = new Set(['editing','dirty','validating','review_ready'])
 const selectionSources = {chapter:'navigator',table_cell:'gutter'}
 
@@ -69,10 +69,36 @@ function renderPanes(doc, root, model, input, handlers){
   const right = doc.createElement('div')
   right.dataset.pane = 'right'
   right.dataset.kind = model.rightKind
+  const part = (parent, name, text) => {
+    const el = doc.createElement('div')
+    el.dataset[name] = ''
+    el.textContent = text
+    parent.append(el)
+    return el
+  }
+  const list = v => Array.isArray(v) ? (v.length ? v.join(', ') : 'なし') : 'unknown'
   if(model.rightKind === 'diff'){
     const d = input.diff
     right.dataset.diff = ''
-    right.textContent = d ? `旧: ${d.oldText}\n候補: ${d.candidate}\n要求: ${JSON.stringify(d.requirements)}\nアンカー: ${JSON.stringify(d.anchors)}\nパタン: ${JSON.stringify(d.patterns)}` : 'unknown'
+    if(!d) right.textContent = 'unknown'
+    else {
+      part(right, 'old', `旧: ${d.oldText}`)
+      part(right, 'candidate', `候補: ${d.candidate}`)
+      part(right, 'requirements', `要求: ${list(d.requirements)}`)
+      part(right, 'anchors', `アンカー: ${list(d.anchors)}`)
+      part(right, 'patterns', `パタン: ${list(d.patterns)}`)
+    }
+  } else if(model.rightKind === 'merge'){
+    const t = input.threeWay
+    right.dataset.merge = ''
+    if(!t) right.textContent = 'unknown'
+    else {
+      right.dataset.autoMerge = 'false'
+      part(right, 'base', `旧版: ${t.base ?? 'unknown'}`)
+      part(right, 'theirs', `現行原本: ${t.theirs ?? 'unknown'}`)
+      part(right, 'mine', `自分の候補: ${t.mine ?? 'unknown'}`)
+      part(right, 'notice', '原本digestが変化しました。自動mergeはしません。')
+    }
   } else {
     right.textContent = model.rightKind === 'unknown' ? 'unknown' : (input.rightText ?? 'unknown')
   }
@@ -123,10 +149,10 @@ export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
 }
 
 // Mounts the shell as a CompareWorkspace viewer and wires toolbar and selection to a real editor.
-export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, onSelect, newOp}){
-  let right = rightKind, diff = null, lastSelection = null, lastError = null
+export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, onSelect, newOp, currentDigest, baseText, currentText}){
+  let right = rightKind, diff = null, merge = null, lastSelection = null, lastError = null
   const draw = () => renderSpecEditorShell(doc, host, {
-    tab, snapshotId, rightKind: right, rightText, elements, diff, draftState: editor.state
+    tab, snapshotId, rightKind: right, rightText, elements, diff, threeWay: merge, draftState: editor.state
   }, {select, action})
   function select(kind, source, id){
     const r = acceptSelection(kind, source, id)
@@ -140,9 +166,12 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
       if(id === 'undo') editor.undo()
       else if(id === 'redo') editor.redo()
       else if(id === 'diff'){
-        right = 'diff'
         const op = editor.draft.operations.at(-1)
-        diff = diffView({oldText: sel?.text ?? '', candidate: op?.replacement ?? '', impact: impact ?? {}})
+        const t = typeof currentDigest === 'string'
+          ? threeWay({base: baseText, theirs: currentText, mine: op?.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
+          : {conflict: false}
+        if(t.conflict){ right = 'merge'; merge = t }
+        else { right = 'diff'; merge = null; diff = diffView({oldText: sel?.text ?? '', candidate: op?.replacement ?? '', impact: impact ?? {}}) }
       }
       else if(id === 'validate') return editor.validate(check ?? (async () => ({ok:false, diagnostics:['check_unavailable']}))).then(draw)
       else if(id === 'add' || id === 'delete'){

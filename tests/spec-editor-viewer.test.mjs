@@ -38,7 +38,35 @@ test('editing: six toolbar buttons operate the real editor',()=>{
   press('undo');assert.equal(editor.draft.operations.length,0)
   press('redo');assert.equal(editor.draft.operations.length,1)
   press('diff');assert.equal(q(n=>n.dataset.pane==='right')[0].dataset.kind,'diff')
-  assert.match(q(n=>n.dataset.pane==='right')[0].textContent,/アンカー: "unknown"/)
+  assert.equal(q(n=>'anchors' in n.dataset)[0].textContent,'アンカー: unknown')
+  assert.equal(q(n=>'old' in n.dataset)[0].textContent,'旧: a1')
+  assert.equal(q(n=>'candidate' in n.dataset)[0].textContent,'候補: x')
+})
+test('diff DOM shows old, candidate and impact lists',()=>{
+  const editor=createSpecEditor({draftId:'d',artifactId:'a',baseSnapshotId:'s',baseDigest:'x'});editor.startEdit()
+  const host=new El('div')
+  const v=mountSpecEditor(doc,host,{editor,elements:els,snapshotId:'S1',impact:{requirements:['R1','R2'],anchors:[],patterns:['P1']},
+    newOp:sel=>({id:'n1',kind:'insert_after',range:{start:2,end:2},replacement:'x'})})
+  v.select('table_cell','gutter','c1');v.action('add');v.action('diff')
+  const t=n=>host.all().find(x=>n in x.dataset).textContent
+  assert.equal(t('requirements'),'要求: R1, R2');assert.equal(t('anchors'),'アンカー: なし');assert.equal(t('patterns'),'パタン: P1')
+})
+test('digest change shows three-way, no auto merge; same digest shows plain diff',()=>{
+  const mkm=cd=>{
+    const editor=createSpecEditor({draftId:'d',artifactId:'a',baseSnapshotId:'s',baseDigest:'x'});editor.startEdit()
+    const host=new El('div')
+    const v=mountSpecEditor(doc,host,{editor,elements:els,snapshotId:'S1',currentDigest:cd,baseText:'旧',currentText:'新原本',
+      newOp:()=>({id:'n1',kind:'insert_after',range:{start:2,end:2},replacement:'候補'})})
+    v.select('table_cell','gutter','c1');v.action('add');v.action('diff')
+    return {editor,host,right:host.all().find(n=>n.dataset.pane==='right')}
+  }
+  const a=mkm('y')
+  assert.equal(a.right.dataset.kind,'merge');assert.equal(a.right.dataset.autoMerge,'false')
+  const t=n=>a.host.all().find(x=>n in x.dataset).textContent
+  assert.equal(t('base'),'旧版: 旧');assert.equal(t('theirs'),'現行原本: 新原本');assert.equal(t('mine'),'自分の候補: 候補')
+  assert.equal(a.editor.draft.operations.length,1)
+  assert.equal(mkm('x').right.dataset.kind,'diff')
+  assert.equal(mkm(undefined).right.dataset.kind,'diff')
 })
 test('unresolved or empty byte span cannot be edited; selection source enforced',()=>{
   const {editor,v}=mk(true)
