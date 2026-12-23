@@ -4,6 +4,7 @@ and 8.3 scale/anomaly rules (pure decisions; unknown inputs yield 'unknown').
 import hashlib
 import json
 from itertools import islice
+from pathlib import Path
 from performance_summary import summarize_trials
 
 
@@ -53,6 +54,26 @@ def group_by_condition(records):
             raise ValueError('Duplicate condition')
         out[key] = record
     return out
+
+
+def save_measurement_report(path, records, *, fixture_digest):
+    """Store records (p50/p95/max, failedCount, rawTrials) as JSON; mixed or duplicate conditions are refused."""
+    if not isinstance(fixture_digest, str) or not fixture_digest.strip():
+        raise ValueError('fixture_digest is required')
+    records = list(records)
+    if not records:
+        raise ValueError('no measurement records')
+    group_by_condition(records)
+    for key in ('warmupCount', 'cacheClearMethod', 'rawTrials', 'failedCount', 'summary'):
+        if any(key not in record for record in records):
+            raise ValueError('record lacks ' + key)
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + '.tmp')
+    temp.write_text(json.dumps(dict(schemaVersion=1, fixtureDigest=fixture_digest, records=records),
+                               ensure_ascii=False, indent=2) + '\n', 'utf-8')
+    temp.replace(path)
+    return path
 
 
 MAX_PAGE_ITEMS = 1000

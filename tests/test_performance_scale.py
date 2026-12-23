@@ -118,6 +118,40 @@ class PerformanceScaleLimitTests(unittest.TestCase):
             self.assertEqual(ps.check_measurement_set([base, dict(base, **{key: 'x'})])['diagnostic'], code)
 
 
+class SaveMeasurementReportTests(unittest.TestCase):
+    def records(self):
+        kw = dict(warmup_count=0, cache_clear_method='new browser profile')
+        return [build_measurement('open', 'cold', ok(), **kw),
+                build_measurement('open', 'warm', ok(), **dict(kw, warmup_count=3))]
+
+    def test_saves_raw_trials_and_condition_metadata(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = ps.save_measurement_report(Path(folder) / 'sub' / 'r.json', self.records(), fixture_digest='sha256:aa')
+            data = json.loads(path.read_text('utf-8'))
+        self.assertEqual(data['fixtureDigest'], 'sha256:aa')
+        self.assertEqual([r['mode'] for r in data['records']], ['cold', 'warm'])
+        self.assertEqual(len(data['records'][0]['rawTrials']), 30)
+        self.assertEqual(data['records'][1]['warmupCount'], 3)
+        self.assertEqual(data['records'][0]['summary']['p95Ms'], 29)
+
+    def test_rejects_duplicate_condition_missing_digest_and_empty(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'r.json'
+            records = self.records()
+            with self.assertRaises(ValueError):
+                ps.save_measurement_report(path, records + records[:1], fixture_digest='d')
+            with self.assertRaises(ValueError):
+                ps.save_measurement_report(path, records, fixture_digest=' ')
+            with self.assertRaises(ValueError):
+                ps.save_measurement_report(path, [], fixture_digest='d')
+            with self.assertRaises(ValueError):
+                ps.save_measurement_report(path, [dict(metric='open', mode='cold')], fixture_digest='d')
+            self.assertFalse(path.exists())
+
+
 class PerformanceScaleNodeTests(unittest.TestCase):
     def test_node_contract_tests(self):
         r = subprocess.run(['node', '--test', 'tests/performance_scale.test.mjs'], cwd=ROOT,
