@@ -20,6 +20,7 @@ import evidence
 import model_loader
 import wave_model as wm
 import waveform
+import waveform_analysis
 from source_index import open_source
 
 CASES = json.loads((ROOT / "tests/contracts/verification-domain-detail-cases.json").read_text("utf-8"))["cases"]
@@ -191,6 +192,42 @@ class WaveD06(unittest.TestCase):
         a = {wm.ticks_to_femtoseconds(10 * n, "1ns") for n in range(1, 8)}
         b = {wm.ticks_to_femtoseconds(7000 * n, "1ps") for n in range(1, 11)}
         self.assertEqual(sorted(a & b), [70 * 10**6])
+
+
+class WaveD06Product(unittest.TestCase):
+    """clka: 10 ns period (1ns ticks). d: sampled in a 1ps-tick domain, changes at the 7 ns period of clkb."""
+    CLK = artifact(tickUnit="1ns")
+    DATA = artifact(tickUnit="1ps")
+    EVENTS = [dict(signalId=s, tick=t, value=v) for s, t, v in [
+        ("clka", 0, "0"), ("clka", 10, "1"), ("clka", 15, "0"), ("clka", 20, "1"),
+        ("d", 0, "0"), ("d", 7000, "1"), ("d", 14000, "0")]]
+
+    def sample(self, tick, **kw):
+        args = dict(mode="pre", covered_ranges=[(0, 100000)], clock_signal="clka", edge="rise",
+                    clock_ranges=[(0, 100)])
+        return waveform_analysis.evaluate_at_edge(
+            self.EVENTS, kw.pop("clock", self.CLK), kw.pop("data", self.DATA), "d", tick, **dict(args, **kw))
+
+    def test_edge_maps_by_absolute_time_not_cycle_number(self):
+        first = self.sample(10)
+        self.assertEqual((first["status"], first["correspondence"], first["value"]), ("known", "absolute-time", "1"))
+        second = self.sample(20)
+        self.assertEqual((second["status"], second["value"]), ("known", "0"))
+
+    def test_fault_cycle_number_equality_is_not_used(self):
+        # cycle 1 of the 7 ns domain is tick 7000; clka cycle 1 (10 ns) must not be mapped there.
+        self.assertEqual(waveform_analysis.correspond(10, "1ns", "1ps")["tick"], 10000)
+        self.assertNotEqual(waveform_analysis.correspond(10, "1ns", "1ps")["tick"], 7000)
+        self.assertEqual(self.sample(12)["reason"], "no-clock-edge")
+        self.assertEqual(self.sample(15)["reason"], "clock-edge-direction-mismatch")
+
+    def test_fault_unaligned_domains_are_unknown(self):
+        got = self.sample(10, data=artifact(tickUnit="3ps"))
+        self.assertEqual((got["status"], got["reason"]), ("unknown", "not-aligned-to-target-tick"))
+
+    def test_fault_other_run_is_not_mixed(self):
+        got = self.sample(10, data=artifact(tickUnit="1ps", runId="run2"))
+        self.assertEqual(got["reason"], "artifact-mismatch")
 
 
 class FixtureCase(unittest.TestCase):
