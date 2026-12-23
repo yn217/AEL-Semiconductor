@@ -177,7 +177,7 @@ def envelope(text, **kw):
 
 
 def resolver(request):
-    return {"materials": [{"artifactId": "A1", "text": "x"}], "allowedArtifactIds": ["A1"]}
+    return {"materials": [{"artifactId": "A1", "text": "x q"}], "allowedArtifactIds": ["A1"]}
 
 
 def adapter(**kw):
@@ -300,6 +300,43 @@ class AdapterRunTest(unittest.TestCase):
         r = self.run_with(lambda *a, **k: FakeResponse(envelope(good_text("T1"))),
                           ad=adapter(context_resolver=picky), req=other)
         self.assertEqual(r.status, "blocked")
+
+    def test_payload_uses_prompt_sections_with_untrusted_materials(self):
+        seen = {}
+
+        def opener(http, timeout):
+            seen["payload"] = json.loads(http.data)
+            return FakeResponse(envelope(good_text("T1")))
+        self.run_with(opener)
+        payload = seen["payload"]
+        self.assertEqual(payload["instructions"], pp.FIXED_ROLE)
+        body = json.loads(payload["input"])
+        self.assertEqual(set(body), {"instructions", "targetKeys", "outputSchema", "materials"})
+        self.assertEqual(body["targetKeys"], ["T1"])
+        self.assertEqual(body["materials"]["trust"], "untrusted-data")
+        self.assertEqual(payload["text"]["format"]["schema"], body["outputSchema"])
+
+    def test_quote_absent_from_material_is_rejected(self):
+        text = json.dumps({"results": [item("T1", evidenceRefs=[{"artifactId": "A1", "quote": "invented"}])]})
+        r = self.run_with(lambda *a, **k: FakeResponse(envelope(text)))
+        self.assertEqual((r.status, r.parsedOutput["committed"], r.parsedOutput["unprocessed"]),
+                         ("invalid_output", [], ["T1"]))
+        self.assertEqual(r.parsedOutput["rejected"][0]["targetKey"], "T1")
+
+    def test_unknown_is_displayed_undetermined_never_confirmed(self):
+        text = json.dumps({"results": [item("T1", candidates=[], evidenceRefs=[], unresolved=["no rule in spec"]),
+                                       item("T2")]})
+        req = providers.ModelRequest.from_dict({**REQ, "allowedTargetKeys": ["T1", "T2"]})
+        r = self.run_with(lambda *a, **k: FakeResponse(envelope(text)), req=req)
+        self.assertEqual(r.parsedOutput["display"], {"T1": "undetermined", "T2": "candidate"})
+        self.assertNotIn("confirmed", r.parsedOutput["display"].values())
+
+    def test_material_without_text_cannot_support_a_quote(self):
+        def no_text(request):
+            return {"materials": [{"artifactId": "A1"}], "allowedArtifactIds": ["A1"]}
+        r = self.run_with(lambda *a, **k: FakeResponse(envelope(good_text("T1"))),
+                          ad=adapter(context_resolver=no_text))
+        self.assertEqual((r.status, r.parsedOutput["committed"]), ("invalid_output", []))
 
     def test_requires_model_request_type(self):
         with self.assertRaises(TypeError):

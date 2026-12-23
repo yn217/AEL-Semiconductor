@@ -76,10 +76,30 @@ def _check_item(item, allowed_targets, allowed_artifacts):
     return None
 
 
-def check_response(text, target_keys, allowed_artifact_ids, finish_reason=None):
+def check_quotes(items, material_texts):
+    """Split items into those whose every evidence quote appears verbatim in its artifact's text and the rest."""
+    kept, rejected = [], []
+    for item in items:
+        text_of = lambda ref: material_texts.get(ref["artifactId"])
+        bad = [r for r in item["evidenceRefs"]
+               if not isinstance(text_of(r), str) or r["quote"] not in text_of(r)]
+        if bad:
+            rejected.append({"targetKey": item["targetKey"], "reason": "evidence quote not found in material"})
+        else:
+            kept.append(item)
+    return {"committed": kept, "rejected": rejected}
+
+
+def display_state(item):
+    """'undetermined' when nothing is proposed or reasons remain unresolved; never 'confirmed'."""
+    return "undetermined" if item["unresolved"] or not item["candidates"] else "candidate"
+
+
+def check_response(text, target_keys, allowed_artifact_ids, finish_reason=None, material_texts=None):
     """Return {status, committed, rejected, unprocessed}; candidates are never approved."""
     targets, artifacts = set(target_keys), set(allowed_artifact_ids)
-    base = {"approved": False, "committed": [], "rejected": [], "unprocessed": sorted(targets)}
+    base = {"approved": False, "committed": [], "rejected": [], "unprocessed": sorted(targets),
+            "display": {}}
     if finish_reason in _TRUNCATED:
         return dict(base, status="partial", diagnostics=["truncated response not adopted"])
     try:
@@ -99,7 +119,11 @@ def check_response(text, target_keys, allowed_artifact_ids, finish_reason=None):
         else:
             seen.add(key)
             committed.append(item)
+    if material_texts is not None:
+        quoted = check_quotes(committed, material_texts)
+        committed, rejected = quoted["committed"], rejected + quoted["rejected"]
     unprocessed = sorted(targets - {c["targetKey"] for c in committed})
     status = "success" if not rejected and not unprocessed else ("partial" if committed else "invalid_output")
     return {"status": status, "approved": False, "committed": committed, "rejected": rejected,
-            "unprocessed": unprocessed, "diagnostics": []}
+            "unprocessed": unprocessed, "diagnostics": [],
+            "display": {c["targetKey"]: display_state(c) for c in committed}}

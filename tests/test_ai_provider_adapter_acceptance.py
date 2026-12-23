@@ -159,7 +159,6 @@ class AI8703EvidenceAndVersion(unittest.TestCase):
         with self.assertRaises(ValueError):
             task_router.validate_rtl_response(model, rtl_task(True), None, None, None, {})
 
-    @unittest.expectedFailure
     def test_evidence_quote_must_exist_in_material(self):
         # docs/87 AI-87-03: 根拠不存在. The quote text must be checked against the supplied material.
         material = {"ART-A": "the fifo is full when count equals depth"}

@@ -391,14 +391,16 @@ class ResponsesAdapter:
                 return done("invalid_output", ["provider returned no completed text output"],
                             usage=usage, modelVersion=model_version)
             text = ""
-        checked = provider_prompt.check_response(text, request.allowedTargetKeys, allowed_artifacts, finish)
+        material_texts = {m["artifactId"]: m.get("text") for m in resolved["materials"]}
+        checked = provider_prompt.check_response(text, request.allowedTargetKeys, allowed_artifacts, finish,
+                                                 material_texts)
         extra = {"usage": usage}
         if model_version:
             extra["modelVersion"] = model_version
         if finish:
             extra["finishReason"] = finish
         return done(checked["status"], checked["diagnostics"],
-                    parsedOutput={k: checked[k] for k in ("approved", "committed", "rejected", "unprocessed")},
+                    parsedOutput={k: checked[k] for k in ("approved", "committed", "rejected", "unprocessed", "display")},
                     **extra)
 
     def generate(self, task, assignment):
