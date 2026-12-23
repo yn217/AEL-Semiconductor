@@ -3720,6 +3720,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(address_space_view.read_view(
                 model.snapshot_id, model.profile,
                 [r for kind in address_space_view.KINDS for r in model.by_kind.get(kind, [])])))
+        domain_route = re.fullmatch(r"/api/clock-reset-domain/([a-f0-9]{64})", request_url.path)
+        if domain_route:
+            import clock_reset_view
+            model = next((m for m in versions if m.snapshot_id == domain_route[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Unexpected query")
+            return self.send(encode(clock_reset_view.read_view(
+                model.snapshot_id, model.profile,
+                [r for kind in clock_reset_view.KINDS for r in model.by_kind.get(kind, [])])))
         coherency_route = re.fullmatch(r"/api/coherency/([a-f0-9]{64})", request_url.path)
         if coherency_route:
             import coherency_view

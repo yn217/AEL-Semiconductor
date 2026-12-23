@@ -586,6 +586,19 @@ bindLazyButton(addressSpaceButton,async()=>{
       detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
   }})
 },error=>{$('notice').textContent=error.message})
+const clockResetButton=document.createElement('button')
+clockResetButton.textContent='クロックドメイン'
+diagnosticsButton.before(clockResetButton)
+bindLazyButton(clockResetButton,async()=>{
+  const {setupClockResetDomain}=await import('../features/contracts/clock-reset-domain.mjs')
+  setupClockResetDomain(clockResetButton,{request:fetch,snapshot,jump:(kind,ref)=>{
+    const anchor=kind==='source'?byKind('Anchor').find(a=>a.id===ref&&a.valid):null
+    const file=kind==='source'?null:files.find(f=>f.id===ref||f.path===ref)
+    if(!anchor&&!file){$('notice').textContent='リンク先を解決できません: '+ref;return}
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{
+      detail:anchor?{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[ref]}:{artifact:file.id,search:true}}))
+  }})
+},error=>{$('notice').textContent=error.message})
 const coherencyButton=document.createElement('button')
 coherencyButton.textContent='コヒーレンシ'
 diagnosticsButton.before(coherencyButton)

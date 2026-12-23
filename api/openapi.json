@@ -4410,6 +4410,47 @@
         }
       }
     },
+    "/api/clock-reset-domain/{snapshot}": {
+      "get": {
+        "operationId": "readClockResetDomain",
+        "description": "Returns the snapshot-pinned clock domain matrix (docs/40 8.4 candidate, not a formal type): cells per clock pair with the crossings placed in them and the links (circuit, SDC, source anchor, evidence) the records declare. A relation, clock assignment or link the records do not state is unknown/null and is never inferred. Crossings without a stated clock are listed under unassigned.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Domain matrix view; status is unknown when no accepted record exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "status", "clocks", "cells", "crossings", "unassigned", "findings"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "status": {"enum": ["ok", "unknown"]},
+                    "reason": {"type": ["string", "null"]},
+                    "clocks": {"type": "array", "items": {"type": "string"}},
+                    "cells": {"type": "array", "items": {"type": "object"}},
+                    "crossings": {"type": "array", "items": {"type": "object"}},
+                    "unassigned": {"type": "array", "items": {"type": "object"}},
+                    "findings": {"type": "array", "items": {"type": "object"}}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unexpected query.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/configuration-diff/{base}/{target}": {
       "get": {
         "operationId": "readConfigurationDiff",
