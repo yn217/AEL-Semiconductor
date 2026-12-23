@@ -194,6 +194,26 @@ def ordering_candidate_rows(table_id, profile_id, snapshot, candidates):
     return rows, registrations
 
 
+def arbitration_candidate_rows(table_id, profile_id, rows, kind="decision"):
+    """Register arbitration_exploration.explore() rows of one kind as unverified rows.
+
+    Only unexplored and stale rows are registered; explored, unknown and not_applicable ones are
+    skipped. Returns (rows, registrations) with candidate id -> row id."""
+    out, registrations = [], {}
+    for item in rows:
+        if item["kind"] != kind or item["state"] not in ("unexplored", "stale"):
+            continue
+        selections = {"arbitrationKind": kind, "arbitrationCandidate": item["id"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                        dimensions=list(item["dimensions"]),
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return out, registrations
+
+
 def soc_candidate_rows(table_id, profile_id, rows):
     """Register SoC cross-IP candidates (soc_exploration.evaluate()["rows"]) as unverified rows.
 

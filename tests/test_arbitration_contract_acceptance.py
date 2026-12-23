@@ -102,7 +102,6 @@ class ArbitrationAcceptance(unittest.TestCase):
     def test_ARB_D04_lock_release_boundary(self):
         self.pair("ARB-D04", D04_IN, 2, "grant", 1)
 
-    @unittest.expectedFailure
     def test_ARB_D05_fairness_assumption_missing(self):
         p = product()
         base = {"bound": 8, "unit": "cycle", "scope": "arb0",
@@ -131,7 +130,6 @@ class ArbitrationAcceptance(unittest.TestCase):
             self.assertTrue(f)
             self.assertTrue(f[0].get("basis"), "basis must be shown")
 
-    @unittest.expectedFailure
     def test_AT03_undefined_unjudged_not_applicable_distinct(self):
         p = product()
         st = {p.classify(x)["status"] for x in (
@@ -150,7 +148,6 @@ class ArbitrationAcceptance(unittest.TestCase):
         self.assertEqual(p.locate_from_anchor(fwd["rtl_anchor"])["rule"], f["rule"])
         self.assertEqual(p.locate_from_anchor(fwd["spec_anchor"])["rule"], f["rule"])
 
-    @unittest.expectedFailure
     def test_AT05_stale_after_profile_or_snapshot_change(self):
         p = product()
         ev = {"rule": "ARB-D01", "status": "pass", "profile": "p1", "snapshot": "s1"}

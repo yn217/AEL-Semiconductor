@@ -130,6 +130,44 @@ def fairness_verdict(bound, required, confirmed, observed_max_wait=None):
     return dict(status="not_refuted_in_trace", missing=[], reason="finite trace; not a proof")
 
 
+def _absent(value):
+    if isinstance(value, dict):
+        return value.get("state") != "specified"
+    return value is None or value == "" or value == UNKNOWN or value == []
+
+
+def judge_fairness(fairness, finite_run_only=False):
+    """docs/43 9.1 Fairness {bound, unit, assumptions, scope}. Never 'proven': at best the declared
+    assumptions are taken as given ('assumed_holds'), and a finite run only 'not_refuted_in_trace'."""
+    if not isinstance(fairness, dict):
+        raise ValueError("fairness must be a dict")
+    missing = [k for k in ("bound", "unit", "scope", "assumptions") if _absent(fairness.get(k))]
+    if missing:
+        return dict(status="unknown", missing=missing, reason="fairness fields or assumptions missing")
+    return dict(status="not_refuted_in_trace" if finite_run_only else "assumed_holds", missing=[],
+                reason="holds only under the declared assumptions; not a proof")
+
+
+def classify(item):
+    """Distinguish undefined / unjudged / not_applicable (43-AT-03); nothing is merged into pass or fail."""
+    if item.get("applicable") is False:
+        return dict(status="not_applicable")
+    if item.get("defined") is False:
+        return dict(status="undefined")
+    if item.get("defined") is True and item.get("evaluated") is True:
+        return dict(status="judged")
+    return dict(status="unjudged")
+
+
+def current_status(evidence, profile, snapshot):
+    """Old evidence is never reported as current (43-AT-05); evidence without profile/snapshot is unknown."""
+    if evidence.get("profile") is None or evidence.get("snapshot") is None:
+        return "unknown"
+    if (evidence["profile"], evidence["snapshot"]) != (profile, snapshot):
+        return "stale"
+    return evidence.get("status", "unknown")
+
+
 # --- Arbitration contract view (docs/43 9.4): requester table, grant/accept timeline, pointer update.
 # Derived from spec text; unstated rules are returned as "unknown".
 UNKNOWN = "unknown"

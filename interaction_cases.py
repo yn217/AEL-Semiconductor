@@ -162,6 +162,18 @@ def classify_interaction_pairs(case, operations):
                 behaviorVerified=False)
 
 
+def arbitration_interaction_candidates(table_id, profile_id, rows):
+    """Register the interaction-kind arbitration_exploration.explore() rows (docs/43 9.3) for 34.
+
+    Each candidate names the interacting dimensions only; timing and resource relations stay
+    undeclared and behavior is never verified. Returns (candidates, registrations)."""
+    from decision_table import arbitration_candidate_rows
+    registered, registrations = arbitration_candidate_rows(table_id, profile_id, rows, kind="interaction")
+    return ([dict(id=r["id"], candidateId=r["candidateId"], dimensions=r["dimensions"],
+                  timing="unknown", resource="unknown", behaviorVerified=False) for r in registered],
+            registrations)
+
+
 def split_ref_pairs(split, ref_domains):
     """Pair the refs of a condition split by clock domain; refs in different (or undeclared)
     domains stay unexpanded and no timing relation is inferred between them."""

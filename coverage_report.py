@@ -257,6 +257,23 @@ def map_ordering_candidates_to_obligations(registrations, mapping, known_obligat
     return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
 
 
+def known_obligation_ids(obligations, profile_id):
+    """IDs of real 09 VerificationObligation records usable for mapping in this profile.
+
+    Deprecated records and records of other profiles are excluded."""
+    return {o["id"] for o in obligations if o.get("kind") == "VerificationObligation"
+            and o.get("profileId") == profile_id and o.get("lifecycle") != "deprecated"}
+
+
+def map_arbitration_candidates_to_obligations(registrations, mapping, obligations, profile_id):
+    """Map registered arbitration candidates (docs/43 9.3) to real 09 obligations.
+
+    mapping: {candidate id: [obligation ids]} supplied by a reviewer; no mapping is inferred from
+    obligation text. Unknown, other-profile or deprecated obligation IDs leave the candidate unmapped."""
+    return map_interrupt_candidates_to_obligations(
+        registrations, mapping, known_obligation_ids(obligations, profile_id))
+
+
 def map_soc_candidates_to_obligations(registrations, evaluated_rows, known_obligation_ids):
     """Map registered SoC cross-IP candidates to 09 obligations.
 
