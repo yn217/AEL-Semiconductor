@@ -98,5 +98,72 @@ class IndexMigration(unittest.TestCase):
         self.assertFalse(self.stage.exists())
 
 
+class IndexSwitchRollback(IndexMigration):
+    def test_activate_then_rollback_restores_old_bytes(self):
+        build(self.src, False)
+        old = self.src.read_bytes()
+        im.migrate_index(self.src, self.stage)
+        im.activate(self.src, self.stage)
+        self.assertEqual(im.classify(self.src), "m2_typed")
+        self.assertFalse(self.stage.exists())
+        self.assertEqual(Path(str(self.src) + ".prev").read_bytes(), old)
+        im.rollback(self.src)
+        self.assertEqual(self.src.read_bytes(), old)
+        self.assertEqual(im.classify(self.src), "v1")
+        self.assertEqual(im.classify(Path(str(self.src) + ".rolledback")), "m2_typed")
+
+    def test_old_m2_is_reversible(self):
+        build(self.src, True)
+        old = self.src.read_bytes()
+        im.migrate_index(self.src, self.stage)
+        im.activate(self.src, self.stage)
+        im.rollback(self.src)
+        self.assertEqual(self.src.read_bytes(), old)
+        self.assertEqual(im.classify(self.src), "m2_old")
+
+    def test_activate_rejects_untyped_stage_and_typed_live(self):
+        build(self.src, False)
+        other = self.d / "other.db"
+        build(other, False)
+        with self.assertRaisesRegex(im.MigrationRejected, "stage_not_typed"):
+            im.activate(self.src, other)
+        self.assertEqual(im.classify(self.src), "v1")
+        self.assertFalse(Path(str(self.src) + ".prev").exists())
+        im.migrate_index(self.src, self.stage)
+        with self.assertRaisesRegex(im.MigrationRejected, "live_not_old"):
+            im.activate(self.stage, self.stage)
+        with self.assertRaisesRegex(im.MigrationRejected, "missing_file"):
+            im.activate(self.src, self.d / "none.db")
+
+    def test_activate_rejects_existing_prev_and_keeps_both(self):
+        build(self.src, False)
+        im.migrate_index(self.src, self.stage)
+        Path(str(self.src) + ".prev").write_bytes(b"keep")
+        with self.assertRaisesRegex(im.MigrationRejected, "prev_exists"):
+            im.activate(self.src, self.stage)
+        self.assertEqual(im.classify(self.src), "v1")
+        self.assertTrue(self.stage.exists())
+        self.assertEqual(Path(str(self.src) + ".prev").read_bytes(), b"keep")
+
+    def test_rollback_rejected_without_activate_or_with_typed_prev(self):
+        build(self.src, False)
+        with self.assertRaisesRegex(im.MigrationRejected, "no_prev"):
+            im.rollback(self.src)
+        im.migrate_index(self.src, self.stage)
+        Path(str(self.src) + ".prev").write_bytes(self.stage.read_bytes())
+        with self.assertRaisesRegex(im.MigrationRejected, "prev_not_old"):
+            im.rollback(self.src)
+        self.assertEqual(im.classify(self.src), "v1")
+
+    def test_old_version_never_published_as_new_by_rollback_twice(self):
+        build(self.src, False)
+        im.migrate_index(self.src, self.stage)
+        im.activate(self.src, self.stage)
+        im.rollback(self.src)
+        with self.assertRaisesRegex(im.MigrationRejected, "no_prev"):
+            im.rollback(self.src)
+        self.assertEqual(im.classify(self.src), "v1")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
