@@ -785,6 +785,120 @@ def dynamic_select(endpoint, candidate_lo=None, candidate_hi=None, certainty="co
             "certainty": certainty}
 
 
+def lsb_offset(left, right, index):
+    return index_to_offset(declared_range(left, right), index)
+
+
+def declared_index(left, right, offset):
+    return offset_to_index(declared_range(left, right), offset)
+
+
+def _pos_width(value, name):
+    if type(value) is not int or value < 1:
+        raise IRError("width", f"{name} must be a positive integer")
+    return value
+
+
+def _check_value(value, width):
+    if type(value) is not int or value < 0 or value >> width:
+        raise IRError("value", f"value does not fit in {width} bits")
+
+
+def sign_extend(value, from_width, to_width):
+    _pos_width(from_width, "from_width"), _pos_width(to_width, "to_width")
+    if to_width < from_width:
+        raise IRError("conversion", f"sign_extend cannot narrow {from_width} to {to_width}")
+    _check_value(value, from_width)
+    if value >> (from_width - 1):
+        value |= ((1 << to_width) - 1) ^ ((1 << from_width) - 1)
+    return value
+
+
+def zero_extend(value, from_width, to_width):
+    _pos_width(from_width, "from_width"), _pos_width(to_width, "to_width")
+    if to_width < from_width:
+        raise IRError("conversion", f"zero_extend cannot narrow {from_width} to {to_width}")
+    _check_value(value, from_width)
+    return value
+
+
+def truncate(value, from_width, to_width):
+    _pos_width(from_width, "from_width"), _pos_width(to_width, "to_width")
+    if to_width > from_width:
+        raise IRError("conversion", f"truncate cannot widen {from_width} to {to_width}")
+    _check_value(value, from_width)
+    return value & ((1 << to_width) - 1)
+
+
+def concat(parts):
+    """parts: [(name, width)] MSB first. Returns total width and each part's LSB offset."""
+    if not parts:
+        raise IRError("concat", "concat needs at least one part")
+    offset, placed = 0, []
+    for name, width in reversed(list(parts)):
+        placed.append({"name": name, "lsbOffset": offset, "length": _pos_width(width, "part width")})
+        offset += width
+    return {"width": offset, "parts": list(reversed(placed))}
+
+
+def slice_bits(width, msb, lsb):
+    """Normalized LSB-based slice of a [width-1:0] vector."""
+    _pos_width(width, "width")
+    if type(msb) is not int or type(lsb) is not int or lsb < 0 or msb < lsb or msb >= width:
+        raise IRError("range", f"slice [{msb}:{lsb}] is outside [{width - 1}:0]")
+    return {"lsbOffset": lsb, "length": msb - lsb + 1}
+
+
+def select_dependency(width, index):
+    """Constant index -> exactly that bit; anything else -> the whole range, conservative."""
+    _pos_width(width, "width")
+    if type(index) is int:
+        if not 0 <= index < width:
+            raise IRError("range", f"index {index} is outside [{width - 1}:0]")
+        return {"lsbOffset": index, "length": 1, "certainty": "definite"}
+    return {"lsbOffset": 0, "length": width, "certainty": "conservative"}
+
+
+def connect(source_endpoint, target_endpoint, source_width, target_width, conversion=None,
+            snapshot_id=None, profile_id=None, source_spans=(), reason=None, diagnostic_refs=()):
+    """Connection node plus, when widths change, a separate conversion node.
+
+    Differing known widths need an explicit conversion kind (none is guessed); unknown widths need a diagnostic
+    reference and get no bitMapping.
+    """
+    known = _width(source_width) is not None and _width(target_width) is not None
+    spans = list(source_spans)
+    if not spans and not reason:
+        raise IRError("IR-SPAN", "a connection without a source span needs a generated reason")
+    if known and source_width != target_width and conversion in (None, "none"):
+        raise IRError("conversion", f"widths {source_width} and {target_width} differ: conversion kind is required")
+    if not known and not diagnostic_refs:
+        raise IRError("width", "unknown width needs a diagnostic reference")
+    kind = conversion or "none"
+    if kind != "none" and kind not in CONVERSIONS:
+        raise IRError("conversion", f"unsupported conversion {kind!r}")
+    mapping = []
+    if known:
+        mapping = [bit_segment(source_endpoint, target_endpoint, 0, 0, min(source_width, target_width))]
+    digest = sha256(json.dumps([source_endpoint, target_endpoint, kind, source_width, target_width,
+                                snapshot_id, profile_id], sort_keys=True).encode()).hexdigest()
+    origin = {"adapter": "ir", "version": "1", "inputDigest": "none", "sourceSpans": spans}
+    if reason:
+        origin["reason"] = reason
+    node = {"id": "CONN-" + digest[:12], "kind": "Connection", "layer": "elaborated",
+            "snapshotId": snapshot_id, "profileId": profile_id, "origin": origin,
+            "quality": "complete" if known else "unresolved", "diagnosticRefs": list(diagnostic_refs),
+            "sourceEndpoints": [source_endpoint], "targetEndpoints": [target_endpoint], "bitMapping": mapping,
+            "conversion": {"kind": kind, "sourceWidth": str(source_width) if _width(source_width) else None,
+                           "targetWidth": str(target_width) if _width(target_width) else None},
+            "sourceSpans": spans}
+    conv = None
+    if kind != "none":
+        conv = conversion_node(kind, source_endpoint, target_endpoint, source_width, target_width)
+        conv["connectionId"] = node["id"]
+    return {"connection": node, "conversionNode": conv}
+
+
 def analyze_drivers(net_id, net_kind, drivers):
     """drivers: [{"id", "condition"?, "direction"?}]. No resolution or priority is inferred."""
     ids = [d["id"] for d in drivers]

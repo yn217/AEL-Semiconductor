@@ -57,7 +57,6 @@ class SemiconductorIrAcceptance(unittest.TestCase):
         self.assertNotEqual(leaves["top.u8"]["parameters"], leaves["top.u16"]["parameters"])
         self.assertEqual(len({r["module"] for r in leaves.values()}), 1)
 
-    @unittest.expectedFailure
     def test_IR_D02_index_conversion_between_descending_and_ascending_ranges(self):
         m = ir()
         self.assertEqual([m.lsb_offset(7, 0, i) for i in (0, 3, 7)], [0, 3, 7])
@@ -66,7 +65,6 @@ class SemiconductorIrAcceptance(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.lsb_offset(7, 0, 8)
 
-    @unittest.expectedFailure
     def test_IR_D03_concat_slice_and_sign_extension(self):
         m = ir()
         self.assertEqual(m.sign_extend(0b1000, 4, 8), 0b11111000)
@@ -78,7 +76,6 @@ class SemiconductorIrAcceptance(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.slice_bits(width=8, msb=9, lsb=2)
 
-    @unittest.expectedFailure
     def test_IR_D04_dynamic_index_depends_conservatively_on_whole_range(self):
         m = ir()
         dep = m.select_dependency(width=8, index="i")
@@ -122,7 +119,6 @@ class SemiconductorIrAcceptance(unittest.TestCase):
         stale = m.analyze_incremental(m.analyze(before), after, force_wrong=True)
         self.assertNotEqual(stale, m.analyze(after))
 
-    @unittest.expectedFailure
     def test_SYS_89_01_instances_slices_and_blackbox_are_distinguished(self):
         result = elaborate(TWO_WIDTHS)
         self.assertEqual(len([r for r in result["items"] if r["module"] == "leaf"]), 2)
