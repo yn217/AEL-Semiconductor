@@ -292,7 +292,20 @@ def analyze(inventory, source_text, manifest=None, run_id=None, required_monitor
         actual.append(dict(path=comp.get("path"), runId=comp["runId"], declaredClass=declared, actualClass=act,
                            overridden=bool(act and declared and act != declared),
                            status="observed" if act else "unknown"))
+    role_of = {c["name"]: c.get("role") for c in classes}
+    checker_links = []
+    for c in connects:
+        dst = port_of(c["toExpr"])
+        if dst and role_of.get(dst["class_"]) == "uvm_scoreboard":
+            src = port_of(c["fromExpr"])
+            checker_links.append(dict(fromExpr=c["fromExpr"], toExpr=c["toExpr"], checker=dst["class_"],
+                                      fromClass=src["class_"] if src else None, span=c["span"],
+                                      quality="static_candidate"))
+    stimulus_links = [dict(sequence=s["name"], span=s["span"], quality="static_candidate",
+                           driver=UNKNOWN, reason="sequence-to-driver binding is a run-time fact")
+                      for s in index["sequences"]]
     return dict(level="syntax_only", index=index, spans=spans, candidates=candidates,
+                checkerLinks=checker_links, stimulusLinks=stimulus_links,
                 connections=connection_rows, runtime=dict(used=manifest_used, components=actual, connections=m_connections,
                                                reconciliation=_reconcile(connects, m_connections, complete_conn) if manifest_used else []),
                 diagnostics=diagnostics)

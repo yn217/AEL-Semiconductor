@@ -128,7 +128,6 @@ class UvmDetailAcceptance(unittest.TestCase):
         self.assertEqual(diags(unobs, "required_monitor_unobserved")[0]["status"], "error")
         self.assertEqual(diags(unobs, "monitor_unconnected"), [])
 
-    @unittest.expectedFailure
     def test_d05_checker_comparison_and_sequence_stimulus_linked_separately(self):
         r = run()
         self.assertEqual([s["span"]["startLine"] for s in r["spans"]["connect"]], [CONNECT_LINE])
@@ -136,6 +135,13 @@ class UvmDetailAcceptance(unittest.TestCase):
         self.assertIn("checkerLinks", r, "no checker comparison link is produced")
         self.assertIn("stimulusLinks", r, "no sequence stimulus link is produced")
         self.assertNotEqual(r["checkerLinks"], r["stimulusLinks"])
+        self.assertEqual([(l["checker"], l["span"]["startLine"]) for l in r["checkerLinks"]], [("sb", CONNECT_LINE)])
+        self.assertEqual([l["sequence"] for l in r["stimulusLinks"]], ["seq"])
+        self.assertEqual(r["stimulusLinks"][0]["driver"], "unknown")
+
+    def test_d05_no_links_without_connect_or_sequence(self):
+        r = run(FIXTURE.replace("m.ap.connect(s.imp);", "").replace("class seq extends uvm_sequence #(tx);", "class seq extends uvm_object;"))
+        self.assertEqual((r["checkerLinks"], r["stimulusLinks"]), ([], []))
 
     def test_d06_runs_not_mixed(self):
         m = manifest("r2", components=[dict(path="top.env.d0", declaredClass="drv", actualClass="drv2")])
