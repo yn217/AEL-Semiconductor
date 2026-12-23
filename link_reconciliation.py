@@ -66,13 +66,61 @@ def _edges(model):
                 edges.append((req, "result", run["id"], res["patternId"] + "/" + res["checkpointId"], (),
                               (run.get("revision"), res["status"])))
         for cov in run.get("coverageMeasurements", []):
+            art = records.get(cov["artifactId"])
+            if records.get(cov["requirementId"], {}).get("kind") != "Requirement":
+                problems.append(dict(code="TARGET-MISSING", requirement=cov["requirementId"], target=cov["requirementId"], via=run["id"]))
+            if not art or art.get("kind") != "Artifact" or art.get("artifactKind") != "coverage":
+                problems.append(dict(code="TARGET-MISSING", requirement=cov["requirementId"], target=cov["artifactId"], via=run["id"]))
+            elif art.get("contentHash") != cov.get("contentHash"):
+                problems.append(dict(code="VERSION-MISMATCH", requirement=cov["requirementId"], target=cov["artifactId"], via=run["id"]))
             edges.append((cov["requirementId"], "coverage", cov["artifactId"], run["id"], (),
                           (run.get("revision"), cov.get("contentHash"))))
     return edges, problems
 
 
+def _reverse_from_targets(model):
+    """Target-first walk over raw records, sharing no code path with _edges: {(requirement, category, target)}."""
+    records = model.records
+    traces = [r for r in records.values() if r.get("kind") == "Trace"]
+
+    def reqs_of_pattern(pid):
+        return {t["from"]["id"] for t in traces if t["relation"] == "verified_by" and t["to"]["id"] == pid}
+
+    found = set()
+    for art in records.values():
+        if art.get("kind") != "Artifact" or art.get("artifactKind") not in _ART_CATEGORY:
+            continue
+        cat = _ART_CATEGORY[art["artifactKind"]]
+        for r in records.values():
+            if r.get("kind") == "Requirement" and any(
+                    records.get(a, {}).get("artifact") == art["id"] for a in r.get("sourceAnchors", [])):
+                found.add((r["id"], cat, art["id"]))
+        for t in traces:
+            if t["to"]["id"] != art["id"]:
+                continue
+            src = t["from"]["id"]
+            if t["relation"] == "implemented_by" and records.get(src, {}).get("kind") == "Requirement":
+                found.add((src, cat, art["id"]))
+            elif t["relation"] in ("observed_by", "realized_by") and records.get(src, {}).get("kind") == "VerificationPattern":
+                found.update((q, cat, art["id"]) for q in reqs_of_pattern(src))
+    for run in records.values():
+        if run.get("kind") != "EvidenceRun":
+            continue
+        for res in run.get("results", []):
+            found.update((q, "result", run["id"]) for q in reqs_of_pattern(res["patternId"]))
+        for cov in run.get("coverageMeasurements", []):
+            found.add((cov["requirementId"], "coverage", cov["artifactId"]))
+    return found
+
+
 def reconcile(model):
     edges, problems = _edges(model)
+    independent = _reverse_from_targets(model)
+    forward_keys = {(e[0], e[1], e[2]) for e in edges if e[1] != "pattern"}
+    for req, cat, target in sorted(forward_keys - independent):
+        problems.append(dict(code="REVERSE-MISSING", requirement=req, target=target, via=cat))
+    for req, cat, target in sorted(independent - forward_keys):
+        problems.append(dict(code="FORWARD-MISSING", requirement=req, target=target, via=cat))
     forward = defaultdict(set)
     reverse = defaultdict(set)
     for req, cat, target, via, anchors, version in edges:
