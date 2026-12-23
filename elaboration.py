@@ -159,6 +159,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                     items=[], truncated=False, unresolved=unresolved,
                     errorCount=len(errors), errorsTruncated=len(errors) >= opts.errorLimit)
     rows, port_count, unselected, unselected_truncated = [], 0, [], False
+    drivers = {}
     # A partial result stays marked partial even when a limit also stops the walk.
     carried = dict(partial=True, unresolved=unresolved, errorCount=len(errors), errorsTruncated=False) if partial else {}
     scopes = (slang.ast.InstanceSymbol, slang.ast.GenerateBlockArraySymbol,
@@ -184,7 +185,9 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                 artifactId=artifact, line=manager.getLineNumber(loc),
                 parameters={p.name: str(p.value)[:256] for p in symbol.body.parameters},
                 ports=[dict(name=p.name, type=str(p.type)[:256], direction=str(p.direction))
-                       for p in ports[:100]], portCount=len(ports)))
+                       for p in ports[:100]], portCount=len(ports),
+                connections=_connections(slang, symbol)))
+            _collect_drivers(slang, symbol.body, path, drivers, manager)
             pending.extend(reversed(descendants(symbol.body, depth + 1, path)))
         elif isinstance(symbol, slang.ast.GenerateBlockArraySymbol):
             pending.extend((entry, depth + 1, parent) for entry in reversed(list(symbol.entries)))
@@ -208,7 +211,142 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                   items=rows, truncated=bool(pending), warnings=len(diagnostics), unselected=unselected,
                   unselectedTruncated=unselected_truncated)
     result.update(carried)
+    if not pending:
+        result["drivers"] = [dict(signal=sig, **_driver_summary(found)) for sig, found in drivers.items()
+                             if len({d["id"] for d in found}) > 1]
     return result
+
+
+def _width(node):
+    try:
+        return int(node.type.bitWidth)
+    except Exception:
+        return None
+
+
+_FORMS = {"Concatenation": "concatenation", "NamedValue": "signal", "ElementSelect": "select",
+          "RangeSelect": "select", "Replication": "replication", "IntegerLiteral": "literal"}
+
+
+def _connection_styles(syntax):
+    """Per-port connection style from the written instance syntax: ordered list and named map."""
+    ordered, named, wildcard = [], {}, False
+    for node in getattr(syntax, "connections", []) or []:
+        kind = type(node).__name__
+        if kind in ("OrderedPortConnectionSyntax", "EmptyPortConnectionSyntax"):
+            ordered.append("positional")
+        elif kind == "NamedPortConnectionSyntax":
+            implicit = re.fullmatch(r"\.\s*[^\s(]+", str(node).strip()) is not None
+            named[node.name.valueText] = "implicit_name" if implicit else "named"
+        elif kind == "WildcardPortConnectionSyntax":
+            wildcard = True
+    return ordered, named, wildcard
+
+
+def _connections(slang, instance):
+    """Per-port connection rows; widths and conversion come from the frontend's typed expressions."""
+    try:
+        ordered, named, wildcard = _connection_styles(instance.syntax)
+        conns = list(instance.portConnections)
+    except Exception:
+        return []
+    rows = []
+    for index, conn in enumerate(conns[:100]):
+        port = conn.port
+        name = port.name
+        style = named.get(name) or (ordered[index] if index < len(ordered) else None) \
+            or ("implicit_all" if wildcard else "omitted")
+        direction = str(getattr(port, "direction", ""))
+        row = dict(port=name, style=style, direction=direction, state="unconnected", formKind=None,
+                   actualWidth=None, formalWidth=None, conversion=None)
+        if isinstance(port, slang.ast.InterfacePortSymbol):
+            iface = conn.ifaceConn
+            iface = iface[0] if isinstance(iface, tuple) else iface
+            row.update(state="connected" if iface is not None else "unconnected", formKind="interface")
+            rows.append(row)
+            continue
+        expr = conn.expression
+        row["formalWidth"] = _width(port)
+        if expr is not None:
+            actual = expr
+            if "Assignment" in str(expr.kind):
+                actual = expr.left
+            elif "Conversion" in str(expr.kind) and getattr(expr, "isImplicit", True):
+                actual = expr.operand
+            row.update(state="connected", actualWidth=_width(actual),
+                       formKind=_FORMS.get(str(actual.kind).split(".")[-1], "expression"))
+            a, f = row["actualWidth"], row["formalWidth"]
+            if a is None or f is None or "InOut" in direction:
+                row["conversion"] = "none" if a == f and a is not None else "unknown"
+            else:
+                src, dst, typ = (f, a, port.type) if "Out" in direction and "In" not in direction else (a, f, actual.type)
+                if src == dst:
+                    row["conversion"] = "none"
+                elif src < dst:
+                    row["conversion"] = "sign_extend" if getattr(typ, "isSigned", False) else "zero_extend"
+                else:
+                    row["conversion"] = "truncate"
+            row["widthMismatch"] = a is not None and f is not None and a != f
+        rows.append(row)
+    return rows
+
+
+def _collect_drivers(slang, scope, path, drivers, manager):
+    """Structural driver records per target signal; bit overlap and ordering are not examined."""
+    for child in scope:
+        kind = None
+        if isinstance(child, slang.ast.ContinuousAssignSymbol):
+            kind, assigns = "continuous", [child.assignment]
+        elif isinstance(child, slang.ast.ProceduralBlockSymbol):
+            kind, assigns = "procedural", []
+
+            def found(node, assigns=assigns):
+                if isinstance(node, slang.ast.AssignmentExpression):
+                    assigns.append(node)
+            child.visit(found)
+        elif isinstance(child, slang.ast.GenerateBlockSymbol) and not child.isUninstantiated:
+            _collect_drivers(slang, child, path, drivers, manager)
+            continue
+        elif isinstance(child, slang.ast.GenerateBlockArraySymbol):
+            for entry in child.entries:
+                _collect_drivers(slang, entry, path, drivers, manager)
+            continue
+        if kind is None:
+            continue
+        line = manager.getLineNumber(child.location)
+        targets = set()
+        for node in assigns:
+            try:
+                ref = node.left.getSymbolReference()
+            except Exception:
+                ref = None
+            if ref is not None:
+                targets.add(ref.hierarchicalPath)
+        for target in sorted(targets):
+            drivers.setdefault(target, []).append(
+                dict(id=(kind, line, manager.getColumnNumber(child.location)), kind=kind, line=line))
+
+
+def _driver_summary(found):
+    kinds = sorted({d["kind"] for d in found})
+    return dict(kind=kinds[0] if len(kinds) == 1 else "mixed", count=len({d["id"] for d in found}),
+                lines=sorted(d["line"] for d in found), structural=True, overlap="unknown")
+
+
+def require_same_profile(*profiles):
+    """Reject combining results elaborated under different profiles; names the parts that differ."""
+    first = profiles[0]
+    for other in profiles[1:]:
+        if config_digest(first) != config_digest(other):
+            parts, now = config_parts(first), config_parts(other)
+            raise ValueError("Profile mismatch: " + ",".join(sorted(k for k in now if parts[k] != now[k]) or ["parser"]))
+    return True
+
+
+def publish(previous, result):
+    """Replace the stored result only with a publishable one; see elaborated_design.publish."""
+    import elaborated_design
+    return elaborated_design.publish(previous, result)
 
 
 _UNRESOLVED = {"UnknownModule": "module", "UnknownPackage": "package", "UnknownInterface": "interface",

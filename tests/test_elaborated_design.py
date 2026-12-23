@@ -1,6 +1,7 @@
 from copy import deepcopy
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,7 +31,8 @@ class PipelineTests(unittest.TestCase):
         result = compile_text("module leaf; endmodule\nmodule top; leaf u(); endmodule\n")
         st = self.state(result)
         self.assertEqual((st[1], st[3], st[5], st[9]), ("done",) * 4)
-        self.assertEqual((st[2], st[7], st[8]), ("unsupported",) * 3)
+        self.assertEqual(st[2], "unsupported")
+        self.assertEqual((st[7], st[8]), ("partial",) * 2)
         self.assertEqual(st[6], "partial")
         current, outcome = ed.publish(None, result)
         self.assertIs(current, result)
@@ -64,6 +66,190 @@ class PipelineTests(unittest.TestCase):
         result = dict(status="limit", truncated=True, diagnostics="Hierarchy depth exceeded", items=[])
         self.assertEqual(self.state(result)[5], "partial")
         self.assertFalse(ed.publishable(result))
+
+
+class IncludeResolutionTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name) / "proj"
+        (self.root / "rtl").mkdir(parents=True)
+        (self.root / "inc").mkdir()
+        (self.root / "rtl/a.sv").write_text("module a; endmodule\n")
+        (self.root / "inc/defs.svh").write_text("`define W 8\n")
+        (Path(self.tmp.name) / "outside.svh").write_text("`define X 1\n")
+
+    def test_include_resolves_next_to_parent_then_include_dirs(self):
+        self.assertEqual(ed.resolve_include(self.root, "rtl", "a.sv"), "rtl/a.sv")
+        self.assertEqual(ed.resolve_include(self.root, "rtl", "defs.svh", ["inc"]), "inc/defs.svh")
+
+    def test_include_outside_root_or_missing_is_rejected(self):
+        for name in ("../../outside.svh", "../outside.svh", "/etc/passwd", "C:\\x.svh"):
+            with self.assertRaises(ValueError):
+                ed.resolve_include(self.root, "rtl", name)
+        with self.assertRaises(ValueError):
+            ed.resolve_include(self.root, "rtl", "defs.svh")
+        with self.assertRaises(ValueError):
+            ed.resolve_include(self.root, "rtl", "outside.svh", ["../.."])
+
+    def test_filelist_inside_root(self):
+        r = ed.resolve_filelist(self.root, "// top\nrtl/a.sv\n\n+incdir+inc\ninc/defs.svh // tail\n")
+        self.assertEqual(r["sources"], ["rtl/a.sv", "inc/defs.svh"])
+        self.assertEqual(r["unsupported"], [dict(line=4, text="+incdir+inc")])
+
+    def test_filelist_outside_or_missing_is_rejected(self):
+        for text in ("../outside.svh\n", "/abs.sv\n", "rtl/none.sv\n"):
+            with self.assertRaises(ValueError):
+                ed.resolve_filelist(self.root, text)
+
+    def test_include_cycle_from_resolved_files_blocks_publication(self):
+        (self.root / "inc/p.svh").write_text('`include "q.svh"\n')
+        (self.root / "inc/q.svh").write_text('`include "p.svh"\n')
+        p = ed.resolve_include(self.root, "inc", "p.svh")
+        q = ed.resolve_include(self.root, "inc", "q.svh")
+        edges = {p: [ed.resolve_include(self.root, "inc", "q.svh")], q: [ed.resolve_include(self.root, "inc", "p.svh")]}
+        self.assertEqual(ed.include_cycles(edges), [[p, q, p]])
+        self.assertFalse(ed.publishable(dict(status="elaborated", items=[], includeEdges=edges)))
+
+
+class MacroSpanTests(unittest.TestCase):
+    TEXT = "`define W 8\nmodule m; wire [`W-1:0] x; // `COMMENT\n wire [`UNDEF:0] y; endmodule\n"
+
+    def test_definition_and_call_spans(self):
+        r = ed.macro_spans(self.TEXT)
+        d = r["definitions"][0]
+        self.assertEqual((d["name"], d["line"], self.TEXT[d["offset"]:d["end"]]), ("W", 1, "W"))
+        calls = {c["name"]: c for c in r["calls"]}
+        self.assertEqual(set(calls), {"W", "UNDEF"})
+        self.assertEqual(self.TEXT[calls["W"]["offset"]:calls["W"]["end"]], "`W")
+        self.assertEqual((calls["W"]["line"], calls["W"]["column"]), (2, 17))
+        self.assertEqual(calls["W"]["definition"], "defined")
+        self.assertEqual(r["expansion"], "not_produced")
+
+    def test_undefined_call_is_unknown_and_undef_is_honoured(self):
+        self.assertEqual(ed.macro_spans("`UNDEF\n")["calls"][0]["definition"], "unknown")
+        r = ed.macro_spans("`define A 1\n`undef A\n`A\n")
+        self.assertEqual(r["calls"][0]["definition"], "unknown")
+
+    def test_strings_comments_and_directives_are_not_calls(self):
+        r = ed.macro_spans('// `X\n/* `Y */ string s = "`Z"; `ifdef Q\n`endif\n')
+        self.assertEqual(r["calls"], [])
+
+    def test_stage_two_is_partial_only_with_spans(self):
+        result = compile_text("module top; endmodule\n")
+        self.assertEqual({r["stage"]: r["state"] for r in ed.stage_report(result)}[2], "unsupported")
+        with_spans = ed.attach_macro_spans(result, [dict(id="A", text=self.TEXT)])
+        self.assertEqual({r["stage"]: r["state"] for r in ed.stage_report(with_spans)}[2], "partial")
+
+
+class DependencyAndUnknownStageTests(unittest.TestCase):
+    def state(self, result):
+        return {r["stage"]: r["state"] for r in ed.stage_report(result)}
+
+    def test_package_typedef_parameter_dependencies_are_resolved(self):
+        result = compile_text("package pk; typedef logic [3:0] t; localparam int N = 4; endpackage\n"
+                              "module top #(parameter int W = pk::N); import pk::*; t x; endmodule\n")
+        self.assertEqual(result["status"], "elaborated", result.get("diagnostics"))
+        self.assertEqual(result["items"][0]["parameters"]["W"], "4")
+        self.assertEqual(self.state(result)[4], "done")
+
+    def test_unresolved_typedef_use_is_not_resolved(self):
+        result = compile_text("module top; nopkg::t x; endmodule\n")
+        self.assertNotEqual(result["status"], "elaborated")
+        self.assertIn(self.state(result)[4], ("partial", "failed", "unknown"))
+        self.assertFalse(ed.publishable(result))
+
+    def test_failed_run_never_reports_later_stages_as_done(self):
+        bad = compile_text("module top; missing u(); endmodule\n")
+        st = self.state(bad)
+        for stage in (6, 7, 8):
+            self.assertNotEqual(st[stage], "done")
+        self.assertEqual((st[7], st[8]), ("unsupported",) * 2)
+        self.assertEqual(st[6], "failed")
+
+    def test_stages_6_to_8_are_never_done_on_a_clean_run(self):
+        st = self.state(compile_text("module leaf; endmodule\nmodule top; leaf u(); endmodule\n"))
+        self.assertEqual([st[n] for n in (6, 7, 8)], ["partial"] * 3)
+
+
+class QualityGateTests(unittest.TestCase):
+    ITEM = dict(path="top", parent=None, module="top", artifactId="A", line=1)
+
+    def result(self, *items):
+        return dict(status="elaborated", items=list(items))
+
+    def test_sound_snapshot_passes(self):
+        child = dict(self.ITEM, path="top.u", parent="top", line=2)
+        self.assertTrue(ed.publishable(self.result(self.ITEM, child)))
+
+    def test_bad_references_and_spans_block_publication(self):
+        cases = {"artifact_unresolved": dict(self.ITEM, artifactId=None),
+                 "span_missing": dict(self.ITEM, line=0),
+                 "parent_unresolved": dict(self.ITEM, path="top.u", parent="gone")}
+        for problem, item in cases.items():
+            result = self.result(item) if problem != "parent_unresolved" else self.result(self.ITEM, item)
+            self.assertFalse(ed.publishable(result), problem)
+            self.assertIn(problem, [p["problem"] for p in ed.quality_problems(result)])
+            current, outcome = ed.publish("old", result)
+            self.assertEqual(current, "old")
+            self.assertIn(problem, [s.get("problem") for s in outcome["failedScopes"]])
+        dup = self.result(self.ITEM, dict(self.ITEM))
+        self.assertIn("path_duplicate", [p["problem"] for p in ed.quality_problems(dup)])
+
+
+class ProfileAndPublishTests(unittest.TestCase):
+    A = dict(tops=["top"], defines={}, parameters={}, includeDirs=[], includes=[],
+             sources=[dict(id="A1", path="a.sv", text="module top; endmodule")])
+
+    def test_mixed_profiles_are_rejected_and_same_is_accepted(self):
+        other = deepcopy(self.A)
+        other["defines"] = {"X": "1"}
+        with self.assertRaisesRegex(ValueError, "defines"):
+            elaboration.require_same_profile(self.A, other)
+        self.assertTrue(elaboration.require_same_profile(self.A, deepcopy(self.A)))
+
+    def test_different_top_or_source_text_is_rejected(self):
+        other = deepcopy(self.A)
+        other["sources"][0]["text"] = "module top; wire x; endmodule"
+        with self.assertRaisesRegex(ValueError, "sources"):
+            elaboration.require_same_profile(self.A, other)
+
+    def test_stored_result_is_protected_through_elaboration_publish(self):
+        old = compile_text("module top; endmodule\n")
+        bad = compile_text("module top; missing u(); endmodule\n")
+        current, outcome = elaboration.publish(old, bad)
+        self.assertIs(current, old)
+        self.assertFalse(outcome["published"])
+        good = compile_text("module top; endmodule\n")
+        current, outcome = elaboration.publish(old, good)
+        self.assertIs(current, good)
+
+
+class ConnectionExtractionTests(unittest.TestCase):
+    def test_width_mismatch_truncation_and_signed_extension(self):
+        text = ("module leaf(input [3:0] d, input signed [3:0] s, output [7:0] q); endmodule\n"
+                "module top; wire [7:0] a; wire signed [1:0] b; wire [7:0] o; leaf u(a, b, o); endmodule\n")
+        rows = {c["port"]: c for c in {r["path"]: r for r in compile_text(text)["items"]}["top.u"]["connections"]}
+        self.assertEqual((rows["d"]["conversion"], rows["d"]["widthMismatch"]), ("truncate", True))
+        self.assertEqual(rows["s"]["conversion"], "sign_extend")
+        self.assertEqual(rows["q"]["conversion"], "none")
+
+    def test_unconnected_omitted_and_wildcard_styles(self):
+        text = ("module leaf(input a, input b, output y); endmodule\n"
+                "module top; wire a, b, y; leaf w(.*); leaf n(.a(a)); endmodule\n")
+        items = {r["path"]: r for r in compile_text(text)["items"]}
+        self.assertEqual({c["port"]: c["style"] for c in items["top.w"]["connections"]}["a"], "implicit_all")
+        n = {c["port"]: c for c in items["top.n"]["connections"]}
+        self.assertEqual((n["b"]["style"], n["b"]["state"]), ("omitted", "unconnected"))
+
+    def test_drivers_are_structural_and_unknown_after_failure(self):
+        ok = compile_text("module top; wire w; assign w=1'b0; assign w=1'b1; endmodule\n")
+        self.assertEqual([(d["signal"], d["kind"], d["count"], d["overlap"]) for d in ok["drivers"]],
+                         [("top.w", "continuous", 2, "unknown")])
+        bad = compile_text("module top; missing u(); endmodule\n")
+        self.assertNotIn("drivers", bad)
+        mixed = compile_text("module top; logic r; assign r=1'b0; always_comb r=1'b1; endmodule\n")
+        self.assertEqual(mixed.get("drivers", [{}])[0].get("kind"), "mixed")
 
 
 def inst(segs, **kw):

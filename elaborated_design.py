@@ -14,6 +14,7 @@ instance and process data; anything the rules cannot decide is "unknown"/"unsupp
 """
 import hashlib
 import json
+from pathlib import Path, PurePosixPath
 import re
 
 import elaboration
@@ -27,6 +28,106 @@ STAGES = (
 UNSUPPORTED = {2: "macro definition/call/expansion span mapping is not produced",
                7: "port actual to Connection normalization is not produced",
                8: "process and read/write/control dependency extraction is not produced"}
+PARTIAL = {2: "macro definition and call spans only; expansion span mapping is not produced",
+           7: "per-port actual form, widths and conversion from the frontend; not the 89 Connection schema",
+           8: "multiple-driver structure only; read/control dependencies are not extracted"}
+
+_DIRECTIVES = re.compile(
+    r'//[^\r\n]*|/\*[\s\S]*?(?:\*/|\Z)|"(?:\\[\s\S]|[^"\\])*(?:"|\Z)|\\[^\s]+|`[A-Za-z_][A-Za-z0-9_$]*')
+_NOT_CALLS = {"ifdef", "ifndef", "else", "elsif", "endif", "define", "undef", "include", "undefineall",
+              "timescale", "resetall", "celldefine", "endcelldefine", "default_nettype", "line", "pragma",
+              "begin_keywords", "end_keywords", "unconnected_drive", "nounconnected_drive"}
+
+
+def resolve_include(root, parent, name, include_dirs=()):
+    """Resolve an include name to a project-root-relative POSIX path; anything outside the root is rejected."""
+    root = Path(root).resolve()
+    for base in [parent, *include_dirs]:
+        candidate = elaboration.model_loader_path(str(PurePosixPath(base) / elaboration.model_loader_path(name)))
+        actual = (root / candidate).resolve()
+        if root != actual and root not in actual.parents:
+            raise ValueError("Include resolves outside the project root: " + name)
+        if actual.is_file():
+            return actual.relative_to(root).as_posix()
+    raise ValueError("Include not found inside the project root: " + name)
+
+
+def resolve_filelist(root, text):
+    """Ordered project-relative source paths from a filelist: one path per line, blank and // lines skipped.
+    Option lines (+incdir+, -f, ...) are not interpreted because the spec does not define them."""
+    root = Path(root).resolve()
+    paths, unsupported = [], []
+    for number, line in enumerate(text.splitlines(), 1):
+        entry = line.split("//", 1)[0].strip()
+        if not entry:
+            continue
+        if entry[0] in "+-":
+            unsupported.append(dict(line=number, text=entry))
+            continue
+        relative = elaboration.model_loader_path(entry)
+        actual = (root / relative).resolve()
+        if root not in actual.parents:
+            raise ValueError("Filelist entry resolves outside the project root: " + entry)
+        if not actual.is_file():
+            raise ValueError("Filelist entry not found: " + entry)
+        paths.append(actual.relative_to(root).as_posix())
+    return dict(sources=paths, unsupported=unsupported)
+
+
+def macro_spans(text):
+    """Macro definition and call spans (1-based line, column, offsets) in one source text.
+    A call with no earlier definition in the same text is 'unknown', never resolved by guessing
+    (it may come from an include or a command-line define). Expansion spans are not produced."""
+    definitions, calls, defined = [], [], set()
+    for token in _DIRECTIVES.finditer(text):
+        word = token.group()
+        if not word.startswith("`") or len(word) < 2:
+            continue
+        name = word[1:]
+        line = text.count("\n", 0, token.start()) + 1
+        column = token.start() - (text.rfind("\n", 0, token.start()) + 1) + 1
+        if name == "define":
+            target = re.match(r"[ \t]+([A-Za-z_][A-Za-z0-9_$]*)", text[token.end():])
+            if target:
+                defined.add(target[1])
+                start = token.end() + target.start(1)
+                definitions.append(dict(name=target[1], line=line, offset=start, end=start + len(target[1])))
+        elif name == "undef":
+            target = re.match(r"[ \t]+([A-Za-z_][A-Za-z0-9_$]*)", text[token.end():])
+            if target:
+                defined.discard(target[1])
+        elif name not in _NOT_CALLS:
+            calls.append(dict(name=name, line=line, column=column, offset=token.start(), end=token.end(),
+                              definition="defined" if name in defined else "unknown"))
+    return dict(definitions=definitions, calls=calls, expansion="not_produced")
+
+
+def attach_macro_spans(result, sources):
+    """Copy of result with per-source macroSpans; stage 2 then reports partial instead of unsupported."""
+    return dict(result, macroSpans={s["id"]: macro_spans(s["text"]) for s in sources})
+
+
+def quality_problems(result):
+    """Reference/span checks a snapshot must pass before publication."""
+    problems, paths = [], set()
+    for number, item in enumerate(result.get("items") or []):
+        path = item.get("path")
+        if not isinstance(path, str) or not path:
+            problems.append(dict(item=number, problem="path_missing"))
+            continue
+        if path in paths:
+            problems.append(dict(item=number, path=path, problem="path_duplicate"))
+        paths.add(path)
+        if item.get("artifactId") is None:
+            problems.append(dict(item=number, path=path, problem="artifact_unresolved"))
+        line = item.get("line")
+        if isinstance(line, bool) or not isinstance(line, int) or line < 1:
+            problems.append(dict(item=number, path=path, problem="span_missing"))
+    for item in result.get("items") or []:
+        parent = item.get("parent")
+        if parent is not None and parent not in paths:
+            problems.append(dict(path=item.get("path"), parent=parent, problem="parent_unresolved"))
+    return problems
 
 
 def include_cycles(edges):
@@ -60,7 +161,12 @@ def stage_report(result):
     out = []
     for number, name in STAGES:
         row = dict(stage=number, name=name, state="done", reason=None)
-        if number in UNSUPPORTED:
+        has_connections = any("connections" in i for i in result.get("items") or [])
+        evidence = ((number == 2 and "macroSpans" in result) or (number == 7 and has_connections and not failed)
+                    or (number == 8 and "drivers" in result))
+        if number in UNSUPPORTED and evidence:
+            row.update(state="partial", reason=PARTIAL[number])
+        elif number in UNSUPPORTED:
             row.update(state="unsupported", reason=UNSUPPORTED[number])
         elif number == 1 and cycles:
             row.update(state="failed", reason="include cycle", cycles=cycles)
@@ -87,9 +193,9 @@ def stage_report(result):
 
 
 def publishable(result):
-    """Only a fully elaborated, untruncated result without include cycles may become current."""
+    """Only a fully elaborated, untruncated result without include cycles and with sound references/spans may become current."""
     return (result.get("status") == "elaborated" and not result.get("truncated")
-            and not include_cycles(result.get("includeEdges") or {}))
+            and not include_cycles(result.get("includeEdges") or {}) and not quality_problems(result))
 
 
 def failed_scopes(result):
@@ -97,6 +203,8 @@ def failed_scopes(result):
     scopes = [dict(kind=u["kind"], name=u.get("name"), file=u.get("file"), line=u.get("line"))
               for u in result.get("unresolved") or []]
     scopes += [dict(kind="include_cycle", cycle=c) for c in include_cycles(result.get("includeEdges") or {})]
+    if result.get("status") == "elaborated":
+        scopes += [dict(kind="quality", **p) for p in quality_problems(result)]
     if result.get("status") in ("error", "limit"):
         scopes.append(dict(kind="run", status=result["status"], diagnostics=result.get("diagnostics")))
     return scopes
