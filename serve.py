@@ -3673,6 +3673,14 @@ class Handler(BaseHTTPRequestHandler):
                     int(params.get("start", "0")), int(params.get("size", "20")))))
             except ValueError:
                 return self.error(400, "Invalid evidence page")
+        coverage_view = re.fullmatch(r"/api/browse/([a-f0-9]{64})/functional-coverage/view", request_url.path)
+        if coverage_view:
+            import functional_coverage_api
+            model = next((m for m in versions if m.snapshot_id == coverage_view[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            status, body = functional_coverage_api.respond(model, request_url.query)
+            return self.send(encode(body), status)
         measured = re.fullmatch(r"/api/browse/([a-f0-9]{64})/functional-coverage", request_url.path)
         if measured:
             from coverage_report import measurements

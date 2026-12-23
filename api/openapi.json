@@ -4172,6 +4172,53 @@
         }
       }
     },
+    "/api/browse/{snapshot}/functional-coverage/view": {
+      "get": {
+        "operationId": "readFunctionalCoverageView",
+        "description": "Snapshot- and profile-pinned read of a docs/57 9.1 candidate payload held in a current-profile coverage Artifact (content hash must match). op=matrix returns only the requested visible row/column window (each size 1..200) of a sparse cross matrix. Runs are never merged: with several runs, run is required (409). Missing or unsupported evidence is state not_collected/unsupported/unknown and percent stays null while any normal bin is unmeasured. Cross bins need an optional two-integer coord (view extension pending contract review).",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "op", "in": "query", "required": true, "schema": {"enum": ["groups", "bins", "denominator", "matrix", "cell"]}},
+          {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "run", "in": "query", "schema": {"type": "string"}},
+          {"name": "group", "in": "query", "schema": {"type": "string"}},
+          {"name": "instance", "in": "query", "schema": {"type": "string"}},
+          {"name": "cross", "in": "query", "schema": {"type": "string"}},
+          {"name": "bin", "in": "query", "schema": {"type": "string"}},
+          {"name": "start", "in": "query", "schema": {"type": "integer", "minimum": 0}},
+          {"name": "size", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}},
+          {"name": "row_start", "in": "query", "schema": {"type": "integer", "minimum": 0}},
+          {"name": "row_size", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}},
+          {"name": "col_start", "in": "query", "schema": {"type": "integer", "minimum": 0}},
+          {"name": "col_size", "in": "query", "schema": {"type": "integer", "minimum": 1, "maximum": 200}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Pinned view. Always carries snapshotId, profileId, artifactId, contentHash, definitionDigest, runId and runs plus the op payload (covergroups, table, denominator, matrix or cell).",
+            "content": {"application/json": {"schema": {
+              "type": "object",
+              "required": ["snapshotId", "profileId", "artifactId", "contentHash", "definitionDigest", "runs"],
+              "properties": {
+                "snapshotId": {"type": "string"}, "profileId": {"type": "string"}, "artifactId": {"type": "string"},
+                "contentHash": {"type": "string"}, "definitionDigest": {"type": "string"},
+                "runId": {"type": ["string", "null"]}, "runs": {"type": "array", "items": {"type": "string"}},
+                "covergroups": {"type": "array", "items": {"type": "object"}},
+                "rejected": {"type": "array", "items": {"type": "object"}},
+                "table": {"type": "object"}, "denominator": {"type": "object"},
+                "matrix": {"type": "object", "properties": {
+                  "cells": {"type": "array", "maxItems": 40000, "items": {"type": "object"}},
+                  "totalCells": {"type": "integer"}, "rowCount": {"type": "integer"}, "colCount": {"type": "integer"}}},
+                "cell": {"type": "object"}
+              }
+            }}}
+          },
+          "400": {"description": "Invalid arguments, window or unknown id.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Artifact is not a coverage artifact of this profile.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot unavailable, file changed after the snapshot, or several runs without run.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "File is not a valid candidate payload.", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/browse/{snapshot}/selection-page": {
       "get": {
         "operationId": "readSelectionAnchors",

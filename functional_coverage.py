@@ -286,7 +286,8 @@ class CoverageView:
 
     def covergroups(self):
         return [dict(id=d["id"], digest=d.get("digest"), instances=self.instances(d["id"]),
-                     sampleEvent=d.get("sampleEvent"), iffRef=d.get("iffRef"))
+                     sampleEvent=d.get("sampleEvent"), iffRef=d.get("iffRef"),
+                     crossRefs=list(d.get("crossRefs", [])))
                 for d in sorted(self.defs.values(), key=lambda d: d["id"])]
 
     def _row(self, b, instance):
@@ -335,7 +336,9 @@ class CoverageView:
         out = [dict(row=b["coord"][0], col=b["coord"][1], **self._row(b, instance)) for b in cells
                if row_start <= b["coord"][0] < row_start + row_size and col_start <= b["coord"][1] < col_start + col_size]
         return dict(crossId=cross_id, instanceRef=instance, cells=sorted(out, key=lambda c: (c["row"], c["col"])),
-                    totalCells=len(cells), rowStart=row_start, colStart=col_start)
+                    totalCells=len(cells), rowStart=row_start, colStart=col_start,
+                    rowCount=max((b["coord"][0] + 1 for b in cells), default=0),
+                    colCount=max((b["coord"][1] + 1 for b in cells), default=0))
 
     def cell_detail(self, bin_id, instance):
         b = self.bins.get(bin_id)

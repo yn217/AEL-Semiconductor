@@ -98,7 +98,7 @@ function openFunctionalCoverage(snapshotId){
   const dialog=document.createElement('dialog')
   dialog.setAttribute('aria-label','実測機能カバレッジ')
   dialog.innerHTML=`<header><strong>実測機能カバレッジ</strong><button data-close>閉じる</button></header>
-    <p>実行ごとの報告値です。複数 run は合算しません。</p><div data-items></div>
+    <p>実行ごとの報告値です。複数 run は合算しません。</p><div data-items></div><div data-detail-host></div><div data-detail-view></div>
     <nav><button data-prev>前へ</button><button data-next>次へ</button></nav><p role="status"></p>`
   document.body.append(dialog)
   const find=s=>dialog.querySelector(s)
@@ -120,6 +120,14 @@ function openFunctionalCoverage(snapshotId){
       for(const item of data.items){
         add(list,'p',item.requirementId+' · '+item.metric+' · '+item.covered+'/'+item.total+
           ' ('+(item.percent===null?'N/A':item.percent+'%')+') · '+item.runId+' · '+item.artifactId)
+      }
+      const detail=find('[data-detail-host]')
+      detail.replaceChildren()
+      for(const id of [...new Set(data.items.map(i=>i.artifactId))]){
+        add(detail,'button','bin 詳細 · '+id).onclick=async()=>{
+          const m=await import('../coverage/functional-coverage.mjs')
+          m.renderFunctionalCoverage(find('[data-detail-view]'),{snapshotId,artifactId:id,fetchJson:m.defaultFetch(snapshotId)})
+        }
       }
       find('[role=status]').textContent=(data.total?start+1:0)+'–'+Math.min(start+100,data.total)+' / '+data.total
       find('[data-prev]').disabled=start===0
