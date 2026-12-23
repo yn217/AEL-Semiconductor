@@ -19,6 +19,13 @@ def create_from_case(pattern, revision, case_id, expectation_id, source_refs):
                 origin=dict(caseId=case_id, expectationId=expectation_id, sourceRefs=list(source_refs)))
 
 
+def find_by_case(drafts, case_id, expectation_id):
+    """Drafts created from the given case and expectation ID; exact match on both."""
+    return [d for d in drafts
+            if d.get("origin", {}).get("caseId") == case_id
+            and d["origin"].get("expectationId") == expectation_id]
+
+
 def _rows(draft, kind):
     if kind not in _PREFIX:
         raise PatternDraftError("Unknown row kind")
