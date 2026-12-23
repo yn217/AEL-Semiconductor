@@ -25,7 +25,7 @@ class TraceGraphModelTest(unittest.TestCase):
         tg.validate_query(dict(QUERY, cursor='c1'))
 
     def test_query_rejects(self):
-        for key, bad in (('direction', 'sideways'), ('maxDepth', -1), ('maxDepth', True),
+        for key, bad in (('direction', ''), ('direction', 5), ('maxDepth', -1), ('maxDepth', True),
                          ('nodeBudget', 0), ('rootRefs', []), ('snapshotId', ''),
                          ('rootRefs', ['a', 'a']), ('cursor', '')):
             with self.assertRaises(ValueError, msg=key):
@@ -36,6 +36,24 @@ class TraceGraphModelTest(unittest.TestCase):
             tg.validate_query(missing)
         with self.assertRaises(ValueError):
             tg.validate_query(dict(QUERY, extra=1))
+
+    def test_direction_is_opaque_string(self):
+        for value in ('forward', 'sideways', 'x-unspecified'):
+            tg.validate_query(dict(QUERY, direction=value))
+
+    def test_unlisted_review_states_are_unknown(self):
+        for state in ('draft', 'rejected', 'weird'):
+            self.assertEqual(tg.review_class(edge('t', 'A', 'B', reviewState=state)), 'unknown')
+
+    def test_profile_mismatch(self):
+        nodes = [node('A'), node('B')]
+        edges = [edge('t1', 'A', 'B')]
+        self.assertTrue(tg.validate_graph(nodes, edges, 's1', dict(QUERY, profileId='p2')))
+        for bad in ('', None, 3):
+            with self.assertRaises(ValueError):
+                tg.validate_graph(nodes, edges, 's1', dict(QUERY, profileId=bad))
+        with self.assertRaises(ValueError):
+            tg.validate_graph(nodes, edges, 's1', {k: v for k, v in QUERY.items() if k != 'profileId'})
 
     def test_node_and_edge(self):
         tg.validate_node(node('A', fieldRef='f'))
