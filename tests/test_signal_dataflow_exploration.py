@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from signal_dataflow import build_index, explore
+from signal_dataflow import ContractError, build_index, explore, explore_contract
 
 
 def ep(inst, sig, rng=None, dynamic=False):
@@ -133,6 +133,82 @@ class ExplorationTest(unittest.TestCase):
             self.run_q(edges, direction="sideways")
         with self.assertRaises(ValueError):
             self.run_q(edges, nodeBudget=0)
+
+
+def cep(inst, sig, sel):
+    return {"instanceRef": inst, "portOrSignalRef": sig, "selection": sel}
+
+
+def cedge(ref, f, t, **kw):
+    d = {"dependencyRef": ref, "fromEndpoint": f, "toEndpoint": t, "kind": "data", "guardRefs": [],
+         "certainty": "exact", "boundary": None, "sourceSpans": []}
+    d.update(kw)
+    return d
+
+
+def cq(**kw):
+    d = {"snapshotId": "s1", "profileId": "p1", "instanceRef": "u0", "signalRef": "a",
+         "selection": {"kind": "packed_slice", "msb": 3, "lsb": 0}, "direction": "downstream",
+         "maxDepth": 8, "nodeBudget": 100, "includeControl": False, "stopAtSequential": True}
+    d.update(kw)
+    return d
+
+
+class ContractFormExplorationTest(unittest.TestCase):
+    def go(self, edges, **kw):
+        return explore_contract(cq(**kw), edges, snapshot_id="s1", profile_id="p1")
+
+    def test_contract_edges_are_walked(self):
+        s = {"kind": "packed_slice", "msb": 3, "lsb": 0}
+        edges = [cedge("e1", cep("u0", "a", s), cep("u0", "b", s)),
+                 cedge("e2", cep("u0", "b", s), cep("u1", "c", s), guardRefs=["sel"])]
+        r = self.go(edges)
+        self.assertEqual([e["dependencyRef"] for e in r["edges"]], ["e1", "e2"])
+        self.assertEqual(r["edges"][1]["guardStatus"], "condition_not_selection")
+        self.assertEqual((r["snapshotId"], r["profileId"]), ("s1", "p1"))
+        up = self.go(edges, instanceRef="u1", signalRef="c", direction="upstream")
+        self.assertEqual([e["dependencyRef"] for e in up["edges"]], ["e2", "e1"])
+
+    def test_contract_whole_and_dynamic_are_not_exact(self):
+        whole = {"kind": "whole"}
+        r = self.go([cedge("e1", cep("u0", "a", whole), cep("u0", "b", whole))])
+        self.assertEqual(r["edges"][0]["certainty"], "conservative")
+        dyn = {"kind": "dynamic"}
+        r = self.go([cedge("e1", cep("u0", "a", dyn), cep("u0", "b", dyn), certainty="conservative")])
+        self.assertEqual(r["edges"][0]["certainty"], "conservative")
+        r = self.go([cedge("e1", cep("u0", "a", dyn), cep("u0", "b", dyn), certainty="unknown")])
+        self.assertEqual(r["edges"][0]["certainty"], "unknown")
+
+    def test_contract_boundary_stops(self):
+        s = {"kind": "packed_slice", "msb": 0, "lsb": 0}
+        edges = [cedge("e1", cep("u0", "a", s), cep("u0", "r", s), boundary="ff"),
+                 cedge("e2", cep("u0", "r", s), cep("u0", "z", s))]
+        q = {"selection": s}
+        self.assertEqual(len(self.go(edges, **q)["edges"]), 1)
+        r = explore_contract(cq(**q), edges, snapshot_id="s1", profile_id="p1", expand={"e1"})
+        self.assertEqual(len(r["edges"]), 2)
+
+    def test_snapshot_and_profile_mismatch_rejected(self):
+        with self.assertRaises(ContractError):
+            explore_contract(cq(snapshotId="s2"), [], snapshot_id="s1", profile_id="p1")
+        with self.assertRaises(ContractError):
+            explore_contract(cq(profileId="p2"), [], snapshot_id="s1", profile_id="p1")
+
+    def test_contract_malformed_inputs_rejected(self):
+        s = {"kind": "whole"}
+        with self.assertRaises(ContractError):
+            self.go({"not": "a list"})
+        with self.assertRaises(ContractError):
+            self.go([cedge("e1", cep("u0", "a", s), cep("u0", "b", s), certainty="maybe")])
+        with self.assertRaises(ContractError):
+            self.go([], direction="both")
+        with self.assertRaises(ContractError):
+            self.go([cedge("e1", cep("u0", "a", {"kind": "dynamic"}), cep("u0", "b", s))])
+
+    def test_width_mismatch_without_bitmapping_is_unknown(self):
+        edges = [edge("e1", ep("u0", "a", (0, 7)), ep("u0", "b", (0, 3)), certainty="exact")]
+        r = explore(build_index(edges), q(selection=(0, 1)))
+        self.assertEqual(r["edges"][0]["certainty"], "unknown")
 
 
 if __name__ == "__main__":

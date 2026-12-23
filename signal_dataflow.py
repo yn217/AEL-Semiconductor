@@ -212,7 +212,8 @@ def _map_slice(edge, selected, direction):
         if there is None:
             return [None], _worse(certainty, "conservative")
         if here[1] - here[0] != there[1] - there[0]:
-            return [there], _worse(certainty, "conservative")
+            # docs/75 gives no rule for mapping different widths without bitMapping: undecided, not guessed.
+            return [there], _worse(certainty, "unknown")
         shift = there[0] - here[0]
         part = _overlap(selected, here)
         return [(part[0] + shift, part[1] + shift)], certainty
@@ -241,6 +242,49 @@ def build_index(edges):
         index["down"][(f["instanceRef"], f["signalRef"])].append(edge)
         index["up"][(t["instanceRef"], t["signalRef"])].append(edge)
     return index
+
+
+def _selection_range(selection):
+    """Contract selection -> (range, dynamic). Only packed_slice has a known bit range."""
+    if selection.kind == "packed_slice":
+        return (min(selection.msb, selection.lsb), max(selection.msb, selection.lsb)), False
+    return None, selection.kind == "dynamic"
+
+
+def _endpoint_dict(endpoint):
+    rng, dynamic = _selection_range(endpoint.selection)
+    return {"instanceRef": endpoint.instanceRef, "signalRef": endpoint.portOrSignalRef,
+            "range": rng, "dynamic": dynamic}
+
+
+def edge_to_index_entry(edge):
+    """PathEdge (contract form) -> the dict form build_index/explore consume."""
+    return {"dependencyRef": edge.dependencyRef, "fromEndpoint": _endpoint_dict(edge.fromEndpoint),
+            "toEndpoint": _endpoint_dict(edge.toEndpoint), "kind": edge.kind,
+            "guardRefs": list(edge.guardRefs), "certainty": edge.certainty,
+            "boundary": edge.boundary, "sourceSpans": list(edge.sourceSpans)}
+
+
+def explore_contract(query_obj, edge_objs, *, snapshot_id, profile_id, expand=()):
+    """Run explore from a SignalPathQuery and PathEdge objects (docs/75 6.1 contract form).
+
+    snapshot_id/profile_id are the loaded ones; a query for another snapshot/profile is rejected.
+    """
+    query = parse_query(query_obj)
+    if query.snapshotId != snapshot_id:
+        raise ContractError("query snapshotId does not match the loaded snapshot")
+    if query.profileId != profile_id:
+        raise ContractError("query profileId does not match the loaded profile")
+    if not isinstance(edge_objs, list):
+        raise ContractError("edges must be a list")
+    entries = [edge_to_index_entry(parse_edge(e)) for e in edge_objs]
+    rng, _ = _selection_range(query.selection)
+    result = explore(build_index(entries), {
+        "instanceRef": query.instanceRef, "signalRef": query.signalRef, "selection": rng,
+        "direction": "up" if query.direction == "upstream" else "down",
+        "maxDepth": query.maxDepth, "nodeBudget": query.nodeBudget,
+        "includeControl": query.includeControl, "stopAtSequential": query.stopAtSequential}, expand)
+    return {**result, "snapshotId": query.snapshotId, "profileId": query.profileId}
 
 
 def explore(index, query, expand=()):
