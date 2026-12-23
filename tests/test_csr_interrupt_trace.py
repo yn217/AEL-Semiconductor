@@ -74,6 +74,21 @@ class CsrInterruptTrace(unittest.TestCase):
         self.assertIsNone(rows[0]["enable"])
         self.assertIsNone(rows[0]["irq"])
 
+    def test_findings_resolve_to_text_in_a_source_file(self):
+        import tempfile
+        lines = ["# fixture spec", "", "## IRQ register", "", "IRQ_EN bit0 RW enable", "(reset 0)",
+                 "IRQ_PEND bit1 W1C pending", "(reset 0)"]
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "spec.md"
+            path.write_text("\n".join(lines), encoding="utf-8")
+            src = path.read_text(encoding="utf-8").splitlines()
+            found = t.check_setup(8, [EN, dict(PE, access="RW")], ROLE_EN, ROLE_PE)
+            self.assertEqual(len(found), 1)
+            span = found[0]["span"]
+            quoted = " ".join(src[span["startLine"] - 1:span["endLine"]])
+            self.assertIn(found[0]["field"] if "field" in found[0] else "IRQ_PEND", quoted)
+            self.assertIn("W1C", quoted)
+
     def test_untraceable_fixture_is_refused(self):
         for fields in ([EN], [EN, dict(PE, msb=40, lsb=40)], [EN, EN]):
             with self.subTest(fields=fields), self.assertRaises(ValueError):
