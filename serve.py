@@ -3440,6 +3440,35 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(dict(state="ready", stale=uvm_env[2] in model.stale,
                 **uvm_environment_view.read_view(model.snapshot_id, model.profile, uvm_env[2],
                                                  entry["result"]["items"], params.get("run") or None))))
+        code_view = re.fullmatch(r"/api/code-viewer/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if code_view:
+            import code_viewer_view
+            model = next((m for m in versions if m.snapshot_id == code_view[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            source = model.sources.get(code_view[2])
+            record = model.records.get(code_view[2])
+            if (not source or not record or source.path.suffix.lower() not in {".sv", ".svh", ".v", ".vh"}
+                    or not code_viewer_view.viewer_kind(record["artifactKind"])):
+                return self.error(404, "Registered RTL/UVM/SVA source not found")
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+            params = dict(pairs)
+            if (len(params) != len(pairs) or set(params) - {"first", "size"}
+                    or not re.fullmatch(r"[0-9]{1,9}", params.get("first", "1"))
+                    or not re.fullmatch(r"[0-9]{1,4}", params.get("size", "192"))):
+                return self.error(400, "Invalid code viewer query")
+            first, size = int(params.get("first", "1")), int(params.get("size", "192"))
+            if not 1 <= first <= max(source.lines, 1) or not 1 <= size <= 192:
+                return self.error(400, "Invalid code viewer window")
+            try:
+                lines = source.read(first, size)
+            except ValueError:
+                return self.error(400, "Invalid or oversized code viewer window")
+            except (OSError, source_index.Changed):
+                return self.error(409, "Snapshot changed")
+            return self.send(encode(dict(state="ready", stale=code_view[2] in model.stale,
+                **code_viewer_view.read_view(model.snapshot_id, model.profile, code_view[2], record,
+                                             source.hash, source.lines, first, lines))))
         code_cov = re.fullmatch(r"/api/code-coverage/([a-f0-9]{64})", request_url.path)
         if code_cov:
             import code_coverage_view

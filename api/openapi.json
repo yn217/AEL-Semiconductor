@@ -4333,6 +4333,61 @@
         }
       }
     },
+    "/api/code-viewer/{snapshot}/{artifact}": {
+      "get": {
+        "operationId": "readCodeViewerWindow",
+        "description": "Returns a read-only, snapshot-pinned line window of one registered RTL, UVM or SVA source for the shared code viewer (docs/69 6.1). version is the source content hash. scope, level and anchors are not registered in the Core and are returned as null/unknown, never guessed. Optional query: first (1-based line, default 1) and size (1-192, default 192). Focus mode reads a range of the same original file through first/size.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "artifact", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "first", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1}},
+          {"name": "size", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 192}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Source window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["state", "snapshotId", "profileId", "artifact", "kind", "file", "version", "totalLines", "readOnly", "window", "lines"],
+                  "properties": {
+                    "state": {"type": "string"},
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "artifact": {"type": "string"},
+                    "kind": {"enum": ["RTL", "UVM", "SVA"]},
+                    "file": {"type": "string"},
+                    "version": {"type": "string"},
+                    "totalLines": {"type": "integer"},
+                    "readOnly": {"const": true},
+                    "window": {"type": "object", "properties": {"first": {"type": "integer"}, "last": {"type": "integer"}}},
+                    "lines": {"type": "array", "items": {"type": "string"}},
+                    "scope": {"type": ["string", "null"]},
+                    "level": {"type": ["string", "null"]},
+                    "anchors": {"type": ["array", "null"]},
+                    "anchorsStatus": {"type": "string"},
+                    "reason": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or window.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "404": {
+            "description": "Not a registered RTL/UVM/SVA source.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable or source changed.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/code-coverage/{snapshot}": {
       "get": {
         "operationId": "readCodeCoverage",

@@ -636,6 +636,15 @@ if(files.some(f=>f.artifactKind==='rtl')){
     }})
   },error=>{$('notice').textContent=error.message})
 }
+if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
+  const codeViewerButton=document.createElement('button')
+  codeViewerButton.textContent='Code Viewer'
+  diagnosticsButton.before(codeViewerButton)
+  bindLazyButton(codeViewerButton,async()=>{
+    const {setupCodeViewer}=await import('../features/spec-rtl/code-viewer.mjs')
+    setupCodeViewer(codeViewerButton,{request:fetch,snapshot,files,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
+}
 {
   const formalVerificationButton=document.createElement('button')
   formalVerificationButton.textContent='Formal Verification'
