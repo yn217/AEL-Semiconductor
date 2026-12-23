@@ -164,7 +164,6 @@ class EdaDetail(Base):
         self.assertEqual(after, before)
         self.assertTrue(ORACLE["EDA-D05"]["expected"]["existingUnchanged"])
 
-    @unittest.expectedFailure
     def test_d05_conflict_maps_to_http_409(self):
         spec = json.loads((ROOT / "api/openapi.json").read_text("utf8"))
         paths = [p for p in spec["paths"] if "import" in p and "spec-import" not in p]
@@ -233,10 +232,14 @@ class EdaDetail(Base):
 
 
 class SystemAcceptance(Base):
-    @unittest.expectedFailure
     def test_sys_93_01_detects_all_failure_kinds(self):
         mod = adapter("SYS-93-01")
         for kind in ("foreign_version", "truncated", "unit_mismatch", "duplicate_import", "tool_error"):
+            self.assertIn(kind, mod.detectable_problems())
+
+    def test_sys_93_01_four_defined_kinds_are_detected(self):
+        mod = adapter("SYS-93-01")
+        for kind in ("foreign_version", "truncated", "unit_mismatch", "duplicate_import"):
             self.assertIn(kind, mod.detectable_problems())
 
     def test_sys_93_01_duplicate_import_is_detected(self):
@@ -259,11 +262,24 @@ class SystemAcceptance(Base):
         run = eda.normalize(model, tpl, "ART-T")
         inputs = dict(run["inputs"], profileDigest="f" * 64)
         tpl.write_text(json.dumps(dict(run, inputs=inputs)), "utf8")
-        try:
-            result = evidence.import_manifest(model, tpl, True)
-        except ValueError:
-            return
-        self.assertNotEqual(result["state"], "current")
+        result = evidence.import_manifest(model, tpl, True)
+        self.assertEqual(result["state"], "stale")
+        self.assertFalse(result["written"])
+
+    def test_sys_93_02_foreign_snapshot_import_is_never_current(self):
+        model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
+        tpl = self.template(model)
+        run = eda.normalize(model, tpl, "ART-T")
+        tpl.write_text(json.dumps(dict(run, inputs=dict(run["inputs"], specDigest="f" * 64))), "utf8")
+        updated = model_loader.load(self.root)
+        self.assertEqual(evidence.import_manifest(updated, tpl, True)["state"], "stale")
+
+    def test_sys_93_02_same_profile_and_snapshot_is_current(self):
+        model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
+        tpl = self.template(model)
+        tpl.write_text(json.dumps(eda.normalize(model, tpl, "ART-T")), "utf8")
+        result = evidence.import_manifest(model, tpl, True)
+        self.assertEqual((result["state"], result["written"]), ("current", False))
 
     def test_sys_93_03_failed_import_keeps_canonical_data(self):
         model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
@@ -279,7 +295,6 @@ class SystemAcceptance(Base):
         for state in ("failed", "partial", "unsupported"):
             self.assertIn(state, mod.IMPORT_STATES)
 
-    @unittest.expectedFailure
     def test_sys_93_04_oracle_exists_but_execution_record_is_missing(self):
         self.assertIn("EDA-D04", ORACLE)
         self.assertIn("EDA-D05", ORACLE)
