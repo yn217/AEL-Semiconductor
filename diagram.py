@@ -116,6 +116,32 @@ def element_mapping(view, ids):
     return mapped, missing
 
 
+def target(model, artifact, element_id):
+    """Version-pinned selection target (candidate contract, not an adopted protocol)."""
+    view = model.records[artifact]["diagramView"]
+    return dict(diagramId=artifact, viewId=view.get("viewId"), elementId=element_id,
+                revision=model.records[artifact]["revision"], contentHash=model.sources[artifact].hash)
+
+
+def resolve_targets(model, artifact, targets):
+    """Classify external targets; only the current revision and hash resolve to links."""
+    current = target(model, artifact, "")
+    view = model.records[artifact]["diagramView"]
+    known = {item["elementId"] for item in view["elements"]}
+    out = dict(resolved=[], missing=[], versionMismatch=[], foreignDiagram=[], stale=artifact in model.stale)
+    for item in targets:
+        pin = (item.get("diagramId"), item.get("viewId"))
+        if pin != (current["diagramId"], current["viewId"]):
+            out["foreignDiagram"].append(item)
+        elif out["stale"] or (item.get("revision"), item.get("contentHash")) != (current["revision"], current["contentHash"]):
+            out["versionMismatch"].append(item)
+        elif item.get("elementId") not in known:
+            out["missing"].append(item)
+        else:
+            out["resolved"].append(dict(target=item, links=links(model, artifact, item["elementId"])))
+    return out
+
+
 def links(model, artifact, element_id=None):
     view = model.records[artifact]["diagramView"]
     result = []
