@@ -171,6 +171,27 @@ class GapWorkbenchTest(unittest.TestCase):
             self.assertEqual(historical['state']['review'], 'stale')
             self.assertEqual(historical['actions'], ['reopen'])
 
+    def test_resolved_archived_gap_keeps_unlinked_rtl_and_verification_unaddressed(self):
+        self.gap.update(code='missing_value')
+        self.model.records['R'] = dict(kind='Requirement', sourceAnchors=['A'])
+        gap_workbench.submit(self.model, self.body(gap_workbench.view(self.model, self.gap['id'])))
+        expectation = dict(id='E', stepRef='S0', phase='sample', observable='q', value='1', sourceAnchorRefs=['A'])
+        cases = {'C': dict(expectations=[expectation])}
+        with patch.object(gap_workbench, 'gap_candidates', return_value=[]), patch.object(
+                gap_workbench, 'load_interaction', side_effect=lambda _: ({}, cases, {}, 'preview')):
+            for identity, action in (('B', 'recheck'), ('C', 'resolve')):
+                view = gap_workbench.view(self.model, self.gap['id'])
+                gap_workbench.submit(self.model, dict(self.body(view), id='GA-' + identity * 32, action=action,
+                                                      expectedCurrentDigest=view['recheck']['digest']))
+            resolved = gap_workbench.view(self.model, self.gap['id'])
+            self.assertEqual((resolved['gap']['archived'], resolved['state']['disposition']), (True, 'resolved'))
+            down = resolved['downstream']
+            self.assertEqual((down['requirements'], down['rtl']['status'], down['verification']['status'], down['executed']),
+                             (['R'], 'no_link', 'no_link', 'not_assessed'))
+            self.model.records['T'] = dict(kind='Trace', relation='implemented_by', **{'from': {'id': 'R'}})
+            again = gap_workbench.view(self.model, self.gap['id'])['downstream']
+            self.assertEqual((again['rtl']['status'], again['verification']['status']), ('candidate_only', 'no_link'))
+
     def test_evaluation_shares_preview_and_case_diagnostics(self):
         expectation = dict(id='E', stepRef='S0', phase='sample', observable='q',
                            value=None, sourceAnchorRefs=['A'])

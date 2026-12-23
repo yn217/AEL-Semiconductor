@@ -21,6 +21,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 import gap_drafts
 import model_loader
+import reviews
 import serve
 from test_gap_draft_canonical_http import ANCHOR, CASE, EXPECTATION, canonical_digest
 
@@ -153,6 +154,50 @@ class GapReviewHttp(unittest.TestCase):
         final = self.view(gap_id)
         self.assertEqual((final['state']['review'], final['state']['head']), ('confirmed', 'GA-' + winner * 32))
         self.assertEqual(list(final['state']['history']), ['GA-' + winner * 32])
+
+    def approve_link(self, trace_id):
+        model = self.state.versions[0]
+        state = reviews.describe(model, model.records[trace_id])
+        return self.call('/api/v1/reviews', dict(profileId=model.profile, expectedSnapshotId=model.snapshot_id, targetId=trace_id,
+                                                 targetDigest=state['targetDigest'], decision='approved', reason='reviewed link'))
+
+    def test_one_gap_fans_out_to_several_obligations_and_patterns_and_a_real_approval_moves_only_its_own_axis(self):
+        gap_id = self.candidate_gap()
+        down = self.view(gap_id)['downstream']
+        self.assertEqual(down['requirements'], ['REQ-FIFO-007'])
+        self.assertGreater(len(down['obligations']), 1)
+        self.assertGreater(len(down['patterns']), 1)
+        self.assertEqual((down['rtl']['status'], down['verification']['status'], down['executed']),
+                         ('candidate_only', 'candidate_only', 'not_assessed'))
+        status, approved = self.approve_link(down['rtl']['candidateLinks'][0])
+        self.assertEqual(status, 200, approved)
+        after = self.view(gap_id)
+        self.assertEqual((after['downstream']['rtl']['status'], after['downstream']['rtl']['approvedLinks']),
+                         ('approved', down['rtl']['candidateLinks']))
+        self.assertEqual((after['downstream']['verification']['status'], after['downstream']['executed']),
+                         ('candidate_only', 'not_assessed'))
+        self.assertEqual(after['state']['review'], 'candidate')                       # approving a link does not touch the gap
+
+    def test_a_resolved_archived_gap_keeps_rtl_and_verification_unapproved_and_never_passes(self):
+        preview = self.project / 'analysis' / 'interaction-preview.json'
+        original = json.loads(preview.read_text(encoding='utf-8'))
+        gap_id = self.candidate_gap()
+        self.assertEqual(self.review(self.view(gap_id), gap_id, 'confirm', 'A')[0], 200)
+        preview.write_text(json.dumps(original, ensure_ascii=False, indent=2), encoding='utf-8')
+        self.state.publish(model_loader.load(self.project))                           # the diagnostic is gone: the gap is archived
+        archived = self.view(gap_id)
+        self.assertTrue(archived['gap']['archived'])
+        for identity, action in (('B', 'recheck'), ('C', 'resolve')):
+            view = self.view(gap_id)
+            status, done = self.review(view, gap_id, action, identity, expectedCurrentDigest=view['recheck']['digest'])
+            self.assertEqual(status, 200, done)
+        resolved = self.view(gap_id)
+        self.assertEqual(resolved['state']['disposition'], 'resolved')
+        down = resolved['downstream']
+        self.assertEqual(down['requirements'], ['REQ-FIFO-007'])
+        self.assertEqual((down['rtl']['approvedLinks'], down['verification']['approvedLinks']), ([], []))
+        self.assertEqual((down['rtl']['status'], down['verification']['status'], down['executed']),
+                         ('candidate_only', 'candidate_only', 'not_assessed'))
 
     def draft_body(self, ctx, **changes):
         base = dict(expectedSnapshotId=ctx['snapshotId'], profileId=ctx['profileId'], previewDigest=ctx['previewDigest'],
