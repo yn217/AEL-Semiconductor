@@ -103,12 +103,13 @@ def _select(units, allowlist, budget):
             "estimatedTokens": used, "requiredTokens": required_total, "overBudget": False}
 
 
-def _manifest(target_keys, selected, status, queries, candidate_count, budget, reason=None):
+def _manifest(target_keys, selected, status, queries, candidate_count, budget, version, reason=None):
     provided = [{"unitId": u["unitId"], "artifactId": u.get("artifactId"), "span": u.get("span"),
                  "rawDigest": u.get("rawDigest"), "representation": u.get("representation", "raw"),
                  "sourceLayer": u.get("sourceLayer"), "required": bool(u.get("required"))}
                 for u in selected["provided"]]
-    out = {"targetKeys": list(target_keys), "status": status, "providedUnits": provided,
+    out = {"snapshotId": version[0], "profileId": version[1],
+           "targetKeys": list(target_keys), "status": status, "providedUnits": provided,
            "omittedUnits": selected["omitted"], "visited": selected["visited"],
            "searchQueries": list(queries), "candidateCount": candidate_count,
            "tokenBudget": budget, "estimatedTokens": selected["estimatedTokens"]}
@@ -117,7 +118,8 @@ def _manifest(target_keys, selected, status, queries, candidate_count, budget, r
     return out
 
 
-def collect_context(target_keys, units, *, token_budget, artifact_allowlist=None, search_queries=()):
+def collect_context(target_keys, units, *, token_budget, snapshot_id=None, profile_id=None,
+                    artifact_allowlist=None, search_queries=()):
     """Select units in the section 7.1 order. Returns {"status", "manifests"}.
 
     status: ready (one manifest) / split (one manifest per target) / blocked
@@ -127,14 +129,16 @@ def collect_context(target_keys, units, *, token_budget, artifact_allowlist=None
     """
     targets = sorted(set(target_keys))
     allow = None if artifact_allowlist is None else set(artifact_allowlist)
+    version = (snapshot_id, profile_id)
     units = list(units)
     first = _select(units, allow, token_budget)
     if not first["overBudget"]:
         return {"status": "ready",
-                "manifests": [_manifest(targets, first, "ready", search_queries, len(units), token_budget)]}
+                "manifests": [_manifest(targets, first, "ready", search_queries, len(units), token_budget,
+                                        version)]}
     if len(targets) <= 1:
         return {"status": "blocked", "manifests": [_manifest(
-            targets, first, "blocked", search_queries, len(units), token_budget,
+            targets, first, "blocked", search_queries, len(units), token_budget, version,
             "required units exceed token budget and cannot be split")]}
     manifests = []
     for target in targets:
@@ -142,9 +146,10 @@ def collect_context(target_keys, units, *, token_budget, artifact_allowlist=None
         part = _select(subset, allow, token_budget)
         if part["overBudget"]:
             manifests.append(_manifest([target], part, "blocked", search_queries, len(subset), token_budget,
-                                       "required units exceed token budget for this target"))
+                                       version, "required units exceed token budget for this target"))
         else:
-            manifests.append(_manifest([target], part, "ready", search_queries, len(subset), token_budget))
+            manifests.append(_manifest([target], part, "ready", search_queries, len(subset), token_budget,
+                                       version))
     status = "blocked" if any(m["status"] == "blocked" for m in manifests) else "split"
     return {"status": status, "manifests": manifests}
 
