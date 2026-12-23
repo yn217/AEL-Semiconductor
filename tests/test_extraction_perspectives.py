@@ -1,11 +1,13 @@
+import json
 from pathlib import Path
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from extraction_perspectives import (add_perspective, change_perspective, check_results, common_library, disable_perspective,
-                                     expected_count, iter_obligations, library_digest, page_obligations, stale_results,
-                                     summarize, unprocessed_obligations, validate_library)
+from extraction_perspectives import (active_perspectives, add_perspective, change_perspective, check_results, common_library,
+                                     disable_perspective, expected_count, filtered_summary, iter_obligations, library_digest,
+                                     page_obligations, render_denominator_panel, stale_results, summarize,
+                                     unprocessed_obligations, validate_library)
 
 TEXT = 'FIFOはFullでない場合にWrite要求を受理する。ただしReset中はWrite要求を受理しない。'
 
@@ -58,7 +60,11 @@ class LibraryTests(unittest.TestCase):
             add_perspective(lib, dict(perspectiveId='PER-001', name='別', question='別質問'), '重複')
         with self.assertRaises(ValueError):
             add_perspective(lib, dict(perspectiveId='PER-031', name='AI案', question='q'), 'AI', source='ai')
-        added = add_perspective(lib, dict(perspectiveId='PER-031', name='追加', question='追加質問は何か', namespace='project'), '追加')
+        with self.assertRaises(ValueError):       # purpose and positive examples are mandatory
+            add_perspective(lib, dict(perspectiveId='PER-031', name='追加', question='追加質問は何か', namespace='project'), '追加')
+        added = add_perspective(lib, dict(perspectiveId='PER-031', name='追加', question='追加質問は何か', namespace='project',
+                                          purpose='追加観点の目的', positiveExamples=['追加の正例']), '追加')
+        self.assertEqual(added['perspectives']['PER-031']['changeReason'], '追加')
         self.assertEqual(expected_count(2, added), 62)
         cyc = common_library()
         cyc['perspectives']['PER-001']['dependsOn'] = ['PER-002']
@@ -205,6 +211,136 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(summarize('S', occurrences(1), lib, near)['processingRate'], 96.6)   # 96.67 is not rounded up
         full = check_results('S', occurrences(1), lib, [result('OCC-0000', 'PER-%03d' % i) for i in range(1, 31)])
         self.assertFalse(summarize('S', occurrences(1), lib, full, provisional=True)['complete'])
+
+
+FIXTURE = json.loads((Path(__file__).parent / 'fixtures' / 'extraction-perspectives-expected.json').read_text(encoding='utf-8'))
+
+
+class IndependentExpectationTests(unittest.TestCase):
+    def test_library_matches_external_fixture(self):
+        lib = common_library()
+        expected = FIXTURE['perspectives']
+        self.assertEqual(len(expected), FIXTURE['expected']['perspectives'])
+        self.assertEqual([p['perspectiveId'] for p in active_perspectives(lib)], [e['id'] for e in expected])
+        for e in expected:
+            p = lib['perspectives'][e['id']]
+            self.assertEqual((p['name'], p['question'], p['revision']), (e['name'], e['question'], FIXTURE['initialRevision']), e['id'])
+        for pid, related in FIXTURE['mandatoryRelated'].items():
+            self.assertEqual(sorted(lib['perspectives'][pid]['relatedPerspectives']), sorted(related))
+        self.assertEqual(expected_count(FIXTURE['expected']['elements'], lib), FIXTURE['expected']['obligations'])
+
+    def test_fixture_detects_a_changed_question(self):
+        changed = change_perspective(common_library(), 'PER-024', '質問変更', question='別の質問は何か')
+        expected = {e['id']: e for e in FIXTURE['perspectives']}
+        self.assertNotEqual(changed['perspectives']['PER-024']['question'], expected['PER-024']['question'])
+
+
+class DefinitionContractTests(unittest.TestCase):
+    def test_every_definition_stores_purpose_positive_negative_related_and_reason(self):
+        lib = common_library()
+        for pid, p in lib['perspectives'].items():
+            for field in ('purpose', 'changeReason'):
+                self.assertTrue(p[field].strip(), (pid, field))
+            for field in ('positiveExamples', 'negativeExamples', 'relatedPerspectives'):
+                self.assertTrue(p[field], (pid, field))
+            self.assertNotIn(pid, p['relatedPerspectives'])
+            for other in p['relatedPerspectives']:
+                self.assertIn(pid, lib['perspectives'][other]['relatedPerspectives'])        # symmetric
+        self.assertEqual(len({p['purpose'] for p in lib['perspectives'].values()}), 30)
+
+    def test_missing_purpose_or_positive_example_is_rejected(self):
+        for field, value in (('purpose', ''), ('positiveExamples', []), ('changeReason', ' '), ('applicableKinds', ['BOGUS'])):
+            broken = common_library()
+            broken['perspectives']['PER-003'][field] = value
+            with self.assertRaises(ValueError, msg=field):
+                validate_library(broken)
+
+    def test_change_reason_is_stored_on_record_and_history(self):
+        changed = change_perspective(common_library(), 'PER-003', '例を追加', positiveExamples=['a', 'b'])
+        self.assertEqual(changed['perspectives']['PER-003']['changeReason'], '例を追加')
+        self.assertEqual(changed['history'][-1]['reason'], '例を追加')
+
+    def test_applicable_kinds_do_not_remove_obligations(self):
+        lib = change_perspective(common_library(), 'PER-030', '候補絞り込み', applicableKinds=['FIGURE'])
+        occ = [dict(occurrenceId='OCC-0', role='PRIMARY', kind='PARAGRAPH')]
+        self.assertEqual(expected_count(1, lib), 30)
+        self.assertEqual(sum(1 for _ in iter_obligations('S', occ, lib)), 30)
+
+    def test_schema_accepts_every_definition(self):
+        schema = json.loads((Path(__file__).resolve().parents[1] / 'contracts'
+                             / 'extraction-perspective-candidate.schema.json').read_text(encoding='utf-8'))
+        for name in schema['required']:
+            self.assertIn(name, schema['properties'])
+        for p in common_library()['perspectives'].values():
+            self.assertEqual(set(p), set(schema['properties']), p['perspectiveId'])
+        try:
+            import jsonschema
+        except ImportError:
+            return
+        for p in common_library()['perspectives'].values():
+            jsonschema.validate(p, schema)
+
+
+def scoped_occurrences():
+    chapters, ips = ('ch1', 'ch2'), ('IP-A', 'IP-B')
+    return [dict(occurrenceId='OCC-%04d' % i, role='PRIMARY', chapter=chapters[i % 2], ip=ips[(i // 2) % 2]) for i in range(8)]
+
+
+class FilteredDenominatorTests(unittest.TestCase):
+    def setUp(self):
+        self.lib, self.occ = common_library(), scoped_occurrences()
+        rows = [result(o['occurrenceId'], 'PER-001') for o in self.occ]                       # NO_REQUIREMENT, unapproved
+        rows += [result('OCC-0000', 'PER-002', disposition='CONFLICT', sourceEvidence=[dict(quote='q', locatorRef='L')])]
+        self.checked = check_results('S', self.occ, self.lib, rows)
+
+    def test_whole_and_filtered_denominators_are_separate(self):
+        got = filtered_summary('S', self.occ, self.lib, self.checked, chapters=['ch1'], ips=['IP-A'])
+        self.assertEqual(got['overall']['expected'], 240)
+        self.assertEqual(got['overall']['processed'], 9)
+        # ch1 = even index and IP-A = (i // 2) even: only OCC-0000 and OCC-0004
+        self.assertEqual(got['filtered']['expected'], 2 * 30)
+        self.assertEqual(got['filtered']['processed'], 3)
+        self.assertEqual(got['filtered']['unprocessed'], 57)
+        self.assertEqual(got['filtered']['processingRate'], 5.0)
+        self.assertEqual(got['overall']['processingRate'], 3.7)
+
+    def test_per_perspective_counts_follow_filter_and_priority(self):
+        got = filtered_summary('S', self.occ, self.lib, self.checked, chapters=['ch1'])
+        rows = {r['perspectiveId']: r for r in got['perPerspective']}
+        self.assertEqual((rows['PER-001']['expected'], rows['PER-001']['unprocessed'], rows['PER-001']['noRequirementUnapproved']), (4, 0, 4))
+        self.assertEqual((rows['PER-002']['conflict'], rows['PER-002']['unprocessed']), (1, 3))
+        self.assertEqual(got['perPerspective'][-1]['perspectiveId'], 'PER-001')               # fully processed sorts last
+        other = filtered_summary('S', self.occ, self.lib, self.checked, chapters=['ch2'])
+        self.assertEqual({r['perspectiveId']: r for r in other['perPerspective']}['PER-002']['conflict'], 0)
+
+    def test_perspective_and_state_filters(self):
+        got = filtered_summary('S', self.occ, self.lib, self.checked, perspective_ids=['PER-001', 'PER-002'],
+                               states=['CONFLICT'])
+        self.assertEqual((got['filtered']['expected'], got['filtered']['matched']), (16, 1))   # state never shrinks the denominator
+        self.assertEqual([r['perspectiveId'] for r in got['perPerspective']], ['PER-002', 'PER-001'])
+        unprocessed = filtered_summary('S', self.occ, self.lib, self.checked, states=['UNPROCESSED'])
+        self.assertEqual(unprocessed['filtered']['matched'], 240 - 9)
+        self.assertEqual(filtered_summary('S', self.occ, self.lib, self.checked)['filtered']['matched'], 240)
+
+    def test_empty_filter_result_has_null_rate_and_bad_filters_fail(self):
+        none = filtered_summary('S', self.occ, self.lib, self.checked, chapters=['missing'])
+        self.assertEqual((none['filtered']['expected'], none['filtered']['processingRate']), (0, None))
+        self.assertEqual(none['overall']['expected'], 240)
+        for kw in (dict(perspective_ids=['PER-099']), dict(states=['DONE']), dict(chapters='ch1'), dict(ips=[1])):
+            with self.assertRaises(ValueError, msg=str(kw)):
+                filtered_summary('S', self.occ, self.lib, self.checked, **kw)
+
+    def test_panel_shows_both_denominators_and_escapes(self):
+        occ = [dict(o, chapter='<b>') for o in self.occ]
+        model = filtered_summary('S', occ, self.lib, check_results('S', occ, self.lib, []), chapters=['<b>'], provisional=True)
+        html = render_denominator_panel(model)
+        self.assertIn('全体分母', html)
+        self.assertIn('絞り込み分母', html)
+        self.assertIn('暫定分母', html)
+        self.assertIn('要求なし未承認', html)
+        self.assertEqual(html.count('<tr><th>PER-'), 30)
+        empty = render_denominator_panel(filtered_summary('S', occ, self.lib, check_results('S', occ, self.lib, []), chapters=['x']))
+        self.assertIn('<td>-</td>', empty)
 
 
 if __name__ == '__main__':

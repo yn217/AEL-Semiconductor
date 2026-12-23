@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sael:extraction-perspective-candidate:v1",
+  "title": "SAEL extraction perspective definition (SEC-005 candidate, not an official contract)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["perspectiveId", "namespace", "revision", "name", "purpose", "question", "requiredFields", "applicableKinds",
+               "positiveExamples", "negativeExamples", "relatedPerspectives", "dependsOn", "changeReason", "lifecycle"],
+  "properties": {
+    "perspectiveId": {"type": "string", "pattern": "^PER-[0-9]{3,}$"},
+    "namespace": {"enum": ["common", "project", "ip"]},
+    "revision": {"type": "integer", "minimum": 1},
+    "name": {"type": "string", "minLength": 1},
+    "purpose": {"type": "string", "minLength": 1},
+    "question": {"type": "string", "minLength": 1},
+    "requiredFields": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "applicableKinds": {"type": "array", "minItems": 1, "items": {"enum": ["PARAGRAPH", "TABLE_ROW", "FIGURE", "TIMING_DIAGRAM"]},
+                        "description": "Used only to prioritise; a kind outside this list never removes the obligation."},
+    "positiveExamples": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "negativeExamples": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+    "relatedPerspectives": {"type": "array", "items": {"type": "string", "pattern": "^PER-[0-9]{3,}$"}},
+    "dependsOn": {"type": "array", "items": {"type": "string", "pattern": "^PER-[0-9]{3,}$"}},
+    "changeReason": {"type": "string", "minLength": 1},
+    "lifecycle": {"enum": ["ACTIVE", "DISABLED"]}
+  }
+}
