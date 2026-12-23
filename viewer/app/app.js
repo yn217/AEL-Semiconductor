@@ -637,6 +637,15 @@ if(files.some(f=>f.artifactKind==='rtl')){
   },error=>{$('notice').textContent=error.message})
 }
 {
+  const formalVerificationButton=document.createElement('button')
+  formalVerificationButton.textContent='Formal Verification'
+  diagnosticsButton.before(formalVerificationButton)
+  bindLazyButton(formalVerificationButton,async()=>{
+    const {setupFormalVerification}=await import('../features/verification-plan/formal-verification.mjs')
+    setupFormalVerification(formalVerificationButton,{request:fetch,snapshot})
+  },error=>{$('notice').textContent=error.message})
+}
+{
   const socEvaluationButton=document.createElement('button')
   socEvaluationButton.textContent='SoC評価'
   diagnosticsButton.before(socEvaluationButton)

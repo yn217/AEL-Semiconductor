@@ -3452,6 +3452,16 @@ class Handler(BaseHTTPRequestHandler):
                       if model.records[key]["artifactKind"] == "rtl"}
             return self.send(encode(dict(state="ready",
                 **code_coverage_view.read_view(model.snapshot_id, model.profile, counts))))
+        formal_view = re.fullmatch(r"/api/formal-verification/([a-f0-9]{64})", request_url.path)
+        if formal_view:
+            import formal_verification_view
+            model = next((m for m in versions if m.snapshot_id == formal_view[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Invalid formal verification query")
+            return self.send(encode(dict(state="ready",
+                **formal_verification_view.read_view(model.snapshot_id, model.profile))))
         diag = re.fullmatch(r"/api/v1/eda-diagnostics/([a-f0-9]{64})", request_url.path)
         if diag:
             import eda_report
