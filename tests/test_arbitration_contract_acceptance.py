@@ -86,19 +86,15 @@ class ArbitrationAcceptance(unittest.TestCase):
         self.assertIn("expected", hits[0])
         self.assertIn("observed", hits[0])
 
-    @unittest.expectedFailure
     def test_ARB_D01_three_simultaneous(self):
         self.pair("ARB-D01", D01_IN, 0, "grant", 2)
 
-    @unittest.expectedFailure
     def test_ARB_D02_pointer_held_during_stall(self):
         self.pair("ARB-D02", D02_IN, 1, "pointer", 1)
 
-    @unittest.expectedFailure
     def test_ARB_D03_owner_held_during_stall(self):
         self.pair("ARB-D03", D03_IN, 1, "grant", 0)
 
-    @unittest.expectedFailure
     def test_ARB_D04_lock_release_boundary(self):
         self.pair("ARB-D04", D04_IN, 2, "grant", 1)
 
@@ -113,7 +109,6 @@ class ArbitrationAcceptance(unittest.TestCase):
             self.assertTrue(res["missing"])
         self.assertNotEqual(p.judge_fairness(base, finite_run_only=True)["status"], "proven")
 
-    @unittest.expectedFailure
     def test_AT01_normal_and_boundary_against_oracle(self):
         for inputs in (D01_IN, D02_IN, D03_IN, D04_IN,
                        [{"req": 0b001, "ready": 1}],
@@ -121,7 +116,6 @@ class ArbitrationAcceptance(unittest.TestCase):
             self.assertEqual(self.check(inputs, good_observed(inputs))["findings"], [])
         self.assertEqual(oracle([{"req": 0b100, "ready": 1}])[0]["grant"], 2)
 
-    @unittest.expectedFailure
     def test_AT02_fault_injection_shows_basis(self):
         for rule, inputs, c, k, v in (("ARB-D01", D01_IN, 0, "grant", 1),
                                       ("ARB-D03", D03_IN, 1, "grant", 0)):
@@ -138,7 +132,6 @@ class ArbitrationAcceptance(unittest.TestCase):
             {"rule": "lock", "defined": True, "applicable": False})}
         self.assertEqual(st, {"undefined", "unjudged", "not_applicable"})
 
-    @unittest.expectedFailure
     def test_AT04_bidirectional_navigation(self):
         p = product()
         f = self.check(D01_IN, fault(D01_IN, 0, "grant", 2))["findings"][0]

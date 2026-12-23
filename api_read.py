@@ -372,6 +372,37 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         unavailableArtifacts=unavailable, units=units)
+        elif route == "arbitration-contract":
+            # Candidate contract (docs/43 9.4); read-only, judged by the Core.
+            import arbitration_contract
+            artifact = p.get("artifact")
+            require(artifact, 400, "artifact is required")
+            source = self._source(artifact)
+            require(self.records[artifact].get("artifactKind") == "spec", 422, "Not a specification")
+            require(source.lines <= 20000, 422, "Specification too large")
+            requests = p.get("requests")
+            require(requests is None or re.fullmatch("[01]{1,64}", requests))
+            state = p.get("state")
+            require(state is None or re.fullmatch("[A-Za-z_]{1,32}", state))
+            events = None
+            if "events" in p:
+                require(len(p["events"]) <= 8000)
+                try:
+                    events = json.loads(p["events"])
+                except ValueError:
+                    raise RequestError(400, "Invalid events")
+                require(isinstance(events, list) and len(events) <= 500 and all(
+                    isinstance(e, dict) and isinstance(e.get("kind"), str) and type(e.get("cycle")) is int and
+                    (e.get("requester") is None or type(e["requester"]) is int) for e in events))
+            text = "\n".join(line for first in range(1, source.lines + 1, PAGE)
+                             for line in source.read(first, PAGE))
+            try:
+                data = arbitration_contract.view(
+                    text, self.snapshot, m.profile,
+                    None if requests is None else [int(c) for c in requests], state, events)
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from exc
+            data["artifactId"] = artifact
         elif route == "verification-plan":
             import verification_plan
             import plan_assessments

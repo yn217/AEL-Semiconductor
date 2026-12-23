@@ -17612,6 +17612,56 @@
         }
       }
     },
+    "/api/v1/arbitration-contract": {
+      "get": {
+        "operationId": "getArbitrationContract",
+        "description": "Read-only arbitration contract view of a Markdown specification (docs/43 9.4): requester condition table, grant/accept timeline and pointer update rule, pinned to snapshot and profile. Candidate contract: the data fields are not an adopted schema. Rules the specification does not state are returned as unknown/null and must not be shown as confirmed values.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "requests", "in": "query", "required": false, "description": "Request vector, one 0/1 character per requester.", "schema": {"type": "string", "pattern": "^[01]{1,64}$"}},
+          {"name": "state", "in": "query", "required": false, "description": "Arbiter state; when omitted, eligibility of requesting requesters is unknown.", "schema": {"type": "string", "pattern": "^[A-Za-z_]{1,32}$"}},
+          {"name": "events", "in": "query", "required": false, "description": "JSON array of {cycle, kind, requester} events (kind: reset, grant_present, accept, complete).", "schema": {"type": "string", "maxLength": 8000}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["artifactId", "contract", "fairnessJudgment", "requesterTable", "timeline"],
+                      "properties": {
+                        "artifactId": {"type": "string", "minLength": 1},
+                        "contract": {"type": "object"},
+                        "fairnessJudgment": {"type": "object"},
+                        "requesterTable": {"type": ["object", "null"]},
+                        "timeline": {"type": "object"}
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"$ref": "#/components/schemas/Diagnostic"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "404": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/source-inventory": {
       "get": {
         "operationId": "getSourceInventory",

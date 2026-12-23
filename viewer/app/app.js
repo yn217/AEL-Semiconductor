@@ -1837,6 +1837,14 @@ bindLazyButton(inventoryButton,async()=>{
   const {setupSourceInventory}=await import('../services/source-inventory.mjs')
   setupSourceInventory(inventoryButton,{request:fetch,snapshot,files})
 })
+const arbitrationButton=document.createElement('button')
+arbitrationButton.textContent='Arbitration契約'
+arbitrationButton.hidden=!files.some(file=>file.artifactKind==='spec')
+inventoryButton.after(arbitrationButton)
+bindLazyButton(arbitrationButton,async()=>{
+  const {setupArbitrationContract}=await import('../features/contracts/arbitration-contract.mjs')
+  setupArbitrationContract(arbitrationButton,{request:fetch,snapshot,files})
+})
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('../features/decision-table/decision-preview.mjs')
