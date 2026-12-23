@@ -155,9 +155,16 @@ class V59AT(unittest.TestCase):
         self.assertEqual(out["results"][0]["spans"], [r["components"]["antecedent"]["span"]])
         self.assertEqual((out["state"]["attemptRef"], out["state"]["sourceTime"]), ("a1", 40))
 
-    @unittest.expectedFailure
     def test_at03_reverse_source_to_evidence_lookup(self):
-        self.assertTrue(hasattr(sva, "evidence_for_span"), "span -> evidence lookup not implemented")
+        def sp(a, b):
+            return dict(startLine=a, startColumn=1, endLine=b, endColumn=10)
+        ev = lambda ref, span, **k: {**dict(attemptRef=ref, snapshotId="S", profileId="p", sourceSpan=span), **k}
+        evs = [ev("hit", sp(5, 5)), ev("far", sp(20, 20)), ev("demo", sp(5, 5), demo=True),
+               ev("otherprof", sp(5, 5), profileId="q"), ev("nospan", None), ev("bad", sp(9, 3))]
+        got = sva.evidence_for_span(sp(4, 6), evs, "S", "p")
+        self.assertEqual([e["attemptRef"] for e in got], ["hit"])
+        self.assertEqual(sva.evidence_for_span(sp(4, 6), evs, "S2", "p"), [])
+        self.assertEqual(sva.evidence_for_span(dict(startLine=1), evs, "S", "p"), [])
 
     def test_at04_foreign_snapshot_profile_not_mixed(self):
         base = dict(snapshotId="S", profileId="p", assertionInstanceRef="i", attemptRef="a", time=1)
@@ -177,10 +184,11 @@ class V59AT(unittest.TestCase):
         self.assertTrue(all(c["status"] == "not_run" for c in items))
         self.assertEqual(state(None)["state"], "unavailable")
 
-    @unittest.expectedFailure
     def test_at05_demo_evidence_excluded(self):
         s = state(dict(demo=True, attemptCount=3, nonvacuousPassCount=3, vacuousCount=0))
-        self.assertNotEqual(s["state"], "nonvacuous-pass", "DEMO summary counted as a real result (unimplemented)")
+        self.assertEqual(s["state"], "excluded-demo")
+        real = state(dict(demo=False, attemptCount=3, nonvacuousPassCount=3, vacuousCount=0))
+        self.assertEqual(real["state"], "nonvacuous-pass")
 
 
 if __name__ == "__main__":

@@ -1,3 +1,6 @@
+import {panelModel,createSelection} from './sva-assertion.mjs'
+const COMPONENT_KEYS={expression:'property'}
+
 export function setupSva(files,snapshot,currentFile){
   const dialog=document.createElement('dialog');dialog.className='uvm-dialog'
   dialog.setAttribute('aria-label','SVA 構造')
@@ -16,9 +19,9 @@ export function setupSva(files,snapshot,currentFile){
   const sources=files.filter(f=>['sva','checker','rtl','uvm','test'].includes(f.artifactKind)&&/\.svh?$/i.test(f.path))
   for(const f of sources){const opt=node('option',f.path);opt.value=f.id;$('file').append(opt)}
   let ticket=0,timer=null,debounce=null,offset=0,next=null
-  function jump(span){
+  function jump(span,keepOpen){
     if(!span)return
-    dialog.close()
+    if(!keepOpen)dialog.close()
     window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:$('file').value,span}}))
   }
   async function load(start=0){
@@ -50,12 +53,27 @@ export function setupSva(files,snapshot,currentFile){
         const card=node('article',''), c=row.components
         card.append(node('strong',row.kind+' '+(row.name||'')+' · L'+row.span.startLine),
           node('small',row.scope))
-        const whole=node('button','原文へ');whole.onclick=()=>jump(row.span);card.append(whole)
+        const sel=createSelection({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId??null})
+        const model=panelModel(row,null)
+        const panel=node('div','');panel.dataset.panel=''
+        const expected=node('p',model.expected.text);expected.dataset.expectedTiming=model.expected.status
+        const measured=node('p',model.measured.text+(model.measured.series.length?'':'（attempt時系列の読取APIが未提供のため波形なし）'))
+        measured.dataset.measured=model.measured.state
+        panel.append(expected,measured)
+        const sync=(key,span,btn)=>{
+          sel.selectComponent(row,key)
+          card.querySelectorAll('button[aria-pressed]').forEach(x=>x.setAttribute('aria-pressed','false'))
+          btn.setAttribute('aria-pressed','true');card.dataset.selected=key
+          jump(span,true)
+        }
+        const whole=node('button','原文へ');whole.setAttribute('aria-pressed','false')
+        whole.onclick=()=>sync('property',row.span,whole);card.append(whole)
         if(c.implication)card.append(node('p',c.implication==='|=>'?'非重複含意 |=>':'含意 '+c.implication))
         for(const key of ['clock','disable','antecedent','consequent','expression']){
           if(!c[key])continue
           const b=node('button',key+' · '+c[key].text+(c[key].truncated?' …':''))
-          b.onclick=()=>jump(c[key].span);card.append(b)
+          b.setAttribute('aria-pressed','false')
+          b.onclick=()=>sync(COMPONENT_KEYS[key]||key,c[key].span,b);card.append(b)
         }
         for(const temporal of c.temporal||[]){
           const b=node('button',temporal.kind+' · '+temporal.text+(temporal.truncated?' …':''))
@@ -65,6 +83,7 @@ export function setupSva(files,snapshot,currentFile){
           const ref=node('button',row.reference.name+' · '+row.reference.status)
           ref.disabled=!row.reference.span;ref.onclick=()=>jump(row.reference.span);card.append(ref)
         }
+        card.append(panel)
         $('rows').append(card)
       }
     }catch(e){if(t===ticket)$('status').textContent=e.message}

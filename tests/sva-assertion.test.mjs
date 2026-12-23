@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {expectedTiming,attemptState,createSelection} from '../viewer/features/waveform/sva-assertion.mjs'
+import {expectedTiming,attemptState,createSelection,panelModel} from '../viewer/features/waveform/sva-assertion.mjs'
 
 const sp=l=>({startLine:l,endLine:l,startColumn:1,endColumn:2})
 const row=(op,extra={})=>({span:sp(1),components:{implication:op,
@@ -32,6 +32,20 @@ test('SVA-D02..04 attempt states never become PASS by absence',()=>{
   assert.equal(attemptState({kind:'x',attemptCount:2,failCount:1}).kind,null)
   assert.equal(attemptState({attemptCount:2,failCount:1}).state,'failed')
   assert.equal(attemptState({attemptCount:2,nonvacuousPassCount:1,vacuousCount:1}).state,'nonvacuous-pass')
+})
+test('panel separates expected timing from measured and never shows unknown as confirmed',()=>{
+  const ok=panelModel(row('|=>'),null)
+  assert.equal(ok.expected.status,'derived');assert.match(ok.expected.text,/期待/)
+  assert.equal(ok.measured.state,'unavailable');assert.deepEqual(ok.measured.series,[])
+  const seq=panelModel(row('|->',{temporal:[{kind:'DelayedSequenceExpr',span:sp(1)}]}),{attemptCount:null})
+  assert.equal(seq.expected.status,'unknown');assert.match(seq.expected.text,/^未判定/)
+  assert.equal(seq.expected.offset,null);assert.equal(seq.measured.state,'unknown')
+  assert.equal(panelModel(null,null).expected.status,'unknown')
+  const t=panelModel(row('|->'),{attemptCount:1,nonvacuousPassCount:1,vacuousCount:0,attempts:[{time:5},{time:null},{}]})
+  assert.deepEqual(t.measured.series,[{time:5}])
+})
+test('DEMO summary is excluded from real results',()=>{
+  assert.equal(attemptState({demo:true,attemptCount:3,nonvacuousPassCount:3,vacuousCount:0}).state,'excluded-demo')
 })
 test('selection syncs component and rejects other snapshot/profile/instance (V59-AT-04, D06)',()=>{
   const sel=createSelection({snapshotId:'S1',profileId:'P1'})

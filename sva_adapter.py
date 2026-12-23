@@ -195,7 +195,26 @@ def page(result, offset=0, search=""):
                 total=len(items), nextOffset=offset+50 if offset+50 < len(items) else None)
 
 
-CANDIDATE_SCHEMA = Path(__file__).with_name("schemas") / "sva-assertion-candidate.schema.json"
+def evidence_for_span(span, evidences, snapshot_id, profile_id):
+    """Reverse lookup: evidence whose sourceSpan overlaps the given source span.
+    Other snapshot/profile, DEMO evidence and evidence without a valid span are excluded, never guessed."""
+    def key(s, which):
+        return (s[which + "Line"], s[which + "Column"])
+
+    def valid(s):
+        try:
+            return key(s, "start") <= key(s, "end")
+        except (KeyError, TypeError):
+            return False
+    if not valid(span):
+        return []
+    return [e for e in evidences
+            if e.get("snapshotId") == snapshot_id and e.get("profileId") == profile_id
+            and e.get("demo") is not True and isinstance(e.get("sourceSpan"), dict) and valid(e["sourceSpan"])
+            and key(e["sourceSpan"], "start") <= key(span, "end") and key(span, "start") <= key(e["sourceSpan"], "end")]
+
+
+CANDIDATE_SCHEMA =Path(__file__).with_name("schemas") / "sva-assertion-candidate.schema.json"
 COUNTS = ("attemptCount", "nonvacuousPassCount", "vacuousCount", "failCount", "disabledCount", "pendingCount")
 
 
