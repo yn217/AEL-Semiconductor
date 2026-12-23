@@ -3171,6 +3171,14 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def error(self, status, message):
+        if self.command == "POST" and not getattr(self, "_body_read", False):
+            self._body_read = True
+            try:
+                size = int(self.headers.get("Content-Length", 0))
+            except ValueError:
+                size = 0
+            if 0 < size <= 2**20:
+                self.rfile.read(size)
         self.send(encode(dict(code=str(status),message=message,diagnosticId=secrets.token_hex(8),
                               retryable=status == 409,details={})),status)
 
@@ -5262,6 +5270,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self._response_started = False
+        self._body_read = False
         try:
             self.handle_post()
         except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
@@ -5290,7 +5299,9 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", 0))
             if self.headers.get_content_type() != "application/json" or not 0 < size <= 2**20:
                 return self.error(400,"Expected bounded JSON")
-            body = json.loads(self.rfile.read(size),object_pairs_hook=model_loader.unique)
+            raw_body = self.rfile.read(size)
+            self._body_read = True
+            body = json.loads(raw_body,object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
             if self.path == "/api/v1/projects":

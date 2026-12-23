@@ -289,7 +289,8 @@ class SecretHandling(Fixture):
                 self.assertNotIn(token.encode(), data)
         urlquery = [status for status, _ in [self.get("/api/v1/source-preview?session=" + token, session=False)]]
         self.assertEqual(urlquery, [401])
-        self.assertIn("401", self.stderr.getvalue())                                        # the failures were really logged
+        self.assertIn("403", self.stderr.getvalue())                                        # the foreign-origin empty-body POST was logged
+        self.assertIn("401", self.stderr.getvalue())                                      # the failures were really logged
         self.assertNotIn(token, self.stderr.getvalue())
         self.assertFalse([p for p in self.project.rglob("*") if p.is_file() and token.encode() in p.read_bytes()])
 
@@ -429,7 +430,6 @@ class SafeFailure(Fixture):
 
 
 class EvidenceContract(unittest.TestCase):
-    @unittest.expectedFailure
     def test_sys_97_04_every_security_item_has_an_independent_oracle_and_unrun_is_not_a_pass(self):
         ids = {"SEC-D0%d" % i for i in range(1, 8)}
         cases = {c["id"]: c for c in CASES["cases"] if c["id"] in ids}
