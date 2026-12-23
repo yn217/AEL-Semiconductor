@@ -428,6 +428,19 @@ class View:
                 data = dft_contract.build_view(contract, parsed.get("report"), m.profile, self.snapshot)
             except ValueError as exc:
                 raise RequestError(400, str(exc)) from exc
+        elif route == "verification-pattern-detail":
+            # docs/56 9.4; read-only. Checkpoints are supplied by the caller; nothing is inferred from RTL.
+            import verification_pattern_detail
+            require("checkpoints" in p and len(p["checkpoints"]) <= 16000, 400, "checkpoints is required")
+            try:
+                checkpoints = json.loads(p["checkpoints"])
+            except ValueError:
+                raise RequestError(400, "Invalid checkpoints")
+            require(isinstance(checkpoints, list) and all(isinstance(c, dict) for c in checkpoints), 400, "Invalid checkpoints")
+            try:
+                data = verification_pattern_detail.pattern_verdict(m.profile, self.snapshot, checkpoints)
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from exc
         elif route == "verification-plan":
             import verification_plan
             import plan_assessments

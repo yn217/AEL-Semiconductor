@@ -1852,6 +1852,13 @@ bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})
 })
+const patternVerdictButton=document.createElement('button')
+patternVerdictButton.textContent='検証パタン判定'
+dftButton.after(patternVerdictButton)
+bindLazyButton(patternVerdictButton,async()=>{
+  const {setupPatternVerdict}=await import('../features/verification-plan/verification-pattern-detail.mjs')
+  setupPatternVerdict(patternVerdictButton,{request:fetch,snapshot})
+})
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('../features/decision-table/decision-preview.mjs')

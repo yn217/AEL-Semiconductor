@@ -17709,6 +17709,65 @@
         }
       }
     },
+    "/api/v1/verification-pattern-detail": {
+      "get": {
+        "operationId": "getVerificationPatternDetail",
+        "description": "Read-only verification pattern verdict (docs/56 9.4), pinned to snapshot and profile. Checkpoints are supplied by the caller as a JSON array. Only current pass/fail evidence of the same snapshot/profile counts: any required fail gives fail, all required pass gives pass, all required approved NA gives na, otherwise incomplete; no required checkpoint or an undefined pass/NA mix gives unknown. Result and freshness are separate fields; a checkpoint whose own snapshot/profile differs is returned with mismatch true and freshness none. Unknown result/freshness values or duplicate ids return 400.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "checkpoints", "in": "query", "required": true, "description": "JSON array of {id, required, result, freshness, profileId, snapshotId, naApproved}.", "schema": {"type": "string", "maxLength": 16000}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["status", "reason", "profileId", "snapshotId", "checkpoints"],
+                      "properties": {
+                        "status": {"enum": ["pass", "fail", "incomplete", "na", "unknown"]},
+                        "reason": {"type": "string"},
+                        "profileId": {"type": "string"},
+                        "snapshotId": {"type": "string"},
+                        "checkpoints": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["id", "required", "result", "freshness", "counted", "mismatch"],
+                            "properties": {
+                              "id": {"type": "string"},
+                              "required": {"type": "boolean"},
+                              "result": {"enum": ["pass", "fail", "not_run", "inconclusive", "blocked", "na"]},
+                              "freshness": {"enum": ["current", "stale", "demo", "blocked", "none"]},
+                              "counted": {"enum": ["pass", "fail", "na", null]},
+                              "mismatch": {"type": "boolean"}
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"$ref": "#/components/schemas/Diagnostic"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/source-inventory": {
       "get": {
         "operationId": "getSourceInventory",
