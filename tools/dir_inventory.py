@@ -49,6 +49,50 @@ def check_baseline(ledger, path=BASELINE):
     return errors
 
 
+def viewer_new_path(path):
+    """Map a flat viewer/<name> path to its DIR-04 location via viewer_paths.MOVED."""
+    if ROOT not in sys.path:
+        sys.path.insert(0, ROOT)
+    from viewer_paths import MOVED
+
+    name = path[len("viewer/"):]
+    return "viewer/" + MOVED[name] if name in MOVED else path
+
+
+def apply_viewer_layout(entries):
+    """Point viewer-source new_path and viewer depends_on at the DIR-04 layout."""
+    for e in entries:
+        if e["category"] == "viewer-source":
+            e["new_path"] = viewer_new_path(e["old_path"])
+        e["depends_on"] = [
+            viewer_new_path(d) if d.startswith("viewer/") else d for d in e["depends_on"]
+        ]
+    return entries
+
+
+def check_viewer_layout(ledger):
+    """Return errors where the ledger disagrees with viewer_paths.MOVED or viewer/assets."""
+    errors = []
+    for e in ledger["entries"]:
+        if e["category"] == "viewer-source":
+            want = viewer_new_path(e["old_path"])
+            if want == e["old_path"] and e["old_path"][len("viewer/"):] not in _moved():
+                errors.append("viewer file not in MOVED: " + e["old_path"])
+            elif e["new_path"] != want:
+                errors.append("viewer new_path differs from MOVED: " + e["old_path"])
+        for d in e["depends_on"]:
+            if d.startswith("viewer/") and d[len("viewer/"):] in _moved():
+                errors.append("viewer depends_on uses old path: " + d)
+    return errors
+
+
+def _moved():
+    viewer_new_path("viewer/x")
+    from viewer_paths import MOVED
+
+    return MOVED
+
+
 def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
@@ -189,7 +233,10 @@ def build(base):
         "target_layout_status": "candidate",
         "note": (
             "new_path は候補。目的配置の正式決定文書が無いため、spec-doc/contract/example/evidence/"
-            "viewer/tool は位置不変、ルート直下のPythonモジュールとtests直下のみ移設候補とした。"
+            "tool は位置不変、ルート直下のPythonモジュールとtests直下のみ移設候補とした。"
+            "viewer は viewer_paths.MOVED の DIR-04 配置（app/components/features/rendering/state/"
+            "workers/services/styles）を new_path とし、depends_on も新パス。viewer/assets は置くべき"
+            "ファイルが無い（画像・フォント等の静的資産が viewer/ に存在しない）ため作らない。"
             "owner は未割当。移設は本台帳のPRとは別PRで行う。"
         ),
         "owner_policy": OWNER_POLICY,
@@ -200,7 +247,7 @@ def build(base):
         },
         "duplicate_groups": duplicates,
         "docs_number_collisions": {k: v for k, v in sorted(docs_nums.items()) if len(v) > 1},
-        "entries": rows,
+        "entries": apply_viewer_layout(rows),
     }
 
 
@@ -233,6 +280,7 @@ def check(ledger_path=LEDGER):
             errors.append("bad status: " + e["old_path"])
         if e.get("owner") == OWNER_UNASSIGNED and not ledger.get("owner_policy"):
             errors.append("unassigned owner without stated reason: " + e["old_path"])
+    errors += check_viewer_layout(ledger)
     return errors
 
 

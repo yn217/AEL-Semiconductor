@@ -2,7 +2,7 @@
  "schema": "dir-migration-ledger/v1",
  "base_sha": "4411e8ff05adb6b43feca1b409d19fe9064c3524",
  "target_layout_status": "candidate",
- "note": "new_path は候補。目的配置の正式決定文書が無いため、spec-doc/contract/example/evidence/viewer/tool は位置不変、ルート直下のPythonモジュールとtests直下のみ移設候補とした。owner は未割当。移設は本台帳のPRとは別PRで行う。",
+ "note": "new_path は候補。目的配置の正式決定文書が無いため、spec-doc/contract/example/evidence/tool は位置不変、ルート直下のPythonモジュールとtests直下のみ移設候補とした。viewer は viewer_paths.MOVED の DIR-04 配置（app/components/features/rendering/state/workers/services/styles）を new_path とし、depends_on も新パス。viewer/assets は置くべきファイルが無い（画像・フォント等の静的資産が viewer/ に存在しない）ため作らない。owner は未割当。移設は本台帳のPRとは別PRで行う。",
  "owner_policy": "全件 owner=unassigned。リポジトリに担当者・チーム・CODEOWNERS の定義が無く、所有者の割当規則は仕様に無いため推測で割り当てない。割当は別途の判断事項。",
  "summary": {
   "files": 2274,
@@ -16100,7 +16100,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/accessibility.mjs"
+    "viewer/components/accessibility.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -16131,7 +16131,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/ai-dock-placement.mjs"
+    "viewer/features/ai-review/ai-dock-placement.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -16146,7 +16146,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/ai-verification-generation.mjs"
+    "viewer/features/verification-plan/ai-verification-generation.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -16161,8 +16161,8 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/anchor-resolver.mjs",
-    "viewer/record-store.mjs"
+    "viewer/features/spec-rtl/anchor-resolver.mjs",
+    "viewer/state/record-store.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -16177,7 +16177,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/anchor-scroll-sync.mjs"
+    "viewer/rendering/anchor-scroll-sync.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -16192,7 +16192,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/antecedent-coverage.mjs"
+    "viewer/features/gap-review/antecedent-coverage.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -16207,7 +16207,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/artifact-catalog.mjs"
+    "viewer/services/artifact-catalog.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -17330,7 +17330,7 @@
    "status": "candidate",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/candidate-compare.mjs"
+    "viewer/features/spec-rtl/candidate-compare.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -17390,7 +17390,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/catalog-window.mjs"
+    "viewer/services/catalog-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -17448,7 +17448,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/checkpoint-context.mjs"
+    "viewer/state/checkpoint-context.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -17463,7 +17463,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/chiplet-contract.mjs"
+    "viewer/features/contracts/chiplet-contract.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -17478,7 +17478,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/clock-reset-domain.mjs"
+    "viewer/features/contracts/clock-reset-domain.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -17493,7 +17493,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/code-click.mjs"
+    "viewer/features/spec-rtl/code-click.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -17508,7 +17508,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/code-coverage.mjs"
+    "viewer/features/coverage/code-coverage.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -17523,7 +17523,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/code-indent.mjs"
+    "viewer/rendering/code-indent.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -17538,7 +17538,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/code-minimap.mjs"
+    "viewer/rendering/code-minimap.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -17553,7 +17553,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/command-registry.mjs"
+    "viewer/state/command-registry.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -17568,7 +17568,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/link-overlay.js"
+    "viewer/rendering/link-overlay.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -17583,7 +17583,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/compare-presets.mjs"
+    "viewer/features/spec-rtl/compare-presets.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -17598,7 +17598,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/connection.mjs"
+    "viewer/services/connection.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19194,7 +19194,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/coverage-dashboard.mjs"
+    "viewer/features/coverage/coverage-dashboard.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19209,7 +19209,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/interaction-preview.mjs"
+    "viewer/features/operation-combination/interaction-preview.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19224,7 +19224,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/decision-editor.mjs"
+    "viewer/features/decision-table/decision-editor.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19239,8 +19239,8 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/decision-coverage.mjs",
-    "viewer/decision-preview.mjs"
+    "viewer/features/decision-table/decision-coverage.mjs",
+    "viewer/features/decision-table/decision-preview.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19270,7 +19270,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19285,7 +19285,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/diagram-paint.mjs"
+    "viewer/rendering/diagram-paint.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19315,7 +19315,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/trace-edges.mjs"
+    "viewer/rendering/trace-edges.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19330,7 +19330,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/field-pages.mjs"
+    "viewer/services/field-pages.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19358,7 +19358,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/file-search.mjs"
+    "viewer/features/spec-rtl/file-search.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19438,7 +19438,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/formal-verification.mjs"
+    "viewer/features/verification-plan/formal-verification.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19453,7 +19453,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/frame-batch.js"
+    "viewer/services/frame-batch.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19468,7 +19468,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/fsm-editor.mjs"
+    "viewer/features/operation-combination/fsm-editor.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19498,7 +19498,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/global-source-search.mjs"
+    "viewer/features/spec-rtl/global-source-search.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19513,7 +19513,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/hierarchy.js"
+    "viewer/components/hierarchy.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19528,7 +19528,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/hierarchy.js"
+    "viewer/components/hierarchy.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19543,7 +19543,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/hierarchy.js"
+    "viewer/components/hierarchy.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19558,7 +19558,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/hierarchy.js"
+    "viewer/components/hierarchy.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19573,9 +19573,9 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/cooperative-yield.mjs",
-    "viewer/highlight-jobs.mjs",
-    "viewer/span-index.js"
+    "viewer/services/cooperative-yield.mjs",
+    "viewer/rendering/highlight-jobs.mjs",
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19590,7 +19590,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/span-index.js"
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19605,8 +19605,8 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/highlight-jobs.mjs",
-    "viewer/span-index.js"
+    "viewer/rendering/highlight-jobs.mjs",
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19621,7 +19621,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/span-index.js"
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19636,7 +19636,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/span-index.js"
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -19651,7 +19651,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/span-index.js"
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20136,7 +20136,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/interaction-editor.mjs"
+    "viewer/features/operation-combination/interaction-editor.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20151,7 +20151,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/interaction-preview.mjs"
+    "viewer/features/operation-combination/interaction-preview.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20166,7 +20166,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/interaction-preview.mjs"
+    "viewer/features/operation-combination/interaction-preview.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20181,7 +20181,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/interaction-preview.mjs"
+    "viewer/features/operation-combination/interaction-preview.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20196,7 +20196,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/interaction-preview.mjs"
+    "viewer/features/operation-combination/interaction-preview.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20211,7 +20211,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/interval-window.mjs"
+    "viewer/rendering/interval-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20226,7 +20226,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/interval-window.mjs"
+    "viewer/rendering/interval-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20241,7 +20241,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/keep-selection.mjs"
+    "viewer/state/keep-selection.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20256,7 +20256,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/keep-selection.mjs"
+    "viewer/state/keep-selection.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20286,7 +20286,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/lazy-action.mjs"
+    "viewer/services/lazy-action.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20316,7 +20316,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/link-availability.mjs"
+    "viewer/features/spec-rtl/link-availability.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20331,7 +20331,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/link-overlay.js"
+    "viewer/rendering/link-overlay.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20346,7 +20346,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/span-index.js"
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20376,7 +20376,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20391,8 +20391,8 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/markdown-cell-navigation.mjs",
-    "viewer/markdown-line.js"
+    "viewer/components/markdown-cell-navigation.mjs",
+    "viewer/rendering/markdown-line.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20422,7 +20422,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/markdown-line.js"
+    "viewer/rendering/markdown-line.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20437,9 +20437,9 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/markdown-line.js",
-    "viewer/source-window.mjs",
-    "viewer/span-index.js"
+    "viewer/rendering/markdown-line.js",
+    "viewer/features/spec-rtl/source-window.mjs",
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20454,7 +20454,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/markdown-line.js"
+    "viewer/rendering/markdown-line.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20469,8 +20469,8 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/markdown-line.js",
-    "viewer/math-preview.mjs"
+    "viewer/rendering/markdown-line.js",
+    "viewer/rendering/math-preview.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20514,7 +20514,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/multi-pane.mjs"
+    "viewer/components/multi-pane.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20529,7 +20529,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/navigator-search.mjs"
+    "viewer/services/navigator-search.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20559,7 +20559,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/span-index.js"
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20574,7 +20574,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20589,7 +20589,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20604,7 +20604,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20619,7 +20619,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/link-overlay.js"
+    "viewer/rendering/link-overlay.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20649,7 +20649,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/pattern-editor.mjs"
+    "viewer/features/verification-plan/pattern-editor.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20698,7 +20698,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/pointer-source-range.mjs"
+    "viewer/features/spec-rtl/pointer-source-range.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20713,7 +20713,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/index-preview.mjs"
+    "viewer/services/index-preview.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20728,7 +20728,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/range-reader.mjs"
+    "viewer/services/range-reader.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20977,7 +20977,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/record-store.mjs"
+    "viewer/state/record-store.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -20992,7 +20992,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/register-map.mjs"
+    "viewer/features/contracts/register-map.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21007,7 +21007,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/regression-management.mjs"
+    "viewer/features/verification-plan/regression-management.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21035,7 +21035,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/related-step-queue.mjs"
+    "viewer/state/related-step-queue.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21050,7 +21050,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/relation-map.js"
+    "viewer/features/spec-rtl/relation-map.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21078,7 +21078,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/render-metrics.mjs"
+    "viewer/rendering/render-metrics.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21093,7 +21093,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/requirement-search.mjs"
+    "viewer/services/requirement-search.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21108,7 +21108,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/inspector.mjs"
+    "viewer/components/inspector.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21138,7 +21138,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/review-comments.mjs"
+    "viewer/features/gap-review/review-comments.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21153,7 +21153,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/review-ranges.mjs"
+    "viewer/features/gap-review/review-ranges.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21238,7 +21238,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/rtl-viewer.mjs"
+    "viewer/features/spec-rtl/rtl-viewer.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21344,7 +21344,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/requirement-search.mjs"
+    "viewer/services/requirement-search.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21417,7 +21417,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/signal-dataflow.mjs"
+    "viewer/features/waveform/signal-dataflow.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21432,7 +21432,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21447,7 +21447,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/soc-consistency.mjs"
+    "viewer/features/contracts/soc-consistency.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21462,7 +21462,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21522,7 +21522,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-load-queue.mjs"
+    "viewer/state/source-load-queue.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21537,7 +21537,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-location.mjs"
+    "viewer/features/spec-rtl/source-location.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21568,7 +21568,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21583,9 +21583,9 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-paint.mjs",
-    "viewer/source-window.mjs",
-    "viewer/span-index.js"
+    "viewer/rendering/source-paint.mjs",
+    "viewer/features/spec-rtl/source-window.mjs",
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21600,7 +21600,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-pin-queue.mjs"
+    "viewer/state/source-pin-queue.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21615,7 +21615,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21646,7 +21646,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21661,7 +21661,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21676,7 +21676,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-search-target.mjs"
+    "viewer/features/spec-rtl/source-search-target.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21704,8 +21704,8 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs",
-    "viewer/span-index.js"
+    "viewer/features/spec-rtl/source-window.mjs",
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21720,7 +21720,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/span-index.js"
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21735,7 +21735,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/span-index.js"
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21750,7 +21750,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/span-wire.mjs"
+    "viewer/rendering/span-wire.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21780,7 +21780,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/spec-editor.mjs"
+    "viewer/features/spec-rtl/spec-editor.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21795,7 +21795,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/split-layout.mjs"
+    "viewer/components/split-layout.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21810,7 +21810,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21840,7 +21840,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/sv-folding.mjs"
+    "viewer/rendering/sv-folding.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21855,7 +21855,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/sv-lex.mjs"
+    "viewer/rendering/sv-lex.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21870,7 +21870,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/sv-lex.mjs"
+    "viewer/rendering/sv-lex.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21885,8 +21885,8 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/sv-lex-jobs.mjs",
-    "viewer/sv-lex.mjs"
+    "viewer/rendering/sv-lex-jobs.mjs",
+    "viewer/rendering/sv-lex.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21901,8 +21901,8 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/sv-lex-jobs.mjs",
-    "viewer/sv-lex.mjs"
+    "viewer/rendering/sv-lex-jobs.mjs",
+    "viewer/rendering/sv-lex.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21930,7 +21930,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/sv-lex.mjs"
+    "viewer/rendering/sv-lex.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21945,7 +21945,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/sv-outline.mjs"
+    "viewer/rendering/sv-outline.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21976,7 +21976,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/sva-assertion.mjs"
+    "viewer/features/waveform/sva-assertion.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -21991,7 +21991,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/task-catalog.mjs"
+    "viewer/features/change-review/task-catalog.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28105,7 +28105,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/timing-chart.mjs"
+    "viewer/features/waveform/timing-chart.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28120,7 +28120,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/timing-source.mjs"
+    "viewer/features/waveform/timing-source.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28135,7 +28135,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/topology.js"
+    "viewer/features/spec-rtl/topology.js"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28150,7 +28150,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/trace-dock.mjs"
+    "viewer/features/trace-graph/trace-dock.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28180,7 +28180,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/trace-edges.mjs"
+    "viewer/rendering/trace-edges.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28195,7 +28195,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/trace-edges.mjs"
+    "viewer/rendering/trace-edges.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28210,7 +28210,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/trace-edges.mjs"
+    "viewer/rendering/trace-edges.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28225,7 +28225,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/trace-graph.mjs"
+    "viewer/features/trace-graph/trace-graph.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28255,7 +28255,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/trace-edges.mjs"
+    "viewer/rendering/trace-edges.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28270,7 +28270,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/trace-edges.mjs"
+    "viewer/rendering/trace-edges.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28285,7 +28285,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/trace-edges.mjs"
+    "viewer/rendering/trace-edges.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28300,7 +28300,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/trace-edges.mjs"
+    "viewer/rendering/trace-edges.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28315,7 +28315,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/trace-edges.mjs"
+    "viewer/rendering/trace-edges.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28330,7 +28330,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/transaction-timeline.mjs"
+    "viewer/features/waveform/transaction-timeline.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -28376,7 +28376,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/verification-waiver.mjs"
+    "viewer/features/verification-plan/verification-waiver.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -29055,7 +29055,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/wave-pixels.mjs"
+    "viewer/rendering/wave-pixels.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -29070,7 +29070,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/wave-radix.mjs"
+    "viewer/features/waveform/wave-radix.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -29085,7 +29085,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/wave-resize.mjs"
+    "viewer/features/waveform/wave-resize.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -29116,7 +29116,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/wave-slices.mjs"
+    "viewer/features/waveform/wave-slices.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -29131,7 +29131,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/wave-window.mjs"
+    "viewer/features/waveform/wave-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -29146,7 +29146,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/wave-window.mjs"
+    "viewer/features/waveform/wave-window.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -29161,7 +29161,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/waveform-analysis.mjs"
+    "viewer/features/waveform/waveform-analysis.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -29176,7 +29176,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/waveform-values.mjs"
+    "viewer/features/waveform/waveform-values.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -29191,7 +29191,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/work-guide.mjs"
+    "viewer/components/work-guide.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -29394,7 +29394,7 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/workspace-layout.mjs"
+    "viewer/state/workspace-layout.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
@@ -29900,7 +29900,7 @@
   },
   {
    "old_path": "viewer/accessibility.mjs",
-   "new_path": "viewer/accessibility.mjs",
+   "new_path": "viewer/components/accessibility.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -29913,7 +29913,7 @@
   },
   {
    "old_path": "viewer/ai-dock-placement.mjs",
-   "new_path": "viewer/ai-dock-placement.mjs",
+   "new_path": "viewer/features/ai-review/ai-dock-placement.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -29926,13 +29926,13 @@
   },
   {
    "old_path": "viewer/ai-review-dock.mjs",
-   "new_path": "viewer/ai-review-dock.mjs",
+   "new_path": "viewer/features/ai-review/ai-review-dock.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/ai-dock-placement.mjs",
-    "viewer/connection.mjs"
+    "viewer/features/ai-review/ai-dock-placement.mjs",
+    "viewer/services/connection.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -29942,7 +29942,7 @@
   },
   {
    "old_path": "viewer/ai-verification-generation.mjs",
-   "new_path": "viewer/ai-verification-generation.mjs",
+   "new_path": "viewer/features/verification-plan/ai-verification-generation.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -29955,12 +29955,12 @@
   },
   {
    "old_path": "viewer/anchor-resolver.mjs",
-   "new_path": "viewer/anchor-resolver.mjs",
+   "new_path": "viewer/features/spec-rtl/anchor-resolver.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/cooperative-yield.mjs"
+    "viewer/services/cooperative-yield.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -29970,12 +29970,12 @@
   },
   {
    "old_path": "viewer/anchor-scroll-sync.mjs",
-   "new_path": "viewer/anchor-scroll-sync.mjs",
+   "new_path": "viewer/rendering/anchor-scroll-sync.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/cooperative-yield.mjs"
+    "viewer/services/cooperative-yield.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -29985,7 +29985,7 @@
   },
   {
    "old_path": "viewer/antecedent-coverage.mjs",
-   "new_path": "viewer/antecedent-coverage.mjs",
+   "new_path": "viewer/features/gap-review/antecedent-coverage.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -29998,81 +29998,81 @@
   },
   {
    "old_path": "viewer/app.js",
-   "new_path": "viewer/app.js",
+   "new_path": "viewer/app/app.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/accessibility.mjs",
-    "viewer/ai-review-dock.mjs",
-    "viewer/anchor-resolver.mjs",
-    "viewer/anchor-scroll-sync.mjs",
-    "viewer/antecedent-coverage.mjs",
-    "viewer/artifact-catalog.mjs",
-    "viewer/artifact-tabs.js",
-    "viewer/checkpoint-context.mjs",
-    "viewer/checkpoint-obligations.mjs",
-    "viewer/code-indent.mjs",
-    "viewer/code-minimap.mjs",
-    "viewer/command-registry.mjs",
-    "viewer/compare-presets.mjs",
-    "viewer/connection.mjs",
-    "viewer/decision-preview.mjs",
-    "viewer/deferred-topology.mjs",
-    "viewer/diagnostics.mjs",
-    "viewer/diagram-preview.mjs",
-    "viewer/diagram.js",
-    "viewer/eda.js",
-    "viewer/field-pages.mjs",
-    "viewer/hierarchy.js",
-    "viewer/highlight-jobs.mjs",
-    "viewer/index-preview.mjs",
-    "viewer/inspector.mjs",
-    "viewer/interaction-preview.mjs",
-    "viewer/keep-selection.mjs",
-    "viewer/lazy-action.mjs",
-    "viewer/lazy-source-search.mjs",
-    "viewer/link-availability.mjs",
-    "viewer/link-overlay.js",
-    "viewer/manual-requirement.mjs",
-    "viewer/markdown-cell-navigation.mjs",
-    "viewer/markdown-line.js",
-    "viewer/math-preview.mjs",
-    "viewer/matrix.js",
-    "viewer/navigator.js",
-    "viewer/pattern-catalog.mjs",
-    "viewer/pointer-source-range.mjs",
-    "viewer/project-settings.js",
-    "viewer/record-store.mjs",
-    "viewer/related-step-queue.mjs",
-    "viewer/relation-map.js",
-    "viewer/render-metrics.mjs",
-    "viewer/review-export.js",
-    "viewer/review.js",
-    "viewer/source-diff.js",
-    "viewer/source-inventory.mjs",
-    "viewer/source-load-queue.mjs",
-    "viewer/source-location.mjs",
-    "viewer/source-paint.mjs",
-    "viewer/source-search-target.mjs",
-    "viewer/source-window.mjs",
-    "viewer/span-index.js",
-    "viewer/span-wire.mjs",
-    "viewer/spec-files.mjs",
-    "viewer/split-layout.mjs",
-    "viewer/sv-folding.mjs",
-    "viewer/sv-lex-jobs.mjs",
-    "viewer/sv-lex.mjs",
-    "viewer/sv-outline.mjs",
-    "viewer/sva.js",
-    "viewer/task.js",
-    "viewer/timing-view.js",
-    "viewer/trace-dock.mjs",
-    "viewer/trace-edges.mjs",
-    "viewer/uvm.js",
-    "viewer/verification-plan.mjs",
-    "viewer/waveform.js",
-    "viewer/work-guide.mjs"
+    "viewer/components/accessibility.mjs",
+    "viewer/features/ai-review/ai-review-dock.mjs",
+    "viewer/features/spec-rtl/anchor-resolver.mjs",
+    "viewer/rendering/anchor-scroll-sync.mjs",
+    "viewer/features/gap-review/antecedent-coverage.mjs",
+    "viewer/services/artifact-catalog.mjs",
+    "viewer/components/artifact-tabs.js",
+    "viewer/state/checkpoint-context.mjs",
+    "viewer/features/verification-plan/checkpoint-obligations.mjs",
+    "viewer/rendering/code-indent.mjs",
+    "viewer/rendering/code-minimap.mjs",
+    "viewer/state/command-registry.mjs",
+    "viewer/features/spec-rtl/compare-presets.mjs",
+    "viewer/services/connection.mjs",
+    "viewer/features/decision-table/decision-preview.mjs",
+    "viewer/features/spec-rtl/deferred-topology.mjs",
+    "viewer/components/diagnostics.mjs",
+    "viewer/features/spec-rtl/diagram-preview.mjs",
+    "viewer/features/spec-rtl/diagram.js",
+    "viewer/features/waveform/eda.js",
+    "viewer/services/field-pages.mjs",
+    "viewer/components/hierarchy.js",
+    "viewer/rendering/highlight-jobs.mjs",
+    "viewer/services/index-preview.mjs",
+    "viewer/components/inspector.mjs",
+    "viewer/features/operation-combination/interaction-preview.mjs",
+    "viewer/state/keep-selection.mjs",
+    "viewer/services/lazy-action.mjs",
+    "viewer/components/lazy-source-search.mjs",
+    "viewer/features/spec-rtl/link-availability.mjs",
+    "viewer/rendering/link-overlay.js",
+    "viewer/features/gap-review/manual-requirement.mjs",
+    "viewer/components/markdown-cell-navigation.mjs",
+    "viewer/rendering/markdown-line.js",
+    "viewer/rendering/math-preview.mjs",
+    "viewer/features/trace-graph/matrix.js",
+    "viewer/components/navigator.js",
+    "viewer/features/verification-plan/pattern-catalog.mjs",
+    "viewer/features/spec-rtl/pointer-source-range.mjs",
+    "viewer/services/project-settings.js",
+    "viewer/state/record-store.mjs",
+    "viewer/state/related-step-queue.mjs",
+    "viewer/features/spec-rtl/relation-map.js",
+    "viewer/rendering/render-metrics.mjs",
+    "viewer/services/review-export.js",
+    "viewer/features/gap-review/review.js",
+    "viewer/features/spec-rtl/source-diff.js",
+    "viewer/services/source-inventory.mjs",
+    "viewer/state/source-load-queue.mjs",
+    "viewer/features/spec-rtl/source-location.mjs",
+    "viewer/rendering/source-paint.mjs",
+    "viewer/features/spec-rtl/source-search-target.mjs",
+    "viewer/features/spec-rtl/source-window.mjs",
+    "viewer/rendering/span-index.js",
+    "viewer/rendering/span-wire.mjs",
+    "viewer/features/spec-rtl/spec-files.mjs",
+    "viewer/components/split-layout.mjs",
+    "viewer/rendering/sv-folding.mjs",
+    "viewer/rendering/sv-lex-jobs.mjs",
+    "viewer/rendering/sv-lex.mjs",
+    "viewer/rendering/sv-outline.mjs",
+    "viewer/features/waveform/sva.js",
+    "viewer/features/change-review/task.js",
+    "viewer/features/waveform/timing-view.js",
+    "viewer/features/trace-graph/trace-dock.mjs",
+    "viewer/rendering/trace-edges.mjs",
+    "viewer/features/waveform/uvm.js",
+    "viewer/features/verification-plan/verification-plan.mjs",
+    "viewer/features/waveform/waveform.js",
+    "viewer/components/work-guide.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30082,7 +30082,7 @@
   },
   {
    "old_path": "viewer/artifact-catalog.mjs",
-   "new_path": "viewer/artifact-catalog.mjs",
+   "new_path": "viewer/services/artifact-catalog.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30095,16 +30095,16 @@
   },
   {
    "old_path": "viewer/artifact-tabs.js",
-   "new_path": "viewer/artifact-tabs.js",
+   "new_path": "viewer/components/artifact-tabs.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/accessibility.mjs",
-    "viewer/connection.mjs",
-    "viewer/file-search.mjs",
-    "viewer/source-pin-queue.mjs",
-    "viewer/source-window.mjs"
+    "viewer/components/accessibility.mjs",
+    "viewer/services/connection.mjs",
+    "viewer/features/spec-rtl/file-search.mjs",
+    "viewer/state/source-pin-queue.mjs",
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30114,12 +30114,12 @@
   },
   {
    "old_path": "viewer/bootstrap.js",
-   "new_path": "viewer/bootstrap.js",
+   "new_path": "viewer/app/bootstrap.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/app.js"
+    "viewer/app/app.js"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30129,12 +30129,12 @@
   },
   {
    "old_path": "viewer/candidate-compare.mjs",
-   "new_path": "viewer/candidate-compare.mjs",
+   "new_path": "viewer/features/spec-rtl/candidate-compare.mjs",
    "category": "viewer-source",
    "status": "candidate",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30144,7 +30144,7 @@
   },
   {
    "old_path": "viewer/catalog-window.mjs",
-   "new_path": "viewer/catalog-window.mjs",
+   "new_path": "viewer/services/catalog-window.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30157,12 +30157,12 @@
   },
   {
    "old_path": "viewer/checkpoint-context.mjs",
-   "new_path": "viewer/checkpoint-context.mjs",
+   "new_path": "viewer/state/checkpoint-context.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/field-pages.mjs"
+    "viewer/services/field-pages.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30172,12 +30172,12 @@
   },
   {
    "old_path": "viewer/checkpoint-obligations.mjs",
-   "new_path": "viewer/checkpoint-obligations.mjs",
+   "new_path": "viewer/features/verification-plan/checkpoint-obligations.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/field-pages.mjs"
+    "viewer/services/field-pages.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30187,7 +30187,7 @@
   },
   {
    "old_path": "viewer/chiplet-contract.mjs",
-   "new_path": "viewer/chiplet-contract.mjs",
+   "new_path": "viewer/features/contracts/chiplet-contract.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30200,7 +30200,7 @@
   },
   {
    "old_path": "viewer/clock-reset-domain.mjs",
-   "new_path": "viewer/clock-reset-domain.mjs",
+   "new_path": "viewer/features/contracts/clock-reset-domain.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30213,7 +30213,7 @@
   },
   {
    "old_path": "viewer/code-click.mjs",
-   "new_path": "viewer/code-click.mjs",
+   "new_path": "viewer/features/spec-rtl/code-click.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30226,7 +30226,7 @@
   },
   {
    "old_path": "viewer/code-coverage.mjs",
-   "new_path": "viewer/code-coverage.mjs",
+   "new_path": "viewer/features/coverage/code-coverage.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30239,7 +30239,7 @@
   },
   {
    "old_path": "viewer/code-indent.mjs",
-   "new_path": "viewer/code-indent.mjs",
+   "new_path": "viewer/rendering/code-indent.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30252,12 +30252,12 @@
   },
   {
    "old_path": "viewer/code-minimap.mjs",
-   "new_path": "viewer/code-minimap.mjs",
+   "new_path": "viewer/rendering/code-minimap.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/cooperative-yield.mjs"
+    "viewer/services/cooperative-yield.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30267,7 +30267,7 @@
   },
   {
    "old_path": "viewer/combination-navigation.mjs",
-   "new_path": "viewer/combination-navigation.mjs",
+   "new_path": "viewer/state/combination-navigation.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30280,7 +30280,7 @@
   },
   {
    "old_path": "viewer/command-registry.mjs",
-   "new_path": "viewer/command-registry.mjs",
+   "new_path": "viewer/state/command-registry.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30293,7 +30293,7 @@
   },
   {
    "old_path": "viewer/compare-presets.mjs",
-   "new_path": "viewer/compare-presets.mjs",
+   "new_path": "viewer/features/spec-rtl/compare-presets.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30306,7 +30306,7 @@
   },
   {
    "old_path": "viewer/connection.mjs",
-   "new_path": "viewer/connection.mjs",
+   "new_path": "viewer/services/connection.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30319,7 +30319,7 @@
   },
   {
    "old_path": "viewer/cooperative-yield.mjs",
-   "new_path": "viewer/cooperative-yield.mjs",
+   "new_path": "viewer/services/cooperative-yield.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30332,7 +30332,7 @@
   },
   {
    "old_path": "viewer/coverage-dashboard.mjs",
-   "new_path": "viewer/coverage-dashboard.mjs",
+   "new_path": "viewer/features/coverage/coverage-dashboard.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30345,7 +30345,7 @@
   },
   {
    "old_path": "viewer/decision-coverage.mjs",
-   "new_path": "viewer/decision-coverage.mjs",
+   "new_path": "viewer/features/decision-table/decision-coverage.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30358,7 +30358,7 @@
   },
   {
    "old_path": "viewer/decision-editor.mjs",
-   "new_path": "viewer/decision-editor.mjs",
+   "new_path": "viewer/features/decision-table/decision-editor.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30371,14 +30371,14 @@
   },
   {
    "old_path": "viewer/decision-preview.mjs",
-   "new_path": "viewer/decision-preview.mjs",
+   "new_path": "viewer/features/decision-table/decision-preview.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/combination-navigation.mjs",
-    "viewer/decision-coverage.mjs",
-    "viewer/decision-editor.mjs"
+    "viewer/state/combination-navigation.mjs",
+    "viewer/features/decision-table/decision-coverage.mjs",
+    "viewer/features/decision-table/decision-editor.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30388,13 +30388,13 @@
   },
   {
    "old_path": "viewer/deferred-topology.mjs",
-   "new_path": "viewer/deferred-topology.mjs",
+   "new_path": "viewer/features/spec-rtl/deferred-topology.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/lazy-action.mjs",
-    "viewer/topology.js"
+    "viewer/services/lazy-action.mjs",
+    "viewer/features/spec-rtl/topology.js"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30404,7 +30404,7 @@
   },
   {
    "old_path": "viewer/diagnostics.mjs",
-   "new_path": "viewer/diagnostics.mjs",
+   "new_path": "viewer/components/diagnostics.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30417,7 +30417,7 @@
   },
   {
    "old_path": "viewer/diagram-paint.mjs",
-   "new_path": "viewer/diagram-paint.mjs",
+   "new_path": "viewer/rendering/diagram-paint.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30430,7 +30430,7 @@
   },
   {
    "old_path": "viewer/diagram-preview.mjs",
-   "new_path": "viewer/diagram-preview.mjs",
+   "new_path": "viewer/features/spec-rtl/diagram-preview.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30443,12 +30443,12 @@
   },
   {
    "old_path": "viewer/diagram.js",
-   "new_path": "viewer/diagram.js",
+   "new_path": "viewer/features/spec-rtl/diagram.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/diagram-paint.mjs"
+    "viewer/rendering/diagram-paint.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30458,7 +30458,7 @@
   },
   {
    "old_path": "viewer/eda.js",
-   "new_path": "viewer/eda.js",
+   "new_path": "viewer/features/waveform/eda.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30471,7 +30471,7 @@
   },
   {
    "old_path": "viewer/field-pages.mjs",
-   "new_path": "viewer/field-pages.mjs",
+   "new_path": "viewer/services/field-pages.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30484,12 +30484,12 @@
   },
   {
    "old_path": "viewer/file-search.mjs",
-   "new_path": "viewer/file-search.mjs",
+   "new_path": "viewer/features/spec-rtl/file-search.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/cooperative-yield.mjs"
+    "viewer/services/cooperative-yield.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30499,7 +30499,7 @@
   },
   {
    "old_path": "viewer/formal-verification.mjs",
-   "new_path": "viewer/formal-verification.mjs",
+   "new_path": "viewer/features/verification-plan/formal-verification.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30512,7 +30512,7 @@
   },
   {
    "old_path": "viewer/frame-batch.js",
-   "new_path": "viewer/frame-batch.js",
+   "new_path": "viewer/services/frame-batch.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30525,7 +30525,7 @@
   },
   {
    "old_path": "viewer/fsm-editor.mjs",
-   "new_path": "viewer/fsm-editor.mjs",
+   "new_path": "viewer/features/operation-combination/fsm-editor.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30538,7 +30538,7 @@
   },
   {
    "old_path": "viewer/global-source-search.mjs",
-   "new_path": "viewer/global-source-search.mjs",
+   "new_path": "viewer/features/spec-rtl/global-source-search.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30551,16 +30551,16 @@
   },
   {
    "old_path": "viewer/graph.js",
-   "new_path": "viewer/graph.js",
+   "new_path": "viewer/workers/graph.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/file-search.mjs",
-    "viewer/matrix-data.js",
-    "viewer/navigator-search.mjs",
-    "viewer/requirement-search.mjs",
-    "viewer/span-index.js"
+    "viewer/features/spec-rtl/file-search.mjs",
+    "viewer/features/trace-graph/matrix-data.js",
+    "viewer/services/navigator-search.mjs",
+    "viewer/services/requirement-search.mjs",
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30570,7 +30570,7 @@
   },
   {
    "old_path": "viewer/hierarchy.js",
-   "new_path": "viewer/hierarchy.js",
+   "new_path": "viewer/components/hierarchy.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30583,13 +30583,13 @@
   },
   {
    "old_path": "viewer/highlight-jobs.mjs",
-   "new_path": "viewer/highlight-jobs.mjs",
+   "new_path": "viewer/rendering/highlight-jobs.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/cooperative-yield.mjs",
-    "viewer/span-index.js"
+    "viewer/services/cooperative-yield.mjs",
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30599,12 +30599,12 @@
   },
   {
    "old_path": "viewer/highlight-worker.js",
-   "new_path": "viewer/highlight-worker.js",
+   "new_path": "viewer/workers/highlight-worker.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/span-index.js"
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30614,7 +30614,7 @@
   },
   {
    "old_path": "viewer/index-preview.mjs",
-   "new_path": "viewer/index-preview.mjs",
+   "new_path": "viewer/services/index-preview.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30627,7 +30627,7 @@
   },
   {
    "old_path": "viewer/index.html",
-   "new_path": "viewer/index.html",
+   "new_path": "viewer/app/index.html",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30640,7 +30640,7 @@
   },
   {
    "old_path": "viewer/inspector.mjs",
-   "new_path": "viewer/inspector.mjs",
+   "new_path": "viewer/components/inspector.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30653,7 +30653,7 @@
   },
   {
    "old_path": "viewer/interaction-editor.mjs",
-   "new_path": "viewer/interaction-editor.mjs",
+   "new_path": "viewer/features/operation-combination/interaction-editor.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30666,15 +30666,15 @@
   },
   {
    "old_path": "viewer/interaction-preview.mjs",
-   "new_path": "viewer/interaction-preview.mjs",
+   "new_path": "viewer/features/operation-combination/interaction-preview.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/artifact-catalog.mjs",
-    "viewer/combination-navigation.mjs",
-    "viewer/decision-preview.mjs",
-    "viewer/interaction-editor.mjs"
+    "viewer/services/artifact-catalog.mjs",
+    "viewer/state/combination-navigation.mjs",
+    "viewer/features/decision-table/decision-preview.mjs",
+    "viewer/features/operation-combination/interaction-editor.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30684,7 +30684,7 @@
   },
   {
    "old_path": "viewer/interval-window.mjs",
-   "new_path": "viewer/interval-window.mjs",
+   "new_path": "viewer/rendering/interval-window.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30697,7 +30697,7 @@
   },
   {
    "old_path": "viewer/keep-selection.mjs",
-   "new_path": "viewer/keep-selection.mjs",
+   "new_path": "viewer/state/keep-selection.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30710,7 +30710,7 @@
   },
   {
    "old_path": "viewer/lazy-action.mjs",
-   "new_path": "viewer/lazy-action.mjs",
+   "new_path": "viewer/services/lazy-action.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30723,14 +30723,14 @@
   },
   {
    "old_path": "viewer/lazy-source-search.mjs",
-   "new_path": "viewer/lazy-source-search.mjs",
+   "new_path": "viewer/components/lazy-source-search.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/lazy-action.mjs",
-    "viewer/source-search-target.mjs",
-    "viewer/source-search.js"
+    "viewer/services/lazy-action.mjs",
+    "viewer/features/spec-rtl/source-search-target.mjs",
+    "viewer/features/spec-rtl/source-search.js"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30740,7 +30740,7 @@
   },
   {
    "old_path": "viewer/link-availability.mjs",
-   "new_path": "viewer/link-availability.mjs",
+   "new_path": "viewer/features/spec-rtl/link-availability.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30753,12 +30753,12 @@
   },
   {
    "old_path": "viewer/link-overlay.js",
-   "new_path": "viewer/link-overlay.js",
+   "new_path": "viewer/rendering/link-overlay.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/trace-edges.mjs"
+    "viewer/rendering/trace-edges.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30768,13 +30768,13 @@
   },
   {
    "old_path": "viewer/manual-requirement.mjs",
-   "new_path": "viewer/manual-requirement.mjs",
+   "new_path": "viewer/features/gap-review/manual-requirement.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/connection.mjs",
-    "viewer/range-reader.mjs"
+    "viewer/services/connection.mjs",
+    "viewer/services/range-reader.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30784,7 +30784,7 @@
   },
   {
    "old_path": "viewer/markdown-cell-navigation.mjs",
-   "new_path": "viewer/markdown-cell-navigation.mjs",
+   "new_path": "viewer/components/markdown-cell-navigation.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30797,7 +30797,7 @@
   },
   {
    "old_path": "viewer/markdown-line.js",
-   "new_path": "viewer/markdown-line.js",
+   "new_path": "viewer/rendering/markdown-line.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30810,7 +30810,7 @@
   },
   {
    "old_path": "viewer/math-preview.mjs",
-   "new_path": "viewer/math-preview.mjs",
+   "new_path": "viewer/rendering/math-preview.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30823,7 +30823,7 @@
   },
   {
    "old_path": "viewer/matrix-data.js",
-   "new_path": "viewer/matrix-data.js",
+   "new_path": "viewer/features/trace-graph/matrix-data.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30836,7 +30836,7 @@
   },
   {
    "old_path": "viewer/matrix.css",
-   "new_path": "viewer/matrix.css",
+   "new_path": "viewer/styles/matrix.css",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30849,12 +30849,12 @@
   },
   {
    "old_path": "viewer/matrix.js",
-   "new_path": "viewer/matrix.js",
+   "new_path": "viewer/features/trace-graph/matrix.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/frame-batch.js"
+    "viewer/services/frame-batch.js"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30864,7 +30864,7 @@
   },
   {
    "old_path": "viewer/multi-pane.mjs",
-   "new_path": "viewer/multi-pane.mjs",
+   "new_path": "viewer/components/multi-pane.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30877,12 +30877,12 @@
   },
   {
    "old_path": "viewer/navigator-search.mjs",
-   "new_path": "viewer/navigator-search.mjs",
+   "new_path": "viewer/services/navigator-search.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/cooperative-yield.mjs"
+    "viewer/services/cooperative-yield.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30892,12 +30892,12 @@
   },
   {
    "old_path": "viewer/navigator.js",
-   "new_path": "viewer/navigator.js",
+   "new_path": "viewer/components/navigator.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/accessibility.mjs"
+    "viewer/components/accessibility.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30907,13 +30907,13 @@
   },
   {
    "old_path": "viewer/pattern-catalog.mjs",
-   "new_path": "viewer/pattern-catalog.mjs",
+   "new_path": "viewer/features/verification-plan/pattern-catalog.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/catalog-window.mjs",
-    "viewer/connection.mjs"
+    "viewer/services/catalog-window.mjs",
+    "viewer/services/connection.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30923,7 +30923,7 @@
   },
   {
    "old_path": "viewer/pattern-editor.mjs",
-   "new_path": "viewer/pattern-editor.mjs",
+   "new_path": "viewer/features/verification-plan/pattern-editor.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30936,13 +30936,13 @@
   },
   {
    "old_path": "viewer/pointer-source-range.mjs",
-   "new_path": "viewer/pointer-source-range.mjs",
+   "new_path": "viewer/features/spec-rtl/pointer-source-range.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs",
-    "viewer/trace-edges.mjs"
+    "viewer/features/spec-rtl/source-window.mjs",
+    "viewer/rendering/trace-edges.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30952,12 +30952,12 @@
   },
   {
    "old_path": "viewer/project-settings.js",
-   "new_path": "viewer/project-settings.js",
+   "new_path": "viewer/services/project-settings.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/connection.mjs"
+    "viewer/services/connection.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30967,7 +30967,7 @@
   },
   {
    "old_path": "viewer/range-reader.mjs",
-   "new_path": "viewer/range-reader.mjs",
+   "new_path": "viewer/services/range-reader.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -30980,12 +30980,12 @@
   },
   {
    "old_path": "viewer/record-store.mjs",
-   "new_path": "viewer/record-store.mjs",
+   "new_path": "viewer/state/record-store.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/cooperative-yield.mjs"
+    "viewer/services/cooperative-yield.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -30995,7 +30995,7 @@
   },
   {
    "old_path": "viewer/register-map.mjs",
-   "new_path": "viewer/register-map.mjs",
+   "new_path": "viewer/features/contracts/register-map.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31008,7 +31008,7 @@
   },
   {
    "old_path": "viewer/regression-management.mjs",
-   "new_path": "viewer/regression-management.mjs",
+   "new_path": "viewer/features/verification-plan/regression-management.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31021,7 +31021,7 @@
   },
   {
    "old_path": "viewer/related-step-queue.mjs",
-   "new_path": "viewer/related-step-queue.mjs",
+   "new_path": "viewer/state/related-step-queue.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31034,7 +31034,7 @@
   },
   {
    "old_path": "viewer/relation-map.js",
-   "new_path": "viewer/relation-map.js",
+   "new_path": "viewer/features/spec-rtl/relation-map.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31047,7 +31047,7 @@
   },
   {
    "old_path": "viewer/render-metrics.mjs",
-   "new_path": "viewer/render-metrics.mjs",
+   "new_path": "viewer/rendering/render-metrics.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31060,7 +31060,7 @@
   },
   {
    "old_path": "viewer/requirement-search.mjs",
-   "new_path": "viewer/requirement-search.mjs",
+   "new_path": "viewer/services/requirement-search.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31073,7 +31073,7 @@
   },
   {
    "old_path": "viewer/review-comments.mjs",
-   "new_path": "viewer/review-comments.mjs",
+   "new_path": "viewer/features/gap-review/review-comments.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31086,12 +31086,12 @@
   },
   {
    "old_path": "viewer/review-export.js",
-   "new_path": "viewer/review-export.js",
+   "new_path": "viewer/services/review-export.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/connection.mjs"
+    "viewer/services/connection.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31101,7 +31101,7 @@
   },
   {
    "old_path": "viewer/review-ranges.mjs",
-   "new_path": "viewer/review-ranges.mjs",
+   "new_path": "viewer/features/gap-review/review-ranges.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31114,7 +31114,7 @@
   },
   {
    "old_path": "viewer/review.css",
-   "new_path": "viewer/review.css",
+   "new_path": "viewer/styles/review.css",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31127,14 +31127,14 @@
   },
   {
    "old_path": "viewer/review.js",
-   "new_path": "viewer/review.js",
+   "new_path": "viewer/features/gap-review/review.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/connection.mjs",
-    "viewer/range-reader.mjs",
-    "viewer/review-ranges.mjs"
+    "viewer/services/connection.mjs",
+    "viewer/services/range-reader.mjs",
+    "viewer/features/gap-review/review-ranges.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31144,7 +31144,7 @@
   },
   {
    "old_path": "viewer/rtl-viewer.mjs",
-   "new_path": "viewer/rtl-viewer.mjs",
+   "new_path": "viewer/features/spec-rtl/rtl-viewer.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31157,7 +31157,7 @@
   },
   {
    "old_path": "viewer/signal-dataflow.mjs",
-   "new_path": "viewer/signal-dataflow.mjs",
+   "new_path": "viewer/features/waveform/signal-dataflow.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31170,7 +31170,7 @@
   },
   {
    "old_path": "viewer/soc-consistency.mjs",
-   "new_path": "viewer/soc-consistency.mjs",
+   "new_path": "viewer/features/contracts/soc-consistency.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31183,7 +31183,7 @@
   },
   {
    "old_path": "viewer/source-diff.js",
-   "new_path": "viewer/source-diff.js",
+   "new_path": "viewer/features/spec-rtl/source-diff.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31196,7 +31196,7 @@
   },
   {
    "old_path": "viewer/source-inventory.mjs",
-   "new_path": "viewer/source-inventory.mjs",
+   "new_path": "viewer/services/source-inventory.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31209,7 +31209,7 @@
   },
   {
    "old_path": "viewer/source-load-queue.mjs",
-   "new_path": "viewer/source-load-queue.mjs",
+   "new_path": "viewer/state/source-load-queue.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31222,12 +31222,12 @@
   },
   {
    "old_path": "viewer/source-location.mjs",
-   "new_path": "viewer/source-location.mjs",
+   "new_path": "viewer/features/spec-rtl/source-location.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/pointer-source-range.mjs"
+    "viewer/features/spec-rtl/pointer-source-range.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31237,13 +31237,13 @@
   },
   {
    "old_path": "viewer/source-paint.mjs",
-   "new_path": "viewer/source-paint.mjs",
+   "new_path": "viewer/rendering/source-paint.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs",
-    "viewer/span-index.js"
+    "viewer/features/spec-rtl/source-window.mjs",
+    "viewer/rendering/span-index.js"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31253,7 +31253,7 @@
   },
   {
    "old_path": "viewer/source-pin-queue.mjs",
-   "new_path": "viewer/source-pin-queue.mjs",
+   "new_path": "viewer/state/source-pin-queue.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31266,7 +31266,7 @@
   },
   {
    "old_path": "viewer/source-search-target.mjs",
-   "new_path": "viewer/source-search-target.mjs",
+   "new_path": "viewer/features/spec-rtl/source-search-target.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31279,15 +31279,15 @@
   },
   {
    "old_path": "viewer/source-search.js",
-   "new_path": "viewer/source-search.js",
+   "new_path": "viewer/features/spec-rtl/source-search.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/candidate-compare.mjs",
-    "viewer/connection.mjs",
-    "viewer/global-source-search.mjs",
-    "viewer/source-search-target.mjs"
+    "viewer/features/spec-rtl/candidate-compare.mjs",
+    "viewer/services/connection.mjs",
+    "viewer/features/spec-rtl/global-source-search.mjs",
+    "viewer/features/spec-rtl/source-search-target.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31297,7 +31297,7 @@
   },
   {
    "old_path": "viewer/source-window.mjs",
-   "new_path": "viewer/source-window.mjs",
+   "new_path": "viewer/features/spec-rtl/source-window.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31310,12 +31310,12 @@
   },
   {
    "old_path": "viewer/span-index.js",
-   "new_path": "viewer/span-index.js",
+   "new_path": "viewer/rendering/span-index.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/cooperative-yield.mjs"
+    "viewer/services/cooperative-yield.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31325,7 +31325,7 @@
   },
   {
    "old_path": "viewer/span-wire.mjs",
-   "new_path": "viewer/span-wire.mjs",
+   "new_path": "viewer/rendering/span-wire.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31338,7 +31338,7 @@
   },
   {
    "old_path": "viewer/spec-editor.mjs",
-   "new_path": "viewer/spec-editor.mjs",
+   "new_path": "viewer/features/spec-rtl/spec-editor.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31351,7 +31351,7 @@
   },
   {
    "old_path": "viewer/spec-files.mjs",
-   "new_path": "viewer/spec-files.mjs",
+   "new_path": "viewer/features/spec-rtl/spec-files.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31364,7 +31364,7 @@
   },
   {
    "old_path": "viewer/split-layout.mjs",
-   "new_path": "viewer/split-layout.mjs",
+   "new_path": "viewer/components/split-layout.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31377,7 +31377,7 @@
   },
   {
    "old_path": "viewer/style.css",
-   "new_path": "viewer/style.css",
+   "new_path": "viewer/styles/style.css",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31390,12 +31390,12 @@
   },
   {
    "old_path": "viewer/sv-folding.mjs",
-   "new_path": "viewer/sv-folding.mjs",
+   "new_path": "viewer/rendering/sv-folding.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31405,13 +31405,13 @@
   },
   {
    "old_path": "viewer/sv-lex-jobs.mjs",
-   "new_path": "viewer/sv-lex-jobs.mjs",
+   "new_path": "viewer/rendering/sv-lex-jobs.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/cooperative-yield.mjs",
-    "viewer/sv-lex.mjs"
+    "viewer/services/cooperative-yield.mjs",
+    "viewer/rendering/sv-lex.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31421,12 +31421,12 @@
   },
   {
    "old_path": "viewer/sv-lex-worker.mjs",
-   "new_path": "viewer/sv-lex-worker.mjs",
+   "new_path": "viewer/workers/sv-lex-worker.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/sv-lex.mjs"
+    "viewer/rendering/sv-lex.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31436,7 +31436,7 @@
   },
   {
    "old_path": "viewer/sv-lex.mjs",
-   "new_path": "viewer/sv-lex.mjs",
+   "new_path": "viewer/rendering/sv-lex.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31449,12 +31449,12 @@
   },
   {
    "old_path": "viewer/sv-outline.mjs",
-   "new_path": "viewer/sv-outline.mjs",
+   "new_path": "viewer/rendering/sv-outline.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/source-window.mjs"
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31464,7 +31464,7 @@
   },
   {
    "old_path": "viewer/sva-assertion.mjs",
-   "new_path": "viewer/sva-assertion.mjs",
+   "new_path": "viewer/features/waveform/sva-assertion.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31477,7 +31477,7 @@
   },
   {
    "old_path": "viewer/sva.js",
-   "new_path": "viewer/sva.js",
+   "new_path": "viewer/features/waveform/sva.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31490,12 +31490,12 @@
   },
   {
    "old_path": "viewer/task-catalog.mjs",
-   "new_path": "viewer/task-catalog.mjs",
+   "new_path": "viewer/features/change-review/task-catalog.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/cooperative-yield.mjs"
+    "viewer/services/cooperative-yield.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31505,13 +31505,13 @@
   },
   {
    "old_path": "viewer/task.js",
-   "new_path": "viewer/task.js",
+   "new_path": "viewer/features/change-review/task.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/connection.mjs",
-    "viewer/task-catalog.mjs"
+    "viewer/services/connection.mjs",
+    "viewer/features/change-review/task-catalog.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31521,7 +31521,7 @@
   },
   {
    "old_path": "viewer/timing-chart.mjs",
-   "new_path": "viewer/timing-chart.mjs",
+   "new_path": "viewer/features/waveform/timing-chart.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31534,7 +31534,7 @@
   },
   {
    "old_path": "viewer/timing-source.mjs",
-   "new_path": "viewer/timing-source.mjs",
+   "new_path": "viewer/features/waveform/timing-source.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31547,15 +31547,15 @@
   },
   {
    "old_path": "viewer/timing-view.js",
-   "new_path": "viewer/timing-view.js",
+   "new_path": "viewer/features/waveform/timing-view.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/candidate-compare.mjs",
-    "viewer/connection.mjs",
-    "viewer/timing-chart.mjs",
-    "viewer/timing-source.mjs"
+    "viewer/features/spec-rtl/candidate-compare.mjs",
+    "viewer/services/connection.mjs",
+    "viewer/features/waveform/timing-chart.mjs",
+    "viewer/features/waveform/timing-source.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31565,7 +31565,7 @@
   },
   {
    "old_path": "viewer/topology.js",
-   "new_path": "viewer/topology.js",
+   "new_path": "viewer/features/spec-rtl/topology.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31578,7 +31578,7 @@
   },
   {
    "old_path": "viewer/trace-dock.mjs",
-   "new_path": "viewer/trace-dock.mjs",
+   "new_path": "viewer/features/trace-graph/trace-dock.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31591,14 +31591,14 @@
   },
   {
    "old_path": "viewer/trace-edges.mjs",
-   "new_path": "viewer/trace-edges.mjs",
+   "new_path": "viewer/rendering/trace-edges.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/cooperative-yield.mjs",
-    "viewer/interval-window.mjs",
-    "viewer/source-window.mjs"
+    "viewer/services/cooperative-yield.mjs",
+    "viewer/rendering/interval-window.mjs",
+    "viewer/features/spec-rtl/source-window.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31608,7 +31608,7 @@
   },
   {
    "old_path": "viewer/trace-graph.mjs",
-   "new_path": "viewer/trace-graph.mjs",
+   "new_path": "viewer/features/trace-graph/trace-graph.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31621,7 +31621,7 @@
   },
   {
    "old_path": "viewer/transaction-timeline.mjs",
-   "new_path": "viewer/transaction-timeline.mjs",
+   "new_path": "viewer/features/waveform/transaction-timeline.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31634,7 +31634,7 @@
   },
   {
    "old_path": "viewer/uvm.js",
-   "new_path": "viewer/uvm.js",
+   "new_path": "viewer/features/waveform/uvm.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31647,7 +31647,7 @@
   },
   {
    "old_path": "viewer/verification-plan.mjs",
-   "new_path": "viewer/verification-plan.mjs",
+   "new_path": "viewer/features/verification-plan/verification-plan.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31660,7 +31660,7 @@
   },
   {
    "old_path": "viewer/verification-waiver.mjs",
-   "new_path": "viewer/verification-waiver.mjs",
+   "new_path": "viewer/features/verification-plan/verification-waiver.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31673,12 +31673,12 @@
   },
   {
    "old_path": "viewer/wave-pixels.mjs",
-   "new_path": "viewer/wave-pixels.mjs",
+   "new_path": "viewer/rendering/wave-pixels.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/waveform-values.mjs"
+    "viewer/features/waveform/waveform-values.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31688,7 +31688,7 @@
   },
   {
    "old_path": "viewer/wave-radix.mjs",
-   "new_path": "viewer/wave-radix.mjs",
+   "new_path": "viewer/features/waveform/wave-radix.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31701,7 +31701,7 @@
   },
   {
    "old_path": "viewer/wave-resize.mjs",
-   "new_path": "viewer/wave-resize.mjs",
+   "new_path": "viewer/features/waveform/wave-resize.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31714,7 +31714,7 @@
   },
   {
    "old_path": "viewer/wave-slices.mjs",
-   "new_path": "viewer/wave-slices.mjs",
+   "new_path": "viewer/features/waveform/wave-slices.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31727,7 +31727,7 @@
   },
   {
    "old_path": "viewer/wave-window.mjs",
-   "new_path": "viewer/wave-window.mjs",
+   "new_path": "viewer/features/waveform/wave-window.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31740,7 +31740,7 @@
   },
   {
    "old_path": "viewer/waveform-analysis.mjs",
-   "new_path": "viewer/waveform-analysis.mjs",
+   "new_path": "viewer/features/waveform/waveform-analysis.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31753,7 +31753,7 @@
   },
   {
    "old_path": "viewer/waveform-values.mjs",
-   "new_path": "viewer/waveform-values.mjs",
+   "new_path": "viewer/features/waveform/waveform-values.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31766,19 +31766,19 @@
   },
   {
    "old_path": "viewer/waveform.js",
-   "new_path": "viewer/waveform.js",
+   "new_path": "viewer/features/waveform/waveform.js",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/accessibility.mjs",
-    "viewer/connection.mjs",
-    "viewer/wave-pixels.mjs",
-    "viewer/wave-radix.mjs",
-    "viewer/wave-resize.mjs",
-    "viewer/wave-slices.mjs",
-    "viewer/wave-window.mjs",
-    "viewer/waveform-values.mjs"
+    "viewer/components/accessibility.mjs",
+    "viewer/services/connection.mjs",
+    "viewer/rendering/wave-pixels.mjs",
+    "viewer/features/waveform/wave-radix.mjs",
+    "viewer/features/waveform/wave-resize.mjs",
+    "viewer/features/waveform/wave-slices.mjs",
+    "viewer/features/waveform/wave-window.mjs",
+    "viewer/features/waveform/waveform-values.mjs"
    ],
    "move_phase": 3,
    "hold_reason": null,
@@ -31788,7 +31788,7 @@
   },
   {
    "old_path": "viewer/work-guide.mjs",
-   "new_path": "viewer/work-guide.mjs",
+   "new_path": "viewer/components/work-guide.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
@@ -31801,7 +31801,7 @@
   },
   {
    "old_path": "viewer/workspace-layout.mjs",
-   "new_path": "viewer/workspace-layout.mjs",
+   "new_path": "viewer/state/workspace-layout.mjs",
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
