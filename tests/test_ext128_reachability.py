@@ -76,6 +76,19 @@ class Ext128Tests(unittest.TestCase):
         self.assertEqual(r['assumptions'][0]['sourceAnchorRefs'], ['fifo.md#REQ-FIFO-004'])
         self.assertFalse(r['assumptions'][0]['used'])
 
+    def test_bound_is_attributed_to_source_anchor(self):
+        r = run('full', 7, boundSourceAnchorRefs=['fifo.md#REQ-FIFO-004'])
+        self.assertEqual((r['status'], r['boundAttribution']), ('bounded_no_witness', 'anchored'))
+        self.assertEqual(r['boundSourceAnchorRefs'], ['fifo.md#REQ-FIFO-004'])
+        self.assertFalse(any('no source anchor' in x for x in r['limitations']))
+        self.assertFalse(r['exclusionAllowed'])
+
+    def test_bound_without_anchor_is_unattributed(self):
+        for extra in ({}, dict(boundSourceAnchorRefs=[]), dict(boundSourceAnchorRefs='x'), dict(boundSourceAnchorRefs=[''])):
+            r = run('full', 7, **extra)
+            self.assertEqual((r['boundAttribution'], r['boundSourceAnchorRefs']), ('unattributed', []))
+            self.assertTrue(any('no source anchor' in x for x in r['limitations']))
+
     def test_unsupported_and_invalid_inputs(self):
         model = fifo_model()
         model['domainRef'] = ['a', 'b']

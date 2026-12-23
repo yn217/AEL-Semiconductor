@@ -354,8 +354,14 @@ def run_reachability(task, exprs, models, cancel=None):
         limitations.append(f'no target state within {task["bound"]} steps; says nothing beyond that bound')
     if any(not a['used'] for a in assumptions):
         limitations.append('unapproved assumptions were not applied')
+    refs = task.get('boundSourceAnchorRefs')
+    bound_refs = [r for r in refs if isinstance(r, str) and r] if isinstance(refs, list) else []
+    if not bound_refs:
+        limitations.append('bound has no source anchor; its basis in the source text is unattributed')
     return dict(taskRef=raw['taskId'], status=status, assumptionStatus=raw['assumptionStatus'],
-                bound=task.get('bound'), exploredDepth=explored, closureComplete=False,
+                bound=task.get('bound'), boundSourceAnchorRefs=bound_refs,
+                boundAttribution='anchored' if bound_refs else 'unattributed',
+                exploredDepth=explored, closureComplete=False,
                 witness=witness, assumptions=assumptions, limitations=limitations,
                 diagnostics=raw['diagnostics'], inputDigest=raw['inputDigest'],
                 solverVersion=raw['solverVersion'], independentlyChecked=False, exclusionAllowed=False)
