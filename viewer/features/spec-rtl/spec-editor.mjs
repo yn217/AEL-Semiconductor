@@ -268,6 +268,40 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
   }
 }
 
+// A response is shown only if it was requested for the version still current and is the newest request.
+export function createResponseGate(initialSnapshotId){
+  let current=initialSnapshotId,seq=0
+  return {
+    get snapshotId(){return current},
+    setVersion(id){current=id},
+    request(){return {snapshotId:current,seq:++seq}},
+    accept(ticket){
+      if(!ticket||ticket.snapshotId!==current)return {accepted:false,reason:'stale_version'}
+      if(ticket.seq!==seq)return {accepted:false,reason:'superseded'}
+      return {accepted:true}
+    }
+  }
+}
+
+// Original <-> related artifact jumps with a selection history. Missing links are reported, not guessed.
+export function createNavigator(links=[]){
+  let history=[],index=-1
+  const visit=entry=>{history=history.slice(0,index+1);history.push(entry);index=history.length-1;return {ok:true,...entry}}
+  return {
+    get current(){return index>=0?history[index]:null},
+    select(side,id){return visit({side,id})},
+    jump(){
+      const cur=history[index]
+      if(!cur)return {ok:false,reason:'no_selection'}
+      const link=links.find(l=>cur.side==='source'?l.sourceId===cur.id:l.artifactId===cur.id)
+      if(!link)return {ok:false,reason:'no_link'}
+      return cur.side==='source'?visit({side:'artifact',id:link.artifactId}):visit({side:'source',id:link.sourceId})
+    },
+    back(){if(index<=0)return {ok:false,reason:'no_history'};index--;return {ok:true,...history[index]}},
+    forward(){if(index>=history.length-1)return {ok:false,reason:'no_history'};index++;return {ok:true,...history[index]}}
+  }
+}
+
 export function diffView({oldText,candidate,impact={}}){
   const pick=k=>Array.isArray(impact[k])?impact[k]:'unknown'
   return {oldText,candidate,requirements:pick('requirements'),anchors:pick('anchors'),patterns:pick('patterns')}

@@ -43,6 +43,37 @@ const doc={createElement:t=>new El(t)}
   }
   out.diffSame=mountDiff('old')
   out.diffChanged=mountDiff('new')
+  const mk=()=>m.createSpecEditor({draftId:'draft:1',artifactId:'a',baseSnapshotId:'S1',baseDigest:'d'})
+  const rep=(id,t)=>({id,kind:'replace_span',range:{start:0,end:3},replacement:t})
+  const tryIt=f=>{try{f();return null}catch(e){return e.message}}
+  const ro2=mk()
+  out.edD01.readOnlyApplyError=tryIt(()=>ro2.apply(rep('o1','x')))
+  out.edD01.readOnlyOps=ro2.draft.operations.length
+  const ime=mk();ime.startEdit();ime.compositionStart()
+  ime.apply(rep('i1','に'));ime.apply(rep('i2','にほ'));ime.apply(rep('i3','にほん'))
+  out.edD03={undoDuring:ime.undo(),opsDuring:ime.draft.operations.length,
+    validateDuring:await ime.validate(async()=>({ok:true})).then(()=>null,e=>e.message)}
+  ime.compositionEnd()
+  out.edD03.opsAfterEnd=ime.draft.operations.length
+  out.edD03.replacement=ime.draft.operations[0]?.replacement
+  out.edD03.undoAfter=ime.undo();out.edD03.opsAfterUndo=ime.draft.operations.length
+  const plain=mk();plain.startEdit();plain.apply(rep('p1','に'))
+  out.edD03.plainOverlapError=tryIt(()=>plain.apply(rep('p2','にほ')))
+  const dirty=mk();dirty.startEdit();dirty.apply(rep('c1','候補'))
+  out.edD05={cancel:dirty.close('cancel'),unspecified:dirty.close(),stateAfterCancel:dirty.state,
+    opsAfterCancel:dirty.draft.operations.length,badChoice:tryIt(()=>dirty.close('x'))}
+  out.edD05.discard=dirty.close('discard')
+  const clean=mk();clean.startEdit()
+  out.edD05.cleanClose=clean.close('cancel')
+  const gate=m.createResponseGate('S1')
+  const t1=gate.request();gate.setVersion('S2');const t2=gate.request()
+  out.late={staleOld:gate.accept(t1),fresh:gate.accept(t2)}
+  const g2=m.createResponseGate('S1');const a=g2.request();const b=g2.request()
+  out.late.superseded=g2.accept(a);out.late.latest=g2.accept(b)
+  const nav=m.createNavigator([{sourceId:'CH-A',artifactId:'RTL-1'}])
+  nav.select('source','CH-A')
+  out.nav={toArtifact:nav.jump(),toSource:nav.jump(),back:nav.back(),back2:nav.back(),forward:nav.forward(),
+    noLink:(()=>{nav.select('source','CH-Z');return nav.jump()})(),emptyJump:m.createNavigator([]).jump()}
   out.noInspector=!ed.some(n=>n.attrs.role==='complementary'||n.tag==='aside')
   out.opLog=log.length
   console.log(JSON.stringify(out))
