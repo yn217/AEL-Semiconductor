@@ -9,9 +9,9 @@ from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-V1 = ROOT / "db/index-v1.sql"
-OLD_M2 = ROOT / "db/combination-index-candidate.sql"
-TYPED = ROOT / "db/combination-index-typed-candidate.sql"
+V1 = ROOT / "contracts/db/index-v1.sql"
+OLD_M2 = ROOT / "contracts/db/combination-index-candidate.sql"
+TYPED = ROOT / "contracts/db/combination-index-typed-candidate.sql"
 COMB_KINDS = ("DecisionTable", "OperationDefinition", "InteractionCase", "ExplorationPlan",
               "GapRecord", "GapAction", "DomainDefinition", "ResourceDefinition",
               "ObservableDefinition", "CaseAssessment")

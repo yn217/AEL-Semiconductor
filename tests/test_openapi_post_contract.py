@@ -25,7 +25,7 @@ import model_loader
 import serve
 from source_index import IndexCancelled
 
-API = json.loads((ROOT / 'api' / 'openapi.json').read_text(encoding='utf8'))
+API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 
 
 def validator(schema):

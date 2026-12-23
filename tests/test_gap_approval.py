@@ -155,15 +155,15 @@ class GapSchemaRegistrationTest(unittest.TestCase):
         return json.loads((ROOT / relative).read_text("utf8"))
 
     def test_canonical_schema_matches_candidate_definitions(self):
-        canonical = self.load("schemas/gap-record.schema.json")
-        candidate = self.load("schemas/combination-record-candidate.schema.json")
+        canonical = self.load("contracts/schemas/gap-record.schema.json")
+        candidate = self.load("contracts/schemas/combination-record-candidate.schema.json")
         for name in ("gap", "gapAction", "id", "profile", "hash", "target"):
             self.assertEqual(canonical["$defs"][name], candidate["$defs"][name], name)
         self.assertEqual(canonical["$id"], "urn:sael:gap-record:v1")
         Draft202012Validator.check_schema(canonical)
 
     def test_openapi_components_validate_and_reject(self):
-        spec = self.load("api/openapi.json")
+        spec = self.load("contracts/api/openapi.json")
         names = ("GapRecord", "GapAction", "GapApprovalEntry")
         self.assertTrue(set(names) <= set(spec["components"]["schemas"]))
         entry = dict(kind="GapApprovalEntry", actionId="GACT-1", gapRef="GAP-1", gapRevision=1, gapDigest=DIGEST,
@@ -175,7 +175,7 @@ class GapSchemaRegistrationTest(unittest.TestCase):
             self.assertTrue(validator.is_valid(good), name)
             self.assertFalse(validator.is_valid(dict(good, extra=1)), name)
         canonical = Draft202012Validator({"$ref": "#/$defs/gapApprovalEntry",
-                                          "$defs": self.load("schemas/gap-record.schema.json")["$defs"]})
+                                          "$defs": self.load("contracts/schemas/gap-record.schema.json")["$defs"]})
         self.assertTrue(canonical.is_valid(entry))
         self.assertFalse(canonical.is_valid(dict(entry, reviewAfter="approved")))
         self.assertEqual(approval_entry_issues(dict(entry, applied="yes")), ["invalid_schema"])

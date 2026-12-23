@@ -75,7 +75,7 @@ class At(unittest.TestCase):
     @unittest.expectedFailure
     def test_at04_gui_bidirectional_navigation(self):
         # No DFT route exists in the API contract or viewer yet; stays failing until a navigation feature lands.
-        api = (Path(__file__).resolve().parents[1] / 'api' / 'openapi.json').read_text(encoding='utf-8').lower()
+        api = (Path(__file__).resolve().parents[1] / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf-8').lower()
         self.assertIn('dft', api, 'no DFT route in api/openapi.json: source <-> RTL/pattern navigation is unimplemented')
 
     def test_at05_stale_after_profile_or_snapshot_change(self):

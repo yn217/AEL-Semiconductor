@@ -86,6 +86,34 @@ def check_viewer_layout(ledger):
     return errors
 
 
+def contract_moves():
+    """Old schemas|api|db path -> contracts/ path, from contracts/LEDGER.json (DIR-05)."""
+    with open(os.path.join(ROOT, "contracts", "LEDGER.json"), encoding="utf-8") as f:
+        return {e["legacy_path"]: e["path"] for e in json.load(f)["entries"]}
+
+
+def apply_contract_layout(entries):
+    moves = contract_moves()
+    for e in entries:
+        if e["category"] == "contract" and e["old_path"] in moves:
+            e["new_path"] = moves[e["old_path"]]
+    return entries
+
+
+def check_contract_layout(ledger):
+    """Return errors where a contract entry's new_path disagrees with contracts/LEDGER.json."""
+    moves = contract_moves()
+    errors = []
+    for e in ledger["entries"]:
+        if e["category"] != "contract":
+            continue
+        if e["old_path"] not in moves:
+            errors.append("contract not in contracts/LEDGER.json: " + e["old_path"])
+        elif e["new_path"] != moves[e["old_path"]]:
+            errors.append("contract new_path differs from contracts/LEDGER.json: " + e["old_path"])
+    return errors
+
+
 def _moved():
     viewer_new_path("viewer/x")
     from viewer_paths import MOVED
@@ -237,6 +265,8 @@ def build(base):
             "viewer は viewer_paths.MOVED の DIR-04 配置（app/components/features/rendering/state/"
             "workers/services/styles）を new_path とし、depends_on も新パス。viewer/assets は置くべき"
             "ファイルが無い（画像・フォント等の静的資産が viewer/ に存在しない）ため作らない。"
+            "contract は contracts/{schemas,api,db}/ へ内容不変で移設済み（contracts/LEDGER.json が"
+            "旧新パス・official/candidate・sha256 の正本）。"
             "owner は未割当。移設は本台帳のPRとは別PRで行う。"
         ),
         "owner_policy": OWNER_POLICY,
@@ -247,7 +277,7 @@ def build(base):
         },
         "duplicate_groups": duplicates,
         "docs_number_collisions": {k: v for k, v in sorted(docs_nums.items()) if len(v) > 1},
-        "entries": apply_viewer_layout(rows),
+        "entries": apply_contract_layout(apply_viewer_layout(rows)),
     }
 
 
@@ -281,6 +311,7 @@ def check(ledger_path=LEDGER):
         if e.get("owner") == OWNER_UNASSIGNED and not ledger.get("owner_policy"):
             errors.append("unassigned owner without stated reason: " + e["old_path"])
     errors += check_viewer_layout(ledger)
+    errors += check_contract_layout(ledger)
     return errors
 
 

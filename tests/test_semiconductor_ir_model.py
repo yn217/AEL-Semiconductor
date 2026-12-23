@@ -87,8 +87,8 @@ class StoreTest(unittest.TestCase):
 
     def test_schema_parses_and_not_in_record_schema(self):
         root = Path(__file__).resolve().parents[1]
-        json.loads((root / "schemas/semiconductor-ir-candidate.schema.json").read_text(encoding="utf-8"))
-        self.assertNotIn("semiconductor-ir", (root / "schemas/record.schema.json").read_text(encoding="utf-8"))
+        json.loads((root / "contracts/schemas/semiconductor-ir-candidate.schema.json").read_text(encoding="utf-8"))
+        self.assertNotIn("semiconductor-ir", (root / "contracts/schemas/record.schema.json").read_text(encoding="utf-8"))
 
 
 GOOD = {
@@ -395,7 +395,7 @@ class GraphTest(unittest.TestCase):
 
 class SchemaTest(unittest.TestCase):
     def schema(self):
-        return json.loads((ROOT / "schemas" / "semiconductor-ir-candidate.schema.json").read_text(encoding="utf8"))
+        return json.loads((ROOT / "contracts" / "schemas" / "semiconductor-ir-candidate.schema.json").read_text(encoding="utf8"))
 
     def test_schema_file_matches_generator(self):
         self.assertEqual(self.schema(), ir.candidate_schema())

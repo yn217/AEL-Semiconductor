@@ -4,7 +4,7 @@ import re
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
 
-SCHEMA = Path(__file__).resolve().parent / "schemas/backup-recovery-candidate.schema.json"
+SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/backup-recovery-candidate.schema.json"
 KINDS = frozenset({"source", "sidecar", "review", "evidence", "config"})
 TOP = ("backupId", "formatVersion", "createdAt", "projectId", "snapshotRefs",
        "schemaVersions", "files", "excludedRefs", "scopeDigest")

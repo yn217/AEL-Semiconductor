@@ -18,7 +18,7 @@ CASES = {
 class RoleContract(unittest.TestCase):
     def test_eight_roles(self):
         self.assertEqual(len(ROLES), 8)
-        schema = json.loads((ROOT / "schemas/agent-orchestration-candidate.schema.json").read_text("utf-8"))
+        schema = json.loads((ROOT / "contracts/schemas/agent-orchestration-candidate.schema.json").read_text("utf-8"))
         self.assertEqual(set(schema["properties"]["role"]["enum"]), set(ROLES))
 
     def test_normal_and_forbidden(self):

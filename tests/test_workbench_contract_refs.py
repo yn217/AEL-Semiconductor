@@ -27,7 +27,7 @@ class WorkbenchContractReferences(unittest.TestCase):
     def test_openapi_local_references_and_source_pin_contract(self):
         from check_mvp_contracts import validate_local_refs
         from jsonschema import Draft202012Validator
-        api = json.loads((ROOT / "api/openapi.json").read_text(encoding="utf8"))
+        api = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf8"))
         validate_local_refs(api)
         validate_local_refs({"a/b": [1], "ref": {"$ref": "#/a~1b/0"}})
         for ref in ("#/missing", "#/a~2b", "#/a/-1", "https://example.com/schema"):

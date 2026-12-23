@@ -15,7 +15,7 @@ from decision_table import DecisionTablePreview
 
 @lru_cache(maxsize=1)
 def table_validator():
-    schema = json.loads((Path(__file__).parent / "schemas/combination-record-candidate.schema.json").read_text("utf8"))
+    schema = json.loads((Path(__file__).parent / "contracts/schemas/combination-record-candidate.schema.json").read_text("utf8"))
     return Draft202012Validator({"$ref": "#/$defs/decisionTable", "$defs": schema["$defs"]})
 
 

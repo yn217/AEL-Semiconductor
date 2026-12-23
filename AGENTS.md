@@ -7,8 +7,8 @@ docs/11 のMVPを実装する。最優先は仕様書とRTL・検証パタンの
 - README.md: 仕様索引、段階
 - docs/01, 05, 11: 要求・受入・タスク
 - docs/03, 07, 21: Workbenchの画面/操作/コンポーネント
-- docs/19 + schemas/: MVPの正規データ契約（旧説明例より優先）
-- docs/20 + api/openapi.json + db/index-v1.sql: API・CLI・索引
+- docs/19 + contracts/schemas/: MVPの正規データ契約（旧説明例より優先）
+- docs/20 + contracts/api/openapi.json + contracts/db/index-v1.sql: API・CLI・索引
 - docs/22 + examples/sync_fifo/specs/fifo.md: 評価回路の正本・期待値
 - docs/27, 29, 30, 32 + tests/contracts/workbench-scenarios.json: ブラウザ実行・比較・レビュー・E2E契約（未実行）
 - docs/33, 34 + tests/contracts/operation-combination-cases.json: 真理値表と動作組合せのM2追加要求（DEV-019/020）。同時、順序、重複、介入、3動作以上を区別。仕様の期待をRTLから補完しない。自動探索は後続。

@@ -67,7 +67,7 @@ class ReleaseBundleTest(unittest.TestCase):
                 staged = root / path.relative_to(release_bundle.ROOT)
                 staged.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, staged)
-            for folder in ("schemas", "api", "db", "viewer", "examples/sync_fifo"):
+            for folder in ("contracts", "viewer", "examples/sync_fifo"):
                 shutil.copytree(release_bundle.ROOT / folder, root / folder)
             result = subprocess.run(
                 [sys.executable, "-I", "-c",
@@ -86,7 +86,7 @@ class ReleaseBundleTest(unittest.TestCase):
                 staged = root / path.relative_to(release_bundle.ROOT)
                 staged.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(path, staged)
-            for folder in ("schemas", "api", "db", "viewer", "examples/sync_fifo"):
+            for folder in ("contracts", "viewer", "examples/sync_fifo"):
                 shutil.copytree(release_bundle.ROOT / folder, root / folder)
             script = (
                 "import sys,time; from pathlib import Path; from threading import BoundedSemaphore; "

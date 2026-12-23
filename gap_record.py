@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator
 
 from gap_review import GapState
 
-SCHEMA = Path(__file__).resolve().parent / "schemas/gap-record.schema.json"
+SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/gap-record.schema.json"
 STATUS = {"draft": "draft", "reviewed": "reviewed", "approved": "approved", "deprecated": "expired"}
 
 

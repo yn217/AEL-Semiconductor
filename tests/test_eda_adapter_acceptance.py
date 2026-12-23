@@ -153,7 +153,7 @@ class EdaDetail(Base):
 
     @unittest.expectedFailure
     def test_d05_conflict_maps_to_http_409(self):
-        spec = json.loads((ROOT / "api/openapi.json").read_text("utf8"))
+        spec = json.loads((ROOT / "contracts/api/openapi.json").read_text("utf8"))
         paths = [p for p in spec["paths"] if "import" in p and "spec-import" not in p]
         self.assertTrue(paths, "EDA-D05: no evidence import API exists, so HTTP "
                         + str(ORACLE["EDA-D05"]["expected"]["httpStatus"]) + " cannot be produced")

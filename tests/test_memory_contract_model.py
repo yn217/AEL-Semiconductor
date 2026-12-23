@@ -95,7 +95,7 @@ class Memory(unittest.TestCase):
         self.assertEqual([f["code"] for f in mm.check_model([port(), port()])], ["DUPLICATE_ID"])
 
     def test_candidate_schema_matches_the_module_fields(self):
-        schema = json.loads((ROOT / "schemas" / "memory-contract-candidate.schema.json").read_text(encoding="utf-8"))
+        schema = json.loads((ROOT / "contracts" / "schemas" / "memory-contract-candidate.schema.json").read_text(encoding="utf-8"))
         for name, kind in (("memory", "Memory"), ("memoryPort", "MemoryPort"), ("collisionRule", "CollisionRule")):
             props = set(schema["$defs"][name]["properties"])
             self.assertEqual(props, set(mm.COMMON) | set(mm.FIELDS[kind]), kind)

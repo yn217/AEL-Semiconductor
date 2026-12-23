@@ -13,7 +13,7 @@ from jsonschema import Draft202012Validator
 
 class SchemaInlineTests(unittest.TestCase):
     def test_fixture_records_and_mutations_match_original(self):
-        defs = json.loads((ROOT / 'schemas/record.schema.json').read_text(encoding='utf8'))['$defs']
+        defs = json.loads((ROOT / 'contracts/schemas/record.schema.json').read_text(encoding='utf8'))['$defs']
         originals = {s['properties']['kind']['const']: s for s in defs.values()
                      if 'kind' in s.get('properties', {})}
         checked = set()

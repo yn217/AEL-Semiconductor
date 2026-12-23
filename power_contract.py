@@ -9,7 +9,7 @@ from pathlib import Path
 import evaluation_window
 
 LIST_REFS = {"PowerDomain": {"stateRefs": "PowerState", "retentionRefs": "Retention", "isolationRefs": "Isolation"}}
-SCHEMA_PATH = Path(__file__).resolve().parent / "schemas" / "power-contract-candidate.schema.json"
+SCHEMA_PATH = Path(__file__).resolve().parent / "contracts" / "schemas" / "power-contract-candidate.schema.json"
 _validator = None
 
 

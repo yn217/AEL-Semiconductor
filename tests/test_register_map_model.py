@@ -42,7 +42,7 @@ class RegisterMapModel(unittest.TestCase):
         self.assertEqual(codes([block(), reg(), fld()], anchor_ids={"ANC-1"}), [])
 
     def test_schema_matches_spec_property_sets(self):
-        defs = json.loads((ROOT / "schemas" / "register-map-candidate.schema.json").read_text())["$defs"]
+        defs = json.loads((ROOT / "contracts" / "schemas" / "register-map-candidate.schema.json").read_text())["$defs"]
         want = {"registerBlock": "baseBytes addressBits busBits endianness alignmentBytes registerRefs",
                 "register": "offsetBytes widthBits count strideBytes aliasRef resetDomainRef fieldRefs",
                 "field": "lsb msb resetValue resetKnownMask swReadPolicy swWritePolicy hwEffects updateRules sourceAnchors"}

@@ -142,7 +142,7 @@ class LegacyEntryPointTest(unittest.TestCase):
                 "assert sael_mcp.__name__ == 'sael.integration.mcp', sael_mcp.__name__\n"
                 "assert hasattr(sael, '__path__') and callable(sael.main) and callable(sael.parse)\n"
                 "import sael.server.app as app; assert app is serve\n"
-                "assert (serve.ROOT / 'viewer').is_dir() and (serve.ROOT / 'schemas').is_dir()\n"
+                "assert (serve.ROOT / 'viewer').is_dir() and (serve.ROOT / 'contracts' / 'schemas').is_dir()\n"
                 "print('ok')\n" % str(ROOT))
         done = run("-c", code)
         self.assertEqual((done.returncode, done.stdout.strip()), (0, "ok"), done.stderr)

@@ -191,7 +191,7 @@ def summary(model):
     return report(model, summary_only=True)["summary"]
 
 
-FUNCTIONAL_COVERAGE_SCHEMA = Path(__file__).resolve().parent / "schemas/functional-coverage-candidate.schema.json"
+FUNCTIONAL_COVERAGE_SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/functional-coverage-candidate.schema.json"
 
 
 def functional_coverage_digest(data):

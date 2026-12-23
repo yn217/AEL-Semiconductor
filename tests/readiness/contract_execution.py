@@ -7,7 +7,7 @@ import tempfile
 import time
 from pathlib import Path
 
-SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "contract-execution-manifest-candidate.schema.json"
+SCHEMA_PATH = Path(__file__).resolve().parents[2] / "contracts" / "schemas" / "contract-execution-manifest-candidate.schema.json"
 SAFE_ENV_KEYS = ("PATH", "SYSTEMROOT", "TEMP", "TMP", "HOME", "LANG")
 
 

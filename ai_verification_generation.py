@@ -251,7 +251,7 @@ class GenerationRun:
 
 # docs/81 7.2 candidate contract (request-bound candidates). Nothing here approves or
 # registers a pattern, and RTL is never used to fill expectations.
-SCHEMA =Path(__file__).resolve().parent / "schemas/ai-verification-generation-candidate.schema.json"
+SCHEMA =Path(__file__).resolve().parent / "contracts/schemas/ai-verification-generation-candidate.schema.json"
 
 
 @lru_cache(maxsize=1)

@@ -37,7 +37,7 @@ def base(model):
 
 @lru_cache(maxsize=1)
 def _rule_validator():
-    schema = json.loads((Path(__file__).parent / 'schemas/combination-record-candidate.schema.json').read_text(encoding='utf8'))
+    schema = json.loads((Path(__file__).parent / 'contracts/schemas/combination-record-candidate.schema.json').read_text(encoding='utf8'))
     # The existing preview uses signal names and numeric partition labels.
     # Preserve those local IDs while retaining the candidate expectation and
     # source-anchor contracts. This is a preview dialect, not a canonical record.

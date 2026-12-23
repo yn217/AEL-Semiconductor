@@ -12,7 +12,7 @@ def _schema_errors(obj):
     global _validator
     if _validator is None:
         from jsonschema import Draft202012Validator
-        path = Path(__file__).resolve().parent / "schemas" / "rtl-intent-extraction-candidate.schema.json"
+        path = Path(__file__).resolve().parent / "contracts" / "schemas" / "rtl-intent-extraction-candidate.schema.json"
         _validator = Draft202012Validator(json.loads(path.read_text(encoding="utf-8")))
     return [e.message for e in _validator.iter_errors(obj)]
 

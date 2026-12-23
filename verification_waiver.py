@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator
 
 import model_loader as loader
 
-SCHEMA = Path(__file__).resolve().parent / "schemas/verification-waiver-candidate.schema.json"
+SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/verification-waiver-candidate.schema.json"
 
 
 @lru_cache(maxsize=1)

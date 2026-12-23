@@ -22,7 +22,7 @@ import serve
 from project_init import encode, record
 from test_waveform import VCD
 
-API = json.loads((ROOT / 'api' / 'openapi.json').read_text(encoding='utf8'))
+API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 SDC_TEXT = ("create_clock -period 10 [get_ports {clk}]\n"
             "set_false_path -from [get_clocks a] -to [get_clocks b]\n"
             "if {$e} { set_load 1 x }\nsource o.sdc\n")

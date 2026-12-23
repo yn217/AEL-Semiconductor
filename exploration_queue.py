@@ -10,7 +10,7 @@ import json
 import re
 import sqlite3
 
-DDL = Path(__file__).with_name('db') / 'combination-work-state-candidate.sql'
+DDL = Path(__file__).with_name('contracts') / 'db' / 'combination-work-state-candidate.sql'
 FINAL = ('proposed', 'needs_review', 'blocked', 'failed')
 DONE = ('proposed', 'needs_review', 'reviewed')
 BAD = ('blocked', 'failed', 'canceled')

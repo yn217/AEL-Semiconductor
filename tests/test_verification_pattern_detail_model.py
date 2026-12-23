@@ -69,7 +69,7 @@ class PatternDetailTests(unittest.TestCase):
         self.assertIn("stimulus-only", c)
 
     def test_schema_is_valid_json(self):
-        p = Path(__file__).resolve().parents[1] / "schemas" / "verification-pattern-detail-candidate.schema.json"
+        p = Path(__file__).resolve().parents[1] / "contracts" / "schemas" / "verification-pattern-detail-candidate.schema.json"
         self.assertIn("stepSchedules", json.loads(p.read_text(encoding="utf-8"))["properties"])
 
 

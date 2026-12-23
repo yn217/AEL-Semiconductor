@@ -111,7 +111,7 @@ class VerdictTest(unittest.TestCase):
 
 class SchemaTest(unittest.TestCase):
     def test_schema_matches_constants(self):
-        d = json.loads((ROOT / "schemas/regression-management-candidate.schema.json").read_text(encoding="utf-8"))["$defs"]
+        d = json.loads((ROOT / "contracts/schemas/regression-management-candidate.schema.json").read_text(encoding="utf-8"))["$defs"]
         self.assertEqual(tuple(d["TestAttempt"]["properties"]["executionStatus"]["enum"]), rm.EXECUTION_STATUSES)
         self.assertEqual(tuple(d["RegressionPlan"]["required"]), rm.PLAN_FIELDS)
         self.assertEqual(tuple(d["TestTarget"]["required"]), rm.TARGET_FIELDS)

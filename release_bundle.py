@@ -97,7 +97,7 @@ def source_files():
         Path("README.md"), Path("requirements.txt")}
     if not required <= allowed:
         raise ValueError("Runtime files must be included in the bundle file list")
-    folders = tuple(Path(p) for p in ("viewer", "schemas", "db", "api", "examples/sync_fifo", "docs"))
+    folders = tuple(Path(p) for p in ("viewer", "contracts", "examples/sync_fifo", "docs"))
     selected = required | {p for p in allowed if any(p.is_relative_to(folder) for folder in folders)
                            and not any(part in {"__pycache__", ".sael-cache", "node_modules"} for part in p.parts)
                            and not (p.is_relative_to(Path("docs")) and "benchmarks" in p.parts)}
@@ -127,7 +127,7 @@ def source_diff(stage):
 def build(wheelhouse, output):
     output = output.resolve()
     if any(output.is_relative_to(ROOT / folder) for folder in
-           ("viewer", "schemas", "db", "api", "examples/sync_fifo", "docs")):
+           ("viewer", "contracts", "examples/sync_fifo", "docs")):
         raise ValueError("Output must be outside bundled source directories")
     if output.exists():
         raise ValueError("Output directory already exists")

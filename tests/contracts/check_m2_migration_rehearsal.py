@@ -14,8 +14,8 @@ from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-OLD = ROOT / "db/combination-work-state-candidate.sql"
-NEW = ROOT / "db/combination-work-scope-candidate.sql"
+OLD = ROOT / "contracts/db/combination-work-state-candidate.sql"
+NEW = ROOT / "contracts/db/combination-work-scope-candidate.sql"
 TABLES = {
     "exploration_run": "run_id project_id snapshot_id profile_id plan_id plan_revision input_digest run_revision state total next_ordinal exhausted budget frozen_input_json created_at updated_at",
     "exploration_item": "run_id target_key ordinal status revision attempts lease_token lease_until output_json evaluation_status diagnostic_json",

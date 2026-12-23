@@ -88,7 +88,7 @@ def compare_sections(old, new):
 def in_scope(path):
     return (path in ('README.md', 'AGENTS.md') or
             path.startswith('docs/') and path.endswith('.md') or
-            path.startswith(('api/', 'db/', 'schemas/', 'tests/contracts/')))
+            path.startswith(('api/', 'db/', 'schemas/', 'contracts/', 'tests/contracts/')))
 
 
 def report(inventory, paths=()):

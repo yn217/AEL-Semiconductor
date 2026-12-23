@@ -141,7 +141,7 @@ class ContextResultTests(unittest.TestCase):
 
 class SchemaTests(unittest.TestCase):
     def test_schema_enums_match_the_module(self):
-        schema = json.loads((ROOT / 'schemas' / 'expression-engine-candidate.schema.json').read_text('utf8'))
+        schema = json.loads((ROOT / 'contracts' / 'schemas' / 'expression-engine-candidate.schema.json').read_text('utf8'))
         defs = schema['$defs']
         props = defs['exprNode']['properties']
         self.assertEqual(tuple(props['kind']['enum']), m.KINDS)

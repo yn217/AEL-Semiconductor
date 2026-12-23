@@ -370,7 +370,7 @@ class BrowseHTTPTest(unittest.TestCase):
 
     def test_paged_browse_responses_match_openapi(self):
         from jsonschema import Draft202012Validator
-        api = json.loads((ROOT / 'api/openapi.json').read_text(encoding='utf8'))
+        api = json.loads((ROOT / 'contracts/api/openapi.json').read_text(encoding='utf8'))
         base = "/api/browse/" + self.revision
         traces = self.get(base + "/verified-traces/REQ-FIFO-003-A")
         trace = traces['items'][0]
@@ -540,7 +540,7 @@ class BrowseHTTPTest(unittest.TestCase):
         from jsonschema import Draft202012Validator
         from pathlib import Path
         import json
-        api = json.loads((Path(__file__).resolve().parents[1] / 'api/openapi.json').read_text(encoding='utf8'))
+        api = json.loads((Path(__file__).resolve().parents[1] / 'contracts/api/openapi.json').read_text(encoding='utf8'))
         schema = api['paths']['/api/browse/{snapshot}/pattern-catalog/{requirement}']['get']['responses']['200']['content']['application/json']['schema']
         Draft202012Validator(schema).validate(page)
         self.assertTrue(all('checkpointStates' in p['verification'] for p in page['items']))
@@ -780,7 +780,7 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertGreater(plan["assignmentCount"], 0)
         self.assertNotIn("ranges", plan["assignments"][0])
         from jsonschema import Draft202012Validator
-        api = json.loads((ROOT / "api/openapi.json").read_text(encoding="utf8"))
+        api = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf8"))
         Draft202012Validator(api["components"]["schemas"]["RtlTaskPlan"]).validate(plan)
         path = f"/api/v1/tasks/rtl/plans/{plan['taskId']}?" + urlencode(
             {"snapshot": self.revision, "assignment": 0, "size": 1})

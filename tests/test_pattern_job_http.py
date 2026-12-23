@@ -22,7 +22,7 @@ import serve
 from task_router import ProviderSpec
 from test_pattern_task import LocalPatternProvider
 
-API = json.loads((ROOT / "api" / "openapi.json").read_text(encoding="utf8"))
+API = json.loads((ROOT / "contracts" / "api" / "openapi.json").read_text(encoding="utf8"))
 
 
 def validator(path, status):

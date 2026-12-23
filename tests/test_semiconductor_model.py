@@ -112,7 +112,7 @@ class SemiconductorModelTest(unittest.TestCase):
         self.assertIn("ambiguous", model.profile_module_sources("default")[1])
 
     def test_semiconductor_parameter_schema_branches(self):
-        schema = json.loads((ROOT / "schemas/record.schema.json").read_text("utf8"))
+        schema = json.loads((ROOT / "contracts/schemas/record.schema.json").read_text("utf8"))
         validator = Draft202012Validator(schema)
         base = self.component()
         extension = base["extensions"]["semiconductor"]

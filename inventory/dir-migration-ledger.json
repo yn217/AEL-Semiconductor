@@ -2,7 +2,7 @@
  "schema": "dir-migration-ledger/v1",
  "base_sha": "4411e8ff05adb6b43feca1b409d19fe9064c3524",
  "target_layout_status": "candidate",
- "note": "new_path は候補。目的配置の正式決定文書が無いため、spec-doc/contract/example/evidence/tool は位置不変、ルート直下のPythonモジュールとtests直下のみ移設候補とした。viewer は viewer_paths.MOVED の DIR-04 配置（app/components/features/rendering/state/workers/services/styles）を new_path とし、depends_on も新パス。viewer/assets は置くべきファイルが無い（画像・フォント等の静的資産が viewer/ に存在しない）ため作らない。owner は未割当。移設は本台帳のPRとは別PRで行う。",
+ "note": "new_path は候補。目的配置の正式決定文書が無いため、spec-doc/contract/example/evidence/tool は位置不変、ルート直下のPythonモジュールとtests直下のみ移設候補とした。viewer は viewer_paths.MOVED の DIR-04 配置（app/components/features/rendering/state/workers/services/styles）を new_path とし、depends_on も新パス。viewer/assets は置くべきファイルが無い（画像・フォント等の静的資産が viewer/ に存在しない）ため作らない。contract は contracts/{schemas,api,db}/ へ内容不変で移設済み（contracts/LEDGER.json が旧新パス・official/candidate・sha256 の正本）。owner は未割当。移設は本台帳のPRとは別PRで行う。",
  "owner_policy": "全件 owner=unassigned。リポジトリに担当者・チーム・CODEOWNERS の定義が無く、所有者の割当規則は仕様に無いため推測で割り当てない。割当は別途の判断事項。",
  "summary": {
   "files": 2274,
@@ -280,7 +280,7 @@
   },
   {
    "old_path": "api/combination-openapi-candidate.json",
-   "new_path": "api/combination-openapi-candidate.json",
+   "new_path": "contracts/api/combination-openapi-candidate.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -293,7 +293,7 @@
   },
   {
    "old_path": "api/openapi.json",
-   "new_path": "api/openapi.json",
+   "new_path": "contracts/api/openapi.json",
    "category": "contract",
    "status": "official",
    "owner": "unassigned",
@@ -306,7 +306,7 @@
   },
   {
    "old_path": "api/semantic-trace-openapi-candidate.json",
-   "new_path": "api/semantic-trace-openapi-candidate.json",
+   "new_path": "contracts/api/semantic-trace-openapi-candidate.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -841,7 +841,7 @@
   },
   {
    "old_path": "db/combination-index-candidate.sql",
-   "new_path": "db/combination-index-candidate.sql",
+   "new_path": "contracts/db/combination-index-candidate.sql",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -854,7 +854,7 @@
   },
   {
    "old_path": "db/combination-index-typed-candidate.sql",
-   "new_path": "db/combination-index-typed-candidate.sql",
+   "new_path": "contracts/db/combination-index-typed-candidate.sql",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -867,7 +867,7 @@
   },
   {
    "old_path": "db/combination-work-scope-candidate.sql",
-   "new_path": "db/combination-work-scope-candidate.sql",
+   "new_path": "contracts/db/combination-work-scope-candidate.sql",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -880,7 +880,7 @@
   },
   {
    "old_path": "db/combination-work-state-candidate.sql",
-   "new_path": "db/combination-work-state-candidate.sql",
+   "new_path": "contracts/db/combination-work-state-candidate.sql",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -893,7 +893,7 @@
   },
   {
    "old_path": "db/index-v1.sql",
-   "new_path": "db/index-v1.sql",
+   "new_path": "contracts/db/index-v1.sql",
    "category": "contract",
    "status": "official",
    "owner": "unassigned",
@@ -906,7 +906,7 @@
   },
   {
    "old_path": "db/m2-request-registry-candidate.sql",
-   "new_path": "db/m2-request-registry-candidate.sql",
+   "new_path": "contracts/db/m2-request-registry-candidate.sql",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -919,7 +919,7 @@
   },
   {
    "old_path": "db/m2-work-effect-receipt-candidate.sql",
-   "new_path": "db/m2-work-effect-receipt-candidate.sql",
+   "new_path": "contracts/db/m2-work-effect-receipt-candidate.sql",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -932,7 +932,7 @@
   },
   {
    "old_path": "db/semantic-trace-index-candidate.sql",
-   "new_path": "db/semantic-trace-index-candidate.sql",
+   "new_path": "contracts/db/semantic-trace-index-candidate.sql",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15128,7 +15128,7 @@
   },
   {
    "old_path": "schemas/ai-provider-adapter-candidate.schema.json",
-   "new_path": "schemas/ai-provider-adapter-candidate.schema.json",
+   "new_path": "contracts/schemas/ai-provider-adapter-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15141,7 +15141,7 @@
   },
   {
    "old_path": "schemas/ai-spec-review-candidate.schema.json",
-   "new_path": "schemas/ai-spec-review-candidate.schema.json",
+   "new_path": "contracts/schemas/ai-spec-review-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15154,7 +15154,7 @@
   },
   {
    "old_path": "schemas/ai-verification-generation-candidate.schema.json",
-   "new_path": "schemas/ai-verification-generation-candidate.schema.json",
+   "new_path": "contracts/schemas/ai-verification-generation-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15167,7 +15167,7 @@
   },
   {
    "old_path": "schemas/arbitration-contract-candidate.schema.json",
-   "new_path": "schemas/arbitration-contract-candidate.schema.json",
+   "new_path": "contracts/schemas/arbitration-contract-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15180,7 +15180,7 @@
   },
   {
    "old_path": "schemas/clock-reset-domain-candidate.schema.json",
-   "new_path": "schemas/clock-reset-domain-candidate.schema.json",
+   "new_path": "contracts/schemas/clock-reset-domain-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15193,7 +15193,7 @@
   },
   {
    "old_path": "schemas/combination-record-candidate.schema.json",
-   "new_path": "schemas/combination-record-candidate.schema.json",
+   "new_path": "contracts/schemas/combination-record-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15206,7 +15206,7 @@
   },
   {
    "old_path": "schemas/configuration-contract-candidate.schema.json",
-   "new_path": "schemas/configuration-contract-candidate.schema.json",
+   "new_path": "contracts/schemas/configuration-contract-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15219,7 +15219,7 @@
   },
   {
    "old_path": "schemas/contract-execution-manifest-candidate.schema.json",
-   "new_path": "schemas/contract-execution-manifest-candidate.schema.json",
+   "new_path": "contracts/schemas/contract-execution-manifest-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15232,7 +15232,7 @@
   },
   {
    "old_path": "schemas/contract-runner-plan-candidate.schema.json",
-   "new_path": "schemas/contract-runner-plan-candidate.schema.json",
+   "new_path": "contracts/schemas/contract-runner-plan-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15245,7 +15245,7 @@
   },
   {
    "old_path": "schemas/datapath-numeric-candidate.schema.json",
-   "new_path": "schemas/datapath-numeric-candidate.schema.json",
+   "new_path": "contracts/schemas/datapath-numeric-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15258,7 +15258,7 @@
   },
   {
    "old_path": "schemas/expression-engine-candidate.schema.json",
-   "new_path": "schemas/expression-engine-candidate.schema.json",
+   "new_path": "contracts/schemas/expression-engine-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15271,7 +15271,7 @@
   },
   {
    "old_path": "schemas/failure-analysis-candidate.schema.json",
-   "new_path": "schemas/failure-analysis-candidate.schema.json",
+   "new_path": "contracts/schemas/failure-analysis-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15284,7 +15284,7 @@
   },
   {
    "old_path": "schemas/fifo-oracle-vector-candidate.schema.json",
-   "new_path": "schemas/fifo-oracle-vector-candidate.schema.json",
+   "new_path": "contracts/schemas/fifo-oracle-vector-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15297,7 +15297,7 @@
   },
   {
    "old_path": "schemas/formal-verification-candidate.schema.json",
-   "new_path": "schemas/formal-verification-candidate.schema.json",
+   "new_path": "contracts/schemas/formal-verification-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15310,7 +15310,7 @@
   },
   {
    "old_path": "schemas/functional-coverage-candidate.schema.json",
-   "new_path": "schemas/functional-coverage-candidate.schema.json",
+   "new_path": "contracts/schemas/functional-coverage-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15323,7 +15323,7 @@
   },
   {
    "old_path": "schemas/interface-contract-candidate.schema.json",
-   "new_path": "schemas/interface-contract-candidate.schema.json",
+   "new_path": "contracts/schemas/interface-contract-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15336,7 +15336,7 @@
   },
   {
    "old_path": "schemas/interrupt-contract-candidate.schema.json",
-   "new_path": "schemas/interrupt-contract-candidate.schema.json",
+   "new_path": "contracts/schemas/interrupt-contract-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15349,7 +15349,7 @@
   },
   {
    "old_path": "schemas/memory-contract-candidate.schema.json",
-   "new_path": "schemas/memory-contract-candidate.schema.json",
+   "new_path": "contracts/schemas/memory-contract-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15362,7 +15362,7 @@
   },
   {
    "old_path": "schemas/performance-contract-candidate.schema.json",
-   "new_path": "schemas/performance-contract-candidate.schema.json",
+   "new_path": "contracts/schemas/performance-contract-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15375,7 +15375,7 @@
   },
   {
    "old_path": "schemas/power-contract-candidate.schema.json",
-   "new_path": "schemas/power-contract-candidate.schema.json",
+   "new_path": "contracts/schemas/power-contract-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15388,7 +15388,7 @@
   },
   {
    "old_path": "schemas/project.schema.json",
-   "new_path": "schemas/project.schema.json",
+   "new_path": "contracts/schemas/project.schema.json",
    "category": "contract",
    "status": "official",
    "owner": "unassigned",
@@ -15401,7 +15401,7 @@
   },
   {
    "old_path": "schemas/ras-contract-candidate.schema.json",
-   "new_path": "schemas/ras-contract-candidate.schema.json",
+   "new_path": "contracts/schemas/ras-contract-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15414,7 +15414,7 @@
   },
   {
    "old_path": "schemas/record-bundle.schema.json",
-   "new_path": "schemas/record-bundle.schema.json",
+   "new_path": "contracts/schemas/record-bundle.schema.json",
    "category": "contract",
    "status": "official",
    "owner": "unassigned",
@@ -15427,7 +15427,7 @@
   },
   {
    "old_path": "schemas/record.schema.json",
-   "new_path": "schemas/record.schema.json",
+   "new_path": "contracts/schemas/record.schema.json",
    "category": "contract",
    "status": "official",
    "owner": "unassigned",
@@ -15440,7 +15440,7 @@
   },
   {
    "old_path": "schemas/reference-scoreboard-candidate.schema.json",
-   "new_path": "schemas/reference-scoreboard-candidate.schema.json",
+   "new_path": "contracts/schemas/reference-scoreboard-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15453,7 +15453,7 @@
   },
   {
    "old_path": "schemas/register-map-candidate.schema.json",
-   "new_path": "schemas/register-map-candidate.schema.json",
+   "new_path": "contracts/schemas/register-map-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15466,7 +15466,7 @@
   },
   {
    "old_path": "schemas/regression-management-candidate.schema.json",
-   "new_path": "schemas/regression-management-candidate.schema.json",
+   "new_path": "contracts/schemas/regression-management-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15479,7 +15479,7 @@
   },
   {
    "old_path": "schemas/semantic-trace-candidate.schema.json",
-   "new_path": "schemas/semantic-trace-candidate.schema.json",
+   "new_path": "contracts/schemas/semantic-trace-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15492,7 +15492,7 @@
   },
   {
    "old_path": "schemas/semiconductor-ir-candidate.schema.json",
-   "new_path": "schemas/semiconductor-ir-candidate.schema.json",
+   "new_path": "contracts/schemas/semiconductor-ir-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15505,7 +15505,7 @@
   },
   {
    "old_path": "schemas/sva-assertion-candidate.schema.json",
-   "new_path": "schemas/sva-assertion-candidate.schema.json",
+   "new_path": "contracts/schemas/sva-assertion-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15518,7 +15518,7 @@
   },
   {
    "old_path": "schemas/uvm-environment-candidate.schema.json",
-   "new_path": "schemas/uvm-environment-candidate.schema.json",
+   "new_path": "contracts/schemas/uvm-environment-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15531,7 +15531,7 @@
   },
   {
    "old_path": "schemas/verification-pattern-detail-candidate.schema.json",
-   "new_path": "schemas/verification-pattern-detail-candidate.schema.json",
+   "new_path": "contracts/schemas/verification-pattern-detail-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15544,7 +15544,7 @@
   },
   {
    "old_path": "schemas/verification-signoff-candidate.schema.json",
-   "new_path": "schemas/verification-signoff-candidate.schema.json",
+   "new_path": "contracts/schemas/verification-signoff-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15557,7 +15557,7 @@
   },
   {
    "old_path": "schemas/verification-waiver-candidate.schema.json",
-   "new_path": "schemas/verification-waiver-candidate.schema.json",
+   "new_path": "contracts/schemas/verification-waiver-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
@@ -15570,7 +15570,7 @@
   },
   {
    "old_path": "schemas/waveform-analysis-candidate.schema.json",
-   "new_path": "schemas/waveform-analysis-candidate.schema.json",
+   "new_path": "contracts/schemas/waveform-analysis-candidate.schema.json",
    "category": "contract",
    "status": "candidate",
    "owner": "unassigned",
