@@ -133,20 +133,27 @@ def value_at(artifact, events, signal_id, tick):
     covering = next((r for r in artifact["coveredRanges"] if r["start"] <= tick < r["end"]), None)
     if covering is None:
         return {"state": "unknown", "reason": "dump-gap"}
-    best = None
-    for event in events:
-        if event["signalId"] != signal_id or event["tick"] > tick:
-            continue
-        key = (event["tick"], event.get("sequenceWithinTick", -1))
-        if best is None or key >= best[0]:
-            best = (key, event)
-    if best is None:
+    candidates = [e for e in events if e["signalId"] == signal_id and e["tick"] <= tick]
+    if not candidates:
         return {"state": "unknown", "reason": "no-prior-value"}
-    previous = [r for r in artifact["coveredRanges"] if r["end"] <= covering["start"]]
-    contiguous = previous and previous[-1]["end"] == covering["start"]
-    if best[1]["tick"] < covering["start"] and not (contiguous or covering["start"] == 0):
+    last_tick = max(e["tick"] for e in candidates)
+    # Adjacent ranges (end == next start) have no dump gap between them (see gaps()),
+    # so the chain of adjacent ranges is one continuous coverage.
+    chain_start = covering["start"]
+    for r in reversed(artifact["coveredRanges"]):
+        if r["end"] == chain_start:
+            chain_start = r["start"]
+    if last_tick < chain_start:
         return {"state": "unknown", "reason": "dump-gap"}
-    return {"state": "known", "value": best[1]["value"], "tick": best[1]["tick"]}
+    latest = [e for e in candidates if e["tick"] == last_tick]
+    if any(e["value"] != latest[0]["value"] for e in latest):
+        # docs/61 9.1 gives no rule for ordering events within one tick except
+        # sequenceWithinTick; without a complete, distinct sequence the value is not decided.
+        sequences = [e.get("sequenceWithinTick") for e in latest]
+        if None in sequences or len(set(sequences)) != len(sequences):
+            return {"state": "unknown", "reason": "ambiguous-order"}
+        latest = [max(latest, key=lambda e: e["sequenceWithinTick"])]
+    return {"state": "known", "value": latest[0]["value"], "tick": last_tick}
 
 
 def schema():

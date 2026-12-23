@@ -111,6 +111,39 @@ class WaveModel(unittest.TestCase):
         self.assertEqual(got["value"]["bits"], "1")
         self.assertNotIn("region", got)
 
+    def test_same_tick_without_sequence_is_unknown(self):
+        a = artifact()
+        for evs in ([event(7, "0"), event(7, "1")], [event(7, "1"), event(7, "0")],
+                    [event(7, "0", sequenceWithinTick=0), event(7, "1")],
+                    [event(7, "0", sequenceWithinTick=1), event(7, "1", sequenceWithinTick=1)]):
+            self.assertEqual(m.value_at(a, evs, "s1", 7), {"state": "unknown", "reason": "ambiguous-order"})
+            self.assertEqual(m.value_at(a, evs, "s1", 9)["reason"], "ambiguous-order")
+
+    def test_same_tick_order_independent_of_input_order(self):
+        a = artifact()
+        evs = [event(7, "1", sequenceWithinTick=1), event(7, "0", sequenceWithinTick=0)]
+        self.assertEqual(m.value_at(a, evs, "s1", 7)["value"]["bits"], "1")
+        same = [event(7, "1"), event(7, "1")]
+        self.assertEqual(m.value_at(a, same, "s1", 7)["state"], "known")
+        later = [event(7, "0"), event(7, "1"), event(8, "0")]
+        self.assertEqual(m.value_at(a, later, "s1", 8)["value"]["bits"], "0")
+
+    def test_carry_across_adjacent_ranges_only(self):
+        a = artifact(coveredRanges=[{"start": 0, "end": 10}, {"start": 20, "end": 30}, {"start": 30, "end": 40}])
+        evs = [event(2, "1")]
+        self.assertEqual(m.value_at(a, evs, "s1", 35), {"state": "unknown", "reason": "dump-gap"})
+        evs = [event(2, "1"), event(22, "0")]
+        self.assertEqual(m.value_at(a, evs, "s1", 35)["tick"], 22)
+        b = artifact(coveredRanges=[{"start": 0, "end": 10}, {"start": 10, "end": 20}])
+        self.assertEqual(m.value_at(b, [event(2, "1")], "s1", 15)["state"], "known")
+
+    def test_format_and_schema_version_differences(self):
+        m.check_artifact(artifact(format="some-future-format"))
+        for bad in ({"format": ""}, {"format": 1}, {"format": None}, {"schemaVersion": "2"}, {"tickUnit": "1Ns"}):
+            self.rejects(m.check_artifact, artifact(**bad))
+        self.rejects(m.check_event, event(1, "0", schemaVersion=2))
+        self.rejects(m.check_binding, binding(profile="x"))
+
     def test_d06_no_cross_domain_alignment(self):
         self.assertFalse(hasattr(m, "align_domains"))
 
