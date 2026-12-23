@@ -75,6 +75,20 @@ class FailureAnalysisModelTest(unittest.TestCase):
         self.assertTrue(fa.check_session_consistency(session(), events, [candidate(failureRef="FE-9")]))
         self.assertTrue(fa.check_session_consistency(session(profileId=""), events))
 
+    def test_session_snapshot_and_profile_mismatch(self):
+        events = [dict(event(), id="FE-1")]
+        same = dict(snapshotId="S", profileId="default")
+        self.assertEqual(fa.check_session_consistency(session(), [dict(events[0], **same)], [candidate(**same)]), [])
+        self.assertEqual(fa.check_session_consistency(session(), events, [candidate()]), [])
+        for key, other in (("snapshotId", "S2"), ("profileId", "other")):
+            self.assertIn(f"candidate {key} differs from session",
+                          fa.check_session_consistency(session(), events, [candidate(**{key: other})]))
+            self.assertIn(f"selectedFailureRef {key} differs from session",
+                          fa.check_session_consistency(session(), [dict(events[0], **{key: other})]))
+            self.assertIn(f"candidate failure event {key} differs from session",
+                          fa.check_session_consistency(session(), [dict(events[0], **{key: other})], [candidate()]))
+        self.assertTrue(fa.check_session_consistency(session(snapshotId=""), events))
+
     def test_schema_matches_field_lists(self):
         defs = json.loads((ROOT / "schemas" / "failure-analysis-candidate.schema.json").read_text(encoding="utf-8"))["$defs"]
         for name, spec in (("FailureEvent", fa.FAILURE_EVENT), ("CausalCandidate", fa.CAUSAL_CANDIDATE),

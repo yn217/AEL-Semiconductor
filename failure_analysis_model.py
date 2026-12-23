@@ -111,12 +111,24 @@ def check_session_consistency(session, events, candidates=()):
     selected = by_ref.get(session["selectedFailureRef"])
     if selected is None:
         errors.append("selectedFailureRef not found")
-    elif selected.get("runId") != session["runId"]:
-        errors.append("selectedFailureRef belongs to a different run")
+    else:
+        if selected.get("runId") != session["runId"]:
+            errors.append("selectedFailureRef belongs to a different run")
+        _check_version(selected, session, "selectedFailureRef", errors)
     for cand in candidates:
         ref = by_ref.get(cand.get("failureRef"))
         if ref is None:
             errors.append(f"candidate failureRef {cand.get('failureRef')} not found")
         elif ref.get("runId") != session["runId"]:
             errors.append("candidate belongs to a different run")
+        _check_version(cand, session, "candidate", errors)
+        if ref is not None:
+            _check_version(ref, session, "candidate failure event", errors)
     return errors
+
+
+def _check_version(record, session, label, errors):
+    # snapshotId/profileId are not spec fields of these types; compared only when a record carries them.
+    for key in ("snapshotId", "profileId"):
+        if key in record and record[key] != session[key]:
+            errors.append(f"{label} {key} differs from session")
