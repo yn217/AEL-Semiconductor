@@ -266,6 +266,11 @@ def map_performance_candidates(model, registered):
     return map_configuration_candidates(model, registered)
 
 
+def map_clock_reset_candidates(model, registered):
+    """Map registered clock/reset candidates to 09 obligations by explicit ref; unknown listed apart, out_of_scope not missing."""
+    return map_ras_candidates(model, registered)
+
+
 FUNCTIONAL_COVERAGE_SCHEMA =Path(__file__).resolve().parent / "schemas/functional-coverage-candidate.schema.json"
 
 

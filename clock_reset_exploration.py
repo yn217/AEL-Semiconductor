@@ -40,6 +40,55 @@ def register(candidates):
     return dict(candidates=rows, errors=errors)
 
 
+_RS = ("run", "stop")
+_AXES = {
+    "clock_run_stop": (("source_clock", _RS), ("dest_clock", _RS)),
+    "reset": (("source_reset", ("asserted", "deasserted")), ("dest_reset", ("asserted", "deasserted"))),
+    "pulse_width_interval": (("pulse_width", ("below_min", "at_min", "above_min")),
+                             ("pulse_interval", ("below_min", "at_min", "above_min"))),
+    "one_side_reset_in_flight": (("reset_side", ("source", "dest")),
+                                 ("transfer_phase", ("before_request", "request_in_flight", "response_in_flight"))),
+    "stop_release": (("stopped_side", ("source", "dest", "both")),
+                     ("release_timing", ("while_idle", "while_in_flight"))),
+    "mux_switch_request": (("switch_timing", ("before_request", "during_request", "after_request")),),
+    "icg_enable_test_enable": (("enable", (0, 1)), ("test_enable", (0, 1))),
+}
+
+
+def explore(profile_id, spec_version, modes=None, out_of_scope=None):
+    """Enumerate the docs/40 §8.3 combination candidates (axis values only; thresholds/expectations are not invented).
+
+    Pulse min values and expected behaviour are not in the spec, so every row carries unknownChannels=["expected"].
+    `mode` needs spec-defined mode names (`modes`); without them one `unknown` row is returned, not guessed.
+    `out_of_scope` {category: reason} marks a whole category apart from unexplored. `complete` is never True."""
+    if not _text(profile_id):
+        raise ValueError("profile_id required")
+    out_of_scope = out_of_scope or {}
+    for cat, why in out_of_scope.items():
+        if cat not in CATEGORIES or not _text(why):
+            raise ValueError("out_of_scope needs a known category and a reason")
+    import itertools
+    rows = []
+    for cat in CATEGORIES:
+        if cat == "mode":
+            names = [m for m in (modes or ()) if _text(m)]
+            combos = [dict(mode=m) for m in names]
+            combos = combos or [None]
+        else:
+            axes = _AXES[cat]
+            combos = [dict(zip((a for a, _ in axes), vals)) for vals in itertools.product(*(v for _, v in axes))]
+        for n, ops in enumerate(combos, 1):
+            state, reason = "unexplored", None
+            if cat in out_of_scope:
+                state, reason = "out_of_scope", out_of_scope[cat]
+            elif ops is None:
+                state, reason, ops = "unknown", "mode names are not defined in the spec", dict(mode=None)
+            rows.append(dict(id="CR-%s-%02d" % (cat, n), category=cat, operands=ops, profileId=profile_id,
+                             specVersion=spec_version, explorationState=state, reason=reason,
+                             unknownChannels=["expected"]))
+    return dict(profileId=profile_id, specVersion=spec_version, candidates=rows, complete=None)
+
+
 def mtbf(claim):
     """An MTBF figure is stated only with a technology basis (library/process reference); otherwise unknown."""
     claim = claim if isinstance(claim, dict) else {}
