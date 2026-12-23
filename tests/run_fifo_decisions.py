@@ -1,10 +1,12 @@
 """Run fixed FIFO decision vectors and a data-order fault on isolated RTL copies."""
 import argparse
 from hashlib import sha256
+import io
 import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -154,6 +156,49 @@ def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=
                 passed=all(r['passed'] for r in results))
 
 
+ANALYSIS_MODULE = 'test_fifo_analysis_mutations'
+ANALYSIS_TESTS = (
+    ('baseline', 'AnalysisMutationTest.test_unmodified_fixture_control_is_not_stale_and_anchors_resolve'),
+    ('MUT-09', 'AnalysisMutationTest.test_mut09_sva_antecedent_change_is_stale_not_functional_fail'),
+    ('MUT-10', 'AnalysisMutationTest.test_mut10_leading_comments_move_the_range_only'),
+    ('MUT-11', 'AnalysisMutationTest.test_mut11_duplicate_is_ambiguous_and_deleted_is_missing'),
+    ('MUT-11', 'AnalysisMutationTest.test_mut11_deleted_range_is_not_relocated'),
+    ('MUT-12', 'EvidenceMutationTest.test_mut12_changed_version_is_stale_and_not_counted'),
+    ('MUT-12', 'EvidenceMutationTest.test_mut12_removed_evidence_is_not_current_success'),
+)
+
+
+def run_analysis():
+    """Run MUT-09..12 static-analysis checks (no simulator) and record each outcome."""
+    import platform
+    import unittest
+    sys.path.insert(0, str(ROOT / 'tests'))
+    results = []
+    for mode, name in ANALYSIS_TESTS:
+        outcome = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(
+            unittest.defaultTestLoader.loadTestsFromName(f'{ANALYSIS_MODULE}.{name}'))
+        results.append(dict(mode=mode, test=name, kind='control' if mode == 'baseline' else 'fault',
+                            passed=outcome.wasSuccessful() and outcome.testsRun == 1,
+                            failures=[text for _, text in outcome.failures + outcome.errors][-3:]))
+    return dict(platform=platform.platform(), python=platform.python_version(),
+                inputSha256={p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest()
+                             for p in (Path(__file__).resolve(), ROOT / 'tests' / (ANALYSIS_MODULE + '.py'))},
+                results=results, passed=all(r['passed'] for r in results))
+
+
+def write_split_logs(report, folder):
+    """Keep normal (baseline/control) and fault-injection operation logs in separate files."""
+    folder.mkdir(parents=True, exist_ok=True)
+    normal, fault = [], []
+    for r in report.get('results', []):
+        (normal if r['mode'] == 'baseline' else fault).append(dict(r, source='verilator'))
+    for r in report.get('analysis', {}).get('results', []):
+        (normal if r['kind'] == 'control' else fault).append(dict(r, source='analysis'))
+    for name, rows in (('normal-operation-log.json', normal), ('fault-operation-log.json', fault)):
+        (folder / name).write_text(json.dumps(dict(runId=report.get('platform'), entries=rows),
+                                              ensure_ascii=False, indent=2) + '\n', encoding='utf8')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--verilator', default='verilator')
@@ -165,9 +210,22 @@ def main():
     selection.add_argument('--mutations', action='store_true', help='Run all isolated behavioral mutations')
     selection.add_argument('--mutation', action='append', choices=[m[0] for m in MUTATIONS] + ['DATA-ORDER'],
                            help='Run a specific mutation; repeat to select more')
+    parser.add_argument('--analysis', action='store_true',
+                        help='Also run MUT-09..12 analysis mutations into the same report')
+    parser.add_argument('--analysis-only', action='store_true', help='Run only MUT-09..12 (no Verilator)')
+    parser.add_argument('--log-dir', type=Path, help='Write normal and fault operation logs separately')
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
-    report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations, args.mutation, args.sva_control)
+    if args.analysis_only:
+        report = dict(tool=None, results=[], passed=True)
+    else:
+        report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations, args.mutation, args.sva_control)
+    if args.analysis or args.analysis_only:
+        report['analysis'] = run_analysis()
+        report['platform'] = report['analysis']['platform']
+        report['passed'] = report['passed'] and report['analysis']['passed']
+    if args.log_dir:
+        write_split_logs(report, args.log_dir)
     payload = json.dumps(report, ensure_ascii=False, indent=2)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
