@@ -5,6 +5,7 @@ import json
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from copy import deepcopy
 from http.server import ThreadingHTTPServer
@@ -19,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 import model_loader
 import reviews
 import serve
+from task_router import ProviderSpec
 
 TARGET = "TR-RTL-003-B"
 
@@ -27,14 +29,38 @@ def tree(root):
     return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(root.rglob("*.json"))}
 
 
-class NoSilentApproval(unittest.TestCase):
+class CheckpointProvider:
+    provider_id = "MODEL-B"
+    model_id = "Local-Checkpoint-Fixture"
+    is_local = True
+
+    def generate(self, task, assignment):
+        ref, payload = assignment.contexts[0]
+        lines = payload.decode("utf8").splitlines()
+        line = next((i for i, value in enumerate(lines) if value.strip() and len(value) < 1000), 0)
+        quote = lines[line]
+        return {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
+                "templateVersion": "local-checkpoint-test-v1", "generatedAt": "2026-12-16T10:00:00Z", "unresolved": [],
+                "proposals": [{"checkpointId": "CP-01", "relation": "observed_by", "targetArtifactId": "ART-SVA",
+                               "rangeId": ref.range_id,
+                               "span": {"startLine": ref.start_line + line, "startColumn": 1,
+                                        "endLine": ref.start_line + line, "endColumn": len(quote) + 1},
+                               "quote": quote, "role": "assertion", "rationale": "Assertion observes ordered response.",
+                               "limitations": ["No formal run executed."]}]}
+
+
+class Harness:
+    providers = ()
+    adapters = {}
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.project = shutil.copytree(ROOT / "examples" / "sync_fifo", Path(tmp.name) / "fixture",
                                        ignore=shutil.ignore_patterns(".sael-cache"))
-        self.state = serve.State(SimpleNamespace(project=self.project, profile=None, server_port=8765, task_providers=(),
-                                                 task_adapters={}, external_send_enabled=False))
+        self.state = serve.State(SimpleNamespace(project=self.project, profile=None, server_port=8765,
+                                                 task_providers=self.providers, task_adapters=self.adapters,
+                                                 external_send_enabled=False))
         self.state.publish(model_loader.load(self.project))
 
         class Handler(serve.Handler):
@@ -73,6 +99,9 @@ class NoSilentApproval(unittest.TestCase):
                 return response.status, json.loads(response.read())
         except HTTPError as error:
             return error.code, json.loads(error.read() or b"{}")
+
+
+class NoSilentApproval(Harness, unittest.TestCase):
 
     def test_an_approval_needs_the_explicit_confirmation_and_the_session_and_writes_nothing_otherwise(self):
         self.assertEqual(self.review_state()["reviewState"], "proposed")
@@ -192,6 +221,46 @@ class NoSilentApproval(unittest.TestCase):
             thread.join()
         self.assertEqual(sorted(results), [200, 409])
         self.assertEqual(len([k for k in tree(self.project) if "/reviews/" in k]), 1)
+
+
+class ProviderCandidateNoSilentApproval(Harness, unittest.TestCase):
+    providers = (ProviderSpec("MODEL-B", CheckpointProvider.model_id, frozenset({"propose_checkpoint_links"}), 600_000,
+                              frozenset({"internal"}), is_local=True),)
+    adapters = {"MODEL-B": CheckpointProvider()}
+
+    def test_a_provider_generated_candidate_is_saved_as_draft_and_is_never_approved_without_an_explicit_review(self):
+        model = self.model()
+        plan = self.state.plan_checkpoint_links({"snapshotId": model.snapshot_id, "patternId": "VP-FIFO-001-01",
+                                                 "artifactId": "ART-SVA"})
+        accepted = self.state.execute_checkpoint_links({"taskId": plan["taskId"], "snapshotId": plan["snapshotId"]})
+        for _ in range(300):
+            job = self.state.task_job(accepted["jobId"], plan["snapshotId"])
+            if job["state"] in {"completed", "failed"}:
+                break
+            time.sleep(0.01)
+        self.assertEqual(job["state"], "completed", job["diagnostics"])
+        candidate_id = job["data"]["proposals"][0]["id"]
+        self.assertNotIn(candidate_id, self.model().records)                          # a generated candidate is not yet stored
+        save = dict(taskId=plan["taskId"], snapshotId=plan["snapshotId"], traceId=candidate_id)
+        before = tree(self.project)
+        self.assertEqual(self.post("/api/v1/tasks/checkpoints/save", dict(save, reason=" "))[0], 422)
+        self.assertEqual(tree(self.project), before)                                    # a save needs a human reason
+        status, reply = self.post("/api/v1/tasks/checkpoints/save", dict(save, reason="Quote matches the observed signal"))
+        self.assertEqual(status, 200, reply)
+        updated = self.model()
+        self.assertEqual(updated.records[candidate_id]["lifecycle"], "draft")
+        state = reviews.describe(updated, updated.records[candidate_id])
+        self.assertEqual(state["reviewState"], "proposed")
+        self.assertFalse(any(r.get("targetId") == candidate_id for r in updated.by_kind["Review"]))   # saving is not approving
+        before = tree(self.project)
+        body = dict(profileId=updated.profile, expectedSnapshotId=updated.snapshot_id, targetId=candidate_id,
+                    targetDigest=state["targetDigest"], decision="approved", reason="Reviewed the provider candidate")
+        self.assertEqual(self.post("/api/v1/reviews", body, confirm=False)[0], 403)
+        self.assertEqual(tree(self.project), before)
+        status, approved = self.post("/api/v1/reviews", body)
+        self.assertEqual(status, 200, approved)
+        record = self.model().records[approved["data"]["recordId"]]
+        self.assertEqual((record["targetId"], record["decision"]), (candidate_id, "approved"))
 
 
 if __name__ == "__main__":
