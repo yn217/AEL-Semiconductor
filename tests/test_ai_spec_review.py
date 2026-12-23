@@ -214,6 +214,41 @@ class TwoStageTest(unittest.TestCase):
         self.assertEqual(r.review_verdict('d1', 'd2', human_approved=True), 'stale')
         self.assertEqual(r.review_verdict('d1', 'd2'), 'unknown')
 
+    def test_manifest_drops_peer_and_rejects_unknown_input(self):
+        m = r.reviewer_manifest('B', 'T1', 'SR-01', ['U1'], ['spec'], a_result={'x': 1}, selfAssessment='ok')
+        self.assertFalse(m['peerConclusionIncluded'])
+        self.assertEqual(m['droppedPeerInputs'], ['a_result', 'selfAssessment'])
+        self.assertEqual(m['sourceUnits'], ['U1'])
+        with self.assertRaises(r.ReviewError):
+            r.reviewer_manifest('B', 'T1', note='free text')
+        with self.assertRaises(r.ReviewError):
+            r.reviewer_manifest('C', 'T1')
+
+    def test_classify_search_result(self):
+        self.assertEqual(r.classify_search_result(['U2'])['classification'], 'incomplete_search')
+        self.assertEqual(r.classify_search_result()['classification'], 'no_finding_candidate')
+
+    def test_merge_reviewer_findings_keeps_one_sided_and_bundles_same(self):
+        f = finding()
+        self.assertEqual(r.merge_reviewer_findings([f], [])[0]['reportedBy'], ['A'])
+        self.assertEqual(r.merge_reviewer_findings([], [f])[0]['reportedBy'], ['B'])
+        both = r.merge_reviewer_findings([f], [f])
+        self.assertEqual(len(both), 1)
+        self.assertEqual(both[0]['reportedBy'], ['A', 'B'])
+        self.assertEqual(len(r.merge_reviewer_findings([f], [finding(refs=('U2',))])), 2)
+
+    def test_integrate_refuses_keys_from_other_plan_or_profile(self):
+        p1 = r.build_plan('S1', 'P1', ['U1'], ['REQ-1'])
+        p2 = r.build_plan('S1', 'P2', ['U1'], ['REQ-1'])
+        k1 = r.issue_target_keys(p1)
+        k2 = r.issue_target_keys(p2)
+        ok = finding(targetKey=k1[0]['keyId'], ruleId=k1[0]['ruleId'])
+        self.assertEqual(len(r.integrate([ok], [], issued_keys=k1)['bundles']), 1)
+        with self.assertRaises(r.ReviewError):
+            r.integrate([ok], [], issued_keys=k2)
+        with self.assertRaises(r.ReviewError):
+            r.integrate([ok], [finding(targetKey='nope')], issued_keys=k1)
+
 
 if __name__ == '__main__':
     unittest.main()

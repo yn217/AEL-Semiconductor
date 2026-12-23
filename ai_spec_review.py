@@ -321,6 +321,40 @@ def reviewer_input(role, target_key, rule_id, source_units, allowed_materials, *
     return payload, manifest
 
 
+def reviewer_manifest(role, target_key=None, rule_id=None, source_units=(), allowed_materials=(),
+                      **peer):
+    """Input manifest for a reviewer; any peer conclusion passed in is dropped and only its key name recorded."""
+    if role not in ('A', 'B'):
+        raise ReviewError('unknown role')
+    known = {k.lower() for k in PEER_KEYS}
+    dropped = sorted(k for k in peer if k.replace('_', '').lower() in known)
+    if len(dropped) != len(peer):
+        raise ReviewError('unknown reviewer input: ' + ','.join(sorted(set(peer) - set(dropped))))
+    return {'role': role, 'targetKey': target_key, 'ruleId': rule_id,
+            'sourceUnits': list(source_units), 'allowedMaterials': sorted(allowed_materials),
+            'peerConclusionIncluded': False, 'droppedPeerInputs': dropped}
+
+
+def classify_search_result(missing_units=()):
+    """Unretrieved units mean the search is incomplete; only a full search may say no_finding_candidate."""
+    return {'classification': 'incomplete_search' if missing_units else 'no_finding_candidate',
+            'missingUnits': list(missing_units)}
+
+
+def merge_reviewer_findings(a_findings, b_findings):
+    """Union of A and B keyed by (targetKey, ruleId, affectedRefs); one-sided findings are kept."""
+    merged = {}
+    for side, findings in (('A', a_findings), ('B', b_findings)):
+        for f in findings:
+            key = (f['targetKey'], f.get('ruleId'), tuple(sorted(f.get('affectedRefs', ()))))
+            entry = merged.setdefault(key, {'targetKey': f['targetKey'], 'ruleId': f.get('ruleId'),
+                                            'reportedBy': [], 'findings': []})
+            if side not in entry['reportedBy']:
+                entry['reportedBy'].append(side)
+            entry['findings'].append(dict(f, side=side))
+    return list(merged.values())
+
+
 def normalize_reviewer_finding(finding):
     missing = [k for k in FINDING_KEYS if k not in finding]
     if missing:
@@ -335,8 +369,16 @@ def normalize_reviewer_finding(finding):
     return dict(finding, classification=cls, affectedRefs=sorted(finding['affectedRefs']))
 
 
-def integrate(a_findings, b_findings, mechanical=()):
-    """Union of A and B; same diagnosis is bundled, one-sided findings are kept."""
+def integrate(a_findings, b_findings, mechanical=(), issued_keys=None):
+    """Union of A and B; same diagnosis is bundled, one-sided findings are kept.
+
+    With issued_keys, a finding whose targetKey Core did not issue (e.g. another plan or profile) is refused.
+    """
+    if issued_keys is not None:
+        ids = {k['keyId'] for k in issued_keys}
+        stray = sorted({f.get('targetKey') for f in list(a_findings) + list(b_findings)} - ids)
+        if stray:
+            raise ReviewError('targetKey not issued by Core: ' + ','.join(map(str, stray)))
     bundles = {}
     for side, findings in (('A', a_findings), ('B', b_findings)):
         for raw in findings:

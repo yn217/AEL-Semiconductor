@@ -98,13 +98,11 @@ class SrD(unittest.TestCase):
         self.assertNotIn("conflict_candidate", {f["classification"] for f in review(SPEC_DUP)})
         self.assertIn("conflict_candidate", {f["classification"] for f in review(SPEC_CONFLICT)})
 
-    @unittest.expectedFailure
     def test_sr_d04_insufficient_search_is_not_no_finding(self):
         finalize = need(self, "classify_search_result")
         self.assertEqual(finalize(missing_units=["U2"])["classification"], "incomplete_search")
         self.assertEqual(finalize(missing_units=[])["classification"], "no_finding_candidate")
 
-    @unittest.expectedFailure
     def test_sr_d05_one_sided_finding_kept(self):
         merge = need(self, "merge_reviewer_findings")
         f = {"targetKey": "k1", "classification": "missing_candidate"}
@@ -112,7 +110,6 @@ class SrD(unittest.TestCase):
         self.assertEqual(len(merge([], [f])), 1)
         self.assertEqual(len(merge([f], [f])), 1)
 
-    @unittest.expectedFailure
     def test_sr_d06_b_manifest_excludes_a_conclusion(self):
         manifest = need(self, "reviewer_manifest")
         b = manifest("B", a_result={"classification": "missing_candidate", "selfEvaluation": "ok"})
