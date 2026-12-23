@@ -586,6 +586,18 @@ bindLazyButton(addressSpaceButton,async()=>{
       detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
   }})
 },error=>{$('notice').textContent=error.message})
+const coherencyButton=document.createElement('button')
+coherencyButton.textContent='コヒーレンシ'
+diagnosticsButton.before(coherencyButton)
+bindLazyButton(coherencyButton,async()=>{
+  const {setupCoherency}=await import('../features/contracts/coherency-contract.mjs')
+  setupCoherency(coherencyButton,{request:fetch,snapshot,jump:(anchorId)=>{
+    const anchor=byKind('Anchor').find(a=>a.id===anchorId&&a.valid)
+    if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+anchorId;return}
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{
+      detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
+  }})
+},error=>{$('notice').textContent=error.message})
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
 const artifactPaths=new Map()
 for(const file of files){

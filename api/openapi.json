@@ -4248,6 +4248,45 @@
         }
       }
     },
+    "/api/coherency/{snapshot}": {
+      "get": {
+        "operationId": "readCoherency",
+        "description": "Returns the snapshot-pinned coherency view (docs/52 9.4 candidate, not a formal type): line state table, agent timeline and litmus results with spec/RTL anchors. Verdicts come from Core; fields or orderings the records do not state are unknown, never defaulted. Records of another snapshot/profile are unknown rows.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Coherency view; status is unknown when no coherency record exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "status", "lines", "timeline", "litmus"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "status": {"enum": ["ok", "unknown"]},
+                    "reason": {"type": ["string", "null"]},
+                    "lines": {"type": "array", "items": {"type": "object"}},
+                    "timeline": {"type": "array", "items": {"type": "object"}},
+                    "litmus": {"type": "array", "items": {"type": "object"}}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unexpected query.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/address-space/{snapshot}": {
       "get": {
         "operationId": "readAddressSpace",

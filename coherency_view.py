@@ -92,3 +92,24 @@ def litmus_results(litmus, observed, snapshot, profile):
     if not rows:
         rows.append(_unknown("not_observed", litmusId=litmus.get("id")))
     return rows
+
+
+KINDS = ("LineState", "CoherenceOperation", "Litmus", "LitmusObservation")
+
+
+def read_view(snapshot_id, profile_id, records):
+    """Snapshot-pinned read view (CANDIDATE, not a formal type). Records of other snapshot/profile stay unknown rows."""
+    records = [r for r in records or [] if isinstance(r, dict) and r.get("kind") in KINDS]
+    if not records:
+        return dict(snapshotId=snapshot_id, profileId=profile_id, status="unknown",
+                    reason="coherency records are not stated", lines=[], timeline=[], litmus=[])
+    of = lambda kind: [r for r in records if r["kind"] == kind]
+    litmus = []
+    for lit in of("Litmus"):
+        mine = [o for o in of("LitmusObservation") if o.get("litmusRef") == lit.get("id")]
+        litmus.append(dict(litmusId=lit.get("id"), specAnchor=lit.get("specAnchor"), rtlAnchor=lit.get("rtlAnchor"),
+                           results=litmus_results(lit, mine, snapshot_id, profile_id)))
+    return dict(snapshotId=snapshot_id, profileId=profile_id, status="ok", reason=None,
+                lines=line_state_table(of("LineState"), snapshot_id, profile_id),
+                timeline=agent_timeline([dict(r, kind=r.get("operationKind")) for r in of("CoherenceOperation")],
+                                        snapshot_id, profile_id), litmus=litmus)

@@ -128,7 +128,6 @@ class AT04BidirectionalNavigation(unittest.TestCase):
         r = view.line_state_table([rec], "s1", "p1")[0]["rows"][0]
         self.assertEqual((r["specAnchor"], r["rtlAnchor"]), ("spec#1", "rtl.sv:10"))
 
-    @unittest.expectedFailure
     def test_gui_navigation_exists(self):
         hits = [p for p in ROOT.rglob("*") if p.suffix in (".js", ".mjs", ".html") and ".git" not in p.parts
                 and "node_modules" not in p.parts and "coherency" in p.read_text(encoding="utf-8", errors="ignore").lower()]
