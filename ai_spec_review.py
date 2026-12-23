@@ -209,8 +209,11 @@ def _blank(value):
     return not isinstance(value, str) or not value.strip()
 
 
-def normalize_finding(raw, *, known_anchors=None):
-    """Return {'ok', 'finding', 'errors'}. 不正入力は拒否し、根拠不足は弱い分類へ下げる。"""
+def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, rules=RULES):
+    """Return {'ok', 'finding', 'errors'}. 不正入力は拒否し、根拠不足は弱い分類へ下げる。
+
+    issued_keys/plan を渡すと Core 発行キー・版・profile を検証する。
+    """
     errors = []
     if not isinstance(raw, dict):
         return {'ok': False, 'finding': None, 'errors': ['finding must be an object']}
@@ -240,8 +243,33 @@ def normalize_finding(raw, *, known_anchors=None):
     if errors:
         return {'ok': False, 'finding': None, 'errors': errors}
 
+    issued = None
+    if issued_keys is not None:
+        issued = next((k for k in issued_keys if k.get('keyId') == raw['targetKey']), None)
+        if issued is None:
+            errors.append('targetKey not issued by Core')
+        elif issued['ruleId'] != raw['ruleId']:
+            errors.append('ruleId does not match the issued target key')
+    if plan is not None:
+        errors.extend(validate_plan(plan, rules))
+        if issued is not None and (issued['planId'] != plan['id']
+                                   or issued['profileId'] != plan['profileId']):
+            errors.append('target key belongs to another plan or profile')
+    if errors:
+        return {'ok': False, 'finding': None, 'errors': errors}
+
     effective, reasons = classification, []
-    if raw['missingUnits'] and classification in _DEFINITIVE:
+    state = issued['applicability'] if issued else None
+    if state == UNKNOWN and classification in _DEFINITIVE:
+        effective = 'incomplete_search'
+        reasons.append('applicability unknown; finding is not asserted')
+    elif state == 'not_applicable' and classification in ('missing_candidate', 'conflict_candidate'):
+        effective = 'ambiguous'
+        reasons.append('rule is not applicable to the target; finding is unconfirmed')
+    elif state == 'applicable' and classification == 'not_applicable_candidate':
+        effective = 'ambiguous'
+        reasons.append('rule is applicable to the target; not_applicable is unconfirmed')
+    elif raw['missingUnits'] and classification in _DEFINITIVE:
         effective = 'incomplete_search'
         reasons.append('missingUnits not retrieved; finding is not asserted')
     elif not scope and classification in _DEFINITIVE:
@@ -260,6 +288,9 @@ def normalize_finding(raw, *, known_anchors=None):
     if effective != classification:
         finding['requestedClassification'] = classification
         finding['downgradeReasons'] = reasons
+        finding['requestedDisposition'] = raw['proposedDisposition']
+        finding['proposedDisposition'] = UNKNOWN
+    finding['determination'] = UNKNOWN if effective in ('incomplete_search', 'ambiguous') else 'candidate'
     return {'ok': True, 'finding': finding, 'errors': []}
 
 
