@@ -398,11 +398,27 @@ def _dft_validator():
     return Draft202012Validator(read_object(path))
 
 
-def check_dft_records(records, profile, snapshot, known_ids=()):
+def _instance_cycles(instances):
+    """Ids of docs/89 Instance entries (id -> {parentRef, pathSegments}) on a parentRef cycle."""
+    bad = set()
+    for start in instances:
+        seen, cur = set(), start
+        while cur in instances and cur not in seen:
+            seen.add(cur)
+            cur = instances[cur].get("parentRef")
+        if cur in seen:
+            bad.add(start)
+    return bad
+
+
+def check_dft_records(records, profile, snapshot, known_ids=(), anchor_ids=None, component_ids=None, instances=None):
     """Candidate check of docs/49 section 9.1 records; nothing is inferred.
 
     Returns {"findings", "undetermined"}. A marker value ({"status": ...}) is reported as
     undetermined, never as a value; an empty list stays a specified empty value.
+    sourceAnchorRefs, componentRef and instancePath are resolved only against the
+    anchor_ids / component_ids / instances (docs/89 Instance: parentRef, pathSegments)
+    given; a source left as None is not checked. instances with a parentRef cycle are rejected.
     """
     findings, undetermined, by_id = [], [], {}
     for record in records:
@@ -429,7 +445,21 @@ def check_dft_records(records, profile, snapshot, known_ids=()):
                 undetermined.append(dict(id=rid, field=name, status=value["status"]))
     known = set(known_ids)
     modes = {i for i, r in by_id.items() if r["kind"] == "TestMode"}
+    paths, cyclic = set(), set()
+    if instances is not None:
+        cyclic = _instance_cycles(instances)
+        paths = {tuple(v["pathSegments"]) for k, v in instances.items() if k not in cyclic}
+        for iid in sorted(cyclic):
+            findings.append(dict(code="INSTANCE_CYCLE", id=iid))
     for rid, record in by_id.items():
+        if anchor_ids is not None:
+            for aid in record["sourceAnchorRefs"]:
+                if aid not in anchor_ids:
+                    findings.append(dict(code="UNRESOLVED_ANCHOR", id=rid, ref=aid))
+        if component_ids is not None and record["componentRef"] not in component_ids:
+            findings.append(dict(code="UNRESOLVED_COMPONENT", id=rid, ref=record["componentRef"]))
+        if instances is not None and tuple(record["instancePath"]) not in paths:
+            findings.append(dict(code="UNRESOLVED_INSTANCE", id=rid, path=list(record["instancePath"])))
         if record["kind"] == "ScanChain" and isinstance(record["modeRef"], str) and record["modeRef"] not in modes:
             findings.append(dict(code="UNRESOLVED_REF", id=rid, field="modeRef", ref=record["modeRef"]))
         if record["kind"] == "ScanChain" and isinstance(record["clockDomainRef"], str) and record["clockDomainRef"] not in known:
