@@ -59,6 +59,18 @@ def _validate_target_candidate(cand, target, anchors):
             bad.append('TBD must not carry an executable expected value')
     elif origin in ORIGINS and (not isinstance(expected, list) or not expected):
         bad.append('stimulus without expected result')
+    if isinstance(expected, list):
+        seen = {}
+        for item in expected:
+            if not isinstance(item, dict):
+                continue
+            cp = item.get('checkpoint')
+            if not isinstance(cp, str) or not cp:
+                bad.append('expected item without checkpoint')
+            elif cp in seen:
+                bad.append(f'expected items share checkpoint {cp}; separate checkpoints are required')
+            else:
+                seen[cp] = item
     if isinstance(cand.get('obligationRefs'), list) and obligation not in cand['obligationRefs']:
         bad.append('obligationRefs does not reference the target obligation')
     if isinstance(cand.get('profiles'), list) and profile not in cand['profiles']:

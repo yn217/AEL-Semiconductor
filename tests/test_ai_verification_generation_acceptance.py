@@ -189,7 +189,12 @@ class GenD(unittest.TestCase):
         self.assertTrue(validate_candidate(cand(k, expectedOrigin='TBD', expected=['full=1']), k, {'A1'}))
         self.assertEqual(validate_candidate(cand(k, expectedOrigin='TBD', expected=[]), k, {'A1'}), [])
 
-    @unittest.expectedFailure
+    def test_d06_checkpoint_missing_or_empty_rejected(self):
+        k = keys(1)[0]
+        for item in ({'check': 'wr_ptr unchanged'}, {'checkpoint': '', 'check': 'x'}, {'checkpoint': 3, 'check': 'x'}):
+            self.assertTrue(validate_candidate(cand(k, expected=[item]), k, {'A1'}))
+        self.assertEqual(validate_candidate(cand(k, expected=[{'checkpoint': 'cp1', 'check': 'x'}]), k, {'A1'}), [])
+
     def test_d06_pointer_hold_and_occupancy_in_separate_checkpoints(self):
         k = keys(1)[0]
         sep = [{'checkpoint': 'cp1', 'check': 'wr_ptr unchanged'},
