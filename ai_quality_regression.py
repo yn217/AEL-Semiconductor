@@ -303,8 +303,10 @@ def load_manifest(path):
 # 変異体の集計規則、33シナリオ候補の扱い。他4 IPのoracleは未実装(TBD)。
 
 STATUSES = ("pass", "fail", "unknown", "not_run")
-SUPPORTED_FIXTURES = {"sync_fifo": "実装済み"}
-PENDING_FIXTURES = ("async_fifo", "axi_write_arbiter", "l2_mshr", "noc")
+SUPPORTED_FIXTURES = {"sync_fifo": "実装済み", "async_fifo": "実装済み", "axi_write_arbiter": "実装済み",
+                      "l2_mshr": "実装済み", "noc": "実装済み"}
+PENDING_FIXTURES = ()
+ORACLE_VERSION = "v0.34"
 REQUIRED_INPUT = ("fixtureId", "sourceDigest", "profileId", "initialState", "events", "assumptions", "oracleVersion")
 REQUIRED_EVENT = ("domain", "edge", "phase", "inputs", "observedHandshake")
 PHASES = ("pre", "sample", "post")
@@ -348,6 +350,9 @@ def run_sync_fifo(oi, case_id="C1"):
     if oi["profileId"] != FIFO_PROFILE:
         return [result(case_id, "profile", [], FIFO_PROFILE, oi["profileId"], "unknown",
                        "profile_not_specified(other configs are TBD)", None)]
+    if oi["oracleVersion"] != ORACLE_VERSION:
+        return [result(case_id, "oracleVersion", [], ORACLE_VERSION, oi["oracleVersion"], "unknown",
+                       "oracle_version_mismatch", None)]
     init = oi["initialState"]
     if init.get("mode") not in ("reset", "local"):
         return [result(case_id, "initialState", [], "reset|local", init.get("mode"), "unknown",
@@ -391,14 +396,455 @@ def run_sync_fifo(oi, case_id="C1"):
             else:
                 out.append(_cmp(case_id, "wr_ptr", ["sync_fifo.ptr"], accepted_wr % FIFO_DEPTH, obs.get("wr_ptr"), ref))
                 out.append(_cmp(case_id, "rd_ptr", ["sync_fifo.ptr"], accepted_rd % FIFO_DEPTH, obs.get("rd_ptr"), ref))
-    return out
+    return out + _tbd_results(case_id, oi, TBD_SYNC_FIFO)
+
+
+# 契約で TBD/別要求とされた項目。assumptions で要求された場合は確定値にせず unknown を返す。
+TBD_SYNC_FIFO = {"memory_non_update": "非受理writeのmemory非更新は内部観測/構造証跡が別要求",
+                 "x_z": "X/Z の扱いはTBD", "other_config": "他構成はTBD"}
+TBD_ASYNC_FIFO = {"flag_release_cycle": "flag解除の厳密cycleはTBD", "stopped_clock_deadline": "停止clockの解除期限は創作しない",
+                  "cdc_physical": "物理skew/RDC/metastabilityはsimulationで合格にしない", "other_config": "他構成はTBD"}
+TBD_AXI = {"violation_recovery": "LEN/LAST/BID違反の回復はTBD", "full_axi_compliance": "全AXI準拠は主張しない",
+           "fairness_bound": "公平性は有限完了仮定付きで上限未定"}
+TBD_MSHR = {"fairness_bound": "公平性上限は未定", "reset_response_discard": "reset前応答の廃棄は環境契約と分離",
+            "violation_recovery": "環境違反の回復は未定義"}
+TBD_NOC = {"violation_recovery": "違反回復はTBD(飽和で隠さない)", "network_deadlock_freedom": "ネットワーク全体は対象外",
+           "progress_bound": "固定cycle上限は規定しない"}
+
+
+def _tbd_results(case_id, oi, table):
+    return [result(case_id, f"tbd.{a}", [], None, None, "unknown", f"TBD:{table[a]}", None)
+            for a in oi.get("assumptions") or [] if a in table]
+
+
+def _precheck(oi, fid, case_id):
+    """共通の入力/fixture/profile/版/初期状態の検査。問題があれば unknown の結果列を返す。"""
+    problems = validate_input(oi)
+    if problems:
+        return [result(case_id, "input", [], "valid OracleInput", problems, "unknown", "invalid_input", None)]
+    if oi["fixtureId"] != fid:
+        return [result(case_id, "input", [], fid, oi["fixtureId"], "unknown", "wrong_fixture", None)]
+    if oi["profileId"] != FIFO_PROFILE:
+        return [result(case_id, "profile", [], FIFO_PROFILE, oi["profileId"], "unknown",
+                       "profile_not_specified(other configs are TBD)", None)]
+    if oi["oracleVersion"] != ORACLE_VERSION:
+        return [result(case_id, "oracleVersion", [], ORACLE_VERSION, oi["oracleVersion"], "unknown",
+                       "oracle_version_mismatch", None)]
+    mode = oi["initialState"].get("mode")
+    if mode not in ("reset", "local"):
+        return [result(case_id, "initialState", [], "reset|local", mode, "unknown",
+                       "initial_state_origin_unspecified", None)]
+    return None
+
+
+def _idx(obs, key, k):
+    v = obs.get(key)
+    return v[k] if isinstance(v, (list, tuple)) and k < len(v) else None
+
+
+def _cmp_list(case_id, cp, refs, expected, obs_list, ref):
+    return [_cmp(case_id, f"{cp}[{k}]", refs, e, _idx({"v": obs_list}, "v", k), ref) for k, e in enumerate(expected)]
+
+
+def _violation(case_id, cp, refs, detail, ref):
+    """環境違反。回復は未定義なので以降は判定せず unknown で止める。"""
+    return result(case_id, cp, refs, "legal environment", detail, "unknown",
+                  "environment_violation; recovery TBD, evaluation stopped", ref, True)
+
+
+def _edge_groups(events):
+    """同一edge値のeventを1組にする(異domain同時edgeは共通pre)。組内phaseはpre<sample<postでなければ None。"""
+    groups = []
+    for ev in events:
+        if groups and groups[-1][0] == ev["edge"]:
+            groups[-1][1].append(ev)
+        else:
+            groups.append((ev["edge"], [ev]))
+    for _, evs in groups:
+        order = [PHASES.index(e["phase"]) for e in evs]
+        if order != sorted(order):
+            return None
+    return groups
+
+
+def _gray(b):
+    return b ^ (b >> 1)
+
+
+AFIFO_DEPTH = 32
+AFIFO_WIDTH = 8
+AFIFO_WRAP = 2 * AFIFO_DEPTH
+AFIFO_SYNC_STAGES = 2
+
+
+def _afifo_local_accept(case_id, cp, req, true_blocked, ready, obs_acc, flag, ref, refs):
+    """局所受付。真の満杯/空では受理不可、余裕があるのにflag保守抑制は許容(解除cycleは創作しない)。"""
+    if not req or true_blocked:
+        return _cmp(case_id, cp, refs, False, obs_acc, ref)
+    if obs_acc is None:
+        return result(case_id, cp, refs, "accept|conservative_suppress", None, "unknown", "unobserved", ref)
+    if obs_acc:
+        return result(case_id, cp, refs, True, True, "pass", "match", ref)
+    if ready is False:
+        return result(case_id, cp, refs, "not_ready", False, "pass", "not_ready", ref)
+    if flag is True:
+        return result(case_id, cp, refs, "conservative_suppress", False, "pass", "conservative_suppression_allowed", ref)
+    if flag is False:
+        return result(case_id, cp, refs, True, False, "fail", "rejected_with_space_and_flag_clear", ref)
+    return result(case_id, cp, refs, "accept|conservative_suppress", False, "unknown", "flag_unobserved", ref)
+
+
+def run_async_fifo(oi, case_id="C1"):
+    """32x8。独立queueとresetを外部順序ledgerで管理。同時edgeは共通pre、reset優先。DUT flagを唯一の正解にしない。"""
+    pre = _precheck(oi, "async_fifo", case_id)
+    if pre:
+        return pre
+    groups = _edge_groups(oi["events"])
+    if groups is None:
+        return [result(case_id, "phase", [], "pre<sample<post", None, "unknown", "invalid_phase_order", None)]
+    init = oi["initialState"]
+    local = init["mode"] == "local"
+    q = deque(init.get("queue", []))
+    if len(q) > AFIFO_DEPTH:
+        return [result(case_id, "initialState", [], f"len<={AFIFO_DEPTH}", len(q), "unknown",
+                       "illegal_initial_state", None, True)]
+    acc = {"wclk": 0, "rclk": 0}
+    out = []
+    stop = False
+    for g, (edge, evs) in enumerate(groups):
+        if stop:
+            break
+        resets = [e for e in evs if "arst_n" in e["inputs"] and not e["inputs"]["arst_n"]]
+        if resets:
+            q.clear()
+            acc = {"wclk": 0, "rclk": 0}
+            for e in evs:
+                ref = f"edge[{g}]"
+                dom = e["domain"]
+                sigs = ("wr_gray",) if dom == "wclk" else ("rd_gray", "rd_valid", "rd_data")
+                for sig in sigs:
+                    out.append(_cmp(case_id, f"reset.{sig}", ["REQ-AF-006"], 0, e["observedHandshake"].get(sig), ref))
+            continue
+        pre_len = len(q)
+        pops, pushes = [], []
+        for e in evs:
+            ref = f"edge[{g}]"
+            dom, inp, obs = e["domain"], e["inputs"], e["observedHandshake"]
+            if dom not in ("wclk", "rclk"):
+                out.append(result(case_id, "domain", [], "wclk|rclk", dom, "unknown", "unknown_domain", ref))
+                stop = True
+                break
+            if dom == "wclk":
+                wr = bool(inp.get("wr_en"))
+                if wr and not (0 <= inp.get("wr_data", -1) < (1 << AFIFO_WIDTH)):
+                    out.append(_violation(case_id, "wr_data", ["REQ-AF-001"], inp.get("wr_data"), ref))
+                    stop = True
+                    break
+                r = _afifo_local_accept(case_id, "wr_accept", wr, pre_len >= AFIFO_DEPTH, obs.get("w_ready"),
+                                        obs.get("wr_accept"), obs.get("full"), ref, ["REQ-AF-001"])
+                out.append(r)
+                if obs.get("full") is False and pre_len >= AFIFO_DEPTH:
+                    out.append(result(case_id, "full_flag", ["REQ-AF-004"], True, False, "fail", "flag_clear_while_full", ref))
+                if wr and pre_len < AFIFO_DEPTH:
+                    if obs.get("wr_accept") is None:
+                        out.append(result(case_id, "ledger", [], "observed accept", None, "unknown",
+                                          "ledger_unknown_after_unobserved_accept", ref))
+                        stop = True
+                        break
+                    if obs.get("wr_accept"):
+                        pushes.append(inp["wr_data"])
+                        acc["wclk"] += 1
+                if "wr_gray" in obs:
+                    out.append(result(case_id, "wr_gray", ["REQ-AF-002"], None, None, "unknown", "pointer base unknown in local-state test", ref)
+                               if local else _cmp(case_id, "wr_gray", ["REQ-AF-002"], _gray(acc["wclk"] % AFIFO_WRAP), obs["wr_gray"], ref))
+            else:
+                rd = bool(inp.get("rd_en"))
+                out.append(_afifo_local_accept(case_id, "rd_accept", rd, pre_len == 0, obs.get("r_ready"),
+                                               obs.get("rd_accept"), obs.get("empty"), ref, ["REQ-AF-001"]))
+                if obs.get("empty") is False and pre_len == 0:
+                    out.append(result(case_id, "empty_flag", ["REQ-AF-004"], True, False, "fail", "flag_clear_while_empty", ref))
+                if rd and pre_len > 0:
+                    if obs.get("rd_accept") is None:
+                        out.append(result(case_id, "ledger", [], "observed accept", None, "unknown",
+                                          "ledger_unknown_after_unobserved_accept", ref))
+                        stop = True
+                        break
+                    if obs.get("rd_accept"):
+                        out.append(_cmp(case_id, "rd_data", ["REQ-AF-005"], q[len(pops)], obs.get("rd_data"), ref))
+                        pops.append(1)
+                        acc["rclk"] += 1
+                if "rd_gray" in obs:
+                    out.append(result(case_id, "rd_gray", ["REQ-AF-002"], None, None, "unknown", "pointer base unknown in local-state test", ref)
+                               if local else _cmp(case_id, "rd_gray", ["REQ-AF-002"], _gray(acc["rclk"] % AFIFO_WRAP), obs["rd_gray"], ref))
+            if "sync_stages" in obs:
+                out.append(_cmp(case_id, "sync_stages", ["REQ-AF-003"], AFIFO_SYNC_STAGES, obs["sync_stages"], ref))
+            if obs.get("first_stage_used"):
+                out.append(result(case_id, "first_stage_used", ["REQ-AF-003"], False, True, "fail", "first_stage_direct_use", ref))
+        for _ in pops:
+            q.popleft()
+        q.extend(pushes)
+    return out + _tbd_results(case_id, oi, TBD_ASYNC_FIFO)
+
+
+def run_axi_write_arbiter(oi, case_id="C1"):
+    """2 initiator, 1 outstanding, INCR。accepted AW/owner/target AW済み/W数/B完了を独立ledgerで管理。"""
+    pre = _precheck(oi, "axi_write_arbiter", case_id)
+    if pre:
+        return pre
+    if oi["initialState"]["mode"] != "reset":
+        return [result(case_id, "initialState", [], "reset", "local", "unknown", "local_initial_state_unspecified", None)]
+    st = {"state": "IDLE", "owner": None, "pay": None, "beats": 0, "rr": 0}
+    out = []
+    for i, ev in enumerate(oi["events"]):
+        ref = f"event[{i}]"
+        inp, obs = ev["inputs"], ev["observedHandshake"]
+        if inp.get("rst"):
+            st.update(state="IDLE", owner=None, pay=None, beats=0, rr=0)
+            out.append(_cmp(case_id, "reset.t_awvalid", ["REQ-AWA-007"], False, obs.get("t_awvalid"), ref))
+            continue
+        awv, wv = inp.get("awvalid", [0, 0]), inp.get("wvalid", [0, 0])
+        bready, tg = inp.get("bready", [0, 0]), inp.get("target", {})
+        s, o = st["state"], st["owner"]
+        aw_refs, w_refs, b_refs = ["REQ-AWA-001"], ["REQ-AWA-003"], ["REQ-AWA-005"]
+        if s == "IDLE":
+            reqs = [k for k in (0, 1) if awv[k]]
+            sel = st["rr"] if len(reqs) == 2 else (reqs[0] if reqs else None)
+            for k in reqs:
+                out.append(_cmp(case_id, f"awready[{k}]", aw_refs, k == sel, _idx(obs, "awready", k), ref))
+            out.append(_cmp(case_id, "t_awvalid", ["REQ-AWA-002"], False, obs.get("t_awvalid"), ref))
+            for k in (0, 1):
+                out.append(_cmp(case_id, f"w_accept[{k}]", w_refs, False,
+                                None if _idx(obs, "wready", k) is None else bool(wv[k] and obs["wready"][k]), ref))
+            if sel is not None:
+                pay = dict(inp.get("aw", [{}, {}])[sel])
+                if not isinstance(pay.get("len"), int) or pay["len"] < 0:
+                    out.append(_violation(case_id, "awlen", aw_refs, pay.get("len"), ref))
+                    break
+                st.update(state="AW_PENDING", owner=sel, pay=pay, beats=0)
+        elif s == "AW_PENDING":
+            out.append(_cmp(case_id, "t_awvalid", ["REQ-AWA-002"], True, obs.get("t_awvalid"), ref))
+            out.append(_cmp(case_id, "t_aw", ["REQ-AWA-002"], st["pay"], obs.get("t_aw"), ref))
+            for k in (0, 1):
+                out.append(_cmp(case_id, f"aw_accept[{k}]", aw_refs, False,
+                                None if _idx(obs, "awready", k) is None else bool(awv[k] and obs["awready"][k]), ref))
+                out.append(_cmp(case_id, f"w_accept[{k}]", w_refs, False,
+                                None if _idx(obs, "wready", k) is None else bool(wv[k] and obs["wready"][k]), ref))
+            if tg.get("awready"):
+                st["state"] = "WRITE"
+        elif s == "WRITE":
+            out.append(_cmp(case_id, f"wready[{o}]", w_refs, bool(tg.get("wready")), _idx(obs, "wready", o), ref))
+            out.append(_cmp(case_id, f"wready[{1 - o}]", w_refs, False, _idx(obs, "wready", 1 - o), ref))
+            if wv[o] and tg.get("wready"):
+                st["beats"] += 1
+                last = st["beats"] == st["pay"]["len"] + 1
+                if bool(inp.get("wlast", [0, 0])[o]) != last:
+                    out.append(_violation(case_id, "wlast", ["REQ-AWA-004"], inp.get("wlast"), ref))
+                    break
+                if last:
+                    st["state"] = "RESP"
+        else:
+            for k in (0, 1):
+                out.append(_cmp(case_id, f"w_accept[{k}]", w_refs, False,
+                                None if _idx(obs, "wready", k) is None else bool(wv[k] and obs["wready"][k]), ref))
+                out.append(_cmp(case_id, f"aw_accept[{k}]", aw_refs, False,
+                                None if _idx(obs, "awready", k) is None else bool(awv[k] and obs["awready"][k]), ref))
+            out.append(_cmp(case_id, f"bvalid[{o}]", b_refs, bool(tg.get("bvalid")), _idx(obs, "bvalid", o), ref))
+            out.append(_cmp(case_id, f"bvalid[{1 - o}]", b_refs, False, _idx(obs, "bvalid", 1 - o), ref))
+            out.append(_cmp(case_id, "t_bready", b_refs, bool(bready[o]), obs.get("t_bready"), ref))
+            if tg.get("bvalid") and tg.get("bid") != st["pay"].get("id"):
+                out.append(_violation(case_id, "bid", ["REQ-AWA-005"], tg.get("bid"), ref))
+                break
+            if tg.get("bvalid") and bready[o]:
+                st.update(state="IDLE", owner=None, pay=None, beats=0, rr=(o + 1) % 2)
+    return out + _tbd_results(case_id, oi, TBD_AXI)
+
+
+MSHR_ENTRIES = 4
+MSHR_WAITERS = 2
+
+
+def run_l2_mshr(oi, case_id="C1"):
+    """2 bank/共有4 entry/各2 waiter。line map・waiter queue・cmd/response ledgerを管理しpre状態で判定。"""
+    pre = _precheck(oi, "l2_mshr", case_id)
+    if pre:
+        return pre
+    if oi["initialState"]["mode"] != "reset":
+        return [result(case_id, "initialState", [], "reset", "local", "unknown", "local_initial_state_unspecified", None)]
+    fresh = lambda: [{"state": "FREE", "line": None, "waiters": [], "sent": False, "data": None} for _ in range(MSHR_ENTRIES)]
+    E, hold_cmd, hold_resp = fresh(), None, None
+    out = []
+    for i, ev in enumerate(oi["events"]):
+        ref = f"event[{i}]"
+        inp, obs = ev["inputs"], ev["observedHandshake"]
+        if inp.get("rst"):
+            E, hold_cmd, hold_resp = fresh(), None, None
+            continue
+        req, rf = inp.get("req") or {}, inp.get("refill") or {}
+        alloc = merge = None
+        if req.get("valid"):
+            same = [k for k, e in enumerate(E) if e["state"] != "FREE" and e["line"] == req["line"]]
+            free = [k for k, e in enumerate(E) if e["state"] == "FREE"]
+            if same:
+                e = E[same[0]]
+                ok = e["state"] == "WAIT" and len(e["waiters"]) < MSHR_WAITERS
+                merge = same[0] if ok else None
+            else:
+                ok = bool(free)
+                if ok:
+                    alloc = free[0]
+            out.append(_cmp(case_id, "req_accept", ["REQ-MSHR-002", "REQ-MSHR-003"], ok, obs.get("req_accept"), ref))
+            if alloc is not None and obs.get("alloc_entry") is not None:
+                oe = obs["alloc_entry"]
+                if oe == alloc:
+                    out.append(result(case_id, "alloc_entry", ["REQ-MSHR-002"], alloc, oe, "pass", "match", ref))
+                elif oe in free:
+                    out.append(result(case_id, "alloc_entry", ["REQ-MSHR-002"], alloc, oe, "unknown",
+                                      "lowest_free_is_evaluation_proposal", ref))
+                    alloc = oe
+                else:
+                    out.append(result(case_id, "alloc_entry", ["REQ-MSHR-001"], free, oe, "fail", "entry_not_free", ref))
+        cands = [hold_cmd] if hold_cmd is not None else [k for k, e in enumerate(E) if e["state"] == "WAIT" and not e["sent"]]
+        out.append(_cmp(case_id, "cmd_valid", ["REQ-MSHR-004"], bool(cands), obs.get("cmd_valid"), ref))
+        chosen = None
+        if cands:
+            oe = obs.get("cmd_entry")
+            if len(cands) == 1:
+                chosen = cands[0]
+                out.append(_cmp(case_id, "cmd_entry", ["REQ-MSHR-004"], chosen, oe, ref))
+            elif oe is None:
+                out.append(result(case_id, "cmd_entry", ["REQ-MSHR-004"], cands, None, "unknown", "unobserved", ref))
+            elif oe not in cands:
+                out.append(result(case_id, "cmd_entry", ["REQ-MSHR-004"], cands, oe, "fail", "not_a_candidate", ref))
+            else:
+                chosen = oe
+                out.append(result(case_id, "cmd_entry", ["REQ-MSHR-004"], cands, oe, "unknown", "round_robin_pointer_unspecified", ref))
+        sent_k = chosen if chosen is not None and inp.get("cmd_ready") else None
+        hold_cmd = chosen if chosen is not None and sent_k is None else None
+        refill_k = None
+        if rf.get("valid"):
+            k = rf.get("entry")
+            if not (isinstance(k, int) and 0 <= k < MSHR_ENTRIES and E[k]["state"] == "WAIT" and E[k]["sent"]):
+                out.append(_violation(case_id, "refill", ["REQ-MSHR-004"], rf, ref))
+                break
+            refill_k = k
+        rc = [hold_resp] if hold_resp is not None else [k for k, e in enumerate(E) if e["state"] == "RESPOND"]
+        out.append(_cmp(case_id, "resp_valid", ["REQ-MSHR-005"], bool(rc), obs.get("resp_valid"), ref))
+        rk = None
+        if rc:
+            if len(rc) == 1:
+                rk = rc[0]
+            elif obs.get("resp_entry") in rc:
+                rk = obs["resp_entry"]
+                out.append(result(case_id, "resp_entry", ["REQ-MSHR-005"], rc, rk, "unknown", "response_selection_unspecified", ref))
+            else:
+                out.append(result(case_id, "resp_entry", ["REQ-MSHR-005"], rc, obs.get("resp_entry"),
+                                  "unknown" if obs.get("resp_entry") is None else "fail",
+                                  "unobserved" if obs.get("resp_entry") is None else "not_a_candidate", ref))
+                break
+            out.append(_cmp(case_id, "resp_id", ["REQ-MSHR-005"], E[rk]["waiters"][0], obs.get("resp_id"), ref))
+            out.append(_cmp(case_id, "resp_data", ["REQ-MSHR-005"], E[rk]["data"], obs.get("resp_data"), ref))
+        hold_resp = rk if rk is not None and not inp.get("resp_ready") else None
+        if alloc is not None:
+            E[alloc].update(state="WAIT", line=req["line"], waiters=[req["id"]], sent=False, data=None)
+        if merge is not None:
+            E[merge]["waiters"].append(req["id"])
+        if sent_k is not None:
+            E[sent_k]["sent"] = True
+        if refill_k is not None:
+            E[refill_k].update(state="RESPOND", data=rf.get("data"))
+        if rk is not None and inp.get("resp_ready"):
+            E[rk]["waiters"].pop(0)
+            if not E[rk]["waiters"]:
+                E[rk].update(state="FREE", line=None, sent=False, data=None)
+    return out + _tbd_results(case_id, oi, TBD_MSHR)
+
+
+NOC_VCS = 2
+NOC_CREDIT = 4
+
+
+def run_noc(oi, case_id="C1"):
+    """2 input x 2 VC, 1 output, 各VC容量4。VC別credit ledgerとpacket ownerを管理。pre credit>0のみ送信候補。"""
+    pre = _precheck(oi, "noc", case_id)
+    if pre:
+        return pre
+    if oi["initialState"]["mode"] != "reset":
+        return [result(case_id, "initialState", [], "reset", "local", "unknown", "local_initial_state_unspecified", None)]
+    credit, owner, pending = [NOC_CREDIT] * NOC_VCS, None, None
+    out = []
+    for i, ev in enumerate(oi["events"]):
+        ref = f"event[{i}]"
+        inp, obs = ev["inputs"], ev["observedHandshake"]
+        if inp.get("rst"):
+            credit, owner, pending = [NOC_CREDIT] * NOC_VCS, None, None
+            out += _cmp_list(case_id, "reset.credit", ["REQ-NOC-001"], credit, obs.get("credit"), ref)
+            continue
+        fronts = {(f["input"], f["vc"]): f for f in inp.get("fronts", [])}
+        returns = inp.get("returns", [0, 0])
+        bad = [k for k, f in fronts.items() if f.get("kind") not in ("head", "body", "tail", "single")
+               or (f["kind"] in ("body", "tail")) != (k == owner)]
+        if bad:
+            out.append(_violation(case_id, "flit_kind", ["REQ-NOC-003"], [fronts[k] for k in bad], ref))
+            break
+        if owner is not None:
+            cands = [owner] if owner in fronts and credit[owner[1]] > 0 else []
+        elif pending is not None:
+            if pending not in fronts:
+                out.append(_violation(case_id, "pending_withdrawn", ["REQ-NOC-006"], pending, ref))
+                break
+            cands = [pending]
+        else:
+            cands = sorted(k for k in fronts if credit[k[1]] > 0)
+        out.append(_cmp(case_id, "out_valid", ["REQ-NOC-002", "REQ-NOC-003"], bool(cands), obs.get("out_valid"), ref))
+        chosen = None
+        if cands:
+            oc = (obs.get("out_input"), obs.get("out_vc"))
+            if len(cands) == 1:
+                chosen = cands[0]
+                out.append(_cmp(case_id, "out_sel", ["REQ-NOC-004"], list(chosen),
+                                None if None in oc else list(oc), ref))
+            elif None in oc:
+                out.append(result(case_id, "out_sel", ["REQ-NOC-003"], [list(c) for c in cands], None, "unknown", "unobserved", ref))
+            elif oc not in cands:
+                out.append(result(case_id, "out_sel", ["REQ-NOC-003"], [list(c) for c in cands], list(oc), "fail", "not_a_candidate", ref))
+            else:
+                chosen = oc
+                out.append(result(case_id, "out_sel", ["REQ-NOC-003"], [list(c) for c in cands], list(oc), "unknown",
+                                  "round_robin_pointer_unspecified", ref))
+        sent = chosen if chosen is not None and inp.get("out_ready") else None
+        op = obs.get("pop")
+        out.append(_cmp(case_id, "pop", ["REQ-NOC-006"], [list(sent)] if sent else [],
+                        None if op is None else [list(p) for p in op], ref))
+        for v in range(NOC_VCS):
+            s = 1 if sent and sent[1] == v else 0
+            if credit[v] == NOC_CREDIT and returns[v] and not s:
+                out.append(_violation(case_id, f"credit_return[{v}]", ["REQ-NOC-002"], returns[v], ref))
+                return out + _tbd_results(case_id, oi, TBD_NOC)
+            if credit[v] == NOC_CREDIT and returns[v] and s:
+                out.append(result(case_id, f"credit_reachability[{v}]", ["REQ-NOC-002"], None, None, "unknown",
+                                  "arithmetic_only; reachability depends on environment ledger", ref))
+            credit[v] += returns[v] - s
+        if sent:
+            kind = fronts[sent]["kind"]
+            owner = sent if kind == "head" else (None if kind in ("tail", "single") else owner)
+            pending = None
+        else:
+            pending = chosen if owner is None else None
+        out += _cmp_list(case_id, "credit", ["REQ-NOC-002"], credit, obs.get("credit"), ref)
+    return out + _tbd_results(case_id, oi, TBD_NOC)
+
+
+ORACLE_RUNNERS = {"async_fifo": run_async_fifo, "axi_write_arbiter": run_axi_write_arbiter,
+                  "l2_mshr": run_l2_mshr, "noc": run_noc}
 
 
 def run_oracle(oi, case_id="C1"):
-    """未実装IPは決して pass にせず not_run を返す。"""
+    """未実装/未知のfixtureは決して pass にせず not_run を返す。"""
     fid = oi.get("fixtureId")
     if fid == "sync_fifo":
         return run_sync_fifo(oi, case_id)
+    if fid in ORACLE_RUNNERS:
+        return ORACLE_RUNNERS[fid](oi, case_id)
     reason = "oracle_not_implemented" if fid in PENDING_FIXTURES else "unknown_fixture"
     return [result(case_id, "oracle", [], None, None, "not_run", reason, None)]
 
@@ -460,3 +906,59 @@ def scenario_candidate_status(scenario):
     executed = bool(scenario.get("runManifestRef"))
     return {"id": scenario.get("id"), "gold": "approved" if approved else "candidate",
             "executed": executed, "acceptance": "pending_independent_review"}
+
+
+SCENARIO_COUNT = 33
+SCENARIO_SPECS = {"sync_fifo": "examples/sync_fifo/specs/fifo.md",
+                  "async_fifo": "examples/async_fifo/specs/async_fifo.md",
+                  "axi_write_arbiter": "examples/axi_write_arbiter/specs/axi_write_arbiter.md",
+                  "l2_mshr": "examples/l2_mshr/specs/l2_mshr.md",
+                  "noc": "examples/noc_credit/specs/noc_credit.md"}
+
+
+def collate_scenarios(scenarios, root=None):
+    """33シナリオ候補を5 IPの仕様原文と照合する。シナリオ={id,ip,specRef,specQuote,specDigest?}。
+    原文に引用が無ければ mismatch、引用が無ければ unknown。承認済み扱いにはしない。データ不足は complete=False。"""
+    import hashlib
+    from pathlib import Path
+    base = Path(root) if root else Path(__file__).resolve().parent
+    texts = {}
+    for ip, rel in SCENARIO_SPECS.items():
+        p = base / rel
+        if p.is_file():
+            raw = p.read_bytes()
+            texts[ip] = (" ".join(raw.decode("utf-8").split()), hashlib.sha256(raw).hexdigest())
+    rows, seen = [], set()
+    for sc in scenarios or []:
+        ip, sid = sc.get("ip"), sc.get("id")
+        if not sid or sid in seen:
+            col, why = "mismatch", "missing_or_duplicate_id"
+        elif ip not in SCENARIO_SPECS:
+            col, why = "mismatch", "unknown_ip"
+        elif ip not in texts:
+            col, why = "unknown", "spec_file_missing"
+        elif not sc.get("specQuote") or not sc.get("specRef"):
+            col, why = "unknown", "no_spec_quote"
+        else:
+            text, digest = texts[ip]
+            if sc.get("specDigest") and sc["specDigest"] != digest:
+                col, why = "mismatch", "spec_digest_changed"
+            elif sc["specRef"] not in text:
+                col, why = "mismatch", "specRef_not_in_spec"
+            elif " ".join(sc["specQuote"].split()) not in text:
+                col, why = "mismatch", "quote_not_in_spec"
+            else:
+                col, why = "verified", "quote_found"
+        seen.add(sid)
+        rows.append({**scenario_candidate_status(sc), "ip": ip, "collation": col, "reason": why})
+    ips = {r["ip"] for r in rows}
+    missing_ips = [ip for ip in SCENARIO_SPECS if ip not in ips]
+    count_ok = len(rows) == SCENARIO_COUNT
+    if not rows:
+        status = "unknown"
+    elif count_ok and not missing_ips and all(r["collation"] == "verified" for r in rows):
+        status = "candidates_verified"
+    else:
+        status = "incomplete"
+    return {"status": status, "count": len(rows), "expected": SCENARIO_COUNT, "missingIps": missing_ips,
+            "scenarios": rows, "acceptance": "pending_independent_review"}
