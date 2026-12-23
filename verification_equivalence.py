@@ -482,9 +482,9 @@ def resolve(catalog, pattern_id):
 
 
 # --- docs/82 v0.34 IP-independent oracle (docs/ip-independent-oracle-contract.md) ---
-# Only the synchronous FIFO has numeric rules in the contract (sec. 3). Other IPs
-# (async FIFO, AXI arbiter, L2 MSHR, NoC) are recognised but return "unknown":
-# their event-level rules are TBD, so nothing is invented.
+# Rules follow contract sec. 3-7. Where the contract leaves a rule TBD (initial RR
+# priority, flag release cycle, waiter counting, VC arbitration) the result is
+# "unknown". Every result carries goldApproval="unapproved", integration="not_integrated".
 ORACLE_INPUT_FIELDS = ("fixtureId", "sourceDigest", "profileId", "initialState", "events",
                        "assumptions", "oracleVersion")
 EVENT_FIELDS = ("domain", "edge", "phase", "inputs", "observedHandshake")
@@ -528,7 +528,7 @@ def validate_oracle_input(oracle_input):
     return d
 
 
-def run_oracle(oracle_input):
+def run_oracle(oracle_input, expected_version=None, expected_digest=None):
     """Compute expectations from the spec only, then compare with observations.
 
     Returns {status, results, diagnostics}. status is "pass" only if every
@@ -537,14 +537,357 @@ def run_oracle(oracle_input):
     """
     diag = validate_oracle_input(oracle_input)
     if diag:
-        return dict(status="unknown", results=[], diagnostics=diag)
+        return dict(status="unknown", results=[], diagnostics=diag, **GOLD_STATE)
     fixture = oracle_input["fixtureId"]
     if fixture not in KNOWN_FIXTURES:
-        return dict(status="unknown", results=[], diagnostics=["unknown fixtureId: " + fixture])
-    if fixture != "sync_fifo":
-        r = _oracle_result(fixture, "all", "unknown", "event-level rules are TBD in the contract; not executed")
-        return dict(status="unknown", results=[r], diagnostics=[])
-    return _sync_fifo(oracle_input)
+        return dict(status="unknown", results=[], diagnostics=["unknown fixtureId: " + fixture], **GOLD_STATE)
+    if expected_version is not None and oracle_input["oracleVersion"] != expected_version:
+        return _finish(fixture, "version", "oracleVersion mismatch: %s != %s"
+                       % (oracle_input["oracleVersion"], expected_version))
+    if expected_digest is not None and oracle_input["sourceDigest"] != expected_digest:
+        return _finish(fixture, "sourceDigest", "sourceDigest mismatch: %s != %s"
+                       % (oracle_input["sourceDigest"], expected_digest))
+    if fixture == "sync_fifo":
+        out = _sync_fifo(oracle_input)
+    else:
+        out = _IP_RUNNERS[fixture](oracle_input)
+    return dict(out, **GOLD_STATE)
+
+
+GOLD_STATE = dict(goldApproval="unapproved", integration="not_integrated")
+
+
+def _finish(fixture, checkpoint, reason, status="unknown"):
+    r = _oracle_result(fixture, checkpoint, status, reason)
+    return dict(status=status, results=[r], diagnostics=[reason], **GOLD_STATE)
+
+
+def _overall(results):
+    sts = {r["status"] for r in results}
+    return "fail" if "fail" in sts else "unknown" if sts != {"pass"} else "pass"
+
+
+def _sample_events(oracle_input):
+    return [(i, ev) for i, ev in enumerate(oracle_input["events"]) if ev["phase"] == "sample"]
+
+
+def _run_ip(fixture, oracle_input, init_ok, step):
+    """Shared driver: `step(state, ev, ref, results)` returns False to stop the ledger."""
+    if oracle_input["profileId"] != "default":
+        return _finish(fixture, "profile", "only the default profile is defined; other configurations are TBD")
+    if oracle_input["initialState"] != "reset":
+        return _finish(fixture, "initialState", "only a reset initial state is supported; "
+                       "local states are not asserted reachable")
+    events = _sample_events(oracle_input)
+    if not events:
+        return _finish(fixture, "events", "no sample-phase events")
+    state, results = init_ok(), []
+    for i, ev in events:
+        if not step(state, ev, "event:%d" % i, results):
+            break
+    return dict(status=_overall(results), results=results, diagnostics=[])
+
+
+def _res(fixture, cp, ref, expected, obs, keys=None, env=False, reason=None):
+    """Compare expected values against observed ones; missing observation is unknown."""
+    keys = list(expected) if keys is None else keys
+    actual = {k: obs[k] for k in keys if k in obs}
+    missing = [k for k in keys if k not in obs]
+    if missing:
+        return _oracle_result(fixture, cp, "unknown", "not observed: " + ",".join(missing), expected, actual, ref)
+    bad = [k for k in keys if obs[k] != expected[k]]
+    if bad:
+        return _oracle_result(fixture, cp, "fail", reason or "mismatch: " + ",".join(bad), expected, actual, ref)
+    return _oracle_result(fixture, cp, "pass", "matched", expected, actual, ref)
+
+
+def _unk(fixture, cp, ref, reason, env=False):
+    return _oracle_result(fixture, cp, "unknown", reason, event_ref=ref, env=env)
+
+
+def _bools(ev, names):
+    vals = [ev["inputs"].get(n, False) for n in names]
+    return vals if all(isinstance(v, bool) for v in vals) else None
+
+
+# --- async FIFO (contract sec. 4) ---
+ASYNC_DEPTH = 32
+
+
+def _gray(b):
+    return b ^ (b >> 1)
+
+
+def _async_state():
+    return dict(queue=[], wbin=None, wgray=0, rgray=0)
+
+
+def _async_step(st, ev, ref, results):
+    F = "async_fifo"
+    inp, obs = ev["inputs"], ev["observedHandshake"]
+    flags = _bools(ev, ("reset", "write", "read"))
+    if flags is None:
+        results.append(_unk(F, "inputs", ref, "non-boolean control input", True))
+        return False
+    rst, wr, rd = flags
+    if rst:
+        st.update(queue=[], wgray=0, rgray=0)
+        results.append(_res(F, "reset", ref, dict(wptr_gray=0, rptr_gray=0), obs))
+        return True
+    if wr and ev["domain"] == "wclk":
+        if "write_accepted" not in obs:
+            results.append(_unk(F, "write", ref, "not observed: write_accepted"))
+        elif obs["write_accepted"] and len(st["queue"]) >= ASYNC_DEPTH:
+            results.append(_oracle_result(F, "write", "fail", "write accepted while ledger is full",
+                                          dict(write_accepted=False), dict(write_accepted=True), ref))
+        elif obs["write_accepted"]:
+            if "wdata" not in inp:
+                results.append(_unk(F, "write", ref, "accepted write has no wdata; ledger cannot continue", True))
+                return False
+            st["queue"].append(inp["wdata"])
+            results.append(_oracle_result(F, "write", "pass", "accepted within ledger capacity", event_ref=ref))
+        elif len(st["queue"]) < ASYNC_DEPTH:
+            results.append(_unk(F, "write", ref, "deny while ledger has room: flag release cycle is TBD"))
+        else:
+            results.append(_oracle_result(F, "write", "pass", "denied while full", event_ref=ref))
+    if rd and ev["domain"] == "rclk":
+        if "read_accepted" not in obs:
+            results.append(_unk(F, "read", ref, "not observed: read_accepted"))
+        elif obs["read_accepted"] and not st["queue"]:
+            results.append(_oracle_result(F, "read", "fail", "read accepted while ledger is empty",
+                                          dict(read_accepted=False), dict(read_accepted=True), ref))
+        elif obs["read_accepted"]:
+            results.append(_res(F, "read", ref, dict(rd_data=st["queue"].pop(0)), obs))
+        elif st["queue"]:
+            results.append(_unk(F, "read", ref, "deny while ledger has data: flag release cycle is TBD"))
+        else:
+            results.append(_oracle_result(F, "read", "pass", "denied while empty", event_ref=ref))
+    for side, binkey, graykey, accepted in (("w", "wptr_bin", "wptr_gray", "write_accepted"),
+                                            ("r", "rptr_bin", "rptr_gray", "read_accepted")):
+        if graykey not in obs:
+            continue
+        g = obs[graykey]
+        prev = st[side + "gray"]
+        updated = obs.get(accepted) is True and ev["domain"] == side + "clk"
+        flips = bin(prev ^ g).count("1") if isinstance(g, int) and not isinstance(g, bool) else None
+        if flips is None:
+            results.append(_unk(F, graykey, ref, "non-integer gray pointer", True))
+            return False
+        if binkey in obs and g != _gray(obs[binkey]):
+            results.append(_oracle_result(F, graykey, "fail", "gray != b XOR (b>>1)",
+                                          dict(gray=_gray(obs[binkey])), dict(gray=g), ref))
+        elif flips != (1 if updated else 0):
+            results.append(_oracle_result(F, graykey, "fail", "gray pointer must change by exactly 1 bit per accepted "
+                                          "update and not otherwise", dict(flips=1 if updated else 0),
+                                          dict(flips=flips), ref))
+        else:
+            results.append(_oracle_result(F, graykey, "pass", "matched", event_ref=ref))
+        st[side + "gray"] = g
+    return True
+
+
+def _async_fifo(oracle_input):
+    return _run_ip("async_fifo", oracle_input, _async_state, _async_step)
+
+
+# --- AXI write arbiter (contract sec. 5) ---
+def _axi_state():
+    return dict(owner=None, aw_done=False, w_beats=0, awlen=None, last_owner=None)
+
+
+def _axi_step(st, ev, ref, results):
+    F = "axi_write_arbiter"
+    inp, obs = ev["inputs"], ev["observedHandshake"]
+    kind = inp.get("kind")
+    if kind == "aw":
+        ini, ln = inp.get("initiator"), inp.get("len")
+        if ini not in (0, 1) or not isinstance(ln, int) or isinstance(ln, bool) or ln < 0:
+            results.append(_unk(F, "aw", ref, "invalid initiator/len", True))
+            return False
+        if st["owner"] is not None:
+            results.append(_res(F, "aw", ref, dict(aw_accepted=False), obs,
+                                reason="AW accepted while an outstanding transaction exists"))
+            return True
+        rival = inp.get("rival_requesting")
+        if rival is True:
+            if st["last_owner"] is None:
+                results.append(_unk(F, "aw", ref, "initial RR priority is not specified"))
+                return False
+            if ini == st["last_owner"]:
+                results.append(_res(F, "aw", ref, dict(aw_accepted=False), obs, reason="RR order violated"))
+                return True
+        results.append(_res(F, "aw", ref, dict(aw_accepted=True, owner=ini), obs))
+        if obs.get("aw_accepted") is True:
+            st.update(owner=ini, aw_done=False, w_beats=0, awlen=ln, last_owner=ini)
+        return True
+    if kind == "target_aw":
+        if st["owner"] is None:
+            results.append(_unk(F, "target_aw", ref, "target AW with no outstanding transaction", True))
+            return False
+        st["aw_done"] = True
+        return True
+    if kind == "w":
+        ini, last = inp.get("initiator"), inp.get("last")
+        if not isinstance(last, bool):
+            results.append(_unk(F, "w", ref, "non-boolean last", True))
+            return False
+        ok = st["owner"] is not None and ini == st["owner"] and st["aw_done"]
+        exp = dict(w_accepted=ok)
+        if ok:
+            should_last = st["w_beats"] == st["awlen"]
+            if last != should_last:
+                results.append(_unk(F, "wlast", ref, "WLAST inconsistent with AWLEN; recovery TBD", True))
+                return False
+        results.append(_res(F, "w", ref, exp, obs))
+        if ok and obs.get("w_accepted") is True:
+            st["w_beats"] += 1  # WLAST alone does not release the owner
+        return True
+    if kind == "b":
+        ok = st["owner"] is not None and st["aw_done"] and st["w_beats"] == (st["awlen"] or 0) + 1
+        if "bid" in inp and inp["bid"] != st["owner"]:
+            results.append(_unk(F, "bid", ref, "BID does not match owner; recovery TBD", True))
+            return False
+        results.append(_res(F, "b", ref, dict(b_completed=ok), obs))
+        if ok and obs.get("b_completed") is True:
+            st.update(owner=None, aw_done=False, w_beats=0, awlen=None)
+        return True
+    results.append(_unk(F, "inputs", ref, "unknown event kind", True))
+    return False
+
+
+def _axi_write_arbiter(oracle_input):
+    return _run_ip("axi_write_arbiter", oracle_input, _axi_state, _axi_step)
+
+
+# --- L2 MSHR (contract sec. 6) ---
+MSHR_ENTRIES = 4
+
+
+def _mshr_state():
+    return dict(lines={})  # line -> dict(state, waiters)
+
+
+def _mshr_step(st, ev, ref, results):
+    F = "l2_mshr"
+    inp, obs = ev["inputs"], ev["observedHandshake"]
+    kind, line = inp.get("kind"), inp.get("line")
+    if not isinstance(line, int) or isinstance(line, bool):
+        results.append(_unk(F, "inputs", ref, "invalid line", True))
+        return False
+    ent = st["lines"].get(line)
+    if kind == "cmd":
+        if ent is None:
+            exp = "new" if len(st["lines"]) < MSHR_ENTRIES else "stall"
+        elif ent["state"] == "RESPOND":
+            exp = "stall"
+        elif ent["waiters"] >= 3:
+            exp = "stall"
+        elif ent["waiters"] == 2:
+            results.append(_unk(F, "cmd", ref, "waiter capacity 2: whether the allocating command counts is unspecified"))
+            return False
+        else:
+            exp = "merge"
+        results.append(_res(F, "cmd", ref, dict(outcome=exp), obs))
+        if obs.get("outcome") == exp:
+            if exp == "new":
+                st["lines"][line] = dict(state="WAIT_REFILL", waiters=1)
+            elif exp == "merge":
+                ent["waiters"] += 1
+        return True
+    if kind == "refill":
+        if ent is None or ent["state"] != "WAIT_REFILL":
+            results.append(_unk(F, "refill", ref, "refill for unknown line", True))
+            return False
+        ent["state"] = "RESPOND"
+        results.append(_oracle_result(F, "refill", "pass", "moved to RESPOND", event_ref=ref))
+        return True
+    if kind == "last_response":
+        if ent is None or ent["state"] != "RESPOND":
+            results.append(_unk(F, "response", ref, "response for line not in RESPOND", True))
+            return False
+        del st["lines"][line]
+        results.append(_oracle_result(F, "response", "pass", "entry freed after the edge", event_ref=ref))
+        return True
+    results.append(_unk(F, "inputs", ref, "unknown event kind", True))
+    return False
+
+
+def _l2_mshr(oracle_input):
+    return _run_ip("l2_mshr", oracle_input, _mshr_state, _mshr_step)
+
+
+# --- NoC credit ledger (contract sec. 7) ---
+NOC_CREDIT = 4
+
+
+def _noc_state():
+    return dict(credit=[NOC_CREDIT, NOC_CREDIT], owner=[None, None])
+
+
+def _noc_step(st, ev, ref, results):
+    F = "noc"
+    inp, obs = ev["inputs"], ev["observedHandshake"]
+    vc, src, ftype = inp.get("vc"), inp.get("src"), inp.get("flit")
+    ret = inp.get("credit_return")
+    pre = list(st["credit"])
+    if ret is not None:
+        if ret not in (0, 1) or pre[ret] + 1 > NOC_CREDIT:
+            results.append(_unk(F, "credit_return", ref, "credit return overflows capacity; recovery TBD", True))
+            return False
+    if inp.get("send") is True:
+        if vc not in (0, 1) or ftype not in ("head", "body", "tail", "single") or src not in (0, 1):
+            results.append(_unk(F, "inputs", ref, "invalid vc/src/flit", True))
+            return False
+        owner = st["owner"][vc]
+        if ftype in ("body", "tail") and owner != src:
+            results.append(_unk(F, "owner", ref, "body/tail from a non-owner", True))
+            return False
+        if ftype in ("head", "single") and owner is not None:
+            results.append(_unk(F, "owner", ref, "head while VC owned: arbitration not specified"))
+            return False
+        ok = pre[vc] > 0  # pre credit only; a same-edge return does not rescue
+        results.append(_res(F, "send", ref, dict(accepted=ok), obs))
+        if ok and obs.get("accepted") is True:
+            st["credit"][vc] -= 1
+            st["owner"][vc] = src if ftype == "head" else None if ftype in ("tail", "single") else owner
+    if ret is not None:
+        st["credit"][ret] += 1
+    if "credit" in obs:
+        results.append(_res(F, "credit", ref, dict(credit=list(st["credit"])), obs))
+    return True
+
+
+def _noc(oracle_input):
+    return _run_ip("noc", oracle_input, _noc_state, _noc_step)
+
+
+_IP_RUNNERS = dict(async_fifo=_async_fifo, axi_write_arbiter=_axi_write_arbiter, l2_mshr=_l2_mshr, noc=_noc)
+
+
+# --- 33 scenario candidates: held as review candidates, never executed or approved here ---
+EXPECTED_SCENARIO_COUNT = 33
+
+
+def import_scenario_candidates(items):
+    """Hold scenario candidates as not_run/unapproved; claims of approval are refused."""
+    diag, out, seen = [], [], set()
+    for i, it in enumerate(items if isinstance(items, list) else []):
+        if not isinstance(it, dict) or not all(isinstance(it.get(k), str) and it[k] for k in ("id", "ip")):
+            diag.append("candidate %d: missing id/ip" % i)
+        elif it["ip"] not in KNOWN_FIXTURES:
+            diag.append("candidate %s: unknown ip %s" % (it["id"], it["ip"]))
+        elif it["id"] in seen:
+            diag.append("candidate %s: duplicate id" % it["id"])
+        elif it.get("goldApproval") not in (None, "unapproved"):
+            diag.append("candidate %s: approval cannot be imported from data" % it["id"])
+        else:
+            seen.add(it["id"])
+            out.append(dict(it, status="not_run", goldApproval="unapproved", kind="candidate"))
+    if not isinstance(items, list):
+        diag.append("items is not a list")
+    if len(out) != EXPECTED_SCENARIO_COUNT:
+        diag.append("imported %d of %d expected candidates" % (len(out), EXPECTED_SCENARIO_COUNT))
+    return dict(candidates=out, diagnostics=diag, complete=not diag)
 
 
 def _check(checkpoint, expected, obs, ref):

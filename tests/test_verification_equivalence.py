@@ -378,6 +378,234 @@ class OracleTest(unittest.TestCase):
         self.assertEqual(r["status"], "unknown")
 
 
+import verification_equivalence as _ve
+
+
+def ip(fixture, events, **kw):
+    return oin(events, fixtureId=fixture, **kw)
+
+
+def ie(inputs, obs, domain="clk"):
+    return dict(domain=domain, edge="rise", phase="sample", inputs=inputs, observedHandshake=obs)
+
+
+def statuses(r):
+    return [x["status"] for x in r["results"]]
+
+
+class OracleStateTest(unittest.TestCase):
+    def test_gold_unapproved_and_not_integrated_on_every_result(self):
+        for r in (run_oracle(oin([])), run_oracle(ip("noc", [])), run_oracle(None) if False else run_oracle(oin([], fixtureId="zz")),
+                  run_oracle(oin([ev(dict(write=True, wdata=1), dict(write_accepted=True, read_accepted=False))]))):
+            self.assertEqual((r["goldApproval"], r["integration"]), ("unapproved", "not_integrated"))
+        self.assertEqual(run_oracle(oin([ev(dict(write=True, wdata=1), dict(write_accepted=True, read_accepted=False))]))["status"], "pass")
+
+    def test_version_and_digest_mismatch_unknown(self):
+        e = [ev(dict(write=True, wdata=1), dict(write_accepted=True, read_accepted=False))]
+        self.assertEqual(run_oracle(oin(e), expected_version="0", expected_digest="d")["status"], "pass")
+        r = run_oracle(oin(e), expected_version="1")
+        self.assertEqual(r["status"], "unknown")
+        self.assertIn("oracleVersion", r["results"][0]["reason"])
+        r = run_oracle(oin(e), expected_digest="other")
+        self.assertEqual((r["status"], r["results"][0]["checkpointId"]), ("unknown", "sourceDigest"))
+        self.assertEqual(run_oracle(ip("noc", e), expected_version="9")["status"], "unknown")
+
+    def test_scenario_candidates_stay_not_run_and_unapproved(self):
+        items = [dict(id="S%d" % i, ip="noc") for i in range(33)]
+        r = _ve.import_scenario_candidates(items)
+        self.assertTrue(r["complete"])
+        self.assertEqual({c["status"] for c in r["candidates"]}, {"not_run"})
+        self.assertEqual({c["goldApproval"] for c in r["candidates"]}, {"unapproved"})
+
+    def test_scenario_candidates_reject_bad_input(self):
+        r = _ve.import_scenario_candidates([dict(id="A", ip="noc", goldApproval="approved"), dict(id="B", ip="x"),
+                                            dict(id="C", ip="noc"), dict(id="C", ip="noc"), dict(ip="noc")])
+        self.assertFalse(r["complete"])
+        self.assertEqual([c["id"] for c in r["candidates"]], ["C"])
+        self.assertEqual(len(r["diagnostics"]), 5)
+        self.assertFalse(_ve.import_scenario_candidates("x")["complete"])
+
+
+class AsyncFifoTest(unittest.TestCase):
+    F = "async_fifo"
+
+    def test_write_read_gray_normal(self):
+        r = run_oracle(ip(self.F, [
+            ie(dict(write=True, wdata=5), dict(write_accepted=True, wptr_bin=1, wptr_gray=1), "wclk"),
+            ie(dict(read=True), dict(read_accepted=True, rd_data=5, rptr_bin=1, rptr_gray=1), "rclk")]))
+        self.assertEqual(r["status"], "pass")
+
+    def test_gray_two_bit_jump_and_mismatch_fail(self):
+        r = run_oracle(ip(self.F, [ie(dict(write=True, wdata=5), dict(write_accepted=True, wptr_gray=3), "wclk")]))
+        self.assertEqual(r["status"], "fail")
+        r = run_oracle(ip(self.F, [ie(dict(write=True, wdata=5), dict(write_accepted=True, wptr_bin=2, wptr_gray=2), "wclk")]))
+        self.assertEqual(r["status"], "fail")
+
+    def test_read_when_empty_fails_and_deny_passes(self):
+        self.assertEqual(run_oracle(ip(self.F, [ie(dict(read=True), dict(read_accepted=True, rd_data=0), "rclk")]))["status"], "fail")
+        self.assertEqual(run_oracle(ip(self.F, [ie(dict(read=True), dict(read_accepted=False), "rclk")]))["status"], "pass")
+
+    def test_full_accept_fails_and_deny_with_room_unknown(self):
+        w = [ie(dict(write=True, wdata=i), dict(write_accepted=True), "wclk") for i in range(32)]
+        self.assertEqual(run_oracle(ip(self.F, w))["status"], "pass")
+        self.assertEqual(run_oracle(ip(self.F, w + [w[0]]))["status"], "fail")
+        self.assertEqual(run_oracle(ip(self.F, [ie(dict(write=True, wdata=1), dict(write_accepted=False), "wclk")]))["status"], "unknown")
+
+    def test_data_order_and_reset(self):
+        r = run_oracle(ip(self.F, [
+            ie(dict(write=True, wdata=1), dict(write_accepted=True), "wclk"),
+            ie(dict(write=True, wdata=2), dict(write_accepted=True), "wclk"),
+            ie(dict(read=True), dict(read_accepted=True, rd_data=2), "rclk")]))
+        self.assertEqual(r["status"], "fail")
+        r = run_oracle(ip(self.F, [
+            ie(dict(write=True, wdata=1), dict(write_accepted=True, wptr_gray=1), "wclk"),
+            ie(dict(reset=True), dict(wptr_gray=0, rptr_gray=0)),
+            ie(dict(read=True), dict(read_accepted=False), "rclk")]))
+        self.assertEqual(r["status"], "pass")
+
+    def test_missing_wdata_and_non_bool_env_violation(self):
+        r = run_oracle(ip(self.F, [ie(dict(write=True), dict(write_accepted=True), "wclk")]))
+        self.assertTrue(r["results"][0]["environmentViolation"])
+        r = run_oracle(ip(self.F, [ie(dict(write=1), {}, "wclk")]))
+        self.assertTrue(r["results"][0]["environmentViolation"])
+
+
+class AxiArbiterTest(unittest.TestCase):
+    F = "axi_write_arbiter"
+
+    def aw(self, ini, ok=True, rival=False, ln=0):
+        return ie(dict(kind="aw", initiator=ini, len=ln, rival_requesting=rival), dict(aw_accepted=ok, owner=ini) if ok else dict(aw_accepted=False))
+
+    def full_txn(self, ini, ln=0):
+        ev_ = [self.aw(ini, ln=ln), ie(dict(kind="target_aw"), {})]
+        for b in range(ln + 1):
+            ev_.append(ie(dict(kind="w", initiator=ini, last=b == ln), dict(w_accepted=True)))
+        return ev_ + [ie(dict(kind="b", bid=ini), dict(b_completed=True))]
+
+    def test_full_transaction_passes(self):
+        self.assertEqual(run_oracle(ip(self.F, self.full_txn(0, 1)))["status"], "pass")
+
+    def test_w_before_target_aw_and_non_owner_rejected(self):
+        e = [self.aw(0), ie(dict(kind="w", initiator=0, last=True), dict(w_accepted=True))]
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "fail")
+        e = [self.aw(0), ie(dict(kind="target_aw"), {}), ie(dict(kind="w", initiator=1, last=True), dict(w_accepted=True))]
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "fail")
+
+    def test_wlast_alone_does_not_release(self):
+        e = [self.aw(0), ie(dict(kind="target_aw"), {}), ie(dict(kind="w", initiator=0, last=True), dict(w_accepted=True)),
+             self.aw(1, ok=True)]
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "fail")
+        e[-1] = self.aw(1, ok=False)
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "pass")
+
+    def test_rr_after_b_and_initial_priority_unknown(self):
+        e = self.full_txn(0) + [self.aw(0, ok=False, rival=True)]
+        e[-1] = ie(dict(kind="aw", initiator=0, len=0, rival_requesting=True), dict(aw_accepted=True))
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "fail")
+        e = self.full_txn(0) + [self.aw(1, rival=True)]
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "pass")
+        self.assertEqual(run_oracle(ip(self.F, [self.aw(0, rival=True)]))["status"], "unknown")
+
+    def test_len_last_bid_violations_are_environment(self):
+        e = [self.aw(0, ln=1), ie(dict(kind="target_aw"), {}), ie(dict(kind="w", initiator=0, last=True), dict(w_accepted=True))]
+        r = run_oracle(ip(self.F, e))
+        self.assertTrue(r["results"][-1]["environmentViolation"])
+        self.assertEqual(r["status"], "unknown")
+        e = self.full_txn(0)
+        e[-1] = ie(dict(kind="b", bid=1), dict(b_completed=True))
+        self.assertTrue(run_oracle(ip(self.F, e))["results"][-1]["environmentViolation"])
+
+    def test_invalid_input(self):
+        self.assertTrue(run_oracle(ip(self.F, [ie(dict(kind="aw", initiator=5, len=0), {})]))["results"][0]["environmentViolation"])
+        self.assertTrue(run_oracle(ip(self.F, [ie(dict(kind="zz"), {})]))["results"][0]["environmentViolation"])
+        self.assertEqual(run_oracle(ip(self.F, [self.aw(0)], profileId="x"))["status"], "unknown")
+        self.assertEqual(run_oracle(ip(self.F, [self.aw(0)], initialState=dict(x=1)))["status"], "unknown")
+
+
+class MshrTest(unittest.TestCase):
+    F = "l2_mshr"
+
+    def cmd(self, line, outcome):
+        return ie(dict(kind="cmd", line=line), dict(outcome=outcome))
+
+    def test_new_merge_and_refill_response(self):
+        e = [self.cmd(1, "new"), self.cmd(1, "merge"), ie(dict(kind="refill", line=1), {}),
+             self.cmd(1, "stall"), ie(dict(kind="last_response", line=1), {}), self.cmd(1, "new")]
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "pass")
+
+    def test_wrong_outcome_fails_and_ledger_uses_expectation(self):
+        r = run_oracle(ip(self.F, [self.cmd(1, "merge")]))
+        self.assertEqual(r["status"], "fail")
+        r = run_oracle(ip(self.F, [self.cmd(1, "new"), self.cmd(1, "new")]))
+        self.assertEqual(statuses(r), ["pass", "fail"])
+
+    def test_all_entries_busy_stalls(self):
+        e = [self.cmd(i, "new") for i in range(4)] + [self.cmd(9, "stall")]
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "pass")
+        e[-1] = self.cmd(9, "new")
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "fail")
+
+    def test_waiter_capacity_ambiguity_is_unknown(self):
+        e = [self.cmd(1, "new"), self.cmd(1, "merge"), self.cmd(1, "merge")]
+        r = run_oracle(ip(self.F, e))
+        self.assertEqual(r["status"], "unknown")
+        self.assertEqual(len(r["results"]), 3)
+
+    def test_unknown_refill_and_response_are_environment_violations(self):
+        for k in ("refill", "last_response"):
+            r = run_oracle(ip(self.F, [ie(dict(kind=k, line=3), {})]))
+            self.assertTrue(r["results"][0]["environmentViolation"])
+        self.assertTrue(run_oracle(ip(self.F, [ie(dict(kind="cmd", line="x"), {})]))["results"][0]["environmentViolation"])
+        self.assertEqual(run_oracle(ip(self.F, [self.cmd(1, "new")]))["goldApproval"], "unapproved")
+
+    def test_unobserved_outcome_is_unknown(self):
+        self.assertEqual(run_oracle(ip(self.F, [ie(dict(kind="cmd", line=1), {})]))["status"], "unknown")
+
+
+class NocTest(unittest.TestCase):
+    F = "noc"
+
+    def send(self, vc, accepted, flit="single", src=0, **extra):
+        return ie(dict(send=True, vc=vc, flit=flit, src=src, **extra), dict(accepted=accepted))
+
+    def test_credit_exhaustion_and_vc_independence(self):
+        e = [self.send(0, True) for _ in range(4)] + [self.send(0, False), self.send(1, True)]
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "pass")
+        e[4] = self.send(0, True)
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "fail")
+
+    def test_same_edge_return_does_not_rescue(self):
+        e = [self.send(0, True) for _ in range(4)] + [self.send(0, False, credit_return=0)]
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "pass")
+        e.append(self.send(0, True))
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "pass")
+
+    def test_return_overflow_is_environment_violation_not_saturated(self):
+        r = run_oracle(ip(self.F, [ie(dict(credit_return=0), {})]))
+        self.assertTrue(r["results"][0]["environmentViolation"])
+        self.assertEqual(r["status"], "unknown")
+
+    def test_credit_observation_checked(self):
+        e = [self.send(1, True, credit_return=None)]
+        e[0]["observedHandshake"]["credit"] = [4, 3]
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "pass")
+        e[0]["observedHandshake"]["credit"] = [4, 4]
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "fail")
+
+    def test_packet_owner_rules(self):
+        e = [self.send(0, True, "head", src=0), self.send(0, True, "body", src=0), self.send(0, True, "tail", src=0),
+             self.send(0, True, "head", src=1)]
+        self.assertEqual(run_oracle(ip(self.F, e))["status"], "pass")
+        r = run_oracle(ip(self.F, [self.send(0, True, "head", src=0), self.send(0, True, "head", src=1)]))
+        self.assertEqual(r["status"], "unknown")
+        r = run_oracle(ip(self.F, [self.send(0, True, "head", src=0), self.send(0, True, "body", src=1)]))
+        self.assertTrue(r["results"][-1]["environmentViolation"])
+
+    def test_invalid_vc(self):
+        r = run_oracle(ip(self.F, [self.send(5, True)]))
+        self.assertTrue(r["results"][0]["environmentViolation"])
+
+
 import pattern_reduction as pr
 
 
