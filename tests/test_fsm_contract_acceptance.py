@@ -7,6 +7,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from fsm_contract import analysis_status
 from fsm_memory_obligations import fsm_obligations
 
 FSM = dict(
@@ -58,6 +59,8 @@ class FsmD03(unittest.TestCase):
         dup['states'][1]['encoding'] = '00'
         with self.assertRaises(ValueError):
             fsm_obligations(dup)
+        dup['states'][1]['encoding'] = '01'
+        self.assertTrue(fsm_obligations(dup))
 
 
 class FsmD04(unittest.TestCase):
@@ -66,6 +69,8 @@ class FsmD04(unittest.TestCase):
         fsm['states'].append(dict(id='DEAD', encoding='10'))
         self.assertIn('fsm_unreachable', {r['kind'] for r in fsm_obligations(fsm)})
         self.assertNotIn('fsm_unreachable', {r['kind'] for r in fsm_obligations(FSM)})
+        dead = [r for r in of(fsm_obligations(fsm), 'fsm_unreachable')]
+        self.assertEqual([(r['scope']['state'], r['group']) for r in dead], [('DEAD', 'obligation')])
 
 
 class FsmD05(unittest.TestCase):
@@ -92,6 +97,17 @@ class Acceptance(unittest.TestCase):
         gaps = fsm_obligations(bad)
         self.assertIn(('RUN', 'stop'), [(g['scope']['state'], g['scope']['event']) for g in of(gaps, 'fsm_undefined')])
         self.assertTrue(all(g['detail'] for g in gaps if g['group'] == 'gap'))
+        run_stop = [g for g in of(gaps, 'fsm_undefined') if g['scope'] == dict(state='RUN', event='stop')][0]
+        self.assertIn('neither a transition nor a hold/forbidden rule', run_stop['detail'])
+
+    def test_at02_clean_side_has_no_gap(self):
+        good = with_priority(dict(FSM, holdPolicy='implicit_hold', policyAnchors=['A-POL']))
+        items = fsm_obligations(good)
+        self.assertEqual([r for r in items if r['group'] == 'gap'], [])
+        bad = deepcopy(good)
+        bad['transitions'] = [t for t in bad['transitions'] if t['id'] != 'T1']
+        bad['holdPolicy'] = None
+        self.assertTrue([r for r in fsm_obligations(bad) if r['group'] == 'gap'])
 
     def test_at03_gap_obligation_and_candidate_states_are_not_mixed(self):
         items = fsm_obligations(FSM)
@@ -99,15 +115,37 @@ class Acceptance(unittest.TestCase):
         self.assertTrue(all(r['reviewState'] == 'candidate' and r['generated'] for r in items))
         self.assertFalse(of(items, 'fsm_illegal_transition'))
 
+    def test_at03_undefined_forbidden_and_unreachable_are_distinct(self):
+        fsm = deepcopy(FSM)
+        fsm['states'].append(dict(id='DEAD', encoding='10'))
+        fsm['resetRule'] = dict(initial='IDLE')
+        undefined = [(g['scope']['state'], g['scope']['event']) for g in of(fsm_obligations(fsm), 'fsm_undefined')]
+        forbidden = fsm_obligations(dict(fsm, unlistedPolicy='forbidden', policyAnchors=['A-POL']))
+        illegal = [(g['scope']['state'], g['scope']['event']) for g in of(forbidden, 'fsm_illegal_transition')]
+        self.assertIn(('IDLE', 'stop'), undefined)
+        self.assertEqual(sorted(illegal), sorted(undefined))
+        self.assertEqual(of(forbidden, 'fsm_undefined'), [])
+        unreachable = of(forbidden, 'fsm_unreachable')
+        self.assertEqual([r['scope']['state'] for r in unreachable], ['DEAD'])
+        self.assertEqual(unreachable[0]['group'], 'obligation')
+        self.assertTrue(all(r['group'] == 'gap' for r in of(fsm_obligations(fsm), 'fsm_undefined')))
+
     def test_at04_gui_has_fsm_navigation(self):
         hits = [p for p in ROOT.rglob('*') if p.suffix in ('.js', '.mjs', '.html') and 'node_modules' not in p.parts
                 and 'tests' not in p.parts and 'fsm' in p.read_text(encoding='utf-8', errors='ignore').lower()]
         self.assertTrue(hits, 'no GUI asset exposes FSM source <-> RTL/pattern navigation')
 
     def test_at05_output_is_bound_to_snapshot_and_profile(self):
-        item = fsm_obligations(FSM)[0]
-        self.assertTrue({'snapshotId', 'profileId'} <= set(item),
-                        'obligations carry no snapshot/profile, so stale evidence cannot be detected')
+        items = fsm_obligations(FSM, 'S1', 'P1')
+        self.assertTrue(all((r['snapshotId'], r['profileId']) == ('S1', 'P1') for r in items))
+        self.assertTrue(all(r['snapshotId'] is None and r['profileId'] is None for r in fsm_obligations(FSM)))
+
+    def test_at05_old_evidence_is_not_current_after_snapshot_or_profile_change(self):
+        item = fsm_obligations(FSM, 'S1', 'P1')[0]
+        self.assertEqual(analysis_status(item, 'S1', 'P1'), 'current')
+        self.assertEqual(analysis_status(item, 'S2', 'P1'), 'stale')
+        self.assertEqual(analysis_status(item, 'S1', 'P2'), 'stale')
+        self.assertEqual(analysis_status(fsm_obligations(FSM)[0], 'S1', 'P1'), 'unknown')
 
 
 if __name__ == '__main__':
