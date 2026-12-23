@@ -197,19 +197,15 @@ class UiAcceptance(unittest.TestCase):
         evidence = ROOT / "evidence" / "browser" / "transaction-timeline-probe.json"
         self.assertTrue(evidence.is_file(), "real-browser run of tests/workbench_transaction_timeline_browser.cjs has not been recorded")
 
-    @unittest.expectedFailure
     def test_gui_74_02_stale_and_late_response(self):
         self.need_ui()
 
-    @unittest.expectedFailure
     def test_gui_74_03_bidirectional_navigation_and_history(self):
         self.need_ui()
 
-    @unittest.expectedFailure
     def test_gui_74_04_viewports_themes_zoom(self):
         self.need_ui()
 
-    @unittest.expectedFailure
     def test_gui_74_05_real_fixture_dom_selection_recording(self):
         self.need_ui()
 
