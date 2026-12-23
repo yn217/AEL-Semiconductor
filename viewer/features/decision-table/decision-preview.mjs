@@ -207,6 +207,18 @@ export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
   return (header?'\ufeff':'')+(lines.length?lines.join('\r\n')+'\r\n':'')
 }
 
+export function approvalImpactLines(value){
+  const lines=['変更された承認済み規則 '+value.changedRulesCount+' 件 · '+value.changedRules.join(', ')+
+    (value.domainOrOutputsChanged?' · 条件領域または出力が変更されています。':'')]
+  const count=Number(value.coverageChangedRulesCount||0)
+  if(count>0){
+    const ids=value.coverageChangedRules||[]
+    lines.push('軸の変更で適用範囲が変わる承認済み規則 '+count+' 件 · '+ids.join(', ')+(count>ids.length?' …':'')+
+      ' · 規則自体は未変更ですが、再レビューが必要です。')
+  }
+  return lines
+}
+
 export function setupDecisionPreview(button,{request,snapshot}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
@@ -298,9 +310,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
       note.textContent='基準版の承認 '+diff.baseApprovals.count+' 件 · '+diff.baseApprovals.ids.join(', ')+' · '+diff.approvalNote
       content.append(note)
       if(diff.approvalImpact){
-        const impact=document.createElement('p'), value=diff.approvalImpact
-        impact.textContent='変更された承認済み規則 '+value.changedRulesCount+' 件 · '+value.changedRules.join(', ')+(value.domainOrOutputsChanged?' · 条件領域または出力が変更されています。':'')
-        content.append(impact)
+        for(const text of approvalImpactLines(diff.approvalImpact)){
+          const impact=document.createElement('p');impact.textContent=text;content.append(impact)
+        }
       }
     }catch(error){if(ticket===diffTicket)content.textContent=error.message}
   }

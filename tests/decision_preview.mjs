@@ -88,6 +88,18 @@ assert.equal(matrix.cells.get('1\x001').gapCount,0)
 assert.equal(matrix.cells.get('1\x00=bad').gapCount,1)
 assert.deepEqual(matrix.cells.get('1\x00=bad').states,{needs_review:1})
 
+{
+  const {approvalImpactLines}=await import('../viewer/features/decision-table/decision-preview.mjs')
+  const base={changedRulesCount:0,changedRules:[],domainOrOutputsChanged:true}
+  const none=approvalImpactLines({...base,coverageChangedRulesCount:0,coverageChangedRules:[]})
+  assert.equal(none.length,1)
+  assert.deepEqual(approvalImpactLines(base),none)
+  const lines=approvalImpactLines({...base,coverageChangedRulesCount:3,coverageChangedRules:['R1','R2']})
+  assert.equal(lines.length,2)
+  assert.match(lines[1],/3 件.*R1, R2 ….*再レビュー/)
+  assert.doesNotMatch(lines[0],/R1/)
+}
+
 console.log('Decision preview: PASS')
 const signal=new AbortController().signal
 const chunks=[],streamCursors=[]
