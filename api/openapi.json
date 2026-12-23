@@ -17768,6 +17768,78 @@
         }
       }
     },
+    "/api/v1/reference-scoreboard": {
+      "get": {
+        "operationId": "getReferenceScoreboard",
+        "description": "Read-only reference model independence and evidence staleness (docs/64 9.3), pinned to snapshot and profile. The model record, RTL digests, evidence and runner are supplied by the caller as JSON; nothing is run. Independence is never confirmed: a shared digest, derivedFromDut or rtlDependencies gives risk, unrecorded fields give unknown. Evidence of another snapshot/profile or not-run/demo is excluded, a different model version digest is stale (kept), a missing version is unknown. A runner is allowed only when permitted and phase is later. Malformed JSON, shape or duplicate evidence ids return 400.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "model", "in": "query", "required": true, "description": "JSON object {versionDigest, sharedImplementationDigests, derivedFromDut, rtlDependencies}.", "schema": {"type": "string", "maxLength": 16000}},
+          {"name": "rtlDigests", "in": "query", "required": false, "description": "JSON array of RTL implementation digests.", "schema": {"type": "string", "maxLength": 16000}},
+          {"name": "evidence", "in": "query", "required": false, "description": "JSON array of {id, status, demo, snapshotId, profileId, modelVersionDigest}.", "schema": {"type": "string", "maxLength": 16000}},
+          {"name": "runner", "in": "query", "required": false, "description": "JSON object {permitted, phase}.", "schema": {"type": "string", "maxLength": 16000}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["snapshotId", "profileId", "independence", "evidence", "runner"],
+                      "properties": {
+                        "snapshotId": {"type": "string"},
+                        "profileId": {"type": "string"},
+                        "independence": {
+                          "type": "object",
+                          "required": ["status", "independentOracle", "reasons"],
+                          "properties": {
+                            "status": {"enum": ["risk", "unknown", "no_recorded_dependency"]},
+                            "independentOracle": {"const": false},
+                            "reasons": {"type": "array", "items": {"type": "string"}}
+                          }
+                        },
+                        "evidence": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["id", "state", "reason", "kept"],
+                            "properties": {
+                              "id": {"type": "string"},
+                              "state": {"enum": ["current", "stale", "excluded", "unknown"]},
+                              "reason": {"type": "string"},
+                              "kept": {"type": "boolean"}
+                            }
+                          }
+                        },
+                        "runner": {
+                          "type": "object",
+                          "required": ["allowed", "reason"],
+                          "properties": {"allowed": {"type": "boolean"}, "reason": {"type": "string"}}
+                        }
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"$ref": "#/components/schemas/Diagnostic"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/source-inventory": {
       "get": {
         "operationId": "getSourceInventory",

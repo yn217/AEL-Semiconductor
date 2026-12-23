@@ -441,6 +441,25 @@ class View:
                 data = verification_pattern_detail.pattern_verdict(m.profile, self.snapshot, checkpoints)
             except ValueError as exc:
                 raise RequestError(400, str(exc)) from exc
+        elif route == "reference-scoreboard":
+            # docs/64 9.3; read-only. Model record, RTL digests and evidence are supplied by the caller; nothing is run.
+            import reference_scoreboard
+            parsed = {}
+            for key, default in (("model", None), ("rtlDigests", []), ("evidence", []), ("runner", None)):
+                if key in p:
+                    require(len(p[key]) <= 16000, 400, f"Invalid {key}")
+                    try:
+                        parsed[key] = json.loads(p[key])
+                    except ValueError:
+                        raise RequestError(400, f"Invalid {key}")
+                else:
+                    parsed[key] = default
+            require(parsed["model"] is not None, 400, "model is required")
+            try:
+                data = reference_scoreboard.view(parsed["model"], parsed["rtlDigests"], parsed["evidence"],
+                                                 parsed["runner"], self.snapshot, m.profile)
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from exc
         elif route == "verification-plan":
             import verification_plan
             import plan_assessments

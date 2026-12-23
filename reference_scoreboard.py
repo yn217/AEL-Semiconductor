@@ -306,6 +306,28 @@ def cross_references(entries):
     return dict(links={k: sorted(v) for k, v in links.items()}, dangling=dangling)
 
 
+def build_scoreboard_links(rows, known_anchors=None):
+    """Forward (result -> anchor/code/evidence) and backward (anchor/evidence -> results) links.
+
+    When known_anchors is given, a spec anchor outside it is rejected; without it anchors are not verified.
+    """
+    fwd, back = {}, {}
+    for row in rows:
+        result = row.get("result")
+        if not isinstance(result, str) or not result:
+            raise ValueError("link row needs a result id")
+        if result in fwd:
+            raise ValueError("duplicate result id %r" % (result,))
+        anchor = row.get("spec_anchor")
+        if anchor and known_anchors is not None and anchor not in known_anchors:
+            raise ValueError("unresolved spec anchor %r" % (anchor,))
+        fwd[result] = {k: row.get(k) for k in ("spec_anchor", "code_ref", "evidence")}
+        for k in ("spec_anchor", "evidence"):
+            if row.get(k):
+                back.setdefault(row[k], []).append(result)
+    return fwd, back
+
+
 def runner_decision(runner):
     """Model auto-execution is deferred: only a later-phase, explicitly permitted runner may run."""
     if not isinstance(runner, dict) or runner.get("permitted") is not True:
@@ -313,3 +335,22 @@ def runner_decision(runner):
     if runner.get("phase") != "later":
         return dict(allowed=False, reason="automatic execution is not in MVP scope")
     return dict(allowed=True, reason="")
+
+
+def view(model, rtl_digests, evidence, runner, snapshot_id, profile_id):
+    """Read-only judgement for the API/Viewer, pinned to snapshot and profile. Nothing is run."""
+    if not isinstance(model, dict):
+        raise ValueError("model must be an object")
+    if not isinstance(rtl_digests, list) or not isinstance(evidence, list):
+        raise ValueError("rtlDigests and evidence must be arrays")
+    ids = [e.get("id") if isinstance(e, dict) else None for e in evidence]
+    if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids):
+        raise ValueError("every evidence entry needs a unique string id")
+    items = []
+    for e in evidence:
+        c = classify_evidence(e, model, snapshot_id, profile_id)
+        items.append(dict(id=e["id"], state=c["state"], reason=c["reason"], kept=c.get("kept", False)))
+    return dict(snapshotId=snapshot_id, profileId=profile_id,
+                independence=assess_independence(model, rtl_digests),
+                evidence=items,
+                runner=runner_decision(runner))

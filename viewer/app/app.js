@@ -1859,6 +1859,13 @@ bindLazyButton(patternVerdictButton,async()=>{
   const {setupPatternVerdict}=await import('../features/verification-plan/verification-pattern-detail.mjs')
   setupPatternVerdict(patternVerdictButton,{request:fetch,snapshot})
 })
+const referenceScoreboardButton=document.createElement('button')
+referenceScoreboardButton.textContent='参照モデル独立性'
+patternVerdictButton.after(referenceScoreboardButton)
+bindLazyButton(referenceScoreboardButton,async()=>{
+  const {setupReferenceScoreboard}=await import('../features/verification-plan/reference-scoreboard.mjs')
+  setupReferenceScoreboard(referenceScoreboardButton,{request:fetch,snapshot})
+})
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('../features/decision-table/decision-preview.mjs')
