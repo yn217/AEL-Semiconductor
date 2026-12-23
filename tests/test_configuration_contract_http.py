@@ -36,5 +36,19 @@ class ConfigurationDiffHttp(ElaborationImpactHttp):
         self.assertEqual(caught.exception.code, 409)
 
 
+class ConfigurationDiffOpenApi(unittest.TestCase):
+    def test_route_is_documented_with_error_responses_and_served(self):
+        root = Path(__file__).resolve().parents[1]
+        spec = json.loads((root / 'api/openapi.json').read_text(encoding='utf-8'))
+        op = spec['paths']['/api/configuration-diff/{base}/{target}']['get']
+        self.assertEqual({p['name'] for p in op['parameters']}, {'base', 'target'})
+        self.assertTrue({'200', '400', '409'} <= set(op['responses']))
+        body = op['responses']['200']['content']['application/json']['schema']
+        self.assertEqual(body['properties']['status']['enum'], ['compared', 'unknown'])
+        self.assertIn('/api/configuration-diff/', (root / 'serve.py').read_text(encoding='utf-8'))
+        module = (root / 'viewer/features/contracts/configuration-contract.mjs').read_text(encoding='utf-8')
+        self.assertIn('/api/configuration-diff/', module)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -4210,6 +4210,56 @@
         }
       }
     },
+    "/api/configuration-diff/{base}/{target}": {
+      "get": {
+        "operationId": "readConfigurationDiff",
+        "description": "Compares two snapshot-pinned configurations (parameters, port widths, instances, verification obligations, evidence) using only an already elaborated result of each snapshot; it never starts an elaboration. When either side has no usable elaboration the status is unknown and no difference is asserted.",
+        "parameters": [
+          {"name": "base", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}},
+          {"name": "target", "in": "path", "required": true, "schema": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuration difference; status is unknown when elaboration is unavailable for a side.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["status", "base", "target", "parameters", "widths", "instances", "obligations", "evidence"],
+                  "properties": {
+                    "status": {"enum": ["compared", "unknown"]},
+                    "reason": {"type": "string"},
+                    "partial": {"type": "boolean"},
+                    "base": {"type": "object", "properties": {"snapshotId": {"type": "string"}, "profileId": {"type": "string"}}},
+                    "target": {"type": "object", "properties": {"snapshotId": {"type": "string"}, "profileId": {"type": "string"}}},
+                    "parameters": {"type": "array", "items": {"type": "object"}},
+                    "widths": {"type": "array", "items": {"type": "object"}},
+                    "instances": {
+                      "type": "object",
+                      "properties": {
+                        "added": {"type": "array", "items": {"type": "string"}},
+                        "removed": {"type": "array", "items": {"type": "string"}},
+                        "unselected": {"type": "array", "items": {"type": "string"}}
+                      }
+                    },
+                    "obligations": {"type": "array", "items": {"type": "object"}},
+                    "evidence": {"type": "array", "items": {"type": "object"}}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unexpected query.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/datapath-numeric/{snapshot}": {
       "get": {
         "operationId": "readDatapathNumeric",
