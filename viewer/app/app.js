@@ -598,6 +598,19 @@ bindLazyButton(coherencyButton,async()=>{
       detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
   }})
 },error=>{$('notice').textContent=error.message})
+const uvmEnvironmentSource=files.find(f=>f.artifactKind==='uvm'&&/\.svh?$/i.test(f.path))||files.find(f=>f.artifactKind==='test'&&/\.svh?$/i.test(f.path))
+if(uvmEnvironmentSource){
+  const uvmEnvironmentButton=document.createElement('button')
+  uvmEnvironmentButton.textContent='UVM環境'
+  diagnosticsButton.before(uvmEnvironmentButton)
+  bindLazyButton(uvmEnvironmentButton,async()=>{
+    const {setupUvmEnvironment}=await import('../features/contracts/uvm-environment.mjs')
+    setupUvmEnvironment(uvmEnvironmentButton,{request:fetch,snapshot,sourceId:uvmEnvironmentSource.id,jump:span=>{
+      window.dispatchEvent(new CustomEvent('sael:source-jump',{
+        detail:{artifact:span.sourceId,span:{startLine:span.startLine,startColumn:span.startColumn,endLine:span.endLine,endColumn:span.endColumn},search:true}}))
+    }})
+  },error=>{$('notice').textContent=error.message})
+}
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
 const artifactPaths=new Map()
 for(const file of files){

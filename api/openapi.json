@@ -4287,6 +4287,52 @@
         }
       }
     },
+    "/api/uvm-environment/{snapshot}/{source}": {
+      "get": {
+        "operationId": "readUvmEnvironment",
+        "description": "Returns the snapshot-pinned UVM environment view (docs/55 9.4 candidate, not a formal type): static hierarchy candidates and, for a selected run, the runtime tab. Runtime information needs `run`; without it, or without a registered run manifest of the same snapshot/profile, the runtime part is unknown. Types, connections or modes not stated are unknown, never defaulted.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "source", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "run", "in": "query", "required": false, "schema": {"type": "string", "maxLength": 128}}
+        ],
+        "responses": {
+          "200": {
+            "description": "UVM environment view; state is ready, or running/busy/failed while the bounded static inventory is prepared.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["state"],
+                  "properties": {
+                    "state": {"type": "string"},
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "sourceId": {"type": "string"},
+                    "status": {"enum": ["ok", "unknown"]},
+                    "reason": {"type": ["string", "null"]},
+                    "static": {"type": "object"},
+                    "runtime": {"type": "object"}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "404": {
+            "description": "Registered verification source not found.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/address-space/{snapshot}": {
       "get": {
         "operationId": "readAddressSpace",

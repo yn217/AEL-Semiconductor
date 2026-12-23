@@ -3385,6 +3385,30 @@ class Handler(BaseHTTPRequestHandler):
                     **uvm_adapter.page(entry["result"], offset, kind, search))))
             except ValueError:
                 return self.error(400, "Invalid UVM page")
+        uvm_env = re.fullmatch(r"/api/uvm-environment/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if uvm_env:
+            import uvm_adapter
+            import uvm_environment_view
+            model = next((m for m in versions if m.snapshot_id == uvm_env[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            source = model.sources.get(uvm_env[2])
+            if (not source or source.path.suffix.lower() not in {".sv", ".svh"}
+                    or model.records[uvm_env[2]]["artifactKind"] not in {"uvm", "test"}):
+                return self.error(404, "Registered verification source not found")
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+            params = dict(pairs)
+            if len(params) != len(pairs) or set(params) - {"run"} or len(params.get("run", "")) > 128:
+                return self.error(400, "Invalid UVM environment query")
+            with source.path.open("rb") as stream:
+                source.check(stream)
+            entry = uvm_adapter.jobs.start(source)
+            if entry["state"] != "ready":
+                return self.send(encode(dict(state=entry["state"], message=entry.get("message"))),
+                                 202 if entry["state"] in ("running", "busy") else 200)
+            return self.send(encode(dict(state="ready", stale=uvm_env[2] in model.stale,
+                **uvm_environment_view.read_view(model.snapshot_id, model.profile, uvm_env[2],
+                                                 entry["result"]["items"], params.get("run") or None))))
         diag = re.fullmatch(r"/api/v1/eda-diagnostics/([a-f0-9]{64})", request_url.path)
         if diag:
             import eda_report
