@@ -257,6 +257,20 @@ def map_ordering_candidates_to_obligations(registrations, mapping, known_obligat
     return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
 
 
+def map_soc_candidates_to_obligations(registrations, evaluated_rows, known_obligation_ids):
+    """Map registered SoC cross-IP candidates to 09 obligations.
+
+    The obligation is the evaluate() row's obligationRef (caller supplied per category); it is
+    attached only when it exists in known_obligation_ids, otherwise the candidate stays unmapped.
+    Nothing is inferred, evaluated or passed."""
+    by_id = {r["candidateId"]: r for r in evaluated_rows}
+    unknown = set(registrations) - set(by_id)
+    if unknown:
+        raise ValueError("Registration names an unevaluated candidate: " + ", ".join(sorted(unknown)))
+    mapping = {cid: [by_id[cid]["obligationRef"]] for cid in registrations if by_id[cid]["obligationRef"]}
+    return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
+
+
 def summary(model):
     """Compute aggregate counts without retaining per-obligation report rows."""
     return report(model, summary_only=True)["summary"]

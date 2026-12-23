@@ -194,6 +194,26 @@ def ordering_candidate_rows(table_id, profile_id, snapshot, candidates):
     return rows, registrations
 
 
+def soc_candidate_rows(table_id, profile_id, rows):
+    """Register SoC cross-IP candidates (soc_exploration.evaluate()["rows"]) as unverified rows.
+
+    Only unexplored and stale candidates are registered; unknown, not_applicable and already
+    reviewed ones are skipped. Returns (rows, registrations) with candidate id -> row id."""
+    out, registrations = [], {}
+    for item in rows:
+        if item["state"] not in ("unexplored", "stale"):
+            continue
+        selections = {"socCategory": item["category"], "socIps": "+".join(item["ipRefs"]),
+                      "socCandidate": item["candidateId"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["candidateId"],
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["candidateId"]] = row_id
+    return out, registrations
+
+
 class DecisionTablePreview:
     """Enumerate a finite table by ordinal without materializing its product."""
     def __init__(self, table, *, verified_rule_ids=()):

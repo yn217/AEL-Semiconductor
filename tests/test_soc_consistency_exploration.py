@@ -113,5 +113,50 @@ class SocExplorationTest(unittest.TestCase):
         self.assertTrue(diff["changed"] or diff["added"] or diff["removed"])
 
 
+class RegistrationTest(unittest.TestCase):
+    def test_registers_in_decision_table_and_maps_to_09(self):
+        from decision_table import soc_candidate_rows
+        from coverage_report import map_soc_candidates_to_obligations
+        c = contract()
+        cands = generate_candidates(c)
+        ev = evaluate(c, cands, exclusions={cands[0]["id"]: "absent"})
+        rows, regs = soc_candidate_rows("T1", "P1", ev["rows"])
+        self.assertEqual(set(regs), {r["candidateId"] for r in ev["rows"] if r["state"] == "unexplored"})
+        self.assertNotIn(cands[0]["id"], regs)
+        self.assertEqual(len({r["id"] for r in rows}), len(rows))
+        self.assertTrue(all(r["verified"] is False and r["specificationState"] == "unknown" for r in rows))
+        known = {"OB%d" % i for i in range(1, 8)}
+        result = map_soc_candidates_to_obligations(regs, ev["rows"], known)
+        self.assertEqual(result["counts"]["mapped"], len(regs))
+        self.assertEqual((result["counts"]["evaluated"], result["counts"]["passed"]), (0, 0))
+
+    def test_unknown_and_stale_handling(self):
+        from decision_table import soc_candidate_rows
+        c = contract()
+        c["addressRegions"][2]["size"] = None
+        cands = generate_candidates(c)
+        results = {x["id"]: dict(status="reviewed", digest="old", profileRef="P1") for x in cands[:2]}
+        ev = evaluate(c, cands, results)
+        _, regs = soc_candidate_rows("T1", "P1", ev["rows"])
+        states = {r["candidateId"]: r["state"] for r in ev["rows"]}
+        self.assertEqual({states[i] for i in regs}, {"unexplored", "stale"})
+        self.assertIn("unknown", states.values())
+        self.assertFalse(any(states[i] == "unknown" for i in regs))
+
+    def test_dangling_obligation_and_unevaluated_registration(self):
+        from decision_table import soc_candidate_rows
+        from coverage_report import map_soc_candidates_to_obligations
+        ev = evaluate(contract())
+        _, regs = soc_candidate_rows("T1", "P1", ev["rows"])
+        self.assertEqual(map_soc_candidates_to_obligations(regs, ev["rows"], set())["counts"]["mapped"], 0)
+        c = contract()
+        del c["obligationRefs"]["irq_conflict"]
+        ev2 = evaluate(c)
+        _, regs2 = soc_candidate_rows("T1", "P1", ev2["rows"])
+        self.assertTrue(all(r["state"] != "unexplored" for r in ev2["rows"] if r["category"] == "irq_conflict"))
+        with self.assertRaises(ValueError):
+            map_soc_candidates_to_obligations({"SOCX-none": "row"}, ev["rows"], {"OB1"})
+
+
 if __name__ == "__main__":
     unittest.main()
