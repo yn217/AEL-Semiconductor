@@ -127,5 +127,67 @@ class AddressSpaceModel(unittest.TestCase):
         self.assertEqual(codes(load([a])), ["schema"])
 
 
+ROOT = Path(__file__).resolve().parents[1]
+COMMON = ["schemaVersion", "id", "title", "revision", "lifecycle", "owner", "profileId",
+          "baseSnapshotId", "sourceAnchorRefs", "instancePath"]
+SPEC_FIELDS = {
+    "AddressSpace": ["addressBits", "unit", "regionRefs"],
+    "Region": ["base", "size", "targetRef", "permissions", "decodeCondition", "priority", "aliasRef", "translationRef"],
+    "Translation": ["translationKind", "sourceSpaceRef", "targetSpaceRef", "offset", "mappingRef"],
+    "Access": ["address", "lengthBytes", "operation", "privilege", "securityContext", "burstKind"],
+}
+
+
+class ContractReconciliation(unittest.TestCase):
+    """Field-by-field check against schemas/record.schema.json (docs/19) and docs/89 8.2."""
+
+    @classmethod
+    def setUpClass(cls):
+        import json
+        cls.cand = json.loads((ROOT / "schemas/address-space-candidate.schema.json").read_text("utf8"))
+        cls.rec = json.loads((ROOT / "schemas/record.schema.json").read_text("utf8"))
+
+    def resolve(self, schema, node):
+        if isinstance(node, list):
+            return [self.resolve(schema, n) for n in node]
+        if not isinstance(node, dict):
+            return node
+        if "$ref" in node:
+            return self.resolve(schema, schema["$defs"][node["$ref"].rsplit("/", 1)[1]])
+        return {k: self.resolve(schema, v) for k, v in node.items()}
+
+    def test_common_fields_match_record_schema(self):
+        base = self.rec["$defs"]["decisionTable"]["properties"]
+        for kind in SPEC_FIELDS:
+            props = self.cand["$defs"][kind]["properties"]
+            for name in COMMON:
+                self.assertEqual(self.resolve(self.cand, props[name]), self.resolve(self.rec, base[name]), (kind, name))
+
+    def test_typed_fields_are_exactly_the_spec_list_with_translation_rename(self):
+        for kind, fields in SPEC_FIELDS.items():
+            props = self.cand["$defs"][kind]["properties"]
+            self.assertEqual(set(props) - set(COMMON) - {"kind"}, set(fields), kind)
+            self.assertEqual(set(self.cand["$defs"][kind]["required"]), set(props), kind)
+
+    def test_translation_kind_is_renamed_pending_contract_review(self):
+        t = translation()
+        self.assertEqual(load([t, space([])])["records"]["TR-1"]["translationKind"], "remap")
+        spec_named = {k: v for k, v in t.items() if k != "translationKind"}
+        spec_named["kind"] = "remap"
+        self.assertEqual(codes(load([spec_named])), ["schema"])
+
+    def test_docs_89_snapshot_id_corresponds_to_base_snapshot_id(self):
+        doc = (ROOT / "docs/89-semiconductor-ir.md").read_text("utf8")
+        self.assertIn("snapshotId/profileId", doc)
+        self.assertIn("baseSnapshotId", self.cand["$defs"]["Region"]["properties"])
+        self.assertNotIn("snapshotId", self.cand["$defs"]["Region"]["properties"])
+
+    def test_source_anchor_refs_follow_record_schema_cardinality(self):
+        a = access(sourceAnchorRefs=[])
+        self.assertEqual(codes(load([a])), [])
+        self.assertEqual(codes(load([access(sourceAnchorRefs=["ANC-A", "ANC-A"])])), ["schema"])
+        self.assertEqual(codes(load([access(sourceAnchorRefs=["bad id"])])), ["schema"])
+
+
 if __name__ == "__main__":
     unittest.main()
