@@ -343,6 +343,56 @@ class PatternJobResume(unittest.TestCase):
         with self.assertRaises(Changed):
             state.cancel_pattern_job("JOB", "snap")
 
+    def canceled_with_one_finished(self):
+        state, model, task, plan, ranges = make()
+        state.task_slots.release()
+        pat = state._new_pattern_state(model, task, plan, dict(ranges))
+        pat["finished"].add(0)
+        state.task_jobs["JOB"].update(state="canceled", _pat=pat)
+        return state, plan, pat
+
+    def test_resume_revalidates_context_digest_and_marks_job_stale(self):
+        for mode in ("tampered", "missing", "resized"):
+            with self.subTest(mode=mode):
+                state, plan, pat = self.canceled_with_one_finished()
+                ref = plan.assignments[1].slices[0]
+                payload = pat["context"][ref.range_id]
+                if mode == "tampered":
+                    pat["context"][ref.range_id] = bytes([payload[0] ^ 1]) + payload[1:]
+                elif mode == "missing":
+                    del pat["context"][ref.range_id]
+                else:
+                    pat["context"][ref.range_id] = payload + b" "
+                with patch.object(serve.task_router, "execute_pattern_assignment") as provider, \
+                        patch.object(serve.threading, "Thread") as thread:
+                    with self.assertRaises(Changed):
+                        state.resume_pattern_job("JOB", "snap")
+                    provider.assert_not_called()
+                    thread.assert_not_called()
+                self.assertEqual(state.task_jobs["JOB"]["state"], "stale")
+                self.assertTrue(state.task_slots.acquire(blocking=False))
+
+    def test_rtl_job_success_is_not_carried_into_a_pattern_resume(self):
+        state, model, task, plan, ranges = make()
+        state.task_slots.release()
+        state.task_jobs["RTL"] = {"jobId": "RTL", "taskId": "TASK-ONE", "snapshotId": "snap", "profileId": "default",
+            "state": "completed", "completedUnits": 4, "totalUnits": 4, "message": "", "data": {"status": "proposed"},
+            "diagnostics": [], "_task": object(), "_plan": plan, "_finishedAssignments": set(range(4))}
+        state.task_jobs["JOB"].update(state="canceled", _pat=state._new_pattern_state(model, task, plan, ranges))
+        self.assertEqual(len(state.task_jobs["JOB"]["_pat"]["finished"]), 0)
+        with patch.object(serve.task_router, "execute_pattern_assignment") as provider:
+            with self.assertRaises(Changed):
+                state.resume_pattern_job("RTL", "snap")
+            with self.assertRaises(Changed):
+                state.cancel_pattern_job("RTL", "snap")
+            provider.assert_not_called()
+        self.assertEqual(state.task_jobs["RTL"]["state"], "completed")
+        calls = []
+        with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=self.provider(calls)):
+            state.resume_pattern_job("JOB", "snap")
+            self.wait(state, {"completed", "failed"})
+        self.assertEqual(sorted(calls), ["OB-000", "OB-050", "OB-100", "OB-150"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -2681,6 +2681,17 @@ class State:
             plan = job["_pat"]["plan"]
             remaining = (item for i, item in enumerate(plan.assignments) if i not in job["_pat"]["finished"])
             self._check_resume_providers(remaining, job["_pat"]["task"])
+            held = job["_pat"]["context"]
+            for i, assignment in enumerate(plan.assignments):
+                if i in job["_pat"]["finished"]:
+                    continue
+                for ref in assignment.slices:
+                    payload = held.get(ref.range_id)
+                    if (payload is None or len(payload) != ref.size_bytes
+                            or hashlib.sha256(payload).hexdigest() != ref.digest):
+                        job.update(state="stale", message="文脈digestが失効しました。最新版で新しいタスクを作成してください")
+                        self._persist_pattern_job_locked(job)
+                        raise Changed("task context digest changed; plan a new task")
             if not self.task_slots.acquire(blocking=False):
                 raise RuntimeError("task execution capacity is full")
             previous_state = job["state"]
