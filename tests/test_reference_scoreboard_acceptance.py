@@ -1,6 +1,4 @@
 """#435: docs/64 acceptance (V64-AT-01..05, SB-D01..D06). Expected values are hand-written from the spec, not copied from output.
-
-AT-03/04/05 need product functions that do not exist yet; those tests fail by design (no skip/xfail).
 """
 import sys
 import unittest
@@ -85,9 +83,12 @@ class At(unittest.TestCase):
         self.assertEqual({r["expectedRef"][0]: r["status"] for r in s.finish(0)}["M"], "pending")
         self.assertEqual({r["expectedRef"][0]: r["status"] for r in s.finish(10)}["M"], "missing")
 
-    @unittest.expectedFailure
     def test_at03_bidirectional_navigation(self):
-        links = need("build_scoreboard_links")
+        build = need("build_scoreboard_links")
+
+        def links(rows):
+            return build(rows, known_anchors={"ANC-1"})
+
         fwd, back = links([dict(result="R1", spec_anchor="ANC-1", code_ref="model.py:3", evidence="EV-1")])
         self.assertEqual(fwd["R1"], dict(spec_anchor="ANC-1", code_ref="model.py:3", evidence="EV-1"))
         self.assertEqual(back["ANC-1"], ["R1"])
