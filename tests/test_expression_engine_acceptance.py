@@ -134,12 +134,10 @@ class ExprD08(unittest.TestCase):
         r = run('min(1, 2) == 1')
         self.assertEqual((r['status'], val(r)), ('value', True))
 
-    @unittest.expectedFailure
     def test_huge_ast_hits_limit(self):
         text = ' && '.join(['x'] * expr_eval.MAX_NODES)
         self.assertEqual(run(text, dict(x=boolean(True)))['status'], 'limit')
 
-    @unittest.expectedFailure
     def test_deep_nesting_hits_limit(self):
         text = '(' * 200 + 'x' + ')' * 200
         self.assertEqual(run(text, dict(x=boolean(True)))['status'], 'limit')

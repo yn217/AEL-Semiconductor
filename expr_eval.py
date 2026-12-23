@@ -222,7 +222,11 @@ def binding_from_text(text):
 
 
 def evaluate_condition(text, bindings=None):
-    return evaluate(parse_condition(text), bindings)
+    tree = parse_condition(text, max_chars=None, max_tokens=2 * MAX_NODES, max_depth=MAX_DEPTH)
+    if tree.get('budget'):
+        return dict(status='limit', diagnostics=[dict(
+            code='AST_LIMIT', message='expression exceeds the depth or node limit')])
+    return evaluate(tree, bindings)
 
 
 def evaluate_in_context(text, context, bindings=None):
