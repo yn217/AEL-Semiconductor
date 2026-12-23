@@ -3,7 +3,10 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from types import SimpleNamespace
 from coherency_exploration import MODIFIERS, OPERATIONS, explore, is_current
+from interaction_cases import register_coherency_candidates
+from coverage_report import map_coherency_candidates
 
 BASE = dict(profile='P1', snapshot='S1', operations=list(OPERATIONS))
 
@@ -83,6 +86,55 @@ class ExplorationTests(unittest.TestCase):
                     dict(BASE, expectations=[dict(match=dict(color='x'))])):
             with self.assertRaises(ValueError):
                 explore(bad)
+
+
+class RegistrationTests(unittest.TestCase):
+    def model(self, *ids):
+        return SimpleNamespace(profile='P1', by_kind={'VerificationObligation': [dict(id=i, profileId='P1') for i in ids]})
+
+    def explored(self):
+        return explore(dict(BASE,
+                            obligations=[dict(id='OB1', match=dict(modifier='barrier')),
+                                         dict(id='OBX', match=dict(modifier='dirty'))],
+                            exclusions=[dict(match=dict(modifier='agent_reset'), reason='none', anchors=['s7'])]))
+
+    def test_registration_and_09_mapping(self):
+        r = self.explored()
+        reg = register_coherency_candidates(r, 'P1', 'S1')
+        self.assertEqual(reg['rejected'], [])
+        self.assertEqual(len(reg['registered']), r['summary']['total'])
+        states = {c['id']: c for c in reg['registered']}
+        barrier = states[find(r, ['read', 'write'], 'same_line', 'barrier')['id']]
+        self.assertEqual(barrier['explorationState'], 'unexplored')
+        self.assertEqual(barrier['obligationRefs'], ['OB1'])
+        self.assertEqual(barrier['unknownChannels'], ['expected'])
+        reset = states[find(r, ['read', 'write'], 'same_line', 'agent_reset')['id']]
+        self.assertEqual(reset['explorationState'], 'out_of_scope')
+        self.assertEqual(reset['reason'], 'none')
+        self.assertTrue(all(c['reviewState'] == 'candidate' for c in states.values()))
+        self.assertFalse(reg['behaviorVerified'])
+        res = map_coherency_candidates(self.model('OB1', 'OB9'), reg['registered'])
+        self.assertIn(barrier['id'], res['mapped'])
+        self.assertEqual(res['mapped'][barrier['id']], ['OB1'])
+        self.assertIn(reset['id'], res['outOfScope'])
+        self.assertNotIn(reset['id'], res['unmapped'])
+        dirty = find(r, ['read', 'write'], 'same_line', 'dirty')['id']
+        self.assertEqual(res['danglingRefs'][dirty], ['OBX'])
+        self.assertIn(dirty, res['unmapped'])
+        self.assertEqual(res['obligationsWithoutCandidate'], ['OB9'])
+
+    def test_profile_and_snapshot_differences_are_rejected(self):
+        r = self.explored()
+        self.assertEqual(register_coherency_candidates(r, 'P2')['rejected'][0]['reason'], 'profile_mismatch')
+        bad = register_coherency_candidates(r, 'P1', 'S2')
+        self.assertEqual(bad['rejected'][0]['reason'], 'snapshot_mismatch')
+        self.assertEqual(bad['registered'], [])
+
+    def test_duplicate_ids_are_rejected(self):
+        r = self.explored()
+        r['items'].append(dict(r['items'][0]))
+        with self.assertRaises(ValueError):
+            register_coherency_candidates(r, 'P1')
 
 
 if __name__ == '__main__':

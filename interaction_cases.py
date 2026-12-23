@@ -326,6 +326,29 @@ def register_address_space_candidates(result, obligations, profile_id, spec_vers
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
 
 
+def register_coherency_candidates(result, profile_id, snapshot=None):
+    """Register docs/52 s9.3 coherency_exploration.explore output as 33-35 combination candidates.
+
+    obligationRefs are those the caller's explicit obligation match rules gave; none are inferred. A result for
+    another profile/snapshot is returned as `rejected`. out_of_scope keeps its reason apart from `unexplored`;
+    an unsourced expectation stays unknown. Registration never marks anything explored, approved or verified.
+    """
+    if result.get("profile") != profile_id:
+        return dict(registered=[], rejected=[dict(id="*", reason="profile_mismatch")], behaviorVerified=False)
+    if snapshot is not None and result.get("snapshot") != snapshot:
+        return dict(registered=[], rejected=[dict(id="*", reason="snapshot_mismatch")], behaviorVerified=False)
+    ids = [i["id"] for i in result["items"]]
+    if len(set(ids)) != len(ids):
+        raise ValueError("Duplicate candidate id")
+    registered = [dict(
+        id=i["id"], source="coherency_contract", kind="coherency_combination", profileId=profile_id,
+        snapshot=result.get("snapshot"), scope=dict(ops=i["ops"], relation=i["relation"], modifier=i["modifier"]),
+        explorationState=i["status"], reason=i["reason"], sourceAnchorRefs=list(i["sourceAnchorRefs"]),
+        reviewState="candidate", obligationRefs=list(i["obligationRefs"]),
+        unknownChannels=["expected"] if i["expected"] == "unknown" else []) for i in result["items"]]
+    return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
+
+
 def interaction_diagnostics(expectations, resolved_anchors):
     """Report candidate gaps without deriving behavior from RTL or prose."""
     findings, literals = [], {}
