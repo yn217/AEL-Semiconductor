@@ -42,6 +42,9 @@ def check_task(task):
             reasons.append("forbidden-action:" + action)
         elif action == "approve" and role != "human":
             reasons.append("forbidden-action:approve")
+    task_ver, cur_ver = task.get("input_version"), task.get("current_version")
+    if task_ver is not None and cur_ver is not None and task_ver != cur_ver:
+        reasons.append("version-mismatch")
     if reasons:
         return {"status": "rejected", "reasons": reasons}
     if role == "human":
