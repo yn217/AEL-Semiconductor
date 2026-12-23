@@ -24,6 +24,10 @@ def _classify(bin_def, items):
         return "unmeasured", "missing"
     item = items[0]
     status = item.get("status")
+    if status == "demo" or item.get("demo") is True:
+        return "unmeasured", "demo"
+    if status == "not_run":
+        return "unmeasured", "not_run"
     if status != "measured":
         return "unmeasured", status if status in {"not_collected", "unsupported", "unknown"} else "unknown"
     hit = item.get("hitCount")
@@ -100,6 +104,23 @@ def aggregate(bins, measurements, *, definition_digest, instance_ref, profile, t
         "toolReported": tool_reported,
     }
     return result
+
+
+def merge(*results):
+    """Compatibility gate for merging aggregate() results.
+
+    Scope (definition digest, instance, profile) must match, else ValueError.
+    The merge rule (hit summing, weight, goal) is not specified, so no merged
+    rate or hit count is computed: inputs are kept raw and the merged rate is unknown.
+    """
+    if len(results) < 2:
+        raise ValueError("merge needs at least two results")
+    scope = results[0]["scope"]
+    for r in results[1:]:
+        if r["scope"] != scope:
+            raise ValueError("incompatible scope: definitionDigest/instanceRef/profile must match")
+    return {"scope": dict(scope), "inputs": list(results),
+            "mergedRate": None, "rateStatus": "unknown", "reason": "merge_rule_unspecified"}
 
 
 def _is_count(value):

@@ -84,7 +84,6 @@ class FcovDetailTest(unittest.TestCase):
         self.assertTrue(hasattr(fc, "checkpoint_status"), "coverage->checkpoint gate not implemented")
         self.assertNotEqual(fc.checkpoint_status(r, expectation_verified=False), "pass")
 
-    @unittest.expectedFailure
     def test_d06_definition_digest_mismatch_merge_rejected(self):
         self.assertTrue(hasattr(fc, "merge"), "merge not implemented")
         a = agg([b("a")], [m("a", 1)], digest=D)
@@ -93,6 +92,22 @@ class FcovDetailTest(unittest.TestCase):
             fc.merge(a, c)
         ok = fc.merge(a, agg([b("a")], [m("a", 2, run="R2")], digest=D))
         self.assertEqual(ok["scope"]["definitionDigest"], D)
+
+    def test_d06_merge_does_not_recompute_and_rejects_other_scope(self):
+        a = agg([b("a")], [m("a", 1)])
+        a2 = agg([b("a")], [m("a", 2, run="R2")])
+        ok = fc.merge(a, a2)
+        self.assertIsNone(ok["mergedRate"])
+        self.assertEqual(ok["rateStatus"], "unknown")
+        self.assertEqual(ok["inputs"], [a, a2])
+        other_profile = fc.aggregate([b("a")], [], definition_digest=D, instance_ref=I, profile="profB")
+        with self.assertRaises(ValueError):
+            fc.merge(a, other_profile)
+        other_inst = fc.aggregate([b("a")], [], definition_digest=D, instance_ref="tb.i1", profile=P)
+        with self.assertRaises(ValueError):
+            fc.merge(a, other_inst)
+        with self.assertRaises(ValueError):
+            fc.merge(a)
 
 
 class V57AcceptanceTest(unittest.TestCase):
@@ -133,12 +148,18 @@ class V57AcceptanceTest(unittest.TestCase):
         self.assertEqual(r["normal"]["knownCovered"], 1)
         self.assertEqual(r["rejectedMeasurements"], [])
 
-    @unittest.expectedFailure
     def test_at05_not_run_and_demo_not_counted(self):
         r = agg([b("a"), b("c")], [m("a", 1, status="not_run"), m("c", 1, status="demo")])
         self.assertEqual(r["normal"]["knownCovered"], 0)
+        self.assertEqual({x["binRef"]: x["reason"] for x in r["bins"]}, {"a": "not_run", "c": "demo"})
         r = agg([b("a")], [m("a", 1, demo=True)])
         self.assertEqual(r["normal"]["knownCovered"], 0, "DEMO measurement was counted as actual")
+        self.assertEqual(r["normal"]["rateStatus"], "undetermined")
+        self.assertIsNone(r["normal"]["simpleBinRate"])
+
+    def test_at05_demo_false_is_counted(self):
+        r = agg([b("a")], [m("a", 1, demo=False)])
+        self.assertEqual(r["normal"]["knownCovered"], 1)
 
 
 if __name__ == "__main__":
