@@ -412,6 +412,65 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual([p['id'] for p in pairs['OPC-RS-03']], ['same_edge:WRITE[T1]>WRITE[T2]@unknown'])
         self.assertEqual(len({p[0]['id'] for p in pairs.values()}), 3)
 
+    def test_manual_registrations_survive_transaction_and_resource_labels(self):
+        """OPC-AT-05: adding transaction/resource labels keeps every registered case and its coverage."""
+        base = json.loads((ROOT / 'examples/sync_fifo/analysis/interaction-preview.json').read_text(encoding='utf8'))
+
+        def case(case_id, labelled):
+            occ = [dict(id=i, operationId='WRITE', phaseId='request', stepRef='S0') for i in ('A', 'B')]
+            occ.append(dict(id='C', operationId='READ', phaseId='request', stepRef='S0'))
+            if labelled:
+                for o, t, r in zip(occ, ('T1', 'T2'), ('r1', 'r2')):
+                    o.update(transactionRef=t, resourceLabel=r)
+            return dict(id=case_id, title=case_id, initial='', steps=[dict(id='S0', edge=0, domainRef='CLK')],
+                        expectations=[], occurrences=occ,
+                        relations=[dict(kind='same_edge', domainRef='CLK', **{'from': 'A', 'to': 'B'},
+                                        minOffset=0, maxOffset=0)],
+                        resourceBindings=[dict(label='r1'), dict(label='r2')] if labelled else [],
+                        resourceRelations=[dict(kind='distinct', leftLabel='r1', rightLabel='r2')] if labelled else [])
+
+        def observe(cases):
+            data = dict(base, cases=cases)
+            with TemporaryDirectory() as folder:
+                (Path(folder) / 'analysis').mkdir()
+                (Path(folder) / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+                model = SimpleNamespace(root=Path(folder).resolve(), profile='default', snapshot_id='S', records={})
+                multi = interaction_page(model, multi_ops=('WRITE',), size=100)
+                listing = interaction_page(model, size=100)
+                single = {c['id']: interaction_page(model, case_id=c['id'])['case'] for c in cases}
+                pair = interaction_page(model, pair=('same_edge', 'WRITE', 'WRITE'), size=100)
+            return multi, listing, single, pair
+
+        ids = ['OPC-MR-01', 'OPC-MR-02']
+        before = observe([case(i, False) for i in ids])
+        after = observe([case(i, True) for i in ids])
+        for multi, listing, single, pair in (before, after):
+            self.assertEqual(multi['coverage']['mode'], 'manual_registration')
+            self.assertEqual(multi['coverage']['unexpandedRange'], 'not_enumerated')
+            self.assertEqual([c['id'] for c in listing['cases']], ids)
+            self.assertEqual(listing['total'], 2)
+            self.assertEqual(set(single), set(ids))
+            self.assertEqual([c['id'] for c in pair['cases']], ids)
+        # Without transaction IDs the two WRITEs are not separate instances (no guessing), so no 3-action case.
+        self.assertEqual(before[0]['total'], 0)
+        self.assertEqual(before[0]['coverage']['explored'], 0)
+        # With them, both registered cases are listed as 3-action cases and counted as explored.
+        self.assertEqual([c['id'] for c in after[0]['cases']], ids)
+        self.assertEqual([c['occurrenceCount'] for c in after[0]['cases']], [3, 3])
+        self.assertEqual(after[0]['coverage']['explored'], 2)
+        self.assertEqual(after[0]['coverage']['maxOperations'], before[0]['coverage']['maxOperations'])
+        self.assertEqual([p['id'] for c in after[3]['cases'] for p in c['pairs']],
+                         ['same_edge:WRITE[T1]>WRITE[T2]@distinct'] * 2)
+        self.assertEqual([p['id'] for c in before[3]['cases'] for p in c['pairs']], ['same_edge:WRITE>WRITE'] * 2)
+        for key in ids:
+            self.assertEqual(after[2][key]['occurrences'][0]['transactionRef'], 'T1')
+            self.assertEqual(after[2][key]['resourceRelations'][0]['kind'], 'distinct')
+            self.assertEqual(before[2][key]['resourceRelations'], [])
+        bad = dict(case('OPC-MR-09', True))
+        bad['occurrences'] = [dict(o, transactionRef='bad id') for o in bad['occurrences'][:1]] + bad['occurrences'][1:]
+        with self.assertRaises(ValueError):
+            observe([bad])
+
     def test_status_axes_stay_independent(self):
         from interaction_preview import case_status
         case = dict(expectations=[dict(id='E', sourceAnchorRefs=['ANC-1'], stepRef='S0', phase='sample',
