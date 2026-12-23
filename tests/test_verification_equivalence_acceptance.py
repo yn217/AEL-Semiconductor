@@ -82,6 +82,31 @@ class Ai82(unittest.TestCase):
         self.assertEqual(run.counts()["byState"]["queued"], 3)
         self.assertTrue(set(restored["targets"]) <= set(ks))
 
+    def test_ai_82_02_from_json_restores_without_loss(self):
+        run, ks = make_run(5)
+        b1 = run.next_batch(budget=2)
+        run.submit("S1", {k: [cand(k)] for k in b1["targets"]})
+        run.next_batch(budget=1)
+        restored = GenerationRun.from_json(run.to_json(), keys=iter(ks), expected_keys=ks[:3])
+        self.assertTrue(set(ks[:3]) <= set(restored.targets))
+        restored.enumerate_targets()
+        self.assertEqual(set(restored.targets), set(ks))
+        self.assertEqual(restored.counts()["targetsRegistered"], 5)
+        for k in b1["targets"]:
+            self.assertEqual(restored.targets[k]["state"], "awaiting_independent")
+            self.assertEqual(len(restored.candidates[k]), 1)
+        self.assertEqual(restored.counts()["byState"]["in_flight"], 0)
+        self.assertEqual(restored.counts()["byState"]["queued"], 3)
+
+    def test_ai_82_02_fault_lost_target_detected_on_resume(self):
+        run, ks = make_run(3)
+        run.next_batch(budget=2)
+        d = json.loads(run.to_json())
+        dropped = next(iter(d["targets"]))
+        del d["targets"][dropped]
+        with self.assertRaises(GenerationError):
+            GenerationRun.from_json(json.dumps(d), expected_keys=ks[:2])
+
     def test_ai_82_02_fault_budget_stop_is_partial(self):
         run, _ = make_run(3)
         r = run.next_batch(budget=0)
@@ -151,6 +176,17 @@ class EqD(unittest.TestCase):
         # a syntactic subset of preconditionRefs alone is not evidence of inclusion
         self.assertEqual(api("classify_pair")(wide, narrow)["classification"], "unknown")
 
+    def test_eq_d03_fault_no_inclusion_and_identical(self):
+        wide, narrow = base(), base()
+        narrow["preconditionRefs"] = ["C1", "C2"]
+        both_sat = lambda task: dict(taskId=task["task"], status="sat", assumptionStatus="consistent")
+        r = api("classify_pair")(wide, narrow, solver=both_sat)
+        self.assertNotIn(r["classification"], ("left_included", "right_included", "exact"))
+        self.assertIsNone(r["direction"])
+        same = api("classify_pair")(base(), deepcopy(base()), solver=both_sat)
+        self.assertEqual(same["classification"], "exact")
+        self.assertIsNone(same["direction"])
+
     def test_eq_d04(self):
         other = base()
         other["profileId"] = "P2"
@@ -161,6 +197,30 @@ class EqD(unittest.TestCase):
     def test_eq_d05(self):
         r = api("classify_pair")(base(), deepcopy(base()), solver=lambda task: {"status": "timeout"})
         self.assertEqual(r["classification"], "unknown")
+
+    def test_eq_d05_fault_decided_solver_is_not_unknown(self):
+        narrow = base()
+        narrow["preconditionRefs"] = ["C1", "C2"]
+        decided = lambda task: dict(taskId=task["task"], status="unsat", assumptionStatus="consistent")
+        self.assertEqual(api("classify_pair")(base(), narrow, solver=decided)["classification"], "equivalence_candidate")
+        timeout = lambda task: {"status": "timeout"}
+        self.assertEqual(api("classify_pair")(base(), narrow, solver=timeout)["classification"], "unknown")
+
+    def test_eq_d06_fault_unapproved_and_missing_ids(self):
+        left, right = base(), base()
+        right["obligationRefs"] = ["O2"]
+        ev = {"right": ["run-1"]}
+        p = api("propose_merge")(left, right, legacyEvidence=ev, ids={"left": "PT-1", "right": "PT-2"})
+        self.assertFalse(p["approvalGranted"])
+        self.assertFalse(p["autoMerge"])
+        self.assertTrue(p["humanApprovalRequired"])
+        self.assertFalse(p["migratedResults"])
+        self.assertTrue(any("obligations differ" in b for b in p["blockers"]))
+        self.assertEqual(sorted(p["originalIds"]), ["PT-1", "PT-2"])
+        ev["right"].append("mutated")
+        self.assertEqual(p["legacyEvidence"]["right"], ["run-1"])
+        self.assertEqual(p["originalObligations"], dict(left=["O1"], right=["O2"]))
+        self.assertEqual(api("propose_merge")(left, right, ids={"left": "PT-1"})["originalIds"], ["PT-1"])
 
     def test_eq_d06(self):
         left, right = base(), base()
