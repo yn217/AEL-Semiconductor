@@ -1,5 +1,12 @@
-"""Check AI dock placement and responsive fallback in a browser."""
+"""Check AI dock placement keeps the comparison body and responsive fallback in a browser."""
 from browser_pattern_sections import fixture_server, sync_playwright
+
+EMIT = """async () => {
+  const s = await (await fetch('/api/snapshot')).json()
+  window.dispatchEvent(new CustomEvent('sael:ai-review', {detail: {snapshotId: s.snapshotId, profileId: s.profileId,
+    requirementId: document.querySelector('#jump').value, targetId: 'T-1', inputDigest: 'd1', modelId: 'm1',
+    verdict: 'supported', summary: 'Layout candidate', limitations: [], findings: []}}))
+}"""
 
 
 def main():
@@ -10,6 +17,7 @@ def main():
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.goto(url)
+            page.wait_for_function("() => document.querySelector('#jump') && document.querySelector('#jump').value")
             page.locator('#ai-dock-toggle').click()
             dock = page.locator('#ai-review-dock')
             right = dock.locator('[data-ai-right]')
@@ -19,21 +27,30 @@ def main():
             workspace = page.locator('#workspace').bounding_box()
             panel = dock.bounding_box()
             assert panel['x'] >= workspace['x'] + workspace['width'] - 2, (workspace, panel)
-            draft = dock.locator('textarea')
-            draft.fill('確認事項')
+            page.evaluate(EMIT)
+            dock.get_by_text('Layout candidate').wait_for()
+            assert dock.locator('textarea').count() == 0
+
+            def comparison_visible():
+                box = page.locator('#workspace').bounding_box()
+                return box['width'] >= 776 and box['height'] > 100
+
+            assert comparison_visible()
             dock.get_by_role('button', name='最大化', exact=True).click()
             page.wait_for_function("() => document.querySelector('#ai-review-dock').classList.contains('maximized')")
-            assert draft.input_value() == '確認事項'
+            assert 'Layout candidate' in dock.inner_text()
             dock.get_by_role('button', name='元に戻す', exact=True).click()
             assert not dock.evaluate("el => el.classList.contains('maximized')")
-            assert draft.input_value() == '確認事項'
+            assert comparison_visible()
             page.set_viewport_size({'width': 950, 'height': 800})
             page.wait_for_function("() => document.querySelector('#ai-review-dock').dataset.placement === 'bottom'")
             assert right.is_disabled()
-            assert draft.input_value() == '確認事項'
+            assert 'Layout candidate' in dock.inner_text()
+            assert page.locator('#workspace').bounding_box()['height'] >= 60
+            assert page.locator('#workspace').is_visible()
             page.set_viewport_size({'width': 1440, 'height': 900})
             page.wait_for_function("() => document.querySelector('#ai-review-dock').dataset.placement === 'right'")
-            assert draft.input_value() == '確認事項'
+            assert comparison_visible()
             assert not errors, errors
             print('AI dock responsive placement: PASS')
         finally:
