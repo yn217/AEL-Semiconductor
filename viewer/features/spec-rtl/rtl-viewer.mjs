@@ -187,6 +187,41 @@ export function decorateLines(ranges,first,last){
   return lines
 }
 
+// 1-based code point column -> 0-based UTF-16 index of one line's text; null when past the line end.
+export function utf16Index(text,column){
+  if(typeof text!=='string'||!Number.isSafeInteger(column)||column<1)return null
+  let u=0
+  for(const ch of text){if(--column===0)return u;u+=ch.length}
+  return column===1?u:null
+}
+
+// Split one line into segments carrying the layers that cover them. Ranges
+// whose columns do not exist in the line are returned as diagnostics, never
+// clamped. Segment `top` is 'primary' when present; otherwise it stays null
+// because secondary/search have no specified order.
+export function lineSegments(text,line,ranges){
+  const cuts=new Set([0,text.length]), spans=[], diagnostics=[]
+  for(const r of ranges){
+    if(!decorationLayers.includes(r.layer)||!r.span||!(r.span.endLine>=r.span.startLine))continue
+    const s=r.span
+    if(line<s.startLine||line>s.endLine)continue
+    if(line===s.endLine&&s.endColumn===1&&s.endLine>s.startLine)continue
+    const a=line===s.startLine?utf16Index(text,s.startColumn):0
+    const b=line===s.endLine?utf16Index(text,s.endColumn):text.length
+    if(a==null||b==null||b<a){diagnostics.push({id:r.id,code:'range-invalid'});continue}
+    if(b===a)continue
+    spans.push({id:r.id,layer:r.layer,a,b});cuts.add(a);cuts.add(b)
+  }
+  const points=[...cuts].sort((x,y)=>x-y), segments=[]
+  for(let i=0;i<points.length-1;i++){
+    const [start,end]=[points[i],points[i+1]]
+    const covering=spans.filter(s=>s.a<=start&&end<=s.b)
+    const layers=decorationLayers.filter(l=>covering.some(s=>s.layer===l))
+    segments.push({text:text.slice(start,end),layers,ids:covering.map(s=>s.id),top:layers.includes('primary')?'primary':null})
+  }
+  return {segments,diagnostics}
+}
+
 // folds: [{start,end}] hide lines start+1..end. Only folds containing the
 // target are expanded; a target already in the viewport does not scroll.
 export function revealLine(folds,line,viewport){

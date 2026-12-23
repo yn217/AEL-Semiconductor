@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createSourceMap,resolveSpan,decorateLines,revealLine,revealSpan} from '../viewer/features/spec-rtl/rtl-viewer.mjs'
+import {createSourceMap,resolveSpan,decorateLines,revealLine,revealSpan,utf16Index,lineSegments} from '../viewer/features/spec-rtl/rtl-viewer.mjs'
 
 const enc=s=>new TextEncoder().encode(s)
 const bom=new Uint8Array([0xef,0xbb,0xbf])
@@ -81,5 +81,46 @@ assert.deepEqual(revealLine(folds,5,{first:20,last:60}),{expand:[],scroll:true})
 const rv=revealSpan(map,{startByte:7,endByte:10},folds,{first:1,last:2})
 assert.deepEqual([rv.ok,rv.expand,rv.scroll,rv.diagnostic.code],[false,[],false,'offset-inside-character'])
 assert.equal(revealSpan(map,{startByte:3,endByte:4},[],{first:1,last:2}).scroll,false)
+
+// Code point column -> UTF-16 index on the displayed line text
+assert.equal(utf16Index('a\tb😀c',5),5)
+assert.equal(utf16Index('a\tb😀c',6),6) // line end
+assert.equal(utf16Index('a\tb😀c',7),null)
+assert.equal(utf16Index('x',0),null)
+assert.equal(utf16Index(null,1),null)
+
+// lineSegments: layers per segment, primary wins, secondary/search stay unranked
+const ls=lineSegments('a😀bcd',1,[
+  {id:'p',layer:'primary',span:{startLine:1,startColumn:2,endLine:1,endColumn:4}},
+  {id:'s',layer:'secondary',span:{startLine:1,startColumn:3,endLine:1,endColumn:5}},
+  {id:'f',layer:'search',span:{startLine:1,startColumn:3,endLine:1,endColumn:5}}])
+assert.equal(ls.segments.map(s=>s.text).join(''),'a😀bcd')
+assert.deepEqual(ls.segments.map(s=>[s.text,s.top]),[['a',null],['😀',"primary"],['b','primary'],['c',null],['d',null]])
+assert.deepEqual(ls.segments[3].layers,['secondary','search'])
+assert.equal(ls.segments[3].top,null)
+// range outside the line is a diagnostic, not clamped
+const lsBad=lineSegments('ab',1,[{id:'x',layer:'primary',span:{startLine:1,startColumn:2,endLine:1,endColumn:9}}])
+assert.deepEqual(lsBad.diagnostics,[{id:'x',code:'range-invalid'}])
+assert.ok(lsBad.segments.every(s=>s.layers.length===0))
+
+// Different file versions: a span valid in one version is a diagnostic in another
+const v1=createSourceMap(enc('abcdef\n'));const v2=createSourceMap(enc('ab\n'))
+const sp={startLine:1,startColumn:3,endLine:1,endColumn:6}
+assert.equal(resolveSpan(v1,sp).ok,true)
+assert.equal(resolveSpan(v2,sp).diagnostic.code,'position-out-of-range')
+assert.equal(resolveSpan(v2,{startByte:4,endByte:5}).diagnostic.code,'offset-out-of-range')
+
+// Folding seam wired to the real sv-folding module
+const fold=await import('../viewer/rendering/sv-folding.mjs')
+const ranges=new Map([[10,30],[12,20],[40,50]])
+assert.deepEqual(fold.revealFoldedLine(ranges,25),[10])
+assert.deepEqual([...ranges.keys()],[12,40])
+assert.deepEqual(fold.revealFoldedLine(ranges,15),[12])
+assert.deepEqual(fold.revealFoldedLine(ranges,10),[]) // fold header is visible
+assert.deepEqual(fold.revealFoldedLine(ranges,0),[])
+assert.deepEqual(fold.revealFoldedLine(ranges,NaN),[])
+assert.deepEqual(fold.revealFoldedLine(ranges,1e9),[])
+assert.deepEqual([...ranges.keys()],[40])
+assert.deepEqual(fold.revealFoldedLine(null,5),[])
 
 console.log('rtl_viewer_coordinates: ok')

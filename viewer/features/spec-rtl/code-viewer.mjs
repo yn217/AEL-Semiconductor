@@ -1,6 +1,6 @@
 // Shared read-only code viewer UI for RTL/UVM/SVA (docs/69 6.1). Renders the pure models of rtl-viewer.mjs.
 // Unknown values (scope, level, anchors, definitions) are shown as 未判定, never as confirmed values.
-import {codeToolbarModel,sourceLocationBarModel,stepAnchor,traceGutterModel,symbolPopupModel,focusRange} from './rtl-viewer.mjs'
+import {codeToolbarModel,sourceLocationBarModel,stepAnchor,traceGutterModel,symbolPopupModel,focusRange,lineSegments,decorateLines,utf16Index} from './rtl-viewer.mjs'
 const UNKNOWN='未判定'
 const PAGE=192
 const add=(doc,parent,tag,text,data={})=>{
@@ -53,6 +53,32 @@ export function renderGutterCell(doc,host,model){
   host.title=model.count?`${model.state} / ${model.roles.join(',')}`:''
 }
 
+// Decorations pinned to another file version are dropped, not displayed.
+export function currentDecorations(data){
+  return Array.isArray(data?.decorations)?data.decorations.filter(r=>r&&(r.version==null||r.version===data.version)):[]
+}
+
+// Logical line text is never altered; layers are separate attributes per segment.
+export function renderDecoratedLine(doc,row,code,text,line,ranges,gutter=null){
+  const {segments,diagnostics}=lineSegments(text,line,ranges)
+  const invalid=new Set(diagnostics.map(d=>d.id))
+  const info=decorateLines(ranges.filter(r=>!invalid.has(r.id)),line,line).get(line)
+  code.replaceChildren()
+  for(const seg of segments){
+    if(!seg.text)continue
+    const el=add(doc,code,'span',seg.text,{seg:''})
+    if(seg.layers.length){
+      el.dataset.layers=seg.layers.join(' ');el.dataset.ids=seg.ids.join(' ')
+      el.dataset.top=seg.top==null?'unknown':seg.top
+    }
+  }
+  if(!segments.some(s=>s.text))code.textContent=text
+  row.dataset.decoPrimary=String(!!info?.primary)
+  row.dataset.decoCount=String(info?.gutter??0)
+  if(diagnostics.length)row.dataset.decoDiagnostic=diagnostics.map(d=>d.id).join(' ')
+  if(gutter&&info)gutter.dataset.decoCount=String(info.gutter)
+}
+
 export function renderSymbolPopup(doc,host,popup){
   host.replaceChildren()
   host.hidden=false
@@ -100,15 +126,21 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       renderGutterCell(document,gutter,Array.isArray(data.anchors)?traceGutterModel(data.anchors,line):null)
       add(document,row,'span',String(line),{lineNo:''})
       const code=add(document,row,'span',text,{code:''})
-      code.onclick=()=>{
+      const decorations=currentDecorations(data)
+      if(decorations.length)renderDecoratedLine(document,row,code,text,line,decorations,gutter)
+      const columnOf=()=>{
         const sel=window.getSelection?.()
-        const column=sel&&sel.anchorNode&&code.contains(sel.anchorNode)?sel.anchorOffset+1:1
+        if(!sel||!sel.anchorNode||!code.contains(sel.anchorNode))return 1
+        const range=document.createRange();range.selectNodeContents(code);range.setEnd(sel.anchorNode,sel.anchorOffset)
+        return [...text.slice(0,range.toString().length)].length+1
+      }
+      code.onclick=()=>{
+        const column=columnOf()
         st.cursor={line,column};showLocation();record({op:'cursor',line,column})
       }
       code.ondblclick=()=>{
-        const sel=window.getSelection?.()
-        const column=sel&&sel.anchorNode&&code.contains(sel.anchorNode)?sel.anchorOffset+1:1
-        const word=wordAt(text,column)
+        const column=columnOf()
+        const word=wordAt(text,(utf16Index(text,column)??0)+1)
         st.cursor={line,column};showLocation()
         const popup=symbolPopupModel(word?{name:word,definitions:[],references:[]}:null,{level:data.level})
         renderSymbolPopup(document,popupHost,popup);record({op:'symbol',word,status:popup.status})

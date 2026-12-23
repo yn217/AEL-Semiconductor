@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {renderToolbar,renderLocationBar,renderGutterCell,renderSymbolPopup,acceptViewerResponse,viewerFiles,wordAt}
+import {renderToolbar,renderLocationBar,renderGutterCell,renderSymbolPopup,acceptViewerResponse,viewerFiles,wordAt,renderDecoratedLine,currentDecorations}
   from '../viewer/features/spec-rtl/code-viewer.mjs'
 import {codeToolbarModel,sourceLocationBarModel,traceGutterModel,symbolPopupModel} from '../viewer/features/spec-rtl/rtl-viewer.mjs'
 
@@ -59,6 +59,32 @@ assert.equal(acceptViewerResponse(null,'S','A').reason,'invalid')
 // RTL/UVM/SVA share one list; other kinds and non-SV files are excluded.
 assert.deepEqual(viewerFiles([{id:'1',path:'a.sv',artifactKind:'rtl'},{id:'2',path:'u.svh',artifactKind:'uvm'},{id:'3',path:'t.sv',artifactKind:'test'},
   {id:'4',path:'p.sv',artifactKind:'sva'},{id:'5',path:'s.md',artifactKind:'spec'},{id:'6',path:'x.txt',artifactKind:'rtl'}]).map(f=>f.kind),['RTL','UVM','UVM','SVA'])
+
+// Decoration layers rendered into the DOM: primary wins, gutter counts, unknown is never a confirmed layer.
+{
+  const row=new El('div'),gut=new El('span'),code=new El('span')
+  const ranges=[{id:'p',layer:'primary',span:{startLine:1,startColumn:1,endLine:1,endColumn:3}},
+    {id:'s',layer:'secondary',span:{startLine:1,startColumn:2,endLine:1,endColumn:4}},
+    {id:'f',layer:'search',span:{startLine:1,startColumn:2,endLine:1,endColumn:4}}]
+  renderDecoratedLine(doc,row,code,'a😀bc',1,ranges,gut)
+  const segs=code.children
+  assert.equal(segs.map(s=>s.textContent).join(''),'a😀bc')
+  assert.equal(segs[0].dataset.top,'primary')
+  assert.equal(segs[1].dataset.layers,'primary secondary search');assert.equal(segs[1].dataset.top,'primary')
+  assert.equal(segs[2].dataset.layers,'secondary search');assert.equal(segs[2].dataset.top,'unknown')
+  assert.equal(segs[3].dataset.layers,undefined)
+  assert.equal(row.dataset.decoPrimary,'true');assert.equal(row.dataset.decoCount,'3');assert.equal(gut.dataset.decoCount,'3')
+  const bad=new El('div'),bc=new El('span')
+  renderDecoratedLine(doc,bad,bc,'ab',1,[{id:'x',layer:'primary',span:{startLine:1,startColumn:2,endLine:1,endColumn:9}}])
+  assert.equal(bad.dataset.decoDiagnostic,'x');assert.equal(bad.dataset.decoPrimary,'false');assert.equal(bc.children.every(s=>s.dataset.layers===undefined),true)
+  // version / profile differences
+  assert.deepEqual(currentDecorations({version:'v2',decorations:[{id:1,version:'v1'},{id:2,version:'v2'},{id:3}]}).map(r=>r.id),[2,3])
+  assert.deepEqual(currentDecorations({version:'v2'}),[]);assert.deepEqual(currentDecorations(null),[])
+  const p1=new El('div');renderToolbar(doc,p1,codeToolbarModel({version:'v1',profile:'A'}))
+  renderToolbar(doc,p1,codeToolbarModel({version:'v2'}))
+  assert.equal(field(p1,'profile').textContent,'profile: 未判定');assert.equal(field(p1,'profile').dataset.known,'false')
+  assert.equal(field(p1,'version').title,'v2')
+}
 
 assert.equal(wordAt('assign y = a;',8),'y');assert.equal(wordAt('assign y = a;',9),null);assert.equal(wordAt('x',0),null)
 console.log('ok')

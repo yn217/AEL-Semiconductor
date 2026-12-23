@@ -1,5 +1,14 @@
 import {setFoldedSourceRows,readSourcePages} from '../features/spec-rtl/source-window.mjs'
 
+// ranges: Map(start -> end) of closed folds hiding start+1..end. Opens only the
+// folds containing `line`; an invalid line or an unfolded line changes nothing.
+export function revealFoldedLine(ranges,line){
+  const opened=[]
+  if(!ranges||!Number.isSafeInteger(line)||line<1)return opened
+  for(const [start,end] of [...ranges])if(start<line&&line<=end){ranges.delete(start);opened.push(start)}
+  return opened
+}
+
 // Fold only design units whose boundaries were resolved by the Core index.
 export function setupSvFolding({button,getView,request,session,jump}){
   const folded=new Map(),pages=new Map(),details=new Map()
@@ -18,9 +27,7 @@ export function setupSvFolding({button,getView,request,session,jump}){
   }
   const fileKey=view=>view.art+'/'+view.hash
   function reveal(view,line){
-    const ranges=folded.get(fileKey(view))
-    if(!ranges||!line)return
-    for(const [start,end] of ranges)if(start<line&&line<=end)ranges.delete(start)
+    revealFoldedLine(folded.get(fileKey(view)),line)
   }
   function refresh(view,requested){
     const ticket=++generation

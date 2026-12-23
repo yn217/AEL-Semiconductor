@@ -131,8 +131,6 @@ class ViewerModels(unittest.TestCase):
 def add(id_, case):
     name = 'test_' + id_.replace('-', '_') + '_' + case
     test = lambda self: self.check(id_, case)
-    if id_ == 'CODE-D03':  # not implemented yet
-        test = unittest.expectedFailure(test)
     setattr(ViewerModels, name, test)
 
 
