@@ -6,6 +6,8 @@ power sequence, and unresolved references or stale snapshot/profile are reported
 import json
 from pathlib import Path
 
+import evaluation_window
+
 LIST_REFS = {"PowerDomain": {"stateRefs": "PowerState", "retentionRefs": "Retention", "isolationRefs": "Isolation"}}
 SCHEMA_PATH = Path(__file__).resolve().parent / "schemas" / "power-contract-candidate.schema.json"
 _validator = None
@@ -209,8 +211,8 @@ def _order(steps, diagnostics):
     return out, set(cyclic)
 
 
-def build_view(contract, snapshot_id, profile_id):
-    """Build state and sequence tables pinned to one snapshot/profile."""
+def build_view(contract, snapshot_id, profile_id, window=None):
+    """Build state and sequence tables pinned to one snapshot/profile; evidence is judged against `window` if given."""
     if contract.get("snapshotId") != snapshot_id or contract.get("profileId") != profile_id:
         raise ValueError("snapshot/profile mismatch")
     diagnostics, domains, states = [], [], []
@@ -245,7 +247,14 @@ def build_view(contract, snapshot_id, profile_id):
     evidence = []
     for item in contract.get("evidence") or []:
         current = item.get("snapshotId") == snapshot_id and item.get("profileId") == profile_id
-        evidence.append({"id": item["id"], "kind": item.get("kind", UNKNOWN),
-                         "status": "current" if current else "stale"})
+        row = {"id": item["id"], "kind": item.get("kind", UNKNOWN), "status": "current" if current else "stale"}
+        if window is not None:
+            ok, why = evaluation_window.judge(item, window)
+            row["windowStatus"] = "applicable" if ok else "not_applicable"
+            if not ok:
+                row["windowReason"] = why
+                diagnostics.append({"rule": "evaluation-window", "target": item["id"], "message": why})
+        evidence.append(row)
     return {"snapshotId": snapshot_id, "profileId": profile_id, "domains": domains,
+            "evaluationWindow": None if window is None else {k: window.get(k) for k in ("id", "key", "fixed", "missing")},
             "states": states, "sequence": sequence, "evidence": evidence, "diagnostics": diagnostics}

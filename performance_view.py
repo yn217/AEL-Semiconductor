@@ -1,6 +1,8 @@
 """docs/48 9.4: Core-side view model for budget vs measured, distribution, timeline, stall candidates."""
 from decimal import Decimal, InvalidOperation
 
+import evaluation_window
+
 OPS = {"<=": lambda v, l: v <= l, ">=": lambda v, l: v >= l, "<": lambda v, l: v < l, ">": lambda v, l: v > l}
 
 
@@ -18,8 +20,11 @@ def _unknown(reason, **extra):
     return dict(status="unknown", reason=reason, **extra)
 
 
-def budget_vs_measured(budgets, measurements, snapshot, profile):
-    """Compare each budget with measurements of the same metric, aggregation, unit, snapshot and profile."""
+def budget_vs_measured(budgets, measurements, snapshot, profile, window=None):
+    """Compare each budget with measurements of the same metric, aggregation, unit, snapshot and profile.
+
+    When `window` (evaluation_window.make_window) is given, a measurement is judged only if bound to that fixed window.
+    """
     rows = []
     for budget in budgets:
         base = dict(budgetId=budget.get("id"), metricRef=budget.get("metricRef"))
@@ -35,7 +40,10 @@ def budget_vs_measured(budgets, measurements, snapshot, profile):
         for m in matches:
             row = dict(base, measurementId=m.get("id"), aggregation=m.get("aggregation"))
             value = _num(m.get("value"))
-            if m.get("snapshot") != snapshot or m.get("profile") != profile:
+            ok, why = (True, "") if window is None else evaluation_window.judge(m, window)
+            if not ok:
+                rows.append(dict(row, **_unknown("evaluation_window_not_applicable", detail=why)))
+            elif m.get("snapshot") != snapshot or m.get("profile") != profile:
                 rows.append(dict(row, **_unknown("stale_snapshot_or_profile")))
             elif m.get("aggregation") != budget.get("aggregation"):
                 rows.append(dict(row, **_unknown("aggregation_mismatch")))
@@ -104,8 +112,11 @@ def build_view(data, snapshot, profile):
     """Single entry point so the Viewer renders Core results without recomputing them."""
     if not snapshot or not profile:
         raise ValueError("snapshot and profile are required")
+    window = data.get("evaluationWindow")
     return dict(snapshot=snapshot, profile=profile,
-                budgets=budget_vs_measured(data.get("budgets", []), data.get("measurements", []), snapshot, profile),
+                evaluationWindow=None if window is None else dict(
+                    id=window.get("id"), key=window.get("key"), fixed=window.get("fixed"), missing=window.get("missing")),
+                budgets=budget_vs_measured(data.get("budgets", []), data.get("measurements", []), snapshot, profile, window),
                 distribution=distribution(data.get("samples")),
                 timeline=timeline(data.get("transactions", [])),
                 stallCandidates=stall_candidates(data.get("stalls", [])))
