@@ -55,6 +55,19 @@ export function fieldJumpRequest(model,kind,id,field,target){
   return {patternId:model.header.id,kind,rowId:id,field,target}
 }
 
+// Latest-wins gate: a late response is shown only if it answers the newest request
+// and carries the requested pattern id and revision; otherwise the caller keeps the current view.
+export function createResponseGate(){
+  let ticket=0,want=null
+  return {
+    begin(patternId,revision=null){want={patternId,revision};return ++ticket},
+    accept(t,pattern){
+      return t===ticket&&want!==null&&pattern?.kind==='VerificationPattern'
+        &&pattern.id===want.patternId&&(pattern.revision??null)===want.revision
+    },
+  }
+}
+
 const el=(tag,t)=>{const n=document.createElement(tag);if(t!==undefined)n.textContent=t;return n}
 
 function table(headers,rows,kind,state,onSelect){

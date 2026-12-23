@@ -7,6 +7,7 @@ exist yet fail on purpose; nothing is skipped or marked xfail.
 """
 import copy
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 
@@ -165,7 +166,12 @@ class PatternEditorAcceptance(unittest.TestCase):
         self.assertIn("REV-001", [x["ruleId"] for x in pd.validate(
             pd.create_from_case(sync_fifo(SIMULTANEOUS), 1, "C", "E", ["A"]), 2, {}, set())])
 
-    @unittest.expectedFailure
+    def test_gui_68_02_late_response_not_shown_for_other_version_or_selection(self):
+        r = subprocess.run(["node", str(ROOT / "tests/pattern_editor_gate.test.mjs")],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("response gate: PASS", r.stdout)
+
     def test_gui_68_03_to_05_browser_acceptance_script_exists(self):
         # Needs a real-browser run (bidirectional navigation, history restore,
         # 3 resolutions x light/dark x 125/150%, DOM/selected-ID/operation log).
