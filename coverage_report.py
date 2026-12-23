@@ -246,6 +246,11 @@ def map_address_space_candidates(model, registered):
     return map_ras_candidates(model, registered)
 
 
+def map_chiplet_candidates(model, registered):
+    """Map registered chiplet candidates to 09 obligations by explicit ref; unknown listed apart, out_of_scope not missing."""
+    return map_ras_candidates(model, registered)
+
+
 def map_coherency_candidates(model, registered):
     """Map registered coherency candidates to 09 obligations by explicit ref; out_of_scope listed apart, none inferred."""
     return map_numeric_candidates(model, registered)

@@ -399,6 +399,31 @@ def register_performance_candidates(result, profile_id, spec_version=None):
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
 
 
+def register_chiplet_candidates(report, profile_id, snapshot_id=None):
+    """Register docs/53 s9.3 chiplet_exploration.explore output as 33-35 combination candidates.
+
+    One entry per (link, axis); registered rows use their caseRefs (one entry per case), other states use
+    CHIPLET-<link>/<axis>. Obligation refs are the caller's explicit ones only. A report for another
+    profile/snapshot is returned as `rejected`. Registration never marks anything approved or verified.
+    """
+    if report.get("profileId") != profile_id:
+        return dict(registered=[], rejected=[dict(id="*", reason="profile_mismatch")], behaviorVerified=False)
+    if snapshot_id is not None and report.get("snapshotId") != snapshot_id:
+        return dict(registered=[], rejected=[dict(id="*", reason="version_mismatch")], behaviorVerified=False)
+    registered = []
+    for row in report["rows"]:
+        ids = row["caseRefs"] if row["state"] == "registered" else [f"CHIPLET-{row['key']}"]
+        for cid in ids:
+            registered.append(dict(
+                id=cid, source="chiplet_contract", kind=row["axis"], linkId=row["linkId"], profileId=profile_id,
+                snapshotId=report.get("snapshotId"), reviewState="candidate", explorationState=row["state"],
+                reason="; ".join(row["reasons"]) or None, obligationRefs=list(row["obligationRefs"])))
+    ids = [r["id"] for r in registered]
+    if len(set(ids)) != len(ids):
+        raise ValueError("Duplicate candidate id")
+    return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
+
+
 def interaction_diagnostics(expectations, resolved_anchors):
     """Report candidate gaps without deriving behavior from RTL or prose."""
     findings, literals = [], {}

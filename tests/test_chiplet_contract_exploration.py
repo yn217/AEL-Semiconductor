@@ -70,5 +70,62 @@ class ChipletExplorationTest(unittest.TestCase):
             explore(contract(undefined=["wake"]), [])
 
 
+class ChipletRegistryIntegrationTest(unittest.TestCase):
+    def _model(self):
+        from types import SimpleNamespace
+        return SimpleNamespace(profile="P1", by_kind={"VerificationObligation": [
+            dict(id="OB1", profileId="P1"), dict(id="OB2", profileId="P1"), dict(id="OB3", profileId="other")]})
+
+    def _report(self):
+        reg = {"L1/retry_x_credit_return": dict(P, caseRefs=["C1", "C2"], obligationRefs=["OB1"]),
+               "L1/degraded_width": dict(P, caseRefs=["C3"], obligationRefs=[])}
+        c = contract(defined=[f for f in ALL if f != "wake"], undefined=["wake"])
+        return explore(c, ["OB1", "OB2"], reg,
+                       {"L1/one_side_reset_x_in_flight": dict(reason="single die", sourceAnchorRefs=["A1"])})
+
+    def test_register_and_map_to_09(self):
+        from interaction_cases import register_chiplet_candidates
+        from coverage_report import map_chiplet_candidates
+        reg = register_chiplet_candidates(self._report(), "P1", "S1")
+        self.assertEqual(reg["rejected"], [])
+        self.assertFalse(reg["behaviorVerified"])
+        by = {c["id"]: c for c in reg["registered"]}
+        self.assertEqual(len(by), 7)
+        self.assertTrue(all(c["reviewState"] == "candidate" for c in by.values()))
+        self.assertEqual(by["CHIPLET-L1/power_down_x_wake"]["explorationState"], "unknown")
+        self.assertEqual(by["CHIPLET-L1/training_x_request"]["explorationState"], "unexplored")
+        res = map_chiplet_candidates(self._model(), reg["registered"])
+        self.assertEqual(res["mapped"], {"C1": ["OB1"], "C2": ["OB1"]})
+        self.assertIn("C3", res["unmapped"])
+        self.assertIn("CHIPLET-L1/training_x_request", res["unmapped"])
+        self.assertEqual(res["unknown"], ["CHIPLET-L1/power_down_x_wake"])
+        self.assertEqual(res["outOfScope"], ["CHIPLET-L1/one_side_reset_x_in_flight"])
+        self.assertEqual(res["obligationsWithoutCandidate"], ["OB2"])
+
+    def test_obligation_of_other_profile_is_dangling(self):
+        from interaction_cases import register_chiplet_candidates
+        from coverage_report import map_chiplet_candidates
+        reg = {"L1/degraded_width": dict(P, caseRefs=["C3"], obligationRefs=["OB3"])}
+        report = explore(contract(), ["OB3"], reg)
+        res = map_chiplet_candidates(self._model(), register_chiplet_candidates(report, "P1")["registered"])
+        self.assertEqual(res["danglingRefs"], {"C3": ["OB3"]})
+        self.assertEqual(res["mapped"], {})
+
+    def test_profile_and_snapshot_differences_are_rejected(self):
+        from interaction_cases import register_chiplet_candidates
+        report = self._report()
+        for args, reason in ((("other", "S1"), "profile_mismatch"), (("P1", "S2"), "version_mismatch")):
+            out = register_chiplet_candidates(report, *args)
+            self.assertEqual(out["registered"], [])
+            self.assertEqual(out["rejected"][0]["reason"], reason)
+
+    def test_duplicate_case_id_is_rejected(self):
+        from interaction_cases import register_chiplet_candidates
+        reg = {"L1/degraded_width": dict(P, caseRefs=["C1"], obligationRefs=[]),
+               "L1/retry_x_credit_return": dict(P, caseRefs=["C1"], obligationRefs=[])}
+        with self.assertRaises(ValueError):
+            register_chiplet_candidates(explore(contract(), [], reg), "P1")
+
+
 if __name__ == "__main__":
     unittest.main()
