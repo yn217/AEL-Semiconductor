@@ -109,7 +109,6 @@ class At04(unittest.TestCase):
         self.assertEqual(check(METRIC)["M1"]["status"], "valid")
         self.assertEqual(check(dict(METRIC, sourceAnchorRefs=[]))["M1"]["status"], "invalid")
 
-    @unittest.expectedFailure
     def test_gui_bidirectional_navigation_has_real_browser_test(self):
         self.assertTrue((ROOT / "tests" / "browser_performance_navigation.py").exists(),
                         "NOT IMPLEMENTED: no browser E2E for spec <-> RTL/pattern navigation of performance items")
@@ -156,6 +155,10 @@ class PerfD03(unittest.TestCase):
 
 
 class PerfD04(unittest.TestCase):
+    def test_known_window_gives_known_bandwidth(self):
+        fn = need("measured_bandwidth_gbps")
+        self.assertEqual(Decimal(str(fn(accepted_payload_bits=256 * 500, window_ns=1000))), Decimal(16))
+
     def test_unknown_window_gives_unknown_bandwidth(self):
         fn = need("measured_bandwidth_gbps")
         r = fn(accepted_payload_bits=256 * 500, window_ns=None)
@@ -163,12 +166,14 @@ class PerfD04(unittest.TestCase):
 
 
 class PerfD05(unittest.TestCase):
-    @unittest.expectedFailure
     def test_cross_domain_cycle_addition_rejected_same_domain_allowed(self):
         add = need("add_cycles")
-        self.assertEqual(add((3, "clkA"), (4, "clkA")), (7, "clkA"))
-        with self.assertRaises(ValueError):
-            add((3, "clkA"), (4, "clkB"))
+        clocks = {"clkA": 10**9, "clkB": 5 * 10**8}
+        ok = add([(3, "clkA"), (4, "clkA")], clocks)
+        self.assertEqual(Decimal(ok["seconds"]), Decimal(7) / 10**9)
+        bad = add([(3, "clkA"), (4, "clkB")], clocks)
+        self.assertEqual((bad["status"], bad["reasons"]), ("unknown", ["cross-domain-cycle-sum"]))
+        self.assertNotIn("seconds", bad)
 
 
 if __name__ == "__main__":
