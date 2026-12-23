@@ -99,11 +99,18 @@ class PowerAcceptance(unittest.TestCase):
         out = split(bundle(), retained=["REG-CTX"], non_retained=["REG-TMP"])
         self.assertEqual(out["retained"], ["REG-CTX"])
         self.assertEqual(out["non_retained"], ["REG-TMP"])
+        self.assertEqual(out["findings"], [])
+        bad = split(bundle(), retained=["REG-CTX"], non_retained=["REG-CTX"])
+        self.assertIn("RETENTION_CONFLICT", [f["code"] for f in bad["findings"]])
+        bad = split(bundle(), retained=["REG-X"], non_retained=["REG-CTX"])
+        self.assertEqual(sorted(f["code"] for f in bad["findings"]),
+                         ["NON_RETAINED_HAS_RETENTION", "RETAINED_NOT_DECLARED"])
 
     def test_PWR_D04_in_flight_is_tbd_not_filled(self):
         status = require("power_order", "in_flight_expectation")
         self.assertEqual(status(dict(drain=None, abort=None, hold=None))["status"], "unknown")
         self.assertEqual(status(dict(drain="finish", abort=None, hold=None))["status"], "specified")
+        self.assertEqual(status(dict(drain="finish", abort=None, hold=None))["items"]["abort"], "unknown")
 
     def test_PWR_D05_old_upf_evidence_stale(self):
         cid = by_cat(register(contract()))["restore_x_accept"][0]["id"]
