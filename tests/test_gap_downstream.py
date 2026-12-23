@@ -110,7 +110,8 @@ class ThroughTheView(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             gap = dict(id='GAP-1234567890ABCDEF', code='unresolved_basis', caseRefs=['C'], expectationRefs=['E'],
                        sourceAnchorRefs=['A1'], snapshotId='S', profileId='P')
-            records = {'A1': dict(kind='Anchor', artifact='SPEC'), 'R': req('R', ['A1'])}
+            records = {'A1': dict(kind='Anchor', artifact='SPEC'), 'R': req('R', ['A1']),
+                       'SPEC': dict(kind='Artifact', artifactKind='spec', profiles=['P'])}
             m = SimpleNamespace(root=Path(tmp).resolve(), snapshot_id='S', profile='P', resolved={'A1'}, records=records,
                                 reviews={}, anchor_spans={'A1': dict(startLine=1, startColumn=1, endLine=1, endColumn=2)})
             with patch.object(gap_workbench, 'gap_candidates', side_effect=lambda _: [gap]):

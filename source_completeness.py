@@ -53,6 +53,34 @@ def extraction_status(units):
                 reason=None if complete else 'no_specification_units' if not spec else 'unfetched_or_open_units')
 
 
+def anchor_units(model, anchor_refs):
+    """SourceUnit-like rows for anchors: spec artifacts are fetched only when the anchor resolves; other artifacts are RTL-side."""
+    rows = []
+    for ref in sorted(set(anchor_refs)):
+        record = model.records.get(ref) or {}
+        artifact_id = record.get('artifact')
+        artifact = model.records.get(artifact_id) or {}
+        resolved = ref in model.resolved and record.get('kind') == 'Anchor'
+        if artifact.get('artifactKind') not in (None, 'spec'):
+            rows.append(dict(id=ref, origin='rtl', fetched=resolved, status='extracted', sourceRef=artifact_id))
+            continue
+        profiles = artifact.get('profiles')
+        fetched = resolved and artifact.get('artifactKind') == 'spec' and (
+            profiles is None or getattr(model, 'profile', None) in profiles)
+        rows.append(dict(id=ref, origin='spec', fetched=fetched, status='extracted' if fetched else 'unprocessed',
+                         sourceRef=artifact_id if isinstance(artifact_id, str) and artifact_id else None))
+    return rows
+
+
+def anchor_basis(model, anchor_refs):
+    """approval_basis for a gap's anchors. A gap with no anchors states a missing specification and has no RTL basis."""
+    refs = sorted(set(anchor_refs))
+    if not refs:
+        return dict(approvable=True, reason=None, specEvidence=[], implementationEvidence=[], unfetchedEvidence=[],
+                    unconfirmedEvidence=[], unknownEvidence=[], sourceRefs={}, provenance='none')
+    return approval_basis(dict(evidenceRefs=refs), anchor_units(model, refs))
+
+
 def approval_basis(candidate, units):
     by_id = _units(units)
     if not isinstance(candidate, dict) or not isinstance(candidate.get('evidenceRefs'), list) \

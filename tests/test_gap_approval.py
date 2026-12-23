@@ -93,6 +93,20 @@ class GapApprovalTest(unittest.TestCase):
         self.assertEqual(len(self.journal.read("GAP-1").history), 1)
         self.assertEqual(sum(e["applied"] for e in self.journal.history("GAP-1")), 1)
 
+    def test_rtl_only_or_unfetched_anchor_cannot_confirm(self):
+        m = model()
+        m.records["ART-R"] = {"kind": "Artifact", "artifactKind": "rtl"}
+        m.records["ANC-R"] = {"kind": "Anchor", "artifact": "ART-R"}
+        m.resolved.add("ANC-R")
+        m.records["ART-O"] = {"kind": "Artifact", "artifactKind": "spec", "profiles": ["other"]}
+        m.records["ANC-O"] = {"kind": "Anchor", "artifact": "ART-O"}
+        m.resolved.add("ANC-O")
+        for ref, reason in (("ANC-R", "rtl_only"), ("ANC-O", "specification_unit_not_fetched")):
+            record = dict(GAP, sourceAnchorRefs=[ref])
+            with self.assertRaisesRegex(ValueError, reason):
+                approve(self.journal, m, record, DIGEST, dict(ACTION, sourceAnchorRefs=[ref]), **KW)
+            self.assertEqual(self.journal.history("GAP-1"), [])
+
     def test_old_version_cannot_be_approved_after_a_new_one(self):
         self.approve()
         newer = dict(GAP, revision=2)
@@ -113,7 +127,7 @@ class GapRegressionTest(unittest.TestCase):
                           previousActionId=None, action="confirm", reason="r", relatedRefs=[],
                           recheckSnapshotId=None, evaluationDigest=None)
             approved, _ = journal.submit(legacy, verify_review=lambda *_a, **_k: True, references={},
-                                         snapshot_id="S", rechecks={})
+                                         snapshot_id="S", rechecks={}, basis=dict(approvable=True))
             before = journal.history("GAP-1")
             self.assertEqual([approval_entry_issues(e) for e in before], [[]])
             self.assertIsNone(before[0]["actorId"])

@@ -2,6 +2,7 @@ import {formatDecisionCsvCell} from '../decision-table/decision-preview.mjs'
 import {createInteractionEditor} from './interaction-editor.mjs'
 import {setupCombinationNavigation,takeCombinationResume} from '../../state/combination-navigation.mjs'
 import {searchArtifactPage} from '../../services/artifact-catalog.mjs'
+import {basisLines} from './gap-basis.mjs'
 
 // CLI reports are local, untrusted files. Matching a snapshot establishes
 // compatibility only; it does not authenticate the report or approve a case.
@@ -515,6 +516,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         const anchor=data.anchors[key]
         panel.append(anchor?action(key+' · 原文へ',()=>jump(anchor.artifact,anchor.span)):
           node('span',key+' · 根拠未解決'))
+      }
+      if(data.basis){
+        const basisSection=node('section','')
+        basisSection.append(node('h3','根拠の取得状況'))
+        for(const line of basisLines(data.basis))basisSection.append(node('p',line))
+        panel.append(basisSection)
       }
       if(data.downstream){
         const section=node('section','')

@@ -7,6 +7,7 @@ an authorizer every approval is refused (fail closed) and nothing is stored.
 from gap_journal import GapJournal
 from gap_record import gap_action_issues, gap_state
 from gap_review import GapConflict
+from source_completeness import anchor_basis
 
 
 def approve(journal: GapJournal, model, record, digest, action, *, actor_id, limited_scope_acknowledged,
@@ -31,5 +32,6 @@ def approve(journal: GapJournal, model, record, digest, action, *, actor_id, lim
     def verify(_, *, limited_scope_required):
         return not limited_scope_required or bool(limited_scope_acknowledged)
 
+    basis = anchor_basis(model, record.get("sourceAnchorRefs") or [])
     return journal.submit(stored, verify_review=verify, references=references,
-                          snapshot_id=snapshot_id, rechecks=rechecks)
+                          snapshot_id=snapshot_id, rechecks=rechecks, basis=basis)

@@ -150,7 +150,7 @@ class GapJournal:
             raise KeyError((gap_id, revision))
         return _state(row[0])
 
-    def submit(self, action, *, verify_review, references, snapshot_id, rechecks):
+    def submit(self, action, *, verify_review, references, snapshot_id, rechecks, basis=None):
         """Retry identical actions safely. Pending actions can later be reviewed."""
         payload = _encode(action)
         with closing(self._connect()) as db, db:
@@ -172,7 +172,7 @@ class GapJournal:
                 raise KeyError(action['gapRef'])
             state = _state(row[0])
             result, applied = apply_action(state, action, verify_review=verify_review,
-                references=references, snapshot_id=snapshot_id, rechecks=rechecks)
+                references=references, snapshot_id=snapshot_id, rechecks=rechecks, basis=basis)
             raw = _encode(asdict(result))
             if prior:
                 db.execute('UPDATE gap_action SET applied=?,result=? WHERE action_id=?',

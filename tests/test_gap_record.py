@@ -23,7 +23,8 @@ ACTION = dict(COMMON, id="GACT-1", kind="GapAction", gapRef="GAP-1", gapRevision
 
 def model():
     return SimpleNamespace(profile="default", snapshot_id="S", resolved={"ANC-1"},
-                           records={"ANC-1": {"kind": "Anchor"}})
+                           records={"ANC-1": {"kind": "Anchor", "artifact": "ART-1"},
+                                    "ART-1": {"kind": "Artifact", "artifactKind": "spec"}})
 
 
 class GapRecordTest(unittest.TestCase):
@@ -59,7 +60,7 @@ class GapRecordTest(unittest.TestCase):
 
     def test_action_applies_only_with_review(self):
         state = gap_state(model(), GAP, DIGEST)
-        kwargs = dict(references={}, snapshot_id="S", rechecks={})
+        kwargs = dict(references={}, snapshot_id="S", rechecks={}, basis=dict(approvable=True))
         same, applied = apply_action(state, ACTION, verify_review=lambda *_a, **_k: False, **kwargs)
         self.assertEqual((same, applied), (state, False))
         new, applied = apply_action(state, ACTION, verify_review=lambda *_a, **_k: True, **kwargs)

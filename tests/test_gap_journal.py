@@ -29,7 +29,7 @@ class GapJournalTest(unittest.TestCase):
             self.assertEqual(limited_scope_required, record['action'] == 'confirm')
             return approved
         return GapJournal(self.path).submit(action, verify_review=verify,
-            references={}, snapshot_id='S', rechecks={})
+            references={}, snapshot_id='S', rechecks={}, basis=dict(approvable=True))
 
     def test_pending_restart_and_idempotent_approval(self):
         action = self.action('A')

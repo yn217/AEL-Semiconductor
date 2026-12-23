@@ -38,7 +38,7 @@ def apply_action(state, action, *, verify_review, references, snapshot_id, reche
 
     references maps resolved IDs to kinds. rechecks maps evaluation digests to
     (snapshot ID, profile ID, gap digest, diagnostic_present). Pending actions
-    never advance the head. basis is the source_completeness.approval_basis result; when given, confirm requires
+    never advance the head. basis is the source_completeness.approval_basis result; confirm requires it and
     a fetched, confirmed specification unit (RTL-only or unfetched evidence cannot confirm). Callers must serialize/CAS persistent writes.
     """
     if (action['gapRef'], action['gapRevision'], action['gapDigest'], action['profileId'],
@@ -76,7 +76,9 @@ def apply_action(state, action, *, verify_review, references, snapshot_id, reche
     }
     if op not in transitions or pair not in transitions[op][0]:
         raise ValueError("Invalid gap transition")
-    if op == 'confirm' and basis is not None and basis.get('approvable') is not True:
+    if op == 'confirm' and basis is None:
+        raise ValueError("Specification basis required: none given")
+    if op == 'confirm' and basis.get('approvable') is not True:
         raise ValueError("Specification basis required: " + str(basis.get('reason')))
     if op == 'confirm' and (not state.target_refs or not state.inspected_units):
         raise ValueError("Target and inspected scope required")
