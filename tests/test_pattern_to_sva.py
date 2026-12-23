@@ -74,6 +74,21 @@ class PatternToSvaTests(unittest.TestCase):
         self.assertEqual(len(r["artifacts"]), 1)
         self.assertIn("colliding", r["unsupported"][0]["reason"])
 
+    def test_observation_and_per_checkpoint_precondition_refs(self):
+        r = conv.convert(PATTERN, {"CP-01": B1, "CP-04": dict(B4, preconditionRefs=["PRE-01"])})
+        s1, s4 = (a["sourceMap"] for a in r["artifacts"])
+        self.assertEqual(s1["observationRefs"], ["wr_accept"])
+        self.assertEqual(s4["observationRefs"], ["wr_accept", "rd_accept"])
+        self.assertEqual((s1["checkpointPreconditionRefs"], s1["preconditionsMappedPerCheckpoint"]), ([], False))
+        self.assertEqual((s4["checkpointPreconditionRefs"], s4["preconditionsMappedPerCheckpoint"]),
+                         (["PRE-01"], True))
+
+    def test_unresolved_precondition_ref_rejected(self):
+        for bad in (["PRE-99"], "PRE-01"):
+            r = conv.convert(PATTERN, {"CP-01": dict(B1, preconditionRefs=bad)})
+            self.assertEqual(r["artifacts"], [])
+            self.assertIn("preconditionRefs", r["unsupported"][0]["reason"])
+
     def test_no_bindings_needs_input_and_pattern_untouched(self):
         before = json.dumps(PATTERN, sort_keys=True)
         r = conv.convert(PATTERN, {})
