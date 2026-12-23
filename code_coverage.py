@@ -45,8 +45,10 @@ def import_run(report, source_lengths=None):
             reg, hitCount=hit, status="unknown" if not resolved else status,
             spanResolved=resolved, toolStatus=status)
     run = {k: report[k] for k in HEADER}
-    run.update(runId=report["runId"], regions=regions,
-               contentDigest=_digest([report[k] for k in HEADER] +
+    run.update(runId=report["runId"], regions=regions, snapshotId=report.get("snapshotId"),
+               profileId=report.get("profileId"), provenance=report.get("provenance"),
+               runStatus=report.get("status"),
+               contentDigest=_digest([report[k] for k in HEADER] + [report.get("snapshotId"), report.get("profileId")] +
                                      [sorted((str(k), v.get("hitCount")) for k, v in regions.items())]))
     return run
 
@@ -61,6 +63,9 @@ def check_compatible(a, b, proof=None):
     if a["toolVersion"] != b["toolVersion"]:
         if not (proof and proof.get("toolVersionsCompatible")):
             reasons.append("toolVersion differs")
+    for k in ("snapshotId", "profileId"):
+        if a.get(k) != b.get(k):
+            reasons.append(f"{k} differs")
     if _universe(a) != _universe(b):
         reasons.append("metric universe differs")
     if reasons and proof and proof.get("adapterId") and proof.get("compatibleRuns") \
@@ -77,21 +82,24 @@ def merge(runs, rule=None, proof=None):
     if rule not in MERGE_RULES:
         return dict(merged=False, reasons=["tool merge rule is not specified"], regions={}, runIds=[])
     unique, digests = [], set()
-    duplicates = []
+    duplicates, not_evidence = [], []
     for run in runs:
-        key = (run["runId"], run["contentDigest"])
+        if run.get("provenance") == "demo" or run.get("runStatus") == "not_run":
+            not_evidence.append(run["runId"])
+            continue
         if run["runId"] in {r["runId"] for r in unique} or run["contentDigest"] in digests:
             duplicates.append(run["runId"])
             continue
         digests.add(run["contentDigest"])
         unique.append(run)
     if not unique:
-        return dict(merged=False, reasons=["no runs"], regions={}, runIds=[], duplicates=duplicates)
+        return dict(merged=False, reasons=["no runs"], regions={}, runIds=[], duplicates=duplicates,
+                    notEvidence=not_evidence)
     for other in unique[1:]:
         reasons = check_compatible(unique[0], other, proof)
         if reasons:
             return dict(merged=False, reasons=reasons, regions={}, runIds=[r["runId"] for r in unique],
-                        duplicates=duplicates)
+                        duplicates=duplicates, notEvidence=not_evidence)
     out = {}
     for key in unique[0]["regions"]:
         rows = [r["regions"][key] for r in unique]
@@ -106,7 +114,14 @@ def merge(runs, rule=None, proof=None):
         else:
             out[key] = dict(rows[0], status="measured", hitCount=None, covered=any(h > 0 for h in hits))
     return dict(merged=True, reasons=[], regions=out, runIds=[r["runId"] for r in unique],
-                duplicates=duplicates, toolId=unique[0]["toolId"])
+                duplicates=duplicates, notEvidence=not_evidence, toolId=unique[0]["toolId"])
+
+
+def regions_for_source_line(run, artifact_ref, line):
+    """Reverse lookup: resolved regions of one run whose span covers the source line."""
+    return [dict(r, runId=run["runId"]) for r in run["regions"].values()
+            if r["spanResolved"] and r.get("artifactRef") == artifact_ref
+            and any(s[0] <= line <= s[1] for s in r["sourceSpans"])]
 
 
 def _is_covered(reg):

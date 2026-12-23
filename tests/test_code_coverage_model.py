@@ -60,6 +60,15 @@ class CodeCoverageModel(unittest.TestCase):
         self.bad(lambda d: d['report'].update(sourceDigest='abc'))
         self.bad(lambda d: d['regions'][0].update(metricKind='path'))
 
+    def test_candidate_version_and_tool_version_checked(self):
+        self.bad(lambda d: d.update(version='candidate-0.2'))
+        self.bad(lambda d: d['report'].update(toolVersion=''))
+        self.bad(lambda d: d['report'].pop('toolVersion'))
+
+    def test_profile_and_snapshot_fields_not_in_candidate_schema(self):
+        self.bad(lambda d: d['report'].update(profileId='p1'))
+        self.bad(lambda d: d['report'].update(snapshotId='s1'))
+
     def test_unknown_field_rejected(self):
         self.bad(lambda d: d['report'].update(percent=100))
 

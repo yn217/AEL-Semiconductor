@@ -94,7 +94,6 @@ class Acceptance(unittest.TestCase):
         with self.assertRaises(ValueError):
             cc.import_run(dict(runId="r"), LEN)
 
-    @unittest.expectedFailure
     def test_v58_at03_bidirectional_navigation(self):
         r = make("r", FIXTURE)
         row = r["regions"][("line", "top", "L2")]
@@ -104,7 +103,30 @@ class Acceptance(unittest.TestCase):
         self.assertIsNotNone(finder, "reverse lookup source line -> regions/run is not implemented")
         self.assertEqual([h["toolRegionKey"] for h in finder(r, "rtl/fifo.sv", 4)], ["L2"])
 
-    @unittest.expectedFailure
+    def test_tool_version_difference_not_merged_without_proof(self):
+        a, b = make("a", FIXTURE), make("b", FIXTURE, toolVersion="2")
+        m = cc.merge([a, b], "sum")
+        self.assertFalse(m["merged"])
+        self.assertIn("toolVersion differs", m["reasons"])
+        ok = cc.merge([a, b], "sum", {"toolVersionsCompatible": True})
+        self.assertTrue(ok["merged"])
+
+    def test_reverse_lookup_boundaries(self):
+        r = make("r", FIXTURE + [reg("L9", "line", 1, ((30, 99),))])
+        self.assertEqual(cc.regions_for_source_line(r, "rtl/fifo.sv", 3)[0]["toolRegionKey"], "L2")
+        self.assertEqual(cc.regions_for_source_line(r, "rtl/fifo.sv", 5)[0]["runId"], "r")
+        self.assertEqual(cc.regions_for_source_line(r, "rtl/fifo.sv", 40), [])
+        self.assertEqual(cc.regions_for_source_line(r, "rtl/other.sv", 1), [])
+
+    def test_snapshot_profile_unspecified_vs_specified_not_mixed(self):
+        a, b = make("a", FIXTURE, snapshotId="s1"), make("b", FIXTURE)
+        self.assertIn("snapshotId differs", cc.merge([a, b], "sum")["reasons"])
+
+    def test_only_demo_runs_yield_no_merge(self):
+        m = cc.merge([make("d", FIXTURE, provenance="demo")], "sum")
+        self.assertFalse(m["merged"])
+        self.assertEqual(m["runIds"], [])
+
     def test_v58_at04_different_snapshot_profile_not_mixed(self):
         a = make("a", FIXTURE, snapshotId="snap1", profileId="p1")
         b = make("b", FIXTURE, snapshotId="snap2", profileId="p1")
@@ -113,7 +135,6 @@ class Acceptance(unittest.TestCase):
         self.assertFalse(cc.merge([a, c], "sum")["merged"], "different profile must not merge")
         self.assertTrue(cc.merge([a, make("a2", FIXTURE, snapshotId="snap1", profileId="p1")], "sum")["merged"])
 
-    @unittest.expectedFailure
     def test_v58_at05_not_run_and_demo_excluded(self):
         real = make("real", FIXTURE)
         other = [reg("L1", "line", 9), reg("L2", "line", 9, ((3, 4),)), reg("L3", "line", 9, ((5, 5),)),
