@@ -178,7 +178,7 @@ def _fsm_obligations(fsm):
                     out.append(_item(OBLIGATION, 'fsm_self_loop_action' if kind == 'fsm_hold' else 'fsm_action',
                                      dict(scope, transition=move['id']), 'side effects of the transition, judged apart from the state',
                                      move.get('sourceAnchors'), list(move['actions'])))
-                elif kind == 'fsm_hold':
+                elif kind == 'fsm_hold' and any(t.get('actions') is not None for t in fsm['transitions']):
                     out.append(_item(GAP, 'fsm_self_loop_action_undefined', dict(scope, transition=move['id']),
                                      'self-loop is listed but its output/resource side effects are not stated',
                                      move.get('sourceAnchors')))

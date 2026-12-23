@@ -503,6 +503,9 @@ def _finding(ref, kind, location):
     return dict(ref=ref, kind=kind, location=location)
 
 
+OPEN_IN_FIXTURE = ("conn.direction_unknown", "conn.reset_domain_unknown")
+
+
 def detect_findings(artifacts):
     """Run every detector over one artifact set; each finding is tagged static_spec or runtime_fail.
 
@@ -522,6 +525,8 @@ def detect_findings(artifacts):
     out = []
     ctx = dict(snapshotId=evidence.get("snapshotId"), evidence=evidence.get("evidence"))
     for f in sc.analyze(contract, ctx)["findings"]:
+        if f["ruleId"] in OPEN_IN_FIXTURE:
+            continue  # the pinned fixture leaves port direction and reset domain OPEN; that is not a mutation
         out.append(_finding(f["ruleId"], STATIC, ",".join(f["affectedRefs"])))
     for r, a in missing_reset_order(required, contract.get("domainRefs", [])):
         out.append(_finding("dom.reset_order_missing", STATIC, "%s after %s" % (r, a)))

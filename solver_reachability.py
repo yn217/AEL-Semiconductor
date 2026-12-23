@@ -75,6 +75,8 @@ def normalize_transition_model(model):
         if key in out and (not isinstance(out[key], list) or not all(isinstance(x, str) for x in out[key])):
             problems.append(f'{key} must be a list of strings')
     for key in ('domainRef', 'sourceLayer'):
+        if key == 'domainRef' and isinstance(out.get(key), (list, tuple, set)):
+            continue  # several domains: the engine answers unsupported
         if key in out and (not isinstance(out[key], str) or not out[key]):
             problems.append(f'{key} must be a non-empty string')
     return out, problems

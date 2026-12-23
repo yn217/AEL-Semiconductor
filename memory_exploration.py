@@ -46,7 +46,9 @@ def explore_memory(memory, ledger=None):
     if ledger is not None and any(e.get('category') not in CATEGORIES for e in ledger):
         raise ValueError('Ledger entry has an unknown category')
     snapshot, profile = memory.get('snapshot'), memory.get('profile')
-    obligations = memory_obligations(memory)
+    count = memory.get('bankCount')
+    obligations = memory_obligations(memory if 'bankCount' not in memory or (type(count) is int and count >= 1)
+                                     else {k: v for k, v in memory.items() if k != 'bankCount'})
     anchors = memory.get('sourceAnchors')
     ports = memory.get('ports', [])
     reads = [p for p in ports if 'r' in p['kind']]

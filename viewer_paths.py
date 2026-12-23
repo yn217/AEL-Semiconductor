@@ -159,6 +159,12 @@ MOVED = {
     "work-guide.mjs": "components/work-guide.mjs",
     "work-modes.mjs": "components/work-modes.mjs",
     "workspace-layout.mjs": "state/workspace-layout.mjs",
+    "multi-pane-panel.mjs": "components/multi-pane-panel.mjs",
+    "selection-event.mjs": "components/selection-event.mjs",
+    "coherency-contract.mjs": "features/contracts/coherency-contract.mjs",
+    "fsm-contract.mjs": "features/contracts/fsm-contract.mjs",
+    "uvm-environment.mjs": "features/contracts/uvm-environment.mjs",
+    "pattern-editor-commands.mjs": "features/verification-plan/pattern-editor-commands.mjs",
 }
 
 LEGACY_URLS = frozenset({

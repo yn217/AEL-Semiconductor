@@ -26,9 +26,17 @@ class _Budget(Exception):
     pass
 
 
-def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32):
+class _Unsupported(Exception):
+    pass
+
+
+ARITHMETIC = ('+', '-', '*', '/', '%')
+
+
+def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32, arithmetic=False):
     """Budgets default to the conservative parser values; None disables a budget. A budget
-    overrun is returned as kind=unknown, code=limit_exceeded, budget=<name> so callers can report a limit."""
+    overrun is returned as kind=unknown, code=limit_exceeded, budget=<name> so callers can report a limit.
+    Arithmetic outside function arguments is unsupported unless arithmetic=True (the evaluator text path)."""
     if not isinstance(text, str):
         raise ValueError('Condition must be text')
 
@@ -64,9 +72,10 @@ def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32):
                 return unknown('Condition exceeds token budget', 'limit_exceeded', budget='tokens')
         pos = match.end()
     cursor = 0
+    call_depth = 0
 
     def expression(minimum=1, depth=0):
-        nonlocal cursor
+        nonlocal cursor, call_depth
         if max_depth is not None and depth > max_depth:
             raise _Budget
         if cursor >= len(tokens):
@@ -97,7 +106,11 @@ def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32):
                     cursor += 1
                 else:
                     while True:
-                        args.append(expression(1, depth+1))
+                        call_depth += 1
+                        try:
+                            args.append(expression(1, depth+1))
+                        finally:
+                            call_depth -= 1
                         if cursor >= len(tokens) or tokens[cursor][0] not in (',', ')'):
                             raise ValueError
                         closing = tokens[cursor][0] == ')'
@@ -126,6 +139,8 @@ def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32):
             precedence, kind = OPS[op]
             if precedence < minimum:
                 break
+            if op in ARITHMETIC and not arithmetic and not call_depth:
+                raise _Unsupported(op, tokens[cursor][1], tokens[cursor][2])
             if kind in ('lt', 'le', 'gt', 'ge') and left['kind'] in ('lt', 'le', 'gt', 'ge'):
                 raise ValueError
             cursor += 1
@@ -140,6 +155,9 @@ def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32):
         return tree
     except LiteralError as error:
         return unknown('Invalid literal', 'invalid_literal', (error.args[0], error.args[1]))
+    except _Unsupported as error:
+        start, end = error.args[1], error.args[2]
+        return unknown('Unsupported operator: ' + error.args[0], 'unsupported_operator', (start, end))
     except _Budget:
         return unknown('Condition exceeds depth budget', 'limit_exceeded', budget='depth')
     except ValueError:

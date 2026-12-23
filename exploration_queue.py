@@ -150,8 +150,7 @@ def acquire(conn, run_id, token, now, lease_until):
         run = conn.execute('SELECT budget, state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
         if run is None:
             raise QueueError('Unknown run')
-        if run['state'] in ('pausing', 'paused', 'canceling', 'canceled', 'stale', 'failed'):
-            raise QueueError('Run does not accept new work in state ' + run['state'])
+        refused = run['state'] in ('pausing', 'paused', 'canceling', 'canceled', 'stale', 'failed')
         budget = run['budget']
         started = conn.execute('SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND attempts>0', (run_id,)).fetchone()[0]
         # maxCases-style budget: it caps how many DIFFERENT targets are started, not the denominator. Re-running an
@@ -166,6 +165,8 @@ def acquire(conn, run_id, token, now, lease_until):
         if row is None:
             conn.execute('COMMIT')
             return None
+        if refused:
+            raise QueueError('Run does not accept new work in state ' + run['state'])
         attempt = row['attempts'] + 1
         conn.execute("UPDATE exploration_item SET status='running', attempts=?, lease_token=?, lease_until=? "
                      'WHERE run_id=? AND target_key=?', (attempt, token, lease_until, run_id, row['target_key']))

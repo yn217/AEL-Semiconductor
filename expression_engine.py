@@ -168,7 +168,7 @@ def analyze(source, bindings=None, scope=None):
     bindings = bindings or {}
     if isinstance(source, str):
         # a node needs at most 2 tokens (group), so more tokens than 2*MAX_NODES means more than MAX_NODES nodes
-        tree = parse_condition(source, max_chars=None, max_tokens=2 * MAX_NODES, max_depth=MAX_DEPTH)
+        tree = parse_condition(source, max_chars=None, max_tokens=2 * MAX_NODES, max_depth=MAX_DEPTH, arithmetic=True)
         if tree.get('budget'):
             return _fail('limit', 'AST_LIMIT', 'expression exceeds the depth or node limit', 'parse')
     else:
