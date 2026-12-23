@@ -7034,6 +7034,61 @@
         }
       }
     },
+    "/api/v1/soc-consistency/view": {
+      "get": {
+        "operationId": "getSocConsistencyView",
+        "description": "Snapshot-pinned read of SoC consistency findings judged by Core (docs/54 section 9.4). Each finding carries the snapshot and profile it was evaluated under, so clients can mark mismatches stale. Findings lacking hierarchyPath, sourceAnchors or dependencyRefs are returned without them; clients must show them as unjudged. Without reviewed data, or with invalid data (including snapshot/profile mismatch), status is 'unknown' and no items are returned. Candidate API; the formal type is reviewed separately.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "SoC consistency views. status 'unknown' returns no items and a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "data"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "data": {
+                      "type": "object",
+                      "required": ["status", "items", "total"],
+                      "properties": {
+                        "status": {"enum": ["available", "unknown"]},
+                        "reason": {"type": "string"},
+                        "total": {"type": "integer", "minimum": 0},
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["id", "profile", "result"],
+                            "properties": {
+                              "id": {"type": "string"},
+                              "profile": {"type": ["string", "null"]},
+                              "result": {
+                                "type": "object",
+                                "required": ["verdict", "findings"],
+                                "properties": {
+                                  "verdict": {"enum": ["FAIL", "PARTIAL", "UNKNOWN", "PASS"]},
+                                  "findings": {"type": "array", "items": {"type": "object"}}
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid query", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/transaction-ordering/view": {
       "get": {
         "operationId": "getTransactionOrderingView",

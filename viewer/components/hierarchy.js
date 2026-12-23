@@ -345,6 +345,24 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
         }
         container.append(button,result)
       }
+      if(start===0&&ancestors.length===1){
+        const button=element('button','SoC整合'), result=element('div')
+        button.onclick=async()=>{
+          try{
+            const response=await fetch('/api/v1/soc-consistency/view?'+new URLSearchParams({snapshot:snapshotId}),{headers})
+            if(!response.ok)throw Error('SoC整合を取得できません。')
+            const body=await response.json()
+            const {renderSocConsistency}=await import('/soc-consistency.mjs')
+            result.replaceChildren()
+            if(body.data.status!=='available'){result.textContent='未判定: '+(body.data.reason||'SoC整合データなし');return}
+            for(const item of body.data.items){
+              const host=element('div');host.dataset.socItem=item.id;result.append(host)
+              renderSocConsistency(host,item.result,{snapshot:body.snapshotId,profile:item.profile},selection=>{result.dataset.selected=JSON.stringify(selection)})
+            }
+          }catch(error){result.textContent=error.message}
+        }
+        container.append(button,result)
+      }
       if(!data.total)container.append(element('small',' 直接のインスタンス宣言なし'))
       for(const edge of data.items){
         const row=element('details'), summary=element('summary',edge.instance+' · '+edge.module+

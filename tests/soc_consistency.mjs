@@ -10,6 +10,8 @@ assert.equal(findingState(f({classification:'ok?'}),ctx),'unknown') // never inv
 assert.equal(findingState(f({snapshot:undefined}),ctx),'unknown')
 assert.equal(findingState(f({classification:'not-applicable'}),ctx),'not-applicable') // 54-AT-03
 assert.equal(findingState(f({classification:'unjudged'}),ctx),'unjudged')
+assert.equal(findingState(f({classification:'derived'}),ctx),'derived')  // Core classes
+assert.equal(findingState(f({classification:'stale'}),ctx),'stale')
 
 const a=(instanceRef,role,anchorId)=>({instanceRef,role,anchorId})
 const nav=navigationPaths(f({sourceAnchors:[a('u0','spec','A1'),a('u0','rtl','A2'),a('u1','rtl','A3')]}))

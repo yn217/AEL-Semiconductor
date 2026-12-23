@@ -5174,6 +5174,34 @@ class Handler(BaseHTTPRequestHandler):
                         status="unknown", items=[], total=0, reason="power contract data is invalid: %s" % error))))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                     status="available", items=items, total=len(items)))))
+            if url.path == "/api/v1/soc-consistency/view":
+                import soc_consistency
+                if set(params) != {"snapshot"}:
+                    return self.error(400, "snapshot is required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                cases = getattr(model, "soc_consistency_cases", None)
+                if not cases:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="no reviewed soc consistency data"))))
+                try:
+                    items = []
+                    for c in cases:
+                        contract = c["contract"]
+                        profile = c.get("profile", contract.get("profileRef"))
+                        ctx = dict(c.get("ctx") or {})
+                        if ctx.get("snapshotId", model.snapshot_id) != model.snapshot_id or profile != contract.get("profileRef"):
+                            raise ValueError("snapshot or profile mismatch")
+                        ctx["snapshotId"] = model.snapshot_id
+                        result = soc_consistency.analyze(contract, ctx)
+                        result["findings"] = [dict(f, snapshot=model.snapshot_id, profile=profile) for f in result["findings"]]
+                        items.append(dict(id=c["id"], profile=profile, result=result))
+                except (ValueError, KeyError, TypeError, AttributeError) as error:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="soc consistency data is invalid: %s" % error))))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                    status="available", items=items, total=len(items)))))
             if url.path == "/api/v1/transaction-ordering/view":
                 import transaction_ordering
                 if set(params) != {"snapshot"}:
