@@ -76,7 +76,7 @@ class At02FaultInjection(unittest.TestCase):
         spec = dict(SPEC, clearSetPriority=None)
         findings = ic.check_source(spec)
         hit = [f for f in findings if f["code"] == "CLEAR_SET_PRIORITY_UNKNOWN"]
-        self.assertEqual(hit, [dict(code="CLEAR_SET_PRIORITY_UNKNOWN", status=U)])
+        self.assertEqual(hit, [dict(code="CLEAR_SET_PRIORITY_UNKNOWN", status=U, sourceAnchorRefs=[])])
         self.assertEqual(ic.step(spec, 1, 1, 0, 0, clear=1)["pending"], U)
         self.assertEqual(ic.check_source(SPEC), [])
 
@@ -85,7 +85,6 @@ class At02FaultInjection(unittest.TestCase):
         self.assertEqual(row["expectations"]["pending"]["state"], "unknown")
         self.assertEqual(row["explorationState"], "unexplored")
 
-    @unittest.expectedFailure
     def test_diagnostic_shows_evidence_location(self):
         findings = ic.check_source(dict(SPEC, clearSetPriority=None))
         self.assertTrue(all("anchor" in f or "sourceAnchorRefs" in f for f in findings),
@@ -140,7 +139,6 @@ class At05StaleEvidence(unittest.TestCase):
         self.assertIn("SNAPSHOT_MISMATCH", codes(im.check_set([self.record("S0", "P1")], snapshot_id="S1", profile_id="P1")))
         self.assertIn("PROFILE_MISMATCH", codes(im.check_set([self.record("S1", "P0")], snapshot_id="S1", profile_id="P1")))
 
-    @unittest.expectedFailure
     def test_old_exploration_evidence_is_not_counted_explored_after_snapshot_change(self):
         sources = [dict(id="A", triggerKind="edge")]
         old = ie.build_plan(sources, explored=["event_mask:A"], snapshot="S0")

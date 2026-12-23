@@ -49,12 +49,22 @@ def enumerate_candidates(sources):
     return sorted(result, key=lambda c: c["id"])
 
 
+def _evidence_current(proof, profile, snapshot):
+    """With no snapshot/profile on the plan, any evidence counts (legacy). Otherwise it must name the same ones."""
+    if snapshot is None and profile is None:
+        return True
+    if not isinstance(proof, dict):
+        return False
+    return (snapshot is None or proof.get("snapshot") == snapshot) and (profile is None or proof.get("profile") == profile)
+
+
 def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_map=None,
                known_obligations=(), profile=None, snapshot=None):
     """Return candidates with separate expectation slots, exploration state and obligation links.
 
     expectations: dicts {candidateId, slot, value, sourceAnchorRefs}.
-    explored: candidate ids with executed exploration evidence.
+    explored: candidate ids with executed exploration evidence, or {id: {snapshot, profile}} naming what produced it.
+    When the plan names a snapshot/profile, evidence without a matching binding is "stale_evidence", not "explored".
     excluded: {candidateId: reason} approved out-of-scope decisions.
     obligation_map: {candidateId: obligationId} against known_obligations (docs/09).
     """
@@ -74,6 +84,7 @@ def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_
             slots[key][slot] = dict(state="unknown", value=None, reason="missing_basis")
         else:
             slots[key][slot] = dict(state="defined", value=value, reason=None, sourceAnchorRefs=list(refs))
+    evidence = dict(explored) if isinstance(explored, dict) else {}
     explored, excluded = set(explored), dict(excluded or {})
     if not explored <= set(candidates) or not set(excluded) <= set(candidates):
         raise ValueError("Unknown candidate in exploration state")
@@ -94,7 +105,7 @@ def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_
         elif cand["applicability"] == "unknown":
             state = "unknown"
         elif key in explored:
-            state = "explored"
+            state = "explored" if _evidence_current(evidence.get(key), profile, snapshot) else "stale_evidence"
         else:
             state = "unexplored"
         obligation = obligation_map.get(key)

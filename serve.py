@@ -5134,6 +5134,27 @@ class Handler(BaseHTTPRequestHandler):
                         status="unknown", items=[], total=0, reason="memory contract data is invalid: %s" % error))))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                     status="available", items=items, total=len(items)))))
+            if url.path == "/api/v1/interrupt-contract/analysis":
+                import interrupt_contract
+                if set(params) != {"snapshot"}:
+                    return self.error(400, "snapshot is required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                cases = getattr(model, "interrupt_contract_cases", None)
+                if not cases:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="no reviewed interrupt contract data"))))
+                try:
+                    items = [interrupt_contract.source_payload(
+                        c["id"], c["spec"], model.snapshot_id, c.get("profile"),
+                        **{k: c[k] for k in ("csr_register", "destination_domain", "crossing", "clocks", "relations") if k in c})
+                        for c in cases]
+                except (ValueError, KeyError, TypeError) as error:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="interrupt contract data is invalid: %s" % error))))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                    status="available", items=items, total=len(items)))))
             if url.path in {"/api/v1/hierarchy", "/api/v1/hierarchy/net", "/api/v1/interface-contract/connections"}:
                 import hierarchy
                 allowed = {"snapshot", "module", "start", "size"}

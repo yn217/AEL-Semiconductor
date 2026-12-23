@@ -6908,6 +6908,132 @@
         }
       }
     },
+    "/api/v1/interrupt-contract/analysis": {
+      "get": {
+        "operationId": "getInterruptContractAnalysis",
+        "description": "Snapshot-pinned read of interrupt source rule judgements made by Core (docs/45 section 9.2): each rule is 'defined' or 'unknown', and every finding carries its sourceAnchorRefs (empty = no evidence supplied). Without reviewed interrupt contract data, or with invalid data, status is 'unknown' and no items are returned; clients must not present unknown as a confirmed value. Candidate API; the formal type is reviewed separately.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Interrupt source judgements. status 'unknown' returns no items and a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "items",
+                        "total"
+                      ],
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "available",
+                            "unknown"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "snapshot",
+                              "profile",
+                              "rules",
+                              "findings",
+                              "sourceAnchorRefs"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "snapshot": {
+                                "type": "string"
+                              },
+                              "profile": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "rules": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "findings": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "sourceAnchorRefs": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Snapshot changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/review-export": {
       "post": {
         "operationId": "exportScopedReview",

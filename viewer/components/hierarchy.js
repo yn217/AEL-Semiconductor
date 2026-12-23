@@ -296,6 +296,19 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
         }
         container.append(button,result)
       }
+      if(start===0&&ancestors.length===1){
+        const button=element('button','割込み契約'), result=element('div')
+        button.onclick=async()=>{
+          try{
+            const response=await fetch('/api/v1/interrupt-contract/analysis?'+new URLSearchParams({snapshot:snapshotId}),{headers})
+            if(!response.ok)throw Error('割込み契約を取得できません。')
+            const body=await response.json()
+            const {renderInterruptContract}=await import('/interrupt-contract.mjs')
+            renderInterruptContract(result,body.data,{snapshot:body.snapshotId,profile:null},selection=>{result.dataset.selected=JSON.stringify(selection)})
+          }catch(error){result.textContent=error.message}
+        }
+        container.append(button,result)
+      }
       if(!data.total)container.append(element('small',' 直接のインスタンス宣言なし'))
       for(const edge of data.items){
         const row=element('details'), summary=element('summary',edge.instance+' · '+edge.module+
