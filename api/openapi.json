@@ -7034,6 +7034,67 @@
         }
       }
     },
+    "/api/v1/transaction-ordering/view": {
+      "get": {
+        "operationId": "getTransactionOrderingView",
+        "description": "Snapshot-pinned read of per-ID timelines, the outstanding set, ordering findings and optional monitor/scoreboard reports, judged by Core (docs/51 section 9.4). Rules the contract does not state are returned as findings of kind 'unknown'; clients must not present them as confirmed. Without reviewed data, or with invalid data (including snapshot/profile mismatch), status is 'unknown' and no items are returned. Structural judgement only; behavior is not verified. Candidate API; the formal type is reviewed separately.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Transaction ordering views. status 'unknown' returns no items and a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "data"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "data": {
+                      "type": "object",
+                      "required": ["status", "items", "total"],
+                      "properties": {
+                        "status": {"enum": ["available", "unknown"]},
+                        "reason": {"type": "string"},
+                        "total": {"type": "integer", "minimum": 0},
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": ["id", "profile", "result"],
+                            "properties": {
+                              "id": {"type": "string"},
+                              "profile": {"type": ["string", "null"]},
+                              "result": {
+                                "type": "object",
+                                "required": ["snapshot", "profile", "timeline", "instances", "outstandingSet", "outstanding", "findings"],
+                                "properties": {
+                                  "snapshot": {"type": ["string", "null"]},
+                                  "profile": {"type": ["string", "null"]},
+                                  "timeline": {"type": "object"},
+                                  "instances": {"type": "array", "items": {"type": "object"}},
+                                  "outstandingSet": {"type": "array", "items": {"type": "string"}},
+                                  "outstanding": {"type": "array", "items": {"type": "object"}},
+                                  "findings": {"type": "array", "items": {"type": "object"}}
+                                }
+                              },
+                              "report": {"type": ["array", "null"], "items": {"type": "object"}}
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid query", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/power-contract/view": {
       "get": {
         "operationId": "getPowerContractView",

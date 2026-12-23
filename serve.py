@@ -5174,6 +5174,32 @@ class Handler(BaseHTTPRequestHandler):
                         status="unknown", items=[], total=0, reason="power contract data is invalid: %s" % error))))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                     status="available", items=items, total=len(items)))))
+            if url.path == "/api/v1/transaction-ordering/view":
+                import transaction_ordering
+                if set(params) != {"snapshot"}:
+                    return self.error(400, "snapshot is required")
+                model = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+                if model is None:
+                    return self.error(409, "Snapshot changed")
+                cases = getattr(model, "transaction_ordering_cases", None)
+                if not cases:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="no reviewed transaction ordering data"))))
+                try:
+                    items = []
+                    for c in cases:
+                        contract = c["contract"]
+                        profile = c.get("profile", contract.get("profile"))
+                        if contract.get("snapshot") != model.snapshot_id or contract.get("profile") != profile:
+                            raise ValueError("snapshot or profile mismatch")
+                        items.append(dict(id=c["id"], profile=profile,
+                                          result=transaction_ordering.analyze(contract, c["events"]),
+                                          report=c.get("report")))
+                except (ValueError, KeyError, TypeError, AttributeError) as error:
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                        status="unknown", items=[], total=0, reason="transaction ordering data is invalid: %s" % error))))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
+                    status="available", items=items, total=len(items)))))
             if url.path in {"/api/v1/hierarchy", "/api/v1/hierarchy/net", "/api/v1/interface-contract/connections"}:
                 import hierarchy
                 allowed = {"snapshot", "module", "start", "size"}

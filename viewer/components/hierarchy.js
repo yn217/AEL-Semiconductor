@@ -327,6 +327,24 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
         }
         container.append(button,result)
       }
+      if(start===0&&ancestors.length===1){
+        const button=element('button','Transaction順序'), result=element('div')
+        button.onclick=async()=>{
+          try{
+            const response=await fetch('/api/v1/transaction-ordering/view?'+new URLSearchParams({snapshot:snapshotId}),{headers})
+            if(!response.ok)throw Error('Transaction順序を取得できません。')
+            const body=await response.json()
+            const {renderOrdering}=await import('/transaction-ordering.mjs')
+            result.replaceChildren()
+            if(body.data.status!=='available'){result.textContent='未判定: '+(body.data.reason||'順序契約なし');return}
+            for(const item of body.data.items){
+              const host=element('div');host.dataset.orderingItem=item.id;result.append(host)
+              renderOrdering(host,item,{snapshot:body.snapshotId,profile:item.profile})
+            }
+          }catch(error){result.textContent=error.message}
+        }
+        container.append(button,result)
+      }
       if(!data.total)container.append(element('small',' 直接のインスタンス宣言なし'))
       for(const edge of data.items){
         const row=element('details'), summary=element('summary',edge.instance+' · '+edge.module+
