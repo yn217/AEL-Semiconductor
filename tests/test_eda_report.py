@@ -82,6 +82,76 @@ class EdaTests(unittest.TestCase):
         legacy = {k: v for k, v in c.items() if k not in ("stage", "powerState")}
         self.assertEqual(eda.compare(legacy, dict(m, stage="pre_cts"))["status"], "pass")
 
+    def test_corner_and_domain_mismatch_stop_comparison(self):
+        c = dict(metric="power", operator="<=", value=5, unit="mW", scope="fifo", mode="idle",
+                 corner="ss", domain="clk", conditionsDigest="0"*64)
+        m = dict(c, value=4)
+        self.assertEqual(eda.compare(c, m)["status"], "pass")
+        self.assertEqual(eda.compare(c, dict(m, corner="ff")), dict(status="incomparable", reasons=["corner"]))
+        self.assertEqual(eda.compare(c, dict(m, domain="clk2")), dict(status="incomparable", reasons=["domain"]))
+        both = eda.compare(c, dict(m, corner="ff", domain="clk2", mode="active"))
+        self.assertEqual(both["status"], "incomparable")
+        self.assertEqual(both["reasons"], ["mode", "corner", "domain"])
+
+    def test_multiple_corners_judged_individually_and_missing_corner_not_pass(self):
+        def constraint(corner):
+            return dict(id="LIMIT-" + corner, metric="power", operator="<=", value=5, unit="mW", scope="fifo",
+                        mode="idle", corner=corner, domain="clk", conditionsDigest="0"*64, profiles=["default"])
+
+        def measurement(corner, value):
+            return dict(requirementId="REQ-1", metric="power", value=value, unit="mW", scope="fifo", mode="idle",
+                        corner=corner, domain="clk", conditionsDigest="0"*64, method="measured")
+
+        run = dict(id="EV-1", runId="r1", tool=dict(name="fixture", version="1"))
+        req = dict(id="REQ-1", kind="Requirement",
+                   edaConstraints=[constraint("ss"), constraint("ff"), constraint("tt")])
+
+        class Model:
+            profile = "default"
+            records = {"REQ-1": req}
+            by_kind = {"Requirement": [req]}
+            runs = {"EV-1": "current"}
+            eda_measurement_index = {("REQ-1", "power"): [(run, measurement("ss", 4)), (run, measurement("ff", 6))]}
+
+        pairs = {(r["constraint"]["corner"], r["measurement"]["corner"]): r["status"] for r in eda.rows(Model)}
+        self.assertEqual(pairs[("ss", "ss")], "pass")
+        self.assertEqual(pairs[("ff", "ff")], "fail")
+        self.assertEqual(pairs[("ss", "ff")], "incomparable")
+        self.assertEqual(pairs[("ff", "ss")], "incomparable")
+        self.assertEqual({s for (c, m), s in pairs.items() if c == "tt"}, {"incomparable"})
+
+    def test_per_corner_constraints_with_matching_measurements(self):
+        def constraint(corner):
+            return dict(id="LIMIT-" + corner, metric="power", operator="<=", value=5, unit="mW", scope="fifo",
+                        mode="idle", corner=corner, domain="clk", conditionsDigest="0"*64, profiles=["default"])
+
+        def measurement(corner, value):
+            return dict(requirementId="REQ-1", metric="power", value=value, unit="mW", scope="fifo", mode="idle",
+                        corner=corner, domain="clk", conditionsDigest="0"*64, method="measured")
+
+        # Each constraint is compared with every measurement of the metric; only same-corner pairs are comparable.
+        ss, ff = constraint("ss"), constraint("ff")
+        self.assertEqual(eda.compare(ss, measurement("ss", 4))["status"], "pass")
+        self.assertEqual(eda.compare(ff, measurement("ff", 6))["status"], "fail")
+        self.assertEqual(eda.compare(ff, measurement("ss", 4))["status"], "incomparable")
+
+        run = dict(id="EV-1", runId="r1", tool=dict(name="fixture", version="1"))
+        req = dict(id="REQ-1", kind="Requirement", edaConstraints=[ss, ff, constraint("tt")])
+
+        class Model:
+            profile = "default"
+            records = {"REQ-1": req}
+            by_kind = {"Requirement": [req]}
+            runs = {"EV-1": "current"}
+            eda_measurement_index = {("REQ-1", "power"): [(run, measurement("ss", 4))]}
+
+        out = list(eda.rows(Model))
+        by_pair = {(r["constraint"]["corner"], r["measurement"]["corner"]): r["status"] for r in out}
+        self.assertEqual(by_pair[("ss", "ss")], "pass")
+        self.assertEqual(by_pair[("ff", "ss")], "incomparable")
+        self.assertEqual(by_pair[("tt", "ss")], "incomparable")
+        self.assertNotIn("pass", [s for (c, mc), s in by_pair.items() if c != mc])
+
     def test_csv_to_evidence(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp) / "project"
