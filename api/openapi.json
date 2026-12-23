@@ -4248,6 +4248,44 @@
         }
       }
     },
+    "/api/address-space/{snapshot}": {
+      "get": {
+        "operationId": "readAddressSpace",
+        "description": "Returns the snapshot-pinned address-space analysis (docs/50 9.4 candidate, not a formal type): region table, overlaps and access rows judged by Core, with the source anchors cited by the records. Priority, alias mode or ownership the records do not state are never inferred: such rows are unknown. Records of another snapshot/profile are reported in findings, not judged.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Address-space view; status is unknown when no accepted AddressSpace record exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "status", "spaces", "findings"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "status": {"enum": ["ok", "unknown"]},
+                    "reason": {"type": ["string", "null"]},
+                    "spaces": {"type": "array", "items": {"type": "object"}},
+                    "findings": {"type": "array", "items": {"type": "object"}}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unexpected query.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/configuration-diff/{base}/{target}": {
       "get": {
         "operationId": "readConfigurationDiff",

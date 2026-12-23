@@ -3642,6 +3642,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(ras_view_model.read_view(
                 model.snapshot_id, model.profile,
                 [r for kind in ("Protection", "FaultInjection") for r in model.by_kind.get(kind, [])])))
+        space_route = re.fullmatch(r"/api/address-space/([a-f0-9]{64})", request_url.path)
+        if space_route:
+            import address_space_view
+            model = next((m for m in versions if m.snapshot_id == space_route[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Unexpected query")
+            return self.send(encode(address_space_view.read_view(
+                model.snapshot_id, model.profile,
+                [r for kind in address_space_view.KINDS for r in model.by_kind.get(kind, [])])))
         config_diff = re.fullmatch(r"/api/configuration-diff/([a-f0-9]{64})/([a-f0-9]{64})", request_url.path)
         if config_diff:
             import configuration_contract
