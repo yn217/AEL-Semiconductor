@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildRows, nextUnprocessed, applyFilter, renderHtml } from '../viewer/features/verification-plan/ai-verification-generation.mjs'
+import { buildRows, nextUnprocessed, applyFilter, renderHtml, mountGenerationView } from '../viewer/features/verification-plan/ai-verification-generation.mjs'
 
 const ctx = {snapshotId: 'S2', profileId: 'P', viewpointVersion: 'v1'}
 const tk = o => ({obligationId: o, profileId: 'P', viewpointVersion: 'v1'})
@@ -39,6 +39,22 @@ test('next unprocessed keeps filter and selection, reports boundary', () => {
   assert.equal(g.selected, r[2].key); assert.deepEqual(g.filter, {viewpoint: 'reset'})
   assert.equal(nextUnprocessed(r, g).boundary, true)
   assert.deepEqual(applyFilter(r, {viewpoint: 'reset'}).map(x => x.key), [r[2].key])
+})
+test('mounted view: next button keeps filter and selection, logs operations', () => {
+  const r = rows([ok('O1'), ok('O2'), ok('O5')])
+  let h
+  const root = {dataset: {}, innerHTML: '', addEventListener: (_, f) => { h = f }}
+  const click = dataset => h({target: {closest: () => ({dataset})}})
+  mountGenerationView(root, r, {selected: r[0].key})
+  click({action: 'filter', viewpoint: 'normal'})
+  assert.equal(root.dataset.filter, 'normal'); assert.equal(root.dataset.selected, r[0].key)
+  click({action: 'next'})
+  assert.equal(root.dataset.selected, r[3].key); assert.equal(root.dataset.filter, 'normal')
+  click({action: 'next'})
+  assert.equal(root.dataset.selected, r[3].key); assert.equal(root.dataset.boundary, 'true')
+  click({key: r[4].key})
+  assert.equal(root.dataset.selected, r[4].key); assert.equal(root.dataset.boundary, 'false')
+  assert.deepEqual(root.__log.map(l => l.op), ['filter', 'next', 'next', 'select'])
 })
 test('render has three zones and escapes', () => {
   const r = rows([ok('O1', {stimulus: '<b>'})])

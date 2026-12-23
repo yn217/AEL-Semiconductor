@@ -65,6 +65,36 @@ export function nextUnprocessed(rows, state) {
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]))
 const COLS = ['viewpoint', 'preconditions', 'stimulus', 'expected', 'timing', 'observables', 'evidence', 'duplicate', 'reason']
 
+// Wires list selection, filter and "next unprocessed" to the DOM; every operation is appended to root.__log.
+export function mountGenerationView(root, rows, init = {}) {
+  let state = {filter: {}, selected: null, boundary: false, ...init}
+  const log = root.__log = []
+  const viewpoints = [...new Set(rows.map(r => r.viewpoint))]
+  const draw = () => {
+    const controls = '<div data-zone="controls">' +
+      viewpoints.map(v => `<button data-action="filter" data-viewpoint="${esc(v)}">${esc(v)}</button>`).join('') +
+      '<button data-action="clear-filter">all</button><button data-action="next">next unprocessed</button></div>'
+    root.innerHTML = controls + renderHtml(rows, state)
+    root.dataset.selected = state.selected ?? ''
+    root.dataset.filter = state.filter.viewpoint ?? ''
+    root.dataset.boundary = String(!!state.boundary)
+  }
+  root.addEventListener('click', e => {
+    const el = e.target.closest ? e.target.closest('[data-action],tr[data-key]') : null
+    if (!el) return
+    const a = el.dataset.action
+    if (a === 'next') state = nextUnprocessed(rows, state)
+    else if (a === 'filter') state = {...state, filter: {...state.filter, viewpoint: el.dataset.viewpoint}, boundary: false}
+    else if (a === 'clear-filter') state = {...state, filter: {}, boundary: false}
+    else if (el.dataset.key) state = {...state, selected: el.dataset.key, boundary: false}
+    else return
+    log.push({op: a || 'select', selected: state.selected, filter: state.filter, boundary: !!state.boundary})
+    draw()
+  })
+  draw()
+  return () => state
+}
+
 export function renderHtml(rows, state) {
   const list = applyFilter(rows, state.filter)
   const sel = rows.find(r => r.key === state.selected)
