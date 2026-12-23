@@ -1,0 +1,208 @@
+"""#174 / D20 (GREV-D01, GREV-D03, mid-write failure): real fixture, real HTTP. A candidate gap cannot jump to resolved,
+concurrent approvals leave exactly one winner (the late one gets 409), and a fault in the middle of a write leaves the
+draft workspace exactly as it was."""
+import json
+import shutil
+import sqlite3
+import sys
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Barrier, Thread
+from types import SimpleNamespace
+from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / 'tests'))
+import gap_drafts
+import model_loader
+import serve
+from test_gap_draft_canonical_http import ANCHOR, CASE, EXPECTATION, canonical_digest
+
+
+def workspace_dump(project):
+    path = project / '.sael-workbench' / 'review.sqlite'
+    if not path.exists():
+        return None
+    db = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)
+    try:
+        has_table = db.execute("SELECT 1 FROM sqlite_master WHERE name='draft_revision'").fetchone()
+        return (db.execute('PRAGMA user_version').fetchone()[0],
+                sorted(db.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()),
+                db.execute('SELECT * FROM draft_revision ORDER BY draft_id, revision').fetchall() if has_table else [])
+    finally:
+        db.close()
+
+
+class GapReviewHttp(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.project = Path(self.temp.name) / 'sync_fifo'
+        shutil.copytree(ROOT / 'examples' / 'sync_fifo', self.project)
+        self.state = serve.State(SimpleNamespace(project=self.project, profile=None, server_port=8765,
+                                                 task_providers=(), task_adapters={}, external_send_enabled=False))
+        self.state.publish(model_loader.load(self.project))
+
+        class Handler(serve.Handler):
+            def log_message(self, *_args):
+                pass
+        self.server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+        self.server.project, self.server.state = self.project, self.state
+        self.thread = Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.thread.join, 2)
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.base = f'http://127.0.0.1:{self.server.server_port}'
+
+    def call(self, path, body=None):
+        headers = {'X-SAEL-Session': self.state.token}
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            headers.update({'Content-Type': 'application/json', 'Origin': self.base, 'X-SAEL-Confirm': 'yes'})
+        try:
+            with urlopen(Request(self.base + path, data=data, headers=headers, method='POST' if data else 'GET'), timeout=30) as r:
+                return r.status, json.loads(r.read())
+        except HTTPError as error:
+            return error.code, json.loads(error.read() or b'{}')
+
+    def snapshot(self):
+        return self.state.versions[0].snapshot_id
+
+    def gaps(self):
+        status, listing = self.call('/api/v1/gaps?' + urlencode(dict(snapshot=self.snapshot(), start=0, size=100)))
+        self.assertEqual(status, 200, listing)
+        return listing
+
+    def candidate_gap(self):
+        preview = self.project / 'analysis' / 'interaction-preview.json'
+        data = json.loads(preview.read_text(encoding='utf-8'))
+        next(e for e in data['cases'][0]['expectations'] if e['id'] == 'E3')['value'] = ''   # a stated source, no stated value
+        preview.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
+        self.state.publish(model_loader.load(self.project))
+        for gap in self.gaps()['gaps']:
+            status, view = self.call('/api/v1/gap-review?' + urlencode(dict(snapshot=self.snapshot(), gap=gap['id'])))
+            if status == 200 and view['basis']['approvable'] is True and view['state']['review'] == 'candidate':
+                return gap['id']
+        self.fail('no approvable candidate gap in the edited fixture')
+
+    def view(self, gap_id):
+        status, view = self.call('/api/v1/gap-review?' + urlencode(dict(snapshot=self.snapshot(), gap=gap_id)))
+        self.assertEqual(status, 200, view)
+        return view
+
+    def review(self, view, gap_id, action, identity, **changes):
+        body = dict(id='GA-' + identity * 32, gapId=gap_id, expectedRevision=view['state']['revision'],
+                    expectedDigest=view['state']['digest'], previousActionId=view['state']['head'],
+                    snapshotId=self.snapshot(), profileId=self.state.versions[0].profile, action=action,
+                    reason='reviewed', relatedRefs=[], actorId='reviewer', limitedScopeAcknowledged=True,
+                    confirmedByUser=True)
+        if action in ('recheck', 'resolve'):
+            body['expectedCurrentDigest'] = view['currentDigest']
+        return self.call('/api/v1/gap-review', dict(body, **changes))
+
+    def test_a_candidate_cannot_go_straight_to_resolved(self):
+        gap_id = self.candidate_gap()
+        before = canonical_digest(self.project)
+        self.assertNotIn('resolve', self.view(gap_id)['actions'])
+        # accept_risk is refused for a candidate but creates the journal row, so the resolve below reaches the
+        # state machine instead of being turned away only because no review exists yet.
+        self.assertEqual(self.review(self.view(gap_id), gap_id, 'accept_risk', 'A')[0], 422)
+        for identity, action in (('B', 'resolve'), ('C', 'recheck')):
+            with self.subTest(action):
+                status, refused = self.review(self.view(gap_id), gap_id, action, identity)
+                self.assertIn(status, (409, 422), refused)
+        after = self.view(gap_id)
+        self.assertEqual((after['state']['review'], after['state']['disposition'], after['state']['head']),
+                         ('candidate', 'open', None))
+        self.assertEqual(list(after['state']['history']), [])
+        listing = self.gaps()
+        self.assertEqual((listing['resolved'], listing['confirmed']), (0, 0))
+        self.assertEqual(canonical_digest(self.project), before)
+        # control: the same gap does confirm, but confirmed-and-open still cannot resolve without a recheck
+        status, confirmed = self.review(after, gap_id, 'confirm', 'D')
+        self.assertEqual((status, confirmed['applied']), (200, True), confirmed)
+        self.assertNotIn('resolve', self.view(gap_id)['actions'])
+        self.assertIn(self.review(self.view(gap_id), gap_id, 'resolve', 'E')[0], (409, 422))
+        self.assertEqual(self.view(gap_id)['state']['disposition'], 'open')
+
+    def test_concurrent_approvals_leave_one_winner_and_the_late_one_gets_409(self):
+        gap_id = self.candidate_gap()
+        view = self.view(gap_id)
+        gate = Barrier(2)
+        results = {}
+
+        def attempt(identity):
+            gate.wait(10)
+            results[identity] = self.review(view, gap_id, 'confirm', identity)
+
+        threads = [Thread(target=attempt, args=(identity,)) for identity in ('A', 'B')]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(60)
+        self.assertEqual(sorted(status for status, _ in results.values()), [200, 409], results)
+        winner = next(i for i, (status, _) in results.items() if status == 200)
+        final = self.view(gap_id)
+        self.assertEqual((final['state']['review'], final['state']['head']), ('confirmed', 'GA-' + winner * 32))
+        self.assertEqual(list(final['state']['history']), ['GA-' + winner * 32])
+
+    def draft_body(self, ctx, **changes):
+        base = dict(expectedSnapshotId=ctx['snapshotId'], profileId=ctx['profileId'], previewDigest=ctx['previewDigest'],
+                    caseId=CASE, expectationId=EXPECTATION, anchorId=ANCHOR, draftId=None, expectedRevision=0,
+                    requestId='a' * 32, replacement=ctx['anchors'][ANCHOR]['text'] + ' (draft)', reason='clarify')
+        return dict(base, **changes)
+
+    def draft_context(self):
+        status, ctx = self.call('/api/v1/gap-drafts?' + urlencode(dict(snapshot=self.snapshot(), case=CASE,
+                                                                       expectation=EXPECTATION)))
+        self.assertEqual(status, 200, ctx)
+        return ctx
+
+    def fail_in_transaction(self):
+        real, calls = gap_drafts._json, []
+
+        def flaky(value):
+            calls.append(1)
+            if len(calls) == 2:      # the first call digests the request; the second builds the row inside the transaction
+                raise sqlite3.OperationalError('disk I/O error')
+            return real(value)
+        return patch.object(gap_drafts, '_json', flaky)
+
+    def test_a_fault_while_appending_a_revision_leaves_the_workspace_as_it_was(self):
+        ctx = self.draft_context()
+        status, saved = self.call('/api/v1/gap-drafts', self.draft_body(ctx))
+        self.assertEqual(status, 200, saved)
+        before, canonical = workspace_dump(self.project), canonical_digest(self.project)
+        update = self.draft_body(ctx, draftId=saved['draftId'], expectedRevision=1, requestId='b' * 32, replacement='second')
+        with self.fail_in_transaction():
+            status, failed = self.call('/api/v1/gap-drafts', update)
+        self.assertEqual(status, 503, failed)
+        self.assertEqual(workspace_dump(self.project), before)
+        self.assertEqual(canonical_digest(self.project), canonical)
+        status, retried = self.call('/api/v1/gap-drafts', update)           # nothing half-saved blocks the retry
+        self.assertEqual((status, retried['revision']), (200, 2), retried)
+
+    def test_a_fault_during_the_first_save_leaves_no_half_initialised_workspace(self):
+        ctx = self.draft_context()
+        canonical = canonical_digest(self.project)
+        with self.fail_in_transaction():
+            status, failed = self.call('/api/v1/gap-drafts', self.draft_body(ctx))
+        self.assertEqual(status, 503, failed)
+        self.assertEqual(canonical_digest(self.project), canonical)
+        self.assertEqual(self.draft_context()['draftCount'], 0)             # reading still works
+        status, retried = self.call('/api/v1/gap-drafts', self.draft_body(ctx))
+        self.assertEqual(status, 200, retried)
+        self.assertEqual(retried['revision'], 1)
+        self.assertEqual(self.draft_context()['draftCount'], 1)
+
+
+if __name__ == '__main__':
+    unittest.main()
