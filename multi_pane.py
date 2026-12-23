@@ -95,6 +95,20 @@ class SelectionCoordinator:
         return {"status": "accepted", "reasons": [], "reveals": reveals,
                 "related": related, "outcomes": outcomes}
 
+    def search(self, selection, index):
+        """Trace lookup in an in-memory index {stableId: [link,...]}. Links keep the
+        index order (no ordering priority is specified), and the response echoes the
+        selection's token/context so resolve() can check it."""
+        links = [dict(l) for l in index.get(selection["stableId"], [])]
+        return {"token": selection["token"], "contextEpoch": selection["contextEpoch"],
+                "snapshotId": selection["snapshotId"], "profileId": selection["profileId"],
+                "links": links}
+
+    def run(self, stable_id, source_pane, index, panes):
+        """UserSelection -> token -> trace search -> resolve (context check, target panes, reveal)."""
+        selection = self.user_select(stable_id, source_pane)
+        return self.resolve(self.search(selection, index), panes)
+
     def reveal_event(self, reveal, user_initiated=False):
         """Programmatic reveals never re-enter user_select."""
         if not user_initiated:

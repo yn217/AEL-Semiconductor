@@ -342,6 +342,22 @@ def test_sync_d07_fault():
     assert out["layoutMode"] == "two" and len(out["panes"]) == 3, "fixture must hold 3 panes so retention is observable"
 
 
+import unittest  # noqa: E402
+
+
+class MultiPaneAcceptanceTests(unittest.TestCase):
+    pass
+
+
+def _wrap(fn):
+    return lambda self: fn()
+
+
+for _n, _f in list(globals().items()):
+    if _n.startswith("test_") and callable(_f):
+        setattr(MultiPaneAcceptanceTests, _n, _wrap(_f))
+
+
 if __name__ == "__main__":
     failed = []
     for name, fn in sorted(list(globals().items())):

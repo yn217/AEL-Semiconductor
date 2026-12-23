@@ -48,6 +48,7 @@ export function setFollow(ws,paneId,on){
 export function applyReveal(ws,paneId,tab,viewState){
   const target=pane(ws,paneId)
   if(!target||target.followMode==='off'||target.pinned.includes(target.activeTab))return {ws,applied:false}
+  if(tab.snapshotId!==ws.context.snapshotId||tab.profileId!==ws.context.profileId)return {ws,applied:false}
   const next=clone(ws), copy=pane(next,paneId), key=tabKey(tab)
   if(!copy.tabs.some(item=>tabKey(item)===key))copy.tabs.push(tab)
   copy.activeTab=key
