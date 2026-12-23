@@ -31,6 +31,32 @@ class SecurityConfidentialityTest(unittest.TestCase):
     def test_zones_separated(self):
         self.assertEqual(len(set(sc.ZONES)), 5)
 
+    def _zones(self, dep_root):
+        T = sc.TrustBoundary
+        return [T("p", (str(self.root),), ("read",), zone="project_root"),
+                T("d", (str(dep_root),), ("read",), zone="dependency_root"),
+                T("c", (), ("read",), "loopback", zone="core_api"),
+                T("b", (), (), "loopback", zone="browser"),
+                T("x", (), ("send",), zone="external_provider")]
+
+    def test_zone_separation_ok_and_dependency_vs_project_root(self):
+        zones = self._zones(self.outside)
+        self.assertEqual(sc.check_zone_separation(zones), [])
+        self.assertEqual(sc.evaluate_zone_path(zones, "project_root", self.root / "a").decision, sc.ALLOW)
+        self.assertEqual(sc.evaluate_zone_path(zones, "project_root", self.outside / "a").decision, sc.DENY)
+        self.assertEqual(sc.evaluate_zone_path(zones, "dependency_root", self.outside / "a").decision, sc.ALLOW)
+        self.assertEqual(sc.evaluate_zone_path(zones, "dependency_root", self.root / "a").decision, sc.DENY)
+
+    def test_zone_separation_rejects_overlap_duplicate_undefined(self):
+        nested = self.root / "deps"
+        nested.mkdir()
+        self.assertTrue(sc.check_zone_separation(self._zones(nested)))
+        self.assertEqual(sc.evaluate_zone_path(self._zones(nested), "project_root", self.root).decision, sc.UNKNOWN)
+        dup = self._zones(self.outside) + [sc.TrustBoundary("p2", (), (), zone="browser")]
+        self.assertTrue(sc.check_zone_separation(dup))
+        self.assertTrue(sc.check_zone_separation([sc.TrustBoundary("n", ())]))
+        self.assertEqual(sc.evaluate_zone_path(self._zones(self.outside)[:2], "browser", self.root).decision, sc.UNKNOWN)
+
     def test_path_inside_and_outside(self):
         self.assertEqual(sc.evaluate_path(self.boundary, self.root / "a.sv").decision, sc.ALLOW)
         self.assertEqual(sc.evaluate_path(self.boundary, self.outside / "a.sv").decision, sc.DENY)
