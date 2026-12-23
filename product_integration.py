@@ -7,6 +7,7 @@ from release_gate import scope_digest, identified_human_approval
 
 
 STATUSES = ("pass", "fail", "incomplete", "not_run", "NA", "stale")
+APPLICABILITIES = ("required", "NA", "not_applicable")
 RESULTS = {"pass", "fail"}
 ARTIFACT_KINDS = {"screenshot", "json_expectation", "execution_log", "test_spec"}
 EVIDENCE_FIELDS = ("testId", "commit", "fixtureDigest", "environment", "command", "expected", "actual", "result")
@@ -57,7 +58,15 @@ def evaluate_gate(gate, evidence_by_ref, commit, fixture_digest, approvals=None)
     declared = gate.get("status")
     if declared not in STATUSES:
         return _result(gate, "unknown", f"status {declared!r} is not one of {'/'.join(STATUSES)}")
-    if declared == "NA" or gate.get("applicability") in ("NA", "not_applicable"):
+    applicability = gate.get("applicability")
+    if applicability not in APPLICABILITIES:
+        return _result(gate, "unknown", f"applicability {applicability!r} is not one of {'/'.join(APPLICABILITIES)}")
+    refs_field = gate.get("evidenceRefs")
+    if refs_field is not None and (not isinstance(refs_field, list) or any(not isinstance(r, str) for r in refs_field)):
+        return _result(gate, "unknown", "evidenceRefs must be a list of strings")
+    if gate.get("blockingReason") is not None and not isinstance(gate.get("blockingReason"), str):
+        return _result(gate, "unknown", "blockingReason must be a string")
+    if declared == "NA" or applicability in ("NA", "not_applicable"):
         approval = (approvals or {}).get(gate.get("naApprovalRef"))
         if declared != "NA" or not isinstance(approval, dict) or not _text(approval.get("approver")) \
                 or not _text(approval.get("rationale")):

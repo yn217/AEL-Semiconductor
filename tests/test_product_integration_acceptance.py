@@ -97,15 +97,15 @@ class ReleaseDetail(Fixture):
                 self.evidence[0][field] = original
         self.assertReady()
 
-    @unittest.expectedFailure
     def test_rel_d03_oracle_flags_stale_and_synthetic_on_execution_evidence(self):
         for flags in ORACLES["REL-D03"]["input"]["evidence"]:
             with self.subTest(flags=flags):
+                original = dict(self.evidence[0])
                 self.evidence[0].update(flags)
                 self.assertNotEqual(self.run_gate()["decision"], "ready_for_review",
                                     "stale/synthetic evidence accepted; validEvidenceCount must be 0")
-                for key in flags:
-                    self.evidence[0].pop(key)
+                self.evidence[0].clear()
+                self.evidence[0].update(original)
         self.assertReady()
 
     def test_rel_d04_later_scope_not_mixed_into_mvp(self):

@@ -79,6 +79,21 @@ class ProductIntegrationTest(unittest.TestCase):
         self.assertEqual(run(g, approvals={"ap": {"approver": "yn217"}})["status"], "unknown")
         self.assertEqual(run(g, approvals={"ap": {"approver": "yn217", "rationale": "out of scope"}})["status"], "NA")
 
+    def test_applicability_undefined_or_invalid_unknown(self):
+        g = gate()
+        del g["applicability"]
+        self.assertEqual(run(g)["status"], "unknown")
+        for bad in (None, "", "optional", "REQUIRED", 1, ["required"]):
+            with self.subTest(applicability=bad):
+                self.assertEqual(run(gate(applicability=bad))["status"], "unknown")
+
+    def test_malformed_evidence_refs_and_blocking_reason_unknown(self):
+        for bad in ("e1", [1], {"e1": 1}):
+            with self.subTest(evidenceRefs=bad):
+                self.assertEqual(run(gate(evidenceRefs=bad))["status"], "unknown")
+        self.assertEqual(run(gate(blockingReason=5))["status"], "unknown")
+        self.assertEqual(run(gate(evidenceRefs=[], blockingReason="waiting"))["status"], "not_run")
+
     def test_not_applicable_with_pass_status_unknown(self):
         self.assertEqual(run(gate(applicability="NA"))["status"], "unknown")
 

@@ -228,7 +228,8 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None, findings=None
             if item.get("gateId") != gate_id or any(item.get(k) != scope.get(k) for k in identity):
                 block("EVIDENCE_IDENTITY_MISMATCH", ref)
                 continue
-            if item.get("provenance") != "execution" or item.get("result") != "pass":
+            if (item.get("provenance") != "execution" or item.get("result") != "pass"
+                    or item.get("freshness") == "stale" or item.get("synthetic") is True):
                 block("EVIDENCE_NOT_PASS", ref)
                 continue
             if not reproducible_execution(item):
