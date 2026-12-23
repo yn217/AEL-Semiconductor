@@ -9,12 +9,15 @@ from hashlib import sha256
 import json
 
 OBLIGATION = 'obligation'
-GAP = 'gap'
+GAP = 'gap'              # the spec is silent or ambiguous
+UNKNOWN = 'unknown'      # not judged: the input lacks what the judgement needs
+DIAGNOSTIC = 'diagnostic'  # a definite finding about the spec itself (e.g. unreachable state)
+_PREFIX = {OBLIGATION: 'OBL-', GAP: 'GAP-', UNKNOWN: 'UNK-', DIAGNOSTIC: 'DIA-'}
 
 
 def _item(group, kind, scope, detail, anchors, expected=None):
     seed = json.dumps([group, kind, scope, detail], sort_keys=True, ensure_ascii=False, separators=(',', ':'))
-    return dict(id=('OBL-' if group == OBLIGATION else 'GAP-') + sha256(seed.encode()).hexdigest()[:16].upper(),
+    return dict(id=_PREFIX[group] + sha256(seed.encode()).hexdigest()[:16].upper(),
                 group=group, kind=kind, scope=scope, detail=detail, expected=expected,
                 sourceAnchorRefs=sorted(anchors or []), reviewState='candidate', generated=True)
 
@@ -45,6 +48,49 @@ def _validate_fsm(fsm):
               'Concurrent events must be a list of two event names')
     for rule in fsm.get('eventPriority', []):
         _need(isinstance(rule, dict) and isinstance(rule.get('events'), list) and rule.get('events'), 'Malformed eventPriority rule')
+    for move in fsm.get('transitions', []):
+        _need(move.get('actions') is None or (isinstance(move['actions'], list) and all(isinstance(a, str) for a in move['actions'])),
+              'Transition actions must be a list of strings')
+    codes = {}
+    width = fsm.get('stateWidth')
+    _need(width is None or (type(width) is int and width >= 1), 'stateWidth must be a positive integer')
+    for state in fsm.get('states', []):
+        code = state.get('encoding')
+        if code is None:
+            continue
+        _need(type(code) is int and code >= 0 or isinstance(code, str) and code, 'State encoding must be a non-negative integer or a non-empty string')
+        _need(width is None or type(code) is not int or code < 2 ** width, 'State encoding does not fit stateWidth: ' + state['id'])
+        _need(code not in codes, 'Duplicate state encoding %r: %s and %s' % (code, codes.get(code), state['id']))
+        codes[code] = state['id']
+    initial = fsm.get('initialState')
+    _need(initial is None or initial in [s['id'] for s in fsm.get('states', [])], 'initialState is not a known state')
+
+
+def _reachability(fsm, states, events, by_pair, hold, unlisted, anchors):
+    initial = fsm.get('initialState')
+    if initial is None:
+        return [_item(UNKNOWN, 'fsm_reachability_unknown', dict(state=s), 'no initial state is stated, reachability is not judged', anchors)
+                for s in states]
+    seen, todo = {initial}, [initial]
+    while todo:
+        for event in events:
+            for move in by_pair.get((todo[-1], event), []):
+                if move['to'] not in seen:
+                    seen.add(move['to'])
+                    todo.insert(0, move['to'])
+        todo.pop()
+    open_pairs = sorted((s, e) for s in seen for e in events if not by_pair.get((s, e)) and hold != 'implicit_hold' and unlisted != 'forbidden')
+    out = []
+    for state in states:
+        if state in seen:
+            continue
+        if open_pairs:
+            out.append(_item(UNKNOWN, 'fsm_reachability_unknown', dict(state=state),
+                             'not reached by listed transitions, but the spec is silent for %d reached (state, event) pairs' % len(open_pairs), anchors))
+        else:
+            out.append(_item(DIAGNOSTIC, 'fsm_unreachable_state', dict(state=state, initial=initial),
+                             'no sequence of listed transitions from the initial state reaches this state', anchors))
+    return out
 
 
 def fsm_obligations(fsm):
@@ -93,6 +139,16 @@ def fsm_obligations(fsm):
                 out.append(_item(OBLIGATION, kind, dict(scope, transition=move['id']),
                                  'listed transition' if kind == 'fsm_transition' else 'explicit self-loop',
                                  move.get('sourceAnchors'), move['to']))
+                # State update and output/resource side effects are separate expectations; a self-loop keeps its actions.
+                if move.get('actions') is not None:
+                    out.append(_item(OBLIGATION, 'fsm_self_loop_action' if kind == 'fsm_hold' else 'fsm_action',
+                                     dict(scope, transition=move['id']), 'side effects of the transition, judged apart from the state',
+                                     move.get('sourceAnchors'), list(move['actions'])))
+                elif kind == 'fsm_hold':
+                    out.append(_item(GAP, 'fsm_self_loop_action_undefined', dict(scope, transition=move['id']),
+                                     'self-loop is listed but its output/resource side effects are not stated',
+                                     move.get('sourceAnchors')))
+    out.extend(_reachability(fsm, states, events, by_pair, hold, unlisted, policy_anchors))
     # Events that can be true in the same cycle (e.g. start and reset): different destinations need a sourced winner.
     rules = {frozenset(r['events']): r for r in fsm.get('eventPriority', []) if r.get('anchors') and r.get('winner')}
     for pair in fsm.get('concurrentEvents', []):
@@ -114,6 +170,100 @@ def fsm_obligations(fsm):
                                  + ('' if left and right else ' (one event has no listed transition in this state)'),
                                  _anchors(rule and rule.get('anchors'), *(m.get('sourceAnchors') for m in left + right))))
     return sorted(out, key=lambda r: (r['group'], r['kind'], json.dumps(r['scope'], sort_keys=True)))
+
+
+def same_address_result(policy, old, new, previous_output):
+    """Oracle for one same-address read/write cycle: the read response and the memory update are judged apart."""
+    if policy not in ('old', 'new', 'no_change'):
+        raise ValueError('Same-address policy must be old, new or no_change')
+    return dict(readResult=dict(old=old, new=new, no_change=previous_output)[policy])
+
+
+def bank_of(memory, address):
+    count = memory.get('bankCount', 1)
+    if count == 1:
+        return 0
+    mapping = memory.get('addressMapping')
+    if isinstance(mapping, list) and len(mapping) == memory['depth'] and all(type(b) is int and 0 <= b < count for b in mapping):
+        return mapping[address]
+    return None  # bank mapping is not stated: never guessed
+
+
+def classify_accesses(memory, first, second):
+    """Relation of two accesses {op, address, mask?}: address relation and, for two writes, mask relation."""
+    depth, width = memory['depth'], memory['width']
+    for access in (first, second):
+        _need(isinstance(access, dict) and access.get('op') in ('read', 'write') and type(access.get('address')) is int,
+              'Each access needs op (read/write) and an integer address')
+        mask = access.get('mask')
+        _need(mask is None or (type(mask) is int and 0 <= mask < 2 ** width), 'Access mask must fit the memory width')
+    if not all(0 <= a['address'] < depth for a in (first, second)):
+        address = 'out_of_range'
+    elif first['address'] == second['address']:
+        address = 'same_address'
+    else:
+        banks = bank_of(memory, first['address']), bank_of(memory, second['address'])
+        address = 'unknown_bank' if None in banks else 'same_bank_different_address' if banks[0] == banks[1] else 'different_bank'
+    mask = None
+    if first['op'] == second['op'] == 'write':
+        masks = first.get('mask'), second.get('mask')
+        mask = 'unknown' if None in masks else 'overlap' if masks[0] & masks[1] else 'disjoint'
+    return dict(address=address, mask=mask)
+
+
+def _memory_extension(memory, ports, reads, writes, anchors):
+    count = memory.get('bankCount', 1)
+    _need(type(count) is int and count >= 1, 'bankCount must be a positive integer')
+    out = []
+    for port in ports:
+        latency = port.get('readLatency')
+        _need(latency is None or (type(latency) is int and latency >= 0), 'readLatency must be a non-negative integer')
+        if latency is not None and 'r' in port['kind']:
+            out.append(_item(OBLIGATION, 'mem_read_latency', dict(port=port['id']),
+                             'request accepted at the clock edge, data presented after the stated latency', anchors,
+                             dict(acceptedAt='clock_edge', presentedAfterCycles=latency)))
+    if memory.get('initializationPolicy'):
+        out.append(_item(OBLIGATION, 'mem_initialization', {}, 'content after reset/power-up', anchors, memory['initializationPolicy']))
+    if count > 1 and bank_of(memory, 0) is None:
+        out.append(_item(GAP, 'mem_bank_mapping_undefined', dict(bankCount=count),
+                         'several banks are stated but the address to bank mapping is not', anchors))
+    policy = memory.get('sameAddressPolicy')
+    if writes and reads and policy in ('old', 'new', 'no_change'):
+        result = memory.get('sameAddressWriteResult')
+        if result in ('written', 'not_written'):
+            out.append(_item(OBLIGATION, 'mem_same_address_update', dict(readPorts=reads, writePorts=writes),
+                             'memory content after a same-address read and write, judged apart from the read response', anchors, result))
+        else:
+            out.append(_item(UNKNOWN, 'mem_same_address_update_unknown', dict(readPorts=reads, writePorts=writes),
+                             'the read response is stated but whether the write updates the memory is not', anchors))
+    if policy == 'no_change' and reads:
+        out.append(_item(OBLIGATION, 'mem_read_output_hold', dict(readPorts=reads), 'no-change keeps the previous read output', anchors,
+                         'previous_output'))
+    return out
+
+
+def memory_port_combinations(memory):
+    """Port-pair enumeration: address/mask relations to cover, and clock-domain findings per pair."""
+    memory_obligations(memory)  # same validation
+    ports, anchors, out = memory.get('ports', []), memory.get('sourceAnchors'), []
+    count = memory.get('bankCount', 1)
+    for i, first in enumerate(ports):
+        for second in ports[i + 1:]:
+            ops = sorted(set(op for p in (first, second) for op, flag in (('read', 'r'), ('write', 'w')) if flag in p['kind']))
+            both_write = 'w' in first['kind'] and 'w' in second['kind']
+            relations = ['same_address', 'same_bank_different_address'] + (['different_bank'] if count > 1 else [])
+            out.append(_item(OBLIGATION, 'mem_port_combination', dict(ports=[first['id'], second['id']], operations=ops),
+                             'every address relation of this port pair needs its own expectation', anchors,
+                             dict(addressRelations=relations, maskRelations=['overlap', 'disjoint'] if both_write else [])))
+            d1, d2 = first.get('domainRef'), second.get('domainRef')
+            if d1 is None or d2 is None:
+                if (d1 is None) != (d2 is None):
+                    out.append(_item(UNKNOWN, 'mem_domain_unknown', dict(ports=[first['id'], second['id']]),
+                                     'one port has no clock domain, the collision timing is not judged', anchors))
+            elif d1 != d2:
+                out.append(_item(GAP, 'mem_cross_domain_undefined', dict(ports=[first['id'], second['id']], domains=sorted([d1, d2])),
+                                 'ports in different clock domains have no common edge, so the collision instant is undefined', anchors))
+    return out
 
 
 def memory_obligations(memory):
@@ -158,4 +308,56 @@ def memory_obligations(memory):
     if memory.get('byteMask'):
         out.append(_item(OBLIGATION, 'mem_mask_isolation', dict(writePorts=writes), 'unmasked bytes keep their value',
                          anchors, 'unchanged'))
+    out.extend(_memory_extension(memory, ports, reads, writes, anchors))
     return sorted(out, key=lambda r: (r['group'], r['kind'], json.dumps(r['scope'], sort_keys=True)))
+
+
+def _digest(spec):
+    return sha256(json.dumps(spec, sort_keys=True, ensure_ascii=False, separators=(',', ':')).encode()).hexdigest()
+
+
+def build_record(kind, spec, snapshot_id, profile_id):
+    """Candidate record bound to the exact spec, snapshot and profile it was expanded from."""
+    if kind == 'fsm':
+        items = fsm_obligations(spec)
+    elif kind == 'memory':
+        items = sorted(memory_obligations(spec) + memory_port_combinations(spec),
+                       key=lambda r: (r['group'], r['kind'], json.dumps(r['scope'], sort_keys=True)))
+    else:
+        raise ValueError('kind must be fsm or memory')
+    _need(isinstance(snapshot_id, str) and snapshot_id and isinstance(profile_id, str) and profile_id,
+          'snapshotId and profileId are required')
+    counts = {}
+    for item in items:
+        counts[item['group']] = counts.get(item['group'], 0) + 1
+    return dict(kind=kind, snapshotId=snapshot_id, profileId=profile_id, specDigest=_digest(spec), counts=counts, items=items)
+
+
+def record_status(record, spec, snapshot_id, profile_id):
+    """'current' only if the record still matches the spec, snapshot and profile; otherwise 'stale' (never a pass)."""
+    same = (record.get('specDigest'), record.get('snapshotId'), record.get('profileId')) == (_digest(spec), snapshot_id, profile_id)
+    return 'current' if same else 'stale'
+
+
+def main(argv=None, out=None):
+    import argparse
+    import sys
+    parser = argparse.ArgumentParser(description='Expand an FSM or memory spec description into candidate obligations')
+    parser.add_argument('kind', choices=['fsm', 'memory'])
+    parser.add_argument('spec', help='JSON file with the neutral spec description')
+    parser.add_argument('--snapshot', required=True)
+    parser.add_argument('--profile', required=True)
+    args = parser.parse_args(argv)
+    try:
+        with open(args.spec, encoding='utf-8') as handle:
+            spec = json.load(handle)
+        record = build_record(args.kind, spec, args.snapshot, args.profile)
+    except (OSError, ValueError) as error:
+        print('error: %s' % error, file=sys.stderr)
+        return 2
+    print(json.dumps(record, ensure_ascii=False, indent=2), file=out or sys.stdout)
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
