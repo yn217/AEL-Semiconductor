@@ -104,5 +104,37 @@ class SpecEditorModel(unittest.TestCase):
         self.assertEqual([r["state"] for r in res], ["manual_review", "manual_review"])
 
 
+    def test_base_version_match_and_conflict(self):
+        d = draft(op(1))
+        self.assertEqual(m.check_base_version(d, "snap-1", D), {"state": "match", "reasons": []})
+        r = m.check_base_version(d, "snap-2", "b" * 64)
+        self.assertEqual(r["state"], "conflict")
+        self.assertEqual(r["reasons"], ["snapshot_mismatch", "digest_mismatch"])
+        self.assertEqual(m.check_base_version(d, "snap-1", "b" * 64)["reasons"], ["digest_mismatch"])
+        self.assertEqual(m.check_base_version(d, "snap-2", D)["reasons"], ["snapshot_mismatch"])
+
+    def test_base_version_unknown_not_match(self):
+        d = draft(op(1))
+        for sid, dig in ((None, D), ("snap-1", None), ("snap-1", "xyz"), ("draft:s", D), ("", D)):
+            self.assertEqual(m.check_base_version(d, sid, dig)["state"], "unknown")
+        self.assertEqual(m.check_base_version([], "snap-1", D)["state"], "unknown")
+        self.assertEqual(m.check_base_version({}, "snap-1", D)["state"], "unknown")
+
+    def test_profile_is_not_a_draft_field(self):
+        self.assertIn("unknown_field", codes(m.check_draft(draft(profileId="p1"))))
+
+    def test_row_move_unknown_and_empty(self):
+        self.assertEqual(m.resolve_row_move([], []), [])
+        res = m.resolve_row_move([], [{"digest": "r1"}])
+        self.assertEqual(res, [{"index": 0, "state": "unknown", "anchorId": None}])
+        res = m.resolve_row_move([{"anchorId": "a1", "digest": "r1"}], [])
+        self.assertEqual(res, [])
+
+    def test_all_spec_statuses_accepted(self):
+        for s in ("read_only", "editing", "dirty", "validating", "review_ready", "submitted",
+                  "conflict", "discarded"):
+            self.assertEqual(m.check_draft(draft(op(1), status=s)), [], s)
+
+
 if __name__ == "__main__":
     unittest.main()
