@@ -1,8 +1,7 @@
 """#354 / docs/47 section 7 and 9.5 acceptance tests on temporary fixtures (not product output).
 
 Expected values are hand-derived from the fixture below, not copied from implementation output.
-Items whose implementation does not exist yet (#351 ordering analysis, #352/#353 viewer) fail
-on purpose; they are not skipped or xfailed.
+Order checks are in power_order, link derivation in power_view.
 """
 import importlib
 import sys
@@ -52,7 +51,6 @@ class PowerAcceptance(unittest.TestCase):
         c["domains"][0]["transitionRefs"] = []
         self.assertEqual(status_of(register(c), "request_x_power_down"), ["unknown"])
 
-    @unittest.expectedFailure
     def test_47_AT_02_missing_order_detected_with_basis(self):
         check = require("power_order", "check_sequence")
         good = check([dict(id="isolate"), dict(id="power_off")], dict(before=[("isolate", "power_off")]))
@@ -72,7 +70,6 @@ class PowerAcceptance(unittest.TestCase):
         self.assertEqual(pc.unknown_facts(bundle()[2]),
                          [("clockPolicy", "unknown"), ("resetPolicy", "not_applicable")])
 
-    @unittest.expectedFailure
     def test_47_AT_04_gui_bidirectional_navigation(self):
         nav = require("power_view", "navigation_links")
         self.assertTrue(nav(register(contract())))
@@ -87,26 +84,22 @@ class PowerAcceptance(unittest.TestCase):
             self.assertEqual(status_by_id(r, cid), expected)
             self.assertFalse(r["complete"])
 
-    @unittest.expectedFailure
     def test_PWR_D01_isolation_before_power_off(self):
         check = require("power_order", "check_isolation_before_off")
         self.assertEqual(check([dict(id="isolate"), dict(id="power_off")])["findings"], [])
         self.assertTrue(check([dict(id="power_off")])["findings"])
 
-    @unittest.expectedFailure
     def test_PWR_D02_no_accept_before_restore(self):
         check = require("power_order", "check_accept_after_restore")
         self.assertEqual(check([dict(id="restore"), dict(id="accept")])["findings"], [])
         self.assertTrue(check([dict(id="accept"), dict(id="restore")])["findings"])
 
-    @unittest.expectedFailure
     def test_PWR_D03_retained_and_non_retained_separated(self):
         split = require("power_order", "split_retention")
         out = split(bundle(), retained=["REG-CTX"], non_retained=["REG-TMP"])
         self.assertEqual(out["retained"], ["REG-CTX"])
         self.assertEqual(out["non_retained"], ["REG-TMP"])
 
-    @unittest.expectedFailure
     def test_PWR_D04_in_flight_is_tbd_not_filled(self):
         status = require("power_order", "in_flight_expectation")
         self.assertEqual(status(dict(drain=None, abort=None, hold=None))["status"], "unknown")
