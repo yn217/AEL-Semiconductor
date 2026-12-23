@@ -267,6 +267,79 @@ def classify_pair(left, right, solver=None, snapshot_id=None):
     return classify(left, right, results, snapshot_id)
 
 
+REVIEWABLE = ('exact', 'equivalence_candidate', 'left_included', 'right_included')
+
+
+def build_hash_index(patterns):
+    """Stage 1 index: signature_hash -> [pattern ids]. Patterns without a usable signature are skipped."""
+    index = {}
+    for p in patterns:
+        if normalize_signature({k: v for k, v in p.items() if k in FIELDS})['status'] != 'ok':
+            continue
+        index.setdefault(signature_hash(p), []).append(p.get('id'))
+    return index
+
+
+def _points(signature, key):
+    return {c.get(key) for c in signature.get('expectedChecks') or []
+            if isinstance(c, dict) and c.get(key) is not None}
+
+
+def _exclusion(target, other, observation_refs, times):
+    """Stage 2 reason to leave `other` out, or None. Missing information never excludes."""
+    for key, text in (('profileId', 'profile'), ('scopeRef', 'scope')):
+        if target.get(key) != other.get(key):
+            return '%s differs' % text
+    if observation_refs:
+        mine, theirs = _points(target, 'observationRef'), _points(other, 'observationRef')
+        if mine and theirs and not mine & theirs:
+            return 'no shared observation point'
+    if times:
+        mine, theirs = _points(target, 'time'), _points(other, 'time')
+        if mine and theirs and not mine & theirs:
+            return 'no shared time'
+    return None
+
+
+def find_candidates(target, pool, solver_results=None, snapshot_id=None, observation_refs=True, times=True):
+    """Staged search over many patterns (docs/82 7.2): (1) hash, (2) filter, (3)(4) classify, (5) review pending.
+
+    solver_results: {pool id: {'leftInRight': .., 'rightInLeft': ..}}. Every hit that could be merged starts as
+    review.state 'pending_review'; nothing here confirms it."""
+    solver_results = solver_results or {}
+    index = build_hash_index(pool)
+    target_ok = normalize_signature({k: v for k, v in target.items() if k in FIELDS})['status'] == 'ok'
+    exact_ids = set(index.get(signature_hash(target), [])) if target_ok else set()
+    candidates, excluded = [], []
+    for other in pool:
+        oid = other.get('id')
+        if oid is not None and oid == target.get('id'):
+            continue
+        if oid in exact_ids:
+            result = dict(classify(target, other), stage='hash')
+        else:
+            reason = _exclusion(target, other, observation_refs, times)
+            if reason:
+                excluded.append(dict(id=oid, reason=reason))
+                continue
+            result = dict(classify(target, other, solver_results.get(oid), snapshot_id), stage='classify')
+        pending = result['classification'] in REVIEWABLE
+        result['review'] = dict(state='pending_review' if pending else 'not_applicable')
+        candidates.append(result)
+    return dict(candidates=candidates, excluded=excluded)
+
+
+def confirm_candidate(candidate, reviewer, author_id=None):
+    """Stage 5 gate: only an independent human review confirms a reviewable candidate; returns a new dict."""
+    if candidate.get('classification') not in REVIEWABLE:
+        raise ValueError('classification %s cannot be confirmed' % candidate.get('classification'))
+    if not isinstance(reviewer, dict) or reviewer.get('kind') != 'human' or not reviewer.get('id'):
+        raise ValueError('Confirmation requires a human reviewer')
+    if author_id is not None and reviewer['id'] == author_id:
+        raise ValueError('Reviewer must be independent of the author')
+    return dict(candidate, review=dict(state='confirmed', reviewer=reviewer['id']))
+
+
 def propose_merge(left, right, survivor='left', approved=False, legacyEvidence=None, ids=None,
                   refutations=()):
     """Candidate only: never merges. Original obligations, ids and old evidence are kept as-is;
