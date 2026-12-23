@@ -132,6 +132,9 @@ class AT04BidirectionalNavigation(unittest.TestCase):
         hits = [p for p in ROOT.rglob("*") if p.suffix in (".js", ".mjs", ".html") and ".git" not in p.parts
                 and "node_modules" not in p.parts and "coherency" in p.read_text(encoding="utf-8", errors="ignore").lower()]
         self.assertTrue(hits, "no Workbench UI for coherency: spec <-> RTL/pattern navigation not implemented")
+        panel = (ROOT / "viewer" / "features" / "contracts" / "coherency-contract.mjs").read_text(encoding="utf-8")
+        self.assertIn("row.specAnchor", panel)
+        self.assertIn("row.rtlAnchor", panel)
 
 
 class AT05Staleness(unittest.TestCase):
