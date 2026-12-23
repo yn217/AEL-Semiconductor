@@ -566,6 +566,160 @@ class ReresolutionTests(unittest.TestCase):
         self.assertEqual(ed.reresolution_candidates({'items': ['x', {}]}, [5]), [])
 
 
+class StagedImpactTests(unittest.TestCase):
+    def stages(self, result):
+        return {r['stage']: r for r in result['stageResults']}
+
+    def test_unchanged_has_every_stage_empty(self):
+        r = ed.change_impact(stored(DATA), deepcopy(DATA))
+        self.assertEqual([s['stage'] for s in r['stageResults']], ed.IMPACT_STAGES)
+        self.assertTrue(all(s['state'] == 'none' and s['items'] == [] for s in r['stageResults']))
+
+    def test_stages_follow_file_include_definition_instance_connection_trace(self):
+        data = deepcopy(DATA)
+        data['sources'][1]['text'] = 'module leaf; `include "d.svh"\nendmodule'
+        data['includes'] = [dict(id='I1', path='d.svh', text='wire x;')]
+        data['includeEdges'] = {'F2': ['I1']}
+        old = stored(data)
+        new = deepcopy(data)
+        new['includes'][0]['text'] = 'wire y;'
+        r = ed.change_impact(old, new, traces={'top.u0': ['T1'], 'top': ['T0']})
+        s = self.stages(r)
+        self.assertEqual(r['scope'], 'instances')
+        self.assertEqual(s['changed_file']['items'], ['I1'])
+        self.assertEqual(s['include_dependency']['items'], ['F2'])
+        self.assertEqual(s['definition']['items'], ['leaf'])
+        self.assertEqual(s['instance']['items'], ['top.u0', 'top.u1'])
+        self.assertEqual(s['connection_type_dependency']['items']['connections'], ['top'])
+        self.assertEqual(s['trace_candidate']['items'], ['T1'])
+        self.assertEqual([x['stage'] for x in r['stageResults']], ed.IMPACT_STAGES)
+
+    def test_type_and_dependency_changes_are_unknown_not_narrowed(self):
+        new = deepcopy(DATA)
+        new['sources'][1]['text'] = 'module leaf; endmodule // x'
+        stage = self.stages(ed.change_impact(stored(DATA), new))['connection_type_dependency']
+        self.assertEqual(stage['state'], 'partial')
+        self.assertEqual((stage['items']['types'], stage['items']['dependencies']), ('unknown', 'unknown'))
+        self.assertEqual(self.stages(ed.change_impact(stored(DATA), new))['trace_candidate']['state'], 'unknown')
+
+    def test_profile_change_is_all_and_include_stage_is_unknown(self):
+        new = deepcopy(DATA)
+        new['defines']['B'] = '1'
+        s = self.stages(ed.change_impact(stored(DATA), new))
+        self.assertEqual(s['definition']['state'], 'all')
+        self.assertEqual(s['include_dependency']['state'], 'unknown')
+        self.assertEqual(s['instance']['items'], ['top', 'top.u0', 'top.u1'])
+
+    def test_parser_version_difference_invalidates_everything(self):
+        old = stored(DATA)
+        old['configDigest'] = 'older-parser-digest'
+        r = ed.change_impact(old, deepcopy(DATA))
+        self.assertEqual((r['scope'], r['changedParts']), ('all', ['parser']))
+        self.assertEqual(r['affectedPaths'], ['top', 'top.u0', 'top.u1'])
+
+    def test_include_change_without_edges_is_all(self):
+        data = deepcopy(DATA)
+        data['includes'] = [dict(id='I1', path='d.svh', text='a')]
+        data.pop('includeEdges')
+        old = stored(data)
+        new = deepcopy(data)
+        new['includes'][0]['text'] = 'b'
+        self.assertEqual(ed.change_impact(old, new)['scope'], 'all')
+
+    def test_package_only_file_change_cannot_be_narrowed(self):
+        data = deepcopy(DATA)
+        data['sources'].append(dict(id='F3', path='p.sv', text='package p; endpackage'))
+        old = stored(data)
+        new = deepcopy(data)
+        new['sources'][2]['text'] = 'package p; localparam A=1; endpackage'
+        r = ed.change_impact(old, new)
+        self.assertEqual((r['scope'], r['changedFiles']), ('all', ['F3']))
+
+
+class LineMoveApprovalTests(unittest.TestCase):
+    """docs/10 §1/§4: a position-only change keeps approval only for identical content that resolves uniquely."""
+
+    def setUp(self):
+        import json, shutil
+        import resolver
+        from source_index import open_source
+        self.resolver, self.open_source = resolver, open_source
+        fixture = ROOT / 'examples/sync_fifo'
+        self.anchor = json.loads((fixture / '.sael/anchors/ANC-RTL-WR-ACCEPT.json').read_text('utf8'))
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / 'project' / 'rtl/sync_fifo.sv'
+        shutil.copytree(fixture, Path(tmp.name) / 'project')
+        self.text = self.path.read_bytes().decode('utf8')
+
+    def resolve(self, text):
+        self.path.write_bytes(text.encode('utf8'))
+        return self.resolver.resolve(self.open_source(self.path), self.anchor)
+
+    def test_pure_line_move_keeps_content_and_resolves_to_shifted_span(self):
+        span = self.anchor['snapshot']['span']
+        found = self.resolve('// c\n' * 3 + self.text)
+        self.assertEqual(found['status'], 'resolved')
+        self.assertEqual(found['candidates'][0]['startLine'], span['startLine'] + 3)
+        self.assertEqual(found['candidates'][0]['endLine'], span['endLine'] + 3)
+
+    def test_move_with_edited_content_or_duplicate_does_not_resolve_as_unchanged(self):
+        line = self.anchor['snapshot']['span']['startLine']
+        rows = self.text.split('\n')
+        rows[line - 1] = rows[line - 1].replace('wr_en', 'wr_en_x', 1)
+        self.assertNotEqual(self.resolve('// c\n' + '\n'.join(rows))['status'], 'resolved')
+        rows = self.text.split('\n')
+        rows.insert(line, rows[line - 1])
+        self.assertEqual(self.resolve('\n'.join(rows))['status'], 'ambiguous')
+
+
+class IncrementalVersusFullTests(unittest.TestCase):
+    """Full re-analysis is the oracle: the narrowed set must cover every instance whose result really changed."""
+    LEAF = 'module leaf(input [3:0] a); endmodule\n'
+    TOP = 'module top; leaf u0(.a(4\'d0)); leaf u1(.a(4\'d1)); endmodule\n'
+
+    def data(self, leaf, top=None):
+        return dict(sources=[dict(id='A', path='leaf.sv', text=leaf), dict(id='B', path='top.sv', text=top or self.TOP)],
+                    includes=[], includeEdges={}, tops=['top'], defines={}, parameters={}, includeDirs=[], hasIncludes=False)
+
+    def signature(self, result):
+        import json
+        return {r['path']: json.dumps([r.get('connections'), r.get('parameterBindings')], sort_keys=True, default=str)
+                for r in result['items']}
+
+    def compare(self, leaf_after, top_after=None):
+        before, after = self.data(self.LEAF), self.data(leaf_after, top_after)
+        r0, r1 = elaboration.compile_profile(before), elaboration.compile_profile(after)
+        self.assertEqual((r0['status'], r1['status']), ('elaborated', 'elaborated'), (r0.get('diagnostics'), r1.get('diagnostics')))
+        old = dict(stored(before, r0['items']))
+        impact = ed.change_impact(old, after)
+        s0, s1 = self.signature(r0), self.signature(r1)
+        full = {p for p in set(s0) | set(s1) if s0.get(p) != s1.get(p)}
+        return impact, full
+
+    def test_interface_change_is_covered_by_the_narrowed_set(self):
+        impact, full = self.compare('module leaf(input [7:0] a); endmodule\n')
+        self.assertEqual(impact['scope'], 'instances')
+        self.assertTrue(full)
+        self.assertLessEqual(full, set(impact['affectedPaths']) | set(impact['connectionPaths']))
+        for path in impact['unaffectedPaths']:
+            self.assertNotIn(path, full - set(impact['connectionPaths']))
+
+    def test_body_only_change_changes_no_result_and_narrowed_set_is_still_a_superset(self):
+        impact, full = self.compare('module leaf(input [3:0] a); wire w; endmodule\n')
+        self.assertEqual(full, set())
+        self.assertEqual(impact['affectedPaths'], ['top.u0', 'top.u1'])
+
+    def test_top_only_change_never_misses_changed_instances(self):
+        impact, full = self.compare(self.LEAF, "module top; leaf u0(.a(4'd9)); leaf u1(.a(4'd1)); endmodule\n")
+        self.assertIn('top', impact['affectedPaths'])
+        self.assertLessEqual(full, set(impact['affectedPaths']))
+
+    def test_incremental_stays_optional(self):
+        impact, _ = self.compare('module leaf(input [7:0] a); endmodule\n')
+        self.assertEqual(impact['incremental'], 'optional')
+
+
 FRONTEND_SRC = """module leaf #(parameter W=4, localparam L=W*2)(input [W-1:0] a); endmodule
 module top #(parameter N=2); localparam M=1;
 leaf #(.W(8)) u0(.a(8'd0));

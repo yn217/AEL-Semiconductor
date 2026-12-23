@@ -912,6 +912,43 @@ def change_impact(stored, data, current_items=None, traces=None):
     else:
         ids = sorted({t for p in affected for t in traces.get(p, [])})
         trace = dict(status="known", candidates=ids)
-    return dict(base, stages=list(IMPACT_STAGES), traceCandidates=trace,
+    return dict(base, stages=list(IMPACT_STAGES), stageResults=_stage_results(stored, data, base, trace),
+                traceCandidates=trace,
                 reresolution=[] if current_items is None else reresolution_candidates(stored, current_items),
                 incremental="optional")
+
+
+def _include_closure(stored, data, files):
+    """Files reached from `files` by walking recorded include edges (included -> includers), plus the files themselves."""
+    maps = [m for m in ((stored or {}).get("includeEdges"), (data or {}).get("includeEdges")) if isinstance(m, dict)]
+    seen, frontier = set(files), list(files)
+    while frontier:
+        file = frontier.pop()
+        for parent in {a for m in maps for a, bs in m.items() if isinstance(bs, list) and file in bs}:
+            if parent not in seen:
+                seen.add(parent)
+                frontier.append(parent)
+    return seen
+
+
+def _stage_results(stored, data, base, trace):
+    """Per-stage invalidation in IMPACT_STAGES order; each stage is derived only from the earlier ones.
+    'unknown' stages are not narrowed: the spec names no rule to detect type or dependency (package/macro) changes."""
+    if base.get("scope") == "none":
+        return [dict(stage=s, state="none", items=[]) for s in IMPACT_STAGES]
+    items = [r for r in (stored or {}).get("items") or [] if isinstance(r, dict) and isinstance(r.get("path"), str)]
+    everything = base.get("scope") == "all"
+    files = list(base.get("changedFiles") or [])
+    state = "all" if everything else "narrowed"
+    reached = sorted(_include_closure(stored, data, files) - set(files)) if not everything else []
+    affected = set(base.get("affectedPaths") or [])
+    definitions = sorted({r["module"] for r in items if r["path"] in affected and isinstance(r.get("module"), str)})
+    return [
+        dict(stage="changed_file", state="known" if files else "unknown", items=files),
+        dict(stage="include_dependency", state="unknown" if everything else "known", items=reached),
+        dict(stage="definition", state=state, items=definitions),
+        dict(stage="instance", state=state, items=sorted(affected)),
+        dict(stage="connection_type_dependency", state="partial",
+             items=dict(connections=list(base.get("connectionPaths") or []), types="unknown", dependencies="unknown")),
+        dict(stage="trace_candidate", state=trace["status"], items=list(trace["candidates"])),
+    ]
