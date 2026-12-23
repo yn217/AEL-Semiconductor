@@ -1,10 +1,12 @@
 from copy import deepcopy
+import json
 from pathlib import Path
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from requirement_origin import (advance, analysis_label, candidate_issues, change_origin, derivation_state,
+from requirement_origin import (FINDING_KINDS, ORIGINS, PUBLICATION_STATES, RESOLUTION, REVIEW_STATES, SOLVER_STATUS,
+                                advance, analysis_label, candidate_issues, change_origin, derivation_state,
                                 filter_candidates, finding_issues, stale_ids, transition_issues, use_issues)
 
 SCOPE = dict(ip="FIFO", profile="default", revisionId="REV-A")
@@ -163,6 +165,113 @@ class FindingTest(unittest.TestCase):
         self.assertEqual(transition_issues(finding(resolutionState="CANDIDATE"), "CONFIRMED_GAP"),
                          ["transition_not_allowed"])
         self.assertEqual(transition_issues(finding(), "BOGUS"), ["invalid_resolution_state"])
+
+
+class PriorityTest(unittest.TestCase):
+    def test_reset_priority_needs_source_text(self):
+        base = cand("R", "INFERRED", reasoning="Reset usually wins", alternativeInterpretations=["Write wins", "undefined"])
+        self.assertEqual(candidate_issues(base), [])
+        for kind in ("CONVENTION", "AI_GUESS"):
+            c = dict(base, priority=dict(winner="Reset", loser="Write", basisKind=kind, basis=[EV]))
+            self.assertEqual(candidate_issues(c), ["priority_basis_not_source"])
+        c = dict(base, priority=dict(winner="Reset", loser="Write", basisKind="SOURCE", basis=[]))
+        self.assertEqual(candidate_issues(c), ["priority_evidence_missing"])
+        c = dict(base, priority=dict(winner="Reset", loser="", basisKind="SOURCE", basis=[EV]))
+        self.assertEqual(candidate_issues(c), ["priority_parties_missing"])
+        c = dict(base, priority=dict(winner="Reset", loser="Write", basisKind="SOURCE", basis=[EV]))
+        self.assertEqual(candidate_issues(c), [])
+        self.assertEqual(use_issues(c, "formal_spec"), ["origin_not_formal"])
+
+    def test_conflict_finding_rejects_unfounded_priority(self):
+        other = dict(EV, occurrenceId="OCC-2", locatorRef="LOC-2")
+        conflict = finding(kind="CONFLICT", sourceEvidence=[EV, other])
+        self.assertEqual(finding_issues(conflict), [])
+        bad = dict(conflict, priorityDecision=dict(winner="Reset", loser="Write", basisKind="CONVENTION", basis=[]))
+        self.assertEqual(finding_issues(bad), ["priority_basis_not_source"])
+        good = dict(conflict, priorityDecision=dict(winner="Reset", loser="Write", basisKind="SOURCE", basis=[EV]))
+        self.assertEqual(finding_issues(good), [])
+
+
+class ApprovalKeepsOriginTest(unittest.TestCase):
+    def test_human_approval_does_not_change_origin(self):
+        for origin, extra in (("INFERRED", dict(reasoning="r", alternativeInterpretations=["a"])),
+                              ("PROPOSED", dict(rationale="r", impact="i", alternatives=["a"]))):
+            pending = cand("C", origin, reviewState="PENDING", publicationState="DRAFT", **extra)
+            approved = dict(pending, reviewState="APPROVED", publicationState="PUBLISHED")
+            self.assertEqual(approved["origin"], origin)
+            self.assertEqual(use_issues(approved, "formal_spec"), ["origin_not_formal"])
+            self.assertEqual(approved["origin"], origin)
+            self.assertEqual(change_origin(approved, origin), origin)
+            for other in ("EXPLICIT", "DERIVED"):
+                with self.assertRaisesRegex(ValueError, "origin_is_immutable"):
+                    change_origin(approved, other)
+            self.assertEqual(approved["origin"], origin)
+
+    def test_proof_does_not_rewrite_derived_to_explicit(self):
+        d = derived()
+        d.update(reviewState="APPROVED", publicationState="PUBLISHED")
+        self.assertEqual(derivation_state(d), "proven")
+        with self.assertRaisesRegex(ValueError, "origin_is_immutable"):
+            change_origin(d, "EXPLICIT")
+        self.assertEqual(d["origin"], "DERIVED")
+
+
+class ContractAndFixtureTest(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parents[1]
+    SCHEMA = ROOT / "contracts" / "schemas" / "requirement-origin-candidate.schema.json"
+    FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "requirement-origin-expected.json").read_text(encoding="utf-8"))
+
+    def validator(self):
+        from jsonschema import Draft202012Validator
+        schema = json.loads(self.SCHEMA.read_text(encoding="utf-8"))
+        Draft202012Validator.check_schema(schema)
+        return Draft202012Validator(schema), schema
+
+    def test_schema_enums_match_module(self):
+        _, schema = self.validator()
+        d = schema["$defs"]
+        self.assertEqual(set(d["requirementCandidate"]["properties"]["origin"]["enum"]), ORIGINS)
+        self.assertEqual(set(d["finding"]["properties"]["kind"]["enum"]), FINDING_KINDS)
+        self.assertEqual(set(d["requirementCandidate"]["properties"]["reviewState"]["enum"]), REVIEW_STATES)
+        self.assertEqual(set(d["requirementCandidate"]["properties"]["publicationState"]["enum"]), PUBLICATION_STATES)
+        self.assertEqual(set(d["solverStatus"]["enum"]), SOLVER_STATUS)
+        self.assertEqual(set(d["finding"]["properties"]["resolutionState"]["enum"]), set(RESOLUTION))
+        self.assertFalse(ORIGINS & FINDING_KINDS)
+
+    def test_fixture_records_satisfy_schema_and_expected_issues(self):
+        validator, _ = self.validator()
+        reqs = self.FIXTURE["requirements"]
+        for case in self.FIXTURE["candidates"]:
+            with self.subTest(case["name"]):
+                self.assertEqual(list(validator.iter_errors(case["record"])), [])
+                self.assertEqual(candidate_issues(case["record"], reqs, self.FIXTURE["currentRevision"]),
+                                 case["expectIssues"])
+                if "expectUseFormalSpec" in case:
+                    self.assertEqual(use_issues(case["record"], "formal_spec", reqs, self.FIXTURE["currentRevision"]),
+                                     case["expectUseFormalSpec"])
+        for case in self.FIXTURE["findings"]:
+            with self.subTest(case["name"]):
+                self.assertEqual(list(validator.iter_errors(case["record"])), [])
+                self.assertEqual(finding_issues(case["record"]), case["expectIssues"])
+
+    def test_schema_rejects_malformed_records(self):
+        validator, _ = self.validator()
+        good = self.FIXTURE["candidates"][3]["record"]
+        self.assertTrue(validator.is_valid(good))
+        self.assertFalse(validator.is_valid(dict(good, origin="AMBIGUOUS")))
+        self.assertFalse(validator.is_valid(dict(good, reviewState="approved")))
+        bad_priority = dict(good, priority=dict(good["priority"], basisKind="HUNCH"))
+        self.assertFalse(validator.is_valid(bad_priority))
+        self.assertFalse(validator.is_valid({k: v for k, v in good.items() if k != "scope"}))
+
+    def test_no_overlap_with_existing_contracts(self):
+        schemas = self.ROOT / "contracts" / "schemas"
+        self.assertTrue((schemas / "gap-record.schema.json").is_file())
+        text = (self.ROOT / "requirement_origin.py").read_text(encoding="utf-8")
+        self.assertNotIn("import gap_", text)
+        self.assertNotIn("import reviews", text)
+        gap = json.loads((schemas / "gap-record.schema.json").read_text(encoding="utf-8"))
+        self.assertFalse(set(FINDING_KINDS) & set(gap["$defs"]["gap"]["properties"]["gapKind"]["enum"]))
 
 
 if __name__ == "__main__":

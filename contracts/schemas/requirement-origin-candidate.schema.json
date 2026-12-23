@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sael:requirement-origin-candidate:v1",
+  "title": "SAEL SEC-008 requirement-origin candidate and finding (candidate contract)",
+  "description": "Candidate contract. RequirementOrigin and FindingKind are separate enums. Origin/reviewState/publicationState are independent axes; they are distinct from Trace.origin (manual/imported/ai, authorship), reviews.py decisions (proposed/approved/rejected/deferred/stale) and GapRecord lifecycle/GapAction (SEC gap_record.py). No existing enum is reused or altered. Structural checks beyond this schema live in requirement_origin.py.",
+  "oneOf": [
+    {"$ref": "#/$defs/requirementCandidate"},
+    {"$ref": "#/$defs/finding"}
+  ],
+  "$defs": {
+    "text": {"type": "string", "minLength": 1, "pattern": "\\S"},
+    "evidence": {
+      "type": "object",
+      "properties": {
+        "occurrenceId": {"$ref": "#/$defs/text"},
+        "locatorRef": {"$ref": "#/$defs/text"},
+        "quote": {"$ref": "#/$defs/text"},
+        "revisionId": {"$ref": "#/$defs/text"},
+        "normalized": {"$ref": "#/$defs/text"}
+      },
+      "required": ["occurrenceId", "locatorRef"]
+    },
+    "solverStatus": {"enum": ["NOT_RUN", "SAT", "UNSAT", "UNKNOWN", "TIMEOUT"]},
+    "priority": {
+      "type": "object",
+      "properties": {
+        "winner": {"$ref": "#/$defs/text"},
+        "loser": {"$ref": "#/$defs/text"},
+        "basisKind": {"enum": ["SOURCE", "CONVENTION", "AI_GUESS"]},
+        "basis": {"type": "array", "items": {"$ref": "#/$defs/evidence"}}
+      },
+      "required": ["winner", "loser", "basisKind", "basis"]
+    },
+    "requirementCandidate": {
+      "type": "object",
+      "properties": {
+        "candidateId": {"$ref": "#/$defs/text"},
+        "origin": {"enum": ["EXPLICIT", "DERIVED", "INFERRED", "ASSUMPTION", "EXTERNAL", "PROPOSED"]},
+        "statement": {"type": "string"},
+        "scope": {
+          "type": "object",
+          "properties": {
+            "ip": {"$ref": "#/$defs/text"},
+            "profile": {"$ref": "#/$defs/text"},
+            "revisionId": {"$ref": "#/$defs/text"}
+          },
+          "required": ["ip", "profile", "revisionId"]
+        },
+        "premises": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+        "derivation": {
+          "type": "object",
+          "properties": {
+            "expression": {"$ref": "#/$defs/text"},
+            "method": {"$ref": "#/$defs/text"},
+            "status": {"$ref": "#/$defs/solverStatus"},
+            "premiseStatus": {"$ref": "#/$defs/solverStatus"},
+            "assumptionRefs": {"type": "array", "items": {"type": "string"}}
+          },
+          "required": ["expression", "method", "status", "assumptionRefs"]
+        },
+        "sourceEvidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}},
+        "priority": {"$ref": "#/$defs/priority"},
+        "reviewState": {"enum": ["PENDING", "APPROVED", "REJECTED", "ON_HOLD"]},
+        "publicationState": {"enum": ["DRAFT", "PUBLISHED", "STALE"]}
+      },
+      "required": ["candidateId", "origin", "scope", "reviewState", "publicationState"]
+    },
+    "finding": {
+      "type": "object",
+      "properties": {
+        "findingId": {"$ref": "#/$defs/text"},
+        "kind": {"enum": ["GAP_CANDIDATE", "AMBIGUOUS", "CONFLICT"]},
+        "question": {"$ref": "#/$defs/text"},
+        "scope": {"type": "object"},
+        "sourceEvidence": {"type": "array", "items": {"$ref": "#/$defs/evidence"}},
+        "searchedScopes": {"type": "array", "items": {"type": "string"}},
+        "unresolvedReferences": {"type": "array", "items": {"type": "string"}},
+        "alternativeInterpretations": {"type": "array"},
+        "relatedRequirementRefs": {"type": "array", "items": {"type": "string"}},
+        "priorityDecision": {"$ref": "#/$defs/priority"},
+        "resolutionState": {
+          "enum": ["CANDIDATE", "SEARCHING", "FOUND_ELSEWHERE", "NEEDS_CLARIFICATION", "CONFIRMED_GAP",
+                   "NOT_APPLICABLE", "CONFLICT", "DEFERRED"]
+        },
+        "history": {"type": "array"}
+      },
+      "required": ["findingId", "kind", "question", "sourceEvidence", "searchedScopes", "unresolvedReferences",
+                   "alternativeInterpretations", "relatedRequirementRefs", "resolutionState"]
+    }
+  }
+}

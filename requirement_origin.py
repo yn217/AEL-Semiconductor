@@ -41,6 +41,15 @@ def _evidence_issues(evidence):
     return issues
 
 
+def priority_issues(claim):
+    """An exception priority (e.g. Reset over Write) needs source-text evidence; convention or guesses never suffice."""
+    if not isinstance(claim, dict) or not all(_text(claim.get(k)) for k in ("winner", "loser")):
+        return ["priority_parties_missing"]
+    if claim.get("basisKind") != "SOURCE":
+        return ["priority_basis_not_source"]
+    return ["priority_" + i for i in _evidence_issues(claim.get("basis"))]
+
+
 def derivation_state(candidate):
     """proven / refuted / vacuous / unresolved. Proven needs UNSAT of P AND NOT Q and satisfiable P."""
     d = candidate.get("derivation") or {}
@@ -133,6 +142,8 @@ def candidate_issues(candidate, requirements=None, current_revision=None):
     elif origin == "PROPOSED":
         if not all(_text(candidate.get(k)) for k in ("rationale", "impact")) or not _items(candidate.get("alternatives")):
             issues.append("proposal_fields_missing")
+    if "priority" in candidate:
+        issues += priority_issues(candidate["priority"])
     return issues
 
 
@@ -216,6 +227,8 @@ def finding_issues(finding):
         issues.append("interpretations_missing")
     if finding.get("kind") == "CONFLICT" and len(finding.get("sourceEvidence") or ()) < 2:
         issues.append("conflict_evidence_missing")
+    if "priorityDecision" in finding:
+        issues += priority_issues(finding["priorityDecision"])
     return issues
 
 

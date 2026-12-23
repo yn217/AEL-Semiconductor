@@ -3,9 +3,9 @@
  "moved_from_commit": "b18a2ecafe9e5539804d40043c2e00bb5ad332ad",
  "note": "DIR-05: schemas/, api/, db/ の直下ファイルを contracts/<area>/ へ内容不変で移設した。sha256 は移設前コミットの blob の値で、現在のファイルと一致しなければならない。status は正式契約(official)と candidate の区別で、ファイル名の 'candidate' で決める（既存の命名規則。ディレクトリでは分けない）。docs/ の仕様正本は変更していないため、docs 内の旧パスへの相対リンクは legacy_path から本台帳で新パスへ解決する。",
  "summary": {
-  "files": 67,
+  "files": 68,
   "official": 6,
-  "candidate": 61
+  "candidate": 62
  },
  "entries": [
   {
@@ -301,6 +301,13 @@
    "area": "schemas",
    "status": "candidate",
    "sha256": "7ba90a6d64230f73ee85cd70d45f19b0eac29496a385e7fcc76a7d4451ebb214"
+  },
+  {
+   "path": "contracts/schemas/requirement-origin-candidate.schema.json",
+   "legacy_path": "schemas/requirement-origin-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "2a51f3029705459fbf385305fbb66b86e13b2c94a1d1d4387df16ec62845bee5"
   },
   {
    "path": "contracts/schemas/rtl-intent-extraction-candidate.schema.json",
