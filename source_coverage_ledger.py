@@ -84,7 +84,8 @@ def _effective(entry):
     state, disposition = entry['processingState'], entry.get('disposition', 'UNKNOWN')
     reasons = []
     if entry.get('resultInputDigest') is not None and entry.get('inputDigest') != entry['resultInputDigest'] \
-            or entry.get('revisionId') != entry.get('currentRevisionId', entry.get('revisionId')):
+            or entry.get('revisionId') != entry.get('currentRevisionId', entry.get('revisionId')) \
+            or entry.get('resultContextDigest') is not None and entry.get('contextDigest') != entry['resultContextDigest']:
         state, reasons = 'STALE', ['INPUT_CHANGED']
     if state == 'COMPLETE':
         if disposition in NEEDS_REASON and not (_str(entry.get('reason')) and _str(entry.get('sourcePosition'))):
@@ -204,6 +205,28 @@ def find_unprocessed(scope):
     items.sort(key=lambda i: (i['category'], i['ref']))
     return dict(items=items, requeue=sorted({i['ref'] for i in items if i['category'] in
                                              ('PENDING', 'QUEUED', 'PARTIAL', 'FAILED', 'CANCELLED', 'STALE', 'NO_ENTRIES')}))
+
+
+def axis_counts(scope):
+    """Each axis is counted from its own field only, so a change on one axis never moves another."""
+    view = current_view(scope)
+    count = lambda values, names: {n: sum(v == n for v in values) for n in names}
+    rows = view['rows']
+    return dict(
+        registration=count([d['registration'] for d in scope.get('documents', [])], REGISTRATION),
+        decomposition=count([u['decomposition'] for u in scope.get('units', [])], DECOMPOSITION),
+        processing=count([r['state'] for r in rows], PROCESSING),
+        disposition=count([r['disposition'] for r in rows], DISPOSITIONS),
+        review=count([r['review'] for r in rows], REVIEWS),
+        denominator=scope.get('denominatorState', 'PROVISIONAL'))
+
+
+def filter_items(scope, categories, offset=0, limit=100):
+    """Filtered detail page; the overall denominator is returned unchanged next to the in-filter count."""
+    agg = aggregate(scope)
+    items = [i for i in find_unprocessed(scope)['items'] if i['category'] in set(categories)]
+    return dict(matched=len(items), page=items[offset:offset + limit], offset=offset, limit=limit,
+                overall=dict(denominator=agg['sourceProcessing']['denominator'], scopeDigest=agg['scope']['scopeDigest']))
 
 
 def validate_result(manifest, result):
