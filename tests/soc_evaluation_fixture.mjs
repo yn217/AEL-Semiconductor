@@ -32,4 +32,8 @@ assert.equal(evaluateScenario({kind:'scale-measurement',fixtureId:'soc',records:
 assert.equal(evaluateScenario({kind:'scale-measurement',fixtureId:'soc',records:[rec('a','rtl')]}).status,'unknown')
 assert.equal(evaluateScenario({kind:'nope',records:[]}).status,'unsupported')
 assert.equal(evaluateScenario({kind:'requirement-chain',records:[]}).status,'unknown')
+const unspec=evaluateScenario({kind:'profile-change',profile:'unspecified',records:[rec('a','rtl',{profile:'unspecified'})]})
+assert.equal(unspec.status,'unknown'); assert.deepEqual(unspec.diagnostics,['no_target_profile'])
+const upper=evaluateScenario({kind:'requirement-chain',records:full.map(r=>r.stage==='waveform'?{...r,executionStatus:'DEMO'}:r)})
+assert.equal(upper.status,'unknown'); assert.deepEqual(upper.excluded,['waveform'])
 console.log('soc evaluation fixture ok')

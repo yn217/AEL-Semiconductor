@@ -566,3 +566,71 @@ def run_protected(artifacts, baseline, mutation, patches, runner):
     except Exception as e:  # noqa: BLE001 - abort must be reported, not raised past the source guard
         result, status = repr(e), "aborted"
     return dict(status=status, result=result, sourcesUnchanged=freeze_baseline(artifacts) == before)
+
+
+SCENARIO_KINDS = ("requirement-chain", "combination-gap", "same-name-instance", "profile-change",
+                  "stale-evidence", "diagram-overlay", "multi-ip-impact", "scale-measurement")
+FIXED_96_FIXTURE_ID = "96-fixed"
+
+
+def _read_json(root, rel):
+    try:
+        return json.loads((Path(root) / rel).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def scale_record(manifest, contract):
+    """SoC scale of this fixture; never merged into the fixed 96-item data (docs/99 8.4)."""
+    fixture_id = manifest.get("fixtureId")
+    if not fixture_id or fixture_id == FIXED_96_FIXTURE_ID:
+        raise ValueError("scale measurement must name a fixture other than the fixed 96-item data")
+    return dict(fixtureId=fixture_id,
+                records=len(manifest.get("artifactDigests", {})) + len(manifest.get("oracleRefs", []))
+                + len(manifest.get("mutationRefs", [])) + len(contract.get("ipBindings", [])))
+
+
+def scenario_for(root, kind, target_profile=None, version=None):
+    """Build the evaluator input for one 8.4 scenario from the recorded fixture files only.
+
+    Returns None when the manifest/contract is unreadable. Stages with no recorded artifact
+    (pattern, waveform, cells, diagram) yield no record, so the evaluator answers unknown.
+    """
+    if kind not in SCENARIO_KINDS:
+        raise ValueError("unknown scenario kind")
+    manifest = _read_json(root, "manifest.json")
+    contract = _read_json(root, BASELINE_DIR + "/contract.json")
+    if not isinstance(manifest, dict) or not isinstance(contract, dict):
+        return None
+    bindings = contract.get("ipBindings", [])
+    out = dict(kind=kind, fixtureId=manifest.get("fixtureId"), records=[])
+    records = out["records"]
+    if kind == "requirement-chain":
+        for path in sorted(manifest.get("artifactDigests", {})):
+            stage = "requirement" if "/specs/" in path else "rtl" if "/rtl/" in path else None
+            if stage:
+                records.append(dict(id=path, stage=stage))
+        for o in manifest.get("oracleRefs", []):
+            records.append(dict(id=o["id"], stage="checker", executionStatus=o.get("status")))
+    elif kind == "same-name-instance":
+        names = [b["definitionRef"] for b in bindings]
+        records.extend(dict(id=b["instanceRef"], stage="rtl", instancePath=b["instanceRef"], ip=b["definitionRef"])
+                       for b in bindings if names.count(b["definitionRef"]) > 1)
+    elif kind == "profile-change":
+        records.extend(dict(id=b["instanceRef"], stage="rtl", profile=b.get("profileRef")) for b in bindings)
+        if target_profile:
+            out["profile"] = target_profile
+    elif kind == "stale-evidence":
+        evidence = _read_json(root, BASELINE_DIR + "/evidence.json") or {}
+        records.extend(dict(id=e["ref"], stage="waveform", version=e.get("snapshotId"), executionStatus="demo")
+                       for e in evidence.get("evidence", []))
+        if version:
+            out["currentVersion"] = version
+    elif kind == "multi-ip-impact":
+        records.extend(dict(id=b["instanceRef"], stage="rtl", ip=b["definitionRef"]) for b in bindings)
+    elif kind == "scale-measurement":
+        measurement = scale_record(manifest, contract)
+        out["measurement"] = dict(records=measurement["records"])
+        out["fixtureId"] = measurement["fixtureId"]
+        records.append(dict(id=measurement["fixtureId"], stage="rtl"))
+    return out

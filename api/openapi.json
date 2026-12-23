@@ -14113,6 +14113,51 @@
         }
       }
     },
+    "/api/v1/soc-evaluation": {
+      "get": {
+        "operationId": "getSocEvaluationScenario",
+        "description": "Candidate (docs/99 8.4): recorded SoC evaluation fixture inputs for one operation scenario, pinned to snapshot/profile. Stages without recorded artifacts return no record; the result is judged unknown, never pass.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "kind", "in": "query", "required": true, "schema": {"enum": ["requirement-chain", "combination-gap", "same-name-instance", "profile-change", "stale-evidence", "diagram-overlay", "multi-ip-impact", "scale-measurement"]}},
+          {"name": "targetProfile", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1}},
+          {"name": "version", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["kind", "fixtureId", "records"],
+                      "properties": {
+                        "kind": {"type": "string"},
+                        "fixtureId": {"type": ["string", "null"]},
+                        "records": {"type": "array", "items": {"type": "object"}},
+                        "profile": {"type": "string"},
+                        "currentVersion": {"type": "string"},
+                        "measurement": {"type": "object"}
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"type": "object"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plan-assessment": {
       "get": {
         "operationId": "getPlanAssessment",

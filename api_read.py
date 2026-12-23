@@ -406,6 +406,15 @@ class View:
                 data = partition_frontier.targets(m, p["scope"], p.get("start", "0"), limit)
             except Conflict as exc:
                 raise RequestError(409, str(exc)) from exc
+        elif route == "soc-evaluation":
+            # Candidate contract (docs/99 8.4): returns recorded fixture inputs; the evaluator runs in the viewer.
+            import soc_evaluation_fixture as socfx
+            from pathlib import Path
+            kind = p.get("kind")
+            require(kind in socfx.SCENARIO_KINDS, 400, "Unknown scenario kind")
+            data = socfx.scenario_for(Path(__file__).resolve().parent / "examples" / "soc_eval",
+                                      kind, p.get("targetProfile"), p.get("version"))
+            require(data is not None, 404, "SoC evaluation fixture unavailable")
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))
         elif route == "matrix":

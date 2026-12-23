@@ -8,6 +8,8 @@ export const scenarioKinds = Object.freeze([
 const fixedPerformanceFixtures = new Set(['96-fixed'])
 const nonEvidence = new Set(['demo','not_run','not_implemented'])
 
+const unspecified='unspecified'
+const isNonEvidence=r=>nonEvidence.has(String(r.executionStatus||'').toLowerCase())
 const result=(status,diagnostics=[],extra={})=>({status,diagnostics,...extra})
 
 function mixedContext(records){
@@ -29,11 +31,11 @@ export function evaluateScenario(scenario){
   if(!records.length)return result('unknown',['no_records'])
   const mixed=mixedContext(records)
   if(mixed)return result('rejected',[mixed])
-  const excluded=records.filter(r=>nonEvidence.has(r.executionStatus))
+  const excluded=records.filter(isNonEvidence)
   const base={excluded:excluded.map(r=>r.id)}
   switch(scenario.kind){
   case 'requirement-chain':{
-    const present=new Set(records.filter(r=>!nonEvidence.has(r.executionStatus)).map(r=>r.stage))
+    const present=new Set(records.filter(r=>!isNonEvidence(r)).map(r=>r.stage))
     const missing=chainStages.filter(s=>!present.has(s))
     if(clockMix(records))return result('rejected',['clock_domain_mixed'],base)
     return missing.length?result('unknown',missing.map(s=>`missing_${s}`),base):result('ok',[],base)
@@ -50,7 +52,7 @@ export function evaluateScenario(scenario){
     return paths.size<2?result('unknown',['single_instance'],base):result('ok',[],{...base,instances:[...paths]})
   }
   case 'profile-change':
-    if(!scenario.profile)return result('unknown',['no_target_profile'],base)
+    if(!scenario.profile||scenario.profile===unspecified)return result('unknown',['no_target_profile'],base)
     return records.some(r=>r.profile!==scenario.profile)
       ?result('rejected',['profile_differs_from_target'],base):result('ok',[],base)
   case 'stale-evidence':{
@@ -74,4 +76,54 @@ export function evaluateScenario(scenario){
     return result('ok',[],{...base,scale:m.records})
   }
   }
+}
+
+export function renderScenarioResult(host,scenario,outcome){
+  host.replaceChildren()
+  const box=document.createElement('section')
+  box.dataset.socScenario=scenario?.kind||''
+  box.dataset.socStatus=outcome.status
+  box.dataset.socDiagnostics=outcome.diagnostics.join(',')
+  box.dataset.socRecords=String((scenario?.records||[]).length)
+  box.textContent=`${scenario?.kind||'-'}: ${outcome.status}${outcome.diagnostics.length?' ('+outcome.diagnostics.join(', ')+')':''}`
+  host.append(box)
+}
+
+export function setupSocEvaluation(button,{request,snapshot,profileId}){
+  const dialog=document.createElement('dialog')
+  dialog.id='soc-evaluation-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','SoC評価シナリオ')
+  dialog.innerHTML='<header><strong>SoC評価シナリオ (候補)</strong><button data-close>閉じる</button></header>'+
+    '<label>シナリオ <select data-soc-kind></select></label> <label>対象profile <input data-soc-target></label> '+
+    '<label>現行版 <input data-soc-version></label> <button data-soc-run>評価</button>'+
+    '<p role="status" data-soc-status></p><div data-soc-body></div>'
+  document.body.append(dialog)
+  const kind=dialog.querySelector('[data-soc-kind]'),status=dialog.querySelector('[data-soc-status]'),body=dialog.querySelector('[data-soc-body]')
+  for(const k of scenarioKinds)kind.append(new Option(k,k))
+  const log=[]
+  dialog.dataset.socLog='[]'
+  const run=async()=>{
+    const query=new URLSearchParams({snapshot:snapshot.snapshotId,profile:profileId,kind:kind.value})
+    const target=dialog.querySelector('[data-soc-target]').value.trim(),version=dialog.querySelector('[data-soc-version]').value.trim()
+    if(target)query.set('targetProfile',target)
+    if(version)query.set('version',version)
+    status.textContent='取得中…'
+    try{
+      const response=await request('/api/v1/soc-evaluation?'+query)
+      if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
+      const payload=await response.json()
+      if(payload.snapshotId!==snapshot.snapshotId||payload.profileId!==profileId)throw new Error('版またはprofileが一致しません')
+      const outcome=evaluateScenario(payload.data)
+      renderScenarioResult(body,payload.data,outcome)
+      log.push({kind:kind.value,status:outcome.status,diagnostics:outcome.diagnostics})
+      dialog.dataset.socLog=JSON.stringify(log)
+      status.textContent='完了'
+    }catch(error){
+      body.replaceChildren();status.textContent=error.message
+      log.push({kind:kind.value,error:error.message});dialog.dataset.socLog=JSON.stringify(log)
+    }
+  }
+  dialog.querySelector('[data-soc-run]').addEventListener('click',run)
+  dialog.querySelector('[data-close]').addEventListener('click',()=>dialog.close())
+  button.addEventListener('click',()=>dialog.showModal?.())
+  return {run}
 }

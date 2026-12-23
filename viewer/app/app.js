@@ -623,6 +623,15 @@ if(files.some(f=>f.artifactKind==='rtl')){
     }})
   },error=>{$('notice').textContent=error.message})
 }
+{
+  const socEvaluationButton=document.createElement('button')
+  socEvaluationButton.textContent='SoC評価'
+  diagnosticsButton.before(socEvaluationButton)
+  bindLazyButton(socEvaluationButton,async()=>{
+    const {setupSocEvaluation}=await import('../features/contracts/soc-evaluation-fixture.mjs')
+    setupSocEvaluation(socEvaluationButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
+}
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
 const artifactPaths=new Map()
 for(const file of files){
