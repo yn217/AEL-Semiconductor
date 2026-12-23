@@ -375,6 +375,20 @@ def normalize(raw_instances, top=None):
     return {"instances": instances, "inactive": inactive, "diagnostics": diagnostics}
 
 
+def from_result(result, top=None):
+    """normalize() over a real elaboration result (elaboration.compile_profile / run).
+
+    Instance rows carry the frontend's pathSegments and parameterBindings; nothing is
+    added here. A result that did not elaborate (no items) yields no instances."""
+    raw = [dict(pathSegments=row.get("pathSegments"), definitionRef=row.get("definitionRef"),
+                parameters=row.get("parameterBindings"), active=row.get("active"))
+           for row in (result or {}).get("items") or []]
+    out = normalize(raw, top)
+    out["unselected"] = list((result or {}).get("unselected") or [])
+    out["status"] = (result or {}).get("status")
+    return out
+
+
 _IDENT = r"[A-Za-z_][A-Za-z0-9_$]*"
 _LITERAL = re.compile(r"(\d+)?'([sS])?([bBoOdDhH])([0-9a-fA-F_xXzZ?]+)|\d+|'[01xXzZ]")
 _CAST = re.compile(rf"({_IDENT}|\d+)\s*'\s*\((.*)\)", re.S)

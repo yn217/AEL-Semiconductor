@@ -566,5 +566,109 @@ class ReresolutionTests(unittest.TestCase):
         self.assertEqual(ed.reresolution_candidates({'items': ['x', {}]}, [5]), [])
 
 
+FRONTEND_SRC = """module leaf #(parameter W=4, localparam L=W*2)(input [W-1:0] a); endmodule
+module top #(parameter N=2); localparam M=1;
+leaf #(.W(8)) u0(.a(8'd0));
+leaf u1[1:0](.a(4'd0));
+for (genvar i=0;i<2;i++) begin : g leaf #(.W(i+1)) v(.a({i+1{1'b0}})); end
+if (N==3) begin : no leaf w(.a(4'd0)); end
+endmodule
+"""
+
+
+def frontend(parameters=None, text=FRONTEND_SRC):
+    data = dict(sources=[dict(id="A", path="t.sv", text=text)], includes=[], tops=["top"],
+                defines={}, parameters=parameters or {}, includeDirs=[], hasIncludes=False)
+    return elaboration.compile_profile(data)
+
+
+class FrontendResultTests(unittest.TestCase):
+    def setUp(self):
+        self.result = frontend()
+        self.out = ed.from_result(self.result, top="top")
+        self.by_path = {i["displayPath"]: i for i in self.out["instances"]}
+
+    def params(self, path):
+        return {p["parameterRef"]: p for p in self.by_path[path]["parameters"]}
+
+    def test_frontend_result_is_elaborated_and_clean(self):
+        self.assertEqual(self.result["status"], "elaborated", self.result.get("diagnostics"))
+        self.assertEqual(self.out["diagnostics"], [])
+
+    def test_path_segments_cover_instance_array_and_generate(self):
+        self.assertEqual(set(self.by_path), {"top", "top.u0", "top.u1[0]", "top.u1[1]",
+                                             "top.g[0].v", "top.g[1].v"})
+        kinds = [s["kind"] for s in self.by_path["top.g[1].v"]["pathSegments"]]
+        self.assertEqual(kinds, ["instance", "generate", "array_index", "instance"])
+        self.assertEqual(self.by_path["top.u1[1]"]["pathSegments"][-1], dict(kind="array_index", name="u1", index=1))
+
+    def test_ids_are_distinct_and_definition_is_a_separate_id(self):
+        ids = [i["instanceId"] for i in self.out["instances"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        u0 = self.by_path["top.u0"]
+        self.assertNotEqual(u0["instanceId"], u0["definitionId"])
+        self.assertEqual(u0["definitionId"], self.by_path["top.u1[0]"]["definitionId"])
+
+    def test_unselected_generate_branch_is_not_active(self):
+        self.assertFalse(any("no" in i["displayPath"].split(".") for i in self.out["instances"]))
+        self.assertEqual([u["name"] for u in self.out["unselected"]], ["no"])
+
+    def test_sources_come_from_frontend_evidence(self):
+        self.assertEqual(self.params("top.u0")["W"]["source"], "instance_override")
+        self.assertEqual(self.params("top.u0")["W"]["value"], "8")
+        self.assertEqual(self.params("top.u1[0]")["W"]["source"], "default")
+        self.assertEqual(self.params("top.g[1].v")["W"]["value"], "2")
+        self.assertEqual(self.params("top.g[1].v")["W"]["source"], "instance_override")
+        self.assertEqual(self.params("top.u0")["L"]["value"], "16")
+        w = self.params("top.u0")["W"]
+        self.assertEqual(w["expressionSpan"]["line"], 3)
+        self.assertIn("logic", w["typeRef"])
+
+    def test_profile_override_changes_value_and_source_for_top_only(self):
+        out = ed.from_result(frontend({"N": "3"}), top="top")
+        by = {i["displayPath"]: i for i in out["instances"]}
+        n = {p["parameterRef"]: p for p in by["top"]["parameters"]}["N"]
+        self.assertEqual((n["source"], n["value"]), ("profile_override", "3"))
+        self.assertIn("top.no.w", by)
+        self.assertEqual(out["unselected"], [])
+        base = {p["parameterRef"]: p for p in self.by_path["top"]["parameters"]}["N"]
+        self.assertEqual((base["source"], base["value"]), ("default", "2"))
+
+    def test_profiles_differ_in_digest_and_cannot_be_mixed(self):
+        a = dict(tops=["top"], defines={}, parameters={}, includeDirs=[], includes=[],
+                 sources=[dict(id="A", path="t.sv", text=FRONTEND_SRC)])
+        b = deepcopy(a)
+        b["parameters"] = {"N": "3"}
+        with self.assertRaisesRegex(ValueError, "parameters"):
+            elaboration.require_same_profile(a, b)
+
+    def test_parser_version_change_is_named_in_invalidation(self):
+        data = dict(tops=["top"], defines={}, parameters={}, includeDirs=[], includes=[],
+                    sources=[dict(id="A", path="t.sv", text=FRONTEND_SRC)])
+        stored = dict(configDigest="older-parser-digest", configParts=elaboration.config_parts(data))
+        self.assertEqual(elaboration.invalidated_by(stored, data), ["parser"])
+        self.assertEqual(elaboration.invalidated_by({}, data), ["unknown"])
+
+    def test_top_changes_identity(self):
+        other = ed.from_result(self.result, top="other")
+        self.assertNotEqual({i["instanceId"] for i in other["instances"]},
+                            {i["instanceId"] for i in self.out["instances"]})
+
+    def test_failed_result_yields_no_instances(self):
+        out = ed.from_result(frontend(text="module top; missing u(); endmodule\n"), top="top")
+        self.assertEqual((out["instances"], out["status"]), ([], "error"))
+        self.assertEqual(ed.from_result(None)["instances"], [])
+
+    def test_boundary_zero_value_and_overridden_top_without_profile_name_is_unknown(self):
+        out = ed.from_result(frontend(text="module top #(parameter Z=0); endmodule\n"), top="top")
+        z = out["instances"][0]["parameters"][0]
+        self.assertEqual((z["parameterRef"], z["value"], z["source"]), ("Z", "0", "default"))
+        raw = [dict(pathSegments=[dict(kind="instance", name="top")], active=True,
+                    parameters=[dict(parameterRef="Z", source=None, resolution="resolved", value="1")])]
+        got = ed.normalize(raw)
+        self.assertEqual(got["instances"][0]["parameters"][0]["resolution"], "unknown")
+        self.assertNotIn("value", got["instances"][0]["parameters"][0])
+
+
 if __name__ == '__main__':
     unittest.main()

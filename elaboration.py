@@ -164,16 +164,17 @@ def _compile_profile(data, root_dir=None, file_ids=None):
     carried = dict(partial=True, unresolved=unresolved, errorCount=len(errors), errorsTruncated=False) if partial else {}
     scopes = (slang.ast.InstanceSymbol, slang.ast.GenerateBlockArraySymbol,
               slang.ast.GenerateBlockSymbol, slang.ast.InstanceArraySymbol)
-    def descendants(scope, depth, parent):
-        return [(child, depth, parent) for child in scope if isinstance(child, scopes)]
-    pending = [(inst, 0, None) for inst in reversed(root.topInstances)]
+    def descendants(scope, depth, parent, segs):
+        return [(child, depth, parent, segs) for child in scope if isinstance(child, scopes)]
+    pending = [(inst, 0, None, ()) for inst in reversed(root.topInstances)]
     while pending and len(rows) < MAX_NODES:
-        symbol, depth, parent = pending.pop()
+        symbol, depth, parent, segs = pending.pop()
         if depth > 32:
             return dict(status="limit", diagnostics="Hierarchy depth exceeded", items=rows, truncated=True, **carried)
         if isinstance(symbol, slang.ast.InstanceSymbol):
             path = symbol.hierarchicalPath
             definition = symbol.definition
+            own = _instance_segments(slang, symbol, segs)
             loc = definition.location
             ports = [p for p in symbol.body.portList if isinstance(p, slang.ast.PortSymbol)]
             port_count += min(len(ports), 100)
@@ -186,14 +187,26 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                 parameters={p.name: str(p.value)[:256] for p in symbol.body.parameters},
                 ports=[dict(name=p.name, type=str(p.type)[:256], direction=str(p.direction))
                        for p in ports[:100]], portCount=len(ports),
-                connections=_connections(slang, symbol)))
+                connections=_connections(slang, symbol),
+                pathSegments=list(own),
+                definitionRef=("%s#%s" % (artifact, definition.name)) if artifact else None,
+                parameterBindings=_parameter_bindings(symbol, depth, data["parameters"], manager,
+                                                      file_ids, root_dir),
+                active=True))
             _collect_drivers(slang, symbol.body, path, drivers, manager)
-            pending.extend(reversed(descendants(symbol.body, depth + 1, path)))
+            pending.extend(reversed(descendants(symbol.body, depth + 1, path, own)))
         elif isinstance(symbol, slang.ast.GenerateBlockArraySymbol):
-            pending.extend((entry, depth + 1, parent) for entry in reversed(list(symbol.entries)))
+            inner = segs + (dict(kind="generate", name=symbol.name or _tail(symbol.hierarchicalPath)),)
+            pending.extend((entry, depth + 1, parent, inner) for entry in reversed(list(symbol.entries)))
         elif isinstance(symbol, slang.ast.GenerateBlockSymbol):
             if not symbol.isUninstantiated:
-                pending.extend(reversed(descendants(symbol, depth + 1, parent)))
+                if symbol.name:
+                    inner = segs + (dict(kind="generate", name=symbol.name),)
+                else:
+                    index = _int(symbol.arrayIndex)
+                    inner = segs + ((dict(kind="array_index", name=segs[-1]["name"], index=index),)
+                                    if segs and index is not None and segs[-1]["kind"] == "generate" else ())
+                pending.extend(reversed(descendants(symbol, depth + 1, parent, inner)))
             elif len(unselected) >= MAX_NODES:
                 unselected_truncated = True
             else:
@@ -205,7 +218,8 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                     artifactId=(file_ids or {}).get(_key(filename), filename if not root_dir else None),
                     line=manager.getLineNumber(loc)))
         elif isinstance(symbol, slang.ast.InstanceArraySymbol):
-            pending.extend((child, depth + 1, parent) for child in reversed(list(symbol.elements)))
+            inner = segs + (dict(kind="instance", name=symbol.name or _tail(symbol.hierarchicalPath)),)
+            pending.extend((child, depth + 1, parent, inner) for child in reversed(list(symbol.elements)))
     result = dict(status=("partial" if partial else "elaborated") if not pending else "limit",
                   diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000] if partial else "",
                   items=rows, truncated=bool(pending), warnings=len(diagnostics), unselected=unselected,
@@ -215,6 +229,57 @@ def _compile_profile(data, root_dir=None, file_ids=None):
         result["drivers"] = [dict(signal=sig, **_driver_summary(found)) for sig, found in drivers.items()
                              if len({d["id"] for d in found}) > 1]
     return result
+
+
+def _tail(path):
+    return path.rpartition(".")[2]
+
+
+def _int(value):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _instance_segments(slang, symbol, segs):
+    """Structured pathSegments of one instance; array elements become array_index segments."""
+    if not symbol.name:
+        path = list(symbol.arrayPath)
+        index = _int(path[-1]) if path else None
+        if index is not None and segs and segs[-1]["kind"] == "instance":
+            return segs + (dict(kind="array_index", name=segs[-1]["name"], index=index),)
+        return segs
+    return segs + (dict(kind="instance", name=symbol.name),)
+
+
+def _parameter_bindings(symbol, depth, profile_parameters, manager, file_ids, root_dir):
+    """Raw parameterBinding rows from the frontend's resolved parameters.
+
+    source is set only where the frontend evidences it: a top-level parameter the profile
+    names (passed to the frontend as paramOverrides; slang does not flag these as overridden) is profile_override, an override on a non-top instance is instance_override, a parameter
+    the frontend reports as not overridden is default. Anything else is left unset (unknown)."""
+    rows = []
+    for p in symbol.body.parameters:
+        init = p.initializer
+        span = None
+        if init is not None:
+            rng = init.sourceRange
+            filename = str(manager.getFileName(rng.start))
+            span = dict(artifactId=(file_ids or {}).get(_key(filename), filename if not root_dir else None),
+                        line=manager.getLineNumber(rng.start), start=rng.start.offset, end=rng.end.offset)
+        if depth == 0 and p.name in profile_parameters:
+            source = "profile_override"
+        elif p.isOverridden:
+            source = None if depth == 0 else "instance_override"
+        else:
+            source = "default"
+        value = None if p.value is None else str(p.value)[:256]
+        rows.append(dict(parameterRef=p.name, source=source, typeRef=str(p.type)[:256], expressionSpan=span,
+                         resolution="resolved" if value is not None else "unknown",
+                         **({"value": value} if value is not None else {}),
+                         local=bool(p.isLocalParam)))
+    return rows
 
 
 def _width(node):
