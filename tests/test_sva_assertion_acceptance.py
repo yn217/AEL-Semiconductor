@@ -138,6 +138,33 @@ class V59AT(unittest.TestCase):
         self.assertIn('"overlappedConsequentEdge": 5', text[i:i + 300])
         self.assertIn('"nonoverlappedConsequentEdge": 6', text[i:i + 300])
 
+    def _oracle_d01(self):
+        data = json.loads((ROOT / "tests/contracts/verification-evidence-oracles.json").read_text(encoding="utf-8"))
+        cases = [c for v in data.values() if isinstance(v, list) for c in v
+                 if isinstance(c, dict) and c.get("id") == "SVA-D01"]
+        self.assertEqual(len(cases), 1)
+        return cases[0]
+
+    def _impl_edges(self, same_row, next_row, base):
+        return (edge(base, timing.interpret(same_row)["relation"]),
+                edge(base, timing.interpret(next_row)["relation"]))
+
+    def test_at01_implementation_matches_independent_oracle(self):
+        o = self._oracle_d01()
+        r = rows()
+        self.assertTrue(o["input"]["antecedentSingleCycle"])
+        self.assertEqual(self._impl_edges(r["a_same"], r["p_ack"], o["input"]["antecedentEdge"]),
+                         (o["expected"]["overlappedConsequentEdge"], o["expected"]["nonoverlappedConsequentEdge"]))
+
+    def test_at01_fault_oracle_mismatch_detected(self):
+        o = self._oracle_d01()
+        r = rows()
+        swapped = json.loads(json.dumps(r["a_same"]))
+        swapped["components"]["implication"] = "|=>"
+        got = self._impl_edges(swapped, r["p_ack"], o["input"]["antecedentEdge"])
+        self.assertNotEqual(got, (o["expected"]["overlappedConsequentEdge"],
+                                  o["expected"]["nonoverlappedConsequentEdge"]))
+
     def test_at02_missing_mismatch_unknown_distinct(self):
         missing = state(None)["state"]
         unknown = state(dict(attemptCount=None))["state"]
