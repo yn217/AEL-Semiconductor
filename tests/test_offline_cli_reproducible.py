@@ -58,9 +58,10 @@ class OfflineCli(unittest.TestCase):
             spec.write_text(spec.read_text(encoding="utf-8").replace("Full", "Fully", 1), encoding="utf-8")
         return project
 
-    def run_cli(self, project, args):
+    def run_cli(self, project, args, seed="0"):
+        env = dict(self.env, PYTHONHASHSEED=seed)
         done = subprocess.run([sys.executable, str(ROOT / "sael.py"), "--project", str(project), *args], capture_output=True,
-                              text=True, encoding="utf-8", timeout=180, env=self.env, cwd=self.tmp)
+                              text=True, encoding="utf-8", timeout=180, env=env, cwd=self.tmp)
         return done.returncode, done.stdout, done.stderr
 
     def test_the_same_fixture_gives_identical_output_and_exit_codes_twice_with_the_network_blocked(self):
@@ -70,18 +71,22 @@ class OfflineCli(unittest.TestCase):
             project = self.fixture(name, drift)
             before = sources(project)
             for args in COMMANDS:
-                first, second = self.run_cli(project, args), self.run_cli(project, args)
+                first, second = self.run_cli(project, args, "0"), self.run_cli(project, args, "12345")   # fixed, different hash seeds
                 self.assertEqual(first, second, name + " " + " ".join(args))
                 self.assertTrue(first[1].strip(), "no diagnostics were printed: " + " ".join(args))
                 outputs[name, tuple(args)] = first
                 digest = lambda value: hashlib.sha256(value.encode("utf8")).hexdigest()
                 cases.append(dict(fixture=name, command=["python", "sael.py", "--project", "<fixture>", *args],
-                                  exitCodes=[first[0], second[0]],
+                                  hashSeeds=["0", "12345"], exitCodes=[first[0], second[0]],
+                                  diagnosticLines=first[1].splitlines(),
                                   stdoutSha256=[digest(first[1]), digest(second[1])],
                                   stderrSha256=[digest(first[2]), digest(second[2])]))
             self.assertEqual(sources(project), before)                                  # no source file was touched
+            cases.append(dict(fixture=name, sourcesUnchanged=True, sourceSha256=before))
         self.assertNotEqual(outputs["drifted", ("check",)][1], outputs["clean", ("check",)][1],
                             "the drifted fixture should report something different")
+        diff = [line for line in outputs["drifted", ("check",)][1].splitlines() if line not in outputs["clean", ("check",)][1].splitlines()]
+        cases.append(dict(comparison="drifted-vs-clean check", linesOnlyInDrifted=diff))
         self.assertFalse(self.log.exists() and self.log.read_text(encoding="utf-8").strip(),
                          "network access was attempted: " + (self.log.read_text(encoding="utf-8") if self.log.exists() else ""))
         if destination := os.environ.get("SAEL_OFFLINE_REPORT"):
