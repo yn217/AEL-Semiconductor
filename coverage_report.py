@@ -214,6 +214,22 @@ def map_interface_candidates_to_obligations(items, mapping, known_obligation_ids
     return result
 
 
+def map_memory_cells_to_obligations(cells, registrations, known_obligation_ids):
+    """Map registered memory exploration cells to their 09 obligations via the registered row id.
+
+    registrations: {cell id: combination row id}. Cells without an obligation kind in 09 stay
+    unmapped and keep obligationState; nothing is evaluated or passed."""
+    by_row = {registrations[c["id"]]: c for c in cells if c["id"] in registrations}
+    mapping = {row_id: c["obligationRefs"] for row_id, c in by_row.items()}
+    rows = [dict(id=row_id, candidateId=c["id"]) for row_id, c in by_row.items()]
+    result = map_split_to_obligations(rows, mapping, known_obligation_ids)
+    for row in result["rows"]:
+        cell = by_row[row["id"]]
+        if row["obligationState"] == "unmapped":
+            row["obligationState"] = cell["obligationState"]
+    return result
+
+
 def summary(model):
     """Compute aggregate counts without retaining per-obligation report rows."""
     return report(model, summary_only=True)["summary"]

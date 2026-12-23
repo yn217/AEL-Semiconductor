@@ -1,7 +1,9 @@
 """Combination exploration cells for a spec-side memory contract (docs/42 §9.3).
 
 Input is a neutral dict taken from the specification (never RTL). Each output cell is a candidate registered for
-the 33-35 exploration plan and mapped to the 09 obligation kinds of fsm_memory_obligations. Status values:
+the 33-35 exploration plan (see decision_table.memory_candidate_rows) and mapped to the 09 obligation kinds of
+fsm_memory_obligations. Categories with no obligation kind in 09 (read_read, init, reset, bank_conflict,
+ecc_scrub_write) say so with obligationState='no_obligation_kind'; no obligation is invented. Status values:
 unexplored (applicable, no current evidence), explored (a ledger entry for the same snapshot/profile),
 stale (ledger entry for another snapshot/profile), not_applicable (structurally impossible, or the spec states
 the feature is absent with anchors) and unknown (the spec does not say). Nothing is excluded or filled in
@@ -27,10 +29,12 @@ OBLIGATION_KINDS = {
 def _cell(category, status, reason, anchors, obligations, snapshot, profile):
     seed = json.dumps([category, snapshot, profile], ensure_ascii=False)
     kinds = OBLIGATION_KINDS[category]
+    refs = sorted(o['id'] for o in obligations if o['kind'] in kinds)
+    state = 'no_obligation_kind' if not kinds else 'mapped' if refs else 'no_obligation_for_this_memory'
     return dict(id='MEMX-' + sha256(seed.encode()).hexdigest()[:12].upper(), category=category, status=status,
                 reason=reason, sourceAnchorRefs=sorted(anchors or []),
-                obligationRefs=sorted(o['id'] for o in obligations if o['kind'] in kinds),
-                registeredIn='exploration_plan', reviewState='candidate', generated=True)
+                obligationRefs=refs, obligationState=state,
+                reviewState='candidate', generated=True)
 
 
 def explore_memory(memory, ledger=None):
@@ -39,6 +43,8 @@ def explore_memory(memory, ledger=None):
         raise ValueError('Memory must be an object')
     if ledger is not None and not (isinstance(ledger, list) and all(isinstance(e, dict) for e in ledger)):
         raise ValueError('Ledger must be a list of objects')
+    if ledger is not None and any(e.get('category') not in CATEGORIES for e in ledger):
+        raise ValueError('Ledger entry has an unknown category')
     snapshot, profile = memory.get('snapshot'), memory.get('profile')
     obligations = memory_obligations(memory)
     anchors = memory.get('sourceAnchors')
