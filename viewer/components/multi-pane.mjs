@@ -174,6 +174,14 @@ export function threePaneLayout(width){
   return {mode:'three',panes}
 }
 
+// 3→2 retreat only changes the layout mode; hidden panes keep tabs, pins and viewState (docs/70 §6.4).
+export function retreatToTwo(ws){
+  if(ws.layoutMode==='maximized')return ws
+  const next=clone(ws)
+  next.layoutMode='two'
+  return next
+}
+
 // Only what docs/70 §6.4 decides is 'decided'/'fallback'; four panes and an unmeasurable width stay 'unknown'.
 export function resolveLayout(width,requestedPanes=3){
   if(requestedPanes>3)return {status:'unknown',mode:null,panes:null,reason:'four-pane-undecided'}
