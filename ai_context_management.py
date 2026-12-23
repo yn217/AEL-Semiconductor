@@ -264,3 +264,59 @@ class SummaryCache:
 
     def get(self, snapshot_id, profile_id, raw_digests, template_version):
         return self._items.get(summary_cache_key(snapshot_id, profile_id, raw_digests, template_version))
+
+
+def _leaf(scope):
+    return str(scope).rsplit(".", 1)[-1]
+
+
+def detect_scope_conflicts(units, *, claimed_scope, name):
+    scopes = {u["scope"] for u in units if u.get("scope") and _leaf(u["scope"]) == name}
+    if claimed_scope is None:
+        return [_find("scope_ambiguous", None, name)] if len(scopes) > 1 else []
+    if claimed_scope not in scopes:
+        return [_find("scope_unknown", None, claimed_scope)]
+    return []
+
+
+def check_resume(saved, current):
+    versions_match = (saved.get("snapshotId"), saved.get("profileId")) == \
+        (current.get("snapshotId"), current.get("profileId"))
+    targets = list(saved.get("targets", []))
+    done = list(saved.get("done", []))
+    remaining = list(saved["remaining"]) if "remaining" in saved else [t for t in targets if t not in done]
+    lost = sorted(set(targets) - set(done) - set(remaining))
+    if not versions_match:
+        status = "version_mismatch"
+    elif lost:
+        status = "target_lost"
+    else:
+        status = "ok"
+    return {"status": status, "done": done, "remaining": remaining, "lost": lost}
+
+
+def verify_evidence(ref, sources):
+    source = sources.get(ref.get("artifactId"))
+    if source is None:
+        return {"ok": False, "reason": "artifact-missing"}
+    if ref.get("digest") != source.get("digest"):
+        return {"ok": False, "reason": "version-mismatch"}
+    quote = ref.get("quote")
+    if not quote or quote not in source.get("text", ""):
+        return {"ok": False, "reason": "quote-not-found"}
+    return {"ok": True, "reason": None}
+
+
+def check_exact_span_claim(unit):
+    span = unit.get("span")
+    valid_span = isinstance(span, (list, tuple)) and len(span) == 2
+    return {"ok": valid_span and unit.get("representation") != "summary"}
+
+
+def cache_lookup(cache, key):
+    return cache.get(json.dumps(key, sort_keys=True))
+
+
+def check_review_manifest(manifest):
+    return [_find("review_leak", None, path) for key, path in _walk_keys(manifest)
+            if key in REVIEW_FORBIDDEN_KEYS]
