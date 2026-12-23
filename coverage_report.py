@@ -216,6 +216,11 @@ def map_numeric_candidates(model, registered):
                 obligationsWithoutCandidate=sorted(known - {o for refs in mapped.values() for o in refs}))
 
 
+def map_fsm_candidates(model, registered):
+    """Map registered FSM candidates to 09 obligations by explicit ref; candidates with none are `unmapped`, not covered."""
+    return map_numeric_candidates(model, registered)
+
+
 FUNCTIONAL_COVERAGE_SCHEMA =Path(__file__).resolve().parent / "schemas/functional-coverage-candidate.schema.json"
 
 

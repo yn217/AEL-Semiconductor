@@ -90,7 +90,8 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
         record = dict(id=_id(kind, scope, axis_values), kind=kind, scope=scope, axisValues=axis_values or {},
                       status='out_of_scope' if ref else 'unexplored', aspects=aspects(scope['state'], event_list, linked),
                       obligationRefs=sorted(o['id'] for o in linked), reviewState='candidate', generated=True,
-                      registerTo=['33', '34', '35'], coverageRef='09')
+                      registerTo=['33', '34', '35'], coverageRef='09',
+                      profileId=fsm.get('profileId'), snapshotId=fsm.get('snapshotId'))
         if ref:
             record['exclusion'] = dict(reason=ref['reason'], anchors=sorted(ref['anchors']))
         elif not linked:

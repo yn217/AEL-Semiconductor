@@ -193,6 +193,35 @@ def register_numeric_candidates(candidates, profile_id, spec_version=None):
                 behaviorVerified=False)
 
 
+def register_fsm_candidates(targets, profile_id, snapshot_id=None):
+    """Register doc 41 s9.3 FSM exploration targets as 33-35 combination candidates for one profile/snapshot.
+
+    Targets bound to another profile/snapshot come back as `rejected` with a reason. Targets without a 09
+    obligation stay registered with empty obligationRefs and their gap; unknown aspects are kept as unknown.
+    Registration never marks anything explored, approved or verified.
+    """
+    registered, rejected, seen = [], [], set()
+    for t in targets:
+        if t["id"] in seen:
+            raise ValueError("Duplicate candidate id")
+        seen.add(t["id"])
+        reason = None
+        if t.get("profileId") != profile_id:
+            reason = "profile_mismatch"
+        elif snapshot_id is not None and t.get("snapshotId") != snapshot_id:
+            reason = "version_mismatch"
+        if reason:
+            rejected.append(dict(id=t["id"], reason=reason))
+            continue
+        registered.append(dict(
+            id=t["id"], source="fsm_contract", kind=t["kind"], profileId=profile_id, scope=t["scope"],
+            axisValues=dict(t["axisValues"]), explorationState=t["status"], reason=t.get("gap"),
+            exclusion=t.get("exclusion"), reviewState="candidate", obligationRefs=list(t["obligationRefs"]),
+            unknownChannels=sorted(k for k, v in t["aspects"].items() if v["expected"] == "unknown")))
+    return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
+                behaviorVerified=False)
+
+
 def interaction_diagnostics(expectations, resolved_anchors):
     """Report candidate gaps without deriving behavior from RTL or prose."""
     findings, literals = [], {}

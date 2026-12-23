@@ -4,7 +4,10 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from types import SimpleNamespace
 from fsm_contract_exploration import explore_fsm
+from interaction_cases import register_fsm_candidates
+from coverage_report import map_fsm_candidates
 
 FSM = dict(
     states=[dict(id='IDLE'), dict(id='RUN'), dict(id='DONE')], events=['start', 'abort', 'reset'],
@@ -95,6 +98,49 @@ class ExploreTests(unittest.TestCase):
             explore_fsm(FSM, limit=0)
         self.assertEqual([t['id'] for t in explore_fsm(FSM)['targets']],
                          [t['id'] for t in explore_fsm(deepcopy(FSM))['targets']])
+
+    def test_registration_to_33_35_keeps_gaps_and_unknowns(self):
+        r = explore_fsm(dict(FSM, profileId='p', snapshotId='s1', outOfScope=[
+            dict(target='done_x_restart', reason='n/a', anchors=['A-X'])]))
+        reg = register_fsm_candidates(r['targets'], 'p', 's1')
+        self.assertEqual((len(reg['registered']), reg['rejected'], reg['behaviorVerified']), (len(r['targets']), [], False))
+        by_id = {x['id']: x for x in reg['registered']}
+        gap = next(t for t in of(r, 'start_x_abort_reset') if t['scope']['events'] == ['start', 'abort'])
+        self.assertEqual(by_id[gap['id']]['reason'], 'no_09_obligation_mapped')
+        self.assertEqual(by_id[gap['id']]['obligationRefs'], [])
+        self.assertIn('state', by_id[gap['id']]['unknownChannels'])
+        done = of(r, 'done_x_restart')[0]
+        self.assertEqual(by_id[done['id']]['explorationState'], 'out_of_scope')
+        self.assertEqual(by_id[done['id']]['exclusion']['anchors'], ['A-X'])
+        self.assertEqual({x['reviewState'] for x in reg['registered']}, {'candidate'})
+
+    def test_registration_rejects_other_profile_version_and_duplicates(self):
+        r = explore_fsm(dict(FSM, profileId='p', snapshotId='s1'))
+        self.assertEqual(len(register_fsm_candidates(r['targets'], 'q', 's1')['rejected']), len(r['targets']))
+        self.assertEqual({x['reason'] for x in register_fsm_candidates(r['targets'], 'p', 's2')['rejected']},
+                         {'version_mismatch'})
+        unbound = explore_fsm(FSM)['targets']
+        self.assertEqual({x['reason'] for x in register_fsm_candidates(unbound, 'p')['rejected']}, {'profile_mismatch'})
+        self.assertEqual(len(register_fsm_candidates(unbound, None)['registered']), len(unbound))
+        with self.assertRaises(ValueError):
+            register_fsm_candidates(r['targets'] * 2, 'p')
+
+    def test_mapping_to_09_obligations(self):
+        r = explore_fsm(dict(FSM, profileId='p'))
+        reg = register_fsm_candidates(r['targets'], 'p')['registered']
+        linked = next(x for x in reg if x['obligationRefs'])
+        unlinked = next(x for x in reg if not x['obligationRefs'])
+        known = linked['obligationRefs'][0]
+        model = SimpleNamespace(profile='p', by_kind={'VerificationObligation': [
+            dict(id=known, profileId='p'), dict(id='OB-EXTRA', profileId='p'),
+            dict(id=linked['obligationRefs'][-1], profileId='other')]})
+        res = map_fsm_candidates(model, reg)
+        self.assertEqual(res['mapped'][linked['id']], [known])
+        self.assertIn(unlinked['id'], res['unmapped'])
+        self.assertIn('OB-EXTRA', res['obligationsWithoutCandidate'])
+        self.assertNotIn(known, res['obligationsWithoutCandidate'])
+        empty = map_fsm_candidates(SimpleNamespace(profile='p', by_kind={'VerificationObligation': []}), reg)
+        self.assertEqual(empty['mapped'], {})
 
 
 if __name__ == '__main__':
