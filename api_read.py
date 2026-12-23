@@ -415,6 +415,15 @@ class View:
             data = socfx.scenario_for(Path(__file__).resolve().parent / "examples" / "soc_eval",
                                       kind, p.get("targetProfile"), p.get("version"))
             require(data is not None, 404, "SoC evaluation fixture unavailable")
+        elif route == "register-map":
+            # Candidate contract (docs/37 8.4): Core builds the view, the viewer only draws it.
+            import register_map_view
+            from pathlib import Path
+            radix = p.get("radix", "hex")
+            require(radix in ("hex", "dec"), 400, "radix must be hex or dec")
+            data = register_map_view.view_for(Path(__file__).resolve().parent / "examples" / "register_map",
+                                              p.get("targetProfile"), radix)
+            require(data is not None, 404, "Register map unavailable")
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))
         elif route == "matrix":

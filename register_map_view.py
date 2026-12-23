@@ -80,6 +80,22 @@ def _register(reg):
                             match=None if mv is None or av is None else mv == av))
 
 
+def view_for(root, profile=None, radix="hex"):
+    """Recorded candidate block under root/block.json -> view. None when unreadable (never an empty ok)."""
+    import json
+    from pathlib import Path
+    try:
+        block = json.loads((Path(root) / "block.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(block, dict):
+        return None
+    view = build_register_map_view(block, profile=profile, radix=radix)
+    view["fixtureId"] = block.get("fixtureId")
+    view["provenance"] = block.get("provenance", "unspecified")
+    return view
+
+
 def build_register_map_view(block, profile=None, radix="hex"):
     if radix not in ("hex", "dec"):
         raise ValueError("radix must be hex or dec")

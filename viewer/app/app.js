@@ -632,6 +632,15 @@ if(files.some(f=>f.artifactKind==='rtl')){
     setupSocEvaluation(socEvaluationButton,{request:fetch,snapshot,profileId:snapshot.profileId})
   },error=>{$('notice').textContent=error.message})
 }
+{
+  const registerMapButton=document.createElement('button')
+  registerMapButton.textContent='レジスタマップ'
+  diagnosticsButton.before(registerMapButton)
+  bindLazyButton(registerMapButton,async()=>{
+    const {setupRegisterMap}=await import('../features/contracts/register-map.mjs')
+    setupRegisterMap(registerMapButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
+}
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
 const artifactPaths=new Map()
 for(const file of files){

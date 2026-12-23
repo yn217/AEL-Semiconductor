@@ -14158,6 +14158,54 @@
         }
       }
     },
+    "/api/v1/register-map": {
+      "get": {
+        "operationId": "getRegisterMapView",
+        "description": "Candidate (docs/37 8.4): Core-built register map view (address table, MSB-left bit band, field rules, RTL/RAL/FW/spec link state, mirror and actual kept apart), pinned to snapshot/profile. Missing facts are unspecified/unknown. A targetProfile that differs from the block profile returns status profile_mismatch with no rows. Formal types need separate review.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "radix", "in": "query", "required": false, "schema": {"enum": ["hex", "dec"]}},
+          {"name": "targetProfile", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["status", "rows", "registers"],
+                      "properties": {
+                        "status": {"enum": ["ok", "invalid", "profile_mismatch"]},
+                        "reason": {"type": "string"},
+                        "blockId": {"type": ["string", "null"]},
+                        "fixtureId": {"type": ["string", "null"]},
+                        "provenance": {"type": "string"},
+                        "rows": {"type": "array", "items": {"type": "object"}},
+                        "registers": {"type": "object"},
+                        "diagnostics": {"type": "array", "items": {"type": "object"}}
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"type": "object"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid parameter", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot/profile conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/plan-assessment": {
       "get": {
         "operationId": "getPlanAssessment",
