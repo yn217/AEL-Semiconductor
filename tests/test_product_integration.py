@@ -170,6 +170,36 @@ class ReleaseDecisionTest(unittest.TestCase):
         self.assertEqual(current(h3)["decision"], "not_ready")
         self.assertEqual(len(recompute(h3, new_scope, NOT, "2026-12-25T00:00:00Z")), len(h3))
 
+    def test_risk_refs_abnormal_values_rejected(self):
+        for bad in (["r1", "r1"], ["r1", ""], [""], ["r1", 2], "r1", None, {"r1": 1}):
+            with self.subTest(riskRefs=bad):
+                with self.assertRaises(ValueError):
+                    compute_decision(SCOPE, READY, T, bad)
+        d = compute_decision(SCOPE, READY, T, ["r2", "r1"])
+        self.assertEqual(d["riskRefs"], ["r1", "r2"])
+        self.assertEqual(compute_decision(SCOPE, READY, T)["riskRefs"], [])
+
+    def test_profile_id_only_change_is_a_version_change(self):
+        other = dict(SCOPE, profileId="p2")
+        self.assertNotEqual(compute_decision(SCOPE, READY, T)["scopeDigest"], compute_decision(other, READY, T)["scopeDigest"])
+        h = record_human_decision([], SCOPE, READY, "approved", human(), T)
+        with self.assertRaises(ValueError):
+            record_human_decision([], other, READY, "approved", human(), T)
+        h2 = recompute(h, other, READY, "2026-12-23T00:00:00Z")
+        self.assertEqual((len(h2), current(h2)["decision"]), (len(h) + 1, "ready_for_review"))
+        self.assertEqual(h2[:len(h)], h)
+
+    def test_decided_at_offset_and_validity_boundaries(self):
+        for ok in ("2026-12-22T09:00:00+09:00", "2026-12-22T00:00:00.123Z", "2026-12-21T19:00:00-05:00"):
+            with self.subTest(ok=ok):
+                self.assertEqual(compute_decision(SCOPE, READY, ok)["decidedAt"], ok)
+        for bad in ("2026-12-22T00:00:00", "2026-12-22", "2026-13-01T00:00:00Z", "2026-12-32T00:00:00Z",
+                    "2026-12-22T24:00:00Z", "2026-12-22T00:60:00Z", "2026-12-22T00:00:00+24:00",
+                    "2026-12-22T00:00:00+09:60", None, 5):
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    compute_decision(SCOPE, READY, bad)
+
     def test_unchanged_final_decision_not_overwritten(self):
         h = record_human_decision([], SCOPE, READY, "approved", human(), T)
         self.assertEqual(recompute(h, SCOPE, READY, "2026-12-23T00:00:00Z"), h)

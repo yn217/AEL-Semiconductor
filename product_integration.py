@@ -3,6 +3,7 @@ for the proposed docs/100 section 8.5 contract."""
 import hashlib
 import json
 import re
+from datetime import datetime
 from release_gate import scope_digest, identified_human_approval
 
 
@@ -121,12 +122,20 @@ def _refs(values, name):
 
 
 def _time(value):
-    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)", value):
+    match = (re.fullmatch(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-](\d\d):(\d\d))", value)
+             if isinstance(value, str) else None)
+    if not match:
         raise ValueError("decidedAt must be an ISO 8601 timestamp with offset")
+    try:
+        datetime.strptime(match.group(1), "%Y-%m-%dT%H:%M:%S")
+    except ValueError:
+        raise ValueError("decidedAt is not a valid date/time")
+    if match.group(4) and (int(match.group(4)) > 23 or int(match.group(5)) > 59):
+        raise ValueError("decidedAt has an invalid offset")
     return value
 
 
-def compute_decision(scope, gate_result, decided_at, risk_refs=()):
+def compute_decision(scope, gate_result, decided_at, risk_refs=[]):
     """Core-derived decision: never approved or rejected."""
     if (not isinstance(gate_result, dict) or gate_result.get("decision") not in ("not_ready", "ready_for_review", "unknown")
             or not isinstance(gate_result.get("blockers"), list)):
@@ -137,7 +146,7 @@ def compute_decision(scope, gate_result, decided_at, risk_refs=()):
     unresolved = sorted({f"{b.get('code')}:{b.get('target')}" for b in blockers})
     return {"scopeDigest": scope_digest(scope), "gateDigest": gate_digest(gate_result),
             "decision": gate_result["decision"], "reviewerRefs": [],
-            "unresolvedRefs": unresolved, "riskRefs": _refs(list(risk_refs), "riskRefs"),
+            "unresolvedRefs": unresolved, "riskRefs": _refs(risk_refs, "riskRefs"),
             "decidedAt": _time(decided_at)}
 
 
@@ -145,7 +154,7 @@ def current(history):
     return history[-1] if history else None
 
 
-def recompute(history, scope, gate_result, decided_at, risk_refs=()):
+def recompute(history, scope, gate_result, decided_at, risk_refs=[]):
     """Return a new history. A version change appends a fresh Core decision;
     earlier entries (including an approval) are kept unchanged but no longer current."""
     new = compute_decision(scope, gate_result, decided_at, risk_refs)
