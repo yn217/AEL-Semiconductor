@@ -147,15 +147,27 @@ class SolverAcceptance(unittest.TestCase):
         before = json.dumps(t, sort_keys=True)
         solve(t)
         self.assertEqual(json.dumps(t, sort_keys=True), before)  # input is not mutated
-        self.assertIn('canceled', getattr(bounded_solver, 'STATUSES', ()),
-                      'docs/91 §8.2 status canceled/error/unsupported is not implemented')
+        for status in ('canceled', 'error', 'unsupported'):
+            self.assertIn(status, bounded_solver.STATUSES)
+        for bad_bound in ('3', 3.0, None):
+            with self.assertRaises(ValueError):
+                reach(dict(counter(3), bound=bad_bound))
+        with self.assertRaises(ValueError):
+            solve(dict(task('gap', ['x < 3']), variables={'x': dict(type='Int', min='0', max=7)}))
+        unsupported = reach(dict(counter(3), domainRef=['D1', 'D2']))
+        self.assertEqual((unsupported['status'], unsupported['witness']), ('unsupported', None))
 
     def test_sys_91_04_oracle_reproduction_and_evidence_saved(self):
         got = solve(task('gap', ['x < 3', 'x > 3']))
         oracle = [i for i in range(8) if not (i < 3 or i > 3)]
         self.assertEqual(oracle, [got['witness']['x']])
         self.assertEqual(solve(task('gap', ['x < 3', 'x > 3']))['inputDigest'], got['inputDigest'])
-        self.assertIn('reproduction', got, 'docs/91 SYS-91-04: reproduction steps/run evidence are not stored')
+        self.assertIn('reproduction', got)
+        rep = got['reproduction']
+        self.assertEqual((rep['solverVersion'], rep['inputDigest']), (bounded_solver.SOLVER_VERSION, got['inputDigest']))
+        self.assertTrue(rep['replay'])
+        self.assertEqual(got['scanned'], 4)  # x=0..3 scanned before the hole at 3 is found
+        self.assertEqual(reach(counter(3))['reproduction']['replay'], 'bounded_solver.reach(task)')
 
 
 if __name__ == '__main__':
