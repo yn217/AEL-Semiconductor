@@ -1,14 +1,9 @@
 """docs/38 acceptance (NUM-AT-01, NUM-D01..D05) against the product module `numeric_contract`.
 
 Expected values come from docs/38 s6/s8.5 and hand arithmetic, not from product output.
-NUM-D01/D02/D03/D05 run against datapath_numeric. NUM-AT-01 and NUM-D04 still target the
-nonexistent numeric_contract module (expectedFailure) with this provisional API:
-  accumulate(products_a, products_b, product_width, acc_width, signed) -> {'value', 'overflow'}
+NUM-D01/D02/D03/D05 run against datapath_numeric; NUM-AT-01 and NUM-D04 against numeric_contract:
   check_operand_formats(op, result) -> list of diagnostic codes
-  round_shift_right(value, shift, mode) -> int
-  narrow(value, width, signed, policy) -> {'value', 'overflow'}   policy: 'saturate'|'wrap'
   check_stall_hold(trace) -> {'ok': bool, 'violations': [...]}
-  classify_float_condition(fmt, condition) -> {'status': 'unknown'|..., 'diagnostics': [...]}
 """
 from pathlib import Path
 import json
@@ -32,12 +27,10 @@ class ContractFixtureTests(unittest.TestCase):
 
 
 class NumAt01WidthSignedness(unittest.TestCase):
-    @unittest.expectedFailure
     def test_matching_formats_have_no_diagnostic(self):
         op = dict(width=8, signed=True)
         self.assertEqual(nc().check_operand_formats(op, dict(width=8, signed=True)), [])
 
-    @unittest.expectedFailure
     def test_width_mismatch_and_sign_mismatch_are_reported(self):
         m = nc()
         self.assertIn('width_mismatch', m.check_operand_formats(dict(width=8, signed=True), dict(width=16, signed=True)))
@@ -92,13 +85,11 @@ class NumD03SaturateVsWrap(unittest.TestCase):
 
 
 class NumD04StallHold(unittest.TestCase):
-    @unittest.expectedFailure
     def test_held_tag_and_data_pass(self):
         trace = [dict(valid=1, ready=0, tag=7, data=0xAB), dict(valid=1, ready=0, tag=7, data=0xAB),
                  dict(valid=1, ready=1, tag=7, data=0xAB)]
         self.assertTrue(nc().check_stall_hold(trace)['ok'])
 
-    @unittest.expectedFailure
     def test_changed_tag_or_data_during_stall_fails(self):
         m = nc()
         for bad in (dict(valid=1, ready=0, tag=8, data=0xAB), dict(valid=1, ready=0, tag=7, data=0xAC)):
