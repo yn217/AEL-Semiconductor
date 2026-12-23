@@ -121,5 +121,18 @@ class MultiPaneModel(unittest.TestCase):
         self.assertEqual(m.follow_targets(ws), ["t1"])
 
 
+class ThreePaneNodeTests(unittest.TestCase):
+    def test_hidden_pane_state_and_unknown_layout(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.fail("node is required (not installed)")
+        p = subprocess.run([node, str(Path(__file__).resolve().parent / "multi_pane_state.mjs")],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("multi-pane state: ok", p.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

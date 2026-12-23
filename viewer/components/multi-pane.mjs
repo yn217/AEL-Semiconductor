@@ -173,3 +173,20 @@ export function threePaneLayout(width){
   }
   return {mode:'three',panes}
 }
+
+// Only what docs/70 §6.4 decides is 'decided'/'fallback'; four panes and an unmeasurable width stay 'unknown'.
+export function resolveLayout(width,requestedPanes=3){
+  if(requestedPanes>3)return {status:'unknown',mode:null,panes:null,reason:'four-pane-undecided'}
+  if(typeof width!=='number'||!Number.isFinite(width))return {status:'unknown',mode:null,panes:null,reason:'width-unknown'}
+  const layout=threePaneLayout(width)
+  return layout.mode==='three'?{status:'decided',...layout,reason:null}:{status:'fallback',...layout,reason:'below-pane-minimum'}
+}
+
+// Switching the layout never edits panes, so tabs, pins and viewState of a hidden pane survive.
+export function applyLayout(ws,layout){
+  if(layout.status==='unknown'||!layout.mode)return {ws,error:'layout-unknown'}
+  if(ws.layoutMode==='maximized')return {ws,error:'maximized'}
+  const next=clone(ws)
+  next.layoutMode=layout.mode
+  return {ws:next}
+}

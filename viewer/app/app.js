@@ -39,7 +39,7 @@ import {setupAnchorScrollSync,createScrollAnchorResolver} from '../rendering/anc
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from '../rendering/trace-edges.mjs'
 import {setupProjectSettings} from '../services/project-settings.js'
 import {setupAntecedentCoverage} from '../features/gap-review/antecedent-coverage.mjs'
-import {createWorkspace,tabKey} from '../components/multi-pane.mjs'
+import {createWorkspace,tabKey,resolveLayout} from '../components/multi-pane.mjs'
 import {mountMultiPanePanel} from '../components/multi-pane-panel.mjs'
 import {setupSplitLayout,setupCompareLayout,threePaneAvailable} from '../components/split-layout.mjs'
 import {reconcileSourceRows,anchorPreviewWindow,linkedSpanFirstColumn,linkedSpanLastLine} from '../features/spec-rtl/source-window.mjs'
@@ -5290,7 +5290,9 @@ function updateThreePaneAvailability(){
   const bounds=$('workspace').getBoundingClientRect()
   const available=threePaneAvailable(bounds.width,bounds.height)
   threeButton.disabled=!available
-  threeButton.title=available?'仕様・RTL・検証パタンを横並びで表示します。':
+  const layout=resolveLayout(bounds.width)
+  threeButton.dataset.layoutStatus=layout.status
+  threeButton.title=layout.status==='unknown'?'3ペインの配置は未判定です(幅を測定できません)。4ペインと比率の根拠は仕様上未決のため確定表示しません。':available?'仕様・RTL・検証パタンを横並びで表示します。':
     '仕様・RTL・検証パタンの表示にはワークスペースの幅1146px(各ペイン360px以上)、高さ360px以上。収まらない場合は2ペインで表示しますが必要です。'
   if(!available&&threePane)setThreePane(false,true,true)
 }
