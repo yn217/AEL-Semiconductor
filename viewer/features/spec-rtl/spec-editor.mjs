@@ -48,7 +48,39 @@ export function shellModel(input = {}){
   }
 }
 
-export function renderSpecEditorShell(doc, host, input = {}){
+function renderPanes(doc, root, model, input, handlers){
+  const panes = doc.createElement('div')
+  panes.dataset.panes = ''
+  const left = doc.createElement('div')
+  left.dataset.pane = 'left'
+  for(const element of input.elements ?? []){
+    const row = doc.createElement('div')
+    row.dataset.elementId = String(element.id)
+    row.dataset.kind = element.kind ?? 'text'
+    const verdict = elementEditability(element, model)
+    row.dataset.editable = String(verdict.editable)
+    if(verdict.reason) row.dataset.reason = verdict.reason
+    row.textContent = element.text ?? ''
+    if(element.kind === 'table_cell' && handlers.select){
+      row.addEventListener('click', () => handlers.select('table_cell', 'gutter', element.id))
+    }
+    left.append(row)
+  }
+  const right = doc.createElement('div')
+  right.dataset.pane = 'right'
+  right.dataset.kind = model.rightKind
+  if(model.rightKind === 'diff'){
+    const d = input.diff
+    right.dataset.diff = ''
+    right.textContent = d ? `旧: ${d.oldText}\n候補: ${d.candidate}\n要求: ${JSON.stringify(d.requirements)}\nアンカー: ${JSON.stringify(d.anchors)}\nパタン: ${JSON.stringify(d.patterns)}` : 'unknown'
+  } else {
+    right.textContent = model.rightKind === 'unknown' ? 'unknown' : (input.rightText ?? 'unknown')
+  }
+  panes.append(left, right)
+  root.append(panes)
+}
+
+export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
   const model = shellModel(input)
   const root = doc.createElement('div')
   root.dataset.specEditorShell = ''
@@ -80,12 +112,52 @@ export function renderSpecEditorShell(doc, host, input = {}){
       const button = doc.createElement('button')
       button.dataset.action = action.id
       button.textContent = action.label
+      if(handlers.action) button.addEventListener('click', () => handlers.action(action.id))
       bar.append(button)
     }
     root.append(bar)
   }
+  renderPanes(doc, root, model, input, handlers)
   host.replaceChildren(root)
   return model
+}
+
+// Mounts the shell as a CompareWorkspace viewer and wires toolbar and selection to a real editor.
+export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, onSelect, newOp}){
+  let right = rightKind, diff = null, lastSelection = null, lastError = null
+  const draw = () => renderSpecEditorShell(doc, host, {
+    tab, snapshotId, rightKind: right, rightText, elements, diff, draftState: editor.state
+  }, {select, action})
+  function select(kind, source, id){
+    const r = acceptSelection(kind, source, id)
+    if(r.accepted){ lastSelection = r.selection; onSelect?.(r.selection) }
+    return r
+  }
+  function action(id){
+    lastError = null
+    try {
+      const sel = elements.find(e => lastSelection && String(e.id) === lastSelection.id)
+      if(id === 'undo') editor.undo()
+      else if(id === 'redo') editor.redo()
+      else if(id === 'diff'){
+        right = 'diff'
+        const op = editor.draft.operations.at(-1)
+        diff = diffView({oldText: sel?.text ?? '', candidate: op?.replacement ?? '', impact: impact ?? {}})
+      }
+      else if(id === 'validate') return editor.validate(check ?? (async () => ({ok:false, diagnostics:['check_unavailable']}))).then(draw)
+      else if(id === 'add' || id === 'delete'){
+        if(!sel || !elementEditability(sel, {readOnly: false}).editable) throw Error('編集可能な要素を選択してください')
+        const span = sel.sourceMap.byteSpan
+        const op = id === 'delete' ? {id: 'op' + (editor.draft.revision + 1), kind: 'delete_span', range: span} : newOp?.(sel)
+        if(!op) throw Error('追加内容が未指定です')
+        editor.apply(op)
+      }
+    } catch(e){ lastError = e.message }
+    draw()
+  }
+  draw()
+  return {select: (k, s, i) => { const r = select(k, s, i); draw(); return r }, action, redraw: draw,
+    get error(){ return lastError }, get selection(){ return lastSelection }}
 }
 
 export const STATES=['read_only','editing','dirty','validating','review_ready','submitted','conflict','discarded']

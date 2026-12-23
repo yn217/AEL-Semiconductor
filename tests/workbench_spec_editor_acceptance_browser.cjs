@@ -3,7 +3,7 @@
 const path = require('path')
 const { pathToFileURL } = require('url')
 class El{constructor(t){this.tag=t;this.children=[];this.dataset={};this.attrs={};this.textContent=''}
-  append(...c){this.children.push(...c)} replaceChildren(...c){this.children=c} setAttribute(k,v){this.attrs[k]=v}
+  addEventListener(){} append(...c){this.children.push(...c)} replaceChildren(...c){this.children=c} setAttribute(k,v){this.attrs[k]=v}
   all(){return this.children.flatMap(c=>[c,...c.all()])}}
 const doc={createElement:t=>new El(t)}
 ;(async()=>{

@@ -6002,6 +6002,20 @@ if(snapshot.session){
 }
 
 workNav=setupWorkNavigator(worker,snapshot.projectId,snapshot.profileId,()=>current,openCatalogItem)
+let specEditorViewer=null
+window.addEventListener('sael:open-spec-editor',async event=>{
+  const {createSpecEditor,mountSpecEditor}=await import('../features/spec-rtl/spec-editor.mjs')
+  const detail=event.detail||{}
+  let host=document.getElementById('spec-editor-viewer')
+  if(!host){host=document.createElement('section');host.id='spec-editor-viewer';document.getElementById('workspace').append(host)}
+  const editor=createSpecEditor({draftId:detail.draftId,artifactId:detail.artifactId,baseSnapshotId:snapshot.snapshotId,baseDigest:detail.baseDigest})
+  if(detail.edit)editor.startEdit()
+  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,check:detail.check,newOp:detail.newOp,onSelect:detail.onSelect})
+})
+window.addEventListener('sael:spec-editor-select',event=>{
+  const {kind,source,id}=event.detail||{}
+  specEditorViewer?.select(kind,source,id)
+})
 window.addEventListener('sael:open-source-pair',event=>{
   const detail=event.detail
   const match=(path,kind)=>files.filter(file=>file.path===path&&file.artifactKind===kind)
