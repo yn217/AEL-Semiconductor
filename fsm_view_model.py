@@ -116,6 +116,64 @@ def validate_layout(layout, model=None):
     return layout
 
 
+def _defined(value, key):
+    return value[key] if isinstance(value, dict) and value.get('status') == 'defined' else None
+
+
+def _fsm_entry(fsm, by_id):
+    """Editor-shaped FSM from candidate records. Anything not stated stays None; nothing is inferred."""
+    reset = _defined(fsm.get('resetRule'), 'stateRef')
+    states, moves = [], []
+    for key in ('stateRefs', 'transitionRefs'):
+        _need(isinstance(fsm.get(key) or [], list), key + ' must be a list')
+    for sid in fsm.get('stateRefs') or []:
+        s = by_id.get(sid)
+        if s and s.get('kind') == 'State':
+            enc = s.get('encoding')
+            states.append(dict(id=sid, label=s.get('label'), initial=True if sid == reset else None,
+                               code=_defined(enc, 'value'),
+                               evidenceRefs=s.get('sourceAnchors')))
+    for tid in fsm.get('transitionRefs') or []:
+        t = by_id.get(tid)
+        if t and t.get('kind') == 'Transition':
+            guard = t.get('guardRef')
+            moves.append({'id': tid, 'from': t.get('fromRef'), 'to': t.get('toRef'),
+                          'guard': guard if isinstance(guard, str) else None,
+                          'priority': _defined(t.get('priority'), 'value'), 'evidenceRefs': t.get('sourceAnchors')})
+    model = normalize_fsm(dict(id=fsm['id'], states=states, transitions=moves))
+    diags = diagnostics(model)
+    missing = next((d for d in diags if d['kind'] == 'priority-missing'), None)
+    core = {'priority-missing': dict(state='issue', refs=missing['refs'])} if missing else {'priority-missing': dict(state='ok', refs=[])}
+    for d in diags:
+        if d['kind'] == 'initial-undefined':
+            core['initial-undefined'] = dict(state='issue', refs=[])
+    if reset:
+        core['initial-undefined'] = dict(state='ok', refs=[])
+    editor = dict(id=model['id'],
+                  states=[dict(s, anchors=s['evidenceRefs'], encoding=s['code']) for s in model['states']],
+                  transitions=[dict(t, anchors=t['evidenceRefs']) for t in model['transitions']])
+    return dict(id=fsm['id'], status='ok', semanticDigest=semantic_digest(model), fsm=editor,
+                diagnostics=diags, coreDiagnostics=core)
+
+
+def read_view(snapshot_id, profile_id, records):
+    """Version-pinned read payload. Other snapshot/profile records are excluded and counted, never merged."""
+    kept = [r for r in records if isinstance(r, dict) and r.get('snapshotId', snapshot_id) == snapshot_id
+            and r.get('profileId') == profile_id]
+    base = dict(snapshotId=snapshot_id, profileId=profile_id, excluded=len(records) - len(kept))
+    by_id = {r.get('id'): r for r in kept}
+    fsms = []
+    for rec in sorted((r for r in kept if r.get('kind') == 'Fsm'), key=lambda r: str(r.get('id'))):
+        try:
+            fsms.append(_fsm_entry(rec, by_id))
+        except (ValueError, AttributeError, TypeError) as error:
+            fsms.append(dict(id=rec.get('id'), status='invalid', reason=str(error)[:200], fsm=None,
+                             diagnostics=[], coreDiagnostics={}))
+    if not fsms:
+        return dict(base, status='unknown', reason='no FSM records for this snapshot/profile', fsms=[])
+    return dict(base, status='ok', fsms=fsms)
+
+
 def build_view(fsm, layout=None, mode='diagram'):
     _need(mode in VIEW_MODES, 'Unknown view mode')
     model = normalize_fsm(fsm)

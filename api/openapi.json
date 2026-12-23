@@ -4172,6 +4172,44 @@
         }
       }
     },
+    "/api/fsm/{snapshot}": {
+      "get": {
+        "operationId": "readFsmView",
+        "description": "Returns the snapshot-pinned FSM view (states, transitions, diagnostics) of the selected profile. Facts the records do not state are null, and a diagnostic with no basis is absent from coreDiagnostics so the viewer shows it as unknown. Records of other profiles are excluded and counted.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "FSM view; status is unknown when no FSM record exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "status", "fsms", "excluded"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "status": {"enum": ["ok", "unknown"]},
+                    "reason": {"type": "string"},
+                    "excluded": {"type": "integer", "minimum": 0},
+                    "fsms": {"type": "array", "items": {"type": "object"}}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unexpected query.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/datapath-numeric/{snapshot}": {
       "get": {
         "operationId": "readDatapathNumeric",

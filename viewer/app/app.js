@@ -560,6 +560,13 @@ bindLazyButton(datapathNumericButton,async()=>{
   const {setupDatapathNumeric}=await import('../features/contracts/datapath-numeric.mjs')
   setupDatapathNumeric(datapathNumericButton,{request:fetch,snapshot})
 },error=>{$('notice').textContent=error.message})
+const fsmContractButton=document.createElement('button')
+fsmContractButton.textContent='FSM'
+diagnosticsButton.before(fsmContractButton)
+bindLazyButton(fsmContractButton,async()=>{
+  const {setupFsmContract}=await import('../features/contracts/fsm-contract.mjs')
+  setupFsmContract(fsmContractButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
 const artifactPaths=new Map()
 for(const file of files){

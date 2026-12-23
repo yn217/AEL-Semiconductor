@@ -3620,6 +3620,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(datapath_numeric.numeric_view(
                 model.snapshot_id, model.profile, model.by_kind.get("DataFormat", []),
                 model.by_kind.get("NumericOperation", []), model.by_kind.get("PipelineStage", []))))
+        fsm_route = re.fullmatch(r"/api/fsm/([a-f0-9]{64})", request_url.path)
+        if fsm_route:
+            import fsm_view_model
+            model = next((m for m in versions if m.snapshot_id == fsm_route[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Unexpected query")
+            return self.send(encode(fsm_view_model.read_view(
+                model.snapshot_id, model.profile,
+                [r for kind in ("Fsm", "State", "Transition") for r in model.by_kind.get(kind, [])])))
         config_diff = re.fullmatch(r"/api/configuration-diff/([a-f0-9]{64})/([a-f0-9]{64})", request_url.path)
         if config_diff:
             import configuration_contract
