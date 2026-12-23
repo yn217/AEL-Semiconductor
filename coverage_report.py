@@ -250,6 +250,13 @@ def map_power_candidates_to_obligations(registrations, mapping, known_obligation
     return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
 
 
+def map_ordering_candidates_to_obligations(registrations, mapping, known_obligation_ids):
+    """Map registered transaction-ordering candidates to 09 obligations; same contract as the interrupt mapping.
+
+    Candidates absent from mapping stay unmapped."""
+    return map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids)
+
+
 def summary(model):
     """Compute aggregate counts without retaining per-obligation report rows."""
     return report(model, summary_only=True)["summary"]
