@@ -83,7 +83,8 @@ export function currentEvidence(logs=[],pin){
 }
 
 export function buildChipletView(payload,pin){
-  const links=(payload?.links||[]).map(l=>({id:l.id,contract:compareEndpoints(l),state:linkState(l,payload.trainingRules),lanes:laneTable(l)}))
+  const anchors=(v)=>Array.isArray(v)&&v.length?[...v]:UNKNOWN
+  const links=(payload?.links||[]).map(l=>({id:l.id,sourceAnchorRefs:anchors(l.sourceAnchorRefs),rtlAnchorRefs:anchors(l.rtlAnchorRefs),contract:compareEndpoints(l),state:linkState(l,payload.trainingRules),lanes:laneTable(l)}))
   return {pin:pinCheck(payload,pin),dies:buildDieTree(payload?.dies),links,
     logs:compareLogs(payload?.logs?.left,payload?.logs?.right)}
 }

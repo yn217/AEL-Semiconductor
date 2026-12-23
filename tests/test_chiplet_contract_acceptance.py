@@ -174,7 +174,6 @@ class AT04(unittest.TestCase):
         self.assertTrue((ROOT / "tests" / "workbench_chiplet_contract_browser.cjs").exists(),
                         "no real-browser E2E for source<->RTL/pattern navigation (not implemented)")
 
-    @unittest.expectedFailure
     def test_view_rows_carry_source_and_rtl_anchors(self):
         out = run_node("""
 import * as c from './viewer/features/contracts/chiplet-contract.mjs'

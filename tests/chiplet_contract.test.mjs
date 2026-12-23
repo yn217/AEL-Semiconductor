@@ -24,4 +24,7 @@ assert.equal(c.pinCheck({},{snapshot:'s1',profile:'p'}).stale,true)
 assert.equal(c.pinCheck({snapshot:'s1',profile:'p'},{snapshot:'s1',profile:'p'}).stale,false)
 assert.equal(c.currentEvidence([{snapshot:'s0',profile:'p'}],{snapshot:'s1',profile:'p'})[0].current,false)
 assert.equal(c.buildChipletView(null,{snapshot:'s',profile:'p'}).pin.stale,true)
+const av=c.buildChipletView({snapshot:'s',profile:'p',links:[{id:'L1',sourceAnchorRefs:['A1'],rtlAnchorRefs:['R1']},{id:'L2',sourceAnchorRefs:[]}]},{snapshot:'s',profile:'p'}).links
+assert.deepEqual(av[0].sourceAnchorRefs,['A1']);assert.deepEqual(av[0].rtlAnchorRefs,['R1'])
+assert.equal(av[1].sourceAnchorRefs,U);assert.equal(av[1].rtlAnchorRefs,U)
 console.log('chiplet_contract ok')
