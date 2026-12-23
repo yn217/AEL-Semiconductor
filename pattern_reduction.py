@@ -10,14 +10,36 @@ SCOPE_FIELDS = ("snapshotId", "profileId", "scopeDigest", "signatureVersion",
                 "assumptionDigest", "checkerSemanticsVersion")
 
 
+INPUT_FIELDS = ("leftRef", "rightRef") + SCOPE_FIELDS
+UNJUDGED_STATUSES = ("timeout", "unsupported", "unknown")
+COMBINE_GUARD_FIELDS = ("profileId", "signatureVersion", "resetAssumption", "transactionId",
+                        "resourceCoordinate", "terminationCondition")
+
+
 def _finite(value):
     if isinstance(value, (set, frozenset, list, tuple)):
         return frozenset(value)
     return None
 
 
+def _unjudged(value):
+    return isinstance(value, dict) and value.get("status") in UNJUDGED_STATUSES
+
+
+def validate_comparison_input(inp):
+    """PatternComparisonInput check (docs 2): missing/empty required fields are unresolved -> unknown."""
+    if not isinstance(inp, dict):
+        return dict(result="unknown", unresolved=list(INPUT_FIELDS))
+    missing = [f for f in INPUT_FIELDS if not inp.get(f)]
+    if not missing and inp["leftRef"] == inp["rightRef"]:
+        return dict(result="unknown", unresolved=[], reason="leftRef and rightRef are identical")
+    return dict(result="unknown" if missing else "ok", unresolved=missing)
+
+
 def classify_stimulus(left, right, legal=None):
     """Relation of stimulus sets L and R inside the legal region (docs 3)."""
+    if _unjudged(left) or _unjudged(right) or _unjudged(legal):
+        return dict(result="unknown", reason="timeout/unsupported query is unjudged")
     ls, rs = _finite(left), _finite(right)
     if ls is None or rs is None:
         return dict(result="unknown", reason="unresolved stimulus set")
@@ -115,8 +137,10 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
     if missing:
         return dict(id=proposal_id, status="unknown", diagnostics=["unresolved pattern: " + i for i in missing])
     targets = sorted(set().union(*[valid_covers(by_id[i]) for i in remove_ids])) if remove_ids else []
-    profiles = {by_id[i].get("profileId") for i in list(remove_ids) + list(survivor_ids)}
-    diagnostics = ["profile differs; no silent merge"] if len(profiles) > 1 else []
+    diagnostics = []
+    for f in COMBINE_GUARD_FIELDS:
+        if len({repr(by_id[i].get(f)) for i in list(remove_ids) + list(survivor_ids)}) > 1:
+            diagnostics.append("%s differs or is unresolved; no silent merge" % f)
     mappings, unmatched = [], []
     for key in targets:
         found = next((s for s in sorted(survivor_ids) if key in valid_covers(by_id[s])), None)
@@ -262,6 +286,55 @@ def quality_metrics(universe, patterns=None, mutation=None):
                 unhandledCount=len(universe - covered), unhandled=sorted(universe - covered),
                 mutationScore=mutation_score(mutation)["score"] if mutation is not None else None,
                 executionCost=cost, combinedScore=None)
+
+
+QUALITY_RATE_NAMES = ("obligationMapping", "evidenceResolution", "conditionSplit", "observationMapping", "falseAlarm")
+
+
+def quality_rates(counts):
+    """Separate rates (docs 7) from caller-supplied {name: (numerator, denominator)}.
+
+    Missing, not-run (None) or zero-denominator entries are None; no aggregate is produced.
+    """
+    out = {}
+    for name in QUALITY_RATE_NAMES:
+        pair = (counts or {}).get(name)
+        ok = (isinstance(pair, (tuple, list)) and len(pair) == 2
+              and all(isinstance(v, int) and not isinstance(v, bool) for v in pair)
+              and pair[1] > 0 and 0 <= pair[0] <= pair[1])
+        out[name + "Rate"] = pair[0] / pair[1] if ok else None
+    out["combinedScore"] = None
+    return out
+
+
+def apply_merge_proposal(state, proposal, patterns, expected_version, expected_scope_digest):
+    """Approval-time CAS (docs 4). state={version, patterns:[id], aliases:{old: survivor}}.
+
+    Re-checks version, scopeDigest and mapping table against the current patterns; on any
+    failure the original state is returned unchanged (rollback). Old evidence is not moved.
+    """
+    def fail(reason):
+        return dict(applied=False, reason=reason, state=state)
+
+    if state.get("version") != expected_version:
+        return fail("version conflict")
+    if proposal.get("scopeDigest") != expected_scope_digest:
+        return fail("scopeDigest mismatch")
+    fresh = build_merge_proposal(proposal.get("id"), proposal.get("sourcePatternRefs", []),
+                                 proposal.get("survivorRefs", []), patterns, expected_scope_digest)
+    if fresh.get("status") != "ok" or not fresh.get("approvable"):
+        return fail("proposal no longer approvable")
+    if fresh["obligationMappings"] != proposal.get("obligationMappings"):
+        return fail("mapping table changed")
+    missing = [i for i in fresh["sourcePatternRefs"] + fresh["survivorRefs"] if i not in state.get("patterns", [])]
+    if missing:
+        return fail("pattern not in state: " + ",".join(missing))
+    new = dict(version=expected_version + 1,
+               patterns=[i for i in state["patterns"] if i not in fresh["sourcePatternRefs"]],
+               aliases=dict(state.get("aliases", {})))
+    for old in fresh["sourcePatternRefs"]:
+        new["aliases"][old] = fresh["survivorRefs"][0] if len(fresh["survivorRefs"]) == 1 else sorted(fresh["survivorRefs"])
+    return dict(applied=True, state=new)
 
 
 def reduction_gate(proposal, before, after):
