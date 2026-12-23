@@ -61,7 +61,6 @@ class FormD01(unittest.TestCase):
         got = one()
         self.assertEqual((got['normalizedStatus'], got['proofScope']), ('proven', 'unbounded'))
 
-    @unittest.expectedFailure
     def test_oracle_gate_incomplete_when_unbounded_required(self):
         case = oracle('FORM-D01')
         self.assertEqual(case['expected']['gate'], 'incomplete')

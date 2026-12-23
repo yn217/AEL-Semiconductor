@@ -77,6 +77,34 @@ class FormalVerificationModelTest(unittest.TestCase):
         self.assertFalse(fv.same_scope(TASK, mut(TASK, snapshotId="S2")))
         self.assertFalse(fv.same_scope(TASK, mut(TASK, profileId="other")))
 
+    def test_other_snapshot_or_profile_is_unknown(self):
+        self.assertEqual(fv.effective_status(TASK, "T1", RESULT, "S1", "default"), "bounded_no_cex")
+        self.assertEqual(fv.effective_status(TASK, "T1", RESULT, snapshot_id="S2"), "unknown")
+        self.assertEqual(fv.effective_status(TASK, "T1", RESULT, profile_id="other"), "unknown")
+        self.assertEqual(fv.effective_status(TASK, "T1", mut(RESULT, normalizedStatus="proven", depth=KeyError),
+                                             "S2", "default"), "unknown")
+        self.assertTrue(fv.check_result_for_task(TASK, "T1", RESULT, "S2", "other").__len__() == 2)
+
+    def test_solver_data_is_not_proof_data(self):
+        solver_result = {"taskId": "T1", "status": "unsat", "scope": "condition_only", "assumptionStatus": "consistent",
+                         "diagnostics": [], "elapsedMs": 5, "inputDigest": "sha256:bb", "solverVersion": "s@1"}
+        self.assertTrue(fv.is_solver_result(solver_result))
+        self.assertFalse(fv.is_solver_result(RESULT))
+        self.assertTrue(fv.validate_result(solver_result))
+        self.assertTrue(fv.validate_result(mut(RESULT, solverVersion="s@1")))
+        self.assertFalse(fv.is_unbounded_proof(mut(solver_result, normalizedStatus="proven")))
+        solver_task = {"id": "X", "kind": "reachability", "snapshotId": "S1", "profileId": "default",
+                       "modelDigest": "sha256:aa", "queryExprRef": "Q", "timeoutMs": 10}
+        self.assertTrue(fv.is_solver_task(solver_task))
+        self.assertTrue(fv.validate_task(solver_task))
+        self.assertTrue(fv.validate_task(mut(TASK, kind="satisfiability")))
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "c.json"
+            p.write_text(json.dumps({"solverResults": [solver_result]}), encoding="utf-8")
+            self.assertTrue(fv.load_candidate(p)[1])
+            p.write_text(json.dumps({"results": [solver_result]}), encoding="utf-8")
+            self.assertTrue(fv.load_candidate(p)[1])
+
     def test_schema_matches_module(self):
         schema = json.loads((ROOT / "schemas" / "formal-verification-candidate.schema.json").read_text(encoding="utf-8"))
         d = schema["$defs"]

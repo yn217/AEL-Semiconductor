@@ -124,6 +124,15 @@ def _normalize(entry):
     return result
 
 
+def gate(result, required_scope):
+    """'incomplete' unless the result's proofScope equals the required one; otherwise the result's own acceptance."""
+    if not isinstance(result, dict) or required_scope not in ('unbounded', 'bounded'):
+        return 'incomplete'
+    if result.get('proofScope') != required_scope:
+        return 'incomplete'
+    return result.get('acceptance', 'incomplete')
+
+
 def normalize_report(report, snapshot_id, profile_id):
     if not isinstance(report, dict) or report.get('kind') != KIND:
         raise ValueError('Not a formal report')
