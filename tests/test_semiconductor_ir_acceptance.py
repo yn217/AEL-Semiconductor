@@ -84,7 +84,6 @@ class SemiconductorIrAcceptance(unittest.TestCase):
         self.assertEqual((const["lsbOffset"], const["length"]), (3, 1))
         self.assertNotEqual(const["certainty"], "conservative")
 
-    @unittest.expectedFailure
     def test_IR_D05_parent_cycle_rejected_signal_cycle_kept(self):
         m = ir()
         with self.assertRaises(ValueError):
@@ -110,7 +109,6 @@ class SemiconductorIrAcceptance(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.make_node(kind="Assignment", sourceSpans=[], reason=None)
 
-    @unittest.expectedFailure
     def test_IR_D08_incremental_result_equals_full_reanalysis(self):
         m = ir()
         before = dict(files={"a.sv": "module a; endmodule", "b.sv": "module b; endmodule"})
@@ -137,7 +135,6 @@ class SemiconductorIrAcceptance(unittest.TestCase):
             m.link([a, c])
         self.assertTrue(m.link([a, a]))
 
-    @unittest.expectedFailure
     def test_SYS_89_03_failure_is_explicit_and_canonical_data_is_protected(self):
         m = ir()
         with TemporaryDirectory() as tmp:
@@ -147,6 +144,18 @@ class SemiconductorIrAcceptance(unittest.TestCase):
             self.assertIn(result["status"], {"failed", "cancelled", "unsupported"})
             self.assertEqual(canon.read_text(encoding="utf8"), '{"v":1}')
 
+    def test_hierarchy_self_parent_and_publish_success(self):
+        m = ir()
+        with self.assertRaises(ValueError):
+            m.check_hierarchy({"a": "a"})
+        self.assertEqual(m.signal_sccs([("x", "x")]), [["x"]])
+        with TemporaryDirectory() as tmp:
+            canon = Path(tmp) / "canon.json"
+            self.assertEqual(m.publish_snapshot(canon, {"v": 2})["status"], "published")
+            self.assertEqual(json.loads(canon.read_text(encoding="utf8")), {"v": 2})
+            self.assertEqual([p.name for p in Path(tmp).iterdir()], ["canon.json"])
+
+    @unittest.expectedFailure
     @unittest.expectedFailure
     def test_SYS_89_04_unexecuted_run_is_not_a_pass(self):
         m = ir()

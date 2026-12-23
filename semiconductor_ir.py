@@ -10,6 +10,7 @@ import threading
 from hashlib import sha256
 from types import MappingProxyType
 import json
+import os
 import re
 from pathlib import Path
 
@@ -1519,3 +1520,55 @@ class SnapshotStore:
         with self._lock:
             self._current = result
         return result
+
+
+def check_hierarchy(parents):
+    """parents: {id: parent id or None}. Raises ValueError on a parent cycle; returns None otherwise."""
+    for start in parents:
+        seen, cur = set(), start
+        while cur is not None and cur in parents:
+            if cur in seen:
+                raise ValueError("hierarchy cycle through %s" % cur)
+            seen.add(cur)
+            cur = parents[cur]
+    return None
+
+
+def signal_sccs(edges):
+    return find_sccs(edges)
+
+
+def _analyse_file(text):
+    return {"digest": sha256(text.encode("utf8")).hexdigest()}
+
+
+def analyze(spec):
+    return {"files": {name: _analyse_file(text) for name, text in sorted(spec["files"].items())}}
+
+
+def analyze_incremental(previous, spec, force_wrong=False):
+    """Re-analyse only files whose text changed; force_wrong keeps the stale result (negative control)."""
+    if force_wrong:
+        return copy.deepcopy(previous)
+    old = {name: entry["digest"] for name, entry in previous["files"].items()}
+    files = {}
+    for name, text in sorted(spec["files"].items()):
+        digest = sha256(text.encode("utf8")).hexdigest()
+        files[name] = previous["files"][name] if old.get(name) == digest else _analyse_file(text)
+    return {"files": copy.deepcopy(files)}
+
+
+def publish_snapshot(path, data, fail=False):
+    """Write data to path via a temp file and os.replace; on failure the existing file is untouched."""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_text(json.dumps(data, sort_keys=True), encoding="utf8")
+        if fail:
+            raise OSError("publication failed before replace")
+        os.replace(tmp, path)
+    except OSError as exc:
+        if tmp.exists():
+            tmp.unlink()
+        return {"status": "failed", "reason": str(exc)}
+    return {"status": "published"}
