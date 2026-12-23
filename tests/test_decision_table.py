@@ -262,6 +262,13 @@ class DecisionTableTest(unittest.TestCase):
         self.assertEqual(len({gap_kind(s) for s in ("undefined", "unknown", "conflict")}), 3)
         with self.assertRaises(KeyError):
             gap_kind("bogus")
+        # The page response itself carries gapKind per cell, matching the state.
+        cells = [c for r in DecisionTablePreview(table, verified_rule_ids=ids).page(0, 100)["rows"] for c in r["cells"]]
+        self.assertTrue(all(c["gapKind"] == gap_kind(c["specificationState"]) for c in cells))
+        self.assertEqual({c["gapKind"] for c in cells}, {None, "spec_missing", "evidence_unconfirmed", "conflict"})
+        self.assertTrue(all(c["gapKind"] == "evidence_unconfirmed" for r in
+                            DecisionTablePreview(table).page(0, 100)["rows"] for c in r["cells"]
+                            if c["matchedRuleIds"]))
 
     def test_each_output_keeps_its_own_basis_and_expectation_kind(self):
         # D08 (#160, DT-AT-03/04 / DT-D02/D05): one row, many outputs; 0, bool false, X, Z, hold,

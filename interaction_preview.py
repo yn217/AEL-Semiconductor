@@ -200,6 +200,7 @@ GAP_GROUPS = {
 # Only kinds that the GapRecord contract (docs/36 section 2) really defines are named;
 # an unconfirmed basis has no contract kind and stays None instead of being guessed.
 GAP_KINDS = {'undefined': 'missing_expected', 'conflict': 'conflicting_rules', 'basis_unconfirmed': None}
+GAP_CLASSES = {'undefined': 'spec_missing', 'basis_unconfirmed': 'evidence_unconfirmed', 'conflict': 'conflict'}
 
 
 def gap_candidates(model, group=None, *, case_id=None):
@@ -236,7 +237,7 @@ def gap_candidates(model, group=None, *, case_id=None):
             basis = sorted({a for e in selected for a in e['sourceAnchorRefs']})
             seed = json.dumps([case_id, finding['code'], refs, basis], ensure_ascii=False, separators=(',', ':'))
             records.append(dict(
-                id='GAP-' + sha256(seed.encode()).hexdigest()[:16].upper(), group=kind, kind=GAP_KINDS[kind],
+                id='GAP-' + sha256(seed.encode()).hexdigest()[:16].upper(), group=kind, gapClass=GAP_CLASSES[kind], kind=GAP_KINDS[kind],
                 code=finding['code'], caseRefs=[case_id], expectationRefs=refs, sourceAnchorRefs=basis,
                 expectations=[dict(id=e['id'], stepRef=e['stepRef'], phase=e['phase'], observable=e['observable'],
                                    value=e.get('value'), sourceAnchorRefs=e['sourceAnchorRefs'])

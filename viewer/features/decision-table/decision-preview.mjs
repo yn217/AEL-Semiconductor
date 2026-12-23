@@ -2,6 +2,8 @@ import {createDecisionEditor} from './decision-editor.mjs'
 import {setupCombinationNavigation,takeCombinationResume} from '../../state/combination-navigation.mjs'
 
 const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
+const gapLabels={spec_missing:'仕様欠落',evidence_unconfirmed:'根拠未確認',conflict:'競合'}
+export function gapLabel(cell){return cell.gapKind?gapLabels[cell.gapKind]||cell.gapKind:null}
 const CSV_ROW_LIMIT=200n
 import {createEvaluationRun,describeEvaluation} from './decision-coverage.mjs'
 const CSV_PAGE_SIZE=100n
@@ -182,8 +184,9 @@ export function decisionRowDisplay(row,axes){
     axes:axes.map(axis=>row.selections[axis]),
     cells:row.cells.map(cell=>({outputId:cell.outputId,state:cell.specificationState,
       stateLabel:stateLabels[cell.specificationState]||cell.specificationState,
+      gapKind:cell.gapKind??null,gapLabel:gapLabel(cell),
       expectation:cell.expectationCandidates.map(valueLabel).join(' / '),
-      text:(stateLabels[cell.specificationState]||cell.specificationState)+' · '+
+      text:(gapLabel(cell)||stateLabels[cell.specificationState]||cell.specificationState)+' · '+
         (cell.expectationCandidates.map(valueLabel).join(' / ')||'根拠なし')}))
   }
 }
@@ -605,7 +608,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   function inspect(cell,anchors,relatedLinks,row){
     detail.replaceChildren()
     const title=document.createElement('strong')
-    title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)
+    title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)+(gapLabel(cell)?' · '+gapLabel(cell):'')
     detail.append(title)
     const blocked=evidenceJumpBlock(lastData,snapshot)
     if(blocked){

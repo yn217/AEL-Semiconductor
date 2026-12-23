@@ -134,7 +134,7 @@ class DecisionTablePreview:
             if not approved and candidates:
                 state, values = "needs_review", [value for _, value in candidates]
             cells.append(dict(outputId=output, matchedRuleIds=[rule["id"] for rule, _ in candidates],
-                              specificationState=state, expectationCandidates=values,
+                              specificationState=state, gapKind=gap_kind(state), expectationCandidates=values,
                               unverifiedRuleIds=[rule["id"] for rule, _ in candidates if rule["id"] not in self.verified],
                               obligationRefs=[], traceRefs=[], evidenceRefs=[]))
         return dict(id=key, selections=selection, applicability="unknown", reachability="unknown",

@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
 import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix,streamDecisionExport,interruptionMessage} from '../viewer/features/decision-table/decision-preview.mjs'
 import {displayCaseId,evidenceJumpBlock,valueLabel} from '../viewer/features/decision-table/decision-preview.mjs'
+{
+  const {decisionRowDisplay,gapLabel}=await import('../viewer/features/decision-table/decision-preview.mjs')
+  const mk=(state,gapKind)=>({outputId:'o',specificationState:state,gapKind,expectationCandidates:[]})
+  const row={id:'R1',selections:{a:'0'},cells:[mk('undefined','spec_missing'),mk('needs_review','evidence_unconfirmed'),mk('conflict','conflict'),mk('defined',null)]}
+  const shownCells=decisionRowDisplay(row,['a']).cells
+  assert.deepEqual(shownCells.map(c=>c.gapLabel),['仕様欠落','根拠未確認','競合',null])
+  assert.equal(new Set(shownCells.slice(0,3).map(c=>c.text)).size,3)
+  assert.doesNotMatch(shownCells[3].text,/仕様欠落|根拠未確認|競合/)
+  assert.equal(gapLabel({}),null)
+}
 const shown={snapshotId:'S1',profileId:'default'}
 assert.equal(evidenceJumpBlock({snapshotId:'S1',profileId:'default'},shown),'')
 assert.match(evidenceJumpBlock({snapshotId:'S0',profileId:'default'},shown),/S0.*S1/)
