@@ -1,0 +1,12 @@
+{
+  "note": "Credit ledger replay: VC0/VC1 total C=4 (bridge-contract.md section 4). One event per line.",
+  "totals": {"0": 4, "1": 4},
+  "events": [
+    {"vc": "0", "op": "consume"},
+    {"vc": "0", "op": "consume"},
+    {"vc": "0", "op": "release", "tag": "ret-vc0-a"},
+    {"vc": "0", "op": "release", "tag": "ret-vc0-b"},
+    {"vc": "1", "op": "consume"},
+    {"vc": "1", "op": "release"}
+  ]
+}

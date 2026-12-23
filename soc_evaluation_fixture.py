@@ -480,6 +480,73 @@ def missing_reset_order(required, domain_refs):
     return [(r, a) for r, afters in sorted(required.items()) for a in afters if a not in have.get(r, set())]
 
 
+BASELINE_DIR = "mutations/baseline"
+BRIDGE_SPEC = "specs/bridge-contract.md"
+ORACLE_BRIDGE = "oracles/ORC-BRIDGE-ASSUMPTIONS.json"
+
+
+def load_artifacts(root):
+    """{ref: text} for every artifact a fixture mutation may target; line endings normalised to LF."""
+    root = Path(root)
+    refs = [BRIDGE_SPEC, ORACLE_BRIDGE] + sorted(
+        p.relative_to(root).as_posix() for p in (root / BASELINE_DIR).glob("*.json"))
+    return {r: (root / r).read_bytes().decode("utf-8").replace("\r\n", "\n") for r in refs}
+
+
+def load_mutations(root):
+    """(mutations, patches) from mutations/mutations.json; digests are checked by validate_mutation."""
+    d = json.loads((Path(root) / "mutations" / "mutations.json").read_text(encoding="utf-8"))
+    return d["mutations"], d["patches"]
+
+
+def _finding(ref, kind, location):
+    return dict(ref=ref, kind=kind, location=location)
+
+
+def detect_findings(artifacts):
+    """Run every detector over one artifact set; each finding is tagged static_spec or runtime_fail.
+
+    Missing/unparsable artifacts yield None (not run), never an empty (clean) result.
+    """
+    import soc_consistency as sc
+    try:
+        contract = json.loads(artifacts[BASELINE_DIR + "/contract.json"])
+        evidence = json.loads(artifacts[BASELINE_DIR + "/evidence.json"])
+        required = json.loads(artifacts[BASELINE_DIR + "/required-reset-order.json"])["required"]
+        credit = json.loads(artifacts[BASELINE_DIR + "/credit-events.json"])
+        order = json.loads(artifacts[BASELINE_DIR + "/order-events.json"])["events"]
+        oracle = json.loads(artifacts[ORACLE_BRIDGE])["oracle"]
+        bridge = artifacts[BRIDGE_SPEC]
+    except (KeyError, ValueError, TypeError):
+        return None
+    out = []
+    ctx = dict(snapshotId=evidence.get("snapshotId"), evidence=evidence.get("evidence"))
+    for f in sc.analyze(contract, ctx)["findings"]:
+        out.append(_finding(f["ruleId"], STATIC, ",".join(f["affectedRefs"])))
+    for r, a in missing_reset_order(required, contract.get("domainRefs", [])):
+        out.append(_finding("dom.reset_order_missing", STATIC, "%s after %s" % (r, a)))
+    ledgers = {vc: CreditLedger(n) for vc, n in credit["totals"].items()}
+    for f in credit_findings(ledgers, credit["events"]):
+        out.append(_finding("credit." + f["code"], RUNTIME, "vc%s" % f["vc"]))
+    for f in ordering_findings(order):
+        out.append(_finding("order." + f["code"], RUNTIME, "id%s" % f["id"]))
+    span = run_span_oracle(oracle, bridge)
+    if span["status"] == "mismatch":
+        for t, got, want in zip(oracle["targetRefs"], span["observations"], oracle["expectedObservations"]):
+            if got != want:
+                out.append(_finding("spec.expectation_missing", STATIC, "%s: %s != %s" % (t, got, want)))
+    elif span["status"] != "match":
+        return None
+    return out
+
+
+def run_fixture_mutation(artifacts, baseline, mutation, patches):
+    """Apply one mutation alone; compare detection with the unmutated artifacts as negative control."""
+    control = detect_findings(artifacts)
+    mutated = detect_findings(apply_mutation(artifacts, baseline, mutation, patches))
+    return evaluate_detection(mutation, mutated, control)
+
+
 def store_evidence(evidence_dir, record):
     """Write one run record (oracle id, repro steps, observations, status); a not_run record stays not_run."""
     d = Path(evidence_dir)

@@ -1,0 +1,4 @@
+{
+  "source": "examples/soc_eval/specs/bridge-contract.md section 3 (ASSUME): u_arb accepts AW only after u_noc, u_l2, u_cdc_req/u_cdc_resp are released",
+  "required": {"r_arb": ["r_noc", "r_l2", "r_cdc_req", "r_cdc_resp"]}
+}

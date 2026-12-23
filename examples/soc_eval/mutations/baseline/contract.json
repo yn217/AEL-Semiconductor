@@ -1,0 +1,22 @@
+{
+  "note": "SoC consistency contract for mutation baseline. Widths/reset order follow bridge-contract.md BR-CDC-REQ (ASSUME) and section 3 (ASSUME). clock and profile are OPEN in the spec and stay 'unspecified'.",
+  "topRef": "sael_eval_soc",
+  "profileRef": "unspecified",
+  "ipBindings": [
+    {"instanceRef": "u_arb", "definitionRef": "axi_write_arbiter", "versionDigest": "sha256:4de451bfe2a4553bf1328c1dcaed3933b64b51bd492bff2e21243e4f4ac0af55", "profileRef": "unspecified"},
+    {"instanceRef": "u_noc", "definitionRef": "noc_credit", "versionDigest": "sha256:74fbbdd96a9891b5f820a061844d5e9c74929e6361b5b792794cb63a9156e958", "profileRef": "unspecified"},
+    {"instanceRef": "u_l2", "definitionRef": "l2_mshr", "versionDigest": "sha256:4f6885419a09e1e7cfc9e5c8b373711cc77e7e43de2be4e6f786764d836ecfb3", "profileRef": "unspecified"},
+    {"instanceRef": "u_cdc_req", "definitionRef": "async_fifo", "versionDigest": "sha256:d53a70e848f2c964d87e10d2cc6da2e8cc766416fb8c787f4a2772b39920daa0", "profileRef": "unspecified"},
+    {"instanceRef": "u_cdc_resp", "definitionRef": "async_fifo", "versionDigest": "sha256:d53a70e848f2c964d87e10d2cc6da2e8cc766416fb8c787f4a2772b39920daa0", "profileRef": "unspecified"}
+  ],
+  "connectionRefs": [
+    {"id": "c_noc_cdc_req", "from": {"instanceRef": "u_noc", "width": 64}, "to": {"instanceRef": "u_cdc_req", "width": 64}}
+  ],
+  "domainRefs": [
+    {"instanceRef": "u_noc", "clock": "unspecified", "resetRef": "r_noc", "after": []},
+    {"instanceRef": "u_l2", "clock": "unspecified", "resetRef": "r_l2", "after": []},
+    {"instanceRef": "u_cdc_req", "clock": "unspecified", "resetRef": "r_cdc_req", "after": []},
+    {"instanceRef": "u_cdc_resp", "clock": "unspecified", "resetRef": "r_cdc_resp", "after": []},
+    {"instanceRef": "u_arb", "clock": "unspecified", "resetRef": "r_arb", "after": ["r_noc", "r_l2", "r_cdc_req", "r_cdc_resp"]}
+  ]
+}

@@ -152,6 +152,89 @@ class Mutation(unittest.TestCase):
 
 
 ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "examples" / "soc_eval"
+EXPECTED_KIND = {"MUT-WIDTH": sf.STATIC, "MUT-RESET-ORDER": sf.STATIC, "MUT-CREDIT-LEAK": sf.RUNTIME,
+                 "MUT-ORDER-VIOLATION": sf.RUNTIME, "MUT-SPEC-GAP": sf.STATIC, "MUT-STALE-EVIDENCE": sf.STATIC}
+
+
+class RealFixtureMutation(unittest.TestCase):
+    def setUp(self):
+        self.arts = sf.load_artifacts(FIXTURE)
+        self.base = sf.freeze_baseline(self.arts)
+        self.muts, self.patches = sf.load_mutations(FIXTURE)
+
+    def test_all_six_categories_defined_and_ids_match_manifest(self):
+        self.assertEqual(sf.category_coverage(self.muts)["missing"], [])
+        self.assertEqual(len(self.muts), 6)
+        import json
+        m = json.loads((FIXTURE / "manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual([x["id"] for x in self.muts], [x["id"] for x in m["mutationRefs"]])
+
+    def test_baseline_is_pinned_and_control_is_clean(self):
+        self.assertEqual(self.base, sf.freeze_baseline(sf.load_artifacts(FIXTURE)))
+        for m in self.muts:
+            self.assertEqual(sf.validate_mutation(m, self.base), [], m["id"])
+        self.assertEqual(sf.detect_findings(self.arts), [])
+
+    def test_each_mutation_alone_is_detected_with_single_cause(self):
+        for m in self.muts:
+            with self.subTest(m["id"]):
+                r = sf.run_fixture_mutation(self.arts, self.base, m, self.patches)
+                self.assertEqual(r["status"], "detected")
+                self.assertEqual(r["missingExpected"], [])
+                self.assertTrue(r["negativeControlClean"])
+                self.assertEqual(r["falsePositives"], [])
+                found = {f["ref"] for f in r["detections"]}
+                self.assertEqual(found, set(m["expectedFindingRefs"]))
+                self.assertEqual(set(r["staticFindings"]) | set(r["runtimeFailures"]), found)
+                self.assertTrue(all(d["location"] for d in r["detections"]))
+                self.assertEqual({d["kind"] for d in r["detections"]}, {EXPECTED_KIND[m["id"]]})
+
+    def test_static_and_runtime_are_separate(self):
+        by = {m["id"]: sf.run_fixture_mutation(self.arts, self.base, m, self.patches) for m in self.muts}
+        self.assertEqual(by["MUT-SPEC-GAP"]["runtimeFailures"], [])
+        self.assertEqual(by["MUT-CREDIT-LEAK"]["staticFindings"], [])
+        self.assertEqual(by["MUT-ORDER-VIOLATION"]["staticFindings"], [])
+        self.assertEqual(by["MUT-WIDTH"]["runtimeFailures"], [])
+
+    def test_sources_untouched_and_no_stacking(self):
+        before = dict(self.arts)
+        m1, m2 = self.muts[0], self.muts[2]
+        mutated = sf.apply_mutation(self.arts, self.base, m1, self.patches)
+        self.assertEqual(self.arts, before)
+        self.assertNotEqual(mutated, before)
+        with self.assertRaises(ValueError):
+            sf.apply_mutation(self.arts, self.base, [m1, m2], self.patches)
+        stale = dict(self.arts, **{m1["targetArtifactRef"]: mutated[m1["targetArtifactRef"]]})
+        with self.assertRaisesRegex(ValueError, "artifact_differs_from_baseline"):
+            sf.apply_mutation(stale, self.base, m1, self.patches)
+
+    def test_undefined_inputs_are_unknown_not_clean(self):
+        partial = {k: v for k, v in self.arts.items() if k != "mutations/baseline/order-events.json"}
+        self.assertIsNone(sf.detect_findings(partial))
+        self.assertEqual(sf.evaluate_detection(self.muts[0], None, [])["status"], "unknown")
+        broken = dict(self.arts, **{"mutations/baseline/contract.json": "{"})
+        self.assertIsNone(sf.detect_findings(broken))
+
+    def test_profile_and_version_difference_is_a_control_false_positive(self):
+        import json
+        c = json.loads(self.arts["mutations/baseline/contract.json"])
+        c["profileRef"] = "P2"
+        other = dict(self.arts, **{"mutations/baseline/contract.json": json.dumps(c)})
+        refs = {f["ref"] for f in sf.detect_findings(other)}
+        self.assertIn("ip.profile_mismatch", refs)
+        c = json.loads(self.arts["mutations/baseline/contract.json"])
+        c["ipBindings"][0]["versionDigest"] = ""
+        other = dict(self.arts, **{"mutations/baseline/contract.json": json.dumps(c)})
+        self.assertIn("ip.version_unknown", {f["ref"] for f in sf.detect_findings(other)})
+        r = sf.evaluate_detection(self.muts[0], sf.detect_findings(self.arts), sf.detect_findings(other))
+        self.assertFalse(r["negativeControlClean"])
+        self.assertTrue(r["falsePositives"])
+
+    def test_missing_expected_is_missed(self):
+        m = dict(self.muts[0], expectedFindingRefs=["conn.no_such_rule"])
+        r = sf.run_fixture_mutation(self.arts, self.base, m, self.patches)
+        self.assertEqual((r["status"], r["missingExpected"]), ("missed", ["conn.no_such_rule"]))
 
 
 class SocEvaluationFixtureTest(unittest.TestCase):

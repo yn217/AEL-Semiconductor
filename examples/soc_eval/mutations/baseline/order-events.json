@@ -1,0 +1,9 @@
+{
+  "note": "Same-ID in-order request/response replay. One event per line.",
+  "events": [
+    {"op": "request", "id": "1", "tag": "a"},
+    {"op": "request", "id": "1", "tag": "b"},
+    {"op": "respond", "id": "1", "tag": "a"},
+    {"op": "respond", "id": "1", "tag": "b"}
+  ]
+}
