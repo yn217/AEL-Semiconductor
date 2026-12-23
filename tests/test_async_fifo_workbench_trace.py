@@ -82,5 +82,115 @@ class AsyncFifoWorkbenchTrace(unittest.TestCase):
                                    for d in report['diagnostics']), result.stdout[:1500])
 
 
+class AsyncFifoVersionedEvidence(unittest.TestCase):
+    """REQ-AF-006 (VP-AF-06/CP-01) in an isolated copy; the committed fixture stays evidence-free."""
+
+    def setUp(self):
+        import hashlib
+        import shutil
+        import tempfile
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.tmp = Path(temp.name)
+        self.root = shutil.copytree(PROJECT, self.tmp / 'async_fifo')
+        config = self.root / 'sael.project.yaml'
+        data = json.loads(config.read_text(encoding='utf-8'))
+        data['profiles'].append(dict(data['profiles'][0], id='alt'))
+        config.write_text(json.dumps(data), encoding='utf-8')
+        content = b'VP-AF-06 CP-01: fixture log only\n'
+        (self.root / 'verif/result.log').write_bytes(content)
+        log = dict(schemaVersion=1, kind='Artifact', id='ART-LOG', title='Fixture log', revision=1,
+                   lifecycle='draft', owner='fixture', artifactKind='log', path='verif/result.log',
+                   contentHash=hashlib.sha256(content).hexdigest(), profiles=['default'])
+        (self.root / '.sael/artifacts/ART-LOG.json').write_text(json.dumps(log), encoding='utf-8')
+        import evidence
+        import model_loader
+        self.evidence, self.loader = evidence, model_loader
+        self.digests = evidence.input_digests(model_loader.load(self.root))
+
+    def run_record(self, name, **over):
+        run = dict(kind='EvidenceRun', schemaVersion=1, id='EV-' + name, revision=1, runId='run-' + name,
+                   title=name, owner='fixture', lifecycle='draft', profileId='default',
+                   tool=dict(name='fixture', version='1.0'), seed=1,
+                   startedAt='2026-01-01T00:00:00Z', endedAt='2026-01-01T00:01:00Z',
+                   provenance='imported', artifacts=['ART-LOG'],
+                   results=[dict(patternId='VP-AF-06', checkpointId='CP-01', artifactId='ART-LOG',
+                                 reason='fixture', status='pass')],
+                   inputs=dict(self.digests, commandDigest='0' * 64))
+        run.update(over)
+        return run
+
+    def place(self, run):
+        folder = self.root / '.sael/evidence'
+        folder.mkdir(exist_ok=True)
+        (folder / (run['id'] + '.json')).write_text(json.dumps(run), encoding='utf-8')
+
+    def load(self):
+        return self.loader.load(self.root)
+
+    def test_chain_requirement_to_pattern_to_current_run(self):
+        self.assertEqual(self.load().execution.get('REQ-AF-006', 'not_run'), 'not_run')
+        manifest = self.tmp / 'm.json'
+        manifest.write_text(json.dumps(self.run_record('CUR')), encoding='utf-8')
+        result = subprocess.run([sys.executable, 'sael.py', '--project', str(self.root), '--format', 'json',
+                                 'evidence', 'import', str(manifest)], cwd=ROOT, capture_output=True,
+                                text=True, encoding='utf8', timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        model = self.load()
+        self.assertEqual(model.runs['EV-CUR'], 'current')
+        self.assertEqual(model.execution['REQ-AF-006'], 'pass')
+        trace = {t['relation']: t['to']['id'] for t in model.by_kind['Trace']
+                 if t['from']['id'] in ('REQ-AF-006', 'VP-AF-06')}
+        self.assertEqual(trace['implemented_by'], 'ART-RTL')
+        self.assertEqual(trace['verified_by'], 'VP-AF-06')
+        self.assertEqual(trace['realized_by'], 'ART-TEST')
+
+    def test_old_other_profile_and_demo_runs_are_not_counted(self):
+        excluded = {
+            'OLD': self.run_record('OLD', inputs=dict(self.digests, rtlDigest='f' * 64, commandDigest='0' * 64)),
+            'ALT': self.run_record('ALT', profileId='alt'),
+            'DEMO': self.run_record('DEMO', provenance='synthetic'),
+        }
+        for run in excluded.values():
+            self.place(run)
+        model = self.load()
+        self.assertEqual(model.runs['EV-OLD'], 'stale')
+        self.assertEqual(model.runs['EV-ALT'], 'other_profile')
+        self.assertEqual(model.runs['EV-DEMO'], 'demo')
+        self.assertEqual(model.execution['REQ-AF-006'], 'stale')
+        for name in ('ALT', 'DEMO'):
+            self.assertNotEqual(model.runs['EV-' + name], 'current')
+
+        self.place(self.run_record('ALT', profileId='alt', results=[dict(
+            patternId='VP-AF-06', checkpointId='CP-01', artifactId='ART-LOG', reason='fixture', status='fail')]))
+        self.place(self.run_record('DEMO', provenance='synthetic', results=[dict(
+            patternId='VP-AF-06', checkpointId='CP-01', artifactId='ART-LOG', reason='fixture', status='fail')]))
+        self.assertNotEqual(self.load().execution['REQ-AF-006'], 'fail')
+
+    def test_excluded_runs_do_not_alter_a_current_run(self):
+        self.place(self.run_record('CUR'))
+        self.assertEqual(self.load().execution['REQ-AF-006'], 'pass')
+        fail = [dict(patternId='VP-AF-06', checkpointId='CP-01', artifactId='ART-LOG', reason='x', status='fail')]
+        self.place(self.run_record('ALT', profileId='alt', results=fail))
+        self.place(self.run_record('DEMO', provenance='synthetic', results=fail))
+        self.place(self.run_record('OLD', results=fail,
+                                   inputs=dict(self.digests, rtlDigest='f' * 64, commandDigest='0' * 64)))
+        model = self.load()
+        self.assertEqual(model.runs['EV-CUR'], 'current')
+        self.assertEqual(model.execution['REQ-AF-006'], 'pass')
+
+    def test_fixture_stays_evidence_free_and_sva_asserts_both_sync_directions(self):
+        sva = link_texts('REQ-AF-003', 'verified_by')
+        joined = '\n'.join(sva)
+        self.assertIn('a_read_sync', joined)
+        self.assertIn('a_write_sync', joined)
+        self.assertIn('wq2_rgray == $past(wq1_rgray)', joined)
+        self.assertIn('rq2_wgray == $past(rq1_wgray)', joined)
+        full = '\n'.join(link_texts('REQ-AF-004', 'verified_by'))
+        self.assertIn('@(posedge wclk)', full.split('a_empty_flag')[0])
+        self.assertIn('a_full_flag', full)
+        self.assertIn('a_empty_flag', full)
+
+
 if __name__ == '__main__':
     unittest.main()
