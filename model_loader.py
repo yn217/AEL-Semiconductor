@@ -483,8 +483,10 @@ def coherency_candidate_validator():
 _COHERENCY_SECTIONS = ("models", "lineStates", "operations", "litmus")
 
 
-def load_coherency_candidate(obj):
-    """Check a docs/52 9.1 candidate document. Returns errors and unknown fields; never fills values."""
+def load_coherency_candidate(obj, *, known_instance_ids=None, known_anchor_ids=None):
+    """Check a docs/52 9.1 candidate document. Returns errors and unknown fields; never fills values.
+
+    Missing instanceRef/anchorRefs are reported as unknown. When known_* sets are given, refs must resolve."""
     errors, unknown = [], []
     for error in coherency_candidate_validator().iter_errors(obj):
         errors.append(f"{error.json_path}: {error.message[:240]}")
@@ -501,6 +503,15 @@ def load_coherency_candidate(obj):
                 if item[key] != obj[key]:
                     errors.append(f"{path}.{key}: {item[key]!r} differs from document {obj[key]!r}")
             unknown.extend(f"{path}.{key}" for key, value in item.items() if value == "unknown")
+            if not item.get("instanceRef"):
+                unknown.append(f"{path}.instanceRef")
+            elif known_instance_ids is not None and item["instanceRef"] not in known_instance_ids:
+                errors.append(f"{path}.instanceRef: {item['instanceRef']!r} does not resolve")
+            if not item.get("anchorRefs"):
+                unknown.append(f"{path}.anchorRefs")
+            elif known_anchor_ids is not None:
+                errors.extend(f"{path}.anchorRefs: {a!r} does not resolve"
+                              for a in item["anchorRefs"] if a not in known_anchor_ids)
     models = obj.get("models", [])
     agents = {a for m in models for a in m["agentRefs"]}
     states = {s for m in models for s in m["stateRefs"]}

@@ -4,9 +4,18 @@ import unittest
 import model_loader
 
 IDS = dict(snapshotId="S1", profileId="P1")
+SCOPE = dict(instanceRef="I1", anchorRefs=["AN1"])
 
 
 def doc():
+    d = base_doc()
+    for section in ("models", "lineStates", "operations", "litmus"):
+        for item in d[section]:
+            item.update(SCOPE)
+    return d
+
+
+def base_doc():
     return dict(
         version="0.22-candidate", **IDS,
         models=[dict(id="M1", **IDS, protocolRef="PROTO", lineBytes=64, agentRefs=["A0", "A1"],
@@ -75,6 +84,32 @@ class CoherencyContractTest(unittest.TestCase):
     def test_duplicate_id_rejected(self):
         r = self.check(lambda d: d["operations"][0].update(id="M1"))
         self.assertFalse(r["ok"])
+
+    def test_missing_instance_and_anchor_reported_unknown(self):
+        def m(d):
+            d["models"][0].pop("instanceRef")
+            d["operations"][0].pop("anchorRefs")
+            d["litmus"][0]["anchorRefs"] = []
+        r = self.check(m)
+        self.assertTrue(r["ok"], r)
+        self.assertEqual(sorted(r["unknown"]), ["$.litmus[0].anchorRefs", "$.models[0].instanceRef",
+                                                 "$.operations[0].anchorRefs"])
+
+    def test_instance_and_anchor_resolution(self):
+        ok = model_loader.load_coherency_candidate(doc(), known_instance_ids={"I1"}, known_anchor_ids={"AN1"})
+        self.assertTrue(ok["ok"], ok)
+        bad_inst = model_loader.load_coherency_candidate(doc(), known_instance_ids={"I2"})
+        self.assertFalse(bad_inst["ok"])
+        self.assertIn("instanceRef", bad_inst["errors"][0])
+        bad_anchor = model_loader.load_coherency_candidate(doc(), known_anchor_ids=set())
+        self.assertFalse(bad_anchor["ok"])
+        self.assertIn("anchorRefs", bad_anchor["errors"][0])
+
+    def test_malformed_instance_and_anchor_rejected(self):
+        for mutate in (lambda d: d["models"][0].update(instanceRef=""),
+                       lambda d: d["models"][0].update(anchorRefs=["AN1", "AN1"]),
+                       lambda d: d["models"][0].update(anchorRefs="AN1")):
+            self.assertFalse(self.check(mutate)["ok"])
 
     def test_input_not_mutated(self):
         d = doc()
