@@ -219,6 +219,52 @@ class InteractionTest(unittest.TestCase):
         rows[1]['value'] = '07'
         self.assertEqual(sequence_diagnostics(steps, rows), [])
 
+    def test_five_relation_categories_have_positive_and_negative_cases(self):
+        """docs/34 §3 / OPC-AT-01: simultaneous, before/after, overlap, intervention, 3+ operations (candidate contract)."""
+        def build(kind, b_step, ae="S2", be="S3", **extra):
+            case = deepcopy(self.case)
+            case["steps"] = [dict(id=f"S{i}", edge=i, domainRef="CLK") for i in range(4)]
+            case["occurrences"][1]["stepRef"] = b_step
+            case["occurrences"] += [dict(id="AE", operationId="READ", phaseId="accept", stepRef=ae),
+                                    dict(id="BE", operationId="WRITE", phaseId="accept", stepRef=be)]
+            case["relations"] = [dict(kind=kind, domainRef="CLK", **{"from": "A", "to": "B"}, **extra)]
+            return case
+        ok = lambda case: validate_interaction(case, self.ops)["status"] == "structurally_valid"
+        ends = dict(fromEnd="AE", toEnd="BE")
+        # Simultaneous: same edge only; one edge apart is "before", not simultaneous.
+        same = dict(minOffset=0, maxOffset=0)
+        self.assertTrue(ok(build("same_edge", "S0", **same)))
+        with self.assertRaisesRegex(ValueError, "same-edge"):
+            validate_interaction(build("same_edge", "S1", **same), self.ops)
+        # Before/after: offset window must contain the actual edge distance; reversed order is rejected.
+        self.assertTrue(ok(build("before", "S1", minOffset=1, maxOffset=2)))
+        for step in ("S0", "S3"):
+            with self.subTest(step=step), self.assertRaisesRegex(ValueError, "before offset"):
+                validate_interaction(build("before", step, minOffset=1, maxOffset=2), self.ops)
+        # Overlap (duplicate in progress): intervals must intersect.
+        self.assertTrue(ok(build("overlap", "S1", **ends)))
+        disjoint = build("overlap", "S2", ae="S0", be="S3", fromEnd="AE", toEnd="BE")
+        with self.assertRaisesRegex(ValueError, "do not overlap"):
+            validate_interaction(disjoint, self.ops)
+        # Intervention: the second occurrence must fall inside the first interval.
+        self.assertTrue(ok(build("interrupted_by", "S1", **ends)))
+        with self.assertRaisesRegex(ValueError, "outside the first interval"):
+            validate_interaction(build("interrupted_by", "S3", **ends), self.ops)
+        # Three or more operations are flagged unexpanded; two are a plain pair.
+        three = build("before", "S1", minOffset=1, maxOffset=1)
+        three["occurrences"].append(dict(id="C", operationId="READ", phaseId="accept", stepRef="S2"))
+        three["occurrences"] = [o for o in three["occurrences"] if o["id"] in ("A", "B", "C")]
+        self.assertEqual(classify_interaction_pairs(three, self.ops)["expansion"], "three_or_more_unexpanded")
+        self.assertEqual(len(classify_interaction_pairs(three, self.ops)["pairs"]), 3)
+        two = build("before", "S1", minOffset=1, maxOffset=1)
+        two["occurrences"] = two["occurrences"][:2]
+        self.assertEqual(classify_interaction_pairs(two, self.ops)["expansion"], "pair")
+        one = deepcopy(two)
+        one["occurrences"] = one["occurrences"][:1]
+        one["relations"] = []
+        with self.assertRaisesRegex(ValueError, "two occurrences"):
+            validate_interaction(one, self.ops)
+
     def test_duplicate_expectation_ids_are_rejected(self):
         self.case['expectations'].append(dict(self.case['expectations'][0]))
         with self.assertRaises(ValueError):
