@@ -221,6 +221,13 @@ def map_fsm_candidates(model, registered):
     return map_numeric_candidates(model, registered)
 
 
+def map_configuration_candidates(model, registered):
+    """Map registered configuration candidates to 09 obligations by explicit ref; not_applicable ones are listed apart."""
+    return map_numeric_candidates(model, [
+        dict(c, explorationState="out_of_scope") if c["explorationState"] == "not_applicable" else c
+        for c in registered])
+
+
 FUNCTIONAL_COVERAGE_SCHEMA =Path(__file__).resolve().parent / "schemas/functional-coverage-candidate.schema.json"
 
 

@@ -3,7 +3,10 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from types import SimpleNamespace
 import configuration_exploration as ce
+from interaction_cases import register_configuration_candidates
+from coverage_report import map_configuration_candidates
 
 
 def by(result, kind, subject):
@@ -91,6 +94,62 @@ class ExplorationTests(unittest.TestCase):
     def test_duplicate_parameter_id(self):
         r = ce.explore([DEPTH, DEPTH])
         self.assertEqual(r["diagnostics"][0]["code"], "invalid_dependency")
+
+
+class RegistrationTests(unittest.TestCase):
+    def explore(self, **kw):
+        return ce.explore([DEPTH, dict(id="X", legalDomain={})],
+                          obligations=[dict(id="OB1", parameterRefs=["DEPTH"], candidateKinds=["min"])], **kw)
+
+    def test_explore_carries_profile_and_snapshot_or_none(self):
+        bound = self.explore(profile="p", snapshot="s1")["candidates"]
+        self.assertEqual({(c["profileId"], c["snapshotId"]) for c in bound}, {("p", "s1")})
+        unbound = self.explore()["candidates"]
+        self.assertEqual({(c["profileId"], c["snapshotId"]) for c in unbound}, {(None, None)})
+
+    def test_registration_to_33_35_keeps_status_and_obligations(self):
+        cands = self.explore(profile="p", snapshot="s1")["candidates"]
+        reg = register_configuration_candidates(cands, "p", "s1")
+        self.assertEqual((len(reg["registered"]), reg["rejected"], reg["behaviorVerified"]), (len(cands), [], False))
+        by_id = {r["id"]: r for r in reg["registered"]}
+        self.assertEqual(by_id["cfg:DEPTH:min"]["obligationRefs"], ["OB1"])
+        self.assertEqual(by_id["cfg:DEPTH:max"]["obligationRefs"], [])
+        self.assertEqual(by_id["cfg:DEPTH:below_min"]["legalStatus"], "illegal")
+        na = by_id["cfg:X:min"]
+        self.assertEqual((na["explorationState"], na["legalStatus"], na["reason"]),
+                         ("not_applicable", "unknown", "unbounded_domain"))
+        self.assertEqual({r["reviewState"] for r in reg["registered"]}, {"candidate"})
+        self.assertEqual(by_id["cfg:DEPTH:min"]["explorationState"], "unexplored")
+
+    def test_registration_rejects_other_profile_version_and_duplicates(self):
+        cands = self.explore(profile="p", snapshot="s1")["candidates"]
+        self.assertEqual(len(register_configuration_candidates(cands, "q", "s1")["rejected"]), len(cands))
+        self.assertEqual({r["reason"] for r in register_configuration_candidates(cands, "p", "s2")["rejected"]},
+                         {"version_mismatch"})
+        unbound = self.explore()["candidates"]
+        self.assertEqual({r["reason"] for r in register_configuration_candidates(unbound, "p")["rejected"]},
+                         {"profile_mismatch"})
+        with self.assertRaises(ValueError):
+            register_configuration_candidates(cands * 2, "p")
+
+    def test_mapping_to_real_09_obligation_records(self):
+        reg = register_configuration_candidates(self.explore(profile="p")["candidates"], "p")["registered"]
+        model = SimpleNamespace(profile="p", by_kind={"VerificationObligation": [
+            dict(id="OB1", profileId="p"), dict(id="OB-EXTRA", profileId="p")]})
+        res = map_configuration_candidates(model, reg)
+        self.assertEqual(res["mapped"], {"cfg:DEPTH:min": ["OB1"]})
+        self.assertIn("cfg:DEPTH:max", res["unmapped"])
+        self.assertIn("cfg:X:min", res["outOfScope"])
+        self.assertNotIn("cfg:X:min", res["unmapped"])
+        self.assertEqual(res["obligationsWithoutCandidate"], ["OB-EXTRA"])
+
+    def test_mapping_dangling_when_obligation_missing_or_other_profile(self):
+        reg = register_configuration_candidates(self.explore(profile="p")["candidates"], "p")["registered"]
+        for records in ([], [dict(id="OB1", profileId="other")], [dict(id="OB1", profileId="p", lifecycle="deprecated")]):
+            model = SimpleNamespace(profile="p", by_kind={"VerificationObligation": records})
+            res = map_configuration_candidates(model, reg)
+            self.assertEqual((res["mapped"], res["danglingRefs"]), ({}, {"cfg:DEPTH:min": ["OB1"]}))
+            self.assertIn("cfg:DEPTH:min", res["unmapped"])
 
 
 if __name__ == "__main__":

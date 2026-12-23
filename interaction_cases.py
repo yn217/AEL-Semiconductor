@@ -222,6 +222,37 @@ def register_fsm_candidates(targets, profile_id, snapshot_id=None):
                 behaviorVerified=False)
 
 
+def register_configuration_candidates(candidates, profile_id, snapshot_id=None):
+    """Register doc 44 s9.3 configuration_exploration.explore candidates as 33-35 combination candidates.
+
+    Candidates bound to another profile/snapshot come back as `rejected` with a reason. Candidates without a
+    09 obligation stay registered with empty obligationRefs. legalStatus and explorationState are carried
+    unchanged (unknown stays unknown, not_applicable keeps its reason). Registration never marks anything
+    explored, approved or verified.
+    """
+    registered, rejected, seen = [], [], set()
+    for c in candidates:
+        if c["id"] in seen:
+            raise ValueError("Duplicate candidate id")
+        seen.add(c["id"])
+        reason = None
+        if c.get("profileId") != profile_id:
+            reason = "profile_mismatch"
+        elif snapshot_id is not None and c.get("snapshotId") != snapshot_id:
+            reason = "version_mismatch"
+        if reason:
+            rejected.append(dict(id=c["id"], reason=reason))
+            continue
+        registered.append(dict(
+            id=c["id"], source="configuration_contract", kind=c["kind"], profileId=profile_id,
+            snapshotId=c.get("snapshotId"), subjectRef=c["subjectRef"], bindings=dict(c["bindings"]),
+            legalStatus=c["legalStatus"], explorationState=c["explorationStatus"],
+            reason=c.get("notApplicableReason"), reviewState="candidate",
+            obligationRefs=list(c.get("obligationRefs", []))))
+    return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
+                behaviorVerified=False)
+
+
 def interaction_diagnostics(expectations, resolved_anchors):
     """Report candidate gaps without deriving behavior from RTL or prose."""
     findings, literals = [], {}

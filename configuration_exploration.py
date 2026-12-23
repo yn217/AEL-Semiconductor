@@ -45,8 +45,10 @@ def _non_pow2(low, high):
     return None
 
 
-def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=()):
+def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=(), profile=None, snapshot=None):
     """Return candidates for registration into the 33-35 exploration plan.
+
+    profile/snapshot are copied onto each candidate as given; None stays None (unknown).
 
     explorationStatus: "unexplored" (no evidence supplied), "explored"
     (candidate id in `evaluated`) or "not_applicable" (with notApplicableReason).
@@ -76,7 +78,7 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
     def add(kind, subject, bindings, status=None, reason=None, **extra):
         cid = "cfg:%s:%s" % (subject, kind)
         item = dict(id=cid, kind=kind, subjectRef=subject, bindings=bindings,
-                    legalStatus=status or legal(bindings), **extra)
+                    profileId=profile, snapshotId=snapshot, legalStatus=status or legal(bindings), **extra)
         if reason:
             item.update(explorationStatus="not_applicable", notApplicableReason=reason)
         else:
