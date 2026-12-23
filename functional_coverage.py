@@ -181,6 +181,17 @@ def map_obligations(links, bins, measurements, reviews, *, profile, definition_d
     return out
 
 
+def checkpoint_status(coverage_result, *, expectation_verified=False):
+    """Coverage -> checkpoint gate: coverage alone never yields 'pass'.
+
+    The rule for combining coverage with expected-value evidence is not
+    specified, so even with expectation_verified=True this returns 'unknown'.
+    """
+    if expectation_verified is not True:
+        return "not_verified"
+    return "unknown"
+
+
 def plan_gap_candidates(required, definition_bin_ids):
     """Required combinations absent from the covergroup -> candidates (not confirmed).
 

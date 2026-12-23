@@ -77,12 +77,15 @@ class FcovDetailTest(unittest.TestCase):
         r = agg([b("a"), b("x", "illegal")], [m("a", 1), m("x", 0)])
         self.assertEqual(r["illegal"]["hits"], [])
 
-    @unittest.expectedFailure
     def test_d05_coverage_hit_does_not_pass_checkpoint(self):
         r = agg([b("a")], [m("a", 5)])
         self.assertEqual(r["normal"]["rateStatus"], "final")
-        self.assertTrue(hasattr(fc, "checkpoint_status"), "coverage->checkpoint gate not implemented")
         self.assertNotEqual(fc.checkpoint_status(r, expectation_verified=False), "pass")
+        self.assertNotEqual(fc.checkpoint_status(r), "pass")
+        self.assertNotEqual(fc.checkpoint_status(r, expectation_verified=True), "pass")
+        self.assertEqual(fc.checkpoint_status(r, expectation_verified=True), "unknown")
+        undetermined = agg([b("a")], [])
+        self.assertNotEqual(fc.checkpoint_status(undetermined, expectation_verified=False), "pass")
 
     def test_d06_definition_digest_mismatch_merge_rejected(self):
         self.assertTrue(hasattr(fc, "merge"), "merge not implemented")
