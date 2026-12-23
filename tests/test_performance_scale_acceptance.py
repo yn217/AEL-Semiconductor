@@ -321,10 +321,25 @@ class Sys96OracleAndEvidence(unittest.TestCase):
         cases = json.loads((CONTRACTS / 'system-integration-detail-cases.json').read_text('utf8'))['cases']
         self.assertFalse([c['id'] for c in cases if c['id'].startswith('SCALE-D') and c['status'] == 'pass'])
 
-    @unittest.expectedFailure
     def test_execution_evidence_report_is_stored(self):
         report = ROOT / 'evidence/core/performance-scale-p0.json'
         self.assertTrue(report.is_file(), 'no stored 30-run P0 execution evidence (evidence/core/performance-scale-p0.json)')
+        data = json.loads(report.read_text('utf8'))
+        self.assertTrue(data['fixtureDigest'].startswith('sha256:'))
+        self.assertIn('python -B tools/p0_core_evidence.py', data['reproduce'])
+        raw = data['coreLoad']['rawTrials']
+        for mode in ('cold', 'warm'):
+            trials = [t for t in raw if t['cacheMode'] == mode]
+            self.assertEqual(len(trials), 30, mode)
+            self.assertEqual(data['coreLoad']['summary'][mode],
+                             ps.summarize_trials(trials, required_count=30), mode)
+        # browser P0 goals were not measured, so they must not read as achieved
+        self.assertEqual({g['operationId']: g['verdict'] for g in data['p0Goals']},
+                         dict.fromkeys(P0_GOALS_MS, 'not_measured'))
+
+    def test_report_with_missing_trials_would_not_pass(self):
+        trials = [dict(good(1), cacheMode='cold') for _ in range(29)]
+        self.assertEqual(ps.summarize_by_cache_mode(trials, required_count=30)['cold']['verdict'], 'incomplete')
 
 
 if __name__ == '__main__':
