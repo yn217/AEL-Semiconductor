@@ -3462,6 +3462,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid formal verification query")
             return self.send(encode(dict(state="ready",
                 **formal_verification_view.read_view(model.snapshot_id, model.profile))))
+        waiver_view = re.fullmatch(r"/api/verification-waivers/([a-f0-9]{64})", request_url.path)
+        if waiver_view:
+            import verification_waiver_view
+            model = next((m for m in versions if m.snapshot_id == waiver_view[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Invalid verification waiver query")
+            return self.send(encode(dict(state="ready", **verification_waiver_view.read_view(model))))
         diag = re.fullmatch(r"/api/v1/eda-diagnostics/([a-f0-9]{64})", request_url.path)
         if diag:
             import eda_report

@@ -4410,6 +4410,47 @@
         }
       }
     },
+    "/api/verification-waivers/{snapshot}": {
+      "get": {
+        "operationId": "readVerificationWaivers",
+        "description": "Returns the snapshot-pinned waiver view (docs/65 9.3): Waiver records, current target digests, review state per waiver and the waiver-target shortfall list. Validity (effective/expired/stale/profile_mismatch/unknown) is judged by the Viewer from this data. The full shortfall list is not defined by the spec, so shortfalls only covers waiver targets. Approve/reject go through the existing POST /api/v1/reviews. No query parameters are accepted.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Waiver view payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["state", "snapshotId", "profileId", "now", "waivers", "shortfalls", "digests", "reviews"],
+                  "properties": {
+                    "state": {"type": "string"},
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "now": {"type": "string"},
+                    "waivers": {"type": "array", "items": {"type": "object"}},
+                    "shortfalls": {"type": "array", "items": {"type": "object"}},
+                    "digests": {"type": "object"},
+                    "reviews": {"type": "object"},
+                    "shortfallScope": {"type": "string"}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/address-space/{snapshot}": {
       "get": {
         "operationId": "readAddressSpace",

@@ -646,6 +646,15 @@ if(files.some(f=>f.artifactKind==='rtl')){
   },error=>{$('notice').textContent=error.message})
 }
 {
+  const verificationWaiverButton=document.createElement('button')
+  verificationWaiverButton.textContent='検証除外'
+  diagnosticsButton.before(verificationWaiverButton)
+  bindLazyButton(verificationWaiverButton,async()=>{
+    const {setupVerificationWaivers}=await import('../features/verification-plan/verification-waiver.mjs')
+    setupVerificationWaivers(verificationWaiverButton,{request:fetch,snapshot})
+  },error=>{$('notice').textContent=error.message})
+}
+{
   const socEvaluationButton=document.createElement('button')
   socEvaluationButton.textContent='SoC評価'
   diagnosticsButton.before(socEvaluationButton)

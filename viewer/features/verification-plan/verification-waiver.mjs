@@ -33,6 +33,7 @@ export function evaluateWaivers(waivers,shortfalls,context){
       riskAccepted:status==='effective'&&category==='known_defect',
       reason:waiver.reason||null,approver:waiver.reviewer||null,expiresAt:waiver.expiresAt||null,
       impact:risk.impact??null,recheckConditions:risk.recheckConditions??null,
+      evidenceRefs:Array.isArray(risk.evidenceRefs)?risk.evidenceRefs:null,
       restored:status==='expired'||status==='stale'}
   })
   const excluded=new Set(rows.filter(row=>row.excludes).map(row=>row.targetId))
@@ -60,6 +61,7 @@ export function renderWaivers(host,result,{onReview}={}){
   for(const row of result.rows){
     const tr=doc.createElement('tr')
     tr.dataset.waiver=row.id;tr.dataset.status=row.status
+    if(row.evidenceRefs)tr.dataset.evidenceRefs=row.evidenceRefs.join(' ')
     const missing='未記載'
     const cells=[row.id,row.targetId,LABEL[row.status]+(row.restored?' · 元の不足を復活表示':'')+
       (row.riskAccepted?' · リスク受容(FAILのまま)':''),
@@ -81,4 +83,73 @@ export function renderWaivers(host,result,{onReview}={}){
     note.textContent='復活した不足: '+result.restoredIds.join(', ')
     host.append(note)
   }
+}
+
+// Rows whose evidence refs include `ref` (evidence/source -> waiver reverse lookup).
+export function waiversForRef(rows,ref){
+  return (Array.isArray(rows)?rows:[]).filter(row=>row.evidenceRefs?.includes(ref))
+}
+
+export function acceptWaiverResponse(data,asked,profileId){
+  if(!data||data.snapshotId!==asked)return {ok:false,reason:'snapshot_mismatch'}
+  if(profileId&&data.profileId!==profileId)return {ok:false,reason:'profile_mismatch'}
+  if(!Array.isArray(data.waivers)||!Array.isArray(data.shortfalls))return {ok:false,reason:'invalid'}
+  return {ok:true}
+}
+
+const DECISION={approve:'approved',reject:'rejected'}
+// Approve/reject go to the existing POST /api/v1/reviews; propose has no Review decision, so it is not sent.
+export function reviewRequest(data,waiverId,action,{session='',reason=''}={}){
+  const decision=DECISION[action]
+  if(!decision)return null
+  const review=data.reviews?.[waiverId]
+  if(!review||!reason.trim())return null
+  return {url:'/api/v1/reviews',init:{method:'POST',
+    headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},
+    body:JSON.stringify({expectedSnapshotId:data.snapshotId,profileId:data.profileId,targetId:waiverId,
+      targetDigest:review.targetDigest,decision,reason:reason.trim()})}}
+}
+
+export function setupVerificationWaivers(button,{request,snapshot,currentSnapshot=()=>snapshot.snapshotId}){
+  const dialog=document.createElement('dialog')
+  dialog.id='verification-waiver-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','検証除外 (Waiver)')
+  dialog.innerHTML='<header><strong>検証除外 (Waiver)</strong><button data-wv-reload>再読込</button><button data-close>閉じる</button></header>'+
+    '<p role="status" data-wv-status></p><label>理由 <input data-wv-reason></label><div data-wv-body></div>'
+  document.body.append(dialog)
+  const status=dialog.querySelector('[data-wv-status]'),body=dialog.querySelector('[data-wv-body]'),
+    reason=dialog.querySelector('[data-wv-reason]')
+  let active=null
+  const load=async()=>{
+    active?.abort()
+    const controller=active=new AbortController(),asked=currentSnapshot()
+    status.textContent='取得中…';dialog.dataset.wvStale='true'
+    try{
+      const response=await request(`/api/verification-waivers/${asked}`,{signal:controller.signal,
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
+      const data=await response.json()
+      if(controller.signal.aborted||asked!==currentSnapshot())return
+      if(!acceptWaiverResponse(data,asked,snapshot.profileId).ok)throw new Error('版またはprofileが一致しない応答を破棄しました')
+      dialog.dataset.wvVersion=data.snapshotId;dialog.dataset.wvStale='false'
+      const result=evaluateWaivers(data.waivers,data.shortfalls,{profileId:data.profileId,now:data.now,digests:data.digests})
+      renderWaivers(body,result,{onReview:async(id,action)=>{
+        const req=reviewRequest(data,id,action,{session:snapshot.session||'',reason:reason.value})
+        if(!req){status.textContent=action==='propose'?'提案は既存Reviewに該当する操作がないため未対応です':'理由を入力してください';return}
+        const res=await request(req.url,req.init)
+        status.textContent=res.ok?`Reviewに保存しました (${action})。再読込して確認してください`
+          :res.status===409?'409 版競合: 再読込してください':'Reviewの保存に失敗しました'
+        dialog.dataset.wvLastReview=res.ok?action+':'+id:''
+      }})
+      for(const tr of body.querySelectorAll('tr[data-waiver]')){
+        const info=data.reviews?.[tr.dataset.waiver]
+        if(info)tr.dataset.reviewState=info.reviewState
+      }
+      status.textContent=`取得済み (profile ${data.profileId}) / 対象範囲: 除外対象のみ`
+    }catch(error){
+      if(error.name!=='AbortError'){status.textContent=error.message;body.replaceChildren()}
+    }
+  }
+  dialog.querySelector('[data-close]').onclick=()=>dialog.close()
+  dialog.querySelector('[data-wv-reload]').onclick=load
+  button.onclick=()=>{dialog.showModal();load()}
 }

@@ -161,7 +161,7 @@ def describe(model, trace, *, include_digest=True):
     if trace.get("kind") == "Trace":
         allowed = _eligible(model, trace)
     else:
-        allowed = (trace.get("kind") in {"Requirement", "VerificationPattern", "VerificationObligation"}
+        allowed = (trace.get("kind") in {"Requirement", "VerificationPattern", "VerificationObligation", "Waiver"}
                    and model.profile in loader.profiles(trace)
                    and trace.get("lifecycle") != "deprecated"
                    and set(trace.get("sourceAnchors", [])) <= model.resolved)
@@ -216,7 +216,7 @@ def rejection_ledger(model):
 def _review(model, body):
     key = body["targetId"]
     item = model.records.get(key)
-    if not item or item["kind"] not in {"Trace", "Requirement", "VerificationPattern", "VerificationObligation"}:
+    if not item or item["kind"] not in {"Trace", "Requirement", "VerificationPattern", "VerificationObligation", "Waiver"}:
         raise ValueError("Unknown or unsupported review target")
     if model.profile not in loader.profiles(item) or body["targetDigest"] != model.target_digest(key):
         raise Conflict("Target digest or profile changed")

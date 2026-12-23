@@ -115,18 +115,19 @@ class At02Distinct(unittest.TestCase):
 
 
 class At03Navigation(unittest.TestCase):
-    """Not implemented yet (#438 view has no links); left failing on purpose."""
+    """Evidence refs on rows and evidence -> waiver reverse lookup (#438)."""
 
-    @unittest.expectedFailure
     def test_forward_row_exposes_evidence_refs(self):
         w = jwaiver(extensions=dict(risk=dict(category="known_defect", evidenceRefs=["EV1"])))
         row = jeval([w])["rows"][0]
         self.assertEqual(row.get("evidenceRefs"), ["EV1"], "waiver row must expose evidence refs for navigation")
 
-    @unittest.expectedFailure
     def test_reverse_lookup_from_evidence_to_waiver(self):
-        kind = node("console.log(JSON.stringify(typeof m.waiversForRef))", {})
-        self.assertEqual(kind, "function", "no evidence/source -> waiver reverse lookup exists")
+        w = jwaiver(extensions=dict(risk=dict(category="known_defect", evidenceRefs=["EV1"])))
+        rows = jeval([w, jwaiver(id="W2")])["rows"]
+        got = node("console.log(JSON.stringify(m.waiversForRef(p,'EV1').map(r=>r.id)))", rows)
+        self.assertEqual(got, ["W1"])
+        self.assertEqual(node("console.log(JSON.stringify(m.waiversForRef(p,'NONE')))", rows), [])
 
 
 class At04NoMixing(unittest.TestCase):

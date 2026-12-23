@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {waiverStatus,evaluateWaivers,renderWaivers} from '../viewer/features/verification-plan/verification-waiver.mjs'
+import {waiverStatus,evaluateWaivers,renderWaivers,acceptWaiverResponse,reviewRequest} from '../viewer/features/verification-plan/verification-waiver.mjs'
 
 const D='a'.repeat(64)
 const waiver=(extra={})=>({id:'W1',lifecycle:'approved',targetId:'OB1',targetDigest:D,profileId:'P',
@@ -56,4 +56,26 @@ test('render shows fields, flags missing ones and delegates review actions',()=>
   assert.ok(texts.includes('未記載'))
   made.find(e=>e.dataset.waiverAction==='approve').onclick()
   assert.deepEqual(calls,[['W1','approve']])
+})
+test('response of another snapshot/profile or malformed is discarded',()=>{
+  const ok={snapshotId:'S',profileId:'P',waivers:[],shortfalls:[]}
+  assert.equal(acceptWaiverResponse(ok,'S','P').ok,true)
+  assert.equal(acceptWaiverResponse(ok,'T','P').reason,'snapshot_mismatch')
+  assert.equal(acceptWaiverResponse(ok,'S','Q').reason,'profile_mismatch')
+  assert.equal(acceptWaiverResponse({...ok,waivers:null},'S','P').reason,'invalid')
+  assert.equal(acceptWaiverResponse(null,'S','P').ok,false)
+})
+test('approve/reject build an existing-Review POST pinned to snapshot, profile and digest',()=>{
+  const data={snapshotId:'S',profileId:'P',reviews:{W1:{targetDigest:'dg'}}}
+  const req=reviewRequest(data,'W1','approve',{session:'sess',reason:' ok '})
+  assert.equal(req.url,'/api/v1/reviews');assert.equal(req.init.method,'POST')
+  assert.deepEqual(JSON.parse(req.init.body),{expectedSnapshotId:'S',profileId:'P',targetId:'W1',targetDigest:'dg',decision:'approved',reason:'ok'})
+  assert.equal(req.init.headers['X-SAEL-Session'],'sess')
+  assert.equal(JSON.parse(reviewRequest(data,'W1','reject',{reason:'x'}).init.body).decision,'rejected')
+})
+test('no request without reason, unknown waiver, or for propose',()=>{
+  const data={snapshotId:'S',profileId:'P',reviews:{W1:{targetDigest:'dg'}}}
+  assert.equal(reviewRequest(data,'W1','approve',{reason:'  '}),null)
+  assert.equal(reviewRequest(data,'W9','approve',{reason:'x'}),null)
+  assert.equal(reviewRequest(data,'W1','propose',{reason:'x'}),null)
 })
