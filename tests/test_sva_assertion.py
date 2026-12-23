@@ -235,13 +235,61 @@ class SvaAssertionTests(unittest.TestCase):
         b = sa.evaluate_assertion(inst(ref="i2"), summ(ref="i2"))
         self.assertEqual(sa.evaluate_checkpoint(self.cp(), [a, b])["reason"], "aggregation_rule_not_approved")
         self.assertEqual(sa.evaluate_checkpoint(self.cp(), [a, b], dict(approved=False))["status"], "unknown")
-        self.assertEqual(sa.evaluate_checkpoint(self.cp(), [a, b], dict(approved=True))["status"], "supported")
         assume = sa.evaluate_assertion(inst("assume", "i3"), summ(ref="i3"))
         r = sa.evaluate_checkpoint(self.cp(), [assume])
         self.assertEqual(r["reason"], "no_assert_evidence")
         self.assertEqual(sa.evaluate_checkpoint(dict(id="c"), [a])["reason"], "checkpoint_needs_undefined")
+        empty = self.cp(needs=dict(antecedent="a", observation="", completion=None))
+        self.assertEqual(sa.evaluate_checkpoint(empty, [a])["missing"], ["observation", "completion"])
+
+    RULE = dict(approved=True, ruleId="r1", source="docs/x", approvedBy="reviewer")
+
+    def test_aggregation_provenance_and_undefined_content(self):
+        a = sa.evaluate_assertion(inst(ref="i1"), summ())
+        b = sa.evaluate_assertion(inst(ref="i2"), summ(ref="i2"))
+        r = sa.evaluate_checkpoint(self.cp(), [a, b], dict(approved=True))
+        self.assertEqual(r["reason"], "aggregation_rule_not_approved")
+        self.assertEqual(r["problems"], ["missing_ruleId", "missing_source", "missing_approvedBy"])
+        self.assertEqual(sa.validate_aggregation_rule(self.RULE), [])
+        self.assertEqual(sa.validate_aggregation_rule(dict(self.RULE, source="")), ["missing_source"])
+        # even a provenance-complete rule has no content defined by the spec: never met/failed/supported
+        r = sa.evaluate_checkpoint(self.cp(), [a, b], self.RULE)
+        self.assertEqual((r["status"], r["reason"]), ("unknown", "aggregation_rule_content_undefined"))
         bad = sa.evaluate_assertion(inst(ref="i2"), summ(ref="i2", failCount=1))
-        self.assertEqual(sa.evaluate_checkpoint(self.cp(), [a, bad], dict(approved=True))["status"], "failed")
+        r = sa.evaluate_checkpoint(self.cp(), [a, bad], self.RULE)
+        self.assertEqual(r["status"], "unknown")
+        self.assertEqual([s for _, s in r["perAssertion"]], ["nonvacuous_pass", "failed"])
+
+    def test_checkpoint_matches_needs_against_evidence(self):
+        ok = sa.evaluate_assertion(inst(), summ())
+        r = sa.evaluate_checkpoint(self.cp(), [ok])
+        self.assertEqual(r["needChecks"], dict(antecedent="satisfied", observation="satisfied", completion="satisfied"))
+        self.assertEqual(sa.check_needs(dict(attemptCount=0, nonvacuousPassCount=0, failCount=0, pendingCount=0)),
+                         dict(antecedent="unsatisfied", observation="unsatisfied", completion="satisfied"))
+        self.assertEqual(sa.check_needs(dict(attemptCount=3, nonvacuousPassCount=0, failCount=0, pendingCount=1)),
+                         dict(antecedent="unsatisfied", observation="satisfied", completion="unsatisfied"))
+        self.assertEqual(sa.check_needs(dict(attemptCount=3, nonvacuousPassCount=None, failCount=0, pendingCount=None)),
+                         dict(antecedent="unknown", observation="satisfied", completion="unknown"))
+
+    def test_checkpoint_does_not_pass_on_inconsistent_or_missing_evidence(self):
+        # a forged "nonvacuous_pass" whose counts do not support the needs must not become supported
+        forged = dict(kind="assert", instanceRef="i1", status="nonvacuous_pass",
+                      counts=dict(attemptCount=3, nonvacuousPassCount=0, failCount=0, pendingCount=1))
+        r = sa.evaluate_checkpoint(self.cp(), [forged])
+        self.assertEqual((r["status"], r["unmet"]), ("unmet_needs", ["antecedent", "completion"]))
+        unknown = dict(forged, counts=dict(attemptCount=3, nonvacuousPassCount=None, failCount=0, pendingCount=0))
+        self.assertEqual(sa.evaluate_checkpoint(self.cp(), [unknown])["reason"], "need_evidence_unknown")
+        nocounts = dict(kind="assert", instanceRef="i1", status="nonvacuous_pass")
+        self.assertEqual(sa.evaluate_checkpoint(self.cp(), [nocounts])["status"], "unknown")
+        for kw in (dict(failCount=1), dict(nonvacuousPassCount=0, disabledCount=5), dict(attemptCount=0, nonvacuousPassCount=0)):
+            res = sa.evaluate_assertion(inst(), summ(**kw))
+            self.assertNotIn(sa.evaluate_checkpoint(self.cp(), [res])["status"], ("supported", "partial"))
+
+    def test_single_assert_status_is_not_reordered(self):
+        for kw, want in ((dict(failCount=1), "failed"), (dict(pendingCount=1), "pending"),
+                         (dict(attemptCount=0, nonvacuousPassCount=0), "attempt0")):
+            res = sa.evaluate_assertion(inst(), summ(**kw))
+            self.assertEqual(sa.evaluate_checkpoint(self.cp(), [res])["status"], want)
 
 
 if __name__ == "__main__":

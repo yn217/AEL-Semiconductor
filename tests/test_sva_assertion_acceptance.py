@@ -98,10 +98,20 @@ class SvaD(unittest.TestCase):
         self.assertEqual(timing.interpret(r["a1"])["kind"], "assert")
         self.assertEqual(timing.interpret(r["u1"])["kind"], "assume")
 
-    @unittest.expectedFailure
     def test_d05_attempt_result_distinguishes_assume(self):
         s = state(dict(kind="assume", attemptCount=2, failCount=1))
         self.assertEqual(s.get("kind"), "assume", "attemptState has no assert/assume discriminator (unimplemented)")
+
+    def test_d05_kind_distinguished_and_unknown_kind_not_guessed(self):
+        counts = dict(attemptCount=2, nonvacuousPassCount=2, vacuousCount=0)
+        kinds = [state(dict(counts, kind=k)) for k in ("assert", "assume", "cover")]
+        self.assertEqual([k["kind"] for k in kinds], ["assert", "assume", "cover"])
+        self.assertEqual(len({k["label"] for k in kinds}), 3)
+        for bad in (None, "bogus"):
+            s = state(dict(counts, kind=bad))
+            self.assertIsNone(s["kind"])
+            self.assertIn("種別不明", s["label"])
+        self.assertEqual(state(None)["state"], "unavailable")
 
     def test_d06_bind_instances_distinguished(self):
         a = dict(definitionRef="P1", bindTargetRef="u0", instanceRef="top.u0.a", profileId="p")

@@ -13,7 +13,16 @@ export function expectedTiming(row){
     label:c.implication==='|->'?'同じ sample edge':'次の sample edge'}
 }
 
+const KINDS=['assert','assume','cover']
+
 export function attemptState(summary){
+  const base=attemptStateCore(summary)
+  if(!summary)return base
+  const kind=KINDS.includes(summary.kind)?summary.kind:null
+  return {...base,kind,label:(kind?'['+kind+'] ':'[種別不明] ')+base.label}
+}
+
+function attemptStateCore(summary){
   if(!summary)return {state:'unavailable',label:'証跡なし'}
   const n=k=>Number.isInteger(summary[k])?summary[k]:null
   if(n('attemptCount')===null)return {state:'unknown',label:'統計不明'}

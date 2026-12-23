@@ -28,6 +28,8 @@ test('SVA-D02..04 attempt states never become PASS by absence',()=>{
   assert.equal(attemptState({attemptCount:3,nonvacuousPassCount:null,vacuousCount:null}).state,'unknown')
   assert.equal(attemptState({attemptCount:null}).state,'unknown')
   assert.equal(attemptState(null).state,'unavailable')
+  assert.equal(attemptState({kind:'assume',attemptCount:2,failCount:1}).kind,'assume')
+  assert.equal(attemptState({kind:'x',attemptCount:2,failCount:1}).kind,null)
   assert.equal(attemptState({attemptCount:2,failCount:1}).state,'failed')
   assert.equal(attemptState({attemptCount:2,nonvacuousPassCount:1,vacuousCount:1}).state,'nonvacuous-pass')
 })

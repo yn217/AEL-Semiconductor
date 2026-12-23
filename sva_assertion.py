@@ -195,9 +195,38 @@ def evaluate_assertion(instance, summary=None, snapshot=None, profile=None, tool
     return dict(base, status="nonvacuous_pass", **flags)
 
 
+NEEDS = ("antecedent", "observation", "completion")
+RULE_PROVENANCE = ("ruleId", "source", "approvedBy")
+
+
+def check_needs(counts):
+    """Match the three checkpoint needs against one assertion's attempt counts.
+    antecedent: some attempt reached a non-vacuous antecedent match (nonvacuous pass or fail);
+    observation: at least one attempt was observed; completion: no attempt is pending.
+    A need whose counts are unknown is "unknown", never satisfied."""
+    attempts, good, fail, pend = (counts.get(k) for k in ("attemptCount", "nonvacuousPassCount", "failCount", "pendingCount"))
+
+    def tri(ok, *vals):
+        if ok is not None and ok:
+            return "satisfied"
+        return "unknown" if any(v is None for v in vals) else "unsatisfied"
+    return dict(antecedent=tri(None if good is None or fail is None else (good + fail) > 0, good, fail),
+                observation=tri(None if attempts is None else attempts > 0, attempts),
+                completion=tri(None if pend is None else pend == 0, pend))
+
+
+def validate_aggregation_rule(rule):
+    """Provenance of an aggregation rule. The rule's content is not defined by docs/59, so only
+    approval and origin are checked; a valid rule still cannot be applied (see evaluate_checkpoint)."""
+    if not isinstance(rule, dict) or rule.get("approved") is not True:
+        return ["not_approved"]
+    return ["missing_" + k for k in RULE_PROVENANCE if not isinstance(rule.get(k), str) or not rule[k]]
+
+
 def evaluate_checkpoint(checkpoint, results, aggregation_rule=None):
     """checkpoint: {id, needs:{antecedent,observation,completion}, remainingObligations:[...]}.
-    results: outputs of evaluate_assertion. Multiple asserts aggregate only under an approved rule."""
+    results: outputs of evaluate_assertion. Needs are matched against the assertion evidence.
+    No cross-assertion precedence is defined by docs/59, so several asserts are never merged."""
     needs = checkpoint.get("needs") or {}
     out = dict(checkpointId=checkpoint.get("id"), autoPass=False,
                remainingObligations=list(checkpoint.get("remainingObligations") or []))
@@ -205,19 +234,24 @@ def evaluate_checkpoint(checkpoint, results, aggregation_rule=None):
     out["ignoredNonAssert"] = [r.get("instanceRef") for r in results if r.get("kind") != "assert"]
     if not asserts:
         return dict(out, **_unknown("no_assert_evidence"))
-    missing = [k for k in ("antecedent", "observation", "completion") if k not in needs]
+    missing = [k for k in NEEDS if not needs.get(k)]
     if missing:
         return dict(out, **_unknown("checkpoint_needs_undefined", missing=missing))
     per = [(r["instanceRef"], r["status"]) for r in asserts]
-    if len(asserts) > 1 and not (aggregation_rule or {}).get("approved"):
-        return dict(out, **_unknown("aggregation_rule_not_approved"), perAssertion=per)
-    statuses = [r["status"] for r in asserts]
-    if "failed" in statuses:
-        status = "failed"
-    elif all(s == "nonvacuous_pass" for s in statuses):
-        status = "partial" if out["remainingObligations"] else "supported"
-    elif "unknown" in statuses:
-        status = "unknown"
-    else:
-        status = next(s for s in statuses if s != "nonvacuous_pass")
-    return dict(out, status=status, perAssertion=per)
+    if len(asserts) > 1:
+        problems = validate_aggregation_rule(aggregation_rule)
+        if problems:
+            return dict(out, **_unknown("aggregation_rule_not_approved", problems=problems), perAssertion=per)
+        return dict(out, **_unknown("aggregation_rule_content_undefined"), perAssertion=per)
+    r = asserts[0]
+    if "counts" not in r:
+        return dict(out, **_unknown("need_evidence_unknown"), perAssertion=per, needChecks=None)
+    checks = check_needs(r["counts"])
+    out.update(perAssertion=per, needChecks=checks)
+    if r["status"] != "nonvacuous_pass":
+        return dict(out, status=r["status"])
+    if any(v == "unknown" for v in checks.values()):
+        return dict(out, **_unknown("need_evidence_unknown"))
+    if any(v != "satisfied" for v in checks.values()):
+        return dict(out, status="unmet_needs", unmet=[k for k, v in checks.items() if v != "satisfied"])
+    return dict(out, status="partial" if out["remainingObligations"] else "supported")
