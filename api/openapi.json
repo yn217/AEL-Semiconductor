@@ -14206,6 +14206,56 @@
         }
       }
     },
+    "/api/v1/performance-contract": {
+      "get": {
+        "operationId": "getPerformanceContractView",
+        "description": "Candidate (docs/48 9.4): Core-built budget-vs-measured, distribution, transaction timeline and per-resource stall candidates, pinned to snapshot/profile. Insufficient evidence is status unknown with a reason, never a pass/fail value; stall causality is evidenced only with evidence refs. A targetProfile that differs from the fixture profile returns status profile_mismatch with no rows; a differing targetSnapshot makes recorded measurements unknown (stale). Formal types need separate review.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "targetProfile", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1}},
+          {"name": "targetSnapshot", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["status", "budgets", "distribution", "timeline", "stallCandidates"],
+                      "properties": {
+                        "status": {"enum": ["ok", "profile_mismatch"]},
+                        "reason": {"type": "string"},
+                        "fixtureId": {"type": ["string", "null"]},
+                        "provenance": {"type": "string"},
+                        "snapshot": {"type": "string"},
+                        "profile": {"type": "string"},
+                        "budgets": {"type": "array", "items": {"type": "object"}},
+                        "distribution": {"type": "object"},
+                        "timeline": {"type": "object"},
+                        "stallCandidates": {"type": "array", "items": {"type": "object"}}
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"type": "object"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid parameter", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot/profile conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/plan-assessment": {
       "get": {
         "operationId": "getPlanAssessment",

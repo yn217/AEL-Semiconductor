@@ -424,6 +424,13 @@ class View:
             data = register_map_view.view_for(Path(__file__).resolve().parent / "examples" / "register_map",
                                               p.get("targetProfile"), radix)
             require(data is not None, 404, "Register map unavailable")
+        elif route == "performance-contract":
+            # Candidate contract (docs/48 9.4): Core builds the view, the viewer only draws it.
+            import performance_view
+            from pathlib import Path
+            data = performance_view.view_for(Path(__file__).resolve().parent / "examples" / "performance_contract",
+                                             p.get("targetProfile"), p.get("targetSnapshot"))
+            require(data is not None, 404, "Performance contract fixture unavailable")
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))
         elif route == "matrix":

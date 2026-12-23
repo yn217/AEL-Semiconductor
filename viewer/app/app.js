@@ -641,6 +641,15 @@ if(files.some(f=>f.artifactKind==='rtl')){
     setupRegisterMap(registerMapButton,{request:fetch,snapshot,profileId:snapshot.profileId})
   },error=>{$('notice').textContent=error.message})
 }
+{
+  const performanceButton=document.createElement('button')
+  performanceButton.textContent='性能契約'
+  diagnosticsButton.before(performanceButton)
+  bindLazyButton(performanceButton,async()=>{
+    const {setupPerformanceContract}=await import('../features/contracts/performance-contract.mjs')
+    setupPerformanceContract(performanceButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
+}
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
 const artifactPaths=new Map()
 for(const file of files){

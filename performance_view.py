@@ -100,6 +100,25 @@ def stall_candidates(stalls):
     return sorted(out, key=lambda g: (-g["stallCount"], g["resource"]))
 
 
+def view_for(root, target_profile=None, target_snapshot=None):
+    """Recorded candidate fixture under root/fixture.json -> view; None when unreadable.
+    A different target profile gives profile_mismatch with no rows; a different snapshot makes recorded measurements stale."""
+    import json
+    from pathlib import Path
+    try:
+        data = json.loads((Path(root) / "fixture.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or not data.get("profile") or not data.get("snapshot"):
+        return None
+    meta = dict(fixtureId=data.get("fixtureId"), provenance=data.get("provenance", "unspecified"))
+    if target_profile is not None and target_profile != data["profile"]:
+        return dict(meta, status="profile_mismatch", reason="fixture profile %r != requested %r" % (data["profile"], target_profile),
+                    budgets=[], distribution=_unknown("profile_mismatch"), timeline=dict(items=[], unknown=[]), stallCandidates=[])
+    view = build_view(data, target_snapshot or data["snapshot"], data["profile"])
+    return dict(meta, status="ok", **view)
+
+
 def build_view(data, snapshot, profile):
     """Single entry point so the Viewer renders Core results without recomputing them."""
     if not snapshot or not profile:
