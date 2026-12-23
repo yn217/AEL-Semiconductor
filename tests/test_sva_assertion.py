@@ -88,6 +88,86 @@ class SvaTimingTests(unittest.TestCase):
         self.assertEqual(timing.interpret(row)["status"], "unknown")
 
 
+NAMED_SRC = b"""module m(input logic clk, a, b);
+  sequence s1; a ##1 b; endsequence
+  a_named: assert property (@(posedge clk) s1 |-> b);
+  a_named_next: assert property (@(posedge clk) s1 |=> b);
+  a_simple: assert property (@(posedge clk) a |-> b);
+endmodule
+"""
+
+
+def _span(line=1, col=1, end_col=2):
+    return dict(startLine=line, startColumn=col, endLine=line, endColumn=end_col)
+
+
+def _row(ante_text="a", temporal=(), ante_extra=None, **comp):
+    ante = dict(text=ante_text, span=_span())
+    ante.update(ante_extra or {})
+    c = dict(clock=dict(span=_span(), text="@(posedge clk)"), implication="|->", antecedent=ante,
+             consequent=dict(text="b", span=_span(1, 10, 11)), temporal=list(temporal))
+    c.update(comp)
+    return dict(kind="assert", name="x", components=c)
+
+
+class SvaTimingBoundaryTests(unittest.TestCase):
+    def named(self, name):
+        rs = {r["name"]: r for r in sva.inspect_bytes(NAMED_SRC)["items"]}
+        return timing.interpret(rs[name])
+
+    def test_bare_identifier_reference_is_not_resolved(self):
+        for name, offset in (("a_named", 0), ("a_named_next", 1)):
+            result = self.named(name)
+            self.assertIn("named sequence reference is not resolved", result.get("note", ""))
+            self.assertEqual(result["relation"]["antecedentShape"], "single_cycle_syntax")
+            self.assertEqual(result["relation"]["consequentEdgeOffset"], offset)
+
+    def test_bare_identifier_note_only_for_identifier(self):
+        self.assertNotIn("note", timing.interpret(_row("a & b")))
+        # a plain signal is syntactically indistinguishable from a sequence name, so it is flagged too
+        self.assertIn("note", self.named("a_simple"))
+        self.assertIn("note", timing.interpret(_row("s1")))
+        self.assertIn("note", timing.interpret(_row("_s$1")))
+        self.assertNotIn("note", timing.interpret(_row("1s")))
+
+    def test_truncated_antecedent_without_sequence_is_unknown(self):
+        result = timing.interpret(_row("a ##", ante_extra=dict(truncated=True)))
+        self.assertEqual(result["status"], "unknown")
+        self.assertIsNone(result["relation"])
+
+    def test_temporal_limit_boundary(self):
+        filler = dict(kind="InvocationExpression", text="$rose(a)", span=_span(2, 1, 5))
+        self.assertEqual(timing.interpret(_row(temporal=[filler] * 15))["status"], "determined")
+        self.assertEqual(timing.interpret(_row(temporal=[filler] * 16))["status"], "unknown")
+
+    def test_sequence_inside_antecedent_only(self):
+        seq_in = dict(kind="DelayedSequenceExpr", text="a ##1 b", span=_span())
+        seq_out = dict(kind="DelayedSequenceExpr", text="c ##1 d", span=_span(5, 1, 9))
+        self.assertEqual(timing.interpret(_row(temporal=[seq_in]))["relation"]["antecedentShape"], "sequence")
+        self.assertEqual(timing.interpret(_row(temporal=[seq_out]))["relation"]["antecedentShape"],
+                         "single_cycle_syntax")
+
+    def test_empty_clock_and_missing_parts_are_unknown(self):
+        self.assertEqual(timing.interpret(_row(clock=None))["status"], "unknown")
+        self.assertEqual(timing.interpret(_row(consequent=None))["status"], "unknown")
+        self.assertEqual(timing.interpret(_row(antecedent=None))["status"], "unknown")
+
+    def test_unknown_implication_operators_are_unknown(self):
+        for op in ("#-#", "#=#", "->", ""):
+            self.assertEqual(timing.interpret(_row(implication=op))["status"], "unknown", op)
+
+    def test_version_and_profile_inputs_are_not_interpreted(self):
+        # 9.2 has no version/profile rule, so interpret() must not invent one.
+        base = timing.interpret(_row())
+        other = _row()
+        other.update(profileId="other-profile", version="v2", specVersion="9.9")
+        self.assertEqual(timing.interpret(other), base)
+        with self.assertRaises(TypeError):
+            timing.interpret(_row(), profile="other-profile")
+        self.assertNotIn("profile", base)
+        self.assertNotIn("version", base)
+
+
 import sva_assertion as sa
 
 
