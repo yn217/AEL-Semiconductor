@@ -78,6 +78,13 @@ def save_measurement_report(path, records, *, fixture_digest):
 
 MAX_PAGE_ITEMS = 1000
 MAX_LINE_WINDOW = 5000
+# docs/96 8.3 gives no numeric transfer limits; these are provisional engineering defaults.
+LIMIT_BASIS = 'unspecified_provisional'
+
+
+def limit_basis():
+    """The transfer limits are not derived from the spec, so they must not be shown as confirmed values."""
+    return dict(maxPageItems=MAX_PAGE_ITEMS, maxLineWindow=MAX_LINE_WINDOW, basis=LIMIT_BASIS, confirmed=False)
 
 
 def check_transfer(request):
