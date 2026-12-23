@@ -56,11 +56,21 @@ def dependency_order(parameters):
     return {"status": "ok", "order": order, "cycle": [], "unresolvedRefs": unknown_refs}
 
 
-def resolve(parameters, overrides=None, constraints=()):
-    """Resolve values with provenance (default/profile_override/derived). Missing evidence stays unknown."""
+def is_current(evidence, profile, snapshot):
+    """Evidence is current only when it names the same profile and snapshot; a missing id is never current."""
+    if not profile or not snapshot:
+        return False
+    return evidence.get("profile") == profile and evidence.get("snapshot") == snapshot
+
+
+def resolve(parameters, overrides=None, constraints=(), profile=None, snapshot=None):
+    """Resolve values with provenance (default/profile_override/derived). Missing evidence stays unknown.
+
+    profile/snapshot are echoed as given; None means not stated (unknown), never a default."""
     overrides = overrides or {}
     graph = dependency_order(parameters)
-    result = {"order": graph, "parameters": {}, "constraints": [], "status": LEGAL}
+    result = {"order": graph, "parameters": {}, "constraints": [], "status": LEGAL,
+              "profile": profile, "snapshot": snapshot}
     if graph["status"] == "cycle":
         result["status"] = UNKNOWN
         for name in parameters:

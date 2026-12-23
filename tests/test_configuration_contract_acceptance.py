@@ -171,7 +171,6 @@ class At04GuiNavigation(unittest.TestCase):
 
 
 class At05Staleness(unittest.TestCase):
-    @unittest.expectedFailure
     def test_core_decides_whether_evidence_is_current_for_profile_and_snapshot(self):
         check = getattr(cc, "is_current", None)
         self.assertIsNotNone(check, "NOT IMPLEMENTED: no profile/snapshot currency check in configuration_contract")
@@ -180,11 +179,48 @@ class At05Staleness(unittest.TestCase):
         self.assertFalse(check(ev, "P2", "S1"))
         self.assertFalse(check(ev, "P1", "S2"))
 
-    @unittest.expectedFailure
+    def test_currency_is_not_claimed_when_an_id_is_missing(self):
+        self.assertFalse(cc.is_current({}, None, None))
+        self.assertFalse(cc.is_current(dict(profile="P1", snapshot="S1"), "P1", None))
+        self.assertFalse(cc.is_current(dict(profile=None, snapshot=None), "P1", "S1"))
+
     def test_resolve_result_records_profile_and_snapshot(self):
+        r = cc.resolve(params(), {"DEPTH": 4}, profile="P1", snapshot="S1")
+        self.assertEqual((r["profile"], r["snapshot"]), ("P1", "S1"))
+
+    def test_resolve_without_ids_keeps_them_unknown(self):
         r = cc.resolve(params(), {"DEPTH": 4})
-        self.assertIn("profile", r, "NOT IMPLEMENTED: resolve output carries no profile/snapshot")
-        self.assertIn("snapshot", r)
+        self.assertIn("profile", r)
+        self.assertIsNone(r["profile"])
+        self.assertIsNone(r["snapshot"])
+
+    def test_resolve_output_is_current_only_for_its_own_ids(self):
+        r = cc.resolve(params(), {"DEPTH": 4}, profile="P1", snapshot="S1")
+        self.assertTrue(cc.is_current(r, "P1", "S1"))
+        self.assertFalse(cc.is_current(r, "P2", "S1"))
+
+
+class IdFormatMatchesCanonicalSchema(unittest.TestCase):
+    def test_candidate_id_profile_and_anchor_patterns_equal_record_schema(self):
+        cand = json.loads((ROOT / "schemas" / "configuration-contract-candidate.schema.json").read_text(encoding="utf-8"))
+        canon = json.loads((ROOT / "schemas" / "record.schema.json").read_text(encoding="utf-8"))
+        cd, kd = cand["$defs"], canon["$defs"]
+        self.assertEqual(cd["id"]["pattern"], kd["id"]["pattern"])
+        self.assertEqual(cd["profileName"]["pattern"], kd["profile"]["pattern"])
+        self.assertEqual(cd["common"]["properties"]["sourceAnchorRefs"], {"$ref": "#/$defs/idList"})
+        self.assertEqual(cd["idList"]["items"], {"$ref": "#/$defs/id"})
+        self.assertTrue(cd["idList"]["uniqueItems"])
+        self.assertEqual(cd["common"]["properties"]["instancePath"], dict(
+            type="array", items=dict(type="string", minLength=1), minItems=1))
+
+    def test_fault_lowercase_id_is_rejected_by_both_patterns(self):
+        import re
+        for schema in ("configuration-contract-candidate", "record"):
+            doc = json.loads((ROOT / "schemas" / (schema + ".schema.json")).read_text(encoding="utf-8"))
+            pattern = doc["$defs"]["id"]["pattern"]
+            self.assertTrue(re.match(pattern, "P-1"))
+            self.assertFalse(re.match(pattern, "p-1"))
+            self.assertFalse(re.match(pattern, "1P"))
 
 
 if __name__ == "__main__":
