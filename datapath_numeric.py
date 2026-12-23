@@ -169,6 +169,34 @@ def float_condition(fmt):
     return {"status": UNKNOWN if missing else "defined", "missing": missing}
 
 
+def numeric_view(snapshot_id, profile_id, formats, operations, stages):
+    """GUI payload: stage table, operand widths, expression/RTL/reference model.
+
+    Records of another snapshot/profile are excluded and counted, never merged.
+    Without any record of the selected profile the status is unknown.
+    """
+    def pick(records):
+        kept = [r for r in records if r.get("snapshotId", snapshot_id) == snapshot_id
+                and r.get("profileId") == profile_id]
+        return kept, len(records) - len(kept)
+    (fmts, x1), (ops, x2), (stgs, x3) = pick(formats), pick(operations), pick(stages)
+    base = {"snapshotId": snapshot_id, "profileId": profile_id, "excluded": x1 + x2 + x3}
+    if not (fmts or ops or stgs):
+        return dict(base, status=UNKNOWN, reason="no numeric records for this snapshot/profile",
+                    stages=[], operations=[])
+    by_id = {f["id"]: f for f in fmts}
+    width_of = lambda ref: by_id[ref].get("width", UNKNOWN) if ref in by_id else UNKNOWN
+    op_rows = [{"id": o.get("id"),
+                "operandWidths": {r: width_of(r) for r in (o.get("operandRefs") if isinstance(o.get("operandRefs"), list) else [])},
+                "resultWidth": width_of(o.get("resultRef")),
+                "expression": o.get("mathDefinition", UNKNOWN),
+                "referenceModelRef": o.get("referenceModelRef", UNKNOWN),
+                "anchor": o.get("anchor"), "instance": o.get("instance"),
+                "unresolved": [k for k in ("mathDefinition", "referenceModelRef") if o.get(k, UNKNOWN) == UNKNOWN]}
+               for o in ops]
+    return dict(base, status="ok", stages=stage_table(stgs, by_id), operations=op_rows)
+
+
 def stage_table(stages, formats):
     """Stage rows with operand widths; unresolved format refs are unknown, not guessed."""
     rows = []

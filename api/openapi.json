@@ -4172,6 +4172,65 @@
         }
       }
     },
+    "/api/datapath-numeric/{snapshot}": {
+      "get": {
+        "operationId": "readDatapathNumeric",
+        "description": "Returns the snapshot-pinned stage table, operand widths and expression/reference model of the selected profile. Missing facts are the string \"unknown\"; records of other profiles are excluded and counted.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Datapath numeric view; status is unknown when no record exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "status", "stages", "operations", "excluded"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "status": {"enum": ["ok", "unknown"]},
+                    "reason": {"type": "string"},
+                    "excluded": {"type": "integer", "minimum": 0},
+                    "stages": {"type": "array", "items": {"type": "object"}},
+                    "operations": {"type": "array", "items": {"type": "object"}},
+                    "traceRows": {"type": "array", "items": {"type": "object"}}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unexpected query.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/browse/{snapshot}/selection-page": {
       "get": {
         "operationId": "readSelectionAnchors",

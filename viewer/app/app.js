@@ -553,6 +553,13 @@ bindLazyButton(configurationButton,async()=>{
   const {setupConfigurationContract}=await import('../features/contracts/configuration-contract.mjs')
   setupConfigurationContract(configurationButton,{request:fetch,snapshot})
 },error=>{$('notice').textContent=error.message})
+const datapathNumericButton=document.createElement('button')
+datapathNumericButton.textContent='データパス数値'
+diagnosticsButton.before(datapathNumericButton)
+bindLazyButton(datapathNumericButton,async()=>{
+  const {setupDatapathNumeric}=await import('../features/contracts/datapath-numeric.mjs')
+  setupDatapathNumeric(datapathNumericButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
 const artifactPaths=new Map()
 for(const file of files){
