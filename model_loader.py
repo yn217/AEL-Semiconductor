@@ -444,8 +444,11 @@ def transaction_ordering_validator():
     return Draft202012Validator(read_object(path))
 
 
-def load_transaction_ordering(records, profile=None, snapshot=None):
-    """Validate docs/51 9.1 candidate records; unknown slots stay unknown."""
+def load_transaction_ordering(records, profile=None, snapshot=None, anchor_ids=None):
+    """Validate docs/51 9.1 candidate records; unknown slots stay unknown.
+
+    sourceAnchorRefs are resolved only when anchor_ids is given; otherwise they
+    are format-checked and explicitly left unresolved."""
     by_id = {}
     for r in records:
         error = next(transaction_ordering_validator().iter_errors(r), None)
@@ -458,6 +461,15 @@ def load_transaction_ordering(records, profile=None, snapshot=None):
         if snapshot is not None and r["baseSnapshotId"] != snapshot:
             raise ValueError(f"{r['id']}: snapshot mismatch")
         by_id[r["id"]] = r
+    if anchor_ids is not None:
+        known = set(anchor_ids)
+        for r in by_id.values():
+            slots = [r["sourceAnchorRefs"]]
+            slots += [v["sourceAnchorRefs"] for v in r.values()
+                      if isinstance(v, dict) and v.get("state") == "defined" and "sourceAnchorRefs" in v]
+            for aid in (a for refs in slots for a in refs):
+                if aid not in known:
+                    raise ValueError(f"{r['id']}: unresolved source anchor {aid}")
     for r in by_id.values():
         refs = (r["orderingRules"] if r["kind"] == "TransactionContract" and isinstance(r["orderingRules"], list)
                 else [])
