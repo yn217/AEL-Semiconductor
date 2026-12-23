@@ -12,6 +12,9 @@ REQUIRED_GATES = frozenset({
 })
 FINDING_KINDS = frozenset({"must_unmet", "p0_defect", "version_mix", "false_pass",
                            "unauthorized_transmission", "destructive_write", "known_fail"})
+# Blockers meaning "no basis to judge" (no policy / findings not supplied), not a
+# detected failure. If only these remain the decision is "unknown", never a verdict.
+UNKNOWN_CODES = frozenset({"STAGE_POLICY_NOT_IMPLEMENTED", "FINDINGS_UNKNOWN"})
 STATUSES = {"pass", "fail", "incomplete", "not_run", "NA", "stale"}
 M2_BROWSER_METRICS = {
     "B01": (1500, "navigation_to_interactive", "published_index"),
@@ -349,7 +352,13 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None, findings=None
                 block("FINDING_RESOLUTION_UNVERIFIED", fid)
         else:
             block("FINDING_INVALID", fid)
-    return {"decision": "not_ready" if blockers else "ready_for_review", "blockers": blockers}
+    if not blockers:
+        decision = "ready_for_review"
+    elif all(b["code"] in UNKNOWN_CODES for b in blockers):
+        decision = "unknown"
+    else:
+        decision = "not_ready"
+    return {"decision": decision, "blockers": blockers}
 
 
 def collect_report(scope, gates, evidence, requirement_gates, blockers):
@@ -421,7 +430,7 @@ def main():
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         parser.exit(2, f"Invalid release manifest: {error}\n")
     print(json.dumps(result, ensure_ascii=False, indent=2))
-    return int(result["decision"] == "not_ready")
+    return int(result["decision"] != "ready_for_review")
 
 
 if __name__ == "__main__":

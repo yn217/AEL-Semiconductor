@@ -126,6 +126,13 @@ class ReleaseDecisionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             compute_decision(SCOPE, READY, "yesterday")
 
+    def test_unknown_gate_result_is_kept_and_cannot_be_approved(self):
+        unknown = {"decision": "unknown", "blockers": [{"code": "FINDINGS_UNKNOWN", "target": "findings"}]}
+        d = compute_decision(SCOPE, unknown, T)
+        self.assertEqual((d["decision"], d["unresolvedRefs"]), ("unknown", ["FINDINGS_UNKNOWN:findings"]))
+        with self.assertRaises(ValueError):
+            record_human_decision([], SCOPE, unknown, "approved", human(gate=unknown), T)
+
     def test_human_approval_flow(self):
         h = record_human_decision([], SCOPE, READY, "approved", human(), T)
         self.assertEqual((current(h)["decision"], current(h)["reviewerRefs"], len(h)), ("approved", ["alice"], 2))

@@ -104,7 +104,7 @@ def evaluate_gate(gate, evidence_by_ref, commit, fixture_digest, approvals=None)
 # The Core only produces not_ready / ready_for_review. approved and rejected are
 # recorded solely from an explicit, identified human action. History is append-only.
 
-DECISIONS = ("not_ready", "ready_for_review", "approved", "rejected")
+DECISIONS = ("not_ready", "ready_for_review", "unknown", "approved", "rejected")
 
 
 def gate_digest(gate_result):
@@ -128,7 +128,7 @@ def _time(value):
 
 def compute_decision(scope, gate_result, decided_at, risk_refs=()):
     """Core-derived decision: never approved or rejected."""
-    if (not isinstance(gate_result, dict) or gate_result.get("decision") not in ("not_ready", "ready_for_review")
+    if (not isinstance(gate_result, dict) or gate_result.get("decision") not in ("not_ready", "ready_for_review", "unknown")
             or not isinstance(gate_result.get("blockers"), list)):
         raise ValueError("Unrecognized gate result")
     blockers = gate_result["blockers"]

@@ -39,7 +39,8 @@ class Fixture(unittest.TestCase):
 
     def assertBlocked(self, *wanted):
         result = self.run_gate()
-        self.assertEqual(result["decision"], "not_ready")
+        expected = "unknown" if set(wanted) <= {"STAGE_POLICY_NOT_IMPLEMENTED"} else "not_ready"
+        self.assertEqual(result["decision"], expected)
         self.assertTrue(set(wanted) <= {b["code"] for b in result["blockers"]}, result["blockers"])
 
     def add_requirement(self, status):
