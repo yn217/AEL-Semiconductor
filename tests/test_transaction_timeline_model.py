@@ -43,6 +43,21 @@ class Event(unittest.TestCase):
         self.assertEqual(tt.check_event(ev(absoluteTime=5)), ['absolute_time:absolute_time_not_object'])
 
 
+class VersionProfile(unittest.TestCase):
+    """docs/74 §6.1 TimelineEvent has no version/profile field; none is invented, and they are not silently accepted."""
+
+    def test_version_and_profile_fields_are_not_part_of_the_event(self):
+        self.assertEqual(tt.check_event(ev(version='v2')), ['field_unknown:version'])
+        self.assertEqual(tt.check_event(ev(profile='p1')), ['field_unknown:profile'])
+        self.assertEqual(tt.compare_local_edge(ev(localEdge=1, profile='p1'), ev(localEdge=2))['order'], 'unknown')
+        self.assertEqual(tt.compare_local_edge(ev(localEdge=1, profile='p1'), ev(localEdge=2))['basis'], 'invalid_event')
+
+    def test_base_difference_stands_in_for_run_difference_without_ordering(self):
+        a = ev(absoluteTime=dict(tick=1, unit='ps', base='run1'))
+        b = ev(id='E2', absoluteTime=dict(tick=9, unit='ps', base='run2'))
+        self.assertEqual(tt.compare_absolute_time(a, b), dict(order='unknown', basis='unit_or_base_differs'))
+
+
 class Compare(unittest.TestCase):
     def test_d02_different_domain_edges_are_unknown(self):
         a, b = ev(localEdge=3), ev(id='E2', domainRef='clkB', localEdge=3)
