@@ -96,6 +96,12 @@ export function evidenceJumpBlock(data,snapshot){
     return '決定表の profile（'+data.profileId+'）が表示中の profile（'+snapshot.profileId+'）と異なるため、根拠を開けません。'
   return ''
 }
+export function evidenceLinkState(id,anchor,blocked){
+  return {text:id+(anchor?' · 原文へ':' · 根拠未解決'),disabled:!anchor||!!blocked}
+}
+export function relatedReviewLabel(reviewState){
+  return {approved:'承認済み',proposed:'候補'}[reviewState]||reviewState
+}
 export function valueLabel(value){
   if(value.kind==='literal')return value.value.type+': '+value.value.value
   if(value.kind==='expression')return value.text
@@ -659,8 +665,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
       detail.append(p)
       for(const id of value.sourceAnchorRefs){
         const link=document.createElement('button'), anchor=anchors[id]
-        link.textContent=id+(anchor?' · 原文へ':' · 根拠未解決')
-        link.disabled=!anchor||!!blocked
+        const linkState=evidenceLinkState(id,anchor,blocked)
+        link.textContent=linkState.text
+        link.disabled=linkState.disabled
         link.onclick=()=>evidenceJump({artifact:anchor.artifact,span:anchor.span,search:true})
         detail.append(link)
         const related=relatedLinks[id]
@@ -670,7 +677,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
           detail.append(heading)
           for(const item of related.items){
             const source=document.createElement('button')
-            const review={approved:'承認済み',proposed:'候補'}[item.reviewState]||item.reviewState
+            const review=relatedReviewLabel(item.reviewState)
             source.textContent=item.requirementId+' · '+item.artifactKind+' · '+item.anchorId+' · '+review
             source.disabled=!!blocked
             source.onclick=()=>evidenceJump({

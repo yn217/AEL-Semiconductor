@@ -7,6 +7,21 @@ assert.match(evidenceJumpBlock({snapshotId:'S0',profileId:'default'},shown),/S0.
 assert.match(evidenceJumpBlock({snapshotId:'S1',profileId:'other'},shown),/other/)
 assert.match(evidenceJumpBlock({snapshotId:'S1'},shown),/profile/)
 assert.ok(evidenceJumpBlock(null,shown))
+{
+  const {evidenceLinkState,relatedReviewLabel}=await import('../viewer/features/decision-table/decision-preview.mjs')
+  const anchor={artifact:'spec',span:{start:1,end:2}}
+  const ok=evidenceLinkState('A1',anchor,'')
+  assert.equal(ok.disabled,false);assert.match(ok.text,/原文へ/)
+  const none=evidenceLinkState('A2',undefined,'')
+  assert.equal(none.disabled,true);assert.match(none.text,/根拠未解決/);assert.doesNotMatch(none.text,/原文へ/)
+  assert.equal(evidenceLinkState('A1',anchor,'版が異なります').disabled,true)
+  assert.equal(evidenceLinkState('A2',undefined,'x').disabled,true)
+  assert.equal(relatedReviewLabel('proposed'),'候補')
+  assert.equal(relatedReviewLabel('approved'),'承認済み')
+  assert.notEqual(relatedReviewLabel('proposed'),relatedReviewLabel('approved'))
+  assert.notEqual(relatedReviewLabel('proposed'),'承認済み')
+  assert.equal(relatedReviewLabel('rejected'),'rejected')
+}
 assert.equal(displayCaseId('DC-0123456789ABCDEF0123456789ABCDEF'), 'DC-01234567…CDEF')
 assert.equal(displayCaseId('CASE-12'), 'CASE-12')
 {
