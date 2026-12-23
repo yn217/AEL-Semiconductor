@@ -72,7 +72,13 @@ if __name__ == "__main__":
         page.screenshot(path=os.path.join(os.environ["TEMP"],"sael-dark.png"))
         click("#source")
         page.wait_for_selector("#spec .raw")
-        left_scroll=page.locator("#spec").evaluate("el=>{el.scrollTop=Math.min(320,el.scrollHeight-el.clientHeight);return el.scrollTop}")
+        # Follow centering scrolls #spec asynchronously; let it settle before sampling.
+        page.locator("#spec").evaluate("""el=>new Promise(resolve=>{
+            let last=-1,stable=0
+            const tick=()=>{stable=el.scrollTop===last?stable+1:0;last=el.scrollTop
+                stable>=10?resolve():requestAnimationFrame(tick)}
+            tick()})""")
+        left_scroll=page.locator("#spec").evaluate("el=>el.scrollTop")
         assert left_scroll>0
         page.locator("#right-kind").select_option("pattern")
         assert page.locator("#spec").evaluate("el=>el.scrollTop")==left_scroll
@@ -110,6 +116,7 @@ if __name__ == "__main__":
         click("#spec [data-id=REQ-FIFO-003-A]")
         click("#pin")
         page.locator("#right-kind").select_option("sva")
+        show_candidate(page)
         click("#verification .mapped")
         expect(page.locator('#status button[data-id^="REQ-FIFO-"]').first).to_be_visible()
         if not page.locator("#spec mark").count():
