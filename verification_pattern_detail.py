@@ -352,6 +352,234 @@ def aggregate_results(results, required_ids):
     return "unknown" if "unknown" in sts else "not_run"
 
 
+def _chk(out, case, cp, refs, exp, act, ev, **kw):
+    out.append(judge_checkpoint(case, cp, refs, exp, act, event_ref=ev, **kw))
+
+
+class SyncFifoOracle:
+    """Independent ledger for contract section 3 (32x8, non-fall-through)."""
+
+    def __init__(self, depth=32, case_id="sync_fifo"):
+        self.depth, self.case, self.queue = depth, case_id, []
+        self.wcount = self.rcount = 0
+
+    def step(self, ev, reset, wr_req, wr_data, rd_req, obs):
+        """obs keys: wr_accept rd_accept wptr rptr rd_valid rd_data (missing -> unknown)."""
+        out, o = [], (lambda k: obs.get(k))
+        c = lambda cp, e, a: _chk(out, self.case, cp, ["sync-fifo"], e, a, ev)
+        if reset:
+            self.queue, self.wcount, self.rcount = [], 0, 0
+            for k in ("wptr", "rptr", "rd_valid", "rd_data"):
+                c(k, 0, o(k))
+            return out
+        exp = sync_fifo_expected_accept(len(self.queue), self.depth, wr_req, rd_req)
+        c("wr_accept", exp["wr"], None if o("wr_accept") is None else bool(o("wr_accept")))
+        c("rd_accept", exp["rd"], None if o("rd_accept") is None else bool(o("rd_accept")))
+        head = self.queue[0] if exp["rd"] else None
+        if exp["rd"]:
+            self.queue.pop(0)
+            self.rcount += 1
+        if exp["wr"]:
+            self.queue.append(wr_data)
+            self.wcount += 1
+        c("wptr", self.wcount % self.depth, o("wptr"))
+        c("rptr", self.rcount % self.depth, o("rptr"))
+        c("rd_valid", 1 if exp["rd"] else 0, o("rd_valid"))
+        if exp["rd"]:
+            c("rd_data", head, o("rd_data"))
+        return out
+
+
+def gray(b):
+    return b ^ (b >> 1)
+
+
+class AsyncFifoOracle:
+    """Contract section 4: ordering ledger and Gray checks only; flag release cycle is TBD."""
+
+    def __init__(self, case_id="async_fifo"):
+        self.case, self.ledger = case_id, []
+
+    def reset(self):
+        self.ledger = []
+
+    def write(self, ev, accepted, data, local_ready_expected=None):
+        if accepted:
+            self.ledger.append(data)
+
+    def read(self, ev, accepted, data):
+        out = []
+        if accepted:
+            exp = self.ledger.pop(0) if self.ledger else None
+            _chk(out, self.case, "read-order", ["async-fifo"], exp, data, ev,
+                 observed=True)
+        return out
+
+    def gray_sent(self, ev, binary, observed_gray):
+        out = []
+        _chk(out, self.case, "gray-encode", ["async-fifo"], gray(binary), observed_gray, ev)
+        return out
+
+    @staticmethod
+    def gray_step_ok(prev, new, accepted_count=1):
+        """Consecutive single acceptance changes exactly one bit (sampled jumps are not checked)."""
+        return accepted_count == 1 and bin(prev ^ new).count("1") == 1
+
+    def flag_release(self, ev, observed_cycle):
+        out = []
+        _chk(out, self.case, "flag-release-cycle", ["async-fifo"], "TBD", observed_cycle, ev)
+        return out
+
+
+class AxiWriteArbiterOracle:
+    """Contract section 5: 2 initiators, 1 outstanding, INCR only."""
+
+    def __init__(self, case_id="axi_arb"):
+        self.case, self.last_grant = case_id, None
+        self.reset()
+
+    def reset(self):
+        self.owner = self.payload = None
+        self.target_aw = False
+        self.w_count = 0
+        self.violations = []
+
+    def select(self, ev, reqs, observed_owner):
+        """Pre-state arbitration; with no outstanding AW. RR needs a known previous grant."""
+        out = []
+        if self.owner is not None:
+            return out
+        req = [i for i in (0, 1) if reqs[i]]
+        if len(req) == 1:
+            exp = req[0]
+        elif len(req) == 2:
+            exp = None if self.last_grant is None else 1 - self.last_grant
+        else:
+            return out
+        _chk(out, self.case, "idle-select", ["axi-arb"], exp, observed_owner, ev)
+        return out
+
+    def accept_aw(self, ev, initiator, payload):
+        if self.owner is not None:
+            return False
+        self.owner, self.payload, self.last_grant = initiator, payload, initiator
+        self.target_aw, self.w_count = False, 0
+        return True
+
+    def target_aw_handshake(self):
+        if self.owner is not None:
+            self.target_aw = True
+
+    def expected_w_ready(self, initiator):
+        return self.owner == initiator and self.target_aw
+
+    def accept_w(self, ev, initiator, last):
+        """Environment violation on LEN/LAST mismatch; recovery is unknown. Never releases."""
+        out = []
+        if not self.expected_w_ready(initiator):
+            return out
+        self.w_count += 1
+        length = self.payload.get("len", 0) + 1
+        bad = (last and self.w_count != length) or (not last and self.w_count >= length)
+        if bad:
+            self.violations.append("LEN/LAST mismatch")
+            out.append(judge_checkpoint(self.case, "recovery", ["axi-arb"], "TBD", None,
+                                        event_ref=ev, environment_violation="LEN/LAST"))
+        return out
+
+    def b_handshake(self, bid):
+        out = []
+        if self.owner is None:
+            return out
+        _chk(out, self.case, "bid", ["axi-arb"], self.payload.get("id"), bid, None)
+        self.owner = self.payload = None
+        self.target_aw, self.w_count = False, 0
+        return out
+
+    def fairness(self, ev, observed):
+        return [judge_checkpoint(self.case, "fairness", ["axi-arb"], "TBD", observed, event_ref=ev)]
+
+
+class MshrOracle:
+    """Contract section 6: pre-state classification (4 shared entries, 2 waiters each)."""
+    ENTRIES, WAITERS = 4, 2
+
+    def __init__(self, case_id="mshr"):
+        self.case = case_id
+        self.entries = [None] * self.ENTRIES  # {line, waiters, state}
+
+    def classify(self, line):
+        """Returns (action, entry) from the pre state. Free entry is lowest index (evaluation proposal)."""
+        for i, e in enumerate(self.entries):
+            if e and e["line"] == line:
+                if e["state"] == "RESPOND" or len(e["waiters"]) >= self.WAITERS:
+                    return "stall", i
+                return "merge", i
+        for i, e in enumerate(self.entries):
+            if e is None:
+                return "allocate", i
+        return "stall", None
+
+    def edge(self, ev, cmd=None, refill_line=None, response_done=None):
+        """cmd=(line, waiter). All decisions use the pre state; response_done frees only after the edge."""
+        out, pre_action = [], None
+        if cmd:
+            pre_action = self.classify(cmd[0])
+        known = {e["line"] for e in self.entries if e}
+        if refill_line is not None and refill_line not in known:
+            out.append(judge_checkpoint(self.case, "refill", ["mshr"], "TBD", None,
+                                        event_ref=ev, environment_violation="unknown refill"))
+            refill_line = None
+        if pre_action and pre_action[0] == "allocate":
+            self.entries[pre_action[1]] = {"line": cmd[0], "waiters": [cmd[1]], "state": "WAIT"}
+        elif pre_action and pre_action[0] == "merge":
+            self.entries[pre_action[1]]["waiters"].append(cmd[1])
+        if refill_line is not None:
+            for e in self.entries:
+                if e and e["line"] == refill_line:
+                    e["state"] = "RESPOND"
+        if response_done is not None and self.entries[response_done]:
+            self.entries[response_done] = None
+        if pre_action:
+            out.append(judge_checkpoint(self.case, "command-action", ["mshr"], pre_action[0],
+                                        pre_action[0], event_ref=ev))
+        return out, pre_action
+
+    def fairness(self, ev, observed):
+        return judge_checkpoint(self.case, "fairness", ["mshr"], "TBD", observed, event_ref=ev)
+
+
+class NocCreditOracle:
+    """Contract section 7: per-VC credit ledger (2 VC, capacity 4)."""
+
+    def __init__(self, vcs=2, cap=4, case_id="noc"):
+        self.case, self.cap, self.credit = case_id, cap, [cap] * vcs
+
+    def can_send(self, vc):
+        return self.credit[vc] > 0
+
+    def edge(self, ev, sends=None, returns=None):
+        """sends/returns: {vc: bool}. send allowed only by pre credit; no saturation hiding."""
+        out, sends, returns = [], sends or {}, returns or {}
+        nxt = list(self.credit)
+        for vc in range(len(self.credit)):
+            s, r = bool(sends.get(vc)), bool(returns.get(vc))
+            if s and self.credit[vc] <= 0:
+                out.append(judge_checkpoint(self.case, f"vc{vc}-send", ["noc"], False, True,
+                                            event_ref=ev))
+                s = False
+            nxt[vc] = self.credit[vc] - s + r
+            if nxt[vc] > self.cap:
+                out.append(judge_checkpoint(self.case, f"vc{vc}-return", ["noc"], "TBD", None,
+                                            event_ref=ev, environment_violation="credit overflow"))
+        self.credit = nxt
+        return out
+
+    @staticmethod
+    def releases_credit(flit_type, accepted):
+        return bool(accepted) and flit_type in ("tail", "single")
+
+
 def is_gold_approved(scenario):
     """The 33 scenarios are review candidates; approval needs a recorded independent reviewer."""
     a = scenario.get("goldApproval") or {}
