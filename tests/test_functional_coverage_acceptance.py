@@ -119,13 +119,19 @@ class V57AcceptanceTest(unittest.TestCase):
     def test_at03_bidirectional_navigation(self):
         self.assertTrue(hasattr(fc, "navigate"), "source/code/evidence navigation not implemented")
 
-    @unittest.expectedFailure
     def test_at04_other_snapshot_profile_not_mixed(self):
         r = agg([b("a"), b("c")], [m("a", 1, digest="old"), m("c", 1, inst="tb.i1")])
         self.assertEqual(r["normal"]["knownCovered"], 0)
         self.assertEqual(len(r["rejectedMeasurements"]), 2)
         r = agg([b("a")], [m("a", 1, profile="profB")])
         self.assertEqual(r["normal"]["knownCovered"], 0, "measurement of another profile was counted")
+        self.assertEqual([x["reason"] for x in r["rejectedMeasurements"]], ["profile_mismatch"])
+        self.assertEqual(r["bins"][0]["reason"], "missing")
+
+    def test_at04_same_profile_counted(self):
+        r = agg([b("a")], [m("a", 1, profile=P)])
+        self.assertEqual(r["normal"]["knownCovered"], 1)
+        self.assertEqual(r["rejectedMeasurements"], [])
 
     @unittest.expectedFailure
     def test_at05_not_run_and_demo_not_counted(self):

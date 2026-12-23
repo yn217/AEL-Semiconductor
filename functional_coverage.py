@@ -40,7 +40,9 @@ def aggregate(bins, measurements, *, definition_digest, instance_ref, profile, t
     """
     by_bin, rejected = {}, []
     for m in measurements:
-        if m.get("definitionDigest") != definition_digest or m.get("instanceRef") != instance_ref:
+        if m.get("profile") is not None and m["profile"] != profile:
+            rejected.append({"binRef": m.get("binRef"), "runId": m.get("runId"), "reason": "profile_mismatch"})
+        elif m.get("definitionDigest") != definition_digest or m.get("instanceRef") != instance_ref:
             rejected.append({"binRef": m.get("binRef"), "runId": m.get("runId"), "reason": "scope_mismatch"})
         else:
             by_bin.setdefault(m.get("binRef"), []).append(m)
