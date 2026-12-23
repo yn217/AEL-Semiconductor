@@ -60,6 +60,47 @@ class Types(unittest.TestCase):
                                                    "undefined": ["polarity"], "notApplicable": ["maskStage"]})
 
 
+class CommonFields(unittest.TestCase):
+    def record_schema(self):
+        import json
+        return json.loads(im.RECORD_SCHEMA_PATH.read_text(encoding="utf8"))
+
+    def test_common_fields_match_record_schema(self):
+        self.assertEqual(im.common_field_conformance(), [])
+
+    def test_divergent_definition_is_detected(self):
+        rs = self.record_schema()
+        rs["$defs"]["id"]["pattern"] = "^[a-z]+$"
+        rs["$defs"]["decisionTable"]["properties"]["lifecycle"]["enum"].append("retired")
+        found = im.common_field_conformance(rs)
+        self.assertEqual(sorted(f["field"] for f in found), ["id", "lifecycle"])
+
+    def test_ids_follow_record_schema_pattern(self):
+        import re
+        pattern = self.record_schema()["$defs"]["id"]["pattern"]
+        for record in (source(), route(), exc()):
+            self.assertTrue(re.match(pattern, record["id"]))
+            self.assertTrue(all(re.match(pattern, a) for a in record["sourceAnchorRefs"]))
+        for bad in ("int-1", "1INT", "INT 1", ""):
+            self.assertEqual(codes(im.check_record(dict(source(), id=bad))), ["BAD_FIELD"])
+        self.assertEqual(codes(im.check_record(dict(source(), sourceAnchorRefs=["anc-1"]))), ["BAD_FIELD"])
+
+    def test_instance_snapshot_profile_required_and_checked(self):
+        for field in ("snapshotId", "profileId", "instancePath", "sourceAnchorRefs", "lifecycle"):
+            record = source()
+            del record[field]
+            self.assertEqual([(f["code"], f["field"]) for f in im.check_record(record)], [("MISSING_FIELD", field)])
+        self.assertEqual(codes(im.check_record(dict(source(), instancePath=[]))), ["BAD_FIELD"])
+        self.assertEqual(codes(im.check_record(dict(source(), instancePath=["top", ""]))), ["BAD_FIELD"])
+        self.assertEqual(codes(im.check_record(dict(source(), profileId="bad profile"))), ["BAD_FIELD"])
+        self.assertEqual(codes(im.check_record(dict(source(), lifecycle="final"))), ["BAD_FIELD"])
+
+    def test_anchor_cardinality_difference_is_reported_not_hidden(self):
+        diff = im.anchor_cardinality_difference()
+        self.assertEqual(diff["candidate"], 1)
+        self.assertEqual(diff["differs"], diff["candidate"] != diff["record"])
+
+
 class Sets(unittest.TestCase):
     def check(self, records, snapshot="S1", profile="P1"):
         return im.check_set(records, snapshot_id=snapshot, profile_id=profile)
