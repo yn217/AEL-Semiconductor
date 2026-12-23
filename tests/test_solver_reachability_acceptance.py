@@ -109,7 +109,33 @@ class SolverAcceptance(unittest.TestCase):
         self.assertEqual(cache.invalidate(snapshot_id='S1'), 1)
         self.assertIsNone(cache.get(t))
 
-    @unittest.expectedFailure
+    def test_cancel_returns_canceled_not_unsat(self):
+        got = solve(task('gap', ['x < 4', 'x >= 4']), cancel=lambda: True)
+        self.assertEqual((got['status'], got['witness']), ('canceled', None))
+        self.assertNotEqual(got['assumptionStatus'], 'consistent')
+        self.assertEqual(reach(counter(3), cancel=lambda: True)['status'], 'canceled')
+        self.assertEqual(solve(task('gap', ['x < 4', 'x >= 4']), cancel=lambda: False)['status'], 'unsat')
+        cache = SolverCache()
+        t = dict(task('gap', ['x < 4', 'x >= 4']), snapshotId='S', profileId='P')
+        self.assertFalse(cache.put(t, solve(t, cancel=lambda: True)))
+
+    def test_reproduction_replays_to_same_result(self):
+        t = task('gap', ['x < 3', 'x > 3'])
+        got = solve(t)
+        rep = got['reproduction']
+        self.assertEqual(rep['inputDigest'], got['inputDigest'])
+        self.assertEqual(solve(rep['task'])['witness'], got['witness'])
+        r = reach(counter(3))
+        self.assertEqual(reach(r['reproduction']['task'])['witness'], r['witness'])
+
+    def test_invalid_inputs_are_rejected(self):
+        with self.assertRaises(ValueError):
+            solve(task('satisfiability', ['x < 1', 'x < 2']))
+        with self.assertRaises(ValueError):
+            reach(dict(counter(3), bound=True))
+        with self.assertRaises(ValueError):
+            reach(dict(counter(3), bound=65))
+
     def test_sys_91_03_failure_cancel_unsupported_explicit(self):
         with self.assertRaises(ValueError):
             solve(dict(task('gap', ['x < 3']), kind='bogus'))
@@ -124,7 +150,6 @@ class SolverAcceptance(unittest.TestCase):
         self.assertIn('canceled', getattr(bounded_solver, 'STATUSES', ()),
                       'docs/91 §8.2 status canceled/error/unsupported is not implemented')
 
-    @unittest.expectedFailure
     def test_sys_91_04_oracle_reproduction_and_evidence_saved(self):
         got = solve(task('gap', ['x < 3', 'x > 3']))
         oracle = [i for i in range(8) if not (i < 3 or i > 3)]

@@ -17,6 +17,13 @@ from expr_eval import evaluate_condition
 
 SOLVER_VERSION = 'enum-1'
 KINDS = ('satisfiability', 'overlap', 'gap', 'inclusion', 'equivalence', 'expectation_conflict')
+STATUSES = ('sat', 'unsat', 'unknown', 'timeout', 'error', 'canceled', 'unsupported')
+
+
+def _reproduction(task, digest):
+    """Replay record: the exact input and engine version that produced the result (not a spec'd schema)."""
+    return dict(solverVersion=SOLVER_VERSION, inputDigest=digest, task=deepcopy(task),
+                replay='bounded_solver.solve(task)' if 'states' not in task else 'bounded_solver.reach(task)')
 
 
 def _size(variable):
@@ -90,9 +97,9 @@ def _show(value):
     return value['value'] if value['type'] != 'Bits' else value['bits']
 
 
-def solve(task):
+def solve(task, cancel=None):
     """task: dict(id, kind, variables{name: domain}, domain?[conditions], assumptions[{id, expr, reviewState}],
-    queries[exprs], maxAssignments?, timeoutMs?)."""
+    queries[exprs], maxAssignments?, timeoutMs?). cancel: optional callable; True stops with status=canceled."""
     if task.get('kind') not in KINDS:
         raise ValueError('Unknown task kind')
     variables = task.get('variables') or {}
@@ -122,7 +129,7 @@ def solve(task):
     def finish(status, assumption_status, witness=None, scanned=0):
         # Downstream coverage PASS is allowed only when D and A are known to be jointly satisfiable.
         return dict(base, status=status, assumptionStatus=assumption_status, witness=witness,
-                    diagnostics=diagnostics, scanned=scanned,
+                    diagnostics=diagnostics, scanned=scanned, reproduction=_reproduction(task, digest),
                     downstreamCoverageAllowed=assumption_status == 'consistent' and status in ('sat', 'unsat'),
                     regionNote='result holds only inside the stated legal region D and approved assumptions A')
 
@@ -148,6 +155,9 @@ def solve(task):
         if time.monotonic() > deadline:
             diagnostics.append(dict(code='TIMEOUT', scanned=scanned))
             return finish('timeout', 'consistent' if legal_seen else 'unknown', scanned=scanned)
+        if cancel is not None and cancel():
+            diagnostics.append(dict(code='CANCELED', scanned=scanned))
+            return finish('canceled', 'unknown', scanned=scanned)
         scanned += 1
         bindings = dict(zip(names, combo))
         flags = [_truth(text, bindings, diagnostics) for text in legal]
@@ -183,7 +193,7 @@ def solve(task):
     return finish('unknown' if undecided else 'unsat', 'consistent', scanned=scanned)
 
 
-def reach(model):
+def reach(model, cancel=None):
     """Bounded reachability by layers (docs/91 §8.4): each length j in 0..k is examined, so a path
     that reaches the target earlier than k is found. unsat means no state satisfying the target is
     reachable within k steps *in this finite model* (scope=bounded); it never excludes a requirement.
@@ -221,7 +231,8 @@ def reach(model):
             base[key] = model[key]
 
     def finish(status, **extra):
-        return dict(base, status=status, diagnostics=diagnostics, **extra)
+        return dict(base, status=status, diagnostics=diagnostics, reproduction=_reproduction(model, digest),
+                    **extra)
 
     # Undefined parts are never completed (no "all states initial", no self-loop): the search does not start.
     initial = model.get('initial')
@@ -252,6 +263,9 @@ def reach(model):
 
     layer = {}
     for combo in _combinations(state_domains):
+        if cancel is not None and cancel():
+            diagnostics.append(dict(code='CANCELED', step=0))
+            return finish('canceled', witness=None)
         if time.monotonic() > deadline:
             diagnostics.append(dict(code='TIMEOUT', step=0))
             return finish('timeout', witness=None)
@@ -277,6 +291,9 @@ def reach(model):
         for key, path in layer.items():
             for in_combo in _combinations(input_domains):
                 for next_combo in _combinations(state_domains):
+                    if cancel is not None and cancel():
+                        diagnostics.append(dict(code='CANCELED', step=step))
+                        return finish('canceled', witness=None)
                     if time.monotonic() > deadline:
                         diagnostics.append(dict(code='TIMEOUT', step=step))
                         return finish('timeout', witness=None)
