@@ -130,6 +130,13 @@ class At03Navigation(unittest.TestCase):
         self.assertEqual(node("console.log(JSON.stringify(m.waiversForRef(p,'NONE')))", rows), [])
 
 
+    def test_fault_missing_or_malformed_evidence_refs_not_linked(self):
+        rows = jeval([jwaiver(), jwaiver(id="W3", extensions=dict(risk=dict(category="known_defect", evidenceRefs="EV1")))])["rows"]
+        self.assertEqual([r["evidenceRefs"] for r in rows], [None, None])
+        self.assertEqual(node("console.log(JSON.stringify(m.waiversForRef(p,'EV1')))", rows), [])
+        self.assertEqual(node("console.log(JSON.stringify(m.waiversForRef(p,'EV1')))", None), [])
+
+
 class At04NoMixing(unittest.TestCase):
     def test_snapshot_and_mode(self):
         w = dict(id="W1", snapshotId="S1", mode="rtl", expires="2026-12-31")
