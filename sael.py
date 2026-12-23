@@ -89,6 +89,14 @@ def parse(argv):
     skeletons.add_argument("--inspect", action="store_true", help="read registered targets for --run-id without advancing")
     skeletons.add_argument("--start", help="decimal ordinal for --inspect")
     skeletons.add_argument("--size", type=int, default=100)
+    skeletons.add_argument("--work", choices=["acquire", "commit", "finalize"], help="work step on --run-id (needs --request-id)")
+    skeletons.add_argument("--request-id", help="idempotency ID for --work; resend it after a lost response")
+    skeletons.add_argument("--token", help="lease token for acquire/commit (unique per attempt)")
+    skeletons.add_argument("--lease-seconds", type=int, default=300)
+    skeletons.add_argument("--target-key", help="target for commit")
+    skeletons.add_argument("--result", choices=["proposed", "needs_review", "blocked", "failed"], help="commit result")
+    skeletons.add_argument("--work-output", help="JSON text recorded with the commit")
+    skeletons.add_argument("--budget-stopped", action="store_true", help="finalize: the run stopped on its budget")
     export = commands.add_parser("export-review", help="write a scoped review pack to a new file")
     export.add_argument("--requirement", action="append", required=True)
     export.add_argument("--kind", choices=["json", "csv", "markdown", "html"], required=True)
@@ -315,9 +323,11 @@ def execute(args):
             operations = args.operation
         if args.inspect and not args.run_id or args.start is not None and not args.inspect:
             raise ValueError("--inspect requires --run-id; --start requires --inspect")
+        if args.work and (args.run_id is None or args.inspect or not args.request_id):
+            raise ValueError("--work requires --run-id and --request-id and not --inspect")
         if args.run_id is not None:
             from contextlib import closing
-            from combination_skeletons import inspect_run, register_page
+            from combination_skeletons import inspect_run, register_page, work_run
             import exploration_queue as queue
             suffixes = ("", "-journal", "-wal", "-shm")
             for suffix in suffixes:
@@ -332,6 +342,14 @@ def execute(args):
                         conn.execute("BEGIN")
                         data = inspect_run(m, entries, args.kind, operations, conn, args.run_id,
                                            args.start if args.start is not None else "0", args.size)
+                elif args.work:
+                    if not path.is_file():
+                        raise ValueError("No local operation queue")
+                    params = dict(token=args.token, leaseSeconds=args.lease_seconds) if args.work == "acquire" else \
+                        dict(targetKey=args.target_key, token=args.token, status=args.result, output=args.work_output) \
+                        if args.work == "commit" else dict(budgetStopped=args.budget_stopped)
+                    with closing(queue.open_queue(path)) as conn:
+                        data = work_run(m, conn, args.run_id, args.request_id, args.work, params)
                 else:
                     path.parent.mkdir(exist_ok=True)
                     loader.safe_path(m.root, ".sael-workbench/operation-exploration.sqlite")
