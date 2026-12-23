@@ -1,7 +1,7 @@
 [
   {
     "kind": "Arbiter", "id": "ARB-AWA-AW", "snapshotId": "SNAP-PROVISIONAL", "profile": "default",
-    "instancePath": ["axi_write_arbiter"], "anchorRef": "ANC-REQ-AWA-001", "approval": "draft",
+    "instancePath": ["axi_write_arbiter"], "anchorRef": "ANC-SPEC-001", "approval": "draft",
     "requesterRefs": ["REQ-INIT0", "REQ-INIT1"],
     "eligibilityRule": {"state": "specified", "value": "IDLE state and AW request from the initiator"},
     "policy": {"state": "specified", "value": "round-robin pointer decides when both request"},
@@ -14,14 +14,14 @@
   },
   {
     "kind": "Fairness", "id": "FAIR-AWA-001", "snapshotId": "SNAP-PROVISIONAL", "profile": "default",
-    "instancePath": ["axi_write_arbiter"], "anchorRef": "ANC-REQ-AWA-006", "approval": "draft",
+    "instancePath": ["axi_write_arbiter"], "anchorRef": "ANC-SPEC-006", "approval": "draft",
     "bound": {"state": "unknown"}, "unit": {"state": "unknown"},
     "assumptions": ["2 initiators keep requesting", "each transaction completes in finite time"],
     "scope": {"state": "specified", "value": "never select the same initiator forever"}
   },
   {
     "kind": "GrantRecord", "id": "GR-AWA-001", "snapshotId": "SNAP-PROVISIONAL", "profile": "default",
-    "instancePath": ["axi_write_arbiter"], "anchorRef": "ANC-VP-AWA-01", "approval": "draft",
+    "instancePath": ["axi_write_arbiter"], "anchorRef": "ANC-SPEC-001", "approval": "draft",
     "requesterRef": "REQ-INIT0",
     "presentEvent": {"state": "specified", "value": "AWREADY to initiator 0"},
     "acceptEvent": {"state": "specified", "value": "AW handshake at initiator 0"},

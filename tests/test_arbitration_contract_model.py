@@ -101,6 +101,36 @@ class ArbitrationContract(unittest.TestCase):
         records[0]["requesterRefs"] = []
         self.assertEqual(codes(check(records)), ["SCHEMA", "REQUESTER_UNKNOWN"])
 
+    def test_fixture_anchors_exist_in_real_anchor_records(self):
+        real = {p.stem for p in (ROOT / "examples/axi_write_arbiter/.sael/anchors").glob("*.json")}
+        result = model_loader.check_arbitration_contract(
+            fixture(), snapshot_id="SNAP-PROVISIONAL", profile="default",
+            anchor_ids=real, instance_paths={("axi_write_arbiter",)})
+        self.assertEqual(result["findings"], [])
+        self.assertEqual(len(result["accepted"]), 3)
+        self.assertNotIn("anchorRef", {u["field"] for u in result["unresolved"]})
+
+    def test_unresolved_anchor_ref_excludes_the_record(self):
+        records = fixture()
+        records[1]["anchorRef"] = "ANC-SPEC-999"
+        result = model_loader.check_arbitration_contract(
+            records, snapshot_id="SNAP-PROVISIONAL", profile="default", anchor_ids={"ANC-SPEC-001", "ANC-SPEC-006"})
+        self.assertEqual(codes(result), ["ANCHOR_UNRESOLVED", "FAIRNESS_REF_MISSING"])
+        self.assertNotIn("FAIR-AWA-001", result["accepted"])
+
+    def test_unknown_instance_path_excludes_the_record(self):
+        records = fixture()
+        records[2]["instancePath"] = ["axi_write_arbiter", "ghost"]
+        result = model_loader.check_arbitration_contract(
+            records, snapshot_id="SNAP-PROVISIONAL", profile="default", instance_paths={("axi_write_arbiter",)})
+        self.assertEqual(codes(result), ["INSTANCE_UNRESOLVED"])
+        self.assertEqual(result["accepted"], ["ARB-AWA-AW", "FAIR-AWA-001"])
+
+    def test_anchor_and_instance_are_unjudged_when_no_reference_data_is_given(self):
+        pairs = {(u["id"], u["field"], u["state"]) for u in check(fixture())["unresolved"]}
+        self.assertIn(("ARB-AWA-AW", "anchorRef", "unjudged"), pairs)
+        self.assertIn(("GR-AWA-001", "instancePath", "unjudged"), pairs)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -696,8 +696,11 @@ def _specified(record, name):
     return field["value"] if isinstance(field, dict) and field.get("state") == "specified" else None
 
 
-def check_arbitration_contract(records, *, snapshot_id, profile):
-    """Candidate docs/43 §9.1 check. Never fills a missing rule: unspecified fields are listed in `unresolved`."""
+def check_arbitration_contract(records, *, snapshot_id, profile, anchor_ids=None, instance_paths=None):
+    """Candidate docs/43 §9.1 check. Never fills a missing rule: unspecified fields are listed in `unresolved`.
+
+    anchor_ids / instance_paths (real Anchor record IDs / known instance paths) are matched only when
+    given; otherwise anchorRef / instancePath are reported as unjudged, not accepted as resolved."""
     findings, unresolved, valid = [], [], []
 
     def finding(code, record, **extra):
@@ -714,7 +717,17 @@ def check_arbitration_contract(records, *, snapshot_id, profile):
         if record["profile"] != profile:
             finding("PROFILE_MISMATCH", record, expected=profile, actual=record["profile"])
             continue
+        if anchor_ids is not None and record["anchorRef"] not in anchor_ids:
+            finding("ANCHOR_UNRESOLVED", record, anchorRef=record["anchorRef"])
+            continue
+        if instance_paths is not None and tuple(record["instancePath"]) not in instance_paths:
+            finding("INSTANCE_UNRESOLVED", record, instancePath=record["instancePath"])
+            continue
         valid.append(record)
+        if anchor_ids is None:
+            unresolved.append(dict(id=record["id"], field="anchorRef", state="unjudged"))
+        if instance_paths is None:
+            unresolved.append(dict(id=record["id"], field="instancePath", state="unjudged"))
     ids = Counter(r["id"] for r in valid)
     for name, count in ids.items():
         if count > 1:
