@@ -194,6 +194,7 @@ class GenerationRun:
             by[t['state']] += 1
         done = by['needs_review']
         return {'targetsRegistered': len(self.targets), 'enumerationComplete': self.exhausted,
+                'targetsTotal': len(self.targets) if self.exhausted else None,
                 'candidatesGenerated': self.generated,
                 'targetsProcessed': done,
                 'candidatesValid': sum(len(v) for k, v in self.candidates.items()
@@ -211,10 +212,14 @@ class GenerationRun:
                           ensure_ascii=False, sort_keys=True)
 
     @classmethod
-    def from_json(cls, text, keys=()):
+    def from_json(cls, text, keys=(), expected_keys=None):
         """Resume a saved run. In-flight targets lost their response, so they return to queued (no target is dropped).
         `keys` supplies the remaining lazy enumeration; already registered keys are skipped."""
         d = json.loads(text)
+        if expected_keys is not None:
+            lost = sorted(set(expected_keys) - set(d['targets']))
+            if lost:
+                raise GenerationError('saved run lost %d target(s): %s' % (len(lost), ', '.join(lost)))
         run = cls(d['snapshot'], d['profile'], keys, anchors={k: set(v) for k, v in d['anchors'].items()},
                   batch_limit=d['batchLimit'], max_attempts=d['maxAttempts'])
         run.targets, run.candidates = d['targets'], d['candidates']
