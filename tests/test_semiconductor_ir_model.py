@@ -492,5 +492,45 @@ class InsufficientEvidenceTest(unittest.TestCase):
         self.assertEqual(len(ir.link([a, a])), 2)
 
 
+class IdScopeAnchorApprovalTest(unittest.TestCase):
+    def test_id_scope_by_layer(self):
+        self.assertEqual(ir.id_scope("intent"), "canonical")
+        for layer in ("syntax", "elaborated", "evidence"):
+            self.assertEqual(ir.id_scope(layer), "analysis")
+        for bad in ("x", None, ""):
+            with self.assertRaises(IRError):
+                ir.id_scope(bad)
+
+    def test_same_analysis_id_in_two_snapshots_is_two_records(self):
+        a, b = variant(), variant(snapshotId="s2")
+        self.assertEqual(validate_records([a, b], {}), [])
+        dup = {r for r, _ in validate_records([a, copy.deepcopy(a)], {})}
+        self.assertEqual(dup, {"IR-ID"})
+
+    def test_analysis_id_is_not_an_anchor(self):
+        anchors = {"ANC-1": {"artifactId": "A1", "start": 0, "end": 4}}
+        self.assertEqual(ir.resolve_anchor("ANC-1", anchors), anchors["ANC-1"])
+        s = IRStore(); s.add(syn("u1"))
+        self.assertIsNone(ir.resolve_anchor("u1", anchors))
+        self.assertIsNone(ir.resolve_anchor("u1", {}))
+        self.assertIsNone(ir.resolve_anchor(None, anchors))
+        self.assertIsNone(ir.resolve_anchor("ANC-1", None))
+
+    def test_canonical_records_carry_no_approval_flag(self):
+        for field, value in (("approved", True), ("approval", "ok"), ("approvedBy", "x"),
+                             ("approvalState", "approved"), ("reviewId", "R1"),
+                             ("lifecycle", "approved"), ("reviewStatus", "approved")):
+            self.assertEqual(rules(variant(layer="intent", **{field: value})), {"IR-APPROVAL"}, field)
+            with self.assertRaises(IRError):
+                IRStore().add(syn(**{field: value}))
+
+    def test_undefined_inputs_are_not_guessed(self):
+        self.assertEqual(rules(variant(kind="Anchor")), {"IR-FORM"})
+        self.assertEqual(rules(variant(profileId="")), {"IR-FORM"})
+        self.assertEqual(rules({}), {"IR-FORM"})
+        self.assertEqual(rules(variant(quality="unresolved")), {"IR-QUALITY"})
+        self.assertEqual(ir.validate_records([variant(snapshotId="s1")], {"d": ("s1", "p1")}), [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -531,7 +531,26 @@ class IRStore:
                 if any((m[k]["layer"], m[k]["id"]) == (layer, node_id) for k in ("fromRef", "toRef"))]
 
 
-def make_node(kind, sourceSpans=None, reason=None, layer="syntax", snapshotId=None, profileId=None, adapter="ir"):
+def id_scope(layer):
+    """intent ids are canonical (project-wide, docs/19 3); analysis-layer ids are scoped to one snapshot/profile."""
+    if layer == "intent":
+        return "canonical"
+    if layer in ANALYSIS_LAYERS:
+        return "analysis"
+    raise IRError("IR-ID", f"layer 不正: {layer!r}")
+
+
+def resolve_anchor(ref, anchors):
+    """Resolve only against the persistent anchor registry (docs/19 Anchor); an analysis id is never an anchor.
+
+    Returns the anchor, or None (unknown) when ref is not a registered anchor id.
+    """
+    if not isinstance(ref, str) or not isinstance(anchors, dict):
+        return None
+    return anchors.get(ref)
+
+
+def make_node(kind,sourceSpans=None, reason=None, layer="syntax", snapshotId=None, profileId=None, adapter="ir"):
     spans = list(sourceSpans or [])
     if not spans and not reason:
         raise IRError("IR-SPAN", "原文位置の無いノードには生成理由が必要")
