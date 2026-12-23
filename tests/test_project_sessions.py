@@ -24,7 +24,7 @@ class ProjectSessionsTest(unittest.TestCase):
             first, second = root / 'first', root / 'second'
             env = dict(os.environ, LOCALAPPDATA=str(root / 'local'), PYTHONUTF8='1')
             flags = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-            cli = [sys.executable, str(Path(serve.__file__).with_name('sael.py'))]
+            cli = [sys.executable, str(Path(__file__).resolve().parents[1] / 'sael.py')]
             for project in (first, second):
                 subprocess.run([*cli, 'init', '--root', str(project)], env=env,
                                check=True, capture_output=True, creationflags=flags, timeout=30)

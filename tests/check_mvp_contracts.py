@@ -74,7 +74,7 @@ def validate_post_allowlist(server_source, document):
         raise ValueError("POST routes missing from OpenAPI: " + ", ".join(missing))
 
 
-validate_post_allowlist((root / "serve.py").read_text(encoding="utf8"), api)
+validate_post_allowlist((root / "src/sael/server/app.py").read_text(encoding="utf8"), api)
 
 
 def validate_get_routes(server_source, document):
@@ -99,7 +99,7 @@ def validate_get_routes(server_source, document):
         raise ValueError("GET routes missing from OpenAPI: " + ", ".join(missing))
 
 
-validate_get_routes((root / "serve.py").read_text(encoding="utf8"), api)
+validate_get_routes((root / "src/sael/server/app.py").read_text(encoding="utf8"), api)
 operation_ids = set()
 for route, methods in api["paths"].items():
     for method, operation in methods.items():

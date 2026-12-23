@@ -43,6 +43,7 @@ def wheel_info(path):
 def runtime_sources():
     """Resolve imports of local modules, including imports inside functions."""
     pending = list(RUNTIME)
+    pending += [p.relative_to(ROOT).as_posix() for p in (ROOT / "src" / "sael").rglob("*.py")]
     included = set()
     while pending:
         name = pending.pop()

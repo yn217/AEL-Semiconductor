@@ -166,7 +166,7 @@ class At04GuiNavigation(unittest.TestCase):
                         "NOT IMPLEMENTED: no configuration/parameter view in viewer (docs/44 section 5)")
 
     def test_serve_exposes_a_configuration_endpoint(self):
-        text = (ROOT / "serve.py").read_text(encoding="utf-8")
+        text = (ROOT / "src/sael/server/app.py").read_text(encoding="utf-8")
         self.assertTrue("configuration" in text.lower(), "NOT IMPLEMENTED: no configuration API in serve.py")
 
 

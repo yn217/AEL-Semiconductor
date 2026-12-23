@@ -51,7 +51,9 @@ class ReleaseBundleTest(unittest.TestCase):
         self.assertTrue({"serve.py", "matrix_index.py", "task_router.py", "static_assets.py"} <= names)
         with tempfile.TemporaryDirectory() as tmp:
             for path in sources:
-                shutil.copyfile(path, Path(tmp) / path.name)
+                staged = Path(tmp) / path.relative_to(release_bundle.ROOT)
+                staged.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, staged)
             result = subprocess.run(
                 [sys.executable, "-I", "-c",
                  "import sys; sys.path.insert(0, sys.argv[1]); import serve, sael", tmp],
@@ -62,7 +64,9 @@ class ReleaseBundleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for path in release_bundle.runtime_sources():
-                shutil.copyfile(path, root / path.name)
+                staged = root / path.relative_to(release_bundle.ROOT)
+                staged.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, staged)
             for folder in ("schemas", "api", "db", "viewer", "examples/sync_fifo"):
                 shutil.copytree(release_bundle.ROOT / folder, root / folder)
             result = subprocess.run(
@@ -79,7 +83,9 @@ class ReleaseBundleTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for path in release_bundle.runtime_sources():
-                shutil.copyfile(path, root / path.name)
+                staged = root / path.relative_to(release_bundle.ROOT)
+                staged.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(path, staged)
             for folder in ("schemas", "api", "db", "viewer", "examples/sync_fifo"):
                 shutil.copytree(release_bundle.ROOT / folder, root / folder)
             script = (
