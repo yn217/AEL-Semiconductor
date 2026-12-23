@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import shutil
 import socket
@@ -155,6 +156,142 @@ class ReleaseBundleTest(unittest.TestCase):
                                   "verify", str(existing)], capture_output=True, text=True, encoding="utf8")
             self.assertNotEqual(bad.returncode, 0)
             self.assertIn("serve.py", bad.stderr)
+
+    @staticmethod
+    def _real_pip_dry_run_skipped():
+        real_run = subprocess.run
+
+        def run(command, *args, **kwargs):
+            if "--dry-run" in command:
+                return subprocess.CompletedProcess(command, 0, "", "")
+            return real_run(command, *args, **kwargs)
+        return patch.object(release_bundle.subprocess, "run", run)
+
+    @staticmethod
+    def _install_command(bundle):
+        if sys.platform == "win32":
+            return ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(bundle / "install.ps1")]
+        return ["sh", str(bundle / "install.sh")]
+
+    @staticmethod
+    def _venv_python(tmp):
+        return tmp / ".venv-sael" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+
+    def _tiny_wheelhouse(self, tmp):
+        wheelhouse = tmp / "wheels"
+        wheelhouse.mkdir()
+        with ZipFile(wheelhouse / "demo_pkg-1.0-py3-none-any.whl", "w") as wheel:
+            wheel.writestr("demo_pkg/__init__.py", "VALUE = 42\n")
+            wheel.writestr("demo_pkg-1.0.dist-info/METADATA", "Metadata-Version: 2.1\nName: demo-pkg\nVersion: 1.0\n")
+            wheel.writestr("demo_pkg-1.0.dist-info/WHEEL",
+                           "Wheel-Version: 1.0\nGenerator: test\nRoot-Is-Purelib: true\nTag: py3-none-any\n")
+            wheel.writestr("demo_pkg-1.0.dist-info/RECORD", "")
+        return wheelhouse
+
+    def test_generated_install_script_installs_into_isolated_venv(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            with self._real_pip_dry_run_skipped():
+                release_bundle.build(self._tiny_wheelhouse(tmp), tmp / "bundle")
+            result = subprocess.run(self._install_command(tmp / "bundle"), capture_output=True,
+                                    text=True, encoding="utf8", errors="replace", timeout=300)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            probe = subprocess.run([str(self._venv_python(tmp)), "-c",
+                                    "import sys, demo_pkg; print(demo_pkg.VALUE, sys.prefix != sys.base_prefix)"],
+                                   capture_output=True, text=True, encoding="utf8")
+            self.assertEqual(probe.stdout.split(), ["42", "True"], probe.stderr)
+            again = subprocess.run(self._install_command(tmp / "bundle"), capture_output=True, text=True,
+                                   encoding="utf8", errors="replace", timeout=300)
+            self.assertNotEqual(again.returncode, 0)
+
+    def test_install_script_rejects_tampered_bundle_and_creates_no_venv(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            with self._real_pip_dry_run_skipped():
+                release_bundle.build(self._tiny_wheelhouse(tmp), tmp / "bundle")
+            (tmp / "bundle" / "serve.py").write_text("# tampered\n", encoding="utf8")
+            result = subprocess.run(self._install_command(tmp / "bundle"), capture_output=True,
+                                    text=True, encoding="utf8", errors="replace", timeout=300)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse((tmp / ".venv-sael").exists())
+
+    def test_install_script_rejects_wheel_hash_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            with self._real_pip_dry_run_skipped():
+                release_bundle.build(self._tiny_wheelhouse(tmp), tmp / "bundle")
+            lock = tmp / "bundle" / "requirements.lock"
+            lock.write_text(lock.read_text(encoding="utf8").replace("--hash=sha256:", "--hash=sha256:0"),
+                            encoding="utf8")
+            manifest = tmp / "bundle" / "manifest.json"
+            files = json.loads(manifest.read_text(encoding="utf8"))
+            files["requirements.lock"] = release_bundle.digest(lock)
+            manifest.write_text(json.dumps(files), encoding="utf8")
+            result = subprocess.run(self._install_command(tmp / "bundle"), capture_output=True,
+                                    text=True, encoding="utf8", errors="replace", timeout=300)
+            self.assertNotEqual(result.returncode, 0)
+            probe = subprocess.run([str(self._venv_python(tmp)), "-c", "import demo_pkg"],
+                                   capture_output=True, text=True, errors="replace")
+            self.assertNotEqual(probe.returncode, 0)
+
+    @unittest.skipUnless(os.environ.get("SAEL_TEST_WHEELHOUSE"),
+                         "set SAEL_TEST_WHEELHOUSE to a wheelhouse for requirements.txt")
+    def test_fixture_starts_in_venv_created_by_install_script(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            release_bundle.build(Path(os.environ["SAEL_TEST_WHEELHOUSE"]), tmp / "bundle")
+            result = subprocess.run(self._install_command(tmp / "bundle"), capture_output=True,
+                                    text=True, encoding="utf8", errors="replace", timeout=600)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            proc = subprocess.Popen(
+                [str(self._venv_python(tmp)), "-B", str(tmp / "bundle" / "sael.py"), "--project",
+                 str(tmp / "bundle" / "examples/sync_fifo"), "serve", "--no-open", "--port", str(port)],
+                cwd=tmp / "bundle", stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf8")
+            try:
+                line = proc.stdout.readline()
+                self.assertTrue(line.startswith("http://127.0.0.1:"), line + (proc.stderr.read() if proc.poll() else ""))
+                with urllib.request.urlopen(line.split()[0] + "api/status", timeout=30) as response:
+                    self.assertEqual(response.status, 200)
+            finally:
+                proc.terminate()
+                try:
+                    proc.communicate(timeout=10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.communicate()
+
+    def test_source_diff_lists_added_removed_and_modified_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root, stage = Path(tmp) / "src", Path(tmp) / "stage"
+            for base, files in ((root, {"same.py": "a", "changed.py": "old", "dropped.py": "x"}),
+                                (stage, {"same.py": "a", "changed.py": "new", "wheels/w.whl": "w",
+                                         "manifest.json": "ignored"})):
+                for name, text in files.items():
+                    (base / name).parent.mkdir(parents=True, exist_ok=True)
+                    (base / name).write_text(text, encoding="utf8")
+            names = {Path(n) for n in ("same.py", "changed.py", "dropped.py")}
+            with patch.object(release_bundle, "ROOT", root), patch.object(
+                    release_bundle, "bundled_paths", return_value=names):
+                self.assertEqual(release_bundle.source_diff(stage), dict(
+                    added=["wheels/w.whl"], removed=["dropped.py"], modified=["changed.py"]))
+
+    def test_build_writes_source_diff_artifact_covered_by_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            with self._real_pip_dry_run_skipped():
+                release_bundle.build(self._tiny_wheelhouse(tmp), tmp / "bundle")
+            diff = json.loads((tmp / "bundle" / release_bundle.DIFF).read_text(encoding="utf8"))
+            self.assertEqual(diff["modified"], [])
+            for name in ("requirements.lock", "sbom.json", "install.ps1", "install.sh", "wheels/demo_pkg-1.0-py3-none-any.whl"):
+                self.assertIn(name, diff["added"])
+            self.assertIn("tests/test_release_bundle.py", diff["removed"])
+            self.assertIn(release_bundle.DIFF, json.loads((tmp / "bundle" / "manifest.json").read_text(encoding="utf8")))
+            (tmp / "bundle" / release_bundle.DIFF).write_text("{}", encoding="utf8")
+            with self.assertRaises(ValueError):
+                release_bundle.verify(tmp / "bundle")
 
     def test_wheel_metadata_and_hash(self):
         with tempfile.TemporaryDirectory() as tmp:

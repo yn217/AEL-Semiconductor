@@ -18,6 +18,7 @@ RUNTIME = ("api_read.py", "browse.py", "coverage_report.py", "evidence.py", "hie
            "sael.py", "semiconductor_model.py", "serve.py", "source_archive.py", "source_diff.py",
            "source_index.py", "source_preview.py", "static_assets.py", "sv_adapter.py", "task_router.py", "release_bundle.py")
 MANIFEST = "manifest.json"
+DIFF = "source-diff.json"
 
 
 def digest(path):
@@ -108,6 +109,20 @@ def source_files():
         yield path
 
 
+def source_diff(stage):
+    """Compare the staged distribution with the files tracked in the source tree."""
+    original = {}
+    for relative in bundled_paths():
+        name = relative.as_posix()
+        if name not in (MANIFEST, DIFF) and (ROOT / relative).is_file():
+            original[name] = digest(ROOT / relative)
+    bundle = {p.relative_to(stage).as_posix(): digest(p) for p in sorted(stage.rglob("*"))
+              if p.is_file() and p.relative_to(stage).as_posix() not in (MANIFEST, DIFF)}
+    return dict(added=sorted(set(bundle) - set(original)),
+                removed=sorted(set(original) - set(bundle)),
+                modified=sorted(n for n in set(bundle) & set(original) if bundle[n] != original[n]))
+
+
 def build(wheelhouse, output):
     output = output.resolve()
     if any(output.is_relative_to(ROOT / folder) for folder in
@@ -163,6 +178,7 @@ def build(wheelhouse, output):
             'python3 -m venv "$envpath"\n'
             '"$envpath/bin/python" -m pip install --no-index --find-links "$root/wheels" --require-hashes -r "$root/requirements.lock"\n',
             encoding="utf8")
+        (stage / DIFF).write_text(json.dumps(source_diff(stage), indent=2) + "\n", encoding="utf8")
         files = {p.relative_to(stage).as_posix(): digest(p) for p in sorted(stage.rglob("*")) if p.is_file()}
         (stage / MANIFEST).write_text(json.dumps(files, indent=2) + "\n", encoding="utf8")
         stage.rename(output)
