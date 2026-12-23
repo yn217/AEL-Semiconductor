@@ -199,7 +199,6 @@ class Sys9002(unittest.TestCase):
     def tagged(snapshot, profile):
         return dict(bits('1'), snapshotId=snapshot, profileId=profile)
 
-    @unittest.expectedFailure
     def test_mixed_snapshot_or_profile_rejected(self):
         self.assertTrue(hasattr(expr_eval, 'evaluate_in_context'), 'no EvalContext API')
         ctx = dict(snapshotId='s1', profileId='p1')
@@ -207,7 +206,6 @@ class Sys9002(unittest.TestCase):
             r = expr_eval.evaluate_in_context('x == y', ctx, dict(x=self.tagged(*other), y=self.tagged('s1', 'p1')))
             self.assertEqual(r['status'], 'error', other)
 
-    @unittest.expectedFailure
     def test_same_snapshot_and_profile_accepted(self):
         self.assertTrue(hasattr(expr_eval, 'evaluate_in_context'), 'no EvalContext API')
         r = expr_eval.evaluate_in_context('x == y', dict(snapshotId='s1', profileId='p1'),

@@ -194,3 +194,15 @@ def binding_from_text(text):
 
 def evaluate_condition(text, bindings=None):
     return evaluate(parse_condition(text), bindings)
+
+
+def evaluate_in_context(text, context, bindings=None):
+    """Evaluate under an EvalContext (docs/90 §2): a binding tagged with another snapshotId or
+    profileId than the context is rejected, never mixed. Untagged bindings are not checked."""
+    for name, value in sorted((bindings or {}).items()):
+        for key in ('snapshotId', 'profileId'):
+            if key in value and value[key] != (context or {}).get(key):
+                return dict(status='error', diagnostics=[dict(
+                    code='CONTEXT_MISMATCH', message=f'binding {name} has {key} {value[key]!r}, '
+                    f'context has {(context or {}).get(key)!r}')])
+    return evaluate_condition(text, bindings)

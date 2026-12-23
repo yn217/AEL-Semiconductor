@@ -72,6 +72,8 @@ def parse_condition(text):
             precedence, kind = OPS[op]
             if precedence < minimum:
                 break
+            if kind in ('lt', 'le', 'gt', 'ge') and left['kind'] in ('lt', 'le', 'gt', 'ge'):
+                raise ValueError
             cursor += 1
             right = expression(precedence+1, depth+1)
             left = dict(kind=kind, left=left, right=right, startByte=left['startByte'], endByte=right['endByte'])
