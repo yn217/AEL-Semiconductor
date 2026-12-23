@@ -216,6 +216,64 @@ def compatibility(guarantee, assumption):
     return {"verdict": UNKNOWN, "basis": "pending_counterexample_search_doc91"}
 
 
+def accepted_cycles(channel, rows):
+    """Cycles where the provisional RV rule 'valid&&ready' holds (docs/39 IF-D01)."""
+    if channel.get("accept") != "valid&&ready":
+        raise ValueError("unsupported accept rule: %r" % channel.get("accept"))
+    return [i for i, r in enumerate(rows) if r["valid"] and r["ready"]]
+
+
+def check_stability(channel, rows):
+    """Payload must hold while valid && !ready (docs/39 IF-D02)."""
+    if channel.get("stability") != "payload_hold_while_valid_and_not_ready":
+        raise ValueError("unsupported stability rule: %r" % channel.get("stability"))
+    out = []
+    for i in range(1, len(rows)):
+        prev, cur = rows[i - 1], rows[i]
+        if prev["valid"] and not prev["ready"] and (not cur["valid"] or cur["payload"] != prev["payload"]):
+            out.append({"code": "payload_changed_during_stall", "cycle": i,
+                        "anchorRef": channel.get("anchorRef"), "channelRef": channel.get("id")})
+    return out
+
+
+def _resolve(model):
+    """Longest-instance-path match per connection side; same path on two instances is ambiguous."""
+    by_path = {}
+    for inst in model.get("instances", []):
+        by_path.setdefault(inst["path"], []).append(inst)
+    endpoints, findings = [], []
+    for conn in model.get("connections", []):
+        for side in ("from_", "to"):
+            path = conn.get(side) or ""
+            parts = path.split(".")
+            match = next((".".join(parts[:n]) for n in range(len(parts) - 1, 0, -1)
+                          if ".".join(parts[:n]) in by_path), None)
+            if match is None:
+                # a net directly under the top (<=2 components) is not an instance port
+                if len(parts) > 2:
+                    findings.append({"code": "unresolved_endpoint", "connectionId": conn["id"],
+                                     "side": side, "path": path})
+                continue
+            candidates = by_path[match]
+            if len(candidates) > 1:
+                findings.append({"code": "ambiguous_instance_path", "connectionId": conn["id"],
+                                 "side": side, "path": match,
+                                 "instanceIds": sorted(i["id"] for i in candidates)})
+                continue
+            endpoints.append({"id": "%s:%s" % (conn["id"], side), "connectionId": conn["id"],
+                              "side": side, "instanceId": candidates[0]["id"],
+                              "port": path[len(match) + 1:]})
+    return endpoints, findings
+
+
+def resolve_endpoints(model):
+    return _resolve(model)[0]
+
+
+def resolve_endpoints_findings(model):
+    return _resolve(model)[1]
+
+
 def comb_loop_candidates(edges):
     """構造上の組合せ経路の循環を候補として返す。deadlockは判定しない。"""
     graph = {}
