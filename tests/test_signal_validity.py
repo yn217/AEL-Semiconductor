@@ -78,6 +78,27 @@ class SignalValidity(unittest.TestCase):
         bad(sourceAnchorRefs=[])
         bad(extra=1)
 
+    def test_locate_valid_predicate_on_real_rtl(self):
+        root = Path(__file__).resolve().parents[1]
+        c = copy.deepcopy(BASE)
+        c["sourceAnchorRefs"] = ["examples/sync_fifo/rtl/sync_fifo.sv#L44-48"]
+        r = sv.locate_valid_predicate(sv.parse_contract(c, 8), root)
+        self.assertEqual(r["status"], "located")
+        self.assertEqual([x["line"] for x in r["lines"]], [45, 48])
+        self.assertIn("rd_valid", r["lines"][1]["text"])
+
+    def test_locate_unresolved_not_guessed(self):
+        root = Path(__file__).resolve().parents[1]
+        # BASE anchors L40-42 do not mention rd_valid: stay unresolved even though it appears at L45/48
+        r = sv.locate_valid_predicate(sv.parse_contract(BASE, 8), root)
+        self.assertEqual((r["status"], r["lines"]), ("unresolved", []))
+        for ref in ("nope.sv#L1", "examples/sync_fifo/rtl/sync_fifo.sv#L9999", "../x.sv#L1", "bad-anchor"):
+            c = copy.deepcopy(BASE)
+            c["sourceAnchorRefs"] = [ref]
+            r = sv.locate_valid_predicate(sv.parse_contract(c, 8), root)
+            self.assertEqual(r["status"], "unresolved", ref)
+            self.assertEqual(len(r["diagnostics"]), 1, ref)
+
 
 if __name__ == "__main__":
     unittest.main()

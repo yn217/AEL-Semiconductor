@@ -3,6 +3,8 @@
 Synthetic scalar judgement only: no RTL parsing and no 4-state simulator is involved.
 """
 from dataclasses import dataclass
+from pathlib import Path
+import re
 
 VALIDITY = ("valid", "invalid", "unknown")
 OBSERVATION = ("known", "contains_x", "contains_z", "mixed_xz", "missing")
@@ -111,6 +113,39 @@ def parse_contract(obj, width):
                     _text(obj["observableRef"], "observableRef"), _text(obj["domainRef"], "domainRef"),
                     _text(obj["phase"], "phase"), tuple(parsed), _predicate(obj["validPredicate"], "validPredicate"),
                     tuple(obls), _refs(obj["sourceAnchorRefs"], "sourceAnchorRefs"))
+
+
+_ANCHOR = re.compile(r"^(?P<path>[^#]+)#L(?P<a>\d+)(?:-(?P<b>\d+))?$")
+
+
+def locate_valid_predicate(contract, root):
+    """Bind validPredicate to RTL lines inside the contract's own source anchors (no inference outside them).
+
+    Returns {signal, status: located|unresolved, lines: [{ref, path, line, text}], diagnostics: [...]}.
+    A signal that does not appear in any anchored range stays unresolved; no line is guessed.
+    """
+    signal = contract.validPredicate["signal"]
+    word = re.compile(rf"(?<![A-Za-z0-9_$]){re.escape(signal)}(?![A-Za-z0-9_$])")
+    lines, diags = [], []
+    root = Path(root).resolve()
+    for ref in contract.sourceAnchorRefs:
+        m = _ANCHOR.match(ref)
+        if not m:
+            diags.append({"ref": ref, "reason": "anchor must be path#Lstart[-end]"})
+            continue
+        a, b = int(m["a"]), int(m["b"] or m["a"])
+        path = (root / m["path"]).resolve()
+        if root not in path.parents or not path.is_file():
+            diags.append({"ref": ref, "reason": "source file not found under root"})
+            continue
+        text = path.read_text(encoding="utf-8").splitlines()
+        if a < 1 or b < a or b > len(text):
+            diags.append({"ref": ref, "reason": "line range outside file"})
+            continue
+        for n in range(a, b + 1):
+            if word.search(text[n - 1].split("//", 1)[0]):
+                lines.append({"ref": ref, "path": m["path"], "line": n, "text": text[n - 1].strip()})
+    return {"signal": signal, "status": "located" if lines else "unresolved", "lines": lines, "diagnostics": diags}
 
 
 def _bits(value, ranges):
