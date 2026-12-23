@@ -1,4 +1,4 @@
-// Trace-dump bench for the independent oracle (tests/async_fifo_oracle.py).
+// Trace-dump bench for the independent oracle (tests/reference/async_fifo_oracle.py).
 // It only samples ports just before each clock edge and prints one EV line per
 // edge; it contains no expected values. Times are printed in 0.5 ns ticks.
 `timescale 1ns/100ps

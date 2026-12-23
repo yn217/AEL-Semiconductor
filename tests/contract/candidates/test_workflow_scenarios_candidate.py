@@ -3,7 +3,7 @@ import json
 import unittest
 from pathlib import Path
 
-DATA = Path(__file__).parent / "contracts" / "workflow-scenarios-candidate.json"
+DATA = Path(__file__).resolve().parents[2] / "contracts" / "workflow-scenarios-candidate.json"
 
 
 class WorkflowScenariosCandidate(unittest.TestCase):

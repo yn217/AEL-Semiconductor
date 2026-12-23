@@ -1,7 +1,7 @@
 """Apply the independent async FIFO oracle to traces of the real RTL (REM-036).
 
 async_fifo_trace_tb.sv prints edge-sampled EV lines from examples/async_fifo/rtl.
-The normal run and each RTL fault run are judged by tests/async_fifo_oracle.py
+The normal run and each RTL fault run are judged by tests/reference/async_fifo_oracle.py
 and written to separate logs. The RTL runs need Verilator; the trace parser is
 also tested without it.
 """
@@ -13,7 +13,7 @@ import sys
 import tempfile
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "reference"))
 import async_fifo_oracle as oracle  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]

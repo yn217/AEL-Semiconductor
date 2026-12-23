@@ -1,9 +1,11 @@
-"""DIR-06: test collection inventory and old->new path ledger (no files are moved).
+"""DIR-06: test collection inventory and old->new path ledger.
 
   python tools/test_inventory.py snapshot OUT.json   # collect IDs/skip state/category
   python tools/test_inventory.py compare BEFORE.json AFTER.json
 Compare matches files by content hash so a relocation is accepted, while a lost
 test ID, a changed skip state or a changed content hash is reported.
+Files whose imports/paths were fixed after the move are matched by a recorded
+rewrite (inventory/dir06-test-moves.json); the others must be byte-identical.
 """
 import ast
 import hashlib
@@ -23,6 +25,8 @@ JS_TEST = re.compile(r"""\b(?:test|it)\s*\(\s*(['"`])(.+?)\1""")
 
 def category(rel):
     parts = rel.parts
+    if len(parts) > 1 and parts[0] in CATEGORIES + ("reference", "evidence"):
+        return parts[0]
     if parts[0] in ("contracts", "readiness"):
         return "oracles" if "oracle" in rel.name else "contract"
     if parts[0] in ("rtl", "fixtures"):
@@ -84,7 +88,7 @@ def collect():
 
 def snapshot(out):
     files = collect()
-    totals = {c: 0 for c in CATEGORIES}
+    totals = {c: 0 for c in CATEGORIES + ("reference", "evidence")}
     for e in files.values():
         totals[e["category"]] += 1
     doc = {"files": files, "file_count": len(files),
@@ -96,14 +100,36 @@ def snapshot(out):
           f"skip_markers={doc['skip_marker_count']}")
 
 
-def compare(before_path, after_path):
+MOVES = ROOT / "inventory" / "dir06-test-moves.json"
+
+
+def load_moves(path=MOVES):
+    if not Path(path).is_file():
+        return {}
+    return {m["old_path"]: m["new_path"]
+            for m in json.loads(Path(path).read_text(encoding="utf-8"))["entries"]}
+
+
+def compare(before_path, after_path, moves=None):
     before = json.loads(Path(before_path).read_text(encoding="utf-8"))["files"]
     after = json.loads(Path(after_path).read_text(encoding="utf-8"))["files"]
+    moves = load_moves() if moves is None else moves
     by_hash = {}
     for p, e in after.items():
         by_hash.setdefault(e["sha256"], []).append(p)
     problems = []
     for p, e in before.items():
+        if p in moves:
+            cand = after.get(moves[p])
+            if cand is None:
+                problems.append(f"missing: {p} -> {moves[p]}")
+                continue
+            lost = sorted(set(e["ids"]) - set(cand["ids"]))
+            if lost:
+                problems.append(f"lost ids in {p}: {lost}")
+            if cand["skip_markers"] != e["skip_markers"]:
+                problems.append(f"skip state changed in {p}: {e['skip_markers']} -> {cand['skip_markers']}")
+            continue
         if p in after and after[p]["sha256"] == e["sha256"]:
             continue
         moved = by_hash.get(e["sha256"])

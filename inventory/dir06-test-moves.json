@@ -1,0 +1,71 @@
+{
+ "schema": "dir06-test-moves/v1",
+ "note": "DIR-06: paths are relative to tests/. content_changed=true only for the one moved test whose data path (parents[2]) was fixed. Importers of the moved reference modules (3 test files) had sys.path fixed in place. Execution evidence and examples stay at the repository root (evidence/, examples/); no execution evidence exists under tests/. The remaining flat tests are NOT moved (see commit message). sha256 values are of LF-normalized content; sha256_before is the blob at the pre-move commit. tests/evidence/ (plugin-host-fake-result.json) already existed and is unchanged.",
+ "before_snapshot": {
+  "files": 1280,
+  "test_ids": 6722,
+  "skip_markers": 33
+ },
+ "after_snapshot": {
+  "files": 1282,
+  "test_ids": 6722,
+  "skip_markers": 33
+ },
+ "entries": [
+  {
+   "old_path": "async_fifo_oracle.py",
+   "new_path": "reference/async_fifo_oracle.py",
+   "category": "reference",
+   "status": "official",
+   "sha256_before": "f17a5e69bc77ac9c7d9569941ee59681202c0f74ac89aa35249e9d198041bed4",
+   "sha256_after": "f17a5e69bc77ac9c7d9569941ee59681202c0f74ac89aa35249e9d198041bed4",
+   "content_changed": false,
+   "test_ids": 0,
+   "skip_markers": 0
+  },
+  {
+   "old_path": "l2_mshr_oracle.py",
+   "new_path": "reference/l2_mshr_oracle.py",
+   "category": "reference",
+   "status": "official",
+   "sha256_before": "1ba69dcb5e2d2d90c0e454f796cb9ee153c01e962fed72ea86d1966a78e0d0da",
+   "sha256_after": "1ba69dcb5e2d2d90c0e454f796cb9ee153c01e962fed72ea86d1966a78e0d0da",
+   "content_changed": false,
+   "test_ids": 0,
+   "skip_markers": 0
+  },
+  {
+   "old_path": "noc_credit_oracle.py",
+   "new_path": "reference/noc_credit_oracle.py",
+   "category": "reference",
+   "status": "official",
+   "sha256_before": "3bc534dea72abd7e2d23b2c9ce94c15bad87cf229e4c1a8f4f3fa5a77a534d2a",
+   "sha256_after": "3bc534dea72abd7e2d23b2c9ce94c15bad87cf229e4c1a8f4f3fa5a77a534d2a",
+   "content_changed": false,
+   "test_ids": 0,
+   "skip_markers": 0
+  },
+  {
+   "old_path": "l2_mshr_dut_model.py",
+   "new_path": "reference/l2_mshr_dut_model.py",
+   "category": "reference",
+   "status": "official",
+   "sha256_before": "ee98cc33e887e1307b261473c1dc7d4912eda18a699d740c2d4533b1ae03efb3",
+   "sha256_after": "ee98cc33e887e1307b261473c1dc7d4912eda18a699d740c2d4533b1ae03efb3",
+   "content_changed": false,
+   "test_ids": 0,
+   "skip_markers": 0
+  },
+  {
+   "old_path": "test_workflow_scenarios_candidate.py",
+   "new_path": "contract/candidates/test_workflow_scenarios_candidate.py",
+   "category": "contract",
+   "status": "candidate",
+   "sha256_before": "a06aec6b2b025496148ab5b4ba6d69622937d6252d571af98ad4e78d632b005e",
+   "sha256_after": "a94d05fb0e86d344440ae1a10d3163d3caa0aea5833ab79049fc64d5c4b23988",
+   "content_changed": true,
+   "test_ids": 3,
+   "skip_markers": 0
+  }
+ ]
+}

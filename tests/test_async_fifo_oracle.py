@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "reference"))
 import async_fifo_oracle as af  # noqa: E402
 
 GOLD = json.loads((Path(__file__).parent / "contracts/async-fifo-oracle-gold.json").read_text("utf8"))

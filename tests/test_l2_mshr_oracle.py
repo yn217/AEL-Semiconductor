@@ -1,7 +1,7 @@
 """L2 MSHR independent oracle (REM-049): spec-derived model, scenarios MS-01..06, mutants.
 
 Part 2 (OPC-AT-03) also runs directed vectors through the behavioural DUT stand-in
-(tests/l2_mshr_dut_model.py) and the checkpoint oracle (tests/l2_mshr_oracle.py) with
+(tests/reference/l2_mshr_dut_model.py) and the checkpoint oracle (tests/reference/l2_mshr_oracle.py) with
 fault controls. No RTL simulator is used, and no independent human review is claimed.
 
 The model is written from examples/l2_mshr/specs/l2_mshr.md only (line -> entry map,
@@ -16,7 +16,7 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "reference"))
 from l2_mshr_oracle import Oracle as DutOracle  # noqa: E402
 from l2_mshr_dut_model import Dut  # noqa: E402
 
