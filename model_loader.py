@@ -762,6 +762,21 @@ def check_arbitration_contract(records, *, snapshot_id, profile):
     return dict(findings=findings, unresolved=unresolved, accepted=[r["id"] for r in valid])
 
 
+def load_register_map_candidate(records, snapshot, profile, *, known_anchor_ids=None):
+    """docs/37 8.1 candidate types: read records, check them, never repair.
+
+    Returns ok, diagnostics and the Field IDs whose reset bits are partly or wholly unknown."""
+    import semiconductor_model
+    records = [r for r in records]
+    diagnostics = semiconductor_model.validate_register_map(records, snapshot, profile, anchor_ids=known_anchor_ids)
+    unknown = []
+    for rec in records:
+        if (isinstance(rec, dict) and rec.get("kind") == "Field" and type(rec.get("lsb")) is int
+                and type(rec.get("msb")) is int and 0 <= rec["lsb"] <= rec["msb"]) and None in semiconductor_model.reset_bits(rec):
+            unknown.append(rec.get("id"))
+    return {"ok": not diagnostics, "diagnostics": diagnostics, "unknownResetFields": unknown}
+
+
 @lru_cache(maxsize=1)
 def address_space_validator():
     from jsonschema import Draft202012Validator

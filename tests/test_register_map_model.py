@@ -114,5 +114,37 @@ class RegisterMapModel(unittest.TestCase):
                 sm.element_address(b, r, bad)
 
 
+class RegisterMapLoader(unittest.TestCase):
+    def load(self, records, **kw):
+        import model_loader
+        return model_loader.load_register_map_candidate(records, SNAP, PROF, **kw)
+
+    def test_valid_records_load(self):
+        result = self.load([block(), reg(), fld()], known_anchor_ids={"ANC-1"})
+        self.assertEqual(result, {"ok": True, "diagnostics": [], "unknownResetFields": []})
+
+    def test_unknown_reset_bits_are_reported_not_filled(self):
+        result = self.load([block(), reg(), fld(lsb=0, msb=0, resetValue=0, resetKnownMask=0)])
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["unknownResetFields"], ["FLD-IRQ"])
+
+    def test_invalid_records_are_rejected(self):
+        self.assertFalse(self.load([block(), reg(snapshotId="SNAP-0"), fld()])["ok"])
+        self.assertFalse(self.load([block(), reg(), fld(profileId="other")])["ok"])
+        self.assertFalse(self.load([block(), reg(), fld(sourceAnchors=["ANC-9"])], known_anchor_ids={"ANC-1"})["ok"])
+        self.assertFalse(self.load([block(), reg(), fld(), "junk"])["ok"])
+
+    def test_malformed_field_range_does_not_crash(self):
+        result = self.load([block(), reg(), fld(lsb=3, msb=1)])
+        self.assertIn("BAD_RANGE", [d["code"] for d in result["diagnostics"]])
+        self.assertEqual(result["unknownResetFields"], [])
+
+    def test_id_pattern_matches_record_schema_common_id(self):
+        schema = (ROOT / "schemas" / "record.schema.json").read_text(encoding="utf8")
+        self.assertIn('"pattern": "^[A-Z][A-Z0-9_-]*$"', schema)
+        for bad in ("blk-a", "1BLK", "BLK A", ""):
+            self.assertIn("BAD_ID", codes([block(id=bad)]))
+
+
 if __name__ == "__main__":
     unittest.main()
