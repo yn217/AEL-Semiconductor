@@ -56,7 +56,18 @@ def main():
     print("python", platform.python_version(), platform.system(), "fixture", M["id"], M["version"], M["digest"][:12])
     print(results)
     print("PASS")
+    return {"issue": 281, "item": "EXT-150-B", "command": "python tests/plugin_host_fake.py",
+            "python": platform.python_version(), "os": platform.system() + " " + platform.release(),
+            "fixture": {"id": M["id"], "version": M["version"], "entry": "tests/fixtures/fake_plugin/fake_plugin.py",
+                        "sha256": M["digest"]},
+            "results": results, "rejections": ["undeclared capability", "digest mismatch", "entry outside root",
+                                               "entry path traversal", "empty manifest"],
+            "repositoryUnchanged": True, "outcome": "PASS",
+            "scope": "bundled fake plugin only; no production or external plugin was run"}
 
 
 if __name__ == "__main__":
-    main()
+    record = main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--out":
+        import json
+        Path(sys.argv[2]).write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
