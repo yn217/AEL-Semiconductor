@@ -158,6 +158,36 @@ class EdaDetail(Base):
         self.assertTrue(paths, "EDA-D05: no evidence import API exists, so HTTP "
                         + str(ORACLE["EDA-D05"]["expected"]["httpStatus"]) + " cannot be produced")
 
+    def test_adapter_connects_evidence_run_manifest_import(self):
+        mod = adapter("EDA-D04")
+        model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
+        tpl = self.template(model)
+        tpl.write_text(json.dumps(eda.normalize(model, tpl, "ART-T")), "utf8")
+        dry = mod.import_evidence_run(model, tpl, dry_run=True)
+        self.assertEqual((dry["status"], dry["written"]), (200, False))
+        self.assertEqual(self.evidence_files(), [])
+        created = mod.import_evidence_run(model, tpl)
+        self.assertEqual((created["status"], created["written"], created["complete"]), (201, True, True))
+        updated = model_loader.load(self.root)
+        again = mod.import_evidence_run(updated, tpl)
+        self.assertEqual((again["status"], again["existing"], again["written"]), (200, True, False))
+        self.assertEqual(len(self.evidence_files()), 1)
+
+    def test_adapter_maps_evidence_conflict_to_409_and_invalid_to_422(self):
+        mod = adapter("EDA-D05")
+        model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
+        updated, tpl = self.imported(model)
+        before = [(p.name, p.read_bytes()) for p in (self.root / ".sael/evidence").glob("*.json")]
+        run = json.loads(tpl.read_text("utf8"))
+        run["edaMeasurements"][0]["value"] = 1100.0
+        tpl.write_text(json.dumps(run), "utf8")
+        conflict = mod.import_evidence_run(updated, tpl)
+        self.assertEqual((conflict["status"], conflict["state"], conflict["complete"]), (409, "failed", False))
+        self.assertEqual(conflict["diagnostics"][0]["code"], "conflict")
+        self.assertEqual([(p.name, p.read_bytes()) for p in (self.root / ".sael/evidence").glob("*.json")], before)
+        tpl.write_text(json.dumps(dict(run, profileId="other")), "utf8")
+        self.assertEqual(mod.import_evidence_run(updated, tpl)["status"], 422)
+
     def test_d06_unknown_metric_is_missing_not_pass(self):
         model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
         updated, _ = self.imported(model)

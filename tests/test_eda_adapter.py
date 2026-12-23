@@ -82,16 +82,19 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(ad.authorize_execution(dict(id="x"), {"x"})["allowed"])
 
 
-IMPORT_CAP = dict(adapterId="a", supportedToolVersions=["1.0"], formatVersions=["csv"])
+IMPORT_CAP = dict(adapterId="a", adapterVersion="1", toolName="t", supportedToolVersions=["1.0"],
+                  formatVersions=["csv"], artifactKinds=["timing"], metrics=["delay"], readOnly=True, limitations=[])
 CTX = dict(snapshotId="s1", profileId="p", instances=["top.u"], references=["REQ-1"])
 HEAD = "metric,value,unit,instance,requirementId\n"
 
 
 def make(rows):
     data = (HEAD + rows).encode()
-    manifest = dict(importId="i1", runId="r1", adapterId="a", toolVersion="1.0", snapshotId="s1", profileId="p",
+    manifest = dict(importId="i1", runId="r1", adapterId="a", adapterVersion="1", toolVersion="1.0", snapshotId="s1",
+                    profileId="p", compileDigest="d", requestedKinds=["timing"],
                     inputArtifacts=[dict(artifactRef="A1", relativePath="r.csv", byteLength=len(data),
-                                         sha256=hashlib.sha256(data).hexdigest(), format="csv")])
+                                         sha256=hashlib.sha256(data).hexdigest(), format="csv",
+                                         mediaType="text/csv")])
     return manifest, {"r.csv": data}
 
 
@@ -156,6 +159,80 @@ class EdaAdapterTests(unittest.TestCase):
         manifest["inputArtifacts"][0].update(byteLength=len(data), sha256=hashlib.sha256(data).hexdigest())
         r = adapter.import_report(manifest, {"r.csv": data}, IMPORT_CAP, CTX, {})
         self.assertEqual((r["state"], r["failedStage"]), ("failed", "parsed"))
+
+    def test_missing_manifest_fields_are_rejected(self):
+        for field in ("adapterVersion", "compileDigest", "requestedKinds", "importId", "snapshotId"):
+            manifest, files = make("delay,1,ns,top.u,REQ-1\n")
+            del manifest[field]
+            store = {}
+            r = adapter.import_report(manifest, files, IMPORT_CAP, CTX, store)
+            self.assertEqual((r["state"], r["diagnostics"][0]["code"]), ("failed", "manifest"), field)
+            self.assertIn("missing " + field, r["diagnostics"][0]["errors"])
+            self.assertEqual(store, {})
+
+    def test_missing_media_type_is_rejected(self):
+        manifest, files = make("delay,1,ns,top.u,REQ-1\n")
+        del manifest["inputArtifacts"][0]["mediaType"]
+        r = adapter.import_report(manifest, files, IMPORT_CAP, CTX, {})
+        self.assertEqual(r["diagnostics"][0]["code"], "manifest")
+        self.assertIn("inputArtifacts[0]: missing mediaType", r["diagnostics"][0]["errors"])
+
+    def test_invalid_capability_and_unrequestable_kind_fail(self):
+        r = self.run_import(cap=dict(IMPORT_CAP, readOnly=False))
+        self.assertEqual(r["diagnostics"][0]["code"], "manifest")
+        r = self.run_import(cap=dict(IMPORT_CAP, artifactKinds=["power"]))
+        self.assertEqual(r["diagnostics"][0]["code"], "unsupported")
+        r = self.run_import(cap=dict(IMPORT_CAP, adapterVersion="2"))
+        self.assertEqual(r["diagnostics"][0]["code"], "unsupported")
+
+    def test_fsdb_is_unsupported_even_if_declared(self):
+        manifest, files = make("delay,1,ns,top.u,REQ-1\n")
+        manifest["inputArtifacts"][0]["format"] = "fsdb"
+        cap = dict(IMPORT_CAP, formatVersions=["csv", "fsdb"])
+        r = adapter.import_report(manifest, files, cap, CTX, {})
+        self.assertEqual((r["state"], r["diagnostics"][0]["code"]), ("failed", "unsupported"))
+        self.assertIn("FSDB", r["diagnostics"][0]["message"])
+
+    def test_raw_artifacts_keep_all_six_fields(self):
+        r = self.run_import()
+        self.assertEqual(sorted(r["rawArtifacts"][0]), sorted(adapter.RAW_FIELDS))
+        self.assertEqual(r["rawArtifacts"][0]["mediaType"], "text/csv")
+
+    def test_records_are_normalized_evidence_with_raw_locator(self):
+        r = self.run_import(rows="delay,1500,ps,top.u,REQ-1\ndelay,2,ns,top.u,REQ-1\n")
+        refs = {a["artifactRef"] for a in r["rawArtifacts"]}
+        for rec in r["records"]:
+            self.assertEqual(adapter.validate_evidence(rec, refs), [])
+            self.assertEqual(sorted(adapter.EVIDENCE_FIELDS), sorted(set(adapter.EVIDENCE_FIELDS) & set(rec)))
+        self.assertEqual([rec["rawLocator"] for rec in r["records"]], [dict(line=2), dict(line=3)])
+        self.assertEqual([rec["unit"] for rec in r["records"]], ["ps", "ns"])
+        self.assertEqual(len({rec["recordRef"] for rec in r["records"]}), 2)
+
+    def test_scope_digest_depends_on_snapshot_scope(self):
+        a = self.run_import()["records"][0]["scopeDigest"]
+        manifest, files = make("delay,1,ns,top.u,REQ-1\n")
+        manifest["compileDigest"] = "d2"
+        b = adapter.import_report(manifest, files, IMPORT_CAP, CTX, {})["records"][0]["scopeDigest"]
+        self.assertNotEqual(a, b)
+
+    def test_empty_metric_is_out_of_scope_not_evidence(self):
+        r = self.run_import(rows=",1,ns,top.u,REQ-1\ndelay,1,ns,top.u,REQ-1\n")
+        self.assertEqual((r["state"], len(r["records"])), ("partial", 1))
+        self.assertEqual(r["outOfScope"][0]["reason"], "evidence")
+        self.assertEqual(r["outOfScope"][0]["rawLocator"], dict(line=2))
+
+    def test_detectable_problems_are_each_produced(self):
+        problems = adapter.detectable_problems()
+        self.assertEqual(sorted(problems), ["duplicate_import", "foreign_version", "truncated", "unit_mismatch"])
+        self.assertEqual(self.run_import(cap=dict(IMPORT_CAP, supportedToolVersions=["2"]))["diagnostics"][0]["code"],
+                         problems["foreign_version"])
+        self.assertEqual(self.run_import(complete=False)["diagnostics"][0]["code"], problems["truncated"])
+        self.assertEqual(self.run_import(rows="m,1,bogus,top.u,REQ-1\n")["outOfScope"][0]["reason"],
+                         problems["unit_mismatch"])
+        store = {}
+        self.run_import(store=store)
+        self.assertTrue(self.run_import(store=store)["replayed"])
+        self.assertNotIn("tool_error", problems)
 
     def test_snapshot_profile_and_reference_mismatch(self):
         self.assertEqual(self.run_import(ctx=dict(CTX, snapshotId="s2"))["diagnostics"][0]["code"], "snapshot-profile")
