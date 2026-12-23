@@ -377,6 +377,28 @@ def register_csr_candidates(result, profile_id, spec_version=None):
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
 
 
+def register_performance_candidates(result, profile_id, spec_version=None):
+    """Register docs/48 s9.3 performance_exploration.explore_contract output as 33-35 combination candidates.
+
+    Each axis becomes one entry (registered axes use their caseRef as id; others PERF-<axis>). Obligation refs are
+    the caller's explicit ones only. A result for another profile/spec version is returned as `rejected`.
+    Registration never marks anything approved or verified.
+    """
+    if result.get("profileId") != profile_id:
+        return dict(registered=[], rejected=[dict(id="*", reason="profile_mismatch")], behaviorVerified=False)
+    if spec_version is not None and result.get("specVersion") != spec_version:
+        return dict(registered=[], rejected=[dict(id="*", reason="version_mismatch")], behaviorVerified=False)
+    registered = []
+    for a in result["axes"]:
+        is_reg = a["status"] == "registered"
+        registered.append(dict(
+            id=a["caseRef"] if is_reg else f"PERF-{a['axis']}", source="performance_contract", kind=a["axis"],
+            profileId=profile_id, specVersion=result.get("specVersion"), reviewState="candidate",
+            explorationState=a["status"], reason=a.get("reason"),
+            obligationRefs=list(a.get("obligationRefs", []))))
+    return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
+
+
 def interaction_diagnostics(expectations, resolved_anchors):
     """Report candidate gaps without deriving behavior from RTL or prose."""
     findings, literals = [], {}

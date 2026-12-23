@@ -60,6 +60,12 @@ def explore(entries, known_obligations, registered_cases=None):
     return result
 
 
+def explore_contract(entries, known_obligations, registered_cases, profile_id, spec_version):
+    """explore() result bound to a profile and spec version so registration can reject mismatches."""
+    return dict(profileId=profile_id, specVersion=spec_version,
+                axes=explore(entries, known_obligations, registered_cases))
+
+
 def summary(axes):
     counts = {}
     for a in axes:

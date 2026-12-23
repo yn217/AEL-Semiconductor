@@ -256,6 +256,11 @@ def map_csr_candidates(model, registered):
     return map_configuration_candidates(model, registered)
 
 
+def map_performance_candidates(model, registered):
+    """Map registered performance candidates to 09 obligations by explicit ref; not_applicable listed apart as outOfScope."""
+    return map_configuration_candidates(model, registered)
+
+
 FUNCTIONAL_COVERAGE_SCHEMA =Path(__file__).resolve().parent / "schemas/functional-coverage-candidate.schema.json"
 
 
