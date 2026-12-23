@@ -389,6 +389,16 @@ def import_evidence_run(model, manifest_path, dry_run=False, command_artifact=No
     return dict(result, status=status, complete=True, diagnostics=[])
 
 
+def import_report_artifact(model, template, artifact):
+    """Normalize a registered CSV report; any rejection (e.g. truncated or changed file) is complete=False."""
+    try:
+        run = eda_report.normalize(model, template, artifact)
+    except (ValueError, OSError) as error:
+        return dict(status=422, state="failed", complete=False, records=[],
+                    diagnostics=[dict(stage="validated", code="invalid", message=str(error))])
+    return dict(status=200, state="parsed", complete=True, records=run["edaMeasurements"], diagnostics=[])
+
+
 CAPABILITY = dict(adapterId="eda-evidence-run", adapterVersion="0.1", toolName="registered-report",
                   readOnly=True, artifactKinds=["log", "other"], formatVersions=["csv-v1", "sarif-2.1.0"],
                   limitations=["Does not execute external tools", "Tool PASS is not requirement PASS"])

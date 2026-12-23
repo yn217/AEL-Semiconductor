@@ -103,12 +103,25 @@ class EdaDetail(Base):
         with self.assertRaises(ValueError):
             eda.normalize(model, self.template(model), "ART-T")
 
-    @unittest.expectedFailure
     def test_d02_truncated_report_reports_complete_false(self):
         mod = adapter("EDA-D02")
         model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")], truncate=4)
-        result = mod.import_report(model, self.template(model), "ART-T")
+        result = mod.import_report_artifact(model, self.template(model), "ART-T")
         self.assertIs(result["complete"], False)
+        self.assertEqual((result["state"], result["records"]), ("failed", []))
+        self.assertEqual(self.evidence_files(), [])
+
+    def test_d02_complete_report_reports_complete_true(self):
+        mod = adapter("EDA-D02")
+        model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
+        result = mod.import_report_artifact(model, self.template(model), "ART-T")
+        self.assertIs(result["complete"], True)
+        self.assertEqual(len(result["records"]), 1)
+
+    def test_d02_unknown_artifact_reports_complete_false(self):
+        mod = adapter("EDA-D02")
+        model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
+        self.assertIs(mod.import_report_artifact(model, self.template(model), "ART-NONE")["complete"], False)
 
     def test_d03_ps_ns_conversion(self):
         c = dict(metric="timing", operator="<=", value=1, unit="ns", **CTX)
