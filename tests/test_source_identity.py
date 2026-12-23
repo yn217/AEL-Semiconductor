@@ -157,6 +157,76 @@ class MatchTest(unittest.TestCase):
         self.assertGreater(m["peakPythonBytes"], 0)
 
 
+class TableAndIdentityTest(unittest.TestCase):
+    def test_merged_cell_span_change_needs_review(self):
+        old = [element("c", "TABLE_CELL", "5", {"p": 1}, span=(1, 1))]
+        same = [element("c", "TABLE_CELL", "5", {"p": 1}, span=(1, 1))]
+        merged = [element("c", "TABLE_CELL", "5", {"p": 1}, span=(2, 1))]
+        (e,) = si.match_revisions(old, same)
+        self.assertFalse(e["meaningReview"])
+        (e,) = si.match_revisions(old, merged)
+        self.assertTrue(e["meaningReview"])
+        self.assertIn("context_changed", e["evidence"])
+
+    def test_same_row_in_two_tables_is_held_or_distinguished_by_parent(self):
+        def table(prefix, row_text):
+            return [element(prefix, "TABLE", "tbl " + prefix, {"p": 1}),
+                    element(prefix + "r1", "TABLE_ROW", row_text, {"p": 1}, parent=prefix),
+                    element(prefix + "r2", "TABLE_ROW", row_text, {"p": 1}, parent=prefix, prev=prefix + "r1")]
+        old = table("T1", "A 1") + table("T2", "B 2")
+        new = table("T2", "B 2") + table("T1", "A 1")
+        entries = si.match_revisions(old, new)
+        tbl = by_from(entries)
+        self.assertEqual(tbl["T1"]["to"], ["T1"])
+        # duplicate identical rows inside one table stay held
+        held = next(e for e in entries if "T1r1" in e["from"])
+        self.assertEqual((held["relation"], held["decision"]), ("AMBIGUOUS", "PROPOSED"))
+        self.assertEqual(held["to"], ["T1r1", "T1r2"])
+
+    def test_independent_truth_set_with_ambiguous_hold(self):
+        dup = "Reset中はWrite要求を受理しない。"
+        old = doc([("o1", "PARAGRAPH", "alpha", None), ("o2", "PARAGRAPH", dup, None), ("o3", "PARAGRAPH", dup, None),
+                   ("o4", "PARAGRAPH", "omega", None), ("o5", "PARAGRAPH", "removed text", None)])
+        new = doc([("n0", "PARAGRAPH", "inserted", None), ("n3", "PARAGRAPH", "alpha", None), ("n2", "PARAGRAPH", dup, None),
+                   ("n4", "PARAGRAPH", dup, None), ("n1", "PARAGRAPH", "omega", None)])
+        truth = {"o1": "n3", "o2": "HOLD", "o3": "HOLD", "o4": "n1", "o5": None}
+        s = si.score(si.match_revisions(old, new), truth)
+        self.assertEqual(s["wrongCorrespondences"], 0)
+        self.assertEqual(s["recall"], 1.0)
+        self.assertGreaterEqual(s["unresolved"], 1)
+
+    def test_scoring_counts_a_wrong_confirmed_pair(self):
+        entries = [dict(decision="AUTO_CONFIRMED", **{"from": ["a"], "to": ["x"]})]
+        s = si.score(entries, {"a": "HOLD"})
+        self.assertEqual(s["wrongCorrespondences"], 1)
+
+    def test_2000_page_fixture_measurement(self):
+        pages = 2000
+        rows = []
+        for p in range(pages):
+            if p % 50 == 0:
+                rows.append(("S%d" % p, "SECTION", "section %d" % p, None))
+            sec = "S%d" % (p - p % 50)
+            rows.append(("P%d-a" % p, "PARAGRAPH", "page %d paragraph a" % p, sec))
+            rows.append(("P%d-b" % p, "PARAGRAPH", "page %d paragraph b" % p, sec))
+        old = doc(rows)
+        new_rows = [("front%d" % i, "PARAGRAPH", "front matter %d" % i, None) for i in range(3)]
+        new_rows += [("N" + r[0], r[1], r[2], None if r[3] is None else "N" + r[3]) for r in rows]
+        new = doc(new_rows, page_shift=3)
+        m = si.measure(old, new)
+        truth = {r[0]: "N" + r[0] for r in rows}
+        s = si.score(si.match_revisions(old, new), truth)
+        self.assertEqual((s["wrongCorrespondences"], s["unresolved"], s["recall"]), (0, 0, 1.0))
+        self.assertEqual(m["relations"]["ADDED"], 3)
+        self.assertGreaterEqual(m["oldCount"], 2 * pages)
+        self.assertEqual(m["candidateCount"], 0)
+        rss = m["peakRssBytes"]
+        self.assertTrue(rss is None or rss > 0)
+        print("\n[measure] elements=%d seconds=%.2f peakPythonBytes=%d peakRssBytes=%s candidates=%d unresolved=%d wrong=%d"
+              % (m["oldCount"], m["seconds"], m["peakPythonBytes"], rss, m["candidateCount"], s["unresolved"],
+                 s["wrongCorrespondences"]))
+
+
 class LedgerTest(unittest.TestCase):
     rows = [("S", "SECTION", "Reset", None), ("P1", "PARAGRAPH", "Reset中はWrite要求を受理しない。", "S"),
             ("P2", "PARAGRAPH", "other", "S")]
@@ -281,6 +351,65 @@ class LedgerTest(unittest.TestCase):
             results = list(pool.map(work, range(4)))
         self.assertEqual(results.count(False), 1)
         self.assertEqual(f.ledger.db.execute("SELECT COUNT(*) FROM sources").fetchone()[0], 3)
+
+    def test_backup_restore_keeps_ids_and_lineage(self):
+        f = Fixture(self)
+        ra, _ = f.commit("REV-A", doc(self.rows))
+        nb = doc(self.rows, page_shift=3)
+        p = f.ledger.preview("DOC-1", ("REV-B", key(nb)), nb, "h-b", ra)
+        f.ledger.commit(p, nb, "h-b", parser_digest="parser-1")
+        backup = Path(f.dir.name) / "backup.db"
+        import sqlite3
+        dest = sqlite3.connect(str(backup))
+        f.ledger.db.backup(dest)
+        dest.close()
+        restored = SourceLedger(backup)
+        self.addCleanup(restored.close)
+        q = "SELECT source_id, occurrence_id FROM occurrences ORDER BY occurrence_id"
+        self.assertEqual([tuple(r) for r in restored.db.execute(q)], [tuple(r) for r in f.ledger.db.execute(q)])
+        self.assertEqual(restored.lineage_for("DOC-1"), f.ledger.lineage_for("DOC-1"))
+        self.assertEqual(restored.revision("DOC-1", "REV-B", key(nb))["parser_digest"], "parser-1")
+        self.assertEqual(restored.revision("DOC-1", "REV-B", key(nb))["source_hash"], "h-b")
+
+    def test_deletion_keeps_history_as_tombstone(self):
+        f = Fixture(self)
+        ra, _ = f.commit("REV-A", doc(self.rows))
+        sid = f.ledger.db.execute("SELECT source_id FROM occurrences WHERE revision_id='REV-A' AND local_id='P2'").fetchone()[0]
+        rb, _ = f.commit("REV-B", doc(self.rows[:2]), ra)
+        self.assertEqual(f.ledger.db.execute("SELECT status FROM sources WHERE source_id=?", (sid,)).fetchone()[0], "TOMBSTONE")
+        self.assertIsNotNone(f.ledger.occurrence(sid, *ra))
+        self.assertTrue(any(l["relation"] == "DELETED" for l in f.ledger.lineage_for("DOC-1")))
+
+    def test_parser_change_is_separate_manifest_and_keeps_old_evidence(self):
+        f = Fixture(self)
+        a = doc(self.rows)
+        ra, _ = f.commit("REV-A", a)
+        renamed = [self.rows[0], ("Q1", "PARAGRAPH", self.rows[1][2], "S"), self.rows[2]]
+        nb = doc(renamed)
+        self.assertNotEqual(key(a), key(nb))
+        p = f.ledger.preview("DOC-1", ("REV-A", key(nb)), nb, "h-x", ra)
+        f.ledger.commit(p, nb, "h-x", parser_digest="parser-2")
+        sid = f.ledger.db.execute("SELECT source_id FROM occurrences WHERE manifest_digest=? AND local_id='P1'", (key(a),)).fetchone()[0]
+        self.assertEqual(f.ledger.occurrence(sid, "REV-A", key(a))["local_id"], "P1")
+        self.assertEqual(f.ledger.occurrence(sid, "REV-A", key(nb))["local_id"], "Q1")
+        self.assertEqual(f.ledger.db.execute("SELECT COUNT(*) FROM revisions").fetchone()[0], 2)
+        self.assertEqual(f.ledger.revision("DOC-1", "REV-A", key(nb))["parser_digest"], "parser-2")
+
+    def test_different_document_is_never_matched(self):
+        f = Fixture(self)
+        ra, _ = f.commit("REV-A", doc(self.rows), doc_id="DOC-1")
+        nb = doc(self.rows)
+        with self.assertRaises(Conflict):
+            f.ledger.preview("DOC-2", ("REV-B", key(nb)), nb, "h", ra)
+
+    def test_same_revision_with_different_source_hash_is_rejected(self):
+        f = Fixture(self)
+        a = doc(self.rows)
+        f.commit("REV-A", a, source="hash-1")
+        p = f.ledger.preview("DOC-1", ("REV-A", key(a)), a, "hash-2")
+        with self.assertRaises(Conflict):
+            f.ledger.commit(p, a, "hash-2")
+        self.assertFalse(f.ledger.db.in_transaction)
 
     def test_rollback_leaves_no_partial_state(self):
         f = Fixture(self)
