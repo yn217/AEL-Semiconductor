@@ -60,6 +60,19 @@ export function setupMatrix(worker, choose, profile = 'default', snapshotId, tri
   }
 }
 
+export function coverageLines({counts, rates, gaps}) {
+  const lines = [`適用 ${counts.applicable} · 対象外（承認済み） ${counts.na} · 未決 ${counts.undecided}`]
+  for (const [key, label] of [
+    ['applicability', '適用判断'], ['plan', '計画充足'], ['implementation', '実装リンク充足'],
+    ['evaluated', '実行・評価完了'], ['passed', '現行合格'],
+  ]) {
+    const {numerator, denominator, percent} = rates[key]
+    lines.push(`${label} ${numerator}/${denominator} (${percent === null ? '分母なし' : percent + '%'})`)
+  }
+  if (gaps) lines.push(`未リンク ${gaps.unlinked} · 証跡不足 ${gaps.insufficient_evidence} · 未実施 ${gaps.unexecuted} · FAIL ${gaps.failed}`)
+  return lines
+}
+
 async function loadCoverage(container, profile, snapshotId) {
   container.replaceChildren()
   container.setAttribute('aria-busy', 'true')
@@ -69,17 +82,9 @@ async function loadCoverage(container, profile, snapshotId) {
     if (!response.ok) throw Error('coverage')
     const data = await response.json()
     if (data.snapshotId !== snapshotId || data.profileId !== profile) throw Error('snapshot')
-    const {counts, rates} = data.summary
     container.replaceChildren()
     add(container, 'strong', 'プロファイル全体の承認・証跡の充足率')
-    add(container, 'span', `適用 ${counts.applicable} · 対象外（承認済み） ${counts.na} · 未決 ${counts.undecided}`)
-    for (const [key, label] of [
-      ['applicability', '適用判断'], ['plan', '計画充足'], ['implementation', '実装リンク充足'],
-      ['evaluated', '実行・評価完了'], ['passed', '現行合格'],
-    ]) {
-      const {numerator, denominator, percent} = rates[key]
-      add(container, 'span', `${label} ${numerator}/${denominator} (${percent === null ? '分母なし' : percent + '%'})`)
-    }
+    for (const line of coverageLines(data.summary)) add(container, 'span', line)
     add(container,'button','Coverage画面').onclick=async()=>(await import('../coverage/coverage-dashboard.mjs')).openCoverageDashboard(snapshotId)
     const n=data.summary.functionalCoverage?.measurements||0
     const measured=add(container,'button',n?'実測 Coverage · '+n+' 件':'実測 Coverage · 未測定')
