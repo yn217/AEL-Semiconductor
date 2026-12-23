@@ -91,6 +91,23 @@ def theoretical_peak(width_bits, frequency_hz, transfers_per_edge):
     return dict(_rates(values[0] * values[1] * values[2]), kind="theoretical")
 
 
+def _gbps(result):
+    if result["status"] != "ok":
+        return dict(result, state="unknown")
+    return Decimal(result["gigabytesPerSecond"])
+
+
+def theoretical_bandwidth_gbps(width_bits, freq_hz, transfers_per_edge):
+    """GB/s as Decimal, or an unknown dict (state="unknown")."""
+    return _gbps(theoretical_peak(width_bits, freq_hz, transfers_per_edge))
+
+
+def measured_bandwidth_gbps(accepted_payload_bits, window_ns):
+    """GB/s as Decimal, or an unknown dict (state="unknown") when the window or bits are missing/invalid."""
+    t = _num(window_ns)
+    return _gbps(bandwidth(accepted_payload_bits, None if t is None else t / Decimal(10) ** 9))
+
+
 def cycles_to_seconds(cycles, domain, clocks):
     """clocks: {domain: frequency_hz}. Cycle counts are meaningless without their domain's clock."""
     c, f = _num(cycles), _num((clocks or {}).get(domain))
