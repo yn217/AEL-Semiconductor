@@ -171,6 +171,18 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
   }
   return {cells,rowValues:[...rowValues],colValues:[...colValues],start,scanned:cursor,total,complete,stopped}
 }
+export function decisionRowDisplay(row,axes){
+  return {
+    caseId:row.id,
+    shortId:displayCaseId(row.id),
+    axes:axes.map(axis=>row.selections[axis]),
+    cells:row.cells.map(cell=>({outputId:cell.outputId,state:cell.specificationState,
+      stateLabel:stateLabels[cell.specificationState]||cell.specificationState,
+      expectation:cell.expectationCandidates.map(valueLabel).join(' / '),
+      text:(stateLabels[cell.specificationState]||cell.specificationState)+' · '+
+        (cell.expectationCandidates.map(valueLabel).join(' / ')||'根拠なし')}))
+  }
+}
 export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
   const columns=['caseId',...axes,...outputs.flatMap(id=>[id+':state',id+':expectation']),'hasGap']
   const lines=header?[columns.map(formatDecisionCsvCell).join(',')]:[]
@@ -793,13 +805,13 @@ export function setupDecisionPreview(button,{request,snapshot}){
       state.textContent=(row.applicability==='excluded'?'承認済み対象外 · ':'')+
         states.map(s=>stateLabels[s]||s).join(' / ')
       tr.append(id,state)
-      for(const axis of data.axes){
-        const td=document.createElement('td');td.textContent=row.selections[axis];tr.append(td)
+      const display=decisionRowDisplay(row,data.axes)
+      for(const value of display.axes){
+        const td=document.createElement('td');td.textContent=value;tr.append(td)
       }
-      for(const cell of row.cells){
+      for(const cell of display.cells){
         const td=document.createElement('td'), action=document.createElement('button')
-        action.textContent=(stateLabels[cell.specificationState]||cell.specificationState)+' · '+
-          (cell.expectationCandidates.map(valueLabel).join(' / ')||'根拠なし')
+        action.textContent=cell.text
         td.append(action);tr.append(td)
       }
       body.append(tr)
