@@ -61,4 +61,16 @@ assert.equal(r.edges.length,10);assert.equal(r.scannedEdges,10);assert.equal(r.r
 assert.deepEqual(r.edges.map(x=>x.traceId),hub.slice(0,10).map(x=>x.traceId))
 assert.equal(exploreTraceGraph(hg,{...hq,edgeBudget:0}).reason,'invalid_limit')
 assert.equal(exploreTraceGraph(hg,{...hq,edgeBudget:500,nodeBudget:1000}).state,'ready')
+// docs/71 §6.2: the lane layout must not be applied to the schematic (diagram) view
+import {readFileSync} from 'node:fs'
+import {laneOf,layoutLanes,LANES} from '../viewer/features/trace-graph/trace-graph.mjs'
+const src=p=>readFileSync(new URL('../viewer/'+p,import.meta.url),'utf8')
+const diagramSrc=src('features/spec-rtl/diagram.js'),graphSrc=src('features/trace-graph/trace-graph.mjs')
+assert.ok(!/trace-graph|layoutLanes|exploreTraceGraph|laneOf/.test(diagramSrc))
+assert.ok(!/diagram|schematic|svg|document\.|viewBox/i.test(graphSrc.replace(/\/\/.*$/gm,'')))
+assert.ok(!LANES.includes('diagram')&&!LANES.includes('schematic'))
+assert.equal(laneOf('diagram'),'unknown');assert.equal(laneOf('schematic'),'unknown')
+const frozen=JSON.stringify(graph)
+exploreTraceGraph(graph,q({maxDepth:2}));layoutLanes([{key:'a',lane:'rtl',label:'a'}])
+assert.equal(JSON.stringify(graph),frozen)
 console.log('trace graph exploration ok')
