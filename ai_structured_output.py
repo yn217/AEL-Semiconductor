@@ -6,6 +6,7 @@ import hashlib
 from dataclasses import dataclass
 
 CONTRACT_VERSION = "candidate-1"
+SUPPORTED_CONTRACT_VERSIONS = (CONTRACT_VERSION,)
 DISPOSITIONS = ("EXTRACTED", "NO_REQUIREMENT", "NOT_APPLICABLE", "UNCERTAIN", "CONFLICT", "PARTIAL")
 ORIGINS = ("EXPLICIT", "IMPLICIT", "DERIVED")
 AST_OPS = {"symbol": None, "literal": None, "eq": 2, "ne": 2, "lt": 2, "le": 2, "gt": 2,
@@ -111,8 +112,69 @@ def _keys(obj, required, optional, ptr):
             raise Reject("L2", "UNKNOWN_FIELD", f"{ptr}/{k}")
 
 
-def check_ast(node, ptr, policy):
-    """L6: operator, arity and operand structure of a condition/effect expression."""
+def field_state(obj, key):
+    """UNSPECIFIED (key absent), NULL, EMPTY ('' / [] / {}) or VALUE."""
+    if key not in obj:
+        return "UNSPECIFIED"
+    v = obj[key]
+    if v is None:
+        return "NULL"
+    if isinstance(v, (str, list, dict)) and len(v) == 0:
+        return "EMPTY"
+    return "VALUE"
+
+
+BOOL_OPS = ("eq", "ne", "lt", "le", "gt", "ge", "and", "or", "not", "implies")
+LOGIC_OPS = ("and", "or", "not", "implies")
+ORDER_OPS = ("lt", "le", "gt", "ge")
+
+
+def _ast_type(node, symbols):
+    """'bool', 'value' or None (unknown) for an already shape-checked node."""
+    op = node["op"]
+    if op in BOOL_OPS:
+        return "bool"
+    if op == "literal":
+        return "bool" if isinstance(node["value"], bool) else "value"
+    t = (symbols or {}).get(node["name"])
+    return {"bool": "bool", "int": "value", "uint": "value", "bitvector": "value"}.get(t)
+
+
+def _check_ast_types(node, ptr, symbols):
+    op = node["op"]
+    if op == "symbol":
+        if symbols is not None and node["name"] not in symbols:
+            raise Reject("L6", "AST_UNKNOWN_SYMBOL", ptr + "/name", node["name"])
+        return
+    if op == "literal":
+        return
+    types = [_ast_type(a, symbols) for a in node["args"]]
+    for i, t in enumerate(types):
+        if op in LOGIC_OPS and t == "value":
+            raise Reject("L6", "AST_TYPE_MISMATCH", f"{ptr}/args/{i}", f"{op} needs boolean operand")
+        if op in BOOL_OPS and op not in LOGIC_OPS and node["args"][i]["op"] in BOOL_OPS:
+            raise Reject("L6", "AST_TYPE_MISMATCH", f"{ptr}/args/{i}", f"{op} needs value operand")
+        if op in ORDER_OPS and t == "bool":
+            raise Reject("L6", "AST_TYPE_MISMATCH", f"{ptr}/args/{i}", f"{op} needs ordered operand")
+    if op in ("eq", "ne") and None not in types and types[0] != types[1]:
+        raise Reject("L6", "AST_TYPE_MISMATCH", ptr + "/args", "operand types differ")
+
+
+def check_ast(node, ptr, policy, symbols=None):
+    """L6: operator, arity, operand types and (when a symbol table is given) symbol references."""
+    _check_ast_shape(node, ptr, policy)
+    _check_ast_types(node, ptr, symbols)
+    _walk_types(node, ptr, symbols)
+
+
+def _walk_types(node, ptr, symbols):
+    if "args" in node:
+        for i, a in enumerate(node["args"]):
+            _check_ast_types(a, f"{ptr}/args/{i}", symbols)
+            _walk_types(a, f"{ptr}/args/{i}", symbols)
+
+
+def _check_ast_shape(node, ptr, policy):
     if not isinstance(node, dict) or "op" not in node:
         raise Reject("L6", "AST_NOT_NODE", ptr)
     op = node["op"]
@@ -140,10 +202,10 @@ def check_ast(node, ptr, policy):
     if len(args) < lo or (hi is not None and len(args) > hi):
         raise Reject("L6", "AST_ARITY", ptr + "/args", f"{op} got {len(args)}")
     for i, a in enumerate(args):
-        check_ast(a, f"{ptr}/args/{i}", policy)
+        _check_ast_shape(a, f"{ptr}/args/{i}", policy)
 
 
-def _check_requirement(req, ptr, policy, occurrences, occurrence_id):
+def _check_requirement(req, ptr, policy, occurrences, occurrence_id, symbols=None):
     if not isinstance(req, dict):
         raise Reject("L2", "TYPE_MISMATCH", ptr)
     _keys(req, REQUIREMENT_REQUIRED, REQUIREMENT_OPTIONAL, ptr)
@@ -173,7 +235,7 @@ def _check_requirement(req, ptr, policy, occurrences, occurrence_id):
             raise Reject("L5", "QUOTE_NOT_IN_SOURCE", p + "/quote")
     for k in ("condition", "effect"):
         if k in req:
-            check_ast(req[k], f"{ptr}/{k}", policy)
+            check_ast(req[k], f"{ptr}/{k}", policy, symbols)
     if "unformalized" in req:
         u = req["unformalized"]
         if not isinstance(u, dict):
@@ -212,6 +274,8 @@ def check_obligation(rec, manifest, policy=Policy()):
     for k in IDENT_FIELDS:
         if rec[k] != manifest[k]:
             raise Reject("L3", "IDENTITY_MISMATCH", "/" + k)
+    if rec["contractVersion"] not in SUPPORTED_CONTRACT_VERSIONS:
+        raise Reject("L3", "UNKNOWN_CONTRACT_VERSION", "/contractVersion", rec["contractVersion"])
     exp = manifest["expected"].get(rec["obligationId"])
     if exp is None:
         raise Reject("L4", "UNKNOWN_OBLIGATION", "/obligationId")
@@ -224,7 +288,8 @@ def check_obligation(rec, manifest, policy=Policy()):
     _list(reqs, "/requirements", policy)
     _list(rec["findings"], "/findings", policy)
     for i, req in enumerate(reqs):
-        _check_requirement(req, f"/requirements/{i}", policy, manifest["occurrences"], rec["occurrenceId"])
+        _check_requirement(req, f"/requirements/{i}", policy, manifest["occurrences"], rec["occurrenceId"],
+                           manifest.get("symbols"))
     ids = [r["localDraftId"] for r in reqs]
     if len(set(ids)) != len(ids):
         raise Reject("L6", "DUPLICATE_LOCAL_DRAFT_ID", "/requirements")
@@ -232,13 +297,14 @@ def check_obligation(rec, manifest, policy=Policy()):
     d = rec["disposition"]
 
     def need(key, as_list=False):
-        # absent, null and empty are distinct from a stated value; none of them satisfies the contract
-        if key not in rec or rec[key] is None:
-            raise Reject("L2", "DISPOSITION_FIELD_MISSING", "/" + key, d)
+        # unspecified, null and empty are reported as distinct states; none satisfies the contract
+        state = field_state(rec, key)
+        if state in ("UNSPECIFIED", "NULL"):
+            raise Reject("L2", "DISPOSITION_FIELD_MISSING", "/" + key, f"{d}:{state}")
         if as_list:
             _list(rec[key], "/" + key, policy)
             if not rec[key]:
-                raise Reject("L2", "DISPOSITION_FIELD_MISSING", "/" + key, d)
+                raise Reject("L2", "DISPOSITION_FIELD_MISSING", "/" + key, f"{d}:EMPTY")
         else:
             _str(rec[key], "/" + key, policy)
 
@@ -317,6 +383,8 @@ def ingest(raw, manifest, policy=Policy()):
             _str(header[k], "/" + k, policy)
             if header[k] != manifest[k]:
                 raise Reject("L3", "IDENTITY_MISMATCH", "/" + k)
+        if header["contractVersion"] not in SUPPORTED_CONTRACT_VERSIONS:
+            raise Reject("L3", "UNKNOWN_CONTRACT_VERSION", "/contractVersion", header["contractVersion"])
     except Reject as r:
         quarantine(1, r.layer, "HEADER_" + r.code, r.pointer, r.detail)
         for i in range(len(lines) - 1):
