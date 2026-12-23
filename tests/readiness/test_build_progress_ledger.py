@@ -41,6 +41,47 @@ class ProgressLedgerTests(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual([f['kind'] for f in findings], ['unclassified-scope'])
 
+    def test_real_evidence_produces_non_initial_states(self):
+        out, problems, _ = build(ROOT)
+        rem = out['summary']['kinds']['REM']['byState']
+        self.assertEqual(problems, [])
+        self.assertEqual([state_of(out, i) for i in ('REM-009', 'REM-036', 'REM-021', 'REM-001')],
+                         ['試験合格', '部分', '実装', '未着手'])
+        self.assertEqual(rem['試験合格'] + rem['部分'] + rem['実装'] + rem['未着手'], 55)
+        self.assertGreater(rem['試験合格'], 0)
+        self.assertEqual(rem['受入完了'], 0)
+
+    def test_real_evidence_links_point_to_existing_files_with_commands(self):
+        links = json.loads((ROOT / 'management/requirements/evidence-links.json').read_text(encoding='utf8'))
+        self.assertTrue(links['entries'])
+        for e in links['entries']:
+            for f in e['implementation']['files']:
+                self.assertTrue((ROOT / f).is_file(), f)
+            for t in e['tests']:
+                self.assertTrue((ROOT / t['path']).is_file(), t['path'])
+                self.assertTrue(t['command'])
+                self.assertIn(t['result'], ('pass', 'not_run', 'fail'))
+
+    def test_broken_real_link_demotes_and_reports(self):
+        with tempfile.TemporaryDirectory() as d:
+            links = [{'id': 'REM-009', 'implementation': {'files': ['source_index.py', 'gone.py'], 'completeness': 'complete'}}]
+            root = sandbox(d, links)
+            (root / 'source_index.py').write_text('', encoding='utf8')
+            out, problems, _ = build(root)
+            self.assertEqual(state_of(out, 'REM-009'), '未着手')
+            self.assertEqual([p['path'] for p in problems], ['gone.py'])
+
+    def test_dir07_ledger_matches_files(self):
+        from tools.build_progress_ledger import OUTPUTS
+        led = json.loads((ROOT / 'inventory/dir07-management.json').read_text(encoding='utf8'))
+        paths = [e['new_path'] for e in led['entries']]
+        self.assertEqual(len(paths), len(set(paths)))
+        for p in paths:
+            self.assertTrue((ROOT / p).is_file(), p)
+        self.assertTrue(set(OUTPUTS) <= set(paths))
+        self.assertTrue({'tools/build_progress_ledger.py', 'management/requirements/evidence-links.json'} <= set(paths))
+        self.assertTrue(all(e['old_path'] is None for e in led['entries']))
+
     def test_generated_files_are_current(self):
         self.assertEqual(main(['--root', str(ROOT), '--check']), 0)
 

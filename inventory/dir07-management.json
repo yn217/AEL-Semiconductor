@@ -1,0 +1,16 @@
+{
+  "schema": "dir07-management-ledger/v1",
+  "note": "DIR-07 で新設した management/ と生成ツール。旧パスは存在しない新規追加で、移設ではない。inventory/dir-migration-ledger.json は base_sha 時点の棚卸しのため本ファイル群を含まない。generated は tools/build_progress_ledger.py が再生成する(手編集禁止)、manual は手入力の証跡記録。",
+  "old_path_policy": "old_path は全件 null (新規)。",
+  "entries": [
+    {"old_path": null, "new_path": "tools/build_progress_ledger.py", "kind": "tool", "status": "official"},
+    {"old_path": null, "new_path": "tests/readiness/test_build_progress_ledger.py", "kind": "test", "status": "official"},
+    {"old_path": null, "new_path": "management/requirements/evidence-links.json", "kind": "manual", "status": "official"},
+    {"old_path": null, "new_path": "management/requirements/requirements-ledger.json", "kind": "generated", "status": "official"},
+    {"old_path": null, "new_path": "management/milestones/milestones.json", "kind": "generated", "status": "official"},
+    {"old_path": null, "new_path": "management/progress/progress-summary.json", "kind": "generated", "status": "official"},
+    {"old_path": null, "new_path": "management/progress/progress-summary.md", "kind": "generated", "status": "official"},
+    {"old_path": null, "new_path": "management/backlog/backlog.json", "kind": "generated", "status": "official"},
+    {"old_path": null, "new_path": "management/audits/ledger-audit.json", "kind": "generated", "status": "official"}
+  ]
+}
