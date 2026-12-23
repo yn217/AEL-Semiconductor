@@ -6589,6 +6589,182 @@
         }
       }
     },
+    "/api/v1/interface-contract/connections": {
+      "get": {
+        "operationId": "getInterfaceContractConnections",
+        "description": "Snapshot-pinned read of named instance port connections of one RTL module, grouped by shared net slice in instantiation order. Only RTL structure is reported. Spec/SVA sides, direction and compatibility are 'unknown' because no reviewed contract data exists; clients must not present them as confirmed values. Candidate API; the formal type is reviewed separately.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "module",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_$]{0,255}$"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1000000,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Connection candidates. status other than 'available' returns no items.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "items",
+                        "total"
+                      ],
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "available",
+                            "missing",
+                            "ambiguous",
+                            "unsupported"
+                          ]
+                        },
+                        "module": {
+                          "type": "string"
+                        },
+                        "artifactId": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "complete": {
+                          "type": "boolean"
+                        },
+                        "skipped": {
+                          "type": "array",
+                          "items": {
+                            "type": "object"
+                          }
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "net",
+                              "endpoints",
+                              "sides",
+                              "direction",
+                              "compatibility"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "net": {
+                                "type": "string"
+                              },
+                              "slice": {
+                                "type": [
+                                  "array",
+                                  "null"
+                                ]
+                              },
+                              "endpoints": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object"
+                                }
+                              },
+                              "sides": {
+                                "type": "object"
+                              },
+                              "direction": {
+                                "enum": [
+                                  "unknown"
+                                ]
+                              },
+                              "compatibility": {
+                                "enum": [
+                                  "unknown"
+                                ]
+                              },
+                              "reason": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Snapshot changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/review-export": {
       "post": {
         "operationId": "exportScopedReview",

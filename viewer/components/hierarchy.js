@@ -267,6 +267,22 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
         button.onclick=()=>elaborated(result)
         container.append(button,result)
       }
+      if(start===0&&ancestors.length===1){
+        const button=element('button','接続一覧(契約比較)'), result=element('div')
+        button.onclick=async()=>{
+          try{
+            const query=new URLSearchParams({snapshot:snapshotId,module,start:'0',size:'50'})
+            const response=await fetch('/api/v1/interface-contract/connections?'+query,{headers})
+            if(!response.ok)throw Error('接続一覧を取得できません。')
+            const body=await response.json()
+            const {renderInterfaceContract}=await import('/interface-contract.mjs')
+            renderInterfaceContract(result,body.data,{snapshot:body.snapshotId,profile:'rtl-structure'},selection=>{
+              if(selection.role==='rtl'){const hit=selection.endpoints.find(e=>e.artifactId);if(hit)openSource(hit.artifactId,1)}
+            })
+          }catch(error){result.textContent=error.message}
+        }
+        container.append(button,result)
+      }
       if(!data.total)container.append(element('small',' 直接のインスタンス宣言なし'))
       for(const edge of data.items){
         const row=element('details'), summary=element('summary',edge.instance+' · '+edge.module+

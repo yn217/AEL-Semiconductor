@@ -5114,7 +5114,7 @@ class Handler(BaseHTTPRequestHandler):
                     if cancel is not None:
                         self.state.source_searches.finish(params["searchId"])
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
-            if url.path in {"/api/v1/hierarchy", "/api/v1/hierarchy/net"}:
+            if url.path in {"/api/v1/hierarchy", "/api/v1/hierarchy/net", "/api/v1/interface-contract/connections"}:
                 import hierarchy
                 allowed = {"snapshot", "module", "start", "size"}
                 if url.path.endswith("/net"):
@@ -5133,6 +5133,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not start.isdecimal() or not size.isdecimal() or len(start) > 7 or len(size) > 3:
                     return self.error(400, "Invalid hierarchy page")
                 result = hierarchy.children(model, module, int(start), int(size), params.get("signal"))
+                if url.path.startswith("/api/v1/interface-contract/"):
+                    import interface_contract
+                    result = interface_contract.connections(result)
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
             model = next((m for m in versions if m.snapshot_id == params.get("snapshot")),versions[0])
             with self.state.view_lock if not hasattr(model,"view") else nullcontext():
