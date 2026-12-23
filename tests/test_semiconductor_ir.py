@@ -168,7 +168,7 @@ class TypeTest(unittest.TestCase):
 
     def test_unpacked_dimension_needs_count_and_direction(self):
         t = vtype("T", 7, 0)
-        t["dimensions"]["unpacked"] = [{"count": 0, "direction": "up"}]
+        t["dimensions"]["unpacked"] = [{"count": 0, "direction": "ascending"}]
         self.assertIn("T", build([t])["quarantined"])
 
 
@@ -196,7 +196,7 @@ class EndpointTest(unittest.TestCase):
 
     def test_unpacked_index(self):
         t = vtype("T", 7, 0)
-        t["dimensions"]["unpacked"] = [{"count": 4, "direction": "up"}]
+        t["dimensions"]["unpacked"] = [{"count": 4, "direction": "ascending"}]
         mk = lambda i: build([unit("U"), t, signal("S", "U", "T"), endpoint("E", "S", {"kind": "unpacked_index", "index": i})])
         self.assertEqual(codes(mk(3), "E"), set())
         self.assertIn("IR-SLICE", codes(mk(4), "E"))

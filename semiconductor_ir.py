@@ -128,16 +128,21 @@ def _type_errors(node, err):
 
 
 def _selection_errors(sel, err):
-    kind = sel.get("selectionKind") if isinstance(sel, dict) else None
+    kind = sel.get("kind") if isinstance(sel, dict) else None
     if kind not in ENUMS["selectionKind"]:
-        err("selection", "selectionKind must be one of %s" % ", ".join(ENUMS["selectionKind"]))
+        err("selection", "kind must be one of %s" % ", ".join(ENUMS["selectionKind"]))
         return
     expected = {"whole": set(), "packed_slice": {"left", "right"}, "unpacked_index": {"index"},
-                "dynamic": {"certainty", "rangeLeft", "rangeRight"}}[kind]
-    if set(sel) - {"selectionKind"} != expected:
+                "dynamic": {"certainty", "low", "high"}}[kind]
+    extra = set(sel) - {"kind"}
+    if kind == "dynamic":
+        valid = extra == expected or extra == {"certainty"}
+    else:
+        valid = extra == expected
+    if not valid:
         err("selection", "%s selection needs exactly %s" % (kind, sorted(expected) or "no extra fields"))
         return
-    for field in ("left", "right", "index", "rangeLeft", "rangeRight"):
+    for field in ("left", "right", "index", "low", "high"):
         if field in sel and not _is_int(sel[field]):
             err("selection." + field, "must be an integer")
     if kind == "dynamic" and sel["certainty"] not in ("conservative", "unknown"):
@@ -946,7 +951,7 @@ def _check_type(node):
     errors = []
     for d in dims.get("unpacked", []):
         if not (isinstance(d, dict) and _isint(d.get("count")) and d["count"] > 0
-                and d.get("direction") in ("up", "down")):
+                and d.get("direction") in ENUMS["indexDirection"]):
             errors.append("unpacked dimension needs positive count and direction")
     width = node.get("width")
     if state == "known":

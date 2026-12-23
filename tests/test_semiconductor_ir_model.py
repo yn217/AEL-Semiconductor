@@ -192,7 +192,7 @@ SAMPLES = [
     node("Port", "p1x", ownerRef="u1", name="d", direction="input", typeRef="t8", domainRefs=["d1"]),
     node("Signal", "sg1", ownerRef="u1", name="q", typeRef="t8", storageKind="variable"),
     bits("t8"),
-    node("Endpoint", "e1", instanceRef="i1", portOrSignalRef="sg1", selection={"selectionKind": "whole"}),
+    node("Endpoint", "e1", instanceRef="i1", portOrSignalRef="sg1", selection={"kind": "whole"}),
     node("Connection", "c1", sourceEndpoints=["e1"], targetEndpoints=["e1"], sourceSpans=[],
          bitMapping=[{"sourceEndpointId": "e1", "targetEndpointId": "e1", "sourceLsbOffset": 0,
                       "targetLsbOffset": 0, "length": 8, "order": "forward"}],
@@ -319,16 +319,43 @@ class TypeWidthTest(unittest.TestCase):
 class EndpointConnectionTest(unittest.TestCase):
     def test_selection_variants(self):
         ep = SAMPLES[5]
-        good = [{"selectionKind": "packed_slice", "left": 3, "right": 0}, {"selectionKind": "unpacked_index", "index": 2},
-                {"selectionKind": "dynamic", "certainty": "conservative", "rangeLeft": 7, "rangeRight": 0},
-                {"selectionKind": "dynamic", "certainty": "unknown", "rangeLeft": 7, "rangeRight": 0}]
+        good = [{"kind": "whole"}, {"kind": "packed_slice", "left": 3, "right": 0},
+                {"kind": "unpacked_index", "index": 2},
+                {"kind": "dynamic", "certainty": "conservative", "low": 0, "high": 7},
+                {"kind": "dynamic", "certainty": "unknown", "low": 0, "high": 7},
+                {"kind": "dynamic", "certainty": "unknown"}]
         for sel in good:
             self.assertEqual(ir.validate_node({**ep, "selection": sel}), [], sel)
-        bad = [{"selectionKind": "packed_slice", "left": 3}, {"selectionKind": "whole", "left": 1},
-               {"selectionKind": "dynamic", "certainty": "exact", "rangeLeft": 1, "rangeRight": 0},
-               {"selectionKind": "bit"}, "whole"]
+        bad = [{"kind": "packed_slice", "left": 3}, {"kind": "whole", "left": 1},
+               {"kind": "dynamic", "certainty": "exact", "low": 1, "high": 0},
+               {"kind": "dynamic", "certainty": "unknown", "low": 1},
+               {"kind": "dynamic"}, {"selectionKind": "whole"}, {"kind": "bit"}, "whole"]
         for sel in bad:
             self.assertTrue({p.split(".")[0] for p in paths({**ep, "selection": sel})} & {"selection"}, sel)
+
+    def test_validate_node_and_check_format_agree_on_selection(self):
+        ep = SAMPLES[5]
+        samples = [{"kind": "whole"}, {"kind": "packed_slice", "left": 3, "right": 0},
+                   {"kind": "packed_slice", "left": 3}, {"kind": "unpacked_index", "index": 2},
+                   {"kind": "dynamic", "certainty": "conservative", "low": 0, "high": 7},
+                   {"kind": "dynamic", "certainty": "unknown"}, {"kind": "dynamic", "certainty": "exact"},
+                   {"kind": "dynamic", "certainty": "unknown", "low": 1}, {"kind": "bit"},
+                   {"selectionKind": "whole"}]
+        for sel in samples:
+            node = {**ep, "selection": sel}
+            strict = not ir.validate_node(node)
+            fmt = not ir.check_format(node, node["snapshotId"], node["profileId"])
+            self.assertEqual(strict, fmt, sel)
+
+    def test_validate_node_and_check_format_agree_on_unpacked_direction(self):
+        for direction in ("ascending", "descending", "up", "down", None):
+            for count in (4, 0):
+                t = bits("a")
+                t["dimensions"]["unpacked"] = [{"count": count, "direction": direction}]
+                strict = not ir.validate_node(t)
+                fmt = not ir.check_format(t, t["snapshotId"], t["profileId"])
+                self.assertEqual(strict, fmt, (direction, count))
+                self.assertEqual(strict, direction in ("ascending", "descending") and count == 4)
 
     def test_connection_mapping_and_conversion(self):
         c = copy.deepcopy(SAMPLES[6])
