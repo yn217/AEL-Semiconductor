@@ -54,12 +54,12 @@ class ReadView(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_openapi_documents_get_only_route_served_by_serve(self):
-        spec = json.loads((ROOT / "api/openapi.json").read_text(encoding="utf-8"))
+        spec = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf-8"))
         path = spec["paths"]["/api/formal-verification/{snapshot}"]
         self.assertEqual(list(path), ["get"])
         self.assertEqual(path["get"]["operationId"], "readFormalVerification")
         self.assertTrue({"200", "400", "409"} <= set(path["get"]["responses"]))
-        self.assertIn("/api/formal-verification/", (ROOT / "serve.py").read_text(encoding="utf-8"))
+        self.assertIn("/api/formal-verification/", (ROOT / "src/sael/server/app.py").read_text(encoding="utf-8"))
 
     def test_app_wires_viewer_module_which_calls_the_api(self):
         app = (ROOT / "viewer/app/app.js").read_text(encoding="utf-8")
@@ -68,7 +68,7 @@ class Wiring(unittest.TestCase):
         self.assertIn("/api/formal-verification/", mod)
 
     def test_mvp_scope_has_no_write_route_for_formal(self):
-        spec = json.loads((ROOT / "api/openapi.json").read_text(encoding="utf-8"))
+        spec = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf-8"))
         for path, ops in spec["paths"].items():
             if "formal" in path:
                 self.assertEqual(set(ops), {"get"}, path)

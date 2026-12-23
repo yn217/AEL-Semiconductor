@@ -102,8 +102,8 @@ body>header{padding:6px 14px;gap:8px;min-height:38px}
 #relation-bar #summary{flex:1 1 auto;min-width:0}
 .pane-commands{margin-inline-start:auto}
 main section h2:has(.command-menu[open]){position:relative;z-index:5}
-@media(min-width:1220px){#work-overflow>summary{display:none}}
-@media(max-width:1219px){
+@media(min-width:1440px){#work-overflow>summary{display:none}}
+@media(max-width:1439px){
  #work-overflow{align-self:flex-end}
  #work-overflow[open]>#work-extra{position:absolute;z-index:11;inset-inline-start:0;top:calc(100% + 4px);border:1px solid var(--line);border-radius:5px;padding:8px;display:grid;gap:7px;width:max-content;max-width:calc(100vw - 24px)}
  #work-extra .command-group>div{flex-wrap:wrap}
@@ -138,7 +138,7 @@ main section h2:has(.command-menu[open]){position:relative;z-index:5}
 @media(min-width:901px){
  body>header{box-sizing:border-box;height:var(--ws-app,44px);min-height:0;padding-block:0;flex-wrap:nowrap}
  #work-mode{box-sizing:border-box;height:var(--ws-context,36px)}
- #work-commands{box-sizing:border-box;height:var(--ws-compare-toolbar,36px);padding-block:0;flex-wrap:nowrap;align-items:center}
+ #work-commands{box-sizing:border-box;min-height:var(--ws-compare-toolbar,36px);padding-block:0;align-items:center}
  #work-commands .command-caption{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
  #work-commands .command-group{display:flex;align-items:center}
  #spec-tabs,#artifact-tabs{box-sizing:border-box;height:var(--ws-pane-tabs,34px)}

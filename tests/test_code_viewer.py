@@ -102,7 +102,7 @@ class Http(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_openapi_documents_route(self):
-        spec = json.loads((ROOT / "api/openapi.json").read_text(encoding="utf-8"))
+        spec = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf-8"))
         op = spec["paths"]["/api/code-viewer/{snapshot}/{artifact}"]["get"]
         self.assertTrue({"200", "400", "404", "409"} <= set(op["responses"]))
 

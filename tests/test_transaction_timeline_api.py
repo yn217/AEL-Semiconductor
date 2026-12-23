@@ -132,12 +132,12 @@ class BadRequest(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_openapi_documents_route_served_by_serve(self):
-        spec = json.loads((ROOT / "api/openapi.json").read_text(encoding="utf-8"))
+        spec = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf-8"))
         op = spec["paths"]["/api/transaction-timeline/{snapshot}"]["get"]
         self.assertEqual(op["operationId"], "readTransactionTimeline")
         self.assertEqual({p["name"] for p in op["parameters"]}, {"snapshot", "axis", "from", "to"})
         self.assertTrue({"200", "400", "409"} <= set(op["responses"]))
-        self.assertIn("/api/transaction-timeline/", (ROOT / "serve.py").read_text(encoding="utf-8"))
+        self.assertIn("/api/transaction-timeline/", (ROOT / "src/sael/server/app.py").read_text(encoding="utf-8"))
 
     def test_app_wires_viewer_module_which_calls_the_api_with_a_window(self):
         app = (ROOT / "viewer/app/app.js").read_text(encoding="utf-8")

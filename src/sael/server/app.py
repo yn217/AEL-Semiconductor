@@ -5847,7 +5847,7 @@ class Handler(BaseHTTPRequestHandler):
                 source = model.sources.get(body["artifactId"]) if model else None
                 if not source or source.path.suffix.lower() != ".vcd":
                     return self.error(404, "Registered VCD not found")
-                with source.path.open("rb") as stream:
+                with self.open_source(source) as stream:
                     source.check(stream)
                 status, path = waveform.jobs.start(source, source_index.cache_dir(model.root))
                 if status != "ready":

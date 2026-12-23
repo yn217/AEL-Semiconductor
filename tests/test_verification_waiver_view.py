@@ -87,11 +87,11 @@ class ReviewDelegation(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_openapi_get_only_and_served(self):
-        spec = json.loads((ROOT / "api/openapi.json").read_text(encoding="utf-8"))
+        spec = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf-8"))
         path = spec["paths"]["/api/verification-waivers/{snapshot}"]
         self.assertEqual(list(path), ["get"])
         self.assertTrue({"200", "400", "409"} <= set(path["get"]["responses"]))
-        self.assertIn("/api/verification-waivers/", (ROOT / "serve.py").read_text(encoding="utf-8"))
+        self.assertIn("/api/verification-waivers/", (ROOT / "src/sael/server/app.py").read_text(encoding="utf-8"))
 
     def test_app_wires_viewer_module_which_calls_api_and_reviews(self):
         self.assertIn("setupVerificationWaivers", (ROOT / "viewer/app/app.js").read_text(encoding="utf-8"))

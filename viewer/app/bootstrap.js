@@ -1,7 +1,7 @@
 // Keep the existing command elements and their handlers; these disclosures only arrange them.
 const menus = [...document.querySelectorAll('[data-command-menu]')]
 const overflow = document.getElementById('work-overflow')
-const narrow = matchMedia('(max-width: 1219px)')
+const narrow = matchMedia('(max-width: 1439px)')
 function dismiss(menu, restoreFocus = false) {
   if (menu === overflow && !narrow.matches) return
   menu.open = false

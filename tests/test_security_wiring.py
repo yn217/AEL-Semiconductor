@@ -51,7 +51,7 @@ class LogAndExport(unittest.TestCase):
         self.assertEqual(serve.redacted_export(payload, TOKEN), serve.encode(payload))
 
     def test_serve_uses_redacted_export_for_all_export_routes(self):
-        text = (ROOT / "serve.py").read_text(encoding="utf-8")
+        text = (ROOT / "src/sael/server/app.py").read_text(encoding="utf-8")
         self.assertEqual(len(re.findall(r"redacted_export\(", text)), 4)  # definition + three export routes
 
 
@@ -91,7 +91,7 @@ class ReadPath(unittest.TestCase):
             self.open(link)
 
     def test_serve_has_no_direct_source_open(self):
-        text = (ROOT / "serve.py").read_text(encoding="utf-8")
+        text = (ROOT / "src/sael/server/app.py").read_text(encoding="utf-8")
         self.assertNotIn("source.path.open(", text.replace("stream = source.path.open(\"rb\")", ""))
         self.assertNotIn("src.path.open(", text)
 

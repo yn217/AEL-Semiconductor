@@ -58,6 +58,7 @@ tests/contracts/workbench-command-inventory.json と viewer/app/index.html か�
 | pattern-back | ← 選択中パタン | static | pane-header | pane-header | 選択中のパタンへ戻る | 右ペインがSVAでパタンが選択されているときのみ表示(app.js 3961) | hidden |
 | data-related-step=-1 | ‹ 前の関連範囲 | static | related-stepper | related-stepper | 関連範囲の前へ(Shift+F8) | 関連範囲のステッパーが表示されているときのみ到達可(app.js 3676 付近) | enabled |
 | data-related-step=1 | 次の関連範囲 › | static | related-stepper | related-stepper | 関連範囲の次へ(F8) | 関連範囲のステッパーが表示されているときのみ到達可(app.js 3676 付近) | enabled |
+| data-trace-graph-toggle | 関係グラフを開く | static | dock | dock | 関係グラフの開閉 | HTML既定で常時有効(app.js 827 付近) | enabled |
 | data-trace-toggle | 確認ドックを開く | static | dock | dock | 確認ドックの開閉 | HTML既定で常時有効(trace-dock.mjs 160) | enabled |
 | dock-links-tab | 関連箇所 | static | dock | dock | 確認ドックの関連箇所タブ | ドックを開いているときのみ到達可 | enabled |
 | dock-evidence-tab | 実行証跡 | static | dock | dock | 確認ドックの実行証跡タブ | ドックを開いているときのみ到達可 | enabled |

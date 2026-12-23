@@ -60,6 +60,7 @@
     "pattern-back": {"surface":"pane-header","destination":"pane-header","target":"選択中のパタンへ戻る","condition":"右ペインがSVAでパタンが選択されているときのみ表示(app.js 3961)","initial":"hidden"},
     "data-related-step=-1": {"surface":"related-stepper","destination":"related-stepper","target":"関連範囲の前へ(Shift+F8)","condition":"関連範囲のステッパーが表示されているときのみ到達可(app.js 3676 付近)","initial":"enabled"},
     "data-related-step=1": {"surface":"related-stepper","destination":"related-stepper","target":"関連範囲の次へ(F8)","condition":"関連範囲のステッパーが表示されているときのみ到達可(app.js 3676 付近)","initial":"enabled"},
+    "data-trace-graph-toggle": {"surface":"dock","destination":"dock","target":"関係グラフの開閉","condition":"HTML既定で常時有効(app.js 827 付近)","initial":"enabled"},
     "data-trace-toggle": {"surface":"dock","destination":"dock","target":"確認ドックの開閉","condition":"HTML既定で常時有効(trace-dock.mjs 160)","initial":"enabled"},
     "dock-links-tab": {"surface":"dock","destination":"dock","target":"確認ドックの関連箇所タブ","condition":"ドックを開いているときのみ到達可","initial":"enabled","wiring":"[role=\"tab\"]"},
     "dock-evidence-tab": {"surface":"dock","destination":"dock","target":"確認ドックの実行証跡タブ","condition":"ドックを開いているときのみ到達可","initial":"enabled","wiring":"[role=\"tab\"]"},
