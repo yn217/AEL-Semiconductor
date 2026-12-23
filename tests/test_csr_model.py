@@ -136,6 +136,48 @@ class CsrModel(unittest.TestCase):
             with self.assertRaises(ValueError):
                 csr.sw_hw_race(bad, True, False)
 
+    def test_same_edge_update_derives_sw_hw_reset_from_the_same_pre(self):
+        f = dict(name="F", lsb=4, msb=7, access="RW", reset=0x5)
+        old = 0xA3                                   # field pre = 0xA
+        sw = dict(data=0x30)                         # field next from SW = 0x3
+        r = csr.same_edge_update(8, f, old, sw=sw)
+        self.assertEqual((r["status"], r["pre"], r["next"], r["display"]), ("resolved", 0xA, 0x3, 0x3))
+        self.assertEqual(csr.same_edge_update(8, f, old)["next"], 0xA)                     # nobody updates: hold pre
+        self.assertEqual(csr.same_edge_update(8, f, old, sw=sw, hw=0x3)["status"], "resolved")   # agree
+        r = csr.same_edge_update(8, f, old, sw=sw, hw=0x9, reset=True)
+        self.assertEqual((r["status"], r["next"], r["display"], r["sources"]), ("undefined", None, None, ["hw", "reset", "sw"]))
+        r = csr.same_edge_update(8, f, old, sw=sw, hw=0x9, reset=True, order=["reset", "hw", "sw"])
+        self.assertEqual((r["status"], r["next"], r["priority"]), ("resolved", 0x5, "reset"))
+        r = csr.same_edge_update(8, f, old, sw=sw, hw=0x9, order=["hw"])
+        self.assertEqual((r["status"], r["display"]), ("undefined", None))                 # order must cover every source
+
+    def test_same_edge_sw_w1c_uses_pre_not_hw_result(self):
+        f = dict(name="P", lsb=0, msb=0, access="W1C", reset=0)
+        r = csr.same_edge_update(8, f, 1, sw=dict(data=1), hw=1)
+        self.assertEqual((r["status"], r["sources"]), ("undefined", ["hw", "sw"]))        # SW 1->0, HW set 1: no priority
+        self.assertEqual(csr.same_edge_update(8, f, 1, sw=dict(data=1), hw=1, order=["hw", "sw"])["next"], 1)
+        self.assertEqual(csr.same_edge_update(16, f, 1, sw=dict(data=1, byte_enable=0b10), hw=1)["next"], 1)  # SW lane off
+
+    def test_same_edge_unknown_reset_access_and_bad_input_are_not_guessed(self):
+        f = dict(name="F", lsb=0, msb=3, access="RW")
+        r = csr.same_edge_update(8, f, 0xF, reset=True)
+        self.assertEqual((r["status"], r["next"], r["reason"]), ("undefined", None, "reset value unknown"))
+        self.assertEqual(csr.same_edge_update(8, f, 0xF, reset=False)["next"], 0xF)
+        self.assertEqual(csr.same_edge_update(8, dict(f, reset=None), 0xF, reset=True)["status"], "undefined")
+        r = csr.same_edge_update(8, dict(f, access="BOGUS"), 0xF, sw=dict(data=0))
+        self.assertEqual((r["status"], r["next"]), ("undefined", None))
+        for kwargs in (dict(width=8, field=f, old=0x1FF), dict(width=8, field=dict(f, msb=9), old=0),
+                       dict(width=8, field=f, old=0, hw=16), dict(width=8, field=f, old=0, hw=-1)):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                csr.same_edge_update(**kwargs)
+
+    def test_same_edge_result_is_the_only_value_shown_and_unresolved_has_none(self):
+        f = dict(name="F", lsb=0, msb=3, access="RW", reset=0)
+        for r in (csr.same_edge_update(8, f, 5, sw=dict(data=1), hw=2),
+                  csr.same_edge_update(8, dict(f, reset=None), 5, reset=True)):
+            self.assertIsNone(r["display"])
+            self.assertIsNone(r["next"])
+
 
 if __name__ == "__main__":
     unittest.main()

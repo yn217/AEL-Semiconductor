@@ -57,6 +57,20 @@ class View(unittest.TestCase):
         with self.assertRaises(ValueError):
             rmv.build_register_map_view(block(), radix="oct")
 
+    def test_matching_profile_and_snapshot_are_carried_and_versions_not_mixed(self):
+        v = rmv.build_register_map_view(block(), profile="P1")
+        self.assertEqual((v["status"], v["profile"], v["snapshot"]), ("ok", "P1", "S1"))
+        v2 = rmv.build_register_map_view(dict(block(), snapshot="S2"))
+        self.assertEqual(v2["snapshot"], "S2")
+        self.assertEqual(rmv.build_register_map_view(dict(block(), profile=None), profile="P1")["status"], "profile_mismatch")
+
+    def test_unknown_reset_never_shown_as_a_value(self):
+        b = block()
+        b["registers"] = [dict(STATUS, fields=[dict(STATUS["fields"][0], resetKnownMask=0)])]
+        r = rmv.build_register_map_view(b)["registers"]["R-STATUS"]["fields"][0]["reset"]
+        self.assertIsNone(r["value"])
+        self.assertIn("RESET_UNKNOWN", [f["code"] for f in rmv.build_register_map_view(b)["registers"]["R-STATUS"]["findings"]])
+
     def test_reset_unknown_and_zero_differ_and_radix(self):
         b = block()
         b["registers"] = [dict(STATUS, fields=[dict(STATUS["fields"][0], resetKnownMask=0)])]

@@ -189,6 +189,35 @@ def rc_read(old, clear_at):
     return dict(status="resolved", returned=old, next=0, clearAt=clear_at)
 
 
+def same_edge_update(width, field, old, sw=None, hw=None, reset=None, order=None):
+    """One field, one edge: derive the SW/HW/reset next values from the SAME pre-state `old` (whole register value), then
+    combine them. sw=dict(data, byte_enable=None) is an ACCEPTED write; hw=next field value or None; reset=True asserts
+    reset. A reset without a known reset value, or an unknown access type, is `undefined`, never 0. No `order` => no winner."""
+    lsb = field.get("lsb")
+    if not _is_int(width) or not 1 <= width <= 1024 or not _is_int(old) or not 0 <= old < 1 << width \
+            or not (_is_int(lsb) and _is_int(field.get("msb")) and 0 <= lsb <= field["msb"] < width):
+        raise ValueError("width, old and the field range must be valid integers; run check_register first")
+    proposals = {}
+    if sw is not None:
+        row = sw_write(width, [field], old, sw["data"], sw.get("byte_enable"))[0]
+        if row["status"] == "unknown":
+            return dict(status="undefined", next=None, display=None, sources=["sw"], reason="access type unknown")
+        proposals["sw"] = row["next"] if row["status"] == "updated" else None
+    if hw is not None:
+        if not _is_int(hw) or hw < 0 or hw >= 1 << (field["msb"] - lsb + 1):
+            raise ValueError("hw must be a non-negative integer within the field width")
+        proposals["hw"] = hw
+    if reset:
+        value = field.get("reset")
+        if not _is_int(value) or isinstance(value, bool):
+            return dict(status="undefined", next=None, display=None, sources=sorted(proposals) + ["reset"],
+                        reason="reset value unknown")
+        proposals["reset"] = value
+    pre = (old >> lsb) & ((1 << (field["msb"] - lsb + 1)) - 1)
+    result = concurrent_update(pre, proposals, order)
+    return dict(result, pre=pre, display=result["next"] if result["status"] == "resolved" else None)
+
+
 def concurrent_update(old, proposals, order=None):
     """Same-edge SW/HW/reset updates. `proposals` maps source -> next value computed from the SAME `old`
     (None = that source does not update). Distinct values without an explicit `order` (highest priority first) are undefined."""
