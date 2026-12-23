@@ -1,6 +1,7 @@
 import {compareJudgments,conclusionLabel} from './ai-judgment-compare.mjs'
 import {aiDockPlacement,aiDockAvailableWidth} from './ai-dock-placement.mjs'
 import {renderJudgmentList} from './ai-judgment-list.mjs'
+import {renderQuestionList} from './ai-question-list.mjs'
 // Read-only list of AI judgments and their grounds. No input fields, no network
 // access and no approval path; results stay in this page session.
 export function setupAiReviewDock(toggle,workspace,{snapshot}){
@@ -8,6 +9,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
   panel.id='ai-review-dock';panel.hidden=true;panel.setAttribute('aria-label','AI判断一覧')
   toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false')
   const area=workspace.parentElement, results=new Map()
+  let questions=[]
   area.after(panel)
   let requirement=null, pinned=null, follow=true, preferredPlacement='right', placement='bottom', maximized=false, size=240, rightSize=280
   const node=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el}
@@ -69,6 +71,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
       content.append(box)
     }
     content.append(renderJudgmentList(document,rows))
+    content.append(renderQuestionList(document,questions.filter(q=>q.requirementId===scope.split('/').at(-1))))
     const resize=document.createElement('input');resize.type='range'
     resize.min=placement==='right'?'240':'120';resize.max=placement==='right'?String(Math.min(320,Math.floor(availableWidth()-minimumWorkspace()))):'480'
     resize.value=String(placement==='right'?rightSize:size)
@@ -95,6 +98,9 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
   new ResizeObserver(scheduleLayout).observe(area)
   new MutationObserver(scheduleLayout).observe(workspace,{attributes:true,attributeFilter:['class']})
   window.addEventListener('resize',scheduleLayout)
+  window.addEventListener('sael:ai-questions',({detail})=>{
+    questions=Array.isArray(detail?.items)?detail.items:[];render()
+  })
   window.addEventListener('sael:ai-review',({detail:result})=>{
     if(!result||result.snapshotId!==snapshot.snapshotId||result.profileId!==snapshot.profileId||!result.requirementId)return
     const scope=key(result.requirementId), rows=results.get(scope)||[]
