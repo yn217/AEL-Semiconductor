@@ -293,16 +293,32 @@ class ElaborationConfigTests(unittest.TestCase):
         self.assertTrue(result["truncated"] and result["partial"])
         self.assertEqual([u["name"] for u in result["unresolved"]], ["nopkg"])
 
-    def test_unresolved_typedef_is_listed_but_not_yet_partial(self):
-        # ELAB-D06 typedef half is unimplemented: an undeclared type name is indistinguishable from any
-        # undeclared identifier, so it stays a hard error (no partial hierarchy) while still being listed.
-        with TemporaryDirectory() as tmp:
-            model = _model(Path(tmp), {"rtl/top.sv": "module leaf; endmodule\nmodule top; mytype_t x; leaf u(); endmodule\n"},
-                           self.PROFILE)
-            result = elaboration.compile_profile(elaboration.payload(model))
-        self.assertEqual(result["status"], "error")
-        self.assertEqual(result["items"], [])
-        self.assertEqual([(u["kind"], u["name"]) for u in result["unresolved"]], [("identifier", "mytype_t")])
+    def test_unresolved_typedef_gives_a_partial_hierarchy(self):
+        def run(text):
+            with TemporaryDirectory() as tmp:
+                model = _model(Path(tmp), {"rtl/top.sv": text}, self.PROFILE)
+                return elaboration.compile_profile(elaboration.payload(model))
+        result = run("module leaf; endmodule\nmodule top; mytype_t x; leaf u(); endmodule\n")
+        self.assertEqual((result["status"], result["partial"]), ("partial", True))
+        self.assertEqual({i["path"] for i in result["items"]}, {"top", "top.u"})
+        self.assertEqual([(u["kind"], u["name"]) for u in result["unresolved"]], [("typedef", "mytype_t")])
+        two = run("module top; mytype_t x; other_t y; endmodule\n")
+        self.assertEqual((two["status"], two["errorCount"]), ("partial", 2))
+        self.assertEqual({u["name"] for u in two["unresolved"]}, {"mytype_t", "other_t"})
+
+    def test_undeclared_identifier_outside_a_type_position_stays_an_error(self):
+        def run(text):
+            with TemporaryDirectory() as tmp:
+                model = _model(Path(tmp), {"rtl/top.sv": text}, self.PROFILE)
+                return elaboration.compile_profile(elaboration.payload(model))
+        for text in ("module top; wire y = zz; endmodule\n",
+                     "module top; mytype_t x; missing_mod u(); endmodule\n",
+                     "module top; mytype_t x; wire y = zz; endmodule\n"):
+            with self.subTest(text=text):
+                failed = run(text)
+                self.assertEqual(failed["status"], "error")
+                self.assertEqual(failed["items"], [])
+        self.assertEqual(run("module top; wire y = zz; endmodule\n")["unresolved"][0]["kind"], "identifier")
 
     def test_clean_design_has_no_unresolved_list(self):
         with TemporaryDirectory() as tmp:
