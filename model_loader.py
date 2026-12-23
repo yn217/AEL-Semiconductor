@@ -530,6 +530,11 @@ def load_coherency_candidate(obj, *, known_instance_ids=None, known_anchor_ids=N
     return {"ok": not errors, "errors": errors, "unknown": unknown}
 
 
+def load_uvm_environment_candidate(obj, *, snapshot_id=None, profile_id=None):
+    import uvm_environment_model
+    return uvm_environment_model.load_candidate(obj, snapshot_id=snapshot_id, profile_id=profile_id)
+
+
 EXTERNAL_SELECTION_KINDS = ("instance", "port", "net", "signal_slice", "time_range", "diagram_element")
 
 

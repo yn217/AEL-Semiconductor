@@ -4,6 +4,8 @@
   "title": "SAEL UVM environment types and index candidate (docs/55 9.1)",
   "type": "object",
   "properties": {
+    "snapshotId": {"$ref": "#/$defs/ref"},
+    "profileId": {"$ref": "#/$defs/ref"},
     "staticClasses": {"type": "array", "items": {"$ref": "#/$defs/UvmClass"}},
     "constructionCandidates": {"type": "array", "items": {"$ref": "#/$defs/ConstructionCandidate"}},
     "runtimeComponents": {"type": "array", "items": {"$ref": "#/$defs/ComponentInstance"}},
@@ -17,7 +19,7 @@
     "ref": {"type": "string", "minLength": 1},
     "refs": {"type": "array", "items": {"$ref": "#/$defs/ref"}, "uniqueItems": true},
     "refsNonEmpty": {"type": "array", "items": {"$ref": "#/$defs/ref"}, "uniqueItems": true, "minItems": 1},
-    "quality": {"type": "string", "minLength": 1},
+    "quality": {"enum": ["static", "observed", "unknown"]},
     "pathSegments": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
     "UvmClass": {
       "type": "object",

@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from uvm_environment_model import check
+from uvm_environment_model import check, load_candidate
 
 DOC = {
     'staticClasses': [
@@ -64,6 +64,36 @@ class UvmEnvironmentModelTest(unittest.TestCase):
 
     def test_non_object_rejected(self):
         self.assertTrue(check([]))
+
+    def test_quality_vocabulary_is_enforced(self):
+        self.assertTrue(mutated(lambda d: d['runtimeComponents'][0].update(quality='confirmed')))
+        self.assertTrue(mutated(lambda d: d['tlmConnections'][0].update(quality='')))
+        self.assertEqual(mutated(lambda d: d['tlmConnections'][0].update(quality='unknown')), [])
+
+    def test_unknown_values_are_reported_not_confirmed(self):
+        result = load_candidate(DOC)
+        self.assertTrue(result['ok'])
+        self.assertEqual(result['unknown'], ['$.staticClasses[0].baseClassRef'])
+        doc = copy.deepcopy(DOC)
+        doc['tlmConnections'][0]['quality'] = 'unknown'
+        self.assertIn('$.tlmConnections[0].quality', load_candidate(doc)['unknown'])
+
+    def test_snapshot_and_profile_differences(self):
+        doc = dict(copy.deepcopy(DOC), snapshotId='S1', profileId='P1')
+        self.assertEqual(load_candidate(doc, snapshot_id='S1', profile_id='P1')['unknown'],
+                         ['$.staticClasses[0].baseClassRef'])
+        wrong = load_candidate(doc, snapshot_id='S2', profile_id='P2')
+        self.assertFalse(wrong['ok'])
+        self.assertEqual(len(wrong['errors']), 2)
+        missing = load_candidate(DOC, snapshot_id='S1', profile_id='P1')
+        self.assertTrue(missing['ok'])
+        self.assertIn('$.snapshotId', missing['unknown'])
+        self.assertIn('$.profileId', missing['unknown'])
+
+    def test_loader_entry_delegates(self):
+        import model_loader
+        self.assertEqual(model_loader.load_uvm_environment_candidate(DOC), load_candidate(DOC))
+        self.assertFalse(model_loader.load_uvm_environment_candidate({'staticClasses': 1})['ok'])
 
 
 if __name__ == '__main__':
