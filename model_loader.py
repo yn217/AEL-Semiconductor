@@ -2451,7 +2451,37 @@ def load_chiplet_contract(records, *, snapshot, profile):
     return accepted, problems
 
 
-SOC_CANDIDATE_SCHEMA = Path(__file__).resolve().parent / "schemas/soc-consistency-candidate.schema.json"
+ELABORATED_SCHEMA = Path(__file__).resolve().parent / "schemas/elaborated-design-candidate.schema.json"
+
+
+@lru_cache(maxsize=1)
+def elaborated_validator():
+    from jsonschema import Draft202012Validator
+    return Draft202012Validator(read_object(ELABORATED_SCHEMA))
+
+
+def load_elaborated_candidate(record):
+    """Check a docs/92 8.1 adapter result. Returns (accepted, problems); L1 never stands in for L3."""
+    if not isinstance(record, dict):
+        return None, [dict(code="not_object")]
+    error = next(iter(sorted(elaborated_validator().iter_errors(record), key=lambda e: e.json_path)), None)
+    if error:
+        return None, [dict(code="schema", message=error.message[:240])]
+    levels = ("L1", "L2", "L3")
+    quality, problems = record["quality"], []
+    if record["stage"] == "parse" and quality not in ("L1", "unknown"):
+        problems.append(dict(code="parse_overclaim"))
+    above = list(levels) if quality == "unknown" else list(levels[levels.index(quality) + 1:])
+    if not set(above) <= set(record["unsupported"]):
+        problems.append(dict(code="unsupported_not_declared"))
+    if quality in levels and quality in record["unsupported"]:
+        problems.append(dict(code="quality_listed_unsupported"))
+    if quality != "unknown" and not record["coveredFiles"]:
+        problems.append(dict(code="quality_without_coverage"))
+    return (None if problems else record), problems
+
+
+SOC_CANDIDATE_SCHEMA =Path(__file__).resolve().parent / "schemas/soc-consistency-candidate.schema.json"
 
 
 @lru_cache(maxsize=1)

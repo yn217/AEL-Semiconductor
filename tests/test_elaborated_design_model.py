@@ -105,5 +105,113 @@ class AdapterTests(unittest.TestCase):
             ea.make_result("parse", "L3", [], [], [], "d", "v")
 
 
+class MacroScopeTests(unittest.TestCase):
+    UNITS = [dict(id="U1", sources=["a.sv"], defines=[["X", "1"], ["Y", "2"]], includeDirs=["i1", "i2"]),
+             dict(id="U2", sources=["b.sv"], defines=[["X", "9"]])]
+
+    def test_unit_macro_scope_and_order_are_kept(self):
+        p = ea.normalize_profile(dict(deepcopy(PROFILE), compilationUnits=self.UNITS))
+        self.assertEqual(p["compilationUnits"][0]["defines"], [["X", "1"], ["Y", "2"]])
+        self.assertEqual(p["compilationUnits"][0]["includeDirs"], ["i1", "i2"])
+        self.assertEqual(p["compilationUnits"][1]["defines"], [["X", "9"]])
+        self.assertEqual(p["compilationUnits"][1]["includeDirs"], [])
+
+    def test_unit_macro_scope_changes_digest(self):
+        base = digest(compilationUnits=self.UNITS)
+        swapped = deepcopy(self.UNITS)
+        swapped[0]["defines"].reverse()
+        self.assertNotEqual(digest(compilationUnits=swapped), base)
+        swapped = deepcopy(self.UNITS)
+        swapped[0]["includeDirs"].reverse()
+        self.assertNotEqual(digest(compilationUnits=swapped), base)
+        swapped = deepcopy(self.UNITS)
+        swapped[1]["defines"] = [["X", "8"]]
+        self.assertNotEqual(digest(compilationUnits=swapped), base)
+
+    def test_bad_unit_macro_scope_is_rejected(self):
+        for bad in (dict(id="U", sources=["a.sv"], defines=[["X", "1"], ["X", "2"]]),
+                    dict(id="U", sources=["a.sv"], includeDirs=["../x"]),
+                    dict(id="U", sources=["a.sv"], defines=[["X", "$(id)"]]),
+                    dict(id="U", sources=["a.sv"], other=1)):
+            with self.assertRaises(ea.ProfileError):
+                ea.normalize_profile(dict(deepcopy(PROFILE), compilationUnits=[bad]))
+
+
+class PyslangRunnerTests(unittest.TestCase):
+    def setUp(self):
+        try:
+            import pyslang  # noqa: F401
+        except ImportError:
+            self.skipTest("pyslang is not installed")
+        self.adapter = ea.Adapter("pyslang", "1.0", runner=ea.pyslang_runner)
+
+    def profile(self, **edits):
+        return dict(deepcopy(PROFILE), **edits)
+
+    def test_real_l1_parse_and_elaborate_cover_files_without_l3(self):
+        for result in (self.adapter.parse(PROFILE, SNAP), self.adapter.elaborate(PROFILE, SNAP)):
+            self.assertEqual(result["quality"], "L1")
+            self.assertEqual(result["coveredFiles"], ["a.sv", "b.sv"])
+            self.assertEqual(result["coveredScopes"], ["U1"])
+            self.assertEqual(result["unsupported"], ["L2", "L3"])
+
+    def test_syntax_error_gives_unknown_with_diagnostics(self):
+        snap = dict(SNAP, **{"a.sv": b"module top( ;; endmodule extra garbage ("})
+        result = self.adapter.parse(PROFILE, snap)
+        self.assertEqual(result["quality"], "unknown")
+        self.assertEqual(result["coveredFiles"], [])
+        self.assertTrue(result["diagnostics"])
+
+    def test_defines_and_include_dirs_reach_the_parser(self):
+        snap = dict(SNAP, **{"a.sv": b'`include "h.svh"\nmodule top; `ifdef NOPE\n bad bad (\n`endif endmodule',
+                             "inc/h.svh": b"`define H 1\n"})
+        self.assertEqual(self.adapter.parse(self.profile(), snap)["quality"], "L1")
+        self.assertEqual(self.adapter.parse(self.profile(includeDirs=["nowhere"]), snap)["quality"], "unknown")
+        snap["a.sv"] = b"module top; `ifdef A\n bad bad (\n`endif endmodule"
+        self.assertEqual(self.adapter.parse(self.profile(defines=[["A", "1"]]), snap)["quality"], "unknown")
+        self.assertEqual(self.adapter.parse(self.profile(defines=[["B", "1"]]), snap)["quality"], "L1")
+
+    def test_unit_macro_scope_is_not_guessed(self):
+        units = [dict(id="U1", sources=["a.sv", "b.sv"], defines=[["X", "1"]])]
+        result = self.adapter.parse(self.profile(compilationUnits=units), SNAP)
+        self.assertEqual(result["quality"], "unknown")
+
+
+class CandidateLoaderTests(unittest.TestCase):
+    def setUp(self):
+        import model_loader
+        self.load = model_loader.load_elaborated_candidate
+        ad = ea.Adapter("pyslang", "1.0", runner=lambda *a: dict(quality="L1", coveredFiles=["a.sv"]))
+        self.good = ad.elaborate(PROFILE, SNAP)
+
+    def test_adapter_result_is_accepted(self):
+        accepted, problems = self.load(self.good)
+        self.assertEqual(problems, [])
+        self.assertIs(accepted, self.good)
+
+    def test_unknown_result_is_accepted(self):
+        r = ea.Adapter("pyslang", "1.0").parse(PROFILE, SNAP)
+        self.assertEqual(self.load(r)[1], [])
+
+    def test_schema_violations_are_rejected(self):
+        for edit in (lambda r: r.pop("inputDigest"), lambda r: r.update(extra=1), lambda r: r.update(quality="L9"),
+                     lambda r: r.update(inputDigest="xyz"), lambda r: r.update(stage="lint")):
+            r = deepcopy(self.good)
+            edit(r)
+            self.assertEqual(self.load(r)[0], None)
+        self.assertEqual(self.load([])[1][0]["code"], "not_object")
+
+    def test_overclaims_are_rejected(self):
+        for edit, code in ((lambda r: r.update(stage="parse", quality="L3", unsupported=[]), "parse_overclaim"),
+                           (lambda r: r.update(quality="L3", unsupported=["L3"]), "quality_listed_unsupported"),
+                           (lambda r: r.update(unsupported=[]), "unsupported_not_declared"),
+                           (lambda r: r.update(coveredFiles=[]), "quality_without_coverage")):
+            r = deepcopy(self.good)
+            edit(r)
+            accepted, problems = self.load(r)
+            self.assertIsNone(accepted)
+            self.assertIn(code, [p["code"] for p in problems])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -5,7 +5,8 @@ import re
 
 LEVELS = ("L1", "L2", "L3")
 STAGES = ("parse", "elaborate")
-LANGUAGE_MODES = ("systemverilog-2017", "systemverilog-2012", "verilog-2005")
+# Only toolMode "pyslang" has a source (docs/13, docs/38). The languageMode values are not listed in docs/92 or docs/13.
+LANGUAGE_MODES =("systemverilog-2017", "systemverilog-2012", "verilog-2005")
 TOOL_MODES = ("pyslang",)
 RESULT_FIELDS = ("stage", "quality", "coveredFiles", "coveredScopes", "diagnostics", "inputDigest", "toolVersion")
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]*$")
@@ -81,12 +82,13 @@ def normalize_profile(profile):
         raise ProfileError("orderedSources has duplicates")
     units = []
     for unit in profile["compilationUnits"]:
-        if not (isinstance(unit, dict) and set(unit) == {"id", "sources"}):
-            raise ProfileError("compilationUnit needs exactly id and sources")
+        if not (isinstance(unit, dict) and {"id", "sources"} <= set(unit) <= {"id", "sources", "defines", "includeDirs"}):
+            raise ProfileError("compilationUnit needs id and sources, and may add defines and includeDirs")
         files = _list(unit, "sources", _path)
         if not set(files) <= set(ordered):
             raise ProfileError("compilationUnit references a source outside orderedSources")
-        units.append(dict(id=ident(unit["id"]), sources=files))
+        units.append(dict(id=ident(unit["id"]), sources=files, defines=_pairs(unit, "defines", r"[A-Za-z_]\w*"),
+                          includeDirs=_list(unit, "includeDirs", _path) if "includeDirs" in unit else []))
     if not units:
         raise ProfileError("at least one compilationUnit is required")
     env = profile["allowedEnvironment"]
@@ -138,8 +140,45 @@ def make_result(stage, quality, covered_files, covered_scopes, diagnostics, dige
         raise ValueError("unknown quality: %r" % (quality,))
     if stage == "parse" and quality not in ("L1", "unknown"):
         raise ValueError("a parse result cannot claim " + quality)
-    return dict(stage=stage, quality=quality, coveredFiles=sorted(covered_files), coveredScopes=list(covered_scopes),
+    return dict(kind="ElaborationAdapterResult", schemaVersion=1, stage=stage, quality=quality, coveredFiles=sorted(covered_files), coveredScopes=list(covered_scopes),
                 diagnostics=list(diagnostics), inputDigest=digest, toolVersion=tool_version, unsupported=sorted(unsupported))
+
+
+def pyslang_runner(stage, profile, snapshot):
+    """Real L1 runner: syntax-parses every unit with pyslang. It never claims L2/L3.
+
+    A unit's own defines/includeDirs (macro scope) have no specified relation to the profile-level ones,
+    so a profile that uses them gets quality unknown instead of a guessed merge.
+    """
+    import tempfile
+    from pathlib import Path
+    import pyslang as slang
+    if any(u["defines"] or u["includeDirs"] for u in profile["compilationUnits"]):
+        return dict(quality="unknown", diagnostics=[dict(severity="error",
+                    message="unit-level macro scope is not interpreted by this runner")])
+    with tempfile.TemporaryDirectory(prefix="sael-l1-") as tmp:
+        root = Path(tmp)
+        for name, data in snapshot.items():
+            target = root / _path(name)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(bytes(data))
+        manager = slang.SourceManager()
+        pre = slang.parsing.PreprocessorOptions()
+        pre.predefines = ["%s=%s" % (k, v) for k, v in profile["defines"]]
+        pre.additionalIncludePaths = [str(root / d) for d in profile["includeDirs"]]
+        bag = slang.Bag()
+        bag.preprocessorOptions = pre
+        diagnostics, covered = [], []
+        for unit in profile["compilationUnits"]:
+            tree = slang.syntax.SyntaxTree.fromFiles([str(root / s) for s in unit["sources"]], manager, bag)
+            errors = [d for d in tree.diagnostics if d.isError()]
+            for line in slang.DiagnosticEngine.reportAll(manager, errors).splitlines() if errors else []:
+                diagnostics.append(dict(severity="error", unit=unit["id"], message=line))
+            if not errors:
+                covered += unit["sources"]
+    failed = bool(diagnostics)
+    return dict(quality="unknown" if failed else "L1", coveredFiles=[] if failed else covered,
+                coveredScopes=[] if failed else [u["id"] for u in profile["compilationUnits"]], diagnostics=diagnostics)
 
 
 class Adapter:
