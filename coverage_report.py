@@ -230,6 +230,19 @@ def map_memory_cells_to_obligations(cells, registrations, known_obligation_ids):
     return result
 
 
+def map_interrupt_candidates_to_obligations(registrations, mapping, known_obligation_ids):
+    """Map registered interrupt candidates to 09 obligations.
+
+    registrations: {candidate id: combination row id}; mapping: {candidate id: [obligation ids]}.
+    docs/09 states no interrupt obligation kind, so candidates absent from mapping stay unmapped;
+    nothing is inferred, evaluated or passed."""
+    unknown = set(mapping) - set(registrations)
+    if unknown:
+        raise ValueError("Mapping names an unregistered candidate: " + ", ".join(sorted(unknown)))
+    rows = [dict(id=row_id, candidateId=cid) for cid, row_id in registrations.items()]
+    return map_split_to_obligations(rows, {registrations[c]: ids for c, ids in mapping.items()}, known_obligation_ids)
+
+
 def summary(model):
     """Compute aggregate counts without retaining per-obligation report rows."""
     return report(model, summary_only=True)["summary"]
