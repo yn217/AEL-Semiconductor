@@ -27,6 +27,43 @@ class GapState:
     recheck_digest: str | None = None
 
 
+LABELS = {
+    "missing_candidate": "根拠なし・欠落疑い（未定義の確定ではない）",
+    "conflict_candidate": "矛盾疑い（要確認）",
+    "ambiguous": "解釈が複数（要確認）",
+    "incomplete_search": "探索未完了（未判定）",
+}
+
+
+def register_implicit_candidates(probes, rules, inspected_refs, searched_version, profile):
+    """Run implicit_gap and return (candidate GapStates, unjudged findings, all findings).
+
+    States are candidate/open and never confirmed; confirmation still needs gap_review.apply_action.
+    Persistence is the caller's job. Defined probes yield no state; incomplete_search is
+    returned apart because it is unjudged, not a candidate.
+    """
+    import implicit_gap
+    result = implicit_gap.register(probes, rules, inspected_refs, searched_version)
+    states, unjudged = [], []
+    for probe, finding in zip(probes, result["findings"]):
+        if finding["classification"] == "incomplete_search":
+            unjudged.append(finding)
+        elif finding in result["candidates"]:
+            ref = finding["probeRef"]
+            states.append(GapState(
+                gap_id="IMPL-" + ref[:16], revision=1, digest=ref, profile=profile,
+                target_refs=(probe["targetKey"] + ":" + probe["observableRef"],),
+                inspected_units=tuple(sorted(set(probe["requiredSourceRefs"]) & set(inspected_refs))),
+                missing_units=tuple(finding["missingUnits"])))
+    return states, unjudged, result["findings"]
+
+
+def implicit_gap_lines(findings):
+    """Display lines for non-defined findings; no number or specification is asserted."""
+    return [f"{f['probeRef'][:16]} [{f['classification']}] {LABELS[f['classification']]}"
+            for f in findings if f["classification"] in LABELS]
+
+
 def current_view(state, revision, digest, profile):
     if (state.revision, state.digest, state.profile) != (revision, digest, profile):
         return replace(state, review="stale")
