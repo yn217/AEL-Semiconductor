@@ -20,6 +20,9 @@ RTL/仕様原文を非破壊。外部送信は既定無効。秘密情報、生�
 UI変更では実操作に基づくライト/ダークのスクリーンショット、左右ジャンプ、複数範囲、Follow、ピン、版競合を確認。生成画像の貼付を実装としない。
 PRには実装範囲、対象ID、実行コマンド、結果、未達/制限、UI証跡を記載。テスト実行不能なら理由を明示。すべてのMUSTを満たすまでリリース完了としない。
 
+## 再編後の構成（DIR-01〜08）
+実装は `src/sael/`（CLI/サーバー/MCP。ルート直下の `sael.py` `serve.py` `sael_mcp.py` は互換ランチャー）、ビューワーは `viewer/` 配下の機能別ディレクトリ、契約は `contracts/`、参照オラクルは `tests/reference/`。新しいビューワーファイルは `viewer_paths.py` の `MOVED` に登録する。旧新パスは `inventory/` の記録と `python tools/dir08_path_map.py show <旧パス>` で確認し、手順は `inventory/MIGRATION-GUIDE.md`。変更後は `python tools/regression_suite.py` を実行し、`not-run` を合格と書かない。
+
 ## 最初の作業
 DEV-001技術スパイク、DEV-002画面シェル、DEV-003同期FIFO fixtureを独立タスクとして開始可能。実装前にschema/OpenAPI/DDLの検証を行い、契約の不整合は修正案を提示。未確定のパーサ・ライセンス・フレームワークを既決と扱わない。
 

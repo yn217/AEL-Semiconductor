@@ -212,6 +212,19 @@
 
 これらは初期契約案。同期FIFOの参照ファイルと構造化ドラフトは作成済みだが、製品Core/Workbenchの実装、正式なschema/OpenAPI/DDL検証、RTLコンパイル・シミュレーションは未実施。最初にDEV-001で妥当性を確認する。追加の4 IPは機能仕様ドラフトのみでRTL・SVA・実行結果は未作成。
 
+## 再編後の構成と全体回帰 (DIR-01〜08)
+
+| 場所 | 内容 |
+|---|---|
+| `src/sael/` | CLI(`cli`)、サーバー(`server`)、MCP(`integration`)。`sael.py`/`serve.py`/`sael_mcp.py` は互換ランチャー。他のルート直下モジュールは未移設 |
+| `viewer/{app,components,features,rendering,state,workers,services,styles}/` | ビューワー。旧フラットURLも配信 |
+| `contracts/{schemas,api,db}/` | 機械可読契約 |
+| `tests/reference/`, `tests/contract/candidates/` | 参照オラクルと候補シナリオ試験 |
+| `management/` | 要求・実装・検証の進捗台帳(生成物) |
+| `inventory/` | 移設台帳と旧新パス記録。手順は [移行ガイド](inventory/MIGRATION-GUIDE.md) |
+
+全体回帰: `python tools/regression_suite.py --report regression.json`。CIは `.github/workflows/regression.yml`(ubuntu/windows)。前提が無い工程は `not-run` と理由を記録し、合格とは扱わない。
+
 ## GUIプロトタイプ
 
 [デザイン方針と組合せ検証HTML](docs/mockups/README.md) — 発光なしのUIと決定表・動作組合せの設計参考。製品実装ではない。

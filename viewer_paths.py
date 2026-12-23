@@ -3,6 +3,8 @@
 MOVED = {
     "ai-judgment-compare.mjs": "features/ai-review/ai-judgment-compare.mjs",
     "ai-judgment-list.mjs": "features/ai-review/ai-judgment-list.mjs",
+    "ai-question-list.mjs": "features/ai-review/ai-question-list.mjs",
+    "gap-basis.mjs": "features/operation-combination/gap-basis.mjs",
     "performance-scale.mjs": "rendering/performance-scale.mjs",
     "accessibility.mjs": "components/accessibility.mjs",
     "address-space.mjs": "features/contracts/address-space.mjs",
