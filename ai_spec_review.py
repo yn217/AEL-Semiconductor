@@ -126,33 +126,59 @@ def validate_plan(plan, rules=RULES):
     return errors
 
 
-def issue_target_keys(plan, rules=RULES, applicability=None, case_scoped_rules=()):
-    """Core-issued keys: target x rule x profile (x case when the rule is case scoped).
+def issue_target_keys(plan, rules=RULES, applicability=None, case_scoped_rules=(),
+                      expectation_scoped_rules=(), expectations=None):
+    """Core-issued keys: target x rule x profile (x case, or x case x expectation).
 
     applicability maps (targetId, ruleId) to applicable/not_applicable; anything
     absent is "unknown" and still gets a key so nothing is silently dropped.
+    Which rules are case/expectation scoped is the caller's decision (docs do not
+    state it). expectations maps caseRef to its expectation refs and is required
+    for every case when expectation_scoped_rules is given.
     """
     errors = validate_plan(plan, rules)
     if errors:
         raise ValueError("; ".join(errors))
     applicability = applicability or {}
     scoped = set(case_scoped_rules)
-    unknown_rules = scoped - {r["id"] for r in rules}
+    exp_scoped = set(expectation_scoped_rules)
+    known = {r["id"] for r in rules}
+    unknown_rules = (scoped | exp_scoped) - known
     if unknown_rules:
-        raise ValueError("unknown case-scoped rules: " + ",".join(sorted(unknown_rules)))
-    if scoped and not plan["caseRefs"]:
+        raise ValueError("unknown scoped rules: " + ",".join(sorted(unknown_rules)))
+    if (scoped or exp_scoped) and not plan["caseRefs"]:
         raise ValueError("case-scoped rules require caseRefs")
+    pairs = []
+    if exp_scoped:
+        expectations = expectations or {}
+        extra = set(expectations) - set(plan["caseRefs"])
+        if extra:
+            raise ValueError("expectations for cases outside the plan: " + ",".join(sorted(extra)))
+        for case in plan["caseRefs"]:
+            refs = expectations.get(case)
+            if (not isinstance(refs, (list, tuple)) or not refs or len(set(refs)) != len(refs)
+                    or any(not isinstance(x, str) or not x for x in refs)):
+                raise ValueError("expectation-scoped rules need unique expectation refs for case " + case)
+            pairs += [(case, x) for x in sorted(refs)]
     keys = []
     for target in plan["sourceUnitRefs"] + plan["requirementRefs"]:
         for rule in sorted(rules, key=lambda r: r["id"]):
             state = applicability.get((target, rule["id"]), UNKNOWN)
             if state not in ("applicable", "not_applicable", UNKNOWN):
                 raise ValueError("invalid applicability " + repr(state))
-            for case in (plan["caseRefs"] if rule["id"] in scoped else [None]):
+            if rule["id"] in exp_scoped:
+                scopes = pairs
+            elif rule["id"] in scoped:
+                scopes = [(c, None) for c in plan["caseRefs"]]
+            else:
+                scopes = [(None, None)]
+            for case, expectation in scopes:
                 key = {"planId": plan["id"], "targetId": target, "ruleId": rule["id"],
                        "profileId": plan["profileId"], "applicability": state}
                 if case is not None:
                     key["caseRef"] = case
+                if expectation is not None:
+                    key["expectationRef"] = expectation
                 key["keyId"] = digest({k: v for k, v in key.items() if k != "applicability"})
                 keys.append(key)
     return keys
