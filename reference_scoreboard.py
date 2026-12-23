@@ -219,6 +219,20 @@ def classify_evidence(evidence, model, snapshot_id, profile_id):
     return dict(state="current", reason="")
 
 
+def select_evidence(evidence, snapshot_id, profile_id):
+    """Keep only evidence recorded for exactly this snapshot and profile; never mix others."""
+    if not snapshot_id or not profile_id:
+        return []
+    return [e for e in evidence if e.get("snapshot") == snapshot_id and e.get("profile") == profile_id]
+
+
+def summarize_actuals(evidence):
+    """List evidence ids that count as actual results; not-run, unrecorded and demo evidence are excluded."""
+    executed = [e["id"] for e in evidence
+                if not e.get("demo") and e.get("status") not in (None, "not_run")]
+    return dict(executed=executed)
+
+
 def cross_references(entries):
     """Link formula, monitor, scoreboard and expected/actual transactions in both directions."""
     ids = {e["id"] for e in entries}

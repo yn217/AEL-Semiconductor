@@ -95,19 +95,20 @@ class At(unittest.TestCase):
         with self.assertRaises(ValueError):
             links([dict(result="R2", spec_anchor="ANC-404", code_ref=None, evidence=None)])
 
-    @unittest.expectedFailure
     def test_at04_snapshot_profile_not_mixed(self):
         select = need("select_evidence")
-        ev = [dict(id="E1", snapshot="S1", profile="P1"), dict(id="E2", snapshot="S2", profile="P1"), dict(id="E3", snapshot="S1", profile="P2")]
+        ev = [dict(id="E1", snapshot="S1", profile="P1"), dict(id="E2", snapshot="S2", profile="P1"), dict(id="E3", snapshot="S1", profile="P2"), dict(id="E4")]
         self.assertEqual([e["id"] for e in select(ev, "S1", "P1")], ["E1"])
         self.assertEqual(select(ev, "S9", "P1"), [])
+        self.assertEqual(select(ev, None, None), [])
+        self.assertNotIn("E1", [e["id"] for e in select(ev, "S1", "P2")])
 
-    @unittest.expectedFailure
     def test_at05_unrun_and_demo_excluded(self):
         summarize = need("summarize_actuals")
-        ev = [dict(id="E1", status="pass", demo=False), dict(id="E2", status="not_run", demo=False), dict(id="E3", status="pass", demo=True)]
+        ev = [dict(id="E1", status="pass", demo=False), dict(id="E2", status="not_run", demo=False), dict(id="E3", status="pass", demo=True), dict(id="E4")]
         self.assertEqual(summarize(ev)["executed"], ["E1"])
         self.assertEqual(summarize([])["executed"], [])
+        self.assertEqual(summarize([dict(id="E5", status="fail")])["executed"], ["E5"])
 
 
 if __name__ == "__main__":
