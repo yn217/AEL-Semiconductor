@@ -4210,6 +4210,44 @@
         }
       }
     },
+    "/api/ras/{snapshot}": {
+      "get": {
+        "operationId": "readRasComparison",
+        "description": "Returns the snapshot-pinned RAS comparison (docs/46 9.4 candidate, not a formal type): injected bits, expected correction, syndrome class, notification and log rows per FaultInjection, with control runs separated from injection runs. A value the records do not state is null and its row status is unknown; weights above the declared guarantee and runs of another snapshot/profile are unknown, never a verdict.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "RAS comparison; status is unknown when no Protection/FaultInjection record exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "status", "controls", "injections"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "status": {"enum": ["ok", "unknown"]},
+                    "reason": {"type": "string"},
+                    "controls": {"type": "array", "items": {"type": "object"}},
+                    "injections": {"type": "array", "items": {"type": "object"}}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unexpected query.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/configuration-diff/{base}/{target}": {
       "get": {
         "operationId": "readConfigurationDiff",

@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict'
+import {rasRowsModel, renderRasComparison, acceptRasResponse} from '../viewer/features/contracts/ras-contract.mjs'
+
+class El {
+  constructor(tag) { this.tag = tag; this.dataset = {}; this.children = []; this.textContent = '' }
+  append(...c) { this.children.push(...c) }
+  replaceChildren() { this.children = [] }
+  all(pred, out = []) { for (const c of this.children) { if (pred(c)) out.push(c); c.all(pred, out) } return out }
+}
+const doc = {createElement: t => new El(t)}
+const row = (aspect, expected, observed, status) => ({aspect, expected, observed, status})
+const result = {
+  controls: [{run: 'control', targetRef: 'P1', stale: false, findings: [], rows: [row('injectedBits', [], [], 'match')]}],
+  injections: [
+    {run: 'injection', targetRef: 'P1', stale: false, findings: [], rows: [
+      row('injectedBits', [1], [1], 'match'), row('correctedValue', 5, 6, 'mismatch'), row('syndromeClass', undefined, 'S1', 'unknown')]},
+    {run: 'injection', targetRef: 'P1', stale: true, findings: [{code: 'OUT_OF_GUARANTEE'}], rows: [row('notification', 'irq', 'irq', 'unknown')]},
+  ],
+}
+
+// control and injection are separate sections
+const host = new El('div')
+renderRasComparison(doc, host, result)
+const sections = host.children.map(s => s.dataset.rasSection)
+assert.deepEqual(sections, ['control', 'injection'])
+assert.equal(host.children[0].children.length, 1)
+assert.equal(host.children[1].children.length, 2)
+
+// match / mismatch / unknown are distinguished; unknown never reads as a value or a match
+const rows = host.all(e => e.tag === 'tr')
+const byAspect = a => rows.filter(r => r.dataset.aspect === a)
+assert.equal(byAspect('correctedValue')[0].dataset.status, 'mismatch')
+const unknownRow = byAspect('syndromeClass')[0]
+assert.equal(unknownRow.dataset.status, 'unknown')
+assert.match(unknownRow.textContent, /未判定 \/ "S1" unknown$/)
+assert.doesNotMatch(unknownRow.textContent, /一致/)
+
+// a stale run and its finding are marked; a core "unknown" is never promoted to match even if values are equal
+const tables = host.all(e => e.tag === 'table')
+assert.equal(tables.filter(t => t.dataset.stale === 'true').length, 1)
+assert.equal(host.all(e => e.tag === 'caption')[0].dataset.findings, 'OUT_OF_GUARANTEE')
+assert.equal(byAspect('notification')[0].dataset.status, 'unknown')
+
+// abnormal: empty and undefined sections, unknown label for unexpected status
+renderRasComparison(doc, host, {})
+assert.equal(host.children.length, 2)
+assert.equal(rasRowsModel({injections: [{run: 'injection', findings: [], rows: [row('log', null, null, 'weird')]}]}).injections[0].rows[0].label, 'unknown')
+
+// version mismatch / invalid payload rejected
+assert.equal(acceptRasResponse({snapshotId: 'a'}, 'a').ok, true)
+assert.equal(acceptRasResponse({snapshotId: 'b'}, 'a').reason, 'snapshot-mismatch')
+assert.equal(acceptRasResponse(null, 'a').ok, false)
+console.log('ras contract gui ok')

@@ -567,6 +567,13 @@ bindLazyButton(fsmContractButton,async()=>{
   const {setupFsmContract}=await import('../features/contracts/fsm-contract.mjs')
   setupFsmContract(fsmContractButton,{request:fetch,snapshot})
 },error=>{$('notice').textContent=error.message})
+const rasContractButton=document.createElement('button')
+rasContractButton.textContent='RAS'
+diagnosticsButton.before(rasContractButton)
+bindLazyButton(rasContractButton,async()=>{
+  const {setupRasContract}=await import('../features/contracts/ras-contract.mjs')
+  setupRasContract(rasContractButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
 const artifactPaths=new Map()
 for(const file of files){
