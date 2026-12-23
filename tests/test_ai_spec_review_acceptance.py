@@ -5,6 +5,7 @@ implementation does not exist yet (finding evaluation, evidence checks,
 two-stage review, approval) FAIL explicitly; nothing is skipped or xfailed.
 """
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -34,7 +35,6 @@ def missing(findings):
 
 
 class Ai80(unittest.TestCase):
-    @unittest.expectedFailure
     def test_ai_80_01_missing_full_rule_detected_and_normal_not_flagged(self):
         review = need(self, "review_spec_text")
         self.assertTrue(missing(review(SPEC_NO_FULL_RULE)))
@@ -53,46 +53,65 @@ class Ai80(unittest.TestCase):
         self.assertTrue(r.reusable(prior, p))
         self.assertFalse(r.reusable(prior, p2))
 
-    @unittest.expectedFailure
     def test_ai_80_02_interrupted_queue_is_persisted_and_resumed(self):
-        need(self, "resume_review_queue")
+        p = plan()
+        keys = r.issue_target_keys(p)
+        done = [k["keyId"] for k in keys[:5]]
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "queue.json"
+            r.save_review_queue(path, p, keys, done=done)
+            out = r.resume_review_queue(path, p, keys)
+            self.assertEqual([i["keyId"] for i in out["items"]], [k["keyId"] for k in keys])
+            self.assertEqual(len(out["pending"]), len(keys) - 5)
+            self.assertFalse(set(done) & set(out["pending"]))
+            # a target lost from the saved file is re-queued, not dropped
+            r.save_review_queue(path, p, keys[:-1])
+            out = r.resume_review_queue(path, p, keys)
+            self.assertEqual(len(out["items"]), len(keys))
+            self.assertIn(keys[-1]["keyId"], out["pending"])
+            # fault: a queue saved under another rule set is refused
+            revised = [dict(x) for x in r.RULES]
+            revised[0]["title"] = "改版"
+            p2 = r.build_plan("S1", "P1", ["U1", "U2"], ["REQ-1", "REQ-2"], rules=revised)
+            with self.assertRaises(r.ReviewError):
+                r.resume_review_queue(path, p2, r.issue_target_keys(p2, rules=revised))
 
     def test_ai_80_03_model_invented_key_rejected(self):
         keys = r.issue_target_keys(plan())
         self.assertTrue(r.accept_model_key(keys[0], keys))
         self.assertFalse(r.accept_model_key(dict(keys[0], keyId="f" * 64), keys))
 
-    @unittest.expectedFailure
     def test_ai_80_03_nonexistent_evidence_and_version_mismatch_rejected(self):
         check = need(self, "validate_finding_evidence")
         spec = {"snapshotId": "S1", "text": SPEC_WITH_RULE}
         self.assertEqual(check({"snapshotId": "S1", "sourceAnchorRefs": [{"line": 2}]}, spec), [])
         self.assertTrue(check({"snapshotId": "S1", "sourceAnchorRefs": [{"line": 99}]}, spec))
         self.assertTrue(check({"snapshotId": "S0", "sourceAnchorRefs": [{"line": 2}]}, spec))
+        self.assertTrue(check({"snapshotId": "S1", "sourceAnchorRefs": [{"line": 0}]}, spec))
+        self.assertTrue(check({"snapshotId": "S1", "sourceAnchorRefs": ["x"]}, spec))
 
-    @unittest.expectedFailure
     def test_ai_80_04_candidate_not_auto_approved(self):
         add = need(self, "register_candidate")
         c = add({"classification": "missing_candidate"})
         self.assertNotEqual(c.get("status"), "approved")
         self.assertIsNone(c.get("approvedBy"))
+        forged = add({"classification": "missing_candidate", "status": "approved", "approvedBy": "ai"})
+        self.assertEqual(forged["status"], "candidate")
+        self.assertIsNone(forged["approvedBy"])
 
 
 class SrD(unittest.TestCase):
-    @unittest.expectedFailure
     def test_sr_d01_normal_full_simultaneous_not_missing(self):
         review = need(self, "review_spec_text")
         self.assertFalse(missing(review(SPEC_WITH_RULE)))
         self.assertTrue(missing(review(SPEC_NO_FULL_RULE)))
 
-    @unittest.expectedFailure
     def test_sr_d02_isolated_fixture_gives_missing_candidate(self):
         review = need(self, "review_spec_text")
         isolated = SPEC_NO_FULL_RULE.replace("Empty状態でreadは無視する。", "Empty状態の動作は別章。")
         self.assertTrue(missing(review(isolated)))
         self.assertFalse(missing(review(SPEC_WITH_RULE)))
 
-    @unittest.expectedFailure
     def test_sr_d03_conflict_vs_duplicate(self):
         review = need(self, "review_spec_text")
         self.assertNotIn("conflict_candidate", {f["classification"] for f in review(SPEC_DUP)})

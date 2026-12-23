@@ -401,6 +401,48 @@ def integrate(a_findings, b_findings, mechanical=(), issued_keys=None):
     return {'bundles': out, 'mechanicalEvidence': machine}
 
 
+def save_review_queue(path, plan, keys, done=()):
+    """Persist the review queue (target key x status) with the plan identity it was issued under."""
+    done = set(done)
+    queue = {k: plan[k] for k in ('id', 'snapshotId', 'profileId', 'ruleSetVersion', 'scopeDigest')}
+    queue['items'] = [{'keyId': k['keyId'], 'status': 'done' if k['keyId'] in done else 'pending'}
+                      for k in keys]
+    path = Path(path)
+    tmp = path.with_name(path.name + '.tmp')
+    tmp.write_text(json.dumps(queue, ensure_ascii=False, sort_keys=True), 'utf8')
+    tmp.replace(path)
+
+
+def resume_review_queue(path, plan, keys):
+    """Reload an interrupted queue. Refused if the plan/rule set changed; issued keys missing from the file are re-queued as pending."""
+    queue = json.loads(Path(path).read_text('utf8'))
+    if not reusable(queue, plan):
+        raise ReviewError('saved queue was made under another snapshot/profile/rule set/scope')
+    status = {i['keyId']: i['status'] for i in queue['items']}
+    items = [{'keyId': k['keyId'], 'status': status.get(k['keyId'], 'pending')} for k in keys]
+    return {'items': items, 'pending': [i['keyId'] for i in items if i['status'] != 'done']}
+
+
+def validate_finding_evidence(finding, spec):
+    """Errors for a finding whose evidence is absent from the spec or whose version differs. [] means usable."""
+    errors = []
+    if finding.get('snapshotId') != spec.get('snapshotId'):
+        errors.append('snapshot version mismatch')
+    lines = spec.get('text', '').splitlines()
+    for ref in finding.get('sourceAnchorRefs', []):
+        line = ref.get('line') if isinstance(ref, dict) else None
+        if isinstance(line, bool) or not isinstance(line, int) or not 1 <= line <= len(lines):
+            errors.append('source anchor not found: ' + repr(ref))
+    return errors
+
+
+def register_candidate(finding):
+    """Register an AI finding as a candidate only; approval fields are never taken from the input."""
+    c = {k: v for k, v in finding.items() if k not in ('status', 'approvedBy', 'approvedAt')}
+    c.update(status='candidate', approvedBy=None, approvedAt=None, autoApproved=False)
+    return c
+
+
 def falsification_outcome(bundle, falsification_succeeded):
     """Failed falsification never rejects the candidate; it goes to human review."""
     bundle = dict(bundle)
