@@ -98,6 +98,31 @@ class ProductIntegrationTest(unittest.TestCase):
     def test_no_rate_conversion(self):
         self.assertIn("FORBIDDEN_RATE:releaseRate", pir.check_review(self.mod(releaseRate=0.9)))
 
+    def test_rate_keys_nested_and_all_names(self):
+        for k in sorted(pir.FORBIDDEN_RATE_KEYS):
+            self.assertIn(f"FORBIDDEN_RATE:{k}", pir.check_review(self.mod(**{k: 1})))
+        r = self.mod(verification=dict(result="pass", detail=[{"releaseRate": 0.5}]))
+        self.assertIn("FORBIDDEN_RATE:verification.detail[0].releaseRate", pir.check_review(r))
+
+    def test_rev01_document_coverage(self):
+        docs = ["docs/100-product-integration-acceptance.md", "docs/01-product-requirements.md"]
+        self.assertIn("DOCUMENT_NOT_COVERED:docs/01-product-requirements.md",
+                      pir.check_review(GOOD, CUR, docs))
+        self.assertEqual(pir.check_review(GOOD, CUR, docs[:1]), [])
+        other = self.mod(reviewId="REV-02")
+        self.assertEqual(pir.check_review(other, CUR, docs), [])
+
+    def test_save_load_round_trip(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(pir.load_reviews(Path(d) / "none"), [])
+            pir.save_review(GOOD, d)
+            loaded = pir.load_reviews(d)
+            self.assertEqual(loaded, [GOOD])
+            self.assertEqual(pir.summarize(loaded, CUR)["reviews"]["REV-01"], "pass")
+            with self.assertRaises(ValueError):
+                pir.save_review(self.mod(reviewId="REV-99"), d)
+
     def test_summary_missing_reviews_unknown(self):
         s = pir.summarize([GOOD], CUR)
         self.assertEqual(s["reviews"]["REV-01"], "pass")
