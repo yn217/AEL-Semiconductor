@@ -3,9 +3,31 @@
 Core-only judgement. Anything the policy does not state is returned as "unknown", never guessed.
 """
 import math
+import struct
 
 CLASSES = ("match", "value_mismatch", "order_violation", "extra", "duplicate", "stale_epoch", "ambiguous", "unknown")
 ORIGINS = ("spec", "approved_input")
+
+
+def _ordered(x):
+    """Map a float64 to an integer so that adjacent representable values differ by 1."""
+    bits = struct.unpack(">q", struct.pack(">d", x))[0]
+    return bits if bits >= 0 else -(bits & 0x7FFFFFFFFFFFFFFF)
+
+
+def check_error_budget(budget, observed):
+    """docs/38 ErrorBudget {metric,limit,domain,zeroReferencePolicy} plus the required statistic (max or mean).
+
+    observed maps statistic name to the measured error. A mean never satisfies a max requirement.
+    """
+    stat = budget.get("statistic")
+    if stat not in ("max", "mean") or budget.get("limit") is None:
+        return dict(status="unknown", detail="statistic or limit not stated")
+    if stat not in observed:
+        extra = " (mean error cannot satisfy a max-error requirement)" if stat == "max" and "mean" in observed else ""
+        return dict(status="unknown", detail="required statistic %r not observed%s" % (stat, extra))
+    ok = observed[stat] <= budget["limit"]
+    return dict(status="ok" if ok else "mismatch", detail="%s error %r limit %r" % (stat, observed[stat], budget["limit"]))
 
 
 def _compare_field(rule, expected, actual):
@@ -23,8 +45,29 @@ def _compare_field(rule, expected, actual):
         if policy == "mismatch":
             return "mismatch", "specialValuePolicy=mismatch"
         return "unknown", "unrecognized specialValuePolicy"
+    domain = rule.get("domain")
+    if domain is not None and isinstance(expected, (int, float)):
+        lo, hi = domain.get("min"), domain.get("max")
+        if (lo is not None and expected < lo) or (hi is not None and expected > hi):
+            return "unknown", "expected value outside ErrorBudget domain"
     if metric == "exact":
         return ("ok" if expected == actual else "mismatch"), "exact"
+    if metric == "bit_exact":
+        if isinstance(expected, float) or isinstance(actual, float):
+            if not (isinstance(expected, float) and isinstance(actual, float)):
+                return "mismatch", "bit_exact: float vs non-float"
+            same = struct.pack(">d", expected) == struct.pack(">d", actual)
+        else:
+            same = type(expected) is type(actual) and expected == actual
+        return ("ok" if same else "mismatch"), "bit_exact"
+    if metric == "ulp":
+        limit = rule.get("limit")
+        if limit is None:
+            return "unknown", "ulp metric without limit"
+        if rule.get("format") != "float64" or not isinstance(expected, float) or not isinstance(actual, float):
+            return "unknown", "ulp metric needs format=float64 and float values"
+        dist = abs(_ordered(expected) - _ordered(actual))
+        return ("ok" if dist <= limit else "mismatch"), "ulp err=%r limit=%r" % (dist, limit)
     if metric in ("abs", "rel"):
         limit = rule.get("limit")
         if limit is None:
@@ -67,15 +110,25 @@ class Scoreboard:
         self._seq = 0
         self._pending = []
         self._done = []  # matched expected records, kept to recognise duplicates
+        self._dut_fields = []
+        self._unclaimed = []
         self.results = []
 
-    def accept(self, key, fields, origin, time=0, source_refs=()):
-        """Register an expected transaction at its accept event. Expectations must not be derived from DUT output."""
+    def accept(self, key, fields, origin, time=0, source_refs=(), profile_id=None):
+        """Register an expected transaction at its accept event. Expectations must not be derived from DUT output.
+
+        Beyond the origin label, an expectation is rejected when it is the very object a DUT response carried, or
+        when it equals a DUT response for the same key and epoch that no expectation had claimed (copied after the fact).
+        """
         if origin not in ORIGINS:
             raise ValueError("expected values must come from the spec or approved input, not %r" % (origin,))
+        if any(fields is f for f in self._dut_fields):
+            raise ValueError("expected fields are the DUT response object")
+        if any(k == key and e == self.epoch and f == dict(fields) for k, e, f in self._unclaimed):
+            raise ValueError("expected fields copy an unclaimed DUT response")
         self._seq += 1
         exp = dict(key=key, epoch=self.epoch, acceptOrder=self._seq, expectedFields=dict(fields),
-                   sourceRefs=list(source_refs), acceptTime=time)
+                   sourceRefs=list(source_refs), acceptTime=time, profileId=profile_id)
         self._pending.append(exp)
         return exp
 
@@ -98,11 +151,17 @@ class Scoreboard:
         self.results.append(r)
         return r
 
-    def respond(self, key, fields, epoch=None, time=0, ref=None):
+    def respond(self, key, fields, epoch=None, time=0, ref=None, profile_id=None):
         actual = dict(key=key, fields=dict(fields), ref=ref)
         epoch = self.epoch if epoch is None else epoch
         ev = dict(time=time)
+        self._dut_fields.append(fields)
         same = [e for e in self._pending if e["key"] == key and e["epoch"] == epoch]
+        if not same:
+            self._unclaimed.append((key, epoch, dict(fields)))
+        if profile_id is not None and any(e["profileId"] is not None and e["profileId"] != profile_id for e in same):
+            return self._emit("unknown", same[0], actual,
+                              [dict(field=None, status="unknown", detail="expectation recorded for a different profile")], ev)
         if not same:
             if any(d["key"] == key and d["epoch"] == epoch for d in self._done):
                 return self._emit("duplicate", None, actual, [], ev)

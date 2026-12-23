@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,6 +73,23 @@ def header(rows):
         raise ValueError('Incomplete decision table')
     return ('struct DecisionRow { const char* id; int rst, pre, wr, rd, wa, ra, post, valid; };\n'
             'static const DecisionRow decision_rows[] = {\n' + ',\n'.join(lines) + '\n};\n')
+
+
+def score_decisions(observed):
+    """Score DUT decision observations ({row id: post fields}) against the oracle through the scoreboard.
+
+    Expectations come only from the oracle file (origin spec); observed values are never fed back into them.
+    """
+    sys.path.insert(0, str(ROOT))
+    from reference_scoreboard import Scoreboard
+    doc = json.loads(ORACLE.read_text(encoding='utf8'))
+    digest = sha256(ORACLE.read_bytes()).hexdigest()
+    board = Scoreboard(dict(orderingRule=dict(sameId='ordered', crossId='free'), resetRule='flush', fieldRules={}))
+    for row in doc['rows']:
+        board.accept(row['id'], row['expected'], 'spec', source_refs=[ORACLE.name + '@' + digest, *row['requirementRefs']])
+    for row_id, fields in observed.items():
+        board.respond(row_id, fields, ref=row_id)
+    return board.results, board.finish(0, terminated=True)
 
 
 def input_digests(sva=False):
