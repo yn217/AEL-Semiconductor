@@ -2814,7 +2814,9 @@ def check_soc_evaluation_fixture(obj, root=None):
             errors.append(f"instance {name} references undeclared fixture {inst['fixtureRef']}")
         for key, want in SOC_SHAPES.get(name, {}).items():
             got = inst.get("shape", {}).get(key)
-            if got is not None and got != want:
+            if got is None:
+                errors.append(f"instance {name} shape {key} is not stated (must be {want})")
+            elif got != want:
                 errors.append(f"instance {name} shape {key} must be {want}")
     for missing in sorted(set(SOC_INSTANCE_FIXTURES) - names):
         errors.append(f"missing instance {missing}")

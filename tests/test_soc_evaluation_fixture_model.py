@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -72,6 +73,38 @@ class Soc(unittest.TestCase):
 
     def test_execution_claim_rejected(self):
         self.bad(lambda o: o.update(executionStatus="pass"), "executionStatus")
+
+    def test_missing_shape_key_rejected(self):
+        self.bad(lambda o: o["instances"][3]["shape"].pop("vcs"), "shape vcs is not stated")
+
+    def test_missing_shape_object_rejected(self):
+        self.bad(lambda o: o["instances"][2].pop("shape"), "shape requesters is not stated")
+
+    def test_null_shape_value_rejected(self):
+        self.bad(lambda o: o["instances"][4]["shape"].update(banks=None), "banks")
+
+    def test_schema_version_difference_rejected(self):
+        self.bad(lambda o: o.update(schemaVersion="0.2-candidate"), "schemaVersion")
+
+    def test_kind_difference_rejected(self):
+        self.bad(lambda o: o.update(kind="SocEvaluationFixture"), "kind")
+
+    def test_existing_ip_norms_pinned_for_every_candidate_fixture(self):
+        import soc_eval_manifest as sm
+        manifest = json.loads(sm.MANIFEST.read_text(encoding="utf-8"))
+        self.assertEqual(sm.check(manifest), [])
+        pinned = manifest["artifactDigests"]
+        for f in good()["fixtures"]:
+            mine = [k for k in pinned if k.startswith(f["path"] + "/")]
+            self.assertTrue(any("/specs/" in k for k in mine), f["id"])
+            self.assertTrue(any("/rtl/" in k for k in mine), f["id"])
+
+    def test_pinned_ip_norm_change_detected(self):
+        import soc_eval_manifest as sm
+        manifest = json.loads(sm.MANIFEST.read_text(encoding="utf-8"))
+        key = "examples/noc_credit/rtl/noc_credit.sv"
+        manifest["artifactDigests"][key] = "sha256:0"
+        self.assertIn(("artifact.digest_mismatch", key), sm.check(manifest))
 
     def test_bridge_mismatch(self):
         self.bad(lambda o: o["connections"][0].update(to="u_l2"), "does not match")
