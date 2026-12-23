@@ -96,6 +96,25 @@ def instance_domains(page, clock_ports, reset_ports=()):
     return rows
 
 
+def module_interface(model, module):
+    """Ports and integer parameter defaults of one unambiguous module, read from the model's RTL.
+    Types and clock/reset domains are not inferred from RTL."""
+    page = children(model, module, 0, 1)
+    if page["status"] != "available":
+        return {"module": module, "status": page["status"], "ports": [], "parameters": []}
+    artifact = page["artifactId"]
+    index = model.sv_module_indexes.get_or_build((artifact, module), lambda: None)
+    ports, error = index.module_ports(module)
+    parameters, perror = index.module_parameters(module)
+    if error or perror:
+        return {"module": module, "status": "unsupported", "reason": error or perror,
+                "artifactId": artifact, "ports": [], "parameters": []}
+    return {"module": module, "status": "available", "artifactId": artifact,
+            "ports": [{"name": n, "direction": p["direction"], "width": p["width"]}
+                      for n, p in ports.items()],
+            "parameters": [{"name": n, "default": v} for n, v in parameters.items()]}
+
+
 def children(model, module, start=0, size=50, signal=None):
     if not 0 <= start <= 1_000_000 or not 1 <= size <= 100:
         raise ValueError("invalid hierarchy page")
