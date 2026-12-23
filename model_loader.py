@@ -2715,6 +2715,41 @@ def environment_differences(profile, reference):
     return diffs
 
 
+def save_benchmark_profile(path, profile):
+    """Validate and persist one BenchmarkProfile as JSON."""
+    doc = load_performance_scale_candidate({'version': '0.24-candidate', 'profiles': [profile]})
+    Path(path).write_text(json.dumps(doc['profiles'][0], ensure_ascii=False, indent=2, sort_keys=True), encoding='utf-8')
+
+
+def load_benchmark_profile(path):
+    """Read back a saved BenchmarkProfile, re-validating it."""
+    profile = read_object(Path(path))
+    return load_performance_scale_candidate({'version': '0.24-candidate', 'profiles': [profile]})['profiles'][0]
+
+
+def compare_environment(profile, reference):
+    """Result record that states environment differences and per-item standard-environment status."""
+    diffs = environment_differences(profile, reference)
+    return {'profileId': profile.get('id'), 'referenceId': reference.get('id'),
+            'comparable': not diffs, 'differences': {k: list(v) for k, v in diffs.items()},
+            'standardEnvironment': standard_environment_check(profile)}
+
+
+INITIAL_INDEX_OPERATION = 'initial_indexing'
+
+
+def operation_goal_state(operation_id):
+    """P0 p95 goal for an operation; initial indexing is measured separately with no fixed goal (unknown)."""
+    if operation_id == INITIAL_INDEX_OPERATION:
+        return {'operationId': operation_id, 'goalMs': None, 'state': 'unknown'}
+    goals = {'initial_display': P0_TARGETS['initial_interactive_p95_ms'],
+             'select_counterpart': P0_TARGETS['cached_select_to_counterpart_p95_ms'],
+             'open_10k_file': P0_TARGETS['uncached_10k_line_open_p95_ms']}
+    if operation_id not in goals:
+        return {'operationId': operation_id, 'goalMs': None, 'state': 'unknown'}
+    return {'operationId': operation_id, 'goalMs': goals[operation_id], 'state': 'defined'}
+
+
 SOC_FIXTURE_STAGES = {"sync_fifo": "MVP", "async_fifo": "M3", "axi_write_arbiter": "M3",
                       "l2_mshr": "M5", "noc_credit": "M5"}
 SOC_INSTANCE_FIXTURES = {"u_host": None, "u_dma": None, "u_arb": "axi_write_arbiter", "u_noc": "noc_credit",
