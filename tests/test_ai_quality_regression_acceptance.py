@@ -1,8 +1,7 @@
 """docs/88 §5/§7.4 acceptance (AI-88-01..04, QA-D01..D08): normal/fault pairs.
 
 Expected values are fixed by docs/88 and tests/contracts/ai-harness-cases.json, not copied from
-implementation output. QA-D01..D08 target the not-yet-existing module `ai_quality_regression`
-(API named below); until it exists those tests fail on purpose (never skipped).
+implementation output. Tests that fail stay failing; none is skipped or marked expectedFailure.
 """
 import importlib
 import json
@@ -98,9 +97,9 @@ class AI8802(unittest.TestCase):
         self.assertEqual(sorted(restored.targets), sorted(ks))
         self.assertEqual(restored.counts()['unprocessed'], 7)
 
-    @unittest.expectedFailure
     def test_resume_fault_lost_target_is_detected(self):
         r, ks = run_with(3)
+        self.assertEqual(sorted(GenerationRun.from_json(r.to_json(), expected_keys=ks).targets), sorted(ks))
         data = json.loads(r.to_json())
         del data['targets'][ks[0]]
         with self.assertRaises(GenerationError):
@@ -197,13 +196,12 @@ class QAD(unittest.TestCase):
         self.assertEqual((m['num'], m['den']), (1, 4))
         self.assertEqual(run([])['num'], 0)
 
-    @unittest.expectedFailure
     def test_d05_gold_leak_detected(self):
         gold = {'goldIds': ['G-1'], 'goldDigest': 'dg'}
+        self.assertTrue(qa().gold_leaks({'units': [{'unitId': 'u1', 'text': 'digest dg'}]}, gold)['leaked'])
         self.assertFalse(qa().gold_leaks({'units': [{'unitId': 'u1', 'text': 'spec'}]}, gold)['leaked'])
         self.assertTrue(qa().gold_leaks({'units': [{'unitId': 'u1', 'text': 'see G-1'}]}, gold)['leaked'])
 
-    @unittest.expectedFailure
     def test_d06_stop_at_50_keeps_remaining(self):
         i, e = self._expect('GEN-D01')
         keys = [key(n) for n in range(i['targets'])]
@@ -215,19 +213,23 @@ class QAD(unittest.TestCase):
             for k in b['targets']:
                 r.independent_review(k, 'rev', 'gen', OK_CHECK)
             done += len(b['targets'])
+        r.enumerate_targets()
         c = r.counts()
         self.assertEqual(c['targetsProcessed'], 50)
         self.assertTrue(c['partial'])
-        self.assertEqual(c['targetsTotal'] - c['targetsProcessed'], e['remaining'])
+        self.assertTrue(c['enumerationComplete'])
+        self.assertEqual(c['targetsRegistered'], 120)
+        self.assertEqual(c['unprocessed'], e['remaining'])
+        self.assertEqual(c['byState']['queued'], e['remaining'])
 
-    @unittest.expectedFailure
     def test_d07_unexecuted_not_pass(self):
         q = qa()
+        self.assertNotEqual(q.verdict({}), 'PASS')
+        self.assertNotEqual(q.verdict({'executed': True}), 'PASS')
         self.assertNotEqual(q.verdict({'executed': False, 'failures': 0}), 'PASS')
         self.assertEqual(q.verdict({'executed': True, 'failures': 0}), 'PASS')
         self.assertNotEqual(q.verdict({'executed': True, 'failures': 1}), 'PASS')
 
-    @unittest.expectedFailure
     def test_d08_baseline_same_input(self):
         q = qa()
         a = {'inputDigest': 'x', 'model': 'm1', 'recall': 0.5}

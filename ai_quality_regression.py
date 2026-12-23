@@ -245,6 +245,34 @@ def compare_runs(before, after):
                 regressions=regressed, unmatched=sorted(set(b) ^ set(a)))
 
 
+def verdict(run):
+    """PASS only for an executed run with zero failures; an unexecuted or unmeasured run is never PASS."""
+    if run.get('executed') is not True:
+        return 'NOT_RUN' if run.get('executed') is False else 'UNKNOWN'
+    failures = run.get('failures')
+    if type(failures) is not int or failures < 0:
+        return 'UNKNOWN'
+    return 'PASS' if failures == 0 else 'FAIL'
+
+
+def gold_leaks(context, gold):
+    """context: {units:[{unitId, text}]}; gold: {goldIds[], goldDigest?}. Units whose text contains a gold id/digest."""
+    secrets = {s for s in list(gold.get('goldIds') or []) + [gold.get('goldDigest')] if s}
+    hits = [dict(unitId=u.get('unitId'), secret=s)
+            for u in context.get('units') or []
+            for s in sorted(secrets) if s in str(u.get('text', ''))]
+    return dict(leaked=bool(hits), hits=hits)
+
+
+def compare_baseline(base, other):
+    """Compare two runs on the same input only. recallDelta = other - base; None when either recall is missing."""
+    if not base.get('inputDigest') or base.get('inputDigest') != other.get('inputDigest'):
+        raise ValueError('inputDigest differs or missing')
+    a, b = base.get('recall'), other.get('recall')
+    delta = b - a if type(a) in (int, float) and type(b) in (int, float) else None
+    return dict(inputDigest=base['inputDigest'], recallDelta=delta)
+
+
 def check_gold_change(old, new, remeasured_digests=()):
     """A gold change needs a different version, a reason, and a re-measurement on the new digest."""
     problems = []

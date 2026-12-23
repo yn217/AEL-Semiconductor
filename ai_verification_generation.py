@@ -211,10 +211,15 @@ class GenerationRun:
                           ensure_ascii=False, sort_keys=True)
 
     @classmethod
-    def from_json(cls, text, keys=()):
+    def from_json(cls, text, keys=(), expected_keys=None):
         """Resume a saved run. In-flight targets lost their response, so they return to queued (no target is dropped).
-        `keys` supplies the remaining lazy enumeration; already registered keys are skipped."""
+        `keys` supplies the remaining lazy enumeration; already registered keys are skipped.
+        `expected_keys`, when given, must all be registered in the saved run or GenerationError is raised."""
         d = json.loads(text)
+        if expected_keys is not None:
+            lost = [k for k in expected_keys if k not in d['targets']]
+            if lost:
+                raise GenerationError(f'{len(lost)} target(s) lost in saved run: {lost[0]}')
         run = cls(d['snapshot'], d['profile'], keys, anchors={k: set(v) for k, v in d['anchors'].items()},
                   batch_limit=d['batchLimit'], max_attempts=d['maxAttempts'])
         run.targets, run.candidates = d['targets'], d['candidates']
