@@ -1,5 +1,5 @@
 """Memory / SRAM data types (docs/42 §9.1). CANDIDATE contract: docs/42 §8 leaves schema/API undecided, so this is a
-library plus schemas/memory-contract-candidate.schema.json with no loader, API, DB or GUI link.
+library plus schemas/memory-contract-candidate.schema.json; model_loader.load_memory_candidate wraps it. No API, DB or GUI link.
 
 Nothing is inferred: an absent priority, latency or readResult is reported, never defaulted; 'unknown' stays 'unknown';
 a collision rule on a write/write pair without a priority is flagged instead of picking a winner. Port kinds and the

@@ -2458,6 +2458,26 @@ def load_chiplet_contract(records, *, snapshot, profile):
     return accepted, problems
 
 
+def load_memory_candidate(records, *, snapshot, profile):
+    """Check docs/42 9.1 candidate records. Returns (accepted, problems); nothing is defaulted or repaired."""
+    import memory_model
+    records = list(records or [])
+    problems, fresh = [], []
+    for index, record in enumerate(records):
+        ok = isinstance(record, dict)
+        where = record.get("id") if ok and isinstance(record.get("id"), str) else "#%d" % index
+        if ok and (record.get("snapshotId") != snapshot or profile not in (record.get("profiles") or [])):
+            problems.append({"id": where, "code": "stale", "detail": "snapshot/profile mismatch"})
+        else:
+            fresh.append(record)
+    for finding in memory_model.check_model(fresh):
+        problems.append({"id": finding.get("id"), "code": finding["code"],
+                         "detail": finding.get("field") or finding.get("ref") or ""})
+    bad = {p["id"] for p in problems}
+    accepted = [r for r in fresh if isinstance(r, dict) and r.get("id") not in bad]
+    return accepted, problems
+
+
 SOC_CANDIDATE_SCHEMA = Path(__file__).resolve().parent / "schemas/soc-consistency-candidate.schema.json"
 
 
