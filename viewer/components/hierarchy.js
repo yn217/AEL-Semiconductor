@@ -309,6 +309,24 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
         }
         container.append(button,result)
       }
+      if(start===0&&ancestors.length===1){
+        const button=element('button','電源契約'), result=element('div')
+        button.onclick=async()=>{
+          try{
+            const response=await fetch('/api/v1/power-contract/view?'+new URLSearchParams({snapshot:snapshotId}),{headers})
+            if(!response.ok)throw Error('電源契約を取得できません。')
+            const body=await response.json()
+            const {renderPowerContract}=await import('/power-contract.mjs')
+            result.replaceChildren()
+            if(body.data.status!=='available'){result.textContent='未判定: '+(body.data.reason||'電源契約なし');return}
+            for(const item of body.data.items){
+              const host=element('div');host.dataset.powerItem=item.id;result.append(host)
+              renderPowerContract(host,item.view,{onSelect:row=>{result.dataset.selected=JSON.stringify({id:row.id,anchor:row.anchor??null,snapshot:body.snapshotId,profile:item.view.profileId})}})
+            }
+          }catch(error){result.textContent=error.message}
+        }
+        container.append(button,result)
+      }
       if(!data.total)container.append(element('small',' 直接のインスタンス宣言なし'))
       for(const edge of data.items){
         const row=element('details'), summary=element('summary',edge.instance+' · '+edge.module+

@@ -7034,6 +7034,151 @@
         }
       }
     },
+    "/api/v1/power-contract/view": {
+      "get": {
+        "operationId": "getPowerContractView",
+        "description": "Snapshot-pinned read of the power state table, power sequence table and evidence status built by Core (docs/47 section 9.4). Missing facts are returned as 'unknown', cyclic orders are marked 'cycle' with no confirmed position, and evidence from another snapshot/profile is 'stale'. Without reviewed power contract data, or with invalid data (including snapshot/profile mismatch), status is 'unknown' and no items are returned; clients must not present unknown as a confirmed value. Candidate API; the formal type is reviewed separately.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Power contract views. status 'unknown' returns no items and a reason.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "snapshotId",
+                    "data"
+                  ],
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "required": [
+                        "status",
+                        "items",
+                        "total"
+                      ],
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "available",
+                            "unknown"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "total": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "id",
+                              "view"
+                            ],
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "view": {
+                                "type": "object",
+                                "required": [
+                                  "snapshotId",
+                                  "profileId",
+                                  "domains",
+                                  "states",
+                                  "sequence",
+                                  "evidence",
+                                  "diagnostics"
+                                ],
+                                "properties": {
+                                  "snapshotId": {
+                                    "type": "string"
+                                  },
+                                  "profileId": {
+                                    "type": "string"
+                                  },
+                                  "domains": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object"
+                                    }
+                                  },
+                                  "states": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object"
+                                    }
+                                  },
+                                  "sequence": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object"
+                                    }
+                                  },
+                                  "evidence": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object"
+                                    }
+                                  },
+                                  "diagnostics": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Snapshot changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/review-export": {
       "post": {
         "operationId": "exportScopedReview",
