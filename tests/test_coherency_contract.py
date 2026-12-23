@@ -89,6 +89,39 @@ class Coherency(unittest.TestCase):
         self.assertEqual(res["memoryOrdering"]["outcomes"][0]["status"], "pass")
         self.assertEqual(len(res["memoryOrdering"]["barriers"]), 2)
 
+    def test_transient_declared_by_model(self):
+        row = dict(lineRef="L", agentRef="a0", transientRefs=["T1"], sharers=[])
+        m = dict(MODEL, transientStates=["T1"])
+        self.assertEqual(coh.check_line_declarations(m, [row]), [])
+        self.assertEqual(codes(coh.check_line_declarations(dict(m, transientStates=["T2"]), [row])), ["TRANSIENT_UNDEFINED"])
+        self.assertEqual(codes(coh.check_line_declarations(MODEL, [row])), ["TRANSIENT_NOT_DECLARED_BY_MODEL"])
+        self.assertEqual(codes(coh.check_line_declarations(m, [dict(row, transientRefs="unknown")])), ["TRANSIENT_UNKNOWN"])
+        self.assertEqual(coh.check_line_declarations(MODEL, [dict(row, transientRefs=[])]), [])
+
+    def test_sharers_declared_by_model(self):
+        row = dict(lineRef="L", agentRef="a0", transientRefs=[], sharers=["a1"])
+        m = dict(MODEL, agentRefs=["a0", "a1"])
+        self.assertEqual(coh.check_line_declarations(m, [row]), [])
+        self.assertEqual(codes(coh.check_line_declarations(dict(m, agentRefs=["a0"]), [row])), ["SHARER_UNDEFINED"])
+        self.assertEqual(codes(coh.check_line_declarations(MODEL, [row])), ["SHARER_AGENTS_NOT_DECLARED"])
+        self.assertEqual(codes(coh.check_line_declarations(m, [dict(row, sharers="unknown")])), ["SHARERS_UNKNOWN"])
+
+    def test_snoop_response_declared_by_model(self):
+        op = dict(kind="snoop", lineRef="L", phase="req", snoopResponse="data")
+        m = dict(MODEL, snoopResponses=["data", "ack"])
+        self.assertEqual(coh.check_snoop_response(m, op), [])
+        self.assertEqual(codes(coh.check_snoop_response(m, dict(op, snoopResponse="nack"))), ["SNOOP_RESPONSE_UNDEFINED"])
+        self.assertEqual(codes(coh.check_snoop_response(m, dict(op, snoopResponse=None))), ["SNOOP_RESPONSE_UNKNOWN"])
+        self.assertEqual(codes(coh.check_snoop_response(MODEL, op)), ["SNOOP_RESPONSES_NOT_DECLARED"])
+        self.assertEqual(coh.check_snoop_response(m, dict(op, kind="write")), [])
+
+    def test_analyze_reports_declarations_in_line_coherence_only(self):
+        m = dict(MODEL, snoopResponses=["ack"])
+        op = dict(kind="snoop", lineRef="L", phase="req", snoopResponse="x", permissionEffects=[], dataSourceRule="o")
+        res = coh.analyze(m, operations=[op])
+        self.assertEqual(codes(res["lineCoherence"]["declarations"]), ["SNOOP_RESPONSE_UNDEFINED"])
+        self.assertNotIn("declarations", res["memoryOrdering"])
+
 
 if __name__ == "__main__":
     unittest.main()

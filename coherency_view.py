@@ -1,6 +1,8 @@
 """docs/52 9.4: Core-side view model for line state table, agent timeline and litmus results."""
 import json
 
+import coherency_contract
+
 
 def _unknown(reason, **extra):
     return dict(status="unknown", reason=reason, **extra)
@@ -78,11 +80,12 @@ def litmus_results(litmus, observed, snapshot, profile):
             rows.append(dict(base, **_unknown("stale_snapshot_or_profile")))
             continue
         k = _key(obs.get("outcome"))
-        if k in allowed and k in forbidden:
+        verdict = coherency_contract.judge_outcome(dict(allowedOutcomes=sorted(allowed), forbiddenOutcomes=sorted(forbidden)), k)
+        if verdict["status"] == coherency_contract.UNDEFINED:
             rows.append(dict(base, **_unknown("spec_conflict")))
-        elif k in forbidden:
+        elif verdict["status"] == coherency_contract.VIOLATION:
             rows.append(dict(base, status="fail", reason="forbidden_outcome_observed"))
-        elif k in allowed:
+        elif verdict["status"] == coherency_contract.PASS:
             rows.append(dict(base, status="pass", reason="allowed_outcome"))
         else:
             rows.append(dict(base, **_unknown("outcome_not_listed")))

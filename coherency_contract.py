@@ -121,6 +121,52 @@ def check_operation(model, op, state_ref=None):
     return findings
 
 
+def check_line_declarations(model, line_states):
+    """Transient states and sharers must be declared by the model; nothing is inferred from a protocol's usual names."""
+    findings = []
+    declared_transient = model.get("transientStates")
+    agents = model.get("agentRefs")
+    for ls in line_states:
+        label = dict(lineRef=ls.get("lineRef"), agentRef=ls.get("agentRef"))
+        transient = ls.get("transientRefs")
+        if transient is None or transient == "unknown":
+            findings.append(dict(code="TRANSIENT_UNKNOWN", status=UNKNOWN, **label))
+        elif transient:
+            if declared_transient is None:
+                findings.append(dict(code="TRANSIENT_NOT_DECLARED_BY_MODEL", status=UNKNOWN, **label))
+            else:
+                bad = [t for t in transient if t not in declared_transient]
+                if bad:
+                    findings.append(dict(code="TRANSIENT_UNDEFINED", status=UNDEFINED, refs=bad, **label))
+        sharers = ls.get("sharers")
+        if sharers is None or sharers == "unknown":
+            findings.append(dict(code="SHARERS_UNKNOWN", status=UNKNOWN, **label))
+        elif sharers:
+            if agents is None:
+                findings.append(dict(code="SHARER_AGENTS_NOT_DECLARED", status=UNKNOWN, **label))
+            else:
+                bad = [s for s in sharers if s not in agents]
+                if bad:
+                    findings.append(dict(code="SHARER_UNDEFINED", status=UNDEFINED, refs=bad, **label))
+    return findings
+
+
+def check_snoop_response(model, op):
+    """A snoop response must be one the model declares; an undeclared model or missing response is unknown."""
+    if op.get("kind") != "snoop":
+        return []
+    label = dict(kind="snoop", lineRef=op.get("lineRef"), phase=op.get("phase"))
+    declared = model.get("snoopResponses")
+    resp = op.get("snoopResponse")
+    if declared is None:
+        return [dict(code="SNOOP_RESPONSES_NOT_DECLARED", status=UNKNOWN, **label)]
+    if not _present(resp):
+        return [dict(code="SNOOP_RESPONSE_UNKNOWN", status=UNKNOWN, **label)]
+    if resp not in declared:
+        return [dict(code="SNOOP_RESPONSE_UNDEFINED", status=UNDEFINED, response=resp, **label)]
+    return []
+
+
 def same_line_conflicts(ops):
     """Line coherence scope: only operations naming the same lineRef conflict; different lines never do."""
     conflicts, unknown = [], []
@@ -165,7 +211,9 @@ def analyze(model, line_states=(), operations=(), litmus=None, outcomes=()):
     """Separate line-coherence and memory-ordering results; neither feeds the other."""
     line = dict(model=check_model(model), invariants=check_invariants(model, list(line_states)),
                 operations=[f for op in operations for f in check_operation(model, op, op.get("stateRef"))],
-                conflicts=same_line_conflicts(list(operations)))
+                conflicts=same_line_conflicts(list(operations)),
+                declarations=check_line_declarations(model, list(line_states))
+                + [f for op in operations for f in check_snoop_response(model, op)])
     if litmus is None:
         ordering = dict(status=UNKNOWN, barriers=[], outcomes=[])
     else:

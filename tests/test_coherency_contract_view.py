@@ -1,8 +1,12 @@
 import sys
 import unittest
+import ast
 from pathlib import Path
+from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import coherency_contract as core
 import coherency_view as cv
 
 S = dict(snapshot="s1", profile="p")
@@ -53,6 +57,31 @@ class ViewTests(unittest.TestCase):
         self.assertEqual(cv.litmus_results(lit, [], "s2", "p")[0]["reason"], "stale_snapshot_or_profile")
         both = dict(id="L", allowedOutcomes=[dict(a=1)], forbiddenOutcomes=[dict(a=1)], **S)
         self.assertEqual(cv.litmus_results(both, [dict(id="o", outcome=dict(a=1), **S)], "s1", "p")[0]["reason"], "spec_conflict")
+
+
+class CoreOwnsJudgement(unittest.TestCase):
+    def test_litmus_verdict_comes_from_core(self):
+        lit = dict(id="L", allowedOutcomes=[dict(a=1)], **S)
+        obs = [dict(id="o", outcome=dict(a=1), **S)]
+        self.assertEqual(cv.litmus_results(lit, obs, "s1", "p")[0]["status"], "pass")
+        with mock.patch.object(core, "judge_outcome", return_value=dict(status=core.VIOLATION)) as m:
+            r = cv.litmus_results(lit, obs, "s1", "p")[0]
+        self.assertEqual((m.call_count, r["status"]), (1, "fail"))
+        with mock.patch.object(core, "judge_outcome", return_value=dict(status=core.UNKNOWN)):
+            self.assertEqual(cv.litmus_results(lit, obs, "s1", "p")[0]["status"], "unknown")
+
+    def test_view_has_no_own_rule_tables(self):
+        names = {n.id for n in ast.walk(ast.parse((ROOT / "coherency_view.py").read_text(encoding="utf-8")))
+                 if isinstance(n, ast.Name)}
+        for forbidden in ("PERMISSIONS", "INVARIANT_KINDS", "BARRIER_KINDS", "check_invariants", "check_operation"):
+            self.assertNotIn(forbidden, names)
+        src = (ROOT / "coherency_view.py").read_text(encoding="utf-8")
+        self.assertIn("coherency_contract.judge_outcome", src)
+
+    def test_view_does_not_judge_line_states(self):
+        two_writers = [dict(id=str(i), lineRef="L", agentRef=f"a{i}", stateRef="W", **S) for i in range(2)]
+        rows = cv.line_state_table(two_writers, "s1", "p")[0]["rows"]
+        self.assertTrue(all(r["status"] == "observed" and "violation" not in str(r) for r in rows))
 
 
 if __name__ == "__main__":
