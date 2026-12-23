@@ -63,6 +63,23 @@ def gap_kind(specification_state):
     return GAP_KINDS[specification_state]
 
 
+def split_candidate_rows(table_id, profile_id, split):
+    """Register expression_split cells as unverified combination candidates.
+
+    A cell with a computed value is only a candidate expectation; one without is unknown."""
+    if split.get("status") != "split":
+        return []
+    rows = []
+    for cell in split["cells"]:
+        known = cell["status"] == "value"
+        rows.append(dict(id=case_id(table_id, profile_id, cell["selections"]), selections=cell["selections"],
+                         specificationState="needs_review" if known else "unknown",
+                         gapKind=gap_kind("needs_review" if known else "unknown"),
+                         candidateValue=cell.get("value"), verified=False,
+                         obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+    return rows
+
+
 class DecisionTablePreview:
     """Enumerate a finite table by ordinal without materializing its product."""
     def __init__(self, table, *, verified_rule_ids=()):

@@ -162,6 +162,20 @@ def classify_interaction_pairs(case, operations):
                 behaviorVerified=False)
 
 
+def split_ref_pairs(split, ref_domains):
+    """Pair the refs of a condition split by clock domain; refs in different (or undeclared)
+    domains stay unexpanded and no timing relation is inferred between them."""
+    refs = sorted(split.get("refs", []))
+    pairs = []
+    for i, a in enumerate(refs):
+        for b in refs[i + 1:]:
+            da, db = ref_domains.get(a), ref_domains.get(b)
+            timing = ("same_domain" if da is not None and da == db else
+                      "cross_domain_unexpanded" if da is not None and db is not None else "domain_unknown")
+            pairs.append(dict(refs=[a, b], timing=timing))
+    return dict(pairs=pairs, behaviorVerified=False)
+
+
 def interaction_diagnostics(expectations, resolved_anchors):
     """Report candidate gaps without deriving behavior from RTL or prose."""
     findings, literals = [], {}

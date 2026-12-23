@@ -186,6 +186,23 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                 note="Functional coverage uses reported bin counts from current evidence runs; runs are not merged.")
 
 
+def map_split_to_obligations(rows, mapping, known_obligation_ids):
+    """Attach explicitly supplied verification obligations to split candidate rows.
+
+    A row is mapped only when every listed obligation exists; there is no inferred mapping,
+    and a mapped row is a plan link, never evaluated or passed (no evidence is consulted)."""
+    out, mapped = [], 0
+    for row in rows:
+        ids = sorted(mapping.get(row["id"], []))
+        ok = bool(ids) and all(i in known_obligation_ids for i in ids)
+        mapped += ok
+        out.append(dict(row, obligationRefs=ids if ok else [],
+                        obligationState="mapped" if ok else "unmapped" if not ids else "unknown_obligation",
+                        evaluated=False, passed=False))
+    return dict(rows=out, counts=dict(total=len(rows), mapped=mapped, unmapped=len(rows) - mapped,
+                                      evaluated=0, passed=0))
+
+
 def summary(model):
     """Compute aggregate counts without retaining per-obligation report rows."""
     return report(model, summary_only=True)["summary"]
