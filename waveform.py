@@ -216,7 +216,9 @@ def adjacent(path, signals, tick, direction):
         return (min(candidates) if direction > 0 else max(candidates)) if candidates else None
 
 
-def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0):
+def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0, half_open=False):
+    # Default window is closed [start,end] (the viewer API contract, point queries use start==end).
+    # half_open=True gives the spec's [start,end): a change at tick `end` is excluded.
     if (not 0 <= offset <= MAX_SIGNALS or len(search) > 256 or len(signals) > 32
             or after is not None and (type(after) is not int or not 0 <= after <= MAX_SIGNALS or offset != 0)
             or len(set(signals)) != len(signals) or any(not 1 <= s <= MAX_SIGNALS for s in signals)
@@ -265,13 +267,14 @@ def query(path, *, search="", offset=0, after=None, signals=(), start=0, end=0):
                     budget -= len(initial)
                     lane_bytes -= len(initial)
             changes, valid_before = [], None
+            upper = end - 1 if half_open else end
             # Stream two indexed scans. Sorting a UNION before LIMIT would
             # materialize the entire window even when only a few events fit.
             # Within a timestamp epochs increase in source insertion order.
             changes_cursor = db.execute("""SELECT t,value,epoch,1,rowid FROM changes
-                WHERE code=? AND t>=? AND t<=? ORDER BY t,rowid""", (code, start, end))
+                WHERE code=? AND t>=? AND t<=? ORDER BY t,rowid""", (code, start, upper))
             epochs_cursor = db.execute("""SELECT t,NULL,epoch,0,0 FROM epochs
-                WHERE epoch>0 AND t>=? AND t<=? ORDER BY t,epoch""", (start, end))
+                WHERE epoch>0 AND t>=? AND t<=? ORDER BY t,epoch""", (start, upper))
             order = lambda row: (row[0], row[2], row[3], row[4])
             for time, value, _, _, _ in merge(changes_cursor, epochs_cursor, key=order):
                 size = len(value) if value is not None else 0

@@ -62,6 +62,20 @@ class IndexTests(unittest.TestCase):
             self.assertEqual(at_change["initial"], "0")
             self.assertEqual(at_change["changes"], [(5, "1")])
 
+    def test_half_open_window_excludes_change_at_end(self):
+        with TemporaryDirectory() as tmp:
+            db = build(tmp, HEADER + BODY)
+            w = waveform.query(db, signals=[1], start=6, end=10, half_open=True)["signals"][0]
+            self.assertEqual((w["initial"], w["changes"]), ("1", []))
+            w = waveform.query(db, signals=[1], start=5, end=11, half_open=True)["signals"][0]
+            self.assertEqual((w["initial"], w["changes"]), ("0", [(5, "1"), (10, "0")]))
+            w = waveform.query(db, signals=[1], start=0, end=5, half_open=True)["signals"][0]
+            self.assertEqual(w["changes"], [(0, "0")])
+            empty = waveform.query(db, signals=[1], start=5, end=5, half_open=True)["signals"][0]
+            self.assertEqual((empty["initial"], empty["changes"]), ("0", []))
+            closed = waveform.query(db, signals=[1], start=6, end=10)["signals"][0]
+            self.assertEqual(closed["changes"], [(10, "0")])
+
     def test_unobserved_differs_from_no_event(self):
         with TemporaryDirectory() as tmp:
             db = build(tmp, HEADER + BODY)
