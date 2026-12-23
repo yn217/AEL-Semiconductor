@@ -33,12 +33,17 @@ await check('CODE-D02','fault',()=>{
 // CODE-D03: fold中のreveal. No pure seam is exported: reveal is private to setupSvFolding.
 await check('CODE-D03','normal',async()=>{
   const mod=await import('../viewer/rendering/sv-folding.mjs')
-  const seam=Object.keys(mod).filter(k=>/reveal/i.test(k))
-  assert.ok(seam.length>0,'sv-folding.mjs exports no observable reveal function (reveal is closure-private); needs a browser or exported seam')
+  assert.equal(typeof mod.revealFoldedLine,'function','sv-folding.mjs exports no reveal function')
+  const ranges=new Map([[10,30],[12,20],[40,50]])
+  assert.deepEqual(mod.revealFoldedLine(ranges,25),[10],'only the fold containing the target opens')
+  assert.deepEqual([...ranges.keys()],[12,40])
 })
 await check('CODE-D03','fault',async()=>{
   const mod=await import('../viewer/rendering/sv-folding.mjs')
-  assert.ok(Object.keys(mod).some(k=>/reveal/i.test(k)),'no seam to verify that an on-screen target is not moved or that an invalid line does not unfold')
+  const ranges=new Map([[10,30]])
+  for(const bad of [0,-1,NaN,1.5,'12',null,999])assert.deepEqual(mod.revealFoldedLine(ranges,bad),[],'invalid or unfolded line must not unfold: '+bad)
+  assert.deepEqual(mod.revealFoldedLine(ranges,10),[],'fold header is already visible')
+  assert.equal(ranges.size,1)
 })
 
 // CODE-D04: below L3 no instance/parameter-resolved values.

@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import model_loader as loader
+import security_confidentiality
 
 
 class Conflict(ValueError):
@@ -49,6 +50,26 @@ def _save(path, record):
         stream.write(raw)
         stream.flush()
         os.fsync(stream.fileno())
+
+
+SIDECAR_WRITE_KINDS = ("Review", "Trace", "VerificationPattern", "Requirement", "Anchor")
+
+
+def _check_sidecar_write(model, body, record, anchors):
+    """Gate a sidecar write on kind, expectedSnapshotId and (for reviews) targetDigest."""
+    for item in [record, *anchors]:
+        if "targetDigest" in body and item is record:
+            expected = body["targetDigest"]
+            current = model.target_digest(body["targetId"])
+        else:
+            expected = current = loader.digest(item)
+        status, reason = security_confidentiality.check_write(
+            item["kind"], SIDECAR_WRITE_KINDS, body.get("expectedSnapshotId"), model.snapshot_id,
+            expected, current)
+        if status == "conflict":
+            raise Conflict(reason)
+        if status != "ok":
+            raise ValueError(reason)
 
 
 def _publish(model, record, anchors):
@@ -140,7 +161,7 @@ def describe(model, trace, *, include_digest=True):
     if trace.get("kind") == "Trace":
         allowed = _eligible(model, trace)
     else:
-        allowed = (trace.get("kind") in {"Requirement", "VerificationPattern", "VerificationObligation"}
+        allowed = (trace.get("kind") in {"Requirement", "VerificationPattern", "VerificationObligation", "Waiver"}
                    and model.profile in loader.profiles(trace)
                    and trace.get("lifecycle") != "deprecated"
                    and set(trace.get("sourceAnchors", [])) <= model.resolved)
@@ -195,7 +216,7 @@ def rejection_ledger(model):
 def _review(model, body):
     key = body["targetId"]
     item = model.records.get(key)
-    if not item or item["kind"] not in {"Trace", "Requirement", "VerificationPattern", "VerificationObligation"}:
+    if not item or item["kind"] not in {"Trace", "Requirement", "VerificationPattern", "VerificationObligation", "Waiver"}:
         raise ValueError("Unknown or unsupported review target")
     if model.profile not in loader.profiles(item) or body["targetDigest"] != model.target_digest(key):
         raise Conflict("Target digest or profile changed")
@@ -424,6 +445,7 @@ def write_manual_requirement(model, body):
         raise ValueError("Source anchor could not be resolved")
     if len({item["id"] for item in record["acceptance"]}) != len(record["acceptance"]):
         raise ValueError("Duplicate acceptance IDs")
+    _check_sidecar_write(model, body, record, [anchor])
     _publish(model, record, [anchor])
     return record["id"]
 
@@ -455,6 +477,7 @@ def write(project: Path, model: loader.Model, path: str, body: dict) -> str:
         record, anchors = _requirement_proposal(model, body["record"], body["anchors"], body["reason"])
     else:
         record, anchors = _proposal(model, body["record"])
+    _check_sidecar_write(model, body, record, anchors)
     _publish(model, record, anchors)
     return record["id"]
 
@@ -479,6 +502,7 @@ def write_proposal_batch(project, model, body):
                 raise ValueError("Duplicate ID in proposal batch")
             ids.add(item["id"])
             items.append(item)
+    _check_sidecar_write(model, body, items[0], items[1:])
     sidecar = loader.safe_path(model.root, model.config["roots"]["sidecar"])
     if not sidecar.is_dir() or sidecar == model.root or model.ignored(sidecar):
         raise ValueError("Missing or unsafe sidecar directory")

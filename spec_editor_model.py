@@ -125,6 +125,24 @@ def check_draft(draft):
     return out
 
 
+def check_base_version(draft, current_snapshot_id, current_digest):
+    """Compare the draft base with the current version. match / conflict / unknown; never guesses.
+
+    Missing or malformed current values are unknown, not match. profile is not part of
+    the EditorDraft contract, so it is not compared here.
+    """
+    if check_draft(draft) and not (isinstance(draft, dict) and "baseSnapshotId" in draft and "baseDigest" in draft):
+        return {"state": "unknown", "reasons": ["draft_unusable"]}
+    if not is_approved_id(current_snapshot_id) or not (isinstance(current_digest, str) and _DIGEST.match(current_digest)):
+        return {"state": "unknown", "reasons": ["current_version_unavailable"]}
+    reasons = []
+    if draft["baseSnapshotId"] != current_snapshot_id:
+        reasons.append("snapshot_mismatch")
+    if draft["baseDigest"] != current_digest:
+        reasons.append("digest_mismatch")
+    return {"state": "conflict", "reasons": reasons} if reasons else {"state": "match", "reasons": []}
+
+
 def resolve_row_move(old_rows, new_rows):
     """Re-resolve anchors after a table row move by exact row digest.
 

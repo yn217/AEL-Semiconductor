@@ -53,5 +53,87 @@ class Exploration(unittest.TestCase):
         self.assertEqual(cx.mtbf(None)["status"], "unknown")
 
 
+class Model:
+    profile = "P1"
+    by_kind = {"VerificationObligation": [dict(id="OB1", profileId="P1"), dict(id="OB2", profileId="P1"),
+                                          dict(id="OBX", profileId="P2")]}
+
+
+class Enumeration(unittest.TestCase):
+    def setUp(self):
+        self.res = cx.explore("P1", "v1", modes=["lowpower", "normal"])
+        self.rows = self.res["candidates"]
+
+    def by_cat(self, cat):
+        return [r for r in self.rows if r["category"] == cat]
+
+    def test_every_category_has_concrete_combinations(self):
+        for cat in cx.CATEGORIES:
+            self.assertTrue(self.by_cat(cat), cat)
+        self.assertEqual(len(self.by_cat("clock_run_stop")), 4)
+        self.assertEqual(len(self.by_cat("icg_enable_test_enable")), 4)
+        self.assertEqual(len(self.by_cat("one_side_reset_in_flight")), 6)
+        self.assertEqual(len(self.by_cat("mode")), 2)
+        ops = [r["operands"] for r in self.by_cat("clock_run_stop")]
+        self.assertIn({"source_clock": "stop", "dest_clock": "run"}, ops)
+        self.assertIn({"enable": 0, "test_enable": 1}, [r["operands"] for r in self.by_cat("icg_enable_test_enable")])
+        self.assertEqual(len({r["id"] for r in self.rows}), len(self.rows))
+
+    def test_rows_pass_register_and_stay_unexplored_unknown_expected(self):
+        reg = cx.register(self.rows)
+        self.assertEqual(reg["errors"], [])
+        self.assertEqual({r["explorationState"] for r in self.rows}, {"unexplored"})
+        self.assertTrue(all(r["unknownChannels"] == ["expected"] for r in self.rows))
+        self.assertIsNone(self.res["complete"])
+
+    def test_mode_without_spec_modes_is_unknown_not_guessed(self):
+        res = cx.explore("P1", "v1")
+        modes = [r for r in res["candidates"] if r["category"] == "mode"]
+        self.assertEqual([r["explorationState"] for r in modes], ["unknown"])
+        self.assertIsNone(modes[0]["operands"]["mode"])
+
+    def test_out_of_scope_needs_reason_and_is_not_unexplored(self):
+        res = cx.explore("P1", "v1", out_of_scope={"mux_switch_request": "no clock mux"})
+        mux = [r for r in res["candidates"] if r["category"] == "mux_switch_request"]
+        self.assertEqual({(r["explorationState"], r["reason"]) for r in mux}, {("out_of_scope", "no clock mux")})
+        for bad in ({"mux_switch_request": " "}, {"bogus": "x"}):
+            with self.assertRaises(ValueError):
+                cx.explore("P1", "v1", out_of_scope=bad)
+        with self.assertRaises(ValueError):
+            cx.explore("", "v1")
+
+    def test_register_for_33_35_profile_and_version(self):
+        import interaction_cases as ic
+        obs = [dict(id="OB1", candidateRefs=["CR-reset-01", "CR-reset-02"])]
+        ok = ic.register_clock_reset_candidates(self.res, obs, "P1", "v1")
+        by = {r["id"]: r for r in ok["registered"]}
+        self.assertEqual(by["CR-reset-01"]["obligationRefs"], ["OB1"])
+        self.assertEqual(by["CR-reset-03"]["obligationRefs"], [])
+        self.assertEqual(by["CR-reset-01"]["reviewState"], "candidate")
+        self.assertFalse(ok["behaviorVerified"])
+        self.assertEqual(ic.register_clock_reset_candidates(self.res, obs, "P2")["rejected"][0]["reason"],
+                         "profile_mismatch")
+        self.assertEqual(ic.register_clock_reset_candidates(self.res, obs, "P1", "v2")["rejected"][0]["reason"],
+                         "version_mismatch")
+        with self.assertRaises(ValueError):
+            ic.register_clock_reset_candidates(self.res, [dict(id="OB1", candidateRefs=["NOPE"])], "P1")
+
+    def test_09_mapping_unknown_and_unmapped_stay_unconfirmed(self):
+        import interaction_cases as ic
+        import coverage_report as cr
+        res = cx.explore("P1", "v1", out_of_scope={"reset": "none"})
+        obs = [dict(id="OB1", candidateRefs=["CR-clock_run_stop-01", "CR-mode-01"]),
+               dict(id="OBX", candidateRefs=["CR-clock_run_stop-02"])]
+        reg = ic.register_clock_reset_candidates(res, obs, "P1", "v1")["registered"]
+        m = cr.map_clock_reset_candidates(Model, reg)
+        self.assertEqual(m["mapped"], {"CR-clock_run_stop-01": ["OB1"]})
+        self.assertEqual(m["danglingRefs"], {"CR-clock_run_stop-02": ["OBX"]})
+        self.assertIn("CR-clock_run_stop-02", m["unmapped"])
+        self.assertIn("CR-mode-01", m["unknown"])
+        self.assertTrue(all(i.startswith("CR-reset-") for i in m["outOfScope"]))
+        self.assertEqual(m["obligationsWithoutCandidate"], ["OB2"])
+        self.assertNotIn("CR-reset-01", m["unmapped"])
+
+
 if __name__ == "__main__":
     unittest.main()

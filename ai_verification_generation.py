@@ -175,7 +175,7 @@ class GenerationRun:
         recs = self._records(key)
         outcomes = []
         for rec in recs:
-            r = checker(rec['candidate'])
+            r = checker({k: v for k, v in rec['candidate'].items() if k != 'selfEvaluation'})
             res = {c: (r.get(c) if r.get(c) in (True, False) else None) for c in CHECKS}
             rec['independent'] = {'reviewer': reviewer, **res}
             outcomes.append(res)

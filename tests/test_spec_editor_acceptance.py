@@ -44,21 +44,49 @@ class SpecEditorAcceptance(unittest.TestCase):
     def setUpClass(cls):
         cls.obs = browser_observation()
 
-    @unittest.expectedFailure
     def test_ed_d01_read_only_source(self):
         o = self.obs["edD01"]
         self.assertEqual(o["readOnlyToolbar"], [])
         self.assertEqual(o["readOnlyElement"], {"editable": False, "reason": "read_only"})
         self.assertEqual(o["editableElement"]["editable"], True)
         self.assertEqual(o["unresolvedElement"]["reason"], "source_map_unresolved")
+        self.assertIn("編集中ではありません", o["readOnlyApplyError"])
+        self.assertEqual(o["readOnlyOps"], 0)
+        s = need_session()
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "spec.md"
             p.write_text(SPEC, encoding="utf-8")
             before = p.read_bytes()
-            need_session()  # a write attempt to the read-only original must be rejected; not implemented
+            with self.assertRaises(s.WriteRejected):
+                s.write_original(p, b"overwritten")
+            self.assertEqual(p.read_bytes(), before)
+            # normal side: the same edit builds a candidate in memory and leaves the original alone
+            old = b"a2 | 2"
+            start = before.index(old)
+            op = self.cell_op("draft:op1", start, start + len(old), old, "a2 | X")
+            self.assertEqual(s.apply_operations(before, [op]), before.replace(old, b"a2 | X"))
             self.assertEqual(p.read_bytes(), before)
 
-    @unittest.expectedFailure
+    @staticmethod
+    def cell_op(op_id, start, end, old, replacement):
+        return {"id": op_id, "kind": "replace_span", "targetAnchorRef": "A-r1",
+                "expectedOldDigest": hashlib.sha256(old).hexdigest(),
+                "range": {"start": start, "end": end}, "replacement": replacement, "affectedEntityRefs": []}
+
+    @staticmethod
+    def chapter_rows(text, prefix_by_title):
+        """{chapter title: [row line, ...]} for table body rows (header and separator excluded)."""
+        out, title, seen = {}, None, 0
+        for line in text.splitlines():
+            if line.startswith("# "):
+                title, seen = line[2:], 0
+                out[title] = []
+            elif line.startswith("|") and title is not None:
+                seen += 1
+                if seen > 2:
+                    out[title].append(line)
+        return out
+
     def test_ed_d02_table_cell_keeps_other_chapter_ids(self):
         a_old, b = rows("A", ["a1|1", "a2|2"]), rows("B", ["b1|9"])
         moved = m.resolve_row_move(a_old, [{"digest": dg("a2|2")}, {"digest": dg("a1|1")}])
@@ -68,45 +96,95 @@ class SpecEditorAcceptance(unittest.TestCase):
         self.assertEqual(edited[1]["state"], "unknown")  # changed cell must not steal another ID
         dup = m.resolve_row_move(rows("A", ["a|1", "a|1"]), [{"digest": dg("a|1")}] * 2)
         self.assertTrue(all(x["state"] == "manual_review" for x in dup))
-        need_session()  # applying the cell edit end to end and diffing chapter B IDs is not implemented
+        # end to end: edit a chapter A cell, re-resolve both chapters from the candidate text
+        s = need_session()
+        src = SPEC.encode("utf-8")
+        old = b"| a2 | 2 |"
+        start = src.index(old)
+        cand = s.apply_operations(src, [self.cell_op("draft:c1", start, start + len(old), old, "| a2 | X |")]).decode("utf-8")
+        before, after = self.chapter_rows(SPEC, None), self.chapter_rows(cand, None)
+        ids = {t: [f"{t}-r{i}" for i in range(len(r))] for t, r in before.items()}
+        res = {t: m.resolve_row_move([{"anchorId": a, "digest": dg(r)} for a, r in zip(ids[t], before[t])],
+                                     [{"digest": dg(r)} for r in after[t]]) for t in before}
+        self.assertEqual([x["anchorId"] for x in res["章B"]], ids["章B"])  # unrelated chapter keeps its ID
+        self.assertEqual([x["state"] for x in res["章B"]], ["resolved"])
+        self.assertEqual(res["章A"][0]["anchorId"], "章A-r0")
+        self.assertEqual(res["章A"][1]["state"], "unknown")
+        # fault side: a stale expectedOldDigest is rejected and no candidate is produced
+        bad = self.cell_op("draft:c2", start, start + len(old), b"| a2 | 9 |", "| a2 | X |")
+        with self.assertRaises(s.DraftRejected) as ctx:
+            s.apply_operations(src, [bad])
+        self.assertEqual(ctx.exception.diagnostics[0]["code"], "old_digest_mismatch")
 
-    @unittest.expectedFailure
     def test_ed_d03_ime_undo(self):
-        need_session()  # expected: undo after composition leaves no partial text
+        o = self.obs["edD03"]
+        self.assertFalse(o["undoDuring"])  # undo is ignored while composing
+        self.assertEqual(o["opsDuring"], 0)  # partial text is not committed
+        self.assertIn("IME", o["validateDuring"])
+        self.assertEqual((o["opsAfterEnd"], o["replacement"]), (1, "にほん"))  # grouped to one operation
+        self.assertTrue(o["undoAfter"])
+        self.assertEqual(o["opsAfterUndo"], 0)  # one undo removes the whole composition
+        self.assertIn("重複", o["plainOverlapError"])  # fault side: without composition grouping, overlap is rejected
 
-    @unittest.expectedFailure
     def test_ed_d04_conflict_keeps_source(self):
-        need_session()  # expected: baseDigest 'old' vs current 'new' -> conflict, source bytes unchanged
+        c = self.obs["diffChanged"]
+        self.assertEqual(c["kind"], "merge")
+        self.assertEqual(c["autoMerge"], "false")
+        self.assertEqual((c["base"], c["theirs"], c["mine"]), ("旧版: 旧版", "現行原本: 現行", "自分の候補: 候補"))
+        self.assertEqual(c["ops"], 1)  # draft input kept, nothing merged
+        self.assertEqual(self.obs["diffSame"]["kind"], "diff")
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "spec.md"
+            p.write_text(SPEC, encoding="utf-8")
+            before = p.read_bytes()
+            self.assertEqual(m.check_base_version(
+                {"draftId": "draft:1", "artifactId": "A", "baseSnapshotId": "S1", "baseDigest": dg("old"),
+                 "revision": 0, "operations": [], "diagnostics": [], "status": "dirty"}, "S1", dg("new"))["state"], "conflict")
+            self.assertEqual(p.read_bytes(), before)
 
-    @unittest.expectedFailure
     def test_ed_d05_dirty_close_cancel(self):
-        need_session()  # expected: cancel on dirty tab close keeps input and draft
+        o = self.obs["edD05"]
+        self.assertEqual(o["cancel"], {"closed": False, "kept": 1})
+        self.assertEqual(o["unspecified"], {"closed": False, "kept": 1})  # no choice never closes a dirty draft
+        self.assertEqual((o["stateAfterCancel"], o["opsAfterCancel"]), ("dirty", 1))
+        self.assertIn("save/discard/cancel", o["badChoice"])
+        self.assertEqual(o["discard"], {"closed": True, "kept": 0})
+        self.assertEqual(o["cleanClose"], {"closed": True, "kept": 0})
 
-    @unittest.expectedFailure
     def test_ed_d06_diff_and_impact_before_commit(self):
-        need_session()  # expected: old text, candidate, affected requirements/anchors/patterns shown
+        s = self.obs["diffSame"]
+        self.assertEqual(s["kind"], "diff")
+        self.assertEqual((s["old"], s["candidate"]), ("旧: 旧文", "候補: 候補"))
+        self.assertEqual((s["requirements"], s["anchors"], s["patterns"]),
+                         ("要求: REQ-1", "アンカー: A-1", "パタン: PAT-1"))
 
-    @unittest.expectedFailure
     def test_gui_67_01_unrelated_chapter_ids(self):
         self.test_ed_d02_table_cell_keeps_other_chapter_ids()
 
-    @unittest.expectedFailure
     def test_gui_67_02_version_change_and_late_response(self):
         self.assertEqual(self.obs["version"], ["版 S1", "版 S2"])
-        need_session()  # late response for old version must not be displayed; stale state absent
+        late = self.obs["late"]
+        self.assertEqual(late["staleOld"], {"accepted": False, "reason": "stale_version"})
+        self.assertEqual(late["fresh"], {"accepted": True})
+        self.assertEqual(late["superseded"], {"accepted": False, "reason": "superseded"})
+        self.assertEqual(late["latest"], {"accepted": True})
 
-    @unittest.expectedFailure
     def test_gui_67_03_bidirectional_navigation_and_history(self):
         sel = self.obs["guiSelection"]
         self.assertTrue(sel["chapter"]["accepted"])
         self.assertEqual(sel["cellFromWrongSource"]["reason"], "wrong_source")
-        need_session()  # original <-> related artifact jump and history restore are absent
+        n = self.obs["nav"]
+        self.assertEqual((n["toArtifact"]["side"], n["toArtifact"]["id"]), ("artifact", "RTL-1"))
+        self.assertEqual((n["toSource"]["side"], n["toSource"]["id"]), ("source", "CH-A"))
+        self.assertEqual((n["back"]["side"], n["back"]["id"]), ("artifact", "RTL-1"))  # history restore
+        self.assertEqual((n["back2"]["side"], n["back2"]["id"]), ("source", "CH-A"))
+        self.assertEqual((n["forward"]["side"], n["forward"]["id"]), ("artifact", "RTL-1"))
+        self.assertEqual(n["noLink"], {"ok": False, "reason": "no_link"})  # no guessed target
+        self.assertEqual(n["emptyJump"], {"ok": False, "reason": "no_selection"})
 
-    @unittest.expectedFailure
     def test_gui_67_04_viewports_themes_zoom(self):
         raise AssertionError("not implemented: no real-browser run at 1280x720/1920x1080/2560x1440, light/dark, 125%/150%")
 
-    @unittest.expectedFailure
     def test_gui_67_05_evidence_is_dom_not_image(self):
         self.assertTrue(self.obs["noInspector"])
         self.assertGreater(self.obs["opLog"], 0)

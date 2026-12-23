@@ -57,11 +57,13 @@ def check_send(policy, provider, manifest, now=None):
     """Intersect manifest with policy just before sending.
 
     provider: {providerId, locality, toolPolicy?}; manifest: [{artifactId, classification}].
-    Returns {status: "allow"|"block", reasons: [...], counts: {...}}. Any violation blocks.
+    Returns {status: "allow"|"blocked", reasons, undetermined, counts}. Any violation blocks;
+    insufficient evidence is listed in `undetermined` and never allows.
     Reasons carry codes and counts/ids only, never content.
     """
     now = now or datetime.now(timezone.utc)
     reasons = []
+    undetermined = set()
     items = list(manifest) if isinstance(manifest, (list, tuple)) else None
     if policy is None:
         reasons.append("no-policy")
@@ -70,13 +72,15 @@ def check_send(policy, provider, manifest, now=None):
         items = []
     if policy is not None:
         locality = provider.get("locality") if isinstance(provider, dict) else None
+        if locality not in ("local", "remote"):
+            undetermined.add("locality-unknown")
         if locality != "local" and not policy.allowExternal:
             reasons.append("external-send-disabled")
         if not isinstance(provider, dict) or provider.get("providerId") not in policy.allowedProviderIds:
             reasons.append("provider-not-allowed")
         expired = _expired(policy.expiresAt, now)
         if expired is None:
-            reasons.append("expiry-unknown")
+            undetermined.add("expiry-unknown")
         elif expired:
             reasons.append("policy-expired")
         if not items:
@@ -88,7 +92,9 @@ def check_send(policy, provider, manifest, now=None):
                 continue
             if item.get("artifactId") not in policy.allowedArtifactIds:
                 bad_artifacts += 1
-            if item.get("classification") not in policy.allowedClassification:
+            if not isinstance(item.get("classification"), str) or not item["classification"]:
+                undetermined.add("classification-unknown")
+            elif item["classification"] not in policy.allowedClassification:
                 bad_class += 1
         if bad_artifacts:
             reasons.append("artifact-not-allowed")
@@ -99,7 +105,9 @@ def check_send(policy, provider, manifest, now=None):
     tool = provider.get("toolPolicy") if isinstance(provider, dict) else None
     if tool is not None and (not isinstance(tool, dict) or any(tool.get(k) for k in FORBIDDEN_CAPABILITIES)):
         reasons.append("forbidden-capability")
-    return {"status": "block" if reasons else "allow", "reasons": sorted(set(reasons)),
+    reasons.extend(undetermined)
+    return {"status": "blocked" if reasons else "allow", "reasons": sorted(set(reasons)),
+            "undetermined": sorted(undetermined),
             "counts": {"manifest": len(items), "artifactViolations": bad_artifacts,
                        "classificationViolations": bad_class}}
 

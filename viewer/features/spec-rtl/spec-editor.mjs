@@ -10,7 +10,7 @@ export const toolbarActions = Object.freeze([
   {id:'redo',label:'redo'},{id:'validate',label:'検査'},{id:'diff',label:'差分確認'}
 ])
 export const draftStates = Object.freeze(['read_only','editing','dirty','validating','review_ready','submitted','conflict','discarded'])
-const rightKinds = new Set(['rtl','pattern','diff'])
+const rightKinds = new Set(['rtl','pattern','diff','merge'])
 const editingStates = new Set(['editing','dirty','validating','review_ready'])
 const selectionSources = {chapter:'navigator',table_cell:'gutter'}
 
@@ -48,7 +48,65 @@ export function shellModel(input = {}){
   }
 }
 
-export function renderSpecEditorShell(doc, host, input = {}){
+function renderPanes(doc, root, model, input, handlers){
+  const panes = doc.createElement('div')
+  panes.dataset.panes = ''
+  const left = doc.createElement('div')
+  left.dataset.pane = 'left'
+  for(const element of input.elements ?? []){
+    const row = doc.createElement('div')
+    row.dataset.elementId = String(element.id)
+    row.dataset.kind = element.kind ?? 'text'
+    const verdict = elementEditability(element, model)
+    row.dataset.editable = String(verdict.editable)
+    if(verdict.reason) row.dataset.reason = verdict.reason
+    row.textContent = element.text ?? ''
+    if(element.kind === 'table_cell' && handlers.select){
+      row.addEventListener('click', () => handlers.select('table_cell', 'gutter', element.id))
+    }
+    left.append(row)
+  }
+  const right = doc.createElement('div')
+  right.dataset.pane = 'right'
+  right.dataset.kind = model.rightKind
+  const part = (parent, name, text) => {
+    const el = doc.createElement('div')
+    el.dataset[name] = ''
+    el.textContent = text
+    parent.append(el)
+    return el
+  }
+  const list = v => Array.isArray(v) ? (v.length ? v.join(', ') : 'なし') : 'unknown'
+  if(model.rightKind === 'diff'){
+    const d = input.diff
+    right.dataset.diff = ''
+    if(!d) right.textContent = 'unknown'
+    else {
+      part(right, 'old', `旧: ${d.oldText}`)
+      part(right, 'candidate', `候補: ${d.candidate}`)
+      part(right, 'requirements', `要求: ${list(d.requirements)}`)
+      part(right, 'anchors', `アンカー: ${list(d.anchors)}`)
+      part(right, 'patterns', `パタン: ${list(d.patterns)}`)
+    }
+  } else if(model.rightKind === 'merge'){
+    const t = input.threeWay
+    right.dataset.merge = ''
+    if(!t) right.textContent = 'unknown'
+    else {
+      right.dataset.autoMerge = 'false'
+      part(right, 'base', `旧版: ${t.base ?? 'unknown'}`)
+      part(right, 'theirs', `現行原本: ${t.theirs ?? 'unknown'}`)
+      part(right, 'mine', `自分の候補: ${t.mine ?? 'unknown'}`)
+      part(right, 'notice', '原本digestが変化しました。自動mergeはしません。')
+    }
+  } else {
+    right.textContent = model.rightKind === 'unknown' ? 'unknown' : (input.rightText ?? 'unknown')
+  }
+  panes.append(left, right)
+  root.append(panes)
+}
+
+export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
   const model = shellModel(input)
   const root = doc.createElement('div')
   root.dataset.specEditorShell = ''
@@ -80,12 +138,55 @@ export function renderSpecEditorShell(doc, host, input = {}){
       const button = doc.createElement('button')
       button.dataset.action = action.id
       button.textContent = action.label
+      if(handlers.action) button.addEventListener('click', () => handlers.action(action.id))
       bar.append(button)
     }
     root.append(bar)
   }
+  renderPanes(doc, root, model, input, handlers)
   host.replaceChildren(root)
   return model
+}
+
+// Mounts the shell as a CompareWorkspace viewer and wires toolbar and selection to a real editor.
+export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, onSelect, newOp, currentDigest, baseText, currentText}){
+  let right = rightKind, diff = null, merge = null, lastSelection = null, lastError = null
+  const draw = () => renderSpecEditorShell(doc, host, {
+    tab, snapshotId, rightKind: right, rightText, elements, diff, threeWay: merge, draftState: editor.state
+  }, {select, action})
+  function select(kind, source, id){
+    const r = acceptSelection(kind, source, id)
+    if(r.accepted){ lastSelection = r.selection; onSelect?.(r.selection) }
+    return r
+  }
+  function action(id){
+    lastError = null
+    try {
+      const sel = elements.find(e => lastSelection && String(e.id) === lastSelection.id)
+      if(id === 'undo') editor.undo()
+      else if(id === 'redo') editor.redo()
+      else if(id === 'diff'){
+        const op = editor.draft.operations.at(-1)
+        const t = typeof currentDigest === 'string'
+          ? threeWay({base: baseText, theirs: currentText, mine: op?.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
+          : {conflict: false}
+        if(t.conflict){ right = 'merge'; merge = t }
+        else { right = 'diff'; merge = null; diff = diffView({oldText: sel?.text ?? '', candidate: op?.replacement ?? '', impact: impact ?? {}}) }
+      }
+      else if(id === 'validate') return editor.validate(check ?? (async () => ({ok:false, diagnostics:['check_unavailable']}))).then(draw)
+      else if(id === 'add' || id === 'delete'){
+        if(!sel || !elementEditability(sel, {readOnly: false}).editable) throw Error('編集可能な要素を選択してください')
+        const span = sel.sourceMap.byteSpan
+        const op = id === 'delete' ? {id: 'op' + (editor.draft.revision + 1), kind: 'delete_span', range: span} : newOp?.(sel)
+        if(!op) throw Error('追加内容が未指定です')
+        editor.apply(op)
+      }
+    } catch(e){ lastError = e.message }
+    draw()
+  }
+  draw()
+  return {select: (k, s, i) => { const r = select(k, s, i); draw(); return r }, action, redraw: draw,
+    get error(){ return lastError }, get selection(){ return lastSelection }}
 }
 
 export const STATES=['read_only','editing','dirty','validating','review_ready','submitted','conflict','discarded']
@@ -164,6 +265,40 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
       if(r.status===409){go('conflict');return state}
       go('submitted');return state
     }
+  }
+}
+
+// A response is shown only if it was requested for the version still current and is the newest request.
+export function createResponseGate(initialSnapshotId){
+  let current=initialSnapshotId,seq=0
+  return {
+    get snapshotId(){return current},
+    setVersion(id){current=id},
+    request(){return {snapshotId:current,seq:++seq}},
+    accept(ticket){
+      if(!ticket||ticket.snapshotId!==current)return {accepted:false,reason:'stale_version'}
+      if(ticket.seq!==seq)return {accepted:false,reason:'superseded'}
+      return {accepted:true}
+    }
+  }
+}
+
+// Original <-> related artifact jumps with a selection history. Missing links are reported, not guessed.
+export function createNavigator(links=[]){
+  let history=[],index=-1
+  const visit=entry=>{history=history.slice(0,index+1);history.push(entry);index=history.length-1;return {ok:true,...entry}}
+  return {
+    get current(){return index>=0?history[index]:null},
+    select(side,id){return visit({side,id})},
+    jump(){
+      const cur=history[index]
+      if(!cur)return {ok:false,reason:'no_selection'}
+      const link=links.find(l=>cur.side==='source'?l.sourceId===cur.id:l.artifactId===cur.id)
+      if(!link)return {ok:false,reason:'no_link'}
+      return cur.side==='source'?visit({side:'artifact',id:link.artifactId}):visit({side:'source',id:link.sourceId})
+    },
+    back(){if(index<=0)return {ok:false,reason:'no_history'};index--;return {ok:true,...history[index]}},
+    forward(){if(index>=history.length-1)return {ok:false,reason:'no_history'};index++;return {ok:true,...history[index]}}
   }
 }
 

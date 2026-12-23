@@ -53,7 +53,28 @@ class LayoutD(unittest.TestCase):
         self.assertEqual(dims["defaultRatio"], [45, 55])
         w = js("L.splitPaneWidths(1920-240)")
         self.assertAlmostEqual(w["left"] / (w["left"] + w["right"]), 0.45, places=6)
-        # fault: a wrong ratio must not equal the default
+
+    def test_d01_invalid_dimensions_and_ratio(self):
+        # fault: extreme ratio is clamped so each pane keeps the 360px minimum
+        usable = 1920 - 240 - 8
+        for ratio in (0, 1, 99, 100, -50, 500):
+            w = js(f"L.splitPaneWidths(1920-240,{ratio})")
+            self.assertGreaterEqual(w["left"], 360, ratio)
+            self.assertGreaterEqual(w["right"], 360, ratio)
+            self.assertAlmostEqual(w["left"] + w["right"], usable, places=6)
+        # fault: too narrow for two panes -> no split widths
+        self.assertIsNone(js("L.splitPaneWidths(700)"))
+        # fault: navigator width outside 180..360 is clamped; non-numeric falls back to 240
+        self.assertEqual(js("L.navigatorWidth(50,false)"), 180)
+        self.assertEqual(js("L.navigatorWidth(9999,false)"), 360)
+        self.assertEqual(js("L.navigatorWidth('x',false)"), 240)
+        # fault: persisted invalid ratios / navigator width / drawer fall back to defaults
+        for bad in ([1, 1], [0, 100], "x", [45], None):
+            s, diag = restore(state(paneRatios=bad))
+            self.assertEqual(s["paneRatios"], [45, 55], bad)
+            self.assertTrue(any(d.get("field") == "paneRatios" for d in diag), bad)
+        s, _ = restore(state(navigatorState={"width": 9999}))
+        self.assertLessEqual(s["navigatorState"]["width"], 360)
         self.assertNotEqual(ws.default_state("p")["paneRatios"], [50, 50])
 
     def test_d02_viewport_change_keeps_operations(self):
@@ -129,15 +150,37 @@ class GuiModel(unittest.TestCase):
         self.assertEqual(js("L.computeWorkspaceLayout({width:2560/1.5,height:1440/1.5})")["status"], "ok")
 
 
+class DomVariables(unittest.TestCase):
+    def dom(self, expr):
+        code = ("import * as D from './viewer/state/workspace-layout-dom.mjs';"
+                f"console.log(JSON.stringify({expr}))")
+        out = subprocess.run(["node", "--input-type=module", "-e", code], cwd=ROOT,
+                             capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return json.loads(out.stdout)
+
+    def test_variables_follow_dimensions(self):
+        v = self.dom("D.layoutVariables({status:'ok'},1080,150).vars")
+        self.assertEqual((v["--ws-app"], v["--ws-status"], v["--ws-drawer"], v["--ws-body-min"]),
+                         ("44px", "26px", "150px", "240px"))
+        self.assertEqual(self.dom("D.layoutVariables({},1080,9999).vars['--ws-drawer']"), "480px")
+
+    def test_drawer_variable_omitted_when_unavailable_or_unknown(self):
+        for h in (500, "null", "'x'", -1):
+            v = self.dom(f"D.layoutVariables({{}},{h},150).vars")
+            self.assertNotIn("--ws-drawer", v, h)
+
+
 class GuiBrowser(unittest.TestCase):
     """Real-browser items. They fail until viewer/app/app.js uses WorkspaceState."""
 
-    def run_page(self, fn, width=1280, height=720, scheme="light"):
+    def run_page(self, fn, width=1280, height=720, scheme="light", dpr=1):
         from browser_pattern_sections import fixture_server, sync_playwright
         with fixture_server() as url, sync_playwright() as p:
             browser = p.chromium.launch(channel="msedge", headless=True)
             try:
-                ctx = browser.new_context(viewport={"width": width, "height": height}, color_scheme=scheme)
+                ctx = browser.new_context(viewport={"width": width, "height": height}, color_scheme=scheme,
+                                          device_scale_factor=dpr)
                 page = ctx.new_page()
                 page.goto(url)
                 page.locator("#jump option[value='REQ-FIFO-003']").wait_for(state="attached")
@@ -150,7 +193,61 @@ class GuiBrowser(unittest.TestCase):
             self.assertEqual(page.locator("#navigator-toggle").get_attribute("aria-expanded"), "false")
         self.run_page(fn)
 
-    @unittest.expectedFailure
+    BARS = {"body>header": 44, "#work-mode": 36, "#work-commands": 36, "#spec-tabs": 34,
+            "#artifact-tabs": 34, "#trace-dock>header": 32, "body>footer": 26}
+
+    def measure(self, page):
+        return page.evaluate("""(bars) => Object.fromEntries(Object.keys(bars).map(
+            s => [s, document.querySelector(s).getBoundingClientRect().height]))""", self.BARS)
+
+    def test_dimensions_bar_heights_in_css_px(self):
+        for w, h, dpr in ((1280, 720, 1), (1920, 1080, 1), (1920, 1080, 2), (1440, 900, 1.5)):
+            def fn(page, ctx, url):
+                got = self.measure(page)
+                for sel, want in self.BARS.items():
+                    self.assertAlmostEqual(got[sel], want, delta=0.5, msg=(sel, w, h, dpr))
+                self.assertEqual(page.evaluate("[innerWidth, innerHeight]"), [w, h])
+            self.run_page(fn, w, h, dpr=dpr)
+
+    def test_viewport_wiring_and_navigator_default(self):
+        def fn(page, ctx, url):
+            root = page.evaluate("""() => ({mode: document.documentElement.dataset.layoutMode,
+                nav: document.documentElement.dataset.navigatorDefault,
+                body: getComputedStyle(document.documentElement).getPropertyValue('--ws-body-min')})""")
+            self.assertEqual(root, {"mode": "split", "nav": "open", "body": "240px"})
+            self.assertEqual(page.locator("#navigator-toggle").get_attribute("aria-expanded"), "true")
+            page.set_viewport_size({"width": 1280, "height": 720})
+            page.wait_for_function("() => document.documentElement.dataset.navigatorDefault==='collapsed'")
+        self.run_page(fn, 1920, 1080)
+
+    def test_body_minimum_and_pane_minimum(self):
+        for w, h in ((1280, 720), (1920, 1080)):
+            def fn(page, ctx, url):
+                self.assertGreaterEqual(page.locator("#work-area").bounding_box()["height"], 240, (w, h))
+                for sel in ("#spec", "#rtl"):
+                    self.assertGreaterEqual(page.locator(sel).bounding_box()["width"], 300, (sel, w, h))
+                panes = page.evaluate("""() => [...document.querySelectorAll('#workspace>section')]
+                    .map(s => s.getBoundingClientRect().width)""")
+                self.assertTrue(all(x >= 360 for x in panes), (panes, w, h))
+            self.run_page(fn, w, h)
+
+    def test_drawer_clamped_and_blocked(self):
+        def fn(page, ctx, url):
+            page.locator("[data-trace-toggle]").click()
+            body = page.locator("#trace-dock-body")
+            body.wait_for(state="visible")
+            h = body.bounding_box()["height"]
+            self.assertTrue(120 <= h <= 480, h)
+            self.assertGreaterEqual(page.locator("#work-area").bounding_box()["height"], 240)
+        for vh in (720, 1080, 1440):
+            self.run_page(fn, 1920, vh)
+
+        def short(page, ctx, url):
+            self.assertEqual(page.evaluate("document.documentElement.dataset.drawerStatus"), "unavailable")
+            self.assertTrue(page.locator("[data-trace-toggle]").is_disabled())
+        self.run_page(short, 1280, 500)
+
+    # docs/77 6.2 restore of WorkspaceState is not part of 6.1 and is not implemented.
     def test_gui01_browser_restart_restores_pane_ratio(self):
         def fn(page, ctx, url):
             page.evaluate("""() => localStorage.setItem('sael:workspace:'+(window.snapshot&&snapshot.projectId||''),
@@ -160,7 +257,6 @@ class GuiBrowser(unittest.TestCase):
                                  "viewer does not expose/restore WorkspaceState")
         self.run_page(fn)
 
-    @unittest.expectedFailure
     def test_gui02_stale_response_not_displayed(self):
         def fn(page, ctx, url):
             self.assertGreater(page.locator("[data-snapshot-id]").count(), 0,

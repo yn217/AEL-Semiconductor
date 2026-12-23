@@ -12,7 +12,7 @@ import model_loader
 class WorkbenchContractReferences(unittest.TestCase):
     def test_post_allowlist_requires_documented_operations(self):
         from check_mvp_contracts import validate_post_allowlist
-        source = 'class Handler:\n def do_POST(self):\n  if self.path not in ("/api/v1/example",): pass\n'
+        source = 'class Handler:\n def handle_post(self):\n  if self.path not in ("/api/v1/example",): pass\n'
         validate_post_allowlist(source, {"paths": {"/api/v1/example": {"post": {}}}})
         with self.assertRaises(ValueError):
             validate_post_allowlist(source, {"paths": {}})

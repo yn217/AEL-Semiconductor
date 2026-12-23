@@ -103,12 +103,25 @@ class EdaDetail(Base):
         with self.assertRaises(ValueError):
             eda.normalize(model, self.template(model), "ART-T")
 
-    @unittest.expectedFailure
     def test_d02_truncated_report_reports_complete_false(self):
         mod = adapter("EDA-D02")
         model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")], truncate=4)
-        result = mod.import_report(model, self.template(model), "ART-T")
+        result = mod.import_report_artifact(model, self.template(model), "ART-T")
         self.assertIs(result["complete"], False)
+        self.assertEqual((result["state"], result["records"]), ("failed", []))
+        self.assertEqual(self.evidence_files(), [])
+
+    def test_d02_complete_report_reports_complete_true(self):
+        mod = adapter("EDA-D02")
+        model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
+        result = mod.import_report_artifact(model, self.template(model), "ART-T")
+        self.assertIs(result["complete"], True)
+        self.assertEqual(len(result["records"]), 1)
+
+    def test_d02_unknown_artifact_reports_complete_false(self):
+        mod = adapter("EDA-D02")
+        model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
+        self.assertIs(mod.import_report_artifact(model, self.template(model), "ART-NONE")["complete"], False)
 
     def test_d03_ps_ns_conversion(self):
         c = dict(metric="timing", operator="<=", value=1, unit="ns", **CTX)
@@ -151,12 +164,41 @@ class EdaDetail(Base):
         self.assertEqual(after, before)
         self.assertTrue(ORACLE["EDA-D05"]["expected"]["existingUnchanged"])
 
-    @unittest.expectedFailure
     def test_d05_conflict_maps_to_http_409(self):
         spec = json.loads((ROOT / "contracts/api/openapi.json").read_text("utf8"))
         paths = [p for p in spec["paths"] if "import" in p and "spec-import" not in p]
         self.assertTrue(paths, "EDA-D05: no evidence import API exists, so HTTP "
                         + str(ORACLE["EDA-D05"]["expected"]["httpStatus"]) + " cannot be produced")
+
+    def test_adapter_connects_evidence_run_manifest_import(self):
+        mod = adapter("EDA-D04")
+        model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
+        tpl = self.template(model)
+        tpl.write_text(json.dumps(eda.normalize(model, tpl, "ART-T")), "utf8")
+        dry = mod.import_evidence_run(model, tpl, dry_run=True)
+        self.assertEqual((dry["status"], dry["written"]), (200, False))
+        self.assertEqual(self.evidence_files(), [])
+        created = mod.import_evidence_run(model, tpl)
+        self.assertEqual((created["status"], created["written"], created["complete"]), (201, True, True))
+        updated = model_loader.load(self.root)
+        again = mod.import_evidence_run(updated, tpl)
+        self.assertEqual((again["status"], again["existing"], again["written"]), (200, True, False))
+        self.assertEqual(len(self.evidence_files()), 1)
+
+    def test_adapter_maps_evidence_conflict_to_409_and_invalid_to_422(self):
+        mod = adapter("EDA-D05")
+        model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
+        updated, tpl = self.imported(model)
+        before = [(p.name, p.read_bytes()) for p in (self.root / ".sael/evidence").glob("*.json")]
+        run = json.loads(tpl.read_text("utf8"))
+        run["edaMeasurements"][0]["value"] = 1100.0
+        tpl.write_text(json.dumps(run), "utf8")
+        conflict = mod.import_evidence_run(updated, tpl)
+        self.assertEqual((conflict["status"], conflict["state"], conflict["complete"]), (409, "failed", False))
+        self.assertEqual(conflict["diagnostics"][0]["code"], "conflict")
+        self.assertEqual([(p.name, p.read_bytes()) for p in (self.root / ".sael/evidence").glob("*.json")], before)
+        tpl.write_text(json.dumps(dict(run, profileId="other")), "utf8")
+        self.assertEqual(mod.import_evidence_run(updated, tpl)["status"], 422)
 
     def test_d06_unknown_metric_is_missing_not_pass(self):
         model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
@@ -190,10 +232,14 @@ class EdaDetail(Base):
 
 
 class SystemAcceptance(Base):
-    @unittest.expectedFailure
     def test_sys_93_01_detects_all_failure_kinds(self):
         mod = adapter("SYS-93-01")
         for kind in ("foreign_version", "truncated", "unit_mismatch", "duplicate_import", "tool_error"):
+            self.assertIn(kind, mod.detectable_problems())
+
+    def test_sys_93_01_four_defined_kinds_are_detected(self):
+        mod = adapter("SYS-93-01")
+        for kind in ("foreign_version", "truncated", "unit_mismatch", "duplicate_import"):
             self.assertIn(kind, mod.detectable_problems())
 
     def test_sys_93_01_duplicate_import_is_detected(self):
@@ -216,11 +262,24 @@ class SystemAcceptance(Base):
         run = eda.normalize(model, tpl, "ART-T")
         inputs = dict(run["inputs"], profileDigest="f" * 64)
         tpl.write_text(json.dumps(dict(run, inputs=inputs)), "utf8")
-        try:
-            result = evidence.import_manifest(model, tpl, True)
-        except ValueError:
-            return
-        self.assertNotEqual(result["state"], "current")
+        result = evidence.import_manifest(model, tpl, True)
+        self.assertEqual(result["state"], "stale")
+        self.assertFalse(result["written"])
+
+    def test_sys_93_02_foreign_snapshot_import_is_never_current(self):
+        model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
+        tpl = self.template(model)
+        run = eda.normalize(model, tpl, "ART-T")
+        tpl.write_text(json.dumps(dict(run, inputs=dict(run["inputs"], specDigest="f" * 64))), "utf8")
+        updated = model_loader.load(self.root)
+        self.assertEqual(evidence.import_manifest(updated, tpl, True)["state"], "stale")
+
+    def test_sys_93_02_same_profile_and_snapshot_is_current(self):
+        model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
+        tpl = self.template(model)
+        tpl.write_text(json.dumps(eda.normalize(model, tpl, "ART-T")), "utf8")
+        result = evidence.import_manifest(model, tpl, True)
+        self.assertEqual((result["state"], result["written"]), ("current", False))
 
     def test_sys_93_03_failed_import_keeps_canonical_data(self):
         model = self.csv_artifact([dict(metric="timing", value="900", unit="ps")])
@@ -236,7 +295,6 @@ class SystemAcceptance(Base):
         for state in ("failed", "partial", "unsupported"):
             self.assertIn(state, mod.IMPORT_STATES)
 
-    @unittest.expectedFailure
     def test_sys_93_04_oracle_exists_but_execution_record_is_missing(self):
         self.assertIn("EDA-D04", ORACLE)
         self.assertIn("EDA-D05", ORACLE)

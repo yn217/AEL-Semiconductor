@@ -212,7 +212,8 @@ def _map_slice(edge, selected, direction):
         if there is None:
             return [None], _worse(certainty, "conservative")
         if here[1] - here[0] != there[1] - there[0]:
-            return [there], _worse(certainty, "conservative")
+            # docs/75 gives no rule for mapping different widths without bitMapping: undecided, not guessed.
+            return [there], _worse(certainty, "unknown")
         shift = there[0] - here[0]
         part = _overlap(selected, here)
         return [(part[0] + shift, part[1] + shift)], certainty
@@ -243,6 +244,49 @@ def build_index(edges):
     return index
 
 
+def _selection_range(selection):
+    """Contract selection -> (range, dynamic). Only packed_slice has a known bit range."""
+    if selection.kind == "packed_slice":
+        return (min(selection.msb, selection.lsb), max(selection.msb, selection.lsb)), False
+    return None, selection.kind == "dynamic"
+
+
+def _endpoint_dict(endpoint):
+    rng, dynamic = _selection_range(endpoint.selection)
+    return {"instanceRef": endpoint.instanceRef, "signalRef": endpoint.portOrSignalRef,
+            "range": rng, "dynamic": dynamic}
+
+
+def edge_to_index_entry(edge):
+    """PathEdge (contract form) -> the dict form build_index/explore consume."""
+    return {"dependencyRef": edge.dependencyRef, "fromEndpoint": _endpoint_dict(edge.fromEndpoint),
+            "toEndpoint": _endpoint_dict(edge.toEndpoint), "kind": edge.kind,
+            "guardRefs": list(edge.guardRefs), "certainty": edge.certainty,
+            "boundary": edge.boundary, "sourceSpans": list(edge.sourceSpans)}
+
+
+def explore_contract(query_obj, edge_objs, *, snapshot_id, profile_id, expand=()):
+    """Run explore from a SignalPathQuery and PathEdge objects (docs/75 6.1 contract form).
+
+    snapshot_id/profile_id are the loaded ones; a query for another snapshot/profile is rejected.
+    """
+    query = parse_query(query_obj)
+    if query.snapshotId != snapshot_id:
+        raise ContractError("query snapshotId does not match the loaded snapshot")
+    if query.profileId != profile_id:
+        raise ContractError("query profileId does not match the loaded profile")
+    if not isinstance(edge_objs, list):
+        raise ContractError("edges must be a list")
+    entries = [edge_to_index_entry(parse_edge(e)) for e in edge_objs]
+    rng, _ = _selection_range(query.selection)
+    result = explore(build_index(entries), {
+        "instanceRef": query.instanceRef, "signalRef": query.signalRef, "selection": rng,
+        "direction": "up" if query.direction == "upstream" else "down",
+        "maxDepth": query.maxDepth, "nodeBudget": query.nodeBudget,
+        "includeControl": query.includeControl, "stopAtSequential": query.stopAtSequential}, expand)
+    return {**result, "snapshotId": query.snapshotId, "profileId": query.profileId}
+
+
 def explore(index, query, expand=()):
     """Walk the reverse index from query; stop at FF/CDC unless the user expanded it.
 
@@ -250,16 +294,22 @@ def explore(index, query, expand=()):
     maxDepth, nodeBudget, includeControl, stopAtSequential.
     expand: dependencyRefs whose FF/CDC boundary the user chose to cross.
     """
-    directions = ("up", "down") if query.get("direction", "both") == "both" else (query["direction"],)
+    # docs/75 defines no default depth, budget or control inclusion, so they are not invented here.
+    for field in ("direction", "maxDepth", "nodeBudget", "includeControl"):
+        if field not in query:
+            raise ValueError(f"{field} is required")
+    directions = ("up", "down") if query["direction"] == "both" else (query["direction"],)
     for d in directions:
         if d not in ("up", "down"):
             raise ValueError("invalid direction")
-    max_depth = query.get("maxDepth", 8)
-    budget = query.get("nodeBudget", 1000)
-    if not isinstance(max_depth, int) or not isinstance(budget, int) or max_depth < 0 or budget < 1:
+    max_depth = query["maxDepth"]
+    budget = query["nodeBudget"]
+    if type(max_depth) is not int or type(budget) is not int or max_depth < 0 or budget < 1:
         raise ValueError("invalid limits")
-    stop_seq = query.get("stopAtSequential", True)
-    control = query.get("includeControl", False)
+    if type(query["includeControl"]) is not bool:
+        raise ValueError("includeControl must be boolean")
+    stop_seq = query.get("stopAtSequential", True)  # docs/75: stop at FF/CDC by default
+    control = query["includeControl"]
     expand = set(expand)
 
     visited, edges, frontier, cycles = set(), [], [], []
@@ -271,7 +321,10 @@ def explore(index, query, expand=()):
         while queue:
             (inst, sig, sel, _), depth, acc = queue.popleft()
             for edge in index[direction].get((inst, sig), ()):
-                if edge.get("kind", "data") in _CONTROL and not control:
+                kind = edge.get("kind")
+                if kind is not None and kind not in EDGE_KINDS:
+                    raise ValueError(f"invalid edge kind: {kind!r}")
+                if kind in _CONTROL and not control:
                     continue
                 mapped = _map_slice(edge, sel, direction)
                 if mapped is None:
@@ -281,7 +334,7 @@ def explore(index, query, expand=()):
                 end = edge["toEndpoint"] if direction == "down" else edge["fromEndpoint"]
                 record = {"dependencyRef": edge["dependencyRef"], "direction": direction,
                           "fromEndpoint": edge["fromEndpoint"], "toEndpoint": edge["toEndpoint"],
-                          "kind": edge.get("kind", "data"), "certainty": certainty,
+                          "kind": kind, "certainty": certainty,
                           "boundary": edge.get("boundary"),
                           "guardRefs": list(edge.get("guardRefs", ())),
                           "guardStatus": "condition_not_selection" if edge.get("guardRefs") else None,

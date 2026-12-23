@@ -75,6 +75,98 @@ def compare_absolute_time(a, b):
                 basis="same_unit_and_base")
 
 
+KINDS = ("TimelineEvent", "TimelineGap", "TimelineCoverage")
+VIEW_ANNOTATIONS = ("channelRef", "links")
+LINK_KINDS = ("spec", "rtl", "pattern", "wave")
+
+
+def _stale(rec, snapshot, profile):
+    return rec.get("snapshot") != snapshot or rec.get("profile") != profile
+
+
+def _split_record(rec):
+    """Event fields for check_event plus the view-only annotations (channel lane, navigation refs)."""
+    event = {k: v for k, v in rec.items() if k not in ("kind", "snapshot", "profile") + VIEW_ANNOTATIONS}
+    codes = check_event(event)
+    notes = {}
+    if "channelRef" in rec:
+        if _text(rec["channelRef"]):
+            notes["channelRef"] = rec["channelRef"]
+        else:
+            codes.append("channelRef_empty")
+    if "links" in rec:
+        links = rec["links"]
+        if (isinstance(links, dict) and all(k in LINK_KINDS and _text(v) for k, v in links.items())):
+            notes["links"] = links
+        else:
+            codes.append("links_invalid")
+    return event, notes, codes
+
+
+def _position(event, axis):
+    if axis == "cycle":
+        return event.get("localEdge")
+    absolute = event.get("absoluteTime")
+    return absolute["tick"] if absolute else None
+
+
+def _interval_records(records, kind, axis, snapshot, profile):
+    out = []
+    for r in records:
+        if (r.get("kind") == kind and r.get("axis") == axis and not _stale(r, snapshot, profile)
+                and _int(r.get("start")) and _int(r.get("end")) and 0 <= r["start"] <= r["end"]):
+            out.append(dict(id=r.get("id"), start=r["start"], end=r["end"]))
+    return out
+
+
+def read_view(snapshot_id, profile_id, records, axis, start, end):
+    """Version-pinned window of the timeline (CANDIDATE API, docs/74 6.2). Only lanes overlapping [start, end] are
+    returned. Order verdicts of docs/51 and 64 are not derived here: none are supplied, so the UI shows 未判定."""
+    if axis not in ("time", "cycle"):
+        raise ValueError("Invalid axis")
+    if not (_int(start) and _int(end)) or not 0 <= start <= end:
+        raise ValueError("Invalid range")
+    records = [r for r in records or [] if isinstance(r, dict) and r.get("kind") in KINDS]
+    base = dict(snapshotId=snapshot_id, profileId=profile_id, axis=axis, range=[start, end], extent=None,
+                events=[], gaps=[], coverage=[], unplaced=[], excluded=[], verdicts={},
+                verdictNote="order verdict source is not specified; shown as unknown")
+    if not any(r["kind"] == "TimelineEvent" for r in records):
+        return dict(base, status="unknown", reason="timeline records are not stated")
+    valid = []
+    for rec in (r for r in records if r["kind"] == "TimelineEvent"):
+        if _stale(rec, snapshot_id, profile_id):
+            base["excluded"].append(dict(id=rec.get("id"), reasons=["stale_snapshot_or_profile"]))
+            continue
+        event, notes, codes = _split_record(rec)
+        if codes:
+            base["excluded"].append(dict(id=rec.get("id"), reasons=codes))
+        else:
+            valid.append(dict(event, **notes))
+    if axis == "cycle" and len({e["domainRef"] for e in valid}) > 1:
+        return dict(base, status="unknown", reason="multi_domain_cycle_refused")
+    bases = {(e["absoluteTime"]["unit"], e["absoluteTime"]["base"]) for e in valid if "absoluteTime" in e}
+    if axis == "time" and len(bases) > 1:
+        return dict(base, status="unknown", reason="mixed_time_base")
+    placed = [e for e in valid if _position(e, axis) is not None]
+    base["unplaced"] = [e["id"] for e in valid if _position(e, axis) is None]
+    lanes = {}
+    for e in placed:
+        lanes.setdefault((e["instanceRef"], e.get("channelRef"), e["transactionRef"], e["origin"]), []).append(e)
+    shown = []
+    for group in lanes.values():
+        low, high = min(_position(e, axis) for e in group), max(_position(e, axis) for e in group)
+        if high >= start and low <= end:
+            shown += group
+    shown.sort(key=lambda e: (_position(e, axis), e["id"]))
+    positions = [_position(e, axis) for e in placed]
+    overlaps = lambda r: r["end"] >= start and r["start"] <= end
+    return dict(base, status="ok", reason=None, events=shown, extent=[min(positions), max(positions)] if positions else None,
+                timeBase=dict(unit=next(iter(bases))[0], base=next(iter(bases))[1]) if axis == "time" and bases else None,
+                gaps=[g for g in _interval_records(records, "TimelineGap", axis, snapshot_id, profile_id) if overlaps(g)],
+                coverage=[c for c in _interval_records(records, "TimelineCoverage", axis, snapshot_id, profile_id)
+                          if overlaps(c)])
+
+
 def make_interval(events, start_ref, end_ref=None):
     """Interval by start/end event references. end_ref None is an explicit open_end (still running); an end_ref that
     names no event is 'missing_end_event' (an observation gap), kept apart from open_end (TIME-D03)."""

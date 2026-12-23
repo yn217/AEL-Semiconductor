@@ -67,6 +67,85 @@ class FindingCandidateTest(unittest.TestCase):
     def test_input_cannot_confirm(self):
         self.assertIs(self.run_one(confirmed=True)['finding']['confirmed'], False)
 
+    def test_downgrade_returns_unknown_not_input_disposition(self):
+        finding = self.run_one(missingUnits=['U9'], proposedDisposition='add requirement')['finding']
+        self.assertEqual(finding['proposedDisposition'], 'unknown')
+        self.assertEqual(finding['requestedDisposition'], 'add requirement')
+        self.assertEqual(finding['determination'], 'unknown')
+
+    def test_determination_for_plain_candidate(self):
+        finding = self.run_one()['finding']
+        self.assertEqual(finding['determination'], 'candidate')
+        self.assertEqual(finding['proposedDisposition'], 'review')
+
+    def test_boundary_blank_and_wrong_types(self):
+        self.assertFalse(self.run_one(searchScope='all')['ok'])
+        self.assertFalse(self.run_one(counterexample='x')['ok'])
+        self.assertFalse(self.run_one(rationale='  ')['ok'])
+        self.assertFalse(self.run_one(alternativeInterpretations=None)['ok'])
+        self.assertFalse(self.run_one(proposedDisposition=None)['ok'])
+        self.assertTrue(self.run_one(searchScope={})['ok'])
+        self.assertEqual(self.run_one(searchScope={})['finding']['classification'], 'incomplete_search')
+
+    def test_incomplete_search_wins_over_conflict_with_counterexample(self):
+        finding = self.run_one(classification='conflict_candidate', counterexample=CE,
+                               missingUnits=['U2'])['finding']
+        self.assertEqual(finding['classification'], 'incomplete_search')
+        self.assertEqual(finding['counterexample'], CE)
+
+
+import ai_spec_review as r
+
+
+class IssuedKeyFindingTest(unittest.TestCase):
+    def setUp(self):
+        self.plan = r.build_plan('S1', 'P1', ['U1'], [])
+        self.keys = r.issue_target_keys(self.plan, applicability={('U1', 'SR-01'): 'applicable',
+                                                                  ('U1', 'SR-02'): 'not_applicable'})
+
+    def key(self, rule):
+        return next(k for k in self.keys if k['ruleId'] == rule)
+
+    def run_one(self, rule='SR-01', **changes):
+        changes.setdefault('targetKey', self.key(rule)['keyId'])
+        changes.setdefault('ruleId', rule)
+        return r.normalize_finding(raw(**changes), known_anchors={'A1'},
+                                   issued_keys=self.keys, plan=self.plan)
+
+    def test_applicable_key_accepted(self):
+        result = self.run_one()
+        self.assertTrue(result['ok'])
+        self.assertEqual(result['finding']['classification'], 'missing_candidate')
+
+    def test_unknown_applicability_not_asserted(self):
+        for name in ('missing_candidate', 'no_finding_candidate', 'not_applicable_candidate'):
+            finding = self.run_one('SR-03', classification=name)['finding']
+            self.assertEqual(finding['classification'], 'incomplete_search')
+            self.assertEqual(finding['proposedDisposition'], 'unknown')
+
+    def test_applicability_contradiction_unconfirmed(self):
+        self.assertEqual(self.run_one('SR-02')['finding']['classification'], 'ambiguous')
+        self.assertEqual(self.run_one(classification='not_applicable_candidate')['finding']
+                         ['classification'], 'ambiguous')
+        self.assertEqual(self.run_one('SR-02', classification='not_applicable_candidate')['finding']
+                         ['classification'], 'not_applicable_candidate')
+
+    def test_key_not_issued_or_rule_mismatch_rejected(self):
+        self.assertFalse(self.run_one(targetKey='forged')['ok'])
+        self.assertFalse(self.run_one(ruleId='SR-02')['ok'])
+
+    def test_other_profile_or_version_rejected(self):
+        other = r.build_plan('S1', 'P2', ['U1'], [])
+        result = r.normalize_finding(raw(targetKey=self.key('SR-01')['keyId']), issued_keys=self.keys,
+                                     plan=other)
+        self.assertFalse(result['ok'])
+        self.assertIn('target key belongs to another plan or profile', result['errors'])
+        stale = dict(self.plan, ruleSetVersion='0' * 64)
+        result = r.normalize_finding(raw(targetKey=self.key('SR-01')['keyId']), issued_keys=self.keys,
+                                     plan=stale)
+        self.assertFalse(result['ok'])
+
+
 import ai_spec_review as r
 
 
@@ -134,6 +213,41 @@ class TwoStageTest(unittest.TestCase):
         self.assertEqual(r.review_verdict('d1', 'd1', human_approved=True, revised_by_ai=True), 'stale')
         self.assertEqual(r.review_verdict('d1', 'd2', human_approved=True), 'stale')
         self.assertEqual(r.review_verdict('d1', 'd2'), 'unknown')
+
+    def test_manifest_drops_peer_and_rejects_unknown_input(self):
+        m = r.reviewer_manifest('B', 'T1', 'SR-01', ['U1'], ['spec'], a_result={'x': 1}, selfAssessment='ok')
+        self.assertFalse(m['peerConclusionIncluded'])
+        self.assertEqual(m['droppedPeerInputs'], ['a_result', 'selfAssessment'])
+        self.assertEqual(m['sourceUnits'], ['U1'])
+        with self.assertRaises(r.ReviewError):
+            r.reviewer_manifest('B', 'T1', note='free text')
+        with self.assertRaises(r.ReviewError):
+            r.reviewer_manifest('C', 'T1')
+
+    def test_classify_search_result(self):
+        self.assertEqual(r.classify_search_result(['U2'])['classification'], 'incomplete_search')
+        self.assertEqual(r.classify_search_result()['classification'], 'no_finding_candidate')
+
+    def test_merge_reviewer_findings_keeps_one_sided_and_bundles_same(self):
+        f = finding()
+        self.assertEqual(r.merge_reviewer_findings([f], [])[0]['reportedBy'], ['A'])
+        self.assertEqual(r.merge_reviewer_findings([], [f])[0]['reportedBy'], ['B'])
+        both = r.merge_reviewer_findings([f], [f])
+        self.assertEqual(len(both), 1)
+        self.assertEqual(both[0]['reportedBy'], ['A', 'B'])
+        self.assertEqual(len(r.merge_reviewer_findings([f], [finding(refs=('U2',))])), 2)
+
+    def test_integrate_refuses_keys_from_other_plan_or_profile(self):
+        p1 = r.build_plan('S1', 'P1', ['U1'], ['REQ-1'])
+        p2 = r.build_plan('S1', 'P2', ['U1'], ['REQ-1'])
+        k1 = r.issue_target_keys(p1)
+        k2 = r.issue_target_keys(p2)
+        ok = finding(targetKey=k1[0]['keyId'], ruleId=k1[0]['ruleId'])
+        self.assertEqual(len(r.integrate([ok], [], issued_keys=k1)['bundles']), 1)
+        with self.assertRaises(r.ReviewError):
+            r.integrate([ok], [], issued_keys=k2)
+        with self.assertRaises(r.ReviewError):
+            r.integrate([ok], [finding(targetKey='nope')], issued_keys=k1)
 
 
 if __name__ == '__main__':

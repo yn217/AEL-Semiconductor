@@ -53,6 +53,7 @@ document.addEventListener('keydown', event => {
   event.preventDefault()
   dismiss(current, true)
 })
+import('../state/workspace-layout-dom.mjs').then(module => module.installWorkspaceLayout()).catch(console.error)
 // Keep a recovery path available even if the application module graph stalls.
 // Comparison panes and history are restored by the workbench.
 if('scrollRestoration' in history)history.scrollRestoration='manual'

@@ -83,6 +83,43 @@ def validate_boundary(boundary):
     return errors
 
 
+def check_zone_separation(boundaries):
+    """Return diagnostics for a set of boundaries; empty means the zones are separated.
+
+    Only what 8.1 states is enforced: each zone is declared at most once, and roots of
+    different zones never overlap. Per-zone operation/network matrices are not in the spec.
+    """
+    errors = []
+    seen = {}
+    for boundary in boundaries:
+        errors.extend(f"{boundary.id or '?'}: {e}" for e in validate_boundary(boundary))
+        if boundary.zone is None:
+            errors.append(f"{boundary.id}: zone undefined")
+        elif boundary.zone in seen:
+            errors.append(f"zone declared twice: {boundary.zone}")
+        else:
+            seen[boundary.zone] = boundary
+    zones = list(seen)
+    for i, a in enumerate(zones):
+        for b in zones[i + 1:]:
+            for ra in seen[a].allowedRoots:
+                for rb in seen[b].allowedRoots:
+                    ca, cb = _canon(ra), _canon(rb)
+                    if _inside(ca, cb) or _inside(cb, ca):
+                        errors.append(f"roots overlap between {a} and {b}")
+    return errors
+
+
+def evaluate_zone_path(boundaries, zone, path):
+    """Allow a path only via the boundary of the named zone; other zones' roots do not count."""
+    if check_zone_separation(boundaries):
+        return Decision(UNKNOWN, "zones not separated")
+    for boundary in boundaries:
+        if boundary.zone == zone:
+            return evaluate_path(boundary, path)
+    return Decision(UNKNOWN, "zone not declared")
+
+
 def evaluate_path(boundary, path):
     """Allow only when the canonical path is inside an allowed root."""
     if validate_boundary(boundary):
@@ -200,6 +237,18 @@ def open_checked(root, name):
         handle.close()
         raise ValueError("file replaced during check")
     return handle
+
+
+def open_under(roots, path):
+    """Open an absolute path for reading only if it lies below one allowed root (open_checked rules)."""
+    for root in roots:
+        try:
+            relative = os.path.relpath(path, Path(root).resolve(strict=True))
+        except ValueError:
+            continue
+        if relative != "." and not relative.startswith(".."):
+            return open_checked(root, relative)
+    raise ValueError("outside allowed roots")
 
 
 def check_write(kind, allowed_kinds, expected_snapshot_id, current_snapshot_id,
@@ -343,6 +392,11 @@ def require_send(policy, provider_id, artifact_ids, classification, now=None):
     reasons = check_send(policy, provider_id, artifact_ids, classification, now)
     if reasons:
         raise SendDenied(reasons)
+
+
+def telemetry_enabled(settings=None):
+    """Telemetry is OFF unless settings explicitly hold the boolean True."""
+    return isinstance(settings, dict) and settings.get("telemetry") is True
 
 
 def secret_values(env_names):

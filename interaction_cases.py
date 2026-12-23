@@ -493,6 +493,34 @@ def split_ref_pairs(split, ref_domains):
     return dict(pairs=pairs, behaviorVerified=False)
 
 
+def register_clock_reset_candidates(result, obligations, profile_id, spec_version=None):
+    """Register docs/40 s8.3 clock_reset_exploration.explore output as 33-35 combination candidates.
+
+    `obligations` are explicit [{id, candidateRefs}] links to 09 obligations; nothing is inferred. A result for
+    another profile/spec version is returned as `rejected`. unknown stays unknown, out_of_scope keeps its reason.
+    Registration never marks anything explored, approved or verified.
+    """
+    if result.get("profileId") != profile_id:
+        return dict(registered=[], rejected=[dict(id="*", reason="profile_mismatch")], behaviorVerified=False)
+    if spec_version is not None and result.get("specVersion") != spec_version:
+        return dict(registered=[], rejected=[dict(id="*", reason="version_mismatch")], behaviorVerified=False)
+    ids = [c["id"] for c in result["candidates"]]
+    if len(set(ids)) != len(ids):
+        raise ValueError("Duplicate candidate id")
+    refs = {}
+    for ob in obligations:
+        for ref in ob["candidateRefs"]:
+            if ref not in ids:
+                raise ValueError(f"Obligation refers to unknown candidate: {ref}")
+            refs.setdefault(ref, []).append(ob["id"])
+    registered = [dict(
+        id=c["id"], source="clock_reset_contract", kind=c["category"], profileId=profile_id,
+        specVersion=result.get("specVersion"), operands=dict(c["operands"]), explorationState=c["explorationState"],
+        reason=c.get("reason"), reviewState="candidate", obligationRefs=sorted(refs.get(c["id"], [])),
+        unknownChannels=list(c["unknownChannels"])) for c in result["candidates"]]
+    return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
+
+
 def interaction_diagnostics(expectations, resolved_anchors):
     """Report candidate gaps without deriving behavior from RTL or prose."""
     findings, literals = [], {}

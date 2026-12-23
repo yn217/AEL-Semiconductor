@@ -818,7 +818,7 @@ class State:
         request_limit = os.environ.get("SAEL_MAX_TASK_REQUESTS")
         self.task_dispatch_budget = TaskDispatchBudget(
             self.task_cache, int(request_limit) if request_limit is not None else None)
-        with closing(sqlite3.connect(self.task_cache, timeout=15)) as db, db:
+        with closing(connect_cache(self.task_cache)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS rtl_jobs (job_id TEXT PRIMARY KEY, updated REAL NOT NULL, payload TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS rtl_job_plans (job_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS rtl_job_plan_chunks (job_id TEXT NOT NULL, ordinal INTEGER NOT NULL, payload BLOB NOT NULL, PRIMARY KEY(job_id,ordinal))")
@@ -1379,7 +1379,7 @@ class State:
         encoded = json.dumps(checkpoint, ensure_ascii=False, separators=(",", ":"))
         if len(encoded.encode("utf8")) > MAX_CHECKPOINT_BYTES:
             raise ValueError("RTL task checkpoint exceeds the 16 MiB persistence limit")
-        with closing(sqlite3.connect(self.task_cache, timeout=15)) as db, db:
+        with closing(connect_cache(self.task_cache)) as db, db:
             if not job.get("_planPersisted"):
                 plan_text = _store_chunked_plan(db, job["jobId"], job["_task"], job["_plan"])
                 db.execute("INSERT OR REPLACE INTO rtl_job_plans(job_id,payload) VALUES(?,?)",
@@ -1398,7 +1398,7 @@ class State:
         job["_planPersisted"] = True
 
     def _restore_task_jobs(self):
-        with closing(sqlite3.connect(self.task_cache, timeout=15)) as db, db:
+        with closing(connect_cache(self.task_cache)) as db, db:
             rows = db.execute("SELECT j.job_id,COALESCE(s.payload,j.payload),s.job_id FROM rtl_jobs j "
                 "LEFT JOIN rtl_job_summaries s ON s.job_id=j.job_id ORDER BY j.updated DESC LIMIT 32").fetchall()
         migrated = []
@@ -1424,7 +1424,7 @@ class State:
             except (ValueError, TypeError, KeyError, zlib.error, json.JSONDecodeError):
                 continue
         if migrated:
-            with closing(sqlite3.connect(self.task_cache, timeout=15)) as db, db:
+            with closing(connect_cache(self.task_cache)) as db, db:
                 db.executemany("INSERT OR IGNORE INTO rtl_job_summaries VALUES(?,?)", migrated)
 
     def _restore_one_job(self, job_id):
@@ -1435,7 +1435,7 @@ class State:
         if pending.get("_restorePatternPending"):
             return self._restore_pattern_job(job_id)
         try:
-            with closing(sqlite3.connect(self.task_cache, timeout=15)) as db:
+            with closing(connect_cache(self.task_cache)) as db:
                 row = db.execute("SELECT j.payload,p.payload FROM rtl_jobs j LEFT JOIN rtl_job_plans p "
                                  "ON p.job_id=j.job_id WHERE j.job_id=?", (job_id,)).fetchone()
                 if not row or len(row[0].encode("utf8")) > MAX_CHECKPOINT_BYTES:
@@ -3126,7 +3126,30 @@ def encode(data):
     return json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
 
 
+class CheckedConnection(sqlite3.Connection):
+    def execute(self, sql, parameters=()):
+        security_confidentiality.check_sql(sql, parameters)
+        return super().execute(sql, parameters)
+
+
+def connect_cache(path):
+    return sqlite3.connect(path, timeout=15, factory=CheckedConnection)
+
+
+def redacted_export(payload, token):
+    """Serialize an export response with the session token and secret-shaped values removed."""
+    return security_confidentiality.redact(encode(payload).decode(), (token,) if token else ()).encode()
+
+
 class Handler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        state = getattr(self.server, "state", None)
+        message = security_confidentiality.redact(format % args, (state.token,) if state else ())
+        sys.stderr.write("%s - - [%s] %s\n" % (self.address_string(), self.log_date_time_string(), message))
+
+    def open_source(self, source):
+        return security_confidentiality.open_under([self.state.project], source.path)
+
     def log_request(self, code="-", size="-"):
         # Status polling is continuous. Avoid unbounded routine logs and never
         # include query strings, which can contain search text or source paths.
@@ -3159,6 +3182,14 @@ class Handler(BaseHTTPRequestHandler):
         return True
 
     def error(self, status, message):
+        if self.command == "POST" and not getattr(self, "_body_read", False):
+            self._body_read = True
+            try:
+                size = int(self.headers.get("Content-Length", 0))
+            except ValueError:
+                size = 0
+            if 0 < size <= 2**20:
+                self.rfile.read(size)
         self.send(encode(dict(code=str(status),message=message,diagnosticId=secrets.token_hex(8),
                               retryable=status == 409,details={})),status)
 
@@ -3346,7 +3377,7 @@ class Handler(BaseHTTPRequestHandler):
             source = model.sources.get(sva[2]) if model else None
             if not source or source.path.suffix.lower() not in {".sv", ".svh"}:
                 return self.error(404, "Registered SystemVerilog source not found")
-            with source.path.open("rb") as stream:
+            with self.open_source(source) as stream:
                 source.check(stream)
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
@@ -3376,7 +3407,7 @@ class Handler(BaseHTTPRequestHandler):
             if (not source or source.path.suffix.lower() not in {".sv", ".svh"}
                     or model.records[uvm[2]]["artifactKind"] not in {"uvm", "test"}):
                 return self.error(404, "Registered verification source not found")
-            with source.path.open("rb") as stream:
+            with self.open_source(source) as stream:
                 source.check(stream)
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
@@ -3411,7 +3442,7 @@ class Handler(BaseHTTPRequestHandler):
             params = dict(pairs)
             if len(params) != len(pairs) or set(params) - {"run"} or len(params.get("run", "")) > 128:
                 return self.error(400, "Invalid UVM environment query")
-            with source.path.open("rb") as stream:
+            with self.open_source(source) as stream:
                 source.check(stream)
             entry = uvm_adapter.jobs.start(source)
             if entry["state"] != "ready":
@@ -3420,6 +3451,35 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(dict(state="ready", stale=uvm_env[2] in model.stale,
                 **uvm_environment_view.read_view(model.snapshot_id, model.profile, uvm_env[2],
                                                  entry["result"]["items"], params.get("run") or None))))
+        code_view = re.fullmatch(r"/api/code-viewer/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if code_view:
+            import code_viewer_view
+            model = next((m for m in versions if m.snapshot_id == code_view[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            source = model.sources.get(code_view[2])
+            record = model.records.get(code_view[2])
+            if (not source or not record or source.path.suffix.lower() not in {".sv", ".svh", ".v", ".vh"}
+                    or not code_viewer_view.viewer_kind(record["artifactKind"])):
+                return self.error(404, "Registered RTL/UVM/SVA source not found")
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
+            params = dict(pairs)
+            if (len(params) != len(pairs) or set(params) - {"first", "size"}
+                    or not re.fullmatch(r"[0-9]{1,9}", params.get("first", "1"))
+                    or not re.fullmatch(r"[0-9]{1,4}", params.get("size", "192"))):
+                return self.error(400, "Invalid code viewer query")
+            first, size = int(params.get("first", "1")), int(params.get("size", "192"))
+            if not 1 <= first <= max(source.lines, 1) or not 1 <= size <= 192:
+                return self.error(400, "Invalid code viewer window")
+            try:
+                lines = source.read(first, size)
+            except ValueError:
+                return self.error(400, "Invalid or oversized code viewer window")
+            except (OSError, source_index.Changed):
+                return self.error(409, "Snapshot changed")
+            return self.send(encode(dict(state="ready", stale=code_view[2] in model.stale,
+                **code_viewer_view.read_view(model.snapshot_id, model.profile, code_view[2], record,
+                                             source.hash, source.lines, first, lines))))
         code_cov = re.fullmatch(r"/api/code-coverage/([a-f0-9]{64})", request_url.path)
         if code_cov:
             import code_coverage_view
@@ -3432,6 +3492,25 @@ class Handler(BaseHTTPRequestHandler):
                       if model.records[key]["artifactKind"] == "rtl"}
             return self.send(encode(dict(state="ready",
                 **code_coverage_view.read_view(model.snapshot_id, model.profile, counts))))
+        formal_view = re.fullmatch(r"/api/formal-verification/([a-f0-9]{64})", request_url.path)
+        if formal_view:
+            import formal_verification_view
+            model = next((m for m in versions if m.snapshot_id == formal_view[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Invalid formal verification query")
+            return self.send(encode(dict(state="ready",
+                **formal_verification_view.read_view(model.snapshot_id, model.profile))))
+        waiver_view = re.fullmatch(r"/api/verification-waivers/([a-f0-9]{64})", request_url.path)
+        if waiver_view:
+            import verification_waiver_view
+            model = next((m for m in versions if m.snapshot_id == waiver_view[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Invalid verification waiver query")
+            return self.send(encode(dict(state="ready", **verification_waiver_view.read_view(model))))
         diag = re.fullmatch(r"/api/v1/eda-diagnostics/([a-f0-9]{64})", request_url.path)
         if diag:
             import eda_report
@@ -3455,7 +3534,7 @@ class Handler(BaseHTTPRequestHandler):
             source = model.sources.get(sdc[2]) if model else None
             if not source or source.path.suffix.lower() != ".sdc":
                 return self.error(404, "Registered SDC not found")
-            with source.path.open("rb") as stream:
+            with self.open_source(source) as stream:
                 source.check(stream)
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)
@@ -3498,7 +3577,7 @@ class Handler(BaseHTTPRequestHandler):
             source = model.sources.get(drawing[2]) if model else None
             if not source or record.get("artifactKind") != "diagram" or source.path.suffix.lower() != ".svg":
                 return self.error(404, "Registered SVG diagram not found")
-            with source.path.open("rb") as stream:
+            with self.open_source(source) as stream:
                 source.check(stream)
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=1)
@@ -3551,7 +3630,7 @@ class Handler(BaseHTTPRequestHandler):
             source = model.sources.get(wave[2]) if model else None
             if not source or source.path.suffix.lower() != ".vcd":
                 return self.error(404, "Registered VCD not found")
-            with source.path.open("rb") as stream:
+            with self.open_source(source) as stream:
                 source.check(stream)
             try:
                 pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=9)
@@ -3700,6 +3779,17 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(address_space_view.read_view(
                 model.snapshot_id, model.profile,
                 [r for kind in address_space_view.KINDS for r in model.by_kind.get(kind, [])])))
+        domain_route = re.fullmatch(r"/api/clock-reset-domain/([a-f0-9]{64})", request_url.path)
+        if domain_route:
+            import clock_reset_view
+            model = next((m for m in versions if m.snapshot_id == domain_route[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            if request_url.query:
+                return self.error(400, "Unexpected query")
+            return self.send(encode(clock_reset_view.read_view(
+                model.snapshot_id, model.profile,
+                [r for kind in clock_reset_view.KINDS for r in model.by_kind.get(kind, [])])))
         coherency_route = re.fullmatch(r"/api/coherency/([a-f0-9]{64})", request_url.path)
         if coherency_route:
             import coherency_view
@@ -3711,6 +3801,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(encode(coherency_view.read_view(
                 model.snapshot_id, model.profile,
                 [r for kind in coherency_view.KINDS for r in model.by_kind.get(kind, [])])))
+        timeline_route = re.fullmatch(r"/api/transaction-timeline/([a-f0-9]{64})", request_url.path)
+        if timeline_route:
+            import transaction_timeline
+            model = next((m for m in versions if m.snapshot_id == timeline_route[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+            query = dict(pairs)
+            if (len(query) != len(pairs) or set(query) != {"axis", "from", "to"} or query["axis"] not in ("time", "cycle")
+                    or not all(re.fullmatch(r"(0|[1-9][0-9]{0,15})", query[k]) for k in ("from", "to"))
+                    or int(query["from"]) > int(query["to"])):
+                return self.error(400, "Invalid timeline range")
+            return self.send(encode(transaction_timeline.read_view(
+                model.snapshot_id, model.profile,
+                [r for kind in transaction_timeline.KINDS for r in model.by_kind.get(kind, [])],
+                query["axis"], int(query["from"]), int(query["to"]))))
         config_diff = re.fullmatch(r"/api/configuration-diff/([a-f0-9]{64})/([a-f0-9]{64})", request_url.path)
         if config_diff:
             import configuration_contract
@@ -4792,8 +4898,8 @@ class Handler(BaseHTTPRequestHandler):
                     if "export" in params:
                         if not versions or model is not versions[0]:
                             return self.error(409, "Snapshot changed")
-                        return self.send(encode(gap_drafts.export_review(model, params["case"],
-                            params["expectation"], params["draft"], int(params["export"]))))
+                        return self.send(redacted_export(gap_drafts.export_review(model, params["case"],
+                            params["expectation"], params["draft"], int(params["export"])), self.state.token))
                     if "rechecks" in params:
                         return self.send(encode(dict(rechecks=gap_drafts.list_rechecks(model, params["draft"]))))
                     if "draft" in params:
@@ -4989,7 +5095,7 @@ class Handler(BaseHTTPRequestHandler):
                 if "deferred" in params:
                     from sv_adapter import definition_in_profile
                     try:
-                        with src.path.open("rb") as stream:
+                        with self.open_source(src) as stream:
                             src.check(stream)
                         key = (model.snapshot_id, params["artifact"], int(params["line"]), int(params["column"]))
                         status, result = self.state.definition_jobs.lookup(key, lambda:
@@ -5381,6 +5487,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self._response_started = False
+        self._body_read = False
         try:
             self.handle_post()
         except (ConnectionResetError, BrokenPipeError, ConnectionAbortedError):
@@ -5409,7 +5516,9 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length", 0))
             if self.headers.get_content_type() != "application/json" or not 0 < size <= 2**20:
                 return self.error(400,"Expected bounded JSON")
-            body = json.loads(self.rfile.read(size),object_pairs_hook=model_loader.unique)
+            raw_body = self.rfile.read(size)
+            self._body_read = True
+            body = json.loads(raw_body,object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
             if self.path == "/api/v1/projects":
@@ -5646,7 +5755,7 @@ class Handler(BaseHTTPRequestHandler):
                         result = gap_drafts.export_bundle(model, body["entries"])
                     except gap_drafts.DraftConflict as exc:
                         return self.error(409, str(exc))
-                return self.send(encode(result))
+                return self.send(redacted_export(result, self.state.token))
             if self.path == "/api/v1/gap-draft-rechecks":
                 import gap_drafts
                 fields = {"caseId", "expectationId", "draftId", "revision", "requestId", "reason"}
@@ -5776,8 +5885,8 @@ class Handler(BaseHTTPRequestHandler):
                 if not model:
                     return self.error(409, "Reload the snapshot")
                 data = review_export.pack(model, body["requirements"], body.get("runId"))
-                return self.send(encode(dict(data=dict(text=review_export.render(data, body["kind"]),
-                                                       snapshotId=model.snapshot_id))))
+                return self.send(redacted_export(dict(data=dict(text=review_export.render(data, body["kind"]),
+                                                       snapshotId=model.snapshot_id)), self.state.token))
             if self.path == "/api/v1/spec-import":
                 import spec_import
                 if (set(body) not in ({"snapshotId", "files"}, {"snapshotId", "files", "planDigest"})

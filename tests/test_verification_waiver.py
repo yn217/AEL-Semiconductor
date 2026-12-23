@@ -77,11 +77,21 @@ class WaiverValidityTests(unittest.TestCase):
                     ({**APPROVAL, "approver": ""},), ({**APPROVAL, "category": "known_defect"},)):
             self.assertIn("approval_missing", check(approvals=bad)["reasons"])
 
-    def test_unreachable_needs_scope_confirmation(self):
-        w = waiver(category="unreachable")
+    def test_unreachable_checks_91_60_assumptions_and_evidence(self):
         ap = ({**APPROVAL, "category": "unreachable"},)
-        self.assertEqual(check(w, approvals=ap)["state"], "unknown")
-        self.assertEqual(check(w, approvals=ap, scope_confirmed=True)["state"], "valid")
+        full = waiver(category="unreachable", assumptionDigest="x", evidenceRefs=["E1"])
+        tgt = {**TARGET, "assumptionDigest": "x", "evidenceIds": ["E1"]}
+        self.assertEqual(check(full, tgt, approvals=ap)["state"], "valid")
+        r = check(waiver(category="unreachable"), tgt, approvals=ap)
+        self.assertEqual(r["state"], "unknown")
+        self.assertEqual(r["reasons"], ["unreachable_assumption_missing", "unreachable_evidence_missing"])
+        r = check(full, {**TARGET, "evidenceIds": ["E1"]}, approvals=ap)
+        self.assertEqual((r["state"], r["reasons"]), ("invalid", ["assumption_changed"]))
+        r = check(full, {**tgt, "assumptionDigest": "y"}, approvals=ap)
+        self.assertEqual(r["state"], "invalid")
+        self.assertTrue(r["reapprovalRequired"])
+        r = check(full, {**tgt, "evidenceIds": []}, approvals=ap)
+        self.assertIn("evidence_lost", r["reasons"])
 
     def test_unknown_category(self):
         self.assertEqual(check(waiver(category="other"))["state"], "unknown")
@@ -94,7 +104,7 @@ class ApplyTests(unittest.TestCase):
     def run_apply(self, cat, approved=True, **kw):
         w = waiver(category=cat, **kw)
         ap = ({**APPROVAL, "category": cat},) if approved else ()
-        res = vw.check_waiver(w, TARGET, NOW, ap, scope_confirmed=True)
+        res = vw.check_waiver(w, TARGET, NOW, ap)
         return vw.apply_waivers(self.ITEMS, [(w, res)])
 
     def test_approved_na_excluded(self):

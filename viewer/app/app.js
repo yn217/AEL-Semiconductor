@@ -588,6 +588,19 @@ bindLazyButton(addressSpaceButton,async()=>{
       detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
   }})
 },error=>{$('notice').textContent=error.message})
+const clockResetButton=document.createElement('button')
+clockResetButton.textContent='クロックドメイン'
+diagnosticsButton.before(clockResetButton)
+bindLazyButton(clockResetButton,async()=>{
+  const {setupClockResetDomain}=await import('../features/contracts/clock-reset-domain.mjs')
+  setupClockResetDomain(clockResetButton,{request:fetch,snapshot,jump:(kind,ref)=>{
+    const anchor=kind==='source'?byKind('Anchor').find(a=>a.id===ref&&a.valid):null
+    const file=kind==='source'?null:files.find(f=>f.id===ref||f.path===ref)
+    if(!anchor&&!file){$('notice').textContent='リンク先を解決できません: '+ref;return}
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{
+      detail:anchor?{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[ref]}:{artifact:file.id,search:true}}))
+  }})
+},error=>{$('notice').textContent=error.message})
 const coherencyButton=document.createElement('button')
 coherencyButton.textContent='コヒーレンシ'
 diagnosticsButton.before(coherencyButton)
@@ -598,6 +611,19 @@ bindLazyButton(coherencyButton,async()=>{
     if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+anchorId;return}
     window.dispatchEvent(new CustomEvent('sael:source-jump',{
       detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
+  }})
+},error=>{$('notice').textContent=error.message})
+const timelineButton=document.createElement('button')
+timelineButton.textContent='Transactionタイムライン'
+diagnosticsButton.before(timelineButton)
+bindLazyButton(timelineButton,async()=>{
+  const {setupTransactionTimeline}=await import('../features/waveform/transaction-timeline.mjs')
+  setupTransactionTimeline(timelineButton,{request:fetch,snapshot,jump:(kind,ref)=>{
+    const anchor=byKind('Anchor').find(a=>a.id===ref&&a.valid)
+    const file=files.find(f=>f.id===ref||f.path===ref)
+    if(!anchor&&!file){$('notice').textContent='リンク先を解決できません: '+kind+' '+ref;return}
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{
+      detail:anchor?{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[ref]}:{artifact:file.id,search:true}}))
   }})
 },error=>{$('notice').textContent=error.message})
 const uvmEnvironmentSource=files.find(f=>f.artifactKind==='uvm'&&/\.svh?$/i.test(f.path))||files.find(f=>f.artifactKind==='test'&&/\.svh?$/i.test(f.path))
@@ -623,6 +649,33 @@ if(files.some(f=>f.artifactKind==='rtl')){
       window.dispatchEvent(new CustomEvent('sael:source-jump',{
         detail:{artifact:target.artifactRef,span:{startLine:target.line,startColumn:1,endLine:target.line,endColumn:2},search:true}}))
     }})
+  },error=>{$('notice').textContent=error.message})
+}
+if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
+  const codeViewerButton=document.createElement('button')
+  codeViewerButton.textContent='Code Viewer'
+  diagnosticsButton.before(codeViewerButton)
+  bindLazyButton(codeViewerButton,async()=>{
+    const {setupCodeViewer}=await import('../features/spec-rtl/code-viewer.mjs')
+    setupCodeViewer(codeViewerButton,{request:fetch,snapshot,files,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
+}
+{
+  const formalVerificationButton=document.createElement('button')
+  formalVerificationButton.textContent='Formal Verification'
+  diagnosticsButton.before(formalVerificationButton)
+  bindLazyButton(formalVerificationButton,async()=>{
+    const {setupFormalVerification}=await import('../features/verification-plan/formal-verification.mjs')
+    setupFormalVerification(formalVerificationButton,{request:fetch,snapshot})
+  },error=>{$('notice').textContent=error.message})
+}
+{
+  const verificationWaiverButton=document.createElement('button')
+  verificationWaiverButton.textContent='検証除外'
+  diagnosticsButton.before(verificationWaiverButton)
+  bindLazyButton(verificationWaiverButton,async()=>{
+    const {setupVerificationWaivers}=await import('../features/verification-plan/verification-waiver.mjs')
+    setupVerificationWaivers(verificationWaiverButton,{request:fetch,snapshot})
   },error=>{$('notice').textContent=error.message})
 }
 {
@@ -656,6 +709,13 @@ if(files.some(f=>f.artifactKind==='rtl')){
   const chipletButton=document.createElement('button')
   chipletButton.textContent='Chiplet契約'
   diagnosticsButton.before(chipletButton)
+  const failureButton=document.createElement('button')
+  failureButton.textContent='FAIL原因解析'
+  diagnosticsButton.before(failureButton)
+  bindLazyButton(failureButton,async()=>{
+    const {setupFailureAnalysis}=await import('../features/contracts/failure-analysis.mjs')
+    setupFailureAnalysis(failureButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
   bindLazyButton(chipletButton,async()=>{
     const {setupChipletContract}=await import('../features/contracts/chiplet-contract.mjs')
     setupChipletContract(chipletButton,{request:fetch,snapshot,profileId:snapshot.profileId})
@@ -763,6 +823,71 @@ const traceDock=setupTraceDock({
   jump:(anchor,owner)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
     detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[owner.id]}})),
   review:id=>document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:id}))
+})
+const graphPanel=$('trace-graph'), graphToggle=document.querySelector('[data-trace-graph-toggle]')
+const graphSources=new Map(), graphKinds=new Map(), graphViews=new Map()
+let graphOwner=null
+const graphSource=(anchor,label)=>({id:anchor.id,label,anchor})
+const graphHost={
+  sourcesFor:ref=>graphSources.get(ref.id)||[],
+  openSource:({anchor})=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
+    detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[graphOwner]}})),
+  openReviewDrawer:edge=>document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:edge.reviewTraceId||edge.traceId})),
+  neighbors:async ref=>{
+    if(graphKinds.get(ref.id)!=='requirement')throw Error('この種別の近傍は取得できません')
+    const response=await fetch(browse+'trace-dock/'+ref.id+'?'+new URLSearchParams({start:'0',state:'all',q:''}))
+    if(!response.ok)throw Error('関連付けを取得できません。')
+    const page=await response.json(), nodes=new Map(), edges=[]
+    let skipped=0
+    for(const item of page.items){
+      const artifactId=item.artifact?.id||item.anchor?.artifact
+      if(!artifactId){skipped++;continue}
+      const record=db.get(artifactId)
+      nodes.set(item.owner,{entityRef:{id:item.owner},kind:'requirement',label:item.owner})
+      graphKinds.set(item.owner,'requirement')
+      nodes.set(artifactId,{entityRef:{id:artifactId},kind:record?.artifactKind||'unknown',label:item.artifact?.path||artifactId})
+      graphKinds.set(artifactId,record?.artifactKind||'unknown')
+      if(item.anchor?.valid&&item.anchor.snapshot?.span){
+        const list=graphSources.get(artifactId)||[]
+        if(!list.some(s=>s.id===item.anchor.id))list.push(graphSource(item.anchor,(item.artifact?.path||artifactId)+' · L'+item.anchor.snapshot.span.startLine))
+        graphSources.set(artifactId,list)
+      }
+      edges.push({traceId:item.trace.id+'@'+artifactId,reviewTraceId:item.trace.id,from:{id:item.owner},to:{id:artifactId},
+        relation:item.trace.relation,role:item.ref?.role,reviewState:item.trace.reviewState})
+    }
+    return {snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,nodes:[...nodes.values()],edges,
+      remaining:Math.max(0,page.total-page.items.length)+skipped}
+  }
+}
+async function graphSync(requirement){
+  if(!requirement||graphPanel.hidden)return
+  graphOwner=requirement.id
+  for(const [id,entry] of graphViews)entry.root.hidden=id!==requirement.id
+  if(graphViews.has(requirement.id))return
+  const root=document.createElement('div')
+  graphPanel.append(root)
+  graphViews.set(requirement.id,{root,view:null})
+  graphKinds.set(requirement.id,'requirement')
+  try{
+    const response=await fetch(browse+'trace-dock-sources/'+requirement.id+'?start=0')
+    if(response.ok)graphSources.set(requirement.id,(await response.json()).items
+      .filter(s=>s.anchor?.valid&&s.anchor.snapshot?.span).map(s=>graphSource(s.anchor,s.id+' · L'+s.anchor.snapshot.span.startLine)))
+  }catch{}
+  const {mountTraceGraphView}=await import('../features/trace-graph/trace-graph-view.mjs')
+  graphViews.get(requirement.id).view=mountTraceGraphView({root,snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+    nodes:[{entityRef:{id:requirement.id},kind:'requirement',label:requirement.id+(requirement.title?' '+requirement.title:'')}],
+    host:graphHost,current:()=>({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})})
+  root.hidden=graphOwner!==requirement.id
+}
+graphToggle.onclick=()=>{
+  graphPanel.hidden=!graphPanel.hidden
+  graphToggle.setAttribute('aria-expanded',String(!graphPanel.hidden))
+  graphToggle.textContent=graphPanel.hidden?'関係グラフを開く':'関係グラフを閉じる'
+  graphSync(current).catch(error=>{$('notice').textContent='関係グラフを読み込めませんでした。';console.error(error)})
+}
+window.addEventListener('popstate',()=>{
+  const entry=graphViews.get(graphOwner)
+  if(entry?.view?.savedCount()>0)entry.view.back()
 })
 const deferredPatterns=new Map(), fieldPageCache=new Map(), fieldPending=new Map(), fieldLoaded=new Map()
 const fieldQueue=[]
@@ -3562,6 +3687,7 @@ function updateSelectionDock(r,ps){
     sva(observedPattern,selectedCheckpoint).length)
   traceDock(r,observedPattern?{owner:r.id,pattern:observedPattern.id,checkpoint:selectedCheckpoint,
     observation:observedCount?'観測リンクあり（承認状態は検証パタンで確認）':'観測リンクなし'}:null)
+  graphSync(r).catch(error=>{$('notice').textContent='関係グラフを読み込めませんでした。';console.error(error)})
 }
 const pendingFocus=new Set()
 let rendering=false
@@ -6038,6 +6164,20 @@ if(snapshot.session){
 }
 
 workNav=setupWorkNavigator(worker,snapshot.projectId,snapshot.profileId,()=>current,openCatalogItem)
+let specEditorViewer=null
+window.addEventListener('sael:open-spec-editor',async event=>{
+  const {createSpecEditor,mountSpecEditor}=await import('../features/spec-rtl/spec-editor.mjs')
+  const detail=event.detail||{}
+  let host=document.getElementById('spec-editor-viewer')
+  if(!host){host=document.createElement('section');host.id='spec-editor-viewer';document.getElementById('workspace').append(host)}
+  const editor=createSpecEditor({draftId:detail.draftId,artifactId:detail.artifactId,baseSnapshotId:snapshot.snapshotId,baseDigest:detail.baseDigest})
+  if(detail.edit)editor.startEdit()
+  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,check:detail.check,newOp:detail.newOp,onSelect:detail.onSelect})
+})
+window.addEventListener('sael:spec-editor-select',event=>{
+  const {kind,source,id}=event.detail||{}
+  specEditorViewer?.select(kind,source,id)
+})
 window.addEventListener('sael:open-source-pair',event=>{
   const detail=event.detail
   const match=(path,kind)=>files.filter(file=>file.path===path&&file.artifactKind===kind)

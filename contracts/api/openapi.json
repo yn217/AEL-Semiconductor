@@ -4537,6 +4537,54 @@
         }
       }
     },
+    "/api/transaction-timeline/{snapshot}": {
+      "get": {
+        "operationId": "readTransactionTimeline",
+        "description": "Returns only the lanes overlapping the visible window of the snapshot-pinned transaction timeline (docs/74 6.2 candidate, not a formal type). Dump gaps and observation coverage are returned as ranges and never bridged. No order verdict (docs/51, 64) is derived: verdicts is empty and the UI shows it as unknown. Cycle on several clock domains and time with several unit/base are refused as unknown, never compared.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "axis", "in": "query", "required": true, "schema": {"enum": ["time", "cycle"]}},
+          {"name": "from", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 0}},
+          {"name": "to", "in": "query", "required": true, "schema": {"type": "integer", "minimum": 0}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Timeline window; status is unknown when no timeline record exists or the axis cannot be decided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "status", "axis", "range", "events", "gaps", "coverage", "unplaced", "excluded", "verdicts"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "status": {"enum": ["ok", "unknown"]},
+                    "reason": {"type": ["string", "null"]},
+                    "axis": {"enum": ["time", "cycle"]},
+                    "range": {"type": "array", "items": {"type": "integer"}},
+                    "extent": {"type": ["array", "null"], "items": {"type": "integer"}},
+                    "events": {"type": "array", "items": {"type": "object"}},
+                    "gaps": {"type": "array", "items": {"type": "object"}},
+                    "coverage": {"type": "array", "items": {"type": "object"}},
+                    "unplaced": {"type": "array", "items": {"type": "string"}},
+                    "excluded": {"type": "array", "items": {"type": "object"}},
+                    "verdicts": {"type": "object"}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Missing or invalid axis/from/to.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/uvm-environment/{snapshot}/{source}": {
       "get": {
         "operationId": "readUvmEnvironment",
@@ -4583,6 +4631,61 @@
         }
       }
     },
+    "/api/code-viewer/{snapshot}/{artifact}": {
+      "get": {
+        "operationId": "readCodeViewerWindow",
+        "description": "Returns a read-only, snapshot-pinned line window of one registered RTL, UVM or SVA source for the shared code viewer (docs/69 6.1). version is the source content hash. scope, level and anchors are not registered in the Core and are returned as null/unknown, never guessed. Optional query: first (1-based line, default 1) and size (1-192, default 192). Focus mode reads a range of the same original file through first/size.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "artifact", "in": "path", "required": true, "schema": {"type": "string"}},
+          {"name": "first", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1}},
+          {"name": "size", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1, "maximum": 192}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Source window.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["state", "snapshotId", "profileId", "artifact", "kind", "file", "version", "totalLines", "readOnly", "window", "lines"],
+                  "properties": {
+                    "state": {"type": "string"},
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "artifact": {"type": "string"},
+                    "kind": {"enum": ["RTL", "UVM", "SVA"]},
+                    "file": {"type": "string"},
+                    "version": {"type": "string"},
+                    "totalLines": {"type": "integer"},
+                    "readOnly": {"const": true},
+                    "window": {"type": "object", "properties": {"first": {"type": "integer"}, "last": {"type": "integer"}}},
+                    "lines": {"type": "array", "items": {"type": "string"}},
+                    "scope": {"type": ["string", "null"]},
+                    "level": {"type": ["string", "null"]},
+                    "anchors": {"type": ["array", "null"]},
+                    "anchorsStatus": {"type": "string"},
+                    "reason": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query or window.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "404": {
+            "description": "Not a registered RTL/UVM/SVA source.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable or source changed.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/code-coverage/{snapshot}": {
       "get": {
         "operationId": "readCodeCoverage",
@@ -4622,6 +4725,85 @@
         }
       }
     },
+    "/api/formal-verification/{snapshot}": {
+      "get": {
+        "operationId": "readFormalVerification",
+        "description": "Returns the snapshot-pinned formal verification view (docs/60 9.3 candidate, not a formal type): the normalized report (results, counterexamples kept as formal origin, out-of-scope list) when a report of the same snapshot/profile is registered. The report registration contract is pending (docs/60 section 8), so without a registered report status is unknown. A report of another snapshot/profile is rejected, never mixed in. No query parameters are accepted.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Formal verification payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["state", "snapshotId", "profileId", "status"],
+                  "properties": {
+                    "state": {"type": "string"},
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "status": {"enum": ["ok", "unknown", "rejected"]},
+                    "reason": {"type": ["string", "null"]},
+                    "report": {"type": ["object", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/api/verification-waivers/{snapshot}": {
+      "get": {
+        "operationId": "readVerificationWaivers",
+        "description": "Returns the snapshot-pinned waiver view (docs/65 9.3): Waiver records, current target digests, review state per waiver and the waiver-target shortfall list. Validity (effective/expired/stale/profile_mismatch/unknown) is judged by the Viewer from this data. The full shortfall list is not defined by the spec, so shortfalls only covers waiver targets. Approve/reject go through the existing POST /api/v1/reviews. No query parameters are accepted.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Waiver view payload.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["state", "snapshotId", "profileId", "now", "waivers", "shortfalls", "digests", "reviews"],
+                  "properties": {
+                    "state": {"type": "string"},
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "now": {"type": "string"},
+                    "waivers": {"type": "array", "items": {"type": "object"}},
+                    "shortfalls": {"type": "array", "items": {"type": "object"}},
+                    "digests": {"type": "object"},
+                    "reviews": {"type": "object"},
+                    "shortfallScope": {"type": "string"}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid query.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/address-space/{snapshot}": {
       "get": {
         "operationId": "readAddressSpace",
@@ -4643,6 +4825,47 @@
                     "status": {"enum": ["ok", "unknown"]},
                     "reason": {"type": ["string", "null"]},
                     "spaces": {"type": "array", "items": {"type": "object"}},
+                    "findings": {"type": "array", "items": {"type": "object"}}
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unexpected query.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "Snapshot unavailable.",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
+    "/api/clock-reset-domain/{snapshot}": {
+      "get": {
+        "operationId": "readClockResetDomain",
+        "description": "Returns the snapshot-pinned clock domain matrix (docs/40 8.4 candidate, not a formal type): cells per clock pair with the crossings placed in them and the links (circuit, SDC, source anchor, evidence) the records declare. A relation, clock assignment or link the records do not state is unknown/null and is never inferred. Crossings without a stated clock are listed under unassigned.",
+        "parameters": [
+          {"name": "snapshot", "in": "path", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Domain matrix view; status is unknown when no accepted record exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "status", "clocks", "cells", "crossings", "unassigned", "findings"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "status": {"enum": ["ok", "unknown"]},
+                    "reason": {"type": ["string", "null"]},
+                    "clocks": {"type": "array", "items": {"type": "string"}},
+                    "cells": {"type": "array", "items": {"type": "object"}},
+                    "crossings": {"type": "array", "items": {"type": "object"}},
+                    "unassigned": {"type": "array", "items": {"type": "object"}},
                     "findings": {"type": "array", "items": {"type": "object"}}
                   }
                 }
@@ -11048,6 +11271,103 @@
         }
       }
     },
+    "/api/v1/decision-rule-review": {
+      "get": {
+        "operationId": "getDecisionRuleReview",
+        "description": "Review view of one decision rule pinned to a snapshot, optionally for a draft number.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "rule", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,128}$"}},
+          {"name": "draft", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,14}$"}}
+        ],
+        "responses": {
+          "200": {"description": "Rule review view", "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId"], "additionalProperties": true, "properties": {"snapshotId": {"type": "string"}, "profileId": {"type": "string"}, "previewDigest": {"type": "string"}}}}}},
+          "400": {"description": "Invalid rule review context", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot unavailable or draft conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      },
+      "post": {
+        "operationId": "submitDecisionRuleReview",
+        "description": "Submit a decision rule review against the current published snapshot. The request body is validated by the server; 409 on a conflict with the current snapshot or revision.",
+        "parameters": [
+          {"name": "X-SAEL-Confirm", "in": "header", "required": true, "schema": {"const": "yes"}}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}}}
+        },
+        "responses": {
+          "200": {"description": "Recorded review", "content": {"application/json": {"schema": {"type": "object", "required": ["decision", "reviewer", "reason", "revision", "createdAt"], "additionalProperties": true, "properties": {"decision": {"type": "string"}, "reviewer": {"type": "string"}, "reason": {"type": "string"}, "revision": {"type": "integer"}, "createdAt": {"type": "string"}}}}}},
+          "409": {"description": "Review conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Invalid project", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/source-overview": {
+      "get": {
+        "operationId": "getSourceOverview",
+        "description": "Overview of one registered source, pinned by content hash.",
+        "parameters": [
+          {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "hash", "in": "query", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "artifactId, contentHash and the overview", "content": {"application/json": {"schema": {"type": "object", "required": ["artifactId", "contentHash"], "additionalProperties": true, "properties": {"artifactId": {"type": "string"}, "contentHash": {"type": "string"}}}}}},
+          "400": {"description": "Artifact and hash are required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/requirement-source-check": {
+      "get": {
+        "operationId": "getRequirementSourceCheck",
+        "description": "Compare one requirement with its source in the pinned snapshot.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "requirement", "in": "query", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "Comparison result", "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId", "data"], "additionalProperties": true, "properties": {"snapshotId": {"type": "string"}, "data": {"type": "object", "additionalProperties": true}}}}}},
+          "400": {"description": "Snapshot and requirement are required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/trace-diff": {
+      "get": {
+        "operationId": "getTraceDiff",
+        "description": "Paged difference of one trace between its revision and the pinned snapshot.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "trace", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "revision", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "start", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,5}$"}},
+          {"name": "oldPath", "in": "query", "required": false, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "Trace difference page", "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId", "data"], "additionalProperties": true, "properties": {"snapshotId": {"type": "string"}, "data": {"type": "object", "additionalProperties": true}}}}}},
+          "400": {"description": "Snapshot, trace and revision are required, or invalid page", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/elaboration/jobs": {
+      "post": {
+        "operationId": "startElaborationJob",
+        "description": "Start a local elaboration of the pinned snapshot (docs/92). A running job for the same snapshot is reused and only one job runs at a time; 503 when busy.",
+        "parameters": [
+          {"name": "X-SAEL-Confirm", "in": "header", "required": true, "schema": {"const": "yes"}}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId"], "additionalProperties": false, "properties": {"snapshotId": {"type": "string"}}}}}
+        },
+        "responses": {
+          "202": {"description": "Accepted elaboration job", "content": {"application/json": {"schema": {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "additionalProperties": true}}}}}},
+          "503": {"description": "Elaboration is busy", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/tasks/rtl/plan-jobs": {
       "post": {
         "operationId": "startRtlPlanJob",
@@ -15362,6 +15682,59 @@
                         "dies": {"type": "array", "items": {"type": "object"}},
                         "links": {"type": "array", "items": {"type": "object"}},
                         "logs": {"type": "array", "items": {"type": "object"}}
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"type": "object"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid parameter", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot/profile conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/failure-analysis": {
+      "get": {
+        "operationId": "getFailureAnalysisView",
+        "description": "docs/62 9.3 read-only display of manually registered records, pinned to snapshot/profile. firstObservedMismatch, reportedFailures and causalCandidates are separate fields. firstObservedMismatch.state is 'unknown' when no mismatch is registered or a time is missing (order not guessed). A candidate is displayed as confirmed only when approved with an observed mismatch and no missing evidence; otherwise 'unreviewed' or 'insufficient_evidence'. Failures of other runs stay in priorRunFailures. Records of another snapshot/profile are listed in excluded. A differing targetProfile or targetSnapshot returns profile_mismatch / snapshot_mismatch with no rows. Formal extension types and external adapters need separate contract review.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "targetProfile", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1}},
+          {"name": "targetSnapshot", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["status"],
+                      "properties": {
+                        "status": {"enum": ["ok", "profile_mismatch", "snapshot_mismatch", "invalid"]},
+                        "reason": {"type": "string"},
+                        "fixtureId": {"type": ["string", "null"]},
+                        "provenance": {"type": "string"},
+                        "snapshot": {"type": "string"},
+                        "profile": {"type": "string"},
+                        "runId": {"type": "string"},
+                        "firstObservedMismatch": {"type": "object", "required": ["state"], "properties": {"state": {"enum": ["observed", "unknown"]}}},
+                        "reportedFailures": {"type": "array", "items": {"type": "object"}},
+                        "priorRunFailures": {"type": "array", "items": {"type": "object"}},
+                        "causalCandidates": {"type": "array", "items": {"type": "object", "properties": {"displayState": {"enum": ["unreviewed", "insufficient_evidence", "confirmed"]}}}},
+                        "waveRanges": {"type": "array", "items": {"type": "object"}},
+                        "excluded": {"type": "array", "items": {"type": "object"}}
                       }
                     },
                     "diagnostics": {"type": "array", "items": {"type": "object"}},

@@ -131,8 +131,6 @@ class ViewerModels(unittest.TestCase):
 def add(id_, case):
     name = 'test_' + id_.replace('-', '_') + '_' + case
     test = lambda self: self.check(id_, case)
-    if id_ == 'CODE-D03':  # not implemented yet
-        test = unittest.expectedFailure(test)
     setattr(ViewerModels, name, test)
 
 
@@ -144,23 +142,19 @@ for _id in ('CODE-D02', 'CODE-D03', 'CODE-D04', 'CODE-D05', 'CODE-D06', 'GUI-69-
 class BrowserAcceptance(unittest.TestCase):
     app = (ROOT / 'viewer' / 'app/app.js').read_text(encoding='utf8')
 
-    @unittest.expectedFailure
     def test_GUI_69_03_bidirectional_navigation_wired(self):
         self.assertTrue('rtl-viewer.mjs' in self.app or 'code-click.mjs' in self.app,
                         'viewer/app/app.js does not import the code viewer models; no bidirectional navigation/history to verify')
 
-    @unittest.expectedFailure
     def test_GUI_69_03_fault_history_restore_needs_browser(self):
         self.assertTrue((ROOT / 'tests' / 'workbench_rtl_viewer_acceptance_browser.cjs').exists(),
                         'browser test for original<->artifact jump and history restore does not exist')
 
-    @unittest.expectedFailure
     def test_GUI_69_04_viewport_matrix_needs_browser(self):
         script = ROOT / 'tests' / 'workbench_rtl_viewer_acceptance_browser.cjs'
         self.assertTrue(script.exists() and '2560' in script.read_text(encoding='utf8'),
                         '1280x720/1920x1080/2560x1440, light/dark, 125%/150% browser matrix not implemented')
 
-    @unittest.expectedFailure
     def test_GUI_69_05_dom_selection_evidence_needs_browser(self):
         script = ROOT / 'tests' / 'workbench_rtl_viewer_acceptance_browser.cjs'
         self.assertTrue(script.exists(), 'DOM/selected-ID/operation-log evaluation against a real fixture/API not implemented')

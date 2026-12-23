@@ -126,33 +126,59 @@ def validate_plan(plan, rules=RULES):
     return errors
 
 
-def issue_target_keys(plan, rules=RULES, applicability=None, case_scoped_rules=()):
-    """Core-issued keys: target x rule x profile (x case when the rule is case scoped).
+def issue_target_keys(plan, rules=RULES, applicability=None, case_scoped_rules=(),
+                      expectation_scoped_rules=(), expectations=None):
+    """Core-issued keys: target x rule x profile (x case, or x case x expectation).
 
     applicability maps (targetId, ruleId) to applicable/not_applicable; anything
     absent is "unknown" and still gets a key so nothing is silently dropped.
+    Which rules are case/expectation scoped is the caller's decision (docs do not
+    state it). expectations maps caseRef to its expectation refs and is required
+    for every case when expectation_scoped_rules is given.
     """
     errors = validate_plan(plan, rules)
     if errors:
         raise ValueError("; ".join(errors))
     applicability = applicability or {}
     scoped = set(case_scoped_rules)
-    unknown_rules = scoped - {r["id"] for r in rules}
+    exp_scoped = set(expectation_scoped_rules)
+    known = {r["id"] for r in rules}
+    unknown_rules = (scoped | exp_scoped) - known
     if unknown_rules:
-        raise ValueError("unknown case-scoped rules: " + ",".join(sorted(unknown_rules)))
-    if scoped and not plan["caseRefs"]:
+        raise ValueError("unknown scoped rules: " + ",".join(sorted(unknown_rules)))
+    if (scoped or exp_scoped) and not plan["caseRefs"]:
         raise ValueError("case-scoped rules require caseRefs")
+    pairs = []
+    if exp_scoped:
+        expectations = expectations or {}
+        extra = set(expectations) - set(plan["caseRefs"])
+        if extra:
+            raise ValueError("expectations for cases outside the plan: " + ",".join(sorted(extra)))
+        for case in plan["caseRefs"]:
+            refs = expectations.get(case)
+            if (not isinstance(refs, (list, tuple)) or not refs or len(set(refs)) != len(refs)
+                    or any(not isinstance(x, str) or not x for x in refs)):
+                raise ValueError("expectation-scoped rules need unique expectation refs for case " + case)
+            pairs += [(case, x) for x in sorted(refs)]
     keys = []
     for target in plan["sourceUnitRefs"] + plan["requirementRefs"]:
         for rule in sorted(rules, key=lambda r: r["id"]):
             state = applicability.get((target, rule["id"]), UNKNOWN)
             if state not in ("applicable", "not_applicable", UNKNOWN):
                 raise ValueError("invalid applicability " + repr(state))
-            for case in (plan["caseRefs"] if rule["id"] in scoped else [None]):
+            if rule["id"] in exp_scoped:
+                scopes = pairs
+            elif rule["id"] in scoped:
+                scopes = [(c, None) for c in plan["caseRefs"]]
+            else:
+                scopes = [(None, None)]
+            for case, expectation in scopes:
                 key = {"planId": plan["id"], "targetId": target, "ruleId": rule["id"],
                        "profileId": plan["profileId"], "applicability": state}
                 if case is not None:
                     key["caseRef"] = case
+                if expectation is not None:
+                    key["expectationRef"] = expectation
                 key["keyId"] = digest({k: v for k, v in key.items() if k != "applicability"})
                 keys.append(key)
     return keys
@@ -183,8 +209,11 @@ def _blank(value):
     return not isinstance(value, str) or not value.strip()
 
 
-def normalize_finding(raw, *, known_anchors=None):
-    """Return {'ok', 'finding', 'errors'}. 不正入力は拒否し、根拠不足は弱い分類へ下げる。"""
+def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, rules=RULES):
+    """Return {'ok', 'finding', 'errors'}. 不正入力は拒否し、根拠不足は弱い分類へ下げる。
+
+    issued_keys/plan を渡すと Core 発行キー・版・profile を検証する。
+    """
     errors = []
     if not isinstance(raw, dict):
         return {'ok': False, 'finding': None, 'errors': ['finding must be an object']}
@@ -214,8 +243,33 @@ def normalize_finding(raw, *, known_anchors=None):
     if errors:
         return {'ok': False, 'finding': None, 'errors': errors}
 
+    issued = None
+    if issued_keys is not None:
+        issued = next((k for k in issued_keys if k.get('keyId') == raw['targetKey']), None)
+        if issued is None:
+            errors.append('targetKey not issued by Core')
+        elif issued['ruleId'] != raw['ruleId']:
+            errors.append('ruleId does not match the issued target key')
+    if plan is not None:
+        errors.extend(validate_plan(plan, rules))
+        if issued is not None and (issued['planId'] != plan['id']
+                                   or issued['profileId'] != plan['profileId']):
+            errors.append('target key belongs to another plan or profile')
+    if errors:
+        return {'ok': False, 'finding': None, 'errors': errors}
+
     effective, reasons = classification, []
-    if raw['missingUnits'] and classification in _DEFINITIVE:
+    state = issued['applicability'] if issued else None
+    if state == UNKNOWN and classification in _DEFINITIVE:
+        effective = 'incomplete_search'
+        reasons.append('applicability unknown; finding is not asserted')
+    elif state == 'not_applicable' and classification in ('missing_candidate', 'conflict_candidate'):
+        effective = 'ambiguous'
+        reasons.append('rule is not applicable to the target; finding is unconfirmed')
+    elif state == 'applicable' and classification == 'not_applicable_candidate':
+        effective = 'ambiguous'
+        reasons.append('rule is applicable to the target; not_applicable is unconfirmed')
+    elif raw['missingUnits'] and classification in _DEFINITIVE:
         effective = 'incomplete_search'
         reasons.append('missingUnits not retrieved; finding is not asserted')
     elif not scope and classification in _DEFINITIVE:
@@ -234,6 +288,9 @@ def normalize_finding(raw, *, known_anchors=None):
     if effective != classification:
         finding['requestedClassification'] = classification
         finding['downgradeReasons'] = reasons
+        finding['requestedDisposition'] = raw['proposedDisposition']
+        finding['proposedDisposition'] = UNKNOWN
+    finding['determination'] = UNKNOWN if effective in ('incomplete_search', 'ambiguous') else 'candidate'
     return {'ok': True, 'finding': finding, 'errors': []}
 
 
@@ -264,6 +321,40 @@ def reviewer_input(role, target_key, rule_id, source_units, allowed_materials, *
     return payload, manifest
 
 
+def reviewer_manifest(role, target_key=None, rule_id=None, source_units=(), allowed_materials=(),
+                      **peer):
+    """Input manifest for a reviewer; any peer conclusion passed in is dropped and only its key name recorded."""
+    if role not in ('A', 'B'):
+        raise ReviewError('unknown role')
+    known = {k.lower() for k in PEER_KEYS}
+    dropped = sorted(k for k in peer if k.replace('_', '').lower() in known)
+    if len(dropped) != len(peer):
+        raise ReviewError('unknown reviewer input: ' + ','.join(sorted(set(peer) - set(dropped))))
+    return {'role': role, 'targetKey': target_key, 'ruleId': rule_id,
+            'sourceUnits': list(source_units), 'allowedMaterials': sorted(allowed_materials),
+            'peerConclusionIncluded': False, 'droppedPeerInputs': dropped}
+
+
+def classify_search_result(missing_units=()):
+    """Unretrieved units mean the search is incomplete; only a full search may say no_finding_candidate."""
+    return {'classification': 'incomplete_search' if missing_units else 'no_finding_candidate',
+            'missingUnits': list(missing_units)}
+
+
+def merge_reviewer_findings(a_findings, b_findings):
+    """Union of A and B keyed by (targetKey, ruleId, affectedRefs); one-sided findings are kept."""
+    merged = {}
+    for side, findings in (('A', a_findings), ('B', b_findings)):
+        for f in findings:
+            key = (f['targetKey'], f.get('ruleId'), tuple(sorted(f.get('affectedRefs', ()))))
+            entry = merged.setdefault(key, {'targetKey': f['targetKey'], 'ruleId': f.get('ruleId'),
+                                            'reportedBy': [], 'findings': []})
+            if side not in entry['reportedBy']:
+                entry['reportedBy'].append(side)
+            entry['findings'].append(dict(f, side=side))
+    return list(merged.values())
+
+
 def normalize_reviewer_finding(finding):
     missing = [k for k in FINDING_KEYS if k not in finding]
     if missing:
@@ -278,8 +369,16 @@ def normalize_reviewer_finding(finding):
     return dict(finding, classification=cls, affectedRefs=sorted(finding['affectedRefs']))
 
 
-def integrate(a_findings, b_findings, mechanical=()):
-    """Union of A and B; same diagnosis is bundled, one-sided findings are kept."""
+def integrate(a_findings, b_findings, mechanical=(), issued_keys=None):
+    """Union of A and B; same diagnosis is bundled, one-sided findings are kept.
+
+    With issued_keys, a finding whose targetKey Core did not issue (e.g. another plan or profile) is refused.
+    """
+    if issued_keys is not None:
+        ids = {k['keyId'] for k in issued_keys}
+        stray = sorted({f.get('targetKey') for f in list(a_findings) + list(b_findings)} - ids)
+        if stray:
+            raise ReviewError('targetKey not issued by Core: ' + ','.join(map(str, stray)))
     bundles = {}
     for side, findings in (('A', a_findings), ('B', b_findings)):
         for raw in findings:
@@ -300,6 +399,48 @@ def integrate(a_findings, b_findings, mechanical=()):
                     'proposedDisposition': 'human_review', 'autoApproved': False})
     machine = [{'kind': m['kind'], 'evidence': m, 'independentEvidence': True} for m in mechanical]
     return {'bundles': out, 'mechanicalEvidence': machine}
+
+
+def save_review_queue(path, plan, keys, done=()):
+    """Persist the review queue (target key x status) with the plan identity it was issued under."""
+    done = set(done)
+    queue = {k: plan[k] for k in ('id', 'snapshotId', 'profileId', 'ruleSetVersion', 'scopeDigest')}
+    queue['items'] = [{'keyId': k['keyId'], 'status': 'done' if k['keyId'] in done else 'pending'}
+                      for k in keys]
+    path = Path(path)
+    tmp = path.with_name(path.name + '.tmp')
+    tmp.write_text(json.dumps(queue, ensure_ascii=False, sort_keys=True), 'utf8')
+    tmp.replace(path)
+
+
+def resume_review_queue(path, plan, keys):
+    """Reload an interrupted queue. Refused if the plan/rule set changed; issued keys missing from the file are re-queued as pending."""
+    queue = json.loads(Path(path).read_text('utf8'))
+    if not reusable(queue, plan):
+        raise ReviewError('saved queue was made under another snapshot/profile/rule set/scope')
+    status = {i['keyId']: i['status'] for i in queue['items']}
+    items = [{'keyId': k['keyId'], 'status': status.get(k['keyId'], 'pending')} for k in keys]
+    return {'items': items, 'pending': [i['keyId'] for i in items if i['status'] != 'done']}
+
+
+def validate_finding_evidence(finding, spec):
+    """Errors for a finding whose evidence is absent from the spec or whose version differs. [] means usable."""
+    errors = []
+    if finding.get('snapshotId') != spec.get('snapshotId'):
+        errors.append('snapshot version mismatch')
+    lines = spec.get('text', '').splitlines()
+    for ref in finding.get('sourceAnchorRefs', []):
+        line = ref.get('line') if isinstance(ref, dict) else None
+        if isinstance(line, bool) or not isinstance(line, int) or not 1 <= line <= len(lines):
+            errors.append('source anchor not found: ' + repr(ref))
+    return errors
+
+
+def register_candidate(finding):
+    """Register an AI finding as a candidate only; approval fields are never taken from the input."""
+    c = {k: v for k, v in finding.items() if k not in ('status', 'approvedBy', 'approvedAt')}
+    c.update(status='candidate', approvedBy=None, approvedAt=None, autoApproved=False)
+    return c
 
 
 def falsification_outcome(bundle, falsification_succeeded):

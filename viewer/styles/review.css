@@ -133,3 +133,18 @@ main section h2:has(.command-menu[open]){position:relative;z-index:5}
 
 /* Source windows restore their own scroll positions when rows are reconciled. */
 #spec, #rtl, #verification { overflow-anchor: none; }
+
+/* docs/77 6.1: bar heights are CSS px tokens set from workspace-layout.mjs (--ws-*). Location (28px) has no element yet. */
+@media(min-width:901px){
+ body>header{box-sizing:border-box;height:var(--ws-app,44px);min-height:0;padding-block:0;flex-wrap:nowrap}
+ #work-mode{box-sizing:border-box;height:var(--ws-context,36px)}
+ #work-commands{box-sizing:border-box;height:var(--ws-compare-toolbar,36px);padding-block:0;flex-wrap:nowrap;align-items:center}
+ #work-commands .command-caption{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+ #work-commands .command-group{display:flex;align-items:center}
+ #spec-tabs,#artifact-tabs{box-sizing:border-box;height:var(--ws-pane-tabs,34px)}
+ #trace-dock>header{box-sizing:border-box;height:var(--ws-trace,32px);padding-block:0;flex-wrap:nowrap}
+ #trace-dock-body:not([hidden]){display:flex;flex-direction:column;height:var(--ws-drawer,auto);overflow:hidden}
+ #trace-dock-body [role="tabpanel"]:not([hidden]){height:auto;flex:1 1 0;min-height:0}
+ body>footer{box-sizing:border-box;height:var(--ws-status,26px);padding-block:0;border-bottom:0}
+ #work-area{min-height:var(--ws-body-min,240px)}
+}

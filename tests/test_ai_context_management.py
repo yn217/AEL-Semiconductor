@@ -86,6 +86,40 @@ class CollectContextTest(unittest.TestCase):
         m = collect_context(["T"], [unit("a", "terms", 101, required=True)], token_budget=100)
         self.assertEqual(m["status"], "blocked")
 
+    def test_empty_units_and_zero_token_unit(self):
+        m = collect_context(["T"], [], token_budget=0)
+        self.assertEqual((m["status"], ids(m["manifests"][0])), ("ready", []))
+        m = collect_context(["T"], [unit("z", "terms", 0)], token_budget=0)
+        self.assertEqual(ids(m["manifests"][0]), ["z"])
+
+    def test_required_unit_kept_even_if_not_relevant(self):
+        m = collect_context(["T"], [unit("r", "rtl", 10, required=True, relevant=False)], token_budget=100)
+        self.assertEqual(ids(m["manifests"][0]), ["r"])
+
+    def test_manifest_records_snapshot_and_profile(self):
+        m = collect_context(["T"], [unit("a", "terms")], token_budget=100,
+                            snapshot_id="s1", profile_id="p1")["manifests"][0]
+        self.assertEqual((m["snapshotId"], m["profileId"]), ("s1", "p1"))
+
+    def test_version_change_produces_distinct_manifest(self):
+        units = [unit("a", "target_source")]
+        s1 = collect_context(["T"], units, token_budget=100, snapshot_id="s1", profile_id="p1")["manifests"][0]
+        s2 = collect_context(["T"], units, token_budget=100, snapshot_id="s2", profile_id="p1")["manifests"][0]
+        p2 = collect_context(["T"], units, token_budget=100, snapshot_id="s1", profile_id="p2")["manifests"][0]
+        self.assertNotEqual(s1, s2)
+        self.assertNotEqual(s1, p2)
+        self.assertEqual(ids(s1), ids(s2))
+
+    def test_collected_manifest_detects_snapshot_and_profile_mismatch(self):
+        units = [unit("a", "target_source", span=[0, 1], rawDigest=span_digest(TEXT, (0, 1)))]
+        m = collect_context(["T"], units, token_budget=100, snapshot_id="s1", profile_id="p1")["manifests"][0]
+        artifacts = {"A": {"text": TEXT, "classification": "internal"}}
+        stale = inspect_manifest(m, snapshot_id="s2", profile_id="p1", artifacts=artifacts, now=NOW)
+        self.assertIn("snapshot_mismatch", {f["code"] for f in stale["findings"]})
+        other = inspect_manifest(m, snapshot_id="s1", profile_id="p2", artifacts=artifacts, now=NOW)
+        self.assertIn("profile_mismatch", {f["code"] for f in other["findings"]})
+        self.assertNotEqual(stale["status"], "pass")
+
 
 def manifest(**kw):
     m = {"snapshotId": "s1", "profileId": "p1", "artifactAllowlist": ["A"],

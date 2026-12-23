@@ -526,6 +526,13 @@ class View:
             data = chiplet_view.view_for(Path(__file__).resolve().parent / "examples" / "chiplet_contract",
                                          p.get("targetProfile"), p.get("targetSnapshot"))
             require(data is not None, 404, "Chiplet contract fixture unavailable")
+        elif route == "failure-analysis":
+            # docs/62 9.3: Core builds the three-column view; the viewer only draws it.
+            import failure_analysis
+            from pathlib import Path
+            data = failure_analysis.view_for(Path(__file__).resolve().parent / "examples" / "failure_analysis",
+                                             p.get("targetProfile"), p.get("targetSnapshot"))
+            require(data is not None, 404, "Failure analysis fixture unavailable")
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))
         elif route == "matrix":

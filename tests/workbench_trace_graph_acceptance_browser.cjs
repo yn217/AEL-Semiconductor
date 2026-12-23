@@ -27,6 +27,12 @@ async function run(){
       const page=await browser.newPage({viewport:{width:w,height:h},colorScheme:scheme})
       await page.goto(url)
       assert.ok(await page.locator('[data-trace-graph]').count()>0,'trace graph view is not present in the Workbench')
+      await page.locator('#jump option[value="REQ-FIFO-003"]').waitFor({state:'attached'})
+      await page.locator('#jump').selectOption('REQ-FIFO-003')
+      await page.locator('[data-trace-graph-toggle]').click()
+      await page.locator('[data-trace-graph] [data-node-id="REQ-FIFO-003"]').click()
+      await page.locator('[data-trace-graph] [data-graph-expand]').click()
+      await page.locator('[data-trace-graph-table] tr[data-trace-id]').first().waitFor()
       assert.ok(await page.locator('[data-trace-graph-table] tr[data-trace-id]').count()>0,'equivalent table has no edge rows')
       await page.close()
     }

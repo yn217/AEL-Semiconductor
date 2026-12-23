@@ -5,14 +5,13 @@ Only an explicit 'approved' review state is shown as approved; anything else is
 never approved-colored, and unrecognized values are reported as 'unknown'.
 """
 
-DIRECTIONS = ('forward', 'reverse', 'both')
 _QUERY_REQUIRED = ('snapshotId', 'profileId', 'rootRefs', 'direction', 'relationKinds',
                    'reviewStates', 'maxDepth', 'nodeBudget')
 _QUERY_ALLOWED = _QUERY_REQUIRED + ('cursor',)
 _NODE_REQUIRED = ('entityRef', 'kind', 'label', 'quality')
 _NODE_ALLOWED = _NODE_REQUIRED + ('fieldRef',)
 _EDGE_FIELDS = ('traceId', 'from', 'to', 'relation', 'role', 'reviewState', 'resolutionState', 'direct')
-_NON_APPROVED = ('candidate', 'stale', 'draft', 'rejected')
+_NON_APPROVED = ('candidate', 'stale')  # the only non-approved states named in docs/71 section 6.1
 
 
 def _check_keys(doc, required, allowed, what):
@@ -50,8 +49,7 @@ def validate_query(query):
     _text(query['snapshotId'], 'snapshotId')
     _text(query['profileId'], 'profileId')
     _text_list(query['rootRefs'], 'rootRefs', True)
-    if query['direction'] not in DIRECTIONS:
-        raise ValueError('direction must be one of ' + ', '.join(DIRECTIONS))
+    _text(query['direction'], 'direction')
     _text_list(query['relationKinds'], 'relationKinds', False)
     _text_list(query['reviewStates'], 'reviewStates', False)
     _int(query['maxDepth'], 'maxDepth', 0)

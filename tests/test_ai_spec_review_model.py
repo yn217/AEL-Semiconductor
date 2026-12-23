@@ -79,6 +79,50 @@ class ReviewModelTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             r.issue_target_keys(plan(), applicability={("U1", "SR-01"): "yes"})
 
+    def test_expectation_scoped_keys_carry_case_and_expectation(self):
+        exps = {"C1": ["E2", "E1"], "C2": ["E3"]}
+        keys = r.issue_target_keys(plan(), applicability={("REQ-1", "SR-08"): "applicable"},
+                                   case_scoped_rules={"SR-06"}, expectation_scoped_rules={"SR-08"},
+                                   expectations=exps)
+        sr08 = [k for k in keys if k["ruleId"] == "SR-08" and k["targetId"] == "REQ-1"]
+        self.assertEqual({(k["caseRef"], k["expectationRef"]) for k in sr08},
+                         {("C1", "E1"), ("C1", "E2"), ("C2", "E3")})
+        self.assertTrue(all(k["applicability"] == "applicable" for k in sr08))
+        self.assertEqual(len({k["keyId"] for k in keys}), len(keys))
+        self.assertTrue(all(not r._errors("reviewTargetKey", k) for k in keys))
+        sr06 = [k for k in keys if k["ruleId"] == "SR-06"]
+        self.assertTrue(all("expectationRef" not in k for k in sr06))
+        self.assertEqual(len(keys), 3 * (len(r.RULES) - 2) + 3 * 2 + 3 * 3)
+        self.assertEqual(keys, r.issue_target_keys(
+            plan(), applicability={("REQ-1", "SR-08"): "applicable"}, case_scoped_rules={"SR-06"},
+            expectation_scoped_rules={"SR-08"}, expectations={"C2": ["E3"], "C1": ["E1", "E2"]}))
+
+    def test_expectation_key_differs_by_expectation_and_profile(self):
+        def sr08(p, exps):
+            return [k["keyId"] for k in r.issue_target_keys(
+                p, expectation_scoped_rules={"SR-08"}, expectations=exps) if k["ruleId"] == "SR-08"]
+        a = sr08(plan(), {"C1": ["E1"], "C2": ["E1"]})
+        b = sr08(plan(), {"C1": ["E9"], "C2": ["E1"]})
+        self.assertNotEqual(a, b)
+        self.assertNotEqual(a, sr08(plan(profile_id="P2"), {"C1": ["E1"], "C2": ["E1"]}))
+
+    def test_expectation_key_errors(self):
+        ok = {"C1": ["E1"], "C2": ["E2"]}
+        scoped = {"expectation_scoped_rules": {"SR-08"}}
+        bad = [dict(expectations=None), dict(expectations={"C1": ["E1"]}),
+               dict(expectations={"C1": ["E1"], "C2": []}),
+               dict(expectations=dict(ok, C9=["E1"])),
+               dict(expectations={"C1": ["E1", "E1"], "C2": ["E2"]}),
+               dict(expectations={"C1": [""], "C2": ["E2"]}),
+               dict(expectations={"C1": "E1", "C2": ["E2"]}),
+               dict(expectations=ok, expectation_scoped_rules={"SR-99"})]
+        for args in bad:
+            with self.assertRaises(ValueError, msg=str(args)):
+                r.issue_target_keys(plan(), **dict(scoped, **args))
+        with self.assertRaises(ValueError):
+            r.issue_target_keys(plan(case_refs=[]), expectations={}, **scoped)
+        self.assertEqual(len(r.issue_target_keys(plan(), expectations=ok)), 3 * len(r.RULES))
+
     def test_profile_differs_in_key_id(self):
         a = r.issue_target_keys(plan())[0]
         b = r.issue_target_keys(plan(profile_id="P2"))[0]

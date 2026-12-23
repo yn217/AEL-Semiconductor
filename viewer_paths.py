@@ -51,6 +51,7 @@ MOVED = {
     "diagram.js": "features/spec-rtl/diagram.js",
     "eda.js": "features/waveform/eda.js",
     "field-pages.mjs": "services/field-pages.mjs",
+    "failure-analysis.mjs": "features/contracts/failure-analysis.mjs",
     "file-search.mjs": "features/spec-rtl/file-search.mjs",
     "formal-verification.mjs": "features/verification-plan/formal-verification.mjs",
     "frame-batch.js": "services/frame-batch.js",
@@ -158,6 +159,7 @@ MOVED = {
     "waveform.js": "features/waveform/waveform.js",
     "work-guide.mjs": "components/work-guide.mjs",
     "work-modes.mjs": "components/work-modes.mjs",
+    "workspace-layout-dom.mjs": "state/workspace-layout-dom.mjs",
     "workspace-layout.mjs": "state/workspace-layout.mjs",
     "multi-pane-panel.mjs": "components/multi-pane-panel.mjs",
     "selection-event.mjs": "components/selection-event.mjs",
@@ -209,6 +211,7 @@ LEGACY_URLS = frozenset({
     "/diagram-preview.mjs",
     "/diagram.js",
     "/eda.js",
+    "/failure-analysis.mjs",
     "/field-pages.mjs",
     "/file-search.mjs",
     "/formal-verification.mjs",
@@ -316,6 +319,7 @@ LEGACY_URLS = frozenset({
     "/waveform-values.mjs",
     "/waveform.js",
     "/work-guide.mjs",
+    "/workspace-layout-dom.mjs",
     "/workspace-layout.mjs",
 })
 

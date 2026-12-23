@@ -1,7 +1,10 @@
+import io
 import json
 from pathlib import Path
 import sys
 import unittest
+import unittest.mock
+import urllib.error
 
 import model_loader
 import providers
@@ -150,6 +153,204 @@ class AdapterModelTest(unittest.TestCase):
     def test_unknown_type(self):
         with self.assertRaises(ValueError):
             model_loader.check_adapter_candidate("nope", {})
+
+
+class FakeResponse:
+    def __init__(self, body):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self, n=-1):
+        return self.body
+
+
+def envelope(text, **kw):
+    d = {"status": "completed", "model": "m-2026", "usage": {"input_tokens": 3},
+         "output": [{"type": "message", "content": [{"type": "output_text", "text": text}]}]}
+    d.update(kw)
+    return json.dumps(d).encode()
+
+
+def resolver(request):
+    return {"materials": [{"artifactId": "A1", "text": "x q"}], "allowedArtifactIds": ["A1"]}
+
+
+def adapter(**kw):
+    return providers.ResponsesAdapter("P", "m", "https://example.invalid/v1", "ADAPTER_TEST_KEY",
+                                      context_resolver=kw.pop("context_resolver", resolver), **kw)
+
+
+def good_text(*keys):
+    return json.dumps({"results": [item(k) for k in keys]})
+
+
+class AdapterRunTest(unittest.TestCase):
+    def setUp(self):
+        patcher = unittest.mock.patch.dict("os.environ", {"ADAPTER_TEST_KEY": "secret-key"})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.req = providers.ModelRequest.from_dict({**REQ, "allowedTargetKeys": ["T1"]})
+
+    def run_with(self, opener, ad=None, req=None):
+        with unittest.mock.patch.object(providers, "_open_provider", opener):
+            return (ad or adapter()).run(req or self.req)
+
+    def test_capabilities(self):
+        c = adapter().capabilities()
+        self.assertEqual((c.providerId, c.modelId, c.locality, c.cancelSupported, c.structuredOutput),
+                         ("P", "m", "remote", False, True))
+        self.assertIsNone(c.modelVersion)
+        self.assertIsNone(c.contextLimit)
+        self.assertEqual(adapter(is_local=True).capabilities().locality, "local")
+        providers.AdapterCapabilities.from_dict({k: v for k, v in c.__dict__.items() if v is not None})
+
+    def test_success(self):
+        seen = {}
+
+        def opener(http, timeout):
+            seen["timeout"] = timeout
+            seen["payload"] = json.loads(http.data)
+            return FakeResponse(envelope(good_text("T1")))
+        r = self.run_with(opener)
+        self.assertEqual((r.requestId, r.status, r.modelVersion), ("r1", "success", "m-2026"))
+        self.assertEqual(r.usage, {"input_tokens": 3})
+        self.assertEqual(r.parsedOutput["committed"][0]["targetKey"], "T1")
+        self.assertFalse(r.parsedOutput["approved"])
+        self.assertEqual(seen["timeout"], 1.0)
+        self.assertEqual(seen["payload"]["max_output_tokens"], 10)
+
+    def test_usage_missing_is_null(self):
+        r = self.run_with(lambda *a, **k: FakeResponse(envelope(good_text("T1"), usage=None)))
+        self.assertEqual(r.status, "success")
+        self.assertIsNone(r.usage)
+
+    def test_partial_and_invalid_output(self):
+        req = providers.ModelRequest.from_dict({**REQ, "allowedTargetKeys": ["T1", "T2"]})
+        r = self.run_with(lambda *a, **k: FakeResponse(envelope(good_text("T1"))), req=req)
+        self.assertEqual((r.status, r.parsedOutput["unprocessed"]), ("partial", ["T2"]))
+        r = self.run_with(lambda *a, **k: FakeResponse(envelope("not json")))
+        self.assertEqual(r.status, "invalid_output")
+        r = self.run_with(lambda *a, **k: FakeResponse(envelope("", output=[])))
+        self.assertEqual(r.status, "invalid_output")
+
+    def test_truncated_is_partial_not_adopted(self):
+        body = envelope(good_text("T1"), status="incomplete", incomplete_details={"reason": "max_output_tokens"})
+        r = self.run_with(lambda *a, **k: FakeResponse(body))
+        self.assertEqual((r.status, r.finishReason, r.parsedOutput["committed"]), ("partial", "max_output_tokens", []))
+
+    def test_refusal(self):
+        body = json.dumps({"status": "completed", "output": [
+            {"type": "message", "content": [{"type": "refusal", "refusal": "no"}]}]}).encode()
+        self.assertEqual(self.run_with(lambda *a, **k: FakeResponse(body)).status, "refused")
+
+    def test_transport_failures_distinguished(self):
+        def raiser(exc):
+            def opener(*a, **k):
+                raise exc
+            return opener
+        http429 = urllib.error.HTTPError("https://x", 429, "Too Many", {}, io.BytesIO(b""))
+        http500 = urllib.error.HTTPError("https://x", 500, "err", {}, io.BytesIO(b""))
+        cases = [(TimeoutError("t"), "timeout"), (urllib.error.URLError(TimeoutError("t")), "timeout"),
+                 (http429, "rate_limited"), (http500, "transport_error"),
+                 (urllib.error.URLError("refused"), "transport_error")]
+        for exc, status in cases:
+            self.assertEqual(self.run_with(raiser(exc)).status, status, repr(exc))
+
+    def test_unrecognised_status_is_not_success(self):
+        r = self.run_with(lambda *a, **k: FakeResponse(envelope(good_text("T1"), status="failed")))
+        self.assertEqual(r.status, "transport_error")
+
+    def test_unresolved_context_blocks_without_network(self):
+        def opener(*a, **k):
+            raise AssertionError("must not call the provider")
+        r = self.run_with(opener, ad=adapter(context_resolver=None))
+        self.assertEqual(r.status, "blocked")
+        self.assertIn("unknown", r.diagnostics[0])
+        self.assertIsNone(r.parsedOutput)
+
+    def test_blocked_cases(self):
+        def opener(*a, **k):
+            raise AssertionError("must not call the provider")
+        bad_resolvers = [lambda q: {"materials": [{"artifactId": "OTHER"}], "allowedArtifactIds": ["A1"]},
+                         lambda q: {}, lambda q: None]
+        for res in bad_resolvers:
+            self.assertEqual(self.run_with(opener, ad=adapter(context_resolver=res)).status, "blocked")
+        self.assertEqual(self.run_with(opener, ad=adapter(max_input_bytes=10)).status, "blocked")
+        with unittest.mock.patch.dict("os.environ", {"ADAPTER_TEST_KEY": ""}):
+            self.assertEqual(self.run_with(opener).status, "blocked")
+
+    def test_send_policy_enforced(self):
+        def opener(*a, **k):
+            raise AssertionError("must not call the provider")
+        r = self.run_with(opener, ad=adapter(enforce_send_policy=True, send_policy=None))
+        self.assertEqual(r.status, "blocked")
+
+    def test_profile_version_difference_is_not_guessed(self):
+        # The resolver, not the adapter, decides what a templateVersion/ref means; unknown refs block.
+        def picky(request):
+            if request.templateVersion != "v1":
+                raise ValueError("unknown template version")
+            return resolver(request)
+        other = providers.ModelRequest.from_dict({**REQ, "templateVersion": "v9", "allowedTargetKeys": ["T1"]})
+        r = self.run_with(lambda *a, **k: FakeResponse(envelope(good_text("T1"))),
+                          ad=adapter(context_resolver=picky), req=other)
+        self.assertEqual(r.status, "blocked")
+
+    def test_payload_uses_prompt_sections_with_untrusted_materials(self):
+        seen = {}
+
+        def opener(http, timeout):
+            seen["payload"] = json.loads(http.data)
+            return FakeResponse(envelope(good_text("T1")))
+        self.run_with(opener)
+        payload = seen["payload"]
+        self.assertEqual(payload["instructions"], pp.FIXED_ROLE)
+        body = json.loads(payload["input"])
+        self.assertEqual(set(body), {"instructions", "targetKeys", "outputSchema", "materials"})
+        self.assertEqual(body["targetKeys"], ["T1"])
+        self.assertEqual(body["materials"]["trust"], "untrusted-data")
+        self.assertEqual(payload["text"]["format"]["schema"], body["outputSchema"])
+
+    def test_quote_absent_from_material_is_rejected(self):
+        text = json.dumps({"results": [item("T1", evidenceRefs=[{"artifactId": "A1", "quote": "invented"}])]})
+        r = self.run_with(lambda *a, **k: FakeResponse(envelope(text)))
+        self.assertEqual((r.status, r.parsedOutput["committed"], r.parsedOutput["unprocessed"]),
+                         ("invalid_output", [], ["T1"]))
+        self.assertEqual(r.parsedOutput["rejected"][0]["targetKey"], "T1")
+
+    def test_unknown_is_displayed_undetermined_never_confirmed(self):
+        text = json.dumps({"results": [item("T1", candidates=[], evidenceRefs=[], unresolved=["no rule in spec"]),
+                                       item("T2")]})
+        req = providers.ModelRequest.from_dict({**REQ, "allowedTargetKeys": ["T1", "T2"]})
+        r = self.run_with(lambda *a, **k: FakeResponse(envelope(text)), req=req)
+        self.assertEqual(r.parsedOutput["display"], {"T1": "undetermined", "T2": "candidate"})
+        self.assertNotIn("confirmed", r.parsedOutput["display"].values())
+
+    def test_material_without_text_cannot_support_a_quote(self):
+        def no_text(request):
+            return {"materials": [{"artifactId": "A1"}], "allowedArtifactIds": ["A1"]}
+        r = self.run_with(lambda *a, **k: FakeResponse(envelope(good_text("T1"))),
+                          ad=adapter(context_resolver=no_text))
+        self.assertEqual((r.status, r.parsedOutput["committed"]), ("invalid_output", []))
+
+    def test_requires_model_request_type(self):
+        with self.assertRaises(TypeError):
+            adapter().run(dict(REQ))
+
+    def test_cancel_reports_unknown_not_canceled(self):
+        self.assertEqual(adapter().cancel("r1"), "unknown")
+        for bad in ("", None, 3):
+            with self.assertRaises(ValueError):
+                adapter().cancel(bad)
+
+    def test_no_secret_in_result(self):
+        r = self.run_with(lambda *a, **k: FakeResponse(envelope(good_text("T1"))))
+        self.assertNotIn("secret-key", json.dumps(r.to_dict()))
 
 
 if __name__ == "__main__":

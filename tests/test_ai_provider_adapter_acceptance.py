@@ -110,7 +110,7 @@ class AI8701ExternalOff(unittest.TestCase):
 
     def test_unlisted_artifact_not_sent(self):
         d = check_send(policy(), REMOTE, MANIFEST + [{"artifactId": "ART-B", "classification": "internal"}], NOW)
-        self.assertEqual(d["status"], "block")
+        self.assertEqual(d["status"], "blocked")
         self.assertEqual(d["counts"]["artifactViolations"], 1)
 
     def test_remote_provider_not_routed_when_external_off(self):
@@ -159,7 +159,6 @@ class AI8703EvidenceAndVersion(unittest.TestCase):
         with self.assertRaises(ValueError):
             task_router.validate_rtl_response(model, rtl_task(True), None, None, None, {})
 
-    @unittest.expectedFailure
     def test_evidence_quote_must_exist_in_material(self):
         # docs/87 AI-87-03: 根拠不存在. The quote text must be checked against the supplied material.
         material = {"ART-A": "the fifo is full when count equals depth"}
@@ -184,7 +183,7 @@ class AI8704NoAutoApproval(unittest.TestCase):
 class ProvD01(unittest.TestCase):
     def test_external_off_sends_nothing(self):
         d = check_send(policy(allowExternal=False), REMOTE, MANIFEST, NOW)
-        self.assertEqual(d["status"], "block")
+        self.assertEqual(d["status"], "blocked")
         self.assertIn("external-send-disabled", d["reasons"])
 
     def test_external_on_allows(self):
@@ -210,7 +209,6 @@ class ProvD02(unittest.TestCase):
         d = check_send(pol, REMOTE, manifest, NOW)
         self.assertIs(d["status"] == "allow", case["expected"]["send"])
 
-    @unittest.expectedFailure
     def test_block_status_uses_contract_vocabulary(self):
         # docs/87 7.1 and ai-harness-cases PROV-D02 name the status "blocked".
         d = check_send(policy(allowedArtifactIds=frozenset({"ART-X"})), REMOTE, MANIFEST, NOW)
@@ -239,7 +237,6 @@ class ProvD03(unittest.TestCase):
 
 
 class ProvD04(unittest.TestCase):
-    @unittest.expectedFailure
     def test_timeout_rate_limit_and_refusal_are_distinguishable(self):
         def timeout(*_a, **_k):
             raise TimeoutError("t")

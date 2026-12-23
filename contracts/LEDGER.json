@@ -440,7 +440,7 @@
    "legacy_path": "api/openapi.json",
    "area": "api",
    "status": "official",
-   "sha256": "0bfb0acdfe168006feb6209d775edf73d02352b279a3e03ba8fac8cb31c87f59"
+   "sha256": "c8898f292d967fecfc50801aaad95fdbf4ab6d1437bd71db1344c2d83cbc902b"
   },
   {
    "path": "contracts/api/semantic-trace-openapi-candidate.json",

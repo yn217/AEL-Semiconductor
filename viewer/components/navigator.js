@@ -1,10 +1,12 @@
 import {setStatus} from './accessibility.mjs'
+import {navigatorDefault} from '../state/workspace-layout.mjs'
 export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   const panel=document.getElementById('work-navigator'), toggle=document.getElementById('navigator-toggle')
   const storage='sael.navigator.'+project+'.'+profile
   let bookmarks=[]
   try{bookmarks=JSON.parse(localStorage.getItem(storage+'.bookmarks')||'[]').filter(x=>typeof x==='string')}catch{}
-  let open=innerWidth>=1600
+  const defaultState=navigatorDefault(innerWidth)
+  let open=defaultState==='unknown'?innerWidth>=1600:defaultState==='open'
   try{const saved=localStorage.getItem(storage+'.open');if(saved!==null)open=saved==='1'}catch{}
   if(innerWidth<1280)open=false
   let tab='spec', selected=null, ticket=0, timer=0, result=null

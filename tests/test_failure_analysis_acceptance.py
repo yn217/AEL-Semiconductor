@@ -47,7 +47,6 @@ class AcceptanceTest(unittest.TestCase):
         self.assertEqual(r["failure"]["checkpointRef"], "CP-SB")
 
     # --- DBG-D02
-    @unittest.expectedFailure
     def test_d02_earlier_not_confirmed(self):
         r = run()
         self.assertTrue(r["candidates"])
@@ -129,7 +128,6 @@ class AcceptanceTest(unittest.TestCase):
         fa.classify(r["failure"], "rtl", "yn217")
         self.assertEqual(r["failure"], before)
 
-    @unittest.expectedFailure
     def test_d06_fix_run_pass_keeps_original_fail(self):
         fn = getattr(fa, "record_rerun", None)
         self.assertIsNotNone(fn, "history API for fixed-run PASS (docs/62 9.3) is not implemented")
@@ -137,16 +135,37 @@ class AcceptanceTest(unittest.TestCase):
         self.assertIn("R1", [h["runId"] for h in history])
         self.assertIn("R3", [h["runId"] for h in history])
 
+    def test_d06_fault_rerun_history_rejects_reuse_and_incomplete(self):
+        original = run()["failure"]
+        with self.assertRaises(ValueError):
+            fa.record_rerun([original], dict(runId="R1", status="pass"))
+        with self.assertRaises(ValueError):
+            fa.record_rerun([original], dict(runId="R3"))
+        history = fa.record_rerun([original], dict(runId="R3", status="pass"))
+        self.assertEqual(history[0], original)
+        self.assertEqual(history[1]["status"], "pass")
+
+    def test_d02_fault_approved_with_missing_evidence_not_confirmed(self):
+        c = dict([x for x in run(log=None)["candidates"] if x["hypothesis"] == "upstream_mismatch"][0])
+        c["reviewState"] = "approved"
+        self.assertNotEqual(fa.candidate_state(c), "confirmed")
+
     # --- V62-AT-03: bidirectional navigation
-    @unittest.expectedFailure
     def test_at03_bidirectional_links(self):
         fn = getattr(fa, "navigation_links", None)
         self.assertIsNotNone(fn, "source/code/evidence bidirectional navigation is not implemented")
         links = fn(run()["failure"])
         self.assertTrue(links.get("forward") and links.get("backward"))
 
+    def test_at03_fault_unknown_refs_not_linked(self):
+        links = fa.navigation_links(fa.restore_failure(dict(SB, instanceRef=None, logAnchorRefs=[], waveRefs=[]), "R1"))
+        self.assertEqual([l["kind"] for l in links["forward"]], ["checkpoint"])
+        links = fa.navigation_links(run()["failure"])
+        self.assertEqual({(l["kind"], l["ref"]) for l in links["forward"]},
+                         {(l["kind"], l["ref"]) for l in links["backward"]})
+        self.assertIn(("log", "L1"), {(l["kind"], l["ref"]) for l in links["forward"]})
+
     # --- V62-AT-05: not_run / DEMO excluded
-    @unittest.expectedFailure
     def test_at05_synthetic_blocked(self):
         for prov in ("synthetic", "demo"):
             r = run(run_=dict(RUN, provenance=prov))

@@ -184,3 +184,246 @@ export function stateBanner(status, hasPrevious) {
   if (status === 'error' || status === 'stale') return {status, keepPrevious: hasPrevious, retry: true}
   return {status, keepPrevious: false, retry: false}
 }
+
+// ---- API response handling and DOM (docs/74 6.2). Verdicts and ordering are never derived here.
+const VERDICTS = new Set(['pass', 'fail', 'legal_reorder', 'not_applicable', 'unknown'])
+const STATUS_LABEL = {
+  responded: '応答あり', completed_no_response_record: '完了(応答記録なし)', no_response: '応答なし',
+  open_end: '実行中(終端未観測)', aborted: '中断', reset_interrupted: 'reset中断'}
+
+export function acceptTimelineResponse(result, snapshot, axis) {
+  if (!result || typeof result !== 'object' || !Array.isArray(result.events) || !Array.isArray(result.gaps) ||
+      !Array.isArray(result.coverage) || !Array.isArray(result.unplaced) || !Array.isArray(result.excluded)) return {ok: false, reason: 'invalid'}
+  if (result.snapshotId !== snapshot) return {ok: false, reason: 'snapshot-mismatch'}
+  if (result.axis !== axis) return {ok: false, reason: 'axis-mismatch'}
+  return {ok: true}
+}
+
+// absoluteTime is {tick, unit, base} in the API; the server has already refused mixed unit/base.
+export function viewEvents(events) {
+  return events.map(e => ({...e, absoluteTime: Number.isInteger(e.absoluteTime?.tick) ? e.absoluteTime.tick : null}))
+}
+
+export function acceptVerdicts(raw) {
+  const out = new Map()
+  for (const [tx, v] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+    if (v && VERDICTS.has(v.result) && typeof v.source === 'string' && v.source) out.set(tx, {result: v.result, source: v.source})
+  }
+  return out
+}
+
+export function filterEvents(events, text) {
+  const q = String(text ?? '').trim()
+  if (!q) return events
+  return events.filter(e => [e.transactionRef, e.instanceRef, e.channelRef].some(v => typeof v === 'string' && v.includes(q)))
+}
+
+export function mergeWindow(cache, response) {
+  const events = new Map(cache.events)
+  for (const e of response.events) events.set(e.id, e)
+  const keep = (list, add) => {
+    const seen = new Set(list.map(x => x.id + ':' + x.start + ':' + x.end))
+    return list.concat(add.filter(x => !seen.has(x.id + ':' + x.start + ':' + x.end)))
+  }
+  return {events, have: cache.have.concat([response.range]), gaps: keep(cache.gaps, response.gaps), coverage: keep(cache.coverage, response.coverage)}
+}
+
+const pct = (x, [a, b]) => Math.max(0, Math.min(100, (x - a) / Math.max(1, b - a) * 100))
+
+function node(doc, tag, attrs = {}, text = '') {
+  const el = doc.createElement(tag)
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
+  if (text) el.textContent = text
+  return el
+}
+
+export function renderTimeline(doc, host, model, {view, selected = null, verdictOf = () => null, onSelect, onCollapse}) {
+  host.replaceChildren()
+  const place = (el, a, b) => {
+    const left = pct(a, view), right = pct(b, view)
+    el.style.cssText = `position:absolute;top:2px;height:16px;left:${left}%;width:${Math.max(0.4, right - left)}%;padding:0;`
+  }
+  for (const lane of model.lanes) {
+    const row = node(doc, 'div', {'data-lane-kind': lane.kind, 'data-lane-id': lane.id})
+    row.style.cssText = `display:flex;align-items:center;padding-left:${lane.depth * 12}px;min-height:22px`
+    if (lane.kind !== 'transaction') {
+      const toggle = node(doc, 'button', {'data-collapse': lane.id, type: 'button'}, lane.id.split('/').pop())
+      toggle.onclick = () => onCollapse(lane.id)
+      row.append(toggle)
+      host.append(row)
+      continue
+    }
+    row.dataset.laneOrigin = lane.origin
+    row.dataset.status = lane.status
+    const verdict = lane.verdict
+    row.dataset.verdict = verdict.result
+    const label = node(doc, 'span', {}, `${lane.transactionRef} [${lane.originLabel}] ${STATUS_LABEL[lane.status] || lane.status} ${verdictLabel(verdict)}${verdict.source ? ' (' + verdict.source + ')' : ''}`)
+    label.style.cssText = 'flex:0 0 22em;font-size:12px'
+    const track = node(doc, 'div', {'data-track': lane.id})
+    track.style.cssText = 'position:relative;flex:1;height:20px;border-bottom:1px solid currentColor'
+    for (const item of lane.items) {
+      const kind = item.type === 'marker' ? 'marker' : item.pattern
+      const el = node(doc, 'button', {type: 'button', 'data-event-id': item.eventId, 'data-item': item.type, 'data-kind': item.kind || item.pattern,
+        'aria-selected': String(selected === item.eventId), title: item.eventId})
+      if (item.type === 'marker') {
+        if (item.at < view[0] || item.at > view[1]) continue
+        place(el, item.at, item.at)
+        el.style.width = '8px'
+        el.textContent = '◆'
+      } else {
+        if (item.end < view[0] || item.start > view[1]) continue
+        place(el, item.start, item.end)
+        el.dataset.start = item.start
+        el.dataset.end = item.end
+        if (item.openEnd) el.dataset.openEnd = 'true'
+        el.style.opacity = '0.7'
+        el.style.background = kind === 'stall'
+          ? 'repeating-linear-gradient(45deg,currentColor 0 3px,transparent 3px 6px)' : 'currentColor'
+      }
+      el.onclick = () => onSelect(item.eventId)
+      track.append(el)
+    }
+    row.append(label, track)
+    host.append(row)
+  }
+}
+
+export function setupTransactionTimeline(button, {request, snapshot, currentSnapshot = () => snapshot.snapshotId, jump = () => {}, initialSpan = 1024}) {
+  const dialog = document.getElementById('transaction-timeline')
+  dialog.innerHTML = '<header><strong>Transactionタイムライン (候補)</strong><button data-close type="button">閉じる</button></header>' +
+    '<div data-tt-top><span data-tt-run></span> <span data-tt-profile></span> ' +
+    '<label>filter <input data-tt-filter></label> <label>軸 <select data-tt-axis><option value="time">共通時刻</option><option value="cycle">cycle</option></select></label> ' +
+    '<button data-tt-zoom-in type="button">拡大</button><button data-tt-zoom-out type="button">縮小</button>' +
+    '<button data-tt-pan-left type="button">←</button><button data-tt-pan-right type="button">→</button> ' +
+    '<label>ID検索 <input data-tt-search></label><button data-tt-search-go type="button">検索</button> <button data-tt-reload type="button">再読込</button></div>' +
+    '<p role="status" data-tt-status></p><p data-tt-range></p><p data-tt-cursor></p><div data-tt-ruler style="height:14px;cursor:crosshair;border-bottom:1px solid currentColor"></div>' +
+    '<div data-tt-gaps></div><div data-tt-lanes></div><p data-tt-unobserved></p><div data-tt-nav></div>'
+  const q = s => dialog.querySelector(s)
+  const log = []
+  dialog.dataset.ttLog = '[]'
+  const record = e => { log.push(e); dialog.dataset.ttLog = JSON.stringify(log) }
+  const state = {axis: 'time', view: null, userView: false, collapsed: new Set(), filter: '', selected: null, cursor: null, selection: null,
+    cache: {events: new Map(), have: [], gaps: [], coverage: [], verdicts: new Map(), profileId: '', extent: null}, token: 0, unplaced: new Set()}
+  const resetCache = () => { state.cache = {events: new Map(), have: [], gaps: [], coverage: [], verdicts: new Map(), profileId: '', extent: null}; state.unplaced = new Set() }
+
+  const draw = () => {
+    const events = filterEvents(viewEvents([...state.cache.events.values()]), state.filter)
+    const model = buildTimeline(events, {axis: state.axis, gaps: state.cache.gaps, coverage: state.cache.coverage,
+      collapsed: state.collapsed, verdicts: state.cache.verdicts})
+    q('[data-tt-run]').textContent = 'run ' + currentSnapshot().slice(0, 12)
+    q('[data-tt-profile]').textContent = 'profile ' + state.cache.profileId
+    if (model.axisNote) q('[data-tt-status]').textContent = '軸: ' + model.axisNote
+    dialog.dataset.ttAxis = model.axis
+    q('[data-tt-range]').textContent = state.view ? `表示範囲 ${state.view[0]} - ${state.view[1]}` : ''
+    dialog.dataset.ttView = state.view ? state.view.join(',') : ''
+    q('[data-tt-cursor]').textContent = (state.cursor === null ? '' : `cursor ${state.cursor}`) + (state.selection ? ` 区間 ${state.selection.join('-')}` : '')
+    dialog.dataset.ttCursor = state.cursor ?? ''
+    dialog.dataset.ttSelection = state.selection ? state.selection.join(',') : ''
+    const gapsHost = q('[data-tt-gaps]')
+    gapsHost.replaceChildren()
+    gapsHost.style.cssText = 'position:relative;height:' + (state.cache.gaps.length ? '10px' : '0')
+    for (const g of state.cache.gaps) {
+      if (!state.view || g.end < state.view[0] || g.start > state.view[1]) continue
+      const el = node(document, 'div', {'data-gap': g.id ?? '', 'data-start': g.start, 'data-end': g.end, title: 'dump gap(線で結ばない)'})
+      const left = pct(g.start, state.view), right = pct(g.end, state.view)
+      el.style.cssText = `position:absolute;top:0;height:8px;left:${left}%;width:${Math.max(0.4, right - left)}%;background:repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px);opacity:.5`
+      gapsHost.append(el)
+    }
+    if (state.view) renderTimeline(document, q('[data-tt-lanes]'), model, {view: state.view, selected: state.selected, onSelect: select,
+      onCollapse: id => { state.collapsed = toggleCollapse(state.collapsed, id); record({collapse: id}); draw() }})
+    q('[data-tt-unobserved]').textContent = model.unobserved.length ? '未観測(期待のみ): ' + model.unobserved.join(',') : ''
+    q('[data-tt-unobserved]').dataset.unobserved = model.unobserved.join(',')
+    const ev = state.selected && state.cache.events.get(state.selected)
+    const nav = q('[data-tt-nav]')
+    nav.replaceChildren()
+    dialog.dataset.ttSelected = state.selected ?? ''
+    if (ev) for (const t of navigationTargets(ev)) {
+      const b = node(document, 'button', {type: 'button', 'data-nav': t.kind}, t.enabled ? t.kind : t.kind + ': 根拠なし')
+      b.disabled = !t.enabled
+      b.onclick = () => { record({navigate: t.kind, ref: t.ref, event: ev.id}); jump(t.kind, t.ref, ev) }
+      nav.append(b)
+    }
+  }
+  function select(id) { state.selected = id; record({select: id}); draw() }
+
+  async function ensure() {
+    if (!state.view) return
+    const asked = currentSnapshot()
+    const token = ++state.token
+    const needed = missingRanges([Math.max(0, state.view[0]), Math.max(0, state.view[1])], state.cache.have)
+    if (!needed.length) { draw(); return }
+    q('[data-tt-status]').textContent = '取得中…'
+    dialog.dataset.ttStale = 'true'
+    try {
+      for (const [from, to] of needed) {
+        const response = await request(`/api/transaction-timeline/${asked}?axis=${state.axis}&from=${from}&to=${to}`)
+        if (!response.ok) throw new Error(response.status === 409 ? 'スナップショットを再読込してください' : '取得できません')
+        const data = await response.json()
+        if (token !== state.token || asked !== currentSnapshot()) return
+        const accepted = acceptTimelineResponse(data, asked, state.axis)
+        if (!accepted.ok) throw new Error('版または軸が一致しない応答を破棄しました')
+        record({fetch: [from, to], events: data.events.length, status: data.status})
+        for (const id of data.unplaced) state.unplaced.add(id)
+        if (data.status !== 'ok') {
+          resetCache()
+          q('[data-tt-status]').textContent = '未判定: ' + (data.reason || '')
+          q('[data-tt-lanes]').replaceChildren()
+          dialog.dataset.ttStale = 'false'
+          return
+        }
+        state.cache = {...mergeWindow(state.cache, data), verdicts: acceptVerdicts(data.verdicts), profileId: data.profileId, extent: data.extent}
+        if (!state.userView && data.extent && state.view[0] === 0 && state.view[1] === initialSpan - 1) {
+          state.view = [data.extent[0], Math.max(data.extent[0] + 1, Math.min(data.extent[1], data.extent[0] + initialSpan - 1))]
+          return ensure()
+        }
+      }
+      dialog.dataset.ttStale = 'false'
+      q('[data-tt-status]').textContent = state.cache.events.size ? '取得済み' : '範囲内にイベントなし'
+      if (state.unplaced.size) q('[data-tt-status]').textContent += ` / 位置未定 ${state.unplaced.size} 件(この軸では描画しない)`
+      dialog.dataset.ttUnplaced = [...state.unplaced].join(',')
+      draw()
+    } catch (error) {
+      const banner = stateBanner('error', state.cache.events.size > 0)
+      q('[data-tt-status]').textContent = error.message + (banner.retry ? ' (直前の表示を維持。再読込できます)' : '')
+      dialog.dataset.ttStale = 'true'
+      if (banner.keepPrevious) draw()
+    }
+  }
+
+  const setView = (view, user = true) => { state.view = view; state.userView = user; record({view}); ensure() }
+  q('[data-tt-zoom-in]').onclick = () => setView(zoom(state.view, 2, state.cursor))
+  q('[data-tt-zoom-out]').onclick = () => setView(zoom(state.view, 0.5, state.cursor))
+  q('[data-tt-pan-left]').onclick = () => setView(pan(state.view, -Math.max(1, Math.round((state.view[1] - state.view[0]) / 4))))
+  q('[data-tt-pan-right]').onclick = () => setView(pan(state.view, Math.max(1, Math.round((state.view[1] - state.view[0]) / 4))))
+  q('[data-tt-filter]').oninput = e => { state.filter = e.target.value; record({filter: state.filter}); draw() }
+  q('[data-tt-axis]').onchange = e => {
+    state.axis = e.target.value
+    resetCache()
+    state.userView = false
+    record({axis: state.axis})
+    setView([0, initialSpan - 1], false)
+  }
+  q('[data-tt-reload]').onclick = () => { resetCache(); state.userView = false; setView([0, initialSpan - 1], false) }
+  q('[data-tt-ruler]').onclick = e => {
+    if (!state.view) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    const at = Math.round(state.view[0] + (e.clientX - rect.left) / Math.max(1, rect.width) * (state.view[1] - state.view[0]))
+    if (e.shiftKey && state.cursor !== null) { state.selection = selectRange(state.cursor, at); record({selection: state.selection}) }
+    else { state.cursor = at; state.selection = null; record({cursor: at}) }
+    draw()
+  }
+  q('[data-tt-search-go]').onclick = () => {
+    const hits = searchId([...state.cache.events.values()], q('[data-tt-search]').value)
+    record({search: q('[data-tt-search]').value, hits: hits.length})
+    if (!hits.length) { q('[data-tt-status]').textContent = '一致するIDはありません'; return }
+    state.selected = hits[0]
+    draw()
+  }
+  q('[data-close]').onclick = () => dialog.close()
+  button.onclick = () => {
+    dialog.showModal()
+    resetCache()
+    state.userView = false
+    setView([0, initialSpan - 1], false)
+  }
+}

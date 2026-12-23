@@ -268,7 +268,19 @@ class OrchD06(unittest.TestCase):
         with self.assertRaises(GenerationError):
             r.independent_review(k, 'gen', 'gen', pass_all)
 
-    @unittest.expectedFailure
+    def test_independent_reviewer_passes_with_candidate_content(self):
+        r, (k,) = gen_run()
+        r.next_batch()
+        r.submit('S1', {k: [candidate(k, selfEvaluation='I verified this is correct')]})
+        seen = []
+
+        def checker(c):
+            seen.append(dict(c))
+            return pass_all(c)
+        r.independent_review(k, 'rev', 'gen', checker)
+        self.assertEqual(r.targets[k]['state'], 'needs_review')
+        self.assertEqual(seen[0]['stimulus'], ['push'])
+
     def test_checker_does_not_receive_generator_self_evaluation(self):
         r, (k,) = gen_run()
         r.next_batch()

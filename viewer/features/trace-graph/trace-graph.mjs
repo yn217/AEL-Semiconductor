@@ -156,7 +156,7 @@ export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
     for(const e of response.edges||[]){
       if(edges.has(e.traceId))continue
       if(!nodes.has(key(e.from))||!nodes.has(key(e.to)))continue
-      edges.set(e.traceId,{...e,direct:e.direct===true})
+      edges.set(e.traceId,{...e,direct:typeof e.direct==='boolean'?e.direct:undefined})
     }
     const remaining=dropped+(response.remaining||0)
     partial=remaining?{remaining}:null
@@ -209,6 +209,9 @@ export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
     view:()=>({...view}),
     expandedIds:()=>[...expanded],
     visibleEdges:()=>[...edges.values()].filter(edgeVisible),
+    visibleNodes:()=>[...nodes.values()].filter(n=>nodeVisible(n.id)),
+    collapsedIds:()=>[...collapsed],
+    selectionNotice:hiddenNotice,
     leave(){
       saved.push({expanded:new Set(expanded),selection,view:{...view},collapsed:new Set(collapsed),
         filter:{...filter},snapshotId,profileId})

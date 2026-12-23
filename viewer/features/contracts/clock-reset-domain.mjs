@@ -19,3 +19,123 @@ export function linkTargets(crossing) {
 export function sameCycleScope(a, b) {
   return !!(a?.clock && b?.clock && a.clock === b.clock);
 }
+
+const UNDECIDED = '未判定';
+const shown = (v) => (v === null || v === undefined || v === 'unknown' ? UNDECIDED : String(v));
+const LINK_LABEL = { circuit: '同期回路', sdc: 'SDC', source: '原文', evidence: '証跡' };
+
+export function acceptClockResetResponse(result, snapshot) {
+  if (!result || typeof result !== 'object' || !Array.isArray(result.cells) || !Array.isArray(result.crossings)) return { ok: false, reason: 'invalid' };
+  if (result.snapshotId !== snapshot) return { ok: false, reason: 'snapshot-mismatch' };
+  return { ok: true };
+}
+
+function linkButtons(doc, crossing, jump) {
+  const wrap = doc.createElement('span');
+  for (const { kind, ref } of linkTargets(crossing)) {
+    const b = doc.createElement('button');
+    b.dataset.link = kind;
+    b.dataset.ref = ref || '';
+    b.textContent = ref ? `${LINK_LABEL[kind]}: ${ref}` : `${LINK_LABEL[kind]}: 未リンク`;
+    b.disabled = !ref;
+    b.onclick = () => { if (ref) jump(kind, ref, crossing.id); };
+    wrap.append(b);
+  }
+  return wrap;
+}
+
+// Each crossing shows its source and destination cycle separately; no shared cycle axis is offered.
+function crossingRow(doc, crossing, jump) {
+  const tr = doc.createElement('div');
+  tr.dataset.row = 'crossing';
+  tr.dataset.id = crossing.id;
+  tr.dataset.sharedCycle = String(sameCycleScope({ clock: crossing.sourceClock }, { clock: crossing.destClock }));
+  tr.textContent = `crossing ${crossing.id}: 送信cycle(${shown(crossing.sourceClock)}) / 受信cycle(${shown(crossing.destClock)}) 種別=${shown(crossing.transferKind)} 同期=${shown(crossing.syncMethod)} stages=${shown(crossing.stages)} 関係=${shown(crossing.relation)}`;
+  tr.append(linkButtons(doc, crossing, jump));
+  return tr;
+}
+
+export function renderClockResetDomain(doc, host, view, { current, select = () => {}, jump = () => {} } = {}) {
+  host.replaceChildren();
+  const stale = !view || view.snapshotId !== current;
+  const sec = doc.createElement('section');
+  sec.dataset.matrix = 'domain';
+  const detail = doc.createElement('section');
+  detail.dataset.crossings = 'selected';
+  const rows = matrixRows(view);
+  for (const row of rows) {
+    const cell = doc.createElement('div');
+    cell.dataset.row = 'cell';
+    cell.dataset.key = row.key;
+    cell.dataset.relation = row.relation;
+    cell.textContent = `${row.source} → ${row.dest}: ${shown(row.relation)} crossing ${row.crossingIds.length}件${row.codes.length ? ' ' + row.codes.join(',') : ''}`;
+    const open = doc.createElement('button');
+    open.dataset.select = row.key;
+    open.textContent = '選択';
+    open.disabled = stale;
+    open.onclick = () => {
+      host.dataset.selected = row.key;
+      detail.dataset.cell = row.key;
+      detail.replaceChildren();
+      for (const c of crossingsOfCell(view, row.key)) detail.append(crossingRow(doc, c, jump));
+      select(row.key);
+    };
+    cell.append(open);
+    sec.append(cell);
+  }
+  host.append(sec);
+  host.append(detail);
+  const un = (view && view.unassigned) || [];
+  if (un.length) {
+    const box = doc.createElement('section');
+    box.dataset.unassigned = 'true';
+    for (const c of un) box.append(crossingRow(doc, c, jump));
+    host.append(box);
+  }
+  for (const f of (view && view.findings) || []) {
+    const note = doc.createElement('div');
+    note.dataset.finding = f.code;
+    note.textContent = `${f.code} ${f.id ?? ''}: ${f.detail}`;
+    host.append(note);
+  }
+}
+
+export function setupClockResetDomain(button, { request, snapshot, currentSnapshot = () => snapshot.snapshotId, jump }) {
+  const dialog = document.createElement('dialog');
+  dialog.id = 'clock-reset-domain-view';
+  dialog.className = 'decision-preview';
+  dialog.setAttribute('aria-label', 'クロックドメイン');
+  dialog.innerHTML = '<header><strong>クロックドメイン</strong><button data-crd-reload>再読込</button><button data-close>閉じる</button></header>' +
+    '<p role="status" data-crd-status></p><div data-crd-body></div>';
+  document.body.append(dialog);
+  const status = dialog.querySelector('[data-crd-status]');
+  const body = dialog.querySelector('[data-crd-body]');
+  let active = null;
+  const load = async () => {
+    active?.abort();
+    const controller = active = new AbortController();
+    const asked = currentSnapshot();
+    status.textContent = '取得中…';
+    dialog.dataset.crdStale = 'true';
+    try {
+      const response = await request('/api/clock-reset-domain/' + asked, { signal: controller.signal });
+      if (!response.ok) throw new Error(response.status === 409 ? 'スナップショットを再読込してください' : '取得できません');
+      const data = await response.json();
+      if (controller.signal.aborted || asked !== currentSnapshot()) return;
+      if (!acceptClockResetResponse(data, asked).ok) throw new Error('版が一致しない応答を破棄しました');
+      dialog.dataset.crdVersion = data.snapshotId;
+      dialog.dataset.crdStale = 'false';
+      status.textContent = data.status === 'ok' ? '取得済み (profile ' + data.profileId + ')' : '未判定: ' + (data.reason || '');
+      renderClockResetDomain(document, body, data, {
+        current: asked,
+        select: (key) => { dialog.dataset.crdSelected = key; },
+        jump: (kind, ref, id) => { dialog.dataset.crdJump = `${kind}:${ref}`; jump?.(kind, ref, id); }
+      });
+    } catch (error) {
+      if (error.name !== 'AbortError') { status.textContent = error.message; body.replaceChildren(); }
+    }
+  };
+  dialog.querySelector('[data-close]').onclick = () => dialog.close();
+  dialog.querySelector('[data-crd-reload]').onclick = load;
+  button.onclick = () => { dialog.showModal(); load(); };
+}

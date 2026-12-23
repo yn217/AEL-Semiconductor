@@ -10,6 +10,9 @@ TASK_OPTIONAL = ("bound",)
 ASSUMPTION_REQUIRED = ("expressionRef", "sourceAnchors", "origin", "reviewRef")
 RESULT_REQUIRED = ("taskRef", "toolStatus", "normalizedStatus", "proofScope", "diagnostics")
 RESULT_OPTIONAL = ("depth", "counterexampleRef", "proofArtifactRef")
+# Field names that exist only in docs/91 SolverTask / SolverResult, never in docs/60 ProofTask / ProofResult.
+SOLVER_TASK_MARKERS = ("kind", "queryExprRef", "transitionModelRef", "timeoutMs", "resourceLimit", "adapterVersion")
+SOLVER_RESULT_MARKERS = ("taskId", "scope", "assumptionStatus", "witness", "elapsedMs", "inputDigest", "solverVersion")
 TASK_LISTS = ("assumptionRefs", "cutpointRefs", "blackboxRefs")
 
 
@@ -33,7 +36,17 @@ def _shape(obj, required, optional, kind):
     return errs
 
 
+def is_solver_task(obj):
+    return isinstance(obj, dict) and any(k in obj for k in SOLVER_TASK_MARKERS)
+
+
+def is_solver_result(obj):
+    return isinstance(obj, dict) and any(k in obj for k in SOLVER_RESULT_MARKERS)
+
+
 def validate_task(task):
+    if is_solver_task(task):
+        return ["ProofTask: docs/91 condition solver task is not a ProofTask"]
     errs = _shape(task, TASK_REQUIRED, TASK_OPTIONAL, "ProofTask")
     if errs:
         return errs
@@ -68,6 +81,8 @@ def validate_assumption(a):
 
 
 def validate_result(r):
+    if is_solver_result(r):
+        return ["ProofResult: docs/91 condition solver result is not an external proof result"]
     errs = _shape(r, RESULT_REQUIRED, RESULT_OPTIONAL, "ProofResult")
     if errs:
         return errs
@@ -88,7 +103,7 @@ def validate_result(r):
     return errs
 
 
-def check_result_for_task(task, task_ref, result):
+def check_result_for_task(task, task_ref, result, snapshot_id=None, profile_id=None):
     errs = validate_task(task) + validate_result(result)
     if errs:
         return errs
@@ -96,6 +111,10 @@ def check_result_for_task(task, task_ref, result):
         errs.append("ProofResult.taskRef: does not match task")
     if result["normalizedStatus"] == "bounded_no_cex" and "bound" in task and result["depth"] > task["bound"]:
         errs.append("ProofResult.depth: exceeds ProofTask.bound")
+    if snapshot_id is not None and task["snapshotId"] != snapshot_id:
+        errs.append("ProofTask.snapshotId: differs from the requested snapshot")
+    if profile_id is not None and task["profileId"] != profile_id:
+        errs.append("ProofTask.profileId: differs from the requested profile")
     return errs
 
 
@@ -103,9 +122,9 @@ def same_scope(task_a, task_b):
     return task_a.get("snapshotId") == task_b.get("snapshotId") and task_a.get("profileId") == task_b.get("profileId")
 
 
-def effective_status(task, task_ref, result):
-    """Invalid or mismatched input yields 'unknown', never a decided value."""
-    if check_result_for_task(task, task_ref, result):
+def effective_status(task, task_ref, result, snapshot_id=None, profile_id=None):
+    """Invalid, mismatched or other-snapshot/profile input yields 'unknown', never a decided value."""
+    if check_result_for_task(task, task_ref, result, snapshot_id, profile_id):
         return "unknown"
     return result["normalizedStatus"]
 
@@ -119,7 +138,7 @@ def load_candidate(path):
     doc = json.loads(Path(path).read_text(encoding="utf-8"))
     if not isinstance(doc, dict):
         return doc, ["document: object required"]
-    errs = []
+    errs = [f"{key}: docs/91 solver data is not accepted here" for key in ("solverTasks", "solverResults") if key in doc]
     for key, fn in (("tasks", validate_task), ("assumptions", validate_assumption), ("results", validate_result)):
         items = doc.get(key, [])
         if not isinstance(items, list):

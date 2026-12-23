@@ -225,11 +225,19 @@ class Run:
                     outOfScope=self.out_of_scope, rawArtifacts=self.raw_refs, records=self.records, **extra)
 
 
+def _deferred(error):
+    return error == "adapter mismatch" or error.startswith("unsupported") or error.endswith("unsafe relativePath")
+
+
 def _validate_files(run, manifest, files, capability, max_bytes, complete):
-    """Order: path, capacity, hash, version; then format."""
+    """Order: truncated, manifest shape, path, capacity, hash, version/kind; then format."""
     if not complete:
         return run.fail("validated", "truncated", "Import was cut off; not accepted as a completion report")
-    declared = manifest.get("inputArtifacts", [])
+    manifest_errors = validate_manifest(manifest, capability)
+    shape = [e for e in manifest_errors if not _deferred(e)]
+    if shape:
+        return run.fail("validated", "manifest", "Invalid ImportManifest or capability", errors=shape)
+    declared = manifest["inputArtifacts"]
     for art in declared:
         rel = art.get("relativePath", "")
         parts = rel.replace("\\", "/").split("/")
@@ -243,13 +251,17 @@ def _validate_files(run, manifest, files, capability, max_bytes, complete):
             return run.fail("validated", "truncated", "Artifact shorter than declared", relativePath=rel)
         if len(data) != art.get("byteLength") or hashlib.sha256(data).hexdigest() != art.get("sha256"):
             return run.fail("validated", "hash", "Artifact length or sha256 mismatch", relativePath=rel)
-    if (capability["adapterId"] != manifest.get("adapterId")
-            or manifest.get("toolVersion") not in capability["supportedToolVersions"]):
-        return run.fail("validated", "unsupported", "Tool version not declared by adapter capability")
+    unsupported = [e for e in manifest_errors if e == "adapter mismatch" or e.startswith("unsupported")]
+    if unsupported:
+        return run.fail("validated", "unsupported", "Not declared by adapter capability", errors=unsupported)
     for art in declared:
-        if art.get("format") not in capability["formatVersions"] or art["format"] not in PARSERS:
+        if str(art["format"]).lower().startswith("fsdb"):
+            return run.fail("validated", "unsupported",
+                            "FSDB is only accepted through a canonical SDK/conversion (docs/61)",
+                            relativePath=art["relativePath"])
+        if art["format"] not in capability["formatVersions"] or art["format"] not in PARSERS:
             return run.fail("validated", "unsupported", "Unsupported format", relativePath=art["relativePath"])
-        run.raw_refs.append(dict(artifactRef=art["artifactRef"], relativePath=art["relativePath"], sha256=art["sha256"]))
+        run.raw_refs.append({f: art[f] for f in RAW_FIELDS})
     run.enter("validated")
 
 
@@ -301,11 +313,27 @@ def _check(run, manifest, context):
     run.enter("checked")
 
 
+def _shape(run, manifest):
+    """Emit NormalizedEvidence records; a record that fails the shape check is out of scope, not committed."""
+    out = []
+    for rec in run.records:
+        scope = json.dumps([manifest["snapshotId"], manifest["profileId"], manifest["compileDigest"],
+                            rec["instance"], rec["requirementId"]], separators=(",", ":"), ensure_ascii=True)
+        item = dict(rec, kind=rec["metric"], recordRef="%s:line%d" % (rec["rawArtifactRef"], rec["rawLocator"]["line"]),
+                    unit=rec["originalUnit"], quality="normalized", diagnostics=[],
+                    scopeDigest=hashlib.sha256(scope.encode("ascii")).hexdigest())
+        if validate_evidence(item, {r["artifactRef"] for r in run.raw_refs}):
+            run.skip(rec, "evidence")
+        else:
+            out.append(item)
+    run.records = out
+
+
 def import_report(manifest, files, capability, context, store, dry_run=False, max_bytes=None, complete=True):
     """Run one import. Only a non-dry-run reaching committed/partial changes `store`."""
-    key = manifest.get("runId") or manifest["importId"]
+    key = manifest.get("runId") or manifest.get("importId")
     digest = manifest_digest(manifest)
-    prior = store.get(key)
+    prior = store.get(key) if key else None
     if prior:
         if prior["manifestDigest"] != digest:
             return dict(state="failed", status=409, complete=False, dryRun=dry_run,
@@ -321,6 +349,7 @@ def import_report(manifest, files, capability, context, store, dry_run=False, ma
         if run.failed:
             break
     if not run.failed:
+        _shape(run, manifest)
         run.enter("committed")
     result = run.result(dry_run, manifestDigest=digest, snapshotId=manifest.get("snapshotId"),
                         profileId=manifest.get("profileId"))
@@ -336,6 +365,38 @@ def judgment(result, context):
     if result["snapshotId"] != context["snapshotId"] or result["profileId"] != context["profileId"]:
         return "history"
     return "current" if result["state"] == "committed" else "unknown"
+
+
+def detectable_problems():
+    """Failure kinds import_report detects, mapped to the diagnostic code or status it reports.
+
+    tool_error is absent: docs/93 does not define what a tool error looks like in a report.
+    """
+    return dict(foreign_version="unsupported", truncated="truncated", unit_mismatch="unit",
+                duplicate_import="replayed/409")
+
+
+def import_evidence_run(model, manifest_path, dry_run=False, command_artifact=None):
+    """Import a docs/09,19 EvidenceRun manifest through evidence.import_manifest, reporting an HTTP-style status."""
+    import evidence
+    try:
+        result = evidence.import_manifest(model, manifest_path, dry_run, command_artifact=command_artifact)
+    except ValueError as error:
+        code = "conflict" if "manifest conflicts with existing run" in str(error) else "invalid"
+        return dict(status=409 if code == "conflict" else 422, state="failed", complete=False, dryRun=dry_run,
+                    diagnostics=[dict(stage="validated", code=code, message=str(error))])
+    status = 200 if result["existing"] else 201 if result["written"] else 200
+    return dict(result, status=status, complete=True, diagnostics=[])
+
+
+def import_report_artifact(model, template, artifact):
+    """Normalize a registered CSV report; any rejection (e.g. truncated or changed file) is complete=False."""
+    try:
+        run = eda_report.normalize(model, template, artifact)
+    except (ValueError, OSError) as error:
+        return dict(status=422, state="failed", complete=False, records=[],
+                    diagnostics=[dict(stage="validated", code="invalid", message=str(error))])
+    return dict(status=200, state="parsed", complete=True, records=run["edaMeasurements"], diagnostics=[])
 
 
 CAPABILITY = dict(adapterId="eda-evidence-run", adapterVersion="0.1", toolName="registered-report",

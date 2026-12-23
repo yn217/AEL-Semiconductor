@@ -82,7 +82,7 @@ def _result(waiver, state, reasons, reapproval=False):
             "state": state, "reasons": reasons, "reapprovalRequired": reapproval}
 
 
-def check_waiver(waiver, target, now, approvals=(), *, scope_confirmed=False):
+def check_waiver(waiver, target, now, approvals=()):
     """state: valid | invalid | expired | unknown. `now` must be tz-aware (fixed reference time)."""
     if not isinstance(waiver, dict):
         return _result({}, "unknown", ["waiver_not_object"])
@@ -125,8 +125,14 @@ def check_waiver(waiver, target, now, approvals=(), *, scope_confirmed=False):
         reasons.append("approval_missing")
     if reasons:
         return _result(waiver, "invalid", reasons, reapproval)
-    if category == "unreachable" and not scope_confirmed:
-        return _result(waiver, "unknown", ["unreachable_scope_unconfirmed"])
+    if category == "unreachable":
+        gaps = []
+        if not waiver.get("assumptionDigest") or not target.get("assumptionDigest"):
+            gaps.append("unreachable_assumption_missing")
+        if not waiver.get("evidenceRefs"):
+            gaps.append("unreachable_evidence_missing")
+        if gaps:
+            return _result(waiver, "unknown", gaps)
     if now.astimezone(timezone.utc) >= expires:
         return _result(waiver, "expired", ["expired"])
     return _result(waiver, "valid", [])

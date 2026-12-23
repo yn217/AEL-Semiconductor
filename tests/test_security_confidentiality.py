@@ -31,6 +31,32 @@ class SecurityConfidentialityTest(unittest.TestCase):
     def test_zones_separated(self):
         self.assertEqual(len(set(sc.ZONES)), 5)
 
+    def _zones(self, dep_root):
+        T = sc.TrustBoundary
+        return [T("p", (str(self.root),), ("read",), zone="project_root"),
+                T("d", (str(dep_root),), ("read",), zone="dependency_root"),
+                T("c", (), ("read",), "loopback", zone="core_api"),
+                T("b", (), (), "loopback", zone="browser"),
+                T("x", (), ("send",), zone="external_provider")]
+
+    def test_zone_separation_ok_and_dependency_vs_project_root(self):
+        zones = self._zones(self.outside)
+        self.assertEqual(sc.check_zone_separation(zones), [])
+        self.assertEqual(sc.evaluate_zone_path(zones, "project_root", self.root / "a").decision, sc.ALLOW)
+        self.assertEqual(sc.evaluate_zone_path(zones, "project_root", self.outside / "a").decision, sc.DENY)
+        self.assertEqual(sc.evaluate_zone_path(zones, "dependency_root", self.outside / "a").decision, sc.ALLOW)
+        self.assertEqual(sc.evaluate_zone_path(zones, "dependency_root", self.root / "a").decision, sc.DENY)
+
+    def test_zone_separation_rejects_overlap_duplicate_undefined(self):
+        nested = self.root / "deps"
+        nested.mkdir()
+        self.assertTrue(sc.check_zone_separation(self._zones(nested)))
+        self.assertEqual(sc.evaluate_zone_path(self._zones(nested), "project_root", self.root).decision, sc.UNKNOWN)
+        dup = self._zones(self.outside) + [sc.TrustBoundary("p2", (), (), zone="browser")]
+        self.assertTrue(sc.check_zone_separation(dup))
+        self.assertTrue(sc.check_zone_separation([sc.TrustBoundary("n", ())]))
+        self.assertEqual(sc.evaluate_zone_path(self._zones(self.outside)[:2], "browser", self.root).decision, sc.UNKNOWN)
+
     def test_path_inside_and_outside(self):
         self.assertEqual(sc.evaluate_path(self.boundary, self.root / "a.sv").decision, sc.ALLOW)
         self.assertEqual(sc.evaluate_path(self.boundary, self.outside / "a.sv").decision, sc.DENY)
@@ -227,6 +253,24 @@ class PolicyTests(unittest.TestCase):
         self.assertIn("policy-expired", sc.check_send(policy(expiresAt="2026-12-22T00:00:00Z"), "ASTRA", ["ART-RTL"], "internal", NOW))
         for bad in ("tomorrow", "2027-01-01T00:00:00"):
             self.assertIn("expiry-unknown", sc.check_send(policy(expiresAt=bad), "ASTRA", ["ART-RTL"], "internal", NOW))
+
+    def test_telemetry_default_off_and_only_explicit_true_enables(self):
+        for settings in (None, {}, {"telemetry": False}, {"telemetry": "true"}, {"telemetry": 1}, "on", []):
+            self.assertFalse(sc.telemetry_enabled(settings))
+        self.assertTrue(sc.telemetry_enabled({"telemetry": True}))
+
+    def test_unknown_values_are_never_reported_as_allowed(self):
+        for bad in ("", "2027", None, "9999-99-99T00:00:00Z"):
+            try:
+                p = policy(expiresAt=bad)
+            except ValueError:
+                continue
+            reasons = sc.check_send(p, "ASTRA", ["ART-RTL"], "internal", NOW)
+            self.assertIn("expiry-unknown", reasons)
+        self.assertNotEqual(sc.check_send(policy(), None, ["ART-RTL"], "internal", NOW), [])
+        self.assertNotEqual(sc.check_send(policy(), "ASTRA", ["ART-RTL"], None, NOW), [])
+        with self.assertRaises(sc.SendDenied):
+            sc.require_send(policy(expiresAt="tomorrow"), "ASTRA", ["ART-RTL"], "internal", NOW)
 
     def test_malformed_policy_rejected(self):
         for over in ({"allowExternal": "true"}, {"allowedProviderIds": "ASTRA"}, {"extra": 1}):
