@@ -58,6 +58,21 @@ class CheckerAssessmentTest(unittest.TestCase):
         self.assertEqual(ca.assess(self.case("normal", full_normal()), boom)["status"], "error")
         self.assertEqual(ca.assess(self.case("normal", full_normal()), ca.checker_full, ran=False)["status"], "not_run")
 
+    def test_wrong_occupancy_bit_and_wrong_cycle_position(self):
+        # occupancy 6 instead of 7 (one-bit-pattern error) must be caught at the exact cycle
+        rows = [row(0, 0, 0, 0, 0, 8), row(1, 1, 1, 0, 1, 6)]
+        r = ca.assess(self.case("negative", rows, expected=dict(cycle=1, checkpoint="CP-OCC")), ca.checker_full)
+        self.assertEqual((r["status"], r["firstMismatchRef"]), ("correct_reject", "occupancy@1"))
+        r = ca.assess(self.case("negative", rows, expected=dict(cycle=0, checkpoint="CP-OCC")), ca.checker_full)
+        self.assertEqual(r["status"], "false_negative")
+
+    def test_link_or_matching_pass_alone_never_approves(self):
+        res = [ca.assess(self.case("normal", full_normal(), traceRef="TR-1"), ca.checker_full),
+               ca.assess(self.case("negative", [row(0, 1, 1, 1, 1, 7)], traceRef="TR-2",
+                                   expected=dict(cycle=0, checkpoint="CP-ACCEPT")), ca.checker_full)]
+        self.assertEqual([r["status"] for r in res], ["correct_accept", "correct_reject"])
+        self.assertFalse(ca.summarize(res)["approvable"])
+
     def test_empty_simultaneous_oracle(self):
         ok = [row(0, 1, 1, 1, 0, 1)]
         self.assertEqual(ca.assess(self.case("normal", ok, initial=0), ca.checker_full)["status"], "correct_accept")
