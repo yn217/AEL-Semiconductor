@@ -103,7 +103,27 @@ def _key(path):
     return os.path.normcase(os.path.abspath(str(path)))
 
 
+def normalized_digest(result):
+    """Digest of the elaborated design only; platform, diagnostics text and temp paths are excluded so one input compares equal across OSes."""
+    import hashlib
+    keys = ("status", "items", "unselected", "unresolved", "drivers", "truncated")
+    raw = json.dumps({k: result.get(k) for k in keys}, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
 def compile_profile(data):
+    result = _stage_and_compile(data)
+    try:
+        from importlib.metadata import version
+        parser = version("pyslang")
+    except Exception:
+        parser = None
+    import platform
+    result.update(parserVersion=parser, platform=platform.platform(), normalizedDigest=normalized_digest(result))
+    return result
+
+
+def _stage_and_compile(data):
     if data.get("includes") or data.get("hasIncludes"):
         with tempfile.TemporaryDirectory(prefix="sael-elab-") as tmp:
             root = Path(tmp)

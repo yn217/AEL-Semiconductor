@@ -106,11 +106,18 @@ class ElabD(unittest.TestCase):
 
     def test_d05_macro_definition_and_call_spans(self):
         scanned = self._macro("`define W 8\nmodule m; wire [`W-1:0] x; endmodule\n")
-        self.assertIn("W", repr(scanned))
+        # `define W: name W is line 1, column 9. Call `W: byte 12 ("`define W 8\n") + 16 ("module m; wire [").
+        self.assertEqual(scanned[0], {"W": [(1, 9)]})
+        self.assertEqual(self._call_offsets(scanned[1]), [28])
 
     def test_d05_fault_call_without_definition_has_no_definition_span(self):
         scanned = self._macro("module m; wire [`W-1:0] x; endmodule\n")
-        self.assertNotIn("'W'", repr(scanned[0]) if isinstance(scanned, tuple) else repr(scanned))
+        self.assertEqual(scanned[0], {})
+        self.assertEqual(self._call_offsets(scanned[1]), [16])
+
+    @staticmethod
+    def _call_offsets(bits):
+        return [i * 8 + b for i, byte in enumerate(bits) for b in range(8) if byte >> b & 1]
 
     def test_d06_unresolved_package_is_partial(self):
         result = elaborate("module top; import pk::*; leaf u(); endmodule\nmodule leaf; endmodule\n")
@@ -156,11 +163,17 @@ class ElabD(unittest.TestCase):
     def test_d09_fault_result_without_digest_is_never_current(self):
         self.assertEqual(elaboration.invalidated_by({}, profile(WIDTH_OK)), ["unknown"])
 
-    @unittest.expectedFailure
     def test_d10_cross_os_normalised_result(self):
-        result = elaborate(WIDTH_OK)
+        lf = elaborate(WIDTH_OK)
+        again = elaborate(WIDTH_OK)
         for key in ("parserVersion", "platform", "normalizedDigest"):
-            self.assertIn(key, result)
+            self.assertIn(key, lf)
+        self.assertEqual(lf["normalizedDigest"], again["normalizedDigest"])
+        # Another OS differs only in platform text and diagnostics wording; neither may change the digest.
+        self.assertEqual(lf["normalizedDigest"], elaboration.normalized_digest(dict(again, platform="other-os", diagnostics="x")))
+
+    def test_d10_fault_different_design_changes_normalised_digest(self):
+        self.assertNotEqual(elaborate(WIDTH_OK)["normalizedDigest"], elaborate(WIDTH_BAD)["normalizedDigest"])
 
     def test_d10_fault_windows_style_paths_are_rejected(self):
         for bad in ("..\\x.sv", "C:\\x.sv", "/abs.sv"):
@@ -177,6 +190,17 @@ class Sys92(unittest.TestCase):
         rows = by_path(elaborate(text))
         self.assertEqual(sorted(rows), ["top", "top.g[0].u", "top.g[1].u", "top.wide"])
         self.assertEqual(rows["top.wide"]["parameters"]["W"], "16")
+
+    def test_sys01_multiple_drivers_and_macro_source(self):
+        text = ("`define W 1\nmodule top; wire [`W-1:0] w; assign w=1'b0; assign w=1'b1; endmodule\n")
+        drivers = elaborate(text)["drivers"]
+        self.assertEqual([(d["signal"], d["kind"], d["count"]) for d in drivers], [("top.w", "continuous", 2)])
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "m.sv"
+            path.write_bytes(text.encode())
+            definitions, calls = sv_macros.scan(open_source(path))[:2]
+        self.assertEqual(definitions, {"W": [(1, 9)]})
+        self.assertEqual([i * 8 + b for i, v in enumerate(calls) for b in range(8) if v >> b & 1], [30])
 
     def test_sys01_fault_unresolved_module_fails_whole_run(self):
         self.assertEqual(elaborate("module top; nope u(); endmodule\n")["status"], "error")
@@ -204,6 +228,23 @@ class Sys92(unittest.TestCase):
         current, outcome = elaboration.publish(old, bad)
         self.assertIs(current, old)
         self.assertFalse(outcome["published"])
+
+    def test_sys03_interrupted_and_unsupported_runs_do_not_replace_stored_result(self):
+        old = elaborate("module top; endmodule\n")
+        limit = dict(old, status="limit", truncated=True)
+        partial = elaborate("module top; import pk::*; endmodule\n")
+        for result in (limit, partial):
+            current, outcome = elaboration.publish(old, result)
+            self.assertIs(current, old)
+            self.assertFalse(outcome["published"])
+            self.assertTrue(outcome["failedScopes"])
+
+    def test_sys03_good_run_replaces_stored_result(self):
+        old = elaborate("module top; endmodule\n")
+        new = elaborate("module top; wire a; endmodule\n")
+        current, outcome = elaboration.publish(old, new)
+        self.assertIs(current, new)
+        self.assertTrue(outcome["published"])
 
     @unittest.expectedFailure
     def test_sys04_oracle_repro_and_evidence_are_stored(self):
