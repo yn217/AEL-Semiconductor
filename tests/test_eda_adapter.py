@@ -303,6 +303,24 @@ class T(unittest.TestCase):
             eda_adapter.authorize_execution({"runnerId": "x", "env": {}}, {"x"})
         self.assertEqual(eda_adapter.authorize_execution({"runnerId": "x"}, {"x"}), "x")
 
+    def test_every_forbidden_request_field_is_rejected(self):
+        for key in eda_adapter.FORBIDDEN_KEYS:
+            with self.assertRaises(PermissionError, msg=key):
+                eda_adapter.authorize_execution({"runnerId": "x", key: "v"}, {"x"})
+        with self.assertRaises(PermissionError):
+            eda_adapter.authorize_execution({"runnerId": "other"}, {"x"})
+        self.assertIn("license", eda_adapter.FORBIDDEN_KEYS)
+        self.assertIn("env", eda_adapter.FORBIDDEN_KEYS)
+
+    def test_license_info_in_manifest_is_not_echoed_into_import_result(self):
+        import json
+        manifest, files = make("delay,1,ps,top.u,REQ-1\n")
+        secret = "LICENSE-SECRET-5280@host"
+        manifest = dict(manifest, licenseInfo=secret, env=dict(LM_LICENSE_FILE=secret))
+        ctx = dict(snapshotId="s1", profileId="p", instances=["top.u"], references=["REQ-1"])
+        result = eda_adapter.import_report(manifest, files, IMPORT_CAP, ctx, {})
+        self.assertNotIn(secret, json.dumps(result))
+
     def test_summary_never_passes_requirement(self):
         Model.by_kind["Requirement"] = [Model.records["REQ-1"]]
         s = eda_adapter.summary(Model, "REQ-1")
