@@ -654,6 +654,13 @@ if(files.some(f=>f.artifactKind==='rtl')){
   const chipletButton=document.createElement('button')
   chipletButton.textContent='Chiplet契約'
   diagnosticsButton.before(chipletButton)
+  const failureButton=document.createElement('button')
+  failureButton.textContent='FAIL原因解析'
+  diagnosticsButton.before(failureButton)
+  bindLazyButton(failureButton,async()=>{
+    const {setupFailureAnalysis}=await import('../features/contracts/failure-analysis.mjs')
+    setupFailureAnalysis(failureButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
   bindLazyButton(chipletButton,async()=>{
     const {setupChipletContract}=await import('../features/contracts/chiplet-contract.mjs')
     setupChipletContract(chipletButton,{request:fetch,snapshot,profileId:snapshot.profileId})

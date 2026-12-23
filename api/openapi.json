@@ -14305,6 +14305,59 @@
         }
       }
     },
+    "/api/v1/failure-analysis": {
+      "get": {
+        "operationId": "getFailureAnalysisView",
+        "description": "docs/62 9.3 read-only display of manually registered records, pinned to snapshot/profile. firstObservedMismatch, reportedFailures and causalCandidates are separate fields. firstObservedMismatch.state is 'unknown' when no mismatch is registered or a time is missing (order not guessed). A candidate is displayed as confirmed only when approved with an observed mismatch and no missing evidence; otherwise 'unreviewed' or 'insufficient_evidence'. Failures of other runs stay in priorRunFailures. Records of another snapshot/profile are listed in excluded. A differing targetProfile or targetSnapshot returns profile_mismatch / snapshot_mismatch with no rows. Formal extension types and external adapters need separate contract review.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "targetProfile", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1}},
+          {"name": "targetSnapshot", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["status"],
+                      "properties": {
+                        "status": {"enum": ["ok", "profile_mismatch", "snapshot_mismatch", "invalid"]},
+                        "reason": {"type": "string"},
+                        "fixtureId": {"type": ["string", "null"]},
+                        "provenance": {"type": "string"},
+                        "snapshot": {"type": "string"},
+                        "profile": {"type": "string"},
+                        "runId": {"type": "string"},
+                        "firstObservedMismatch": {"type": "object", "required": ["state"], "properties": {"state": {"enum": ["observed", "unknown"]}}},
+                        "reportedFailures": {"type": "array", "items": {"type": "object"}},
+                        "priorRunFailures": {"type": "array", "items": {"type": "object"}},
+                        "causalCandidates": {"type": "array", "items": {"type": "object", "properties": {"displayState": {"enum": ["unreviewed", "insufficient_evidence", "confirmed"]}}}},
+                        "waveRanges": {"type": "array", "items": {"type": "object"}},
+                        "excluded": {"type": "array", "items": {"type": "object"}}
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"type": "object"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid parameter", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot/profile conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/plan-assessment": {
       "get": {
         "operationId": "getPlanAssessment",

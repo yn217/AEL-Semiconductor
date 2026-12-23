@@ -255,3 +255,27 @@ def build_view(session, failures, mismatches, candidates, margin=10):
                 causalCandidates=cands,
                 waveRanges=[r for r in (wave_range(e, margin) for e in reported) if r],
                 excluded=excluded)
+
+
+def view_for(root, target_profile=None, target_snapshot=None):
+    """Manually registered fixture root/fixture.json -> display view (docs/62 9.3); None when unreadable.
+    A different profile or snapshot returns a status with no rows; nothing is carried over."""
+    import json
+    from pathlib import Path
+    try:
+        data = json.loads((Path(root) / "fixture.json").read_text("utf-8"))
+        session = data["session"]
+        pin = (session["snapshotId"], session["profileId"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    meta = dict(fixtureId=data.get("fixtureId"), provenance=data.get("provenance", "unspecified"),
+                snapshot=pin[0], profile=pin[1])
+    if target_profile is not None and target_profile != pin[1]:
+        return dict(meta, status="profile_mismatch", reason="fixture profile %r != requested %r" % (pin[1], target_profile))
+    if target_snapshot is not None and target_snapshot != pin[0]:
+        return dict(meta, status="snapshot_mismatch", reason="fixture snapshot %r != requested %r" % (pin[0], target_snapshot))
+    try:
+        view = build_view(session, data["failures"], data["mismatches"], data["candidates"])
+    except (KeyError, ValueError) as error:
+        return dict(meta, status="invalid", reason=str(error))
+    return dict(meta, status="ok", **view)
