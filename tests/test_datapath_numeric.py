@@ -96,6 +96,52 @@ class DatapathNumeric(unittest.TestCase):
             with self.assertRaises(ValueError):
                 f()
 
+    def test_float_profile_differences(self):
+        sup = {"special_values": ("nan",), "ftz": ("off",), "rounding": ("rne",)}
+        req = {"special_values": "nan", "ftz": "off", "rounding": "rne"}
+        sup2 = {"special_values": ("nan", "inf"), "ftz": ("off", "on"), "rounding": ("rne", "rtz")}
+        for k, v in (("special_values", "inf"), ("ftz", "on"), ("rounding", "rtz")):
+            r = dn.check_float_profile(dict(req, **{k: v}), sup)
+            self.assertEqual(r["status"], "unknown")
+            self.assertIn(k, r["reason"])
+            self.assertEqual(dn.check_float_profile(dict(req, **{k: v}), sup2)["status"], "ok")
+        self.assertEqual(dn.check_float_profile(req, {})["status"], "unknown")
+        self.assertEqual(dn.check_float_profile(req, {"ftz": ("off",)})["status"], "unknown")
+
+    def test_ftz_scope_only_adopted_value(self):
+        sup = {"special_values": ("nan",), "ftz": ("on",), "rounding": ("rne",)}
+        req = {"special_values": "nan", "ftz": "on", "rounding": "rne"}
+        self.assertEqual(dn.check_float_profile(req, sup)["status"], "ok")
+        self.assertEqual(dn.check_float_profile(dict(req, ftz="off"), sup)["status"], "unknown")
+        self.assertEqual(dn.check_float_profile(dict(req, ftz=None), sup)["status"], "unknown")
+
+    def test_format_profile_differences_change_result(self):
+        r8 = dn.mac_required_width(8, True, 8, True, 4)
+        ru = dn.mac_required_width(8, False, 8, False, 4)
+        self.assertNotEqual((r8["sumWidth"], r8["sumSigned"]), (ru["sumWidth"], ru["sumSigned"]))
+        self.assertEqual((ru["sumWidth"], ru["sumSigned"]), (18, False))
+        self.assertEqual(dn.mac_required_width(16, True, 8, True, 4)["productWidth"], 24)
+
+    def test_boundary_overflow(self):
+        self.assertFalse(dn.apply_overflow(127, 8, True, "saturate")["overflowed"])
+        self.assertTrue(dn.apply_overflow(128, 8, True, "saturate")["overflowed"])
+        self.assertFalse(dn.apply_overflow(-128, 8, True, "wrap")["overflowed"])
+        self.assertEqual(dn.apply_overflow(True, 8, True, "wrap")["status"], "unknown")
+        self.assertEqual(dn.apply_overflow(1, 0, True, "wrap")["status"], "unknown")
+
+    def test_viewer_has_no_judgement_logic(self):
+        src = (ROOT / "viewer/features/contracts/datapath-numeric.mjs").read_text(encoding="utf-8").lower()
+        for word in ("saturat", "nearest", "ftz", "rounding", "overflow", "clamp", "math.round"):
+            self.assertNotIn(word, src)
+
+    def test_viewer_unknown_never_shown_as_value(self):
+        js = ("import {traceRow as t,formatNumeric as f} from './viewer/features/contracts/datapath-numeric.mjs';"
+              "const r=t({input:3,intermediate:null,expected:undefined,actual:999,width:8},'signed');"
+              "console.log([r.input,r.intermediate,r.expected,r.actual,f('abc',8,'hex'),f(1,0,'hex'),"
+              "f(1,8,'real',-1),f(1,8,'real',1.5)].join('|'))")
+        out = subprocess.run(["node", "--input-type=module", "-e", js], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(out.stdout.strip(), "3|unknown|unknown|unknown|unknown|unknown|unknown|unknown")
+
     def test_viewer_radix(self):
         js = ("import {formatNumeric as f} from './viewer/features/contracts/datapath-numeric.mjs';"
               "console.log([f(-128,8,'hex'),f(255,8,'signed'),f(-1,8,'unsigned'),f(64,8,'real',6),"

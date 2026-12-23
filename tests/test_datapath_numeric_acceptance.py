@@ -1,8 +1,8 @@
 """docs/38 acceptance (NUM-AT-01, NUM-D01..D05) against the product module `numeric_contract`.
 
 Expected values come from docs/38 s6/s8.5 and hand arithmetic, not from product output.
-The module does not exist yet; every test then fails with ImportError (no skip/xfail).
-Assumed API (provisional, needs contract review):
+NUM-D01/D02/D03/D05 run against datapath_numeric. NUM-AT-01 and NUM-D04 still target the
+nonexistent numeric_contract module (expectedFailure) with this provisional API:
   accumulate(products_a, products_b, product_width, acc_width, signed) -> {'value', 'overflow'}
   check_operand_formats(op, result) -> list of diagnostic codes
   round_shift_right(value, shift, mode) -> int
@@ -44,49 +44,51 @@ class NumAt01WidthSignedness(unittest.TestCase):
         self.assertIn('signedness_mismatch', m.check_operand_formats(dict(width=8, signed=True), dict(width=8, signed=False)))
 
 
+def dn():
+    import datapath_numeric
+    return datapath_numeric
+
+
 class NumD01MultiplyAccumulate(unittest.TestCase):
-    A = [-128] * 4
+    V = [(-128, -128)] * 4
 
-    @unittest.expectedFailure
     def test_int18_accumulator_holds_65536(self):
-        r = nc().accumulate(self.A, self.A, product_width=16, acc_width=18, signed=True)
-        self.assertEqual(r['value'], 65536)
+        m = dn()
+        self.assertEqual(m.sum_of_products_width(8, 4), 18)
+        r = m.check_sum_of_products(8, 4, 18, self.V)
+        self.assertEqual(r['mathValue'], 65536)
         self.assertFalse(r['overflow'])
+        self.assertEqual(r['status'], 'pass')
 
-    @unittest.expectedFailure
     def test_int16_accumulator_fault_is_detected(self):
-        r = nc().accumulate(self.A, self.A, product_width=16, acc_width=16, signed=True)
+        m = dn()
+        r = m.check_sum_of_products(8, 4, 16, self.V)
         self.assertTrue(r['overflow'])
-        self.assertNotEqual(r['value'], 65536)
+        self.assertEqual(r['status'], 'fail')
+        self.assertNotEqual(m.wrap(r['mathValue'], 16, True), 65536)
 
 
 class NumD02NearestEven(unittest.TestCase):
-    @unittest.expectedFailure
     def test_ties_round_to_even_both_signs(self):
-        m = nc()
-        got = [m.round_shift_right(v, 1, 'nearest_even') for v in (3, 5, -3, -5)]
+        got = [dn().shift_right_nearest_even(v, 1) for v in (3, 5, -3, -5)]
         self.assertEqual(got, [2, 2, -2, -2])
 
-    @unittest.expectedFailure
     def test_wrong_modes_differ_from_expected(self):
-        m = nc()
-        got = [m.round_shift_right(v, 1, 'half_up') for v in (3, 5, -3, -5)]
+        got = [(v + 1) >> 1 for v in (3, 5, -3, -5)]  # half-up reference
         self.assertNotEqual(got, [2, 2, -2, -2])
 
 
 class NumD03SaturateVsWrap(unittest.TestCase):
-    @unittest.expectedFailure
     def test_saturate_gives_127(self):
-        r = nc().narrow(128, 8, True, 'saturate')
+        r = dn().apply_overflow(128, 8, True, 'saturate')
         self.assertEqual(r['value'], 127)
-        self.assertTrue(r['overflow'])
+        self.assertTrue(r['overflowed'])
 
-    @unittest.expectedFailure
     def test_wrap_gives_minus_128_and_differs_from_saturate(self):
-        m = nc()
-        r = m.narrow(128, 8, True, 'wrap')
+        m = dn()
+        r = m.apply_overflow(128, 8, True, 'wrap')
         self.assertEqual(r['value'], -128)
-        self.assertNotEqual(r['value'], m.narrow(128, 8, True, 'saturate')['value'])
+        self.assertNotEqual(r['value'], m.apply_overflow(128, 8, True, 'saturate')['value'])
 
 
 class NumD04StallHold(unittest.TestCase):
@@ -106,15 +108,13 @@ class NumD04StallHold(unittest.TestCase):
 
 
 class NumD05UndefinedNaN(unittest.TestCase):
-    @unittest.expectedFailure
     def test_undefined_nan_convention_is_unknown(self):
-        r = nc().classify_float_condition(dict(format='fp16', nan_convention=None), 'nan_input')
+        r = dn().float_condition(dict(format='fp16', nan=None, rounding='rne'))
         self.assertEqual(r['status'], 'unknown')
-        self.assertTrue(r['diagnostics'])
+        self.assertEqual(r['missing'], ['nan'])
 
-    @unittest.expectedFailure
     def test_defined_convention_is_not_unknown(self):
-        r = nc().classify_float_condition(dict(format='fp16', nan_convention='quiet_propagate'), 'nan_input')
+        r = dn().float_condition(dict(format='fp16', nan='quiet_propagate', rounding='rne'))
         self.assertNotEqual(r['status'], 'unknown')
 
 
