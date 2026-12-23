@@ -769,6 +769,71 @@ const traceDock=setupTraceDock({
     detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[owner.id]}})),
   review:id=>document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:id}))
 })
+const graphPanel=$('trace-graph'), graphToggle=document.querySelector('[data-trace-graph-toggle]')
+const graphSources=new Map(), graphKinds=new Map(), graphViews=new Map()
+let graphOwner=null
+const graphSource=(anchor,label)=>({id:anchor.id,label,anchor})
+const graphHost={
+  sourcesFor:ref=>graphSources.get(ref.id)||[],
+  openSource:({anchor})=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
+    detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[graphOwner]}})),
+  openReviewDrawer:edge=>document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:edge.reviewTraceId||edge.traceId})),
+  neighbors:async ref=>{
+    if(graphKinds.get(ref.id)!=='requirement')throw Error('この種別の近傍は取得できません')
+    const response=await fetch(browse+'trace-dock/'+ref.id+'?'+new URLSearchParams({start:'0',state:'all',q:''}))
+    if(!response.ok)throw Error('関連付けを取得できません。')
+    const page=await response.json(), nodes=new Map(), edges=[]
+    let skipped=0
+    for(const item of page.items){
+      const artifactId=item.artifact?.id||item.anchor?.artifact
+      if(!artifactId){skipped++;continue}
+      const record=db.get(artifactId)
+      nodes.set(item.owner,{entityRef:{id:item.owner},kind:'requirement',label:item.owner})
+      graphKinds.set(item.owner,'requirement')
+      nodes.set(artifactId,{entityRef:{id:artifactId},kind:record?.artifactKind||'unknown',label:item.artifact?.path||artifactId})
+      graphKinds.set(artifactId,record?.artifactKind||'unknown')
+      if(item.anchor?.valid&&item.anchor.snapshot?.span){
+        const list=graphSources.get(artifactId)||[]
+        if(!list.some(s=>s.id===item.anchor.id))list.push(graphSource(item.anchor,(item.artifact?.path||artifactId)+' · L'+item.anchor.snapshot.span.startLine))
+        graphSources.set(artifactId,list)
+      }
+      edges.push({traceId:item.trace.id+'@'+artifactId,reviewTraceId:item.trace.id,from:{id:item.owner},to:{id:artifactId},
+        relation:item.trace.relation,role:item.ref?.role,reviewState:item.trace.reviewState})
+    }
+    return {snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,nodes:[...nodes.values()],edges,
+      remaining:Math.max(0,page.total-page.items.length)+skipped}
+  }
+}
+async function graphSync(requirement){
+  if(!requirement||graphPanel.hidden)return
+  graphOwner=requirement.id
+  for(const [id,entry] of graphViews)entry.root.hidden=id!==requirement.id
+  if(graphViews.has(requirement.id))return
+  const root=document.createElement('div')
+  graphPanel.append(root)
+  graphViews.set(requirement.id,{root,view:null})
+  graphKinds.set(requirement.id,'requirement')
+  try{
+    const response=await fetch(browse+'trace-dock-sources/'+requirement.id+'?start=0')
+    if(response.ok)graphSources.set(requirement.id,(await response.json()).items
+      .filter(s=>s.anchor?.valid&&s.anchor.snapshot?.span).map(s=>graphSource(s.anchor,s.id+' · L'+s.anchor.snapshot.span.startLine)))
+  }catch{}
+  const {mountTraceGraphView}=await import('../features/trace-graph/trace-graph-view.mjs')
+  graphViews.get(requirement.id).view=mountTraceGraphView({root,snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+    nodes:[{entityRef:{id:requirement.id},kind:'requirement',label:requirement.id+(requirement.title?' '+requirement.title:'')}],
+    host:graphHost,current:()=>({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})})
+  root.hidden=graphOwner!==requirement.id
+}
+graphToggle.onclick=()=>{
+  graphPanel.hidden=!graphPanel.hidden
+  graphToggle.setAttribute('aria-expanded',String(!graphPanel.hidden))
+  graphToggle.textContent=graphPanel.hidden?'関係グラフを開く':'関係グラフを閉じる'
+  graphSync(current).catch(error=>{$('notice').textContent='関係グラフを読み込めませんでした。';console.error(error)})
+}
+window.addEventListener('popstate',()=>{
+  const entry=graphViews.get(graphOwner)
+  if(entry?.view?.savedCount()>0)entry.view.back()
+})
 const deferredPatterns=new Map(), fieldPageCache=new Map(), fieldPending=new Map(), fieldLoaded=new Map()
 const fieldQueue=[]
 let fieldWorkers=0
@@ -3538,6 +3603,7 @@ function updateSelectionDock(r,ps){
     sva(observedPattern,selectedCheckpoint).length)
   traceDock(r,observedPattern?{owner:r.id,pattern:observedPattern.id,checkpoint:selectedCheckpoint,
     observation:observedCount?'観測リンクあり（承認状態は検証パタンで確認）':'観測リンクなし'}:null)
+  graphSync(r).catch(error=>{$('notice').textContent='関係グラフを読み込めませんでした。';console.error(error)})
 }
 const pendingFocus=new Set()
 let rendering=false

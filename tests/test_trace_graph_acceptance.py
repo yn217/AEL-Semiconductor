@@ -136,43 +136,60 @@ class LogicAcceptance(unittest.TestCase):
 
 
 def viewer_text():
-    paths = list((ROOT / 'viewer').rglob('*.js')) + [ROOT / 'viewer' / 'app/index.html']
+    paths = (list((ROOT / 'viewer').rglob('*.js')) + list((ROOT / 'viewer').rglob('*.mjs'))
+             + [ROOT / 'viewer' / 'app/index.html'])
     return ''.join(p.read_text(encoding='utf-8', errors='replace') for p in paths)
 
 
+def dom_cases(pattern):
+    """Run the fake-DOM view tests whose name matches; at least one must run and pass."""
+    r = subprocess.run(['node', '--test', '--test-reporter=tap', '--test-name-pattern=' + pattern,
+                        'tests/trace_graph_view.test.mjs'], cwd=ROOT, capture_output=True, text=True,
+                       encoding='utf-8', errors='replace')
+    return r.returncode, r.stdout or ''
+
+
 class UiAcceptance(unittest.TestCase):
-    """Fail until the Workbench imports the graph module and renders a graph view."""
+    """The Workbench imports the graph view; DOM behaviour is checked with a fake DOM (not a real browser)."""
 
     def _graph_view(self):
         text = viewer_text()
+        self.assertTrue('trace-graph-view.mjs' in text, 'Workbench does not use the trace graph view')
         self.assertTrue('trace-graph.mjs' in text, 'Workbench does not use the trace graph module')
         self.assertTrue('trace-graph-table' in text, 'no equivalent table view in Workbench')
 
-    @unittest.expectedFailure
+    def _dom(self, pattern, count):
+        self._graph_view()
+        code, out = dom_cases(pattern)
+        self.assertEqual(code, 0, out)
+        self.assertIn('# pass %d' % count, out)
+
     def test_graph_d06_keyboard_table(self):
-        self._graph_view()
+        self._dom('table rows expose', 1)
 
-    @unittest.expectedFailure
     def test_gui_71_01_navigate_both_sources(self):
-        self._graph_view()
+        self._dom('node select shows|edge select shows', 2)
 
-    @unittest.expectedFailure
     def test_gui_71_02_delayed_response_not_misdisplayed(self):
-        self._graph_view()
+        self._dom('stale, failed and partial', 1)
 
-    @unittest.expectedFailure
     def test_gui_71_03_bidirectional_and_history(self):
-        self._graph_view()
+        self._dom('back restores|back is rejected', 2)
 
+    def _browser(self, script):
+        self._graph_view()
+        self.assertTrue((ROOT / 'tests' / script).exists())
+        r = subprocess.run(['node', 'tests/' + script], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr[-400:])
+
+    # Need a real browser (playwright + chromium); fail until that run succeeds.
     @unittest.expectedFailure
     def test_gui_71_04_viewports_themes_scales(self):
-        self._graph_view()
+        self._browser('workbench_trace_graph_acceptance_browser.cjs')
 
     @unittest.expectedFailure
     def test_gui_71_05_dom_selection_recording(self):
-        self.assertTrue((ROOT / 'tests' / 'workbench_trace_graph_acceptance_browser.cjs').exists())
-        self._graph_view()
-        # Real-browser DOM/selection evidence is produced by the .cjs script, not this static check.
+        self._browser('workbench_trace_graph_browser.cjs')
 
 
 if __name__ == '__main__':
