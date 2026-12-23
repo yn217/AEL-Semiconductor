@@ -147,6 +147,7 @@ MOVED = {
     "waveform-values.mjs": "features/waveform/waveform-values.mjs",
     "waveform.js": "features/waveform/waveform.js",
     "work-guide.mjs": "components/work-guide.mjs",
+    "workspace-layout-dom.mjs": "state/workspace-layout-dom.mjs",
     "workspace-layout.mjs": "state/workspace-layout.mjs",
 }
 
@@ -294,6 +295,7 @@ LEGACY_URLS = frozenset({
     "/waveform-values.mjs",
     "/waveform.js",
     "/work-guide.mjs",
+    "/workspace-layout-dom.mjs",
     "/workspace-layout.mjs",
 })
 
