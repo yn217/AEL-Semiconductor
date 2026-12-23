@@ -26,8 +26,8 @@ def contract():
     return {"topRef": "sael_eval_soc", "profileRef": "P1",
         "ipBindings": [{"instanceRef": "u_dma", "definitionRef": "dma", "versionDigest": "d1", "profileRef": "P1"},
                        {"instanceRef": "u_arb", "definitionRef": "axi_write_arbiter", "versionDigest": "d2", "profileRef": "P1"}],
-        "connectionRefs": [{"id": "c1", "from": {"instanceRef": "u_dma", "width": 32},
-                            "to": {"instanceRef": "u_arb", "width": 32}}],
+        "connectionRefs": [{"id": "c1", "from": {"instanceRef": "u_dma", "width": 32, "direction": "out", "resetDomain": "rd"},
+                            "to": {"instanceRef": "u_arb", "width": 32, "direction": "in", "resetDomain": "rd"}}],
         "domainRefs": [{"instanceRef": "u_dma", "clock": "clk", "resetRef": "r_dma", "after": []},
                        {"instanceRef": "u_arb", "clock": "clk", "resetRef": "r_arb", "after": ["r_dma"]}]}
 
