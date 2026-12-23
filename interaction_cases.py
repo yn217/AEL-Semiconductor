@@ -292,6 +292,40 @@ def register_ras_candidates(candidates, mapping, profile_id, spec_version=None):
                 behaviorVerified=False)
 
 
+def register_address_space_candidates(result, obligations, profile_id, spec_version=None):
+    """Register docs/50 s9.3 address_space_exploration.explore output as 33-35 combination candidates.
+
+    `obligations` are explicit [{id, candidateRefs}] links to 09 obligations; nothing is inferred from kinds or
+    names. A result bound to another profile/spec version (or with none) is returned as `rejected`. `unknown`
+    stays unknown, notApplicable entries keep their reason apart from `unexplored`. Registration never marks
+    anything explored, approved or verified.
+    """
+    if result.get("profileId") != profile_id:
+        return dict(registered=[], rejected=[dict(id="*", reason="profile_mismatch")], behaviorVerified=False)
+    if spec_version is not None and result.get("specVersion") != spec_version:
+        return dict(registered=[], rejected=[dict(id="*", reason="version_mismatch")], behaviorVerified=False)
+    entries = list(result["candidates"]) + list(result["notApplicable"])
+    ids = [e["id"] for e in entries]
+    if len(set(ids)) != len(ids):
+        raise ValueError("Duplicate candidate id")
+    refs = {}
+    for ob in obligations:
+        for ref in ob["candidateRefs"]:
+            if ref not in ids:
+                raise ValueError(f"Obligation refers to unknown candidate: {ref}")
+            refs.setdefault(ref, []).append(ob["id"])
+    registered = []
+    for e in entries:
+        na = e["exploration"] == "notApplicable"
+        state = "not_applicable" if na else "unknown" if e["status"] == "unknown" else e["exploration"]
+        registered.append(dict(
+            id=e["id"], source="address_space_contract", kind=e["kind"], profileId=profile_id,
+            specVersion=result.get("specVersion"), scope=e["scope"], explorationState=state,
+            reason=e.get("reason") if na else None, reviewState="candidate",
+            obligationRefs=sorted(refs.get(e["id"], [])), unknownChannels=["expected"] if state == "unknown" else []))
+    return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
+
+
 def interaction_diagnostics(expectations, resolved_anchors):
     """Report candidate gaps without deriving behavior from RTL or prose."""
     findings, literals = [], {}

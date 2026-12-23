@@ -4,7 +4,10 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from types import SimpleNamespace
 from address_space_exploration import explore
+from interaction_cases import register_address_space_candidates
+from coverage_report import map_address_space_candidates
 
 SPACE = dict(
     addressBits=16, accessWidths=[4],
@@ -88,6 +91,63 @@ class ExploreTests(unittest.TestCase):
             mutate(s)
             with self.assertRaises(ValueError):
                 explore(s)
+
+
+class RegistrationTests(unittest.TestCase):
+    def explored(self, **extra):
+        return explore(dict(deepcopy(SPACE), profileId='p', specVersion='v1', **extra))
+
+    def model(self, *ids):
+        return SimpleNamespace(profile='p', by_kind={'VerificationObligation': [dict(id=i, profileId='p') for i in ids]})
+
+    def test_registration_and_09_mapping(self):
+        r = self.explored()
+        base = find(r, 'addr_boundary', region='A', probe='base')[0]['id']
+        wperm = find(r, 'addr_permission', region='A', operation='write')[0]['id']
+        top_end = r['notApplicable'][0]['id']
+        reg = register_address_space_candidates(r, [dict(id='OB1', candidateRefs=[base])], 'p', 'v1')
+        self.assertEqual(reg['rejected'], [])
+        states = {c['id']: c for c in reg['registered']}
+        self.assertEqual(len(states), len(r['candidates']) + len(r['notApplicable']))
+        self.assertEqual(states[base]['explorationState'], 'unexplored')
+        self.assertEqual(states[base]['obligationRefs'], ['OB1'])
+        self.assertEqual(states[wperm]['explorationState'], 'unknown')
+        self.assertEqual(states[top_end]['explorationState'], 'not_applicable')
+        self.assertTrue(states[top_end]['reason'])
+        self.assertTrue(all(c['reviewState'] == 'candidate' for c in states.values()))
+        res = map_address_space_candidates(self.model('OB1', 'OB9'), reg['registered'])
+        self.assertEqual(res['mapped'], {base: ['OB1']})
+        self.assertIn(wperm, res['unknown'])
+        self.assertNotIn(wperm, res['unmapped'])
+        self.assertIn(top_end, res['outOfScope'])
+        self.assertNotIn(top_end, res['unmapped'])
+        self.assertEqual(res['obligationsWithoutCandidate'], ['OB9'])
+
+    def test_profile_and_version_differences_are_rejected(self):
+        r = self.explored()
+        self.assertEqual(register_address_space_candidates(r, [], 'other', 'v1')['rejected'][0]['reason'], 'profile_mismatch')
+        self.assertEqual(register_address_space_candidates(r, [], 'p', 'v2')['rejected'][0]['reason'], 'version_mismatch')
+        self.assertEqual(register_address_space_candidates(explore(SPACE), [], 'p')['rejected'][0]['reason'], 'profile_mismatch')
+        for bad in (register_address_space_candidates(r, [], 'other'), register_address_space_candidates(r, [], 'p', 'v2')):
+            self.assertEqual(bad['registered'], [])
+
+    def test_dangling_and_unknown_refs(self):
+        r = self.explored()
+        base = find(r, 'addr_boundary', region='A', probe='base')[0]['id']
+        reg = register_address_space_candidates(r, [dict(id='OB1', candidateRefs=[base])], 'p')
+        res = map_address_space_candidates(self.model(), reg['registered'])
+        self.assertEqual(res['danglingRefs'], {base: ['OB1']})
+        self.assertIn(base, res['unmapped'])
+        with self.assertRaises(ValueError):
+            register_address_space_candidates(r, [dict(id='OB1', candidateRefs=['ADDRX-NOPE'])], 'p')
+
+    def test_changed_spec_changes_candidates(self):
+        a = {c['id'] for c in self.explored()['candidates']}
+        b = {c['id'] for c in self.explored(decodeMissPolicy='DECERR')['candidates']}
+        self.assertEqual(a, b)
+        moved = deepcopy(SPACE)
+        moved['regions'][0]['base'] = 0x2000
+        self.assertNotEqual(a, {c['id'] for c in explore(dict(moved, profileId='p'))['candidates']})
 
 
 if __name__ == '__main__':

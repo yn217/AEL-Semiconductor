@@ -33,7 +33,9 @@ def _item(kind, scope, detail, anchors, expected=None, unknown=False):
 
 
 def _skipped(kind, scope, reason):
-    return dict(kind=kind, scope=scope, exploration=NOT_APPLICABLE, reason=reason)
+    seed = json.dumps([kind, scope], sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+    return dict(id='ADDRX-' + sha256(seed.encode()).hexdigest()[:16].upper(), kind=kind, scope=scope,
+                exploration=NOT_APPLICABLE, reason=reason)
 
 
 def _validate(space):
@@ -162,4 +164,5 @@ def explore(space):
     out.append(_item('addr_reset', dict(scope='address map'), 'map contents after reset', space.get('sourceAnchors'),
                      reset, unknown=not reset))
     key = lambda r: (r['kind'], json.dumps(r['scope'], sort_keys=True))
-    return dict(candidates=sorted(out, key=key), notApplicable=sorted(skipped, key=key))
+    return dict(profileId=space.get('profileId'), specVersion=space.get('specVersion'),
+                candidates=sorted(out, key=key), notApplicable=sorted(skipped, key=key))

@@ -241,6 +241,11 @@ def map_ras_candidates(model, registered):
     return result
 
 
+def map_address_space_candidates(model, registered):
+    """Map registered address-space candidates to 09 obligations by explicit ref (unknown/not_applicable kept apart)."""
+    return map_ras_candidates(model, registered)
+
+
 FUNCTIONAL_COVERAGE_SCHEMA =Path(__file__).resolve().parent / "schemas/functional-coverage-candidate.schema.json"
 
 
