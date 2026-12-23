@@ -144,7 +144,13 @@ def analyze(source, bindings=None, scope=None):
     """source: condition text or an AST from spec_expression. scope: optional {name: type tuple or None}
     of declared symbols; without it any name resolves as an observable that may be unobserved."""
     bindings = bindings or {}
-    tree = parse_condition(source) if isinstance(source, str) else source
+    if isinstance(source, str):
+        # a node needs at most 2 tokens (group), so more tokens than 2*MAX_NODES means more than MAX_NODES nodes
+        tree = parse_condition(source, max_chars=None, max_tokens=2 * MAX_NODES, max_depth=MAX_DEPTH)
+        if tree.get('budget'):
+            return _fail('limit', 'AST_LIMIT', 'expression exceeds the depth or node limit', 'parse')
+    else:
+        tree = source
     count = 0
     for item, depth in _walk(tree):
         count += 1

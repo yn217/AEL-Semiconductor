@@ -13,15 +13,24 @@ OPS = {'||': (1, 'or'), '&&': (2, 'and'), '|': (3, 'bit_or'), '^': (4, 'bit_xor'
        '<': (7, 'lt'), '<=': (7, 'le'), '>': (7, 'gt'), '>=': (7, 'ge')}
 
 
-def parse_condition(text):
+class _Budget(Exception):
+    pass
+
+
+def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32):
+    """Budgets default to the conservative parser values; None disables a budget. A budget
+    overrun is returned as kind=unknown with budget=<name> so callers can report a limit."""
     if not isinstance(text, str):
         raise ValueError('Condition must be text')
 
-    def unknown(reason):
-        return dict(kind='unknown', text=text, reason=reason, startByte=0, endByte=len(text.encode('utf8')))
+    def unknown(reason, budget=None):
+        node = dict(kind='unknown', text=text, reason=reason, startByte=0, endByte=len(text.encode('utf8')))
+        if budget:
+            node['budget'] = budget
+        return node
 
-    if len(text) > 4096:
-        return unknown('Condition exceeds parser budget')
+    if max_chars is not None and len(text) > max_chars:
+        return unknown('Condition exceeds parser budget', 'chars')
     tokens, pos = [], 0
     while pos < len(text):
         match = TOKEN.match(text, pos)
@@ -30,14 +39,16 @@ def parse_condition(text):
         raw = match.group()
         if not raw.isspace():
             tokens.append((raw, len(text[:pos].encode()), len(text[:match.end()].encode())))
-            if len(tokens) > 256:
-                return unknown('Condition exceeds token budget')
+            if max_tokens is not None and len(tokens) > max_tokens:
+                return unknown('Condition exceeds token budget', 'tokens')
         pos = match.end()
     cursor = 0
 
     def expression(minimum=1, depth=0):
         nonlocal cursor
-        if depth > 32 or cursor >= len(tokens):
+        if max_depth is not None and depth > max_depth:
+            raise _Budget
+        if cursor >= len(tokens):
             raise ValueError
         raw, start, end = tokens[cursor]
         cursor += 1
@@ -84,6 +95,8 @@ def parse_condition(text):
         if cursor != len(tokens):
             raise ValueError
         return tree
+    except _Budget:
+        return unknown('Condition exceeds nesting budget', 'depth')
     except ValueError:
         return unknown('Invalid or unsupported expression')
 
