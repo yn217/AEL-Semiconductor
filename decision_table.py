@@ -63,6 +63,25 @@ def gap_kind(specification_state):
     return GAP_KINDS[specification_state]
 
 
+def ras_weight_table(candidates, table_id, profile_id, anchor_ref):
+    """Decision table (weight x site x op) from RAS weight candidates; only `defined` ones get a rule.
+
+    Missing/unknown combinations stay without a rule, so their cells read `unknown`; nothing is inferred.
+    """
+    if not isinstance(anchor_ref, str) or not anchor_ref:
+        raise ValueError("anchor_ref required")
+    weights = [c for c in candidates if c["axis"] == "weight"]
+    axes = [dict(id=axis, partitions=[dict(id=v) for v in sorted({c[axis] for c in weights})])
+            for axis in ("weight", "site", "op")]
+    if not all(a["partitions"] for a in axes):
+        raise ValueError("No weight candidates")
+    rules = [dict(id=c["id"], selector={"weight": [c["weight"]], "site": [c["site"]], "op": [c["op"]]},
+                  expectations=dict(outcome=dict(kind="literal", value=dict(type="string", value=c["expected"]),
+                                                 sourceAnchorRefs=[anchor_ref])))
+             for c in weights if c["definition"] == "defined"]
+    return dict(id=table_id, profileId=profile_id, axes=axes, outputs=[dict(id="outcome")], rules=rules)
+
+
 class DecisionTablePreview:
     """Enumerate a finite table by ordinal without materializing its product."""
     def __init__(self, table, *, verified_rule_ids=()):

@@ -228,6 +228,19 @@ def map_configuration_candidates(model, registered):
         for c in registered])
 
 
+def map_ras_candidates(model, registered):
+    """Map registered RAS candidates to 09 obligations by explicit ref.
+
+    `unknown` candidates are listed apart (spec gap, not a missing obligation); not_applicable ones are out of scope.
+    """
+    unknown = sorted(c["id"] for c in registered if c["explorationState"] == "unknown")
+    rest = [dict(c, explorationState="out_of_scope") if c["explorationState"] == "not_applicable" else c
+            for c in registered if c["explorationState"] != "unknown"]
+    result = map_numeric_candidates(model, rest)
+    result["unknown"] = unknown
+    return result
+
+
 FUNCTIONAL_COVERAGE_SCHEMA =Path(__file__).resolve().parent / "schemas/functional-coverage-candidate.schema.json"
 
 

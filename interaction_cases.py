@@ -253,6 +253,45 @@ def register_configuration_candidates(candidates, profile_id, snapshot_id=None):
                 behaviorVerified=False)
 
 
+def register_ras_candidates(candidates, mapping, profile_id, spec_version=None):
+    """Register docs/46 s9.3 RAS candidates (ras_exploration.bind_scope + map_to_obligations) as 33-35 candidates.
+
+    Candidates from another profile/spec version come back as `rejected` with a reason. `unknown` stays unknown,
+    `not_applicable` keeps reason and anchorRef, a candidate no obligation covers stays `not_explored`.
+    Registration never marks anything approved or verified.
+    """
+    states = {}
+    for item in mapping:
+        if item["candidateRef"] in states:
+            raise ValueError("Duplicate mapping entry")
+        states[item["candidateRef"]] = item
+    registered, rejected, seen = [], [], set()
+    for c in candidates:
+        if c["id"] in seen:
+            raise ValueError("Duplicate candidate id")
+        seen.add(c["id"])
+        if c["id"] not in states:
+            raise ValueError(f"No mapping entry for candidate: {c['id']}")
+        reason = None
+        if c.get("profileId") != profile_id:
+            reason = "profile_mismatch"
+        elif spec_version is not None and c.get("specVersion") != spec_version:
+            reason = "version_mismatch"
+        if reason:
+            rejected.append(dict(id=c["id"], reason=reason))
+            continue
+        m = states[c["id"]]
+        registered.append(dict(
+            id=c["id"], source="ras_contract", kind=c["axis"], profileId=profile_id, specVersion=c.get("specVersion"),
+            definition=c["definition"], explorationState=m["state"], reason=m.get("reason"),
+            anchorRef=m.get("anchorRef"), reviewState="candidate", obligationRefs=list(m.get("obligationRefs", [])),
+            unknownChannels=["expected"] if c["definition"] == "unknown" else []))
+    if set(states) - seen:
+        raise ValueError("Mapping entry without candidate")
+    return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
+                behaviorVerified=False)
+
+
 def interaction_diagnostics(expectations, resolved_anchors):
     """Report candidate gaps without deriving behavior from RTL or prose."""
     findings, literals = [], {}

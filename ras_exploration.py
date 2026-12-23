@@ -107,6 +107,11 @@ def map_to_obligations(candidates, obligations, exclusions=()):
     return result
 
 
+def bind_scope(candidates, profile_id, spec_version=None):
+    """Stamp candidates with the profile/spec version they were enumerated for (None = unbound)."""
+    return [dict(c, profileId=profile_id, specVersion=spec_version) for c in candidates]
+
+
 def summarize(mapping):
     counts = {state: 0 for state in STATES}
     for item in mapping:
