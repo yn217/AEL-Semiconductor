@@ -64,6 +64,27 @@ def _connection(c, out):
             out.append(_finding("conn.width_mismatch", "connection", refs, "fail",
                                 f"width {w[0]} != {w[1]} (both IPs may be legal alone)",
                                 k.get("sourceAnchors") or ()))
+        anchors = k.get("sourceAnchors") or ()
+        d = [e.get("direction") for e in ends]
+        if d[0] not in ("out", "in", "inout") or d[1] not in ("out", "in", "inout"):
+            out.append(_finding("conn.direction_unknown", "connection", refs, "unknown",
+                                "port direction missing on an endpoint"))
+        elif "inout" in d:
+            out.append(_finding("conn.direction_unknown", "connection", refs, "unknown",
+                                "inout direction is not checked"))
+        elif d != ["out", "in"]:
+            out.append(_finding("conn.direction_mismatch", "connection", refs, "fail",
+                                f"direction {d[0]} -> {d[1]}; expected out -> in", anchors))
+        dom_clock = {d_.get("instanceRef"): d_.get("clock") for d_ in c.get("domainRefs") or []}
+        for kind, key in (("clock", "clockDomain"), ("reset", "resetDomain")):
+            v = [e.get(key) or (dom_clock.get(e.get("instanceRef")) if kind == "clock" else None)
+                 for e in ends]
+            if not v[0] or not v[1]:
+                out.append(_finding(f"conn.{kind}_domain_unknown", "connection", refs, "unknown",
+                                    f"{kind} domain missing on an endpoint"))
+            elif v[0] != v[1]:
+                out.append(_finding(f"conn.{kind}_domain_mismatch", "connection", refs, "fail",
+                                    f"{kind} domain {v[0]} != {v[1]}; crossing candidate", anchors))
 
 
 def _address(c, out):

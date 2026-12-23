@@ -56,6 +56,15 @@ def applicability(result, target):
     return True, "ok"
 
 
+def judge(item, target):
+    """applicability for a record that may lack window binding fields (windowKey/environment): (ok, reason)."""
+    if not isinstance(target, dict) or "key" not in target or "fixed" not in target:
+        return False, "evaluation window invalid"
+    if not _present(item.get("windowKey")):
+        return False, "result has no evaluation window binding"
+    return applicability(dict(item, environment=item.get("environment")), target)
+
+
 def report(results, target):
     """Measured and model values side by side but never merged or substituted for each other."""
     out = dict(measured=[], model=[], rejected=[])

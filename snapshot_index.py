@@ -7,7 +7,7 @@ import os
 import sqlite3
 from pathlib import Path
 
-DDL_PATH = Path(__file__).resolve().parent / "db" / "index-v1.sql"
+DDL_PATH = Path(__file__).resolve().parent / "contracts" / "db" / "index-v1.sql"
 USER_VERSION = 1
 TABLES = ("snapshot", "record", "artifact", "anchor", "anchor_span", "trace", "trace_anchor",
           "pattern_checkpoint", "obligation", "checkpoint_obligation", "evidence_result", "diagnostic")

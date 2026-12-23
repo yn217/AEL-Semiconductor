@@ -54,7 +54,10 @@ def list_drafts(model, case_id, expectation_id, offset=0):
     if not path.exists():
         return [], 0
     with closing(_connect_read(path)) as db:
-        if db.execute('PRAGMA user_version').fetchone()[0] != 1:
+        version = db.execute('PRAGMA user_version').fetchone()[0]
+        if version == 0:   # a first save that failed mid-write rolled back to an empty workspace
+            return [], 0
+        if version != 1:
             raise DraftConflict('Unsupported draft workspace version')
         rows = db.execute('''SELECT d.payload FROM draft_revision d
             WHERE d.case_id=? AND d.expectation_id=? AND d.revision=(
@@ -75,7 +78,10 @@ def draft_history(model, case_id, expectation_id, draft_id, before=None):
     if not path.exists():
         return [], None
     with closing(_connect_read(path)) as db:
-        if db.execute('PRAGMA user_version').fetchone()[0] != 1:
+        version = db.execute('PRAGMA user_version').fetchone()[0]
+        if version == 0:
+            return [], None
+        if version != 1:
             raise DraftConflict('Unsupported draft workspace version')
         rows = db.execute('''SELECT revision,payload FROM draft_revision
             WHERE case_id=? AND expectation_id=? AND draft_id=? AND (? IS NULL OR revision < ?)
@@ -170,7 +176,10 @@ def review_reference(model, gap, reference):
     if not path.exists():
         raise ValueError('Draft workspace unavailable')
     with closing(_connect_read(path)) as db:
-        if db.execute('PRAGMA user_version').fetchone()[0] != 1:
+        version = db.execute('PRAGMA user_version').fetchone()[0]
+        if version == 0:
+            raise ValueError('Draft unavailable')
+        if version != 1:
             raise DraftConflict('Unsupported draft workspace version')
         row = db.execute('SELECT payload FROM draft_revision WHERE draft_id=? ORDER BY revision DESC LIMIT 1',
                          (match[1],)).fetchone()
@@ -196,7 +205,10 @@ def review_choices(model, gap):
         return []
     choices = []
     with closing(_connect_read(path)) as db:
-        if db.execute('PRAGMA user_version').fetchone()[0] != 1:
+        version = db.execute('PRAGMA user_version').fetchone()[0]
+        if version == 0:
+            return []
+        if version != 1:
             raise DraftConflict('Unsupported draft workspace version')
         if not gap['expectationRefs'] or not gap['sourceAnchorRefs']:
             return []
@@ -298,8 +310,10 @@ def save(model, body):
     path = _path(model.root)
     if path.exists():
         with closing(_connect_read(path)) as db:
-            previous = db.execute('SELECT request_digest,payload FROM draft_revision WHERE request_id=?',
-                                  (body['requestId'],)).fetchone()
+            previous = None
+            if db.execute('PRAGMA user_version').fetchone()[0] != 0:   # 0: a failed first save rolled back to empty
+                previous = db.execute('SELECT request_digest,payload FROM draft_revision WHERE request_id=?',
+                                      (body['requestId'],)).fetchone()
         if previous:
             if previous[0] != request_digest:
                 raise DraftConflict('Request ID reused with different content')

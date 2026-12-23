@@ -36,6 +36,34 @@ class DiagramTests(unittest.TestCase):
         self.assertFalse(link["unresolvedAnchorIds"])
         self.assertFalse([d for d in model.diagnostics if d["entityId"] == "ART-FIFO-DIAGRAM"])
 
+    def test_versioned_targets_round_trip(self):
+        model = model_loader.load(ROOT / "examples/sync_fifo")
+        art = "ART-FIFO-DIAGRAM"
+        good = diagram.target(model, art, "write_gate")
+        self.assertEqual((good["diagramId"], good["viewId"], good["revision"]),
+                         (art, "fifo-functional", 1))
+        out = diagram.resolve_targets(model, art, [good])
+        self.assertEqual(out["resolved"][0]["links"][0]["anchors"][0]["artifactId"], "ART-RTL")
+        self.assertFalse(out["versionMismatch"] or out["missing"] or out["foreignDiagram"])
+
+    def test_versioned_targets_reject_bad_versions(self):
+        model = model_loader.load(ROOT / "examples/sync_fifo")
+        art = "ART-FIFO-DIAGRAM"
+        good = diagram.target(model, art, "write_gate")
+        old_rev = dict(good, revision=0)
+        old_hash = dict(good, contentHash="0" * 64)
+        foreign = dict(good, viewId="other-view")
+        foreign_id = dict(good, diagramId="ART-OTHER")
+        unknown = dict(good, elementId="no_such_element")
+        out = diagram.resolve_targets(model, art, [old_rev, old_hash, foreign, foreign_id, unknown])
+        self.assertEqual(out["versionMismatch"], [old_rev, old_hash])
+        self.assertEqual(out["foreignDiagram"], [foreign, foreign_id])
+        self.assertEqual(out["missing"], [unknown])
+        self.assertEqual(out["resolved"], [])
+        model.stale.add(art)
+        out = diagram.resolve_targets(model, art, [good])
+        self.assertEqual((out["versionMismatch"], out["resolved"], out["stale"]), ([good], [], True))
+
     def test_reject_active_and_external_svg(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "unsafe.svg"

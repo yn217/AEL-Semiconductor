@@ -76,7 +76,7 @@ class FailureAnalysisModelTest(unittest.TestCase):
         self.assertTrue(fa.check_session_consistency(session(profileId=""), events))
 
     def test_schema_matches_field_lists(self):
-        defs = json.loads((ROOT / "schemas" / "failure-analysis-candidate.schema.json").read_text(encoding="utf-8"))["$defs"]
+        defs = json.loads((ROOT / "contracts" / "schemas" / "failure-analysis-candidate.schema.json").read_text(encoding="utf-8"))["$defs"]
         for name, spec in (("FailureEvent", fa.FAILURE_EVENT), ("CausalCandidate", fa.CAUSAL_CANDIDATE),
                            ("DebugSession", fa.DEBUG_SESSION)):
             self.assertEqual(set(defs[name]["required"]), set(spec["required"]))

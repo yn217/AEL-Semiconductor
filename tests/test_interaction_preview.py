@@ -282,6 +282,10 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual({r['group'] for r in only_conflict}, {'conflict'})
         self.assertEqual({r['kind'] for r in records if r['group'] == 'basis_unconfirmed'}, {None})
         self.assertEqual([r['kind'] for r in only_conflict], ['conflicting_rules'])
+        # gapClass uses the same three names as decision_table.gap_kind.
+        self.assertEqual({r['group']: r['gapClass'] for r in records},
+                         {'conflict': 'conflict', 'undefined': 'spec_missing',
+                          'basis_unconfirmed': 'evidence_unconfirmed'})
         # Both sides of a conflict are returned verbatim and no priority is invented.
         pair = only_conflict[0]
         self.assertEqual(sorted(e['id'] for e in pair['expectations']), sorted(pair['expectationRefs']))
@@ -408,6 +412,65 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual([p['id'] for p in pairs['OPC-RS-03']], ['same_edge:WRITE[T1]>WRITE[T2]@unknown'])
         self.assertEqual(len({p[0]['id'] for p in pairs.values()}), 3)
 
+    def test_manual_registrations_survive_transaction_and_resource_labels(self):
+        """OPC-AT-05: adding transaction/resource labels keeps every registered case and its coverage."""
+        base = json.loads((ROOT / 'examples/sync_fifo/analysis/interaction-preview.json').read_text(encoding='utf8'))
+
+        def case(case_id, labelled):
+            occ = [dict(id=i, operationId='WRITE', phaseId='request', stepRef='S0') for i in ('A', 'B')]
+            occ.append(dict(id='C', operationId='READ', phaseId='request', stepRef='S0'))
+            if labelled:
+                for o, t, r in zip(occ, ('T1', 'T2'), ('r1', 'r2')):
+                    o.update(transactionRef=t, resourceLabel=r)
+            return dict(id=case_id, title=case_id, initial='', steps=[dict(id='S0', edge=0, domainRef='CLK')],
+                        expectations=[], occurrences=occ,
+                        relations=[dict(kind='same_edge', domainRef='CLK', **{'from': 'A', 'to': 'B'},
+                                        minOffset=0, maxOffset=0)],
+                        resourceBindings=[dict(label='r1'), dict(label='r2')] if labelled else [],
+                        resourceRelations=[dict(kind='distinct', leftLabel='r1', rightLabel='r2')] if labelled else [])
+
+        def observe(cases):
+            data = dict(base, cases=cases)
+            with TemporaryDirectory() as folder:
+                (Path(folder) / 'analysis').mkdir()
+                (Path(folder) / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+                model = SimpleNamespace(root=Path(folder).resolve(), profile='default', snapshot_id='S', records={})
+                multi = interaction_page(model, multi_ops=('WRITE',), size=100)
+                listing = interaction_page(model, size=100)
+                single = {c['id']: interaction_page(model, case_id=c['id'])['case'] for c in cases}
+                pair = interaction_page(model, pair=('same_edge', 'WRITE', 'WRITE'), size=100)
+            return multi, listing, single, pair
+
+        ids = ['OPC-MR-01', 'OPC-MR-02']
+        before = observe([case(i, False) for i in ids])
+        after = observe([case(i, True) for i in ids])
+        for multi, listing, single, pair in (before, after):
+            self.assertEqual(multi['coverage']['mode'], 'manual_registration')
+            self.assertEqual(multi['coverage']['unexpandedRange'], 'not_enumerated')
+            self.assertEqual([c['id'] for c in listing['cases']], ids)
+            self.assertEqual(listing['total'], 2)
+            self.assertEqual(set(single), set(ids))
+            self.assertEqual([c['id'] for c in pair['cases']], ids)
+        # Without transaction IDs the two WRITEs are not separate instances (no guessing), so no 3-action case.
+        self.assertEqual(before[0]['total'], 0)
+        self.assertEqual(before[0]['coverage']['explored'], 0)
+        # With them, both registered cases are listed as 3-action cases and counted as explored.
+        self.assertEqual([c['id'] for c in after[0]['cases']], ids)
+        self.assertEqual([c['occurrenceCount'] for c in after[0]['cases']], [3, 3])
+        self.assertEqual(after[0]['coverage']['explored'], 2)
+        self.assertEqual(after[0]['coverage']['maxOperations'], before[0]['coverage']['maxOperations'])
+        self.assertEqual([p['id'] for c in after[3]['cases'] for p in c['pairs']],
+                         ['same_edge:WRITE[T1]>WRITE[T2]@distinct'] * 2)
+        self.assertEqual([p['id'] for c in before[3]['cases'] for p in c['pairs']], ['same_edge:WRITE>WRITE'] * 2)
+        for key in ids:
+            self.assertEqual(after[2][key]['occurrences'][0]['transactionRef'], 'T1')
+            self.assertEqual(after[2][key]['resourceRelations'][0]['kind'], 'distinct')
+            self.assertEqual(before[2][key]['resourceRelations'], [])
+        bad = dict(case('OPC-MR-09', True))
+        bad['occurrences'] = [dict(o, transactionRef='bad id') for o in bad['occurrences'][:1]] + bad['occurrences'][1:]
+        with self.assertRaises(ValueError):
+            observe([bad])
+
     def test_status_axes_stay_independent(self):
         from interaction_preview import case_status
         case = dict(expectations=[dict(id='E', sourceAnchorRefs=['ANC-1'], stepRef='S0', phase='sample',
@@ -445,6 +508,54 @@ class InteractionPreviewTest(unittest.TestCase):
                          'no_requirement')
         self.assertEqual(status(SimpleNamespace(profile='p', snapshot_id='S', records={}))['specification']['groups'],
                          ['basis_unconfirmed'])
+
+    def test_execution_axis_in_pages_and_filter(self):
+        """OPC-AT-10: execution state (not_run/stale/fail) is returned and filterable apart from spec gaps."""
+        base = json.loads((ROOT / 'examples/sync_fifo/analysis/interaction-preview.json').read_text(encoding='utf8'))
+        cases = base['cases'][:3]
+        anchors = ['ANC-A', 'ANC-B', 'ANC-C']
+        for case, anchor in zip(cases, anchors):
+            for e in case['expectations']:
+                e['sourceAnchorRefs'] = [anchor]
+        data = dict(base, cases=cases)
+        run = lambda i, status: dict(id=i, profileId='default', provenance='simulation',
+                                     results=[dict(patternId='PAT-' + i, checkpointId='CP', status=status)])
+        with TemporaryDirectory() as folder:
+            (Path(folder) / 'analysis').mkdir()
+            (Path(folder) / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+            reqs = [dict(id='REQ-' + a, sourceAnchors=[a]) for a in anchors]
+            traces = [dict(id='T-' + a, relation='verified_by', to=dict(id='PAT-' + r), scope=['default'],
+                           **{'from': dict(id='REQ-' + a)})
+                      for a, r in zip(anchors, ('X', 'Y', 'Z'))]
+            model = SimpleNamespace(
+                root=Path(folder).resolve(), profile='default', snapshot_id='S', records={},
+                by_kind=dict(Requirement=reqs, Trace=traces,
+                             VerificationPattern=[dict(id='PAT-' + r) for r in ('X', 'Y', 'Z')],
+                             EvidenceRun=[run('X', 'fail'), run('Y', 'pass')]),
+                reviews={t['id']: dict(decision='approved') for t in traces},
+                valid_traces={t['id'] for t in traces}, runs={'X': 'current', 'Y': 'stale'})
+            ids = [c['id'] for c in cases]
+            plain = interaction_page(model, size=100)
+            self.assertNotIn('status', plain['cases'][0])
+            everything = interaction_page(model, size=100, execution='all')
+            self.assertEqual({c['id']: c['status']['execution'] for c in everything['cases']},
+                             dict(zip(ids, ('fail', 'stale', 'not_run'))))
+            self.assertEqual({c['id']: c['status']['execution'] for c in interaction_page(
+                model, size=100, execution='fail')['cases']}, {ids[0]: 'fail'})
+            stale = interaction_page(model, size=100, execution='stale')
+            self.assertEqual([c['id'] for c in stale['cases']], [ids[1]])
+            self.assertEqual(stale['total'], 1)
+            self.assertEqual([c['id'] for c in interaction_page(model, size=100, execution='not_run')['cases']], [ids[2]])
+            self.assertEqual(interaction_page(model, size=100, execution='pass')['total'], 0)
+            # Spec gaps are a separate axis: a failing case still reports its own gaps unchanged.
+            for c in everything['cases']:
+                self.assertEqual(c['gaps'], plain['cases'][ids.index(c['id'])]['gaps'])
+            both = interaction_page(model, size=100, execution='fail', gaps_only=True)
+            self.assertTrue(set(c['id'] for c in both['cases']) <= {ids[0]})
+            for c in both['cases']:
+                self.assertTrue(c['gaps'])
+            with self.assertRaises(ValueError):
+                interaction_page(model, execution='failed')
 
 
 if __name__ == '__main__':

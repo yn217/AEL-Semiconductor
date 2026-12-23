@@ -124,9 +124,9 @@ class AcceptanceAuditTest(unittest.TestCase):
     def test_fingerprint_includes_api_and_scoreboard(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "api").mkdir()
+            (root / "contracts/api").mkdir(parents=True)
             (root / "tests/rtl").mkdir(parents=True)
-            api = root / "api/openapi.json"
+            api = root / "contracts/api/openapi.json"
             bench = root / "tests/rtl/bench.cpp"
             api.write_text("{}", encoding="utf8")
             bench.write_text("int a;", encoding="utf8")

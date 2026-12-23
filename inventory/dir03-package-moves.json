@@ -1,0 +1,11 @@
+{
+ "schema": "dir03-package-moves/v1",
+ "note": "DIR-03 incremental move record (old path -> new path). dir-migration-ledger.json (DIR-01) is a candidate layout that names src/ael/; this slice follows the issue text and the existing src/sael skeleton instead. Remaining flat modules are not moved yet.",
+ "moves": [
+  {"old_path": "sael.py", "new_path": "src/sael/cli/main.py", "old_path_now": "compat-wrapper", "subpackage": "cli"},
+  {"old_path": "serve.py", "new_path": "src/sael/server/app.py", "old_path_now": "compat-wrapper", "subpackage": "server",
+   "split": {"main": "src/sael/cli/serve_launch.py"}},
+  {"old_path": "sael_mcp.py", "new_path": "src/sael/integration/mcp.py", "old_path_now": "compat-wrapper", "subpackage": "integration"}
+ ],
+ "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
+}

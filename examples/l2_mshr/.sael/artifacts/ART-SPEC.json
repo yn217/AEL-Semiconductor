@@ -8,7 +8,7 @@
   "kind": "Artifact",
   "artifactKind": "spec",
   "path": "specs/l2_mshr.md",
-  "contentHash": "627724717df2db9f03c8d05e40b245f0141e3c78d67656539a836bfd50450faf",
+  "contentHash": "870df470102066adaa9ed138f712170ce1c9ee28e86fcd0751c76e387cf66e26",
   "profiles": [
     "default"
   ]

@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT))
 from api_read import View
 from model_loader import load
 
-CONTRACT = json.loads((ROOT / 'api/openapi.json').read_text('utf8'))
+CONTRACT = json.loads((ROOT / 'contracts/api/openapi.json').read_text('utf8'))
 ERROR = Draft202012Validator(dict(CONTRACT['components']['schemas']['Error'], components=CONTRACT['components']))
 
 

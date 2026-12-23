@@ -10,7 +10,7 @@ import json
 import re
 import sqlite3
 
-DDL = Path(__file__).with_name('db') / 'combination-work-state-candidate.sql'
+DDL = Path(__file__).with_name('contracts') / 'db' / 'combination-work-state-candidate.sql'
 FINAL = ('proposed', 'needs_review', 'blocked', 'failed')
 DONE = ('proposed', 'needs_review', 'reviewed')
 BAD = ('blocked', 'failed', 'canceled')
@@ -147,9 +147,11 @@ def acquire(conn, run_id, token, now, lease_until):
                      "WHERE run_id=? AND status='running' AND lease_until<?)", (now, run_id, run_id, now))
         conn.execute("UPDATE exploration_item SET status='queued', lease_token=NULL, lease_until=NULL "
                      "WHERE run_id=? AND status='running' AND lease_until<?", (run_id, now))
-        run = conn.execute('SELECT budget FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
+        run = conn.execute('SELECT budget, state FROM exploration_run WHERE run_id=?', (run_id,)).fetchone()
         if run is None:
             raise QueueError('Unknown run')
+        if run['state'] in ('pausing', 'paused', 'canceling', 'canceled', 'stale', 'failed'):
+            raise QueueError('Run does not accept new work in state ' + run['state'])
         budget = run['budget']
         started = conn.execute('SELECT COUNT(*) FROM exploration_item WHERE run_id=? AND attempts>0', (run_id,)).fetchone()[0]
         # maxCases-style budget: it caps how many DIFFERENT targets are started, not the denominator. Re-running an

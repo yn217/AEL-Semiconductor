@@ -9,8 +9,9 @@ def contract():
     return {"topRef": "top", "profileRef": "P1",
         "ipBindings": [{"instanceRef": "u_a", "definitionRef": "A", "versionDigest": "d1", "profileRef": "P1"},
                        {"instanceRef": "u_b", "definitionRef": "B", "versionDigest": "d2", "profileRef": "P1"}],
-        "connectionRefs": [{"id": "c1", "from": {"instanceRef": "u_a", "width": 32},
-                            "to": {"instanceRef": "u_b", "width": 32}}],
+        "connectionRefs": [{"id": "c1",
+                            "from": {"instanceRef": "u_a", "width": 32, "direction": "out", "resetDomain": "rd"},
+                            "to": {"instanceRef": "u_b", "width": 32, "direction": "in", "resetDomain": "rd"}}],
         "addressSpaceRefs": [{"id": "as_a", "instanceRef": "u_a", "base": 0, "size": 0x1000},
                              {"id": "as_b", "instanceRef": "u_b", "base": 0x1000, "size": 0x1000}],
         "domainRefs": [{"instanceRef": "u_a", "clock": "clk", "resetRef": "r_a", "after": []},
@@ -49,6 +50,39 @@ class Soc(unittest.TestCase):
         r = sc.analyze(c, CTX)
         self.assertEqual(rules(r)["conn.width_unknown"]["classification"], "unknown")
         self.assertEqual(r["verdict"], "UNKNOWN")
+
+    def test_direction_match_mismatch_unknown(self):
+        self.assertNotIn("conn.direction_mismatch", rules(sc.analyze(contract(), CTX)))
+        c = contract(); c["connectionRefs"][0]["to"]["direction"] = "out"
+        r = sc.analyze(c, CTX)
+        self.assertEqual(rules(r)["conn.direction_mismatch"]["classification"], "fail")
+        self.assertEqual(r["verdict"], "FAIL")
+        for v in (None, "inout"):
+            c = contract(); c["connectionRefs"][0]["from"]["direction"] = v
+            r = sc.analyze(c, CTX)
+            self.assertEqual(rules(r)["conn.direction_unknown"]["classification"], "unknown")
+            self.assertEqual(r["verdict"], "UNKNOWN")
+
+    def test_clock_domain_match_mismatch_unknown(self):
+        self.assertEqual(sc.analyze(contract(), CTX)["findings"], [])
+        c = contract(); c["domainRefs"][1]["clock"] = "clk2"
+        r = sc.analyze(c, CTX)
+        self.assertEqual(rules(r)["conn.clock_domain_mismatch"]["classification"], "fail")
+        self.assertEqual(r["verdict"], "FAIL")
+        c = contract(); c["domainRefs"][1]["clock"] = None
+        r = sc.analyze(c, CTX)
+        self.assertIn("conn.clock_domain_unknown", rules(r))
+        self.assertEqual(r["verdict"], "UNKNOWN")
+
+    def test_reset_domain_match_mismatch_unknown(self):
+        c = contract(); c["connectionRefs"][0]["to"]["resetDomain"] = "rd2"
+        r = sc.analyze(c, CTX)
+        self.assertEqual(rules(r)["conn.reset_domain_mismatch"]["classification"], "fail")
+        self.assertEqual(r["verdict"], "FAIL")
+        c = contract(); c["connectionRefs"][0]["to"].pop("resetDomain")
+        r = sc.analyze(c, CTX)
+        self.assertEqual(rules(r)["conn.reset_domain_unknown"]["classification"], "unknown")
+        self.assertNotEqual(r["verdict"], "PASS")
 
     def test_address_overlap_and_boundary(self):
         c = contract(); c["addressSpaceRefs"][1]["base"] = 0xFFF

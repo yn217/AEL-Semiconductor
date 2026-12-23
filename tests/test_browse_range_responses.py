@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT))
 import model_loader
 import serve
 
-API = json.loads((ROOT / 'api' / 'openapi.json').read_text(encoding='utf8'))
+API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 SOURCE_MAP = '/api/browse/{snapshot}/source-map'
 IMPACT = '/api/browse/{snapshot}/impact-ranges/{requirement}'
 VERIFY = '/api/browse/{snapshot}/verification-ranges/{requirement}'

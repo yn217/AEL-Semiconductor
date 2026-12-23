@@ -10,6 +10,8 @@ Only approved assumptions are used. Nothing here is verified evidence or a requi
 """
 from copy import deepcopy
 from hashlib import sha256
+from datetime import datetime, timezone
+from pathlib import Path
 import json
 import time
 
@@ -17,6 +19,14 @@ from expr_eval import evaluate_condition
 
 SOLVER_VERSION = 'enum-1'
 KINDS = ('satisfiability', 'overlap', 'gap', 'inclusion', 'equivalence', 'expectation_conflict')
+STATUSES = ('sat', 'unsat', 'unknown', 'timeout', 'error', 'canceled', 'unsupported')  # docs/91 §8.2
+RUN_RECORD_VERSION = 'solver-run-1'
+
+
+def _reproduction(entry, task, digest):
+    return dict(entry=entry, solverVersion=SOLVER_VERSION, inputDigest=digest, task=deepcopy(task),
+                steps=['load task from this record', f'call bounded_solver.{entry}(task)',
+                       'compare status, witness and inputDigest with the stored result'])
 
 
 def _size(variable):
@@ -90,9 +100,10 @@ def _show(value):
     return value['value'] if value['type'] != 'Bits' else value['bits']
 
 
-def solve(task):
+def solve(task, cancel=None):
     """task: dict(id, kind, variables{name: domain}, domain?[conditions], assumptions[{id, expr, reviewState}],
-    queries[exprs], maxAssignments?, timeoutMs?)."""
+    queries[exprs], maxAssignments?, timeoutMs?). cancel: optional callable; when it returns true the
+    enumeration stops and a partial 'canceled' result is returned (never unsat, never cached)."""
     if task.get('kind') not in KINDS:
         raise ValueError('Unknown task kind')
     variables = task.get('variables') or {}
@@ -117,7 +128,8 @@ def solve(task):
                    for a in task.get('assumptions', []) if a.get('reviewState') != 'approved']
     legal = list(task.get('domain', [])) + [a['expr'] for a in approved]
     base = dict(taskId=task.get('id'), kind=task['kind'], scope='bounded', solverVersion=SOLVER_VERSION,
-                inputDigest=digest, usedAssumptions=[a.get('id') for a in approved], searchSpace=size)
+                inputDigest=digest, usedAssumptions=[a.get('id') for a in approved], searchSpace=size,
+                reproduction=_reproduction('solve', task, digest))
 
     def finish(status, assumption_status, witness=None, scanned=0):
         # Downstream coverage PASS is allowed only when D and A are known to be jointly satisfiable.
@@ -148,6 +160,9 @@ def solve(task):
         if time.monotonic() > deadline:
             diagnostics.append(dict(code='TIMEOUT', scanned=scanned))
             return finish('timeout', 'consistent' if legal_seen else 'unknown', scanned=scanned)
+        if cancel is not None and cancel():
+            diagnostics.append(dict(code='CANCELED', scanned=scanned))
+            return finish('canceled', 'consistent' if legal_seen else 'unknown', scanned=scanned)
         scanned += 1
         bindings = dict(zip(names, combo))
         flags = [_truth(text, bindings, diagnostics) for text in legal]
@@ -183,7 +198,7 @@ def solve(task):
     return finish('unknown' if undecided else 'unsat', 'consistent', scanned=scanned)
 
 
-def reach(model):
+def reach(model, cancel=None):
     """Bounded reachability by layers (docs/91 §8.4): each length j in 0..k is examined, so a path
     that reaches the target earlier than k is found. unsat means no state satisfying the target is
     reachable within k steps *in this finite model* (scope=bounded); it never excludes a requirement.
@@ -214,7 +229,8 @@ def reach(model):
                    for a in model.get('assumptions', []) if a.get('reviewState') != 'approved']
     digest = sha256(json.dumps(model, sort_keys=True, separators=(',', ':'), default=str).encode()).hexdigest()
     base = dict(taskId=model.get('id'), kind='reachability', scope='bounded', bound=bound,
-                solverVersion=SOLVER_VERSION, inputDigest=digest, stateSpace=state_count)
+                solverVersion=SOLVER_VERSION, inputDigest=digest, stateSpace=state_count,
+                reproduction=_reproduction('reach', model, digest))
 
     for key in ('domainRef', 'sourceLayer', 'assumptionRefs'):
         if key in model:
@@ -252,6 +268,9 @@ def reach(model):
 
     layer = {}
     for combo in _combinations(state_domains):
+        if cancel is not None and cancel():
+            diagnostics.append(dict(code='CANCELED', step=0))
+            return finish('canceled', witness=None)
         if time.monotonic() > deadline:
             diagnostics.append(dict(code='TIMEOUT', step=0))
             return finish('timeout', witness=None)
@@ -277,6 +296,9 @@ def reach(model):
         for key, path in layer.items():
             for in_combo in _combinations(input_domains):
                 for next_combo in _combinations(state_domains):
+                    if cancel is not None and cancel():
+                        diagnostics.append(dict(code='CANCELED', step=step))
+                        return finish('canceled', witness=None)
                     if time.monotonic() > deadline:
                         diagnostics.append(dict(code='TIMEOUT', step=step))
                         return finish('timeout', witness=None)
@@ -296,6 +318,40 @@ def reach(model):
         if not layer:
             break
     return finish('unknown' if undecided else 'unsat', witness=None)
+
+
+def save_run(directory, result):
+    """Persist a result with its reproduction steps; the same format for solve and reach results.
+    Every status is saved (a failed or undecided run is evidence too); nothing is saved as verified."""
+    if not isinstance(result, dict) or result.get('status') not in STATUSES or 'reproduction' not in result:
+        raise ValueError('Not a solver result')
+    folder = Path(directory)
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / f"run-{result['inputDigest'][:16]}-{result['status']}.json"
+    record = dict(recordVersion=RUN_RECORD_VERSION, savedAt=datetime.now(timezone.utc).isoformat(),
+                  result=result)
+    scratch = target.with_suffix('.tmp')
+    scratch.write_text(json.dumps(record, ensure_ascii=False, indent=2, sort_keys=True), encoding='utf-8')
+    scratch.replace(target)  # no half-written record is ever visible
+    return target
+
+
+def load_run(path):
+    record = json.loads(Path(path).read_text(encoding='utf-8'))
+    if record.get('recordVersion') != RUN_RECORD_VERSION or 'result' not in record:
+        raise ValueError('Unknown run record')
+    return record
+
+
+def replay(record):
+    """Re-run the stored reproduction and report whether status, witness and digest are unchanged."""
+    stored = record['result']
+    repro = stored['reproduction']
+    if repro.get('solverVersion') != SOLVER_VERSION:
+        return dict(reproduced=False, reason='SOLVER_VERSION_DIFFERS')
+    again = {'solve': solve, 'reach': reach}[repro['entry']](deepcopy(repro['task']))
+    same = all(again.get(k) == stored.get(k) for k in ('status', 'witness', 'inputDigest'))
+    return dict(reproduced=same, reason=None if same else 'RESULT_DIFFERS', result=again)
 
 
 class SolverCache:

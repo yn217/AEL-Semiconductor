@@ -209,6 +209,34 @@ class ReviewTests(unittest.TestCase):
         self.assertTrue(any(d["ruleId"] == "REV-001" and d["entityId"] == TARGET
                             for d in self.model.diagnostics))
 
+    def approve(self, target_id):
+        self.reload()
+        state = reviews.describe(self.model, self.model.records[target_id])
+        return self.write(dict(self.request, targetId=target_id, targetDigest=state["targetDigest"],
+                               decision="approved", reason="Checked against specification"))
+
+    @unittest.expectedFailure
+    def test_unrelated_approved_links_survive_spec_change(self):
+        edited, kept = "TR-RTL-002", ("TR-RTL-003-B", "TR-RTL-001")
+        for target_id in (edited, *kept):
+            self.approve(target_id)
+        self.reload()
+        for target_id in (edited, *kept):
+            self.assertEqual(reviews.describe(self.model, self.model.records[target_id])["reviewState"], "approved")
+        spec = self.project / "specs/fifo.md"
+        original = spec.read_bytes()
+        changed = original.replace("readを受理せず".encode("utf8"), "readを受理しない".encode("utf8"))
+        self.assertNotEqual(original, changed)
+        spec.write_bytes(changed)
+        self.reload()
+        self.assertEqual(reviews.describe(self.model, self.model.records[edited])["reviewState"], "stale")
+        for target_id in kept:
+            state = reviews.describe(self.model, self.model.records[target_id])
+            self.assertEqual(state["reviewState"], "approved", target_id)
+            self.assertIn(target_id, self.model.reviews)
+        self.assertFalse(any(d["ruleId"] == "REV-001" and d["entityId"] in kept
+                             for d in self.model.diagnostics))
+
     def test_inverted_write_condition_requires_new_review(self):
         target = self.model.records["TR-RTL-003-A"]
         state = reviews.describe(self.model, target)

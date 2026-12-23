@@ -3,6 +3,9 @@
 MOVED = {
     "ai-judgment-compare.mjs": "features/ai-review/ai-judgment-compare.mjs",
     "ai-judgment-list.mjs": "features/ai-review/ai-judgment-list.mjs",
+    "ai-question-list.mjs": "features/ai-review/ai-question-list.mjs",
+    "judgment-workbench.mjs": "features/judgment/judgment-workbench.mjs",
+    "gap-basis.mjs": "features/operation-combination/gap-basis.mjs",
     "performance-scale.mjs": "rendering/performance-scale.mjs",
     "accessibility.mjs": "components/accessibility.mjs",
     "address-space.mjs": "features/contracts/address-space.mjs",
@@ -40,6 +43,8 @@ MOVED = {
     "decision-preview.mjs": "features/decision-table/decision-preview.mjs",
     "deferred-topology.mjs": "features/spec-rtl/deferred-topology.mjs",
     "dft-contract.mjs": "features/contracts/dft-contract.mjs",
+    "signal-validity.mjs": "features/contracts/signal-validity.mjs",
+    "design-decision.mjs":"features/contracts/design-decision.mjs",
     "diagnostics.mjs": "components/diagnostics.mjs",
     "diagram-paint.mjs": "rendering/diagram-paint.mjs",
     "diagram-preview.mjs": "features/spec-rtl/diagram-preview.mjs",
@@ -146,6 +151,7 @@ MOVED = {
     "waveform-values.mjs": "features/waveform/waveform-values.mjs",
     "waveform.js": "features/waveform/waveform.js",
     "work-guide.mjs": "components/work-guide.mjs",
+    "work-modes.mjs": "components/work-modes.mjs",
     "workspace-layout.mjs": "state/workspace-layout.mjs",
 }
 

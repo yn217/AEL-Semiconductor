@@ -1,7 +1,7 @@
-"""Validation of GapRecord / GapAction as formal records (candidate schema).
+"""Validation of GapRecord / GapAction / GapApprovalEntry against schemas/gap-record.schema.json.
 
-Pure checks. Nothing here approves, persists or edits a record; approval and
-history storage stay with gap_review / gap_journal and the Core caller.
+Pure checks. Nothing here approves, persists or edits a record; approval is
+done by gap_approval, history storage by gap_journal.
 """
 from functools import lru_cache
 import json
@@ -11,7 +11,7 @@ from jsonschema import Draft202012Validator
 
 from gap_review import GapState
 
-SCHEMA = Path(__file__).resolve().parent / "schemas/combination-record-candidate.schema.json"
+SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/gap-record.schema.json"
 STATUS = {"draft": "draft", "reviewed": "reviewed", "approved": "approved", "deprecated": "expired"}
 
 
@@ -19,7 +19,14 @@ STATUS = {"draft": "draft", "reviewed": "reviewed", "approved": "approved", "dep
 def _validators():
     schema = json.loads(SCHEMA.read_text("utf8"))
     return {kind: Draft202012Validator({"$ref": "#/$defs/" + name, "$defs": schema["$defs"]})
-            for kind, name in (("GapRecord", "gap"), ("GapAction", "gapAction"))}
+            for kind, name in (("GapRecord", "gap"), ("GapAction", "gapAction"),
+                               ("GapApprovalEntry", "gapApprovalEntry"))}
+
+
+def approval_entry_issues(entry):
+    if not isinstance(entry, dict) or not _validators()["GapApprovalEntry"].is_valid(entry):
+        return ["invalid_schema"]
+    return []
 
 
 def status(record):

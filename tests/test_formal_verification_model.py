@@ -78,7 +78,7 @@ class FormalVerificationModelTest(unittest.TestCase):
         self.assertFalse(fv.same_scope(TASK, mut(TASK, profileId="other")))
 
     def test_schema_matches_module(self):
-        schema = json.loads((ROOT / "schemas" / "formal-verification-candidate.schema.json").read_text(encoding="utf-8"))
+        schema = json.loads((ROOT / "contracts" / "schemas" / "formal-verification-candidate.schema.json").read_text(encoding="utf-8"))
         d = schema["$defs"]
         self.assertEqual(d["proofResult"]["properties"]["normalizedStatus"]["enum"], list(fv.NORMALIZED_STATUSES))
         self.assertEqual(set(d["proofTask"]["required"]), set(fv.TASK_REQUIRED))

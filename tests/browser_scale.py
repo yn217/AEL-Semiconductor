@@ -15,6 +15,32 @@ import serve
 from acceptance_audit import evidence_fingerprint
 
 
+def selection_report(selection, auto_follow, warm_selection=False):
+    """Mode-specific report fields; approved follow and explicit candidate clicks never share keys."""
+    report = {"selectionToSpecPaint": summarize(selection["spec"])}
+    if auto_follow:
+        report["selectionToApprovedRTLPaint"] = summarize(selection["rtl"])
+        report["selectionToBothPanesPaint"] = summarize(selection["total"])
+        report["approvedFollowBreakdown"] = {
+            "scope": "Approved follow only; excludes explicit candidate clicks. Wait is request-to-first-byte (Core and server handler), transfer is first-to-last byte, render is the remainder",
+            "reuse": {key: summarize(selection[key]) for key in ("httpWait", "httpTransfer", "render")},
+            "firstPass": ({key: summarize(selection["firstPass"][key]) for key in ("httpWait", "httpTransfer", "render")}
+                          if warm_selection else None)}
+        report["firstPass"] = ({key: summarize(values) for key, values in selection["firstPass"].items()}
+                               if warm_selection else None)
+        report["selectionScope"] = ("First pass and revisit of the same selectable scale IDs; cache residency not guaranteed"
+                                    if warm_selection else "First samples+2 selectable scale IDs, after two warmups")
+    else:
+        report["explicitCandidateToRTLPaint"] = summarize(selection["candidate"])
+        report["selectionAndExplicitCandidateToPaint"] = summarize(selection["total"])
+        report["approvedFollowBreakdown"] = None
+        report["firstPass"] = None
+        report["selectionScope"] = "First selectable scale IDs after three warmups"
+    report["scope"] = (("Approved automatic follow" if auto_follow else "Explicit implementation link click")
+                       + "; two animation frames after DOM commit; local HTTP included")
+    return report
+
+
 def run(project, samples, channel=None, allow_bundles=False, url=None, auto_follow=False, warm_selection=False,
         startup_samples=0):
     from playwright.sync_api import sync_playwright
@@ -253,24 +279,11 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         "interactiveReadyMs": ready_ms,
                         "startupBenchmark": startup,
                         "os": platform.platform(), "viewport": [1920, 1080],
-                        "selectionToSpecPaint": summarize(selection["spec"]),
-                        ("selectionToApprovedRTLPaint" if auto_follow else "explicitCandidateToRTLPaint"): summarize(selection["rtl" if auto_follow else "candidate"]),
-                        ("selectionToBothPanesPaint" if auto_follow else "selectionAndExplicitCandidateToPaint"): summarize(selection["total"]),
-                        "approvedFollowBreakdown": ({
-                            "scope": "Approved follow only; excludes explicit candidate clicks. Wait is request-to-first-byte (Core and server handler), transfer is first-to-last byte, render is the remainder",
-                            "reuse": {key: summarize(selection[key]) for key in ("httpWait", "httpTransfer", "render")},
-                            "firstPass": ({key: summarize(selection["firstPass"][key]) for key in ("httpWait", "httpTransfer", "render")}
-                                          if warm_selection else None)} if auto_follow else None),
+                        **selection_report(selection, auto_follow, warm_selection),
                         "scrollWindowToPaint": summarize(scrolling),
                         "rawMs": {"selection": selection, "scrollWindow": scrolling},
-                        "firstPass": ({key: summarize(values) for key, values in selection["firstPass"].items()}
-                                      if auto_follow and warm_selection else None),
-                        "selectionScope": ("First pass and revisit of the same selectable scale IDs; cache residency not guaranteed"
-                                           if warm_selection else "First samples+2 selectable scale IDs, after two warmups")
-                            if auto_follow else "First selectable scale IDs after three warmups",
                         "jsHeapBefore": before, "jsHeapAfter": after, "domCounters": dom, "paneGeometry": pane_geometry,
-                        "longTasks": {"count": len(long_tasks), "maxMs": max(long_tasks, default=0)},
-                        "scope": ("Approved automatic follow" if auto_follow else "Explicit implementation link click") + "; two animation frames after DOM commit; local HTTP included"}
+                        "longTasks": {"count": len(long_tasks), "maxMs": max(long_tasks, default=0)}}
             finally:
                 browser.close()
         finally:

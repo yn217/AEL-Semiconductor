@@ -165,9 +165,9 @@ def restore_tree(backup, target, replace=False):
 
 ROOT = Path(__file__).resolve().parent
 DDL = {
-    "work": (ROOT / "db/combination-work-scope-candidate.sql",),
-    "registry": (ROOT / "db/m2-request-registry-candidate.sql",),
-    "index": (ROOT / "db/index-v1.sql",),
+    "work": (ROOT / "contracts/db/combination-work-scope-candidate.sql",),
+    "registry": (ROOT / "contracts/db/m2-request-registry-candidate.sql",),
+    "index": (ROOT / "contracts/db/index-v1.sql",),
 }
 REQUIRED = {"work": True, "registry": True, "index": False}
 FORMAT = "sael-backup-rehearsal-1"

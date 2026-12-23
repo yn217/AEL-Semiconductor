@@ -6,8 +6,10 @@ Source files are opened read-only. No AI or network access is used.
 import argparse
 import hashlib
 import json
+from datetime import datetime, timezone
 import os
 from pathlib import Path
+import time
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -243,13 +245,53 @@ def _load_units(ledger_dir):
     return table
 
 
+def _now():
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def resolve_references(references, docs):
+    """Record declared references. Nothing is fetched; a reference resolves only to an inventoried document."""
+    by_path = {d["relativePath"]: d for d in docs}
+    by_id = {d["documentId"]: d for d in docs}
+    listed, unresolved = [], []
+    for ref in references:
+        rec = dict(referenceText=ref.get("referenceText", ""), declaredVersion=ref.get("version"),
+                   relativePath=ref.get("relativePath"))
+        src = by_id.get(ref.get("fromDocumentId")) or by_path.get(ref.get("fromPath"))
+        rec["fromDocumentId"] = src["documentId"] if src else ref.get("fromDocumentId")
+        target = by_path.get(ref.get("relativePath")) if ref.get("relativePath") else None
+        if target is not None and "sha256" in target:
+            rec.update(status="RESOLVED", targetDocumentId=target["documentId"],
+                       targetRevisionId=target["revisionId"], retrievable=True)
+        else:
+            rec.update(status="UNRESOLVED", retrievable=False,
+                       reason="target not in inventory" if target is None else f"target {target['status']}")
+            unresolved.append(dict(fromDocumentId=rec["fromDocumentId"], referenceText=rec["referenceText"],
+                                   status="UNRESOLVED"))
+        listed.append(rec)
+    return listed, unresolved
+
+
 def run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=False,
-        cancel_event=None, max_units=None):
+        cancel_event=None, max_units=None, project_id=None, profile_id="default", references=(), now=None):
     """Inventory + import. dry_run never writes. max_units simulates a bounded/interrupted run."""
     root = Path(root).resolve()
     ledger_dir = Path(ledger_dir) if ledger_dir else root / ".sael" / "inventory"
+    acquired = now or _now()
+    project_id = project_id or root.name
     rels, discovery = discover(root, spec_roots, files)
     docs = [inspect(root, r) for r in rels]
+    for d in docs:
+        d["acquiredAt"] = acquired
+    owners = {}
+    for d in docs:
+        owners.setdefault(d["documentId"], []).append(d)
+    for same in owners.values():
+        if len(same) > 1:
+            for d in same:
+                d.update(status="BLOCKED")
+                d["diagnostics"].append(dict(code="ID_CONFLICT", note="same documentId for different sources: "
+                                             + ", ".join(sorted(x["relativePath"] for x in same))))
     stored = _load_units(ledger_dir) if ledger_dir.exists() else {}
     prior = {}
     if (ledger_dir / LEDGER).exists():
@@ -287,8 +329,10 @@ def run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=False
         else:
             pending_run = pending
         with (ledger_dir / UNITS).open("a", encoding="utf8") as log:
+            tick = time.perf_counter()
             for n, res in process_units(root, d, pending_run, cancel_event):
-                rec = dict(revisionId=rid, unit=n, **res)
+                elapsed, tick = time.perf_counter() - tick, time.perf_counter()
+                rec = dict(revisionId=rid, unit=n, elapsedMs=round(elapsed * 1000, 3), **res)
                 log.write(json.dumps(rec, ensure_ascii=True) + "\n")
                 log.flush()
                 os.fsync(log.fileno())
@@ -304,7 +348,14 @@ def run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=False
         d["unprocessedRanges"] = _ranges(remaining)
         d["status"] = ("IMPORTED" if not remaining and not any(check.values())
                        else "CANCELLED" if cancelled else "PARTIAL")
-    manifest = dict(schema="candidate/inventory-v1", documents=docs, history=history, discovery=discovery,
+    listed, unresolved = resolve_references(references, docs)
+    snapshot = sorted((d["relativePath"], d.get("sha256", d["status"])) for d in docs)
+    snap_key = json.dumps(snapshot)
+    manifest = dict(schema="candidate/inventory-v1", projectId=project_id, profileId=profile_id,
+                    snapshotId=_id("SNAP", snap_key, 12),
+                    inventoryId=_id("INV", json.dumps([project_id, profile_id, snap_key]), 12),
+                    acquiredAt=acquired, documents=docs, referenceDocuments=listed,
+                    unresolvedReferences=unresolved, history=history, discovery=discovery,
                     dryRun=dry_run, reprocessedUnits=reprocessed,
                     summary=_summary(docs),
                     notice="IMPORTED means text extraction only; not semantic requirement coverage.")
@@ -339,8 +390,13 @@ def main():
     parser.add_argument("--file", nargs="*", default=[])
     parser.add_argument("--ledger")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--project-id")
+    parser.add_argument("--profile-id", default="default")
+    parser.add_argument("--references", help="JSON file: list of {fromPath, referenceText, version, relativePath}")
     args = parser.parse_args()
-    report = run(args.project, args.specs, args.file, args.ledger, dry_run=args.dry_run)
+    refs = json.loads(Path(args.references).read_text("utf8")) if args.references else []
+    report = run(args.project, args.specs, args.file, args.ledger, dry_run=args.dry_run,
+                 project_id=args.project_id, profile_id=args.profile_id, references=refs)
     print(json.dumps(report["summary"], indent=2))
 
 

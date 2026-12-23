@@ -1,10 +1,13 @@
+import contextlib
 import hashlib
+import io
 import json
 from pathlib import Path
 import shutil
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -71,6 +74,48 @@ class StaCdcTextTests(unittest.TestCase):
             _, model, template = setup(tmp, REPORT.replace("# version: 2.1", "# version: 2.1\n# version: 2.1"))
             with self.assertRaises(ValueError):
                 sta_cdc_text.normalize(model, template, "ART-CDC", "cdc")
+
+    def test_summary_records_conditions_and_unsupported(self):
+        with TemporaryDirectory() as tmp:
+            _, model, template = setup(tmp, REPORT)
+            run, _, summary = sta_cdc_text.normalize_with_summary(model, template, "ART-CDC", "cdc")
+            self.assertEqual(summary["conditions"], "fixture")
+            self.assertEqual(summary["tool"], dict(name="cdc-tool", version="2.1"))
+            self.assertEqual(summary["unsupportedLines"], [7])
+            self.assertEqual(summary["unsupportedLineCount"], 1)
+            self.assertEqual(summary["unresolvedLocationCount"], 1)
+            self.assertEqual(summary["notExecuted"], ["Tcl", "UPF"])
+            self.assertEqual(summary["contentHash"], run["edaDiagnostics"][0]["contentHash"])
+
+    def test_missing_conditions_rejected(self):
+        for text in (REPORT.replace("# conditions: fixture\n", ""), REPORT.replace("# conditions: fixture", "# conditions:  ")):
+            with TemporaryDirectory() as tmp:
+                _, model, template = setup(tmp, text)
+                with self.assertRaises(ValueError):
+                    sta_cdc_text.normalize(model, template, "ART-CDC", "cdc")
+
+    def test_cli_writes_manifest_and_summary(self):
+        with TemporaryDirectory() as tmp:
+            root, _, template = setup(tmp, REPORT)
+            out = Path(tmp) / "out.json"
+            argv = ["x", "--project", str(root), "--template", str(template), "--artifact", "ART-CDC",
+                    "--category", "cdc", "--output", str(out)]
+            with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()) as printed:
+                sta_cdc_text.main()
+            self.assertIn("unsupported lines skipped: 1", printed.getvalue())
+            summary = json.loads(Path(str(out) + ".summary.json").read_text("utf8"))
+            self.assertEqual(summary["unsupportedLines"], [7])
+            self.assertNotIn("unsupportedLines", json.loads(out.read_text("utf8")))
+            with mock.patch.object(sys, "argv", argv), self.assertRaises(FileExistsError):
+                sta_cdc_text.main()
+
+    def test_cli_rejects_bad_category(self):
+        with TemporaryDirectory() as tmp:
+            root, _, template = setup(tmp, REPORT)
+            argv = ["x", "--project", str(root), "--template", str(template), "--artifact", "ART-CDC",
+                    "--category", "lint", "--output", str(Path(tmp) / "o.json")]
+            with mock.patch.object(sys, "argv", argv), contextlib.redirect_stderr(io.StringIO()),                     self.assertRaises(SystemExit):
+                sta_cdc_text.main()
 
 
 if __name__ == "__main__":

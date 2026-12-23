@@ -72,5 +72,105 @@ class AxiWriteArbiterFixtureTest(unittest.TestCase):
         self.assertEqual(records('patterns')['VP-AWA-05']['requirements'], ['REQ-AWA-004'])
 
 
+class AxiWriteArbiterVersionedEvidence(unittest.TestCase):
+    """REQ-AWA-002 / VP-AWA-02 / CP-01 in an isolated copy; the committed fixture stays evidence-free."""
+    REQ, VP = 'REQ-AWA-002', 'VP-AWA-02'
+
+    def setUp(self):
+        import shutil
+        import tempfile
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = shutil.copytree(BASE, Path(temp.name) / 'axi_write_arbiter')
+        config = self.root / 'sael.project.yaml'
+        data = json.loads(config.read_text('utf8'))
+        data['profiles'].append(dict(data['profiles'][0], id='alt'))
+        config.write_text(json.dumps(data), encoding='utf8')
+        content = b'VP-AWA-02 CP-01: fixture log only\n'
+        (self.root / 'verif/result.log').write_bytes(content)
+        log = dict(schemaVersion=1, kind='Artifact', id='ART-LOG', title='Fixture log', revision=1,
+                   lifecycle='draft', owner='fixture', artifactKind='log', path='verif/result.log',
+                   contentHash=sha256(content).hexdigest(), profiles=['default'])
+        (self.root / '.sael/artifacts/ART-LOG.json').write_text(json.dumps(log), encoding='utf8')
+        import evidence
+        import model_loader
+        self.loader = model_loader
+        self.digests = evidence.input_digests(model_loader.load(self.root))
+
+    def run_record(self, name, status='pass', **over):
+        run = dict(kind='EvidenceRun', schemaVersion=1, id='EV-' + name, revision=1, runId='run-' + name,
+                   title=name, owner='fixture', lifecycle='draft', profileId='default',
+                   tool=dict(name='fixture', version='1.0'), seed=1,
+                   startedAt='2026-01-01T00:00:00Z', endedAt='2026-01-01T00:01:00Z',
+                   provenance='imported', artifacts=['ART-LOG'],
+                   results=[dict(patternId=self.VP, checkpointId='CP-01', artifactId='ART-LOG',
+                                 reason='fixture', status=status)],
+                   inputs=dict(self.digests, commandDigest='0' * 64))
+        run.update(over)
+        return run
+
+    def place(self, run):
+        folder = self.root / '.sael/evidence'
+        folder.mkdir(exist_ok=True)
+        (folder / (run['id'] + '.json')).write_text(json.dumps(run), encoding='utf8')
+
+    def load(self):
+        return self.loader.load(self.root)
+
+    def old(self, name, **kw):
+        return self.run_record(name, inputs=dict(self.digests, rtlDigest='f' * 64, commandDigest='0' * 64), **kw)
+
+    def test_chain_to_current_run_via_import_entry(self):
+        self.assertEqual(self.load().execution.get(self.REQ, 'not_run'), 'not_run')
+        manifest = self.root.parent / 'm.json'
+        manifest.write_text(json.dumps(self.run_record('CUR')), encoding='utf8')
+        result = subprocess.run([sys.executable, 'sael.py', '--project', str(self.root), '--format', 'json',
+                                 'evidence', 'import', str(manifest)], cwd=ROOT, capture_output=True,
+                                text=True, encoding='utf8', timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        model = self.load()
+        self.assertEqual(model.runs['EV-CUR'], 'current')
+        self.assertEqual(model.execution[self.REQ], 'pass')
+        relations = {(t['relation'], t['to']['id']) for t in model.by_kind['Trace'] if t['from']['id'] == self.REQ}
+        self.assertIn(('verified_by', self.VP), relations)
+
+    def test_old_other_profile_and_demo_runs_are_not_counted(self):
+        self.place(self.old('OLD'))
+        self.place(self.run_record('ALT', profileId='alt'))
+        self.place(self.run_record('DEMO', provenance='synthetic'))
+        model = self.load()
+        self.assertEqual(model.runs['EV-OLD'], 'stale')
+        self.assertEqual(model.runs['EV-ALT'], 'other_profile')
+        self.assertEqual(model.runs['EV-DEMO'], 'demo')
+        self.assertEqual(model.execution[self.REQ], 'stale')
+
+    def test_excluded_failing_runs_do_not_alter_current_pass(self):
+        self.place(self.run_record('CUR'))
+        self.place(self.run_record('ALT', 'fail', profileId='alt'))
+        self.place(self.run_record('DEMO', 'fail', provenance='synthetic'))
+        self.place(self.old('OLD', status='fail'))
+        model = self.load()
+        self.assertEqual(model.runs['EV-CUR'], 'current')
+        self.assertEqual(model.execution[self.REQ], 'pass')
+
+    def test_excluded_failing_runs_alone_are_not_fail(self):
+        self.place(self.run_record('ALT', 'fail', profileId='alt'))
+        self.place(self.run_record('DEMO', 'fail', provenance='synthetic'))
+        self.assertNotIn(self.load().execution.get(self.REQ, 'not_run'), ('fail', 'pass'))
+
+    def test_stale_rtl_edit_reports_source_hash_changed(self):
+        rtl = self.root / 'rtl/axi_write_arbiter.sv'
+        rtl.write_text('// shifted\n' + rtl.read_text('utf8'), encoding='utf8', newline='\n')
+        result = subprocess.run([sys.executable, 'sael.py', '--project', str(self.root), '--format', 'json',
+                                 'check'], cwd=ROOT, capture_output=True, text=True, encoding='utf8', timeout=60)
+        report = json.loads(result.stdout)
+        self.assertFalse(report['complete'])
+        self.assertTrue(any('Source hash changed' in d['message'] for d in report['diagnostics']), result.stdout[:1500])
+
+    def test_committed_fixture_has_no_runs_or_evidence(self):
+        self.assertFalse((BASE / '.sael/runs').exists())
+        self.assertFalse((BASE / '.sael/evidence').exists())
+
+
 if __name__ == '__main__':
     unittest.main()

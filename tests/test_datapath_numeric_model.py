@@ -98,7 +98,7 @@ class DatapathNumericTest(unittest.TestCase):
         self.assertIn('NOPE', errs[0])
 
     def test_schema_matches_field_lists(self):
-        schema = json.loads((ROOT / 'schemas/datapath-numeric-candidate.schema.json').read_text(encoding='utf-8'))
+        schema = json.loads((ROOT / 'contracts/schemas/datapath-numeric-candidate.schema.json').read_text(encoding='utf-8'))
         for kind, names in m.FIELDS.items():
             d = schema['$defs'][kind]
             self.assertEqual(set(d['required']), set(m.COMMON) | set(names))

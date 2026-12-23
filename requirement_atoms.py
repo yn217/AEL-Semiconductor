@@ -51,6 +51,159 @@ def validate_draft(d):
                 add("RESOLVED_FIELD_LISTED", field=path)
     if d.get("classification") == "EXPLICIT" and d.get("sourceEvidence") and d.get("reviewState") == "APPROVED" and unresolved:
         add("APPROVED_WITH_UNRESOLVED", fields=list(unresolved))
+    for f in _extension_findings(d):
+        add(f.pop("code"), **f)
+    return out
+
+
+EVIDENCE_ROLES = ("primary", "supporting")
+EVIDENCE_KINDS = ("text", "table_cell", "table_header", "footnote")
+QUANTIFIER_KINDS = ("forall", "exists", "atmost", "atleast", "exactly")
+EDGE_KINDS = ("prerequisite", "exception", "ordering", "related")
+OVERFLOW_RULES = ("saturate", "wrap", "error")
+_ORDERED_EDGES = ("prerequisite", "ordering")
+
+
+def _is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def _extension_findings(d):
+    """Optional ATOM-007/009/010/011/012/018 fields. Absent fields are not errors; present ones must be coherent.
+    Field names are CANDIDATE (the issue's contract is not final)."""
+    out, unresolved = [], d.get("unresolvedFields") or []
+    evidence = [e for e in (d.get("sourceEvidence") or []) if isinstance(e, dict)]
+    # ATOM-012: roles, table header / footnote targets, applied version
+    if any("role" in e for e in evidence):
+        roles = [e.get("role") for e in evidence]
+        if any(r not in EVIDENCE_ROLES for r in roles):
+            out.append(dict(code="BAD_EVIDENCE_ROLE"))
+        if roles.count("primary") != 1:
+            out.append(dict(code="PRIMARY_EVIDENCE_COUNT", count=roles.count("primary")))
+        for i, e in enumerate(evidence):
+            if not e.get("sourceVersion"):
+                out.append(dict(code="EVIDENCE_VERSION_MISSING", index=i))
+    for i, e in enumerate(evidence):
+        kind = e.get("kind")
+        if kind is not None and kind not in EVIDENCE_KINDS:
+            out.append(dict(code="BAD_EVIDENCE_KIND", index=i, value=kind))
+        if kind == "table_cell" and not e.get("headerRef"):
+            out.append(dict(code="TABLE_HEADER_MISSING", index=i))
+        if kind in ("footnote", "table_header") and not e.get("refTarget"):
+            out.append(dict(code="EVIDENCE_REF_TARGET_MISSING", index=i, kind=kind))
+    # ATOM-007: timing origin/end/transaction
+    t = d.get("timing")
+    if isinstance(t, dict):
+        lo, hi = t.get("minCycles"), t.get("maxCycles")
+        opted_in = any(k in t for k in ("startEvent", "endEvent", "transactionId"))
+        if opted_in and (lo is not None or hi is not None) and not t.get("startEvent"):
+            out.append(dict(code="TIMING_ORIGIN_MISSING"))
+        if opted_in and (lo is not None or hi is not None) and not t.get("transactionId") and "timing.transactionId" not in unresolved:
+            out.append(dict(code="TRANSACTION_UNDECLARED"))
+        for k, v in (("minCycles", lo), ("maxCycles", hi)):
+            if v is not None and (not _is_int(v) or v < 0):
+                out.append(dict(code="TIMING_VALUE_INVALID", field=k))
+        if _is_int(lo) and _is_int(hi) and lo > hi:
+            out.append(dict(code="TIMING_RANGE_INVERTED"))
+    # ATOM-009/010: number and type
+    ty, num = d.get("type"), d.get("numeric")
+    if ty is not None:
+        if not isinstance(ty, dict) or not isinstance(ty.get("signed"), bool) or not _is_int(ty.get("width")) or ty["width"] < 1:
+            out.append(dict(code="TYPE_INVALID"))
+        else:
+            rule = ty.get("overflow")
+            if rule is None:
+                if "type.overflow" not in unresolved:
+                    out.append(dict(code="OVERFLOW_NOT_DECLARED_UNRESOLVED"))
+            elif rule not in OVERFLOW_RULES or not ty.get("overflowEvidence"):
+                out.append(dict(code="OVERFLOW_RULE_NOT_IN_SOURCE", value=rule))
+    if num is not None:
+        if not isinstance(num, dict) or not num.get("unit"):
+            out.append(dict(code="UNIT_MISSING"))
+        else:
+            for k, inc in (("min", "minInclusive"), ("max", "maxInclusive")):
+                if num.get(k) is not None and not isinstance(num.get(inc), bool):
+                    out.append(dict(code="BOUNDARY_INCLUSION_MISSING", field=k))
+            lo, hi = num.get("min"), num.get("max")
+            if lo is not None and hi is not None and lo > hi:
+                out.append(dict(code="RANGE_INVERTED"))
+            if isinstance(ty, dict) and isinstance(ty.get("signed"), bool) and _is_int(ty.get("width")) and ty["width"] >= 1:
+                w = ty["width"]
+                tmin, tmax = (-(1 << (w - 1)), (1 << (w - 1)) - 1) if ty["signed"] else (0, (1 << w) - 1)
+                if (lo is not None and lo < tmin) or (hi is not None and hi > tmax):
+                    out.append(dict(code="RANGE_OUTSIDE_TYPE", typeMin=tmin, typeMax=tmax))
+    # ATOM-011: quantifier
+    q = d.get("quantifier")
+    if q is not None:
+        size = (q or {}).get("set", {}).get("size") if isinstance(q, dict) and isinstance(q.get("set"), dict) else None
+        if not isinstance(q, dict) or q.get("kind") not in QUANTIFIER_KINDS or not _is_int(size) or size < 1:
+            out.append(dict(code="QUANTIFIER_INVALID"))
+        elif q["kind"] in ("atmost", "atleast", "exactly"):
+            c = q.get("count")
+            if not _is_int(c) or c < 0 or c > size:
+                out.append(dict(code="QUANTIFIER_COUNT_INVALID", count=c, size=size))
+    # ATOM-018: verification links never formalize an unapproved candidate
+    for i, link in enumerate(d.get("verificationLinks") or []):
+        if not isinstance(link, dict) or not link.get("obligationId"):
+            out.append(dict(code="BAD_VERIFICATION_LINK", index=i))
+    if d.get("requirementId") and d.get("reviewState") != "APPROVED":
+        out.append(dict(code="UNAPPROVED_FORMALIZED", requirementId=d["requirementId"]))
+    return out
+
+
+def check_relations(group, by_id):
+    """ATOM-005/007/016 group level: exception scope/priority, shared transaction, typed directed edges."""
+    out, children = [], group.get("children", [])
+    for r in group.get("relations", []):
+        if r.get("kind") != "exception" or "general" not in r:
+            continue
+        g, e = by_id.get(r.get("general")), by_id.get(r.get("exception"))
+        if g is None or e is None:
+            out.append(dict(code="EXCEPTION_MEMBER_MISSING", id=r.get("id")))
+            continue
+        if not r.get("appliesTo"):
+            out.append(dict(code="EXCEPTION_SCOPE_MISSING", id=r.get("id")))
+        elif (g.get("effect") or {}).get("target") != r["appliesTo"] or (e.get("effect") or {}).get("target") != r["appliesTo"]:
+            out.append(dict(code="EXCEPTION_SCOPE_MISMATCH", id=r.get("id"), appliesTo=r["appliesTo"]))
+        prio = r.get("priority")
+        if prio is None:
+            if "priority" not in (r.get("unresolved") or []):
+                out.append(dict(code="PRIORITY_NOT_DECLARED_UNRESOLVED", id=r.get("id")))
+        elif not r.get("priorityEvidence"):
+            out.append(dict(code="PRIORITY_NOT_IN_SOURCE", id=r.get("id"), value=prio))
+    for tr in group.get("transactions", []):
+        tids = set()
+        for m in tr.get("members", []):
+            t = (by_id.get(m) or {}).get("timing") or {}
+            tids.add((t.get("transactionId"), t.get("startEvent")))
+        if len(tids) > 1 or None in {x[0] for x in tids}:
+            out.append(dict(code="TRANSACTION_MISMATCH", id=tr.get("id"), seen=sorted(map(repr, tids))))
+    edges, adj = group.get("edges", []), {}
+    seen = set()
+    for ed in edges:
+        k, a, b = ed.get("kind"), ed.get("from"), ed.get("to")
+        if k not in EDGE_KINDS:
+            out.append(dict(code="BAD_EDGE_KIND", id=ed.get("id"), value=k))
+        if a not in by_id or b not in by_id:
+            out.append(dict(code="EDGE_ENDPOINT_MISSING", id=ed.get("id")))
+        elif a == b:
+            out.append(dict(code="EDGE_SELF_LOOP", id=ed.get("id")))
+        if (k, a, b) in seen:
+            out.append(dict(code="DUPLICATE_EDGE", id=ed.get("id")))
+        seen.add((k, a, b))
+        if k in _ORDERED_EDGES:
+            adj.setdefault((k, a), []).append(b)
+    for kind in _ORDERED_EDGES:
+        state = {}
+        def visit(n):
+            state[n] = 1
+            for m in adj.get((kind, n), []):
+                if state.get(m) == 1 or (m not in state and visit(m)):
+                    return True
+            state[n] = 2
+            return False
+        if any(state.get(n) is None and visit(n) for n in children):
+            out.append(dict(code="EDGE_CYCLE", kind=kind))
     return out
 
 
@@ -152,6 +305,7 @@ def check_group(group, drafts):
                 findings.append(dict(code="RELATION_MEMBER_MISSING", id=r.get("id"), member=m))
         if len(r.get("members", [])) < 2:
             findings.append(dict(code="RELATION_TOO_SMALL", id=r.get("id")))
+    findings += check_relations(group, by_id)
     have = {r.get("kind") for r in group.get("relations", [])}
     for kind in group.get("requiredRelations", []):
         if kind not in have:

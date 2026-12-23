@@ -168,12 +168,19 @@ def _compile_profile(data, root_dir=None, file_ids=None):
     root = compilation.getRoot()
     diagnostics = list(compilation.getAllDiagnostics())
     errors = [d for d in diagnostics if d.isError()]
-    unresolved = _unresolved(slang, manager, errors, file_ids) if errors else []
-    # ELAB-D06: only an unresolved package keeps the rest of the hierarchy usable (partial).
+    type_names = set()
+    if errors:
+        def note_type(node):
+            if node.kind == slang.syntax.SyntaxKind.NamedType:
+                start = node.sourceRange.start
+                type_names.add((start.buffer.id, start.offset))
+        tree.root.visit(note_type)
+    unresolved = _unresolved(slang, manager, errors, file_ids, type_names) if errors else []
+    # ELAB-D06: only an unresolved package or typedef keeps the rest of the hierarchy usable (partial).
     # An unknown module (ELAB-D07: no invented blackbox ports), any other error, or reaching the
     # error limit still fails the whole run.
     partial = (bool(errors) and len(unresolved) == len(errors) and len(errors) < opts.errorLimit
-               and all(u["kind"] == "package" for u in unresolved))
+               and all(u["kind"] in ("package", "typedef") for u in unresolved))
     if errors and not partial:
         return dict(status="error", diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000],
                     items=[], truncated=False, unresolved=unresolved,
@@ -445,14 +452,17 @@ _UNRESOLVED = {"UnknownModule": "module", "UnknownPackage": "package", "UnknownI
                "UnknownSystemName": "system_name"}
 
 
-def _unresolved(slang, manager, errors, file_ids=None):
-    """Structured list of unresolved references; other errors stay in the text and errorCount."""
+def _unresolved(slang, manager, errors, file_ids=None, type_names=()):
+    """Structured list of unresolved references; other errors stay in the text and errorCount.
+    An undeclared identifier written where the syntax holds a type name is a 'typedef'."""
     rows = []
     for diagnostic in errors[:200]:
         match = re.fullmatch(r"DiagCode\((\w+)\)", str(diagnostic.code))
         kind = _UNRESOLVED.get(match[1]) if match else None
         if kind is None:
             continue
+        if kind == "identifier" and (diagnostic.location.buffer.id, diagnostic.location.offset) in type_names:
+            kind = "typedef"
         message = slang.DiagnosticEngine.reportAll(manager, [diagnostic])
         name = re.search(r"'([^']+)'", message.splitlines()[0] if message else "")
         filename = str(manager.getFileName(diagnostic.location))

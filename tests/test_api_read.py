@@ -19,7 +19,7 @@ from model_loader import load
 class ReadTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.contract = json.loads((ROOT / "api/openapi.json").read_text("utf8"))
+        cls.contract = json.loads((ROOT / "contracts/api/openapi.json").read_text("utf8"))
         cls.model = load(ROOT / "examples/sync_fifo")
         cls.view = View(cls.model)
 

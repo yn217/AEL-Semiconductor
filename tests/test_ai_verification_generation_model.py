@@ -70,7 +70,7 @@ class Targets(unittest.TestCase):
             m.condition_viewpoints({"CDC/RDC"})
 
     def test_schema_enums_match(self):
-        schema = json.loads((ROOT / "schemas/ai-verification-generation-candidate.schema.json").read_text(encoding="utf-8"))
+        schema = json.loads((ROOT / "contracts/schemas/ai-verification-generation-candidate.schema.json").read_text(encoding="utf-8"))
         self.assertEqual(tuple(schema["properties"]["viewpoint"]["enum"]), VIEWPOINT_ORDER)
         self.assertEqual(tuple(schema["properties"]["state"]["enum"]), m.STATES)
 

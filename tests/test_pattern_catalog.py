@@ -92,7 +92,7 @@ class PatternCatalogTest(unittest.TestCase):
         self.assertEqual(first['items'][0]['expectedCount'], 3)
         self.assertEqual(len(first['items'][0]['expected']), 2)
         from jsonschema import Draft202012Validator
-        api = json.loads((Path(__file__).resolve().parents[1] / 'api/openapi.json').read_text(encoding='utf8'))
+        api = json.loads((Path(__file__).resolve().parents[1] / 'contracts/api/openapi.json').read_text(encoding='utf8'))
         schema = api['paths']['/api/browse/{snapshot}/pattern-catalog/{requirement}']['get']['responses']['200']['content']['application/json']['schema']
         Draft202012Validator(schema).validate(first)
         self.assertEqual(index.pattern_catalog('REQ-1', '境界', 'title', True)['items'][0]['id'], 'VP-000')

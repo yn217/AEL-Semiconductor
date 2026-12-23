@@ -3,7 +3,7 @@ from combination_catalog import CombinationCatalog
 from exploration_plan import KINDS, new_cursor, page, scope_statement, skeleton_at, skeleton_count
 from integer_partitions import digest
 import exploration_queue as queue
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import re
 
@@ -51,6 +51,45 @@ def register_page(model, entries, kind, operations, conn, run_id, size=100):
     items = [(row["ordinal"], digest([plan["id"], row["ordinal"]])) for row in result["rows"]]
     queue.save_page(conn, run_id, state["enumerated"], items, end["nextOrdinal"], end["exhausted"], now)
     return dict(runId=run_id, progress=queue.progress(conn, run_id), page=result, evaluated=False)
+
+
+def work_run(model, conn, run_id, request_id, action, params, now=None):
+    """Product entry for acquire / commit / finalize with an idempotent work_request receipt.
+
+    A repeated request_id with the same content returns the stored response and changes nothing, so a lost
+    response can be recovered by resending. Same id with other content is a conflict.
+    """
+    if action not in ("acquire", "commit", "finalize") or not isinstance(params, dict):
+        raise ValueError("Invalid work action")
+    now = now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    run = conn.execute("SELECT project_id FROM exploration_run WHERE run_id=?", (run_id,)).fetchone()
+    if not run or run["project_id"] != model.config["projectId"]:
+        raise queue.QueueError("Unknown run for this project")
+
+    def respond():
+        if action == "acquire":
+            seconds = params.get("leaseSeconds")
+            if type(seconds) is not int or not 1 <= seconds <= 86400:
+                raise queue.QueueError("leaseSeconds must be 1..86400")
+            until = (datetime.strptime(now, "%Y-%m-%dT%H:%M:%SZ") + timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
+            held = conn.execute("SELECT target_key, ordinal, attempts FROM exploration_item WHERE run_id=? AND lease_token=? "
+                                "AND status='running'", (run_id, params.get("token"))).fetchone()
+            if held:   # the acquire took effect but its receipt was lost: hand back the same lease
+                return dict(action=action, item=dict(targetKey=held["target_key"], ordinal=held["ordinal"],
+                                                     attempt=held["attempts"], leaseToken=params["token"]))
+            return dict(action=action, item=queue.acquire(conn, run_id, params.get("token"), now, until))
+        if action == "commit":
+            done = conn.execute("SELECT 1 FROM exploration_attempt WHERE run_id=? AND target_key=? AND lease_token=? AND result=?",
+                                (run_id, params.get("targetKey"), params.get("token"), params.get("status"))).fetchone()
+            if done:   # already committed with this result, receipt lost
+                return dict(action=action, targetKey=params["targetKey"], status=params["status"])
+            queue.commit_item(conn, run_id, params.get("targetKey"), params.get("token"), params.get("status"),
+                              now, params.get("output"))
+            return dict(action=action, targetKey=params["targetKey"], status=params["status"])
+        return dict(action=action, state=queue.finalize(conn, run_id, now, bool(params.get("budgetStopped"))))
+
+    response = queue.submit_request(conn, model.config["projectId"], request_id, digest([action, params]), run_id, respond)
+    return dict(runId=run_id, response=response, progress=queue.progress(conn, run_id))
 
 
 def inspect_run(model, entries, kind, operations, conn, run_id, start="0", size=100):

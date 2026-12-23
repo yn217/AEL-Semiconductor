@@ -196,10 +196,10 @@
 
 | ファイル | 内容 |
 |---|---|
-| [project.schema.json](schemas/project.schema.json) | プロジェクト設定 |
-| [record.schema.json](schemas/record.schema.json) | 10種類のMVPレコード |
-| [openapi.json](api/openapi.json) | WorkbenchローカルAPI |
-| [index-v1.sql](db/index-v1.sql) | SQLite索引DDL |
+| [project.schema.json](contracts/schemas/project.schema.json) | プロジェクト設定 |
+| [record.schema.json](contracts/schemas/record.schema.json) | 10種類のMVPレコード |
+| [openapi.json](contracts/api/openapi.json) | WorkbenchローカルAPI |
+| [index-v1.sql](contracts/db/index-v1.sql) | SQLite索引DDL |
 | [同期FIFO機能仕様](examples/sync_fifo/specs/fifo.md) | 評価用原文、受付条件表、サイクル定義 |
 | [同期FIFOドラフト評価プロジェクト](examples/sync_fifo/README.md) | 参照RTL/SVA、12検証パタン、32 checkpoint/義務、実ファイルの候補トレース |
 | [ブラウザE2Eシナリオ契約](tests/contracts/workbench-scenarios.json) | 10シナリオ、実fixture ID、未実行 |
@@ -211,6 +211,19 @@
 | [AGENTS.md](AGENTS.md) | Codex/Claude等への実装ルール |
 
 これらは初期契約案。同期FIFOの参照ファイルと構造化ドラフトは作成済みだが、製品Core/Workbenchの実装、正式なschema/OpenAPI/DDL検証、RTLコンパイル・シミュレーションは未実施。最初にDEV-001で妥当性を確認する。追加の4 IPは機能仕様ドラフトのみでRTL・SVA・実行結果は未作成。
+
+## 再編後の構成と全体回帰 (DIR-01〜08)
+
+| 場所 | 内容 |
+|---|---|
+| `src/sael/` | CLI(`cli`)、サーバー(`server`)、MCP(`integration`)。`sael.py`/`serve.py`/`sael_mcp.py` は互換ランチャー。他のルート直下モジュールは未移設 |
+| `viewer/{app,components,features,rendering,state,workers,services,styles}/` | ビューワー。旧フラットURLも配信 |
+| `contracts/{schemas,api,db}/` | 機械可読契約 |
+| `tests/reference/`, `tests/contract/candidates/` | 参照オラクルと候補シナリオ試験 |
+| `management/` | 要求・実装・検証の進捗台帳(生成物) |
+| `inventory/` | 移設台帳と旧新パス記録。手順は [移行ガイド](inventory/MIGRATION-GUIDE.md) |
+
+全体回帰: `python tools/regression_suite.py --report regression.json`。CIは `.github/workflows/regression.yml`(ubuntu/windows)。前提が無い工程は `not-run` と理由を記録し、合格とは扱わない。
 
 ## GUIプロトタイプ
 
@@ -254,10 +267,10 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 [指摘・対応15件](docs/specification-cross-review-round1.md) / [100文書の棚卸し台帳](tests/contracts/specification-review-inventory.json)。重点整合を修正、正式機械契約と全節レビューは未完了。
 
 ## v0.26 組合せ検証の機械可読契約
-[詳細データ契約](docs/combination-record-contract.md) / [追加6 kindの候補Schema](schemas/combination-record-candidate.schema.json) / [形式試験21件](tests/contracts/combination-schema-cases.json) / [意味試験20件](tests/contracts/combination-semantic-cases.json)。既存schema v1は非変更、試験未実行、正式統合は未完了。
+[詳細データ契約](docs/combination-record-contract.md) / [追加6 kindの候補Schema](contracts/schemas/combination-record-candidate.schema.json) / [形式試験21件](tests/contracts/combination-schema-cases.json) / [意味試験20件](tests/contracts/combination-semantic-cases.json)。既存schema v1は非変更、試験未実行、正式統合は未完了。
 
 ## v0.27 API・永続化詳細
-[詳細契約](docs/combination-api-storage-contract.md) / [OpenAPI候補](api/combination-openapi-candidate.json) / [派生索引](db/combination-index-candidate.sql) / [作業DB](db/combination-work-state-candidate.sql) / [受入29件](tests/contracts/combination-api-storage-cases.json)。既存正式契約は非変更。実装未済。
+[詳細契約](docs/combination-api-storage-contract.md) / [OpenAPI候補](contracts/api/combination-openapi-candidate.json) / [派生索引](contracts/db/combination-index-candidate.sql) / [作業DB](contracts/db/combination-work-state-candidate.sql) / [受入29件](tests/contracts/combination-api-storage-cases.json)。既存正式契約は非変更。実装未済。
 
 ## v0.28 カタログ・同一性・承認遷移
 [手動カタログ](docs/combination-catalog-contract.md) / [同一性・承認遷移](docs/combination-identity-review-contract.md) / [追加意味試験28件](tests/contracts/combination-identity-review-cases.json)。追加Schema候補10 kind、形式検査31件、OpenAPI候補27 path。正式統合・試験未実施。
@@ -305,7 +318,7 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 [詳細契約](docs/m2-request-publication-contract.md)。共通requestId受付、世代公開、障害復旧、型境界を具体化。受入20件は未実行、正式移行は未承認。
 
 ## v0.95 M2 型付き参照・DB制約
-[詳細契約](docs/m2-typed-reference-storage-contract.md) / [派生索引置換候補](db/combination-index-typed-candidate.sql) / [作業DB置換候補](db/combination-work-scope-candidate.sql) / [SQLite対照試験](tests/contracts/check_m2_typed_storage.py)。隔離DBで17試験成功。正式移行・製品Core/APIの受入は未完了。
+[詳細契約](docs/m2-typed-reference-storage-contract.md) / [派生索引置換候補](contracts/db/combination-index-typed-candidate.sql) / [作業DB置換候補](contracts/db/combination-work-scope-candidate.sql) / [SQLite対照試験](tests/contracts/check_m2_typed_storage.py)。隔離DBで17試験成功。正式移行・製品Core/APIの受入は未完了。
 
 ## v0.96 M2 共通エラー・診断・異常時表示
 [詳細契約](docs/m2-error-diagnostic-ui-contract.md) / [エラーカタログ](tests/contracts/m2-error-catalog.json) / [固定ベクタ](tests/contracts/m2-error-ui-vectors.json) / [参照検査](tests/contracts/check_m2_error_ui.py)。22分類・11画面状態・486操作/code整合を参照計算で確認。正式API変更・製品受入は未完了。
@@ -337,10 +350,10 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 [詳細仕様](docs/contract-harness-isolated-execution-contract.md)。受入候補16件、未実行。 正式採用・製品受入は未完了。
 
 ## v0.99i 実行計画・依存閉包検査
-[詳細仕様](docs/contract-runner-plan-validation-contract.md)。[候補Schema](schemas/contract-runner-plan-candidate.schema.json)、受入候補20件、未実行。 正式採用・製品受入は未完了。
+[詳細仕様](docs/contract-runner-plan-validation-contract.md)。[候補Schema](contracts/schemas/contract-runner-plan-candidate.schema.json)、受入候補20件、未実行。 正式採用・製品受入は未完了。
 
 ## v0.99j 実行証跡Manifest
-[詳細仕様](docs/contract-execution-manifest-contract.md)。[候補Schema](schemas/contract-execution-manifest-candidate.schema.json)、受入候補20件、未実行。 正式採用・製品受入は未完了。
+[詳細仕様](docs/contract-execution-manifest-contract.md)。[候補Schema](contracts/schemas/contract-execution-manifest-candidate.schema.json)、受入候補20件、未実行。 正式採用・製品受入は未完了。
 
 ## v0.99k 独立Oracle・期待値比較
 [詳細仕様](docs/contract-independent-oracle-comparison.md)。比較演算子17種、試験目標120件。固定vector・Schema・実装・実行未済。 正式採用・製品受入は未完了。
@@ -388,13 +401,13 @@ CLI仮称: `sael`。実装言語、ライセンス、AEL互換性の最終判断
 [差分・採否台帳](docs/spec-rtl-cross-contract-review.md)。取得済み条項の差分15件、固定対照候補18件。既存契約優先、採否未承認、全節突合・試験未済。
 
 ## STR-10 機械可読Schema候補
-[詳細契約](docs/spec-rtl-machine-readable-schema-contract.md) / [6型候補Schema](schemas/semantic-trace-candidate.schema.json) / [固定形式vector8件](tests/contracts/semantic-trace-schema-vectors.json)。限定初稿、意味試験候補16件、未実行・正式統合未済。
+[詳細契約](docs/spec-rtl-machine-readable-schema-contract.md) / [6型候補Schema](contracts/schemas/semantic-trace-candidate.schema.json) / [固定形式vector8件](tests/contracts/semantic-trace-schema-vectors.json)。限定初稿、意味試験候補16件、未実行・正式統合未済。
 
 ## STR-11 OpenAPI候補
-[詳細契約](docs/spec-rtl-openapi-contract.md) / [OpenAPI 10 path候補](api/semantic-trace-openapi-candidate.json)。受入候補20件、限定初稿、validator未実行、正式統合未済。
+[詳細契約](docs/spec-rtl-openapi-contract.md) / [OpenAPI 10 path候補](contracts/api/semantic-trace-openapi-candidate.json)。受入候補20件、限定初稿、validator未実行、正式統合未済。
 
 ## STR-12 SQLite派生索引候補
-[詳細契約](docs/spec-rtl-sqlite-storage-contract.md) / [DDL候補](db/semantic-trace-index-candidate.sql)。10 table、6 index、受入候補26件。部分DDL、SQLite実行未済、正式統合未済。
+[詳細契約](docs/spec-rtl-sqlite-storage-contract.md) / [DDL候補](contracts/db/semantic-trace-index-candidate.sql)。10 table、6 index、受入候補26件。部分DDL、SQLite実行未済、正式統合未済。
 
 ## STR-13 同期FIFO固定関連評価
 [詳細契約](docs/spec-rtl-sync-fifo-fixture-contract.md) / [固定候補9件](tests/contracts/sync-fifo-semantic-trace-vectors.json)。実原文引用・blob・byte位置固定、独立gold・実行試験未済。

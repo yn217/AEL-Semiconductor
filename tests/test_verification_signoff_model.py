@@ -68,7 +68,7 @@ class SignoffModel(unittest.TestCase):
         self.assertIn("DIGEST_UNVERIFIED", codes(vs.check_consistency([GATE], [RESULT], decision=DECISION)))
 
     def test_schema_matches_module_fields(self):
-        text = (ROOT / "schemas" / "verification-signoff-candidate.schema.json").read_text(encoding="utf-8")
+        text = (ROOT / "contracts" / "schemas" / "verification-signoff-candidate.schema.json").read_text(encoding="utf-8")
         defs = json.loads(text)["$defs"]
         samples = (("SignoffBaseline", BASELINE), ("GateDefinition", GATE), ("GateResult", RESULT), ("ReviewDecision", DECISION))
         for name, sample in samples:

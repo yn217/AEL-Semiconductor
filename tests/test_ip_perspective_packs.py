@@ -2,6 +2,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -136,9 +137,101 @@ class ChangePreview(unittest.TestCase):
         rev["IP-FIFO"]["perspectives"][0]["question"] = "changed"
         p = ipp.change_preview(self.old, rev, self.scopes, COMMON, "rev")
         self.assertEqual((p["added"], p["removed"], p["revisionOnlyReusable"], p["needsReanalysis"]), (0, 0, 70, 10))
-        self.assertTrue(p["oldRevisionsPreserved"])
+        self.assertFalse(p["oldRevisionsPreserved"])
         self.assertEqual(p["approval"], "pending")
         self.assertEqual(self.old["IP-FIFO"]["revision"], 1)
+
+
+class History(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name) / "history.json"
+        self.old = ipp.load_packs()
+        self.scopes = [scope("S", ["fifo"], n=10, profiles=["sync", "async"])]
+        self.rev = deepcopy(self.old)
+        self.rev["IP-FIFO"]["revision"] = 2
+        self.rev["IP-FIFO"]["perspectives"][0]["question"] = "changed"
+
+    def test_propose_approve_keeps_old_revision(self):
+        h = ipp.PackHistory(self.path)
+        entry = h.propose(self.old, self.rev, self.scopes, COMMON, "tighten FIFO-01")
+        self.assertTrue(entry["preview"]["oldRevisionsPreserved"])
+        self.assertEqual(entry["status"], "pending")
+        h.decide(entry["changeId"], "yn217", True, self.rev)
+        again = ipp.PackHistory(self.path)
+        fifo = [(r["revision"], r["snapshot"]["perspectives"][0]["question"]) for r in again.data["revisions"] if r["packId"] == "IP-FIFO"]
+        self.assertEqual(len(fifo), 2)
+        self.assertNotEqual(fifo[0][1], "changed")
+        self.assertEqual(fifo[1], (2, "changed"))
+        self.assertEqual(again.data["changes"][0]["decidedBy"], "yn217")
+
+    def test_errors(self):
+        h = ipp.PackHistory(self.path)
+        with self.assertRaises(ValueError):
+            h.propose(self.old, self.rev, self.scopes, COMMON, " ")
+        e = h.propose(self.old, self.rev, self.scopes, COMMON, "r")
+        with self.assertRaises(ValueError):
+            h.decide(e["changeId"], "", True, self.rev)
+        h.decide(e["changeId"], "yn217", False)
+        self.assertEqual(h.data["changes"][0]["status"], "rejected")
+        with self.assertRaises(ValueError):
+            h.decide(e["changeId"], "yn217", True, self.rev)
+        silent = deepcopy(self.old)
+        silent["IP-FIFO"]["perspectives"][0]["question"] = "silent edit"
+        with self.assertRaises(ValueError):
+            h.record(silent)
+
+
+class ContractAndManifest(unittest.TestCase):
+    def setUp(self):
+        self.packs = ipp.load_packs()
+
+    def test_source_positive_examples_protocol_version(self):
+        packs = deepcopy(self.packs)
+        packs["IP-AXI"]["protocolVersion"] = "AXI4"
+        packs["IP-AXI"]["source"] = "issue #603"
+        packs["IP-AXI"]["perspectives"][0].update(source="issue #603 s2", positiveExamples=["ok"])
+        self.assertEqual(ipp.validate_packs(packs), [])
+        packs["IP-AXI"]["source"] = ""
+        packs["IP-AXI"]["perspectives"][0]["positiveExamples"] = "ok"
+        text = "\n".join(ipp.validate_packs(packs))
+        self.assertIn("source must be", text)
+        self.assertIn("positiveExamples must be a list", text)
+
+    def test_interface_adds_pack_and_unpinned_version_reported(self):
+        s = dict(scope("D", ["dma"]), interfaces=[{"name": "m_axi", "kind": "axi"}, {"name": "x", "kind": "gpu"}])
+        rows, _ = ipp.scope_plan(s, self.packs, COMMON)
+        self.assertEqual({r["packId"] for r in rows}, {"COMMON", "IP-DMA", "IP-AXI"})
+        found = {(i["issue"], i["interface"]) for i in ipp.scope_issues([s], self.packs) if "interface" in i}
+        self.assertEqual(found, {("protocol_version_unpinned", "m_axi"), ("unsupported_interface", "x")})
+
+    def test_equivalence_needs_approval(self):
+        members = [["IP-DMA", "DMA-04"], ["IP-AXI", "AXI-02"]]
+        base = dict(scope("D", ["dma", "axi"]))
+        unapproved = dict(base, equivalences=[{"members": members, "reason": "same"}])
+        self.assertEqual(len(ipp.scope_plan(unapproved, self.packs, COMMON)[0]), 46)
+        approved = dict(base, equivalences=[{"members": members, "reason": "same", "approvedBy": "yn217"}])
+        rows, _ = ipp.scope_plan(approved, self.packs, COMMON)
+        self.assertEqual(len(rows), 45)
+        merged = [r for r in rows if r.get("mergedFrom")]
+        self.assertEqual((merged[0]["perspectiveId"], merged[0]["mergedFrom"]), ("DMA-04", [["IP-AXI", "AXI-02"]]))
+
+    def test_manifest_roundtrip_and_validation(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "m.json"
+            good = {"scopes": [dict(scope("TOP", ["dma"], n=2), confirmedBy="yn217"),
+                               dict(scope("CH", ["fifo"], n=2), confirmedBy="yn217", parent="TOP")]}
+            ipp.save_manifest(path, good, self.packs)
+            loaded = ipp.load_manifest(path, self.packs)
+            self.assertEqual(loaded, json.loads(json.dumps(good)))
+            self.assertEqual(ipp.scope_tree(loaded), {"TOP": ["CH"], "CH": []})
+            bad = {"scopes": [scope("A", ["dma"], n=1), dict(scope("A", ["fifo"], n=1), parent="Z",
+                   equivalences=[{"members": [["a", "b"]]}], status="weird")]}
+            with self.assertRaises(ValueError) as cm:
+                ipp.save_manifest(path, bad, self.packs)
+            for needle in ("confirmed scope needs confirmedBy", "duplicate", "unknown parent", "equivalence needs", "status must"):
+                self.assertIn(needle, str(cm.exception))
 
 
 class Fixtures(unittest.TestCase):
@@ -149,7 +242,14 @@ class Fixtures(unittest.TestCase):
         self.assertEqual(len(cases), 9)
         for c in cases:
             self.assertIn(c["perspectiveId"], ids)
-            self.assertEqual(ipp.classify_result({"classification": "project_text", "answer": None}), c["expected"])
+            rows, _ = ipp.scope_plan(scope("S", [c["ipKind"]], profiles=["sync"]), packs, COMMON)
+            self.assertIn(c["perspectiveId"], [r["perspectiveId"] for r in rows], c["id"])
+            self.assertTrue(c["text"].strip() and c["decided"].strip() and c["text"] != c["decided"])
+            undecided = {"classification": "project_text", "sourceLocator": c["id"], "answer": c["answer"]}
+            self.assertEqual(ipp.classify_result(undecided), c["expected"], c["id"])
+            decided = dict(undecided, answer=c["decided"])
+            self.assertEqual(ipp.classify_result(decided), "explicit_project_text", c["id"])
+            self.assertEqual(ipp.classify_result(dict(decided, classification="ai")), "undetermined_candidate")
 
     def test_no_explicit_without_locator_or_class(self):
         self.assertEqual(ipp.classify_result({"classification": "project_text", "answer": "a"}), "undetermined_candidate")

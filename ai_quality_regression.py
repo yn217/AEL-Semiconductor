@@ -185,6 +185,59 @@ def _gates(metrics, t, known, n):
 
 
 
+def role_recall(required, detected):
+    """QA-D01..D03: unique required roles detected / required roles. Duplicates are counted, not credited."""
+    req, det = set(required), list(detected)
+    hit = len(req & set(det))
+    return dict(numerator=hit, denominator=len(req), recall=hit / len(req) if req else None,
+                duplicates=len(det) - len(set(det)))
+
+
+def false_alarm_rate(controls, flagged):
+    """QA-D04: normal controls flagged / controls. Flags outside the control set are ignored."""
+    ctl = set(controls)
+    n = len(ctl & set(flagged))
+    return dict(numerator=n, denominator=len(ctl), rate=n / len(ctl) if ctl else None)
+
+
+def gold_leaks(input_pack, gold):
+    """QA-D05: gold ids or digest appearing in any unit text of the model input."""
+    needles = [str(x) for x in list(gold.get('goldIds') or []) + [gold.get('goldDigest')] if x]
+    found = sorted({(u.get('unitId'), n) for u in input_pack.get('units', []) for n in needles
+                    if n in str(u.get('text', ''))}, key=str)
+    return dict(leaked=bool(found), hits=[dict(unitId=u, needle=n) for u, n in found])
+
+
+def verdict(run):
+    """QA-D07: PASS only for an executed run with zero failures; unexecuted is NOT_RUN."""
+    if run.get('executed') is not True:
+        return 'NOT_RUN'
+    failures = run.get('failures')
+    if type(failures) is not int or failures < 0:
+        return 'UNKNOWN'
+    return 'PASS' if failures == 0 else 'FAIL'
+
+
+def compare_baseline(base, other):
+    """QA-D08: compare only runs on the same input digest."""
+    if not base.get('inputDigest') or base.get('inputDigest') != other.get('inputDigest'):
+        raise ValueError('inputDigest differs or missing')
+    a, b = base.get('recall'), other.get('recall')
+    numeric = type(a) in (int, float) and type(b) in (int, float)
+    return dict(inputDigest=base['inputDigest'], baseModel=base.get('model'), model=other.get('model'),
+                recallDelta=b - a if numeric else None)
+
+
+def measure_candidates(cases):
+    """Measure candidates against fixed gold via ai_candidate_quality, and attach a verdict.
+    Not-run cases make the run unexecuted; generated-candidate count is never an accuracy."""
+    import ai_candidate_quality as acq
+    s = acq.summarize(cases)
+    run = dict(executed=s['total'] > 0 and s['undetermined'] == 0,
+               failures=s['misses'] + s['falsePositives'] + s['forbiddenHits'] + s['provenanceFailures'])
+    return dict(summary=s, verdict=verdict(run))
+
+
 CAUSES = ('retrieval_missing', 'context_missing', 'generation_error',
           'validation_error', 'review_error', 'scheduler_loss')
 UNKNOWN = 'unknown'
@@ -243,34 +296,6 @@ def compare_runs(before, after):
             regressed.append(cid)
     return dict(status='compared', newFalsePositives=new_fp, improvements=improved,
                 regressions=regressed, unmatched=sorted(set(b) ^ set(a)))
-
-
-def verdict(run):
-    """PASS only for an executed run with zero failures; an unexecuted or unmeasured run is never PASS."""
-    if run.get('executed') is not True:
-        return 'NOT_RUN' if run.get('executed') is False else 'UNKNOWN'
-    failures = run.get('failures')
-    if type(failures) is not int or failures < 0:
-        return 'UNKNOWN'
-    return 'PASS' if failures == 0 else 'FAIL'
-
-
-def gold_leaks(context, gold):
-    """context: {units:[{unitId, text}]}; gold: {goldIds[], goldDigest?}. Units whose text contains a gold id/digest."""
-    secrets = {s for s in list(gold.get('goldIds') or []) + [gold.get('goldDigest')] if s}
-    hits = [dict(unitId=u.get('unitId'), secret=s)
-            for u in context.get('units') or []
-            for s in sorted(secrets) if s in str(u.get('text', ''))]
-    return dict(leaked=bool(hits), hits=hits)
-
-
-def compare_baseline(base, other):
-    """Compare two runs on the same input only. recallDelta = other - base; None when either recall is missing."""
-    if not base.get('inputDigest') or base.get('inputDigest') != other.get('inputDigest'):
-        raise ValueError('inputDigest differs or missing')
-    a, b = base.get('recall'), other.get('recall')
-    delta = b - a if type(a) in (int, float) and type(b) in (int, float) else None
-    return dict(inputDigest=base['inputDigest'], recallDelta=delta)
 
 
 def check_gold_change(old, new, remeasured_digests=()):

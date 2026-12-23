@@ -15,7 +15,7 @@ import jsonschema
 
 import csr_model
 
-SCHEMA = json.loads((Path(__file__).resolve().parent / "schemas/interrupt-contract-candidate.schema.json").read_text(encoding="utf8"))
+SCHEMA = json.loads((Path(__file__).resolve().parent / "contracts/schemas/interrupt-contract-candidate.schema.json").read_text(encoding="utf8"))
 KINDS = {"InterruptSource": "interruptSource", "Route": "route", "ExceptionRule": "exceptionRule"}
 FIELDS = {
     "InterruptSource": ("triggerKind", "polarity", "domainRef", "pendingRule", "maskStage", "clearRule", "priorityRef"),

@@ -214,6 +214,88 @@ class InventoryTests(unittest.TestCase):
             inv.file_hash = real
         self.assertEqual((d["status"], d["diagnostics"][0]["code"]), ("STALE", "CHANGED_DURING_READ"))
 
+    FIXTURE_HASHES = {
+        500: "fa622e57dfefec0913fb8941b5f5dcb2cac8a4f452ef16599b1b0a1845c6d4d6",
+        1000: "288dc07a3d5090b98ff26ca359b57667fbe65ea1bd8b5aa812aeb5df3b5262c9",
+        2000: "93b1082b3cd6b33e211a39a5af06cdbdfcc52b0fa7ff6cd1f5e41abfbc23739b",
+    }
+
+    def test_fixed_fixtures_have_recorded_hashes(self):
+        import hashlib
+        for pages, expected in self.FIXTURE_HASHES.items():
+            make_pdf(self.root / "specs" / f"f{pages}.pdf", ["text"] * pages)
+            self.assertEqual(hashlib.sha256((self.root / "specs" / f"f{pages}.pdf").read_bytes()).hexdigest(),
+                             expected, pages)
+
+    def test_2000_page_fixture_detects_lost_and_duplicate_pages(self):
+        make_pdf(self.root / "specs" / "g.pdf", ["text"] * 2000)
+        d = self.doc(self.run_inv(), "g.pdf")
+        self.assertEqual((d["status"], d["expectedUnitCount"], len(d["units"])), ("IMPORTED", 2000, 2000))
+        path = self.root / "ledger" / inv.UNITS
+        lines = path.read_text().splitlines()
+        dropped = [ln for ln in lines if json.loads(ln)["unit"] != 1234]
+        self.assertEqual(len(dropped), 1999)
+        path.write_text("\n".join(dropped) + "\n")
+        report = self.run_inv()
+        self.assertEqual(report["reprocessedUnits"], 1)
+        self.assertEqual(self.doc(report, "g.pdf")["status"], "IMPORTED")
+        results = self.doc(report, "g.pdf")["units"]
+        self.assertEqual(inv.verify_units(dict(expectedUnitCount=2000), results[:-1] + [results[5]]),
+                         dict(missing=[2000], duplicate=[6], outOfRange=[]))
+
+    def test_same_document_id_for_different_sources_is_conflict(self):
+        (self.root / "specs" / "a.md").write_text("A")
+        (self.root / "specs" / "b.md").write_text("B")
+        real = inv._id
+        inv._id = lambda prefix, text, n: "DOC-SAME" if prefix == "DOC" else real(prefix, text, n)
+        try:
+            report = self.run_inv()
+        finally:
+            inv._id = real
+        for d in report["documents"]:
+            self.assertEqual(d["status"], "BLOCKED")
+            self.assertIn("ID_CONFLICT", [x["code"] for x in d["diagnostics"]])
+            self.assertNotIn("units", d)
+
+    def test_references_recorded_and_unresolved_kept(self):
+        (self.root / "specs" / "a.md").write_text("see Interface Spec Rev.B")
+        (self.root / "specs" / "i.md").write_text("iface")
+        refs = [dict(fromPath="specs/a.md", referenceText="Interface Spec", version="Rev.A",
+                     relativePath="specs/i.md"),
+                dict(fromPath="specs/a.md", referenceText="Interface Spec Rev.B", version="Rev.B",
+                     relativePath="specs/missing.md"),
+                dict(fromPath="specs/a.md", referenceText="Vendor Doc")]
+        report = self.run_inv(references=refs)
+        a = self.doc(report, "a.md")
+        listed = report["referenceDocuments"]
+        self.assertEqual([r["status"] for r in listed], ["RESOLVED", "UNRESOLVED", "UNRESOLVED"])
+        self.assertEqual(listed[0]["targetRevisionId"], self.doc(report, "i.md")["revisionId"])
+        self.assertEqual(listed[1]["declaredVersion"], "Rev.B")
+        self.assertFalse(listed[2]["retrievable"])
+        self.assertEqual([u["referenceText"] for u in report["unresolvedReferences"]],
+                         ["Interface Spec Rev.B", "Vendor Doc"])
+        self.assertTrue(all(u["fromDocumentId"] == a["documentId"] for u in report["unresolvedReferences"]))
+        self.assertEqual(self.run_inv()["unresolvedReferences"], [])
+
+    def test_manifest_identity_and_acquisition_fields(self):
+        (self.root / "specs" / "a.md").write_text("A")
+        first = self.run_inv(project_id="FIFO", profile_id="p1", now="2026-01-01T00:00:00Z")
+        self.assertEqual((first["projectId"], first["profileId"], first["acquiredAt"]),
+                         ("FIFO", "p1", "2026-01-01T00:00:00Z"))
+        self.assertEqual(self.doc(first, "a.md")["acquiredAt"], "2026-01-01T00:00:00Z")
+        for key, prefix in (("inventoryId", "INV-"), ("snapshotId", "SNAP-")):
+            self.assertTrue(first[key].startswith(prefix))
+        again = self.run_inv(project_id="FIFO", profile_id="p1", now="2026-02-02T00:00:00Z")
+        self.assertEqual((again["snapshotId"], again["inventoryId"]), (first["snapshotId"], first["inventoryId"]))
+        (self.root / "specs" / "a.md").write_text("B")
+        self.assertNotEqual(self.run_inv(project_id="FIFO", profile_id="p1")["snapshotId"], first["snapshotId"])
+        stored = json.loads((self.root / "ledger" / inv.LEDGER).read_text())
+        self.assertIn("unresolvedReferences", stored)
+
+    def test_unit_elapsed_time_recorded(self):
+        make_pdf(self.root / "specs" / "t.pdf", ["text"] * 2)
+        self.assertTrue(all(u["elapsedMs"] >= 0 for u in self.doc(self.run_inv(), "t.pdf")["units"]))
+
     def test_manifest_written_atomically_and_notice(self):
         (self.root / "specs" / "a.md").write_text("# REQ-1\n")
         report = self.run_inv()

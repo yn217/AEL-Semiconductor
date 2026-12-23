@@ -11,7 +11,7 @@ import json
 import unittest
 from pathlib import Path
 
-API = json.loads((Path(__file__).resolve().parents[1] / 'api' / 'openapi.json').read_text(encoding='utf8'))
+API = json.loads((Path(__file__).resolve().parents[1] / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 
 UNSCHEMATIZED = set()  # every operation with a documented success response now has a schema
 

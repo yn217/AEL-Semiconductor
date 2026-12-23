@@ -35,11 +35,11 @@ class ReadView(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_openapi_documents_route_served_by_serve(self):
-        spec = json.loads((ROOT / "api/openapi.json").read_text(encoding="utf-8"))
+        spec = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf-8"))
         op = spec["paths"]["/api/code-coverage/{snapshot}"]["get"]
         self.assertEqual(op["operationId"], "readCodeCoverage")
         self.assertTrue({"200", "400", "409"} <= set(op["responses"]))
-        self.assertIn("/api/code-coverage/", (ROOT / "serve.py").read_text(encoding="utf-8"))
+        self.assertIn("/api/code-coverage/", (ROOT / "src/sael/server/app.py").read_text(encoding="utf-8"))
 
     def test_app_wires_viewer_module_which_calls_the_api(self):
         app = (ROOT / "viewer/app/app.js").read_text(encoding="utf-8")

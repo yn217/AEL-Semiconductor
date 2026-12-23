@@ -9,7 +9,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-SCHEMA = Path(__file__).resolve().parent / "schemas/combination-record-candidate.schema.json"
+SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/combination-record-candidate.schema.json"
 KINDS = {"DomainDefinition": "domain", "ResourceDefinition": "resource",
          "ObservableDefinition": "observable", "OperationDefinition": "operation"}
 

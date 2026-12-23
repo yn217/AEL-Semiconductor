@@ -1,13 +1,20 @@
 from collections import Counter
 from copy import deepcopy
+import json
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from negative_decision import (applicability_issues, compare_review, coverage, decision_diagnostics, decision_issues,
-                               evaluate_condition, is_stale, rediscover_requirement, review_packet, search_outcome,
-                               search_trace_status, transition)
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import extraction_perspectives as E
+from extraction_review import BLIND_FORBIDDEN, SOURCE_UNDEFINED
+from negative_decision import (NEGATIVE, ND_REQUIRED, OPEN_STATES, REASONS, REQUIRED, SCOPES, STATES,
+                               applicability_issues, compare_review, coverage, decision_diagnostics, decision_issues,
+                               evaluate_condition, is_stale, missing_description_status, open_state_result,
+                               rediscover_requirement, review_packet, search_outcome, search_trace_status,
+                               to_obligation_result, transition)
 
 DEC = dict(obligationId="OBL-024", occurrenceId="OCC-001", perspectiveId="PER-024", perspectiveRevision=1,
            disposition="NO_REQUIREMENT",
@@ -175,6 +182,119 @@ class CoverageTest(unittest.TestCase):
         c = coverage(0, Counter(), Counter())
         self.assertIsNone(c["returnedRate"])
         self.assertIsNone(c["negativeApprovalRate"])
+
+
+TRACE_OK = dict(deliveredBy="harness", targetSet=["A", "B"], fetched=["A", "B"], unfetched=[], truncated=False,
+                topK=None)
+DONE = dict(relatedChaptersChecked=True, externalReferencesChecked=True, unresolvedExternalRefs=[])
+
+
+class UndefinedCandidateTest(unittest.TestCase):
+    def test_async_fifo_without_gray_becomes_undefined_candidate(self):
+        asy = {"fifo.clockMode": dict(value="async", approved=True)}
+        applies = evaluate_condition(RULE["RULE-FIFO-08"]["appliesWhen"], asy)
+        self.assertEqual(applies, "TRUE")
+        self.assertEqual(missing_description_status(TRACE_OK, 0, DONE, applies), "UNDEFINED_CANDIDATE")
+
+    def test_sync_fifo_is_only_a_not_applicable_candidate(self):
+        applies = evaluate_condition(RULE["RULE-FIFO-08"]["appliesWhen"], SYNC)
+        self.assertEqual(missing_description_status(TRACE_OK, 0, DONE, applies), "NOT_APPLICABLE_CANDIDATE")
+
+    def test_unknown_clock_domain_is_insufficient_context(self):
+        applies = evaluate_condition(RULE["RULE-FIFO-08"]["appliesWhen"], {})
+        self.assertEqual(missing_description_status(TRACE_OK, 0, DONE, applies), "INSUFFICIENT_CONTEXT")
+
+    def test_csr_priority_not_found_stays_open_until_followup(self):
+        # W1C vs HW set priority not found: NOT_FOUND until related chapters and external references are checked
+        self.assertEqual(missing_description_status(TRACE_OK, 0, dict(DONE, relatedChaptersChecked=False)), "NOT_FOUND")
+        self.assertEqual(missing_description_status(TRACE_OK, 0, dict(DONE, externalReferencesChecked=False)), "NOT_FOUND")
+        self.assertEqual(missing_description_status(TRACE_OK, 0, {}), "NOT_FOUND")
+        self.assertEqual(missing_description_status(TRACE_OK, 0, DONE), "UNDEFINED_CANDIDATE")
+
+    def test_unresolved_external_reference_blocks_candidate(self):
+        followup = dict(DONE, unresolvedExternalRefs=["EXT-1"])
+        self.assertEqual(missing_description_status(TRACE_OK, 0, followup), "INSUFFICIENT_CONTEXT")
+
+    def test_incomplete_search_and_found_never_become_candidates(self):
+        self.assertEqual(missing_description_status(dict(TRACE_OK, topK=5), 0, DONE), "NOT_FOUND_SEARCH_INCOMPLETE")
+        self.assertEqual(missing_description_status(TRACE_OK, 3, DONE), "FOUND")
+
+    def test_open_states_stay_uncertain_not_negative(self):
+        row = open_state_result(("S", "OCC-001", "PER-017", 1), "UNDEFINED_CANDIDATE", "W1C/HW set priority", ["EXT-1"])
+        self.assertEqual(row["disposition"], "UNCERTAIN")
+        with self.assertRaises(ValueError):
+            open_state_result(("S", "OCC-001", "PER-017", 1), "NO_REQUIREMENT", "x")
+
+
+class ExistingContractTest(unittest.TestCase):
+    def setUp(self):
+        self.library = E.common_library()
+        self.occ = [dict(occurrenceId="OCC-001", role="PRIMARY")]
+        self.ctx = deepcopy(CTX)
+        self.ctx["evidence"]["EVID-001"]["locatorRef"] = "LOC-1"
+        self.pid = "PER-024"
+
+    def test_no_requirement_row_matches_extraction_contract(self):
+        row = to_obligation_result(DEC, self.ctx, "S")
+        self.assertEqual(E._result_errors(row, CTX["occurrences"]["OCC-001"]["text"]), [])
+        self.assertEqual(row["disposition"], "NO_REQUIREMENT")
+        self.assertEqual(row["reviewState"], "PENDING")
+
+    def test_not_applicable_row_carries_scope_and_reason(self):
+        row = to_obligation_result(na(), self.ctx, "S")
+        self.assertEqual(E._result_errors(row, CTX["occurrences"]["OCC-001"]["text"]), [])
+        row.pop("applicableScope")
+        self.assertIn("not_applicable_scope_or_basis_invalid", E._result_errors(row, None))
+
+    def test_missing_locator_is_rejected_by_existing_check(self):
+        row = to_obligation_result(DEC, CTX, "S")
+        self.assertIn("evidence_incomplete", E._result_errors(row, None))
+
+    def test_open_state_row_is_valid_uncertain(self):
+        row = open_state_result(("S", "OCC-001", "PER-024", 1), "NOT_FOUND", "no priority text")
+        self.assertEqual(E._result_errors(row, None), [])
+
+    def test_review_state_follows_harness_decision_only(self):
+        self.assertEqual(to_obligation_result(DEC, self.ctx, "S", "APPROVED")["reviewState"], "APPROVED")
+        self.assertEqual(to_obligation_result(DEC, self.ctx, "S", "REVIEW_PENDING")["reviewState"], "PENDING")
+
+    def test_blind_packet_respects_blind_forbidden_inputs(self):
+        packet = review_packet(DEC, "OCC", "PER", "APP", "CTX")
+        self.assertFalse(set(BLIND_FORBIDDEN) & set(packet))
+
+    def test_dispositions_are_existing_vocabulary(self):
+        self.assertTrue(set(NEGATIVE) <= set(E.DISPOSITIONS))
+        self.assertIn("UNDEFINED_CANDIDATE", SOURCE_UNDEFINED)
+
+    def test_schema_matches_module_vocabulary(self):
+        schema = json.loads((ROOT / "contracts" / "schemas" / "negative-decision-candidate.schema.json")
+                            .read_text(encoding="utf-8"))
+        nd = schema["properties"]["negativeDecision"]["properties"]
+        self.assertEqual(set(nd["reasonCode"]["enum"]), REASONS)
+        self.assertEqual(set(nd["scope"]["enum"]), set(SCOPES))
+        self.assertEqual(set(schema["properties"]["disposition"]["enum"]), set(NEGATIVE))
+        self.assertEqual(set(schema["$defs"]["reviewLifecycle"]["enum"]), STATES)
+        self.assertEqual(set(schema["$defs"]["searchState"]["enum"]), OPEN_STATES)
+        self.assertEqual(set(schema["required"]), set(REQUIRED))
+        self.assertEqual(set(schema["properties"]["negativeDecision"]["required"]), set(ND_REQUIRED))
+
+    def test_coverage_keeps_expected_denominator_with_existing_counts(self):
+        rows = [to_obligation_result(DEC, self.ctx, "S"), to_obligation_result(na(), self.ctx, "S")]
+        c = coverage(10, Counter(r["disposition"] for r in rows), Counter(r["reviewState"] for r in rows))
+        self.assertEqual(c["expected"], 10)
+        self.assertEqual(c["negativeCount"], 2)
+
+
+class ScaleTest(unittest.TestCase):
+    def test_benchmark_runs_consistently_at_smallest_size(self):
+        done = subprocess.run([sys.executable, str(ROOT / "tests" / "benchmark_negative_decision.py"), "--pages", "20"],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        out = json.loads(done.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["negativeCount"], 100)
+        self.assertEqual(out["accepted"] + out["invalid"], 100)
+        self.assertEqual(out["reviewObligations"], out["accepted"])
+        self.assertTrue(out["consistent"])
 
 
 if __name__ == "__main__":

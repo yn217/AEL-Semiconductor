@@ -5,6 +5,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 from urllib.parse import unquote, urlsplit
 
+import domain_model
 import eda_capability
 import evidence
 import model_loader as loader
@@ -33,7 +34,27 @@ def registered_location(model, run, loc, paths):
     return paths.get(str(PurePosixPath(path)))
 
 
+def analysis_succeeded(run):
+    """SARIF invocations[].executionSuccessful; None when not stated for every invocation."""
+    invocations = run.get("invocations")
+    flags = [i.get("executionSuccessful") if isinstance(i, dict) else None for i in invocations] \
+        if isinstance(invocations, list) and invocations else [None]
+    if any(f is False for f in flags):
+        return False
+    return True if all(f is True for f in flags) else None
+
+
 def normalize(model, template, artifact, category):
+    return normalize_with_status(model, template, artifact, category)[0]
+
+
+def normalize_with_status(model, template, artifact, category):
+    """(manifest, import_status). Import success and analysis success are reported separately; no safety claim."""
+    manifest, run = _normalize(model, template, artifact, category)
+    return manifest, domain_model.import_status(True, analysis_succeeded(run), manifest["edaDiagnostics"])
+
+
+def _normalize(model, template, artifact, category):
     if category not in {"lint", "cdc", "rdc", "sta", "power", "other"}:
         raise ValueError("Invalid diagnostic category")
     manifest = loader.read_object(Path(template))
@@ -98,7 +119,7 @@ def normalize(model, template, artifact, category):
     _, errors = evidence.validate_run(model, manifest, evidence.input_digests(model))
     if errors:
         raise ValueError("; ".join(message for _, message in errors))
-    return manifest
+    return manifest, run
 
 
 def main():
@@ -111,10 +132,11 @@ def main():
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     model = loader.load(args.project, args.profile)
-    run = normalize(model, args.template, args.artifact, args.category)
+    run, status = normalize_with_status(model, args.template, args.artifact, args.category)
     with Path(args.output).open("x", encoding="utf-8") as stream:
         json.dump(run, stream, ensure_ascii=False, indent=2)
         stream.write("\n")
+    print(json.dumps(status))
 
 
 if __name__ == "__main__":

@@ -4,7 +4,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-SCHEMA = Path(__file__).resolve().parent / "schemas/clock-reset-domain-candidate.schema.json"
+SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/clock-reset-domain-candidate.schema.json"
 UNKNOWN = "unknown"
 _validator = None
 

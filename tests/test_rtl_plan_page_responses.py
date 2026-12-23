@@ -17,7 +17,7 @@ import model_loader
 import serve
 from task_router import ProviderSpec
 
-API = json.loads((ROOT / 'api' / 'openapi.json').read_text(encoding='utf8'))
+API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 PATH = '/api/v1/tasks/rtl/plans/{taskId}'
 
 

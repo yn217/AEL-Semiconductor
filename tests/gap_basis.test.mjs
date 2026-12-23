@@ -1,0 +1,23 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {basisLines} from '../viewer/features/operation-combination/gap-basis.mjs'
+
+const empty={specEvidence:[],implementationEvidence:[],unfetchedEvidence:[],unconfirmedEvidence:[],unknownEvidence:[]}
+
+test('RTL-only evidence is labelled as inference and not approvable',()=>{
+  const lines=basisLines({...empty,approvable:false,reason:'rtl_only',provenance:'implementation',implementationEvidence:['R']})
+  assert.ok(lines.includes('根拠由来: RTL由来(推定)'))
+  assert.ok(lines.includes('RTL由来(推定): R'))
+  assert.ok(lines.includes('RTL由来のみのため正本への承認に使えません。'))
+})
+
+test('unfetched specification is listed separately from fetched specification',()=>{
+  const lines=basisLines({...empty,approvable:true,reason:null,provenance:'specification',specEvidence:['A'],unfetchedEvidence:['B']})
+  assert.ok(lines.includes('取得済みの仕様: A'))
+  assert.ok(lines.includes('未取得の仕様: B'))
+  assert.ok(lines.includes('仕様根拠があるため承認できます。'))
+})
+
+test('missing basis renders nothing',()=>{
+  assert.deepEqual(basisLines(undefined),[])
+})

@@ -4832,7 +4832,7 @@
       "scope": "N/A",
       "sourceScope": null,
       "stage": "M1",
-      "state": "未着手",
+      "state": "試験合格",
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5096,7 +5096,7 @@
       "scope": "N/A",
       "sourceScope": null,
       "stage": "M2",
-      "state": "未着手",
+      "state": "実装",
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -5422,7 +5422,7 @@
       "scope": "N/A",
       "sourceScope": null,
       "stage": "M3",
-      "state": "未着手",
+      "state": "部分",
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [],

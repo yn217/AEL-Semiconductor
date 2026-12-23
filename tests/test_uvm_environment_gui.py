@@ -93,12 +93,12 @@ class ReadView(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_openapi_documents_route_served_by_serve(self):
-        spec = json.loads((ROOT / "api/openapi.json").read_text(encoding="utf-8"))
+        spec = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf-8"))
         op = spec["paths"]["/api/uvm-environment/{snapshot}/{source}"]["get"]
         self.assertEqual(op["operationId"], "readUvmEnvironment")
         self.assertTrue({"200", "400", "404", "409"} <= set(op["responses"]))
         self.assertIn("run", [p["name"] for p in op["parameters"]])
-        self.assertIn("/api/uvm-environment/", (ROOT / "serve.py").read_text(encoding="utf-8"))
+        self.assertIn("/api/uvm-environment/", (ROOT / "src/sael/server/app.py").read_text(encoding="utf-8"))
 
     def test_app_wires_viewer_module_which_calls_the_api(self):
         app = (ROOT / "viewer/app/app.js").read_text(encoding="utf-8")

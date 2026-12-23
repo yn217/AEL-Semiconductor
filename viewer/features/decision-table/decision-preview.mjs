@@ -2,6 +2,8 @@ import {createDecisionEditor} from './decision-editor.mjs'
 import {setupCombinationNavigation,takeCombinationResume} from '../../state/combination-navigation.mjs'
 
 const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
+const gapLabels={spec_missing:'仕様欠落',evidence_unconfirmed:'根拠未確認',conflict:'競合'}
+export function gapLabel(cell){return cell.gapKind?gapLabels[cell.gapKind]||cell.gapKind:null}
 const CSV_ROW_LIMIT=200n
 import {createEvaluationRun,describeEvaluation} from './decision-coverage.mjs'
 const CSV_PAGE_SIZE=100n
@@ -96,6 +98,12 @@ export function evidenceJumpBlock(data,snapshot){
     return '決定表の profile（'+data.profileId+'）が表示中の profile（'+snapshot.profileId+'）と異なるため、根拠を開けません。'
   return ''
 }
+export function evidenceLinkState(id,anchor,blocked){
+  return {text:id+(anchor?' · 原文へ':' · 根拠未解決'),disabled:!anchor||!!blocked}
+}
+export function relatedReviewLabel(reviewState){
+  return {approved:'承認済み',proposed:'候補'}[reviewState]||reviewState
+}
 export function valueLabel(value){
   if(value.kind==='literal')return value.value.type+': '+value.value.value
   if(value.kind==='expression')return value.text
@@ -138,9 +146,13 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
   for(let page=0;page<100&&cursor-start<10000n;page++){
     if(signal.aborted)throw Error('マトリクス集計を中止しました。')
     if(stopSignal?.aborted){stopped=true;break}
-    const data=await fetchPage(cursor)
+    const pending=fetchPage(cursor)
+    pending.catch(()=>{})
+    const data=stopSignal?await Promise.race([pending,new Promise(resolve=>{
+      if(stopSignal.aborted)resolve(null);else stopSignal.addEventListener('abort',()=>resolve(null),{once:true})
+    })]):await pending
     if(signal.aborted)throw Error('マトリクス集計を中止しました。')
-    if(stopSignal?.aborted){stopped=true;break}
+    if(stopSignal?.aborted||data===null){stopped=true;break}
     const count=BigInt(data.total)
     if((page&&count!==total)||count<cursor)throw Error('マトリクスのページ位置が無効です。')
     total=count
@@ -165,6 +177,19 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
   }
   return {cells,rowValues:[...rowValues],colValues:[...colValues],start,scanned:cursor,total,complete,stopped}
 }
+export function decisionRowDisplay(row,axes){
+  return {
+    caseId:row.id,
+    shortId:displayCaseId(row.id),
+    axes:axes.map(axis=>row.selections[axis]),
+    cells:row.cells.map(cell=>({outputId:cell.outputId,state:cell.specificationState,
+      stateLabel:stateLabels[cell.specificationState]||cell.specificationState,
+      gapKind:cell.gapKind??null,gapLabel:gapLabel(cell),
+      expectation:cell.expectationCandidates.map(valueLabel).join(' / '),
+      text:(gapLabel(cell)||stateLabels[cell.specificationState]||cell.specificationState)+' · '+
+        (cell.expectationCandidates.map(valueLabel).join(' / ')||'根拠なし')}))
+  }
+}
 export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
   const columns=['caseId',...axes,...outputs.flatMap(id=>[id+':state',id+':expectation']),'hasGap']
   const lines=header?[columns.map(formatDecisionCsvCell).join(',')]:[]
@@ -180,6 +205,18 @@ export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
     lines.push(values.map(formatDecisionCsvCell).join(','))
   }
   return (header?'\ufeff':'')+(lines.length?lines.join('\r\n')+'\r\n':'')
+}
+
+export function approvalImpactLines(value){
+  const lines=['変更された承認済み規則 '+value.changedRulesCount+' 件 · '+value.changedRules.join(', ')+
+    (value.domainOrOutputsChanged?' · 条件領域または出力が変更されています。':'')]
+  const count=Number(value.coverageChangedRulesCount||0)
+  if(count>0){
+    const ids=value.coverageChangedRules||[]
+    lines.push('軸の変更で適用範囲が変わる承認済み規則 '+count+' 件 · '+ids.join(', ')+(count>ids.length?' …':'')+
+      ' · 規則自体は未変更ですが、再レビューが必要です。')
+  }
+  return lines
 }
 
 export function setupDecisionPreview(button,{request,snapshot}){
@@ -273,9 +310,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
       note.textContent='基準版の承認 '+diff.baseApprovals.count+' 件 · '+diff.baseApprovals.ids.join(', ')+' · '+diff.approvalNote
       content.append(note)
       if(diff.approvalImpact){
-        const impact=document.createElement('p'), value=diff.approvalImpact
-        impact.textContent='変更された承認済み規則 '+value.changedRulesCount+' 件 · '+value.changedRules.join(', ')+(value.domainOrOutputsChanged?' · 条件領域または出力が変更されています。':'')
-        content.append(impact)
+        for(const text of approvalImpactLines(diff.approvalImpact)){
+          const impact=document.createElement('p');impact.textContent=text;content.append(impact)
+        }
       }
     }catch(error){if(ticket===diffTicket)content.textContent=error.message}
   }
@@ -583,7 +620,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   function inspect(cell,anchors,relatedLinks,row){
     detail.replaceChildren()
     const title=document.createElement('strong')
-    title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)
+    title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)+(gapLabel(cell)?' · '+gapLabel(cell):'')
     detail.append(title)
     const blocked=evidenceJumpBlock(lastData,snapshot)
     if(blocked){
@@ -659,8 +696,9 @@ export function setupDecisionPreview(button,{request,snapshot}){
       detail.append(p)
       for(const id of value.sourceAnchorRefs){
         const link=document.createElement('button'), anchor=anchors[id]
-        link.textContent=id+(anchor?' · 原文へ':' · 根拠未解決')
-        link.disabled=!anchor||!!blocked
+        const linkState=evidenceLinkState(id,anchor,blocked)
+        link.textContent=linkState.text
+        link.disabled=linkState.disabled
         link.onclick=()=>evidenceJump({artifact:anchor.artifact,span:anchor.span,search:true})
         detail.append(link)
         const related=relatedLinks[id]
@@ -670,7 +708,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
           detail.append(heading)
           for(const item of related.items){
             const source=document.createElement('button')
-            const review={approved:'承認済み',proposed:'候補'}[item.reviewState]||item.reviewState
+            const review=relatedReviewLabel(item.reviewState)
             source.textContent=item.requirementId+' · '+item.artifactKind+' · '+item.anchorId+' · '+review
             source.disabled=!!blocked
             source.onclick=()=>evidenceJump({
@@ -786,13 +824,13 @@ export function setupDecisionPreview(button,{request,snapshot}){
       state.textContent=(row.applicability==='excluded'?'承認済み対象外 · ':'')+
         states.map(s=>stateLabels[s]||s).join(' / ')
       tr.append(id,state)
-      for(const axis of data.axes){
-        const td=document.createElement('td');td.textContent=row.selections[axis];tr.append(td)
+      const display=decisionRowDisplay(row,data.axes)
+      for(const value of display.axes){
+        const td=document.createElement('td');td.textContent=value;tr.append(td)
       }
-      for(const cell of row.cells){
+      for(const cell of display.cells){
         const td=document.createElement('td'), action=document.createElement('button')
-        action.textContent=(stateLabels[cell.specificationState]||cell.specificationState)+' · '+
-          (cell.expectationCandidates.map(valueLabel).join(' / ')||'根拠なし')
+        action.textContent=cell.text
         td.append(action);tr.append(td)
       }
       body.append(tr)
@@ -881,6 +919,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
     const stop=matrixStop=new AbortController()
     const runId=matrixRun.begin(data.total,matrixStart)
     matrixStopButton.disabled=false
+    status.textContent='フィルタ範囲を集計中… · '+describeEvaluation(matrixRun.snapshot())
     matrixStopButton.onclick=()=>{
       if(!matrixRun.stop(runId))return
       stop.abort();matrixStopButton.disabled=true

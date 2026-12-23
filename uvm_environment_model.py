@@ -3,7 +3,7 @@ from functools import lru_cache
 import json
 from pathlib import Path
 
-SCHEMA = Path(__file__).with_name('schemas') / 'uvm-environment-candidate.schema.json'
+SCHEMA = Path(__file__).with_name('contracts') / 'schemas' / 'uvm-environment-candidate.schema.json'
 
 
 @lru_cache(maxsize=1)

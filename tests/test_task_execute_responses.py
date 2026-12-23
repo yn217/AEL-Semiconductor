@@ -23,7 +23,7 @@ from task_router import ProviderSpec
 from test_change_impact import ImpactProvider
 from test_checkpoint_task import CheckpointProvider
 
-API = json.loads((ROOT / 'api' / 'openapi.json').read_text(encoding='utf8'))
+API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 CHECKPOINT = '/api/v1/tasks/checkpoints/execute'
 IMPACT = '/api/v1/tasks/impacts/execute'
 RTL = '/api/v1/tasks/rtl/execute'

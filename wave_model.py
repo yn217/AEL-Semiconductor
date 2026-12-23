@@ -6,7 +6,7 @@ from pathlib import Path
 
 UNIT_FS = {"fs": 1, "ps": 10**3, "ns": 10**6, "us": 10**9, "ms": 10**12, "s": 10**15}
 UNIT_RE = re.compile(r"(1|10|100)(fs|ps|ns|us|ms|s)")
-SCHEMA = Path(__file__).resolve().parent / "schemas" / "waveform-analysis-candidate.schema.json"
+SCHEMA = Path(__file__).resolve().parent / "contracts" / "schemas" / "waveform-analysis-candidate.schema.json"
 
 ARTIFACT_KEYS = {"artifactRef", "runId", "format", "tickUnit", "sourceDigest", "signalTableRef", "coveredRanges"}
 BINDING_KEYS = {"waveSignalId", "instancePath", "declaredRange", "type", "aliasGroup", "rtlSignalRef", "quality"}

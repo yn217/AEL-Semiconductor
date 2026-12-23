@@ -266,7 +266,7 @@ def map_performance_candidates(model, registered):
     return map_configuration_candidates(model, registered)
 
 
-FUNCTIONAL_COVERAGE_SCHEMA =Path(__file__).resolve().parent / "schemas/functional-coverage-candidate.schema.json"
+FUNCTIONAL_COVERAGE_SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/functional-coverage-candidate.schema.json"
 
 
 def functional_coverage_digest(data):

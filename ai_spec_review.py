@@ -11,7 +11,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-SCHEMA = Path(__file__).resolve().parent / "schemas/ai-spec-review-candidate.schema.json"
+SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/ai-spec-review-candidate.schema.json"
 UNKNOWN = "unknown"
 _SPEC = "仕様原文"
 

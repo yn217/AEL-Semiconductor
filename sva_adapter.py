@@ -195,7 +195,7 @@ def page(result, offset=0, search=""):
                 total=len(items), nextOffset=offset+50 if offset+50 < len(items) else None)
 
 
-CANDIDATE_SCHEMA = Path(__file__).with_name("schemas") / "sva-assertion-candidate.schema.json"
+CANDIDATE_SCHEMA = Path(__file__).with_name("contracts") / "schemas" / "sva-assertion-candidate.schema.json"
 COUNTS = ("attemptCount", "nonvacuousPassCount", "vacuousCount", "failCount", "disabledCount", "pendingCount")
 
 

@@ -139,13 +139,13 @@ SPEC_FIELDS = {
 
 
 class ContractReconciliation(unittest.TestCase):
-    """Field-by-field check against schemas/record.schema.json (docs/19) and docs/89 8.2."""
+    """Field-by-field check against contracts/schemas/record.schema.json (docs/19) and docs/89 8.2."""
 
     @classmethod
     def setUpClass(cls):
         import json
-        cls.cand = json.loads((ROOT / "schemas/address-space-candidate.schema.json").read_text("utf8"))
-        cls.rec = json.loads((ROOT / "schemas/record.schema.json").read_text("utf8"))
+        cls.cand = json.loads((ROOT / "contracts/schemas/address-space-candidate.schema.json").read_text("utf8"))
+        cls.rec = json.loads((ROOT / "contracts/schemas/record.schema.json").read_text("utf8"))
 
     def resolve(self, schema, node):
         if isinstance(node, list):

@@ -1,12 +1,37 @@
 import assert from 'node:assert/strict'
 import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix,streamDecisionExport,interruptionMessage} from '../viewer/features/decision-table/decision-preview.mjs'
 import {displayCaseId,evidenceJumpBlock,valueLabel} from '../viewer/features/decision-table/decision-preview.mjs'
+{
+  const {decisionRowDisplay,gapLabel}=await import('../viewer/features/decision-table/decision-preview.mjs')
+  const mk=(state,gapKind)=>({outputId:'o',specificationState:state,gapKind,expectationCandidates:[]})
+  const row={id:'R1',selections:{a:'0'},cells:[mk('undefined','spec_missing'),mk('needs_review','evidence_unconfirmed'),mk('conflict','conflict'),mk('defined',null)]}
+  const shownCells=decisionRowDisplay(row,['a']).cells
+  assert.deepEqual(shownCells.map(c=>c.gapLabel),['仕様欠落','根拠未確認','競合',null])
+  assert.equal(new Set(shownCells.slice(0,3).map(c=>c.text)).size,3)
+  assert.doesNotMatch(shownCells[3].text,/仕様欠落|根拠未確認|競合/)
+  assert.equal(gapLabel({}),null)
+}
 const shown={snapshotId:'S1',profileId:'default'}
 assert.equal(evidenceJumpBlock({snapshotId:'S1',profileId:'default'},shown),'')
 assert.match(evidenceJumpBlock({snapshotId:'S0',profileId:'default'},shown),/S0.*S1/)
 assert.match(evidenceJumpBlock({snapshotId:'S1',profileId:'other'},shown),/other/)
 assert.match(evidenceJumpBlock({snapshotId:'S1'},shown),/profile/)
 assert.ok(evidenceJumpBlock(null,shown))
+{
+  const {evidenceLinkState,relatedReviewLabel}=await import('../viewer/features/decision-table/decision-preview.mjs')
+  const anchor={artifact:'spec',span:{start:1,end:2}}
+  const ok=evidenceLinkState('A1',anchor,'')
+  assert.equal(ok.disabled,false);assert.match(ok.text,/原文へ/)
+  const none=evidenceLinkState('A2',undefined,'')
+  assert.equal(none.disabled,true);assert.match(none.text,/根拠未解決/);assert.doesNotMatch(none.text,/原文へ/)
+  assert.equal(evidenceLinkState('A1',anchor,'版が異なります').disabled,true)
+  assert.equal(evidenceLinkState('A2',undefined,'x').disabled,true)
+  assert.equal(relatedReviewLabel('proposed'),'候補')
+  assert.equal(relatedReviewLabel('approved'),'承認済み')
+  assert.notEqual(relatedReviewLabel('proposed'),relatedReviewLabel('approved'))
+  assert.notEqual(relatedReviewLabel('proposed'),'承認済み')
+  assert.equal(relatedReviewLabel('rejected'),'rejected')
+}
 assert.equal(displayCaseId('DC-0123456789ABCDEF0123456789ABCDEF'), 'DC-01234567…CDEF')
 assert.equal(displayCaseId('CASE-12'), 'CASE-12')
 {
@@ -62,6 +87,18 @@ assert.equal(matrix.cells.get('1\x001').count,1)
 assert.equal(matrix.cells.get('1\x001').gapCount,0)
 assert.equal(matrix.cells.get('1\x00=bad').gapCount,1)
 assert.deepEqual(matrix.cells.get('1\x00=bad').states,{needs_review:1})
+
+{
+  const {approvalImpactLines}=await import('../viewer/features/decision-table/decision-preview.mjs')
+  const base={changedRulesCount:0,changedRules:[],domainOrOutputsChanged:true}
+  const none=approvalImpactLines({...base,coverageChangedRulesCount:0,coverageChangedRules:[]})
+  assert.equal(none.length,1)
+  assert.deepEqual(approvalImpactLines(base),none)
+  const lines=approvalImpactLines({...base,coverageChangedRulesCount:3,coverageChangedRules:['R1','R2']})
+  assert.equal(lines.length,2)
+  assert.match(lines[1],/3 件.*R1, R2 ….*再レビュー/)
+  assert.doesNotMatch(lines[0],/R1/)
+}
 
 console.log('Decision preview: PASS')
 const signal=new AbortController().signal
@@ -170,6 +207,28 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
   assert.deepEqual(seen,[1000n,2000n])
   assert.equal(partial.cells.size,2)
   assert.equal(partial.total,5000n)
+}
+{
+  // A stop returns at once with already aggregated rows even if the next page never answers.
+  const stop=new AbortController(),abort=new AbortController()
+  const mkRow=n=>({id:'R'+n,selections:{rst:'0',wr:String(n)},cells:[{outputId:'o',specificationState:'defined'}]})
+  const result=collectDecisionMatrix(cursor=>cursor===0n?
+    Promise.resolve({total:'5000',rows:[mkRow(0)],next:'1000'}):new Promise(()=>{}),
+  {rowAxis:'rst',colAxis:'wr',outputId:'o',signal:abort.signal,stopSignal:stop.signal})
+  await new Promise(r=>setTimeout(r,10))
+  stop.abort()
+  const partial=await result
+  assert.equal(partial.stopped,true)
+  assert.equal(partial.complete,false)
+  assert.equal(partial.scanned,1000n)
+  assert.equal(partial.cells.size,1)
+  // A rejected late page after the stop is swallowed.
+  const stop2=new AbortController()
+  const late=collectDecisionMatrix(()=>new Promise((_,reject)=>setTimeout(()=>reject(Error('late')),20)),
+    {rowAxis:'rst',colAxis:'wr',outputId:'o',signal:abort.signal,stopSignal:stop2.signal})
+  stop2.abort()
+  assert.equal((await late).stopped,true)
+  await new Promise(r=>setTimeout(r,40))
 }
 {
   const ac=new AbortController()

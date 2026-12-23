@@ -200,6 +200,7 @@ GAP_GROUPS = {
 # Only kinds that the GapRecord contract (docs/36 section 2) really defines are named;
 # an unconfirmed basis has no contract kind and stays None instead of being guessed.
 GAP_KINDS = {'undefined': 'missing_expected', 'conflict': 'conflicting_rules', 'basis_unconfirmed': None}
+GAP_CLASSES = {'undefined': 'spec_missing', 'basis_unconfirmed': 'evidence_unconfirmed', 'conflict': 'conflict'}
 
 
 def gap_candidates(model, group=None, *, case_id=None):
@@ -236,7 +237,7 @@ def gap_candidates(model, group=None, *, case_id=None):
             basis = sorted({a for e in selected for a in e['sourceAnchorRefs']})
             seed = json.dumps([case_id, finding['code'], refs, basis], ensure_ascii=False, separators=(',', ':'))
             records.append(dict(
-                id='GAP-' + sha256(seed.encode()).hexdigest()[:16].upper(), group=kind, kind=GAP_KINDS[kind],
+                id='GAP-' + sha256(seed.encode()).hexdigest()[:16].upper(), group=kind, gapClass=GAP_CLASSES[kind], kind=GAP_KINDS[kind],
                 code=finding['code'], caseRefs=[case_id], expectationRefs=refs, sourceAnchorRefs=basis,
                 expectations=[dict(id=e['id'], stepRef=e['stepRef'], phase=e['phase'], observable=e['observable'],
                                    value=e.get('value'), sourceAnchorRefs=e['sourceAnchorRefs'])
@@ -248,7 +249,10 @@ def gap_candidates(model, group=None, *, case_id=None):
 
 
 def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair=None, multi_ops=None, gaps_only=False,
-                     draft_revision=None):
+                     draft_revision=None, execution=None):
+    execution_states = ('all', 'not_run', 'stale', 'fail', 'pass', 'partial', 'inconclusive')
+    if execution is not None and execution not in execution_states:
+        raise ValueError('Invalid execution filter')
     if draft_revision is None:
         data, cases, pairs, preview_digest, indexes = load_interaction(model, indexed=True)
     else:
@@ -262,6 +266,24 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
         raise ValueError('Invalid interaction page')
     common = dict(title=data['title'], snapshotId=model.snapshot_id, previewDigest=preview_digest)
+    statuses = {}
+
+    def state_of(key):
+        if key not in statuses:
+            full = case_status(model, cases[key])
+            statuses[key] = dict(execution=full['execution']['state'], plan=full['plan']['state'],
+                                 specification=full['specification']['state'])
+        return statuses[key]
+
+    def select(ids):
+        if execution in (None, 'all'):
+            return ids
+        return type(ids)(key for key in ids if state_of(key)['execution'] == execution)
+
+    def with_state(entry):
+        if execution is not None:
+            entry['status'] = state_of(entry['id'])
+        return entry
     if multi_ops is not None:
         if (matrix is not None or pair is not None or case_id is not None or len(multi_ops) > 8
                 or len(set(multi_ops)) != len(multi_ops) or any(op not in data['operations'] for op in multi_ops)):
@@ -271,13 +293,14 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         if gaps_only:
             gaps, _, _ = _gap_index(model, cases, pairs, preview_digest)
             ids = tuple(key for key in ids if gaps[key])
+        ids = select(ids)
         return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
                     coverage=dict(mode='manual_registration', explored=len(indexes.multi_ids), maxOperations=8,
                                   unexpandedRange='not_enumerated', searchBound=None),
-                    cases=[dict(id=key, title=cases[key]['title'], operations=indexes.case_operations[key],
+                    cases=[with_state(dict(id=key, title=cases[key]['title'], operations=indexes.case_operations[key],
                                 occurrenceCount=len({(o['operationId'], o.get('transactionRef'))
                                                      for o in cases[key]['occurrences']}),
-                                gaps=list(gaps[key]) if gaps is not None else case_gaps(model, cases[key]))
+                                gaps=list(gaps[key]) if gaps is not None else case_gaps(model, cases[key])))
                            for key in ids[start:start+size]])
     if matrix is not None:
         row, col, kind = matrix
@@ -306,18 +329,20 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         if gaps_only:
             gaps, _, gap_pairs = _gap_index(model, cases, pairs, preview_digest)
             ids = gap_pairs.get((kind, left, right), ())
+        ids = select(ids)
         return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
-                    cases=[dict(id=key, title=cases[key]['title'],
+                    cases=[with_state(dict(id=key, title=cases[key]['title'],
                                 gaps=list(gaps[key]) if gaps is not None else case_gaps(model, cases[key]),
-                                pairs=relation_pairs(cases[key], kind, left, right))
+                                pairs=relation_pairs(cases[key], kind, left, right)))
                            for key in ids[start:start+size]])
     if case_id is None:
         gaps, ids = None, indexes.case_ids
         if gaps_only:
             gaps, ids, _ = _gap_index(model, cases, pairs, preview_digest)
+        ids = select(ids)
         return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
-                    cases=[dict(id=c['id'], title=c['title'],
-                                gaps=list(gaps[c['id']]) if gaps is not None else case_gaps(model, c))
+                    cases=[with_state(dict(id=c['id'], title=c['title'],
+                                gaps=list(gaps[c['id']]) if gaps is not None else case_gaps(model, c)))
                            for c in (cases[key] for key in ids[start:start+size])])
     if case_id not in cases:
         raise KeyError('Unknown interaction case')

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-API = json.loads((ROOT / 'api' / 'openapi.json').read_text(encoding='utf8'))
+API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 SOURCE = (ROOT / 'api_read.py').read_text(encoding='utf8')
 
 

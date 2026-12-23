@@ -82,6 +82,76 @@ class EdaTests(unittest.TestCase):
         legacy = {k: v for k, v in c.items() if k not in ("stage", "powerState")}
         self.assertEqual(eda.compare(legacy, dict(m, stage="pre_cts"))["status"], "pass")
 
+    def test_corner_and_domain_mismatch_stop_comparison(self):
+        c = dict(metric="power", operator="<=", value=5, unit="mW", scope="fifo", mode="idle",
+                 corner="ss", domain="clk", conditionsDigest="0"*64)
+        m = dict(c, value=4)
+        self.assertEqual(eda.compare(c, m)["status"], "pass")
+        self.assertEqual(eda.compare(c, dict(m, corner="ff")), dict(status="incomparable", reasons=["corner"]))
+        self.assertEqual(eda.compare(c, dict(m, domain="clk2")), dict(status="incomparable", reasons=["domain"]))
+        both = eda.compare(c, dict(m, corner="ff", domain="clk2", mode="active"))
+        self.assertEqual(both["status"], "incomparable")
+        self.assertEqual(both["reasons"], ["mode", "corner", "domain"])
+
+    def test_multiple_corners_judged_individually_and_missing_corner_not_pass(self):
+        def constraint(corner):
+            return dict(id="LIMIT-" + corner, metric="power", operator="<=", value=5, unit="mW", scope="fifo",
+                        mode="idle", corner=corner, domain="clk", conditionsDigest="0"*64, profiles=["default"])
+
+        def measurement(corner, value):
+            return dict(requirementId="REQ-1", metric="power", value=value, unit="mW", scope="fifo", mode="idle",
+                        corner=corner, domain="clk", conditionsDigest="0"*64, method="measured")
+
+        run = dict(id="EV-1", runId="r1", tool=dict(name="fixture", version="1"))
+        req = dict(id="REQ-1", kind="Requirement",
+                   edaConstraints=[constraint("ss"), constraint("ff"), constraint("tt")])
+
+        class Model:
+            profile = "default"
+            records = {"REQ-1": req}
+            by_kind = {"Requirement": [req]}
+            runs = {"EV-1": "current"}
+            eda_measurement_index = {("REQ-1", "power"): [(run, measurement("ss", 4)), (run, measurement("ff", 6))]}
+
+        pairs = {(r["constraint"]["corner"], r["measurement"]["corner"]): r["status"] for r in eda.rows(Model)}
+        self.assertEqual(pairs[("ss", "ss")], "pass")
+        self.assertEqual(pairs[("ff", "ff")], "fail")
+        self.assertEqual(pairs[("ss", "ff")], "incomparable")
+        self.assertEqual(pairs[("ff", "ss")], "incomparable")
+        self.assertEqual({s for (c, m), s in pairs.items() if c == "tt"}, {"incomparable"})
+
+    def test_per_corner_constraints_with_matching_measurements(self):
+        def constraint(corner):
+            return dict(id="LIMIT-" + corner, metric="power", operator="<=", value=5, unit="mW", scope="fifo",
+                        mode="idle", corner=corner, domain="clk", conditionsDigest="0"*64, profiles=["default"])
+
+        def measurement(corner, value):
+            return dict(requirementId="REQ-1", metric="power", value=value, unit="mW", scope="fifo", mode="idle",
+                        corner=corner, domain="clk", conditionsDigest="0"*64, method="measured")
+
+        # Each constraint is compared with every measurement of the metric; only same-corner pairs are comparable.
+        ss, ff = constraint("ss"), constraint("ff")
+        self.assertEqual(eda.compare(ss, measurement("ss", 4))["status"], "pass")
+        self.assertEqual(eda.compare(ff, measurement("ff", 6))["status"], "fail")
+        self.assertEqual(eda.compare(ff, measurement("ss", 4))["status"], "incomparable")
+
+        run = dict(id="EV-1", runId="r1", tool=dict(name="fixture", version="1"))
+        req = dict(id="REQ-1", kind="Requirement", edaConstraints=[ss, ff, constraint("tt")])
+
+        class Model:
+            profile = "default"
+            records = {"REQ-1": req}
+            by_kind = {"Requirement": [req]}
+            runs = {"EV-1": "current"}
+            eda_measurement_index = {("REQ-1", "power"): [(run, measurement("ss", 4))]}
+
+        out = list(eda.rows(Model))
+        by_pair = {(r["constraint"]["corner"], r["measurement"]["corner"]): r["status"] for r in out}
+        self.assertEqual(by_pair[("ss", "ss")], "pass")
+        self.assertEqual(by_pair[("ff", "ss")], "incomparable")
+        self.assertEqual(by_pair[("tt", "ss")], "incomparable")
+        self.assertNotIn("pass", [s for (c, mc), s in by_pair.items() if c != mc])
+
     def test_csv_to_evidence(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp) / "project"
@@ -117,6 +187,184 @@ class EdaTests(unittest.TestCase):
             row = eda.page(updated, req["id"])["items"][0]
             self.assertEqual(row["status"], "pass")
             self.assertEqual(row["margin"], "1")
+
+
+CONSTRAINT = dict(id="LIMIT-01", metric="power", operator="<=", value=5, unit="mW", scope="fifo", mode="idle",
+                  corner="ss", domain="clk", conditionsDigest="0"*64, profiles=["default"])
+
+
+def measurement(**over):
+    return dict(dict(requirementId="REQ-1", metric="power", value=4, unit="mW", scope="fifo", mode="idle",
+                     corner="ss", domain="clk", conditionsDigest="0"*64, method="measured",
+                     artifactId="ART-X", contentHash="a"*64, sourceLine=7), **over)
+
+
+def fake_model(meas, tool, state="current"):
+    run = dict(id="EV-1", runId="r1", tool=tool)
+    req = dict(id="REQ-1", kind="Requirement", edaConstraints=[CONSTRAINT])
+
+    class Model:
+        profile = "default"
+        records = {"REQ-1": req}
+        by_kind = {"Requirement": [req]}
+        runs = {"EV-1": state}
+        eda_measurement_index = {("REQ-1", "power"): [(run, m) for m in meas]}
+
+    return Model
+
+
+class IngestPathTests(unittest.TestCase):
+    def test_supported_tool_keeps_provenance(self):
+        row = list(eda.rows(fake_model([measurement()], dict(name="fixture", version="1"))))[0]
+        self.assertEqual(row["status"], "pass")
+        self.assertEqual(row["provenance"], dict(tool=dict(name="fixture", version="1"), artifactId="ART-X",
+                                                 contentHash="a"*64, sourceLine=7, capability="experimental"))
+
+    def test_unsupported_tool_version_is_informational(self):
+        for tool in (dict(name="fixture", version="unknown"), dict(name="fixture", version=""),
+                     dict(name="unknown", version="1")):
+            row = list(eda.rows(fake_model([measurement()], tool)))[0]
+            self.assertEqual(row["status"], "informational")
+            self.assertEqual(row["reason"], "EDA-152-E01")
+            self.assertEqual(row["comparison"]["status"], "pass")
+            self.assertEqual(row["provenance"]["capability"], "unsupported")
+            self.assertEqual(row["provenance"]["sourceLine"], 7)
+
+    def test_non_measured_or_stale_run_is_informational(self):
+        row = list(eda.rows(fake_model([measurement(method="model")], dict(name="f", version="1"))))[0]
+        self.assertEqual((row["status"], row["reason"]), ("informational", "model"))
+        row = list(eda.rows(fake_model([measurement()], dict(name="f", version="1"), state="stale")))[0]
+        self.assertEqual((row["status"], row["reason"]), ("informational", "stale"))
+
+    def test_different_conditions_incomparable_via_rows_and_page(self):
+        tool = dict(name="fixture", version="1")
+        variants = [dict(corner="ff"), dict(domain="clk2"), dict(mode="active"), dict(scope="top"),
+                    dict(conditionsDigest="1"*64), dict(unit="cycles")]
+        model = fake_model([measurement(**v) for v in variants], tool)
+        for source in (list(eda.rows(model)), eda.page(model, "REQ-1")["items"]):
+            self.assertEqual(len(source), len(variants))
+            for row in source:
+                self.assertEqual(row["status"], "incomparable")
+                self.assertNotIn("margin", row)
+                self.assertEqual(row["provenance"]["artifactId"], "ART-X")
+
+    def test_missing_measurement(self):
+        model = fake_model([], dict(name="f", version="1"))
+        self.assertEqual([r["status"] for r in eda.rows(model)], ["missing"])
+
+
+class ImportFixture:
+    def __init__(self, testcase, name, data, tool=("fixture", "1")):
+        tmp = TemporaryDirectory()
+        testcase.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name) / "project"
+        shutil.copytree(ROOT / "examples/sync_fifo", self.root)
+        path = self.root / "verif" / name
+        path.write_bytes(data if isinstance(data, bytes) else data.encode("utf8"))
+        artifact = record("Artifact", "ART-IN", artifactKind="log", path="verif/" + name, profiles=["default"],
+                          contentHash=hashlib.sha256(path.read_bytes()).hexdigest())
+        (self.root / ".sael/artifacts/ART-IN.json").write_text(json.dumps(artifact), "utf8")
+        self.model = model_loader.load(self.root)
+        run = dict(schemaVersion=1, kind="EvidenceRun", id="EV-IN", title="In", revision=1, lifecycle="draft",
+                   owner="fixture", runId="in-1", profileId="default", tool=dict(name=tool[0], version=tool[1]),
+                   seed=None, startedAt="2026-01-01T00:00:00Z", endedAt="2026-01-01T00:01:00Z",
+                   provenance="imported", artifacts=["ART-IN"], results=[],
+                   inputs=dict(evidence.input_digests(self.model), commandDigest="0"*64))
+        self.template = Path(tmp.name) / "t.json"
+        self.template.write_text(json.dumps(run), "utf8")
+
+
+def csv_text(rows, header=eda.CSV_FIELDS):
+    out = [",".join(header)]
+    for r in rows:
+        out.append(",".join(r))
+    return "\r\n".join(out) + "\r\n"
+
+
+GOOD_ROW = ["M1", "REQ-FIFO-003-A", "power", "0.004", "W", "fifo", "idle", "ss", "clk", "0"*64, "measured"]
+
+
+class CsvRejectionTests(unittest.TestCase):
+    def normalize(self, data):
+        fx = ImportFixture(self, "p.csv", data)
+        return eda.normalize(fx.model, fx.template, "ART-IN")
+
+    def test_good_csv_control(self):
+        out = self.normalize(csv_text([GOOD_ROW]))
+        self.assertEqual(out["edaMeasurements"][0]["sourceLine"], 2)
+        self.assertEqual(out["edaMeasurements"][0]["artifactId"], "ART-IN")
+
+    def test_column_mismatch_rejected(self):
+        swapped = list(eda.CSV_FIELDS)
+        swapped[0], swapped[1] = swapped[1], swapped[0]
+        for header in (swapped, list(eda.CSV_FIELDS[:-1]), list(eda.CSV_FIELDS) + ["extra"]):
+            with self.assertRaisesRegex(ValueError, "Expected CSV columns"):
+                self.normalize(csv_text([], header))
+
+    def test_short_and_long_rows_rejected(self):
+        for row in (GOOD_ROW[:-1], GOOD_ROW + ["extra"]):
+            with self.assertRaisesRegex(ValueError, "Invalid or oversized"):
+                self.normalize(csv_text([row]))
+
+    def test_multiline_and_blank_rows_rejected(self):
+        multiline = GOOD_ROW[:]
+        multiline[0] = '"M\n1"'
+        with self.assertRaisesRegex(ValueError, "Multiline or blank"):
+            self.normalize(csv_text([multiline]))
+        text = csv_text([GOOD_ROW]) + "\r\n" + ",".join(GOOD_ROW[:0] + ["M2"] + GOOD_ROW[1:]) + "\r\n"
+        with self.assertRaisesRegex(ValueError, "Multiline or blank"):
+            self.normalize(text)
+
+    def test_more_than_10000_rows_rejected(self):
+        line = ",".join(GOOD_ROW)
+        header = ",".join(eda.CSV_FIELDS)
+        with self.assertRaisesRegex(ValueError, "oversized"):
+            self.normalize(header + "\n" + "\n".join([line] * 10001) + "\n")
+
+    def test_bad_values_rejected(self):
+        for value in ("abc", "nan", "1e500"):
+            row = GOOD_ROW[:]
+            row[3] = value
+            with self.assertRaises(ValueError):
+                self.normalize(csv_text([row]))
+
+    def test_unsupported_tool_version_csv_imports_but_stays_informational(self):
+        fx = ImportFixture(self, "p.csv", csv_text([GOOD_ROW]), tool=("fixture", "unknown"))
+        out = eda.normalize(fx.model, fx.template, "ART-IN")
+        self.assertEqual(out["tool"]["version"], "unknown")
+        self.assertEqual(eda_capability.classify("fixture", "unknown", "ael-eda-csv", "1")["code"], "EDA-152-E01")
+
+
+class SarifRejectionTests(unittest.TestCase):
+    def report(self, **over):
+        base = {"version": "2.1.0", "runs": [{"tool": {"driver": {"name": "lint-tool", "version": "1"}},
+                                              "results": [{"ruleId": "L1", "message": {"text": "m"}}]}]}
+        return json.dumps(dict(base, **over))
+
+    def normalize(self, text, tool=("lint-tool", "1")):
+        fx = ImportFixture(self, "l.sarif", text, tool=tool)
+        return sarif_adapter.normalize(fx.model, fx.template, "ART-IN", "lint")
+
+    def test_good_control(self):
+        self.assertEqual(len(self.normalize(self.report())["edaDiagnostics"]), 1)
+
+    def test_unknown_tool_version_rejected_with_e01(self):
+        text = self.report(runs=[{"tool": {"driver": {"name": "lint-tool", "version": "unknown"}},
+                                  "results": []}])
+        with self.assertRaisesRegex(ValueError, "EDA-152-E01"):
+            self.normalize(text, tool=("lint-tool", "unknown"))
+
+    def test_non_2_1_0_version_rejected(self):
+        for version in ("2.0.0", "2.1", "3.0.0"):
+            with self.assertRaisesRegex(ValueError, "SARIF 2.1.0"):
+                self.normalize(self.report(version=version))
+
+    def test_tool_mismatch_and_multiple_runs_rejected(self):
+        with self.assertRaisesRegex(ValueError, "differs from the run template"):
+            self.normalize(self.report(), tool=("lint-tool", "2"))
+        run = json.loads(self.report())["runs"][0]
+        with self.assertRaisesRegex(ValueError, "SARIF 2.1.0"):
+            self.normalize(self.report(runs=[run, run]))
 
 
 if __name__ == "__main__":

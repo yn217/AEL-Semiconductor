@@ -48,10 +48,113 @@ def _quote_status(span, quote):
     return 'MISMATCH'
 
 
-def inspect_link(link, manifest, requirements, current_revisions=None):
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and abs(v) != float('inf')
+
+
+def _bbox_diags(locator, width, height, system):
+    box = locator.get('bbox')
+    if locator.get('coordinateSystem') != system:
+        return ['L3_COORDINATE_SYSTEM_MISMATCH']
+    if not (isinstance(box, (list, tuple)) and len(box) == 4 and all(_num(v) for v in box)):
+        return ['L3_BBOX_MALFORMED']
+    x0, y0, x1, y1 = box
+    if not (x0 < x1 and y0 < y1):
+        return ['L3_BBOX_MALFORMED']
+    if x0 < 0 or y0 < 0 or x1 > width or y1 > height:
+        return ['L3_BBOX_OUT_OF_RANGE']
+    return []
+
+
+def _check_pdf_bbox(locator, doc):
+    pages = doc.get('pages')
+    if not pages:
+        return ['L3_LOCATOR_KIND_UNCHECKED'], 'UNRESOLVED', None
+    page = pages.get(locator.get('page'))
+    if page is None or isinstance(locator.get('page'), bool):
+        return ['L3_PAGE_MISSING'], 'INVALID', None
+    d = _bbox_diags(locator, page['width'], page['height'], page.get('coordinateSystem'))
+    return d, 'INVALID' if d else 'VERIFIED', dict(page=locator.get('page'), bbox=locator.get('bbox'),
+                                                   coordinateSystem=locator.get('coordinateSystem'))
+
+
+def _check_figure_region(locator, doc):
+    assets = doc.get('assets')
+    if not assets:
+        return ['L3_LOCATOR_KIND_UNCHECKED'], 'UNRESOLVED', None
+    asset = assets.get(locator.get('assetId'))
+    if asset is None:
+        return ['L3_ASSET_MISSING'], 'INVALID', None
+    if asset.get('digest') != locator.get('assetDigest'):
+        return ['L2_ASSET_DIGEST_MISMATCH'], 'INVALID', None
+    d = _bbox_diags(locator, asset['width'], asset['height'], asset.get('coordinateSystem'))
+    return d, 'INVALID' if d else 'VERIFIED', dict(assetId=locator.get('assetId'), assetDigest=locator.get('assetDigest'),
+                                                   bbox=locator.get('bbox'), coordinateSystem=locator.get('coordinateSystem'))
+
+
+def _check_table_cell(locator, doc):
+    tables = doc.get('tables')
+    if not tables:
+        return ['L3_LOCATOR_KIND_UNCHECKED'], 'UNRESOLVED', None
+    table = tables.get(locator.get('tableId'))
+    if table is None:
+        return ['L3_TABLE_MISSING'], 'INVALID', None
+    row, col = locator.get('row'), locator.get('col')
+    diags = []
+    if type(row) is not int or type(col) is not int or not (0 <= row < table['rows'] and 0 <= col < table['cols']):
+        diags.append('L3_TABLE_CELL_OUT_OF_RANGE')
+    headers, notes = list(locator.get('headerRefs', ())), list(locator.get('footnoteRefs', ()))
+    if any(h not in table.get('headerRefs', ()) for h in headers):
+        diags.append('L3_TABLE_HEADER_REF_UNKNOWN')
+    if any(n not in table.get('footnoteRefs', ()) for n in notes):
+        diags.append('L3_TABLE_FOOTNOTE_REF_UNKNOWN')
+    refs = dict(tableId=locator.get('tableId'), row=row, col=col, headerRefs=headers, footnoteRefs=notes)
+    return diags, 'INVALID' if diags else 'VERIFIED', refs
+
+
+def _check_docx_path(locator, doc):
+    paths = doc.get('paths')
+    if not paths:
+        return ['L3_LOCATOR_KIND_UNCHECKED'], 'UNRESOLVED', None
+    ok = locator.get('path') in paths
+    return ([] if ok else ['L3_DOCX_PATH_MISSING']), 'VERIFIED' if ok else 'INVALID', dict(path=locator.get('path'))
+
+
+def _element_checker(kind):
+    def check(locator, doc):
+        registry = (doc.get('elements') or {}).get(kind)
+        if not registry:
+            return ['L3_LOCATOR_KIND_UNCHECKED'], 'UNRESOLVED', None
+        info = registry.get(locator.get('elementId'))
+        if info is None:
+            return ['L3_ELEMENT_MISSING'], 'INVALID', None
+        diags = []
+        if kind == 'CSR_FIELD' and 'bitRange' in locator:
+            r, width = locator['bitRange'], info.get('width')
+            if not (isinstance(r, (list, tuple)) and len(r) == 2 and all(type(v) is int for v in r)
+                    and 0 <= r[0] <= r[1] and (width is None or r[1] < width)):
+                diags.append('L3_BIT_RANGE_INVALID')
+        if kind == 'WAVEFORM_EVENT' and 'interval' in locator:
+            r = locator['interval']
+            if not (isinstance(r, (list, tuple)) and len(r) == 2 and all(_num(v) for v in r) and r[0] <= r[1]):
+                diags.append('L3_INTERVAL_INVALID')
+        refs = {k: locator[k] for k in ('elementId', 'bitRange', 'interval') if k in locator}
+        return diags, 'INVALID' if diags else 'VERIFIED', refs
+    return check
+
+
+REGION_KINDS = frozenset({'PDF_BBOX', 'FIGURE_REGION'})
+LOCATOR_CHECKERS = {'PDF_BBOX': _check_pdf_bbox, 'FIGURE_REGION': _check_figure_region,
+                    'TABLE_CELL': _check_table_cell, 'DOCX_PATH': _check_docx_path,
+                    'WAVEFORM_EVENT': _element_checker('WAVEFORM_EVENT'),
+                    'FSM_TRANSITION': _element_checker('FSM_TRANSITION'),
+                    'CSR_FIELD': _element_checker('CSR_FIELD')}
+
+
+def inspect_link(link, manifest, requirements, current_revisions=None, role_field_map=None):
     """Return diagnostics and computed statuses for one link; input statuses are not trusted."""
     diags, loc, quote = [], 'PENDING', 'UNKNOWN'
-    ambiguous = []
+    ambiguous, locator_refs, recognition = [], None, 'NOT_APPLICABLE'
     req = requirements.get(link.get('requirementDraftId'))
     if req is None:
         diags.append('L1_REQUIREMENT_MISSING')
@@ -79,9 +182,17 @@ def inspect_link(link, manifest, requirements, current_revisions=None):
         diags.append('L2_REVISION_SUPERSEDED')
         loc = 'STALE'
     elif locator.get('kind') not in TEXT_KINDS:
-        # Page/bbox, table cell, figure region etc. need a kind-specific checker; no guessing.
-        diags.append('L3_LOCATOR_KIND_UNCHECKED')
-        loc, quote = 'UNRESOLVED', 'NOT_TEXT'
+        # Kind-specific structural check; without a manifest registry for the kind nothing is guessed.
+        checker = LOCATOR_CHECKERS.get(locator.get('kind'))
+        quote = 'NOT_TEXT'
+        if checker is None:
+            diags.append('L3_LOCATOR_KIND_UNCHECKED')
+            loc = 'UNRESOLVED'
+        else:
+            cdiags, loc, locator_refs = checker(locator, doc)
+            diags.extend(cdiags)
+            if loc == 'VERIFIED':
+                recognition = 'UNRECOGNIZED' if locator.get('kind') in REGION_KINDS else 'NOT_APPLICABLE'
     else:
         text = doc.get('text', '')
         s, e = locator.get('start'), locator.get('end')
@@ -97,6 +208,9 @@ def inspect_link(link, manifest, requirements, current_revisions=None):
                 ambiguous = find_occurrences(text, link.get('quote', ''))
             elif _has_second_occurrence(text, link.get('quote', '')):
                 diags.append('L4_QUOTE_AMBIGUOUS_OCCURRENCES')
+    allowed = (role_field_map or {}).get(link.get('fieldPath'))
+    if allowed is not None and role in SUPPORT_ROLES and role not in allowed:
+        diags.append('L5_ROLE_FIELD_MISMATCH')
     review = link.get('reviewStatus', 'PENDING')
     if review == 'APPROVED' and (link.get('proposedBy') == 'AI' and not link.get('approvedBy')):
         review = 'PENDING'
@@ -106,7 +220,8 @@ def inspect_link(link, manifest, requirements, current_revisions=None):
         diags.append('REVIEW_APPROVAL_DROPPED')
     return dict(linkId=link.get('linkId'), locationStatus=loc, quoteStatus=quote,
                 semanticStatus=link.get('semanticStatus', 'PENDING'), reviewStatus=review,
-                diagnostics=diags, quoteCandidates=ambiguous)
+                diagnostics=diags, quoteCandidates=ambiguous, locatorRefs=locator_refs,
+                recognitionStatus=recognition)
 
 
 def _is_valid_support(link, res):
@@ -134,13 +249,40 @@ def _union_length(ranges):
     return total + (cur_e - cur_s if cur_e is not None else 0)
 
 
+def review_obligations(links, results):
+    """L6 semantic-review obligations; ids are derived from linkId, never chosen by AI."""
+    out = []
+    for l in links:
+        res = results[l['linkId']]
+        if not res.get('counted', True) or res['locationStatus'] != 'VERIFIED' or l.get('role') == CONTEXT:
+            continue
+        reasons = ['QUOTE_MATCH_IS_NOT_SEMANTIC_SUPPORT']
+        if res['quoteStatus'] == 'NOT_TEXT':
+            reasons.append('NON_TEXT_LOCATION_ONLY')
+        if res['recognitionStatus'] == 'UNRECOGNIZED':
+            reasons.append('FIGURE_SEMANTICS_UNRECOGNIZED')
+        if res['quoteStatus'] in ('NORMALIZED', 'PARTIAL'):
+            reasons.append('QUOTE_NOT_EXACT')
+        if 'L4_QUOTE_AMBIGUOUS_OCCURRENCES' in res['diagnostics']:
+            reasons.append('QUOTE_AMBIGUOUS')
+        if 'L5_ROLE_FIELD_MISMATCH' in res['diagnostics']:
+            reasons.append('ROLE_FIELD_MISMATCH_CANDIDATE')
+        if res['semanticStatus'] in ('PARTIALLY_SUPPORTED', 'CONTRADICTED', 'UNCERTAIN'):
+            reasons.append('SEMANTIC_' + res['semanticStatus'])
+        if res['semanticStatus'] == 'SUPPORTED' and res['reviewStatus'] == 'APPROVED' and len(reasons) == 1:
+            continue
+        out.append(dict(obligationId='L6-' + l['linkId'], linkId=l['linkId'], level='L6',
+                        reasons=reasons, status='PENDING'))
+    return out
+
+
 def build_ledger(links, manifest, requirements, sections, current_revisions=None,
-                 denominator_provisional=False):
+                 denominator_provisional=False, role_field_map=None):
     """Index links both ways and compute unmapped sections / under-evidenced fields."""
     results, seen, duplicates = {}, {}, []
     by_field, by_section = defaultdict(list), defaultdict(list)
     for link in links:
-        res = inspect_link(link, manifest, requirements, current_revisions)
+        res = inspect_link(link, manifest, requirements, current_revisions, role_field_map)
         key = _dedupe_key(link)
         if key in seen:
             res['diagnostics'].append('DUPLICATE_LINK')
@@ -157,6 +299,12 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
         by_field[(l['requirementDraftId'], l['fieldPath'])].append(l['linkId'])
 
     link_by_id = {l['linkId']: l for l in links}
+    non_text = defaultdict(list)
+    for l in links:
+        r = results[l['linkId']]
+        if r['counted'] and r['quoteStatus'] == 'NOT_TEXT' and r['locationStatus'] == 'VERIFIED' \
+                and l.get('role') in SUPPORT_ROLES:
+            non_text[(l['requirementDraftId'], l['fieldPath'])].append(l['linkId'])
     index = defaultdict(list)
     for l in valid + contradicts:
         if l['locator'].get('kind') in TEXT_KINDS:
@@ -213,15 +361,20 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
                 status = 'EVIDENCED'
             elif spec.get('absent') or spec.get('unspecified'):
                 status = 'NOT_APPLICABLE'
+            elif non_text.get((rid, path)):
+                status = 'NON_TEXT_CANDIDATE_ONLY'
             elif origin == 'INFERRED':
                 status = 'INFERENCE_PREMISE_MISSING'
             else:
                 status = 'NO_EVIDENCE'
             field_rows.append(dict(requirementDraftId=rid, fieldPath=path, origin=origin,
-                                   status=status, supportLinkIds=support, contradictLinkIds=contra))
+                                   status=status, supportLinkIds=support, contradictLinkIds=contra,
+                                   nonTextCandidateLinkIds=non_text.get((rid, path), [])))
     needing = [f for f in field_rows if f['status'] != 'NOT_APPLICABLE']
-    approvable = {rid: all(f['status'] == 'EVIDENCED' for f in needing if f['requirementDraftId'] == rid
-                           and f['origin'] == 'EXPLICIT') for rid in requirements}
+    approvable = dict.fromkeys(requirements, True)
+    for f in needing:
+        if f['origin'] == 'EXPLICIT' and f['status'] != 'EVIDENCED':
+            approvable[f['requirementDraftId']] = False
 
     def rate(n, d):
         return None if d == 0 else n / d
@@ -245,6 +398,8 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
                                            for i in ids}) for sid, ids in by_section.items()},
         requirementToSources={f'{rid}{path}': ids for (rid, path), ids in by_field.items()},
         sections=section_rows, fields=field_rows, approvable=approvable,
+        reviewObligations=review_obligations(links, results),
+        l5Configured=role_field_map is not None,
         unmappedSections=[r['sectionId'] for r in section_rows if r['status'] == 'UNMAPPED'],
         metrics=metrics)
 

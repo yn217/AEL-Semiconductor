@@ -9,9 +9,9 @@ from contextlib import closing
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-V1 = ROOT / "db/index-v1.sql"
-OLD_M2 = ROOT / "db/combination-index-candidate.sql"
-TYPED = ROOT / "db/combination-index-typed-candidate.sql"
+V1 = ROOT / "contracts/db/index-v1.sql"
+OLD_M2 = ROOT / "contracts/db/combination-index-candidate.sql"
+TYPED = ROOT / "contracts/db/combination-index-typed-candidate.sql"
 COMB_KINDS = ("DecisionTable", "OperationDefinition", "InteractionCase", "ExplorationPlan",
               "GapRecord", "GapAction", "DomainDefinition", "ResourceDefinition",
               "ObservableDefinition", "CaseAssessment")
@@ -83,6 +83,60 @@ def _check(db):
         raise MigrationRejected("integrity")
     if db.execute("PRAGMA foreign_key_check").fetchall():
         raise MigrationRejected("foreign_key")
+
+
+def _prev(live):
+    return Path(str(live) + ".prev")
+
+
+def _rolled_back(live):
+    return Path(str(live) + ".rolledback")
+
+
+def activate(live, stage):
+    """Switch `live` (v1/old M2) to a verified typed `stage`; the old file is kept as <live>.prev."""
+    live, stage = Path(live), Path(stage)
+    if not live.exists() or not stage.exists():
+        raise MigrationRejected("missing_file")
+    if classify(stage) != "m2_typed":
+        raise MigrationRejected("stage_not_typed")
+    if classify(live) not in ("v1", "m2_old"):
+        raise MigrationRejected("live_not_old")
+    with closing(_open(stage, True)) as db:
+        _check(db)
+    prev = _prev(live)
+    if prev.exists():
+        raise MigrationRejected("prev_exists")
+    import os
+    os.replace(live, prev)
+    try:
+        os.replace(stage, live)
+    except BaseException:
+        os.replace(prev, live)
+        raise
+    return live
+
+
+def rollback(live):
+    """Restore the old file kept by activate(); the typed file is kept as <live>.rolledback."""
+    import os
+    live = Path(live)
+    prev, kept = _prev(live), _rolled_back(live)
+    if not prev.exists():
+        raise MigrationRejected("no_prev")
+    if kept.exists():
+        raise MigrationRejected("rolledback_exists")
+    if classify(prev) not in ("v1", "m2_old"):
+        raise MigrationRejected("prev_not_old")
+    if not live.exists() or classify(live) != "m2_typed":
+        raise MigrationRejected("live_not_typed")
+    os.replace(live, kept)
+    try:
+        os.replace(prev, live)
+    except BaseException:
+        os.replace(kept, live)
+        raise
+    return live
 
 
 def migrate_index(source, stage, cancel=None, _interrupt_after=None):

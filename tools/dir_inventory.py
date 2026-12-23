@@ -15,8 +15,110 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEDGER = os.path.join(ROOT, "inventory", "dir-migration-ledger.json")
-DEFAULT_BASE = "b3d228cbd39d9587abffe617c85b698ccb42038b"
 OWNER_UNASSIGNED = "unassigned"
+OWNER_POLICY = (
+    "全件 owner=unassigned。リポジトリに担当者・チーム・CODEOWNERS の定義が無く、"
+    "所有者の割当規則は仕様に無いため推測で割り当てない。割当は別途の判断事項。"
+)
+DEFAULT_BASE = "4411e8ff05adb6b43feca1b409d19fe9064c3524"
+BASELINE = os.path.join(ROOT, "inventory", "baseline-test-results.json")
+BASELINE_STATUSES = ("pass", "fail", "not-run")
+
+
+def check_baseline(ledger, path=BASELINE):
+    """Validate the pre-move test result record against the ledger's base SHA."""
+    errors = []
+    if not os.path.exists(path):
+        return ["baseline test result file missing"]
+    with open(path, encoding="utf-8") as f:
+        rec = json.load(f)
+    if rec.get("base_sha") != ledger["base_sha"]:
+        errors.append("baseline base_sha differs from ledger base_sha")
+    status = rec.get("status")
+    if status not in BASELINE_STATUSES:
+        errors.append("baseline status invalid: %r" % (status,))
+    elif status == "not-run":
+        if not rec.get("not_run_reason"):
+            errors.append("baseline not-run without reason")
+    else:
+        for k in ("command", "total", "passed", "failed"):
+            if rec.get(k) in (None, ""):
+                errors.append("baseline %s missing" % k)
+        if status == "pass" and rec.get("failed") not in (0, None):
+            errors.append("baseline pass with failures")
+    return errors
+
+
+def viewer_new_path(path):
+    """Map a flat viewer/<name> path to its DIR-04 location via viewer_paths.MOVED."""
+    if ROOT not in sys.path:
+        sys.path.insert(0, ROOT)
+    from viewer_paths import MOVED
+
+    name = path[len("viewer/"):]
+    return "viewer/" + MOVED[name] if name in MOVED else path
+
+
+def apply_viewer_layout(entries):
+    """Point viewer-source new_path and viewer depends_on at the DIR-04 layout."""
+    for e in entries:
+        if e["category"] == "viewer-source":
+            e["new_path"] = viewer_new_path(e["old_path"])
+        e["depends_on"] = [
+            viewer_new_path(d) if d.startswith("viewer/") else d for d in e["depends_on"]
+        ]
+    return entries
+
+
+def check_viewer_layout(ledger):
+    """Return errors where the ledger disagrees with viewer_paths.MOVED or viewer/assets."""
+    errors = []
+    for e in ledger["entries"]:
+        if e["category"] == "viewer-source":
+            want = viewer_new_path(e["old_path"])
+            if want == e["old_path"] and e["old_path"][len("viewer/"):] not in _moved():
+                errors.append("viewer file not in MOVED: " + e["old_path"])
+            elif e["new_path"] != want:
+                errors.append("viewer new_path differs from MOVED: " + e["old_path"])
+        for d in e["depends_on"]:
+            if d.startswith("viewer/") and d[len("viewer/"):] in _moved():
+                errors.append("viewer depends_on uses old path: " + d)
+    return errors
+
+
+def contract_moves():
+    """Old schemas|api|db path -> contracts/ path, from contracts/LEDGER.json (DIR-05)."""
+    with open(os.path.join(ROOT, "contracts", "LEDGER.json"), encoding="utf-8") as f:
+        return {e["legacy_path"]: e["path"] for e in json.load(f)["entries"]}
+
+
+def apply_contract_layout(entries):
+    moves = contract_moves()
+    for e in entries:
+        if e["category"] == "contract" and e["old_path"] in moves:
+            e["new_path"] = moves[e["old_path"]]
+    return entries
+
+
+def check_contract_layout(ledger):
+    """Return errors where a contract entry's new_path disagrees with contracts/LEDGER.json."""
+    moves = contract_moves()
+    errors = []
+    for e in ledger["entries"]:
+        if e["category"] != "contract":
+            continue
+        if e["old_path"] not in moves:
+            errors.append("contract not in contracts/LEDGER.json: " + e["old_path"])
+        elif e["new_path"] != moves[e["old_path"]]:
+            errors.append("contract new_path differs from contracts/LEDGER.json: " + e["old_path"])
+    return errors
+
+
+def _moved():
+    viewer_new_path("viewer/x")
+    from viewer_paths import MOVED
+
+    return MOVED
 
 
 def git(*args):
@@ -159,9 +261,15 @@ def build(base):
         "target_layout_status": "candidate",
         "note": (
             "new_path は候補。目的配置の正式決定文書が無いため、spec-doc/contract/example/evidence/"
-            "viewer/tool は位置不変、ルート直下のPythonモジュールとtests直下のみ移設候補とした。"
+            "tool は位置不変、ルート直下のPythonモジュールとtests直下のみ移設候補とした。"
+            "viewer は viewer_paths.MOVED の DIR-04 配置（app/components/features/rendering/state/"
+            "workers/services/styles）を new_path とし、depends_on も新パス。viewer/assets は置くべき"
+            "ファイルが無い（画像・フォント等の静的資産が viewer/ に存在しない）ため作らない。"
+            "contract は contracts/{schemas,api,db}/ へ内容不変で移設済み（contracts/LEDGER.json が"
+            "旧新パス・official/candidate・sha256 の正本）。"
             "owner は未割当。移設は本台帳のPRとは別PRで行う。"
         ),
+        "owner_policy": OWNER_POLICY,
         "summary": {
             "files": len(rows),
             "hold": sum(1 for r in rows if r["category"] == "unclassified-hold"),
@@ -169,7 +277,7 @@ def build(base):
         },
         "duplicate_groups": duplicates,
         "docs_number_collisions": {k: v for k, v in sorted(docs_nums.items()) if len(v) > 1},
-        "entries": rows,
+        "entries": apply_contract_layout(apply_viewer_layout(rows)),
     }
 
 
@@ -200,6 +308,10 @@ def check(ledger_path=LEDGER):
             errors.append("reason on non-hold: " + e["old_path"])
         if e["status"] not in ("official", "candidate"):
             errors.append("bad status: " + e["old_path"])
+        if e.get("owner") == OWNER_UNASSIGNED and not ledger.get("owner_policy"):
+            errors.append("unassigned owner without stated reason: " + e["old_path"])
+    errors += check_viewer_layout(ledger)
+    errors += check_contract_layout(ledger)
     return errors
 
 

@@ -2,6 +2,7 @@
 
 Expected values are fixed by docs/88 and tests/contracts/ai-harness-cases.json, not copied from
 implementation output. Tests that fail stay failing; none is skipped or marked expectedFailure.
+QA-D01..D08 run through the acceptance entry `ai_quality_regression`.
 """
 import importlib
 import json
@@ -237,6 +238,48 @@ class QAD(unittest.TestCase):
         self.assertEqual(q.compare_baseline(a, b)['recallDelta'], 0.25)
         with self.assertRaises(ValueError):
             q.compare_baseline(a, dict(b, inputDigest='y'))
+
+
+class QAIntegration(unittest.TestCase):
+    def test_resume_without_loss_passes_expected_keys(self):
+        r, ks = run_with(3)
+        self.assertEqual(sorted(GenerationRun.from_json(r.to_json(), expected_keys=ks).targets), sorted(ks))
+
+    def test_counts_total_unknown_until_enumeration_done(self):
+        keys = [key(n) for n in range(10)]
+        r = GenerationRun('S1', 'P', iter(keys))
+        r.next_batch(budget=3)
+        self.assertIsNone(r.counts()['targetsTotal'])
+        r.enumerate_targets()
+        self.assertEqual(r.counts()['targetsTotal'], 10)
+
+    def test_gold_leak_by_digest_and_unit_id(self):
+        out = qa().gold_leaks({'units': [{'unitId': 'u9', 'text': 'x dg y'}]}, {'goldIds': [], 'goldDigest': 'dg'})
+        self.assertEqual(out['hits'], [{'unitId': 'u9', 'needle': 'dg'}])
+
+    def test_verdict_unknown_failures_not_pass(self):
+        self.assertEqual(qa().verdict({'executed': True}), 'UNKNOWN')
+        self.assertEqual(qa().verdict({}), 'NOT_RUN')
+
+    def test_baseline_missing_digest_rejected(self):
+        with self.assertRaises(ValueError):
+            qa().compare_baseline({'recall': 1}, {'recall': 1})
+
+    def test_measure_candidates_separates_and_never_passes_unexecuted(self):
+        prov = dict(anchorExists=True, digestMatch=True)
+        ok = dict(id='c1', status='ok', required=['a'], control=False,
+                  candidates=[dict(key='a', provenance=prov), dict(key='z', provenance=dict(anchorExists=False, digestMatch=True))])
+        m = qa().measure_candidates([ok])
+        self.assertEqual(m['summary']['provenanceFailures'], 1)
+        self.assertEqual(m['summary']['falsePositives'], 0)
+        self.assertEqual(m['verdict'], 'FAIL')
+        clean = dict(ok, candidates=[dict(key='a', provenance=prov)])
+        self.assertEqual(qa().measure_candidates([clean])['verdict'], 'PASS')
+        nr = dict(id='c2', status='not_run', required=['a'])
+        m = qa().measure_candidates([clean, nr])
+        self.assertEqual(m['summary']['undetermined'], 1)
+        self.assertEqual(m['verdict'], 'NOT_RUN')
+        self.assertEqual(qa().measure_candidates([])['verdict'], 'NOT_RUN')
 
 
 if __name__ == '__main__':

@@ -4,7 +4,7 @@ import sqlite3
 
 ROOT = Path(__file__).resolve().parents[2]
 def load(conn, name):
-    conn.executescript((ROOT / "db" / name).read_text(encoding="utf-8"))
+    conn.executescript((ROOT / "contracts" / "db" / name).read_text(encoding="utf-8"))
 def rejects(conn, sql, args=()):
     try:
         conn.execute(sql, args)

@@ -20,7 +20,7 @@ sys.path.insert(0, str(ROOT))
 import model_loader
 import serve
 
-API = json.loads((ROOT / 'api' / 'openapi.json').read_text(encoding='utf8'))
+API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 
 
 def validator(path, status='200'):

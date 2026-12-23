@@ -1038,54 +1038,16 @@ try{
   await waitFor(()=>{const panel=find('#ai-review-dock');return panel&&!panel.hidden&&panel.textContent.includes('Browser probe candidate')},'AI review initialization')
   const ai=find('#ai-review-dock')
   check(!ai.hidden&&ai.textContent.includes('Browser probe candidate'),'AI review opens beside comparison')
-  const draft=ai.querySelector('textarea');draft.value='question draft';draft.dispatchEvent(new Event('input'))
+  check(!ai.querySelector('textarea,input[type=file],form'),'AI dock has no question or import controls')
+  check(!ai.textContent.includes('質問の保存内容を確認')&&!ai.textContent.includes('回答 JSON'),'AI dock has no question export or answer import')
   const maximize=[...ai.querySelectorAll('header button')].find(b=>b.textContent==='最大化')
   maximize.click()
-  check(ai.classList.contains('maximized')&&ai.querySelector('textarea').value==='question draft',
-    'AI dock preserves draft when maximized')
+  check(ai.classList.contains('maximized')&&ai.textContent.includes('Browser probe candidate'),'AI dock keeps list when maximized')
   ;[...ai.querySelectorAll('header button')].find(b=>b.textContent==='元に戻す').click()
-  check(ai.querySelector('textarea').value==='question draft','AI dock restores draft after layout change')
   const freeze=[...ai.querySelectorAll('header button')].find(b=>b.textContent==='選択に追従 ON')
   freeze.click()
-  check(ai.textContent.includes('固定対象')&&ai.querySelector('textarea').value==='question draft',
-    'AI dock pins its question scope')
-  ai.querySelector('article button').click()
-  await waitFor(()=>find('#rtl [data-source-line="1"] mark'),'AI finding source jump')
-  check(!!find('#rtl [data-source-line="1"] mark'),'AI finding opens its cited source')
+  check(ai.textContent.includes('固定対象')&&ai.textContent.includes('Browser probe candidate'),'AI dock pins its target')
   ai.querySelector('header button:last-child').click()
-  const requirementId=find('#jump').value
-  const requirement=context.records.find(r=>r.id===requirementId)
-  const hint=requirement?.sourcePreview||requirement?.sourceAnchors
-    ?.map(id=>context.records.find(r=>r.id===id)).find(anchor=>anchor?.valid)
-  check(!!hint,'Manual answer probe has a registered source anchor')
-  if(hint){
-    const file=context.records.find(r=>r.id===hint.artifact), span=hint.snapshot.span
-    const lines=await (await fetch('/api/lines/'+file.id+'/'+file.hash+'/'+span.startLine)).json()
-    const quote=lines.slice(0,span.endLine-span.startLine+1).map((line,i)=>{
-      const chars=Array.from(line), start=i===0?span.startColumn-1:0
-      return chars.slice(start,i===span.endLine-span.startLine?span.endColumn-1:undefined).join('')
-    }).join('\n')
-    find('#ai-dock-toggle').click()
-    const resume=[...ai.querySelectorAll('header button')].find(b=>b.textContent==='対象を固定中')
-    resume?.click()
-    const question=ai.querySelector('textarea')
-    question.value='Check the condition';question.dispatchEvent(new Event('input'))
-    ;[...ai.querySelectorAll('button')].find(b=>b.textContent==='質問の保存内容を確認').click()
-    await waitFor(()=>ai.querySelector('pre')?.textContent.includes('citations'),'question source preview')
-    check(ai.querySelector('pre').textContent.includes(hint.id),'Question preview includes registered source')
-    const answer={snapshotId:context.snapshotId,profileId:context.profileId,requirementId,targetRefs:[],
-      modelLabel:'probe',verdict:'insufficient',summary:'Manual probe answer',limitations:[],
-      findings:[{anchorId:hint.id,quote,category:'probe',severity:'low',issue:'test',impact:'test'}]}
-    const upload=ai.querySelector('input[type=file]'), transfer=new DataTransfer()
-    transfer.items.add(new File([JSON.stringify(answer)],'answer.json',{type:'application/json'}))
-    upload.files=transfer.files;upload.dispatchEvent(new Event('change'))
-    ai.querySelector('.ai-import button').click()
-    await waitFor(()=>[...ai.querySelectorAll('.ai-import button')].some(b=>b.textContent==='判断候補に追加'),'answer preview')
-    ;[...ai.querySelectorAll('.ai-import button')].find(b=>b.textContent==='判断候補に追加').click()
-    check(ai.textContent.includes('Manual probe answer'),'Validated manual answer added as candidate')
-    ai.querySelector('header button:last-child').click()
-  }
-
   }
   }
 }catch(error){

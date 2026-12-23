@@ -63,5 +63,38 @@ class CommandLedger(unittest.TestCase):
             self.assertIn(needle, text)
 
 
+DOCS = {n: (ROOT / "docs" / f).read_text(encoding="utf-8") for n, f in {
+    "03": "03-workbench.md", "06": "06-viewer-wireframes.md",
+    "07": "07-workbench-interaction-detail.md", "23": "23-workbench-visual-system.md"}.items()}
+LEDGER_REF = "workbench-command-ledger"
+
+
+def docs_gaps(docs):
+    gaps = [f"docs/{n} lacks ledger reference" for n, t in docs.items() if LEDGER_REF not in t]
+    if "[関連RTL 3] [関連SVA 1]" in docs["06"]:
+        gaps.append("06 bottom operation buttons remain")
+    if "Workbench/Matrix/Verification/Review" in docs["23"]:
+        gaps.append("23 App bar still lists old nav items")
+    return gaps
+
+
+class DocsReferenceLedger(unittest.TestCase):
+    def test_detector_flags_unrevised_docs(self):
+        docs = {k: "x" for k in DOCS}
+        docs["06"] = "[関連RTL 3] [関連SVA 1]"
+        docs["23"] = "Workbench/Matrix/Verification/Review"
+        text = " ".join(docs_gaps(docs))
+        for needle in ("docs/03 lacks", "06 bottom", "23 App bar"):
+            self.assertIn(needle, text)
+
+    def test_detector_accepts_revised_docs(self):
+        self.assertEqual(docs_gaps({k: LEDGER_REF for k in DOCS}), [])
+
+    # docs/ は仕様正本のため本作業では改訂しない。改訂と契約レビュー後に外す。
+    @unittest.expectedFailure
+    def test_docs_03_06_07_23_reference_ledger(self):
+        self.assertEqual(docs_gaps(DOCS), [])
+
+
 if __name__ == "__main__":
     unittest.main()

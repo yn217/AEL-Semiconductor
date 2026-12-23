@@ -5,7 +5,7 @@ from pathlib import Path
 REVIEW_IDS = ("REV-01", "REV-02", "REV-03", "REV-04", "REV-05", "REV-06")
 RESULTS = ("pass", "fail", "incomplete", "not_run")
 FORBIDDEN_RATE_KEYS = {"releaseRate", "completionRate", "specCompleteness", "detailedCount", "detailedRatio"}
-SCHEMA = Path(__file__).resolve().parent / "schemas" / "product-integration-candidate.schema.json"
+SCHEMA = Path(__file__).resolve().parent / "contracts" / "schemas" / "product-integration-candidate.schema.json"
 
 
 def check_review(review, current_digests=None):

@@ -53,6 +53,28 @@ def evaluate_policy(policy, *, provider_id, is_local, sensitivity, external_send
     return dict(status=READY, diagnostics=[])
 
 
+NO_GATE = object()
+
+
+class PolicyNotReady(Exception):
+    """Raised before any source read, external send or candidate output."""
+
+    def __init__(self, verdict):
+        super().__init__(f"AI work policy is {verdict['status']}: {'; '.join(verdict['diagnostics'])}")
+        self.verdict = verdict
+
+
+def require_ai_policy(policy, task, adapter, external_send_enabled=False):
+    """No-op when the caller did not opt in (NO_GATE); otherwise raise unless ready."""
+    if policy is NO_GATE:
+        return None
+    verdict = evaluate_policy(policy, provider_id=adapter.provider_id, is_local=adapter.is_local,
+                              sensitivity=task.sensitivity, external_send_enabled=external_send_enabled)
+    if verdict["status"] != READY:
+        raise PolicyNotReady(verdict)
+    return verdict
+
+
 def gated_dispatch(policy, execute, *, provider_id, is_local, sensitivity, external_send_enabled=False):
     """Call execute() only when the policy is ready; otherwise return the gate verdict."""
     verdict = evaluate_policy(policy, provider_id=provider_id, is_local=is_local,

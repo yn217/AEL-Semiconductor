@@ -82,5 +82,93 @@ class PolicyGateTest(unittest.TestCase):
         self.assertEqual((out["status"], remote.calls), ("ready", 1))
 
 
+class RouterIntegrationTest(unittest.TestCase):
+    """Policy gate wired into task_router execute_* and the Responses adapter."""
+
+    def setUp(self):
+        import task_router
+        from types import SimpleNamespace
+        self.tr, self.ns = task_router, SimpleNamespace
+        self.task = SimpleNamespace(sensitivity="internal", kind="propose_rtl_links")
+        self.reads = 0
+
+    def assignment(self, p):
+        return self.ns(provider_id=p.provider_id, model_id="m", is_local=p.is_local)
+
+    def call(self, fn, pol, p, send=False, **kw):
+        p.model_id = "m"
+        def read(ref):
+            self.reads += 1
+            return b""
+        a = self.assignment(p)
+        extra = dict(ai_policy=pol) if pol is not self.tr.NO_GATE else {}
+        extra.update(kw)
+        return fn(None, self.task, None, a, read, p, external_send_enabled=send, **extra)
+
+    def fns(self):
+        t = self.tr
+        return [t.execute_assignment, t.execute_requirement_assignment, t.execute_checkpoint_link_assignment,
+                t.execute_change_impact_assignment, t.execute_conflict_review_assignment,
+                t.execute_pattern_assignment]
+
+    def test_non_ready_policy_never_reads_sends_or_returns(self):
+        remote = FakeProvider("remote", is_local=False)
+        cases = [(None, "no_policy"), (policy(approved=False), "unapproved"),
+                 (policy(obligations=[]), "incomplete"),
+                 (policy(forbidden=dict(providers=["fake"])), "blocked")]
+        for fn in self.fns():
+            for pol, status in cases:
+                with self.subTest(fn=fn.__name__, status=status):
+                    p = FakeProvider()
+                    with self.assertRaises(self.tr.PolicyNotReady) as cm:
+                        self.call(fn, pol, p)
+                    self.assertEqual((cm.exception.verdict["status"], p.calls, self.reads), (status, 0, 0))
+            with self.subTest(fn=fn.__name__, status="external"):
+                with self.assertRaises(self.tr.PolicyNotReady) as cm:
+                    self.call(fn, policy(), remote, send=True)
+                self.assertEqual((cm.exception.verdict["status"], remote.calls, self.reads), ("blocked", 0, 0))
+
+    def test_ready_policy_proceeds_to_materialize_and_provider(self):
+        from unittest.mock import patch
+        sentinel = {"ok": True}
+        for fn in self.fns():
+            with self.subTest(fn=fn.__name__):
+                p = FakeProvider()
+                p.generate = lambda task, mat, p=p: setattr(p, "calls", p.calls + 1) or {}
+                with patch.object(self.tr.TaskRouter, "materialize", return_value="mat"), \
+                     patch.object(self.tr, "validate_requirement_response", return_value=sentinel), \
+                     patch.object(self.tr, "validate_checkpoint_link_response", return_value=sentinel), \
+                     patch.object(self.tr, "validate_change_impact_response", return_value=sentinel), \
+                     patch.object(self.tr, "validate_conflict_review_response", return_value=sentinel), \
+                     patch.object(self.tr, "validate_pattern_response", return_value=sentinel), \
+                     patch.object(self.tr, "validate_rtl_response", return_value=sentinel):
+                    self.assertIs(self.call(fn, policy(), p), sentinel)
+                self.assertEqual(p.calls, 1)
+
+    def test_default_without_policy_argument_keeps_existing_behavior(self):
+        from unittest.mock import patch
+        p = FakeProvider()
+        p.generate = lambda task, mat: {}
+        with patch.object(self.tr.TaskRouter, "materialize", return_value="mat"), \
+             patch.object(self.tr, "validate_rtl_response", return_value="v"):
+            self.assertEqual(self.call(self.tr.execute_assignment, self.tr.NO_GATE, p), "v")
+
+    def test_responses_adapter_blocks_before_credentials_and_network(self):
+        import os
+        from unittest.mock import patch
+        import providers
+        os.environ["GATE_TEST_KEY"] = "k"
+        self.addCleanup(os.environ.pop, "GATE_TEST_KEY", None)
+        for pol, send in ((None, True), (policy(), True), (policy(allowExternalSend=True), False)):
+            with self.subTest(send=send, pol=bool(pol)):
+                adapter = providers.ResponsesAdapter("remote", "m", "https://example.invalid", "GATE_TEST_KEY",
+                                                     ai_policy=pol, ai_policy_external_send_enabled=send)
+                with patch.object(providers, "_open_with_retry") as net, \
+                     patch.object(providers, "_open_provider") as net2:
+                    with self.assertRaises(self.tr.PolicyNotReady):
+                        adapter.generate(self.task, self.ns(contexts=()))
+                    self.assertEqual((net.call_count, net2.call_count), (0, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

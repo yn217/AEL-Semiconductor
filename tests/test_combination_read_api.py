@@ -148,5 +148,58 @@ class CombinationReadApiTest(unittest.TestCase):
                 self.assertEqual((code, body["code"]), (503, "HTTP_503"), path)
 
 
+class LegacyCoexistenceTest(unittest.TestCase):
+    """Existing read routes must be unaffected by the candidate routes (OpenAPI not yet adopted)."""
+    LEGACY = ("snapshots/current", "diagnostics", "matrix", "patterns")
+
+    @classmethod
+    def setUpClass(cls):
+        model = load(ROOT / "examples/sync_fifo")
+        model.preview_link_lock = threading.Lock()
+        model.preview_link_index = None
+        cls.view = View(model)
+
+    def params(self, route):
+        return {"profile": self.view.model.profile, "snapshot": self.view.snapshot}
+
+    def test_legacy_routes_are_not_claimed_by_combination_api(self):
+        for route in self.LEGACY + ("interaction-preview", "decision-preview", "gap-drafts", "entities/X"):
+            self.assertFalse(api.matches("/api/v1/" + route), route)
+        for route in ("operations", "interaction-cases", "interaction-matrix", "decision-tables"):
+            self.assertTrue(api.matches("/api/v1/" + route), route)
+
+    def test_legacy_current_snapshot_and_error_envelope_unchanged(self):
+        code, body = self.view.get("/api/v1/snapshots/current", self.params("snapshots/current"))
+        self.assertEqual(code, 200)
+        self.assertEqual(body["data"]["snapshotId"], self.view.snapshot)
+        self.assertEqual(set(body["data"]), {"snapshotId", "profileId", "revision", "dirty", "createdAt", "indexState"})
+        code, body = self.view.get("/api/v1/entities/NOPE", self.params("entities"))
+        self.assertEqual(set(body), {"code", "message", "diagnosticId", "retryable", "details"})
+
+    def test_legacy_responses_identical_before_and_after_combination_reads(self):
+        before = {r: self.view.get("/api/v1/" + r, self.params(r)) for r in self.LEGACY}
+        for r in ("operations", "interaction-cases", "decision-tables"):
+            code, _ = api.get(self.view, "/api/v1/" + r, self.params(r))
+            self.assertEqual(code, 200)
+        after = {r: self.view.get("/api/v1/" + r, self.params(r)) for r in self.LEGACY}
+        self.assertEqual(before, after)
+
+    def test_legacy_stale_snapshot_still_409_with_same_shape(self):
+        legacy = self.view.get("/api/v1/snapshots/current", dict(profile="default"))
+        self.assertEqual(legacy[0], 200)
+        old = self.view.get("/api/v1/diagnostics", dict(profile=self.view.model.profile, snapshot="old"))
+        new = api.get(self.view, "/api/v1/operations", dict(profile=self.view.model.profile, snapshot="old"))
+        self.assertEqual((old[0], new[0]), (409, 409))
+        self.assertEqual(set(old[1]), set(new[1]))
+
+    def test_candidate_routes_absent_from_canonical_openapi(self):
+        import json
+        canonical = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf-8"))["paths"]
+        candidate = json.loads((ROOT / "contracts/api/combination-openapi-candidate.json").read_text(encoding="utf-8"))["paths"]
+        for route in ("/api/v1/operations", "/api/v1/interaction-cases", "/api/v1/interaction-matrix"):
+            self.assertNotIn(route, canonical)
+            self.assertIn(route, candidate)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -109,7 +109,6 @@ class SolverAcceptance(unittest.TestCase):
         self.assertEqual(cache.invalidate(snapshot_id='S1'), 1)
         self.assertIsNone(cache.get(t))
 
-    @unittest.expectedFailure
     def test_sys_91_03_failure_cancel_unsupported_explicit(self):
         with self.assertRaises(ValueError):
             solve(dict(task('gap', ['x < 3']), kind='bogus'))
@@ -124,13 +123,66 @@ class SolverAcceptance(unittest.TestCase):
         self.assertIn('canceled', getattr(bounded_solver, 'STATUSES', ()),
                       'docs/91 §8.2 status canceled/error/unsupported is not implemented')
 
-    @unittest.expectedFailure
+    def test_sys_91_03_cancel_is_partial_and_never_unsat_or_cached(self):
+        t = dict(task('gap', ['x < 4', 'x >= 4']), snapshotId='S', profileId='P')
+        got = solve(t, cancel=lambda: True)
+        self.assertEqual(got['status'], 'canceled')
+        self.assertIn('CANCELED', [d['code'] for d in got['diagnostics']])
+        self.assertFalse(got['downstreamCoverageAllowed'])
+        calls = iter([False, False, True])
+        partial = solve(t, cancel=lambda: next(calls))
+        self.assertEqual((partial['status'], partial['scanned']), ('canceled', 2))
+        cache = SolverCache()
+        self.assertFalse(cache.put(t, got))
+        self.assertIsNone(cache.get(t))
+        self.assertEqual(reach(counter(3), cancel=lambda: True)['status'], 'canceled')
+        calls = iter([False] * 10 + [True])  # 6 initial-state checks, then inside the first transition layer
+        self.assertEqual(reach(counter(3), cancel=lambda: next(calls))['status'], 'canceled')
+        self.assertEqual(solve(t)['status'], 'unsat')  # without cancel the same task is decided
+
     def test_sys_91_04_oracle_reproduction_and_evidence_saved(self):
         got = solve(task('gap', ['x < 3', 'x > 3']))
         oracle = [i for i in range(8) if not (i < 3 or i > 3)]
         self.assertEqual(oracle, [got['witness']['x']])
         self.assertEqual(solve(task('gap', ['x < 3', 'x > 3']))['inputDigest'], got['inputDigest'])
-        self.assertIn('reproduction', got, 'docs/91 SYS-91-04: reproduction steps/run evidence are not stored')
+        self.assertIn('reproduction', got)
+        self.assertEqual(got['reproduction']['inputDigest'], got['inputDigest'])
+        self.assertTrue(got['reproduction']['steps'])
+
+    def test_sys_91_04_saved_run_reloads_and_replays_same_format(self):
+        import tempfile
+        results = [solve(task('gap', ['x < 3', 'x > 3'])), solve(task('overlap', ['x < 4', 'x >= 4'])),
+                   solve(task('satisfiability', ['x < 4'], maxAssignments=2)),
+                   solve(task('satisfiability', ['y < 4'])), reach(counter(3)), reach(counter(2)),
+                   reach(dict(counter(3), transition=['next_s == s + 1']))]
+        with tempfile.TemporaryDirectory() as folder:
+            for result in results:
+                path = bounded_solver.save_run(folder, result)
+                record = bounded_solver.load_run(path)
+                self.assertEqual(record['result'], json.loads(json.dumps(result)))
+                self.assertEqual(set(record), {'recordVersion', 'savedAt', 'result'})
+                again = bounded_solver.replay(record)
+                self.assertTrue(again['reproduced'], result['status'])
+            self.assertEqual(len(list(Path(folder).glob('*.json'))), len({(r['inputDigest'], r['status']) for r in results}))
+            self.assertEqual(list(Path(folder).glob('*.tmp')), [])
+
+    def test_sys_91_04_replay_detects_tampering_and_version_change(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            path = bounded_solver.save_run(folder, solve(task('gap', ['x < 3', 'x > 3'])))
+            record = bounded_solver.load_run(path)
+            forged = json.loads(json.dumps(record))
+            forged['result']['witness'] = dict(x=5)
+            self.assertFalse(bounded_solver.replay(forged)['reproduced'])
+            old = json.loads(json.dumps(record))
+            old['result']['reproduction']['solverVersion'] = 'enum-0'
+            self.assertEqual(bounded_solver.replay(old)['reason'], 'SOLVER_VERSION_DIFFERS')
+            path.write_text('{"recordVersion": "other", "result": {}}', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                bounded_solver.load_run(path)
+        for bad in ({}, dict(status='sat'), dict(status='bogus', reproduction={})):
+            with self.assertRaises(ValueError):
+                bounded_solver.save_run('unused-never-created', bad)
 
 
 if __name__ == '__main__':

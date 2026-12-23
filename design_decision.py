@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 UNKNOWN = "unknown"
-_SCHEMA = json.loads((Path(__file__).parent / "schemas" / "design-decision-candidate.schema.json").read_text(encoding="utf-8"))
+_SCHEMA = json.loads((Path(__file__).parent / "contracts" / "schemas" / "design-decision-candidate.schema.json").read_text(encoding="utf-8"))
 
 
 def validate(decision):

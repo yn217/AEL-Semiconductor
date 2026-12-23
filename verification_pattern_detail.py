@@ -264,6 +264,29 @@ def pattern_verdict(profile_id, snapshot_id, checkpoints):
                 checkpoints=items)
 
 
+def aggregate_pattern_status(states):
+    """states: per-mandatory-checkpoint state strings; only pass/fail/NA count, anything else is unjudged."""
+    states = list(states)
+    if not states:
+        return "unknown"
+    if "fail" in states:
+        return "fail"
+    if all(s == "pass" for s in states):
+        return "pass"
+    if all(s in ("NA", "na") for s in states):
+        return "NA"
+    return "incomplete"
+
+
+def repeat_status(repeat, passed):
+    """passed: one bool per iteration; PASS only when all `repeat` iterations were evaluated and passed."""
+    if not isinstance(repeat, int) or isinstance(repeat, bool) or repeat <= 0:
+        return "unknown"
+    if len(passed) != repeat or not all(p is True for p in passed):
+        return "incomplete"
+    return "pass"
+
+
 # --- IP oracle common contract (docs/ip-independent-oracle-contract.md 2-3) ---
 INPUT_FIELDS = ("fixtureId", "sourceDigest", "profileId", "initialState", "events",
                 "assumptions", "oracleVersion")

@@ -12,6 +12,7 @@ from interaction_preview import gap_candidates, load_interaction
 from interaction_cases import interaction_diagnostics
 from model_loader import safe_path
 import gap_drafts
+from source_completeness import anchor_basis
 
 
 def _journal(root):
@@ -316,6 +317,7 @@ def view(model, gap_id):
     drafts = gap_drafts.review_choices(model, gap) if 'draft_ready' in actions else []
     return dict(gap=gap, state=asdict(state), currentDigest=candidate.digest, actions=actions,
                 snapshotId=model.snapshot_id, profileId=model.profile, anchors=anchors, drafts=drafts,
+                basis=anchor_basis(model, gap['sourceAnchorRefs']),
                 downstream=downstream(model, gap))
 
 
@@ -410,5 +412,6 @@ def submit(model, body):
     def verify(_, *, limited_scope_required):
         return not limited_scope_required or body['limitedScopeAcknowledged']
     result, applied = journal.submit(action, verify_review=verify, references=refs,
-                                     snapshot_id=model.snapshot_id, rechecks={})
+                                     snapshot_id=model.snapshot_id, rechecks={},
+                                     basis=anchor_basis(model, gap['sourceAnchorRefs']))
     return dict(state=asdict(result), applied=applied)

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-API = json.loads((ROOT / 'api' / 'openapi.json').read_text(encoding='utf8'))
+API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 
 
 def body_schema(path, method='post'):
@@ -26,7 +26,7 @@ class ReviewRouteContract(unittest.TestCase):
         self.assertEqual(schema['properties']['confirmedByUser'], {'const': True})
 
     def test_artifact_refresh_post_matches_handler_keys(self):
-        serve = (ROOT / 'serve.py').read_text(encoding='utf8')
+        serve = (ROOT / 'src/sael/server/app.py').read_text(encoding='utf8')
         required = set(ast.literal_eval(re.search(r'required = (\{"snapshotId", "artifactId", "reason"\})', serve).group(1)))
         schema = body_schema('/api/v1/artifact-refresh')
         self.assertEqual(set(schema['required']), required)
@@ -42,7 +42,7 @@ class ReviewRouteContract(unittest.TestCase):
             self.assertIn('403', operation['responses'])
 
     def test_post_status_codes_match_the_exception_mapping_in_serve(self):
-        serve = (ROOT / 'serve.py').read_text(encoding='utf8')
+        serve = (ROOT / 'src/sael/server/app.py').read_text(encoding='utf8')
         tail = serve[serve.index('except PermissionError as exc:'):]
         mapping = dict(re.findall(r'except \(?([\w., ]+?)\)?(?: as \w+)?:\s*\n\s*self\.error\((\d+),', tail))
         self.assertEqual(mapping.get('PermissionError'), '403')

@@ -33,6 +33,15 @@ class AnalysisMutationTest(unittest.TestCase):
         path.write_bytes(edit(path.read_bytes().decode('utf8')).encode('utf8'))
         return open_source(path)
 
+    def test_unmodified_fixture_control_is_not_stale_and_anchors_resolve(self):
+        model = model_loader.load(self.root)
+        self.assertNotIn('ART-SVA', model.stale)
+        self.assertNotIn('ART-RTL', model.stale)
+        self.assertIn('ANC-SVA-A-FULL-REJECT', model.resolved)
+        source = open_source(self.root / 'rtl/sync_fifo.sv')
+        for name in ('ANC-RTL-WR-ACCEPT', 'ANC-RTL-RD-ACCEPT', 'ANC-RTL-WRAP'):
+            self.assertEqual(resolver.resolve(source, anchor(name))['status'], 'resolved', name)
+
     def test_mut09_sva_antecedent_change_is_stale_not_functional_fail(self):
         self.mutate('verif/fifo_sva.sv', lambda s: s.replace(GUARD, 'rst_n && !full && wr_en |->', 1))
         model = model_loader.load(self.root)

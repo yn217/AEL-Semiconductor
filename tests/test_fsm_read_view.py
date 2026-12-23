@@ -83,9 +83,9 @@ class ReadViewTests(unittest.TestCase):
 
 class Wiring(unittest.TestCase):
     def test_openapi_documents_route_served_by_serve(self):
-        spec = json.loads((ROOT / "api/openapi.json").read_text(encoding="utf-8"))
+        spec = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf-8"))
         self.assertIn("/api/fsm/{snapshot}", spec["paths"])
-        self.assertIn("/api/fsm/", (ROOT / "serve.py").read_text(encoding="utf-8"))
+        self.assertIn("/api/fsm/", (ROOT / "src/sael/server/app.py").read_text(encoding="utf-8"))
 
     def test_app_imports_viewer_module_which_reuses_editor_model(self):
         self.assertIn("features/contracts/fsm-contract.mjs", (ROOT / "viewer/app/app.js").read_text(encoding="utf-8"))

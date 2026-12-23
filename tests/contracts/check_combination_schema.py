@@ -4,7 +4,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator, FormatChecker
 
 root = Path(__file__).resolve().parents[2]
-schema = json.loads((root / "schemas/combination-record-candidate.schema.json").read_text(encoding="utf-8"))
+schema = json.loads((root / "contracts/schemas/combination-record-candidate.schema.json").read_text(encoding="utf-8"))
 cases = json.loads((root / "tests/contracts/combination-schema-cases.json").read_text(encoding="utf-8"))["cases"]
 Draft202012Validator.check_schema(schema)
 validator = Draft202012Validator(schema, format_checker=FormatChecker())

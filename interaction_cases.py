@@ -424,6 +424,34 @@ def register_chiplet_candidates(report, profile_id, snapshot_id=None):
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
 
 
+LIFECYCLE_MARKER_KINDS = ("request", "accept", "abort", "release")
+
+
+def lifecycle_markers(events):
+    """Show request/accept/abort/release as separate markers per transaction (EXT-113 candidate).
+
+    Uses the ledger's structured key; histories of different keys are never merged.
+    Other event kinds are listed by id only. Invalid events are reported, not shown.
+    """
+    from transaction_lifecycle import evaluate
+    result = evaluate(events)
+    by_id = {e["id"]: e for e in events if isinstance(e, dict) and isinstance(e.get("id"), str)}
+    transactions = []
+    for t in result["transactions"]:
+        markers, others = [], []
+        for event_id in t["events"]:
+            e = by_id[event_id]
+            if e["kind"] in LIFECYCLE_MARKER_KINDS:
+                markers.append(dict(eventId=event_id, kind=e["kind"], origin=e["origin"],
+                                    order=e.get("order"), orderKnown="order" in e))
+            else:
+                others.append(event_id)
+        transactions.append(dict(transactionKey=t["transactionKey"], state=t["state"],
+                                 markers=markers, otherEventIds=others, findings=t["findings"]))
+    return dict(transactions=transactions, counts=result["counts"],
+                invalidEvents=result["invalidEvents"], candidate=True, behaviorVerified=False)
+
+
 def interaction_diagnostics(expectations, resolved_anchors):
     """Report candidate gaps without deriving behavior from RTL or prose."""
     findings, literals = [], {}

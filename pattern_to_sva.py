@@ -78,6 +78,11 @@ def convert(pattern, bindings):
         if label is None or label in seen:
             reject(unsupported, "generated identifier invalid or colliding")
             continue
+        pre = b.get("preconditionRefs", [])
+        known_pre = {p.get("id") for p in pattern.get("preconditions", [])}
+        if not isinstance(pre, list) or any(p not in known_pre for p in pre):
+            reject(unsupported, "preconditionRefs do not resolve in the pattern")
+            continue
         seen.add(label)
         if b.get("resetSignal"):
             ante = f"{b['resetSignal']} && {ante}"
@@ -86,6 +91,9 @@ def convert(pattern, bindings):
             id=label, role="assertion", text=text, status="draft",
             sourceMap=dict(patternRef=pattern.get("id"), checkpointRef=cid, stimulusRef=cp["stimulusRef"],
                            preconditionRefs=[p.get("id") for p in pattern.get("preconditions", [])],
+                           checkpointPreconditionRefs=list(pre),
+                           preconditionsMappedPerCheckpoint="preconditionRefs" in b,
+                           observationRefs=list(cp.get("observables", [])),
                            obligationRefs=list(cp.get("obligationRefs", [])),
                            sourceAnchorRefs=list(b.get("sourceAnchorRefs", [])))))
     mapped = {a["sourceMap"]["checkpointRef"] for a in artifacts}

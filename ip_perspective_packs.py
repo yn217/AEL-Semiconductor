@@ -11,8 +11,9 @@ from pathlib import Path
 
 PACK_FILE = Path(__file__).resolve().parent / "ip_packs/ip-perspective-packs-v1.json"
 COMMON_PACK = "COMMON"
-PACK_KEYS = {"packId", "revision", "extends", "applicability", "perspectives", "enabled"}
-PERSPECTIVE_KEYS = {"id", "question", "condition", "related", "requiredEvidence", "negativeExamples"}
+PACK_KEYS = {"packId", "revision", "extends", "applicability", "perspectives", "enabled", "source", "protocolVersion"}
+PERSPECTIVE_KEYS = {"id", "question", "condition", "related", "requiredEvidence", "negativeExamples",
+                    "positiveExamples", "source"}
 APPLICABILITY_KEYS = {"ipKinds", "profiles"}
 EXPLICIT_CLASSES = {"project_text", "standard"}
 
@@ -46,8 +47,16 @@ def validate_packs(packs, perspectives_per_pack=None):
             errors.append(f"{pack_id}: applicability needs ipKinds and only {sorted(APPLICABILITY_KEYS)}")
         if perspectives_per_pack is not None and len(pack["perspectives"]) != perspectives_per_pack:
             errors.append(f"{pack_id}: expected {perspectives_per_pack} perspectives")
+        for key in ("source", "protocolVersion"):
+            if key in pack and not (isinstance(pack[key], str) and pack[key].strip()):
+                errors.append(f"{pack_id}: {key} must be a non-empty string")
         for p in pack["perspectives"]:
             pid = p.get("id")
+            for key in ("positiveExamples", "negativeExamples", "related"):
+                if key in p and not (isinstance(p[key], list) and all(isinstance(x, str) for x in p[key])):
+                    errors.append(f"{pid}: {key} must be a list of strings")
+            if "source" in p and not (isinstance(p["source"], str) and p["source"].strip()):
+                errors.append(f"{pid}: source must be a non-empty string")
             if set(p) - PERSPECTIVE_KEYS:
                 errors.append(f"{pid}: unsupported keys {sorted(set(p) - PERSPECTIVE_KEYS)}")
             if not p.get("question", "").strip():
@@ -84,8 +93,15 @@ def resolve_perspectives(pack, scope):
     return applicable, undetermined, excluded
 
 
+def effective_kinds(scope):
+    """IP kinds plus declared interface kinds (e.g. a DMA with an AXI interface also gets the AXI pack)."""
+    kinds = list(scope.get("ipKinds") or [])
+    kinds += [i["kind"] for i in scope.get("interfaces") or [] if i.get("kind")]
+    return set(kinds)
+
+
 def packs_for_scope(scope, packs):
-    kinds = set(scope.get("ipKinds") or [])
+    kinds = effective_kinds(scope)
     return [p for p in _enabled(packs).values() if kinds & set(p["applicability"]["ipKinds"])]
 
 
@@ -105,6 +121,11 @@ def scope_issues(scopes, packs, document_scope_ids=()):
         missing = [k for k in kinds if k not in known]
         if missing:
             issues.append({"scopeId": s["scopeId"], "issue": "unsupported_ip", "ipKinds": missing})
+        for i in s.get("interfaces") or []:
+            if i.get("kind") not in known:
+                issues.append({"scopeId": s["scopeId"], "issue": "unsupported_interface", "interface": i.get("name")})
+            elif not i.get("protocolVersion"):
+                issues.append({"scopeId": s["scopeId"], "issue": "protocol_version_unpinned", "interface": i.get("name")})
     issues += [{"scopeId": d, "issue": "not_in_manifest"} for d in document_scope_ids if d not in listed]
     return issues
 
@@ -124,7 +145,136 @@ def scope_plan(scope, packs, common_ids):
                 rows.append({"packId": pack["packId"], "revision": pack["revision"], "perspectiveId": p["id"], "state": state})
             exclusions += [{"scopeId": scope["scopeId"], "packId": pack["packId"], "perspectiveId": p["id"],
                             "reason": why, "approval": "pending"} for p, why in excluded]
-    return rows, exclusions
+    return _apply_equivalences(rows, scope), exclusions
+
+
+def _apply_equivalences(rows, scope):
+    """Merge rows only for equivalence groups carrying a named approver and a reason."""
+    drop = {}
+    for group in scope.get("equivalences") or []:
+        if not (group.get("approvedBy") and group.get("reason")):
+            continue
+        keys = [tuple(k) for k in group.get("members", [])]
+        for k in keys[1:]:
+            drop[k] = keys[0]
+    if not drop:
+        return rows
+    merged = []
+    for r in rows:
+        key = (r["packId"], r["perspectiveId"])
+        if key not in drop:
+            merged.append(r)
+    for r in merged:
+        sources = [list(k) for k, head in drop.items() if head == (r["packId"], r["perspectiveId"])]
+        if sources:
+            r["mergedFrom"] = sources
+    return merged
+
+
+def validate_manifest(manifest, packs):
+    """Errors for a human-maintained manifest; AI-proposed scopes must say so and stay unconfirmed."""
+    errors, ids = [], set()
+    for s in manifest.get("scopes", []):
+        sid = s.get("scopeId")
+        if not sid or sid in ids:
+            errors.append(f"{sid}: scopeId missing or duplicate")
+        ids.add(sid)
+        if s.get("status") not in ("confirmed", "ai_candidate", "unconfirmed"):
+            errors.append(f"{sid}: status must be confirmed, ai_candidate or unconfirmed")
+        if s.get("status") == "confirmed" and not s.get("confirmedBy"):
+            errors.append(f"{sid}: confirmed scope needs confirmedBy")
+        parent = s.get("parent")
+        if parent is not None and parent not in {x.get("scopeId") for x in manifest["scopes"]}:
+            errors.append(f"{sid}: unknown parent {parent}")
+        for i in s.get("interfaces") or []:
+            if not i.get("name") or not i.get("kind"):
+                errors.append(f"{sid}: interface needs name and kind")
+        for g in s.get("equivalences") or []:
+            if not (g.get("approvedBy") and g.get("reason")) or len(g.get("members", [])) < 2:
+                errors.append(f"{sid}: equivalence needs >=2 members, approvedBy and reason")
+    return errors
+
+
+def save_manifest(path, manifest, packs):
+    errors = validate_manifest(manifest, packs)
+    if errors:
+        raise ValueError("; ".join(errors))
+    Path(path).write_text(json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True), "utf8")
+
+
+def load_manifest(path, packs):
+    manifest = json.loads(Path(path).read_text("utf8"))
+    errors = validate_manifest(manifest, packs)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return manifest
+
+
+def scope_tree(manifest):
+    """IP hierarchy as {scopeId: [child scopeIds]} from the manifest's parent links."""
+    tree = {s["scopeId"]: [] for s in manifest["scopes"]}
+    for s in manifest["scopes"]:
+        if s.get("parent") in tree:
+            tree[s["parent"]].append(s["scopeId"])
+    return tree
+
+
+def pack_digest(pack):
+    return sha256(json.dumps(pack, ensure_ascii=False, sort_keys=True).encode("utf8")).hexdigest()[:16]
+
+
+class PackHistory:
+    """Append-only store of pack revisions and approved/pending changes; never overwrites old revisions."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.data = json.loads(self.path.read_text("utf8")) if self.path.exists() else {"revisions": [], "changes": []}
+
+    def _save(self):
+        self.path.write_text(json.dumps(self.data, ensure_ascii=False, indent=1, sort_keys=True), "utf8")
+
+    def record(self, packs):
+        for pack in packs.values():
+            digest = pack_digest(pack)
+            for r in self.data["revisions"]:
+                if r["packId"] == pack["packId"] and r["revision"] == pack["revision"]:
+                    if r["digest"] != digest:
+                        raise ValueError(f"{pack['packId']} revision {pack['revision']} changed without a new revision")
+                    break
+            else:
+                self.data["revisions"].append({"packId": pack["packId"], "revision": pack["revision"],
+                                               "digest": digest, "snapshot": pack})
+        self._save()
+
+    def preserves(self, packs):
+        have = {(r["packId"], r["revision"]): r["digest"] for r in self.data["revisions"]}
+        return all(have.get((p["packId"], p["revision"])) == pack_digest(p) for p in packs.values())
+
+    def propose(self, old_packs, new_packs, scopes, common_ids, reason):
+        if not reason or not reason.strip():
+            raise ValueError("reason is required")
+        self.record(old_packs)
+        preview = change_preview(old_packs, new_packs, scopes, common_ids, reason, history=self)
+        entry = {"changeId": len(self.data["changes"]) + 1, "status": "pending", "preview": preview,
+                 "newRevisions": {k: v["revision"] for k, v in new_packs.items()}}
+        self.data["changes"].append(entry)
+        self._save()
+        return entry
+
+    def decide(self, change_id, approver, approve, new_packs=None):
+        if not approver or not approver.strip():
+            raise ValueError("approver is required")
+        entry = next((c for c in self.data["changes"] if c["changeId"] == change_id), None)
+        if entry is None or entry["status"] != "pending":
+            raise ValueError("change is not pending")
+        entry["status"] = "approved" if approve else "rejected"
+        entry["decidedBy"] = approver
+        if approve:
+            if new_packs is None:
+                raise ValueError("new_packs required to approve")
+            self.record(new_packs)
+        self._save()
+        return entry
 
 
 def obligation_count(scopes, packs, common_ids):
@@ -181,7 +331,7 @@ def classify_result(result):
     return "undetermined_candidate"
 
 
-def change_preview(old_packs, new_packs, scopes, common_ids, reason):
+def change_preview(old_packs, new_packs, scopes, common_ids, reason, history=None):
     """Obligation delta between two registries. Old-revision evidence is kept, never overwritten."""
     def index(packs):
         idx = {}
@@ -204,4 +354,4 @@ def change_preview(old_packs, new_packs, scopes, common_ids, reason):
             reanalyze += new[k][2]
     return {"reason": reason, "approval": "pending", "added": added, "removed": removed,
             "revisionOnlyReusable": reusable, "needsReanalysis": reanalyze,
-            "oldRevisionsPreserved": True}
+            "oldRevisionsPreserved": history is not None and history.preserves(old_packs)}

@@ -14,8 +14,10 @@ class Element {
   setAttribute(key,value){this.attributes[key]=value}
   querySelector(selector){
     if(selector==='[role=status]')return this.status??=new Element('status')
-    return this.parts.get(selector.match(/data-([a-z-]+)/)[1])
+    const named=selector.match(/data-([a-z-]+)/)
+    return named?this.parts.get(named[1]):new Element(selector)
   }
+  after(){}
   querySelectorAll(){
     const visit=node=>[...(node.dataset.left?[node]:[]),...node.children.flatMap(visit)]
     return this.children.flatMap(visit)
@@ -27,7 +29,7 @@ class Element {
 test('changing the gap filter preserves the selected operation pair',async()=>{
   const previous=globalThis.document
   const body=new Element('body')
-  globalThis.document={body,createElement:tag=>new Element(tag)}
+  globalThis.document={body,createElement:tag=>new Element(tag),getElementById:()=>null}
   try{
     const button=new Element('button'),requests=[]
     const request=async url=>{

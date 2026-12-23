@@ -41,7 +41,7 @@ def digest(path):
 def code_digest():
     """Identify the executable inputs independent of checkout line endings."""
     paths = list(ROOT.glob('*.py'))
-    for directory in ('viewer', 'schemas', 'api', 'db'):
+    for directory in ('viewer', 'contracts'):
         paths.extend(p for p in (ROOT / directory).rglob('*') if p.is_file()
                      and p.suffix in {'.py', '.js', '.mjs', '.css', '.html', '.json', '.sql'})
     paths.extend(ROOT / 'tests' / name for name in ('test_sv_adapter.py', 'test_sv_unit_stream.py',

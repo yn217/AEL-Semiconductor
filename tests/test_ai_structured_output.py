@@ -284,7 +284,7 @@ class AdapterTests(unittest.TestCase):
 
 class SchemaFileTests(unittest.TestCase):
     def test_schema_matches_module_contract(self):
-        s = json.loads((ROOT / "schemas" / "ai-structured-output-candidate.schema.json").read_text(encoding="utf-8"))
+        s = json.loads((ROOT / "contracts" / "schemas" / "ai-structured-output-candidate.schema.json").read_text(encoding="utf-8"))
         self.assertEqual(s["$schema"], "https://json-schema.org/draft/2020-12/schema")
         self.assertEqual(tuple(s["properties"]["disposition"]["enum"]), so.DISPOSITIONS)
         self.assertEqual(set(s["required"]), set(so.OBLIGATION_REQUIRED))

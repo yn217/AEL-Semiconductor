@@ -12,7 +12,7 @@ from pathlib import Path
 import jsonschema
 
 ROOT = Path(__file__).resolve().parent
-SCHEMA_PATH = ROOT / "schemas" / "contract-runner-plan-candidate.schema.json"
+SCHEMA_PATH = ROOT / "contracts" / "schemas" / "contract-runner-plan-candidate.schema.json"
 RESERVED = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)), *(f"lpt{i}" for i in range(1, 10))}
 RUNTIME_ARGV0 = {"Node.js": "node", "Python 3": "python3"}
 

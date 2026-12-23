@@ -7,6 +7,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import sys
 import time
 import tracemalloc
 import uuid
@@ -57,13 +58,17 @@ def hash_text(text):
     return raw, norm
 
 
-def element(local_id, kind, text, locator, parent=None, prev=None, next=None, key=None, context=None, content_hash=None):
-    """Build an element record. Non-text content (figures) passes its own content_hash."""
+def element(local_id, kind, text, locator, parent=None, prev=None, next=None, key=None, context=None, content_hash=None, span=None):
+    """Build an element record. Non-text content (figures) passes its own content_hash.
+    span: optional (rowspan, colspan) of a table cell; a change is a context change needing review."""
     raw, norm = hash_text(text)
     if content_hash is not None:
         raw = norm = content_hash
+    ctx = None
+    if context or span is not None:
+        ctx = hash_text(json.dumps([context or "", list(span) if span is not None else None]))[0]
     return dict(local_id=local_id, kind=kind, locator=locator, content_hash=raw, norm_hash=norm, parent=parent,
-                prev=prev, next=next, key=key, context_hash=hash_text(context)[0] if context else None, text=text)
+                prev=prev, next=next, key=key, context_hash=ctx, text=text)
 
 
 def _digest(value):
@@ -319,18 +324,48 @@ def measure(old, new):
     peak = tracemalloc.get_traced_memory()[1]
     tracemalloc.stop()
     s = summarize(entries)
-    s.update(seconds=elapsed, peakPythonBytes=peak, oldCount=len(old), newCount=len(new))
+    s.update(seconds=elapsed, peakPythonBytes=peak, oldCount=len(old), newCount=len(new), candidateCount=s["pending"],
+             peakRssBytes=peak_rss_bytes())
     return s
 
 
+def peak_rss_bytes():
+    """Process peak resident set size, or None when the OS gives no way to read it."""
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes import wintypes
+
+            class Counters(ctypes.Structure):
+                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
+                            ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                            ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+            c = Counters()
+            c.cb = ctypes.sizeof(c)
+            kernel = ctypes.WinDLL("kernel32")
+            kernel.GetCurrentProcess.restype = wintypes.HANDLE
+            psapi = ctypes.WinDLL("psapi")
+            psapi.GetProcessMemoryInfo.argtypes = [wintypes.HANDLE, ctypes.POINTER(Counters), wintypes.DWORD]
+            if not psapi.GetProcessMemoryInfo(kernel.GetCurrentProcess(), ctypes.byref(c), c.cb):
+                return None
+            return int(c.PeakWorkingSetSize)
+        import resource
+        peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+        return int(peak if sys.platform == "darwin" else peak * 1024)
+    except Exception:
+        return None
+
+
 def score(entries, truth):
-    """truth: {old_local: new_local or None}. Confirmed pairs only count toward error; ambiguous = held."""
+    """truth: {old_local: new_local, None (deleted) or "HOLD" (correct answer is to keep pending)}. Confirmed pairs only count toward error."""
     confirmed = {}
     for e in entries:
         if e["decision"] in ("AUTO_CONFIRMED", "HUMAN_CONFIRMED") and len(e["from"]) == 1 and len(e["to"]) == 1:
             confirmed[e["from"][0]] = e["to"][0]
     wrong = sum(1 for o, n in confirmed.items() if truth.get(o) != n)
-    expected = {o for o, n in truth.items() if n is not None}
+    expected = {o for o, n in truth.items() if n is not None and n != "HOLD"}
     right = sum(1 for o in expected if confirmed.get(o) == truth[o])
     unresolved = sum(1 for e in entries if e["decision"] == "PROPOSED")
     return dict(wrongCorrespondences=wrong, recall=right / len(expected) if expected else 1.0, unresolved=unresolved,
@@ -413,7 +448,10 @@ class SourceLedger:
         db = self.db
         db.execute("BEGIN IMMEDIATE")
         try:
-            if self.revision(doc, *new_rev):
+            existing = self.revision(doc, *new_rev)
+            if existing:
+                if existing["source_hash"] != preview["newSourceHash"]:
+                    raise Conflict("revision already committed with a different source hash")
                 db.execute("ROLLBACK")
                 return dict(reused=True)
             fresh = self.preview(doc, new_rev, new_elements, preview["newSourceHash"], old_rev, max_candidates)

@@ -40,8 +40,9 @@ export function currentEvidence(logs=[],pin){
 
 // Core (chiplet_view.py) judges endpoints, accept permission, lanes and logs; this only reshapes them for drawing.
 export function buildChipletView(payload,pin){
+  const anchors=(v)=>Array.isArray(v)&&v.length?[...v]:UNKNOWN
   const links=(payload?.links||[]).map(l=>({id:l.id,contract:l.contract,state:l.state,lanes:l.lanes,
-    sourceAnchorRefs:l.sourceAnchorRefs||[],rtlAnchorRefs:l.rtlAnchorRefs||[]}))
+    sourceAnchorRefs:anchors(l.sourceAnchorRefs),rtlAnchorRefs:anchors(l.rtlAnchorRefs)}))
   return {pin:pinCheck(payload,pin),dies:buildDieTree(payload?.dies),links,logs:payload?.logs||[]}
 }
 
@@ -75,7 +76,7 @@ export function setupChipletContract(button,{request,snapshot,profileId}){
       b.textContent=`${l.id} active ${text(l.state.active)} / accept ${text(l.state.acceptAllowed)} / lanes ${text(l.lanes.totalWidth)} degraded ${text(l.lanes.degraded)} / `+
         l.contract.rows.map(r=>`${r.field}:${r.result}`).join(' ')
       b.addEventListener('click',()=>{
-        const id='link:'+l.id;dialog.dataset.ccSelected=id;q('[data-cc-selected]').textContent=id+' source '+(l.sourceAnchorRefs.join(',')||UNKNOWN)+' rtl '+(l.rtlAnchorRefs.join(',')||UNKNOWN)
+        const id='link:'+l.id;dialog.dataset.ccSelected=id;q('[data-cc-selected]').textContent=id+' source '+[].concat(l.sourceAnchorRefs).join(',')+' rtl '+[].concat(l.rtlAnchorRefs).join(',')
         record({select:'link',id:l.id,sourceAnchorRefs:l.sourceAnchorRefs,rtlAnchorRefs:l.rtlAnchorRefs})
       })
       q('[data-cc-links]').append(b)

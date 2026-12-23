@@ -1,0 +1,509 @@
+{
+ "schema": "contracts-ledger/v1",
+ "moved_from_commit": "b18a2ecafe9e5539804d40043c2e00bb5ad332ad",
+ "note": "DIR-05: schemas/, api/, db/ の直下ファイルを contracts/<area>/ へ内容不変で移設した。sha256 は移設前コミットの blob の値で、現在のファイルと一致しなければならない。status は正式契約(official)と candidate の区別で、ファイル名の 'candidate' で決める（既存の命名規則。ディレクトリでは分けない）。docs/ の仕様正本は変更していないため、docs 内の旧パスへの相対リンクは legacy_path から本台帳で新パスへ解決する。",
+ "summary": {
+  "files": 71,
+  "official": 6,
+  "candidate": 65
+ },
+ "entries": [
+  {
+   "path": "contracts/schemas/address-space-candidate.schema.json",
+   "legacy_path": "schemas/address-space-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "bf182ae0723230fa00f910dc69a565d48913aa882c120c992bad69be85c0262f"
+  },
+  {
+   "path": "contracts/schemas/agent-orchestration-candidate.schema.json",
+   "legacy_path": "schemas/agent-orchestration-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "f19f2498120c43fa55a8399d340f1bbe82c49b4a9a4d4eb9ea59724e2377172d"
+  },
+  {
+   "path": "contracts/schemas/ai-provider-adapter-candidate.schema.json",
+   "legacy_path": "schemas/ai-provider-adapter-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "c204eac3497ee08a069480e537cfcb4cc1bd88cbe2e9367cdeb437d45efe4838"
+  },
+  {
+   "path": "contracts/schemas/ai-quality-regression-candidate.schema.json",
+   "legacy_path": "schemas/ai-quality-regression-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "8a6bc989aab64f0251d62ed2eceb6bd9b9de69d29163bfaa0c92ad4aa3bd8bc6"
+  },
+  {
+   "path": "contracts/schemas/ai-spec-review-candidate.schema.json",
+   "legacy_path": "schemas/ai-spec-review-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "75bfa35a022523e8a72d8b4f14e75f119d3c0586f66dcf39bd91dd9a3e535c91"
+  },
+  {
+   "path": "contracts/schemas/ai-structured-output-candidate.schema.json",
+   "legacy_path": "schemas/ai-structured-output-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "7b48f51385490ec0f42b31c9216dce042b2ef9c9b2b289f9687fd0033b9c218f"
+  },
+  {
+   "path": "contracts/schemas/ai-verification-generation-candidate.schema.json",
+   "legacy_path": "schemas/ai-verification-generation-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "c6d3a9029d83ec7660e0c97c7ba4fe5aae4cb31c84f25f4c02516f1e46901cea"
+  },
+  {
+   "path": "contracts/schemas/arbitration-contract-candidate.schema.json",
+   "legacy_path": "schemas/arbitration-contract-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "f9e7b01216b02431ea948230f37b353f37ca63b2a77cc0a1f3051d114b6b72fa"
+  },
+  {
+   "path": "contracts/schemas/backup-recovery-candidate.schema.json",
+   "legacy_path": "schemas/backup-recovery-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "b814db3c6b5f34abf1eba7af35f981b6efbfddf998aa5bb7c1e54d2356d595f0"
+  },
+  {
+   "path": "contracts/schemas/chiplet-contract-candidate.schema.json",
+   "legacy_path": "schemas/chiplet-contract-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "6f17a048f3bd54e68cc69f507bc3ef4bb1980b79cffa5e57c507c6d09bc5152b"
+  },
+  {
+   "path": "contracts/schemas/clock-reset-domain-candidate.schema.json",
+   "legacy_path": "schemas/clock-reset-domain-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "f916dd6405069c924db920653d790c1d372ff570f74fe508b55cd5a394ec52e6"
+  },
+  {
+   "path": "contracts/schemas/code-coverage-candidate.schema.json",
+   "legacy_path": "schemas/code-coverage-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "8e0d365db31066a05e75cca1cdc0a757f997837c87e057fb25aef0bd0a87e5cf"
+  },
+  {
+   "path": "contracts/schemas/coherency-contract-candidate.schema.json",
+   "legacy_path": "schemas/coherency-contract-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "fd9e27f7ac16db0356705bfdd7d3ed503205dde9bcce090ec28b92de763ac099"
+  },
+  {
+   "path": "contracts/schemas/combination-record-candidate.schema.json",
+   "legacy_path": "schemas/combination-record-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "231abfc29e6d5a0269baa5473f986ad7841262e1189cce9adac15361d30a3f27"
+  },
+  {
+   "path": "contracts/schemas/configuration-contract-candidate.schema.json",
+   "legacy_path": "schemas/configuration-contract-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "4e82ed8f3951d434042846f0fd4e29b86427728eb14824b967adcb6459b153d3"
+  },
+  {
+   "path": "contracts/schemas/contract-execution-manifest-candidate.schema.json",
+   "legacy_path": "schemas/contract-execution-manifest-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "deab5c2103ba26814231a448b9744934480eea9f8aa5d56cd171b85cd04a1767"
+  },
+  {
+   "path": "contracts/schemas/contract-runner-plan-candidate.schema.json",
+   "legacy_path": "schemas/contract-runner-plan-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "48262c1b310b46eaeaa594c9cc2f90b96bd764778097546c1194f9a690444802"
+  },
+  {
+   "path": "contracts/schemas/datapath-numeric-candidate.schema.json",
+   "legacy_path": "schemas/datapath-numeric-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "c7cd46f25110b5dade442daa29d219b480d47fc1b7153821198bb162a6f82fc0"
+  },
+  {
+   "path": "contracts/schemas/design-decision-candidate.schema.json",
+   "legacy_path": "schemas/design-decision-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "27bfe64322f13c9b58cb63e5f7a290e0c7af4f46cccff35b0b21dd08fcf32f55"
+  },
+  {
+   "path": "contracts/schemas/dft-contract-candidate.schema.json",
+   "legacy_path": "schemas/dft-contract-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "1693a20ae01dc4b5497e607d81953c39d723c76470dc2dfcca213a7a601219f4"
+  },
+  {
+   "path": "contracts/schemas/elaborated-design-candidate.schema.json",
+   "legacy_path": "schemas/elaborated-design-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "a89dab5ca366ca13adacfb26703f776b7b47e7d4820d3d551ff6d7f220fddf5c"
+  },
+  {
+   "path": "contracts/schemas/expression-engine-candidate.schema.json",
+   "legacy_path": "schemas/expression-engine-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "81aa0a40c4170654e00e361a9360df5c13a9420b07d550ee4b0cd4e45df07e39"
+  },
+  {
+   "path": "contracts/schemas/external-integration-candidate.schema.json",
+   "legacy_path": "schemas/external-integration-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "d2b2b774a7611fe3640e8ceccf281cf41e9a2131b0a99bc27757586290247a85"
+  },
+  {
+   "path": "contracts/schemas/failure-analysis-candidate.schema.json",
+   "legacy_path": "schemas/failure-analysis-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "c143d1d40f48f33fe1f80a937eeb0d9bc745e742fd0c6241373a32904d5e7d9f"
+  },
+  {
+   "path": "contracts/schemas/fifo-oracle-vector-candidate.schema.json",
+   "legacy_path": "schemas/fifo-oracle-vector-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "61d5e32b628a04ce893e72a08555055ec20885feacbbb1b70e019aaba0f0ea26"
+  },
+  {
+   "path": "contracts/schemas/formal-verification-candidate.schema.json",
+   "legacy_path": "schemas/formal-verification-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "295af5b5a362aa4292b364a3e505468093d13a0728567f048f360d9850e0071a"
+  },
+  {
+   "path": "contracts/schemas/fsm-contract-candidate.schema.json",
+   "legacy_path": "schemas/fsm-contract-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "63e5d02cfded6b3250a1b462d22a28667a621c3fe89a062e09704ee2e17aa751"
+  },
+  {
+   "path": "contracts/schemas/functional-coverage-candidate.schema.json",
+   "legacy_path": "schemas/functional-coverage-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "27da7cc8f245dcecca2d5f0adb7fe8bc998dde3750ab6e8f5d75c0e1942949ce"
+  },
+  {
+   "path": "contracts/schemas/gap-record.schema.json",
+   "legacy_path": "schemas/gap-record.schema.json",
+   "area": "schemas",
+   "status": "official",
+   "sha256": "086247eb276cdcd791fed31e3726319988e225d91a2eb11a47f32aa626733540"
+  },
+  {
+   "path": "contracts/schemas/interface-contract-candidate.schema.json",
+   "legacy_path": "schemas/interface-contract-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "1972f98439b58a9b6a3c65db1606cb3939acb5ac59468018252b23cfa27de6c1"
+  },
+  {
+   "path": "contracts/schemas/interrupt-contract-candidate.schema.json",
+   "legacy_path": "schemas/interrupt-contract-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "2e090b05d610cd8e8c9977c0dd7e9c1df1dae3addf114230cca19b6ff269f316"
+  },
+  {
+   "path": "contracts/schemas/memory-contract-candidate.schema.json",
+   "legacy_path": "schemas/memory-contract-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "46c0ae40f85c8dba7a60be7a2d551a116d5dabc95edff04efa325fdabeaa5031"
+  },
+  {
+   "path": "contracts/schemas/negative-decision-candidate.schema.json",
+   "legacy_path": "schemas/negative-decision-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "1a6bac6c5533dd89994ddf95e392b2810dfcb59fd627a88663aeab9241db2dc2"
+  },
+  {
+   "path": "contracts/schemas/performance-contract-candidate.schema.json",
+   "legacy_path": "schemas/performance-contract-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "042874ed16ca76635b6d8b156755dcbcc7c6b64e98161b1e6032e7022a2d4791"
+  },
+  {
+   "path": "contracts/schemas/performance-scale-candidate.schema.json",
+   "legacy_path": "schemas/performance-scale-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "9d89726078a18bb31ebd0e46199d1a5e07a1d34fb5a02492685829223111ec1c"
+  },
+  {
+   "path": "contracts/schemas/power-contract-candidate.schema.json",
+   "legacy_path": "schemas/power-contract-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "f7795b4059146de18c1bd59d9fe63127d56555471bff3db5a0d79d3ec0fa2e1f"
+  },
+  {
+   "path": "contracts/schemas/product-integration-candidate.schema.json",
+   "legacy_path": "schemas/product-integration-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "815b553010fbad6b40de218f07066ce34e50b6c350354649838277da9be945c2"
+  },
+  {
+   "path": "contracts/schemas/project.schema.json",
+   "legacy_path": "schemas/project.schema.json",
+   "area": "schemas",
+   "status": "official",
+   "sha256": "63c5a0e482885667e6350d036cc9e4cab0b3a88f47644ec1db970b0a2a2df8f5"
+  },
+  {
+   "path": "contracts/schemas/ras-contract-candidate.schema.json",
+   "legacy_path": "schemas/ras-contract-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "0cbba60a9b2f27b2cf3523b594d0e5fa605a8ad87a8c780eac83bc19d3b5d47e"
+  },
+  {
+   "path": "contracts/schemas/record-bundle.schema.json",
+   "legacy_path": "schemas/record-bundle.schema.json",
+   "area": "schemas",
+   "status": "official",
+   "sha256": "bc5133a6cf1b5adf3f65a647de8cff672fcd4a624198eb351b6109b031d57a98"
+  },
+  {
+   "path": "contracts/schemas/record.schema.json",
+   "legacy_path": "schemas/record.schema.json",
+   "area": "schemas",
+   "status": "official",
+   "sha256": "5342020f3f84b1c309878a03122d29171ef573b0012aa35113ac83ef53bb96d9"
+  },
+  {
+   "path": "contracts/schemas/reference-scoreboard-candidate.schema.json",
+   "legacy_path": "schemas/reference-scoreboard-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "4affa21f39a17a6b4e7843e064dcec0f93a1a422b35f1585032a3c6a805daceb"
+  },
+  {
+   "path": "contracts/schemas/register-map-candidate.schema.json",
+   "legacy_path": "schemas/register-map-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "4b390ab55d14309999bda9ae72817381e251425ed4cc9f08b8081968f06b26e4"
+  },
+  {
+   "path": "contracts/schemas/regression-management-candidate.schema.json",
+   "legacy_path": "schemas/regression-management-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "7ba90a6d64230f73ee85cd70d45f19b0eac29496a385e7fcc76a7d4451ebb214"
+  },
+  {
+   "path": "contracts/schemas/requirement-origin-candidate.schema.json",
+   "legacy_path": "schemas/requirement-origin-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "2a51f3029705459fbf385305fbb66b86e13b2c94a1d1d4387df16ec62845bee5"
+  },
+  {
+   "path": "contracts/schemas/rtl-intent-extraction-candidate.schema.json",
+   "legacy_path": "schemas/rtl-intent-extraction-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "5b3e659c1b22b5b3e92f90b055b9b53f959d1dea3589ecf1027b41d77a118a82"
+  },
+  {
+   "path": "contracts/schemas/schema-migration-candidate.schema.json",
+   "legacy_path": "schemas/schema-migration-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "1ce17f6a3554bc0b18c3f38069ffc6429ff37329d5aad79e3dec09be94e6953f"
+  },
+  {
+   "path": "contracts/schemas/semantic-trace-candidate.schema.json",
+   "legacy_path": "schemas/semantic-trace-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "e2e4dfca0ee6809eccc573d55e18574aee5777dd4b3524913f6e14441c372c97"
+  },
+  {
+   "path": "contracts/schemas/semiconductor-ir-candidate.schema.json",
+   "legacy_path": "schemas/semiconductor-ir-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "2cf6d945a8115c90ff71f9197ac748be36b4d189844eb1b28ac7d8164a1708bc"
+  },
+  {
+   "path": "contracts/schemas/soc-consistency-candidate.schema.json",
+   "legacy_path": "schemas/soc-consistency-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "ee8e261a82acb8740a619e649800d5994b996d52bf73ca3540de60b19dd31058"
+  },
+  {
+   "path": "contracts/schemas/soc-evaluation-fixture-candidate.schema.json",
+   "legacy_path": "schemas/soc-evaluation-fixture-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "a39d729616d51b4e01e48f2ce9872b2b11922f669225804c1cc768e0fcde5ae1"
+  },
+  {
+   "path": "contracts/schemas/solver-reachability-candidate.schema.json",
+   "legacy_path": "schemas/solver-reachability-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "062b43699762a2a2d6a41a58e772ad89a30e879aea7e73fcc8583fe89a727d61"
+  },
+  {
+   "path": "contracts/schemas/source-evidence-link-candidate.schema.json",
+   "legacy_path": "schemas/source-evidence-link-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "ca22f89893aa05388dcedef3b05251133771c675b3855bc248985f6285ba13be"
+  },
+  {
+   "path": "contracts/schemas/sva-assertion-candidate.schema.json",
+   "legacy_path": "schemas/sva-assertion-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "bff35787a4e8adc42a50d5214fcd0c0c40c8663ce73ded0a8b3c7867997cb8db"
+  },
+  {
+   "path": "contracts/schemas/transaction-ordering-candidate.schema.json",
+   "legacy_path": "schemas/transaction-ordering-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "0754ea2c59b84e218d00e69e2f5ae4309f811464bb500103351c045e4a528493"
+  },
+  {
+   "path": "contracts/schemas/uvm-environment-candidate.schema.json",
+   "legacy_path": "schemas/uvm-environment-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "ac9bab092dfc2591724d613888be84ba067485810a58fad677f589abe6fcbfd1"
+  },
+  {
+   "path": "contracts/schemas/verification-pattern-detail-candidate.schema.json",
+   "legacy_path": "schemas/verification-pattern-detail-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "2b3b95eea9b81558f85c03c14b7f81e08720e2f295b0e8da210e7c54fda5422e"
+  },
+  {
+   "path": "contracts/schemas/verification-signoff-candidate.schema.json",
+   "legacy_path": "schemas/verification-signoff-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "6710e5c0a84b49231edf93f9a4f64aaae3f7df7afccc32a45a50930fffcbd55f"
+  },
+  {
+   "path": "contracts/schemas/verification-waiver-candidate.schema.json",
+   "legacy_path": "schemas/verification-waiver-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "77530be16d57628baf0cc6199398720218e308ecf6fd28484a13de28b3bd5244"
+  },
+  {
+   "path": "contracts/schemas/waveform-analysis-candidate.schema.json",
+   "legacy_path": "schemas/waveform-analysis-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "b239c14d4c78582abfef6130dea74b87510c5501503ad86eece14acaa2e1a77b"
+  },
+  {
+   "path": "contracts/api/combination-openapi-candidate.json",
+   "legacy_path": "api/combination-openapi-candidate.json",
+   "area": "api",
+   "status": "candidate",
+   "sha256": "f9c45b337b0ab920adb93e488ac662805c815faaa2821dd2a19a44590c94ef47"
+  },
+  {
+   "path": "contracts/api/openapi.json",
+   "legacy_path": "api/openapi.json",
+   "area": "api",
+   "status": "official",
+   "sha256": "b166cba58054f7ab3a744ddf7436523d61be2140f85d896f29f5211c41450db2"
+  },
+  {
+   "path": "contracts/api/semantic-trace-openapi-candidate.json",
+   "legacy_path": "api/semantic-trace-openapi-candidate.json",
+   "area": "api",
+   "status": "candidate",
+   "sha256": "433293e9c288046fe8430429eed87a498c8300a10941785b9afd427d72b9d7ae"
+  },
+  {
+   "path": "contracts/db/combination-index-candidate.sql",
+   "legacy_path": "db/combination-index-candidate.sql",
+   "area": "db",
+   "status": "candidate",
+   "sha256": "85be743108025db3cb2a075e12ee84c86147ddc8c994fec726a6ace2786910f4"
+  },
+  {
+   "path": "contracts/db/combination-index-typed-candidate.sql",
+   "legacy_path": "db/combination-index-typed-candidate.sql",
+   "area": "db",
+   "status": "candidate",
+   "sha256": "c32e2fd2cfea64c41ec27f015cba76d18f06814a76029e2f7026469437575474"
+  },
+  {
+   "path": "contracts/db/combination-work-scope-candidate.sql",
+   "legacy_path": "db/combination-work-scope-candidate.sql",
+   "area": "db",
+   "status": "candidate",
+   "sha256": "ffab585d834a882540851ebe7aedf043980465b78c18ea0b84ec91fd4737b223"
+  },
+  {
+   "path": "contracts/db/combination-work-state-candidate.sql",
+   "legacy_path": "db/combination-work-state-candidate.sql",
+   "area": "db",
+   "status": "candidate",
+   "sha256": "2fc9ad43bedabfe51c83d8ac123f3366b8c20a214b21d790bc06288edc9e191d"
+  },
+  {
+   "path": "contracts/db/index-v1.sql",
+   "legacy_path": "db/index-v1.sql",
+   "area": "db",
+   "status": "official",
+   "sha256": "6270f075fa8ef29022b5695e4552bbb2e98feacdb4b41b8c1e9122c371215e17"
+  },
+  {
+   "path": "contracts/db/m2-request-registry-candidate.sql",
+   "legacy_path": "db/m2-request-registry-candidate.sql",
+   "area": "db",
+   "status": "candidate",
+   "sha256": "1aa27c3a946fa1c0a5e848d7009aa39054bf6780b8b3a158c406cf9354028780"
+  },
+  {
+   "path": "contracts/db/m2-work-effect-receipt-candidate.sql",
+   "legacy_path": "db/m2-work-effect-receipt-candidate.sql",
+   "area": "db",
+   "status": "candidate",
+   "sha256": "0cdb52c1152fd3e372ff113a5a8ccd8584892288e72bd69d6441005e51f03047"
+  },
+  {
+   "path": "contracts/db/semantic-trace-index-candidate.sql",
+   "legacy_path": "db/semantic-trace-index-candidate.sql",
+   "area": "db",
+   "status": "candidate",
+   "sha256": "b9072901b9e79a861e2560a8c3fa984a858c3979c7dd16d592dc457475122a25"
+  }
+ ]
+}

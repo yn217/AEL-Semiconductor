@@ -173,6 +173,76 @@ def _validate_inputs(occurrences, obligations):
             raise ValueError(f"obligation references unknown occurrence: {o['occurrenceId']}")
 
 
+ATOMIC_TYPES = frozenset({"PARAGRAPH", "LIST_ITEM", "FIGURE", "FIGURE_REGION", "FSM", "FORMULA", "CODE", "EXTERNAL_REF"})
+ELEMENT_TYPES = ATOMIC_TYPES | {"TABLE_ROW"}
+UNIT_REQUIRED = frozenset({"LIST_ITEM", "TABLE_ROW", "FSM"})
+GROUP_PREFIX = {"LIST_ITEM": "LIST", "TABLE_ROW": "TABLE"}
+
+
+def resolve_boundaries(occurrences, tables=None):
+    """Derive groupId and table/figure context links from element types; input dicts are not mutated.
+
+    An explicit groupId wins. Otherwise the unit is (elementType, unitId); unitId defaults to the
+    occurrence itself except for LIST_ITEM/TABLE_ROW/FSM, which need it (else BOUNDARY_UNKNOWN).
+    continuesFrom attaches a condition/exception occurrence to the group of the occurrence it continues."""
+    tables = tables or {}
+    by_id = {o["occurrenceId"]: o for o in occurrences}
+    resolved = {}
+
+    def base_group(o):
+        if o.get("groupId"):
+            return o["groupId"]
+        etype = o.get("elementType")
+        if etype not in ELEMENT_TYPES:
+            return None
+        unit = o.get("unitId")
+        if unit is None:
+            if etype in UNIT_REQUIRED:
+                return None
+            unit = o["occurrenceId"]
+        if etype == "TABLE_ROW" and unit not in tables:
+            return None
+        return f"{GROUP_PREFIX.get(etype, etype)}:{unit}"
+
+    def group_of(o, path=()):
+        oid = o["occurrenceId"]
+        if oid in resolved:
+            return resolved[oid]
+        gid = base_group(o)
+        parent_id = o.get("continuesFrom")
+        if parent_id is not None and not o.get("groupId"):
+            parent = by_id.get(parent_id)
+            gid = group_of(parent, path + (oid,)) if parent is not None and parent_id not in path + (oid,) else None
+        resolved[oid] = gid
+        return gid
+
+    out = []
+    for o in occurrences:
+        copy = dict(o, groupId=group_of(o))
+        requires = list(o.get("requires", ()))
+        etype = o.get("elementType")
+        table = tables.get(o.get("unitId")) if etype == "TABLE_ROW" else None
+        if table:
+            for key, reason, priority in (("titleOccurrenceId", "TABLE_TITLE", 5), ("headerOccurrenceId", "TABLE_HEADER", 10)):
+                if table.get(key):
+                    requires.append(dict(occurrenceId=table[key], reason=reason, required=True, priority=priority))
+            refs = o.get("footnoteRefs")
+            for note in table.get("footnoteOccurrenceIds", ()):
+                if refs is None or note in refs:
+                    requires.append(dict(occurrenceId=note, reason="TABLE_FOOTNOTE", required=True, priority=20))
+        if etype == "FIGURE_REGION" and o.get("overviewOccurrenceId"):
+            requires.append(dict(occurrenceId=o["overviewOccurrenceId"], reason="FIGURE_OVERVIEW", required=True, priority=1))
+        if requires:
+            seen, merged = set(), []
+            for ref in requires:
+                if (ref["occurrenceId"], ref["reason"]) not in seen:
+                    seen.add((ref["occurrenceId"], ref["reason"]))
+                    merged.append(ref)
+            copy["requires"] = merged
+        out.append(copy)
+    return out
+
+
 def _block_reason(occurrence, context):
     if occurrence.get("status", "available") != "available":
         return occurrence.get("blockedReason") or "SOURCE_UNAVAILABLE"
@@ -207,25 +277,65 @@ class _Builder:
         return task
 
 
-def _pack_group(builder, context, group, parent=None, depth=0):
-    """Split one indivisible source group by perspective when it exceeds the budget."""
-    chunk = []
+def _sorted(context, obligations):
+    occ = context.occ
+    return sorted(obligations, key=lambda o: (occ[o["occurrenceId"]]["order"], o["occurrenceId"], o["perspectiveId"]))
+
+
+def _oversize_extra(context, obligations):
+    types = sorted({context.occ[o["occurrenceId"]].get("elementType") or "UNKNOWN" for o in obligations})
+    return {"unsplittable": True, "oversizeElementTypes": types}
+
+
+def _pack_group(builder, context, group, parent=None, depth=0, extra=None):
+    """Split one indivisible source group by perspective only; every task keeps the whole source group.
+
+    A perspective whose whole source group still exceeds the budget stays BLOCKED/OVERSIZE."""
+    columns = {}
     for obligation in group:
-        trial = chunk + [obligation]
-        if not context.estimate(trial)[4]:
-            if not chunk:
-                builder.add([obligation], context, "BLOCKED", "OVERSIZE", parent, depth)
-                continue
-            builder.add(chunk, context, parent=parent, depth=depth)
-            if context.estimate([obligation])[4]:
-                chunk = [obligation]
-            else:
-                builder.add([obligation], context, "BLOCKED", "OVERSIZE", parent, depth)
+        columns.setdefault(obligation["perspectiveId"], []).append(obligation)
+    chunk = []
+    for perspective in sorted(columns):
+        unit = columns[perspective]
+        if not context.estimate(unit)[4]:
+            if chunk:
+                builder.add(_sorted(context, chunk), context, parent=parent, depth=depth, extra=extra)
                 chunk = []
+            builder.add(_sorted(context, unit), context, "BLOCKED", "OVERSIZE", parent, depth,
+                        dict(extra or {}, **_oversize_extra(context, unit)))
+        elif chunk and not context.estimate(chunk + unit)[4]:
+            builder.add(_sorted(context, chunk), context, parent=parent, depth=depth, extra=extra)
+            chunk = list(unit)
         else:
-            chunk = trial
+            chunk = chunk + unit
     if chunk:
-        builder.add(chunk, context, parent=parent, depth=depth)
+        builder.add(_sorted(context, chunk), context, parent=parent, depth=depth, extra=extra)
+
+
+def _is_table(context, group):
+    return all(context.occ[o["occurrenceId"]].get("elementType") == "TABLE_ROW" for o in group)
+
+
+def _split_table_rows(builder, context, group, parent=None, depth=0):
+    """Split an oversize table at row boundaries; header/title/footnotes come back as supplementary per task."""
+    rows = {}
+    for obligation in _sorted(context, group):
+        rows.setdefault(obligation["occurrenceId"], []).append(obligation)
+    extra = {"tableId": context.occ[next(iter(rows))].get("unitId")}
+    chunk = []
+    for row in rows.values():
+        if not context.estimate(row)[4]:
+            if chunk:
+                builder.add(chunk, context, parent=parent, depth=depth, extra=extra)
+                chunk = []
+            _pack_group(builder, context, row, parent, depth, extra)
+        elif chunk and not context.estimate(chunk + row)[4]:
+            builder.add(chunk, context, parent=parent, depth=depth, extra=extra)
+            chunk = list(row)
+        else:
+            chunk = chunk + row
+    if chunk:
+        builder.add(chunk, context, parent=parent, depth=depth, extra=extra)
 
 
 def _plan_obligations(builder, context, obligations, parent=None, depth=0):
@@ -252,6 +362,8 @@ def _plan_obligations(builder, context, obligations, parent=None, depth=0):
             current, current_groups = [], 0
         if context.estimate(group)[4]:
             current, current_groups = list(group), 1
+        elif _is_table(context, group):
+            _split_table_rows(builder, context, group, parent, depth)
         else:
             _pack_group(builder, context, group, parent, depth)
     if current:
@@ -345,7 +457,7 @@ def plan_tasks(inputs):
     diagnostics = []
     policy = _normalise_policy(inputs.get("policy"))
     model = _resolve_model(inputs.get("model"), diagnostics)
-    occurrences = {o["occurrenceId"]: o for o in inputs["occurrences"]}
+    occurrences = {o["occurrenceId"]: o for o in resolve_boundaries(inputs["occurrences"], inputs.get("tables"))}
     if len(occurrences) != len(inputs["occurrences"]):
         raise ValueError("duplicate occurrenceId")
     expected = inputs["obligations"]
@@ -367,6 +479,7 @@ def plan_tasks(inputs):
             "snapshotId": inputs.get("snapshotId"), "profileId": inputs.get("profileId"),
             "plannerVersion": PLANNER_VERSION, "scopeDigest": scope_digest, "policy": policy, "model": model,
             "passes": passes, "status": "PLANNED", "tasks": tasks, "diagnostics": diagnostics,
+            "tables": inputs.get("tables") or {},
             "expected": [dict(o, state=o.get("state", "pending")) for o in expected]}
     plan["summary"] = _summary(tasks)
     plan["planDigest"] = digest({k: plan[k] for k in plan if k != "planDigest"})
@@ -433,9 +546,9 @@ def resplit_task(plan, task_id, reason, completed=(), occurrences=None):
                  if (e["occurrenceId"], e["perspectiveId"]) not in done]
     if not all((e["occurrenceId"], e["perspectiveId"]) in expected for e in parent["primary"]):
         raise ValueError("task references unknown obligation")
-    occ = occurrences
-    if occ is None:
+    if occurrences is None:
         raise ValueError("occurrences are required")
+    occ = resolve_boundaries(occurrences, plan.get("tables"))
     policy = dict(plan["policy"])
     depth = parent["splitDepth"] + 1
     pass_info = next(p for p in plan["passes"] if p["passId"] == parent["passId"])

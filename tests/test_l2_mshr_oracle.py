@@ -1,7 +1,7 @@
 """L2 MSHR independent oracle (REM-049): spec-derived model, scenarios MS-01..06, mutants.
 
 Part 2 (OPC-AT-03) also runs directed vectors through the behavioural DUT stand-in
-(tests/l2_mshr_dut_model.py) and the checkpoint oracle (tests/l2_mshr_oracle.py) with
+(tests/reference/l2_mshr_dut_model.py) and the checkpoint oracle (tests/reference/l2_mshr_oracle.py) with
 fault controls. No RTL simulator is used, and no independent human review is claimed.
 
 The model is written from examples/l2_mshr/specs/l2_mshr.md only (line -> entry map,
@@ -16,7 +16,7 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent / "reference"))
 from l2_mshr_oracle import Oracle as DutOracle  # noqa: E402
 from l2_mshr_dut_model import Dut  # noqa: E402
 
@@ -275,6 +275,52 @@ def run(fault=None):
             oracle.step((name, i), dict(ev, **obs))
     log = oracle.results
     return log
+
+
+def format_log(label, log):
+    lines = [f"# {label}"]
+    for r in log:
+        lines.append(json.dumps(r, sort_keys=True, ensure_ascii=False))
+    lines.append(f"# total={len(log)} fail={sum(r['status'] == 'fail' for r in log)}")
+    return "\n".join(lines) + "\n"
+
+
+def write_control_logs(out_dir):
+    """Run the normal control and every fault control; save them as separate files."""
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    normal = out / "normal_control.log"
+    fault = out / "fault_control.log"
+    normal.write_text(format_log("normal control", run()), encoding="utf8")
+    parts = [format_log(f"fault control: {name} ({text})", run(name)) for name, text in FAULTS.items()]
+    fault.write_text("".join(parts), encoding="utf8")
+    return normal, fault
+
+
+class L2MshrControlLogTest(unittest.TestCase):
+    def test_normal_and_fault_logs_are_separate_files(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            normal, fault = write_control_logs(d)
+            self.assertNotEqual(normal, fault)
+            n_text = normal.read_text(encoding="utf8")
+            f_text = fault.read_text(encoding="utf8")
+            self.assertIn("fail=0", n_text)
+            self.assertNotIn('"status": "fail"', n_text)
+            self.assertNotIn("fault control", n_text)
+            self.assertNotIn("normal control", f_text)
+            for name in FAULTS:
+                self.assertIn(f"fault control: {name} ", f_text)
+            self.assertIn('"status": "fail"', f_text)
+
+    def test_every_fault_section_records_a_failure(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            _, fault = write_control_logs(d)
+            sections = fault.read_text(encoding="utf8").split("# fault control: ")[1:]
+            self.assertEqual(len(sections), len(FAULTS))
+            for sec in sections:
+                self.assertNotIn("fail=0\n", sec.splitlines()[-1] + "\n", sec.splitlines()[0])
 
 
 class L2MshrDutOracleTest(unittest.TestCase):

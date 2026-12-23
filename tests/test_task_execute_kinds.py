@@ -24,7 +24,7 @@ from test_conflict_review import Reviewer
 from test_pattern_task import LocalPatternProvider
 from test_requirement_task import LocalRequirementProvider
 
-API = json.loads((ROOT / 'api' / 'openapi.json').read_text(encoding='utf8'))
+API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 
 
 def validator(path):

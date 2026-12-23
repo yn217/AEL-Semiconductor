@@ -10,7 +10,13 @@ const SURFACES = [
   ['work-commands', '#work-commands button'],
   ['work-guide', '#work-guide button'],
   ['pane-commands', '.pane-commands button'],
+  ['work-tabs', '#work-mode button'],
+  ['pane-switch', '#pane-switch button'],
+  ['pane-header', 'main h2 > button'],
+  ['pane-body', 'main section > button'],
 ]
+const CONTRACT = JSON.parse(readFileSync(join(__dirname, 'contracts', 'workbench-command-inventory.json'), 'utf8'))
+const LISTED = new Map([...Object.entries(CONTRACT.static), ...CONTRACT.dynamic.map(d => [d.key, d])])
 
 function staticCheck() {
   const html = readFileSync(join(__dirname, '..', 'viewer', 'app/index.html'), 'utf8')
@@ -50,9 +56,9 @@ async function run() {
           const menu = el.closest('details')
           rows.push({
             surface,
-            key: el.id || el.dataset.id || el.getAttribute('data-next') !== null && 'data-next'
-              || [...el.attributes].filter(a => a.name.startsWith('data-')).map(a => `${a.name}=${a.value}`).join(',')
-              || el.textContent.trim(),
+            key: el.id || [...el.attributes].filter(a => a.name.startsWith('data-'))
+              .map(a => a.value ? `${a.name}=${a.value}` : a.name)[0]
+              || 'text:' + el.textContent.trim().replace(/\s+/g, ' '),
             label: (el.getAttribute('aria-label') || el.textContent).trim().replace(/\s+/g, ' '),
             menu: menu?.querySelector(':scope > summary')?.textContent.trim() || null,
             disabled: el.disabled || el.hasAttribute('hidden') || false,
@@ -71,6 +77,12 @@ async function run() {
         assert.ok(!seen.has(r.key) || r.key === '' , `${tag}: duplicated command ${r.key} (${seen.get(r.key)} and ${r.surface})`)
         seen.set(r.key, r.surface)
         assert.ok(r.label.length > 0, `${tag}: command without label ${id}`)
+        const listed = LISTED.get(r.key)
+        assert.ok(listed, `${tag}: command ${id} is offered but not in the inventory (unlisted operation)`)
+        assert.equal(listed.surface, r.surface, `${tag}: ${r.key} surface`)
+        const where = r.menu ? 'menu:' + r.menu : null
+        if (where) assert.equal(listed.destination, where, `${tag}: ${r.key} destination`)
+        else assert.ok(!listed.destination.startsWith('menu:'), `${tag}: ${r.key} is in no menu but inventory says ${listed.destination}`)
       }
     }
     // A command must be reachable: visible, or inside a menu that opens to show it.
@@ -116,7 +128,11 @@ async function run() {
     assert.deepEqual(errors, [])
     if (out) {
       mkdirSync(out, { recursive: true })
-      writeFileSync(join(out, 'command-inventory.json'), JSON.stringify(report[0].commands, null, 2))
+      const merged = report[0].commands.map(c => {
+        const { destination, target, condition } = LISTED.get(c.key)
+        return { ...c, destination, target, condition }
+      })
+      writeFileSync(join(out, 'command-inventory.json'), JSON.stringify(merged, null, 2))
     }
     console.log(`PASS: ${report[0].commands.length} commands, no duplicates/omissions across ${report.length} theme x width combinations`)
   } finally {

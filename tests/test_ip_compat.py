@@ -1,9 +1,16 @@
 import copy
+import io
+import json
+import shutil
 import sys
+import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import ip_compat
+import model_loader
 from ip_compat import compare_releases
 
 A = {"ipId": "fifo", "releaseId": "A",
@@ -67,6 +74,83 @@ class IpCompatTest(unittest.TestCase):
             compare_releases(A, {"ipId": "fifo"})
         with self.assertRaises(ValueError):
             compare_releases(A, variant(ports=[{"name": "x"}, {"name": "x"}]))
+
+
+ROOT = Path(__file__).resolve().parents[1]
+DOMAINS = [{"name": "core", "kind": "clock", "clock": "clk", "reset": "rst_n"}]
+
+
+class IpCompatRealProjectTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.old = shutil.copytree(ROOT / "examples/sync_fifo", Path(temp.name) / "old")
+        self.new = shutil.copytree(ROOT / "examples/sync_fifo", Path(temp.name) / "new")
+        self.rtl = self.new / "rtl/sync_fifo.sv"
+
+    def edit_new(self, old, new):
+        text = self.rtl.read_text("utf8")
+        self.assertIn(old, text)
+        self.rtl.write_text(text.replace(old, new), "utf8")
+
+    def run_cli(self, *extra):
+        out, err = io.StringIO(), io.StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = ip_compat.main(["--old-project", str(self.old), "--new-project", str(self.new),
+                                   "--module", "sync_fifo", "--old-release", "A", "--new-release", "B",
+                                   *extra])
+        return code, out.getvalue(), err.getvalue()
+
+    def models(self):
+        return model_loader.load(self.old), model_loader.load(self.new)
+
+    def test_identical_rtl_without_domains_is_unknown_and_not_compared(self):
+        code, out, _ = self.run_cli()
+        self.assertEqual(code, 0)
+        self.assertIn("status: unknown", out)
+        self.assertIn("domains: not provided (not compared)", out)
+        self.assertIn("approved=False", out)
+
+    def test_identical_rtl_with_declared_domains_is_scoped_only(self):
+        old, new = self.models()
+        r = ip_compat.compare_projects(old, new, "sync_fifo", "A", "B", old_domains=DOMAINS,
+                                       new_domains=DOMAINS)
+        self.assertEqual(r["status"], "compatible_scoped")
+        self.assertFalse(r["autoReplace"])
+        self.assertFalse(r["approved"])
+        self.assertEqual(r["axes"], {"ports": [], "parameters": [], "domains": []})
+
+    def test_parameter_default_change_shown_from_real_rtl(self):
+        self.edit_new("parameter int DEPTH = 8", "parameter int DEPTH = 16")
+        old, new = self.models()
+        r = ip_compat.compare_projects(old, new, "sync_fifo", "A", "B", old_domains=DOMAINS,
+                                       new_domains=DOMAINS)
+        self.assertEqual(r["status"], "unknown")
+        self.assertEqual(r["axes"]["parameters"][0]["fields"]["default"], {"old": 8, "new": 16})
+        self.assertIn("parameters: DEPTH changed", ip_compat.render_text(r))
+
+    def test_port_removed_in_real_rtl_is_incompatible_and_old_model_untouched(self):
+        before = (self.old / "rtl/sync_fifo.sv").read_bytes()
+        self.edit_new("  output logic             rd_valid,\n", "")
+        old, new = self.models()
+        r = ip_compat.compare_projects(old, new, "sync_fifo", "A", "B", old_domains=DOMAINS,
+                                       new_domains=DOMAINS)
+        self.assertEqual(r["status"], "incompatible_candidate")
+        self.assertEqual([d["name"] for d in r["axes"]["ports"]], ["rd_valid"])
+        self.assertEqual((self.old / "rtl/sync_fifo.sv").read_bytes(), before)
+
+    def test_json_cli_output(self):
+        code, out, _ = self.run_cli("--format", "json")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["schema"], "ip-compat-check/v0")
+
+    def test_unknown_module_and_bad_domains_file_exit_nonzero(self):
+        old, new = self.models()
+        with self.assertRaises(ValueError):
+            ip_compat.compare_projects(old, new, "no_such_module", "A", "B")
+        code, _, err = self.run_cli("--old-domains", str(self.old / "missing.json"))
+        self.assertEqual(code, 2)
+        self.assertIn("error", err)
 
 
 if __name__ == "__main__":

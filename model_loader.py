@@ -196,7 +196,7 @@ def schema_formats():
 @lru_cache(maxsize=1)
 def project_validator():
     from jsonschema import Draft202012Validator
-    schema = read_object(Path(__file__).resolve().parent / "schemas/project.schema.json")
+    schema = read_object(Path(__file__).resolve().parent / "contracts/schemas/project.schema.json")
     return Draft202012Validator(schema, format_checker=schema_formats())
 
 
@@ -204,7 +204,7 @@ def project_validator():
 def validators():
     from jsonschema import Draft202012Validator
     formats = schema_formats()
-    folder = Path(__file__).resolve().parent / "schemas"
+    folder = Path(__file__).resolve().parent / "contracts" / "schemas"
     defs = read_object(folder / "record.schema.json")["$defs"]
     result = {None: project_validator()}
     for schema in defs.values():
@@ -261,7 +261,7 @@ def load_code_coverage_candidate(path):
     from jsonschema import Draft202012Validator
     import coverage_report
     doc = read_object(Path(path))
-    schema = read_object(Path(__file__).resolve().parent / "schemas" / "code-coverage-candidate.schema.json")
+    schema = read_object(Path(__file__).resolve().parent / "contracts" / "schemas" / "code-coverage-candidate.schema.json")
     problems = [e.message for e in Draft202012Validator(schema).iter_errors(doc)]
     if not problems:
         problems = coverage_report.check_code_coverage(doc)
@@ -273,7 +273,7 @@ def load_code_coverage_candidate(path):
 @lru_cache(maxsize=1)
 def migration_candidate_validator():
     from jsonschema import Draft202012Validator
-    schema = read_object(Path(__file__).resolve().parent / "schemas" / "schema-migration-candidate.schema.json")
+    schema = read_object(Path(__file__).resolve().parent / "contracts" / "schemas" / "schema-migration-candidate.schema.json")
     return Draft202012Validator(schema)
 
 
@@ -321,7 +321,7 @@ def validate(obj, project=False):
 def interface_contract_validator():
     from jsonschema import Draft202012Validator
     return Draft202012Validator(read_object(
-        Path(__file__).resolve().parent / "schemas" / "interface-contract-candidate.schema.json"))
+        Path(__file__).resolve().parent / "contracts" / "schemas" / "interface-contract-candidate.schema.json"))
 
 
 def validate_interface_contract(obj):
@@ -361,7 +361,7 @@ def check_interface_contracts(records):
 @lru_cache(maxsize=1)
 def fsm_candidate_validator():
     from jsonschema import Draft202012Validator
-    schema = read_object(Path(__file__).resolve().parent / "schemas" / "fsm-contract-candidate.schema.json")
+    schema = read_object(Path(__file__).resolve().parent / "contracts" / "schemas" / "fsm-contract-candidate.schema.json")
     return Draft202012Validator(schema)
 
 
@@ -394,7 +394,7 @@ _DFT_FIELDS = {
 @lru_cache(maxsize=1)
 def _dft_validator():
     from jsonschema import Draft202012Validator
-    path = Path(__file__).resolve().parent / "schemas" / "dft-contract-candidate.schema.json"
+    path = Path(__file__).resolve().parent / "contracts" / "schemas" / "dft-contract-candidate.schema.json"
     return Draft202012Validator(read_object(path))
 
 
@@ -440,7 +440,7 @@ def check_dft_records(records, profile, snapshot, known_ids=()):
 @lru_cache(maxsize=1)
 def transaction_ordering_validator():
     from jsonschema import Draft202012Validator
-    path = Path(__file__).resolve().parent / "schemas" / "transaction-ordering-candidate.schema.json"
+    path = Path(__file__).resolve().parent / "contracts" / "schemas" / "transaction-ordering-candidate.schema.json"
     return Draft202012Validator(read_object(path))
 
 
@@ -476,7 +476,7 @@ def load_transaction_ordering(records, profile=None, snapshot=None):
 @lru_cache(maxsize=1)
 def coherency_candidate_validator():
     from jsonschema import Draft202012Validator
-    schema = read_object(Path(__file__).resolve().parent / "schemas/coherency-contract-candidate.schema.json")
+    schema = read_object(Path(__file__).resolve().parent / "contracts/schemas/coherency-contract-candidate.schema.json")
     return Draft202012Validator(schema)
 
 
@@ -541,7 +541,7 @@ EXTERNAL_SELECTION_KINDS = ("instance", "port", "net", "signal_slice", "time_ran
 @lru_cache(maxsize=1)
 def external_candidate_validator():
     from jsonschema import Draft202012Validator
-    path = Path(__file__).resolve().parent / "schemas" / "external-integration-candidate.schema.json"
+    path = Path(__file__).resolve().parent / "contracts" / "schemas" / "external-integration-candidate.schema.json"
     return Draft202012Validator(read_object(path))
 
 
@@ -595,7 +595,7 @@ def check_record(r):
         validate(r)
 
 
-CONFIGURATION_SCHEMA = Path(__file__).resolve().parent / "schemas/configuration-contract-candidate.schema.json"
+CONFIGURATION_SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/configuration-contract-candidate.schema.json"
 _CONFIGURATION_KINDS = {"Parameter": "parameter", "VariantConstraint": "variantConstraint",
                         "ConfigurationProfile": "profile", "VariantResult": "variantResult"}
 
@@ -692,7 +692,7 @@ def validate_record_batch(records):
 @lru_cache(maxsize=1)
 def arbitration_validator():
     from jsonschema import Draft202012Validator
-    return Draft202012Validator(read_object(Path(__file__).resolve().parent / "schemas" / "arbitration-contract-candidate.schema.json"))
+    return Draft202012Validator(read_object(Path(__file__).resolve().parent / "contracts" / "schemas" / "arbitration-contract-candidate.schema.json"))
 
 
 def _specified(record, name):
@@ -780,7 +780,7 @@ def load_register_map_candidate(records, snapshot, profile, *, known_anchor_ids=
 @lru_cache(maxsize=1)
 def address_space_validator():
     from jsonschema import Draft202012Validator
-    path = Path(__file__).resolve().parent / "schemas/address-space-candidate.schema.json"
+    path = Path(__file__).resolve().parent / "contracts/schemas/address-space-candidate.schema.json"
     return Draft202012Validator(json.loads(path.read_text("utf8")))
 
 
@@ -984,7 +984,7 @@ _SCOREBOARD_REFS = {
 @lru_cache(maxsize=1)
 def _scoreboard_validator():
     from jsonschema import Draft202012Validator
-    path = Path(__file__).resolve().parent / "schemas/reference-scoreboard-candidate.schema.json"
+    path = Path(__file__).resolve().parent / "contracts/schemas/reference-scoreboard-candidate.schema.json"
     return Draft202012Validator(read_object(path))
 
 
@@ -2378,7 +2378,7 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
 @lru_cache(maxsize=1)
 def ras_validator():
     from jsonschema import Draft202012Validator
-    return Draft202012Validator(read_object(Path(__file__).resolve().parent / "schemas/ras-contract-candidate.schema.json"))
+    return Draft202012Validator(read_object(Path(__file__).resolve().parent / "contracts/schemas/ras-contract-candidate.schema.json"))
 
 
 def check_ras_records(records, snapshot_id, profile_id):
@@ -2429,7 +2429,7 @@ def check_ras_records(records, snapshot_id, profile_id):
 def load_solver_query(task):
     """Validate a solver query candidate (docs/91 8.3) and return it unchanged. Not a record kind."""
     from jsonschema import Draft202012Validator
-    schema = json.loads((Path(__file__).resolve().parent / "schemas/solver-reachability-candidate.schema.json")
+    schema = json.loads((Path(__file__).resolve().parent / "contracts/schemas/solver-reachability-candidate.schema.json")
                         .read_text(encoding="utf-8"))
     error = next(Draft202012Validator(schema).iter_errors(task), None)
     if error:
@@ -2440,7 +2440,7 @@ def load_solver_query(task):
     return task
 
 
-CHIPLET_SCHEMA = Path(__file__).resolve().parent / "schemas/chiplet-contract-candidate.schema.json"
+CHIPLET_SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/chiplet-contract-candidate.schema.json"
 
 
 @lru_cache(maxsize=1)
@@ -2482,7 +2482,7 @@ def load_chiplet_contract(records, *, snapshot, profile):
     return accepted, problems
 
 
-ELABORATED_SCHEMA = Path(__file__).resolve().parent / "schemas/elaborated-design-candidate.schema.json"
+ELABORATED_SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/elaborated-design-candidate.schema.json"
 
 
 @lru_cache(maxsize=1)
@@ -2512,7 +2512,7 @@ def load_elaborated_candidate(record):
     return (None if problems else record), problems
 
 
-SOC_CANDIDATE_SCHEMA =Path(__file__).resolve().parent / "schemas/soc-consistency-candidate.schema.json"
+SOC_CANDIDATE_SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/soc-consistency-candidate.schema.json"
 
 
 @lru_cache(maxsize=1)
@@ -2566,7 +2566,7 @@ def load_soc_candidates(records):
     return accepted, problems
 
 
-_ADAPTER_CANDIDATE_SCHEMA = Path(__file__).resolve().parent / "schemas/ai-provider-adapter-candidate.schema.json"
+_ADAPTER_CANDIDATE_SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/ai-provider-adapter-candidate.schema.json"
 ADAPTER_CANDIDATE_TYPES = ("capabilities", "modelRequest", "modelResult")
 
 
@@ -2588,7 +2588,7 @@ def check_adapter_candidate(name, value):
 @lru_cache(maxsize=1)
 def ai_quality_validator():
     from jsonschema import Draft202012Validator
-    path = Path(__file__).resolve().parent / "schemas" / "ai-quality-regression-candidate.schema.json"
+    path = Path(__file__).resolve().parent / "contracts" / "schemas" / "ai-quality-regression-candidate.schema.json"
     return Draft202012Validator(read_object(path))
 
 
@@ -2742,7 +2742,7 @@ STANDARD_ENVIRONMENT = {'cpuCores': 8, 'ramBytes': 32 * 1024 ** 3}
 @lru_cache(maxsize=1)
 def performance_scale_validator():
     from jsonschema import Draft202012Validator
-    schema = read_object(Path(__file__).resolve().parent / 'schemas' / 'performance-scale-candidate.schema.json')
+    schema = read_object(Path(__file__).resolve().parent / 'contracts' / 'schemas' / 'performance-scale-candidate.schema.json')
     return Draft202012Validator(schema)
 
 
@@ -2802,7 +2802,7 @@ SOC_SHAPES = {"u_arb": {"requesters": 2}, "u_noc": {"inputs": 2, "vcs": 2}, "u_l
 def check_soc_evaluation_fixture(obj, root=None):
     """Return diagnostics for a docs/99 8.1 candidate; an empty list means no violation was found."""
     from jsonschema import Draft202012Validator
-    schema = read_object(Path(__file__).resolve().parent / "schemas" / "soc-evaluation-fixture-candidate.schema.json")
+    schema = read_object(Path(__file__).resolve().parent / "contracts" / "schemas" / "soc-evaluation-fixture-candidate.schema.json")
     errors = [f"{'/'.join(map(str, e.absolute_path))}: {e.message}" for e in Draft202012Validator(schema).iter_errors(obj)]
     if errors:
         return errors
@@ -2872,7 +2872,7 @@ def check_release_scope(scope):
     "defined" only means the shape is valid; it never means release-ready.
     """
     from jsonschema import Draft202012Validator
-    schema = read_object(Path(__file__).resolve().parent / "schemas/product-integration-candidate.schema.json")
+    schema = read_object(Path(__file__).resolve().parent / "contracts/schemas/product-integration-candidate.schema.json")
     diagnostics = [{"code": "SCHEMA", "path": "/".join(map(str, e.absolute_path)), "message": e.message}
                    for e in Draft202012Validator(schema).iter_errors(scope)]
     if diagnostics:

@@ -16,7 +16,8 @@ class GapWorkbenchTest(unittest.TestCase):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.model = SimpleNamespace(root=Path(self.temp.name).resolve(), snapshot_id='S', profile='P',
-            resolved={'A'}, records={'A': {'kind': 'Anchor', 'artifact': 'SPEC'}},
+            resolved={'A'}, records={'A': {'kind': 'Anchor', 'artifact': 'SPEC'},
+                                     'SPEC': dict(kind='Artifact', artifactKind='spec', profiles=['P'])},
             anchor_spans={'A': dict(startLine=1, startColumn=1, endLine=1, endColumn=2)})
         self.gap = dict(id='GAP-1234567890ABCDEF', code='unresolved_basis', caseRefs=['C'],
             expectationRefs=['E'], sourceAnchorRefs=['A'], snapshotId='S', profileId='P')
@@ -60,6 +61,36 @@ class GapWorkbenchTest(unittest.TestCase):
         self.assertEqual(gap_workbench.review_counts(self.model, [self.gap])['confirmed'], 1)
         with self.assertRaises(GapConflict):
             gap_workbench.submit(self.model, dict(body, id='GA-'+'B'*32))
+
+    def test_view_shows_basis_and_rtl_only_confirmation_is_refused(self):
+        view = gap_workbench.view(self.model, self.gap['id'])
+        self.assertEqual((view['basis']['provenance'], view['basis']['approvable']), ('specification', True))
+        self.model.records['RTL'] = dict(kind='Artifact', artifactKind='rtl', profiles=['P'])
+        self.model.records['R'] = {'kind': 'Anchor', 'artifact': 'RTL'}
+        self.model.resolved.add('R')
+        self.gap['sourceAnchorRefs'] = ['R']
+        view = gap_workbench.view(self.model, self.gap['id'])
+        self.assertEqual((view['basis']['provenance'], view['basis']['reason']), ('implementation', 'rtl_only'))
+        with self.assertRaisesRegex(ValueError, 'rtl_only'):
+            gap_workbench.submit(self.model, self.body(view))
+        self.assertEqual(gap_workbench.review_counts(self.model, [self.gap])['confirmed'], 0)
+        self.assertEqual(gap_workbench.view(self.model, self.gap['id'])['state']['review'], 'candidate')
+
+    def test_mixed_spec_and_rtl_evidence_can_confirm(self):
+        self.model.records['RTL'] = dict(kind='Artifact', artifactKind='rtl', profiles=['P'])
+        self.model.records['R'] = {'kind': 'Anchor', 'artifact': 'RTL'}
+        self.model.resolved.add('R')
+        self.gap['sourceAnchorRefs'] = ['A', 'R']
+        view = gap_workbench.view(self.model, self.gap['id'])
+        self.assertEqual(view['basis']['provenance'], 'mixed')
+        self.assertTrue(gap_workbench.submit(self.model, self.body(view))['applied'])
+
+    def test_unfetched_specification_anchor_cannot_confirm(self):
+        self.model.resolved.discard('A')
+        view = gap_workbench.view(self.model, self.gap['id'])
+        self.assertEqual(view['basis']['unfetchedEvidence'], ['A'])
+        with self.assertRaisesRegex(ValueError, 'not_fetched'):
+            gap_workbench.submit(self.model, self.body(view))
 
     def test_rejection_requires_current_specification_counterevidence(self):
         self.model.records['SPEC'] = dict(kind='Artifact', artifactKind='spec', profiles=['P'])
@@ -139,6 +170,27 @@ class GapWorkbenchTest(unittest.TestCase):
             historical = gap_workbench.view(self.model, self.gap['id'])
             self.assertEqual(historical['state']['review'], 'stale')
             self.assertEqual(historical['actions'], ['reopen'])
+
+    def test_resolved_archived_gap_keeps_unlinked_rtl_and_verification_unaddressed(self):
+        self.gap.update(code='missing_value')
+        self.model.records['R'] = dict(kind='Requirement', sourceAnchors=['A'])
+        gap_workbench.submit(self.model, self.body(gap_workbench.view(self.model, self.gap['id'])))
+        expectation = dict(id='E', stepRef='S0', phase='sample', observable='q', value='1', sourceAnchorRefs=['A'])
+        cases = {'C': dict(expectations=[expectation])}
+        with patch.object(gap_workbench, 'gap_candidates', return_value=[]), patch.object(
+                gap_workbench, 'load_interaction', side_effect=lambda _: ({}, cases, {}, 'preview')):
+            for identity, action in (('B', 'recheck'), ('C', 'resolve')):
+                view = gap_workbench.view(self.model, self.gap['id'])
+                gap_workbench.submit(self.model, dict(self.body(view), id='GA-' + identity * 32, action=action,
+                                                      expectedCurrentDigest=view['recheck']['digest']))
+            resolved = gap_workbench.view(self.model, self.gap['id'])
+            self.assertEqual((resolved['gap']['archived'], resolved['state']['disposition']), (True, 'resolved'))
+            down = resolved['downstream']
+            self.assertEqual((down['requirements'], down['rtl']['status'], down['verification']['status'], down['executed']),
+                             (['R'], 'no_link', 'no_link', 'not_assessed'))
+            self.model.records['T'] = dict(kind='Trace', relation='implemented_by', **{'from': {'id': 'R'}})
+            again = gap_workbench.view(self.model, self.gap['id'])['downstream']
+            self.assertEqual((again['rtl']['status'], again['verification']['status']), ('candidate_only', 'no_link'))
 
     def test_evaluation_shares_preview_and_case_diagnostics(self):
         expectation = dict(id='E', stepRef='S0', phase='sample', observable='q',

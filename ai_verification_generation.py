@@ -194,6 +194,7 @@ class GenerationRun:
             by[t['state']] += 1
         done = by['needs_review']
         return {'targetsRegistered': len(self.targets), 'enumerationComplete': self.exhausted,
+                'targetsTotal': len(self.targets) if self.exhausted else None,
                 'candidatesGenerated': self.generated,
                 'targetsProcessed': done,
                 'candidatesValid': sum(len(v) for k, v in self.candidates.items()
@@ -217,9 +218,9 @@ class GenerationRun:
         `expected_keys`, when given, must all be registered in the saved run or GenerationError is raised."""
         d = json.loads(text)
         if expected_keys is not None:
-            lost = [k for k in expected_keys if k not in d['targets']]
+            lost = sorted(set(expected_keys) - set(d['targets']))
             if lost:
-                raise GenerationError(f'{len(lost)} target(s) lost in saved run: {lost[0]}')
+                raise GenerationError('saved run lost %d target(s): %s' % (len(lost), ', '.join(lost)))
         run = cls(d['snapshot'], d['profile'], keys, anchors={k: set(v) for k, v in d['anchors'].items()},
                   batch_limit=d['batchLimit'], max_attempts=d['maxAttempts'])
         run.targets, run.candidates = d['targets'], d['candidates']
@@ -251,7 +252,7 @@ class GenerationRun:
 
 # docs/81 7.2 candidate contract (request-bound candidates). Nothing here approves or
 # registers a pattern, and RTL is never used to fill expectations.
-SCHEMA =Path(__file__).resolve().parent / "schemas/ai-verification-generation-candidate.schema.json"
+SCHEMA =Path(__file__).resolve().parent / "contracts/schemas/ai-verification-generation-candidate.schema.json"
 
 
 @lru_cache(maxsize=1)

@@ -4,6 +4,9 @@ Finite, caller-supplied sets only. No solver is run; missing or unresolved
 input yields "unknown". Results are candidates and never delete a pattern.
 """
 
+import hashlib
+import json
+
 EXACT_BASES = ("exact",)
 APPROVED_BASES = ("approved_equivalence", "approved_inclusion")
 SCOPE_FIELDS = ("snapshotId", "profileId", "scopeDigest", "signatureVersion",
@@ -14,6 +17,10 @@ INPUT_FIELDS = ("leftRef", "rightRef") + SCOPE_FIELDS
 UNJUDGED_STATUSES = ("timeout", "unsupported", "unknown")
 COMBINE_GUARD_FIELDS = ("profileId", "signatureVersion", "resetAssumption", "transactionId",
                         "resourceCoordinate", "terminationCondition")
+
+
+def _digest(pattern):
+    return hashlib.sha256(json.dumps(pattern, sort_keys=True, default=str).encode()).hexdigest()
 
 
 def _finite(value):
@@ -132,8 +139,24 @@ def greedy_reduce(universe, patterns, mandatory=()):
     return dict(selected=selected, remaining=sorted(left))
 
 
-def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_digest):
-    """MergeProposal candidate. approvable only when no removed target lacks a valid survivor cover."""
+def refuted_keys(refutations):
+    """Obligation keys with at least one refutation witness (gap_refutation.refute results)."""
+    return {r["obligationRef"] for r in (refutations or []) if r.get("witnesses")}
+
+
+def _cover_refs(pattern, key):
+    """sourceRefs/evidenceRefs recorded on the cover entries of `key` (string entries carry none)."""
+    refs = []
+    for e in pattern.get("covers", []):
+        if isinstance(e, dict) and e.get("key") == key:
+            for f in ("sourceRefs", "evidenceRefs"):
+                refs += [r for r in e.get(f, []) if r not in refs]
+    return refs
+
+
+def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_digest, refutations=None):
+    """MergeProposal candidate. approvable only when no removed target lacks a valid survivor cover
+    and no involved obligation has a refutation witness."""
     by_id = {p["id"]: p for p in patterns}
     missing = [i for i in list(remove_ids) + list(survivor_ids) if i not in by_id]
     if missing:
@@ -147,20 +170,33 @@ def build_merge_proposal(proposal_id, remove_ids, survivor_ids, patterns, scope_
     units = {by_id[i].get("costUnit") for i in involved}
     if len(units) > 1:
         diagnostics.append("costUnit differs or is unresolved; costs are not mixed")
+    involved_keys = set(targets)
+    for s in survivor_ids:
+        involved_keys |= valid_covers(by_id[s])
+    refuted = sorted(involved_keys & refuted_keys(refutations))
+    if refuted:
+        diagnostics.append("refutation witness exists; not merged: " + ", ".join(refuted))
     mappings, unmatched = [], []
     for key in targets:
         found = next((s for s in sorted(survivor_ids) if key in valid_covers(by_id[s])), None)
         if found and not diagnostics:
-            mappings.append(dict(target=key, survivor=found))
+            refs = []
+            for i in sorted(remove_ids):
+                refs += [r for r in _cover_refs(by_id[i], key) if r not in refs]
+            mappings.append(dict(target=key, survivor=found, sourcePatternRefs=sorted(
+                i for i in remove_ids if key in valid_covers(by_id[i])), evidenceRefs=refs))
         else:
             unmatched.append(key)
+    aliases = [dict(oldId=i, replacedBy=sorted(survivor_ids)) for i in sorted(remove_ids)]
+    input_digests = {i: _digest(by_id[i]) for i in sorted(set(remove_ids) | set(survivor_ids))}
 
     def cost(ids):
         return sum(by_id[i].get("cost", 0) for i in ids)
 
     return dict(id=proposal_id, status="ok", sourcePatternRefs=sorted(remove_ids),
                 survivorRefs=sorted(survivor_ids), scopeDigest=scope_digest,
-                obligationMappings=mappings, unmatchedTargets=unmatched,
+                obligationMappings=mappings, unmatchedTargets=unmatched, refutedTargets=refuted,
+                aliases=aliases, inputDigests=input_digests,
                 estimatedCostBefore=None if len(units) > 1 else cost(involved),
                 estimatedCostAfter=None if len(units) > 1 else cost(survivor_ids),
                 costUnit=units.pop() if len(units) == 1 else None, diagnostics=diagnostics,
@@ -338,8 +374,21 @@ def quality_rates(counts):
     return out
 
 
-def apply_merge_proposal(state, proposal, patterns, expected_version, expected_scope_digest):
-    """Approval-time CAS (docs 4). state={version, patterns:[id], aliases:{old: survivor}}.
+def apply_merge_proposal(first, second, *rest, refutations=None):
+    """Approval-time CAS (docs 4). Two call forms share this name:
+
+    (state, proposal, patterns, expected_version, expected_scope_digest) -> dict(applied, state | reason)
+    (proposal, store[, refutations]) -> (dict(applied, aliases, reasons), new_store)
+    """
+    if len(rest) >= 3:
+        return _apply_to_state(first, second, *rest[:3], refutations=refutations)
+    if rest:
+        refutations = rest[0]
+    return _apply_to_store(first, second, refutations)
+
+
+def _apply_to_state(state, proposal, patterns, expected_version, expected_scope_digest, refutations=None):
+    """state={version, patterns:[id], aliases:{old: survivor}}.
 
     Re-checks version, scopeDigest and mapping table against the current patterns; on any
     failure the original state is returned unchanged (rollback). Old evidence is not moved.
@@ -352,7 +401,7 @@ def apply_merge_proposal(state, proposal, patterns, expected_version, expected_s
     if proposal.get("scopeDigest") != expected_scope_digest:
         return fail("scopeDigest mismatch")
     fresh = build_merge_proposal(proposal.get("id"), proposal.get("sourcePatternRefs", []),
-                                 proposal.get("survivorRefs", []), patterns, expected_scope_digest)
+                                 proposal.get("survivorRefs", []), patterns, expected_scope_digest, refutations)
     if fresh.get("status") != "ok" or not fresh.get("approvable"):
         return fail("proposal no longer approvable")
     if fresh["obligationMappings"] != proposal.get("obligationMappings"):
@@ -368,10 +417,39 @@ def apply_merge_proposal(state, proposal, patterns, expected_version, expected_s
     return dict(applied=True, state=new)
 
 
-def reduction_gate(proposal, before, after):
-    """Approval gate: no unmatched targets and no detection regression (docs 4, 6)."""
+def _apply_to_store(proposal, store, refutations=None):
+    """store: {id: pattern}. Rechecks approvable, input digests, mapping validity and refutations on a copy;
+    any failure leaves the original store untouched (rollback). Old ids are kept as aliases.
+    """
+    work = dict(store)
     reasons = []
     if proposal.get("status") != "ok" or not proposal.get("approvable"):
         reasons.append("proposal not approvable")
+    for pid, digest in sorted(proposal.get("inputDigests", {}).items()):
+        if pid not in work:
+            reasons.append("pattern missing: " + pid)
+        elif _digest(work[pid]) != digest:
+            reasons.append("digest changed: " + pid)
+    if not reasons:
+        for m in proposal.get("obligationMappings", []):
+            if m["target"] not in valid_covers(work[m["survivor"]]):
+                reasons.append("mapping no longer valid: " + m["target"])
+        stale = sorted(set(proposal.get("refutedTargets", [])) | (
+            {m["target"] for m in proposal.get("obligationMappings", [])} & refuted_keys(refutations)))
+        reasons += ["refutation witness exists: " + k for k in stale]
+    if reasons:
+        return dict(applied=False, reasons=sorted(set(reasons))), store
+    for pid in proposal["sourcePatternRefs"]:
+        del work[pid]
+    return dict(applied=True, aliases=proposal["aliases"], reasons=[]), work
+
+
+def reduction_gate(proposal, before, after, refutations=None):
+    """Approval gate: no unmatched targets, no refuted obligation, no detection regression (docs 4, 6)."""
+    reasons = []
+    if proposal.get("status") != "ok" or not proposal.get("approvable"):
+        reasons.append("proposal not approvable")
+    hit = {m["target"] for m in proposal.get("obligationMappings", [])} | set(proposal.get("unmatchedTargets", []))
+    reasons += ["refutation witness: " + k for k in sorted(hit & refuted_keys(refutations))]
     reasons += ["detection regression: " + m for m in detection_regressions(before, after)]
     return dict(approvable=not reasons, reasons=sorted(set(reasons)))

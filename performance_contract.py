@@ -8,7 +8,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-SCHEMA = Path(__file__).resolve().parent / "schemas/performance-contract-candidate.schema.json"
+SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/performance-contract-candidate.schema.json"
 
 
 @lru_cache(maxsize=1)

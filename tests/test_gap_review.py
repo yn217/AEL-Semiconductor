@@ -21,7 +21,8 @@ class GapReviewTest(unittest.TestCase):
 
     def apply(self, action, approved=True):
         return apply_action(self.state, action, verify_review=lambda _, **scope: approved,
-                            references=self.refs, snapshot_id='S2', rechecks=self.rechecks)
+                            references=self.refs, snapshot_id='S2', rechecks=self.rechecks,
+                            basis=dict(approvable=True))
 
     def advance(self, op, **changes):
         self.state, applied = self.apply(self.action(op, **changes))
@@ -84,7 +85,8 @@ class GapReviewTest(unittest.TestCase):
             seen.append(limited_scope_required)
             return False
         result, applied = apply_action(self.state, self.action('confirm'), verify_review=verify,
-                                       references=self.refs, snapshot_id='S2', rechecks=self.rechecks)
+                                       references=self.refs, snapshot_id='S2', rechecks=self.rechecks,
+                                       basis=dict(approvable=True))
         self.assertEqual(seen, [True])
         self.assertFalse(applied)
         self.assertEqual(result.review, 'candidate')
@@ -100,6 +102,9 @@ class GapReviewTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=refs):
                 apply_action(self.state, self.action('confirm'), verify_review=ok,
                              references=self.refs, snapshot_id='S2', rechecks=self.rechecks, basis=basis)
+        with self.assertRaises(ValueError):
+            apply_action(self.state, self.action('confirm'), verify_review=ok,
+                         references=self.refs, snapshot_id='S2', rechecks=self.rechecks)
         basis = approval_basis(dict(evidenceRefs=['S1', 'R1']), units)
         state, applied = apply_action(self.state, self.action('confirm'), verify_review=ok,
                                       references=self.refs, snapshot_id='S2', rechecks=self.rechecks, basis=basis)
