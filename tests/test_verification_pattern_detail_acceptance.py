@@ -109,6 +109,41 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual(spec_oracle(4, 1, 1)["postOccupancy"], 4)
         self.assertEqual(bypass_mutant(8, 1, 1)["postOccupancy"], 8)
 
+    def test_d01_product_path_full_write_only_holds_eight(self):
+        def observe(model):
+            occ, obs = 8, {"CP1": {}, "CP2": {}, "CP3": {}, "CP4": {}}
+            for i in (1, 2, 3):
+                o = model(occ, 1, 0)
+                obs["CP1"][i], obs["CP3"][i] = o["wr_accept"], o["postOccupancy"]
+                obs["CP2"][i] = obs["CP4"][i] = {"before": occ, "after": o["postOccupancy"]}
+                occ = o["postOccupancy"]
+            return obs
+        ok = vpd.evaluate_pattern(vpd.FULL_WRITE_ONLY, observe(spec_oracle), "all")
+        self.assertEqual(ok["status"], "pass")
+        self.assertEqual([c["id"] for c in ok["checkpoints"]], ["CP1", "CP2", "CP3", "CP4"])
+
+        def drop_one(pre, wr, rd, depth=DEPTH):
+            out = spec_oracle(pre, wr, rd, depth)
+            out["postOccupancy"] = pre - 1 if pre == depth else out["postOccupancy"]
+            return out
+        bad = vpd.evaluate_pattern(vpd.FULL_WRITE_ONLY, observe(drop_one), "all")
+        self.assertEqual(bad["status"], "fail")
+        self.assertEqual({c["id"]: c["status"] for c in bad["checkpoints"]}["CP3"], "fail")
+        lost = observe(spec_oracle)
+        del lost["CP3"][2]
+        self.assertEqual(vpd.evaluate_pattern(vpd.FULL_WRITE_ONLY, lost, "all")["status"], "incomplete")
+
+    def test_d02_product_path_full_with_read_gives_seven(self):
+        def observe(model):
+            o = model(8, 1, 1)
+            return {"CP1": {1: o["wr_accept"]}, "CP2": {1: o["rd_accept"]}, "CP3": {1: o["postOccupancy"]}}
+        ok = vpd.evaluate_pattern(vpd.FULL_READ_WRITE, observe(spec_oracle), "all")
+        self.assertEqual(ok["status"], "pass")
+        bad = vpd.evaluate_pattern(vpd.FULL_READ_WRITE, observe(bypass_mutant), "all")
+        self.assertEqual(bad["status"], "fail")
+        by = {c["id"]: c["status"] for c in bad["checkpoints"]}
+        self.assertEqual((by["CP1"], by["CP3"]), ("fail", "fail"))
+
     # V56-AT-02: missing / mismatch / unknown stay distinct
     def test_at02_missing_mismatch_unknown_distinct(self):
         runs = [run("R1", [("CP1", "pass"), ("CP2", "fail"), ("CP3", "inconclusive"), ("CP4", "not_run")])]
