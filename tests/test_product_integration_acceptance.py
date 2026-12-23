@@ -103,8 +103,7 @@ class ReleaseDetail(Fixture):
             with self.subTest(flags=flags):
                 original = dict(self.evidence[0])
                 self.evidence[0].update(flags)
-                self.assertNotEqual(self.run_gate()["decision"], "ready_for_review",
-                                    "stale/synthetic evidence accepted; validEvidenceCount must be 0")
+                self.assertBlocked("EVIDENCE_NOT_PASS")
                 self.evidence[0].clear()
                 self.evidence[0].update(original)
         self.assertReady()
