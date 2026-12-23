@@ -15,7 +15,8 @@ def edge(ref, f, t, **kw):
 
 
 def q(**kw):
-    return {"instanceRef": "u0", "signalRef": "a", "selection": None, "direction": "down", **kw}
+    return {"instanceRef": "u0", "signalRef": "a", "selection": None, "direction": "down",
+            "maxDepth": 8, "nodeBudget": 1000, "includeControl": False, **kw}
 
 
 class ExplorationTest(unittest.TestCase):
@@ -55,6 +56,37 @@ class ExplorationTest(unittest.TestCase):
         self.assertEqual(self.run_q(edges, selection=(0, 7))["edges"][0]["certainty"], "unknown")
         self.assertEqual(self.run_q([edge("e", ep("u0", "a"), ep("u0", "b"))])["edges"][0]["certainty"],
                          "unknown")
+
+    def test_unspecified_limits_are_required_not_defaulted(self):
+        edges = [edge("e1", ep("u0", "a", (0, 0)), ep("u0", "b", (0, 0)), certainty="exact")]
+        for field in ("direction", "maxDepth", "nodeBudget", "includeControl"):
+            query = q(selection=(0, 0))
+            del query[field]
+            with self.assertRaises(ValueError, msg=field):
+                explore(build_index(edges), query)
+        with self.assertRaises(ValueError):
+            self.run_q(edges, includeControl="no")
+        with self.assertRaises(ValueError):
+            self.run_q(edges, maxDepth=True)
+
+    def test_missing_or_invalid_kind_is_not_assumed_data(self):
+        edges = [edge("e1", ep("u0", "a", (0, 0)), ep("u0", "b", (0, 0)), certainty="exact")]
+        self.assertIsNone(self.run_q(edges, selection=(0, 0))["edges"][0]["kind"])
+        bad = [edge("e1", ep("u0", "a", (0, 0)), ep("u0", "b", (0, 0)), kind="data2", certainty="exact")]
+        with self.assertRaises(ValueError):
+            self.run_q(bad, selection=(0, 0))
+
+    def test_unknown_selection_or_width_is_not_exact(self):
+        edges = [edge("e1", ep("u0", "a", (0, 7)), ep("u0", "b", (0, 7)), certainty="exact")]
+        self.assertEqual(self.run_q(edges, selection=None)["edges"][0]["certainty"], "conservative")
+        mixed = [edge("e1", ep("u0", "a", (0, 7)), ep("u0", "b", (0, 7)), certainty="unknown")]
+        self.assertEqual(self.run_q(mixed, selection=None)["edges"][0]["certainty"], "unknown")
+
+    def test_guard_absent_gives_no_guard_status(self):
+        edges = [edge("e1", ep("u0", "a", (0, 0)), ep("u0", "b", (0, 0)), certainty="exact")]
+        e = self.run_q(edges, selection=(0, 0))["edges"][0]
+        self.assertIsNone(e["guardStatus"])
+        self.assertEqual(e["guardRefs"], [])
 
     def test_ff_boundary_stops_then_expands(self):
         edges = [edge("e1", ep("u0", "a", (0, 0)), ep("u0", "r", (0, 0)), boundary="ff", certainty="exact"),

@@ -79,6 +79,12 @@ class SignalDataflowModel(unittest.TestCase):
         with self.assertRaises(sd.ContractError):
             sd.parse_structural_result(mod(QUERY, includeControl=False), [mod(EDGE, kind="control")])
 
+    def test_selection_kinds_match_docs_89_endpoint(self):
+        text = (Path(__file__).resolve().parents[1] / "docs/89-semiconductor-ir.md").read_text(encoding="utf8")
+        row = next(l for l in text.splitlines() if l.startswith("|Endpoint|"))
+        self.assertIn("/".join(sd.SELECTION_KINDS), row)
+        self.assertIn("instanceRef,portOrSignalRef,selection", row)
+
 
 if __name__ == "__main__":
     unittest.main()

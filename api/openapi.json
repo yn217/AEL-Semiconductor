@@ -5271,6 +5271,7 @@
     },
     "/api/browse/{snapshot}/impact-overview/{requirement}": {
       "get": {
+        "operationId": "getImpactOverview",
         "summary": "Whole-file linked-range occupancy for the RTL minimap",
         "parameters": [
           {
@@ -9974,6 +9975,103 @@
               }
             }
           }
+        }
+      }
+    },
+    "/api/v1/decision-rule-review": {
+      "get": {
+        "operationId": "getDecisionRuleReview",
+        "description": "Review view of one decision rule pinned to a snapshot, optionally for a draft number.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "rule", "in": "query", "required": true, "schema": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,128}$"}},
+          {"name": "draft", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[1-9][0-9]{0,14}$"}}
+        ],
+        "responses": {
+          "200": {"description": "Rule review view", "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId"], "additionalProperties": true, "properties": {"snapshotId": {"type": "string"}, "profileId": {"type": "string"}, "previewDigest": {"type": "string"}}}}}},
+          "400": {"description": "Invalid rule review context", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot unavailable or draft conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      },
+      "post": {
+        "operationId": "submitDecisionRuleReview",
+        "description": "Submit a decision rule review against the current published snapshot. The request body is validated by the server; 409 on a conflict with the current snapshot or revision.",
+        "parameters": [
+          {"name": "X-SAEL-Confirm", "in": "header", "required": true, "schema": {"const": "yes"}}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "additionalProperties": true}}}
+        },
+        "responses": {
+          "200": {"description": "Recorded review", "content": {"application/json": {"schema": {"type": "object", "required": ["decision", "reviewer", "reason", "revision", "createdAt"], "additionalProperties": true, "properties": {"decision": {"type": "string"}, "reviewer": {"type": "string"}, "reason": {"type": "string"}, "revision": {"type": "integer"}, "createdAt": {"type": "string"}}}}}},
+          "409": {"description": "Review conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "422": {"description": "Invalid project", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/source-overview": {
+      "get": {
+        "operationId": "getSourceOverview",
+        "description": "Overview of one registered source, pinned by content hash.",
+        "parameters": [
+          {"name": "artifact", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "hash", "in": "query", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "artifactId, contentHash and the overview", "content": {"application/json": {"schema": {"type": "object", "required": ["artifactId", "contentHash"], "additionalProperties": true, "properties": {"artifactId": {"type": "string"}, "contentHash": {"type": "string"}}}}}},
+          "400": {"description": "Artifact and hash are required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/requirement-source-check": {
+      "get": {
+        "operationId": "getRequirementSourceCheck",
+        "description": "Compare one requirement with its source in the pinned snapshot.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "requirement", "in": "query", "required": true, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "Comparison result", "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId", "data"], "additionalProperties": true, "properties": {"snapshotId": {"type": "string"}, "data": {"type": "object", "additionalProperties": true}}}}}},
+          "400": {"description": "Snapshot and requirement are required", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/trace-diff": {
+      "get": {
+        "operationId": "getTraceDiff",
+        "description": "Paged difference of one trace between its revision and the pinned snapshot.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "trace", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "revision", "in": "query", "required": true, "schema": {"type": "string"}},
+          {"name": "start", "in": "query", "required": false, "schema": {"type": "string", "pattern": "^[0-9]{1,5}$"}},
+          {"name": "oldPath", "in": "query", "required": false, "schema": {"type": "string"}}
+        ],
+        "responses": {
+          "200": {"description": "Trace difference page", "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId", "data"], "additionalProperties": true, "properties": {"snapshotId": {"type": "string"}, "data": {"type": "object", "additionalProperties": true}}}}}},
+          "400": {"description": "Snapshot, trace and revision are required, or invalid page", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot changed", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
+    "/api/v1/elaboration/jobs": {
+      "post": {
+        "operationId": "startElaborationJob",
+        "description": "Start a local elaboration of the pinned snapshot (docs/92). A running job for the same snapshot is reused and only one job runs at a time; 503 when busy.",
+        "parameters": [
+          {"name": "X-SAEL-Confirm", "in": "header", "required": true, "schema": {"const": "yes"}}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId"], "additionalProperties": false, "properties": {"snapshotId": {"type": "string"}}}}}
+        },
+        "responses": {
+          "202": {"description": "Accepted elaboration job", "content": {"application/json": {"schema": {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "additionalProperties": true}}}}}},
+          "503": {"description": "Elaboration is busy", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
         }
       }
     },

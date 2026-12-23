@@ -250,16 +250,22 @@ def explore(index, query, expand=()):
     maxDepth, nodeBudget, includeControl, stopAtSequential.
     expand: dependencyRefs whose FF/CDC boundary the user chose to cross.
     """
-    directions = ("up", "down") if query.get("direction", "both") == "both" else (query["direction"],)
+    # docs/75 defines no default depth, budget or control inclusion, so they are not invented here.
+    for field in ("direction", "maxDepth", "nodeBudget", "includeControl"):
+        if field not in query:
+            raise ValueError(f"{field} is required")
+    directions = ("up", "down") if query["direction"] == "both" else (query["direction"],)
     for d in directions:
         if d not in ("up", "down"):
             raise ValueError("invalid direction")
-    max_depth = query.get("maxDepth", 8)
-    budget = query.get("nodeBudget", 1000)
-    if not isinstance(max_depth, int) or not isinstance(budget, int) or max_depth < 0 or budget < 1:
+    max_depth = query["maxDepth"]
+    budget = query["nodeBudget"]
+    if type(max_depth) is not int or type(budget) is not int or max_depth < 0 or budget < 1:
         raise ValueError("invalid limits")
-    stop_seq = query.get("stopAtSequential", True)
-    control = query.get("includeControl", False)
+    if type(query["includeControl"]) is not bool:
+        raise ValueError("includeControl must be boolean")
+    stop_seq = query.get("stopAtSequential", True)  # docs/75: stop at FF/CDC by default
+    control = query["includeControl"]
     expand = set(expand)
 
     visited, edges, frontier, cycles = set(), [], [], []
@@ -271,7 +277,10 @@ def explore(index, query, expand=()):
         while queue:
             (inst, sig, sel, _), depth, acc = queue.popleft()
             for edge in index[direction].get((inst, sig), ()):
-                if edge.get("kind", "data") in _CONTROL and not control:
+                kind = edge.get("kind")
+                if kind is not None and kind not in EDGE_KINDS:
+                    raise ValueError(f"invalid edge kind: {kind!r}")
+                if kind in _CONTROL and not control:
                     continue
                 mapped = _map_slice(edge, sel, direction)
                 if mapped is None:
@@ -281,7 +290,7 @@ def explore(index, query, expand=()):
                 end = edge["toEndpoint"] if direction == "down" else edge["fromEndpoint"]
                 record = {"dependencyRef": edge["dependencyRef"], "direction": direction,
                           "fromEndpoint": edge["fromEndpoint"], "toEndpoint": edge["toEndpoint"],
-                          "kind": edge.get("kind", "data"), "certainty": certainty,
+                          "kind": kind, "certainty": certainty,
                           "boundary": edge.get("boundary"),
                           "guardRefs": list(edge.get("guardRefs", ())),
                           "guardStatus": "condition_not_selection" if edge.get("guardRefs") else None,
