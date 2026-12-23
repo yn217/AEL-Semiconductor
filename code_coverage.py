@@ -67,10 +67,10 @@ def check_compatible(a, b, proof=None):
         if a.get(k) != b.get(k):
             reasons.append(f"{k} differs")
     if _universe(a) != _universe(b):
-        reasons.append("metric universe differs")
-    if reasons and proof and proof.get("adapterId") and proof.get("compatibleRuns") \
-            and {a["runId"], b["runId"]} <= set(proof["compatibleRuns"]):
-        return [r for r in reasons if r.startswith("toolId")]
+        proven = bool(proof and proof.get("adapterId") and proof.get("compatibleRuns")
+                      and {a["runId"], b["runId"]} <= set(proof["compatibleRuns"]))
+        if not proven:
+            reasons.append("metric universe differs")
     return reasons
 
 
@@ -101,9 +101,12 @@ def merge(runs, rule=None, proof=None):
             return dict(merged=False, reasons=reasons, regions={}, runIds=[r["runId"] for r in unique],
                         duplicates=duplicates, notEvidence=not_evidence)
     out = {}
-    for key in unique[0]["regions"]:
-        rows = [r["regions"][key] for r in unique]
-        if any(r["status"] == "unknown" for r in rows):
+    all_keys = []
+    for r in unique:
+        all_keys.extend(k for k in r["regions"] if k not in all_keys)
+    for key in all_keys:
+        rows = [r["regions"][key] for r in unique if key in r["regions"]]
+        if len(rows) != len(unique) or any(r["status"] == "unknown" for r in rows):
             out[key] = dict(rows[0], status="unknown", hitCount=None)
             continue
         hits = [r["hitCount"] for r in rows if r["hitCount"] is not None]

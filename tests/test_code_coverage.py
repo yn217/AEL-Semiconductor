@@ -65,6 +65,57 @@ class CodeCoverageTest(unittest.TestCase):
         self.assertTrue(check_compatible(a, b, proof) == [])
         self.assertFalse(check_compatible(a, run("c", [reg("x")], compileDigest="q"), proof) == [])
 
+    def test_proven_universe_mismatch_merges_without_keyerror(self):
+        a = run("a", [reg("x", hit=1)])
+        b = run("b", [reg("x", hit=2), reg("y", hit=5)])
+        proof = dict(adapterId="ad", compatibleRuns=["a", "b"])
+        for order in ([a, b], [b, a]):
+            m = merge(order, "sum", proof)
+            self.assertTrue(m["merged"])
+            self.assertEqual(m["regions"][("line", "top", "x")]["hitCount"], 3)
+            y = m["regions"][("line", "top", "y")]
+            self.assertEqual((y["status"], y["hitCount"]), ("unknown", None))
+
+    def test_proof_does_not_override_compile_source_instrumentation(self):
+        a = run("a", [reg("x")])
+        proof = dict(adapterId="ad", compatibleRuns=["a", "c"])
+        for field in ("compileDigest", "sourceDigest", "instrumentationDigest"):
+            c = run("c", [reg("x"), reg("y")], **{field: "z"})
+            self.assertIn(field + " differs", check_compatible(a, c, proof))
+            self.assertFalse(merge([a, c], "sum", proof)["merged"])
+        c = run("c", [reg("x")], snapshotId="other")
+        self.assertFalse(merge([a, c], "sum", proof)["merged"])
+
+    def test_proof_without_adapter_or_listing_run_rejected(self):
+        a, b = run("a", [reg("x")]), run("b", [reg("x"), reg("y")])
+        self.assertFalse(merge([a, b], "union", dict(compatibleRuns=["a", "b"]))["merged"])
+        self.assertFalse(merge([a, b], "union", dict(adapterId="ad", compatibleRuns=["a"]))["merged"])
+
+    def test_tool_version_difference_and_proof(self):
+        a, b = run("a", [reg("x")]), run("b", [reg("x")], toolVersion="2")
+        self.assertIn("toolVersion differs", check_compatible(a, b))
+        self.assertFalse(merge([a, b], "sum")["merged"])
+        self.assertFalse(merge([a, b], "sum", dict(toolVersionsCompatible=False))["merged"])
+        self.assertTrue(merge([a, b], "sum", dict(toolVersionsCompatible=True))["merged"])
+        c = run("c", [reg("x")], toolVersion="2", compileDigest="q")
+        self.assertFalse(merge([a, c], "sum", dict(toolVersionsCompatible=True))["merged"])
+
+    def test_span_boundaries(self):
+        cases = {"lo": (1, 1), "hi": (50, 50), "all": (1, 50), "zero": (0, 1), "over": (1, 51), "rev": (2, 1)}
+        r = run("r", [reg(k, spans=(s,)) for k, s in cases.items()])
+        st = {k[2]: v["status"] for k, v in r["regions"].items()}
+        self.assertEqual({k: st[k] for k in ("lo", "hi", "all")}, dict(lo="measured", hi="measured", all="measured"))
+        self.assertEqual({st[k] for k in ("zero", "over", "rev")}, {"unknown"})
+
+    def test_mixed_none_and_numeric_hits(self):
+        a, b = run("a", [reg("x", hit=None)]), run("b", [reg("x", hit=3)])
+        key = ("line", "top", "x")
+        self.assertEqual(merge([a, b], "sum")["regions"][key]["hitCount"], 3)
+        self.assertEqual(merge([b, a], "sum")["regions"][key]["hitCount"], 3)
+        self.assertTrue(merge([a, b], "union")["regions"][key]["covered"])
+        z = run("z", [reg("x", hit=0)])
+        self.assertEqual(summarize(merge([a, z], "union")["regions"])["line"]["uncovered"], 1)
+
     def test_proof_cannot_cross_tools(self):
         a, b = run("a", [reg("x")]), run("b", [reg("x")], toolId="xcelium")
         self.assertTrue(check_compatible(a, b, dict(adapterId="ad", compatibleRuns=["a", "b"])))
