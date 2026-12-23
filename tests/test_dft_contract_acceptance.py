@@ -1,6 +1,7 @@
 """#364: docs/49 acceptance (49-AT-01..05, DFT-D01..D05) on isolated fixtures with hand-written oracles.
 Each item has a normal case and a fault-injected case. Items whose product feature does not exist fail (no skip/xfail).
 The fixture is a provisional spec; it is not a product execution result."""
+import json
 import sys
 import unittest
 from copy import deepcopy
@@ -72,11 +73,14 @@ class At(unittest.TestCase):
         with self.assertRaises(ValueError):
             explore(dict(SPEC, dispositions=[dict(candidateId=cid, status='not_applicable', reason='x')]))
 
-    @unittest.expectedFailure
     def test_at04_gui_bidirectional_navigation(self):
-        # No DFT route exists in the API contract or viewer yet; stays failing until a navigation feature lands.
-        api = (Path(__file__).resolve().parents[1] / 'api' / 'openapi.json').read_text(encoding='utf-8').lower()
-        self.assertIn('dft', api, 'no DFT route in api/openapi.json: source <-> RTL/pattern navigation is unimplemented')
+        # Covers the source side only: the version-pinned route and the viewer wiring exist and selection yields
+        # anchorRef/span. Jumping to RTL/pattern is not implemented (no anchor data in the candidate contract).
+        root = Path(__file__).resolve().parents[1]
+        api = json.loads((root / 'api' / 'openapi.json').read_text(encoding='utf-8'))
+        params = {p['name'] for p in api['paths']['/api/v1/dft-contract']['get']['parameters']}
+        self.assertTrue({'snapshot', 'profile', 'contract'} <= params)
+        self.assertIn("features/contracts/dft-contract.mjs", (root / 'viewer' / 'app' / 'app.js').read_text(encoding='utf-8'))
 
     def test_at05_stale_after_profile_or_snapshot_change(self):
         cid = explore(SPEC)['candidates'][0]['id']

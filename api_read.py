@@ -403,6 +403,31 @@ class View:
             except ValueError as exc:
                 raise RequestError(400, str(exc)) from exc
             data["artifactId"] = artifact
+        elif route == "dft-contract":
+            # Candidate contract (docs/49 9.4); read-only. The DFT plan and external report are supplied by the caller
+            # and judged by the Core; nothing is inferred from the RTL.
+            import dft_contract
+            parsed = {}
+            for key in ("contract", "report"):
+                if key in p:
+                    require(len(p[key]) <= 16000)
+                    try:
+                        parsed[key] = json.loads(p[key])
+                    except ValueError:
+                        raise RequestError(400, f"Invalid {key}")
+                    require(isinstance(parsed[key], dict), 400, f"Invalid {key}")
+            require("contract" in parsed, 400, "contract is required")
+            contract = parsed["contract"]
+            require(contract.get("profile") == m.profile and contract.get("snapshot") == self.snapshot,
+                    409, "Contract snapshot/profile conflict")
+            for key in ("modes", "chains", "memories", "memoryTests"):
+                require(isinstance(contract.get(key, []), list) and all(isinstance(r, dict) for r in contract.get(key, [])))
+            results = parsed.get("report", {}).get("results", [])
+            require(isinstance(results, list) and all(isinstance(r, dict) for r in results))
+            try:
+                data = dft_contract.build_view(contract, parsed.get("report"), m.profile, self.snapshot)
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from exc
         elif route == "verification-plan":
             import verification_plan
             import plan_assessments

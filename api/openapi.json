@@ -17662,6 +17662,53 @@
         }
       }
     },
+    "/api/v1/dft-contract": {
+      "get": {
+        "operationId": "getDftContract",
+        "description": "Read-only DFT/Scan/MBIST contract view (docs/49 9.4): mode table, chain list, memory assignment and comparison of an external DFT report with the plan, pinned to snapshot and profile. The plan and report are supplied as JSON query parameters; the contract's own snapshot/profile must equal the requested ones (409 otherwise). Candidate contract: the data fields are not an adopted schema. Missing fields are returned as the string unknown, absent report results as notRun, and report results taken under another snapshot/profile as stale; none of them is a confirmed value.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "contract", "in": "query", "required": true, "description": "JSON object {profile, snapshot, modes, chains, memories, memoryTests}.", "schema": {"type": "string", "maxLength": 16000}},
+          {"name": "report", "in": "query", "required": false, "description": "JSON object {results: [{testRef, result, profile, snapshot, anchorRef}]} from an external DFT tool.", "schema": {"type": "string", "maxLength": 16000}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["profile", "snapshot", "modes", "chains", "memories", "report"],
+                      "properties": {
+                        "profile": {"type": "string"},
+                        "snapshot": {"type": "string"},
+                        "modes": {"type": "object"},
+                        "chains": {"type": "object"},
+                        "memories": {"type": "object"},
+                        "report": {"type": "object"}
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"$ref": "#/components/schemas/Diagnostic"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "403": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Error response", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/source-inventory": {
       "get": {
         "operationId": "getSourceInventory",

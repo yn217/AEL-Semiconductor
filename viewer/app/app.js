@@ -1845,6 +1845,13 @@ bindLazyButton(arbitrationButton,async()=>{
   const {setupArbitrationContract}=await import('../features/contracts/arbitration-contract.mjs')
   setupArbitrationContract(arbitrationButton,{request:fetch,snapshot,files})
 })
+const dftButton=document.createElement('button')
+dftButton.textContent='DFT契約'
+arbitrationButton.after(dftButton)
+bindLazyButton(dftButton,async()=>{
+  const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
+  setupDftContract(dftButton,{request:fetch,snapshot})
+})
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('../features/decision-table/decision-preview.mjs')
