@@ -2569,6 +2569,8 @@ def validate_ai_quality(obj):
     error = next(ai_quality_validator().iter_errors(obj), None)
     if error:
         raise ValueError(f"{error.json_path}: {error.message[:240]}")
+    if kind == "Experiment" and experiment_determinism(obj) == "nondeterministic" and obj["repeatCount"] < 2:
+        raise ValueError("nondeterministic experiment needs repeatCount > 1")
     if kind == "GoldSet":
         ids = [case["id"] for case in obj["cases"]]
         keys = [case["targetKey"] for case in obj["cases"]]
@@ -2584,17 +2586,61 @@ def validate_ai_quality(obj):
                 raise ValueError(f"case {case['id']}: anchor both required and forbidden")
 
 
-def gold_context_leaks(gold, context_items):
-    """Return context items that reference gold content; gold must not enter generation/refutation context."""
+DEFAULT_REPEAT_COUNT = 3
+BASELINE_DEFINITIONS = {
+    "A": "ID/タグ検索",
+    "B": "symbol+AST検索",
+    "C": "B+LLM候補",
+    "D": "C+独立反証レビュー",
+}
+
+
+def experiment_determinism(experiment):
+    """'nondeterministic' if temperature > 0, 'deterministic' if temperature == 0 with a seed, else 'unknown'."""
+    temperature = experiment.get("temperature")
+    if temperature is None:
+        return "unknown"
+    if temperature > 0:
+        return "nondeterministic"
+    return "deterministic" if experiment.get("seed") is not None else "unknown"
+
+
+def _gold_secrets(gold):
     secrets = {gold["id"], gold["digest"]}
     for case in gold["cases"]:
         secrets.add(case["id"])
+        secrets.add(case["targetKey"])
         secrets.update(case["forbiddenCandidates"])
-        secrets.update(a["expectation"] for a in case["requiredAnchors"])
+        for anchor in case["requiredAnchors"]:
+            secrets.add(anchor["anchorRef"])
+            secrets.add(anchor["expectation"])
         for group in case["alternatives"]:
             secrets.update(group)
+    return secrets
+
+
+def gold_context_leaks(gold, context_items):
+    """Return context items that equal or contain gold content; gold must not enter generation/refutation context."""
+    secrets = _gold_secrets(gold)
     return [item for item in context_items
-            if item in secrets or (isinstance(item, str) and any(s in item for s in (gold["id"], gold["digest"])))]
+            if item in secrets or (isinstance(item, str) and any(s in item for s in secrets))]
+
+
+def build_model_context(gold, context_items):
+    """Assemble a generation/refutation context, rejecting any item that leaks gold content."""
+    leaks = gold_context_leaks(gold, context_items)
+    if leaks:
+        raise ValueError(f"gold content in model context: {leaks[0]!r}")
+    return list(context_items)
+
+
+def check_experiment_gold(experiment, gold):
+    """Experiment must target this exact GoldSet; snapshotId/profileId, when the experiment states them, must match."""
+    if experiment["goldDigest"] != gold["digest"]:
+        raise ValueError("experiment goldDigest does not match GoldSet digest")
+    for field in ("snapshotId", "profileId"):
+        if field in experiment and experiment[field] != gold[field]:
+            raise ValueError(f"experiment {field} does not match GoldSet {field}")
 
 
 def check_gold_split(development, evaluation):
@@ -2609,9 +2655,16 @@ def check_gold_split(development, evaluation):
 
 
 def compare_experiments(experiments):
-    """A/B/C/D comparison requires one gold, distinct baselines, same limits; otherwise unknown."""
-    if len({e["goldDigest"] for e in experiments}) != 1:
+    """A/B/C/D comparison requires identical inputs and distinct baselines; otherwise unknown."""
+    if len(experiments) < 2:
         return "unknown"
+    if any(e["baselineKind"] not in BASELINE_DEFINITIONS for e in experiments):
+        return "unknown"
+    same = ("goldDigest", "modelVersion", "templateDigest", "retrievalDigest", "policyDigest",
+            "snapshotId", "profileId")
+    for field in same:
+        if len({json.dumps(e.get(field)) for e in experiments}) != 1:
+            return "unknown"
     if len({e["baselineKind"] for e in experiments}) != len(experiments):
         return "unknown"
     limits = {json.dumps(e["limits"], sort_keys=True) for e in experiments}
@@ -2631,6 +2684,19 @@ def trial_distribution(trials, repeat_count):
     counts["not_run"] = repeat_count - len(trials)
     counts["denominator"] = repeat_count
     return counts
+
+
+def trial_report(experiment, trials):
+    """Per-trial outcomes plus distribution; determinism is 'unknown' when temperature/seed do not settle it."""
+    repeat_count = experiment["repeatCount"]
+    determinism = experiment_determinism(experiment)
+    if determinism == "nondeterministic" and repeat_count < 2:
+        raise ValueError("nondeterministic experiment needs repeatCount > 1")
+    distribution = trial_distribution(trials, repeat_count)
+    per_trial = [dict(trial=i + 1, outcome=trials[i] if i < len(trials) else "not_run")
+                 for i in range(repeat_count)]
+    return dict(determinism=determinism, perTrial=per_trial, distribution=distribution,
+                status="unknown" if determinism == "unknown" else "recorded")
 
 
 P0_TARGETS = {

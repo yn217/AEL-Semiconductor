@@ -82,6 +82,8 @@
         "policyDigest": {"$ref": "#/$defs/digest"},
         "limits": {"type": "object", "minProperties": 1},
         "repeatCount": {"type": "integer", "minimum": 1},
+        "snapshotId": {"$ref": "#/$defs/nonEmpty"},
+        "profileId": {"$ref": "#/$defs/nonEmpty"},
         "seed": {"type": "integer"},
         "temperature": {"type": "number", "minimum": 0}
       }
