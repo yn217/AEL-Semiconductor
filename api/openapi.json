@@ -7142,6 +7142,71 @@
         }
       }
     },
+    "/api/v1/ai-review-view": {
+      "post": {
+        "operationId": "viewAiReview",
+        "description": "Read-only AI review view over manually supplied answers: per-answer validation, citation status, freshness against supplied digests, separate AI-judgment / trace-review / execution-evidence axes, side-by-side comparison only after blind lanes are merged, subscription route status and a refused external-send decision. Nothing is sent, approved, executed or persisted.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["snapshotId", "items"],
+                "properties": {
+                  "snapshotId": {"type": "string"},
+                  "items": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "object"}},
+                  "currentDigests": {"type": "object", "additionalProperties": {"type": "string"}},
+                  "merged": {"type": "boolean"},
+                  "viewLane": {"type": "string"},
+                  "route": {"type": "object"},
+                  "requestSend": {"type": "boolean"}
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The review view; approval and executionEvidence are always none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "merged", "hiddenLaneCount", "items", "comparison", "send", "modelIdentity", "approval", "executionEvidence"],
+                  "properties": {
+                    "snapshotId": {"type": "string"},
+                    "profileId": {"type": "string"},
+                    "merged": {"type": "boolean"},
+                    "hiddenLaneCount": {"type": "integer"},
+                    "items": {"type": "array", "items": {"type": "object", "required": ["index", "lane", "state", "axes"], "properties": {"index": {"type": "integer"}, "lane": {"type": "string"}, "state": {"enum": ["candidate", "rejected"]}, "axes": {"type": "object"}}}},
+                    "comparison": {"type": "object", "required": ["available"], "properties": {"available": {"type": "boolean"}}},
+                    "route": {"type": ["object", "null"]},
+                    "send": {"type": "object", "required": ["requested", "performed", "refused", "paidApiFallback"], "properties": {"requested": {"type": "boolean"}, "performed": {"const": false}, "refused": {"type": "boolean"}, "paidApiFallback": {"const": false}}},
+                    "modelIdentity": {"const": "self-declared"},
+                    "approval": {"const": "none"},
+                    "executionEvidence": {"const": "none"}
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid fields",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "403": {
+            "description": "Session or origin rejected",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          },
+          "409": {
+            "description": "snapshotId is no longer current",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}
+          }
+        }
+      }
+    },
     "/api/v1/ai-answer-preview": {
       "post": {
         "operationId": "previewAiAnswer",
