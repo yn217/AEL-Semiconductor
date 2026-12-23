@@ -169,15 +169,24 @@ def check_reachability(fsm):
     return [_d('unreachable_state', 'warning', dict(state=s), 'no listed transition path from the initial state') for s in ids if s not in seen]
 
 
-def analyze_fsm(fsm):
+def analyze_fsm(fsm, snapshot=None, profile=None):
+    """Result is bound to snapshot/profile (argument, else the input's snapshotId/profileId); unbound stays None."""
     if not isinstance(fsm, dict) or not isinstance(fsm.get('states'), list) or not fsm['states'] \
             or not all(isinstance(s, dict) and isinstance(s.get('id'), str) for s in fsm['states']):
         raise ValueError('FSM needs a non-empty list of states with string ids')
     if not isinstance(fsm.get('transitions', []), list) or not all(isinstance(t, dict) and isinstance(t.get('id'), str) for t in fsm.get('transitions', [])):
         raise ValueError('Each transition needs a string id')
-    return dict(encoding=check_encoding(fsm), references=check_references(fsm), guards=check_guards(fsm),
+    return dict(snapshotId=snapshot or fsm.get('snapshotId'), profileId=profile or fsm.get('profileId'),
+                encoding=check_encoding(fsm), references=check_references(fsm), guards=check_guards(fsm),
                 illegalEncoding=check_illegal_encodings(fsm), reachability=check_reachability(fsm),
                 expectations=expectations(fsm), guardPayloads=guard_payloads(fsm))
+
+
+def analysis_status(result, snapshot, profile):
+    """`stale` when the analysis was made for another snapshot/profile; `unknown` when it carries no binding."""
+    if not result.get('snapshotId') or not result.get('profileId') or not snapshot or not profile:
+        return 'unknown'
+    return 'current' if (result['snapshotId'], result['profileId']) == (snapshot, profile) else 'stale'
 
 
 

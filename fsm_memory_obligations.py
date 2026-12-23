@@ -16,7 +16,8 @@ def _item(group, kind, scope, detail, anchors, expected=None):
     seed = json.dumps([group, kind, scope, detail], sort_keys=True, ensure_ascii=False, separators=(',', ':'))
     return dict(id=('OBL-' if group == OBLIGATION else 'GAP-') + sha256(seed.encode()).hexdigest()[:16].upper(),
                 group=group, kind=kind, scope=scope, detail=detail, expected=expected,
-                sourceAnchorRefs=sorted(anchors or []), reviewState='candidate', generated=True)
+                sourceAnchorRefs=sorted(anchors or []), reviewState='candidate', generated=True,
+                snapshotId=None, profileId=None)
 
 
 def _anchors(*sources):
@@ -47,12 +48,45 @@ def _validate_fsm(fsm):
         _need(isinstance(rule, dict) and isinstance(rule.get('events'), list) and rule.get('events'), 'Malformed eventPriority rule')
 
 
-def fsm_obligations(fsm):
+def _bind(items, snapshot_id, profile_id):
+    for item in items:
+        item['snapshotId'], item['profileId'] = snapshot_id, profile_id
+    return items
+
+
+def fsm_obligations(fsm, snapshot_id=None, profile_id=None):
+    """Snapshot/profile come from the arguments or the input; when absent they stay None (unbound, never guessed)."""
+    return _bind(_fsm_obligations(fsm), snapshot_id or fsm.get('snapshotId'), profile_id or fsm.get('profileId'))
+
+
+def _unreachable(fsm, states):
+    reset = fsm.get('resetRule')
+    initial = reset.get('initial') if isinstance(reset, dict) else None
+    moves = fsm.get('transitions', [])
+    if initial in states:
+        seen, todo = {initial}, [initial]
+        while todo:
+            cur = todo.pop()
+            for m in moves:
+                if m['from'] == cur and m['to'] not in seen:
+                    seen.add(m['to'])
+                    todo.append(m['to'])
+        return [(s, 'no listed transition path from the initial state') for s in states if s not in seen]
+    # Initial state not stated: only a state with no incoming transition at all is reported, and the detail says why it is weak.
+    entered = {m['to'] for m in moves}
+    return [(s, 'no incoming transition; initial state is not stated so this may be the initial state')
+            for s in states if s not in entered]
+
+
+def _fsm_obligations(fsm):
     _validate_fsm(fsm)
     states = [s['id'] for s in fsm.get('states', [])]
     events = list(fsm.get('events', []))
     if len(set(states)) != len(states) or len(set(events)) != len(events) or not states or not events:
         raise ValueError('States and events must be unique and non-empty')
+    codes = [s['encoding'] for s in fsm['states'] if s.get('encoding') is not None]
+    if len(set(map(str, codes))) != len(codes):
+        raise ValueError('Two states share one encoding')
     by_pair = {}
     for transition in fsm.get('transitions', []):
         if transition['from'] not in states or transition['event'] not in events or transition['to'] not in states:
@@ -113,6 +147,8 @@ def fsm_obligations(fsm):
                                  'both events can occur together and the result is not fixed by a sourced priority'
                                  + ('' if left and right else ' (one event has no listed transition in this state)'),
                                  _anchors(rule and rule.get('anchors'), *(m.get('sourceAnchors') for m in left + right))))
+    for state, why in _unreachable(fsm, states):
+        out.append(_item(OBLIGATION, 'fsm_unreachable', dict(state=state), why, None, None))
     return sorted(out, key=lambda r: (r['group'], r['kind'], json.dumps(r['scope'], sort_keys=True)))
 
 

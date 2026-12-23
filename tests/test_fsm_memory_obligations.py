@@ -111,6 +111,17 @@ class FsmTests(unittest.TestCase):
                 fsm_obligations(case)
 
 
+class FsmBindingAndReachTests(unittest.TestCase):
+    def test_binding_and_reachability_with_declared_initial(self):
+        f = deepcopy(FSM)
+        self.assertTrue(all(r['snapshotId'] is None and r['profileId'] is None for r in fsm_obligations(f)))
+        self.assertTrue(all(r['snapshotId'] == 's1' and r['profileId'] == 'p1' for r in fsm_obligations(f, 's1', 'p1')))
+        f['states'].append(dict(id='LOOP'))
+        f['transitions'].append(dict(id='TX', event=f['events'][0], to='LOOP', **{'from': 'LOOP'}))
+        f['resetRule'] = dict(initial=f['states'][0]['id'])
+        self.assertEqual([r['scope']['state'] for r in fsm_obligations(f) if r['kind'] == 'fsm_unreachable'], ['LOOP'])
+
+
 class MemoryTests(unittest.TestCase):
     MEM = dict(depth=8, width=32, sourceAnchors=['A-MEM'], ports=[dict(id='w0', kind='w'), dict(id='r0', kind='r')])
 

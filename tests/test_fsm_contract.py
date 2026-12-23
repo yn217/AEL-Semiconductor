@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from fsm_contract import analyze_fsm, build_sync_model, select, evidence_status
+from fsm_contract import analyze_fsm, analysis_status, build_sync_model, select, evidence_status
 
 
 def T(i, frm, to, guard, **kw):
@@ -92,6 +92,18 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 analyze_fsm(bad)
         self.assertEqual([e['transition'] for e in analyze_fsm(FSM)['guardPayloads']['IDLE']], ['T1', 'T2'])
+
+    def test_analysis_is_bound_to_snapshot_and_profile(self):
+        r = analyze_fsm(FSM, snapshot='s1', profile='p1')
+        self.assertEqual((r['snapshotId'], r['profileId']), ('s1', 'p1'))
+        self.assertEqual(analysis_status(r, 's1', 'p1'), 'current')
+        self.assertEqual(analysis_status(r, 's2', 'p1'), 'stale')
+        self.assertEqual(analysis_status(r, 's1', 'p2'), 'stale')
+        unbound = analyze_fsm(FSM)
+        self.assertIsNone(unbound['snapshotId'])
+        self.assertEqual(analysis_status(unbound, 's1', 'p1'), 'unknown')
+        self.assertEqual(analysis_status(r, '', 'p1'), 'unknown')
+        self.assertEqual(analyze_fsm(dict(FSM, snapshotId='sx', profileId='px'))['snapshotId'], 'sx')
 
 
 SYNC_FSM = dict(transitions=[dict(id='T1', event='start', to='RUN', **{'from': 'IDLE'}),

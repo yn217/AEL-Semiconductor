@@ -12,6 +12,7 @@ from hashlib import sha256
 from itertools import product
 import json
 
+from fsm_contract import check_guards, guard_payloads
 from fsm_memory_obligations import fsm_obligations
 
 UNKNOWN = 'unknown'
@@ -125,6 +126,8 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
     roles = fsm.get('roles', {})
     return dict(
         targets=targets,
+        guardPayloads=guard_payloads(fsm),
+        guardDiagnostics=check_guards(fsm),
         axesDeclared=names,
         axesNotDeclared=[dict(axis=a, status='unexplored', reason='axis_not_declared_in_spec') for a in AXES if a not in axes],
         roleGaps=[dict(role=r, status='unexplored', reason='role_not_declared') for r in ('start', 'abort', 'done')

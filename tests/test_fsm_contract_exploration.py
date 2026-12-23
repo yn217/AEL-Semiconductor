@@ -21,6 +21,18 @@ def of(result, kind):
 
 
 class ExploreTests(unittest.TestCase):
+    def test_per_state_guards_are_handed_over_and_gaps_stay_unknown(self):
+        r = explore_fsm(FSM)
+        self.assertEqual([e['transition'] for e in r['guardPayloads']['IDLE']], ['T1', 'T2'])
+        self.assertEqual([d['code'] for d in r['guardDiagnostics']], ['guard_domain_unknown'])
+        f = deepcopy(FSM)
+        f['signals'] = dict(start=[0, 1], reset=[0, 1])
+        for t, g in zip(f['transitions'], (dict(start=1), dict(reset=1), dict(reset=1), dict(start=1))):
+            t['guard'] = g
+        diags = explore_fsm(f)['guardDiagnostics']
+        self.assertIn('guard_overlap_unresolved', [d['code'] for d in diags])
+        self.assertIn('guard_hole', [d['code'] for d in diags])
+
     def test_pairs_restart_and_self_loops_are_enumerated(self):
         r = explore_fsm(FSM)
         self.assertEqual(len(of(r, 'state_event')), 9)
