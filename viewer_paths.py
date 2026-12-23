@@ -149,6 +149,7 @@ MOVED = {
     "waveform-values.mjs": "features/waveform/waveform-values.mjs",
     "waveform.js": "features/waveform/waveform.js",
     "work-guide.mjs": "components/work-guide.mjs",
+    "work-modes.mjs": "components/work-modes.mjs",
     "workspace-layout.mjs": "state/workspace-layout.mjs",
 }
 
