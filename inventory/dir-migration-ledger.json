@@ -1,27 +1,26 @@
 {
  "schema": "dir-migration-ledger/v1",
- "base_sha": "b3d228cbd39d9587abffe617c85b698ccb42038b",
+ "base_sha": "4411e8ff05adb6b43feca1b409d19fe9064c3524",
  "target_layout_status": "candidate",
  "note": "new_path は候補。目的配置の正式決定文書が無いため、spec-doc/contract/example/evidence/viewer/tool は位置不変、ルート直下のPythonモジュールとtests直下のみ移設候補とした。owner は未割当。移設は本台帳のPRとは別PRで行う。",
+ "owner_policy": "全件 owner=unassigned。リポジトリに担当者・チーム・CODEOWNERS の定義が無く、所有者の割当規則は仕様に無いため推測で割り当てない。割当は別途の判断事項。",
  "summary": {
-  "files": 2526,
-  "hold": 2,
+  "files": 2274,
+  "hold": 0,
   "by_category": {
-   "ci": 2,
-   "contract": 65,
+   "ci": 1,
+   "contract": 46,
    "docs-asset": 49,
-   "evidence": 320,
-   "example-fixture": 348,
-   "ip-pack": 1,
-   "python-module": 238,
+   "evidence": 316,
+   "example-fixture": 342,
+   "python-module": 197,
    "root-config": 6,
    "spec-doc": 268,
-   "test-data": 149,
-   "test-js": 205,
-   "test-python": 709,
+   "test-data": 146,
+   "test-js": 184,
+   "test-python": 565,
    "tool": 22,
-   "unclassified-hold": 2,
-   "viewer-source": 142
+   "viewer-source": 132
   }
  },
  "duplicate_groups": [
@@ -92,19 +91,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": ".github/workflows/technology-spike.yml",
-   "new_path": ".github/workflows/technology-spike.yml",
-   "category": "ci",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 0,
-   "hold_reason": null,
-   "sha256": "33dfe97e6b2973817a5ccf64de0705630da3f4213c1243cb630a321cffe6694d",
-   "bytes": 1053,
-   "duplicate_of": null
-  },
-  {
    "old_path": ".gitignore",
    "new_path": ".gitignore",
    "category": "root-config",
@@ -165,8 +151,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "05fa28445cf587abca282d9576622394e404d4904328c871d23318b65aff3935",
-   "bytes": 13164,
+   "sha256": "d2790ed78c75c0b47a57239b79b1c0b19fb8333c088316981aff4dd4ddd1471f",
+   "bytes": 7600,
    "duplicate_of": null
   },
   {
@@ -180,32 +166,6 @@
    "hold_reason": null,
    "sha256": "3d785c4eca7b4c53de4badbd1fc8dbc769a2a8603b544eda71cd8ad33558a931",
    "bytes": 9403,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "agent_orchestration.py",
-   "new_path": "src/ael/agent_orchestration.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "93bac86ab706e1eb4080414c6f2b07e540af1070a316c7bfef80d170184dffb0",
-   "bytes": 20853,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "agent_orchestration_model.py",
-   "new_path": "src/ael/agent_orchestration_model.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "cc30ee01111840a93f39a652851babfc19e4bf6dc9951230cc3b205c388ae44a",
-   "bytes": 2798,
    "duplicate_of": null
   },
   {
@@ -232,24 +192,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "66660d3d1eb0a5ff2c938baa3402d685e0c498beae528f8d9f8baf5a2fe97695",
-   "bytes": 11808,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "ai_generation_queue.py",
-   "new_path": "src/ael/ai_generation_queue.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_verification_generation.py",
-    "exploration_queue.py"
-   ],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "57de9b9a4856e93cb7a6195077ae1a1e72b5667ce1cf85e8128c711639509f7e",
-   "bytes": 3500,
+   "sha256": "43c7e3a15188398e046fa6399cb7793e48fe15b88c6b9d99422484cbebe17060",
+   "bytes": 6435,
    "duplicate_of": null
   },
   {
@@ -266,32 +210,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "ai_quality_eval.py",
-   "new_path": "src/ael/ai_quality_eval.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "028da700171776b4871b99deec709f75857b2159a09fd76fd524299c46037c6c",
-   "bytes": 2497,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "ai_quality_regression.py",
-   "new_path": "src/ael/ai_quality_regression.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "c8d99d124c4960740866b948cc63b0bef13747af77d38e1b7527053e84aabe50",
-   "bytes": 10566,
-   "duplicate_of": null
-  },
-  {
    "old_path": "ai_spec_authoring.py",
    "new_path": "src/ael/ai_spec_authoring.py",
    "category": "python-module",
@@ -300,8 +218,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "73739a51de501451dbffb4b4a5f8b93ae277edbebaf5c5fb2b1979b2c7957d3c",
-   "bytes": 16755,
+   "sha256": "d6d644845e1d4dcc7face8a2362914d73670ad173492deefaeac6b57caa40839",
+   "bytes": 7314,
    "duplicate_of": null
   },
   {
@@ -313,34 +231,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "c2262a55c0940225fbc78d14beb3207e32fc7b69a15606f7eb2415b20d3f5369",
-   "bytes": 14774,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "ai_structured_output.py",
-   "new_path": "src/ael/ai_structured_output.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "8d498080e05ea88bf86471404020336e1d43cf6915aa7117057d1aaa3276767e",
-   "bytes": 17435,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "ai_task_planner.py",
-   "new_path": "src/ael/ai_task_planner.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "e7de35f26b88137a23fee445c6ec4211bafef401ec7db88166098345fa6327f1",
-   "bytes": 24109,
+   "sha256": "e8075aeb8f45edcac2e52a692d7573a69e0ab37582917ad43c934f4d3a49a501",
+   "bytes": 7199,
    "duplicate_of": null
   },
   {
@@ -352,8 +244,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "4f8acb51621bde7d6c4eb4da79e5df58e3abee783f37b61362e45085a3db5547",
-   "bytes": 15941,
+   "sha256": "b5e30773be79836b36e5d5499e0ec771f1233adf4889fbb29191d1303d105cb7",
+   "bytes": 10169,
    "duplicate_of": null
   },
   {
@@ -456,8 +348,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "7143456f2a02e0d2229b64e43334c7daa60c7c6a650a37497e79c5acbb852bdc",
-   "bytes": 10748,
+   "sha256": "cd9af33fc068bb89598b2721cd8f842d92b4f3293accaf493092f39b7da520fa",
+   "bytes": 6500,
    "duplicate_of": null
   },
   {
@@ -504,48 +396,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "backup_recovery.py",
-   "new_path": "src/ael/backup_recovery.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "project_write_lock.py",
-    "source_index.py"
-   ],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "22e0c8a4b51a38adab7dbf39622d399904f96121bbc89d5d52c94c5891b010a5",
-   "bytes": 23507,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "backup_recovery_model.py",
-   "new_path": "src/ael/backup_recovery_model.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "7825a07ac1ac07161c1195936ed779e5266363cc7ae0818966844851de8f161e",
-   "bytes": 6039,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "backup_restore.py",
-   "new_path": "src/ael/backup_restore.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "8394dd8ea037f682e810dcf03188a76aa2886fe88cc81988e7716e749509754d",
-   "bytes": 7687,
-   "duplicate_of": null
-  },
-  {
    "old_path": "boolean_trace_check.py",
    "new_path": "src/ael/boolean_trace_check.py",
    "category": "python-module",
@@ -571,8 +421,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "54858c7e0654ea28c6e025c05244f79a08c78a4bce68f37942d0a3915e1c858f",
-   "bytes": 16908,
+   "sha256": "14510a70e2d5e2d233a9d8763cebbe0c3430781a480d5ac55694f8a17b093cb4",
+   "bytes": 14867,
    "duplicate_of": null
   },
   {
@@ -707,8 +557,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "601b25c572ebc4d75906757cbfe15f9d5df5cfdb96e03d1d428e816f83aceed3",
-   "bytes": 9819,
+   "sha256": "7e0c12a136779a80e9d4219e0d468f86df5b8c2fb1cd450c6859c5d1bf4faa93",
+   "bytes": 6722,
    "duplicate_of": null
   },
   {
@@ -877,8 +727,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "e77abd16b30741edcf41459a5260d945028054989a8c6b472ff8e443e218440a",
-   "bytes": 13336,
+   "sha256": "bfb3ea7cebf73f5eee8cb0ea91255152e4c42828600fe1661bc645e4c4c58f8a",
+   "bytes": 7494,
    "duplicate_of": null
   },
   {
@@ -892,21 +742,6 @@
    "hold_reason": null,
    "sha256": "3e537a8e5dd471b883add2072fe1fb0356f3fbf5daf2911df5d4420c181d9e3f",
    "bytes": 6560,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "coverage_adapter.py",
-   "new_path": "src/ael/coverage_adapter.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "functional_coverage.py"
-   ],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "9a282cfa13c8793ac4720406973350caa9908e10ec3b9acf6994eb9a54023b3b",
-   "bytes": 3864,
    "duplicate_of": null
   },
   {
@@ -948,8 +783,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "314fff5a71aa28ebe0e0acae1b8926c45b2d2e3389e76d53163287481887353b",
-   "bytes": 18819,
+   "sha256": "7b70a9bb51da7a09bae49b69c5660e3cdbb88ad3c2143d8b622136f2aa6c81e5",
+   "bytes": 14069,
    "duplicate_of": null
   },
   {
@@ -961,8 +796,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "bdeebe18467b5bdece32d2abd0402036fef8a80db8e00d826191ea1f55e8c4dd",
-   "bytes": 11282,
+   "sha256": "9477c968e7936c283fc90c4423c7565d58c079f3a50d3e87345441a842e3de89",
+   "bytes": 9850,
    "duplicate_of": null
   },
   {
@@ -974,8 +809,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "70394fad6ff6f285f6b6a87e8224b2dd7f0ca4ee0974197b7136f301f5f91e87",
-   "bytes": 6851,
+   "sha256": "942fcb25b470921b04ccc719148ac432e69f07f18358425c78257c86b7dbc976",
+   "bytes": 4650,
    "duplicate_of": null
   },
   {
@@ -1227,8 +1062,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "c6614e2a312751bd63fabdd7de9bc47334d00a1a8c53acc7709f5a4df5e887a8",
-   "bytes": 14806,
+   "sha256": "59bf7aa92535d00640b0d98d04a5a4d3080f5ef50a8cb5308e33f838e374cf21",
+   "bytes": 7292,
    "duplicate_of": null
   },
   {
@@ -5397,21 +5232,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "document_structure.py",
-   "new_path": "src/ael/document_structure.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "document_source.py"
-   ],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "caa9cc6455abc5fb8cea59c7d5777a7238983ea6b890645f41139ad5e8f1bbc8",
-   "bytes": 31913,
-   "duplicate_of": null
-  },
-  {
    "old_path": "domain_model.py",
    "new_path": "src/ael/domain_model.py",
    "category": "python-module",
@@ -5422,21 +5242,6 @@
    "hold_reason": null,
    "sha256": "c7d3fe51aa8d13274edccfa3e0218bc782821c342087c515653899b374f1c2ce",
    "bytes": 9594,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "eda_adapter.py",
-   "new_path": "src/ael/eda_adapter.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "eda_report.py"
-   ],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "c30a477a173415de159d30156a1470e1227f5b8417d003e1768abe84f1f14a4f",
-   "bytes": 18431,
    "duplicate_of": null
   },
   {
@@ -5461,14 +5266,11 @@
    "category": "python-module",
    "status": "official",
    "owner": "unassigned",
-   "depends_on": [
-    "elaboration.py",
-    "hierarchy.py"
-   ],
+   "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "ada0629942cb914059878510d52ec1f7c19e9c59a02cf0318e3f7a92ad7f5b5d",
-   "bytes": 26349,
+   "sha256": "2329565c2e46ae539fc7efa0313d332ba8e516d14e4fee5702abc49fa9c9f75d",
+   "bytes": 4426,
    "duplicate_of": null
   },
   {
@@ -5483,8 +5285,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "30730acedef9264c29554e796b73043ec0a6921082826aeb1b1c995d89406e83",
-   "bytes": 22743,
+   "sha256": "3dd1769fb96c7ea989d438ea77641ef0e3521602046f50da6b825d599d672295",
+   "bytes": 22598,
    "duplicate_of": null
   },
   {
@@ -8939,19 +8741,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "evidence/core/candidate-1m-stress-2026-12-22.json",
-   "new_path": "evidence/core/candidate-1m-stress-2026-12-22.json",
-   "category": "evidence",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "9f46b55b8dabcf9f442116f11a03d1892dc3e9e71378b9a91f719d797b4c3ea9",
-   "bytes": 656,
-   "duplicate_of": null
-  },
-  {
    "old_path": "evidence/core/column-offset-lookup.json",
    "new_path": "evidence/core/column-offset-lookup.json",
    "category": "evidence",
@@ -8962,19 +8751,6 @@
    "hold_reason": null,
    "sha256": "391237a49796826b8a6cbf712eacb3588a2652fb9bf3ca26a54c423de2adc5ec",
    "bytes": 524,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "evidence/core/dev001-adr-and-dependencies.md",
-   "new_path": "evidence/core/dev001-adr-and-dependencies.md",
-   "category": "evidence",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "d0276b178de8f4c83a76a1a603d3355da1e10fc455d430ab5e8ff78e6c7305e5",
-   "bytes": 2144,
    "duplicate_of": null
   },
   {
@@ -9300,19 +9076,6 @@
    "hold_reason": null,
    "sha256": "9ed764d5b217e848a31706917bb801ba210b0de605c5747e5eddbe43395e1d19",
    "bytes": 179,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "evidence/core/offline-cli-run-2026-12-22.md",
-   "new_path": "evidence/core/offline-cli-run-2026-12-22.md",
-   "category": "evidence",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "2c4dc6502412c3b7df2b3c3b7d316bd3df69068fe99756a13329b3f572eb5f59",
-   "bytes": 1392,
    "duplicate_of": null
   },
   {
@@ -9677,19 +9440,6 @@
    "hold_reason": null,
    "sha256": "aa85bfc17f5d21e51c7d3cae43e92dcc7024a976fd0922cce3a7bc14720c907f",
    "bytes": 368,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "evidence/soc-operations/README.md",
-   "new_path": "evidence/soc-operations/README.md",
-   "category": "evidence",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "e81af5df01232a685d41011a032f28b85934a42e2e2ab4e2c82b3ad0aa533b7b",
-   "bytes": 2480,
    "duplicate_of": null
   },
   {
@@ -10824,19 +10574,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "examples/axi_write_arbiter/sael.project.yaml",
-   "new_path": "examples/axi_write_arbiter/sael.project.yaml",
-   "category": "example-fixture",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "b06f6f0c8ec79466234e80477b4246c50ccb5154cf7cfa11782df9ae945d0b6c",
-   "bytes": 699,
-   "duplicate_of": null
-  },
-  {
    "old_path": "examples/axi_write_arbiter/specs/axi_write_arbiter.md",
    "new_path": "examples/axi_write_arbiter/specs/axi_write_arbiter.md",
    "category": "example-fixture",
@@ -10860,32 +10597,6 @@
    "hold_reason": null,
    "sha256": "6a412cfbd3f4caf63dbae70dbbdc7c89ad26a08d8dfbc8e4b678d2dd616931e0",
    "bytes": 12875,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "examples/axi_write_arbiter/verif/axi_write_arbiter_sva.sv",
-   "new_path": "examples/axi_write_arbiter/verif/axi_write_arbiter_sva.sv",
-   "category": "example-fixture",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "c2acef4bdcf429abb96ef6ec20b5a356efbbe5ffc106ce63b7ca2de7948634cb",
-   "bytes": 2861,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "examples/l2_mshr/oracles/l2_mshr_oracle.py",
-   "new_path": "examples/l2_mshr/oracles/l2_mshr_oracle.py",
-   "category": "example-fixture",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "f3ec4eeafe72682e5f4817cfd6e0a9a9cb6bad55282508158175e9f442f76e01",
-   "bytes": 2233,
    "duplicate_of": null
   },
   {
@@ -10980,19 +10691,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "examples/noc_credit/oracles/noc_credit_oracle.py",
-   "new_path": "examples/noc_credit/oracles/noc_credit_oracle.py",
-   "category": "example-fixture",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "f9be418289f14626ab715d92c304f23beae77fb51a349e0cd82b0e7e2f8215e2",
-   "bytes": 1421,
-   "duplicate_of": null
-  },
-  {
    "old_path": "examples/noc_credit/rtl/noc_credit.sv",
    "new_path": "examples/noc_credit/rtl/noc_credit.sv",
    "category": "example-fixture",
@@ -11084,19 +10782,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "examples/noc_credit/verif/noc_credit_oracle.py",
-   "new_path": "examples/noc_credit/verif/noc_credit_oracle.py",
-   "category": "example-fixture",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "578d68b21afd59423e27eead0eadc94edd3b9f6ae7b32a150c7e28bb880ee520",
-   "bytes": 10508,
-   "duplicate_of": null
-  },
-  {
    "old_path": "examples/noc_credit/verif/noc_credit_smoke_tb.sv",
    "new_path": "examples/noc_credit/verif/noc_credit_smoke_tb.sv",
    "category": "example-fixture",
@@ -11107,19 +10792,6 @@
    "hold_reason": null,
    "sha256": "3ddf962d254d2c94ae160d43d88f21a661482cec9b305063eb7beaa779c3e835",
    "bytes": 10880,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "examples/noc_credit/verif/noc_credit_sva.sv",
-   "new_path": "examples/noc_credit/verif/noc_credit_sva.sv",
-   "category": "example-fixture",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "8d3f2b097744d85af39fc3ac0b0b463e70bf4758d6080b7db4d95684f4dd63bb",
-   "bytes": 2568,
    "duplicate_of": null
   },
   {
@@ -14256,34 +13928,18 @@
    "duplicate_of": null
   },
   {
-   "old_path": "expr_arith.py",
-   "new_path": "src/ael/expr_arith.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "expr_eval.py"
-   ],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "71f9f68b3bb43f82fb4a64539b98c583f01e27425cd72cf6a4bd0c82a91661d9",
-   "bytes": 4432,
-   "duplicate_of": null
-  },
-  {
    "old_path": "expr_eval.py",
    "new_path": "src/ael/expr_eval.py",
    "category": "python-module",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "expression_engine.py",
     "spec_expression.py"
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "41ea2f7be3eba8aacfb836027ee8628929a80f183774c150c006e7e6a7b45f53",
-   "bytes": 8400,
+   "sha256": "bf3f9b77a71ac1ddc419fd3813536959763e65341c366322a7796792caa946c8",
+   "bytes": 7950,
    "duplicate_of": null
   },
   {
@@ -14298,8 +13954,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "4ab3af4212009d69fb9ace3129a91bcaf42e2bdb3aedc2e16267d560da174d19",
-   "bytes": 17565,
+   "sha256": "dd9419c521a8e2c7d4d66e759c5074fe2d477272e8468bc41e69a23ffb7214a8",
+   "bytes": 3175,
    "duplicate_of": null
   },
   {
@@ -14329,32 +13985,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "external_integration.py",
-   "new_path": "src/ael/external_integration.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "3ca8e48a52a9013d38c6112efca4e572c85a275d5e22e6bd6684b0ae10c256c7",
-   "bytes": 8345,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "extraction_perspectives.py",
-   "new_path": "src/ael/extraction_perspectives.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "402940df34cc42a58e2f8191536d09c2a60daec3102ba3b19d175d502a2a4d86",
-   "bytes": 18794,
-   "duplicate_of": null
-  },
-  {
    "old_path": "failure_analysis.py",
    "new_path": "src/ael/failure_analysis.py",
    "category": "python-module",
@@ -14363,8 +13993,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "bdcc484b029db3d04e96cff81c050ec83f229181004121a5ca4a58cbd213b9ad",
-   "bytes": 10001,
+   "sha256": "a8b0a16bd5cca563fbbaf6f6f3c5e176388ef331715f010d6a23378a770bdc36",
+   "bytes": 6450,
    "duplicate_of": null
   },
   {
@@ -14415,8 +14045,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "79b940dc691b6f997c2a8d94a44b7a717e919131333bf409c8966415c9efa3b6",
-   "bytes": 13309,
+   "sha256": "80dbc7ec5f70b03d00169c6125cd22ba5b7882ab16aa773ba2f3137447dba448",
+   "bytes": 9245,
    "duplicate_of": null
   },
   {
@@ -14469,8 +14099,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "2d7addbef35576bb1d1cfe23efc0480c5b323f8698ee16ef43e9b0364a9c83d1",
-   "bytes": 14834,
+   "sha256": "07a59729fd5219af148a51ca00941887a67a938361bff0effbde65dbbba29f18",
+   "bytes": 4298,
    "duplicate_of": null
   },
   {
@@ -14486,8 +14116,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "66b54f9773acd6a12c5865fc082664f871d36b165da7cdc4f9c1e0c579f7daa8",
-   "bytes": 20176,
+   "sha256": "b9eea912be2c535214203a4b6f66a9e2d28b6aad16becf3516b568752c0c27d4",
+   "bytes": 17190,
    "duplicate_of": null
   },
   {
@@ -14569,22 +14199,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "high_order_exploration.py",
-   "new_path": "src/ael/high_order_exploration.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "exploration_plan.py",
-    "integer_partitions.py"
-   ],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "0f7810bde40c4b4b16218428ec03b9991776c5bf3f7be6338243ac18ea7d5715",
-   "bytes": 5503,
-   "duplicate_of": null
-  },
-  {
    "old_path": "index_migration.py",
    "new_path": "src/ael/index_migration.py",
    "category": "python-module",
@@ -14658,8 +14272,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "4d6b93e6619d9cd36dd4efb14ffb83f75d50dd39564280f275e811e1b6d49eda",
-   "bytes": 22231,
+   "sha256": "776aff056b49411bc63428bac61118f29227d3c141c8cb8a06377f98faf75d0e",
+   "bytes": 18938,
    "duplicate_of": null
   },
   {
@@ -14668,13 +14282,11 @@
    "category": "python-module",
    "status": "official",
    "owner": "unassigned",
-   "depends_on": [
-    "hierarchy.py"
-   ],
+   "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "dfddcc2c5893b341c3718039b2c815405a7e38ebba4bf17a48bcdabe37dc1ab4",
-   "bytes": 10649,
+   "sha256": "abe1231991e5acf824c255ccdcdc9057192a3a5cdd0c870741618f57f1390ac9",
+   "bytes": 7941,
    "duplicate_of": null
   },
   {
@@ -14722,13 +14334,11 @@
    "category": "python-module",
    "status": "official",
    "owner": "unassigned",
-   "depends_on": [
-    "csr_model.py"
-   ],
+   "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "234a7b235d8196f6edf182e606e8ace007c70000129e5229bbe563dc01b5d76e",
-   "bytes": 8347,
+   "sha256": "f3e93224f77d6d240d3a26bc246a7d8661894debe1f49eff294ad9e06f1db724",
+   "bytes": 4855,
    "duplicate_of": null
   },
   {
@@ -14742,45 +14352,6 @@
    "hold_reason": null,
    "sha256": "0233bd765b3147a0036f6ff6b58061284b5b65770f0e2d38f0ea561fa8f869fe",
    "bytes": 1287,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "ip_packs/ip-perspective-packs-v1.json",
-   "new_path": "ip_packs/ip-perspective-packs-v1.json",
-   "category": "ip-pack",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "3097b9f2d5032b74364568f192cf573138f643947b4bc6888db619071e39aed1",
-   "bytes": 10841,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "ip_perspective_packs.py",
-   "new_path": "src/ael/ip_perspective_packs.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "f3cf7626662e795fc2f4c28cac78def4d10da97f1b6460c17c6b0ce4d96e9348",
-   "bytes": 9588,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "link_reconciliation.py",
-   "new_path": "src/ael/link_reconciliation.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "07a381d4446a7c0173dc8910835701554b42d9bf7d8a75b31244e6efec7e5de2",
-   "bytes": 5566,
    "duplicate_of": null
   },
   {
@@ -14820,8 +14391,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "c92dc9b34597de79d10abcb55200b663d9671487cac1b9aa12ad4993c1971bae",
-   "bytes": 16101,
+   "sha256": "753b3659216a685ad3f67e861a79eb1c26c6415cdf22724ede5f59c198dc2a9a",
+   "bytes": 6950,
    "duplicate_of": null
   },
   {
@@ -14859,7 +14430,6 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "coverage_report.py",
     "diagram.py",
     "document_source.py",
     "evidence.py",
@@ -14872,8 +14442,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "7d454dfd4acaaa0e8e08974d43ce16f31e56877a466696f6ea9554a3ecd179ca",
-   "bytes": 137755,
+   "sha256": "bc65c81de8bb587dae18d9d36226fff07d4d3cf7ad8741383a4581e0619f4674",
+   "bytes": 103914,
    "duplicate_of": null
   },
   {
@@ -14915,19 +14485,6 @@
    "hold_reason": null,
    "sha256": "773a111e3ca1cfa8d82a742c19eba34ea2b515aeda89e014e7285c08c3f0575d",
    "bytes": 4862,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "output_completeness.py",
-   "new_path": "src/ael/output_completeness.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "6e2b2d97a09fd69765aad0a9a1f4cefda6177938ffd26475b208a7e266b9fa5e",
-   "bytes": 5604,
    "duplicate_of": null
   },
   {
@@ -15053,19 +14610,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "pattern_reduction.py",
-   "new_path": "src/ael/pattern_reduction.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "71a7ac5e96dca8056ff5c99ed25cb22f81f023c5cb787b83e2b6298694961748",
-   "bytes": 6244,
-   "duplicate_of": null
-  },
-  {
    "old_path": "performance_contract.py",
    "new_path": "src/ael/performance_contract.py",
    "category": "python-module",
@@ -15074,8 +14618,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "a6c231db63a41c54abcd1991a9e313dbf6dbb7a59e81cbad0686e672288b2ec9",
-   "bytes": 6896,
+   "sha256": "ac1bdef6444f88f27a83d50dcec09242de558277e6cd586eb4e17093de757a9d",
+   "bytes": 1986,
    "duplicate_of": null
   },
   {
@@ -15089,21 +14633,6 @@
    "hold_reason": null,
    "sha256": "8a45bb72df61fb979177c3735408634209b600d3c687585d488e2a12def8a7be",
    "bytes": 2947,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "performance_scale.py",
-   "new_path": "src/ael/performance_scale.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "performance_summary.py"
-   ],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "474b5da2f31c925b0414e16ef18e70dcd7278489b31137b7a96a3f136145a3d1",
-   "bytes": 6659,
    "duplicate_of": null
   },
   {
@@ -15157,8 +14686,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "260fd760e4e182acf0357afe3895669d0e4cec43ed1a3074632dbb3b70a6b250",
-   "bytes": 12214,
+   "sha256": "307023e7e94a81b34bdd79cd50c988045f5a901e768d8a1f7d48ff4db9554ab1",
+   "bytes": 3590,
    "duplicate_of": null
   },
   {
@@ -15187,47 +14716,6 @@
    "hold_reason": null,
    "sha256": "91d039354eacc75e4406e8fe702698ce012363403b6bf46c8fc1b19c6985eea5",
    "bytes": 986,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "product_integration.py",
-   "new_path": "src/ael/product_integration.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "release_gate.py"
-   ],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "ec1edf7b54d46b362e81b14af3ea9a9e2d0f7a326141e6632efda19e70d1c15e",
-   "bytes": 8993,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "product_integration_review.py",
-   "new_path": "src/ael/product_integration_review.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "494ee6d1fe7d773255195b69bf9cefaaa3f1873a1230a9c67ceef4d01afc69c9",
-   "bytes": 3212,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "project_backup.py",
-   "new_path": "src/ael/project_backup.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "b7d047b4c315ef48c0848a43dc021b5ec1a9532847109965d72961834d663947",
-   "bytes": 7996,
    "duplicate_of": null
   },
   {
@@ -15309,13 +14797,12 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "model_loader.py",
     "task_router.py"
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "1f711d0b18229cf0ecc67ceb22510e3a060cc31ba98d6fbe696f5094b0f4a48e",
-   "bytes": 32277,
+   "sha256": "827df1e14269328e4814d12dd54a2288530afb611f26d1f58a72380c1a74c142",
+   "bytes": 29100,
    "duplicate_of": null
   },
   {
@@ -15327,8 +14814,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "b4a425dd755fe4ffa45e6b6648db837d3f329249b1654ffc58d872ee189e52cc",
-   "bytes": 12467,
+   "sha256": "89213b274552bda5116cbfc7b0a8215e8c983db26b2e439e6a05d11739acdc0b",
+   "bytes": 8235,
    "duplicate_of": null
   },
   {
@@ -15353,8 +14840,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "9b51029366d908d9768a8b3788964ad6155d0ee442f8876d17ff179460766e12",
-   "bytes": 11819,
+   "sha256": "29010eb9243678ec097b6deb4bb6e0c7503cdda777de2b203afa607f36f893d0",
+   "bytes": 8624,
    "duplicate_of": null
   },
   {
@@ -15437,34 +14924,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "b37cfdd788887ef046bef67c8701e5f85f02467b0452f50b15db55a337af10ad",
-   "bytes": 19536,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "requirement_atoms.py",
-   "new_path": "src/ael/requirement_atoms.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "b275fd9633578f4f2d0cb3878b9e12490dade3616342718e7ced5b7fb2494b55",
-   "bytes": 10296,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "requirement_origin.py",
-   "new_path": "src/ael/requirement_origin.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "868439d1eb89942d9cf29dda0625ad8ca0b983acd629abb35be16d4cccab6eff",
-   "bytes": 11951,
+   "sha256": "01898160691a19803669e839cd9c8acd85ccef662dc1b5714d98d5f7eefcaada",
+   "bytes": 18269,
    "duplicate_of": null
   },
   {
@@ -15511,21 +14972,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "review_comments.py",
-   "new_path": "src/ael/review_comments.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "reviews.py"
-   ],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "b5509d55020ffa9778b9fee973fff706a5ba57f2b86343c76fcf448883653536",
-   "bytes": 5159,
-   "duplicate_of": null
-  },
-  {
    "old_path": "review_export.py",
    "new_path": "src/ael/review_export.py",
    "category": "python-module",
@@ -15553,8 +14999,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "5fd7e5f2b2c0148e0ded7cca7959722bd3685ae141e993993d48f5b6c6d01410",
-   "bytes": 22663,
+   "sha256": "7f568859fd946c6c9f5d1ada4bb8f9c013e0cfb7960f959b0fd86f8c52ed60f4",
+   "bytes": 22432,
    "duplicate_of": null
   },
   {
@@ -15605,21 +15051,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "rtl_intent_extraction.py",
-   "new_path": "src/ael/rtl_intent_extraction.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "sv_adapter.py"
-   ],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "45eb4bc068f98a4632955de68db5076a1243f8b956b7d204357fe228f5afd8f4",
-   "bytes": 36397,
-   "duplicate_of": null
-  },
-  {
    "old_path": "rtl_result_store.py",
    "new_path": "src/ael/rtl_result_store.py",
    "category": "python-module",
@@ -15630,19 +15061,6 @@
    "hold_reason": null,
    "sha256": "d32e20494bb4dc75dbf40d2d5b8c0d22f347a1dd098a5ce3cee4a1856d66f6cc",
    "bytes": 4896,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "run_ledger.py",
-   "new_path": "src/ael/run_ledger.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "9d896c85d0e16dcddc0944fdee60ee36b80366844cc4274d79bd4877719165f1",
-   "bytes": 17822,
    "duplicate_of": null
   },
   {
@@ -15688,8 +15106,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "7dfcdd12cc8b4474edd021b2fad55970432f6cd2279de981ea9a876c29906333",
-   "bytes": 9248,
+   "sha256": "ae3fbf941f71eb9c0bec56bdb92b59fe59eaf0df83f81f4d64f42f7c8abab01e",
+   "bytes": 7217,
    "duplicate_of": null
   },
   {
@@ -15709,48 +15127,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "schema_migration.py",
-   "new_path": "src/ael/schema_migration.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py",
-    "project_write_lock.py"
-   ],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "6ce3a964d3476bc317627c86aacd9a0e06403af482f547ff00e2b2429b0a382f",
-   "bytes": 19529,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/address-space-candidate.schema.json",
-   "new_path": "schemas/address-space-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "1879d952c1d66071d36a74e2e186c70d9a0d4924b7a90990c920c607263108ee",
-   "bytes": 6777,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/agent-orchestration-candidate.schema.json",
-   "new_path": "schemas/agent-orchestration-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "f19f2498120c43fa55a8399d340f1bbe82c49b4a9a4d4eb9ea59724e2377172d",
-   "bytes": 572,
-   "duplicate_of": null
-  },
-  {
    "old_path": "schemas/ai-provider-adapter-candidate.schema.json",
    "new_path": "schemas/ai-provider-adapter-candidate.schema.json",
    "category": "contract",
@@ -15759,21 +15135,8 @@
    "depends_on": [],
    "move_phase": 1,
    "hold_reason": null,
-   "sha256": "c204eac3497ee08a069480e537cfcb4cc1bd88cbe2e9367cdeb437d45efe4838",
-   "bytes": 4800,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/ai-quality-regression-candidate.schema.json",
-   "new_path": "schemas/ai-quality-regression-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "ff28f1c08123549bfd039ccf89766dcdebd915b858660ca3f2c026a44d2ac1bb",
-   "bytes": 4012,
+   "sha256": "c004bab1cafd1b44469bb83ad64433f63340bcf8ccbfced75bc004296bc142ac",
+   "bytes": 1072,
    "duplicate_of": null
   },
   {
@@ -15790,19 +15153,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "schemas/ai-structured-output-candidate.schema.json",
-   "new_path": "schemas/ai-structured-output-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "7b48f51385490ec0f42b31c9216dce042b2ef9c9b2b289f9687fd0033b9c218f",
-   "bytes": 2661,
-   "duplicate_of": null
-  },
-  {
    "old_path": "schemas/ai-verification-generation-candidate.schema.json",
    "new_path": "schemas/ai-verification-generation-candidate.schema.json",
    "category": "contract",
@@ -15811,8 +15161,8 @@
    "depends_on": [],
    "move_phase": 1,
    "hold_reason": null,
-   "sha256": "c6d3a9029d83ec7660e0c97c7ba4fe5aae4cb31c84f25f4c02516f1e46901cea",
-   "bytes": 5843,
+   "sha256": "dd4f724db7e19c570134bc65587b2aebd2b32a26a02c92f7a16497c2926c713a",
+   "bytes": 983,
    "duplicate_of": null
   },
   {
@@ -15829,32 +15179,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "schemas/backup-recovery-candidate.schema.json",
-   "new_path": "schemas/backup-recovery-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "b814db3c6b5f34abf1eba7af35f981b6efbfddf998aa5bb7c1e54d2356d595f0",
-   "bytes": 2194,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/chiplet-contract-candidate.schema.json",
-   "new_path": "schemas/chiplet-contract-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "6f17a048f3bd54e68cc69f507bc3ef4bb1980b79cffa5e57c507c6d09bc5152b",
-   "bytes": 5718,
-   "duplicate_of": null
-  },
-  {
    "old_path": "schemas/clock-reset-domain-candidate.schema.json",
    "new_path": "schemas/clock-reset-domain-candidate.schema.json",
    "category": "contract",
@@ -15865,32 +15189,6 @@
    "hold_reason": null,
    "sha256": "f916dd6405069c924db920653d790c1d372ff570f74fe508b55cd5a394ec52e6",
    "bytes": 5080,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/code-coverage-candidate.schema.json",
-   "new_path": "schemas/code-coverage-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "8e0d365db31066a05e75cca1cdc0a757f997837c87e057fb25aef0bd0a87e5cf",
-   "bytes": 3532,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/coherency-contract-candidate.schema.json",
-   "new_path": "schemas/coherency-contract-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "fd9e27f7ac16db0356705bfdd7d3ed503205dde9bcce090ec28b92de763ac099",
-   "bytes": 4782,
    "duplicate_of": null
   },
   {
@@ -15959,19 +15257,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "schemas/dft-contract-candidate.schema.json",
-   "new_path": "schemas/dft-contract-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "1693a20ae01dc4b5497e607d81953c39d723c76470dc2dfcca213a7a601219f4",
-   "bytes": 5905,
-   "duplicate_of": null
-  },
-  {
    "old_path": "schemas/expression-engine-candidate.schema.json",
    "new_path": "schemas/expression-engine-candidate.schema.json",
    "category": "contract",
@@ -15982,19 +15267,6 @@
    "hold_reason": null,
    "sha256": "81aa0a40c4170654e00e361a9360df5c13a9420b07d550ee4b0cd4e45df07e39",
    "bytes": 4387,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/external-integration-candidate.schema.json",
-   "new_path": "schemas/external-integration-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "d2b2b774a7611fe3640e8ceccf281cf41e9a2131b0a99bc27757586290247a85",
-   "bytes": 5979,
    "duplicate_of": null
   },
   {
@@ -16034,19 +15306,6 @@
    "hold_reason": null,
    "sha256": "295af5b5a362aa4292b364a3e505468093d13a0728567f048f360d9850e0071a",
    "bytes": 2824,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/fsm-contract-candidate.schema.json",
-   "new_path": "schemas/fsm-contract-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "63e5d02cfded6b3250a1b462d22a28667a621c3fe89a062e09704ee2e17aa751",
-   "bytes": 5861,
    "duplicate_of": null
   },
   {
@@ -16115,19 +15374,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "schemas/performance-scale-candidate.schema.json",
-   "new_path": "schemas/performance-scale-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "9d89726078a18bb31ebd0e46199d1a5e07a1d34fb5a02492685829223111ec1c",
-   "bytes": 2786,
-   "duplicate_of": null
-  },
-  {
    "old_path": "schemas/power-contract-candidate.schema.json",
    "new_path": "schemas/power-contract-candidate.schema.json",
    "category": "contract",
@@ -16138,19 +15384,6 @@
    "hold_reason": null,
    "sha256": "f7795b4059146de18c1bd59d9fe63127d56555471bff3db5a0d79d3ec0fa2e1f",
    "bytes": 4503,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/product-integration-candidate.schema.json",
-   "new_path": "schemas/product-integration-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "815b553010fbad6b40de218f07066ce34e50b6c350354649838277da9be945c2",
-   "bytes": 2982,
    "duplicate_of": null
   },
   {
@@ -16245,32 +15478,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "schemas/rtl-intent-extraction-candidate.schema.json",
-   "new_path": "schemas/rtl-intent-extraction-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "5b3e659c1b22b5b3e92f90b055b9b53f959d1dea3589ecf1027b41d77a118a82",
-   "bytes": 3564,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/schema-migration-candidate.schema.json",
-   "new_path": "schemas/schema-migration-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "1ce17f6a3554bc0b18c3f38069ffc6429ff37329d5aad79e3dec09be94e6953f",
-   "bytes": 3286,
-   "duplicate_of": null
-  },
-  {
    "old_path": "schemas/semantic-trace-candidate.schema.json",
    "new_path": "schemas/semantic-trace-candidate.schema.json",
    "category": "contract",
@@ -16292,47 +15499,8 @@
    "depends_on": [],
    "move_phase": 1,
    "hold_reason": null,
-   "sha256": "2cf6d945a8115c90ff71f9197ac748be36b4d189844eb1b28ac7d8164a1708bc",
-   "bytes": 13770,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/soc-consistency-candidate.schema.json",
-   "new_path": "schemas/soc-consistency-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "ee8e261a82acb8740a619e649800d5994b996d52bf73ca3540de60b19dd31058",
-   "bytes": 3777,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/soc-evaluation-fixture-candidate.schema.json",
-   "new_path": "schemas/soc-evaluation-fixture-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "a39d729616d51b4e01e48f2ce9872b2b11922f669225804c1cc768e0fcde5ae1",
-   "bytes": 3282,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/solver-reachability-candidate.schema.json",
-   "new_path": "schemas/solver-reachability-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "062b43699762a2a2d6a41a58e772ad89a30e879aea7e73fcc8583fe89a727d61",
-   "bytes": 3056,
+   "sha256": "fc62cdba57972b80fab520c38d15bb81957893993df0fcd2b705ca841af45648",
+   "bytes": 1754,
    "duplicate_of": null
   },
   {
@@ -16346,19 +15514,6 @@
    "hold_reason": null,
    "sha256": "bff35787a4e8adc42a50d5214fcd0c0c40c8663ce73ded0a8b3c7867997cb8db",
    "bytes": 2874,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "schemas/transaction-ordering-candidate.schema.json",
-   "new_path": "schemas/transaction-ordering-candidate.schema.json",
-   "category": "contract",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 1,
-   "hold_reason": null,
-   "sha256": "0754ea2c59b84e218d00e69e2f5ae4309f811464bb500103351c045e4a528493",
-   "bytes": 6364,
    "duplicate_of": null
   },
   {
@@ -16442,32 +15597,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "security_confidentiality.py",
-   "new_path": "src/ael/security_confidentiality.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "c8e18e12d4da782fe6eaedd600028ffac916f4b5dd00209c39a538a6421f74b5",
-   "bytes": 8956,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "selection_sync.py",
-   "new_path": "src/ael/selection_sync.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "59072e284e1601c5834aa6ce96c2b79be402421523f7dc1ccc7bed17ca5e3996",
-   "bytes": 2645,
-   "duplicate_of": null
-  },
-  {
    "old_path": "semantic_trace_bundles.py",
    "new_path": "src/ael/semantic_trace_bundles.py",
    "category": "python-module",
@@ -16502,8 +15631,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "f233cdfbebe962aa89190e31b4630b052b4430bf0811757da1ded317fcb93096",
-   "bytes": 64459,
+   "sha256": "2ef7a93e7ef1c14968e28f21c6cff63352fd23ad12a98e707be0a69f28795561",
+   "bytes": 4082,
    "duplicate_of": null
   },
   {
@@ -16515,8 +15644,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "da8abc4d3489fb8c4c8981b535ceeb4bea395803e45b8ebe1bf92718b650ec45",
-   "bytes": 28163,
+   "sha256": "e8cc50f0328910d0a9d9d088b6a57ca162db9143a93d5db30d742e27b4b551d5",
+   "bytes": 22518,
    "duplicate_of": null
   },
   {
@@ -16536,7 +15665,6 @@
     "checkpoint_evidence.py",
     "combination_preview.py",
     "combination_read_api.py",
-    "configuration_contract.py",
     "coverage_report.py",
     "decision_case_review.py",
     "decision_drafts.py",
@@ -16574,7 +15702,6 @@
     "rtl_result_store.py",
     "sael.py",
     "sdc_inspect.py",
-    "security_confidentiality.py",
     "source_archive.py",
     "source_diff.py",
     "source_index.py",
@@ -16594,8 +15721,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "e6ef3a0d5284960be605b311fbfa9adde7954694c3ad7a2744fa46ddc47b28d4",
-   "bytes": 366706,
+   "sha256": "ce1182bc740087ecb89ddeba07019c3d0684b97bb280d9765afea1a3f653a085",
+   "bytes": 364236,
    "duplicate_of": null
   },
   {
@@ -16607,8 +15734,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "8fa7e6198e3c777ad9b742337f8d1d74605aa8e75d2c6141925426bf0529e617",
-   "bytes": 13017,
+   "sha256": "05e77033467c5ade995f134bbc1b99ba350af67330b6dd9c2a5335c9238d9141",
+   "bytes": 6677,
    "duplicate_of": null
   },
   {
@@ -16620,8 +15747,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "c21610e83a133d482c6cd2893dea5a620d17d024bd959b7bd519fe55039b0856",
-   "bytes": 8094,
+   "sha256": "410890729674a89eedcd1eaab6762170388080fa22aa89a62872481e1abcb762",
+   "bytes": 4132,
    "duplicate_of": null
   },
   {
@@ -16635,19 +15762,6 @@
    "hold_reason": null,
    "sha256": "d4cca4be37c506bdae37a4e2785735727ae0d419dbdeeb80e1f9fd8a0b695624",
    "bytes": 11092,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "soc_evaluation_fixture.py",
-   "new_path": "src/ael/soc_evaluation_fixture.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "b08ff8c31b0793ead38adc9900b0edbb51e138c625586f0a681afa605cb30970",
-   "bytes": 11944,
    "duplicate_of": null
   },
   {
@@ -16666,32 +15780,18 @@
    "duplicate_of": null
   },
   {
-   "old_path": "soc_fixture_inventory.py",
-   "new_path": "src/ael/soc_fixture_inventory.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "563c4a1c82293c477ca3d6c43d0f165a2ade898f84037b2efe796804be47d329",
-   "bytes": 3367,
-   "duplicate_of": null
-  },
-  {
    "old_path": "solver_reachability.py",
    "new_path": "src/ael/solver_reachability.py",
    "category": "python-module",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "bounded_solver.py",
-    "expr_eval.py"
+    "bounded_solver.py"
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "b10910fdddf6589c31b7f12ee57345884952486baea4d8ba4719d86e25b2590b",
-   "bytes": 16388,
+   "sha256": "86296ac86f996090e6352a2c623652f3a07073efa057721d56b3016f18fca605",
+   "bytes": 6882,
    "duplicate_of": null
   },
   {
@@ -16739,19 +15839,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "source_coverage_ledger.py",
-   "new_path": "src/ael/source_coverage_ledger.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "c38ee947b2d5b5c589265a8fd66d231e21fd47696c2b111362cd39b5cf0fed34",
-   "bytes": 14339,
-   "duplicate_of": null
-  },
-  {
    "old_path": "source_diff.py",
    "new_path": "src/ael/source_diff.py",
    "category": "python-module",
@@ -16764,19 +15851,6 @@
    "hold_reason": null,
    "sha256": "4f676a0160e1e5bfa8b8d681e12b66e11329b23d4c8179c9676ce7d528f9857e",
    "bytes": 14487,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "source_identity.py",
-   "new_path": "src/ael/source_identity.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "878337566ecf2e50d6caa69950f6809d26ae4180a5350b94969446486145d9b8",
-   "bytes": 32166,
    "duplicate_of": null
   },
   {
@@ -16824,19 +15898,6 @@
    "hold_reason": null,
    "sha256": "3ca1040517e619c18e1d306318e0559dd7eefae497d6c9af7a8dbef117e6f804",
    "bytes": 16495,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "spec_completeness.py",
-   "new_path": "src/ael/spec_completeness.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "2ca2172ce55eb0b283f0bd2863f249dbd42dd2fff3530daebc765da67cffbb72",
-   "bytes": 12814,
    "duplicate_of": null
   },
   {
@@ -16898,21 +15959,6 @@
    "hold_reason": null,
    "sha256": "9c391a3396cf6b95a7798ad5f059f70e4529b29893cd233eeb533e6534a52796",
    "bytes": 7907,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "spec_inventory.py",
-   "new_path": "src/ael/spec_inventory.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "document_source.py"
-   ],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "bf8a5efa9f6684e9e61bb41413c95d7a01fb02a2882bcbf958ce5d7d5dffd6b6",
-   "bytes": 14901,
    "duplicate_of": null
   },
   {
@@ -17012,8 +16058,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "59444aea152edec0aaab91623b7c010875bf827cb575445e96668e25e7cd3ecb",
-   "bytes": 8377,
+   "sha256": "020358515f3785d2db7fe7a0cfcfc6cc8af0e3adfdcaa93f2c44502ea73b7edb",
+   "bytes": 4013,
    "duplicate_of": null
   },
   {
@@ -17048,32 +16094,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/_a",
-   "new_path": "tests/_a",
-   "category": "unclassified-hold",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 9,
-   "hold_reason": "拡張子なしのテスト断片で用途・実行方法が不明。移設先を決められないため保留",
-   "sha256": "6496e3fc1d13d83b1e6c7ab4b8ad70a492a74fe7db565de8ead57ecaafd37241",
-   "bytes": 8712,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/_b",
-   "new_path": "tests/_b",
-   "category": "unclassified-hold",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 9,
-   "hold_reason": "拡張子なしのテスト断片で用途・実行方法が不明。移設先を決められないため保留",
-   "sha256": "b6682bf1b6a813b6be5b856e1bc8763c49fb2c0ee831a010a1955261f95bdefc",
-   "bytes": 3612,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/accessibility.test.mjs",
    "new_path": "tests/js/accessibility.test.mjs",
    "category": "test-js",
@@ -17084,8 +16104,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "fe7932af7178f3b563c4b6970670db9ca37a37509ee7f1b3917b59a71bda7a9e",
-   "bytes": 4269,
+   "sha256": "7960d9fc359f7e799bc550096c2da062df2680b077162f8342ae0954ca820050",
+   "bytes": 2010,
    "duplicate_of": null
   },
   {
@@ -17102,21 +16122,6 @@
    "hold_reason": null,
    "sha256": "c419ed034bd27f23b863439eb2550689f693da04cb5b311cb663798bea3b4a5e",
    "bytes": 2409,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/address_space.test.mjs",
-   "new_path": "tests/js/address_space.test.mjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "viewer/address-space.mjs"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "244953bf75a72a2f1bbe0573244968c2b873730831a6b95dc68043feba50b0ed",
-   "bytes": 1212,
    "duplicate_of": null
   },
   {
@@ -17257,21 +16262,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/benchmark_exploration_candidates.py",
-   "new_path": "tests/python/benchmark_exploration_candidates.py",
-   "category": "test-python",
-   "status": "candidate",
-   "owner": "unassigned",
-   "depends_on": [
-    "exploration_queue.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "ab92e1545ea267199a42a9668c59faa2348892ac25befbbe03ecb2845aff5fec",
-   "bytes": 3687,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/benchmark_global_source_search.py",
    "new_path": "tests/python/benchmark_global_source_search.py",
    "category": "test-python",
@@ -17284,21 +16274,6 @@
    "hold_reason": null,
    "sha256": "eedb1998400c44a2a7d78fd1a4ccf189eae9836707516f09606285cfd37b8616",
    "bytes": 2971,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/benchmark_ip_packs.py",
-   "new_path": "tests/python/benchmark_ip_packs.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ip_perspective_packs.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "aa30ef420222140b73dd78931c9507d8300b34a8be08d6328614758bdfeb812a",
-   "bytes": 1265,
    "duplicate_of": null
   },
   {
@@ -17518,21 +16493,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/benchmark_task_planner.py",
-   "new_path": "tests/python/benchmark_task_planner.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_task_planner.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "a7b0bfad6afdb402f5f9419a6c622d5ca353f1471387d29e5040a1fc9c14cbfe",
-   "bytes": 2111,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/benchmark_trace_schema.py",
    "new_path": "tests/python/benchmark_trace_schema.py",
    "category": "test-python",
@@ -17599,21 +16559,6 @@
    "hold_reason": null,
    "sha256": "a1e36e8350d2576cca5ece73c0ecc8f936b6ff1dfc623f69306902466ab85856",
    "bytes": 2382,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/browser_bidirectional_highlight.py",
-   "new_path": "tests/python/browser_bidirectional_highlight.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "serve.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "ddba0fc1ee500f63f9b9bd8fdc25218592fccd5dae93b7250f2570257930f623",
-   "bytes": 5132,
    "duplicate_of": null
   },
   {
@@ -17941,19 +16886,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/browser_multi_range_trace.py",
-   "new_path": "tests/python/browser_multi_range_trace.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "091bb3dc1626190457ad1939b2b8a863dd8261bc4e4209bc39a60d188a12819d",
-   "bytes": 3957,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/browser_navigator.py",
    "new_path": "tests/python/browser_navigator.py",
    "category": "test-python",
@@ -18023,21 +16955,6 @@
    "hold_reason": null,
    "sha256": "841d7f79e702b67c2cedacb30a63fde04a70b0c5cf57d1686397dd332bdaee94",
    "bytes": 2730,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/browser_reverse_all_api.py",
-   "new_path": "tests/python/browser_reverse_all_api.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "serve.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "7b12561927b8b096deb01da090fd5bfc09ab460084f40033e1f95c555edb07b7",
-   "bytes": 4134,
    "duplicate_of": null
   },
   {
@@ -18555,21 +17472,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/client_five_link_states.py",
-   "new_path": "tests/python/client_five_link_states.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "serve.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "e9ca5dfcbbf42d4f2ae58fbaeb64048c5e6089e7b698cdef2a0e018559cb3c0f",
-   "bytes": 2534,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/clock_reset_domain_view.test.mjs",
    "new_path": "tests/js/clock_reset_domain_view.test.mjs",
    "category": "test-js",
@@ -18687,21 +17589,6 @@
    "hold_reason": null,
    "sha256": "1a6267f72c35c3267b9100793b930b48b84abd69a3a98a693ee6f7791ddd821f",
    "bytes": 1573,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/configuration_contract.test.mjs",
-   "new_path": "tests/js/configuration_contract.test.mjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "viewer/configuration-contract.mjs"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "72603e9b380ed4fbb6f915ecfcc8311149f2dcc4b315f745117647e0b5a111cd",
-   "bytes": 1466,
    "duplicate_of": null
   },
   {
@@ -19137,22 +18024,6 @@
    "hold_reason": null,
    "sha256": "44bdfe22dc335758b24029d711bd6d7ff241add2a49e495488c8331a51db8643",
    "bytes": 1893,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/contracts/check_timing_editor_roundtrip.py",
-   "new_path": "tests/contracts/check_timing_editor_roundtrip.py",
-   "category": "test-data",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "source_index.py",
-    "waveform.py"
-   ],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "57dfced03f5d8553f5710bbd642272d187d44abdaddbf283ab6f23c0da89d67d",
-   "bytes": 7002,
    "duplicate_of": null
   },
   {
@@ -19621,19 +18492,6 @@
    "hold_reason": null,
    "sha256": "b0fbff7cd72100cb7a0689119a7c7780d9ef0a42a998962c1efe2ff176ff3d73",
    "bytes": 10501,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/contracts/ip-pack-fixtures.json",
-   "new_path": "tests/contracts/ip-pack-fixtures.json",
-   "category": "test-data",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "a5459e13e57a1c8c238b760bde1b5d487afa693968e766004aa627bd45dd5edb",
-   "bytes": 1565,
    "duplicate_of": null
   },
   {
@@ -20345,21 +19203,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/coverage_dashboard.test.mjs",
-   "new_path": "tests/js/coverage_dashboard.test.mjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "viewer/coverage-dashboard.mjs"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "893a731ad99173bd2b70211542d33ed310eec4d2e72d7ca1deef4c7671d0a55e",
-   "bytes": 542,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/decision_catalog_report.mjs",
    "new_path": "tests/js/decision_catalog_report.mjs",
    "category": "test-js",
@@ -20401,8 +19244,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "669ab4a449f39fb472630d576e5d476f02fc1041daa6aa040a9ecbdfcc666948",
-   "bytes": 8514,
+   "sha256": "cb24bc6f1265d9dabe8b66ef0f715517a9cf89e8dff977e231bd0558a1aef033",
+   "bytes": 7792,
    "duplicate_of": null
   },
   {
@@ -20433,21 +19276,6 @@
    "hold_reason": null,
    "sha256": "4ceea446ed79c2335c89176f1218c3948e5fc8b25a472ea18fb38070b550926b",
    "bytes": 782,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/dft-contract.test.mjs",
-   "new_path": "tests/js/dft-contract.test.mjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "viewer/dft-contract.mjs"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "49b61a10b6afa6480da7bd21caacd91d79c179f430b1096570e3a947f87db51f",
-   "bytes": 1843,
    "duplicate_of": null
   },
   {
@@ -20588,19 +19416,6 @@
    "hold_reason": null,
    "sha256": "e771de4191dd32594a1c17c4f80a151e58932ab34653f3c8e81a6589760c077c",
    "bytes": 1394,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/fixtures/uvm_env_view_example.sv",
-   "new_path": "tests/fixtures/uvm_env_view_example.sv",
-   "category": "test-data",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 2,
-   "hold_reason": null,
-   "sha256": "6cc3b9e4e6e89ff771d44114c3e7410b92d945081d8a9c776fcdf752bd6bbd65",
-   "bytes": 984,
    "duplicate_of": null
   },
   {
@@ -21693,21 +20508,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/multi_pane_acceptance_driver.mjs",
-   "new_path": "tests/js/multi_pane_acceptance_driver.mjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "viewer/multi-pane.mjs"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "3d9d11df27aa86abe7d0ca2a3d20fbb83b812620bab31133a56b5479fed4ce39",
-   "bytes": 1901,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/multi_pane_state.mjs",
    "new_path": "tests/js/multi_pane_state.mjs",
    "category": "test-js",
@@ -22347,21 +21147,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/review_comments_acceptance_probe.mjs",
-   "new_path": "tests/js/review_comments_acceptance_probe.mjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "viewer/review-comments.mjs"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "c518413c9d9b7552ea56e1158564a76e47e4cf1876c332facc3c1e24377b5d63",
-   "bytes": 2398,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/review_ranges.mjs",
    "new_path": "tests/js/review_ranges.mjs",
    "category": "test-js",
@@ -22459,24 +21244,6 @@
    "hold_reason": null,
    "sha256": "6addc614141227c42475ab40aefa581ed14311f26aa5f6302d2e751a3c9d2242",
    "bytes": 2343,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/rtl_viewer_acceptance.mjs",
-   "new_path": "tests/js/rtl_viewer_acceptance.mjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "viewer/anchor-resolver.mjs",
-    "viewer/code-click.mjs",
-    "viewer/rtl-viewer.mjs",
-    "viewer/sv-folding.mjs"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "c3099a6c976568010ebe7b961cf277897b18a1d12160ba23fbf8ebbae8cbb5c7",
-   "bytes": 7584,
    "duplicate_of": null
   },
   {
@@ -22686,21 +21453,6 @@
    "hold_reason": null,
    "sha256": "1fbe8d27690ce8a5f9a18426189dda7e245a04a7d8f9cb9d5804a5cb565a6d3d",
    "bytes": 1579,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/soc_evaluation_fixture.mjs",
-   "new_path": "tests/js/soc_evaluation_fixture.mjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "viewer/soc-evaluation-fixture.mjs"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "761232ce35cc556f93e3064ce32aa2034f71ef9b0254b7dbce2ccafafa9d83db",
-   "bytes": 3356,
    "duplicate_of": null
   },
   {
@@ -23022,21 +21774,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/spec-editor.test.mjs",
-   "new_path": "tests/js/spec-editor.test.mjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "viewer/spec-editor.mjs"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "c53c78c66e56a490582bd30a48f5d826cc542302e7f07c2374456054e2cda134",
-   "bytes": 2794,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/spec_editor.mjs",
    "new_path": "tests/js/spec_editor.mjs",
    "category": "test-js",
@@ -23058,13 +21795,12 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/multi-pane.mjs",
     "viewer/split-layout.mjs"
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "c975dc9fa630637d2b9e2a24875f2c4a6b19074a47be5918bd227aab372a11ea",
-   "bytes": 5486,
+   "sha256": "9ad5794678abfd3c1c2fb3966fb051ae1532ce308b87dc38f2883641f0631c5f",
+   "bytes": 4731,
    "duplicate_of": null
   },
   {
@@ -23279,21 +22015,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_accessibility_acceptance.py",
-   "new_path": "tests/python/test_accessibility_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "serve.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "db555c6ebfd00a81f2d569b5426ce7575f3aae6f3a584702d276a50c30ce5c73",
-   "bytes": 25684,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_accessibility_model.py",
    "new_path": "tests/python/test_accessibility_model.py",
    "category": "test-python",
@@ -23317,23 +22038,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "9c79f9b302c9594665de3c9cc004e3b06d9ee7565f8ce5adf833e03661f67834",
-   "bytes": 10371,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_address_space_acceptance.py",
-   "new_path": "tests/python/test_address_space_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "address_space.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "4f35559f1610528c51a25c02f18143ff6013dd65c446fb42e1161f02dd16e5ac",
-   "bytes": 10788,
+   "sha256": "41afefa3e1e4cd0073af98088311cdefb712d91c88ac44cbbda9d0769e6bee33",
+   "bytes": 6503,
    "duplicate_of": null
   },
   {
@@ -23349,68 +22055,6 @@
    "hold_reason": null,
    "sha256": "8299e9421a3461601711c87f94062a8bfd39655bc63cbeb6ace562c6aedaed83",
    "bytes": 5416,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_address_space_model.py",
-   "new_path": "tests/python/test_address_space_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "42008a1febe3de9812cd7e0ccf3c2b270ca4076366310487bfd99d08359e05a3",
-   "bytes": 5975,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_agent_orchestration.py",
-   "new_path": "tests/python/test_agent_orchestration.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "agent_orchestration.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "85e3ef41fba9a2c299cc8c3e198254536ffbeee9dd86a79f99dc11b640024925",
-   "bytes": 14292,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_agent_orchestration_acceptance.py",
-   "new_path": "tests/python/test_agent_orchestration_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_spec_authoring.py",
-    "ai_verification_generation.py",
-    "exploration_queue.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "80e86b90186c5d6e46cb16f4bae86fc7a60d628659d3dc0f1de2112191801eb7",
-   "bytes": 14081,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_agent_orchestration_model.py",
-   "new_path": "tests/python/test_agent_orchestration_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "agent_orchestration_model.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "42e1735132024ea77beedad3d130ea9c13ded1bdc4ed75078d74953188dfcc41",
-   "bytes": 2549,
    "duplicate_of": null
   },
   {
@@ -23440,42 +22084,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "8c39f8e2e4c04dc18a1aa37627036ee9245d513bc41a4246e80bcc400a97005c",
-   "bytes": 8736,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_ai_context_management_acceptance.py",
-   "new_path": "tests/python/test_ai_context_management_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_context_management.py",
-    "ai_provider_adapter.py",
-    "provider_prompt.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "c1ddd47bf4c4066f9489863f81844f64807a664c3e3dea0655acfde55745e773",
-   "bytes": 9124,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_ai_generation_queue.py",
-   "new_path": "tests/python/test_ai_generation_queue.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_generation_queue.py",
-    "ai_verification_generation.py",
-    "exploration_queue.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "b625b7df809afa3f35e63d3a2e7022e552a9312c427154749c7b6500ad70f67a",
-   "bytes": 5133,
+   "sha256": "05baece054d8bb86e0d6ee6260727af47b2d3bd6ba49a65394427954413b37a6",
+   "bytes": 4580,
    "duplicate_of": null
   },
   {
@@ -23511,130 +22121,18 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_ai_provider_adapter_acceptance.py",
-   "new_path": "tests/python/test_ai_provider_adapter_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_provider_adapter.py",
-    "model_loader.py",
-    "provider_prompt.py",
-    "providers.py",
-    "task_router.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "9839fe97c3429ad198544649582f96a1732d397ad2432f3c3d8350ecb62a24be",
-   "bytes": 13658,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_ai_provider_adapter_model.py",
    "new_path": "tests/python/test_ai_provider_adapter_model.py",
    "category": "test-python",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "model_loader.py",
-    "provider_prompt.py",
-    "providers.py"
+    "provider_prompt.py"
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "8f233421f54ec9ee8b335c926f2157bfa07c4310d09c489a5109cc1b193ceb2c",
-   "bytes": 7183,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_ai_quality_eval.py",
-   "new_path": "tests/python/test_ai_quality_eval.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_quality_eval.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "d50d230f20f11c07830c8ede1a6c2ccef5b931fb1bb62308b6b3310e49e67e0a",
-   "bytes": 2588,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_ai_quality_regression.py",
-   "new_path": "tests/python/test_ai_quality_regression.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_quality_regression.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "44856b2bd1c0a021a7911478f76f74ae6ce035c8c19604fbe6e35344b943bf68",
-   "bytes": 8570,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_ai_quality_regression_acceptance.py",
-   "new_path": "tests/python/test_ai_quality_regression_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_verification_generation.py",
-    "semantic_trace_metrics.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "a4e951669e23337ffe298a1f24f092a9c739dec2437e476543b1de35c9a52a43",
-   "bytes": 9317,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_ai_quality_regression_model.py",
-   "new_path": "tests/python/test_ai_quality_regression_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "fc5b80cfd0aa6651048540c10104ae0ca70c5c2a259f4ff6ce81904bf15bdd05",
-   "bytes": 3756,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_ai_spec_authoring.py",
-   "new_path": "tests/python/test_ai_spec_authoring.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_spec_authoring.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "7b4a0a147718f88ebf7d577c411b3b593f5f899ac351aff4b05c6b49d11fdc77",
-   "bytes": 6517,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_ai_spec_authoring_acceptance.py",
-   "new_path": "tests/python/test_ai_spec_authoring_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_spec_authoring.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "7fc5d16ce86bf4c445f49fc1007686fd4409a3109fa632f8f6641fef384cf122",
-   "bytes": 8913,
+   "sha256": "ae17675738f8af39a738c3993143ad93f2a445e91683a82c1adddd588d8f37f5",
+   "bytes": 4275,
    "duplicate_of": null
   },
   {
@@ -23653,36 +22151,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_ai_spec_review.py",
-   "new_path": "tests/python/test_ai_spec_review.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_spec_review.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "de629b00bd0e11b991f2a37744af76531c279654dbcb684a79dcfaf8454ffc6c",
-   "bytes": 6929,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_ai_spec_review_acceptance.py",
-   "new_path": "tests/python/test_ai_spec_review_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_spec_review.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "e1f55194d3cff3ac29e827458d84bc2b6b2553503dfadf175594eff5366ba9a6",
-   "bytes": 5626,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_ai_spec_review_model.py",
    "new_path": "tests/python/test_ai_spec_review_model.py",
    "category": "test-python",
@@ -23698,36 +22166,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_ai_structured_output.py",
-   "new_path": "tests/python/test_ai_structured_output.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_structured_output.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "cb8fbf415f52571be2443d5797c87939be65b7cc791c5555d8ed7d4a5d63de2c",
-   "bytes": 14974,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_ai_task_planner.py",
-   "new_path": "tests/python/test_ai_task_planner.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_task_planner.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "e6934913129b112e2ce3deee5fdc432ea424c6903dc6cc0a6505be1b6dd400c3",
-   "bytes": 11900,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_ai_verification_generation.py",
    "new_path": "tests/python/test_ai_verification_generation.py",
    "category": "test-python",
@@ -23738,23 +22176,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "7407f19c1b9f4f3a9734ef76e3bda019323da0bdb9a535fef0c4e0d235ef8e73",
-   "bytes": 7633,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_ai_verification_generation_acceptance.py",
-   "new_path": "tests/python/test_ai_verification_generation_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_verification_generation.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "02e3b28497bbd39f0a861361dba4b0daa1ddcf4f328d0d03fb5ae382da0858e0",
-   "bytes": 9056,
+   "sha256": "25e08aafcedc38cb24630b3a1cddb7a0cf4fd1a76a999d2a3b1bce8e59f32865",
+   "bytes": 6050,
    "duplicate_of": null
   },
   {
@@ -23764,14 +22187,13 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "ai_verification_generation.py",
     "ai_verification_generation_model.py",
     "verification_plan.py"
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "dc439f0d85b2a1225c6bc2916ca32f34a6f2abe3ce0614ba85a74236472375d0",
-   "bytes": 8914,
+   "sha256": "f26f69dbae3ebf7685331d234a1f4354f5c587a260a6801fdb289bafbdaece02",
+   "bytes": 3853,
    "duplicate_of": null
   },
   {
@@ -23818,8 +22240,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "e72c1c4cd5949680ea983ebf60832fcb0daf4a8cd686bda783daa5ea464a31f7",
-   "bytes": 4893,
+   "sha256": "d6b3ec411b92aad3168d8103c51158c30fe655ebdcaeb56b2224c647edd617db",
+   "bytes": 4197,
    "duplicate_of": null
   },
   {
@@ -23927,21 +22349,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "4459ef9e71a750d484c8d71de17c116731b48d9ea7565f6a8bfec7cb7ec03dc0",
-   "bytes": 8337,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_arbitration_contract_acceptance.py",
-   "new_path": "tests/python/test_arbitration_contract_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "c43f1b4785c468f7ca51f0ec65422ce2d89b20589eff5103885d9c62a535dfcf",
-   "bytes": 6972,
+   "sha256": "a465d97219e12ebac4a3e0fa1abef6b3b6148ad9b36ed70e68390c7666b87e5d",
+   "bytes": 5218,
    "duplicate_of": null
   },
   {
@@ -24034,19 +22443,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_axi_write_arbiter_project.py",
-   "new_path": "tests/python/test_axi_write_arbiter_project.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "2df5e49f82f551f79c4b337be57ac25c39200d181c58abfe010095acc8949c4f",
-   "bytes": 1654,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_axi_write_arbiter_rtl.py",
    "new_path": "tests/python/test_axi_write_arbiter_rtl.py",
    "category": "test-python",
@@ -24057,66 +22453,6 @@
    "hold_reason": null,
    "sha256": "7ba6b2c79d4384e54d428d84d3662bb2ed79dc8a43f7d8609bf5dee8c02181db",
    "bytes": 4282,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_backup_recovery.py",
-   "new_path": "tests/python/test_backup_recovery.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "backup_recovery.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "b779d9dc6da0548f92875e8bf304fb84c91223954f69a04f3345f09d239dd609",
-   "bytes": 15572,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_backup_recovery_acceptance.py",
-   "new_path": "tests/python/test_backup_recovery_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "backup_recovery.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "6849c01a87a05cc671f42070a825f0424749046efa8b08cf912f50ecda75bb07",
-   "bytes": 14336,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_backup_recovery_model.py",
-   "new_path": "tests/python/test_backup_recovery_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "backup_recovery_model.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "3bea51c8e4a86c6e9d8bd1082850f106be87ca5a5e85ddffadc1c2dda5f1b467",
-   "bytes": 4313,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_backup_restore.py",
-   "new_path": "tests/python/test_backup_restore.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "backup_restore.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "5247b78ef2763cefc2671175e65c2370de8fd11efac1f1858a7f8f3f78865b8d",
-   "bytes": 5109,
    "duplicate_of": null
   },
   {
@@ -24332,22 +22668,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_chiplet_contract_acceptance.py",
-   "new_path": "tests/python/test_chiplet_contract_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "chiplet_contract.py",
-    "chiplet_exploration.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "79cb56e933afb48e00046b6a12ff760cb5d9f3f1c6b8c56235adc0439339cd38",
-   "bytes": 9356,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_chiplet_contract_exploration.py",
    "new_path": "tests/python/test_chiplet_contract_exploration.py",
    "category": "test-python",
@@ -24360,21 +22680,6 @@
    "hold_reason": null,
    "sha256": "1dc0df908d19ccebdac9cf3ab1c6d503280a445bb16c53b6acafc8f0275cccda",
    "bytes": 3600,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_chiplet_contract_model.py",
-   "new_path": "tests/python/test_chiplet_contract_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "e9c697d9863d93aa4e43fb3274dcea1be49e1a99ce120e2bf9f181bc1dffaba7",
-   "bytes": 4049,
    "duplicate_of": null
   },
   {
@@ -24420,21 +22725,6 @@
    "hold_reason": null,
    "sha256": "13a6dbe30049f7ed07f776e9823bf3fb2ff0fefce67f56344fce99ee9fff732a",
    "bytes": 5492,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_clock_reset_domain_acceptance.py",
-   "new_path": "tests/python/test_clock_reset_domain_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "domain_model.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "5c3ee696ab84b0f617d34c4405743df9f21fe01d50e4dc3d56b29214891979b2",
-   "bytes": 4551,
    "duplicate_of": null
   },
   {
@@ -24493,38 +22783,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "fd36a909f883d0138462e27595837e9c151bd65965d636aebdaeda8772ca21fb",
-   "bytes": 8736,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_code_coverage_acceptance.py",
-   "new_path": "tests/python/test_code_coverage_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "code_coverage.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "127d5553dbcb65152b2898a65d56857c04e8a68280330b80b47ec97ad75763b7",
-   "bytes": 6911,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_code_coverage_model.py",
-   "new_path": "tests/python/test_code_coverage_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "f7451abc1ba9d10f26896280722fb6a74e6f005b8f073a3d7ada80181f56c182",
-   "bytes": 4285,
+   "sha256": "f3d164c8e15329244f6dce5ceb5111f5958929d7eca5168bacba960bb7cab317",
+   "bytes": 5566,
    "duplicate_of": null
   },
   {
@@ -24543,23 +22803,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_coherency_contract_acceptance.py",
-   "new_path": "tests/python/test_coherency_contract_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "coherency_contract.py",
-    "coherency_exploration.py",
-    "coherency_view.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "ab05dd7e8249c8c24ff2b307df8e226ea8775e73b09ff508ab79cfd7ffd6c772",
-   "bytes": 10488,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_coherency_contract_exploration.py",
    "new_path": "tests/python/test_coherency_contract_exploration.py",
    "category": "test-python",
@@ -24572,21 +22815,6 @@
    "hold_reason": null,
    "sha256": "27d1ad7f06850b3e2221f7732f01cfb9f54a7c9d68168d64f1da6a4c0065acde",
    "bytes": 4877,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_coherency_contract_model.py",
-   "new_path": "tests/python/test_coherency_contract_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "4afd7cd59101547334625a4c6f06619e6eba4ef52311e7dfaf98e98106bbce32",
-   "bytes": 3822,
    "duplicate_of": null
   },
   {
@@ -24812,30 +23040,12 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "configuration_contract.py",
-    "elaboration.py"
+    "configuration_contract.py"
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "2ec03d1ffe7a0f5ce6ea003755f9b4c8e77e92efbfe01e2cdfd14cbc2abf1b6f",
-   "bytes": 9081,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_configuration_contract_acceptance.py",
-   "new_path": "tests/python/test_configuration_contract_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "configuration_contract.py",
-    "configuration_exploration.py",
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "ef26454c019f15333ef69fc2691c7c979dabbb4efea623961a04b5c7ebf5350e",
-   "bytes": 9170,
+   "sha256": "cd487f4cc903c57d21bcf3b800452dcdd640b3914e80c187ab65ae3da6f0c02a",
+   "bytes": 3932,
    "duplicate_of": null
   },
   {
@@ -24851,19 +23061,6 @@
    "hold_reason": null,
    "sha256": "7ee867b780bb70e458365c2b25fb0c55b646e4a21191b537dc1ff10faefeed5c",
    "bytes": 5123,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_configuration_contract_http.py",
-   "new_path": "tests/python/test_configuration_contract_http.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "91329b26942a73b28a1c41bcdda2c0e5e7e3049eec5df24ab6b1421bca847a93",
-   "bytes": 1719,
    "duplicate_of": null
   },
   {
@@ -24896,51 +23093,6 @@
    "hold_reason": null,
    "sha256": "a9d36b3f79066923653a4149c85296ad4f4cad860a203b9d6395fdc756e18ef3",
    "bytes": 3651,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_coverage_adapter.py",
-   "new_path": "tests/python/test_coverage_adapter.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "coverage_adapter.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "eeb3ba0a6d98d331fd0b74ffad44356fa60119e9f9055696d5d3cfff75103700",
-   "bytes": 4016,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_coverage_dashboard.py",
-   "new_path": "tests/python/test_coverage_dashboard.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "coverage_report.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "734629283740d21b2b119f537dc02a762a7ca4d64915b79e756c29b48a013862",
-   "bytes": 2812,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_coverage_dashboard_acceptance.py",
-   "new_path": "tests/python/test_coverage_dashboard_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "coverage_dashboard_model.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "42b2ff59ddd01323ac98a26d7aabaa14c54418a168903424c77ad17bfa8501e9",
-   "bytes": 6865,
    "duplicate_of": null
   },
   {
@@ -25014,21 +23166,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "c9598ec1a58f82f82144c3b104a0932d2df2f87bd067518b77190b4e4461a448",
-   "bytes": 5486,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_datapath_numeric_acceptance.py",
-   "new_path": "tests/python/test_datapath_numeric_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "55d6dcfa4bc38ff8c563c89c4b4a079d11a661c69b23f174647caa775be4d4ff",
-   "bytes": 4918,
+   "sha256": "ddef88ef87fc20332d24c56144ba6513196d5f0d135857c5acc8c3ee0ec7424d",
+   "bytes": 3177,
    "duplicate_of": null
   },
   {
@@ -25246,24 +23385,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "bcec65a2b7d13b8dabdf9e26ffff78f66eef7aad47a0b764ccfdd6995aeb87a2",
-   "bytes": 9799,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_dft_contract_acceptance.py",
-   "new_path": "tests/python/test_dft_contract_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "dft_contract.py",
-    "dft_contract_exploration.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "981f8868e3ef1cca3229da6d6dc3f1e85c3db3b8ed85b5e11cad0606574e30b6",
-   "bytes": 7053,
+   "sha256": "a46258780e03600389f52e1d31cf218f53621fb916f45c707572491496433172",
+   "bytes": 4950,
    "duplicate_of": null
   },
   {
@@ -25279,21 +23402,6 @@
    "hold_reason": null,
    "sha256": "988d43adc53d38a220e466b9afa46534c6327d2ccbbf72c167ef524cd56e3afa",
    "bytes": 5755,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_dft_contract_model.py",
-   "new_path": "tests/python/test_dft_contract_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "09166176bd015e25f0767055ca2d31827f439ceb2f545237b5e424698ed39e24",
-   "bytes": 3324,
    "duplicate_of": null
   },
   {
@@ -25393,21 +23501,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_document_structure.py",
-   "new_path": "tests/python/test_document_structure.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "document_structure.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "36fa0e1893dfe0fce10e64b7476fb3b0595a7336a5575c800f456931dc0cfcd0",
-   "bytes": 12008,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_domain_model.py",
    "new_path": "tests/python/test_domain_model.py",
    "category": "test-python",
@@ -25420,55 +23513,6 @@
    "hold_reason": null,
    "sha256": "fe906a09f8fbee5f0054bcfa8440243e6c36af1bdf118fb9357f926c6b04cd1e",
    "bytes": 11635,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_domain_model_async_fifo.py",
-   "new_path": "tests/python/test_domain_model_async_fifo.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "domain_model.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "eabf0fd068d1e51d152af68a5fa03140e6d574c8ffcd0acdab9b1fb91d457bd4",
-   "bytes": 3513,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_eda_adapter.py",
-   "new_path": "tests/python/test_eda_adapter.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "eda_adapter.py",
-    "eda_report.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "9098b21420af53e843cc1e41762efce86938548fd3f730647a7c040cc1304b71",
-   "bytes": 12892,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_eda_adapter_acceptance.py",
-   "new_path": "tests/python/test_eda_adapter_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "eda_report.py",
-    "evidence.py",
-    "model_loader.py",
-    "project_init.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "95d3cbe6aeaed2b719f08048bccc4fe67798170d6899c0255b3f47267428ab57",
-   "bytes": 12106,
    "duplicate_of": null
   },
   {
@@ -25534,25 +23578,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "0ed9aa787136bccc245741f091258cd91cecc1efb6fa2aec3b7cca56c48a6d5a",
-   "bytes": 19173,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_elaborated_design_acceptance.py",
-   "new_path": "tests/python/test_elaborated_design_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "elaboration.py",
-    "source_index.py",
-    "sv_macros.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "2c5d4e8115fcd1dc0cea909d9e6ac24961d5c7eb8bce666ec676cd818c0c68ff",
-   "bytes": 10801,
+   "sha256": "0e576f4bfe40caea80d5766ec5dd48efc7e0b3d31f2abd4ea0d94930479136e3",
+   "bytes": 2940,
    "duplicate_of": null
   },
   {
@@ -25713,8 +23740,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "0a29244a26317fba11a554316dee88396e305c3ce7b1000ab1da5a9e0f543ceb",
-   "bytes": 11967,
+   "sha256": "8e41a4ad3cc0ac265d95bd5076508c46f386f284de0c0626f7c80dd72ba89ae4",
+   "bytes": 10603,
    "duplicate_of": null
   },
   {
@@ -25729,8 +23756,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "d64555e24d781e647b77f00d9d8caad26eb337c56eb3cec69a140e0b55b71f6e",
-   "bytes": 5284,
+   "sha256": "d630c3f2653524adc089665c7a4bd1f7933d2e51d93709c4f98376028ba25def",
+   "bytes": 3769,
    "duplicate_of": null
   },
   {
@@ -25813,21 +23840,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_expr_arith.py",
-   "new_path": "tests/python/test_expr_arith.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "expr_arith.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "90a82194f6bb9341476c6301a0933d6b905906b8179d247d419639b0b1b5fd66",
-   "bytes": 2777,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_expr_eval.py",
    "new_path": "tests/python/test_expr_eval.py",
    "category": "test-python",
@@ -25849,29 +23861,12 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "expr_eval.py",
-    "expression_engine.py",
-    "spec_expression.py"
+    "expression_engine.py"
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "016f2a2d16e8855a4d658e663f259549881fdab899f8b270e7710070210fc332",
-   "bytes": 14257,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_expression_engine_acceptance.py",
-   "new_path": "tests/python/test_expression_engine_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "expr_eval.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "d2dd979813b06549bd88527740b4a2f6d3f05170db6d683c5c77436e17ab94a9",
-   "bytes": 10404,
+   "sha256": "fcec71091ecd4cc5e92c5951bb7d3e8509fde66f6a053ab52876d87f799b1312",
+   "bytes": 2974,
    "duplicate_of": null
   },
   {
@@ -25905,52 +23900,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_external_integration.py",
-   "new_path": "tests/python/test_external_integration.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "external_integration.py",
-    "sael_mcp.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "eb5428dc7f10ef514d2b134a4a5925654529bc7795f165cc90ee244a0bd2d4d3",
-   "bytes": 8560,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_external_integration_acceptance.py",
-   "new_path": "tests/python/test_external_integration_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "external_integration.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "c15801131699129d619af5d9aaa6e0d2c9f67616b08abe3ef6c7393fa31eba10",
-   "bytes": 11120,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_external_integration_model.py",
-   "new_path": "tests/python/test_external_integration_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "7fc3c268d3aa2bfbb314483f5d11da6c9cefdaf3c59f6fa0260804fae42cc3e6",
-   "bytes": 5560,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_external_send_default_off.py",
    "new_path": "tests/python/test_external_send_default_off.py",
    "category": "test-python",
@@ -25964,8 +23913,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "af8a761b73375a1067f0b2560e801442ea93bc0c14dfdfa9b9077cf8a2f4e2d0",
-   "bytes": 14809,
+   "sha256": "d5b9e389a3f9ea561b278778f87187b4dc283169b1b50e42ead06919669033ca",
+   "bytes": 13158,
    "duplicate_of": null
   },
   {
@@ -25986,21 +23935,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_extraction_perspectives.py",
-   "new_path": "tests/python/test_extraction_perspectives.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "extraction_perspectives.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "9741d28d346ccc937307e568ac6b56bafc3295ae9370316a61d4b20a8d94cd9b",
-   "bytes": 13164,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_failure_analysis.py",
    "new_path": "tests/python/test_failure_analysis.py",
    "category": "test-python",
@@ -26011,24 +23945,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "f0b7fbfcec04fd7d5b0f33030093807e3a88d56b21e332eec600cd70167518df",
-   "bytes": 6753,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_failure_analysis_acceptance.py",
-   "new_path": "tests/python/test_failure_analysis_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "failure_analysis.py",
-    "failure_analysis_model.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "cedd6760cbf2b02adeaced9d70dc7f3f9a75d8106d95bc8d5d9b7c1f76d438df",
-   "bytes": 7768,
+   "sha256": "d42ee36d73f87a7d6cfa9e20eaa88ed7cb811a30f98b3fb9272a119f36b98c1a",
+   "bytes": 4426,
    "duplicate_of": null
   },
   {
@@ -26088,19 +24006,6 @@
    "hold_reason": null,
    "sha256": "98513dba90d7694bdf6b682b1171c91d2a8822e40f2a28a10477226ef34a722e",
    "bytes": 2601,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_fifo_mutation_matrix.py",
-   "new_path": "tests/python/test_fifo_mutation_matrix.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "599c5a3bfb5eadca2eb4cded44b551a17aa0672e5ad037c0456146f384b529d6",
-   "bytes": 2366,
    "duplicate_of": null
   },
   {
@@ -26219,22 +24124,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_formal_verification_acceptance.py",
-   "new_path": "tests/python/test_formal_verification_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "formal_report.py",
-    "formal_verification_model.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "436a1b3b2823b4afedfad0648d1251018d5cb92c50794d89b15913a3fb5cfce6",
-   "bytes": 9213,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_formal_verification_counterexample.py",
    "new_path": "tests/python/test_formal_verification_counterexample.py",
    "category": "test-python",
@@ -26275,23 +24164,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "3749a5e3f46f33537d834ae85767fae182962d9a93077b2fb555b34de1675175",
-   "bytes": 7591,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_fsm_contract_acceptance.py",
-   "new_path": "tests/python/test_fsm_contract_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "fsm_memory_obligations.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "ce95c63a81c2ba533a56c8ebe4b83d7c36a7602c035f3c5f326b5b01911b46b7",
-   "bytes": 5892,
+   "sha256": "207864e6830061a12e3a1973abe029322f88d27d85a99e0319408c981d9b6c4a",
+   "bytes": 4685,
    "duplicate_of": null
   },
   {
@@ -26307,36 +24181,6 @@
    "hold_reason": null,
    "sha256": "2b49c87acd7f31879355224212de0dc0499c24f388311ac198789cea4694318d",
    "bytes": 4872,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_fsm_contract_model.py",
-   "new_path": "tests/python/test_fsm_contract_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "8e31c95bc720694dd88154379a75d02e712e9d53b7b17dfd91196c725fbf4a04",
-   "bytes": 7010,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_fsm_editor_acceptance.py",
-   "new_path": "tests/python/test_fsm_editor_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "fsm_view_model.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "269d833e486314c45d4b11ef712e2e7e8a1f6f46a1039da5b10b1ab42db07ee5",
-   "bytes": 7106,
    "duplicate_of": null
   },
   {
@@ -26380,23 +24224,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "346bfc09c6ffd43e26146b744654219d745b5c033bef0bf3ede7a3ec4dafe1ac",
-   "bytes": 8231,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_functional_coverage_acceptance.py",
-   "new_path": "tests/python/test_functional_coverage_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "functional_coverage.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "e7a8a925a3eafb23b2c7fe3be4f49b33598eeab52281777bee4ef8d380442cc1",
-   "bytes": 6364,
+   "sha256": "43e9a425ef2a4eb1a3c20e48e61a0f0727f9e0cabf048f38bfa6622805d295a9",
+   "bytes": 4409,
    "duplicate_of": null
   },
   {
@@ -26412,21 +24241,6 @@
    "hold_reason": null,
    "sha256": "7cf7218d5cf3705722dd2d7effda9f75c307d4f52585e204de4401c89957b601",
    "bytes": 4617,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_functional_coverage_view.py",
-   "new_path": "tests/python/test_functional_coverage_view.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "functional_coverage.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "e2e1526f5a5c39b7ccdd223a23fe2b95309699cd0d68842ae5f885c7a69a44d9",
-   "bytes": 4652,
    "duplicate_of": null
   },
   {
@@ -26472,8 +24286,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "795d691b20f6c0a84a7e8199994371da7b19d5724fd1dcc815cd862c896935ca",
-   "bytes": 12017,
+   "sha256": "75978d681fe655cc684cf76d0517fd20a530af592ad6282dcd9c9990b2590248",
+   "bytes": 10332,
    "duplicate_of": null
   },
   {
@@ -26602,21 +24416,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_high_order_exploration.py",
-   "new_path": "tests/python/test_high_order_exploration.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "high_order_exploration.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "809c1091eef496720614325adb6ff99e85f486097ced838776ebb686b2234d62",
-   "bytes": 2892,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_impact_range_lock.py",
    "new_path": "tests/python/test_impact_range_lock.py",
    "category": "test-python",
@@ -26706,8 +24505,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "f71e2ed4911ebb5badc3fea53e5349fdf836673ff0a48a5ffecf2880dbf8b2ec",
-   "bytes": 12579,
+   "sha256": "dad6e231c010033d9c4c7e4f0cdac38e2657d422beb2dd49c0c3b6d30502dd37",
+   "bytes": 11029,
    "duplicate_of": null
   },
   {
@@ -26836,8 +24635,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "52eec741e3886db7d36699ceeb6c22e57886b27ea51df0cd3e64c6ed6198253e",
-   "bytes": 28532,
+   "sha256": "e49952b35811be2e68ebc0452c4c5007fe5cec2a291778caaa8e9fb000912667",
+   "bytes": 25699,
    "duplicate_of": null
   },
   {
@@ -26851,23 +24650,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "f80bbe6953f5910f4ca5a52042f0494e95b6a7a2be1079c798c54d1747207df2",
-   "bytes": 7652,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_interface_contract_acceptance.py",
-   "new_path": "tests/python/test_interface_contract_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "interface_contract.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "14f4c0698d4f943f20fe611915926ae08898a2980df6fc410371b17ecccbf0d8",
-   "bytes": 4807,
+   "sha256": "5d1e8e99d31dd28fea0df624d9049a1ab1eb1dd718c1a7abcf7031932b0798b8",
+   "bytes": 5492,
    "duplicate_of": null
   },
   {
@@ -26932,23 +24716,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_interrupt_contract_acceptance.py",
-   "new_path": "tests/python/test_interrupt_contract_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "interrupt_contract.py",
-    "interrupt_exploration.py",
-    "interrupt_model.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "43f5d8fba76fa56d82e31ada6763729f72740d943763d343debcdbe1ae67e2e7",
-   "bytes": 10921,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_interrupt_contract_exploration.py",
    "new_path": "tests/python/test_interrupt_contract_exploration.py",
    "category": "test-python",
@@ -26974,8 +24741,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "ee2984fc854ec07f85f737653e450b9dee2625194128a97c06a6ae050afc92e1",
-   "bytes": 6639,
+   "sha256": "b0bdc85e5aab84122899f8a21d26e2def5dfda80ea89fde0a342f56ca091c5a2",
+   "bytes": 4185,
    "duplicate_of": null
   },
   {
@@ -27011,21 +24778,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_ip_perspective_packs.py",
-   "new_path": "tests/python/test_ip_perspective_packs.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ip_perspective_packs.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "09081a6fb06fec6ef76d5ad602d902ab25009d560265b11e713283965107f353",
-   "bytes": 7870,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_json_text_size.py",
    "new_path": "tests/python/test_json_text_size.py",
    "category": "test-python",
@@ -27038,19 +24790,6 @@
    "hold_reason": null,
    "sha256": "d1d9bfed68f5a174905f7f07aacaa7372264d23f755d15cd27f61110e38e395f",
    "bytes": 829,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_l2_mshr_oracle.py",
-   "new_path": "tests/python/test_l2_mshr_oracle.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "db937c444ead728ca07b420eccd99fbe08e2a62b9197897a4575128446748b25",
-   "bytes": 8483,
    "duplicate_of": null
   },
   {
@@ -27117,22 +24856,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_link_reconciliation.py",
-   "new_path": "tests/python/test_link_reconciliation.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "link_reconciliation.py",
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "58ee641fc99b09dcaa0cc22502f238b6084394df2be5a4ac5f804e1e19a240f1",
-   "bytes": 3001,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_link_role_rationale_http.py",
    "new_path": "tests/python/test_link_role_rationale_http.py",
    "category": "test-python",
@@ -27164,19 +24887,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_m5_abstract_oracles.py",
-   "new_path": "tests/python/test_m5_abstract_oracles.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "fa88d78930d7063e715725d9259501c08806e4e9b9b33a47126cf6dd7d268274",
-   "bytes": 5848,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_markdown_fence_blocks.py",
    "new_path": "tests/python/test_markdown_fence_blocks.py",
    "category": "test-python",
@@ -27204,23 +24914,6 @@
    "hold_reason": null,
    "sha256": "4f9656ac7d52b3f3f5294ec8d2a8080b34bfa30386c773a61306d5e960e9764d",
    "bytes": 1646,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_matrix_approved_pass_http.py",
-   "new_path": "tests/python/test_matrix_approved_pass_http.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "evidence.py",
-    "model_loader.py",
-    "reviews.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "f64af5bd4b49a2731492b0d15d0f45d9b55725bdf776619212f79dd2fb08b585",
-   "bytes": 4984,
    "duplicate_of": null
   },
   {
@@ -27282,8 +24975,8 @@
    "depends_on": [],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "8da755e113f84fbef20de141f2fec36535b59b4affee58793afe8b7042e24636",
-   "bytes": 4554,
+   "sha256": "9f64d8d1af6ad565dbe4bf151a31a8e444590b5220a27880873e4d7ef7ffbf8b",
+   "bytes": 2494,
    "duplicate_of": null
   },
   {
@@ -27297,23 +24990,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "de90c85b917a3a4a70c128f7081d8c3f7599bbfb5723c179c8562e14a9495f2a",
-   "bytes": 11251,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_memory_contract_acceptance.py",
-   "new_path": "tests/python/test_memory_contract_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "fsm_memory_obligations.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "0edbd0abaee2a5837fcfa2fd0983c5a6fdd1d7c594664bee2f91cbb8fdb74be6",
-   "bytes": 8728,
+   "sha256": "1f927f5d0283253f91ce741a0406e4d1f1a534912fb4f79ca9b559abe40b14ad",
+   "bytes": 5414,
    "duplicate_of": null
   },
   {
@@ -27363,21 +25041,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_model_loader_abnormal.py",
-   "new_path": "tests/python/test_model_loader_abnormal.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "bc595663f7a44a5dca4a49458972b9d7427bea8dcbab468800fc6b6456d614f6",
-   "bytes": 3696,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_module_index_cache.py",
    "new_path": "tests/python/test_module_index_cache.py",
    "category": "test-python",
@@ -27424,21 +25087,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_multi_pane_acceptance.py",
-   "new_path": "tests/python/test_multi_pane_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "multi_pane.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "5c3ec0082dfffc767a17bac871ad2d7bcf3c7371786be6918af0506553fbdc76",
-   "bytes": 15328,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_multi_pane_model.py",
    "new_path": "tests/python/test_multi_pane_model.py",
    "category": "test-python",
@@ -27466,19 +25114,6 @@
    "hold_reason": null,
    "sha256": "1d8c9db013462ee342bcacec3b4777cf2ada40e3ed6dbf7df214dc354d5d6e32",
    "bytes": 1665,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_noc_credit_oracle.py",
-   "new_path": "tests/python/test_noc_credit_oracle.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "fa1dae3e81aeb37327a8fd6169d37bf1d7f36e313a473f9dbc88146cc611791b",
-   "bytes": 5186,
    "duplicate_of": null
   },
   {
@@ -27533,8 +25168,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "63d54d16a5daec5a628c1344a1beb4f79a5bdc3bb07be3f68a2f17e27c670621",
-   "bytes": 2791,
+   "sha256": "9a581309b86cd336523fcb91ff16a40dfaa4741a01985521dad277e910f77c5f",
+   "bytes": 2479,
    "duplicate_of": null
   },
   {
@@ -27608,21 +25243,6 @@
    "hold_reason": null,
    "sha256": "ba99e35557dac3391bd32877ecedb6aa3b1b9fce62ce3bfe1f0d79f756d587ae",
    "bytes": 5770,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_output_completeness.py",
-   "new_path": "tests/python/test_output_completeness.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "output_completeness.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "356fc59cb036d2924bd6e646485fd2a48f1f79c281efd8b8e9262579bce35fe7",
-   "bytes": 3546,
    "duplicate_of": null
   },
   {
@@ -27719,23 +25339,6 @@
    "hold_reason": null,
    "sha256": "1f6ca4d898742a0380affc78d937b2c93a7e97c86cf7b0000c2a8c94d0cf60cf",
    "bytes": 3770,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_pattern_editor_acceptance.py",
-   "new_path": "tests/python/test_pattern_editor_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py",
-    "pattern_drafts.py",
-    "pattern_editor_model.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "08f72b6fafc852a0350059e280d19ad82e31af5af8d63ccb6f37264f0519b963",
-   "bytes": 8690,
    "duplicate_of": null
   },
   {
@@ -27852,21 +25455,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_pattern_reduction.py",
-   "new_path": "tests/python/test_pattern_reduction.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "pattern_reduction.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "1d2b31405638019620ea4ffbc6db18df6aa1e15631e61c979a28124e31fc4cb7",
-   "bytes": 4562,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_pattern_review_window.py",
    "new_path": "tests/python/test_pattern_review_window.py",
    "category": "test-python",
@@ -27914,37 +25502,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_performance_contract.py",
-   "new_path": "tests/python/test_performance_contract.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "performance_contract.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "9c6d806e7de21b7639eabb7773eb6ec93d3cdea5496791ecc7112c37539a6257",
-   "bytes": 3868,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_performance_contract_acceptance.py",
-   "new_path": "tests/python/test_performance_contract_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "performance_contract.py",
-    "performance_view.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "90bc5b2188f16006f7eda6e20aa9d9ccde065b638da8c0edd4567e3e43b49a58",
-   "bytes": 7485,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_performance_contract_exploration.py",
    "new_path": "tests/python/test_performance_contract_exploration.py",
    "category": "test-python",
@@ -27987,56 +25544,6 @@
    "hold_reason": null,
    "sha256": "46d3ab15bb39bb332438a20d72fc91a0ef16c36e77234ec968961c9cbf0721d2",
    "bytes": 3215,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_performance_scale.py",
-   "new_path": "tests/python/test_performance_scale.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "performance_scale.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "0ec4444f9ab0a3b6180bfa604aadea300cf2effb321757f7d54b4ece7cb09cbd",
-   "bytes": 6099,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_performance_scale_acceptance.py",
-   "new_path": "tests/python/test_performance_scale_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "exploration_plan.py",
-    "model_loader.py",
-    "performance_contract.py",
-    "performance_summary.py",
-    "serve.py",
-    "source_index.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "e062fd0e42b52f4c04243b0c5ceaf2a39b7ba71f96219a65b83f36d2d551e225",
-   "bytes": 15905,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_performance_scale_model.py",
-   "new_path": "tests/python/test_performance_scale_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "b9e6de6dc533a8671242087049fae3bba6a412856a4d9035540bd0eb37ee91b8",
-   "bytes": 3695,
    "duplicate_of": null
   },
   {
@@ -28104,37 +25611,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_power_contract.py",
-   "new_path": "tests/python/test_power_contract.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "power_contract.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "30fefe7e083ac324df1d5d18ed70c2ab3be1438a31a6e3235a4321b09f5658fd",
-   "bytes": 6608,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_power_contract_acceptance.py",
-   "new_path": "tests/python/test_power_contract_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "power_contract.py",
-    "power_exploration.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "12e349acbf3e41f0af9a94de96c886f4c1bcd27b7420ab97c6440787f1d4d194",
-   "bytes": 5925,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_power_contract_exploration.py",
    "new_path": "tests/python/test_power_contract_exploration.py",
    "category": "test-python",
@@ -28177,68 +25653,6 @@
    "hold_reason": null,
    "sha256": "e809495e126efbe3dd6380f25dd9b9edbc992a4b0ba0cb7bfee342f19e3b8223",
    "bytes": 7389,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_product_integration.py",
-   "new_path": "tests/python/test_product_integration.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "product_integration.py",
-    "release_gate.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "307b549b7e59664c2237f31f7386e6d3bbe9f5c2c1ed542ae76daa1cc9416dda",
-   "bytes": 7606,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_product_integration_acceptance.py",
-   "new_path": "tests/python/test_product_integration_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "release_gate.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "5bd0c088eb76322c4ccb2eb8d0f4bf1967b16c58d2c3b4aece6afeae0aba91e5",
-   "bytes": 11477,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_product_integration_model.py",
-   "new_path": "tests/python/test_product_integration_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py",
-    "product_integration_review.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "4dcaee0e894819a3e49775f1b055653d664a08306334a47cbfdbb0823fa5baee",
-   "bytes": 5096,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_project_backup.py",
-   "new_path": "tests/python/test_project_backup.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "project_backup.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "47c20712a24f0c5f76cb028369fa60777d80bce5e4de2c30689c6cbc43c07016",
-   "bytes": 4780,
    "duplicate_of": null
   },
   {
@@ -28318,8 +25732,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "c3422daea0b3021e845a8f19d1dc13f7257636a6362d9ab7ae35d8bb1d5667e6",
-   "bytes": 26314,
+   "sha256": "68f65a00ede1ca11dd81f3dba1988a394118d4f9e2bd92ef89cd04c65bd5172c",
+   "bytes": 22594,
    "duplicate_of": null
   },
   {
@@ -28366,25 +25780,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "5ecd15b57e84580684591b6c63e04efef0d508569d1a382fa8217ef5cbe949e4",
-   "bytes": 8882,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_ras_contract_acceptance.py",
-   "new_path": "tests/python/test_ras_contract_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py",
-    "ras_contract.py",
-    "ras_exploration.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "beba7a224e640eec99311b3e62701db55b305fc7eea05015fe49dd4812143529",
-   "bytes": 8662,
+   "sha256": "f335ecbd2ab6fef7600ed34efac4e2b9ec5f001314bbf88d4ff04c755ac92161",
+   "bytes": 5833,
    "duplicate_of": null
   },
   {
@@ -28456,23 +25853,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "4f94cfdc085461215cdddfb36392e5ed4b38b4c792ccfec5a74ec1b8c9b520ee",
-   "bytes": 9034,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_reference_scoreboard_acceptance.py",
-   "new_path": "tests/python/test_reference_scoreboard_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "reference_scoreboard.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "cab15450b103ab7cef91cd83318539b0223c3f2278c8532b9317fe82d07018c7",
-   "bytes": 5246,
+   "sha256": "06b10dbefa46bd25d013bdcfa67c4664de1313f66d2f3d0d6e7fead80cb8cc59",
+   "bytes": 6216,
    "duplicate_of": null
   },
   {
@@ -28581,22 +25963,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_regression_management_acceptance.py",
-   "new_path": "tests/python/test_regression_management_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "regression_management.py",
-    "regression_model.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "914bf8862e000dc0559b730a14f5dc26d9b7091fb64ad62c6ffd0a3220a5d69c",
-   "bytes": 10866,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_regression_management_model.py",
    "new_path": "tests/python/test_regression_management_model.py",
    "category": "test-python",
@@ -28637,23 +26003,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "c4c92ba9d59c2412b35658f447966dc3e31bebed2979d573a3c75f1ad8b00bbf",
-   "bytes": 19380,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_requirement_atoms.py",
-   "new_path": "tests/python/test_requirement_atoms.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "requirement_atoms.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "c1cb055a7d3fe633fd21d27e5a86dddc3bbcd2db6361fff9b926659d83a4ba4c",
-   "bytes": 8041,
+   "sha256": "c73e9f1ead0d1270ab6c8a9eac25c06d5a628a9c8d7b22e0fbcebcf7983922f8",
+   "bytes": 17820,
    "duplicate_of": null
   },
   {
@@ -28669,23 +26020,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "22b6b4bf14f646d90f28d942f5a6911e877fec61b23f3333d3e9f4054d87a49a",
-   "bytes": 5961,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_requirement_origin.py",
-   "new_path": "tests/python/test_requirement_origin.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "requirement_origin.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "d2d33862f400f971c5aa1e3f2632cbec6bd44b2ec509deccecfdd37d683023d9",
-   "bytes": 9693,
+   "sha256": "57be194d99a641481a8f8b30a44a943c5498873c566c99c2f1153405131dd404",
+   "bytes": 5418,
    "duplicate_of": null
   },
   {
@@ -28784,35 +26120,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_review_comments.py",
-   "new_path": "tests/python/test_review_comments.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "review_comments.py",
-    "reviews.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "295804b01f2817b84da6b31bea7cc86b3aed6a2240bc9f5d522459cd403ea3f3",
-   "bytes": 3904,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_review_comments_acceptance.py",
-   "new_path": "tests/python/test_review_comments_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "346b8f681cd633e43adf2a3179dcf564fc79225a095e0bcb5526a518500af3e8",
-   "bytes": 4115,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_review_export.py",
    "new_path": "tests/python/test_review_export.py",
    "category": "test-python",
@@ -28857,8 +26164,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "a4d29df4d4c028dbf544866a503460869f25790326d2868612de256bad02ab61",
-   "bytes": 10581,
+   "sha256": "15dfd66f6d0a61f03166b42bdcf83b9a7294381ee7e24ef9f2c68aae1cf3c7f4",
+   "bytes": 8566,
    "duplicate_of": null
   },
   {
@@ -29027,49 +26334,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_rtl_intent_extraction.py",
-   "new_path": "tests/python/test_rtl_intent_extraction.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "rtl_intent_extraction.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "83a719d43b1508d2022c54fd0299be3daf3bb386813bc2e33ab6be5e732bea22",
-   "bytes": 11249,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_rtl_intent_extraction_acceptance.py",
-   "new_path": "tests/python/test_rtl_intent_extraction_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "aa931bc8b759fa46e3253d6d448ce1be75cde51b15ef1cacac3c968106e4ba79",
-   "bytes": 7694,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_rtl_intent_extraction_model.py",
-   "new_path": "tests/python/test_rtl_intent_extraction_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "rtl_intent_extraction.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "23e820a75faa8eb25e09c0f475b57ee11bd7ff93004bc23be4c536b6f8371e29",
-   "bytes": 4663,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_rtl_job_action_responses.py",
    "new_path": "tests/python/test_rtl_job_action_responses.py",
    "category": "test-python",
@@ -29132,36 +26396,6 @@
    "hold_reason": null,
    "sha256": "533b46936d8648dc644207eeb8894425e8b53739d1296a65713684bd941209f4",
    "bytes": 4836,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_rtl_viewer_acceptance.py",
-   "new_path": "tests/python/test_rtl_viewer_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "source_index.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "d1573e763ce1303271b444875e361a2b090f500c742cd257e652e6f94069acce",
-   "bytes": 7688,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_run_ledger.py",
-   "new_path": "tests/python/test_run_ledger.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "run_ledger.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "c095a244be70e12abf222caf0c9b471be4e236d1e33dcf2cd97b0234c902de25",
-   "bytes": 11634,
    "duplicate_of": null
   },
   {
@@ -29241,52 +26475,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_schema_migration.py",
-   "new_path": "tests/python/test_schema_migration.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "schema_migration.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "6a77c563317df9a0a005ee27c5c744ff720327bd94b13227324ab0b2dfd7f63a",
-   "bytes": 12280,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_schema_migration_acceptance.py",
-   "new_path": "tests/python/test_schema_migration_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "index_migration.py",
-    "schema_migration.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "e878fefbb1f45f23f271888e4f2044440bae632085d73779d2ae3b349324c39b",
-   "bytes": 13129,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_schema_migration_model.py",
-   "new_path": "tests/python/test_schema_migration_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "aa2bc2aa91e60997aa44403218fcff687aae957e1cba5f51aaa862ed3c059b87",
-   "bytes": 3845,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_sdc_inspect.py",
    "new_path": "tests/python/test_sdc_inspect.py",
    "category": "test-python",
@@ -29334,41 +26522,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_security_confidentiality.py",
-   "new_path": "tests/python/test_security_confidentiality.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py",
-    "security_confidentiality.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "52dd384cd078f9d97f930e1ae11a240a529334044ae5e7463ea46537f8e7c45e",
-   "bytes": 9161,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_security_confidentiality_acceptance.py",
-   "new_path": "tests/python/test_security_confidentiality_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py",
-    "reviews.py",
-    "serve.py",
-    "source_archive.py",
-    "task_router.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "50b3bc4284bec9218f85090957708ed19abe95916e0bfc1b7746921ac017851b",
-   "bytes": 23233,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_selection_ranges.py",
    "new_path": "tests/python/test_selection_ranges.py",
    "category": "test-python",
@@ -29381,21 +26534,6 @@
    "hold_reason": null,
    "sha256": "82f757b66bde82c8bdb98560a8a597ab7b345d62886d7a3bf7e4fc1efdb68e52",
    "bytes": 11467,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_selection_sync.py",
-   "new_path": "tests/python/test_selection_sync.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "selection_sync.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "c6eb7108498b0338d861c5f8f28c5d045b25e3356ad3b6aed9cb28dd49edfe40",
-   "bytes": 2769,
    "duplicate_of": null
   },
   {
@@ -29444,37 +26582,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_semiconductor_ir.py",
-   "new_path": "tests/python/test_semiconductor_ir.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "semiconductor_ir.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "fd7571cc82ec1244b2fe02f3d106a086c85e949fc5ee720928c01379c75971da",
-   "bytes": 22733,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_semiconductor_ir_acceptance.py",
-   "new_path": "tests/python/test_semiconductor_ir_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "elaboration.py",
-    "source_index.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "48644cccc7be341273865a79dc2b659fb5dde666dc9f0f4554136f1e92e63c7b",
-   "bytes": 8229,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_semiconductor_ir_model.py",
    "new_path": "tests/python/test_semiconductor_ir_model.py",
    "category": "test-python",
@@ -29485,8 +26592,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "86df5f806f3b55350d0e0ebeeb2f8efa05dbb0e216c44cc406e55b2faea9cf0f",
-   "bytes": 20291,
+   "sha256": "e823730f2327eb239593ad7e4b0712df0df4356128859cfbaba3798243b32c1c",
+   "bytes": 3690,
    "duplicate_of": null
   },
   {
@@ -29539,36 +26646,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_signal_dataflow_acceptance.py",
-   "new_path": "tests/python/test_signal_dataflow_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "signal_dataflow.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "d49ad951068994e5e25e028ac32c83e1be65e6d136df6bc0623ff3098ae38c57",
-   "bytes": 7806,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_signal_dataflow_exploration.py",
-   "new_path": "tests/python/test_signal_dataflow_exploration.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "signal_dataflow.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "ea89a50b12ffaad4bef34d550b8bc0435fba3bb11a42ed6b8f40665bf156c86c",
-   "bytes": 5466,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_signal_dataflow_model.py",
    "new_path": "tests/python/test_signal_dataflow_model.py",
    "category": "test-python",
@@ -29594,8 +26671,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "cc9223df73348a279fb529a3cee580d3d7bd76d5ee3beabfd247ceb0de1350b8",
-   "bytes": 6946,
+   "sha256": "21f883902999d29ad5017310769817bfc7e80da3a1da66a20b82342e602e85cc",
+   "bytes": 4482,
    "duplicate_of": null
   },
   {
@@ -29611,21 +26688,6 @@
    "hold_reason": null,
    "sha256": "969cff37686cc32e57668647b4f1c0eb580261fdbcb70949790a8708212b5b5f",
    "bytes": 5334,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_soc_consistency_acceptance.py",
-   "new_path": "tests/python/test_soc_consistency_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "soc_consistency.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "624003c8d00a58555a506833bac3d4589fbd8d2773380abd039a0ed87c6dd385",
-   "bytes": 7204,
    "duplicate_of": null
   },
   {
@@ -29645,110 +26707,18 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_soc_consistency_model.py",
-   "new_path": "tests/python/test_soc_consistency_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "3f5da9da38bac3b58422def829156696c32e8df6eb659a06bc21dd4e8cdbb586",
-   "bytes": 3489,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_soc_evaluation_fixture.py",
-   "new_path": "tests/python/test_soc_evaluation_fixture.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "soc_evaluation_fixture.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "01e1d0db56a66dff4e219d9a7f8e0e42f424c9a4c64b1c261f181d3a3dd28dc1",
-   "bytes": 7803,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_soc_evaluation_fixture_acceptance.py",
-   "new_path": "tests/python/test_soc_evaluation_fixture_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "soc_consistency.py",
-    "transaction_ordering.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "50e973a7f68847f8f753592eec57d661e0d686c37df68b163bdbb6425fd9c289",
-   "bytes": 6763,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_soc_evaluation_fixture_model.py",
-   "new_path": "tests/python/test_soc_evaluation_fixture_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "611756ee9832a4f9e70686a2b871002410ae72ec033b6b8bcf751c08a9b04d5c",
-   "bytes": 3513,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_soc_fixture_inventory.py",
-   "new_path": "tests/python/test_soc_fixture_inventory.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "soc_fixture_inventory.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "39f6622c0b7cf1a80e207903f4be66a5331da7ba7128ae77476cf0fbe9eff882",
-   "bytes": 1339,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_solver_reachability.py",
    "new_path": "tests/python/test_solver_reachability.py",
    "category": "test-python",
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "bounded_solver.py",
     "solver_reachability.py"
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "c54d3c2ba7f5cd77da2b70670a6be9233316fbf489999649b322fd70a8471624",
-   "bytes": 11416,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_solver_reachability_acceptance.py",
-   "new_path": "tests/python/test_solver_reachability_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "bounded_solver.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "a902863e996d8d5af74814d45d9d35c6e3fd437f3812071f448e7f907bbaecef",
-   "bytes": 7456,
+   "sha256": "bf5d79aca2b1060d3fb3a553e0819f029d0d9ef844d900b951ca237edd2b16dd",
+   "bytes": 4520,
    "duplicate_of": null
   },
   {
@@ -29758,14 +26728,12 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "bounded_solver.py",
-    "model_loader.py",
     "solver_target.py"
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "c93f78a09e0b06861e29af39466ba64e4dd4106f553a46f50f9ff39766c9c259",
-   "bytes": 8895,
+   "sha256": "55d60dd59fb10def60eaf48989f74725b33bcd15553ea1a8c9c826b7f2e1f440",
+   "bytes": 3178,
    "duplicate_of": null
   },
   {
@@ -29833,21 +26801,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_source_coverage_ledger.py",
-   "new_path": "tests/python/test_source_coverage_ledger.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "source_coverage_ledger.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "1ee3c9055828edb19501e2f86f635d1c9b1b458b3006b8bf0b50f33fceb0db3c",
-   "bytes": 10265,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_source_diff.py",
    "new_path": "tests/python/test_source_diff.py",
    "category": "test-python",
@@ -29861,21 +26814,6 @@
    "hold_reason": null,
    "sha256": "e34ab666096d297a346e260f722b10441c176a34aff090557f54de84a49ef5ef",
    "bytes": 12482,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_source_identity.py",
-   "new_path": "tests/python/test_source_identity.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "source_identity.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "1925212c08583e23089420c0c763d1bec419f05e99f70f848ee209562422f109",
-   "bytes": 16020,
    "duplicate_of": null
   },
   {
@@ -30192,40 +27130,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_spec_completeness.py",
-   "new_path": "tests/python/test_spec_completeness.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "spec_completeness.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "142cc11bafc27788ff19c64bb1d9f9fed6d6733df86cd8f37751172896b60a62",
-   "bytes": 9571,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_spec_completeness_acceptance.py",
-   "new_path": "tests/python/test_spec_completeness_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_spec_review.py",
-    "coverage_dashboard_model.py",
-    "exploration_queue.py",
-    "exploration_status.py",
-    "source_completeness.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "023e684343658b5bcd8964d231d282e6d14e16e0d96047216bcb8c61a586f785",
-   "bytes": 9828,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_spec_diff.py",
    "new_path": "tests/python/test_spec_diff.py",
    "category": "test-python",
@@ -30239,21 +27143,6 @@
    "hold_reason": null,
    "sha256": "d66228e05124be1c24f3a90972f681da262184267fae5c72f18d1831dd5c3290",
    "bytes": 4796,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_spec_editor_acceptance.py",
-   "new_path": "tests/python/test_spec_editor_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "spec_editor_model.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "de3a85b874da18bed1d7b972b6eb1d64feb1f2cc3a03681f2fd9a17e2b56e8ca",
-   "bytes": 4984,
    "duplicate_of": null
   },
   {
@@ -30317,21 +27206,6 @@
    "hold_reason": null,
    "sha256": "801439f627bce9f5d8ecaa5ee7e92c56850cfedfbc72e87a35e1c39a0efcda7e",
    "bytes": 5529,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_spec_inventory.py",
-   "new_path": "tests/python/test_spec_inventory.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "spec_inventory.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "8cc918159b7917c774bfb2f32566edf3aabccca8c7ed81ef8f7ea3889daff193",
-   "bytes": 10466,
    "duplicate_of": null
   },
   {
@@ -30577,24 +27451,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "ac2f8985739bb4c88d4577537d4282e98a0dc20b3a832f5a190d8b6dff0f06aa",
-   "bytes": 8171,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_sva_assertion_acceptance.py",
-   "new_path": "tests/python/test_sva_assertion_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "sva_adapter.py",
-    "sva_assertion.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "5c59ccf1380700336fb2545081efbe6ab1915cebe53486d3f85a1fec79df1026",
-   "bytes": 9159,
+   "sha256": "f15632089dd4bc7a9d2f0451fc66f47d61e75d2b708b52225e813b6988cfba95",
+   "bytes": 3993,
    "duplicate_of": null
   },
   {
@@ -30725,23 +27583,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "c27cd8b08dbd8b800c4a115f42c12c33028d257fb28344a77e720602f3835af4",
-   "bytes": 10338,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_token_budget.py",
-   "new_path": "tests/python/test_token_budget.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "token_budget.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "e3163da35ff03129b1b8615cdb179f0ab60ba8e47e981d0322ec72b54934f85a",
-   "bytes": 4332,
+   "sha256": "97825016de6c47695dfd1104c419fe92b1811a061cb7e6453dcf2a3e78698005",
+   "bytes": 8434,
    "duplicate_of": null
   },
   {
@@ -30789,19 +27632,6 @@
    "hold_reason": null,
    "sha256": "272fc2d3c14989d967ee90519e5826f780152fdec93b3c0a8b1042940291685e",
    "bytes": 9596,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_trace_graph_acceptance.py",
-   "new_path": "tests/python/test_trace_graph_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "5ebfa7dbf88c23bc4d368fa8737668db3a0de93d3fff2de116102ea7dd371211",
-   "bytes": 7100,
    "duplicate_of": null
   },
   {
@@ -30890,68 +27720,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "17442c0d0a4d506a0dedb46676ed601d9538078744e46064efad2978537cc99a",
-   "bytes": 11774,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_transaction_ordering_acceptance.py",
-   "new_path": "tests/python/test_transaction_ordering_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "transaction_ordering.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "fc8948529388b03921790092b9d4814e02dd061c8732ada1af09bbc5b3fd1c5e",
-   "bytes": 11031,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_transaction_ordering_exploration.py",
-   "new_path": "tests/python/test_transaction_ordering_exploration.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "transaction_ordering.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "f9dd23ac0df2767991146aaf93d14326c6dbb6821e61db15472dcec70354a2fd",
-   "bytes": 3840,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_transaction_ordering_model.py",
-   "new_path": "tests/python/test_transaction_ordering_model.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "model_loader.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "b26a08e9059f6697c279e80e0d0192c8abfe6a95f302c0fadd92255c55dc5dab",
-   "bytes": 3102,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_transaction_timeline_acceptance.py",
-   "new_path": "tests/python/test_transaction_timeline_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "transaction_timeline.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "cccb2c4305affb589ad85dbec79dd24d8bc876ff44504144442c8ebc1b50415d",
-   "bytes": 10325,
+   "sha256": "ede7729eb8e176f10df9eaeae4c9afe49bd4daa2edbb69adbef7f363f52e1849",
+   "bytes": 8351,
    "duplicate_of": null
   },
   {
@@ -30998,25 +27768,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "8af34b43b57732a859002b6602beb599e981606b2f8edee0ce6aaeddfbf5c48b",
-   "bytes": 15006,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_uvm_environment_acceptance.py",
-   "new_path": "tests/python/test_uvm_environment_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "source_index.py",
-    "uvm_adapter.py",
-    "uvm_environment.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "472be311a712005311858e723d8d653f0bb4410285f5db5417d24bc2c43ba9ae",
-   "bytes": 9627,
+   "sha256": "c616312da08637491e4544ff8619b0678b5782f2cd54df59eea70d2032a5b75b",
+   "bytes": 5256,
    "duplicate_of": null
   },
   {
@@ -31060,24 +27813,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "dccebd6a0a03c0aff61e95a0247610e0c04e959964cdff3aff021d71458e4c55",
-   "bytes": 12206,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_verification_equivalence_acceptance.py",
-   "new_path": "tests/python/test_verification_equivalence_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "ai_verification_generation.py",
-    "verification_equivalence.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "f3d2cf503c409d4b0e99df873e3e88e45c0cb23d100254be06b6922e4b9fa39d",
-   "bytes": 7661,
+   "sha256": "4d422d8e9f25c8394f35d0dcd463f928e28f2a3e65eed113e3b74927b7225304",
+   "bytes": 3474,
    "duplicate_of": null
   },
   {
@@ -31106,26 +27843,8 @@
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "56e9283b3b7251277c939b78bd9299b4c0e333472c5ff58308eb68d839e79d65",
-   "bytes": 8981,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_verification_pattern_detail_acceptance.py",
-   "new_path": "tests/python/test_verification_pattern_detail_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "api_read.py",
-    "checkpoint_evidence.py",
-    "model_loader.py",
-    "verification_pattern_detail.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "f4654f5afbc6fe124076a2d81ed2d0cd4e7967229ea7fa4d65eedaa2455501ea",
-   "bytes": 11944,
+   "sha256": "ccf5fb4e959f51a09823ee03565bd696747ada6f9128c865897cbae31470cb72",
+   "bytes": 3244,
    "duplicate_of": null
   },
   {
@@ -31161,36 +27880,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/test_verification_signoff.py",
-   "new_path": "tests/python/test_verification_signoff.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "verification_signoff.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "cfbbabb28058658838f2886cc7363344f39574fee95ad0353bfc100fb43cb37d",
-   "bytes": 9750,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_verification_signoff_acceptance.py",
-   "new_path": "tests/python/test_verification_signoff_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "verification_signoff.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "fc4d8bb8c51e97a5933c7aa88f1fea121d843da854df751f8486301bd87f974a",
-   "bytes": 8271,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/test_verification_signoff_model.py",
    "new_path": "tests/python/test_verification_signoff_model.py",
    "category": "test-python",
@@ -31203,38 +27892,6 @@
    "hold_reason": null,
    "sha256": "8cd9ddddfc73045f711ce7a675229a7958d0aac6edbef78c62d7bca41ae58458",
    "bytes": 4870,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_verification_waiver.py",
-   "new_path": "tests/python/test_verification_waiver.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "verification_waiver.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "05b292133caba733102412793a1f91eca35f73da6950c107f639f0778d764a7d",
-   "bytes": 5385,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_verification_waiver_acceptance.py",
-   "new_path": "tests/python/test_verification_waiver_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "coverage_dashboard_model.py",
-    "domain_model.py",
-    "verification_waiver.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "fd1880c28f7ee318a17d427ebb6d649f5aba4550b9e873c255479f3f9dc9c456",
-   "bytes": 9725,
    "duplicate_of": null
   },
   {
@@ -31325,32 +27982,12 @@
    "owner": "unassigned",
    "depends_on": [
     "source_index.py",
-    "waveform.py",
-    "waveform_analysis.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "3c72b634df7663a1bc9f4d6c7115ea2b3889b792954da02ff6d20ba52f9b736f",
-   "bytes": 10055,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_waveform_analysis_acceptance.py",
-   "new_path": "tests/python/test_waveform_analysis_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "evidence.py",
-    "model_loader.py",
-    "source_index.py",
-    "wave_model.py",
     "waveform.py"
    ],
    "move_phase": 5,
    "hold_reason": null,
-   "sha256": "f09527995d72c4ae4136db464dcbd821cdcb93f929cec24d223ebbcd4dc15765",
-   "bytes": 12418,
+   "sha256": "0e9fe02185bc30e20599a5eebdcb608088bacfdae68af4608b49117058278cf3",
+   "bytes": 5980,
    "duplicate_of": null
   },
   {
@@ -31444,21 +28081,6 @@
    "hold_reason": null,
    "sha256": "726d61d19828ea85e6188f8c161c637820fea1428189f845ead595f068eecf2b",
    "bytes": 3830,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/test_workspace_layout_acceptance.py",
-   "new_path": "tests/python/test_workspace_layout_acceptance.py",
-   "category": "test-python",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "workspace_state.py"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "feece6d0dd936aa513002ee07550dfb5fdfe6a7cfcfe7921ec56d3ba3d16164e",
-   "bytes": 9737,
    "duplicate_of": null
   },
   {
@@ -31597,36 +28219,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/trace_graph.test.mjs",
-   "new_path": "tests/js/trace_graph.test.mjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "viewer/trace-graph.mjs"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "81ddd32bb78340b444e5bb213a57eb2453274f73e61aa8f3fb1337044d2271c9",
-   "bytes": 3283,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/trace_graph_acceptance_probe.mjs",
-   "new_path": "tests/js/trace_graph_acceptance_probe.mjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "viewer/trace-graph.mjs"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "eef2a19e1866411cd6199fb40ca1b1b682281811093131cce14be8d5a4b17425",
-   "bytes": 375,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/trace_graph_exploration.test.mjs",
    "new_path": "tests/js/trace_graph_exploration.test.mjs",
    "category": "test-js",
@@ -31729,21 +28321,6 @@
    "hold_reason": null,
    "sha256": "2776e4de3e1051eb74707596cb683d06bbf64e30b3f1b4718fe20f3a70211305",
    "bytes": 1186,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/transaction_ordering.mjs",
-   "new_path": "tests/js/transaction_ordering.mjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "viewer/transaction-ordering.mjs"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "79cd23097c9cd325dd09a0859f5cb5a59aaa9f43bfb249cd18a6a5e27b2e4ec9",
-   "bytes": 823,
    "duplicate_of": null
   },
   {
@@ -32649,19 +29226,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/workbench_coverage_dashboard_browser.cjs",
-   "new_path": "tests/js/workbench_coverage_dashboard_browser.cjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "7f4427b49fdd59c1c8fd27edb7a98791475546dc7d76411ed735c5c18c2b9b10",
-   "bytes": 2465,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/workbench_fifo_full_browser.cjs",
    "new_path": "tests/js/workbench_fifo_full_browser.cjs",
    "category": "test-js",
@@ -32701,19 +29265,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/workbench_fsm_editor_acceptance_browser.cjs",
-   "new_path": "tests/js/workbench_fsm_editor_acceptance_browser.cjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "13faaee710040b3845f6f426e0735267bf0da267eb673f3be80c74f12ca90f2d",
-   "bytes": 3911,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/workbench_link_pagination.test.mjs",
    "new_path": "tests/js/workbench_link_pagination.test.mjs",
    "category": "test-js",
@@ -32740,19 +29291,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/workbench_multi_pane_acceptance_browser.cjs",
-   "new_path": "tests/js/workbench_multi_pane_acceptance_browser.cjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "3362587432a73489a55ff2d6fb7e2c495cebcff353f5c3fdf5de1bf4740f6647",
-   "bytes": 3967,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/workbench_pattern_compare_browser.cjs",
    "new_path": "tests/js/workbench_pattern_compare_browser.cjs",
    "category": "test-js",
@@ -32763,19 +29301,6 @@
    "hold_reason": null,
    "sha256": "d62d21d674c8bbe456e0f1de563580fb34c4e9b37db98b21297f3e536fd2d9d6",
    "bytes": 2554,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/workbench_review_comments_acceptance_browser.cjs",
-   "new_path": "tests/js/workbench_review_comments_acceptance_browser.cjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "4e7f266b8cdc285047726663b5e80c6847ca84781db90a7cc040a4873ad91597",
-   "bytes": 2658,
    "duplicate_of": null
   },
   {
@@ -32824,19 +29349,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/workbench_signal_dataflow_acceptance_browser.cjs",
-   "new_path": "tests/js/workbench_signal_dataflow_acceptance_browser.cjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "dd0b7287999a13954733ba4b2e5c81479755f0ed6353c589ca6343b6d38dcc2c",
-   "bytes": 2351,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/workbench_soc_consistency_browser.cjs",
    "new_path": "tests/js/workbench_soc_consistency_browser.cjs",
    "category": "test-js",
@@ -32847,19 +29359,6 @@
    "hold_reason": null,
    "sha256": "a939b05270dfbf63b3969177bb9f38ce47b3f84a4d36f658076ea801088d23ba",
    "bytes": 2939,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/workbench_spec_editor_acceptance_browser.cjs",
-   "new_path": "tests/js/workbench_spec_editor_acceptance_browser.cjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "e7d5b5b19061797a09accb602e6a9dea6864a423a2cbd1b01ffe4f4350cc85cd",
-   "bytes": 1971,
    "duplicate_of": null
   },
   {
@@ -32876,32 +29375,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "tests/workbench_trace_graph_acceptance_browser.cjs",
-   "new_path": "tests/js/workbench_trace_graph_acceptance_browser.cjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "f680288addd17d33d976a4e7c12b893ccb99b791f46f83db3693a67ab722885d",
-   "bytes": 1999,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/workbench_transaction_timeline_acceptance_browser.cjs",
-   "new_path": "tests/js/workbench_transaction_timeline_acceptance_browser.cjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "2c56f53cdd040b667cbd0fed27c8ce209a565b60172e9f36daa381ed1bbbb380",
-   "bytes": 1393,
-   "duplicate_of": null
-  },
-  {
    "old_path": "tests/workbench_unicode_range_browser.cjs",
    "new_path": "tests/js/workbench_unicode_range_browser.cjs",
    "category": "test-js",
@@ -32912,21 +29385,6 @@
    "hold_reason": null,
    "sha256": "4833001306588efd4e6f1d668b9bca6a30f6e8174f3bd2d26819539e8351268b",
    "bytes": 6297,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "tests/workspace_layout.mjs",
-   "new_path": "tests/js/workspace_layout.mjs",
-   "category": "test-js",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [
-    "viewer/workspace-layout.mjs"
-   ],
-   "move_phase": 5,
-   "hold_reason": null,
-   "sha256": "0226008c348a42d68d055e3cbbc033cfd043f63f91ed8f7a31cae56ff3d38121",
-   "bytes": 734,
    "duplicate_of": null
   },
   {
@@ -32942,19 +29400,6 @@
    "hold_reason": null,
    "sha256": "52b3057e8cd94e6684f1cb99d5d512fa56b465bd06fb72f43644f302f4441973",
    "bytes": 1881,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "token_budget.py",
-   "new_path": "src/ael/token_budget.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "20c9b92f80c094326868910e5c0e80cbe9a2a6659198b810fb841386735964d4",
-   "bytes": 7447,
    "duplicate_of": null
   },
   {
@@ -33296,8 +29741,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "dd14d52ba19998f2e484731c014ef5dccde96dab894d8cd3aa497adee9faafc1",
-   "bytes": 19690,
+   "sha256": "b7f3a0dc9abe81f84277d2ffb7cdbcc5dc5088be2c02aaf4e4eacb1a55ac6e18",
+   "bytes": 9489,
    "duplicate_of": null
   },
   {
@@ -33337,8 +29782,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "b8317389b389ba0d3019553a75be99ff39da9a9711002fc644f0686fc0aafe46",
-   "bytes": 11287,
+   "sha256": "b5fcff2d8194fae284dee336e7af0ae78e2a418a6b81b0f2dbf2240082a17cf4",
+   "bytes": 11218,
    "duplicate_of": null
   },
   {
@@ -33352,8 +29797,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "09fdffb9234d02806dff33cf2ad50c016048311648c4da891bb7aaf878b3a9f1",
-   "bytes": 29026,
+   "sha256": "4b9d12c947b8f5543a58ce73a8d3a696869e39e95507f1e9f8b9a230f3c0a4de",
+   "bytes": 14839,
    "duplicate_of": null
   },
   {
@@ -33378,8 +29823,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "58f6f968f1ccf95d787fb692203fd8d835a51091497180b81cf94a527fb50d87",
-   "bytes": 16732,
+   "sha256": "ca6096e355c18ec3fdad612f6eb9c05b486ac52778485af2b228597cb8eec9c9",
+   "bytes": 4772,
    "duplicate_of": null
   },
   {
@@ -33391,8 +29836,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "a912b28eb9f610515edf1876eaa0f24558b6a06651942eada77047949d25fb49",
-   "bytes": 12096,
+   "sha256": "5e5ef4df8b9bf0efa0e029cd5794306582e74211637add580fe2eb25dcd32495",
+   "bytes": 6150,
    "duplicate_of": null
   },
   {
@@ -33419,8 +29864,8 @@
    "depends_on": [],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "417dc193b77d5ba7fff434690a29bd62de53f10f9de056c3246242ca31c452e7",
-   "bytes": 18377,
+   "sha256": "28c0f682d06d85cad943530972684e9895a711afe10261f63e761be1ba4bbe8f",
+   "bytes": 5291,
    "duplicate_of": null
   },
   {
@@ -33434,8 +29879,8 @@
    ],
    "move_phase": 4,
    "hold_reason": null,
-   "sha256": "84c419bb6c4972b9b72590d8e79cc04485dc93fd68023b223a3eb97468bfdb42",
-   "bytes": 7149,
+   "sha256": "e690337f02365e06944c9996d26851e337e11939ef245cd6ac56aa58e4ed22d5",
+   "bytes": 2655,
    "duplicate_of": null
   },
   {
@@ -33462,21 +29907,8 @@
    "depends_on": [],
    "move_phase": 3,
    "hold_reason": null,
-   "sha256": "d65d9134ede52e484203b345e183d671f8d4e3919f58ef0989cb2a8b9a6ff550",
-   "bytes": 8484,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "viewer/address-space.mjs",
-   "new_path": "viewer/address-space.mjs",
-   "category": "viewer-source",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 3,
-   "hold_reason": null,
-   "sha256": "606863093dcf61b0e4484ac0f3419f58f52602ec11c3d78bc6e385efed1bcc1a",
-   "bytes": 1562,
+   "sha256": "c036eddbdcd871e17886cd6ce58dcad1d5a84ed6a4dcd81e55448e39ed00d964",
+   "bytes": 5303,
    "duplicate_of": null
   },
   {
@@ -33504,7 +29936,7 @@
    ],
    "move_phase": 3,
    "hold_reason": null,
-   "sha256": "1c1bcafa167d9232dc961ce9abd702175a42ef38ea24587a09ca51ffb30ef95d",
+   "sha256": "2ab35359a04720ad68826b7199ad8271e5d06406bd6e5e5f65e98baf8e782c42",
    "bytes": 18295,
    "duplicate_of": null
   },
@@ -33584,7 +30016,6 @@
     "viewer/code-minimap.mjs",
     "viewer/command-registry.mjs",
     "viewer/compare-presets.mjs",
-    "viewer/configuration-contract.mjs",
     "viewer/connection.mjs",
     "viewer/decision-preview.mjs",
     "viewer/deferred-topology.mjs",
@@ -33645,21 +30076,8 @@
    ],
    "move_phase": 3,
    "hold_reason": null,
-   "sha256": "819495862e2729ea4d651772c0f12c8c6e95d9b2c446ced4016434d01630f399",
-   "bytes": 309750,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "viewer/arbitration-contract.mjs",
-   "new_path": "viewer/arbitration-contract.mjs",
-   "category": "viewer-source",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 3,
-   "hold_reason": null,
-   "sha256": "8b2c96675485c89b7623c3a782822ef632e370c3fadd9ce180849b2bb5959188",
-   "bytes": 569,
+   "sha256": "5b502df80f6db996e3935ecf2fecf26bf0b671e111f420109951a14ae6f5b089",
+   "bytes": 308695,
    "duplicate_of": null
   },
   {
@@ -33887,19 +30305,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "viewer/configuration-contract.mjs",
-   "new_path": "viewer/configuration-contract.mjs",
-   "category": "viewer-source",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 3,
-   "hold_reason": null,
-   "sha256": "19ee5b9a76c390c2bce8a384fd2e785283b70d0bcc94e91659532e2a766a2100",
-   "bytes": 3451,
-   "duplicate_of": null
-  },
-  {
    "old_path": "viewer/connection.mjs",
    "new_path": "viewer/connection.mjs",
    "category": "viewer-source",
@@ -33934,21 +30339,8 @@
    "depends_on": [],
    "move_phase": 3,
    "hold_reason": null,
-   "sha256": "0624d126815e3da420450c95d73231d22c86543872f9a07bae260924046c7bcc",
-   "bytes": 6944,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "viewer/datapath-numeric.mjs",
-   "new_path": "viewer/datapath-numeric.mjs",
-   "category": "viewer-source",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 3,
-   "hold_reason": null,
-   "sha256": "202cd12e994abb4114d006fbd3bc14f32f45bc43604dcd878c5f5c5817285528",
-   "bytes": 991,
+   "sha256": "3496e31a551210d959fd4990df1af3e45b269f5d40aa6b7e667bd47b1969ac4c",
+   "bytes": 2024,
    "duplicate_of": null
   },
   {
@@ -33990,8 +30382,8 @@
    ],
    "move_phase": 3,
    "hold_reason": null,
-   "sha256": "b933019ee9742221fafb607c32371d3b681a76e51323651556635f74a54b385d",
-   "bytes": 58640,
+   "sha256": "6c29b17c6679a346f991399cf1f0e41483f5b91890ff3d89bb813f8a8268ab3a",
+   "bytes": 57703,
    "duplicate_of": null
   },
   {
@@ -34008,19 +30400,6 @@
    "hold_reason": null,
    "sha256": "d4903d6a8022fabe4d6ed3538f2576b97e4929922ef67c3ff1fd7e4ac5b9971d",
    "bytes": 1773,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "viewer/dft-contract.mjs",
-   "new_path": "viewer/dft-contract.mjs",
-   "category": "viewer-source",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 3,
-   "hold_reason": null,
-   "sha256": "e83c16ef49b3b06b623441dfb57b88e5ab9bf62b200786a90378f5230154f5ea",
-   "bytes": 1151,
    "duplicate_of": null
   },
   {
@@ -34475,13 +30854,12 @@
    "status": "official",
    "owner": "unassigned",
    "depends_on": [
-    "viewer/coverage-dashboard.mjs",
     "viewer/frame-batch.js"
    ],
    "move_phase": 3,
    "hold_reason": null,
-   "sha256": "ec3dcde0e05f0f603774823cb8d924d1653788aa9b672f9f69c4fc3164a9d267",
-   "bytes": 11734,
+   "sha256": "b7fc2e935c1f5b6d406456a146148ca9c08b9b6e2d1a9d9f4faac5bdf120786f",
+   "bytes": 11595,
    "duplicate_of": null
   },
   {
@@ -34493,8 +30871,8 @@
    "depends_on": [],
    "move_phase": 3,
    "hold_reason": null,
-   "sha256": "fea6a04a27103beafbf67431ecef24c7f978160459b344c06c4ed8d98f7f5154",
-   "bytes": 7343,
+   "sha256": "1dc816514f6b005ed549584ea1f0582d7f344298c88b3beebf81e8c9459ebb43",
+   "bytes": 6210,
    "duplicate_of": null
   },
   {
@@ -34573,19 +30951,6 @@
    "duplicate_of": null
   },
   {
-   "old_path": "viewer/power-contract.mjs",
-   "new_path": "viewer/power-contract.mjs",
-   "category": "viewer-source",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 3,
-   "hold_reason": null,
-   "sha256": "e2a6d87dddadfcdf2a0cf3cdbdd2572fc142340ebef127e91788eb751039af7d",
-   "bytes": 2309,
-   "duplicate_of": null
-  },
-  {
    "old_path": "viewer/project-settings.js",
    "new_path": "viewer/project-settings.js",
    "category": "viewer-source",
@@ -34611,19 +30976,6 @@
    "hold_reason": null,
    "sha256": "c0624f138ec26192c2b989daf98310f29054ca19da5c69355d000a18c182e09a",
    "bytes": 4402,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "viewer/ras-contract.mjs",
-   "new_path": "viewer/ras-contract.mjs",
-   "category": "viewer-source",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 3,
-   "hold_reason": null,
-   "sha256": "5eb7dae88c9ce3953fc70b7cef7784a61f20e8a38b42dc645d78d5dd2d3c27f4",
-   "bytes": 1509,
    "duplicate_of": null
   },
   {
@@ -34728,8 +31080,8 @@
    "depends_on": [],
    "move_phase": 3,
    "hold_reason": null,
-   "sha256": "4a41d46302215bddce6da146de4347e3e4f701ffb81a60e82a4e157f16290d17",
-   "bytes": 7487,
+   "sha256": "b27adca55856c38b87d755d692c5e1e002aebb59eaf3ba2c67e7a9d3db84ae48",
+   "bytes": 6779,
    "duplicate_of": null
   },
   {
@@ -34827,19 +31179,6 @@
    "hold_reason": null,
    "sha256": "2a88761b7c0e0b601c1fcffcfafde6862e2fb6dc1844c3913ae4ffd3c4988339",
    "bytes": 3771,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "viewer/soc-evaluation-fixture.mjs",
-   "new_path": "viewer/soc-evaluation-fixture.mjs",
-   "category": "viewer-source",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 3,
-   "hold_reason": null,
-   "sha256": "a52c6fd56ca6fa69890c142e6efef978e5e951fa95b065b3a247f40fefccc1af",
-   "bytes": 3923,
    "duplicate_of": null
   },
   {
@@ -35006,8 +31345,8 @@
    "depends_on": [],
    "move_phase": 3,
    "hold_reason": null,
-   "sha256": "ea0739348333e847b0810089b3ff4acb041546a54127e605dc800b05825e3734",
-   "bytes": 7574,
+   "sha256": "96c105eda796dff7eea73b979c3d28a4717bdce91f56595298de2bd17e0d86bf",
+   "bytes": 3842,
    "duplicate_of": null
   },
   {
@@ -35029,14 +31368,11 @@
    "category": "viewer-source",
    "status": "official",
    "owner": "unassigned",
-   "depends_on": [
-    "viewer/multi-pane.mjs",
-    "viewer/workspace-layout.mjs"
-   ],
+   "depends_on": [],
    "move_phase": 3,
    "hold_reason": null,
-   "sha256": "965a6d7f22f443c9ce4613ef317cef72cb2e0fc9d411bdbc00f36a892a6fb0e6",
-   "bytes": 11196,
+   "sha256": "5c23c077e077d659de5491d9d5e6dbbecc46de4227fafec29d60ee1da55c0660",
+   "bytes": 10409,
    "duplicate_of": null
   },
   {
@@ -35279,21 +31615,8 @@
    "depends_on": [],
    "move_phase": 3,
    "hold_reason": null,
-   "sha256": "8481cb9a0510b02006d907b11514040495cddb17ca8d7bf7a2d52bbd16cd7017",
-   "bytes": 10388,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "viewer/transaction-ordering.mjs",
-   "new_path": "viewer/transaction-ordering.mjs",
-   "category": "viewer-source",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 3,
-   "hold_reason": null,
-   "sha256": "1ccf84af6fe1593d7e0541a2c8b2eb4b12a8169df5a767093dc2899bb5046af4",
-   "bytes": 1120,
+   "sha256": "5593cb61140f59f62bdab036cd8e298f9a0c7ae8e141bf3ad3561c66f064814e",
+   "bytes": 5492,
    "duplicate_of": null
   },
   {
@@ -35333,19 +31656,6 @@
    "hold_reason": null,
    "sha256": "f6f2aab7a58caab4ca0393fd246d4063e192c2c232637b75ca52511c7fd03610",
    "bytes": 26334,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "viewer/verification-signoff.mjs",
-   "new_path": "viewer/verification-signoff.mjs",
-   "category": "viewer-source",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 3,
-   "hold_reason": null,
-   "sha256": "bc496f289c672f31c7e15cc51fc87674ec67a94874149cfd0dc15642daccab03",
-   "bytes": 1074,
    "duplicate_of": null
   },
   {
@@ -35498,8 +31808,8 @@
    "depends_on": [],
    "move_phase": 3,
    "hold_reason": null,
-   "sha256": "6ee652053464a4cbe116f2e1b2a78d3cf274cf1704ba6b82f89b2dcccf9696bf",
-   "bytes": 3903,
+   "sha256": "d38d89a097ac3e6bef11e828b3c1fdedf257dcbeee97f9312bdb772b332235a9",
+   "bytes": 3238,
    "duplicate_of": null
   },
   {
@@ -35526,19 +31836,6 @@
    "hold_reason": null,
    "sha256": "a0af69811cb1a1e2b1a2a6ea9598cc9edd3d598efc1f0f7eb200081536cd1b7b",
    "bytes": 16826,
-   "duplicate_of": null
-  },
-  {
-   "old_path": "waveform_analysis.py",
-   "new_path": "src/ael/waveform_analysis.py",
-   "category": "python-module",
-   "status": "official",
-   "owner": "unassigned",
-   "depends_on": [],
-   "move_phase": 4,
-   "hold_reason": null,
-   "sha256": "0405662ce3f215078ddbc1cb13f5531452312b9ae35c5e17689e3fd5bc64b71c",
-   "bytes": 4799,
    "duplicate_of": null
   },
   {

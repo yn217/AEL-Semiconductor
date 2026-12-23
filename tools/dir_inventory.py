@@ -15,8 +15,38 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LEDGER = os.path.join(ROOT, "inventory", "dir-migration-ledger.json")
-DEFAULT_BASE = "b3d228cbd39d9587abffe617c85b698ccb42038b"
 OWNER_UNASSIGNED = "unassigned"
+OWNER_POLICY = (
+    "全件 owner=unassigned。リポジトリに担当者・チーム・CODEOWNERS の定義が無く、"
+    "所有者の割当規則は仕様に無いため推測で割り当てない。割当は別途の判断事項。"
+)
+DEFAULT_BASE = "4411e8ff05adb6b43feca1b409d19fe9064c3524"
+BASELINE = os.path.join(ROOT, "inventory", "baseline-test-results.json")
+BASELINE_STATUSES = ("pass", "fail", "not-run")
+
+
+def check_baseline(ledger, path=BASELINE):
+    """Validate the pre-move test result record against the ledger's base SHA."""
+    errors = []
+    if not os.path.exists(path):
+        return ["baseline test result file missing"]
+    with open(path, encoding="utf-8") as f:
+        rec = json.load(f)
+    if rec.get("base_sha") != ledger["base_sha"]:
+        errors.append("baseline base_sha differs from ledger base_sha")
+    status = rec.get("status")
+    if status not in BASELINE_STATUSES:
+        errors.append("baseline status invalid: %r" % (status,))
+    elif status == "not-run":
+        if not rec.get("not_run_reason"):
+            errors.append("baseline not-run without reason")
+    else:
+        for k in ("command", "total", "passed", "failed"):
+            if rec.get(k) in (None, ""):
+                errors.append("baseline %s missing" % k)
+        if status == "pass" and rec.get("failed") not in (0, None):
+            errors.append("baseline pass with failures")
+    return errors
 
 
 def git(*args):
@@ -162,6 +192,7 @@ def build(base):
             "viewer/tool は位置不変、ルート直下のPythonモジュールとtests直下のみ移設候補とした。"
             "owner は未割当。移設は本台帳のPRとは別PRで行う。"
         ),
+        "owner_policy": OWNER_POLICY,
         "summary": {
             "files": len(rows),
             "hold": sum(1 for r in rows if r["category"] == "unclassified-hold"),
@@ -200,6 +231,8 @@ def check(ledger_path=LEDGER):
             errors.append("reason on non-hold: " + e["old_path"])
         if e["status"] not in ("official", "candidate"):
             errors.append("bad status: " + e["old_path"])
+        if e.get("owner") == OWNER_UNASSIGNED and not ledger.get("owner_policy"):
+            errors.append("unassigned owner without stated reason: " + e["old_path"])
     return errors
 
 
