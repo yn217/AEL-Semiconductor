@@ -92,6 +92,29 @@ test('edge select shows both ends and records the comparison',async()=>{
   assert.match(root.one('[data-graph-detail]').textContent,/未判定/)
 })
 
+test('edge navigates to both source texts and back to the graph (edge-to-source)',async()=>{
+  const {root,calls}=await expanded()
+  root.one('[data-edge-id="t1"]').click()
+  root.one('[data-graph-compare="from"]').one('[data-graph-source]').click()
+  assert.deepEqual(calls.source,['a1'])
+  root.one('[data-graph-back]').click()
+  assert.equal(root.one('[data-edge-id="t1"]').getAttribute('aria-pressed'),'true')
+  root.one('[data-graph-compare="to"]').one('[data-graph-source]').click()
+  assert.deepEqual(calls.source,['a1','a2'])
+  root.one('[data-graph-back]').click()
+  assert.equal(root.one('[data-edge-id="t1"]').getAttribute('aria-pressed'),'true')
+})
+
+test('edge-to-source is rejected when an end has no source: unknown shown, no navigation',async()=>{
+  const {root,calls}=await expanded()
+  root.one('[data-edge-id="t2"]').click()
+  const to=root.one('[data-graph-compare="to"]'),from=root.one('[data-graph-compare="from"]')
+  assert.equal(to.all('[data-graph-source]').length,0)
+  assert.match(to.one('[data-graph-unknown]').textContent,/未判定/)
+  assert.equal(from.all('[data-graph-source]').length,1)
+  assert.deepEqual(calls.source,[])
+})
+
 test('filter and collapse keep the selection and say it is hidden',async()=>{
   const {root,view}=await expanded()
   root.one('[data-edge-id="t1"]').click()

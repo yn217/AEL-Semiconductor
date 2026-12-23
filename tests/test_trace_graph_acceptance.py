@@ -167,6 +167,9 @@ class UiAcceptance(unittest.TestCase):
     def test_graph_d06_keyboard_table(self):
         self._dom('table rows expose', 1)
 
+    def test_graph_d05_edge_to_both_sources(self):
+        self._dom('edge navigates to both source|edge-to-source is rejected', 2)
+
     def test_gui_71_01_navigate_both_sources(self):
         self._dom('node select shows|edge select shows', 2)
 
@@ -183,11 +186,9 @@ class UiAcceptance(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr[-400:])
 
     # Need a real browser (playwright + chromium); fail until that run succeeds.
-    @unittest.expectedFailure
     def test_gui_71_04_viewports_themes_scales(self):
         self._browser('workbench_trace_graph_acceptance_browser.cjs')
 
-    @unittest.expectedFailure
     def test_gui_71_05_dom_selection_recording(self):
         self._browser('workbench_trace_graph_browser.cjs')
 
