@@ -6,6 +6,7 @@ and journal entries are committed in the same SQLite transaction.
 from contextlib import closing
 from dataclasses import asdict
 import json
+from pathlib import Path
 import sqlite3
 
 from gap_review import GapConflict, GapState, apply_action
@@ -119,6 +120,27 @@ class GapJournal:
                 db.execute('INSERT INTO gap_reassessment VALUES (?,?,?)',
                            (review_event['id'], candidate.gap_id, _encode(review_event)))
         return candidate
+
+    def history(self, gap_id):
+        """Approval-history entries (GapApprovalEntry) in submission order, pending ones included."""
+        if not Path(self.path).exists():
+            return []
+        with closing(self._connect()) as db:
+            try:
+                rows = db.execute('SELECT payload,applied,result FROM gap_action WHERE gap_id=? ORDER BY rowid',
+                                  (gap_id,)).fetchall()
+            except sqlite3.OperationalError:
+                rows = []
+        entries = []
+        for payload, applied, result in rows:
+            action, after = json.loads(payload), json.loads(result)
+            entries.append(dict(
+                kind='GapApprovalEntry', actionId=action['id'], gapRef=action['gapRef'],
+                gapRevision=action['gapRevision'], gapDigest=action['gapDigest'], profileId=action['profileId'],
+                previousActionId=action['previousActionId'], action=action['action'],
+                actorId=action.get('actorId'), applied=bool(applied), reviewAfter=after['review'],
+                dispositionAfter=after['disposition'], headAfter=after['head']))
+        return entries
 
     def read_version(self, gap_id, revision):
         with closing(self._connect()) as db:

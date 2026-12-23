@@ -1,0 +1,171 @@
+from concurrent.futures import ThreadPoolExecutor
+from jsonschema import Draft202012Validator
+import json
+from pathlib import Path
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+from gap_approval import approve
+from gap_journal import GapJournal
+from gap_record import approval_entry_issues, gap_record_issues, gap_state, operation_ref, status
+from gap_review import GapConflict
+from test_gap_record import ACTION, DIGEST, GAP, model
+
+ALLOW = lambda actor, action: actor == "reviewer"  # noqa: E731
+KW = dict(actor_id="reviewer", limited_scope_acknowledged=True, authorize=ALLOW, references={},
+          snapshot_id="S", rechecks={})
+
+
+class GapApprovalTest(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / "journal.sqlite"
+        self.journal = GapJournal(self.path)
+
+    def approve(self, action=ACTION, record=GAP, digest=DIGEST, **over):
+        return approve(self.journal, model(), record, digest, action, **dict(KW, **over))
+
+    def test_authorised_approval_is_stored_with_history(self):
+        state, applied = self.approve()
+        self.assertTrue(applied)
+        self.assertEqual((state.review, state.head), ("confirmed", "GACT-1"))
+        self.assertEqual(self.journal.read("GAP-1"), state)
+        [entry] = self.journal.history("GAP-1")
+        self.assertEqual(approval_entry_issues(entry), [])
+        self.assertEqual((entry["actionId"], entry["actorId"], entry["applied"], entry["reviewAfter"],
+                          entry["headAfter"]), ("GACT-1", "reviewer", True, "confirmed", "GACT-1"))
+        self.assertEqual(self.approve(), (state, True))
+        self.assertEqual(len(self.journal.history("GAP-1")), 1)
+
+    def test_authority_is_required_and_refusal_stores_nothing(self):
+        for over in (dict(authorize=None), dict(authorize=lambda *_: False), dict(authorize=lambda *_: "yes"),
+                     dict(actor_id="intruder")):
+            with self.assertRaises(PermissionError):
+                self.approve(**over)
+        self.assertFalse(self.path.exists())
+        self.assertEqual(self.journal.history("GAP-1"), [])
+        for actor in ("", "  ", None, "x" * 101):
+            with self.assertRaises(ValueError):
+                self.approve(actor_id=actor)
+        self.assertFalse(self.path.exists())
+
+    def test_version_digest_and_expiry_are_checked_before_authority(self):
+        for change in (dict(gapRevision=2), dict(gapDigest="b" * 64), dict(gapRef="GAP-2")):
+            with self.assertRaises(GapConflict):
+                self.approve(dict(ACTION, **change), authorize=lambda *_: False)
+        with self.assertRaises(GapConflict):
+            self.approve(record=dict(GAP, lifecycle="deprecated"))
+        for bad in (dict(ACTION, action="approve"), dict(ACTION, kind="GapRecord"), dict(ACTION, extra=1)):
+            with self.assertRaises(ValueError):
+                self.approve(bad)
+        self.assertFalse(self.path.exists())
+        with self.assertRaises(ValueError):
+            self.approve(dict(ACTION, action="resolve"))
+        self.assertEqual(self.journal.history("GAP-1"), [])
+        self.assertEqual(self.journal.read("GAP-1").head, None)
+
+    def test_limited_scope_without_acknowledgement_stays_pending(self):
+        record = dict(GAP, searchScope=dict(GAP["searchScope"], missingUnitRefs=["U2"]))
+        state, applied = self.approve(record=record, limited_scope_acknowledged=False)
+        self.assertFalse(applied)
+        self.assertEqual((state.review, state.head), ("candidate", None))
+        [entry] = self.journal.history("GAP-1")
+        self.assertEqual((entry["applied"], entry["reviewAfter"], entry["headAfter"]), (False, "candidate", None))
+        self.assertEqual(approval_entry_issues(entry), [])
+        state, applied = self.approve(dict(ACTION, id="GACT-2"), record=record)
+        self.assertTrue(applied)
+        self.assertEqual(state.head, "GACT-2")
+
+    def test_concurrent_authorised_approvals_do_not_branch(self):
+        def attempt(identity):
+            try:
+                return self.approve(dict(ACTION, id=identity))[1]
+            except GapConflict:
+                return False
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(attempt, ("GACT-1", "GACT-2")))
+        self.assertEqual(sorted(results), [False, True])
+        self.assertEqual(len(self.journal.read("GAP-1").history), 1)
+        self.assertEqual(sum(e["applied"] for e in self.journal.history("GAP-1")), 1)
+
+    def test_old_version_cannot_be_approved_after_a_new_one(self):
+        self.approve()
+        newer = dict(GAP, revision=2)
+        self.journal.advance_version(gap_state(model(), newer, "c" * 64), expected_revision=1,
+                                     expected_digest=DIGEST, expected_head="GACT-1")
+        with self.assertRaises(GapConflict):
+            self.approve(dict(ACTION, id="GACT-2", previousActionId="GACT-1"))
+        self.assertEqual(self.journal.read("GAP-1").revision, 2)
+        self.assertEqual(self.journal.read_version("GAP-1", 1).head, "GACT-1")
+
+
+class GapRegressionTest(unittest.TestCase):
+    def test_existing_journal_rows_and_state_survive_later_refusals(self):
+        with TemporaryDirectory() as temp:
+            journal = GapJournal(Path(temp) / "j.sqlite")
+            journal.initialize(gap_state(model(), GAP, DIGEST))
+            legacy = dict(id="GACT-OLD", gapRef="GAP-1", gapRevision=1, gapDigest=DIGEST, profileId="default",
+                          previousActionId=None, action="confirm", reason="r", relatedRefs=[],
+                          recheckSnapshotId=None, evaluationDigest=None)
+            approved, _ = journal.submit(legacy, verify_review=lambda *_a, **_k: True, references={},
+                                         snapshot_id="S", rechecks={})
+            before = journal.history("GAP-1")
+            self.assertEqual([approval_entry_issues(e) for e in before], [[]])
+            self.assertIsNone(before[0]["actorId"])
+            for denied in (dict(authorize=None), dict(authorize=lambda *_: False)):
+                with self.assertRaises(PermissionError):
+                    approve(journal, model(), GAP, DIGEST, dict(ACTION, id="GACT-NEW", previousActionId="GACT-OLD"),
+                            **dict(KW, **denied))
+            self.assertEqual(journal.read("GAP-1"), approved)
+            self.assertEqual(journal.history("GAP-1"), before)
+
+    def test_draft_reviewed_approved_expired_are_distinct_and_never_operations(self):
+        states = {}
+        for lifecycle in ("draft", "reviewed", "approved", "deprecated"):
+            record = dict(GAP, lifecycle=lifecycle)
+            states[lifecycle] = (status(record), gap_record_issues(model(), record),
+                                 gap_state(model(), record, DIGEST) is not None)
+            with self.assertRaisesRegex(ValueError, "gap_record_is_not_operation"):
+                operation_ref({"GAP-1": record}, "GAP-1")
+        self.assertEqual(states, dict(draft=("draft", [], True), reviewed=("reviewed", [], True),
+                                      approved=("approved", [], True), deprecated=("expired", [], False)))
+
+
+class GapSchemaRegistrationTest(unittest.TestCase):
+    def load(self, relative):
+        return json.loads((ROOT / relative).read_text("utf8"))
+
+    def test_canonical_schema_matches_candidate_definitions(self):
+        canonical = self.load("schemas/gap-record.schema.json")
+        candidate = self.load("schemas/combination-record-candidate.schema.json")
+        for name in ("gap", "gapAction", "id", "profile", "hash", "target"):
+            self.assertEqual(canonical["$defs"][name], candidate["$defs"][name], name)
+        self.assertEqual(canonical["$id"], "urn:sael:gap-record:v1")
+        Draft202012Validator.check_schema(canonical)
+
+    def test_openapi_components_validate_and_reject(self):
+        spec = self.load("api/openapi.json")
+        names = ("GapRecord", "GapAction", "GapApprovalEntry")
+        self.assertTrue(set(names) <= set(spec["components"]["schemas"]))
+        entry = dict(kind="GapApprovalEntry", actionId="GACT-1", gapRef="GAP-1", gapRevision=1, gapDigest=DIGEST,
+                     profileId="default", previousActionId=None, action="confirm", actorId="reviewer",
+                     applied=True, reviewAfter="confirmed", dispositionAfter="open", headAfter="GACT-1")
+        for name, good in zip(names, (GAP, ACTION, entry)):
+            validator = Draft202012Validator({"$ref": "#/components/schemas/" + name,
+                                              "components": spec["components"]})
+            self.assertTrue(validator.is_valid(good), name)
+            self.assertFalse(validator.is_valid(dict(good, extra=1)), name)
+        canonical = Draft202012Validator({"$ref": "#/$defs/gapApprovalEntry",
+                                          "$defs": self.load("schemas/gap-record.schema.json")["$defs"]})
+        self.assertTrue(canonical.is_valid(entry))
+        self.assertFalse(canonical.is_valid(dict(entry, reviewAfter="approved")))
+        self.assertEqual(approval_entry_issues(dict(entry, applied="yes")), ["invalid_schema"])
+
+
+if __name__ == "__main__":
+    unittest.main()
