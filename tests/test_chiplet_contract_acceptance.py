@@ -167,14 +167,12 @@ class AT03(unittest.TestCase):
 
 
 class AT04(unittest.TestCase):
-    @unittest.expectedFailure
     def test_gui_integration_and_browser_e2e_exist(self):
         app = (ROOT / "viewer" / "app/app.js").read_text(encoding="utf-8")
         self.assertTrue("chiplet-contract" in app, "viewer/app/app.js does not use the chiplet view (not implemented)")
         self.assertTrue((ROOT / "tests" / "workbench_chiplet_contract_browser.cjs").exists(),
                         "no real-browser E2E for source<->RTL/pattern navigation (not implemented)")
 
-    @unittest.expectedFailure
     def test_view_rows_carry_source_and_rtl_anchors(self):
         out = run_node("""
 import * as c from './viewer/features/contracts/chiplet-contract.mjs'

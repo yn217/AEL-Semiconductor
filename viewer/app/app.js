@@ -650,6 +650,15 @@ if(files.some(f=>f.artifactKind==='rtl')){
     setupPerformanceContract(performanceButton,{request:fetch,snapshot,profileId:snapshot.profileId})
   },error=>{$('notice').textContent=error.message})
 }
+{
+  const chipletButton=document.createElement('button')
+  chipletButton.textContent='Chiplet契約'
+  diagnosticsButton.before(chipletButton)
+  bindLazyButton(chipletButton,async()=>{
+    const {setupChipletContract}=await import('../features/contracts/chiplet-contract.mjs')
+    setupChipletContract(chipletButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
+}
 const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
 const artifactPaths=new Map()
 for(const file of files){

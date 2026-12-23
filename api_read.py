@@ -431,6 +431,13 @@ class View:
             data = performance_view.view_for(Path(__file__).resolve().parent / "examples" / "performance_contract",
                                              p.get("targetProfile"), p.get("targetSnapshot"))
             require(data is not None, 404, "Performance contract fixture unavailable")
+        elif route == "chiplet-contract":
+            # Candidate contract (docs/53 9.2/9.4): Core judges, the viewer only draws it.
+            import chiplet_view
+            from pathlib import Path
+            data = chiplet_view.view_for(Path(__file__).resolve().parent / "examples" / "chiplet_contract",
+                                         p.get("targetProfile"), p.get("targetSnapshot"))
+            require(data is not None, 404, "Chiplet contract fixture unavailable")
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))
         elif route == "matrix":

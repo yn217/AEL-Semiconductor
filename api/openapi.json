@@ -14256,6 +14256,55 @@
         }
       }
     },
+    "/api/v1/chiplet-contract": {
+      "get": {
+        "operationId": "getChipletContractView",
+        "description": "Candidate (docs/53 9.2/9.4): Core-judged endpoint comparison, link active vs accept permission, lane table and log comparison, pinned to snapshot/profile. Missing evidence is 'unknown', never a match or 0. A differing targetProfile or targetSnapshot returns profile_mismatch / snapshot_mismatch with no rows. Formal types need separate review.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "targetProfile", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1}},
+          {"name": "targetSnapshot", "in": "query", "required": false, "schema": {"type": "string", "minLength": 1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshotId": {"type": "string", "minLength": 1},
+                    "profileId": {"type": "string", "minLength": 1},
+                    "data": {
+                      "type": "object",
+                      "required": ["status", "dies", "links", "logs"],
+                      "properties": {
+                        "status": {"enum": ["ok", "profile_mismatch", "snapshot_mismatch"]},
+                        "reason": {"type": "string"},
+                        "fixtureId": {"type": ["string", "null"]},
+                        "provenance": {"type": "string"},
+                        "snapshot": {"type": "string"},
+                        "profile": {"type": "string"},
+                        "dies": {"type": "array", "items": {"type": "object"}},
+                        "links": {"type": "array", "items": {"type": "object"}},
+                        "logs": {"type": "array", "items": {"type": "object"}}
+                      }
+                    },
+                    "diagnostics": {"type": "array", "items": {"type": "object"}},
+                    "nextCursor": {"type": ["string", "null"]}
+                  }
+                }
+              }
+            }
+          },
+          "400": {"description": "Invalid parameter", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}},
+          "409": {"description": "Snapshot/profile conflict", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
+        }
+      }
+    },
     "/api/v1/plan-assessment": {
       "get": {
         "operationId": "getPlanAssessment",
