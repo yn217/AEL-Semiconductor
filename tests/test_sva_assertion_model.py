@@ -68,5 +68,95 @@ class SvaAssertionModel(unittest.TestCase):
         self.assertIsNone(stats["attemptCount"])
 
 
+import sva_assertion as sa
+
+SEM = dict(ref="tool-v1", tool="simtool", toolVersion="1.0",
+           counting=dict(vacuousCount="excluded_from_attemptCount", disabledCount="included_in_attemptCount",
+                         pendingCount="unspecified"))
+
+
+class ToolSemanticsContract(unittest.TestCase):
+    def test_valid_entry_resolves_only_from_registry(self):
+        self.assertEqual(sa.validate_tool_semantics(SEM), [])
+        self.assertEqual(sa.resolve_tool_semantics("tool-v1", {"tool-v1": SEM}), SEM)
+
+    def test_unregistered_or_mismatched_ref_is_unresolved(self):
+        self.assertIsNone(sa.resolve_tool_semantics("tool-v1", {}))
+        self.assertIsNone(sa.resolve_tool_semantics("tool-v1"))
+        self.assertIsNone(sa.resolve_tool_semantics("tool-v2", {"tool-v2": SEM}))
+        self.assertIsNone(sa.resolve_tool_semantics(None, {"tool-v1": SEM}))
+
+    def test_invalid_entries(self):
+        counting = SEM["counting"]
+        for bad in ([], dict(SEM, ref=""), dict(SEM, toolVersion=None), dict(SEM, extra=1),
+                    dict(SEM, counting=dict(counting, pendingCount="maybe")),
+                    dict(SEM, counting={k: v for k, v in counting.items() if k != "pendingCount"})):
+            self.assertTrue(sa.validate_tool_semantics(bad), bad)
+        self.assertIsNone(sa.resolve_tool_semantics("tool-v1", {"tool-v1": dict(SEM, tool="")}))
+
+
+class VersionAndProfileSeparation(unittest.TestCase):
+    INSTANCE = dict(kind="assert", instanceRef="u_fifo.a1", profileId="default")
+
+    def summary(self, **kw):
+        return dict(ATT, attemptCount=5, nonvacuousPassCount=5, vacuousCount=0, failCount=0,
+                    disabledCount=0, pendingCount=0, snapshot="s1", profileId="default", **kw)
+
+    def test_same_tool_semantics_is_interpreted(self):
+        r = sa.evaluate_assertion(self.INSTANCE, self.summary(), "s1", "default", "tool-v1")
+        self.assertEqual(r["status"], "nonvacuous_pass")
+
+    def test_other_tool_semantics_not_interpreted(self):
+        s = dict(self.summary(), toolSemanticsRef="tool-v2")
+        r = sa.evaluate_assertion(self.INSTANCE, s, "s1", "default", "tool-v1")
+        self.assertEqual((r["status"], r["reason"]), ("unknown", "tool_semantics_mismatch"))
+        missing = {k: v for k, v in self.summary().items() if k != "toolSemanticsRef"}
+        self.assertEqual(sa.evaluate_assertion(self.INSTANCE, missing, tool_semantics="tool-v1")["status"], "unknown")
+
+    def test_other_version_or_profile_not_interpreted(self):
+        self.assertEqual(sa.evaluate_assertion(self.INSTANCE, self.summary(), "s2")["reason"],
+                         "snapshot_or_profile_mismatch")
+        other = dict(self.summary(), profileId="other")
+        self.assertEqual(sa.evaluate_assertion(self.INSTANCE, other, "s1", "default")["reason"],
+                         "snapshot_or_profile_mismatch")
+
+    def test_partition_never_mixes_summaries(self):
+        a = self.summary()
+        groups = sa.partition_attempt_summaries([
+            a, dict(a, runId="R2"), dict(a, toolSemanticsRef="tool-v2"), dict(a, snapshot="s2"),
+            dict(a, profileId="other")])
+        self.assertEqual(sorted(len(v) for v in groups.values()), [1, 1, 1, 2])
+        self.assertEqual(sa.partition_attempt_summaries([]), {})
+
+
+class PrecedenceIsNotInvented(unittest.TestCase):
+    INSTANCE = dict(kind="assert", instanceRef="i1", profileId="p")
+
+    def ev(self, **kw):
+        s = dict(assertionInstanceRef="i1", attemptCount=5, nonvacuousPassCount=5, vacuousCount=0,
+                 failCount=0, disabledCount=0, pendingCount=0)
+        s.update(kw)
+        return sa.evaluate_assertion(self.INSTANCE, s)
+
+    def test_single_conditions_stay_determined(self):
+        self.assertEqual(self.ev(failCount=1)["status"], "failed")
+        self.assertEqual(self.ev(pendingCount=1)["status"], "pending")
+        self.assertEqual(self.ev(attemptCount=0, nonvacuousPassCount=0)["status"], "attempt0")
+        self.assertEqual(self.ev(nonvacuousPassCount=0, disabledCount=5)["status"], "disabled")
+        self.assertEqual(self.ev(nonvacuousPassCount=0, vacuousCount=5)["status"], "vacuous_only")
+
+    def test_overlapping_conditions_are_unknown_with_all_listed(self):
+        r = self.ev(failCount=1, pendingCount=1)
+        self.assertEqual((r["status"], r["reason"]), ("unknown", "status_precedence_unspecified"))
+        self.assertEqual(r["conditions"], ["failed", "pending"])
+        r = self.ev(nonvacuousPassCount=0, vacuousCount=3, disabledCount=5)
+        self.assertEqual((r["status"], r["conditions"]), ("unknown", ["disabled", "vacuous_only"]))
+        self.assertFalse(r["autoPass"])
+
+    def test_unclassifiable_counts_are_unknown(self):
+        r = self.ev(nonvacuousPassCount=0)
+        self.assertEqual((r["status"], r["reason"]), ("unknown", "counts_not_classifiable"))
+
+
 if __name__ == "__main__":
     unittest.main()

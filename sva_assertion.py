@@ -91,8 +91,53 @@ def _unknown(reason, **extra):
     return dict(status="unknown", reason=reason, **extra)
 
 
-def evaluate_assertion(instance, summary=None, snapshot=None, profile=None):
-    """Classify one AssertionInstance with its AttemptSummary. Returns status plus separate flags."""
+TOOL_SEMANTICS_FIELDS = ("vacuousCount", "disabledCount", "pendingCount")
+TOOL_SEMANTICS_RULES = ("included_in_attemptCount", "excluded_from_attemptCount", "unspecified")
+# Intentionally empty: how a concrete tool counts is not stated by docs/59, so no tool is pre-registered.
+TOOL_SEMANTICS = {}
+
+
+def validate_tool_semantics(entry):
+    """Check one toolSemanticsRef definition: how the tool counts vacuous/disabled/pending attempts."""
+    if not isinstance(entry, dict):
+        return ["entry must be an object"]
+    errors = []
+    for key in ("ref", "tool", "toolVersion"):
+        if not isinstance(entry.get(key), str) or not entry[key]:
+            errors.append(key + " must be a non-empty string")
+    counting = entry.get("counting")
+    if not isinstance(counting, dict) or set(counting) != set(TOOL_SEMANTICS_FIELDS):
+        errors.append("counting must define exactly " + ", ".join(TOOL_SEMANTICS_FIELDS))
+    else:
+        errors += [k + ": must be one of " + "/".join(TOOL_SEMANTICS_RULES)
+                   for k, v in counting.items() if v not in TOOL_SEMANTICS_RULES]
+    extra = set(entry) - {"ref", "tool", "toolVersion", "counting"}
+    if extra:
+        errors.append("unknown fields: " + ", ".join(sorted(extra)))
+    return errors
+
+
+def resolve_tool_semantics(ref, registry=None):
+    """Return the registered, valid definition for a toolSemanticsRef, else None (unresolved)."""
+    entry = (TOOL_SEMANTICS if registry is None else registry).get(ref) if isinstance(ref, str) else None
+    if entry is None or validate_tool_semantics(entry) or entry["ref"] != ref:
+        return None
+    return entry
+
+
+def partition_attempt_summaries(summaries):
+    """Group summaries by (profileId, snapshot, toolSemanticsRef). Groups are never summed or merged:
+    counts from different profiles, versions or counting rules are not comparable."""
+    groups = {}
+    for s in summaries:
+        key = (s.get("profileId"), s.get("snapshot"), s.get("toolSemanticsRef"))
+        groups.setdefault(key, []).append(s)
+    return groups
+
+
+def evaluate_assertion(instance, summary=None, snapshot=None, profile=None, tool_semantics=None):
+    """Classify one AssertionInstance with its AttemptSummary. Returns status plus separate flags.
+    tool_semantics: expected toolSemanticsRef; a summary counted under another rule is not interpreted."""
     kind = instance.get("kind")
     base = dict(instanceRef=instance.get("instanceRef"), kind=kind, autoPass=False)
     if kind not in KINDS:
@@ -104,6 +149,8 @@ def evaluate_assertion(instance, summary=None, snapshot=None, profile=None):
     if (snapshot is not None and summary.get("snapshot") != snapshot) or \
        (profile is not None and (summary.get("profileId") or instance.get("profileId")) != profile):
         return dict(base, **_unknown("snapshot_or_profile_mismatch"))
+    if tool_semantics is not None and summary.get("toolSemanticsRef") != tool_semantics:
+        return dict(base, **_unknown("tool_semantics_mismatch"))
     counts = {k: summary.get(k) for k in COUNTS}
     flags = dict(counts=counts, unknownCounts=[k for k, v in counts.items() if v is None])
     if any(v is not None and (not isinstance(v, int) or isinstance(v, bool) or v < 0) for v in counts.values()):
@@ -122,18 +169,29 @@ def evaluate_assertion(instance, summary=None, snapshot=None, profile=None):
         if good is None or pend is None:
             return dict(base, **_unknown("cover_statistics_unknown"), **flags)
         return dict(base, status="pending" if pend else "not_covered", **flags)
+    # docs/59 9.3 lists these states as separate displays and gives no precedence between them:
+    # when more than one holds, report unknown with every condition instead of picking one.
+    conditions = []
     if fail:
-        return dict(base, status="failed", **flags)
+        conditions.append("failed")
     if attempts == 0:
-        return dict(base, status="attempt0", **flags)
+        conditions.append("attempt0")
     if pend:
-        return dict(base, status="pending", **flags)
+        conditions.append("pending")
+    if attempts and dis == attempts:
+        conditions.append("disabled")
+    if attempts and good == 0 and vac:
+        conditions.append("vacuous_only")
+    if len(conditions) > 1:
+        return dict(base, **_unknown("status_precedence_unspecified"), conditions=conditions, **flags)
+    if conditions == ["failed"] or conditions == ["attempt0"] or conditions == ["pending"]:
+        return dict(base, status=conditions[0], **flags)
     if None in (attempts, good, vac, fail, dis, pend):
         return dict(base, **_unknown("statistics_unknown"), **flags)
-    if dis == attempts:
-        return dict(base, status="disabled", **flags)
+    if conditions:
+        return dict(base, status=conditions[0], **flags)
     if good == 0:
-        return dict(base, status="vacuous_only", **flags)
+        return dict(base, **_unknown("counts_not_classifiable"), **flags)
     return dict(base, status="nonvacuous_pass", **flags)
 
 
