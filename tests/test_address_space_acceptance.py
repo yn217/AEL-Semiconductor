@@ -213,6 +213,22 @@ class At05(unittest.TestCase):
         self.assertEqual(fn(old, None, "p1")["state"], "unknown")
         self.assertEqual(fn({"status": "ok"}, "s1", "p1")["state"], "unknown")
 
+    def test_real_analysis_result_is_current_only_for_its_own_snapshot_and_profile(self):
+        sp = space(regions=[reg("a", 0x1000, 0x100), reg("b", 0x1100, 0x100)])
+        res = A.analyze_space(sp, "s1", "p1")
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(A.evaluate_evidence(res, "s1", "p1")["state"], "current")
+        for snap, prof, changed in (("s2", "p1", "snapshot"), ("s1", "p2", "profile")):
+            r = A.evaluate_evidence(res, snap, prof)
+            self.assertEqual(r["state"], "stale")
+            self.assertIn(changed, r["reason"])
+        both = A.evaluate_evidence(res, "s2", "p2")
+        self.assertEqual(both["state"], "stale")
+        self.assertIn("snapshot", both["reason"])
+        self.assertIn("profile", both["reason"])
+        unpinned = A.analyze_space(sp)
+        self.assertEqual(A.evaluate_evidence(unpinned, "s1", "p1")["state"], "unknown")
+
 
 if __name__ == "__main__":
     unittest.main()
