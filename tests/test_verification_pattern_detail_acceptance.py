@@ -200,8 +200,9 @@ class AcceptanceTests(unittest.TestCase):
         self.assertEqual(r["status"], "invalid")
         unk = [{"stepRef": "S1", "dependsOn": ["S9"]}, {"stepRef": "S2"}]
         self.assertIn("unknown-step", codes(vpd.inspect_pattern(p, OBLIGATIONS, schedule=unk)))
-        detail = {"stepSchedules": [{"stepRef": "A", "dependsOn": ["B"], "repeat": 1},
-                                    {"stepRef": "B", "dependsOn": ["A", "Z"], "repeat": 1}]}
+        base = {"domainRef": "clk", "eventRef": "e", "offset": 0, "repeat": 1}
+        detail = {"stepSchedules": [{"stepRef": "A", "dependsOn": ["B"], **base},
+                                    {"stepRef": "B", "dependsOn": ["A", "Z"], **base}]}
         found = {d["code"] for d in model_loader.inspect_pattern_detail(p, detail)["diagnostics"]}
         self.assertTrue({"dependency-cycle", "unknown-step"} <= found)
 

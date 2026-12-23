@@ -68,6 +68,59 @@ class PatternDetailTests(unittest.TestCase):
         _, c = codes({"stepSchedules": [step("A")]}, {"id": "VP-1", "stimulus": [{"id": "S1"}]})
         self.assertIn("stimulus-only", c)
 
+    def assert_invalid(self, detail):
+        r, _ = codes(detail)
+        self.assertEqual(r["status"], "invalid")
+        self.assertTrue(r["schemaErrors"])
+        self.assertFalse(r["executable"])
+        return r
+
+    def test_schema_missing_required_step_key(self):
+        for key in ("stepRef", "domainRef", "eventRef", "offset", "repeat", "dependsOn"):
+            s = step("A")
+            del s[key]
+            self.assert_invalid({"stepSchedules": [s]})
+
+    def test_schema_missing_required_binding_key(self):
+        for key in ("patternRef", "checkpointRef", "signalRefs", "phase", "checkerAnchorRefs",
+                    "expectedOrigin", "sourceAnchorRefs"):
+            b = bind()
+            del b[key]
+            self.assert_invalid({"observationBindings": [b]})
+
+    def test_schema_wrong_types(self):
+        self.assert_invalid({"observationBindings": [bind(signalRefs="wr_accept")]})
+        self.assert_invalid({"observationBindings": [bind(sourceAnchorRefs=None)]})
+        self.assert_invalid({"stepSchedules": [step("A", dependsOn="B")]})
+        self.assert_invalid({"stepSchedules": [step("A", offset=1.5)]})
+        self.assert_invalid({"stepSchedules": [step("A", offset=True)]})
+        self.assert_invalid({"stepSchedules": [step("A", repeat=[1])]})
+        self.assert_invalid({"stepSchedules": [step("A", parallelGroup=3)]})
+        self.assert_invalid({"stepSchedules": ["A"]})
+        self.assert_invalid({"stepSchedules": {}})
+
+    def test_negative_offset_is_not_invented_as_error(self):
+        r, c = codes({"stepSchedules": [step("A", offset=-3)]})
+        self.assertEqual(r["status"], "checked")
+        self.assertNotIn("cross-domain-offset", c)
+
+    def test_zero_offset_across_domains_allowed(self):
+        _, c = codes({"stepSchedules": [step("A"), step("B", domainRef="other", dependsOn=["A"])]})
+        self.assertNotIn("cross-domain-offset", c)
+
+    def test_boundary_repeat(self):
+        _, c = codes({"stepSchedules": [step("A", repeat=1)]})
+        self.assertNotIn("repeat-not-positive", c)
+        _, c = codes({"stepSchedules": [step("A", repeat=-1)]})
+        self.assertIn("repeat-not-positive", c)
+
+    def test_version_and_profile_are_not_modelled_here(self):
+        r, _ = codes({"stepSchedules": [step("A", profile="p1", snapshotId="s1")]})
+        self.assertEqual({u["attribute"] for u in r["unknownAttributes"]}, {"profile", "snapshotId"})
+        self.assertEqual(r["status"], "unknown")
+        params = model_loader.inspect_pattern_detail.__code__.co_varnames[:2]
+        self.assertEqual(params, ("pattern", "detail"))
+
     def test_schema_is_valid_json(self):
         p = Path(__file__).resolve().parents[1] / "schemas" / "verification-pattern-detail-candidate.schema.json"
         self.assertIn("stepSchedules", json.loads(p.read_text(encoding="utf-8"))["properties"])

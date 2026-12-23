@@ -925,8 +925,25 @@ BINDING_KEYS = {"patternRef", "checkpointRef", "signalRefs", "phase", "checkerAn
                 "expectedOrigin", "sourceAnchorRefs"}
 
 
+@lru_cache(maxsize=1)
+def _pattern_detail_validator():
+    from jsonschema import Draft202012Validator
+    path = Path(__file__).resolve().parent / "schemas/verification-pattern-detail-candidate.schema.json"
+    return Draft202012Validator(read_object(path))
+
+
+def check_pattern_detail_schema(detail):
+    """Return error strings against the candidate schema; empty means well-formed, not verified."""
+    return [f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: {e.message}"
+            for e in _pattern_detail_validator().iter_errors(detail)]
+
+
 def inspect_pattern_detail(pattern, detail):
     """Check docs/56 9.1/9.2 extension candidates; never executes them (MVP) nor fills TBD."""
+    schema_errors = check_pattern_detail_schema(detail)
+    if schema_errors:
+        return {"executable": False, "diagnostics": [], "manualReview": [], "unknownAttributes": [],
+                "schemaErrors": schema_errors, "status": "invalid"}
     diags, manual, unknown = [], [], []
 
     def diag(code, ref):
@@ -983,7 +1000,8 @@ def inspect_pattern_detail(pattern, detail):
     if bindings and not steps and not pattern.get("stimulus"):
         diag("observation-only", pid)
     return {"executable": False, "diagnostics": diags, "manualReview": manual,
-            "unknownAttributes": unknown, "status": "unknown" if unknown or manual else "checked"}
+            "unknownAttributes": unknown, "schemaErrors": [],
+            "status": "unknown" if unknown or manual else "checked"}
 
 
 def profiles(record):
