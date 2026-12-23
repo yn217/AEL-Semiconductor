@@ -60,6 +60,17 @@ class At01OracleComparison(unittest.TestCase):
                 self.assertEqual(got["pending"], want, (pending, event, prev, mask, clear, priority))
                 self.assertEqual(got["irq"], ref_irq_notify_gate(want, mask))
 
+    def test_injected_faults_are_caught_by_the_same_oracle_comparison(self):
+        mismatches = 0
+        for pending, event, prev, mask, clear in itertools.product((0, 1), repeat=5):
+            rise = int(event == 1 and prev == 0)
+            want = ref_pending_edge_notify_gate(pending, rise, clear, "hw_set")
+            if faulty_step(SPEC, pending, event, prev, mask, clear)["pending"] != want:
+                mismatches += 1
+        self.assertGreater(mismatches, 0)
+        wrong_priority = ic.step(dict(SPEC, clearSetPriority="sw_clear"), 1, 1, 0, 0, clear=1)["pending"]
+        self.assertNotEqual(wrong_priority, ref_pending_edge_notify_gate(1, 1, 1, "hw_set"))
+
     def test_boundary_observations_are_separate(self):
         o = ic.step(SPEC, 0, 1, 0, 1)
         self.assertEqual({k: o[k] for k in ("rawEvent", "pending", "mask", "irq", "ack")},
@@ -86,9 +97,25 @@ class At02FaultInjection(unittest.TestCase):
         self.assertEqual(row["explorationState"], "unexplored")
 
     def test_diagnostic_shows_evidence_location(self):
+        findings = ic.check_source(dict(SPEC, clearSetPriority=None, sourceAnchorRefs=["SPEC-A1", "SPEC-A2"]))
+        self.assertEqual([f["code"] for f in findings], ["CLEAR_SET_PRIORITY_UNKNOWN"])
+        self.assertEqual(findings[0]["sourceAnchorRefs"], ["SPEC-A1", "SPEC-A2"])
+        payload = ic.source_payload("INT-1", dict(SPEC, clearSetPriority=None, sourceAnchorRefs=["SPEC-A1"]), "S1", "P1")
+        rule = {r["rule"]: r for r in payload["rules"]}["clearSetPriority"]
+        self.assertEqual((rule["state"], rule["value"], rule["sourceAnchorRefs"]), (U, None, ["SPEC-A1"]))
+
+    def test_no_evidence_is_shown_as_empty_not_invented(self):
         findings = ic.check_source(dict(SPEC, clearSetPriority=None))
-        self.assertTrue(all("anchor" in f or "sourceAnchorRefs" in f for f in findings),
-                        "NOT IMPLEMENTED: findings carry a code only, no source anchor / evidence to display (docs/45 §7)")
+        self.assertEqual(findings[0]["sourceAnchorRefs"], [])
+
+    def test_conflicting_priority_between_csr_and_source_is_detected(self):
+        spec = dict(SPEC, csrFieldRef="F", sourceAnchorRefs=["SPEC-A1"])
+        reg = dict(width=8, fields=[dict(name="F", lsb=0, msb=0, access="W1C", reset=0, priority="sw_clear")])
+        hit = [f for f in ic.check_source(spec, csr_register=reg) if f["code"] == "CSR_PRIORITY_MISMATCH"]
+        self.assertEqual(len(hit), 1)
+        self.assertEqual(hit[0]["sourceAnchorRefs"], ["SPEC-A1"])
+        agree = dict(reg, fields=[dict(reg["fields"][0], priority="hw_set")])
+        self.assertNotIn("CSR_PRIORITY_MISMATCH", codes(ic.check_source(spec, csr_register=agree)))
 
 
 class At03UndefinedNotMixed(unittest.TestCase):
@@ -116,12 +143,12 @@ class At03UndefinedNotMixed(unittest.TestCase):
 
 
 class At04GuiNavigation(unittest.TestCase):
-    @unittest.expectedFailure
     def test_viewer_navigates_between_interrupt_text_and_rtl_pattern(self):
-        text = "".join(p.read_text(encoding="utf-8", errors="ignore") for p in (ROOT / "viewer").rglob("*")
-                       if p.suffix in (".js", ".mjs", ".html"))
-        self.assertTrue("InterruptSource" in text,
-                      "NOT IMPLEMENTED: viewer has no interrupt source/route navigation (docs/45 §5, 45-AT-04)")
+        text = (ROOT / "viewer" / "components" / "hierarchy.js").read_text(encoding="utf-8")
+        line = next(l for l in text.splitlines() if "renderInterruptContract(result" in l)
+        self.assertRegex(line, r"(jump|reveal|navigate|open[A-Z]\w*|scrollTo)\w*\(",
+                         "NOT IMPLEMENTED: selecting an interrupt rule only stores dataset.selected; "
+                         "no jump to the spec original / RTL / pattern, nor back (docs/45 §5, 45-AT-04)")
 
 
 class At05StaleEvidence(unittest.TestCase):
@@ -145,8 +172,20 @@ class At05StaleEvidence(unittest.TestCase):
         new = ie.build_plan(sources, explored=["event_mask:A"], snapshot="S1")
         state = {r["id"]: r["explorationState"] for r in new}["event_mask:A"]
         self.assertEqual({r["id"]: r["snapshot"] for r in old}["event_mask:A"], "S0")
-        self.assertNotEqual(state, "explored",
-                            "NOT IMPLEMENTED: explored ids are not bound to the snapshot/profile that produced them (45-AT-05)")
+        self.assertEqual(state, "stale_evidence")
+
+    def test_evidence_bound_to_current_snapshot_and_profile_counts_and_old_does_not(self):
+        sources = [dict(id="A", triggerKind="edge")]
+
+        def state(proof, snapshot="S1", profile="P1"):
+            rows = ie.build_plan(sources, explored={"event_mask:A": proof}, snapshot=snapshot, profile=profile)
+            return {r["id"]: r["explorationState"] for r in rows}["event_mask:A"]
+
+        self.assertEqual(state(dict(snapshot="S1", profile="P1")), "explored")
+        self.assertEqual(state(dict(snapshot="S0", profile="P1")), "stale_evidence")
+        self.assertEqual(state(dict(snapshot="S1", profile="P0")), "stale_evidence")
+        self.assertEqual(state(dict(snapshot="S1", profile="P1"), snapshot="S2"), "stale_evidence")
+        self.assertEqual(state(None), "stale_evidence")
 
 
 class IrqD01(unittest.TestCase):
