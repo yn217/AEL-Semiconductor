@@ -80,6 +80,22 @@ def split_candidate_rows(table_id, profile_id, split):
     return rows
 
 
+def partition_candidate_rows(table_id, profile_id, partition_set):
+    """Register integer partitions as unverified combination candidates with unknown expectations.
+
+    Rejects a partition set from an unsupported rule version; no expectation is inferred."""
+    from integer_partitions import VERSION
+    if not isinstance(partition_set, dict) or partition_set.get("version") != VERSION:
+        raise ValueError("Unsupported partition rule version")
+    axis = partition_set["axis"]
+    return [dict(id=case_id(table_id, profile_id, {axis: part["id"]}), selections={axis: part["id"]},
+                 lower=part["lower"], upper=part["upper"], scopeDigest=partition_set["scopeDigest"],
+                 ruleVersion=partition_set["version"], profileId=profile_id,
+                 specificationState="unknown", gapKind=gap_kind("unknown"), candidateValue=None,
+                 verified=False, obligationRefs=[], traceRefs=[], evidenceRefs=[])
+            for part in partition_set["partitions"]]
+
+
 class DecisionTablePreview:
     """Enumerate a finite table by ordinal without materializing its product."""
     def __init__(self, table, *, verified_rule_ids=()):
