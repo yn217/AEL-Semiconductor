@@ -89,6 +89,36 @@ def validate(raw_text, registration, target):
             "results": resp["results"]}
 
 
+def run_fixture_and_record(manifest, trusted_root, capability, target, params=None):
+    """Run one isolated-host request (plugin_host; trusted fixture root only) and validate the response.
+    Returns a run record: fixture, target version, command, host status and candidate or rejection.
+    Never approves, and never writes links, EvidenceRun or canonical data."""
+    import plugin_host
+    host = plugin_host.run_plugin(manifest, trusted_root, capability, params)
+    entry = manifest.get("entry") if isinstance(manifest, dict) else None
+    rec = {"kind": "plugin-candidate-run",
+           "fixture": {"id": manifest.get("id") if isinstance(manifest, dict) else None,
+                       "entry": entry, "sha256": manifest.get("digest") if isinstance(manifest, dict) else None},
+           "targetVersion": manifest.get("version") if isinstance(manifest, dict) else None,
+           "target": dict(target),
+           "command": {"runner": "plugin_host.run_plugin", "method": capability, "interpreter": "python -I <fixture entry>"},
+           "hostStatus": host["status"], "candidate": None, "rejection": None,
+           "scope": "isolated trusted fixture only; no production or external plugin was run"}
+    if host["status"] != "ok":
+        rec["outcome"] = "host_" + host["status"]
+        rec["rejection"] = {"code": "HOST_" + host["status"].upper(), "pointer": "", "detail": host["detail"]}
+        return rec
+    registration = {"pluginId": manifest["id"], "version": manifest["version"],
+                    "capabilities": manifest["capabilities"]}
+    try:
+        rec["candidate"] = validate(json.dumps(host["result"], ensure_ascii=False), registration, target)
+        rec["outcome"] = "candidate"
+    except Rejected as e:
+        rec["outcome"] = "rejected"
+        rec["rejection"] = {"code": e.code, "pointer": e.pointer, "detail": ""}
+    return rec
+
+
 def approve(candidate, approver, decision="approved"):
     """Separate human decision record; the candidate itself is not modified."""
     if not _s(approver) or decision not in ("approved", "rejected"):
