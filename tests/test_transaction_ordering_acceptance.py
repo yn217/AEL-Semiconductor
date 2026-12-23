@@ -233,6 +233,23 @@ class At04(unittest.TestCase):
         self.assertTrue(hits, "no viewer/API consumer of transaction ordering results")
 
 
+class At04Draft(unittest.TestCase):
+    RULES = [dict(scope="same-id", relation="in-order", sourceAnchors=[dict(file="spec.md", line=10)])]
+    EVENTS = [dict(seq=0, kind="accept", id="A"), dict(seq=1, kind="accept", id="A"),
+              dict(seq=2, kind="complete", id="A", acceptSequence=2)]
+
+    def test_draft_violation_carries_rule_anchor(self):
+        r = transaction_ordering.analyze(dict(orderingRules=self.RULES), self.EVENTS)
+        f = [x for x in r["findings"] if x["kind"] == "same-id-order-violation"]
+        self.assertEqual(f[0]["sourceAnchors"], [dict(file="spec.md", line=10)])
+
+    def test_draft_violation_without_anchor_has_none(self):
+        rules = [dict(scope="same-id", relation="in-order")]
+        r = transaction_ordering.analyze(dict(orderingRules=rules), self.EVENTS)
+        f = [x for x in r["findings"] if x["kind"] == "same-id-order-violation"]
+        self.assertNotIn("sourceAnchors", f[0])
+
+
 class At05(unittest.TestCase):
     """Changing profile or snapshot must stop old evidence from counting as current pass."""
 

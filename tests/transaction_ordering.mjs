@@ -24,4 +24,13 @@ assert.ok(texts(root).some(t=>t.includes('比較: 未判定')))
 renderOrdering(root,{result:res,report:null},{snapshot:'s2',profile:'p'})
 assert.equal(root.children.length,1)
 assert.equal(root.children[0].dataset.state,'stale')
+const jumps=[]
+const anchored={...res,findings:[{kind:'same-id-order-violation',id:'A',reason:'r',sourceAnchors:[{file:'spec.md',line:10}]},{kind:'duplicate-response',id:'A',reason:'r'}]}
+renderOrdering(root,{result:anchored,report:null},{snapshot:'s1',profile:'p'},a=>jumps.push(a))
+const findList=root.children.find(c=>c.dataset.table==='findings')
+const btns=findList.children.flatMap(li=>li.children.filter(c=>c.tag==='button'))
+assert.equal(btns.length,1)
+assert.equal(btns[0].dataset.anchorLine,'10')
+btns[0].onclick()
+assert.deepEqual(jumps,[{file:'spec.md',line:10}])
 console.log('ok')

@@ -326,6 +326,13 @@ def _draft_rule(contract, scope):
     return None
 
 
+def _draft_anchors(contract, scope):
+    for r in contract.get("orderingRules") or []:
+        if r.get("scope") == scope and r.get("sourceAnchors"):
+            return dict(sourceAnchors=r["sourceAnchors"])
+    return {}
+
+
 def analyze(contract, events):
     """Return per-ID timelines, outstanding counts, findings and unknowns."""
     same, diff = _draft_rule(contract, "same-id"), _draft_rule(contract, "different-id")
@@ -375,13 +382,15 @@ def analyze(contract, events):
                     if target is not mine[0]:
                         if same == "in-order":
                             find("same-id-order-violation", ev,
-                                 "same-ID completion out of accept order")
+                                 "same-ID completion out of accept order",
+                                 **_draft_anchors(contract, "same-id"))
                         elif same is None:
                             find("unknown", ev, "same-ID ordering rule not defined")
                     elif target is not open_[0]:
                         if diff == "in-order":
                             find("different-id-order-violation", ev,
-                                 "different-ID completion out of accept order")
+                                 "different-ID completion out of accept order",
+                                 **_draft_anchors(contract, "different-id"))
                         elif diff is None:
                             find("unknown", ev, "different-ID ordering rule not defined")
                     target["status"] = "done"
