@@ -114,6 +114,27 @@ def read_response(read_result, old, new, previous_output):
     return dict(status=read_result, value=value)
 
 
+def read_result(policy, old, new, previous):
+    """Expected read data for a same-address read/write; None when the policy gives no value."""
+    return read_response(policy, old, new, previous)["value"]
+
+
+def check_read(policy, old, new, previous, observed):
+    """pass/fail/unknown of observed read data against the policy, with evidence."""
+    expected = read_result(policy, old, new, previous)
+    evidence = dict(policy=policy, old=old, new=new, previous=previous, expected=expected, observed=observed)
+    if expected is None or observed is None:
+        return dict(result=UNKNOWN, evidence=evidence)
+    return dict(result="pass" if expected == observed else "fail", evidence=evidence)
+
+
+def evidence_state(run, profile, snapshot):
+    """current only when the run was made for the same profile and snapshot; otherwise stale."""
+    if run.get("profile") is None or run.get("snapshot") is None:
+        return UNKNOWN
+    return "current" if run["profile"] == profile and run["snapshot"] == snapshot else "stale"
+
+
 def memory_update(write_result, old, new):
     """Memory content after the cycle, decided from the write side only (independent of the read response)."""
     if write_result == "written":

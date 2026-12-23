@@ -61,7 +61,6 @@ class AT01Boundaries(unittest.TestCase):
         wrong = memory_obligations(dict(MEM, depth=7))
         self.assertNotEqual(sorted(r['scope']['address'] for r in of_kind(wrong, 'mem_boundary')), [0, 7])
 
-    @unittest.expectedFailure
     def test_expected_read_values_come_from_the_policy_in_the_product(self):
         mod = product('memory_contract')
         self.assertEqual(mod.read_result('old', old=0x12, new=0x34, previous=0x56), oracle_read('old', 0x12, 0x34, 0x56))
@@ -79,7 +78,6 @@ class AT02FaultDetection(unittest.TestCase):
         items = memory_obligations(dict(MEM, sameAddressPolicy='old'))
         self.assertFalse(of_kind(items, 'mem_same_address_undefined'))
 
-    @unittest.expectedFailure
     def test_injected_wrong_read_data_is_reported_with_evidence(self):
         mod = product('memory_contract')
         verdict = mod.check_read(policy='old', old=0x12, new=0x34, previous=0x56, observed=0x34)
@@ -118,7 +116,6 @@ class AT04Navigation(unittest.TestCase):
 
 
 class AT05Staleness(unittest.TestCase):
-    @unittest.expectedFailure
     def test_old_evidence_is_not_current_after_profile_or_snapshot_change(self):
         mod = product('memory_contract')
         run = dict(profile='P1', snapshot='S1', result='pass')
@@ -134,15 +131,12 @@ class MemD01toD03SameAddress(unittest.TestCase):
         mod = product('memory_contract')
         self.assertEqual(mod.read_result(policy, old=0x12, new=0x34, previous=0x56), expected)
 
-    @unittest.expectedFailure
     def test_d01_old_data(self):
         self.check('old', 0x12)
 
-    @unittest.expectedFailure
     def test_d02_new_data(self):
         self.check('new', 0x34)
 
-    @unittest.expectedFailure
     def test_d03_no_change_keeps_previous_output(self):
         self.check('no_change', 0x56)
 
@@ -172,7 +166,6 @@ class MemD05CrossDomain(unittest.TestCase):
     CROSS = dict(MEM, ports=[dict(id='w0', kind='w', domainRef='clkA'), dict(id='r0', kind='r', domainRef='clkB')],
                  sameAddressPolicy='old')
 
-    @unittest.expectedFailure
     def test_different_domain_collision_time_is_undefined_even_with_a_policy(self):
         items = memory_obligations(self.CROSS)
         self.assertTrue(of_kind(items, 'mem_cross_domain_collision_undefined'))
