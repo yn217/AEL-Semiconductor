@@ -175,6 +175,76 @@ def context_problems(context):
     return problems
 
 
+def context_identity(context):
+    """(snapshotId, profileId): two contexts differing in either are different evaluation identities."""
+    return (context.get('snapshotId'), context.get('profileId'))
+
+
+def context_mismatch_problems(expected, actual):
+    """Reject mixing results/bindings of another snapshot or profile; never merge them."""
+    problems = context_problems(expected) + context_problems(actual)
+    if problems:
+        return problems
+    return [f'{name} differs: {expected[name]!r} != {actual[name]!r}'
+            for name in ('snapshotId', 'profileId') if expected[name] != actual[name]]
+
+
+def _calls(root):
+    if isinstance(root, dict):
+        if root.get('kind') == 'call':
+            yield root
+        for child in root.get('children') or []:
+            yield from _calls(child)
+
+
+def function_version_problems(root, supported):
+    """supported: {function name: functionSpecVersion} supplied by the caller. The spec does not
+    define which versions exist, so a call whose version differs or is not listed is rejected."""
+    problems = []
+    for call in _calls(root):
+        name, version = call.get('function'), call.get('functionSpecVersion')
+        if name not in supported:
+            problems.append(f'{call.get("id")}: no supported version known for {name!r}')
+        elif supported[name] != version:
+            problems.append(f'{call.get("id")}: {name} spec version {version!r} != {supported[name]!r}')
+    return problems
+
+
+def unbound_refs(root, context):
+    """symbolRef/time pairs of ref nodes that have no binding in the context."""
+    bound = {(b['symbolRef'], b['at']['phase'], b['at']['cycleOffset']) for b in context.get('bindings', [])}
+    missing = []
+
+    def walk(node):
+        if not isinstance(node, dict):
+            return
+        ref = node.get('ref')
+        if node.get('kind') == 'ref' and isinstance(ref, dict):
+            key = (ref.get('symbolRef'), ref.get('phase'), ref.get('cycleOffset'))
+            if key not in bound and key not in missing:
+                missing.append(key)
+        for child in node.get('children') or []:
+            walk(child)
+    walk(root)
+    return missing
+
+
+def unknown_result(context, diagnostic_refs, dependency_refs=()):
+    return dict(status='unknown', diagnosticRefs=list(diagnostic_refs),
+                dependencyRefs=list(dependency_refs), inputDigest=context['inputDigest'])
+
+
+def result_if_evidence_missing(root, context):
+    """An EvalResult with status unknown when the context lacks evidence for any ref, else None
+    (meaning: not decided here). No value is produced from missing evidence."""
+    if tree_problems(root) or context_problems(context):
+        return None
+    missing = unbound_refs(root, context)
+    if not missing:
+        return None
+    return unknown_result(context, [f'UNBOUND:{s}@{p}+{c}' for s, p, c in missing], [s for s, _, _ in missing])
+
+
 def result_problems(result):
     if not isinstance(result, dict):
         return ['EvalResult must be an object']
