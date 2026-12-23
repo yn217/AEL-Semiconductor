@@ -143,6 +143,37 @@ export function timelineWaves(grid,rows=grid.rows){
   return lanes
 }
 
+// Request, accept, abort and release are separate markers; each transaction key stays its own row.
+export const lifecycleMarkerLabels={request:'受付前 (request)',accept:'受付済み (accept)',abort:'キャンセル (abort)',release:'解放 (release)'}
+export function lifecycleRows(lifecycle){
+  const kinds=Object.keys(lifecycleMarkerLabels)
+  return (lifecycle?.transactions||[]).map(t=>({
+    key:t.transactionKey.map(v=>v===null?'(未受付)':String(v)).join(' / '),
+    state:t.state,
+    markers:(t.markers||[]).filter(m=>kinds.includes(m.kind)).map(m=>({
+      eventId:m.eventId,kind:m.kind,label:lifecycleMarkerLabels[m.kind],
+      order:m.orderKnown?m.order:null})),
+    findings:(t.findings||[]).map(f=>f.obligationRef+' · '+f.status)}))
+}
+export function lifecycleSection(lifecycle){
+  const rows=lifecycleRows(lifecycle)
+  if(!rows.length)return null
+  const box=document.createElement('section')
+  box.setAttribute('aria-label','Transaction ライフサイクル')
+  const head=document.createElement('h3');head.textContent='Transaction ライフサイクル（候補・未検証）';box.append(head)
+  for(const row of rows){
+    const p=document.createElement('p');p.dataset.transaction=row.key
+    p.append(row.key+' · '+row.state+' ')
+    for(const m of row.markers){
+      const b=document.createElement('span');b.dataset.marker=m.kind;b.dataset.event=m.eventId
+      b.textContent='['+m.label+(m.order===null?' · 順序不明':' · #'+m.order)+']';p.append(b,' ')
+    }
+    if(row.findings.length)p.append('· '+row.findings.join(', '))
+    box.append(p)
+  }
+  return box
+}
+
 export function interactionFindingView(findings,expectations,inspect){
   if(!findings?.length)return null
   const box=document.createElement('details'), summary=document.createElement('summary')
@@ -969,6 +1000,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       const data=await get({case:id,start:String(start),size:'50'},signal), c=data.case, out=el('timeline')
       out.append(node('h3',c.id+' · '+c.title),node('p','初期条件 · '+c.initial))
       out.append(action('動作・時間関係の候補を編集',()=>editCase(id)))
+      const lifecycle=lifecycleSection(c.lifecycle);if(lifecycle)out.append(lifecycle)
       const relations=node('details','')
       relations.append(node('summary','時間関係・資源関係'))
       function occurrenceButton(key){
