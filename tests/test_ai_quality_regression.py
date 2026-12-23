@@ -1,5 +1,6 @@
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -168,6 +169,32 @@ class RegressionTests(unittest.TestCase):
         self.assertEqual([r['id'] for r in m['runs']], ['r1'])
         self.assertEqual([e['reason'] for e in m['excluded']], ['demo', 'demo', 'not_measured'])
         self.assertIn('r1', dump_manifest(m))
+
+    def test_save_manifest_writes_file_without_demo(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'manifest.json'
+            q.save_manifest(p, [dict(id='r1', goldDigest='g', profileId='p', metrics={'p': 1}),
+                                dict(id='r2', demo=True, metrics={'p': 2})])
+            data = q.load_manifest(p)
+        self.assertEqual([r['id'] for r in data['runs']], ['r1'])
+        self.assertEqual(data['runs'][0]['profileId'], 'p')
+        self.assertEqual(data['excluded'], [dict(id='r2', reason='demo')])
+
+    def test_save_manifest_refuses_when_nothing_measured(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'manifest.json'
+            with self.assertRaises(ValueError):
+                q.save_manifest(p, [dict(id='r1', demo=True, metrics={}), dict(id='r2')])
+            self.assertFalse(p.exists())
+
+    def test_compare_profile_and_gold_version_mismatch_incomparable(self):
+        base = dict(goldDigest='g', profileId='p1', goldVersion='1', cases={'a': dict(passed=True)})
+        self.assertEqual(compare_runs(base, dict(base))['status'], 'compared')
+        self.assertEqual(compare_runs(base, dict(base, profileId='p2'))['status'], 'incomparable')
+        self.assertEqual(compare_runs(base, dict(base, goldVersion='2'))['status'], 'incomparable')
+        no_profile = {k: v for k, v in base.items() if k != 'profileId'}
+        self.assertEqual(compare_runs(base, no_profile)['status'], 'incomparable')
+        self.assertEqual(compare_runs(no_profile, dict(no_profile))['status'], 'compared')
 
 
 def ev(inputs, obs, **kw):

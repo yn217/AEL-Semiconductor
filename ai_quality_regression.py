@@ -9,7 +9,7 @@ result:    {caseId, status:'ok'|'partial'|'failed'|'unprocessed', candidates:[
             canonicalChanged?:bool}
 Missing results count as unprocessed; they are never dropped from denominators.
 
-88 §7.3 regression rules (below): pure functions; no I/O, no approval.
+88 §7.3 regression rules (below): pure functions, except save_manifest/load_manifest; no approval.
 """
 import json
 from collections import deque
@@ -226,6 +226,11 @@ def compare_runs(before, after):
     if not before.get('goldDigest') or before.get('goldDigest') != after.get('goldDigest'):
         return dict(status='incomparable', reason='goldDigest differs or missing',
                     newFalsePositives={}, improvements=[], regressions=[], unmatched=[])
+    for key in ('profileId', 'goldVersion'):
+        if (key in before or key in after) and (
+                not before.get(key) or before.get(key) != after.get(key)):
+            return dict(status='incomparable', reason='%s differs or missing' % key,
+                        newFalsePositives={}, improvements=[], regressions=[], unmatched=[])
     b, a = before.get('cases', {}), after.get('cases', {})
     new_fp, improved, regressed = {}, [], []
     for cid in sorted(set(b) & set(a)):
@@ -265,12 +270,32 @@ def build_run_manifest(runs):
         elif r.get('metrics') is None:
             excluded.append(dict(id=r.get('id'), reason='not_measured'))
         else:
-            kept.append(dict(id=r['id'], goldDigest=r.get('goldDigest'), metrics=r['metrics']))
+            entry = dict(id=r['id'], goldDigest=r.get('goldDigest'), metrics=r['metrics'])
+            for key in ('profileId', 'goldVersion'):
+                if key in r:
+                    entry[key] = r[key]
+            kept.append(entry)
     return dict(runs=kept, excluded=excluded)
 
 
 def dump_manifest(manifest):
     return json.dumps(manifest, sort_keys=True, ensure_ascii=False)
+
+
+def save_manifest(path, runs):
+    """Build the manifest (DEMO/unmeasured excluded) and write it to path as UTF-8 JSON.
+    Refuses to write when no measured run remains, so an empty manifest is never saved."""
+    manifest = build_run_manifest(runs)
+    if not manifest['runs']:
+        raise ValueError('No measured runs to save')
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(dump_manifest(manifest))
+    return manifest
+
+
+def load_manifest(path):
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
 
 
 # IP別独立Oracleの共通契約 (docs/ip-independent-oracle-contract.md, v0.34 候補)。
