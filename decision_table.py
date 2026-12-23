@@ -214,6 +214,25 @@ def arbitration_candidate_rows(table_id, profile_id, rows, kind="decision"):
     return out, registrations
 
 
+def dft_candidate_rows(table_id, profile_id, result, families=None):
+    """Register dft_contract_exploration.explore() candidates (docs/49 9.3) as unverified rows.
+
+    Only unexplored and stale candidates are registered; unknown, explored and not_applicable ones are
+    skipped. families limits the registration. Returns (rows, registrations) with candidate id -> row id."""
+    out, registrations = [], {}
+    for item in result["candidates"]:
+        if item["status"] not in ("unexplored", "stale") or (families is not None and item["family"] not in families):
+            continue
+        selections = {"dftFamily": item["family"], "dftCandidate": item["id"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["id"], scope=dict(item["scope"]),
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return out, registrations
+
+
 def soc_candidate_rows(table_id, profile_id, rows):
     """Register SoC cross-IP candidates (soc_exploration.evaluate()["rows"]) as unverified rows.
 

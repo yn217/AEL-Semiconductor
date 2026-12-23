@@ -274,6 +274,15 @@ def map_arbitration_candidates_to_obligations(registrations, mapping, obligation
         registrations, mapping, known_obligation_ids(obligations, profile_id))
 
 
+def map_dft_candidates_to_obligations(registrations, mapping, obligations, profile_id):
+    """Map registered DFT/Scan/MBIST candidates (docs/49 9.3) to real 09 obligations.
+
+    mapping is reviewer-supplied {candidate id: [obligation ids]}; nothing is inferred from obligation
+    text. Unknown, other-profile or deprecated obligation IDs leave the candidate unmapped."""
+    return map_interrupt_candidates_to_obligations(
+        registrations, mapping, known_obligation_ids(obligations, profile_id))
+
+
 def map_soc_candidates_to_obligations(registrations, evaluated_rows, known_obligation_ids):
     """Map registered SoC cross-IP candidates to 09 obligations.
 

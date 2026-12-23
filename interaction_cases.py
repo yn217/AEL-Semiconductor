@@ -174,6 +174,21 @@ def arbitration_interaction_candidates(table_id, profile_id, rows):
             registrations)
 
 
+DFT_INTERACTION_FAMILIES = ("scan_enable_clock_reset", "mbist_start_functional", "done_repair", "fail_recovery")
+
+
+def dft_interaction_candidates(table_id, profile_id, result):
+    """Register the "x" families of dft_contract_exploration.explore() (docs/49 9.3) for 34.
+
+    mode entry/exit is a single-mode pair and stays in 33 only. Timing and resource relations stay
+    undeclared and behavior is never verified. Returns (candidates, registrations)."""
+    from decision_table import dft_candidate_rows
+    registered, registrations = dft_candidate_rows(table_id, profile_id, result, DFT_INTERACTION_FAMILIES)
+    return ([dict(id=r["id"], candidateId=r["candidateId"], family=r["selections"]["dftFamily"], scope=r["scope"],
+                  timing="unknown", resource="unknown", behaviorVerified=False) for r in registered],
+            registrations)
+
+
 def split_ref_pairs(split, ref_domains):
     """Pair the refs of a condition split by clock domain; refs in different (or undeclared)
     domains stay unexpanded and no timing relation is inferred between them."""
