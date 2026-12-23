@@ -65,5 +65,62 @@ class Exploration(unittest.TestCase):
         self.assertEqual(r["cases"][0]["expectations"]["fieldUpdate"]["value"], "unknown")
 
 
+class NoRuleAxesAndRegistration(unittest.TestCase):
+    def test_every_no_rule_axis_stays_unknown_and_is_declared(self):
+        self.assertEqual(set(rme.NO_RULE_AXES),
+                         {"hit_miss", "alignment", "permission", "lock_write", "shadow_commit_reset", "read_hw_update"})
+        for axis in rme.NO_RULE_AXES:
+            r = rme.explore(REG, explored(axis, old=1, data=2, address=0x3, locked=True, shadowPending=True))
+            self.assertEqual(r["axes"][axis]["derivation"], "none")
+            for key in rme.EXPECTATIONS:
+                self.assertEqual(r["cases"][0]["expectations"][key]["value"], "unknown", (axis, key))
+            self.assertFalse(r["cases"][0]["behaviorVerified"])
+        self.assertEqual(rme.explore(REG, {})["axes"]["byte_enable"]["derivation"], "csr_model")
+
+    def test_boundary_lock_write_and_shadow_commit_reset_use_only_anchored_values(self):
+        for axis in ("lock_write", "shadow_commit_reset", "read_hw_update", "alignment", "hit_miss"):
+            given = dict(fieldUpdate=dict(value=dict(A=1)), nonTargetBits=dict(value=0, anchorRefs=["ANC-9"]))
+            r = rme.explore(REG, explored(axis, expected=given))
+            e = r["cases"][0]["expectations"]
+            self.assertEqual(e["fieldUpdate"]["value"], "unknown")
+            self.assertEqual(e["nonTargetBits"]["value"], 0)
+            self.assertEqual(e["nonTargetBits"]["basis"], ["ANC-9"])
+            self.assertEqual(e["response"]["value"], "unknown")
+
+    def test_registration_and_obligation_mapping(self):
+        from types import SimpleNamespace
+        from interaction_cases import register_csr_candidates
+        from coverage_report import map_csr_candidates
+        decl = dict(explored("lock_write"), alignment=dict(status="not_applicable", reason="byte bus", anchorRefs=["A"]))
+        r = rme.explore(REG, decl, {"lock_write": ["OB1", "OB-X"]}, "p", "v1")
+        reg = register_csr_candidates(r, "p", "v1")
+        self.assertEqual(reg["rejected"], [])
+        self.assertEqual(len(reg["registered"]), len(rme.AXES))
+        by = {c["id"]: c for c in reg["registered"]}
+        self.assertEqual(by["CSR-lock_write-1"]["unknownChannels"], ["fieldUpdate", "nonTargetBits", "response"])
+        self.assertEqual(by["CSR-hit_miss"]["explorationState"], "unexplored")
+        self.assertEqual(by["CSR-alignment"]["explorationState"], "not_applicable")
+        self.assertTrue(all(c["reviewState"] == "candidate" for c in by.values()))
+        model = SimpleNamespace(profile="p", by_kind={"VerificationObligation": [dict(id="OB1", profileId="p"),
+                                                                                 dict(id="OB2", profileId="p")]})
+        res = map_csr_candidates(model, reg["registered"])
+        self.assertEqual(res["mapped"], {"CSR-lock_write-1": ["OB1"]})
+        self.assertEqual(res["danglingRefs"], {"CSR-lock_write-1": ["OB-X"]})
+        self.assertIn("CSR-alignment", res["outOfScope"])
+        self.assertIn("CSR-hit_miss", res["unmapped"])
+        self.assertNotIn("CSR-alignment", res["unmapped"])
+        self.assertEqual(res["obligationsWithoutCandidate"], ["OB2"])
+
+    def test_profile_and_version_differences_are_rejected(self):
+        from interaction_cases import register_csr_candidates
+        r = rme.explore(REG, explored("lock_write"), None, "p", "v1")
+        for args, reason in ((("other", "v1"), "profile_mismatch"), (("p", "v2"), "version_mismatch")):
+            out = register_csr_candidates(r, *args)
+            self.assertEqual(out["registered"], [])
+            self.assertEqual(out["rejected"][0]["reason"], reason)
+        self.assertEqual(register_csr_candidates(rme.explore(REG, {}), "p")["rejected"][0]["reason"], "profile_mismatch")
+        self.assertEqual(register_csr_candidates(r, "p")["rejected"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -251,6 +251,11 @@ def map_coherency_candidates(model, registered):
     return map_numeric_candidates(model, registered)
 
 
+def map_csr_candidates(model, registered):
+    """Map registered CSR candidates to 09 obligations by explicit ref; not_applicable ones are listed apart as outOfScope."""
+    return map_configuration_candidates(model, registered)
+
+
 FUNCTIONAL_COVERAGE_SCHEMA =Path(__file__).resolve().parent / "schemas/functional-coverage-candidate.schema.json"
 
 

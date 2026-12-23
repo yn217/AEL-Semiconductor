@@ -349,6 +349,34 @@ def register_coherency_candidates(result, profile_id, snapshot=None):
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
 
 
+def register_csr_candidates(result, profile_id, spec_version=None):
+    """Register docs/37 s8.3 register_map_exploration.explore output as 33-35 combination candidates.
+
+    Every axis is registered (explored cases one by one; unexplored/not_applicable axes as one entry) with the axis
+    obligationRefs given by the caller; nothing is inferred. A result for another profile/spec version is returned
+    as `rejected`. Expectations that stay unknown are listed in unknownChannels. Registration never marks anything
+    approved or verified.
+    """
+    if result.get("profileId") != profile_id:
+        return dict(registered=[], rejected=[dict(id="*", reason="profile_mismatch")], behaviorVerified=False)
+    if spec_version is not None and result.get("specVersion") != spec_version:
+        return dict(registered=[], rejected=[dict(id="*", reason="version_mismatch")], behaviorVerified=False)
+    cases = {c["id"]: c for c in result["cases"]}
+    registered = []
+    for axis, info in result["axes"].items():
+        common = dict(source="csr_contract", kind=axis, profileId=profile_id, specVersion=result.get("specVersion"),
+                      reviewState="candidate", obligationRefs=list(info["obligationRefs"]))
+        if info["status"] == "explored":
+            for cid in info["caseIds"]:
+                unknown = sorted(k for k, v in cases[cid]["expectations"].items() if v["value"] == "unknown")
+                registered.append(dict(common, id=cid, explorationState="explored", reason=None,
+                                       unknownChannels=unknown))
+        else:
+            registered.append(dict(common, id=f"CSR-{axis}", explorationState=info["status"],
+                                   reason=info.get("reason"), unknownChannels=[]))
+    return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=[], behaviorVerified=False)
+
+
 def interaction_diagnostics(expectations, resolved_anchors):
     """Report candidate gaps without deriving behavior from RTL or prose."""
     findings, literals = [], {}
