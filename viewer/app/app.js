@@ -39,6 +39,8 @@ import {setupAnchorScrollSync,createScrollAnchorResolver} from '../rendering/anc
 import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from '../rendering/trace-edges.mjs'
 import {setupProjectSettings} from '../services/project-settings.js'
 import {setupAntecedentCoverage} from '../features/gap-review/antecedent-coverage.mjs'
+import {createWorkspace,tabKey} from '../components/multi-pane.mjs'
+import {mountMultiPanePanel} from '../components/multi-pane-panel.mjs'
 import {setupSplitLayout,setupCompareLayout,threePaneAvailable} from '../components/split-layout.mjs'
 import {reconcileSourceRows,anchorPreviewWindow,linkedSpanFirstColumn,linkedSpanLastLine} from '../features/spec-rtl/source-window.mjs'
 import {comparePresets,comparisonPreset,initialComparisonCheckpoint} from '../features/spec-rtl/compare-presets.mjs'
@@ -4991,6 +4993,16 @@ $('jump').onchange=e=>choose(db.get(e.target.value))
 $('back').onclick=()=>moveHistory(pos-1)
 $('next').onclick=()=>moveHistory(pos+1)
 $('swap').onclick=()=>{swapped=!swapped;render()}
+{
+  const context={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId}
+  const tab=artifactId=>({artifactId,viewKind:'source',snapshotId:context.snapshotId,profileId:context.profileId})
+  const key=artifactId=>tabKey(tab(artifactId))
+  window.saelMultiPane=mountMultiPanePanel({document,root:$('multi-pane-panel'),
+    workspace:createWorkspace({context,panes:[
+      {id:'L',tabs:[tab('spec')],activeTab:key('spec')},{id:'R',tabs:[tab('right')],activeTab:key('right')}]}),
+    available:entry=>entry?.snapshotId===snapshot.snapshotId&&entry?.profileId===snapshot.profileId,
+    openCurrent:()=>{$('notice').textContent='現行版 '+snapshot.snapshotId+' を表示しています'}})
+}
 const narrowViewport=matchMedia('(max-width: 900px)')
 function setMobilePane(pane){
   $('workspace').dataset.mobilePane=pane

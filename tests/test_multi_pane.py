@@ -113,6 +113,19 @@ for _n, _f in list(globals().items()):
         setattr(MultiPaneTests, _n, _wrap(_f))
 
 
+class MultiPanePanelTests(unittest.TestCase):
+    def test_node_panel(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.fail("node is required (not installed)")
+        p = subprocess.run([node, os.path.join(os.path.dirname(__file__), "multi_pane_panel.mjs")],
+                           capture_output=True, text=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("multi-pane panel: ok", p.stdout)
+
+
 class SelectionEventViewerTests(unittest.TestCase):
     def test_node_selection_event(self):
         import shutil
