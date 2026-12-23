@@ -531,6 +531,64 @@ class IRStore:
                 if any((m[k]["layer"], m[k]["id"]) == (layer, node_id) for k in ("fromRef", "toRef"))]
 
 
+def make_node(kind, sourceSpans=None, reason=None, layer="syntax", snapshotId=None, profileId=None, adapter="ir"):
+    spans = list(sourceSpans or [])
+    if not spans and not reason:
+        raise IRError("IR-SPAN", "原文位置の無いノードには生成理由が必要")
+    origin = {"adapter": adapter, "inputDigest": "none", "sourceSpans": spans}
+    if reason:
+        origin["generatedReason"] = reason
+    digest = sha256(json.dumps([kind, layer, snapshotId, profileId, spans, reason], sort_keys=True).encode()).hexdigest()
+    node = {"id": "N-" + digest[:12], "kind": kind, "layer": layer, "origin": origin}
+    if snapshotId is not None:
+        node["snapshotId"] = snapshotId
+    if profileId is not None:
+        node["profileId"] = profileId
+    return node
+
+
+def link(nodes):
+    nodes = list(nodes)
+    if len({(n.get("snapshotId"), n.get("profileId")) for n in nodes}) > 1:
+        raise IRError("IR-XVERSION", "異なる snapshot/profile の混用は不可")
+    return nodes
+
+
+def unresolved_type(module, port):
+    return {"kind": "Type", "typeKind": "Unknown", "width": None, "widthState": "unknown",
+            "reason": "unresolved module %s: width of port %s is not defined" % (module, port)}
+
+
+def load_manual_cases(path):
+    """Read M2 manual operation-combination cases (docs/33-36) as intent-layer candidates.
+
+    The cases carry their own specificationState/verificationState/executionState; none is
+    promoted. Missing states stay "unknown" instead of being inferred.
+    """
+    with open(path, encoding="utf-8") as f:
+        data = json.load(f)
+    cases = data.get("cases") if isinstance(data, dict) else None
+    if not isinstance(cases, list):
+        raise IRError("cases が配列でない")
+    nodes = []
+    for case in cases:
+        if not isinstance(case, dict):
+            raise IRError("case はobject")
+        _text(case, "id")
+        ops = case.get("operations")
+        if not isinstance(ops, list) or not ops or not all(isinstance(o, str) and o for o in ops):
+            raise IRError("%s: operations が不正" % case["id"])
+        node = {"id": case["id"], "kind": "OperationCombinationCase", "layer": "intent",
+                "operations": list(ops), "relation": case.get("relation", "unknown"),
+                "requirements": list(case.get("requirements", [])), "expected": case.get("expected"),
+                "specificationState": case.get("specificationState", "unknown"),
+                "verificationState": case.get("verificationState", "unknown"),
+                "executionState": case.get("executionState", "unknown")}
+        validate_store_node(node)
+        nodes.append(node)
+    return nodes
+
+
 SCHEMA = candidate_schema()
 _VALIDATOR = Draft202012Validator({k: v for k, v in SCHEMA.items() if k != "allOf"})
 

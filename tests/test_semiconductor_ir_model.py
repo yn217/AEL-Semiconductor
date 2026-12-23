@@ -410,5 +410,87 @@ class SchemaTest(unittest.TestCase):
         self.assertTrue(list(v.iter_errors({k: x for k, x in SAMPLES[2].items() if k != "typeRef"})))
 
 
+CASES = ROOT / "tests/contracts/operation-combination-cases.json"
+
+
+class ManualCaseReuseTest(unittest.TestCase):
+    def test_cases_load_as_intent_nodes_and_enter_store(self):
+        nodes = ir.load_manual_cases(CASES)
+        raw = json.loads(CASES.read_text(encoding="utf8"))["cases"]
+        self.assertEqual([n["id"] for n in nodes], [c["id"] for c in raw])
+        s = IRStore()
+        for n in nodes:
+            self.assertEqual(n["layer"], "intent")
+            s.add(n)
+        self.assertEqual(s.get("intent", raw[0]["id"])["operations"], raw[0]["operations"])
+
+    def test_states_are_carried_not_promoted(self):
+        for n in ir.load_manual_cases(CASES):
+            self.assertNotIn(n["verificationState"], ("pass", "verified"))
+            self.assertNotEqual(n["executionState"], "pass")
+
+    def test_missing_states_are_unknown(self):
+        p = Path(self._tmp()) / "c.json"
+        p.write_text(json.dumps({"cases": [{"id": "X1", "operations": ["a"]}]}), encoding="utf8")
+        n = ir.load_manual_cases(p)[0]
+        self.assertEqual((n["relation"], n["specificationState"], n["verificationState"], n["executionState"]),
+                         ("unknown",) * 4)
+
+    def test_bad_input_rejected(self):
+        for bad in ({"cases": "x"}, {"cases": [{"id": "X", "operations": []}]}, {"cases": [{"operations": ["a"]}]}):
+            p = Path(self._tmp()) / "b.json"
+            p.write_text(json.dumps(bad), encoding="utf8")
+            with self.assertRaises(IRError):
+                ir.load_manual_cases(p)
+
+    def test_not_mixed_into_record_schema_v1(self):
+        text = (ROOT / "schemas/record.schema.json").read_text(encoding="utf8")
+        self.assertNotIn("OperationCombinationCase", text)
+
+    def _tmp(self):
+        import tempfile
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        return d.name
+
+
+class InsufficientEvidenceTest(unittest.TestCase):
+    def _store(self):
+        s = IRStore(); s.add(intent()); s.add(syn()); return s
+
+    def test_structural_mapping_defaults_to_unknown(self):
+        s = self._store()
+        for basis, extra in (("structural", {}), ("name", {}), ("trace", {"traceRef": "T1"})):
+            s.add_mapping({"id": "m-" + basis, "fromRef": ref("intent", "u1"), "toRef": ref("syntax", "u1"), "basis": basis, **extra})
+        self.assertEqual({m["functionalMatch"] for m in s.mappings_for("intent", "u1")}, {"unknown"})
+
+    def test_functional_match_cannot_be_asserted(self):
+        s = self._store()
+        for v in ("match", "verified", True):
+            with self.assertRaises(IRError):
+                s.add_mapping({"id": "m" + str(v), "fromRef": ref("intent", "u1"), "toRef": ref("syntax", "u1"),
+                               "basis": "structural", "functionalMatch": v})
+
+    def test_trace_basis_without_trace_ref_rejected(self):
+        with self.assertRaises(IRError):
+            self._store().add_mapping({"id": "m", "fromRef": ref("intent", "u1"), "toRef": ref("syntax", "u1"), "basis": "trace"})
+
+    def test_unresolved_type_and_generated_node_are_explicit(self):
+        t = ir.unresolved_type("missing", "a")
+        self.assertEqual((t["width"], t["widthState"]), (None, "unknown"))
+        with self.assertRaises(IRError):
+            ir.make_node("Assignment", [], None)
+        self.assertEqual(ir.make_node("Assignment", [], "gen")["origin"]["generatedReason"], "gen")
+        self.assertEqual(ir.make_node("A", [], "r"), ir.make_node("A", [], "r"))
+
+    def test_link_rejects_mixed_snapshot_and_profile(self):
+        a = ir.make_node("S", [], "r", snapshotId="S1", profileId="P1")
+        with self.assertRaises(IRError):
+            ir.link([a, ir.make_node("S", [], "r", snapshotId="S2", profileId="P1")])
+        with self.assertRaises(IRError):
+            ir.link([a, ir.make_node("S", [], "r", snapshotId="S1", profileId="P2")])
+        self.assertEqual(len(ir.link([a, a])), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

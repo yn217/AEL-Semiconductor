@@ -96,7 +96,6 @@ class SemiconductorIrAcceptance(unittest.TestCase):
         sccs = m.signal_sccs([("x", "y"), ("y", "x"), ("y", "z")])
         self.assertIn({"x", "y"}, [set(s) for s in sccs])
 
-    @unittest.expectedFailure
     def test_IR_D06_unresolved_blackbox_width_is_unknown_not_zero(self):
         result = elaborate("module top; wire w; missing u(.a(w)); endmodule\n")
         self.assertEqual(result["status"], "error")  # no invented blackbox ports (ELAB-D07)
@@ -106,7 +105,6 @@ class SemiconductorIrAcceptance(unittest.TestCase):
         self.assertEqual(t["widthState"], "unknown")
         self.assertTrue(t["reason"])
 
-    @unittest.expectedFailure
     def test_IR_D07_generated_node_without_span_is_explicit(self):
         m = ir()
         node = m.make_node(kind="Assignment", sourceSpans=[], reason="generate-expansion")
@@ -132,7 +130,6 @@ class SemiconductorIrAcceptance(unittest.TestCase):
         self.assertEqual(m.slice_bits(width=16, msb=7, lsb=0), dict(lsbOffset=0, length=8))
         self.assertEqual(m.unresolved_type("missing", "a")["widthState"], "unknown")
 
-    @unittest.expectedFailure
     def test_SYS_89_02_mixed_snapshot_or_profile_is_rejected(self):
         m = ir()
         a = m.make_node(kind="Signal", snapshotId="S1", profileId="P1", sourceSpans=[], reason="t")
