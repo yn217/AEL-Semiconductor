@@ -44,7 +44,7 @@ class SpecExpressionTest(unittest.TestCase):
                          '(count >= 2 || ready == 1\'b1)')
 
     def test_unknown_is_preserved(self):
-        for text in ('', 'a = 1', 'a &&', '(a', "1'bF", 'a + b', '\u7a7aの場合'):
+        for text in ('', 'a = 1', 'a &&', '(a', "1'bF", 'a + * b', 'a +', '\u7a7aの場合'):
             with self.subTest(text=text):
                 result = parse_condition(text)
                 self.assertEqual(result['kind'], 'unknown')

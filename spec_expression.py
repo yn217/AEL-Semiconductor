@@ -6,8 +6,9 @@ type inference, four-state evaluation or natural-language interpretation.
 import re
 
 TOKEN = re.compile(r"\s+|[0-9]+'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+"
-                   r"|[0-9]+|[A-Za-z_][A-Za-z0-9_]*|&&|\|\||===|!==|==|!=|<=|>=|[!<>()~&^|]")
-OPS = {'||': (1, 'or'), '&&': (2, 'and'), '|': (3, 'bit_or'), '^': (4, 'bit_xor'),
+                   r"|[0-9]+|[A-Za-z_][A-Za-z0-9_]*|&&|\|\||===|!==|==|!=|<=|>=|[!<>()~&^|+\-*/%,]")
+OPS = {'*': (10, 'mul'), '/': (10, 'div'), '%': (10, 'mod'), '+': (9, 'add'), '-': (9, 'sub'),
+'||': (1, 'or'), '&&': (2, 'and'), '|': (3, 'bit_or'), '^': (4, 'bit_xor'),
        '&': (5, 'bit_and'), '==': (6, 'eq'), '!=': (6, 'ne'),
        '===': (6, 'case_eq'), '!==': (6, 'case_ne'),
        '<': (7, 'lt'), '<=': (7, 'le'), '>': (7, 'gt'), '>=': (7, 'ge')}
@@ -53,9 +54,13 @@ def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32):
         raw, start, end = tokens[cursor]
         cursor += 1
         if raw in ('!', '~'):
-            child = expression(8, depth+1)
+            child = expression(11, depth+1)
             left = dict(kind='not' if raw == '!' else 'bit_not', operand=child,
                         startByte=start, endByte=child['endByte'])
+        elif raw == '-' and cursor < len(tokens) and tokens[cursor][0].isdigit() and tokens[cursor][1] == end:
+            left = dict(kind='literal', text='-' + tokens[cursor][0], startByte=start,
+                        endByte=tokens[cursor][2], type='unknown')
+            cursor += 1
         elif raw == '(':
             child = expression(1, depth+1)
             if cursor >= len(tokens) or tokens[cursor][0] != ')':
@@ -64,7 +69,25 @@ def parse_condition(text, max_chars=4096, max_tokens=256, max_depth=32):
             cursor += 1
             left = dict(kind='group', operand=child, startByte=start, endByte=end)
         elif raw[0].isalpha() or raw[0] == '_':
-            left = dict(kind='ref', text=raw, startByte=start, endByte=end, type='unknown')
+            if cursor < len(tokens) and tokens[cursor][0] == '(':
+                cursor += 1
+                args = []
+                if cursor < len(tokens) and tokens[cursor][0] == ')':
+                    end = tokens[cursor][2]
+                    cursor += 1
+                else:
+                    while True:
+                        args.append(expression(1, depth+1))
+                        if cursor >= len(tokens) or tokens[cursor][0] not in (',', ')'):
+                            raise ValueError
+                        closing = tokens[cursor][0] == ')'
+                        end = tokens[cursor][2]
+                        cursor += 1
+                        if closing:
+                            break
+                left = dict(kind='call', name=raw, args=args, startByte=start, endByte=end)
+            else:
+                left = dict(kind='ref', text=raw, startByte=start, endByte=end, type='unknown')
         elif raw[0].isdigit():
             if "'" in raw:
                 width, literal = raw.split("'", 1)
@@ -177,6 +200,8 @@ def acceptance_references(acceptance, descriptions):
         for key in ('left', 'right', 'operand'):
             if key in tree:
                 visit(tree[key], aid)
+        for arg in tree.get('args', []):
+            visit(arg, aid)
     for ac, description in zip(acceptance, descriptions):
         for signal in ac['observables']:
             add(signal, 'observable', ac['id'])

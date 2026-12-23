@@ -106,10 +106,16 @@ class ExpressionEngineTest(unittest.TestCase):
         self.assertEqual(codes(analyze('a && b', scope={'a': ('Int',), 'b': ('Bool',)})), ['NOT_BOOL'])
 
     def test_unsupported_and_code_like_input_never_runs(self):
-        for text in ('__import__("os")', 'a.b == 1', 'open(f)', 'http://x', 'a + 1',
+        for text in ('__import__("os")', 'a.b == 1', 'http://x',
                      'when full then reject', '', 'a == 1; b'):
             r = analyze(text, dict(a=I(1)))
             self.assertEqual((r['status'], r['stage']), ('unsupported', 'parse'), text)
+        r = analyze('open(f)', dict(a=I(1)))
+        self.assertEqual((r['status'], r['stage'], codes(r)), ('unsupported', 'operations', ['FUNCTION_NOT_ALLOWED']))
+        r = analyze('a + 1', dict(a=I(1)))
+        self.assertEqual((r['status'], r['value']['value']), ('value', 2))
+        r = analyze("a + 1", dict(a=bits('01')))
+        self.assertEqual((r['status'], codes(r)), ('unsupported', ['BITS_ARITHMETIC']))
 
     def test_limits(self):
         self.assertEqual(analyze("a == 4097'b0", {})['status'], 'limit')

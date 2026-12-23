@@ -66,7 +66,7 @@ class SolverAcceptance(unittest.TestCase):
         self.assertEqual(big['status'], 'timeout')
         self.assertEqual(solve(task('satisfiability', ['y < 4']))['status'], 'unknown')
         self.assertEqual(reach(counter(3, maxAssignments=2))['status'], 'timeout')
-        arithmetic = dict(counter(3), transition=['next_s == s + 1'])  # unsupported syntax is not 'unreachable'
+        arithmetic = dict(counter(3), transition=['next_s == s << 1'])  # unsupported syntax is not 'unreachable'
         self.assertEqual(reach(arithmetic)['status'], 'unknown')
         cache = SolverCache()
         t = dict(task('satisfiability', ['x < 4'], maxAssignments=2), snapshotId='S', profileId='P')

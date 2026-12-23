@@ -25,7 +25,9 @@ class EvalConditionCli(unittest.TestCase):
             (("a == 8'd5", "a=8'd5"), 0, 'value', None),
             (("a == 8'd5", "a=8'b0000x101"), 3, 'unknown', 'FOUR_STATE'),
             (("a == 8'd5",), 3, 'unknown', 'UNOBSERVED'),
-            (("a + 1 == 2", "a=1"), 3, 'unsupported', 'UNSUPPORTED_SYNTAX'),
+            (("a << 1 == 2", "a=1"), 3, 'unsupported', 'UNSUPPORTED_SYNTAX'),
+            (("a + 1 == 2", "a=1"), 0, 'value', None),
+            (("a / 0 == 2", "a=1"), 3, 'error', 'DIV_ZERO'),
             (("a == 4'd5", "a=8'd5"), 3, 'error', 'WIDTH_MISMATCH'),
             (("a == 99999'd1", "a=1"), 3, 'limit', 'WIDTH_LIMIT'),
         ]

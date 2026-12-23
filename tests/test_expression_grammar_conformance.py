@@ -65,9 +65,8 @@ class EbnfRules(unittest.TestCase):
 
 
 class EbnfGapsInParser(unittest.TestCase):
-    """EBNF accepts these; the parser does not yet (arithmetic, unary minus, calls)."""
+    """EBNF accepts unary minus on any operand; the parser only takes it directly before a decimal literal."""
 
-    @unittest.expectedFailure
     def test_sum_and_product_rules(self):
         self.assertEqual(kind('a + b * c'), 'add')
 
@@ -75,12 +74,11 @@ class EbnfGapsInParser(unittest.TestCase):
     def test_unary_minus(self):
         self.assertNotEqual(kind('-a'), 'unknown')
 
-    @unittest.expectedFailure
     def test_function_call_primary(self):
         self.assertNotEqual(kind('wrap_inc(wr_ptr, DEPTH)'), 'unknown')
 
     def test_gaps_are_reported_unsupported_by_the_engine(self):
-        for text in ('a + b', '-a', 'clog2(a)', 'wrap_inc(a, b)'):
+        for text in ('-a', '- 7', '-(1)'):
             self.assertEqual(kind(text), 'unknown', text)
 
 
