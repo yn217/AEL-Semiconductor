@@ -10,6 +10,11 @@ export function* ancestors(id,parents){
   }
 }
 
+// Asks the app to show the source anchor (spec original / RTL / pattern); the app resolves the ID.
+export function jumpToAnchor(id){
+  if(id)window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))
+}
+
 // What an elaboration result says besides the selected hierarchy (ELAB-D06, REM-032). Branches that the
 // selected parameters/defines did not elaborate and unresolved references are returned apart from the
 // instances so they cannot be read as selected hierarchy or as an error-free build.
@@ -304,7 +309,7 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
             if(!response.ok)throw Error('割込み契約を取得できません。')
             const body=await response.json()
             const {renderInterruptContract}=await import('/interrupt-contract.mjs')
-            renderInterruptContract(result,body.data,{snapshot:body.snapshotId,profile:null},selection=>{result.dataset.selected=JSON.stringify(selection)})
+            renderInterruptContract(result,body.data,{snapshot:body.snapshotId,profile:null},selection=>{result.dataset.selected=JSON.stringify(selection);jumpToAnchor(selection.anchors[0])})
           }catch(error){result.textContent=error.message}
         }
         container.append(button,result)

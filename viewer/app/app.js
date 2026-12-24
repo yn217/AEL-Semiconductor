@@ -576,6 +576,13 @@ bindLazyButton(rasContractButton,async()=>{
   const {setupRasContract}=await import('../features/contracts/ras-contract.mjs')
   setupRasContract(rasContractButton,{request:fetch,snapshot})
 },error=>{$('notice').textContent=error.message})
+window.addEventListener('sael:anchor-jump',event=>{
+  const id=event.detail.id
+  const anchor=byKind('Anchor').find(a=>a.id===id&&a.valid)
+  if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+id;return}
+  window.dispatchEvent(new CustomEvent('sael:source-jump',{
+    detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[id]}}))
+})
 const addressSpaceButton=document.createElement('button')
 addressSpaceButton.textContent='アドレス空間'
 diagnosticsButton.before(addressSpaceButton)
