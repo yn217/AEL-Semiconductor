@@ -49,8 +49,14 @@ class ProviderExampleTests(unittest.TestCase):
         for kind in sorted(CAPABILITIES):
             for slices, expected_providers in (((small,), [SOL]), (large, [ASTRA, ASTRA])):
                 with self.subTest(kind=kind, expected_providers=expected_providers):
+                    # These two kinds route by the size of the whole source, which the task states in
+                    # its preamble; without it routing stops (81984f31).
+                    total = sum(ref.end_byte - ref.start_byte for ref in slices)
+                    preamble = {"propose_checkpoint_links": {"sourceBytes": total},
+                                "review_change_impact": {"changedSourceBytes": [total]}}.get(kind)
                     task = TaskRequest("TASK-1", kind, "IP-FIFO", "snap", "default",
-                                       slices, external_allowed=True)
+                                       slices, external_allowed=True,
+                                       preamble=json.dumps(preamble).encode() if preamble else b"")
                     plan = self.router.plan(task, self.specs, external_send_enabled=True)
                     self.assertEqual(plan.status, "queued")
                     self.assertEqual(plan.unprocessed, ())

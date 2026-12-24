@@ -11,9 +11,13 @@ def declarations(selector_part):
 
 
 class DialogFormControlCssTests(unittest.TestCase):
-    def test_the_global_splitter_input_rule_exists_so_the_override_is_needed(self):
-        global_rule = [b for s, b in re.findall(r'(?m)^(input)\{([^{}]*)\}', CSS)]
-        self.assertTrue(global_rule and 'writing-mode:vertical-lr' in global_rule[0] and 'height:100%' in global_rule[0])
+    def test_the_splitter_rule_is_scoped_to_the_workspace_splitter(self):
+        # The vertical splitter style used to be a bare input{} rule that reached dialog form
+        # controls. It is now limited to the workspace splitter; the dialog reset below stays
+        # as a second guard.
+        self.assertEqual(re.findall(r'(?m)^input\{', CSS), [])
+        splitter = declarations('#workspace > input[type=range]')
+        self.assertTrue(any('writing-mode:vertical-lr' in b and 'height:100%' in b for b in splitter))
 
     def test_dialog_checkboxes_and_selects_are_reset_to_normal_form_controls(self):
         for dialog in ('.decision-preview', '.interaction-preview'):

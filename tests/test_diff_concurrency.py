@@ -1,3 +1,4 @@
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -74,15 +75,23 @@ class DiffConcurrencyTest(unittest.TestCase):
         entered, release = threading.Event(), threading.Event()
         calls = []
         def compute(project, before, after):
-            calls.append(before.path)
-            if before.path == 'slow-fixture':
+            calls.append(before.path.name)
+            if before.path.name == 'slow-fixture':
                 entered.set()
                 if not release.wait(5):
                     raise RuntimeError('test timeout')
-            return ([before.path], 1)
-        slow = SimpleNamespace(path='slow-fixture', hash='before')
-        fast = SimpleNamespace(path='fast-fixture', hash='before')
-        after = SimpleNamespace(hash='concurrency-fixture')
+            return ([before.path.name], 1)
+        # alignment() re-reads both sources to check their version (b9b45dbd), so the stand-ins
+        # are real files with a version check that accepts them.
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        def source(name, digest):
+            path = folder / name
+            path.write_bytes(b'fixture\n')
+            return SimpleNamespace(path=path, hash=digest, check=lambda stream: None)
+        slow = source('slow-fixture', 'before')
+        fast = source('fast-fixture', 'before')
+        after = source('after-fixture', 'concurrency-fixture')
         with patch.object(source_diff, '_compute_alignment', side_effect=compute), ThreadPoolExecutor(3) as pool:
             first = pool.submit(source_diff.alignment, '.', slow, after)
             self.assertTrue(entered.wait(5))

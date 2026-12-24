@@ -91,6 +91,9 @@ class VerifiedLoadTest(unittest.TestCase):
                 built.append(path)
                 initialize(instance, path, stamp, cancel_event)
 
+            # The record schemas are read once per process (lru_cache). Load them here so that only
+            # project files are counted, whether or not another test ran first.
+            model_loader.validators()
             with (patch.object(model_loader, "read_object", wraps=model_loader.read_object) as read,
                   patch.object(source_index.Source, "__init__", count_build)):
                 verified = model_loader.load(project, previous=before, verify=True)

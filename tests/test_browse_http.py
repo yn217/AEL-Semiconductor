@@ -880,7 +880,7 @@ class BrowseHTTPTest(unittest.TestCase):
             actual.extend(self.get(base + "&start=" + str(start))["items"])
         self.assertEqual(actual, expected)
         self.assertEqual(self.get(base.replace("size=1", "size=100"))["items"], expected[:100])
-        with patch.object(index, "_sparse_selection_window", return_value=None):
+        with patch.object(index, "_indexed_selection_window", return_value=None):
             self.assertEqual(index.reverse_selection("ART-RTL", 1, 1, 201, 1)["items"], expected[:20])
 
     def test_selection_page_http(self):
