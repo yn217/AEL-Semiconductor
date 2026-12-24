@@ -43,6 +43,22 @@ class ImplicitGapReviewTest(unittest.TestCase):
         self.assertIn("根拠なし・欠落疑い", lines[0])
         self.assertIn("未定義の確定ではない", lines[0])
 
+    def test_grev_at_01_missing_and_conflict_are_listed_apart_without_assertion(self):
+        _, _, findings = self.run_reg([probe()], [rule("R1"), rule("R2", expected="exclude")])
+        lines = gr.implicit_gap_lines(findings)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("矛盾疑い（要確認）", lines[0])
+        self.assertNotIn("根拠なし", lines[0])
+        _, _, missing = self.run_reg([probe(obs="free_slot")], [rule("R6")])
+        self.assertIn("根拠なし・欠落疑い", gr.implicit_gap_lines(missing)[0])
+
+    def test_grev_at_02_conflicting_rules_keep_both_sides_without_priority(self):
+        states, _, findings = self.run_reg([probe()], [rule("R1"), rule("R2", expected="exclude")])
+        self.assertEqual(len(states), 1)
+        self.assertEqual((states[0].review, states[0].disposition, states[0].head), ("candidate", "open", None))
+        self.assertEqual(findings[0]["alternativeInterpretations"], ["exclude", "include"])
+        self.assertEqual(findings[0]["humanConfirmed"], False)
+
     def test_rtl_origin_and_bad_probe_rejected(self):
         with self.assertRaises(ValueError):
             self.run_reg([probe()], [dict(rule("X"), origin="rtl")])
