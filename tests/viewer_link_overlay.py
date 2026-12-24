@@ -1,4 +1,4 @@
-from viewer_helpers import enable_follow
+from viewer_helpers import enable_follow, show_candidate
 """Focused headless regression for visible link lines (requires Playwright and Edge)."""
 from pathlib import Path
 import argparse
@@ -46,9 +46,9 @@ def main():
             page = browser.new_page(viewport={"width": 1600, "height": 900})
             page.goto(f"http://127.0.0.1:{server.server_port}/")
             expect(page.locator("#spec .raw").first).to_be_attached(timeout=30000)
-            page.locator("#source").click()
-            page.locator("#spec [data-id=REQ-FIFO-003]").click()
+            page.locator("#jump").select_option("REQ-FIFO-003-A")
             enable_follow(page)
+            show_candidate(page)
             trace_requests = []
             page.on("request", lambda request: trace_requests.append(request.url) if "/impact-reasons/" in request.url else None)
             page.locator("#links [data-link-reasons]").first.click()
@@ -64,7 +64,7 @@ def main():
                 expect(reasons.locator("[data-page]")).to_contain_text("41–")
                 expect(reasons.locator("[data-next]")).to_be_disabled()
             reasons.get_by_role("button", name="閉じる").click()
-            lines = page.locator(".link-overlay path")
+            lines = page.locator(".link-overlay > path").first
             expect(lines).to_be_visible()
             page.locator("#link-lines").click()
             expect(lines).to_be_hidden()
@@ -72,6 +72,7 @@ def main():
             expect(lines).to_be_visible()
             if args.screenshots:
                 page.screenshot(path=str(args.screenshots / "dark.png"))
+            page.locator('details:has(#theme) > summary').click()
             page.locator("#theme").click()
             expect(lines).to_be_visible()
             if args.screenshots:

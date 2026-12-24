@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-NOC-007",
+  "title": "進行性の仮定",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-007"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "各packetが有限長、ownerのflitが有限時間内に到着、必要creditが有限時間内に返却、out_readyが必要回数成立する仮定の下で、packetが完了可能。ownerが停止する場合に他packetが待つことを許容。ネットワーク全体の無デッドロック保証や固定cycle上限はしない。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "C=4 FIFO_DEPTH=4"
+  },
+  "requiredRelations": [
+    "implemented_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "各packetが有限長、ownerのflitが有限時間内に到着、必要creditが有限時間内に返却、out_readyが必要回数成立する仮定の下で、packetが完了可能。ownerが停止する場合に他packetが待つことを許容。ネットワーク全体の無デッドロック保証や固定cycle上限はしない。",
+      "timing": "clock edgeと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

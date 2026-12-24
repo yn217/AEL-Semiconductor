@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createRequirementSearcher,searchRequirements} from '../viewer/requirement-search.mjs'
+import {createRequirementSearcher,searchRequirements} from '../viewer/services/requirement-search.mjs'
 
 const rows=Array.from({length:20000},(_,i)=>({id:'REQ-'+String(i).padStart(5,'0'),
   title:i%1000===0?'Rare FIFO '+i:'Common signal '+i}))

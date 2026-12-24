@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AWA-004",
+  "title": "Beat管理",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-004"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "AWLEN+1回のW受理を期待。beat counterはW handshake時のみ進行。WLAST提示だけでは解放しない。合法環境の最終beatが受理されたらRESPへ遷移。LEN/LAST不一致は環境違反として診断候補、回復仕様はTBD。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "ID_W=4 ADDR_W=32 DATA_W=32"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "AWLEN+1回のW受理を期待。beat counterはW handshake時のみ進行。WLAST提示だけでは解放しない。合法環境の最終beatが受理されたらRESPへ遷移。LEN/LAST不一致は環境違反として診断候補、回復仕様はTBD。",
+      "timing": "clkのposedgeのpre/postと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

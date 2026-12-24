@@ -1,0 +1,123 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/address-space-candidate.schema.json",
+  "title": "SAEL docs/50 9.1 address-space data type candidate",
+  "oneOf": [
+    {"$ref": "#/$defs/AddressSpace"},
+    {"$ref": "#/$defs/Region"},
+    {"$ref": "#/$defs/Translation"},
+    {"$ref": "#/$defs/Access"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "profile": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+    "text": {"type": "string", "minLength": 1},
+    "nonNegative": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
+    "positive": {"type": "string", "pattern": "^[1-9][0-9]*$"},
+    "signed": {"type": "string", "pattern": "^(0|-?[1-9][0-9]*)$"},
+    "nullableRef": {"anyOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+    "undetermined": {
+      "type": "object",
+      "properties": {"state": {"enum": ["unknown", "notApplicable"]}, "reason": {"$ref": "#/$defs/text"}},
+      "required": ["state"],
+      "additionalProperties": false
+    },
+    "AddressSpace": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"$ref": "#/$defs/text"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "owner": {"$ref": "#/$defs/text"},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "baseSnapshotId": {"$ref": "#/$defs/text"},
+        "sourceAnchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 0, "uniqueItems": true},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "kind": {"const": "AddressSpace"},
+        "addressBits": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "unit": {"enum": ["byte", "word"]},
+        "regionRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true}
+      },
+      "required": ["schemaVersion", "id", "title", "revision", "lifecycle", "owner", "profileId", "baseSnapshotId", "sourceAnchorRefs", "instancePath", "kind", "addressBits", "unit", "regionRefs"],
+      "additionalProperties": false
+    },
+    "Region": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"$ref": "#/$defs/text"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "owner": {"$ref": "#/$defs/text"},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "baseSnapshotId": {"$ref": "#/$defs/text"},
+        "sourceAnchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 0, "uniqueItems": true},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "kind": {"const": "Region"},
+        "base": {"$ref": "#/$defs/nonNegative"},
+        "size": {"$ref": "#/$defs/positive"},
+        "targetRef": {"$ref": "#/$defs/id"},
+        "permissions": {"oneOf": [
+          {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1, "uniqueItems": true},
+          {"$ref": "#/$defs/undetermined"}
+        ]},
+        "decodeCondition": {"oneOf": [{"$ref": "#/$defs/text"}, {"$ref": "#/$defs/undetermined"}]},
+        "priority": {"oneOf": [{"type": "integer"}, {"$ref": "#/$defs/undetermined"}]},
+        "aliasRef": {"$ref": "#/$defs/nullableRef"},
+        "translationRef": {"$ref": "#/$defs/nullableRef"}
+      },
+      "required": ["schemaVersion", "id", "title", "revision", "lifecycle", "owner", "profileId", "baseSnapshotId", "sourceAnchorRefs", "instancePath", "kind", "base", "size", "targetRef", "permissions", "decodeCondition", "priority", "aliasRef", "translationRef"],
+      "additionalProperties": false
+    },
+    "Translation": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"$ref": "#/$defs/text"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "owner": {"$ref": "#/$defs/text"},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "baseSnapshotId": {"$ref": "#/$defs/text"},
+        "sourceAnchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 0, "uniqueItems": true},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "kind": {"const": "Translation"},
+        "translationKind": {"$ref": "#/$defs/text"},
+        "sourceSpaceRef": {"$ref": "#/$defs/id"},
+        "targetSpaceRef": {"$ref": "#/$defs/id"},
+        "offset": {"oneOf": [{"$ref": "#/$defs/signed"}, {"$ref": "#/$defs/undetermined"}]},
+        "mappingRef": {"$ref": "#/$defs/nullableRef"}
+      },
+      "required": ["schemaVersion", "id", "title", "revision", "lifecycle", "owner", "profileId", "baseSnapshotId", "sourceAnchorRefs", "instancePath", "kind", "translationKind", "sourceSpaceRef", "targetSpaceRef", "offset", "mappingRef"],
+      "additionalProperties": false
+    },
+    "Access": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"$ref": "#/$defs/text"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "owner": {"$ref": "#/$defs/text"},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "baseSnapshotId": {"$ref": "#/$defs/text"},
+        "sourceAnchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 0, "uniqueItems": true},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "kind": {"const": "Access"},
+        "address": {"$ref": "#/$defs/nonNegative"},
+        "lengthBytes": {"$ref": "#/$defs/positive"},
+        "operation": {"$ref": "#/$defs/text"},
+        "privilege": {"oneOf": [{"$ref": "#/$defs/text"}, {"$ref": "#/$defs/undetermined"}]},
+        "securityContext": {"oneOf": [{"$ref": "#/$defs/text"}, {"$ref": "#/$defs/undetermined"}]},
+        "burstKind": {"oneOf": [{"$ref": "#/$defs/text"}, {"$ref": "#/$defs/undetermined"}]}
+      },
+      "required": ["schemaVersion", "id", "title", "revision", "lifecycle", "owner", "profileId", "baseSnapshotId", "sourceAnchorRefs", "instancePath", "kind", "address", "lengthBytes", "operation", "privilege", "securityContext", "burstKind"],
+      "additionalProperties": false
+    }
+  }
+}

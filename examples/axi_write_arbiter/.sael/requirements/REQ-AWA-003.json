@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AWA-003",
+  "title": "W routing",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-003"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "WRITE中はownerのWVALID/WDATA/WSTRB/WLASTをtargetへ接続し、target WREADYをownerのみに返す。非ownerはWREADY=0。AW未送信時およびRESP/IDLE中はWを受理しない。early Wが提示されても保持を環境に要求し、取り落とさない。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "ID_W=4 ADDR_W=32 DATA_W=32"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "WRITE中はownerのWVALID/WDATA/WSTRB/WLASTをtargetへ接続し、target WREADYをownerのみに返す。非ownerはWREADY=0。AW未送信時およびRESP/IDLE中はWを受理しない。early Wが提示されても保持を環境に要求し、取り落とさない。",
+      "timing": "clkのposedgeのpre/postと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

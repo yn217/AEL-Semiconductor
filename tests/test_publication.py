@@ -14,6 +14,43 @@ import source_index
 
 
 class PublicationTest(unittest.TestCase):
+    def test_source_progress_counts_aliases_and_is_batched(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source.sv"
+            source.write_text("module test; endmodule\n", encoding="utf8")
+            paths = {f"ART-{i}": source for i in range(1000)}
+            events = []
+            stats = []
+            original_stat = Path.stat
+            def stat(path, *args, **kwargs):
+                if path == source:
+                    stats.append(path)
+                return original_stat(path, *args, **kwargs)
+            with patch.object(Path, "stat", stat):
+                result = source_index.index_files(paths, root, cache=root, full=True,
+                    progress=lambda *event: events.append(event))
+            self.assertEqual(len(result), 1000)
+            self.assertIs(result["ART-0"], result["ART-999"])
+            self.assertEqual(events[-1], ("sources", 1000, 1000))
+            self.assertLess(len(events), 20)
+            self.assertEqual([e[1] for e in events], sorted(e[1] for e in events))
+            # Source construction also checks the path after reading.
+            self.assertEqual(len(stats), 3)  # initial, source read, publication
+
+    def test_shared_source_is_checked_again_before_publication(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source.sv"
+            source.write_text("module a; endmodule\n", encoding="utf8")
+            paths = {"A": source, "B": source}
+            source_index.index_files(paths, root, cache=root)
+            def change_after_loading(phase, completed, total):
+                if phase == "sources" and completed == total:
+                    source.write_text("module changed; endmodule\n", encoding="utf8")
+            with self.assertRaises(source_index.Changed):
+                source_index.index_files(paths, root, cache=root, progress=change_after_loading)
+
     def test_source_progress_and_cancellation(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

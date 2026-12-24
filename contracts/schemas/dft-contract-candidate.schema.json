@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/dft-contract-candidate.schema.json",
+  "title": "SAEL docs/49 section 9.1 DFT contract candidate (not part of record.schema.json)",
+  "oneOf": [
+    {"$ref": "#/$defs/testMode"},
+    {"$ref": "#/$defs/scanChain"},
+    {"$ref": "#/$defs/memoryTest"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "profile": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+    "text": {"type": "string", "minLength": 1},
+    "idList": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+    "textList": {"type": "array", "items": {"$ref": "#/$defs/text"}, "uniqueItems": true},
+    "marker": {
+      "type": "object",
+      "properties": {
+        "status": {"enum": ["unknown", "not_applicable", "unreviewed"]},
+        "reason": {"$ref": "#/$defs/text"}
+      },
+      "required": ["status"],
+      "additionalProperties": false
+    },
+    "testMode": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"$ref": "#/$defs/text"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "owner": {"$ref": "#/$defs/text"},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "baseSnapshotId": {"$ref": "#/$defs/text"},
+        "sourceAnchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+        "componentRef": {"$ref": "#/$defs/id"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "kind": {"const": "TestMode"},
+        "entryConditions": {"oneOf": [{"$ref": "#/$defs/textList"}, {"$ref": "#/$defs/marker"}]},
+        "exitConditions": {"oneOf": [{"$ref": "#/$defs/textList"}, {"$ref": "#/$defs/marker"}]},
+        "clockRefs": {"oneOf": [{"$ref": "#/$defs/idList"}, {"$ref": "#/$defs/marker"}]},
+        "resetRules": {"oneOf": [{"$ref": "#/$defs/textList"}, {"$ref": "#/$defs/marker"}]},
+        "scanEnableRule": {"oneOf": [{"$ref": "#/$defs/text"}, {"$ref": "#/$defs/marker"}]},
+        "allowedFunctionalOperations": {"oneOf": [{"$ref": "#/$defs/idList"}, {"$ref": "#/$defs/marker"}]}
+      },
+      "required": ["schemaVersion", "id", "title", "revision", "lifecycle", "owner", "profileId", "baseSnapshotId", "sourceAnchorRefs", "componentRef", "instancePath", "kind", "entryConditions", "exitConditions", "clockRefs", "resetRules", "scanEnableRule", "allowedFunctionalOperations"],
+      "additionalProperties": false
+    },
+    "scanChain": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"$ref": "#/$defs/text"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "owner": {"$ref": "#/$defs/text"},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "baseSnapshotId": {"$ref": "#/$defs/text"},
+        "sourceAnchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+        "componentRef": {"$ref": "#/$defs/id"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "kind": {"const": "ScanChain"},
+        "orderedElementRefs": {
+          "oneOf": [
+            {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+            {"$ref": "#/$defs/marker"}
+          ]
+        },
+        "clockDomainRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/marker"}]},
+        "modeRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/marker"}]}
+      },
+      "required": ["schemaVersion", "id", "title", "revision", "lifecycle", "owner", "profileId", "baseSnapshotId", "sourceAnchorRefs", "componentRef", "instancePath", "kind", "orderedElementRefs", "clockDomainRef", "modeRef"],
+      "additionalProperties": false
+    },
+    "memoryTest": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"$ref": "#/$defs/text"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "owner": {"$ref": "#/$defs/text"},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "baseSnapshotId": {"$ref": "#/$defs/text"},
+        "sourceAnchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+        "componentRef": {"$ref": "#/$defs/id"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "kind": {"const": "MemoryTest"},
+        "memoryRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/marker"}]},
+        "algorithmRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/marker"}]},
+        "coverageScope": {"oneOf": [{"$ref": "#/$defs/text"}, {"$ref": "#/$defs/marker"}]},
+        "startEvent": {"oneOf": [{"$ref": "#/$defs/text"}, {"$ref": "#/$defs/marker"}]},
+        "doneEvent": {"oneOf": [{"$ref": "#/$defs/text"}, {"$ref": "#/$defs/marker"}]},
+        "resultRule": {"oneOf": [{"$ref": "#/$defs/text"}, {"$ref": "#/$defs/marker"}]},
+        "repairPolicy": {"oneOf": [{"$ref": "#/$defs/text"}, {"$ref": "#/$defs/marker"}]}
+      },
+      "required": ["schemaVersion", "id", "title", "revision", "lifecycle", "owner", "profileId", "baseSnapshotId", "sourceAnchorRefs", "componentRef", "instancePath", "kind", "memoryRef", "algorithmRef", "coverageScope", "startEvent", "doneEvent", "resultRule", "repairPolicy"],
+      "additionalProperties": false
+    }
+  }
+}

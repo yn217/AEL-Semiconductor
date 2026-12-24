@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-VP-09-005",
+  "title": "TR-VP-09-005",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-NOC-005"
+  },
+  "relation": "verified_by",
+  "to": {
+    "id": "VP-NOC-09"
+  },
+  "anchors": [],
+  "role": "verification",
+  "rationale": "仕様表に基づく未承認パタン候補。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

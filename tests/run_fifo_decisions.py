@@ -1,10 +1,12 @@
 """Run fixed FIFO decision vectors and a data-order fault on isolated RTL copies."""
 import argparse
 from hashlib import sha256
+import io
 import json
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,6 +28,28 @@ MUTATIONS = (
     ('MUT-07', "ptr == PTR_W'(DEPTH-1)", "ptr == PTR_W'(DEPTH-2)", 'pointers'),
     ('MUT-08', "rd_valid <= 1'b0;", 'rd_valid <= rd_valid;', 'registered response'),
 )
+
+DATA_ORDER = ('data-order-mutant', 'rd_data <= mem[rd_ptr];',
+              'rd_data <= mem[next_ptr(rd_ptr)];', 'CP-01 data order')
+
+
+def mutation_cases(raw, *, all_mutations=False, selected=None):
+    """Select isolated mutations without silently running unrelated cases."""
+    if all_mutations and selected:
+        raise ValueError('Choose all mutations or specific mutations')
+    catalog = {name: (name, before, after, expected) for name, before, after, expected in MUTATIONS}
+    catalog['DATA-ORDER'] = DATA_ORDER
+    names = (['DATA-ORDER', *(name for name, *_ in MUTATIONS)] if all_mutations else
+             list(dict.fromkeys(selected)) if selected else ['DATA-ORDER'])
+    cases = [('baseline', raw, None)]
+    for name in names:
+        if name not in catalog:
+            raise ValueError('Unknown mutation: ' + name)
+        mode, before, after, expected = catalog[name]
+        if raw.count(before) != 1:
+            raise ValueError('Review mutation against current RTL: ' + name)
+        cases.append((mode, raw.replace(before, after), expected))
+    return cases
 
 
 def header(rows):
@@ -52,11 +76,41 @@ def header(rows):
             'static const DecisionRow decision_rows[] = {\n' + ',\n'.join(lines) + '\n};\n')
 
 
-def run(verilator, make, make_args=(), sva=False, mutations=False):
+def score_decisions(observed):
+    """Score DUT decision observations ({row id: post fields}) against the oracle through the scoreboard.
+
+    Expectations come only from the oracle file (origin spec); observed values are never fed back into them.
+    """
+    sys.path.insert(0, str(ROOT))
+    from reference_scoreboard import Scoreboard
+    doc = json.loads(ORACLE.read_text(encoding='utf8'))
+    digest = sha256(ORACLE.read_bytes()).hexdigest()
+    board = Scoreboard(dict(orderingRule=dict(sameId='ordered', crossId='free'), resetRule='flush', fieldRules={}))
+    for row in doc['rows']:
+        board.accept(row['id'], row['expected'], 'spec', source_refs=[ORACLE.name + '@' + digest, *row['requirementRefs']])
+    for row_id, fields in observed.items():
+        board.respond(row_id, fields, ref=row_id)
+    return board.results, board.finish(0, terminated=True)
+
+
+def input_digests(sva=False):
+    """Bind a run to the runner, oracle, RTL and both scoreboard inputs."""
+    paths = [Path(__file__).resolve(), ORACLE, RTL, ROOT / 'tests/rtl/fifo_decision.cpp',
+             ROOT / 'tests/rtl/fifo_verilator.cpp']
+    if sva:
+        paths.extend((ROOT / 'tests/run_fifo_sim.py', ROOT / 'examples/sync_fifo/verif/fifo_sva.sv'))
+    return {path.relative_to(ROOT).as_posix(): sha256(path.read_bytes()).hexdigest() for path in paths}
+
+
+def run(verilator, make, make_args=(), sva=False, mutations=False, mutation_ids=None, sva_control=False):
+    sva = sva or sva_control
+    inputs = input_digests(sva)
     raw = RTL.read_text(encoding='utf8')
-    old = 'rd_data <= mem[rd_ptr];'
-    if raw.count(old) != 1:
-        raise ValueError('Review the data-order mutation against current RTL')
+    if sva and (mutations or mutation_ids):
+        raise ValueError('Run behavioral mutations without --sva to identify the failing checker')
+    # SVA may terminate the simulator on a mutant before the behavioral
+    # checker reports its expected failure. Run the unmodified RTL only.
+    cases = [('baseline', raw, None)] if sva else mutation_cases(raw, all_mutations=mutations, selected=mutation_ids)
     rows = json.loads(ORACLE.read_text(encoding='utf8'))['rows']
     results = []
     with tempfile.TemporaryDirectory(prefix='sael-fifo-decisions-') as tmp:
@@ -68,16 +122,14 @@ def run(verilator, make, make_args=(), sva=False, mutations=False):
         if sva:
             from run_fifo_sim import prepare_sva
             prepare_sva(ROOT / 'examples/sync_fifo/verif/fifo_sva.sv', sva_path)
+            if sva_control:
+                text = sva_path.read_text(encoding='utf8')
+                original = 'rst_n && full && wr_en |-> !wr_accept'
+                if text.count(original) != 1:
+                    raise ValueError('Review full-reject SVA control against current assertion')
+                sva_path.write_text(text.replace(original, 'rst_n && full && wr_en |-> wr_accept'), encoding='utf8')
         version = subprocess.run([verilator, '--version'], capture_output=True, text=True,
                                  check=True, timeout=30).stdout.strip()
-        cases = [('baseline', raw, None), ('data-order-mutant', raw.replace(old, "rd_data <= mem[next_ptr(rd_ptr)];"), 'CP-01 data order')]
-        if mutations:
-            if sva:
-                raise ValueError('Run behavioral mutations without --sva to identify the failing checker')
-            for name, before, after, expected in MUTATIONS:
-                if raw.count(before) != 1:
-                    raise ValueError('Review mutation against current RTL: ' + name)
-                cases.append((name, raw.replace(before, after), expected))
         for mode, source, expected in cases:
             folder = base / mode
             folder.mkdir()
@@ -97,20 +149,71 @@ def run(verilator, make, make_args=(), sva=False, mutations=False):
             exe = obj / 'Vsync_fifo'
             if not exe.exists():
                 exe = exe.with_suffix('.exe')
-            proc = subprocess.run([str(exe)], capture_output=True, text=True, timeout=60)
+            proc = subprocess.run([str(exe)], cwd=folder, capture_output=True, text=True, timeout=60)
             output = proc.stdout + proc.stderr
-            if mode == 'baseline':
+            if sva_control:
+                passed = proc.returncode != 0 and 'Assertion failed' in output and 'a_full_reject' in output
+            elif mode == 'baseline':
                 passed = (proc.returncode == 0 and output.count('ROW_PASS ') == len(rows)
                           and 'CP_PASS VP-FIFO-001-01 CP-01' in output and output.count('CASE_PASS ') == 12)
             else:
                 passed = proc.returncode == 1 and any(
                     line.startswith('FAIL ') and expected in line for line in output.splitlines())
-            results.append(dict(mode=mode, passed=passed, exitCode=proc.returncode,
+            results.append(dict(mode='sva-full-reject-control' if sva_control else mode,
+                                compiledRtlSha256=sha256(source.encode('utf8')).hexdigest(),
+                                passed=passed, exitCode=proc.returncode,
                                 observations=[line for line in output.splitlines()
-                                              if line.startswith(('ROW_PASS ', 'CP_PASS ', 'CASE_PASS ', 'FAIL '))]))
-    return dict(tool=version, svaEnabled=sva, oracleSha256=sha256(ORACLE.read_bytes()).hexdigest(),
+                                              if line.startswith(('ROW_PASS ', 'CP_PASS ', 'CASE_PASS ', 'FAIL ', '%Error'))
+                                              or 'Assertion failed' in line]))
+    if inputs != input_digests(sva):
+        raise ValueError('FIFO inputs changed during execution; discard this run')
+    return dict(tool=version, svaEnabled=sva, svaControl=sva_control, inputSha256=inputs, makeArgs=list(make_args),
+                oracleSha256=sha256(ORACLE.read_bytes()).hexdigest(),
                 rtlSha256=sha256(RTL.read_bytes()).hexdigest(), results=results,
                 passed=all(r['passed'] for r in results))
+
+
+ANALYSIS_MODULE = 'test_fifo_analysis_mutations'
+ANALYSIS_TESTS = (
+    ('baseline', 'AnalysisMutationTest.test_unmodified_fixture_control_is_not_stale_and_anchors_resolve'),
+    ('MUT-09', 'AnalysisMutationTest.test_mut09_sva_antecedent_change_is_stale_not_functional_fail'),
+    ('MUT-10', 'AnalysisMutationTest.test_mut10_leading_comments_move_the_range_only'),
+    ('MUT-11', 'AnalysisMutationTest.test_mut11_duplicate_is_ambiguous_and_deleted_is_missing'),
+    ('MUT-11', 'AnalysisMutationTest.test_mut11_deleted_range_is_not_relocated'),
+    ('MUT-12', 'EvidenceMutationTest.test_mut12_changed_version_is_stale_and_not_counted'),
+    ('MUT-12', 'EvidenceMutationTest.test_mut12_removed_evidence_is_not_current_success'),
+)
+
+
+def run_analysis():
+    """Run MUT-09..12 static-analysis checks (no simulator) and record each outcome."""
+    import platform
+    import unittest
+    sys.path.insert(0, str(ROOT / 'tests'))
+    results = []
+    for mode, name in ANALYSIS_TESTS:
+        outcome = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(
+            unittest.defaultTestLoader.loadTestsFromName(f'{ANALYSIS_MODULE}.{name}'))
+        results.append(dict(mode=mode, test=name, kind='control' if mode == 'baseline' else 'fault',
+                            passed=outcome.wasSuccessful() and outcome.testsRun == 1,
+                            failures=[text for _, text in outcome.failures + outcome.errors][-3:]))
+    return dict(platform=platform.platform(), python=platform.python_version(),
+                inputSha256={p.relative_to(ROOT).as_posix(): sha256(p.read_bytes()).hexdigest()
+                             for p in (Path(__file__).resolve(), ROOT / 'tests' / (ANALYSIS_MODULE + '.py'))},
+                results=results, passed=all(r['passed'] for r in results))
+
+
+def write_split_logs(report, folder):
+    """Keep normal (baseline/control) and fault-injection operation logs in separate files."""
+    folder.mkdir(parents=True, exist_ok=True)
+    normal, fault = [], []
+    for r in report.get('results', []):
+        (normal if r['mode'] == 'baseline' else fault).append(dict(r, source='verilator'))
+    for r in report.get('analysis', {}).get('results', []):
+        (normal if r['kind'] == 'control' else fault).append(dict(r, source='analysis'))
+    for name, rows in (('normal-operation-log.json', normal), ('fault-operation-log.json', fault)):
+        (folder / name).write_text(json.dumps(dict(runId=report.get('platform'), entries=rows),
+                                              ensure_ascii=False, indent=2) + '\n', encoding='utf8')
 
 
 def main():
@@ -119,10 +222,27 @@ def main():
     parser.add_argument('--make', default='make')
     parser.add_argument('--make-arg', action='append', default=[])
     parser.add_argument('--sva', action='store_true', help='Enable adapted SVA assertions')
-    parser.add_argument('--mutations', action='store_true', help='Run isolated behavioral mutations MUT-01 through MUT-08')
+    parser.add_argument('--sva-control', action='store_true', help='Require the full-reject SVA negative control to fail')
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument('--mutations', action='store_true', help='Run all isolated behavioral mutations')
+    selection.add_argument('--mutation', action='append', choices=[m[0] for m in MUTATIONS] + ['DATA-ORDER'],
+                           help='Run a specific mutation; repeat to select more')
+    parser.add_argument('--analysis', action='store_true',
+                        help='Also run MUT-09..12 analysis mutations into the same report')
+    parser.add_argument('--analysis-only', action='store_true', help='Run only MUT-09..12 (no Verilator)')
+    parser.add_argument('--log-dir', type=Path, help='Write normal and fault operation logs separately')
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
-    report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations)
+    if args.analysis_only:
+        report = dict(tool=None, results=[], passed=True)
+    else:
+        report = run(args.verilator, args.make, args.make_arg, args.sva, args.mutations, args.mutation, args.sva_control)
+    if args.analysis or args.analysis_only:
+        report['analysis'] = run_analysis()
+        report['platform'] = report['analysis']['platform']
+        report['passed'] = report['passed'] and report['analysis']['passed']
+    if args.log_dir:
+        write_split_logs(report, args.log_dir)
     payload = json.dumps(report, ensure_ascii=False, indent=2)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)

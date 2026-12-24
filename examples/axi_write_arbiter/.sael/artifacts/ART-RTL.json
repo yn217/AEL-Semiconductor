@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-RTL",
+  "title": "rtl/axi_write_arbiter.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "rtl",
+  "path": "rtl/axi_write_arbiter.sv",
+  "contentHash": "4de451bfe2a4553bf1328c1dcaed3933b64b51bd492bff2e21243e4f4ac0af55",
+  "profiles": [
+    "default"
+  ]
+}

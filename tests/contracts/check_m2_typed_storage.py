@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-D = ROOT / "db"
+D = ROOT / "contracts" / "db"
 H = "a" * 64
 
 def new_db(*files):

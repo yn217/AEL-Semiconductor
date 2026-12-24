@@ -1,0 +1,99 @@
+"""AT-023: traverse the comparison using only keyboard input."""
+import sys
+from pathlib import Path
+from threading import Thread
+from time import monotonic
+
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import serve
+
+
+def tab_to(page, selector, limit=350):
+    for _ in range(limit):
+        if page.evaluate("(s) => document.activeElement?.matches(s)", selector):
+            return
+        page.keyboard.press("Tab")
+    raise AssertionError(f"Keyboard target unreachable: {selector}; focus={page.evaluate('document.activeElement.outerHTML.slice(0,250)')}")
+
+
+def requirement(page, expected):
+    deadline = monotonic() + 5
+    while monotonic() < deadline:
+        if page.locator("#jump").input_value() == expected:
+            return
+        page.wait_for_timeout(20)
+    raise AssertionError(f"Expected {expected}, got {page.locator('#jump').input_value()}")
+
+
+def visible_focus(page):
+    assert page.evaluate("""() => {
+      const e = document.activeElement, s = getComputedStyle(e), r = e.getBoundingClientRect();
+      return e.matches(':focus-visible') && s.outlineStyle !== 'none' &&
+        parseFloat(s.outlineWidth) > 0 && r.bottom > 0 && r.top < innerHeight;
+    }"""), "Keyboard focus must have a visible outline in the viewport"
+
+
+def main():
+    with sync_playwright() as playwright, serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+        server.project, server.profile = serve.PROJECT, None
+        server.state = serve.State(server)
+        server.state.refresh()
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            browser = playwright.chromium.launch(channel="msedge", headless=True)
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.set_default_timeout(5000)
+            errors = []
+            page.on("pageerror", lambda error: errors.append(str(error)))
+            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            page.locator("#spec .raw").first.wait_for()
+            tab_to(page, 'section h2 details summary')
+            page.keyboard.press("Enter")
+            tab_to(page, '#source')
+            page.keyboard.press("Enter")
+            tab_to(page, '#spec article[data-id="REQ-FIFO-003-A"]')
+            visible_focus(page)
+            page.keyboard.press("Enter")
+            requirement(page, "REQ-FIFO-003-A")
+            link = page.locator('#links button[data-id^="ANC-"]').first
+            assert "rev 1" in link.inner_text()
+            assert "profile default" in (link.get_attribute("title") or "")
+            tab_to(page, "#rtl")
+            tab_to(page, '#rtl [data-hit][tabindex="0"]')
+            assert page.evaluate("document.activeElement.matches('#rtl [data-hit]')"), "RTL mapped row not reachable"
+            visible_focus(page)
+            page.keyboard.press("Enter")
+            tab_to(page, '#status [data-id="REQ-FIFO-005"]')
+            page.keyboard.press("Space")
+            requirement(page, "REQ-FIFO-005")
+            tab_to(page, "#back")
+            page.keyboard.press("Enter")
+            requirement(page, "REQ-FIFO-003-A")
+            scroll = "() => [document.scrollingElement.scrollTop, ...['#spec', '#rtl'].map(s => document.querySelector(s).scrollTop)]"
+            tab_to(page, "#trace-dock [data-trace-toggle]")
+            before = page.evaluate(scroll)
+            page.keyboard.press("Enter")
+            assert page.locator("#trace-dock-body").is_visible()
+            visible_focus(page)
+            page.keyboard.press("Enter")
+            assert page.locator("#trace-dock-body").is_hidden()
+            assert page.evaluate("document.activeElement.matches('#trace-dock [data-trace-toggle]')"), "Focus must stay on the dock toggle after closing"
+            visible_focus(page)
+            assert page.evaluate(scroll) == before, "Closing the dock must not move panes"
+            tab_to(page, "#right-kind")
+            visible_focus(page)
+            page.select_option("#right-kind", "pattern")
+            assert page.locator("#right-kind").input_value() == "pattern"
+            assert not errors, errors
+            print("AT-023: keyboard-only Spec → RTL → related requirement → back → dock close → pattern pane")
+            browser.close()
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+if __name__ == "__main__":
+    main()

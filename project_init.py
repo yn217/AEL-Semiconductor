@@ -9,7 +9,7 @@ from collections import defaultdict
 from pathlib import Path
 
 import model_loader as loader
-from source_index import LIMIT, PAGE, open_source, version, Changed
+from source_index import LIMIT, PAGE, open_source, version, Changed, IndexCancelled
 
 DEMO_SPEC = """# SAEL demo
 
@@ -29,13 +29,17 @@ def selection(value):
     return match[1], int(match[2]), int(match[3] or match[2])
 
 
-def headings(path):
+def headings(path, cancel=None):
     """Read just the first paragraph following each explicit ATX requirement heading."""
     pending = None
     first = fence = None
+    def check_cancel():
+        if cancel is not None and cancel.is_set():
+            raise IndexCancelled("Markdown scan canceled")
     with path.open("rb") as stream:
         n = 0
         while True:
+            check_cancel()
             row = stream.readline(LIMIT + 1)
             if not row:
                 break
@@ -49,6 +53,7 @@ def headings(path):
                     raise ValueError("Markdown heading or fence exceeds 1 MiB")
                 nonempty = bool(text.strip())
                 while not row.endswith(b"\n"):
+                    check_cancel()
                     row = stream.readline(64 * 1024)
                     part = decoder.decode(row, final=not row or row.endswith(b"\n"))
                     nonempty |= bool(part.strip())

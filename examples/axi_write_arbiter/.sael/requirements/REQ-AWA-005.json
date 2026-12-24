@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AWA-005",
+  "title": "B routing",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-005"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "RESP中、targetのBVALID/BRESP/BIDをownerへ転送し、owner BREADYをtargetへ返す。BIDは保存AWIDと一致する環境仮定。B stall中owner保持。B受理後にownerを解放しIDLEへ。W完了だけでは次AWを受付しない。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "ID_W=4 ADDR_W=32 DATA_W=32"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "RESP中、targetのBVALID/BRESP/BIDをownerへ転送し、owner BREADYをtargetへ返す。BIDは保存AWIDと一致する環境仮定。B stall中owner保持。B受理後にownerを解放しIDLEへ。W完了だけでは次AWを受付しない。",
+      "timing": "clkのposedgeのpre/postと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import { renderCoherency, acceptCoherencyResponse } from '../viewer/features/contracts/coherency-contract.mjs'
+
+class El {
+  constructor(tag) { this.tag = tag; this.dataset = {}; this.children = []; this.textContent = '' }
+  append(...c) { this.children.push(...c) }
+  replaceChildren() { this.children = [] }
+  all(pred, out = []) { for (const c of this.children) { if (pred(c)) out.push(c); c.all(pred, out) } return out }
+}
+const doc = { createElement: t => new El(t) }
+const view = { snapshotId: 's1', profileId: 'p', status: 'ok', reason: null,
+  lines: [{ lineRef: 'L0', rows: [
+    { recordId: 'a', agentRef: 'A0', status: 'observed', state: 'M', owner: 'A0', sharers: [], dirty: false, transientRefs: 'unknown', specAnchor: 'ANC-S', rtlAnchor: null },
+    { recordId: 'b', agentRef: 'A1', status: 'observed', state: 'unknown', owner: 'unknown', sharers: 'unknown', dirty: 'unknown', transientRefs: 'unknown', specAnchor: null, rtlAnchor: null },
+    { recordId: 'c', agentRef: 'A2', status: 'unknown', reason: 'stale_snapshot_or_profile', specAnchor: null, rtlAnchor: null }] }],
+  timeline: [{ agentRef: 'A0',
+    ordered: [{ recordId: 'o1', status: 'observed', kind: 'write', lineRef: 'L0', time: 1, specAnchor: null, rtlAnchor: 'ANC-R' }],
+    unordered: [{ recordId: 'o2', status: 'unknown', reason: 'time_missing', kind: 'snoop', lineRef: 'L0', specAnchor: null, rtlAnchor: null }] }],
+  litmus: [{ litmusId: 'LT', specAnchor: 'ANC-LS', rtlAnchor: null, results: [
+    { litmusId: 'LT', observationId: 'x1', outcome: { r: 1 }, status: 'pass', reason: 'allowed_outcome' },
+    { litmusId: 'LT', observationId: 'x2', outcome: { r: 0 }, status: 'fail', reason: 'forbidden_outcome_observed' },
+    { litmusId: 'LT', observationId: 'x3', outcome: { r: 2 }, status: 'unknown', reason: 'outcome_not_listed' }] }] }
+
+const host = new El('div')
+const jumps = []
+renderCoherency(doc, host, view, { current: 's1', jump: (a, k) => jumps.push([a, k]) })
+const rowOf = (kind, id) => host.all(e => e.dataset.row === kind && e.dataset.id === id)[0]
+const text = (e) => e.textContent
+
+// normal: false/empty values are shown as values, not as 未判定
+assert.match(text(rowOf('line-state', 'a')), /sharers=\(なし\) dirty=false/)
+assert.match(text(rowOf('line-state', 'a')), /transient=未判定/)
+// abnormal: unknown fields and stale rows never shown as values
+const unknownRow = text(rowOf('line-state', 'b'))
+assert.match(unknownRow, /状態=未判定 owner=未判定 sharers=未判定 dirty=未判定/)
+assert.doesNotMatch(unknownRow, /false|\(なし\)/)
+assert.match(text(rowOf('line-state', 'c')), /未判定 \(stale_snapshot_or_profile\)/)
+// timeline: unordered ops are marked 未判定 and not given a time
+assert.match(text(rowOf('timeline', 'o1')), /t=1 write L0/)
+assert.match(text(rowOf('timeline-unordered', 'o2')), /順序未判定/)
+assert.doesNotMatch(text(rowOf('timeline-unordered', 'o2')), /t=/)
+// litmus: unknown is never pass/fail
+const lit = id => host.all(e => e.dataset.row === 'litmus' && e.dataset.id === undefined && e.textContent.startsWith(id))[0]
+assert.match(lit('x1').textContent, /許可outcome/)
+assert.match(lit('x2').textContent, /禁止outcome/)
+assert.match(lit('x3').textContent, /未判定 \(outcome_not_listed\)/)
+assert.doesNotMatch(lit('x3').textContent, /許可|禁止/)
+// jumps: missing anchors disabled; present anchors jump; litmus falls back to the litmus anchor
+const btn = (row, k) => row.all(e => e.tag === 'button' && e.dataset.jump === k)[0]
+assert.equal(btn(rowOf('line-state', 'a'), 'rtl').disabled, true)
+assert.match(btn(rowOf('line-state', 'a'), 'rtl').textContent, /根拠なし/)
+btn(rowOf('line-state', 'a'), 'rtl').onclick()
+assert.deepEqual(jumps, [])
+btn(rowOf('line-state', 'a'), 'spec').onclick()
+btn(lit('x1'), 'spec').onclick()
+assert.deepEqual(jumps, [['ANC-S', 'spec'], ['ANC-LS', 'spec']])
+// another snapshot than current: every jump disabled
+renderCoherency(doc, host, view, { current: 's2' })
+assert.ok(host.all(e => e.tag === 'button').every(b => b.disabled))
+// abnormal payloads
+renderCoherency(doc, host, {}, { current: 's1' })
+assert.equal(host.children.length, 0)
+assert.equal(acceptCoherencyResponse(null, 's1').ok, false)
+assert.equal(acceptCoherencyResponse({ lines: [] }, 's1').ok, false)
+assert.equal(acceptCoherencyResponse(view, 's2').reason, 'snapshot-mismatch')
+assert.equal(acceptCoherencyResponse(view, 's1').ok, true)
+console.log('ok')

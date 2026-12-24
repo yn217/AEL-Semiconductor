@@ -1,0 +1,68 @@
+{
+  "tool": "Verilator 5.034 2025-02-24 rev conda-forge build 0",
+  "svaEnabled": true,
+  "inputSha256": {
+    "tests/run_fifo_decisions.py": "37b2ea2da9d0697cb3319f3ab8434e1298d33aecc122c25b54006f827e90af39",
+    "tests/contracts/fifo-decision-oracle.json": "0cb0b0c17a276d6dfeaeccdb22653968d4c169bfc4571e32f8c5e14907c82d9a",
+    "examples/sync_fifo/rtl/sync_fifo.sv": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad",
+    "tests/rtl/fifo_decision.cpp": "56d42e9a37dd58708ed449b783df0b2146c96bd371b9f75ab66949471a991eed",
+    "tests/rtl/fifo_verilator.cpp": "ccca9296699676f0f0c7f70d6971b847a6b6a37df72e8088c2c54e187f8752e0",
+    "tests/run_fifo_sim.py": "06637dc6425d23089becd5c8739111a9582f628db2f758c1f879ec954842d9ea",
+    "examples/sync_fifo/verif/fifo_sva.sv": "2ded8e62112d59c4a7f66351b93dc3624d4b2c7d96f70bb4b8b5f0ac2e56ddd2"
+  },
+  "makeArgs": [
+    "CXX=g++",
+    "AR=ar",
+    "LINK=g++"
+  ],
+  "oracleSha256": "0cb0b0c17a276d6dfeaeccdb22653968d4c169bfc4571e32f8c5e14907c82d9a",
+  "rtlSha256": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad",
+  "results": [
+    {
+      "mode": "baseline",
+      "compiledRtlSha256": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+      "passed": true,
+      "exitCode": 0,
+      "observations": [
+        "ROW_PASS FIFO-DT-0-empty-0-0",
+        "ROW_PASS FIFO-DT-0-empty-0-1",
+        "ROW_PASS FIFO-DT-0-empty-1-0",
+        "ROW_PASS FIFO-DT-0-empty-1-1",
+        "ROW_PASS FIFO-DT-0-middle-0-0",
+        "ROW_PASS FIFO-DT-0-middle-0-1",
+        "ROW_PASS FIFO-DT-0-middle-1-0",
+        "ROW_PASS FIFO-DT-0-middle-1-1",
+        "ROW_PASS FIFO-DT-0-full-0-0",
+        "ROW_PASS FIFO-DT-0-full-0-1",
+        "ROW_PASS FIFO-DT-0-full-1-0",
+        "ROW_PASS FIFO-DT-0-full-1-1",
+        "ROW_PASS FIFO-DT-1-empty-0-0",
+        "ROW_PASS FIFO-DT-1-empty-0-1",
+        "ROW_PASS FIFO-DT-1-empty-1-0",
+        "ROW_PASS FIFO-DT-1-empty-1-1",
+        "ROW_PASS FIFO-DT-1-middle-0-0",
+        "ROW_PASS FIFO-DT-1-middle-0-1",
+        "ROW_PASS FIFO-DT-1-middle-1-0",
+        "ROW_PASS FIFO-DT-1-middle-1-1",
+        "ROW_PASS FIFO-DT-1-full-0-0",
+        "ROW_PASS FIFO-DT-1-full-0-1",
+        "ROW_PASS FIFO-DT-1-full-1-0",
+        "ROW_PASS FIFO-DT-1-full-1-1",
+        "CP_PASS VP-FIFO-001-01 CP-01",
+        "CASE_PASS VP-FIFO-001-01",
+        "CASE_PASS VP-FIFO-002-01",
+        "CASE_PASS VP-FIFO-003-01",
+        "CASE_PASS VP-FIFO-003-02",
+        "CASE_PASS VP-FIFO-003-03",
+        "CASE_PASS VP-FIFO-004-01",
+        "CASE_PASS VP-FIFO-005-01",
+        "CASE_PASS VP-FIFO-005-02",
+        "CASE_PASS VP-FIFO-006-01",
+        "CASE_PASS VP-FIFO-007-01",
+        "CASE_PASS VP-FIFO-007-02",
+        "CASE_PASS VP-FIFO-008-01"
+      ]
+    }
+  ],
+  "passed": true
+}

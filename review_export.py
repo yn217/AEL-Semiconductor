@@ -49,8 +49,15 @@ def pack(model, requirement_ids, run_id=None):
         item["review"] = review.get("decision", "unreviewed")
         item["reviewReason"] = review.get("reason")
         requirements.append(item)
+    unresolved = sorted([("requirement", r["id"]) for r in requirements if r["review"] != "approved"] +
+                        [("trace", l["id"]) for l in links if not l["resolved"] or l["review"] != "approved"])
     return dict(schemaVersion=1, snapshotId=model.snapshot_id, profileId=model.profile,
-                runId=run_id, requirements=requirements, links=sorted(links, key=lambda x: x["id"]),
+                runId=run_id,
+                scope=dict(selectionMode="explicit_selection", requirementIds=ids,
+                           requirementRevisions={r["id"]: r["revision"] for r in requirements}),
+                unresolved=[dict(kind=k, id=i) for k, i in unresolved],
+                exportStatus="generated", approvalStatus="not_approved_by_export",
+                requirements=requirements, links=sorted(links, key=lambda x: x["id"]),
                 verification=rows, functionalCoverage=list(coverage_report.measurements(model, selected, run_id)),
                 sourceContentsIncluded=False)
 
@@ -109,25 +116,53 @@ def render(data, kind):
         writer.writerow(["snapshotId", "profileId", "recordType", "requirementId", "acceptanceId", "obligationId",
                          "applicability", "plan", "implementation", "evaluated", "passed", "reasons",
                          "traceId", "sourceId", "targetId", "relation", "review", "rationale",
-                         "runId", "metric", "covered", "total", "coverageArtifactId"])
+                         "runId", "metric", "covered", "total", "coverageArtifactId", "revision"])
         def safe(value):
             value = str(value if value is not None else "")
             return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
+        for req in data["requirements"]:
+            writer.writerow(map(safe, [data["snapshotId"], data["profileId"], "requirement", req["id"]] +
+                                [""] * 13 + [req["review"]] + [""] * 5 + [req["revision"]]))
         for row in data["verification"]:
             writer.writerow(map(safe, [data["snapshotId"], data["profileId"], "verification", row["requirementId"],
                 row["acceptanceId"], row["obligationId"], row["applicability"], row["plan"],
-                row["implementation"], row["evaluated"], row["passed"], ",".join(row["reasons"])] + [""] * 11))
+                row["implementation"], row["evaluated"], row["passed"], ",".join(row["reasons"])] + [""] * 12))
         for link in data["links"]:
             writer.writerow(map(safe, [data["snapshotId"], data["profileId"], "trace"] + [""] * 9 +
                 [link["id"], link["source"]["id"], link["target"]["id"], link["relation"],
-                 link["review"], link["rationale"]] + [""] * 5))
+                 link["review"], link["rationale"]] + [""] * 6))
         for row in data["functionalCoverage"]:
             writer.writerow(map(safe, [data["snapshotId"], data["profileId"], "coverage",
                                        row["requirementId"]] + [""] * 14 +
                                       [row["runId"], row["metric"], row["covered"], row["total"],
-                                       row["artifactId"]]))
+                                       row["artifactId"], ""]))
         return out.getvalue()
     raise ValueError("Unknown export format")
+
+
+def reconcile(json_text, csv_text):
+    data = json.loads(json_text)
+    expected = {
+        "requirement": {r["id"] for r in data["requirements"]},
+        "trace": {l["id"] for l in data["links"]},
+        "verification": {r["requirementId"] + "/" + str(r["obligationId"]) for r in data["verification"]},
+        "coverage": {r["requirementId"] + "/" + str(r["metric"]) for r in data["functionalCoverage"]},
+    }
+    actual = {kind: set() for kind in expected}
+    for row in csv.DictReader(io.StringIO(csv_text, newline="")):
+        kind = row["recordType"]
+        if kind == "requirement":
+            actual[kind].add(row["requirementId"])
+        elif kind == "trace":
+            actual[kind].add(row["traceId"])
+        elif kind == "verification":
+            actual[kind].add(row["requirementId"] + "/" + row["obligationId"])
+        elif kind == "coverage":
+            actual[kind].add(row["requirementId"] + "/" + row["metric"])
+    diff = {k: dict(missingInCsv=sorted(expected[k] - actual[k]), extraInCsv=sorted(actual[k] - expected[k]))
+            for k in expected if expected[k] != actual[k]}
+    return dict(match=not diff, differences=diff, exportStatus=data.get("exportStatus"),
+                approvalStatus=data.get("approvalStatus"))
 
 
 def write(path, data, kind):

@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm'
 
 // Run the production event branch with a controllable transport. The stub
 // deliberately does not honor abort, as an already delivered reply can race.
-const source = readFileSync(new URL('../viewer/app.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../viewer/app/app.js', import.meta.url), 'utf8')
 function between(start, end) {
   const from = source.indexOf(start)
   const to = source.indexOf(end, from + start.length)
@@ -23,6 +23,7 @@ function setup() {
   const rows = new Map(['A','B'].map(id => [id, {remoteId:id, targetCount:101, targets:[], offset:0}]))
   const vm = runInNewContext(`
     let navigation=0, linkRequest=null, linkOffset=0, pendingWindow=null, restoring=false, restoreView=null
+    const historySourcePositions=new Map()
     const selectionLookup={cancel(){}}, browse='/api/browse/'
     const $=id=>id==='links'?links:id==='notice'?notice:{}
     const db=new Map([['A',{id:'A'}], ['B',{id:'B'}]])

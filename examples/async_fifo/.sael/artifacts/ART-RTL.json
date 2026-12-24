@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-RTL",
+  "title": "rtl/async_fifo.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "rtl",
+  "path": "rtl/async_fifo.sv",
+  "contentHash": "d53a70e848f2c964d87e10d2cc6da2e8cc766416fb8c787f4a2772b39920daa0",
+  "profiles": [
+    "default"
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "note": "SYNTHETIC control record for the stale-evidence detector. It is not an execution result and never counts as achievement.",
+  "snapshotId": "S1",
+  "evidence": [
+    {"ref": "SYNTH-EVID-1", "snapshotId": "S1", "profileRef": "unspecified", "result": "PASS"}
+  ]
+}

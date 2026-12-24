@@ -1,0 +1,100 @@
+{
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "lines": 100000,
+  "samples": 1000,
+  "stride": 256,
+  "sparse": {
+    "samples": 1000,
+    "p50Ms": 0.32760004978626966,
+    "p95Ms": 0.3797999816015363,
+    "maxMs": 0.5044999998062849,
+    "assessment": {
+      "samples": 1000,
+      "requiredSamples": 1000,
+      "counts": {
+        "success": 1000,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 0.32760004978626966,
+      "p95Ms": 0.3797999816015363,
+      "p99Ms": 0.41149999015033245,
+      "maxMs": 0.5044999998062849,
+      "verdict": "no_goal"
+    }
+  },
+  "cached": {
+    "samples": 1000,
+    "p50Ms": 0.34739996772259474,
+    "p95Ms": 0.8495000656694174,
+    "maxMs": 1.5840999549254775,
+    "assessment": {
+      "samples": 1000,
+      "requiredSamples": 1000,
+      "counts": {
+        "success": 1000,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 0.34739996772259474,
+      "p95Ms": 0.8495000656694174,
+      "p99Ms": 0.9502999018877745,
+      "maxMs": 1.5840999549254775,
+      "verdict": "no_goal"
+    }
+  },
+  "sparseWindows": {
+    "samples": 200,
+    "p50Ms": 0.4619000246748328,
+    "p95Ms": 0.5213000113144517,
+    "maxMs": 0.8026999421417713,
+    "assessment": {
+      "samples": 200,
+      "requiredSamples": 200,
+      "counts": {
+        "success": 200,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 0.4619000246748328,
+      "p95Ms": 0.5213000113144517,
+      "p99Ms": 0.7064000237733126,
+      "maxMs": 0.8026999421417713,
+      "verdict": "no_goal"
+    }
+  },
+  "cachedWindows": {
+    "samples": 200,
+    "p50Ms": 0.1463999506086111,
+    "p95Ms": 0.825099996291101,
+    "maxMs": 1.500300015322864,
+    "assessment": {
+      "samples": 200,
+      "requiredSamples": 200,
+      "counts": {
+        "success": 200,
+        "failed": 0,
+        "timeout": 0,
+        "interrupted": 0,
+        "unverified": 0
+      },
+      "p50Ms": 0.1463999506086111,
+      "p95Ms": 0.825099996291101,
+      "p99Ms": 0.8901000255718827,
+      "maxMs": 1.500300015322864,
+      "verdict": "no_goal"
+    }
+  },
+  "cacheBytes": 7814191,
+  "scope": "Local read including version checks; excludes indexing and browser",
+  "measuredAtUtc": "2026-12-22T04:06:41.904445+00:00",
+  "sourceFingerprint": "3265231aeb845f0ad3d6c5d81fad66de1acc34b30f7c538290bb8c406a099a25",
+  "command": "python -B tests/source_line_jump_scale.py"
+}

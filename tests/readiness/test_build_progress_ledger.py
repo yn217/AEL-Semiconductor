@@ -1,0 +1,137 @@
+import copy
+import json
+import sys
+import tempfile
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from tools.build_progress_ledger import build, main  # noqa: E402
+
+
+def sandbox(folder, links=None, mutate=None):
+    root = Path(folder)
+    matrix = json.loads((ROOT / 'docs/readiness-trace-matrix.json').read_text(encoding='utf8'))
+    if mutate:
+        mutate(matrix)
+    (root / 'docs').mkdir()
+    (root / 'docs/readiness-trace-matrix.json').write_text(json.dumps(matrix), encoding='utf8')
+    (root / 'management/requirements').mkdir(parents=True)
+    (root / 'management/requirements/evidence-links.json').write_text(
+        json.dumps({'entries': links or []}), encoding='utf8')
+    (root / 'impl.py').write_text('', encoding='utf8')
+    (root / 'test_impl.py').write_text('', encoding='utf8')
+    return root
+
+
+def state_of(out, iid):
+    return next(r['state'] for r in out['ledger']['rows'] if r['id'] == iid)
+
+
+class ProgressLedgerTests(unittest.TestCase):
+    def test_real_matrix_denominators_and_unclassified(self):
+        out, problems, findings = build(ROOT)
+        k = out['summary']['kinds']
+        self.assertEqual([k[x]['denominator'] for x in ('要求', '受入', 'DEV', 'REM')], [48, 96, 20, 55])
+        self.assertEqual(out['summary']['totalUniqueIds'], 219)
+        self.assertEqual(len(k['要求']['unclassified']), 1)
+        self.assertEqual(k['要求']['byState']['未着手'], 48)
+        self.assertEqual(problems, [])
+        self.assertEqual([f['kind'] for f in findings], ['unclassified-scope'])
+
+    def test_real_evidence_produces_non_initial_states(self):
+        out, problems, _ = build(ROOT)
+        rem = out['summary']['kinds']['REM']['byState']
+        self.assertEqual(problems, [])
+        self.assertEqual([state_of(out, i) for i in ('REM-009', 'REM-036', 'REM-021', 'REM-001')],
+                         ['試験合格', '部分', '実装', '未着手'])
+        self.assertEqual(rem['試験合格'] + rem['部分'] + rem['実装'] + rem['未着手'], 55)
+        self.assertGreater(rem['試験合格'], 0)
+        self.assertEqual(rem['受入完了'], 0)
+
+    def test_real_evidence_links_point_to_existing_files_with_commands(self):
+        links = json.loads((ROOT / 'management/requirements/evidence-links.json').read_text(encoding='utf8'))
+        self.assertTrue(links['entries'])
+        for e in links['entries']:
+            for f in e['implementation']['files']:
+                self.assertTrue((ROOT / f).is_file(), f)
+            for t in e['tests']:
+                self.assertTrue((ROOT / t['path']).is_file(), t['path'])
+                self.assertTrue(t['command'])
+                self.assertIn(t['result'], ('pass', 'not_run', 'fail'))
+
+    def test_broken_real_link_demotes_and_reports(self):
+        with tempfile.TemporaryDirectory() as d:
+            links = [{'id': 'REM-009', 'implementation': {'files': ['source_index.py', 'gone.py'], 'completeness': 'complete'}}]
+            root = sandbox(d, links)
+            (root / 'source_index.py').write_text('', encoding='utf8')
+            out, problems, _ = build(root)
+            self.assertEqual(state_of(out, 'REM-009'), '未着手')
+            self.assertEqual([p['path'] for p in problems], ['gone.py'])
+
+    def test_dir07_ledger_matches_files(self):
+        from tools.build_progress_ledger import OUTPUTS
+        led = json.loads((ROOT / 'inventory/dir07-management.json').read_text(encoding='utf8'))
+        paths = [e['new_path'] for e in led['entries']]
+        self.assertEqual(len(paths), len(set(paths)))
+        for p in paths:
+            self.assertTrue((ROOT / p).is_file(), p)
+        self.assertTrue(set(OUTPUTS) <= set(paths))
+        self.assertTrue({'tools/build_progress_ledger.py', 'management/requirements/evidence-links.json'} <= set(paths))
+        self.assertTrue(all(e['old_path'] is None for e in led['entries']))
+
+    def test_generated_files_are_current(self):
+        self.assertEqual(main(['--root', str(ROOT), '--check']), 0)
+
+    def test_state_promotion_requires_evidence(self):
+        with tempfile.TemporaryDirectory() as d:
+            test_ok = {'path': 'test_impl.py', 'command': 'python test_impl.py', 'result': 'pass'}
+            links = [
+                {'id': 'PRD-001', 'implementation': {'files': ['impl.py'], 'completeness': 'partial'}},
+                {'id': 'PRD-002', 'implementation': {'files': ['impl.py'], 'completeness': 'complete'}},
+                {'id': 'PRD-003', 'implementation': {'files': ['impl.py'], 'completeness': 'complete', 'author': 'a'},
+                 'tests': [test_ok]},
+                {'id': 'PRD-004', 'implementation': {'files': ['impl.py'], 'completeness': 'complete', 'author': 'a'},
+                 'tests': [test_ok], 'acceptance': {'reviewer': 'b', 'decision': 'approved'}},
+                {'id': 'PRD-005', 'implementation': {'files': ['impl.py'], 'completeness': 'complete', 'author': 'a'},
+                 'tests': [test_ok], 'acceptance': {'reviewer': 'a', 'decision': 'approved'}},
+                {'id': 'PRD-006', 'implementation': {'files': ['impl.py'], 'completeness': 'complete'},
+                 'tests': [{'path': 'test_impl.py', 'command': 'x', 'result': 'not_run'}]},
+            ]
+            out, problems, _ = build(sandbox(d, links))
+            got = [state_of(out, f'PRD-00{i}') for i in range(1, 7)]
+            self.assertEqual(got, ['部分', '実装', '試験合格', '受入完了', '試験合格', '実装'])
+            self.assertEqual(len(problems), 1)
+
+    def test_missing_file_demotes(self):
+        with tempfile.TemporaryDirectory() as d:
+            links = [{'id': 'PRD-001', 'implementation': {'files': ['nope.py'], 'completeness': 'complete'}}]
+            out, problems, _ = build(sandbox(d, links))
+            self.assertEqual(state_of(out, 'PRD-001'), '未着手')
+            self.assertEqual(problems[0]['problem'], 'implementation file missing')
+
+    def test_duplicates_and_dangling_are_reported_not_double_counted(self):
+        def mutate(m):
+            m['requirements'].append(copy.deepcopy(m['requirements'][0]))
+            m['requirements'][1]['acceptanceRefs'] = ['AT-999']
+        with tempfile.TemporaryDirectory() as d:
+            out, _, findings = build(sandbox(d, [{'id': 'ZZZ-1'}], mutate))
+            kinds = sorted(f['kind'] for f in findings)
+            self.assertIn('duplicate-id', kinds)
+            self.assertIn('dangling-ref', kinds)
+            self.assertIn('link-entry-for-unknown-id', kinds)
+            self.assertEqual(out['summary']['kinds']['要求']['denominator'], 48)
+
+    def test_check_detects_stale(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = sandbox(d)
+            self.assertEqual(main(['--root', str(root)]), 0)
+            self.assertEqual(main(['--root', str(root), '--check']), 0)
+            (root / 'management/progress/progress-summary.md').write_text('x', encoding='utf8')
+            self.assertEqual(main(['--root', str(root), '--check']), 1)
+
+
+if __name__ == '__main__':
+    unittest.main()

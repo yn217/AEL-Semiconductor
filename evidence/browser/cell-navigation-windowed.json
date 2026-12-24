@@ -1,0 +1,26 @@
+{
+  "scope": "Rendered table cell navigation",
+  "checks": [
+    {
+      "check": "Write cell opens linked RTL",
+      "passed": true
+    },
+    {
+      "check": "Adjacent cell owner excluded",
+      "passed": true
+    },
+    {
+      "check": "Keyboard activation opens adjacent cell owner",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    846
+  ],
+  "snapshotId": "1702583beaee94ddfa16d00c8b8a6e7af5829d16123c9d0169f075438867118b",
+  "sourceFingerprint": "bd9179bb133d09b4188a5c63722376052e92969c3f8ccb0c63c77e94a5486545",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-22T01:38:19.372619+00:00"
+}

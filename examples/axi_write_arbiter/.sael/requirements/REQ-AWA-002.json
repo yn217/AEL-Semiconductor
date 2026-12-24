@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AWA-002",
+  "title": "AW stall",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-002"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "AW_PENDING中はtarget AWVALID=1、保持payloadを提示。AWREADY=0の間にpayload/ownerを変化させない。target AW受理後WRITEへ遷移。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "ID_W=4 ADDR_W=32 DATA_W=32"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "AW_PENDING中はtarget AWVALID=1、保持payloadを提示。AWREADY=0の間にpayload/ownerを変化させない。target AW受理後WRITEへ遷移。",
+      "timing": "clkのposedgeのpre/postと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

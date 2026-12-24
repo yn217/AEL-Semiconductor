@@ -1,0 +1,57 @@
+{
+  "checks": [
+    {
+      "check": "Workbench ready",
+      "passed": true
+    },
+    {
+      "check": "Dense interval lookup",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry reused",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry invalidated",
+      "passed": true
+    },
+    {
+      "check": "Alternate theme displayed",
+      "passed": true
+    },
+    {
+      "check": "Original theme restored",
+      "passed": true
+    },
+    {
+      "check": "Trace requirement selected",
+      "passed": true
+    },
+    {
+      "check": "RTL candidate action available",
+      "passed": true
+    },
+    {
+      "check": "RTL pane visible",
+      "passed": true
+    },
+    {
+      "check": "Previous trace request held",
+      "passed": true
+    },
+    {
+      "check": "Scrolled viewport supersedes trace request",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
+  "sourceFingerprint": "da2ab2db59d3d04997c7e5a17308952bf46132269e9355b6fd8fb694a6531735",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T08:04:06.376321+00:00"
+}

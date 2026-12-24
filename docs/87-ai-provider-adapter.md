@@ -33,3 +33,7 @@ ModelResult {requestId,status,modelVersion?,rawArtifactRef?,parsedOutput?,usage?
 Policy {id,allowedProviderIds,allowedArtifactIds,allowedClassification,allowExternal,expiresAt,approvalRef}。既定external=false。送信直前にmanifestとpolicyの積集合を照合し、許可外が1件でもあればblock。秘密の検出だけで機密安全を保証しない。API keyはsecret store、ログにはdigest/件数/診断のみ。原文・raw応答の保持は97の機密設定に従う。providerへのファイル参照、tool使用、任意shellは禁止を既定とし、adapter側でも強制。
 ### 7.4 受入追加
 PROV-D01 外部送信OFFで送信0。PROV-D02 許可外資料1件でblock。PROV-D03 schema不正拒否。PROV-D04 timeout/rate limit/拒否の区別。PROV-D05 終了理由lengthでpartial。PROV-D06 秘密がログに残らない。PROV-D07 非AI機能の継続。
+
+RTL 割当の実行はモデルごとの同時実行枠を守り、モデル別の割当位置索引から空いているモデルへ送る。結果は元の割当順で保存する。先行割当が遅い場合の未保存の実行・応答は原則として実行並列数の2波以内に制限する。先頭の未実行範囲を進める際は1件追加できる。1ジョブの並列数は最大16とする。
+
+`python -B -m unittest discover -s tests -p test_task_execution.py` でモデル間の待機と順序、停止時の範囲保持を確認できる。

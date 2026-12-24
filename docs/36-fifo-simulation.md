@@ -56,3 +56,111 @@ python tests/run_fifo_sim.py <未作成の出力先> --coverage \
 変更後の Verilator 5.052 実行でも 32 checkpoint が成功し、取り込みは `current`、`commandDigestVerified=true` となった。
 
 runner は `commandArtifactId` も保存する。再読込時に参照先とダイジェストを照合し、不一致の run は blocked とする。Verilator 5.052 の実行コピーを再読込して `current` と一致を確認した。
+
+## 刺激到達の検査
+
+スコアボードはケース成功行を出す前に、空・満杯・同時要求・reset・pointer wrap 等の
+対象条件が実際の入力と事前状態で発生したことを検査する。条件未到達では実行を失敗させる。
+共有チェッカーによるデータ検査と刺激到達の両方が必要になる。
+変更に伴い draft のアンカー位置と登録ハッシュを更新した。過去の実行記録は更新しない。
+実 RTL の再実行には Verilator が必要。アンカー確認には
+`python -m unittest discover -s tests -p test_fifo_scoreboard_links.py` を使用する。
+
+### Verilator 4.028 による限定再実行
+
+Windows 10 の WSL Ubuntu で Verilator 4.028、g++、make を使用し、
+更新後の実 RTL とスコアボードをコンパイルした。12ケースの `CASE_PASS` を確認した。
+SVA はこの実行に含めていない。Verilator 5 の SVA・coverage 受入は別途必要。
+一時コピーで Full 連続 write を3回から2回へ減らすと、
+`VP-FIFO-003-02` が `scenario stimulus not reached` で終了することも確認した。
+この限定実行は EvidenceRun を登録しない。
+
+```sh
+obj=$(mktemp -d)
+verilator --cc --exe --public-flat-rw --Mdir "$obj" --top-module sync_fifo \
+  "$PWD/examples/sync_fifo/rtl/sync_fifo.sv" "$PWD/examples/sync_fifo/verif/fifo_verilator.cpp"
+make -C "$obj" -f Vsync_fifo.mk
+"$obj/Vsync_fifo"
+```
+
+### Verilator 5.052 による更新後の限定再実行
+
+WSL Ubuntu で Verilator 5.052 を一時ビルドし、現行の `prepare_sva` が生成した
+互換コピーを `--assert --coverage-user` で実行した。12 ケースが成功し、
+`coverage_counts` で 14 種の前提条件すべてに到達したことを確認した。
+例として full reject は 6 回、empty reject は 2 回、full/empty 同時要求は各 1 回だった。
+メモリ保持の値はセル別の網羅率を示さない。
+この限定実行では EvidenceRun の取り込みは行っていない。
+取り込みまで確認する場合は上記の runner の `--coverage` を使用する。
+
+### EvidenceRun 取り込みまでの再実行
+
+WSL Ubuntu、Python 3.10.16、Verilator 5.052 で現行 runner の
+`--coverage --make-arg=-j4 --make-arg=CXX=g++ --make-arg=AR=ar --make-arg=LINK=g++`
+を実行した。32 checkpoint が成功し、取り込みは `current`、
+`commandDigestVerified=true` だった。14 種の前提条件にすべて到達した。
+coverage JSON の SHA-256 は `79398f3a125dec7d71c2722bf72a409bc6fd5cdb0f1ab2557df193131faf1f81`。
+生成プロジェクトは一時領域に置いた。コマンドダイジェストの一致は実行者の認証を意味しない。
+
+## 保存済み証跡と現行原文の照合
+
+`evidence/core/fifo-verilator-current` の `current` は取得時点の状態を指す。
+現行fixtureとの照合では `ART-FIFO-SCOREBOARD` のハッシュが異なる。
+保存済み結果を現行スコアボードの実行結果として扱わない。
+
+2026-12-21 に Verilator 5.052 で更新後のスコアボードと SVA を再実行した。
+32 checkpoint が成功し、14 種の SVA 前提条件に到達した。
+新しい証跡は [fifo-verilator-20261221](../evidence/core/fifo-verilator-20261221/capture.json) に保存した。
+取り込み時の状態は `current`、コマンドダイジェスト照合は成功。
+現行fixtureとの原文ハッシュ照合も一致した。生成したSVA互換コピーを含む隔離プロジェクトでの実行であり、
+独立レビューや全状態の網羅を示す証跡ではない。
+
+```sh
+python tools/capture_fifo_run.py evidence/core/fifo-verilator-current --compare-project examples/sync_fifo
+python tools/capture_fifo_run.py evidence/core/fifo-verilator-20261221 --compare-project examples/sync_fifo
+python tests/run_fifo_sim.py .sael-cache/fifo-coverage-rerun --coverage
+```
+
+照合は原文ハッシュのみを比較し、不一致時は終了コード1を返す。
+一致してもprofile、リンク、コマンド、生成アダプターの現行性は別途確認する。
+再実行にはVerilator、C++コンパイラ、makeが必要になる。
+
+### Workbenchで保存済み実行を開く
+
+検証済みアーカイブから新しい隔離プロジェクトを復元できる。原文のハッシュが
+異なる場合や、取り込み後の実行状態が `current` にならない場合は停止する。
+関連付けは未承認の草案として復元される。
+
+```sh
+python tools/restore_fifo_run.py evidence/core/fifo-verilator-20261221 examples/sync_fifo .sael-cache/fifo-review-20261221
+python tests/browser_fifo_run.py .sael-cache/fifo-review-20261221
+python sael.py --project .sael-cache/fifo-review-20261221 serve
+```
+
+出力先には未作成のディレクトリを指定する。復元は保存済み実行の再表示であり、
+新しいシミュレーションの実行ではない。
+
+## 決定表とデータ順序の限定実行
+
+```sh
+python tests/run_fifo_decisions.py --mutation DATA-ORDER \
+  --make-arg=CXX=g++ --make-arg=AR=ar --make-arg=LINK=g++ \
+  --report .sael-cache/fifo-decision-focused.json
+```
+
+[限定実行記録](../evidence/core/fifo-decision-focused.json)は Linux の Verilator 5.034 を使用した。
+基準RTLで24行と12パタンが成功し、読み出し順序を変更したコピーでは
+`VP-FIFO-001-01 CP-01 data order` が失敗した。SVA は無効。
+実行前後で入力ハッシュを照合し、変化した場合は結果を破棄する。
+記録には原本のハッシュ、各変異のコンパイル入力ハッシュ、make 引数を含む。
+この記録は独立した人による仕様レビューや SVA の合格を示さない。
+
+SVA を有効にした基準RTLのみの実行は `--sva` を指定する。
+故障注入とは併用しない。Linux の Verilator 5.034 で24行と12パタンが成功した
+[実行記録](../evidence/core/fifo-decision-sva-focused.json)を保存した。
+
+SVA の接続と有効性は `--sva-control` で限定確認できる。互換コピーの
+`a_full_reject` の結果を反転し、当該 assertion の失敗を要求する。
+元の SVA と RTL は変更しない。Verilator 5.034 で `u_fifo_sva.a_full_reject` の
+失敗を確認した。[負の対照記録](../evidence/core/fifo-sva-negative-control.json)。
+この実行の成功は故障注入を検出したことを表す。

@@ -1,0 +1,459 @@
+export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
+  const files=snapshot.records.filter(r=>r.kind==='Artifact'&&r.hash&&r.path)
+  const filesById=new Map(files.map(f=>[f.id,f]))
+  const dialog=document.createElement('dialog')
+  dialog.id='source-diff-dialog'
+  dialog.setAttribute('aria-label','Git版と登録原文の比較')
+  dialog.innerHTML=`
+    <header><strong>原文の版比較</strong><button data-close>閉じる</button></header>
+    <form data-form>
+      <label>ファイル検索 <input data-search type="search" placeholder="path または ID"></label>
+      <label>登録原文 <select data-file></select></label>
+      <label>Git 版 <input data-revision value="HEAD" required maxlength="128"></label>
+      <button>比較する</button>
+      <button type="button" data-structure>RTL 構文を比較</button>
+      <button type="button" data-sections>仕様 ID を比較</button>
+      <button type="button" data-impact>直前 snapshot の変更影響</button>
+    </form>
+    <form data-pattern-form>
+      <label>検証パタン ID <input data-pattern required placeholder="VP-FIFO-001-01"></label>
+      <button>パタン項目を比較</button>
+    </form>
+    <form data-trace-form>
+      <label>関連付け ID <input data-trace required placeholder="TR-FIFO-003-A"></label>
+      <label>旧版パス（改名・削除時） <input data-trace-path placeholder=".sael/traces/ID.json" maxlength="1024"></label>
+      <button>関連付けを比較</button>
+    </form>
+    <p data-status role="status">Git のコミットと現在の登録原文を比較します。</p>
+    <div data-columns class="diff-columns"><strong>Git 版</strong><strong>登録原文</strong></div>
+    <div data-rows class="diff-rows"></div>
+    <nav><button data-prev disabled>前へ</button><button data-next disabled>次へ</button>
+      <button data-prev-change disabled>前の変更へ</button><button data-next-change disabled>次の変更へ</button></nav>`
+  document.body.append(dialog)
+  const el=name=>dialog.querySelector('[data-'+name+']')
+  const columnsDialog=document.createElement('dialog')
+  columnsDialog.id='source-diff-columns-dialog'
+  columnsDialog.setAttribute('aria-label','長い行の原文')
+  columnsDialog.innerHTML=`<header><strong>長い行の原文</strong><button data-close>閉じる</button></header>
+    <form data-jump><label>開始列 <input data-column type="number" min="1" max="9999999999" step="1" required></label>
+      <button>列へ移動</button></form>
+    <p data-status role="status"></p><pre data-text style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:55vh;overflow:auto"></pre>
+    <nav><button data-prev>前の列</button><button data-next>次の列</button>
+      <button data-retry hidden>再取得</button></nav>`
+  document.body.append(columnsDialog)
+  const columnPart=name=>columnsDialog.querySelector('[data-'+name+']')
+  let columnRequest=null, columnContext=null, columnHistory=[], currentColumn=null, followingColumn=null
+  function rememberColumn(){
+    columnHistory.push(currentColumn)
+    if(columnHistory.length>128)columnHistory.shift()
+  }
+  async function readColumns(column,direction='replace'){
+    columnRequest?.abort();columnRequest=new AbortController()
+    const signal=columnRequest.signal, context=columnContext
+    columnPart('prev').disabled=columnPart('next').disabled=true
+    columnPart('status').textContent='取得中…'
+    columnPart('retry').hidden=true
+    try{
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,...context,column:String(column)})
+      const response=await fetch('/api/v1/source-diff-columns?'+params,{
+        headers:{'X-SAEL-Session':snapshot.session||''},signal})
+      const result=await response.json()
+      if(!response.ok)throw Error(result.message||'原文を取得できません。')
+      if(signal.aborted||!columnsDialog.open)return
+      const data=result.data
+      if(result.snapshotId!==snapshot.snapshotId||data.commit!==context.revision||
+        data.side!==context.side||String(data.line)!==context.line||data.column!==column)
+        throw Error('原文の版または表示位置が一致しません。比較を開き直してください。')
+      if(direction==='forward'&&currentColumn!==null)rememberColumn()
+      if(direction==='back')columnHistory.pop()
+      currentColumn=column
+      followingColumn=data.next
+      columnPart('column').value=String(column)
+      columnPart('next').textContent='次の列'
+      columnPart('text').textContent=data.text
+      columnPart('status').textContent=(context.side==='old'?'Git 版':'登録原文')+' · L'+context.line+
+        ' · 列 '+column+' から · '+data.commit.slice(0,12)
+      columnPart('prev').disabled=!columnHistory.length
+      columnPart('next').disabled=data.next===null
+      columnPart('next').onclick=()=>{if(followingColumn!==null)readColumns(followingColumn,'forward')}
+      columnPart('prev').onclick=()=>{if(columnHistory.length)readColumns(columnHistory.at(-1),'back')}
+    }catch(error){
+      if(!signal.aborted){
+        columnPart('status').textContent=error.message+(currentColumn===null?'':' · 表示中の列 '+currentColumn+' を保持')
+        columnPart('prev').disabled=!columnHistory.length
+        columnPart('next').disabled=followingColumn===null
+        columnPart('retry').hidden=false
+        columnPart('retry').onclick=()=>readColumns(column,direction)
+      }
+    }
+  }
+  function showColumns(side,line,revision,file){
+    columnContext={side,line:String(line),revision,artifact:file};columnHistory=[]
+    currentColumn=followingColumn=null
+    columnPart('column').value='1';columnPart('text').textContent=''
+    columnPart('next').textContent='次の列'
+    columnsDialog.showModal();readColumns(1)
+  }
+  columnPart('jump').onsubmit=event=>{
+    event.preventDefault()
+    const column=Number(columnPart('column').value)
+    if(!Number.isSafeInteger(column)||column<1||column>9999999999||column===currentColumn)return
+    readColumns(column,'forward')
+  }
+  function cancelColumns(){columnRequest?.abort();columnContext=null}
+  columnPart('close').onclick=()=>{cancelColumns();columnsDialog.close()}
+  columnsDialog.onclose=()=>{if(!columnsDialog.open)cancelColumns()}
+  const select=el('file'), search=el('search')
+  let first=1, next=null, pinned=null, artifact=null, request=null, ticket=0, mode='source'
+  let previousChange=null, nextChange=null
+  function setMode(value){
+    mode=value
+    for(const name of ['prev-change','next-change']){
+      el(name).hidden=value!=='source'
+      el(name).disabled=true
+    }
+    previousChange=nextChange=null
+  }
+  let searchTicket=0,searchTimer=0
+  function options(matches){
+    const previous=select.value
+    select.replaceChildren(...matches.map(f=>new Option(f.path+' · '+f.id,f.id)))
+    if(matches.some(f=>f.id===previous))select.value=previous
+  }
+  options(files.slice(0,100))
+  function cancelSearch(){
+    clearTimeout(searchTimer);searchTicket++
+    worker.postMessage({type:'file-search-cancel',side:'diff'})
+  }
+  search.oninput=()=>{
+    cancelSearch()
+    const ticket=searchTicket
+    select.disabled=true
+    searchTimer=setTimeout(()=>worker.postMessage({type:'file-search',side:'diff',ticket,term:search.value}),120)
+  }
+  worker.addEventListener('message',({data})=>{
+    if(data?.type!=='file-search'||data.side!=='diff'||data.ticket!==searchTicket)return
+    options(data.ids.map(id=>filesById.get(id)).filter(Boolean));select.disabled=false
+  })
+  el('close').onclick=()=>dialog.close()
+  dialog.onclose=()=>{request?.abort();ticket++;cancelSearch();select.disabled=false}
+  document.getElementById('diff-open').onclick=()=>dialog.showModal()
+  function cell(line,text,kind,truncated=false,openFull=null){
+    const node=document.createElement('div')
+    node.className='diff-cell '+kind
+    const number=document.createElement('span'), content=document.createElement('code')
+    number.textContent=line??'';content.textContent=(text??'')+(truncated?' …':'')
+    if(truncated)content.title='長い行の先頭4096バイトを表示しています。'
+    if(text?.length>60)content.tabIndex=0
+    node.append(number,content)
+    if(truncated){
+      const badge=document.createElement(openFull?'button':'small')
+      badge.textContent=openFull?'長行の続きを表示':'長行省略';badge.title=content.title
+      if(openFull)badge.onclick=openFull
+      node.append(badge)
+    }
+    return node
+  }
+  function sourceColumns(){
+    el('columns').innerHTML='<strong>Git 版</strong><strong>登録原文</strong>'
+  }
+  async function compare(line,revision,file){
+    sourceColumns()
+    setMode('source')
+    request?.abort();request=new AbortController()
+    const current=++ticket
+    el('status').textContent='比較中…'
+    el('prev').disabled=el('next').disabled=true
+    try{
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:file,revision,first:String(line)})
+      const response=await fetch('/api/v1/source-diff?'+params,{
+        headers:{'X-SAEL-Session':snapshot.session||''},signal:request.signal})
+      const result=await response.json()
+      if(!response.ok)throw Error(result.message||'比較できません。Git版と原文を確認してください。')
+      if(current!==ticket)return
+      const data=result.data
+      if(result.snapshotId!==snapshot.snapshotId||!data||data.artifactId!==file||data.first!==line||
+        !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(data.commit)||
+        (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision)&&data.commit!==revision))
+        throw Error('比較の版または表示位置が一致しません。比較を開き直してください。')
+      first=data.first;next=data.next;pinned=data.commit;artifact=file
+      previousChange=data.previousChange;nextChange=data.nextChange
+      el('prev-change').disabled=previousChange==null;el('next-change').disabled=nextChange==null
+      const rows=document.createDocumentFragment()
+      for(const row of data.rows){
+        rows.append(cell(row.oldLine,row.oldText,row.oldLine===null?'empty':row.kind==='equal'?'equal':'removed',row.oldTruncated,
+          ()=>showColumns('old',row.oldLine,data.commit,file)),
+          cell(row.newLine,row.newText,row.newLine===null?'empty':row.kind==='equal'?'equal':'added',row.newTruncated,
+          ()=>showColumns('new',row.newLine,data.commit,file)))
+      }
+      el('rows').replaceChildren(rows);el('rows').scrollTop=0
+      el('status').textContent=pinned.slice(0,12)+' → '+data.contentHash.slice(0,12)+
+        ' · 表示行 '+first+' からの範囲比較'
+      el('prev').disabled=first<=1;el('next').disabled=!next
+    }catch(error){
+      if(current===ticket&&error.name!=='AbortError'){
+        el('rows').replaceChildren();el('status').textContent=error.message
+      }
+    }
+  }
+  async function comparePattern(offset,revision,id){
+    sourceColumns()
+    setMode('pattern')
+    request?.abort();request=new AbortController()
+    const current=++ticket
+    el('status').textContent='パタンを比較中…'
+    el('prev').disabled=el('next').disabled=true
+    try{
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,pattern:id,revision,start:String(offset)})
+      const response=await fetch('/api/v1/pattern-diff?'+params,{
+        headers:{'X-SAEL-Session':snapshot.session||''},signal:request.signal})
+      const result=await response.json()
+      if(!response.ok)throw Error(result.message||'パタンを比較できません。')
+      if(current!==ticket)return
+      const data=result.data
+      first=data.start;next=data.next;pinned=data.commit;artifact=id
+      const rows=document.createDocumentFragment()
+      for(const change of data.changes){
+        const value=v=>v===null?'':typeof v==='string'?v:JSON.stringify(v,null,2)
+        rows.append(cell(change.path,value(change.old),change.kind==='add'?'empty':'removed'),
+          cell(change.path,value(change.new),change.kind==='remove'?'empty':'added'))
+      }
+      el('rows').replaceChildren(rows);el('rows').scrollTop=0
+      el('status').textContent=pinned.slice(0,12)+' → '+id+' · 変更 '+data.total+' 件'
+      el('prev').disabled=first===0;el('next').disabled=next===null
+    }catch(error){
+      if(current===ticket&&error.name!=='AbortError'){
+        el('rows').replaceChildren();el('status').textContent=error.message
+      }
+    }
+  }
+  el('pattern-form').onsubmit=event=>{
+    event.preventDefault()
+    comparePattern(0,el('revision').value.trim(),el('pattern').value.trim())
+  }
+  let traceOldPath=''
+  async function compareTrace(offset,revision,id,oldPath=traceOldPath){
+    sourceColumns()
+    setMode('trace')
+    request?.abort();request=new AbortController()
+    const current=++ticket
+    el('status').textContent='関連付けを比較中…'
+    el('prev').disabled=el('next').disabled=true
+    try{
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,trace:id,revision,start:String(offset)})
+      if(oldPath)params.set('oldPath',oldPath)
+      const response=await fetch('/api/v1/trace-diff?'+params,{
+        headers:{'X-SAEL-Session':snapshot.session||''},signal:request.signal})
+      const result=await response.json()
+      if(!response.ok)throw Error(result.message||'関連付けを比較できません。')
+      if(current!==ticket)return
+      const data=result.data
+      first=data.start;next=data.next;pinned=data.commit;artifact=id;traceOldPath=oldPath
+      const rows=document.createDocumentFragment()
+      for(const change of data.changes){
+        const value=v=>v===null?'':typeof v==='string'?v:JSON.stringify(v,null,2)
+        rows.append(cell(change.path||id,value(change.old),change.kind==='add'?'empty':'removed'),
+          cell(change.path||id,value(change.new),change.kind==='remove'?'empty':'added'))
+      }
+      el('rows').replaceChildren(rows);el('rows').scrollTop=0
+      el('status').textContent=pinned.slice(0,12)+' → '+id+' · 変更 '+data.total+' 件 · '+
+        (data.scope==='explicit_path'?'指定した旧版パス':data.scope==='discovered_path'?'旧版パスを検出':'同一パスを比較')+
+        (data.comparedPath?' · '+data.comparedPath:'')+
+        (data.currentPath&&data.currentPath!==data.comparedPath?' → '+data.currentPath:'')
+      el('prev').disabled=first===0;el('next').disabled=next===null
+    }catch(error){
+      if(current===ticket&&error.name!=='AbortError'){
+        el('rows').replaceChildren();el('status').textContent=error.message
+      }
+    }
+  }
+  el('trace-form').onsubmit=event=>{
+    event.preventDefault()
+    compareTrace(0,el('revision').value.trim(),el('trace').value.trim(),el('trace-path').value.trim())
+  }
+  async function readCancellableDiff(path,params,signal){
+    const searchId=crypto.randomUUID().replaceAll('-','')
+    params.set('searchId',searchId)
+    const cancel=()=>{
+      fetch('/api/v1/source-search/cancel',{method:'POST',keepalive:true,
+        headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({searchId})}).catch(()=>{})
+    }
+    signal.addEventListener('abort',cancel,{once:true})
+    try{
+      if(signal.aborted){cancel();throw new DOMException('Aborted','AbortError')}
+      const response=await fetch(path+'?'+params,{headers:{'X-SAEL-Session':snapshot.session||''},signal})
+      return {response,result:await response.json()}
+    }finally{signal.removeEventListener('abort',cancel)}
+  }
+  async function compareStructure(offset,revision,id){
+    sourceColumns()
+    setMode('structure')
+    request?.abort();request=new AbortController()
+    const current=++ticket
+    el('status').textContent='RTL 構文を解析中…'
+    el('prev').disabled=el('next').disabled=true
+    try{
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:id,revision,start:String(offset)})
+      const {response,result}=await readCancellableDiff('/api/v1/rtl-structure-diff',params,request.signal)
+      if(!response.ok)throw Error(result.message||'RTL 構文を比較できません。')
+      if(current!==ticket)return
+      const data=result.data
+      first=data.start;next=data.next;pinned=data.commit;artifact=id
+      const rows=document.createDocumentFragment()
+      for(const change of data.changes){
+        const describe=nodes=>nodes.map(n=>'L'+n.span.startLine+':'+n.span.startColumn+
+          '–'+n.span.endLine+':'+n.span.endColumn+' · '+n.fingerprint.slice(0,12)).join('\n')
+        const label=change.symbol+' · '+change.nodeKind+' · '+change.kind
+        rows.append(cell(label,describe(change.old),change.kind==='add'?'empty':'removed'),
+          cell(label,describe(change.new),change.kind==='remove'?'empty':'added'))
+      }
+      el('rows').replaceChildren(rows);el('rows').scrollTop=0
+      el('status').textContent=pinned.slice(0,12)+' · 構文変更候補 '+data.total+' 件 · '+
+        (data.scope==='named_design_units'?'名前付き設計単位のみ · ':'')+'elaboration 未実施'
+      el('prev').disabled=first===0;el('next').disabled=next===null
+    }catch(error){
+      if(current===ticket&&error.name!=='AbortError'){
+        el('rows').replaceChildren();el('status').textContent=error.message
+      }
+    }
+  }
+  el('structure').onclick=()=>{if(select.value&&!select.disabled)compareStructure(0,el('revision').value.trim(),select.value)}
+  async function compareSections(offset,revision,id){
+    sourceColumns()
+    setMode('sections')
+    request?.abort();request=new AbortController()
+    const current=++ticket
+    el('status').textContent='仕様を比較中…'
+    el('prev').disabled=el('next').disabled=true
+    try{
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:id,revision,start:String(offset)})
+      const {response,result}=await readCancellableDiff('/api/v1/spec-section-diff',params,request.signal)
+      if(!response.ok)throw Error(result.message||'仕様を比較できません。')
+      if(current!==ticket)return
+      const data=result.data
+      first=data.start;next=data.next;pinned=data.commit;artifact=id
+      const rows=document.createDocumentFragment()
+      for(const change of data.changes){
+        const describe=items=>items.map(n=>n.title+'\n'+n.text).join('\n')
+        const label=change.id+' · '+change.kind
+        rows.append(cell(label,describe(change.old),change.kind==='add'?'empty':'removed'),
+          cell(label,describe(change.new),change.kind==='remove'?'empty':'added'))
+      }
+      el('rows').replaceChildren(rows);el('rows').scrollTop=0
+      el('status').textContent=pinned.slice(0,12)+' · 要求 ID の変更 '+data.total+' 件'
+      el('prev').disabled=first===0;el('next').disabled=next===null
+    }catch(error){
+      if(current===ticket&&error.name!=='AbortError'){
+        el('rows').replaceChildren();el('status').textContent=error.message
+      }
+    }
+  }
+  el('sections').onclick=()=>{if(select.value&&!select.disabled)compareSections(0,el('revision').value.trim(),select.value)}
+  async function compareImpact(offset=0,baseline=null){
+    setMode('impact')
+    request?.abort();request=new AbortController()
+    const current=++ticket
+    el('status').textContent='変更影響を集計中…'
+    el('prev').disabled=el('next').disabled=true
+    try{
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(offset)})
+      if(baseline)params.set('baseline',baseline)
+      const response=await fetch('/api/v1/change-impact?'+params,{
+        headers:{'X-SAEL-Session':snapshot.session||''},signal:request.signal})
+      const data=await response.json()
+      if(!response.ok)throw Error(response.status===409?'比較可能な直前 snapshot がありません。':data.message)
+      if(current!==ticket)return
+      first=data.start;next=data.next;pinned=data.baselineSnapshotId
+      const rows=document.createDocumentFragment()
+      const reasons={source_anchor:'原文のアンカー',source_context:'範囲の登録文言は一致・周辺の影響は要確認',requirement_source:'仕様の根拠',
+        child_requirement:'子要求',trace_anchor:'関連範囲',outgoing_trace:'関連付け',
+        trace_owner:'関連元',trace_target:'関連先',verification_pattern:'検証パタン',
+        obligation_pattern:'検証義務のパタン',verification_obligation:'検証義務',
+        execution_evidence:'実行証跡',evidence_artifact:'証跡ファイル'}
+      const actions={relink:'再関連付け候補',reparse:'再解析候補',review:'再レビュー候補',
+        retest:'再検証候補',investigate:'影響調査候補'}
+      for(const item of data.items){
+        const detail=item.reason?item.root+' → '+item.via+' → '+item.id+' · '+(reasons[item.reason]||item.reason):
+          '変更元 · '+(item.beforeDigest||'なし').slice(0,12)+' → '+(item.afterDigest||'なし').slice(0,12)
+        const anchorStates={unchanged:'登録文言一致',changed:'登録文言変更',unresolved:'範囲未解決',
+          unknown:'文言比較不能',added:'範囲追加',removed:'範囲削除'}
+        const cp=item.checkpointReview
+        const checks=cp?' · 再確認候補 '+cp.total+' CP: '+cp.items.map(c=>
+          c.id+' ('+({pattern:'パタン範囲',linked:'義務リンク',unmapped:'対応未確定'}[c.scope])+')'+
+          (c.evidenceCount?' 旧新版の関連証跡 '+c.evidenceCount+'件 '+c.evidenceRunIds.join(', '):' 関連証跡なし')).join(' / ')+
+          (cp.total>cp.items.length?' / 以降省略':''):''
+        const explanation=cell(item.via,detail+(item.anchorTextState?' · '+anchorStates[item.anchorTextState]:'')+
+          (actions[item.requiredAction]?' · '+actions[item.requiredAction]:'')+checks,'equal')
+        if(cp&&cp.items.length){
+          const list=document.createElement('details'), summary=document.createElement('summary')
+          summary.textContent='比較画面で確認';list.append(summary)
+          for(const checkpoint of cp.items){
+            const row=document.createElement('div'), title=document.createElement('strong')
+            title.textContent=checkpoint.id;row.append(title)
+            const runStates={current:'現行有効',stale:'旧入力版',demo:'DEMO',blocked:'無効',other_profile:'別profile',
+              deprecated:'廃止',unknown:'未判定'}
+            for(const [side,label] of [['before','比較元'],['after','比較先']]){
+              const version=checkpoint.evidenceVersions?.[side]
+              if(!version)continue
+              const line=document.createElement('p')
+              line.textContent=label+' · '+(version.count?version.items.map(run=>
+                run.runId+' / '+(runStates[run.runState]||run.runState)+' / 記録値 '+(run.recordedStatus||'不明')+
+                ' / '+(run.provenance||'出所不明')).join(' · '):'関連証跡なし')+
+                (version.count>version.items.length?' · 以降省略':'')
+              row.append(line)
+            }
+            list.append(row)
+            if(!item.present||!checkpoint.requirementIds?.length)continue
+            const select=document.createElement('select')
+            select.setAttribute('aria-label',checkpoint.id+' の要求')
+            for(const id of checkpoint.requirementIds)select.add(new Option(id,id))
+            const open=document.createElement('button');open.type='button'
+            open.textContent=checkpoint.id+' を開く'
+            open.onclick=()=>{
+              dialog.close()
+              openImpactCheckpoint({patternId:item.id,requirementId:select.value,checkpointId:checkpoint.id})
+            }
+            row.append(select,open)
+          }
+          explanation.append(list)
+        }
+        rows.append(cell(item.id,item.kind+' · '+item.change,item.change==='removed'?'removed':'equal'),explanation)
+      }
+      el('columns').innerHTML='<strong>対象 / 変更</strong><strong>影響の根拠</strong>'
+      el('rows').replaceChildren(rows);el('rows').scrollTop=0
+      el('status').textContent=pinned.slice(0,12)+' → '+data.snapshotId.slice(0,12)+
+        ' · '+data.total+' 件 · 影響候補は承認や再検証の結果を示しません'
+      el('prev').disabled=first===0;el('next').disabled=next===null
+    }catch(error){
+      if(current===ticket&&error.name!=='AbortError'){
+        el('rows').replaceChildren();el('status').textContent=error.message
+      }
+    }
+  }
+  el('impact').onclick=()=>compareImpact()
+  el('prev-change').onclick=()=>{if(mode==='source'&&previousChange!==null)compare(previousChange,pinned,artifact)}
+  el('next-change').onclick=()=>{if(mode==='source'&&nextChange!==null)compare(nextChange,pinned,artifact)}
+  el('form').onsubmit=event=>{
+    event.preventDefault()
+    if(select.value&&!select.disabled)compare(1,el('revision').value.trim(),select.value)
+  }
+  el('prev').onclick=()=>mode==='impact'?compareImpact(Math.max(0,first-100),pinned):
+    mode==='trace'?compareTrace(Math.max(0,first-100),pinned,artifact):
+    mode==='pattern'?comparePattern(Math.max(0,first-100),pinned,artifact):
+    mode==='structure'?compareStructure(Math.max(0,first-100),pinned,artifact):
+    mode==='sections'?compareSections(Math.max(0,first-100),pinned,artifact):
+    compare(Math.max(1,first-192),pinned,artifact)
+  el('next').onclick=()=>{if(next!==null){if(mode==='impact')compareImpact(next,pinned)
+    else if(mode==='trace')compareTrace(next,pinned,artifact)
+    else if(mode==='pattern')comparePattern(next,pinned,artifact)
+    else if(mode==='structure')compareStructure(next,pinned,artifact)
+    else if(mode==='sections')compareSections(next,pinned,artifact)
+    else compare(next,pinned,artifact)}}
+  return {openTrace(id){
+    el('trace').value=id
+    el('trace-path').value=''
+    if(!dialog.open)dialog.showModal()
+    compareTrace(0,el('revision').value.trim()||'HEAD',id,'')
+  }}
+}

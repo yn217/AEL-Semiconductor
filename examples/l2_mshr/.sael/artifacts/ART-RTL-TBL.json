@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-RTL-TBL",
+  "title": "rtl/l2_mshr_table.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "rtl",
+  "path": "rtl/l2_mshr_table.sv",
+  "contentHash": "552d488efe86546d6e81ba3f27f242f6f0914514739142c8cd003b97de40a2c9",
+  "profiles": [
+    "default"
+  ]
+}

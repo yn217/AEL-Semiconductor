@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {reconcileRanges} from '../viewer/review-ranges.mjs'
+import {reconcileRanges} from '../viewer/features/gap-review/review-ranges.mjs'
 
 const first=reconcileRanges([],['ANC-A','ANC-B'],['26:3-26:46'])
 first[0].role='admission'

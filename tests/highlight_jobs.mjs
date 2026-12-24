@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import {createHighlightJobs} from '../viewer/highlight-jobs.mjs'
-import {buildPackedHighlight,buildHighlightIndex,columnHighlights} from '../viewer/span-index.js'
+import {createHighlightJobs,buildHighlightCooperatively,packHighlightCooperatively} from '../viewer/rendering/highlight-jobs.mjs'
+import {buildPackedHighlight,buildHighlightIndex,columnHighlights} from '../viewer/rendering/span-index.js'
 
 // The transferred representation must paint the same union as the object index.
 const spans=[{startLine:1,startColumn:3,endLine:3,endColumn:2},
@@ -45,3 +45,71 @@ jobs.close()
 await closed
 assert.ok(workers.every(worker=>worker.terminated))
 console.log('highlight worker reuse and cancellation OK')
+// Unsorted overlapping spans cross chunk boundaries in the fallback.
+const dense=Float64Array.from(Array.from({length:12000},(_,i)=>{
+  const line=(i*7919)%5000+1
+  return [line,1,line,3]
+}).flat())
+let packTurns=0
+const packedCopy=await packHighlightCooperatively(null,{spans:dense},new AbortController().signal,
+  async()=>{packTurns++})
+assert.deepEqual(packedCopy,dense)
+assert.notEqual(packedCopy.buffer,dense.buffer)
+assert.equal(packTurns,2)
+const packingAbort=new AbortController()
+await assert.rejects(packHighlightCooperatively(null,{spans:dense},packingAbort.signal,
+  async()=>packingAbort.abort()),{name:'AbortError'})
+const packingWorkers=[]
+const packingJobs=createHighlightJobs(()=>{const w=new WorkerStub();packingWorkers.push(w);return w})
+const superseded=packingJobs.run('spec','A',null,'old',{spans:dense})
+const supersededCheck=assert.rejects(superseded,{name:'AbortError'})
+packingJobs.cancel('spec')
+await supersededCheck
+await new Promise(resolve=>setTimeout(resolve,10))
+assert.equal(packingWorkers[0].sent,undefined)
+assert.equal(packingWorkers[0].terminated,true)
+let turns=0
+const ordered=new Float64Array(20000*4)
+for(let i=0;i<20000;i++)ordered.set([i+1,2,i+1,4],i*4)
+let orderedTurns=0
+assert.deepEqual(await buildHighlightCooperatively('A',null,{spans:ordered},new AbortController().signal,
+  async()=>{orderedTurns++}),buildPackedHighlight('A',ordered))
+assert.ok(orderedTurns>0)
+const reversed=new Float64Array(ordered.length)
+for(let i=0;i<20000;i++)reversed.set(ordered.subarray((19999-i)*4,(20000-i)*4),i*4)
+assert.deepEqual(await buildHighlightCooperatively('A',null,{spans:reversed},new AbortController().signal,
+  async()=>{}),buildPackedHighlight('A',reversed))
+// Touching descending spans must still be merged.
+const touching=Float64Array.from([2,1,2,4,1,1,2,1])
+assert.deepEqual(await buildHighlightCooperatively('A',null,{spans:touching},new AbortController().signal,
+  async()=>{}),buildPackedHighlight('A',touching))
+const orderedAbort=new AbortController()
+await assert.rejects(buildHighlightCooperatively('A',null,{spans:ordered},orderedAbort.signal,
+  async()=>orderedAbort.abort()),{name:'AbortError'})
+const fallbackIndex=await buildHighlightCooperatively('A',null,{spans:dense},new AbortController().signal,async()=>{turns++})
+assert.deepEqual(fallbackIndex,buildPackedHighlight('A',dense))
+assert.ok(turns>3)
+const unavailable=createHighlightJobs(()=>{throw Error('Worker unavailable')})
+const fallbackJob=unavailable.run('rtl','A',null,'owner',{spans:dense})
+assert.deepEqual(await fallbackJob,fallbackIndex)
+const cancelledFallback=unavailable.run('rtl','A',null,'owner',{spans:dense})
+const rejected=assert.rejects(cancelledFallback,{name:'AbortError'})
+unavailable.cancel('rtl')
+await rejected
+const failingWorkers=[]
+const recovering=createHighlightJobs(()=>{
+  const worker={postMessage(message,transfer){
+    this.sent=structuredClone(message,{transfer})
+  },terminate(){this.terminated=true}}
+  failingWorkers.push(worker);return worker
+})
+const recovered=recovering.run('rtl','A',null,'owner',{spans:dense})
+failingWorkers[0].onerror()
+assert.deepEqual(await recovered,fallbackIndex)
+assert.equal(failingWorkers[0].terminated,true)
+assert.equal(dense.length,12000*4)
+const cancelledRecovery=recovering.run('rtl','A',null,'owner',{spans:dense})
+failingWorkers[1].onerror()
+const stopped=assert.rejects(cancelledRecovery,{name:'AbortError'})
+recovering.cancel('rtl')
+await stopped

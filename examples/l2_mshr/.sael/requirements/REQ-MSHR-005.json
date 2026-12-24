@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-MSHR-005",
+  "title": "Refillと応答",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-005"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "refill受理で該当entryをRESPONDへ移行しdata保持。waiter順にresponse ID/dataを出力し、response READY=0の間は選択とpayload保持。最後のwaiter応答が受理されたedgeでFREEにする。RESPOND中entryは他lineへ再利用しない。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "N=4 WAITERS=2"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "refill受理で該当entryをRESPONDへ移行しdata保持。waiter順にresponse ID/dataを出力し、response READY=0の間は選択とpayload保持。最後のwaiter応答が受理されたedgeでFREEにする。RESPOND中entryは他lineへ再利用しない。",
+      "timing": "pre状態で判定しpost更新",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

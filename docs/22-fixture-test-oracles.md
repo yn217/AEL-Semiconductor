@@ -71,9 +71,15 @@ WSL2 Linux、Verilator 5.052 で実行した。固定期待値 24 行の受付�
 `python tests/run_fifo_decisions.py --mutations --make-arg=CXX=g++ --make-arg=LINK=g++ --make-arg=AR=ar`
 を WSL2 Linux の Verilator 5.052 で実行した。[結果](../evidence/core/fifo-mutations.json)では正常版の24行と12パタンが成功し、MUT-01〜08およびデータ順序故障がそれぞれ期待した行動検査で失敗した。故障版は一時ディレクトリに生成する。ビルド失敗や異常終了は検出成功に数えない。この実行では SVA を無効とし、SVA 自体の網羅性は判定しない。
 
+MUT-09〜12 は解析層の検査であり、`python -B tests/test_fifo_analysis_mutations.py`（Windows、シミュレータ不使用）で確認する。MUT-09 は SVA アンカーの未解決（ANC-001）と成果物 stale になるだけで機能 FAIL にはしない。MUT-10 は範囲が10行ずれて解決する。MUT-11 は複製で ambiguous、削除では候補なし（実装の状態は `missing` ではなく `changed`）。MUT-12 は入力版の不一致で stale、証跡削除で現行成功に算入しない。
+
 `coverage` 種別の JSON 成果物として `posedge_antecedent_hits` レポートを登録すると、Workbench の「前件カバレッジ」でヒット数と未ヒット項目を確認できる。表示は登録原文の値であり、実行の真正性や現行版への適合性を独立に判定しない。[FIFO 実行結果](../evidence/core/README.md)に計測範囲を示す。
 
 SVA 原文を選ぶと、同名の `assert` 候補を検索して原文の範囲を表示できる。同名だけでは実行時の対応を保証しない。重複候補は個別に選択する。
+
+故障を限定して実行する場合は `python -B tests/run_fifo_decisions.py --mutation MUT-02 --mutation MUT-06`
+のように指定する。正常版と指定した故障だけを隔離実行する。データ順序の故障は
+`--mutation DATA-ORDER` で選択できる。行動故障の選択実行では `--sva` を併用しない。
 
 ## 7. 将来の複雑fixture
 M3で非同期FIFO（domain/Gray同期、独立reset方針）とAXI Arbiter（複数channel/lock/公平性）を追加。M5でL2 Cache/MSHR、NoC/creditを追加。既存プロジェクトの回路を無断転用しない。各fixtureは仕様→RTL→パタン→SVA→実証跡の正解を別途レビューする。

@@ -1,0 +1,116 @@
+"""Persisted pattern-reduction candidate run with its evidence mapping (REM-043).
+
+Runs the finite-set references in pattern_reduction and gap_refutation over a caller-supplied job,
+saves the result as a digest-protected JSON record, and never modifies the pattern store.
+No external solver or independent oracle is involved; results stay candidates.
+"""
+
+import hashlib
+import json
+import os
+import re
+from itertools import combinations
+
+from gap_refutation import ENGINE_VERSION as REFUTATION_ENGINE_VERSION, refute
+from pattern_reduction import (build_merge_proposal, classify_stimulus, greedy_reduce, reduction_diff,
+                               reduction_gate, valid_covers)
+
+RUN_SCHEMA = "pattern-reduction-run-0.1"
+PATTERN_REDUCTION_VERSION = "pattern-reduction-0.1"
+LIMITATIONS = ["no_external_solver", "no_independent_oracle", "plan_only", "store_not_modified"]
+REPRODUCE = "python -m unittest discover -s tests -p test_pattern_reduction_run.py"
+RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def _sha(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, default=str).encode("utf-8")).hexdigest()
+
+
+def _refutation_summary(refutations):
+    return [dict(obligationRef=r["obligationRef"], verdict=r["verdict"], witnessCount=len(r["witnesses"]),
+                 queueCount=len(r["queue"]), limitations=r["limitations"]) for r in refutations]
+
+
+def _pairwise_relations(patterns, universe):
+    out = []
+    for a, b in combinations(sorted(patterns, key=lambda p: p["id"]), 2):
+        rel = classify_stimulus(valid_covers(a), valid_covers(b), legal=set(universe))
+        out.append(dict(left=a["id"], right=b["id"], result=rel["result"]))
+    return out
+
+
+def evaluate(job):
+    """Return the run record for `job`; raises ValueError only for an invalid runId."""
+    run_id = job.get("runId")
+    if not isinstance(run_id, str) or not RUN_ID_PATTERN.match(run_id):
+        raise ValueError("runId must be 1-64 characters of [A-Za-z0-9_-]")
+    scope = job.get("scopeDigest")
+    base = dict(schema=RUN_SCHEMA, runId=run_id, scopeDigest=scope, inputDigest=_sha(job),
+                engineVersions=dict(patternReduction=PATTERN_REDUCTION_VERSION,
+                                    gapRefutation=REFUTATION_ENGINE_VERSION),
+                limitations=list(LIMITATIONS), reproduce=REPRODUCE)
+
+    def unknown(reason, **extra):
+        return dict(base, status="unknown", reason=reason, **extra)
+
+    if not isinstance(scope, str) or not scope:
+        return unknown("scopeDigest unresolved")
+    patterns = job.get("patterns") or []
+    ids = [p.get("id") for p in patterns]
+    if not patterns or None in ids or len(set(ids)) != len(ids):
+        return unknown("pattern ids missing or duplicated")
+    try:
+        refutations = [refute(item["obligation"], item.get("checkpoints", [])) for item in job.get("refutations", [])]
+    except (KeyError, TypeError) as e:
+        return unknown("refutation input unresolved: %s" % e)
+    universe = job.get("universe") or []
+    mandatory = job.get("mandatory") or []
+    try:
+        reduction = greedy_reduce(universe, patterns, mandatory)
+    except ValueError as e:
+        return unknown(str(e), refutations=_refutation_summary(refutations))
+
+    selected = reduction["selected"]
+    removed = sorted(set(ids) - set(selected))
+    proposal = build_merge_proposal(run_id + ":merge", removed, selected, patterns, scope, refutations)
+    mutation = job.get("mutation")
+    before = (mutation or {}).get("before") or {}
+    after = (mutation or {}).get("after") or {}
+    gate = reduction_gate(proposal, before, after, refutations)
+    reasons = list(gate["reasons"])
+    if mutation is None:
+        reasons.append("mutation evidence not provided")
+    diff = reduction_diff(universe, ids, selected, patterns, mandatory)
+    if diff["unsatisfiedAfter"]:
+        reasons.append("obligations unsatisfied after reduction: " + ", ".join(diff["unsatisfiedAfter"]))
+    reasons = sorted(set(reasons))
+    return dict(base, status="ok", selected=selected, removedPatterns=removed, mandatory=sorted(mandatory),
+                pairwiseRelations=_pairwise_relations(patterns, universe),
+                refutations=_refutation_summary(refutations), obligationMappings=proposal["obligationMappings"],
+                proposal=proposal, reductionDiff=diff,
+                gate=dict(approvable=not reasons, reasons=reasons),
+                approvable=not reasons and proposal["approvable"])
+
+
+def save_run(record, run_dir):
+    """Write a new record; an existing run is never overwritten."""
+    os.makedirs(run_dir, exist_ok=True)
+    body = {k: v for k, v in record.items() if k != "recordDigest"}
+    stored = dict(body, recordDigest=_sha(body))
+    path = os.path.join(run_dir, record["runId"] + ".json")
+    if os.path.exists(path):
+        raise FileExistsError(path)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(stored, f, ensure_ascii=False, indent=2, sort_keys=True)
+    os.replace(tmp, path)
+    return path
+
+
+def load_run(path):
+    with open(path, encoding="utf-8") as f:
+        record = json.load(f)
+    body = {k: v for k, v in record.items() if k != "recordDigest"}
+    if record.get("recordDigest") != _sha(body):
+        raise ValueError("record digest mismatch: " + path)
+    return record

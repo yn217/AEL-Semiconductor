@@ -1,0 +1,9 @@
+{
+  "python": "3.10.9",
+  "os": "Windows",
+  "sourceBytes": 16767692,
+  "units": 334,
+  "coldMs": 635.25,
+  "warmMs": 11.55,
+  "scope": "Synthetic lexical module index; source indexing excluded"
+}

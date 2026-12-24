@@ -1,0 +1,164 @@
+"""Static bit mapping segments (EXT-114 candidate): validation, small 2-state oracle, composition.
+
+Offsets are packed-value LSB = 0. Segment target offset t+j maps to source s+j
+(forward) or s+length-1-j (reverse). A segment with "constant" (0/1) has no source.
+"""
+
+FORWARD, REVERSE = "forward", "reverse"
+
+
+def declared_to_offset(left, right, index):
+    if type(left) is not int or type(right) is not int or type(index) is not int:
+        return None
+    sign = 1 if left >= right else -1
+    offset = (index - right) * sign
+    return offset if 0 <= offset <= abs(left - right) else None
+
+
+def segment(source, target, source_lsb, target_lsb, length, order=0,
+            direction=FORWARD, constant=None):
+    return {"sourceEndpointId": source, "targetEndpointId": target,
+            "sourceLsbOffset": source_lsb, "targetLsbOffset": target_lsb,
+            "length": length, "order": order, "direction": direction,
+            "constant": constant}
+
+
+def _source_bit(seg, j):
+    if seg.get("constant") is not None:
+        return None
+    base = seg["sourceLsbOffset"]
+    return base + (seg["length"] - 1 - j if seg.get("direction") == REVERSE else j)
+
+
+def check(segments, widths, target_ids=None):
+    """Return findings [{kind, certainty, segment, endpoint, detail}]. Never fills holes."""
+    findings = []
+
+    def add(kind, certainty, seg, endpoint, detail=""):
+        findings.append({"kind": kind, "certainty": certainty, "segment": seg,
+                         "endpoint": endpoint, "detail": detail})
+
+    driven, used = {}, {}
+    for i, seg in enumerate(segments):
+        length = seg.get("length")
+        if type(length) is not int or length <= 0:
+            add("invalid_length", "definite", i, seg.get("targetEndpointId"))
+            continue
+        if seg.get("direction", FORWARD) not in (FORWARD, REVERSE):
+            add("invalid_direction", "definite", i, seg.get("targetEndpointId"))
+            continue
+        if seg.get("constant") not in (None, 0, 1):
+            add("invalid_constant", "definite", i, seg.get("targetEndpointId"))
+            continue
+        ok = True
+        ends = [(seg["targetEndpointId"], seg["targetLsbOffset"])]
+        if seg.get("constant") is None:
+            ends.append((seg["sourceEndpointId"], seg["sourceLsbOffset"]))
+        for endpoint, lsb in ends:
+            width = widths.get(endpoint)
+            if type(width) is not int or width <= 0:
+                add("unknown_width", "unknown", i, endpoint, "width unresolved")
+                ok = False
+            elif type(lsb) is not int or lsb < 0 or lsb + length > width:
+                add("out_of_range", "definite", i, endpoint,
+                    "offset %s length %s width %s" % (lsb, length, width))
+                ok = False
+        if not ok:
+            continue
+        for j in range(length):
+            key = (seg["targetEndpointId"], seg["targetLsbOffset"] + j)
+            if key in driven:
+                add("overlapping_target", "definite", i, key[0], "bit %d" % key[1])
+            driven.setdefault(key, i)
+            sb = _source_bit(seg, j)
+            if sb is not None:
+                used.setdefault((seg["sourceEndpointId"], sb), i)
+    targets = (target_ids if target_ids is not None else
+               sorted({s["targetEndpointId"] for s in segments}))
+    for target in targets:
+        width = widths.get(target)
+        if type(width) is not int:
+            add("unknown_width", "unknown", None, target, "target width unresolved")
+            continue
+        holes = [b for b in range(width) if (target, b) not in driven]
+        if holes:
+            add("target_hole", "definite", None, target, "bits %s" % holes)
+    sources = {s["sourceEndpointId"] for s in segments if s.get("constant") is None}
+    for src in sorted(sources):
+        width = widths.get(src)
+        if type(width) is int:
+            dropped = [b for b in range(width) if (src, b) not in used]
+            if dropped:
+                add("source_unused", "candidate", None, src,
+                    "bits %s (truncation if intentional)" % dropped)
+    return findings
+
+
+def expand(segments):
+    """Small oracle: {(target, bit): (source, bit) | ('const', value)}."""
+    result = {}
+    for seg in segments:
+        for j in range(seg["length"]):
+            if seg.get("constant") is not None:
+                value = ("const", seg["constant"])
+            else:
+                value = (seg["sourceEndpointId"], _source_bit(seg, j))
+            result[(seg["targetEndpointId"], seg["targetLsbOffset"] + j)] = value
+    return result
+
+
+def apply_bits(segments, target, width, inputs):
+    """inputs {endpoint: '1011' (MSB first)}. Returns MSB-first string; undriven bits raise."""
+    mapping = expand(segments)
+    out = []
+    for bit in range(width - 1, -1, -1):
+        src = mapping.get((target, bit))
+        if src is None:
+            raise ValueError("target bit %d undriven" % bit)
+        if src[0] == "const":
+            out.append(str(src[1]))
+        else:
+            text = inputs[src[0]]
+            out.append(text[len(text) - 1 - src[1]])
+    return "".join(out)
+
+
+def compose(first, second):
+    """Chain first (A->M) with second (M->B) by interval intersection on M.
+
+    One-to-many is preserved as multiple segments; constants stay constants.
+    """
+    result = []
+    for b in second:
+        if b.get("constant") is not None:
+            result.append(dict(b))
+            continue
+        b_lo = b["sourceLsbOffset"]
+        b_hi = b_lo + b["length"] - 1
+        b_rev = b.get("direction") == REVERSE
+        for a in first:
+            if a["targetEndpointId"] != b["sourceEndpointId"]:
+                continue
+            lo = max(b_lo, a["targetLsbOffset"])
+            hi = min(b_hi, a["targetLsbOffset"] + a["length"] - 1)
+            if lo > hi:
+                continue
+            n = hi - lo + 1
+            t_lsb = b["targetLsbOffset"] + (b_hi - hi if b_rev else lo - b_lo)
+            order = max(a["order"], b["order"])
+            if a.get("constant") is not None:
+                result.append(segment(None, b["targetEndpointId"], 0, t_lsb, n,
+                                      order, FORWARD, a["constant"]))
+                continue
+            a_rev = a.get("direction") == REVERSE
+
+            def a_src(m):
+                j = m - a["targetLsbOffset"]
+                return a["sourceLsbOffset"] + (a["length"] - 1 - j if a_rev else j)
+
+            # target ascending follows M descending when b is reversed
+            s0, s1 = a_src(hi if b_rev else lo), a_src(lo if b_rev else hi)
+            direction = FORWARD if s1 >= s0 else REVERSE
+            result.append(segment(a["sourceEndpointId"], b["targetEndpointId"],
+                                  min(s0, s1), t_lsb, n, order, direction))
+    return result

@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-RTL-003",
+  "title": "TR-RTL-003",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-AWA-003"
+  },
+  "relation": "implemented_by",
+  "to": {
+    "id": "ART-RTL"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-RTL-003-1",
+      "role": "implementation",
+      "order": 0
+    },
+    {
+      "anchorId": "ANC-RTL-003-2",
+      "role": "implementation",
+      "order": 1
+    },
+    {
+      "anchorId": "ANC-RTL-003-3",
+      "role": "implementation",
+      "order": 2
+    }
+  ],
+  "role": "implementation",
+  "rationale": "原文の対応範囲の候補。要求全体の充足は未承認。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

@@ -39,3 +39,9 @@ named/positional/implicit接続を区別し、未接続端子と未解決接続�
 変更ファイル→include依存→definition→instance→接続/型/依存→trace候補の順に無効化。define/parameter/filelist変更はprofile digestに反映。単純な行移動による承認の扱いは10/19を維持。変更後の旧instance IDは自動で永続アンカーに置換せず再解決候補を作る。全再解析との比較試験が成立するまでは増分最適化を任意とする。
 ### 8.6 受入
 ELAB-D01 同じmodule WIDTH=8/16の2instance。ELAB-D02 generate for 0..2と非選択枝。ELAB-D03 named/positional/未接続。ELAB-D04 連結と幅変換。ELAB-D05 macro定義・呼出span。ELAB-D06 package/typedef未解決時partial。ELAB-D07 blackbox端子を捏造しない。ELAB-D08 複数driverの型・scope区別。ELAB-D09 profile変更で旧結果を現行としない。ELAB-D10 Windows/Linux同一入力の正規化結果比較（parser版と経路差を記録）。
+
+### Workbench のバックグラウンド展開
+
+`POST /api/v1/elaboration/jobs` に `snapshotId` を渡すと固定版の展開を開始する。同一版の実行中ジョブを再利用し、同時実行は1件に制限する。`GET /api/v1/elaboration/jobs/{jobId}?snapshot={snapshotId}` で状態を取得する。キャンセルは同じ `snapshotId` を指定して `POST /api/v1/elaboration/jobs/{jobId}/cancel` を呼ぶ。書き込みには既存のセッションと確認ヘッダーが必要となる。
+
+完了時のみ結果を版に紐づけて公開する。キャンセル時は途中結果を公開しない。既存の `GET /api/elaboration/{snapshotId}` は引き続き利用できる。展開上限とワーカーの20秒制限は維持する。

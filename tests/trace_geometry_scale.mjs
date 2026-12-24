@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {performance} from 'node:perf_hooks'
 import {writeFileSync} from 'node:fs'
-import {textSlice} from '../viewer/trace-edges.mjs'
+import {textSlice} from '../viewer/rendering/trace-edges.mjs'
 
 function previous(text,start,first,last){
   if(start>=last)return null

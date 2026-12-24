@@ -1,0 +1,62 @@
+{
+  "approved": false,
+  "engineVersion": "m3-high-order-0.1",
+  "evaluated": false,
+  "evidenceClass": {
+    "basis": "docs/condition-partition-exploration-contract.md section 9: reference calculation is not product Core, solver, DB persistence, or independent acceptance",
+    "designProposal": true,
+    "independentAcceptance": false,
+    "product": false,
+    "referenceImplementation": true
+  },
+  "inputDigest": "a08c8e31d37bcb3977b29c0ed260d865eda891e27699b7efd77d304075149de3",
+  "inputs": {
+    "approvedSchedule": false,
+    "arity": 4,
+    "domains": [
+      "wclk",
+      "rclk"
+    ],
+    "kind": "simultaneous_k",
+    "maxArity": 6,
+    "operations": [
+      "a",
+      "b",
+      "c"
+    ],
+    "resources": {
+      "o1": [
+        0,
+        1
+      ]
+    },
+    "snapshotId": "snap"
+  },
+  "note": "skeleton counts only; product of the three counts is not claimed as executable cases",
+  "outOfScope": [
+    {
+      "arity": 7,
+      "count": null,
+      "kind": "simultaneous_k",
+      "reason": "arity_above_maxArity"
+    }
+  ],
+  "reproCommand": "python high_order_exploration.py",
+  "resourceAssignments": "2",
+  "separateFromM2": true,
+  "skeletonTotal": "15",
+  "stage": "M3",
+  "time": {
+    "reason": "cross_domain_time_model_undefined",
+    "relations": [],
+    "status": "unknown"
+  },
+  "transactionIdentities": "15",
+  "unsupported": [
+    "solver_pruning",
+    "partial_order_and_overlap_families",
+    "semantic_equivalence_of_skeletons",
+    "rtl_evaluation",
+    "independent_acceptance"
+  ]
+}

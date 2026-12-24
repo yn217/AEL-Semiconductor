@@ -1,0 +1,29 @@
+{
+  "checks": [
+    {
+      "check": "Workbench ready",
+      "passed": true
+    },
+    {
+      "check": "Dense interval lookup",
+      "passed": true
+    },
+    {
+      "check": "Alternate theme displayed",
+      "passed": true
+    },
+    {
+      "check": "Original theme restored",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
+  "sourceFingerprint": "241365307cf1462910316e3a5cb0bbe6debbf1a4339b06978fbaa09ae7011774",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T05:43:19.798591+00:00"
+}

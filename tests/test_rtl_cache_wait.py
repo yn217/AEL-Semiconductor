@@ -12,6 +12,21 @@ from source_index import IndexCancelled, open_source
 
 
 class RtlCacheWaitTest(unittest.TestCase):
+    def test_partial_partition_does_not_poison_later_full_plan(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'source.sv'
+            path.write_bytes(b'module m; endmodule\n')
+            source = open_source(path)
+            partial = task_router.ContextSliceSet((object(),), 20, 5, False, 'partial')
+            full = task_router.ContextSliceSet((object(), object()), 20, 20, True, 'full')
+            self.assertIs(task_router._cached_rtl_context(
+                source, 'ART', 10, 'RTL', lambda: partial, max_ranges=1), partial)
+            self.assertIs(task_router._cached_rtl_context(
+                source, 'ART', 10, 'RTL', lambda: full, max_ranges=10), full)
+            with self.assertRaisesRegex(ValueError, 'range limit'):
+                task_router._cached_rtl_context(source, 'ART', 10, 'RTL',
+                    lambda: self.fail('complete partition should be cached'), max_ranges=1)
+
     def test_semantic_boundary_cannot_split_utf8(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'source.sv'

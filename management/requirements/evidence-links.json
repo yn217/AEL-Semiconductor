@@ -1,0 +1,68 @@
+{
+  "schema": "手動記録。IDごとに実装ファイル・試験・Issue/PR・受入記録を追加する。状態は tools/build_progress_ledger.py が証跡から導く。",
+  "entries": [
+    {
+      "id": "REM-009",
+      "implementation": {
+        "files": ["source_index.py", "tests/test_unicode_utf16_reindex.py"],
+        "completeness": "complete",
+        "author": "yn217"
+      },
+      "tests": [
+        {
+          "path": "tests/test_unicode_utf16_reindex.py",
+          "command": "python -m unittest discover -s tests -p test_unicode_utf16_reindex.py",
+          "result": "pass",
+          "ranOn": "2026-12-23"
+        }
+      ],
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-036",
+      "implementation": {
+        "files": [
+          "examples/async_fifo/rtl/async_fifo.sv",
+          "examples/async_fifo/verif/async_fifo_sva.sv",
+          "tests/reference/async_fifo_oracle.py"
+        ],
+        "completeness": "partial",
+        "author": "yn217",
+        "note": "Python oracleのみ実行。RTL/SVAは外部シミュレータ未実行。"
+      },
+      "tests": [
+        {
+          "path": "tests/test_async_fifo_oracle.py",
+          "command": "python -m unittest discover -s tests -p test_async_fifo_oracle.py",
+          "result": "pass",
+          "ranOn": "2026-12-23"
+        }
+      ],
+      "issues": [],
+      "prs": []
+    },
+    {
+      "id": "REM-021",
+      "implementation": {
+        "files": [
+          "tests/contracts/fifo-decision-oracle.json",
+          "tests/test_fifo_decision_oracle_independent.py"
+        ],
+        "completeness": "complete",
+        "author": "yn217",
+        "note": "機械的な再導出のみ。人による独立レビューは未実施。"
+      },
+      "tests": [
+        {
+          "path": "tests/test_fifo_decision_oracle_independent.py",
+          "command": "python -m unittest discover -s tests -p test_fifo_decision_oracle_independent.py",
+          "result": "not_run",
+          "note": "unittest は 0 件を収集し、スクリプト出力が PASS を表示するのみ。合格扱いにしない。"
+        }
+      ],
+      "issues": [],
+      "prs": []
+    }
+  ]
+}

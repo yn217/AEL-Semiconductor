@@ -30,6 +30,22 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def case_log_spans(log_text, cases):
+    """Locate unique case-level results in the actual simulator log."""
+    wanted = {"CASE_PASS " + case: case for case in cases}
+    found = {}
+    for line_no, line in enumerate(log_text.splitlines(), 1):
+        if line not in wanted:
+            continue
+        case = wanted[line]
+        if case in found:
+            raise ValueError("Duplicate case result in log: " + case)
+        found[case] = dict(startLine=line_no, startColumn=1, endLine=line_no, endColumn=len(line) + 1)
+    if set(found) != set(cases):
+        raise ValueError("Missing case result in log")
+    return found
+
+
 def register(project, aid, kind, path):
     record = dict(schemaVersion=1, kind="Artifact", id=aid, title=path, revision=1,
                   lifecycle="draft", owner="fifo-simulation", artifactKind=kind, path=path,
@@ -111,7 +127,7 @@ def main():
         actual = model_loader.digest({key: pattern[key] for key in ("preconditions", "stimulus", "expected")})
         if actual != expected[pid]:
             raise ValueError("Pattern changed; review the scoreboard mapping before running: " + pid)
-    register_links(project, [initial.records[pid] for pid in CASES])
+    register_links(project, [initial.records[pid] for pid in CASES], reproduce=True)
     linked = model_loader.load(project)
     if linked.fatal:
         raise ValueError("Generated scoreboard links failed project validation")
@@ -154,7 +170,9 @@ def main():
         if passed != list(CASES):
             raise RuntimeError("Simulator did not report the expected cases in order")
         log_path = project / "verif/fifo_simulation.log"
-        log_path.write_text("\n".join(log), encoding="utf8")
+        log_text = "\n".join(log)
+        spans = case_log_spans(log_text, CASES)
+        log_path.write_text(log_text, encoding="utf8")
         register(project, "ART-FIFO-SIM-LOG", "log", "verif/fifo_simulation.log")
         command_bytes = json.dumps(commands, separators=(",", ":")).encode()
         (project / "verif/fifo_commands.json").write_bytes(command_bytes)
@@ -178,8 +196,10 @@ def main():
             for cp in pattern["expected"]:
                 results.append(dict(patternId=pid, checkpointId=cp["id"], status="pass",
                                     artifactId="ART-FIFO-SIM-LOG",
+                                    span=spans[pid],
                                     reason=("Cycle scoreboard and physical memory checks passed for " + pid +
-                                            ("; adapted SVA enabled" if sva else ""))))
+                                            ("; adapted SVA enabled" if sva else "") +
+                                            "; log location identifies the case result")))
         command_digest = sha(command_bytes)
         run_id = "fifo-verilator-" + started.replace(":", "").replace("+", "_")
         manifest = dict(schemaVersion=1, kind="EvidenceRun", id="EV-FIFO-VERILATOR",

@@ -1,0 +1,202 @@
+"""Backup/restore, multi-DB schema migration with rollback, and a release verdict (REM-055).
+
+Local reference implementation. It does not publish, send data externally, or
+claim independent acceptance. Secrets/caches are excluded by default.
+"""
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+
+FORMAT = 1
+MANIFEST = "backup-manifest.json"
+EXCLUDED_NAMES = {".env", "credentials.json", "provider-config.json", ".git", "__pycache__", ".cache"}
+KINDS = {".sv": "source", ".v": "source", ".md": "source", ".json": "sidecar", ".sql": "config"}
+
+
+class BackupError(Exception):
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
+
+def sha256(path):
+    h = hashlib.sha256()
+    with Path(path).open("rb") as f:
+        while chunk := f.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _excluded(rel):
+    return any(p in EXCLUDED_NAMES or p.endswith((".key", ".pem")) for p in rel.parts)
+
+
+def _scan(project):
+    out = {}
+    for p in sorted(Path(project).rglob("*")):
+        rel = p.relative_to(project)
+        if p.is_symlink():
+            raise BackupError("symlink_in_project")
+        if p.is_file() and not _excluded(rel):
+            out[rel.as_posix()] = p
+    return out
+
+
+def create_backup(project, destination, project_id="project", free_bytes=None):
+    """Stage, hash, verify, then rename. An interrupted backup has no manifest and is invalid."""
+    project, destination = Path(project).resolve(), Path(destination).resolve()
+    if destination.exists():
+        raise BackupError("destination_exists")
+    files = _scan(project)
+    need = sum(p.stat().st_size for p in files.values())
+    if free_bytes is None:
+        free_bytes = shutil.disk_usage(destination.parent).free
+    if need > free_bytes:
+        raise BackupError("insufficient_space")
+    before = {n: sha256(p) for n, p in files.items()}
+    stage = destination.with_name(destination.name + ".staging")
+    if stage.exists():
+        shutil.rmtree(stage)
+    try:
+        for name, p in files.items():
+            target = stage / "files" / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(p, target)
+        entries = []
+        for name in files:
+            if sha256(stage / "files" / name) != before[name] or sha256(files[name]) != before[name]:
+                raise BackupError("input_changed_during_backup")
+            entries.append(dict(relativePath=name, kind=KINDS.get(Path(name).suffix, "source"),
+                                byteLength=files[name].stat().st_size, sha256=before[name], required=True))
+        scope = hashlib.sha256(json.dumps([(e["relativePath"], e["sha256"]) for e in entries]).encode()).hexdigest()
+        manifest = dict(formatVersion=FORMAT, projectId=project_id, files=entries,
+                        excludedRefs=sorted(EXCLUDED_NAMES), derivedIndexIncluded=False, scopeDigest=scope)
+        (stage / MANIFEST).write_text(json.dumps(manifest, indent=2), encoding="utf8")
+        stage.rename(destination)
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    return manifest
+
+
+def verify_backup(backup):
+    backup = Path(backup)
+    mp = backup / MANIFEST
+    if not mp.is_file():
+        raise BackupError("manifest_missing")
+    try:
+        manifest = json.loads(mp.read_text(encoding="utf8"))
+    except ValueError:
+        raise BackupError("manifest_invalid")
+    if manifest.get("formatVersion") != FORMAT:
+        raise BackupError("unsupported_format")
+    listed = set()
+    for e in manifest["files"]:
+        rel = Path(e["relativePath"])
+        if rel.is_absolute() or ".." in rel.parts:
+            raise BackupError("unsafe_path")
+        p = backup / "files" / rel
+        if not p.is_file():
+            raise BackupError("file_missing:" + e["relativePath"])
+        if sha256(p) != e["sha256"]:
+            raise BackupError("hash_mismatch:" + e["relativePath"])
+        listed.add(e["relativePath"])
+    actual = {p.relative_to(backup / "files").as_posix() for p in (backup / "files").rglob("*") if p.is_file()}
+    if actual != listed:
+        raise BackupError("unlisted_file")
+    return manifest
+
+
+def restore(backup, target, expected_project_id=None, overwrite_approved=False):
+    """Restore into a sibling stage, verify, then switch. The old target is kept on failure."""
+    target = Path(target).resolve()
+    manifest = verify_backup(backup)
+    if expected_project_id and manifest["projectId"] != expected_project_id:
+        raise BackupError("project_mismatch")
+    if target.exists() and not overwrite_approved:
+        raise BackupError("overwrite_not_approved")
+    stage = target.with_name(target.name + ".restore")
+    old = target.with_name(target.name + ".prev")
+    for p in (stage, old):
+        if p.exists():
+            shutil.rmtree(p)
+    try:
+        shutil.copytree(Path(backup) / "files", stage)
+        for e in manifest["files"]:
+            if sha256(stage / e["relativePath"]) != e["sha256"]:
+                raise BackupError("hash_mismatch_after_copy")
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        raise
+    if target.exists():
+        target.rename(old)
+    try:
+        stage.rename(target)
+    except BaseException:
+        if old.exists():
+            old.rename(target)
+        raise
+    return dict(preflightStatus="ok", activationState="activated", previousKept=old.exists(),
+                validationResult="hash_verified", derivedIndex="rebuild_required")
+
+
+def migrate_databases(paths, steps, target_version, interrupt_after=None):
+    """Migrate SQLite files via user_version steps ({from_version: sql}).
+
+    All migrations run on copies after a backup of every DB. Any failure leaves all
+    originals untouched; a failure while swapping rolls swapped DBs back from backups.
+    """
+    paths = [Path(p) for p in paths]
+    work, backups = {}, {}
+    try:
+        for p in paths:
+            backups[p] = p.with_name(p.name + ".bak")
+            shutil.copy2(p, backups[p])
+            work[p] = p.with_name(p.name + ".mig")
+            shutil.copy2(p, work[p])
+            with closing(sqlite3.connect(work[p])) as db:
+                v = db.execute("PRAGMA user_version").fetchone()[0]
+                if v > target_version:
+                    raise BackupError(f"newer_schema:{p.name}")
+                while v < target_version:
+                    if v not in steps:
+                        raise BackupError(f"no_migration_path:{p.name}:{v}")
+                    db.executescript("BEGIN;" + steps[v] + f";PRAGMA user_version={v + 1};COMMIT;")
+                    v += 1
+                if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
+                    raise BackupError("integrity_check_failed")
+        swapped = []
+        try:
+            for i, p in enumerate(paths):
+                if interrupt_after == i:
+                    raise BackupError("interrupted")
+                os.replace(work[p], p)
+                swapped.append(p)
+        except BaseException:
+            for p in swapped:
+                shutil.copy2(backups[p], p)
+            raise
+    finally:
+        for p in work.values():
+            p.unlink(missing_ok=True)
+    return {p.name: backups[p].name for p in paths}
+
+
+def rollback_databases(paths):
+    for p in map(Path, paths):
+        b = p.with_name(p.name + ".bak")
+        if not b.is_file():
+            raise BackupError("backup_missing:" + p.name)
+        shutil.copy2(b, p)
+
+
+def release_decision(checks):
+    """checks: {name: True|False|None}. Missing/None is not-evaluated, never pass."""
+    failed = sorted(k for k, v in checks.items() if v is False)
+    unknown = sorted(k for k, v in checks.items() if v is None)
+    verdict = "blocked" if failed else "not_evaluated" if unknown or not checks else "ready"
+    return dict(verdict=verdict, failed=failed, notEvaluated=unknown)

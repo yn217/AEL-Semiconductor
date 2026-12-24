@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-SPEC",
+  "title": "specs/async_fifo.md",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "spec",
+  "path": "specs/async_fifo.md",
+  "contentHash": "494b4b3709b5d398368dee7be308feb7a4395b73271b4be5e1dd932e689c2b41",
+  "profiles": [
+    "default"
+  ]
+}

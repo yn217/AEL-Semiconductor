@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "OB-NOC-05",
+  "title": "OB-NOC-05",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationObligation",
+  "requirementId": "REQ-NOC-002",
+  "acceptanceId": "AC-01",
+  "viewpoint": "FUNC",
+  "viewpointVersion": 1,
+  "profileId": "default",
+  "condition": "VC0送信、VC1返却",
+  "applicability": "applicable",
+  "reason": "仕様表に基づくレビュー前の候補。",
+  "reviewId": null
+}

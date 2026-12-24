@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {bindLazyButton} from '../viewer/lazy-action.mjs'
+import {bindLazyButton} from '../viewer/services/lazy-action.mjs'
 
 class Button extends EventTarget {
   attributes=new Map()

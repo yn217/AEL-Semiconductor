@@ -23,9 +23,35 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 
+# Focused DEV-001 probes. Product acceptance suites run separately.
+POSITION_PROBES = (
+    'test_sv_adapter.SvAdapterTest.test_fifo_ast_anchor_relocates_after_comments',
+    'test_sv_adapter.SvAdapterTest.test_list_declarators_have_independent_relocatable_anchors',
+    'test_sv_adapter.SvAdapterTest.test_literal_backticks_do_not_disable_source_anchors',
+    'test_sv_unit_stream.UnitStreamTest.test_multiline_design_unit_headers',
+    'test_sv_unit_stream.UnitStreamTest.test_standalone_directives_preserve_source_positions',
+    'test_source_range.SourceRangeTest.test_unicode_crlf_and_limits',
+)
+
 
 def digest(path):
     return sha256(path.read_bytes()).hexdigest()
+
+
+def code_digest():
+    """Identify the executable inputs independent of checkout line endings."""
+    paths = list(ROOT.glob('*.py'))
+    for directory in ('viewer', 'contracts'):
+        paths.extend(p for p in (ROOT / directory).rglob('*') if p.is_file()
+                     and p.suffix in {'.py', '.js', '.mjs', '.css', '.html', '.json', '.sql'})
+    paths.extend(ROOT / 'tests' / name for name in ('test_sv_adapter.py', 'test_sv_unit_stream.py',
+                                                   'test_source_range.py'))
+    paths.extend((Path(__file__).resolve(), ROOT / 'requirements.txt'))
+    result = sha256()
+    for path in sorted(set(paths), key=lambda p: p.relative_to(ROOT).as_posix()):
+        raw = path.read_bytes().replace(b'\r\n', b'\n')
+        result.update(path.relative_to(ROOT).as_posix().encode() + b'\0' + sha256(raw).digest())
+    return result.hexdigest()
 
 
 def dependency(name):
@@ -102,26 +128,37 @@ def run_spike():
             status, first = snapshot(url)
             check('loopback snapshot', status == 200 and len(first) == 64, status=status)
             port = int(url.split(':')[-1].strip('/'))
+            with urlopen(url, timeout=30) as response:
+                check('health: root served', response.status == 200 and response.read(1) != b'',
+                      status=response.status)
+            with socket.create_connection(('127.0.0.1', port), timeout=5):
+                pass
             # The occupied listener must prevent a second instance from binding.
             code = 'from serve import run; import sys; run(sys.argv[1], int(sys.argv[2]))'
             conflict = subprocess.run([sys.executable, '-B', '-c', code, str(project), str(port)],
                                       cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30)
             check('occupied port rejected', conflict.returncode != 0 and
                   b'OSError' in conflict.stderr, exitCode=conflict.returncode)
-        with server(project) as url:
+        with server(project, port) as url:
             status, second = snapshot(url)
             check('restart preserves snapshot', status == 200 and first == second, status=status)
-    for pattern in ('test_sv_adapter.py', 'test_sv_unit_stream.py', 'test_source_range.py'):
-        command = [sys.executable, '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', pattern]
-        result = subprocess.run(command, cwd=ROOT, capture_output=True, timeout=180)
-        # A skipped parser integration suite is not a successful parser check.
-        skipped = b'skipped=' in result.stderr or b'no tests ran' in result.stderr.lower()
-        output = (result.stdout + result.stderr).decode('utf8', errors='replace')
-        output = output.replace(str(ROOT), '<project>')
-        check(pattern, result.returncode == 0 and not skipped, exitCode=result.returncode,
-              command=['python', '-B', '-m', 'unittest', 'discover', '-s', 'tests', '-p', pattern],
-              output=output[:16000], outputSha256=sha256(result.stdout + result.stderr).hexdigest(), skipped=skipped)
-    return dict(environment=environment(), fixtureSha256=sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest(),
+            check('restart reuses released port', url.endswith(f':{port}/'))
+        try:
+            socket.create_connection(('127.0.0.1', port), timeout=2).close()
+            stopped = False
+        except OSError:
+            stopped = True
+        check('stopped server releases port', stopped)
+    command = [sys.executable, '-B', '-m', 'unittest', *POSITION_PROBES]
+    # unittest resolves these names from tests without requiring it to be a package.
+    result = subprocess.run(command, cwd=ROOT / 'tests', capture_output=True, timeout=180)
+    skipped = b'skipped=' in result.stderr or b'no tests ran' in result.stderr.lower()
+    output = (result.stdout + result.stderr).decode('utf8', errors='replace').replace(str(ROOT), '<project>')
+    check('focused source position probes', result.returncode == 0 and not skipped, exitCode=result.returncode,
+          workingDirectory='tests', command=['python', '-B', '-m', 'unittest', *POSITION_PROBES],
+          output=output[:16000], outputSha256=sha256(result.stdout + result.stderr).hexdigest(), skipped=skipped)
+    return dict(environment=environment(), codeSha256=code_digest(),
+                fixtureSha256=sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest(),
                 checks=checks, passed=all(c['passed'] for c in checks))
 
 

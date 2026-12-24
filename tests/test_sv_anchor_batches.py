@@ -1,5 +1,6 @@
 import sys
 import tempfile
+import threading
 import unittest
 from collections import defaultdict
 from collections import OrderedDict
@@ -13,14 +14,83 @@ from model_loader import Model
 from source_index import IndexCancelled
 
 
+
+def _bare_model():
+    """A Model without __init__, carrying the unit-scan state sv_units() now requires."""
+    model = Model.__new__(Model)
+    model._sv_unit_builds = {}
+    model._sv_named_builds = {}
+    model._sv_named_cache = {}
+    model._sv_unit_lock = threading.Lock()
+    model._sv_anchor_lock = threading.Lock()
+    return model
+
 class SvAnchorBatchTest(unittest.TestCase):
+    def test_module_range_lookup_matches_nested_and_disjoint_spans(self):
+        from sv_adapter import Index
+        index = Index(Mock(hash='hash'))
+        index.module_spans = [((10, 1), (12, 1)), ((1, 1), (9, 1)),
+                              ((3, 1), (4, 1)), ((7, 1), (8, 1))]
+        for start in range(1, 14):
+            for stop in range(start, 15):
+                begin, end = (start, 1), (stop, 2)
+                expected = any(left <= begin < end <= right for left, right in index.module_spans)
+                self.assertEqual(index._contains_module_range(begin, end), expected)
+        self.assertFalse(index._contains_module_range((3, 1), (3, 1)))
+
+    @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
+    def test_cancel_during_parse_does_not_publish_index(self):
+        import sv_adapter
+        from source_index import open_source
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'unit.sv'
+            path.write_text('module m; assign x = y; endmodule\n', encoding='utf8')
+            source = open_source(path)
+            ranges = sv_adapter.module_units(source)['m']
+            cancel = Event()
+            original = sv_adapter.Index._build
+            def build(index, *args, **kwargs):
+                result = original(index, *args, **kwargs)
+                cancel.set()
+                return result
+            with patch.object(sv_adapter.Index, '_build', build):
+                with self.assertRaises(IndexCancelled):
+                    sv_adapter.parse_module(source, 'm', unit_ranges=ranges, cancel=cancel)
+
+    @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
+    def test_range_bind_shares_reader_and_hashes_repeated_spans(self):
+        import sv_adapter
+        from hashlib import sha256
+        from source_index import open_source, ValidationReader, Changed
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "units.sv"
+            path.write_bytes(b"module m;\r\nassign x = y;\r\nendmodule\r\n")
+            source = open_source(path)
+            index = sv_adapter.parse(source)
+            node = next(n for n in index.nodes if n["locator"]["nodeKind"] == "ContinuousAssign")
+            span = node["span"]
+            text = source.range_text(*(span[k] for k in ("startLine", "startColumn", "endLine", "endColumn")))
+            anchor = dict(id="A", locator=dict(type="range", textHash=sha256(text.encode()).hexdigest()),
+                          snapshot=dict(contentHash=source.hash, span=span))
+            rows = [dict(anchor, id=f"A{i}") for i in range(100)]
+            rows.append(dict(anchor, id="BAD", locator=dict(type="range", textHash="0" * 64)))
+            original = ValidationReader.range_text
+            with patch.object(ValidationReader, "range_text", autospec=True, side_effect=original) as read:
+                bound = index.bind(rows)
+            self.assertEqual(read.call_count, 1)
+            self.assertEqual(len(bound), 100)
+            self.assertNotIn("BAD", bound)
+            path.write_bytes(b"changed")
+            with self.assertRaises(Changed):
+                index.bind(rows)
+
     @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
     def test_unqualified_batch_is_separate_from_same_named_module(self):
         import sv_adapter
         from source_index import open_source
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "units.sv"
-            path.write_text("package p; parameter int WIDTH = 8; parameter int DEPTH = 4; endpackage\n"
+            path.write_text("package p; parameter int WIDTH = 8; parameter int DEPTH = 4; parameter int SIZE = 2; endpackage\n"
                             "module WIDTH; endmodule\n" + "module filler; endmodule\n" * 10,
                             encoding="utf8")
             source = open_source(path)
@@ -30,8 +100,8 @@ class SvAnchorBatchTest(unittest.TestCase):
                        for i, n in enumerate(nodes)
                        if n["locator"]["nodeKind"] == "ParameterDeclaration"
                        or (n["locator"]["nodeKind"] == "ModuleDeclaration" and n["locator"]["symbol"] == "WIDTH")]
-            self.assertEqual(len(anchors), 3)
-            model = Model.__new__(Model)
+            self.assertEqual(len(anchors), 4)
+            model = _bare_model()
             model.by_kind = {"Anchor": anchors}
             model.records = {"ART": dict(kind="Artifact"), **{a["id"]: a for a in anchors}}
             model.sources = {"ART": source}
@@ -41,10 +111,13 @@ class SvAnchorBatchTest(unittest.TestCase):
             model.anchor_spans = {}
             model.report = Mock()
             with patch("sv_adapter.SELECTIVE_INDEX_BYTES", 128), patch(
-                    "sv_adapter.candidate_named_units_batch", wraps=sv_adapter.candidate_named_units_batch) as scan:
+                    "sv_adapter.candidate_named_units_batch", wraps=sv_adapter.candidate_named_units_batch) as scan, patch(
+                    "sv_adapter.parse_module", wraps=sv_adapter.parse_module) as parse:
                 model.resolve_sv_batches()
             self.assertEqual(scan.call_count, 1)
-            self.assertEqual(len(model.resolved), 3)
+            # DEPTH and SIZE select the same package. WIDTH also occurs in a module.
+            self.assertEqual(parse.call_count, 3)
+            self.assertEqual(len(model.resolved), 4)
             model.report.assert_not_called()
 
     @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
@@ -103,7 +176,7 @@ class SvAnchorBatchTest(unittest.TestCase):
             path = Path(folder) / "units.sv"
             path.write_text("".join(f"module m{i}; assign x = y; endmodule\n"
                                     for i in range(8)), encoding="utf8")
-            model = Model.__new__(Model)
+            model = _bare_model()
             model.sources = {"ART": open_source(path)}
             model.sv_unit_ranges = {}
             model.sv_module_indexes = ModuleIndexCache()
@@ -128,7 +201,7 @@ class SvAnchorBatchTest(unittest.TestCase):
                 node = next(n for n in index.nodes if n["locator"]["nodeKind"] == "ContinuousAssign")
                 anchors.append(dict(id=f"A{i}", artifact="ART", anchorKind="sv_ast",
                                     locator=node["locator"], snapshot=dict(contentHash=source.hash, span=node["span"])))
-            model = Model.__new__(Model)
+            model = _bare_model()
             model.by_kind = {"Anchor": anchors + [dict(a, id=a["id"] + "B") for a in anchors]}
             model.records = {"ART": dict(kind="Artifact")}
             model.sources = {"ART": source}
@@ -144,7 +217,7 @@ class SvAnchorBatchTest(unittest.TestCase):
             model.report.assert_not_called()
 
     def test_interleaved_units_are_resolved_once_and_failures_preserved(self):
-        model = Model.__new__(Model)
+        model = _bare_model()
         model.by_kind = defaultdict(list)
         model.records = {"ART": {"kind": "Artifact"}}
         model.sources = {"ART": object()}

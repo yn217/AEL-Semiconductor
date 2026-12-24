@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-TEST",
+  "title": "verif/async_fifo_smoke_tb.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "test",
+  "path": "verif/async_fifo_smoke_tb.sv",
+  "contentHash": "abd8cdd59374048abd3c41d41cc00f355c57b67c8483cf92dee044a11c8764c7",
+  "profiles": [
+    "default"
+  ]
+}

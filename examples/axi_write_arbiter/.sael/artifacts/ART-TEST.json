@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-TEST",
+  "title": "verif/axi_write_arbiter_smoke_tb.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "test",
+  "path": "verif/axi_write_arbiter_smoke_tb.sv",
+  "contentHash": "6a412cfbd3f4caf63dbae70dbbdc7c89ad26a08d8dfbc8e4b678d2dd616931e0",
+  "profiles": [
+    "default"
+  ]
+}

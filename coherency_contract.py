@@ -1,0 +1,222 @@
+"""Cache coherency / memory ordering analysis rules (docs/52 §9.2). CANDIDATE contract: docs/52 §9 is an unadopted
+extension proposal, so this is a library with no schema/OpenAPI type.
+
+Nothing is completed from MESI or any other protocol: states, permissions, transitions, invariants and allowed
+outcomes exist only when the model declares them. Missing evidence yields "unknown"; a declared-but-unlisted case is
+"undefined"; neither is ever reported as pass. Line coherence and multi-line memory ordering are separate analyses.
+"""
+
+PERMISSIONS = ("none", "read", "write")
+BARRIER_KINDS = ("full", "acquire", "release", "store_store", "load_load", "load_store", "store_load")
+INVARIANT_KINDS = ("single_writer", "single_owner", "dirty_requires_owner")
+PASS, VIOLATION, UNKNOWN, UNDEFINED = "pass", "violation", "unknown", "undefined"
+
+
+def _label(item):
+    return {k: item[k] for k in ("id", "anchorRef", "span") if k in item}
+
+
+def _present(value):
+    return value is not None and value != ""
+
+
+def check_model(model):
+    """Structural findings. A state without a declared permission is unknown, never inferred from its name."""
+    findings = []
+    if not _present(model.get("protocolRef")):
+        findings.append(dict(code="PROTOCOL_UNKNOWN"))
+    lb = model.get("lineBytes")
+    if type(lb) is not int or lb <= 0 or lb & (lb - 1):
+        findings.append(dict(code="BAD_LINE_BYTES", lineBytes=lb))
+    if not _present(model.get("orderingModelRef")):
+        findings.append(dict(code="ORDERING_MODEL_UNKNOWN"))
+    seen = set()
+    for state in model.get("stateRefs", []):
+        sid = state.get("id")
+        if sid in seen:
+            findings.append(dict(code="DUPLICATE_STATE", **_label(state)))
+        seen.add(sid)
+        if state.get("permission") is None:
+            findings.append(dict(code="PERMISSION_UNKNOWN", **_label(state)))
+        elif state["permission"] not in PERMISSIONS:
+            findings.append(dict(code="BAD_PERMISSION", **_label(state), permission=state["permission"]))
+    for inv in model.get("invariants", []):
+        if inv.get("kind") not in INVARIANT_KINDS:
+            findings.append(dict(code="UNKNOWN_INVARIANT_KIND", **_label(inv), kind=inv.get("kind")))
+    return findings
+
+
+def _perm(model, state_ref):
+    for state in model.get("stateRefs", []):
+        if state.get("id") == state_ref:
+            return state.get("permission")
+    return None
+
+
+def _one(inv, status, **extra):
+    return dict(invariant=inv.get("id"), kind=inv.get("kind"), status=status, **extra)
+
+
+def check_invariants(model, line_states):
+    """Check each invariant separately per line. Only adopted invariants are judged; others stay unknown."""
+    results = []
+    lines = {}
+    for ls in line_states:
+        lines.setdefault(ls.get("lineRef"), []).append(ls)
+    for inv in model.get("invariants", []):
+        if not inv.get("adopted"):
+            results.append(_one(inv, UNKNOWN, reason="not adopted"))
+        elif inv.get("kind") not in INVARIANT_KINDS:
+            results.append(_one(inv, UNKNOWN, reason="unsupported kind"))
+        elif not lines:
+            results.append(_one(inv, UNKNOWN, reason="no line state"))
+        else:
+            for line, rows in sorted(lines.items(), key=lambda kv: str(kv[0])):
+                results.append(_check_line(model, inv, line, rows))
+    return results
+
+
+def _check_line(model, inv, line, rows):
+    kind = inv["kind"]
+    if kind == "single_writer":
+        perms = [_perm(model, r.get("stateRef")) for r in rows]
+        writers = [r.get("agentRef") for r, p in zip(rows, perms) if p == "write"]
+        if len(writers) >= 2:
+            return _one(inv, VIOLATION, lineRef=line, agents=writers)
+        if any(p is None for p in perms):
+            return _one(inv, UNKNOWN, lineRef=line, reason="permission unknown")
+        return _one(inv, PASS, lineRef=line)
+    if kind == "single_owner":
+        owners = [r.get("agentRef") for r in rows if r.get("owner") is True]
+        if len(owners) >= 2:
+            return _one(inv, VIOLATION, lineRef=line, agents=owners)
+        if any(r.get("owner") is None for r in rows):
+            return _one(inv, UNKNOWN, lineRef=line, reason="owner unknown")
+        return _one(inv, PASS, lineRef=line)
+    if any(r.get("dirty") is None for r in rows):
+        return _one(inv, UNKNOWN, lineRef=line, reason="dirty unknown")
+    dirty_nonowner = [r.get("agentRef") for r in rows if r["dirty"] and r.get("owner") is False]
+    if dirty_nonowner:
+        return _one(inv, VIOLATION, lineRef=line, agents=dirty_nonowner)
+    if any(r["dirty"] and r.get("owner") is None for r in rows):
+        return _one(inv, UNKNOWN, lineRef=line, reason="owner unknown")
+    return _one(inv, PASS, lineRef=line)
+
+
+def check_operation(model, op, state_ref=None):
+    """Transition / snoop response / data source. Absent transition is undefined, absent source is unknown."""
+    findings = []
+    label = dict(kind=op.get("kind"), lineRef=op.get("lineRef"), phase=op.get("phase"))
+    if state_ref is not None:
+        match = [t for t in model.get("transitions", [])
+                 if t.get("from") == state_ref and t.get("on") == op.get("kind") and t.get("phase") == op.get("phase")]
+        if not match:
+            findings.append(dict(code="TRANSITION_UNDEFINED", status=UNDEFINED, state=state_ref, **label))
+        elif len({t.get("to") for t in match}) > 1:
+            findings.append(dict(code="TRANSITION_AMBIGUOUS", status=UNKNOWN, state=state_ref, **label))
+    if op.get("kind") in ("snoop", "refill", "evict") and not _present(op.get("dataSourceRule")):
+        findings.append(dict(code="DATA_SOURCE_UNKNOWN", status=UNKNOWN, **label))
+    if op.get("permissionEffects") is None:
+        findings.append(dict(code="PERMISSION_EFFECT_UNKNOWN", status=UNKNOWN, **label))
+    return findings
+
+
+def check_line_declarations(model, line_states):
+    """Transient states and sharers must be declared by the model; nothing is inferred from a protocol's usual names."""
+    findings = []
+    declared_transient = model.get("transientStates")
+    agents = model.get("agentRefs")
+    for ls in line_states:
+        label = dict(lineRef=ls.get("lineRef"), agentRef=ls.get("agentRef"))
+        transient = ls.get("transientRefs")
+        if transient is None or transient == "unknown":
+            findings.append(dict(code="TRANSIENT_UNKNOWN", status=UNKNOWN, **label))
+        elif transient:
+            if declared_transient is None:
+                findings.append(dict(code="TRANSIENT_NOT_DECLARED_BY_MODEL", status=UNKNOWN, **label))
+            else:
+                bad = [t for t in transient if t not in declared_transient]
+                if bad:
+                    findings.append(dict(code="TRANSIENT_UNDEFINED", status=UNDEFINED, refs=bad, **label))
+        sharers = ls.get("sharers")
+        if sharers is None or sharers == "unknown":
+            findings.append(dict(code="SHARERS_UNKNOWN", status=UNKNOWN, **label))
+        elif sharers:
+            if agents is None:
+                findings.append(dict(code="SHARER_AGENTS_NOT_DECLARED", status=UNKNOWN, **label))
+            else:
+                bad = [s for s in sharers if s not in agents]
+                if bad:
+                    findings.append(dict(code="SHARER_UNDEFINED", status=UNDEFINED, refs=bad, **label))
+    return findings
+
+
+def check_snoop_response(model, op):
+    """A snoop response must be one the model declares; an undeclared model or missing response is unknown."""
+    if op.get("kind") != "snoop":
+        return []
+    label = dict(kind="snoop", lineRef=op.get("lineRef"), phase=op.get("phase"))
+    declared = model.get("snoopResponses")
+    resp = op.get("snoopResponse")
+    if declared is None:
+        return [dict(code="SNOOP_RESPONSES_NOT_DECLARED", status=UNKNOWN, **label)]
+    if not _present(resp):
+        return [dict(code="SNOOP_RESPONSE_UNKNOWN", status=UNKNOWN, **label)]
+    if resp not in declared:
+        return [dict(code="SNOOP_RESPONSE_UNDEFINED", status=UNDEFINED, response=resp, **label)]
+    return []
+
+
+def same_line_conflicts(ops):
+    """Line coherence scope: only operations naming the same lineRef conflict; different lines never do."""
+    conflicts, unknown = [], []
+    for i, a in enumerate(ops):
+        if not _present(a.get("lineRef")):
+            unknown.append(i)
+            continue
+        for j in range(i + 1, len(ops)):
+            b = ops[j]
+            if a["lineRef"] == b.get("lineRef") and a.get("requesterRef") != b.get("requesterRef") \
+                    and "write" in (a.get("kind"), b.get("kind")):
+                conflicts.append((i, j))
+    return dict(conflicts=conflicts, unknownLine=unknown)
+
+
+def check_barrier(barrier):
+    findings = []
+    label = _label(barrier)
+    if barrier.get("kind") not in BARRIER_KINDS:
+        findings.append(dict(code="BARRIER_KIND_UNKNOWN", status=UNKNOWN, **label))
+    if not barrier.get("targets"):
+        findings.append(dict(code="BARRIER_TARGET_UNKNOWN", status=UNKNOWN, **label))
+    if not _present(barrier.get("observationOrder")):
+        findings.append(dict(code="BARRIER_OBSERVATION_UNKNOWN", status=UNKNOWN, **label))
+    return findings
+
+
+def judge_outcome(litmus, outcome):
+    """Memory ordering scope. An outcome in neither list is unknown; the memory model never fills it in."""
+    allowed = outcome in litmus.get("allowedOutcomes", [])
+    forbidden = outcome in litmus.get("forbiddenOutcomes", [])
+    if allowed and forbidden:
+        return dict(status=UNDEFINED, reason="listed as both allowed and forbidden")
+    if forbidden:
+        return dict(status=VIOLATION)
+    if allowed:
+        return dict(status=PASS)
+    return dict(status=UNKNOWN, reason="outcome not described by spec")
+
+
+def analyze(model, line_states=(), operations=(), litmus=None, outcomes=()):
+    """Separate line-coherence and memory-ordering results; neither feeds the other."""
+    line = dict(model=check_model(model), invariants=check_invariants(model, list(line_states)),
+                operations=[f for op in operations for f in check_operation(model, op, op.get("stateRef"))],
+                conflicts=same_line_conflicts(list(operations)),
+                declarations=check_line_declarations(model, list(line_states))
+                + [f for op in operations for f in check_snoop_response(model, op)])
+    if litmus is None:
+        ordering = dict(status=UNKNOWN, barriers=[], outcomes=[])
+    else:
+        ordering = dict(status=None, barriers=[f for b in litmus.get("barriers", []) for f in check_barrier(b)],
+                        outcomes=[dict(outcome=o, **judge_outcome(litmus, o)) for o in outcomes])
+    return dict(lineCoherence=line, memoryOrdering=ordering)

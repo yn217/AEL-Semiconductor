@@ -1,0 +1,26 @@
+{
+  "scope": "Source selection action cancellation (synthetic events)",
+  "checks": [
+    {
+      "check": "Canceled RTL selection cannot create a specification requirement",
+      "passed": true
+    },
+    {
+      "check": "Fresh specification selection opens the draft dialog",
+      "passed": true
+    },
+    {
+      "check": "Draft dialog closes without saving",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    1280,
+    720
+  ],
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "sourceFingerprint": "55000637aa6bf03845448f76e8a38f0528da912dc8b2f15fb5f940d1de8cb27c",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-22T11:46:47.760520+00:00"
+}

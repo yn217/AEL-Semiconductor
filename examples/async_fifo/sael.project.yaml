@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "projectId": "ASYNC-FIFO-EVAL",
+  "title": "Async FIFO evaluation fixture",
+  "roots": {"specs": ["specs"], "rtl": ["rtl"], "verif": ["verif"], "sidecar": ".sael"},
+  "ignore": [".sael-cache/**"],
+  "defaultProfile": "default",
+  "profiles": [{
+    "id": "default", "topModules": ["async_fifo"],
+    "orderedSources": ["rtl/async_fifo.sv", "verif/async_fifo_sva.sv"],
+    "includeDirs": [], "defines": {}, "parameterOverrides": {"WIDTH": "32", "DEPTH": "8"},
+    "languageMode": "systemverilog", "toolMode": "generic"
+  }]
+}

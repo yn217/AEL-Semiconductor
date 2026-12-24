@@ -145,6 +145,7 @@ def inspect(source):
             row["name"] = str(node.expr).strip()[:256]
         else:
             row["name"] = str(node.left).strip()[:256]
+            row["callArguments"] = str(node.arguments).strip()[:256]
             name = row["name"].split(".")[-1].split("::")[-1]
             row["category"] = ("config" if "uvm_config_db" in row["name"] or "uvm_resource_db" in row["name"]
                                else "phase" if name.endswith("_phase")

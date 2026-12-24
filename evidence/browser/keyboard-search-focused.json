@@ -1,0 +1,53 @@
+{
+  "checks": [
+    {
+      "check": "Browser viewport ready",
+      "passed": true
+    },
+    {
+      "check": "Workbench ready",
+      "passed": true
+    },
+    {
+      "check": "Dense interval lookup",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry reused",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry invalidated",
+      "passed": true
+    },
+    {
+      "check": "Alternate theme displayed",
+      "passed": true
+    },
+    {
+      "check": "Original theme restored",
+      "passed": true
+    },
+    {
+      "check": "Keyboard RTL source available",
+      "passed": true
+    },
+    {
+      "check": "Focused RTL search selected",
+      "passed": true
+    },
+    {
+      "check": "Keyboard search results displayed",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
+  "sourceFingerprint": "d56ea71d563b6a8d6b1ac56f9df076eb2caa084e90a6be84c96d684546cd7b36",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T08:16:38.730139+00:00"
+}

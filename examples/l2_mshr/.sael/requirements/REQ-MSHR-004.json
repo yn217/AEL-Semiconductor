@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-MSHR-004",
+  "title": "Memory command",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-004"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "各割当entryについて1回だけmemory requestを受理させる。未受理中は選択とpayloadを保持。複数候補はround-robin。受理済みentryを再送しない。refillはcommand受理済みWAIT_REFILL entryに対応し、未知entry/refill重複は環境違反として診断。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "N=4 WAITERS=2"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "各割当entryについて1回だけmemory requestを受理させる。未受理中は選択とpayloadを保持。複数候補はround-robin。受理済みentryを再送しない。refillはcommand受理済みWAIT_REFILL entryに対応し、未知entry/refill重複は環境違反として診断。",
+      "timing": "pre状態で判定しpost更新",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

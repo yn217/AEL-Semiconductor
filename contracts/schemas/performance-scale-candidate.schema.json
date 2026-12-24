@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Performance scale baseline candidate (docs/96 8.1)",
+  "type": "object",
+  "properties": {
+    "version": {"const": "0.24-candidate"},
+    "profiles": {"type": "array", "items": {"$ref": "#/$defs/BenchmarkProfile"}},
+    "measurements": {"type": "array", "items": {"$ref": "#/$defs/Measurement"}},
+    "budgets": {"type": "array", "items": {"$ref": "#/$defs/ResourceBudget"}}
+  },
+  "required": ["version"],
+  "additionalProperties": false,
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "nullableBytes": {"type": ["integer", "null"], "minimum": 0},
+    "BenchmarkProfile": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/text"},
+        "fixtureDigest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+        "hardware": {
+          "type": "object",
+          "properties": {
+            "cpuCores": {"type": "integer", "minimum": 1},
+            "ramBytes": {"type": "integer", "minimum": 1},
+            "storage": {"$ref": "#/$defs/text"}
+          },
+          "additionalProperties": false
+        },
+        "os": {"$ref": "#/$defs/text"},
+        "browser": {"$ref": "#/$defs/text"},
+        "buildDigest": {"$ref": "#/$defs/text"},
+        "cacheMode": {"enum": ["cold", "warm"]},
+        "operations": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/text"}},
+        "repeatCount": {"type": "integer", "minimum": 1},
+        "seed": {"type": ["integer", "string"]}
+      },
+      "required": ["id", "fixtureDigest", "hardware", "os", "browser", "buildDigest", "cacheMode", "operations", "repeatCount", "seed"],
+      "additionalProperties": false
+    },
+    "Measurement": {
+      "type": "object",
+      "properties": {
+        "operationId": {"$ref": "#/$defs/text"},
+        "elapsedMs": {"type": "number", "minimum": 0},
+        "peakCoreRssBytes": {"$ref": "#/$defs/nullableBytes"},
+        "peakBrowserMemoryBytes": {"$ref": "#/$defs/nullableBytes"},
+        "transferredBytes": {"$ref": "#/$defs/nullableBytes"},
+        "result": {"$ref": "#/$defs/text"},
+        "diagnostics": {"type": "array", "items": {"type": "string"}}
+      },
+      "required": ["operationId", "elapsedMs", "result", "diagnostics"],
+      "additionalProperties": false
+    },
+    "ResourceBudget": {
+      "type": "object",
+      "properties": {
+        "scope": {"$ref": "#/$defs/text"},
+        "metric": {"$ref": "#/$defs/text"},
+        "limit": {"type": ["number", "null"], "minimum": 0},
+        "policy": {"$ref": "#/$defs/text"},
+        "sourceRequirementRef": {"$ref": "#/$defs/text"}
+      },
+      "required": ["scope", "metric", "policy", "sourceRequirementRef"],
+      "additionalProperties": false
+    }
+  }
+}

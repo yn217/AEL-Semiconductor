@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "docs/47 9.1 power contract candidate draft (not part of record.schema.json)",
+  "oneOf": [
+    {"$ref": "#/$defs/PowerDomain"},
+    {"$ref": "#/$defs/PowerState"},
+    {"$ref": "#/$defs/PowerTransition"},
+    {"$ref": "#/$defs/Isolation"},
+    {"$ref": "#/$defs/Retention"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "refs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true, "maxItems": 4096},
+    "fact": {
+      "type": "object",
+      "properties": {
+        "status": {"enum": ["specified", "unknown", "not_applicable"]},
+        "value": {"type": "string", "minLength": 1}
+      },
+      "required": ["status"],
+      "additionalProperties": false,
+      "if": {"properties": {"status": {"const": "specified"}}},
+      "then": {"required": ["value"]},
+      "else": {"not": {"required": ["value"]}}
+    },
+    "common": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"},
+        "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instanceScope": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "anchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]}
+      },
+      "required": ["schemaVersion", "id", "snapshotId", "profileId", "instanceScope", "anchorRefs", "lifecycle"]
+    },
+    "PowerDomain": {
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "properties": {
+        "kind": {"const": "PowerDomain"},
+        "instanceRefs": {"$ref": "#/$defs/refs"},
+        "supplyRefs": {"$ref": "#/$defs/refs"},
+        "stateRefs": {"$ref": "#/$defs/refs"},
+        "retentionRefs": {"$ref": "#/$defs/refs"},
+        "isolationRefs": {"$ref": "#/$defs/refs"}
+      },
+      "required": ["kind", "instanceRefs", "supplyRefs", "stateRefs", "retentionRefs", "isolationRefs"],
+      "unevaluatedProperties": false
+    },
+    "PowerState": {
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "properties": {
+        "kind": {"const": "PowerState"},
+        "supplyStatus": {"$ref": "#/$defs/fact"},
+        "clockPolicy": {"$ref": "#/$defs/fact"},
+        "resetPolicy": {"$ref": "#/$defs/fact"},
+        "allowedOperationRefs": {"$ref": "#/$defs/refs"}
+      },
+      "required": ["kind", "supplyStatus", "clockPolicy", "resetPolicy", "allowedOperationRefs"],
+      "unevaluatedProperties": false
+    },
+    "PowerTransition": {
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "properties": {
+        "kind": {"const": "PowerTransition"},
+        "from": {"$ref": "#/$defs/id"},
+        "to": {"$ref": "#/$defs/id"},
+        "steps": {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "properties": {
+              "stepId": {"$ref": "#/$defs/id"},
+              "action": {"$ref": "#/$defs/fact"},
+              "after": {"$ref": "#/$defs/refs"}
+            },
+            "required": ["stepId", "action", "after"],
+            "additionalProperties": false
+          }
+        },
+        "guards": {"type": "array", "items": {"$ref": "#/$defs/fact"}, "maxItems": 256},
+        "timeoutPolicy": {"$ref": "#/$defs/fact"}
+      },
+      "required": ["kind", "from", "to", "steps", "guards", "timeoutPolicy"],
+      "unevaluatedProperties": false
+    },
+    "Isolation": {
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "properties": {
+        "kind": {"const": "Isolation"},
+        "boundaryRef": {"$ref": "#/$defs/id"},
+        "clampValue": {"$ref": "#/$defs/fact"},
+        "enableCondition": {"$ref": "#/$defs/fact"}
+      },
+      "required": ["kind", "boundaryRef", "clampValue", "enableCondition"],
+      "unevaluatedProperties": false
+    },
+    "Retention": {
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "properties": {
+        "kind": {"const": "Retention"},
+        "targetRef": {"$ref": "#/$defs/id"},
+        "saveEvent": {"$ref": "#/$defs/fact"},
+        "restoreEvent": {"$ref": "#/$defs/fact"},
+        "validityRule": {"$ref": "#/$defs/fact"}
+      },
+      "required": ["kind", "targetRef", "saveEvent", "restoreEvent", "validityRule"],
+      "unevaluatedProperties": false
+    }
+  }
+}

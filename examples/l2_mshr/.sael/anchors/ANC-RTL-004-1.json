@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "ANC-RTL-004-1",
+  "title": "ANC-RTL-004-1",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Anchor",
+  "artifact": "ART-RTL-REFILL",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "23b0f0a65da533aff9004bcb61f9a1271ec8851ec84034fe92e8923e61a1dd9c"
+  },
+  "snapshot": {
+    "contentHash": "c5a25545379bf06acbbcb0200e1fb10088a00df1c42386d3cb05afdce9a662a9",
+    "span": {
+      "startLine": 36,
+      "startColumn": 7,
+      "endLine": 36,
+      "endColumn": 75
+    }
+  }
+}

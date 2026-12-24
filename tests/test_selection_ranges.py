@@ -12,6 +12,97 @@ from browse import BrowseIndex, SelectionBuildError
 
 
 class SelectionRangesTest(unittest.TestCase):
+    def test_collect_streams_sparse_and_dense_matches(self):
+        rows = [dict(id=f"A-{i}", kind="Anchor", artifact="RTL", valid=True,
+                     snapshot=dict(span=dict(startLine=1, startColumn=2, endLine=1, endColumn=7)))
+                for i in range(1100)]
+        for count in (20, 1100):
+            index = BrowseIndex(rows[:count], force_lazy_anchors=True)
+            seen = []
+            index.selection_page("RTL", 1, 3, 1, 6, collect=seen.append)
+            self.assertEqual(len(seen), count)
+            self.assertEqual(set(seen), {row["id"] for row in rows[:count]})
+
+    def test_sparse_lazy_selection_reuses_line_index(self):
+        rows = [dict(id=f"A-{i}", kind="Anchor", artifact="RTL", valid=True,
+                     snapshot=dict(span=dict(startLine=i * 10 + 1, startColumn=2,
+                                             endLine=i * 10 + 1, endColumn=7)))
+                for i in range(3000)]
+        index = BrowseIndex(rows, force_lazy_anchors=True)
+        coords = (15001, 3, 15001, 6)
+        self.assertEqual(index.warm_selection("RTL", coords), "ready")
+        page = index.selection_page("RTL", *coords)
+        self.assertEqual(page["items"], [dict(id="A-1500", start=(15001, 2),
+                                              end=(15001, 7), match="contains")])
+        self.assertNotIn("RTL", index.selection_indexes)
+        self.assertEqual(index.selection_page("RTL", 15001, 7, 15001, 8)["total"], 0)
+        self.assertEqual(index.selection_page("RTL", 15000, 1, 15001, 1)["total"], 0)
+
+    def test_dense_lazy_selection_reuses_line_index(self):
+        rows = [dict(id=f"A-{i}", kind="Anchor", artifact="RTL", valid=True,
+                     snapshot=dict(span=dict(startLine=1, startColumn=2, endLine=1, endColumn=7)))
+                for i in range(1025)]
+        index = BrowseIndex(rows, force_lazy_anchors=True)
+        self.assertEqual(index.warm_selection("RTL", (1, 3, 1, 6)), "ready")
+        page = index.selection_page("RTL", 1, 3, 1, 6, size=3)
+        self.assertEqual(page["total"], 1025)
+        self.assertEqual(len(page["items"]), 3)
+        self.assertNotIn("RTL", index.selection_indexes)
+        reference = BrowseIndex(rows)
+        for offset in (0, 1020, 2000):
+            self.assertEqual(index.selection_page("RTL", 1, 3, 1, 6, offset, 3),
+                             reference.selection_page("RTL", 1, 3, 1, 6, offset, 3))
+
+    def test_very_broad_selection_keeps_background_index_path(self):
+        rows = [dict(id=f"A-{i}", kind="Anchor", artifact="RTL", valid=True,
+                     snapshot=dict(span=dict(startLine=1, startColumn=2, endLine=1, endColumn=7)))
+                for i in range(17000)]
+        index = BrowseIndex(rows, force_lazy_anchors=True)
+        self.assertIsNone(index._indexed_selection_window("RTL", 1, 1, 8))
+        page = index.selection_page("RTL", 1, 1, 1, 8, size=3)
+        self.assertEqual(page["total"], len(rows))
+        self.assertIn("RTL", index.selection_indexes)
+
+    def test_dense_pages_and_reverse_share_bounded_matches(self):
+        rows = [dict(id=f"A-{i}", kind="Anchor", artifact="RTL", valid=True,
+                     snapshot=dict(span=dict(startLine=1, startColumn=2, endLine=1, endColumn=200)))
+                for i in range(1100)]
+        index = BrowseIndex(rows, force_lazy_anchors=True)
+        first = index.selection_page("RTL", 1, 3, 1, 190, size=5)
+        original = index.anchor_indexes["RTL"]
+        class NoScan(list):
+            def __getitem__(self, key):
+                raise AssertionError("cached selection rescanned anchors")
+        index.anchor_indexes["RTL"] = (NoScan(original[0]), *original[1:])
+        second = index.selection_page("RTL", 1, 3, 1, 190, start=5, size=5)
+        self.assertEqual(first["total"], second["total"])
+        self.assertNotEqual(first["items"], second["items"])
+        self.assertEqual(index.reverse_selection("RTL", 1, 3, 1, 190)["total"], 0)
+        index.anchor_indexes["RTL"] = original
+        for column in range(4, 75):
+            index.selection_page("RTL", 1, column, 1, 190, size=1)
+        self.assertLessEqual(len(index.selection_matches), 64)
+        self.assertLessEqual(index.selection_match_weight, 32768)
+
+    def test_sparse_matches_full_index_for_multiline_ranges(self):
+        rng = random.Random(71)
+        rows = []
+        for i in range(600):
+            line = rng.randrange(1, 100)
+            column = rng.randrange(1, 20)
+            end_line = line + rng.randrange(0, 4)
+            end_column = rng.randrange(column + 1, 30) if end_line == line else rng.randrange(1, 30)
+            rows.append(dict(id=f"A-{i}", kind="Anchor", artifact="RTL", valid=True,
+                snapshot=dict(span=dict(startLine=line, startColumn=column,
+                                        endLine=end_line, endColumn=end_column))))
+        sparse, full = BrowseIndex(rows, force_lazy_anchors=True), BrowseIndex(rows)
+        for _ in range(40):
+            line = rng.randrange(1, 100)
+            coords = (line, 3, line + rng.randrange(0, 3), 15)
+            self.assertEqual(sparse.selection_page("RTL", *coords, 2, 17),
+                             full.selection_page("RTL", *coords, 2, 17))
+        self.assertNotIn("RTL", sparse.selection_indexes)
+
     def test_unindexed_artifact_does_not_scan_global_anchors(self):
         anchor = dict(id="A", kind="Anchor", artifact="RTL", valid=True,
                       snapshot=dict(span=dict(startLine=1, startColumn=2, endLine=1, endColumn=4)))

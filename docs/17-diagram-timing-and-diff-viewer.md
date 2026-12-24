@@ -11,9 +11,15 @@ Element metadata: elementId, kind(module/instance/port/net/junction/annotation),
 対応リンクのtargetはdiagramId+viewId+elementId+revision。SVG DOMの連番や見かけのラベルだけに依存しない。編集後ID維持、要素削除はmissing、階層移動は候補再解決。
 選択API: revealElements(ids, viewportPolicy), selectElements(ids), getSelection(), getElementMetadata(ids), getCapabilities()。描画形式は既存レンダラーの埋込または読み取り専用静的SVG+element mapping。静的画像のみの場合は矩形アンカー精度と表示制限を明示。連携プロトコルは契約試験後決定。
 
-契約候補（未採用）: `tests/contracts/check_diagram_editor_roundtrip.py` は読み取り専用の固定mockエディタで、targetにdiagramId・viewId・elementId・revision・contentHashを持たせて往復を試す。旧revisionのtargetはversionMismatch、存在しないIDはmissingとして成功扱いしない。原文ハッシュ未更新の編集はstaleで関連付けなし。要素を削除した図は現在ビュー全体が422となり、要素単位のmissing表示は未実装。実エディタとの相互運用と階層移動時の候補再解決は未実測。
+契約候補（未採用）: `tests/contracts/check_diagram_editor_roundtrip.py` は読み取り専用の固定mockエディタで、targetにdiagramId・viewId・elementId・revision・contentHashを持たせて往復を試す。旧revisionのtargetはversionMismatch、存在しないIDはmissingとして成功扱いしない。原文ハッシュ未更新の編集はstaleで関連付けなし。削除要素は missingElementIds に分離し、当該要素への関連取得を空にする。残りの図と有効な関連は表示する。実エディタとの相互運用と階層移動時の候補再解決は未実測。
 
 ## SVG 読み取りアダプター
+
+実装では要求に対応する要素を強調するとき、表示範囲内にあればズームと位置を維持します。
+範囲外ならズームを維持して表示位置を移動します。密な図では先頭32要素まで表示位置を確認し、
+該当がなければ最初の要素を表示します。SVGの配置と要素は保持します。
+`python tests/browser_diagram_paint.py --url <ローカルURL> --channel msedge` で
+同期FIFOのズーム後の移動とSVG要素の保持を確認できます。
 
 登録済みの `diagram` Artifact に `diagramView` を追加すると、SVG の安定した要素IDを仕様・原文アンカーに紐付けられる。例は `examples/sync_fifo/.sael/ART-FIFO-DIAGRAM.json` と `specs/fifo-diagram.svg`。図面本体は変更しない。
 
@@ -35,6 +41,42 @@ Artifact metadata: timingId, sourceRevision, profileId, provenance(specification
 Signal: signalId, displayName, hierarchicalPath?, width, domainId, valueEncoding。
 Event/Range: eventId, signalIds, start/end, unit, clockDomain?, phase?。サイクル区間はclock domainと結合し、波形時刻と仕様サイクルを根拠なしに同一視しない。4-state、バス、未知/未観測、圧縮範囲を表示。waveform実測のファイルhash/run IDを保持。
 選択API: revealRange(signalIds, interval), selectRange, getSelection, getCapabilities。100信号×500cycleを初期契約fixture候補、長時間の実波形は窓単位で取得。VCD/FST/商用波形への対応は別アダプター検証とする。
+
+## Timing Chart のローカル読み取り
+
+Workbench の Timing Chart から `.tcd` v2 を選択できる。ファイルはブラウザ内で読み取り、保存や外部送信は行わない。形式は [Timing Chart Editor の DATA_FORMAT](https://github.com/yn217/Semiconductor-Timing-Chart-Editor/blob/main/timing-chart-v2/docs/DATA_FORMAT.md) を参照した。binary/bus/state/logic/pulse の変化点、event の時点、注記と、初期値が非活性の時計を表示する。時計の有効条件と抑止周期は可視区間内で評価する。正のphaseは [WaveDromの描画規則](https://github.com/wavedrom/schema/blob/master/WaveJSON.md) に従い表示を前進させる。未対応信号は件数を表示する。シナリオ、時間軸の折畳みは未対応。入力上限4 MiB、表示32信号、可視変化点5,000件。RTL検索には保存済みの source.signalName を優先する。
+
+信号名からRTL検索へ移動できる。名前一致は対応の証明を意味しない。図のsource-timeとRTLクロック、実測VCDのtickは自動同期しない。外部エディタとの選択往復は未実装（固定mockの契約候補のみ、下記参照）。版固定の対応付けは製品の一部として `timing_binding.py` に実装済みだが、実エディタとの相互運用は未確認。確認には `node tests/timing_chart.mjs` を使用する。
+
+### Timing Chart 対応付けの記録（REM-047）
+
+区分: 製品の一部は `timing_binding.py` と `POST /api/v1/waveform/timing-binding`。`tests/contracts/check_timing_editor_roundtrip.py` は読み取り専用の固定mockによる契約候補（未採用）であり、実Timing Chart Editorの仕様・正式採用・独立受入ではない。
+
+対象版: binding の `timingId`、`sourceRevision`、`contentHash`、`waveHash`（VCD索引の `meta.hash`）、`runId`、`clockDomains`（`period`、`origin`、`timeUnit`）、`signals`（`signalId`、`wavePath`、`width`、`domainId`）。要求の `revision` と `contentHash` が一致しない場合、または `waveHash` が索引と一致しない場合は `versionMismatch` で、窓を返さない。
+
+入力: 順方向は `request`（`timingId`、`revision`、`contentHash`、`signalIds`（1〜32件、重複なし）、`domainId`、`cycleStart`、`cycleEnd`）。逆方向は `reverse`（`waveSignalId`、`tick`、`domainId`）。HTTPでは `snapshotId`、`artifactId`、`binding` を併せて送る。
+
+出力の状態: `ok`、`versionMismatch`、`missing`、`domainOrSignalMismatch`、`unsupported`（不明なclockDomainまたはtimeUnit不一致）、`outOfRange`、`invalidRequest`。成功時は `start`、`end`（VCD tick、両端含む）と `signals[].waveSignalId` を返し、`/api/v1/waveform/{snapshot}/{artifact}` の窓取得へ渡す。
+
+再現コマンド（対象版: 本コミット時点の作業ツリー）:
+
+```powershell
+python -m unittest discover -s tests -p test_timing_binding.py
+python -m unittest discover -s tests -p test_timing_binding_http.py
+python -m unittest discover -s tests/contracts -p check_timing_editor_roundtrip.py
+```
+
+実行結果: 4件、3件、5件がすべて OK（正常系と、版不一致・未知ドメイン・範囲外・不正入力の異常系を含む）。
+
+未対応範囲: 実Timing Chart Editorとの選択往復と相互運用、編集エディタへの書き込みや再描画、階層移動時の候補再解決、ブラウザでの実操作確認、別OSでの確認、独立レビュー。
+
+時計が無効な区間は次の有効化時刻へ直接移動して表示する。長い無効区間を周期ごとに展開しない。表示上限に達した場合は未表示区間を明示する。
+
+VCD信号一覧は `nextAfter` の信号IDを `after` に渡して続きを取得できる。検索条件を変えた場合は先頭から取得する。従来の `offset` も利用できる。両者の同時指定は拒否する。信号一覧と波形取得の通信は独立して取消・更新する。
+
+表示中の選択信号について、表示区間内の前後の変化点へカーソルを移動できる。複数信号では最も近い変化点を選ぶ。時計は周期と有効条件から変化点を求め、全周期を展開しない。`python tests/browser_timing_navigation.py` でローカルファイルの操作を確認する。
+
+`timing` Artifact を登録すると、登録済みチャートから内容ハッシュを固定して開ける。行を192行ずつ取得し、版競合時は表示を中止する。4 MiB、200,000行、サーバーの行取得上限の範囲で利用できる。登録はチャートと要求の承認済み関連を意味しない。確認には `node tests/timing_source.mjs` と `python tests/inapp_workbench_server.py --timing-sandbox` を使用し、内蔵ブラウザで表示 URL に `?linkProbe=1&timingRegisteredProbe=1` を付ける。合成チャートは一時コピーにのみ登録する。
 
 ## VCD の読み取り専用ビュー
 

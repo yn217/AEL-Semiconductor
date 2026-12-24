@@ -1,0 +1,43 @@
+"""Loader/validator for the docs/40 8.1 clock/reset data types (candidate; undetermined values stay 'unknown')."""
+import json
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+
+SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/clock-reset-domain-candidate.schema.json"
+UNKNOWN = "unknown"
+_validator = None
+
+
+def _v():
+    global _validator
+    if _validator is None:
+        _validator = Draft202012Validator(json.loads(SCHEMA.read_text(encoding="utf8")))
+    return _validator
+
+
+def load_clock_reset_records(records, snapshot_id, profile_id):
+    """Split records into accepted/rejected; snapshot or profile mismatch is rejected, never coerced."""
+    accepted, rejected, seen = [], [], set()
+    for r in records:
+        is_obj = isinstance(r, dict)
+        rid = r.get("id") if is_obj else None
+        errs = [e.message for e in _v().iter_errors(r)] if is_obj else ["not an object"]
+        if not errs:
+            if r["snapshotId"] != snapshot_id:
+                errs.append("snapshot mismatch")
+            if r["profileId"] != profile_id:
+                errs.append("profile mismatch")
+            if rid in seen:
+                errs.append("duplicate id")
+        if errs:
+            rejected.append({"id": rid, "errors": errs})
+        else:
+            seen.add(rid)
+            accepted.append(r)
+    return {"records": accepted, "rejected": rejected}
+
+
+def unknown_fields(record):
+    """Fields whose value is the literal 'unknown'; callers must not display them as confirmed."""
+    return sorted(k for k, v in record.items() if v == UNKNOWN)

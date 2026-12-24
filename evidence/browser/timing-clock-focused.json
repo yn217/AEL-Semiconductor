@@ -1,0 +1,49 @@
+{
+  "checks": [
+    {
+      "check": "Workbench ready",
+      "passed": true
+    },
+    {
+      "check": "Dense interval lookup",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry reused",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry invalidated",
+      "passed": true
+    },
+    {
+      "check": "Alternate theme displayed",
+      "passed": true
+    },
+    {
+      "check": "Original theme restored",
+      "passed": true
+    },
+    {
+      "check": "Timing signal loaded",
+      "passed": true
+    },
+    {
+      "check": "Timing signal selected",
+      "passed": true
+    },
+    {
+      "check": "Timing clock selected",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
+  "sourceFingerprint": "ec3e1379c0034b2276784a43a807e7eaf4f1bed44daa15cc791c4fd33b08cd8a",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T07:25:14.522553+00:00"
+}

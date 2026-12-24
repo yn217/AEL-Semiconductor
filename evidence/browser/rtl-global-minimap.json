@@ -1,0 +1,26 @@
+{
+  "scope": "Global RTL minimap",
+  "checks": [
+    {
+      "check": "Global overview loaded",
+      "passed": true
+    },
+    {
+      "check": "Global keyboard jump reaches last line",
+      "passed": true
+    },
+    {
+      "check": "Global keyboard jump reaches first line",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    1280,
+    720
+  ],
+  "snapshotId": "2e4208b77b5d35903ea4179b2e19c24b397bb47262874b36dab74a171f8568eb",
+  "sourceFingerprint": "cefe59c68bcf74fed97e1bd98fc48b72592ec4d25aabde74e2dedcf8bd0532ec",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-21T12:09:52.116921+00:00"
+}

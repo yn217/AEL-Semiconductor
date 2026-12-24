@@ -1,0 +1,56 @@
+"""Verify relationship inspector metadata and source navigation on the FIFO project."""
+from pathlib import Path
+import os
+import sys
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import serve
+
+
+def main():
+    with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server, sync_playwright() as pw:
+        server.project = ROOT / "examples/sync_fifo"
+        server.state = serve.State(server)
+        server.state.refresh()
+        thread = Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        browser = pw.chromium.launch(channel="msedge", headless=True)
+        try:
+            page = browser.new_page(viewport={"width": 1440, "height": 900})
+            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            page.locator("#jump").select_option("REQ-FIFO-003-A")
+            # Exercise the overflow affordance independently of viewport size.
+            page.evaluate("window.dispatchEvent(new CustomEvent('sael:trace-overflow',{detail:true}))")
+            page.locator("#trace-list-toggle").click()
+            expect(page.locator("#dock-links-tab")).to_be_focused()
+            expect(page.locator("#trace-dock-body")).to_be_visible()
+            page.evaluate("window.dispatchEvent(new CustomEvent('sael:trace-overflow',{detail:false}))")
+            expect(page.locator("#trace-list-toggle")).to_be_hidden()
+            page.locator("#dock-links tbody button").first.click()
+            detail = page.locator("[data-trace-detail]")
+            expect(detail).to_contain_text("implemented_by")
+            expect(detail).to_contain_text("REQ-FIFO-003-A")
+            target = detail.get_by_role("button", name="対応範囲 ·", exact=False)
+            expect(target).to_contain_text("rtl/sync_fifo.sv")
+            target.click()
+            expect(page.locator("#rtl mark").first).to_be_visible()
+            expect(page.locator("#jump")).to_have_value("REQ-FIFO-003-A")
+            if os.environ.get("SAEL_UI_EVIDENCE"):
+                out = Path(os.environ["SAEL_UI_EVIDENCE"])
+                out.mkdir(parents=True, exist_ok=True)
+                page.screenshot(path=str(out / "trace-inspector-dark.png"))
+                page.locator("details").filter(has=page.locator("#theme")).last.evaluate("e => e.open = true")
+                page.locator("#theme").click()
+                page.screenshot(path=str(out / "trace-inspector-light.png"))
+        finally:
+            browser.close()
+            server.shutdown()
+            thread.join(timeout=5)
+
+
+if __name__ == "__main__":
+    main()

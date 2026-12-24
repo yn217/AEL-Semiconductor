@@ -30,6 +30,53 @@ def fixture():
 
 
 class CoverageReportTest(unittest.TestCase):
+    def test_mixed_and_zero_applicable_denominators(self):
+        model = fixture()
+        rates = report(model)["summary"]["rates"]
+        self.assertEqual(rates["applicability"], dict(numerator=2, denominator=3, percent=66.67))
+        for metric in ("plan", "implementation", "evaluated", "passed"):
+            self.assertEqual(rates[metric], dict(numerator=1, denominator=1, percent=100.0))
+        model.by_kind["VerificationObligation"][0].update(applicability="NA", reviewId="REV-OB-0")
+        model.reviews["OB-0"] = dict(id="REV-OB-0", decision="approved")
+        summary_result = report(model)["summary"]
+        self.assertEqual(summary_result["counts"]["na"], 2)
+        self.assertEqual(summary_result["counts"]["undecided"], 1)
+        self.assertEqual(summary_result["rates"]["passed"], dict(numerator=0, denominator=0, percent=None))
+        model.by_kind["Requirement"] = []
+        self.assertEqual(report(model)["summary"]["rates"]["applicability"],
+                         dict(numerator=0, denominator=0, percent=None))
+
+    def test_mixed_states_group_and_row_counts_match_summary(self):
+        model = fixture()
+        model.reviews.pop("TR-I")
+        result = report(model)
+        counts = result["summary"]["counts"]
+        self.assertEqual((counts["applicable"], counts["na"], counts["undecided"]), (1, 1, 1))
+        self.assertEqual(counts["plan"], 1)
+        self.assertEqual((counts["implementation"], counts["evaluated"], counts["passed"]), (0, 0, 0))
+        self.assertEqual(result["summary"]["rates"]["passed"], dict(numerator=0, denominator=1, percent=0.0))
+        self.assertEqual(result["summary"]["gaps"]["insufficient_evidence"], 1)
+        self.assertEqual(len(result["rows"]), 3)
+        self.assertEqual(sum(g["counts"]["undecided"] for g in result["groups"]), counts["undecided"])
+        self.assertEqual(report(model, summary_only=True)["summary"]["counts"], counts)
+
+    def test_gap_categories_are_separate_and_empty_is_zero(self):
+        model = fixture()
+        zero = dict(unlinked=0, insufficient_evidence=0, unexecuted=0, failed=0)
+        self.assertEqual(report(model)["summary"]["gaps"], zero)
+        model.by_kind["EvidenceRun"][0]["results"][0]["status"] = "fail"
+        self.assertEqual(report(model)["summary"]["gaps"], dict(zero, failed=1))
+        model.by_kind["EvidenceRun"][0]["results"] = []
+        self.assertEqual(report(model)["summary"]["gaps"], dict(zero, unexecuted=1))
+        model.reviews.pop("TR-V")
+        self.assertEqual(report(model)["summary"]["gaps"], dict(zero, unlinked=1))
+        group = report(model)["groups"][0]
+        self.assertIn("gaps", group)
+        model.by_kind["Requirement"] = []
+        result = report(model)["summary"]
+        self.assertEqual(result["gaps"], zero)
+        self.assertIsNone(result["rates"]["passed"]["percent"])
+
     def test_denominators_and_approved_na(self):
         model = fixture()
         result = report(model, "obligation")

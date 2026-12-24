@@ -64,6 +64,7 @@ def check_matrix(browser, project, windowed):
             with patch.object(coverage_report, "summary", side_effect=slow_report) as summary:
                 page = context.new_page()
                 page.goto(base + "/")
+                page.locator('details:has(#matrix-open) > summary').click(timeout=15000)
                 expect(page.locator("#matrix-open")).to_be_visible(timeout=15000)
                 page.locator("#matrix-open").click()
                 dialog = page.locator("#matrix")
@@ -130,7 +131,7 @@ def check_matrix(browser, project, windowed):
                 expect(coverage).to_contain_text("適用 0 · 対象外（承認済み） 1 · 未決 31")
                 expect(coverage).to_contain_text("適用判断 1/32 (3.12%)")
                 for label in ("計画充足", "実装リンク充足", "実行・評価完了", "現行合格"):
-                    expect(coverage).to_contain_text(label + " 0/0 (N/A)")
+                    expect(coverage).to_contain_text(label + " 0/0 (分母なし)")
                 response = page.request.get(base + path)
                 assert response.ok and response.json()["summary"]["counts"]["na"] == 1
                 assert page.request.get(base + path + "?invalid=1").status == 400
@@ -146,7 +147,9 @@ def check_matrix(browser, project, windowed):
                     expect(rows).to_have_count(32)
                     page.screenshot(path=str(output / "matrix-coverage-dark.png"))
                     dialog.get_by_role("button", name="閉じる").click()
+                    page.locator('details:has(#theme) > summary').click()
                     page.locator("#theme").click()
+                    page.locator('details:has(#matrix-open) > summary').click()
                     page.locator("#matrix-open").click()
                     page.screenshot(path=str(output / "matrix-coverage-light.png"))
         finally:

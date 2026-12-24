@@ -4,6 +4,8 @@ from types import SimpleNamespace
 import sys
 import unittest
 from unittest.mock import patch
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import open_source
@@ -74,3 +76,49 @@ class DefinitionTests(unittest.TestCase):
             path.write_text("module m(input logic clk);\n"
                             "  assign x = `MACRO;\nendmodule\n", encoding="utf8")
             self.assertIsNone(definition_at(open_source(path), 2, 14))
+
+    def test_navigation_marks_only_ast_tokens_and_reads_identifier_boundaries(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sample.sv"
+            path.write_text("module m(input logic long_clk);\n"
+                            "  logic value; // long_clk\n"
+                            "  assign value = long_clk;\nendmodule\n", encoding="utf8")
+            source = open_source(path)
+            for column in range(18, 26):
+                result = definition_at(source, 3, column)
+                self.assertEqual(result["name"], "long_clk")
+            self.assertIsNone(definition_at(source, 2, 20))
+            self.assertIsNone(definition_at(source, 3, 26))
+
+    def test_navigation_module_build_is_shared(self):
+        import sv_adapter
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sample.sv"
+            path.write_text("module m; endmodule\n", encoding="utf8")
+            source = open_source(path)
+            started, release = Event(), Event()
+            calls = []
+            def build(*_args):
+                calls.append(1)
+                started.set()
+                release.wait(3)
+                return ("index",)
+            with patch.object(sv_adapter, "_navigation_module_impl", side_effect=build):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    first = pool.submit(sv_adapter._navigation_module, source, 0, 19)
+                    self.assertTrue(started.wait(2))
+                    second = pool.submit(sv_adapter._navigation_module, source, 0, 19)
+                    release.set()
+                    self.assertEqual(first.result(), second.result())
+                    self.assertEqual(calls, [1])
+
+    def test_navigation_excludes_nested_scopes_without_hiding_outer_references(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sample.sv"
+            path.write_text("module m(input logic clk);\n"
+                            "logic value;\n"
+                            "function logic f(); return clk; endfunction\n"
+                            "assign value = clk;\nendmodule\n", encoding="utf8")
+            source = open_source(path)
+            self.assertIsNone(definition_at(source, 3, 28))
+            self.assertEqual(definition_at(source, 4, 17)["name"], "clk")

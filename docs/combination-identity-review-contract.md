@@ -1,4 +1,17 @@
 # ケース同一性・Gap承認遷移 詳細契約 v0.28（レビュー候補）
+## Python Core の正規化候補
+
+動作組合せの正規化では occurrence・step・operation・resource の ID 索引を呼出し内で再利用する。重複 ID は未解決として扱う。期待値ごとの step 全件走査を避ける。合成 2,000 step・2,002 expectation の比較では旧走査約 1,488/1,539 ms、索引経路約 109/108 ms で、正規化結果は一致した。単体計測であり、実プロジェクト全体の速度は別途測定が必要。
+
+カタログ照合では各ケースが参照する operation と resource のみを取得する。無関係な定義をケースごとに走査しない。未解決・無効な定義は従来どおりキー生成を許可しない。
+
+`combination_identity.py` は決定表と限定された2 occurrenceの動作組合せの正規化・ハッシュを実装する。
+参照・観測点・カタログの検証を先に実施する必要がある。未解決または対象外の動作組合せはキーを返さない。
+既存の手動プレビューに構造化カタログがない場合、キーを推測しない。
+決定表のプレビューは共通ハッシュ処理を利用する。
+固定ベクタは `python -m unittest discover -s tests -p test_combination_identity.py` で照合する。
+正本への統合と独立レビューは引き続き未完了。
+
 ## 1. DecisionCase
 identity=[tableId,profileId,[[axisId,partitionId],...]]。軸はASCII ID昇順、全軸を1つずつ選択。compact UTF-8 JSON、空白なし。SHA-256大文字hexにDC-を付加。snapshot、revision、期待値、画面順は含めない。partitionの意味変更は新IDまたは置換記録を要し、既存partition IDを別意味に再利用しない。
 ## 2. InteractionCaseの限定正規化
@@ -35,5 +48,9 @@ staleは入力意味変更により派生。旧chainを履歴に残し、現行g
 ## Gap遷移の候補実装
 
 `gap_review.py` は状態遷移表を評価する副作用のない候補実装。対象版・profile・前任headを照合し、未承認の操作は状態を変更しない。再評価は現行snapshot・gap digestに結び付いた結果を必要とし、診断が残る場合は解決を拒否する。未取得資料がある確認では限定範囲の承認を検証器に要求する。
+
+`gap_journal.py` はローカル候補ジャーナル。SQLiteの書込トランザクション内で前任headを照合し、操作記録と状態を同時に保存する。同一操作の再送は冪等、同一IDの内容変更は拒否する。未承認操作はpendingとして記録し、承認時に再検証する。承認権限と再評価結果の検証は呼出側の責務であり、API・画面からの正式な承認経路は未統合。
+
+`python -B -m unittest discover -s tests -p test_gap_journal.py` で再起動、同時更新、ロールバック、再送を検査する。
 
 `python -B -m unittest discover -s tests -p test_gap_review.py` で遷移を検査する。入力のschema検証、Reviewの権限・digest検証、反証と提案の内容検査、永続化時のCAS、API・画面統合は呼出側の未実装事項。既存の正本やReviewの承認対象は変更していない。

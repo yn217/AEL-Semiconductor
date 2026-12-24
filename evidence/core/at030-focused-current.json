@@ -1,0 +1,57 @@
+{
+  "generatedAt": "2026-12-22T08:49:50.390742+00:00",
+  "cases": {
+    "AT-030": {
+      "focusedUnit": {
+        "module": "test_checkpoint_evidence.py",
+        "selectors": [
+          "CheckpointEvidenceTest.test_one_fixture_with_every_state_per_checkpoint",
+          "CheckpointEvidenceTest.test_stale_and_demo_pass_do_not_count"
+        ]
+      },
+      "tests": [
+        "test_evidence.py",
+        "test_checkpoint_evidence.py"
+      ],
+      "review": "required",
+      "gap": "受入条件全体への適合は独立確認が必要",
+      "acceptance": "unverified",
+      "executions": [
+        {
+          "test": "test_checkpoint_evidence.py",
+          "command": [
+            "python",
+            "unittest_evidence.py",
+            "test_checkpoint_evidence.py",
+            "CheckpointEvidenceTest.test_one_fixture_with_every_state_per_checkpoint",
+            "CheckpointEvidenceTest.test_stale_and_demo_pass_do_not_count"
+          ],
+          "commandForm": "repository-relative",
+          "startedAt": "2026-12-22T08:49:54.479515+00:00",
+          "endedAt": "2026-12-22T08:49:55.018538+00:00",
+          "exitCode": 0,
+          "scope": "focused",
+          "counts": {
+            "errors": 0,
+            "expectedFailures": 0,
+            "failures": 0,
+            "run": 2,
+            "skipped": 0,
+            "unexpectedSuccesses": 0
+          },
+          "executionComplete": true
+        }
+      ],
+      "notRun": [
+        "test_evidence.py"
+      ]
+    }
+  },
+  "sourceFingerprint": "aa9ed8829dcde09e0d2081e8c23a94fa5c6d4a3ca8a4777d9559a3e9255c54d4",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.10.9"
+  },
+  "finalSourceFingerprint": "aa9ed8829dcde09e0d2081e8c23a94fa5c6d4a3ca8a4777d9559a3e9255c54d4",
+  "sourceUnchanged": true
+}

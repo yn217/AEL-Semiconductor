@@ -16,7 +16,7 @@ CHECKS = {
 }
 
 
-def register_links(project, patterns):
+def register_links(project, patterns, *, reproduce=False):
     source = (project / "verif/fifo_verilator.cpp").read_bytes()
     source_text = source.decode("utf8").replace("\r\n", "\n")
     lines = source_text.splitlines()
@@ -24,8 +24,24 @@ def register_links(project, patterns):
     common = dict(schemaVersion=1, revision=1, lifecycle="draft", owner="fifo-simulation")
 
     def write(folder, record):
-        (project / ".sael" / folder / (record["id"] + ".json")).write_text(
-            json.dumps(record, ensure_ascii=False, indent=2) + "\n", encoding="utf8")
+        path = project / ".sael" / folder / (record["id"] + ".json")
+        encoded = json.dumps(record, ensure_ascii=False, indent=2) + "\n"
+        try:
+            with path.open("x", encoding="utf8") as stream:
+                stream.write(encoded)
+        except FileExistsError:
+            try:
+                existing = json.loads(path.read_text(encoding="utf8"))
+            except (ValueError, OSError):
+                raise FileExistsError("Existing FIFO draft: " + str(path)) from None
+            without_revision = lambda item: {k: v for k, v in item.items() if k != "revision"}
+            if (not isinstance(existing, dict) or "revision" not in existing
+                    or without_revision(existing) != without_revision(record)):
+                raise FileExistsError("Existing FIFO draft differs: " + str(path))
+            # Historical runs use revision 1 of generated records. Only an
+            # equivalent draft in an isolated copy may be normalized.
+            if reproduce and existing["revision"] != record["revision"]:
+                path.write_text(encoded, encoding="utf8")
 
     by_signal = {}
     for name, (needle, signals) in CHECKS.items():

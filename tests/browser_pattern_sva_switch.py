@@ -1,0 +1,48 @@
+"""Switching between the pattern view and the SVA view keeps the requirement, pattern and checkpoint."""
+from urllib.parse import parse_qs
+
+from browser_pattern_sections import fixture_server, sync_playwright
+
+
+def hash_params(page):
+    return {k: v[0] for k, v in parse_qs(page.url.split('#', 1)[1]).items()}
+
+
+def main():
+    with fixture_server() as url, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel='msedge', headless=True)
+        try:
+            page = browser.new_page(viewport={'width': 2560, 'height': 1440})
+            page.goto(url)
+            page.locator('#jump option[value="REQ-FIFO-003-A"]').wait_for(state='attached')
+            page.locator('#jump').select_option('REQ-FIFO-003-A')
+            page.locator('#right-kind').select_option('pattern')
+            checkpoint = page.locator('#verification [data-checkpoint="CP-02"]').first
+            checkpoint.click()
+            assert checkpoint.get_attribute('aria-pressed') == 'true'
+            before = hash_params(page)
+            assert before['req'] == 'REQ-FIFO-003-A' and before['pattern'] == 'VP-FIFO-003-01'
+
+            page.locator('#right-kind').select_option('sva')
+            page.locator('#verification').get_by_text('承認済みの観測コードはありません').wait_for()
+            sva = hash_params(page)
+            assert sva['right'] == 'sva'
+            for key in ('req', 'rev', 'pattern', 'follow'):
+                assert sva[key] == before[key], key
+            assert [k for k in before if k not in sva and k != 'right'] == [], 'selection keys dropped'
+            assert page.locator('#verification [data-checkpoint]').count() == 0, 'unlinked SVA must stay missing'
+            assert page.locator('#pattern-back').is_visible()
+
+            page.locator('#right-kind').select_option('pattern')
+            restored = page.locator('#verification [data-checkpoint="CP-02"]').first
+            restored.wait_for()
+            assert restored.get_attribute('aria-pressed') == 'true'
+            assert page.locator('#jump').input_value() == 'REQ-FIFO-003-A'
+            assert hash_params(page)['pattern'] == before['pattern']
+        finally:
+            browser.close()
+    print('Pattern/SVA switch retention: PASS')
+
+
+if __name__ == '__main__':
+    main()

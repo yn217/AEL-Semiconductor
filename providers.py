@@ -1,15 +1,22 @@
 """Configured OpenAI Responses API adapter for bounded SAEL tasks."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field, fields
 import json
 import os
 import re
+import threading
+import time
+from typing import Any, Protocol
 import urllib.error
 import urllib.parse
 import urllib.request
 
-from task_router import ProviderSpec
+from task_router import ProviderSpec, _json_text_bytes
+import ai_provider_adapter
+import provider_prompt
+import security_confidentiality
+from ai_policy_gate import NO_GATE, READY, evaluate_policy, require_ai_policy
 
 
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
@@ -198,7 +205,7 @@ def _endpoint(base_url):
     return base_url.rstrip("/") + "/responses"
 
 
-def _context(task, assignment):
+def _context(task, assignment, *, include_text=True):
     try:
         requirements = json.loads(assignment.preamble.decode("utf-8"))
     except (UnicodeError, json.JSONDecodeError) as exc:
@@ -208,7 +215,7 @@ def _context(task, assignment):
         ranges.append({"artifactId": ref.artifact_id, "rangeId": ref.range_id,
                        "startByte": ref.start_byte, "endByte": ref.end_byte,
                        "startLine": ref.start_line, "endLine": ref.end_line,
-                       "digest": ref.digest, "text": raw.decode("utf-8", errors="replace")})
+                       "digest": ref.digest, "text": raw.decode("utf-8", errors="replace") if include_text else ""})
     return {"task": {"taskId": task.task_id, "snapshotId": task.snapshot_id,
                      "profileId": task.profile_id, "kind": task.kind,
                      "inputDigest": assignment.input_digest},
@@ -239,6 +246,41 @@ def _open_provider(request, timeout):
     return urllib.request.build_opener(_NoProviderRedirect()).open(request, timeout=timeout)
 
 
+class RequestBudget:
+    """Thread-safe cap on provider HTTP attempts, retries included."""
+    def __init__(self, max_requests):
+        self.max_requests = max_requests
+        self.used = 0
+        self._lock = threading.Lock()
+
+    def acquire(self):
+        with self._lock:
+            if self.max_requests is not None and self.used >= self.max_requests:
+                raise RuntimeError("provider request budget exhausted")
+            self.used += 1
+
+
+def _open_with_retry(request, timeout, retries, acquire=None):
+    """Retry only explicit transient HTTP rejections when explicitly enabled."""
+    for attempt in range(retries + 1):
+        if acquire:
+            acquire()
+        try:
+            return _open_provider(request, timeout=timeout)
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (429, 503) or attempt == retries:
+                raise
+            # Avoid retrying a request earlier than the server permits.
+            delay = min(2 ** attempt, 4)
+            retry_after = exc.headers.get("Retry-After") if exc.headers else None
+            if retry_after is not None:
+                if not retry_after.isdigit() or int(retry_after) > 4:
+                    raise
+                delay = max(delay, int(retry_after))
+            exc.close()
+            time.sleep(delay)
+
+
 @dataclass(frozen=True)
 class ResponsesAdapter:
     provider_id: str
@@ -249,8 +291,152 @@ class ResponsesAdapter:
     max_output_tokens: int = 12000
     is_local: bool = False
     max_input_bytes: int = 850_000
+    reasoning_effort: str | None = None
+    max_retries: int = 0
+    budget: RequestBudget = field(default_factory=lambda: RequestBudget(None), compare=False)
+    send_policy: object | None = None
+    enforce_send_policy: bool = False
+    ai_policy: object = NO_GATE
+    ai_policy_external_send_enabled: bool = False
+    context_resolver: Any = field(default=None, compare=False)
+    send_logger: Any = field(default=None, compare=False)
+
+    def _guard_send(self, artifact_ids, body, payload):
+        """Pre-send enforcement: policy/manifest intersection, forbidden capabilities, log-safe record."""
+        sanitized = ai_provider_adapter.sanitize_request(payload)
+        if not self.enforce_send_policy:
+            return sanitized
+        security_confidentiality.require_send(
+            self.send_policy, self.provider_id, sorted(artifact_ids), next(iter(SENSITIVITY)))
+        sp = self.send_policy
+        policy = ai_provider_adapter.Policy(
+            sp.id, sp.allowed_provider_ids, sp.allowed_artifact_ids, sp.allowed_classification,
+            sp.allow_external, sp.expires_at, sp.approval_ref)
+        manifest = [{"artifactId": a, "classification": next(iter(SENSITIVITY))} for a in sorted(artifact_ids)]
+        decision = ai_provider_adapter.check_send(
+            policy, {"providerId": self.provider_id, "locality": "local" if self.is_local else "remote"}, manifest)
+        if self.send_logger is not None:
+            self.send_logger(ai_provider_adapter.log_record(policy, self.provider_id, manifest, decision, body))
+        if decision["status"] != "allow":
+            raise security_confidentiality.SendDenied(decision["reasons"])
+        return sanitized
+
+    def capabilities(self):
+        return AdapterCapabilities(
+            providerId=self.provider_id, modelId=self.model_id, structuredOutput=True,
+            locality="local" if self.is_local else "remote", toolPolicy="none", cancelSupported=False)
+
+    def cancel(self, request_id):
+        """In-flight HTTP calls cannot be aborted and docs/87 defines no cancel status vocabulary."""
+        if not isinstance(request_id, str) or not request_id:
+            raise ValueError("requestId must be a non-empty string")
+        return "unknown"
+
+    def run(self, request):
+        """Run one ModelRequest; context refs are resolved by `context_resolver` (the spec defines no manifest format)."""
+        if not isinstance(request, ModelRequest):
+            raise TypeError("run() requires a ModelRequest")
+
+        def done(status, diagnostics, **extra):
+            return ModelResult.from_dict({"requestId": request.requestId, "status": status,
+                                          "diagnostics": list(diagnostics), "usage": extra.pop("usage", None),
+                                          **{k: v for k, v in extra.items() if v is not None}})
+
+        if self.ai_policy is not NO_GATE:
+            verdict = evaluate_policy(
+                self.ai_policy, provider_id=self.provider_id, is_local=self.is_local,
+                sensitivity=next(iter(SENSITIVITY)), external_send_enabled=self.ai_policy_external_send_enabled)
+            if verdict["status"] != READY:
+                return done("blocked", ["AI work policy is " + verdict["status"], *verdict["diagnostics"]])
+        key = os.environ.get(self.api_key_env)
+        if not key:
+            return done("blocked", ["provider credentials are not configured"])
+        if self.context_resolver is None:
+            return done("blocked", ["unknown: contextManifestRef/outputSchemaRef/policyRef cannot be resolved without a resolver"])
+        try:
+            resolved = self.context_resolver(request)
+            prompt = provider_prompt.build_prompt(
+                request.allowedTargetKeys, resolved["materials"], resolved["allowedArtifactIds"],
+                resolved.get("outputSchema"))
+            allowed_artifacts = set(resolved["allowedArtifactIds"])
+        except (KeyError, TypeError, ValueError, security_confidentiality.SendDenied) as exc:
+            return done("blocked", ["context not available or send not permitted: " + type(exc).__name__])
+        body = json.dumps(prompt, ensure_ascii=False)
+        if len(body.encode("utf-8")) > self.max_input_bytes:
+            return done("blocked", ["serialized provider input exceeds configured maxInputBytes"])
+        payload = {"model": self.model_id, "instructions": prompt["instructions"], "input": body,
+                   "store": False, "max_output_tokens": request.maxOutputTokens,
+                   "text": {"format": {"type": "json_schema", "name": "sael_adapter_results",
+                                        "strict": True, "schema": prompt["outputSchema"]}}}
+        if self.reasoning_effort is not None:
+            payload["reasoning"] = {"effort": self.reasoning_effort}
+        try:
+            self._guard_send(allowed_artifacts, body, payload)
+        except (ValueError, security_confidentiality.SendDenied) as exc:
+            return done("blocked", ["send not permitted: " + type(exc).__name__])
+        http = urllib.request.Request(
+            _endpoint(self.base_url), data=json.dumps(payload).encode("utf-8"),
+            headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"}, method="POST")
+        try:
+            with _open_with_retry(http, request.timeoutMs / 1000, self.max_retries, self.budget.acquire) as response:
+                raw = response.read(MAX_OUTPUT_BYTES + 1)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                return done("rate_limited", ["provider returned HTTP 429"])
+            return done("transport_error", ["provider returned HTTP %d" % exc.code])
+        except TimeoutError:
+            return done("timeout", ["provider request timed out"])
+        except urllib.error.URLError as exc:
+            if isinstance(exc.reason, TimeoutError):
+                return done("timeout", ["provider request timed out"])
+            return done("transport_error", ["provider request failed"])
+        except (RuntimeError, OSError) as exc:
+            return done("transport_error", [str(exc) if isinstance(exc, RuntimeError) else "provider request failed"])
+        if len(raw) > MAX_OUTPUT_BYTES:
+            return done("transport_error", ["provider response exceeded configured limit"])
+        try:
+            envelope = json.loads(raw.decode("utf-8"))
+            if not isinstance(envelope, dict):
+                raise ValueError("envelope is not an object")
+        except (UnicodeError, ValueError):
+            return done("invalid_output", ["provider response is not a JSON object"])
+        usage = envelope.get("usage") if isinstance(envelope.get("usage"), dict) else None
+        model_version = envelope.get("model") if isinstance(envelope.get("model"), str) and envelope.get("model") else None
+        state = envelope.get("status")
+        finish = None
+        if state == "incomplete":
+            details = envelope.get("incomplete_details")
+            reason = details.get("reason") if isinstance(details, dict) else None
+            finish = reason if isinstance(reason, str) and reason else "incomplete"
+        elif state != "completed":
+            return done("transport_error", ["unrecognised provider response status"],
+                        usage=usage, modelVersion=model_version)
+        try:
+            text = _output_text(envelope)
+        except (ValueError, TypeError, AttributeError):
+            refused = any(isinstance(part, dict) and part.get("type") == "refusal"
+                          for item in envelope.get("output") or [] if isinstance(item, dict)
+                          for part in item.get("content") or [])
+            if refused:
+                return done("refused", ["provider refused the request"], usage=usage, modelVersion=model_version)
+            if finish is None:
+                return done("invalid_output", ["provider returned no completed text output"],
+                            usage=usage, modelVersion=model_version)
+            text = ""
+        material_texts = {m["artifactId"]: m.get("text") for m in resolved["materials"]}
+        checked = provider_prompt.check_response(text, request.allowedTargetKeys, allowed_artifacts, finish,
+                                                 material_texts)
+        extra = {"usage": usage}
+        if model_version:
+            extra["modelVersion"] = model_version
+        if finish:
+            extra["finishReason"] = finish
+        return done(checked["status"], checked["diagnostics"],
+                    parsedOutput={k: checked[k] for k in ("approved", "committed", "rejected", "unprocessed", "display")},
+                    **extra)
 
     def generate(self, task, assignment):
+        require_ai_policy(self.ai_policy, task, self, self.ai_policy_external_send_enabled)
         key = os.environ.get(self.api_key_env)
         if not key:
             raise RuntimeError("provider credentials are not configured")
@@ -293,6 +479,7 @@ class ResponsesAdapter:
                 "Return only requirements explicitly supported by an exact verbatim quote within one assigned range; use its exact rangeId and 1-based span. "
                 "Preserve technical meaning and units. Do not invent acceptance criteria. Return leaf/composite/informative scope and schema-shaped applicability. "
                 "When a leaf has no objective acceptance criteria, report it unresolved instead of fabricating criteria. Candidates remain drafts. "
+                "Account for every assigned range with at least one candidate or an unresolved entry explaining why no candidate was extracted. "
                 "Set templateVersion to sael-requirement-v1 and generatedAt to ISO 8601 with timezone."
             )
             schema_name = "sael_requirement_candidates"
@@ -321,30 +508,38 @@ class ResponsesAdapter:
             schema_name = "sael_verification_pattern_candidates"
         else:
             raise ValueError("provider adapter does not support this task kind")
+        # Serialize metadata with empty text first. JSON string bodies can be
+        # sized independently, so oversized assignments never need a decoded
+        # copy or a full serialized prompt.
+        context = _context(task, assignment, include_text=False)
+        context_bytes = len(json.dumps(context, ensure_ascii=False).encode("utf-8"))
+        context_bytes += sum(_json_text_bytes(raw) for _, raw in assignment.contexts)
+        logical_input_bytes = (len(instructions.encode("utf-8")) + context_bytes +
+                               len(json.dumps(schema, ensure_ascii=False,
+                                              separators=(",", ":")).encode("utf-8")))
+        if logical_input_bytes > self.max_input_bytes:
+            raise ValueError("serialized provider input exceeds configured maxInputBytes")
+        for entry, (_, raw) in zip(context["assignedRanges"], assignment.contexts):
+            entry["text"] = raw.decode("utf-8", errors="replace")
         payload = {
             "model": self.model_id,
             "instructions": instructions,
-            "input": json.dumps(_context(task, assignment), ensure_ascii=False),
+            "input": json.dumps(context, ensure_ascii=False),
             "store": False,
             "max_output_tokens": self.max_output_tokens,
             "text": {"format": {"type": "json_schema", "name": schema_name,
                                  "strict": True, "schema": schema}},
         }
-        # Provider route planning bounds raw context bytes. This second check
-        # measures the actual logical prompt after JSON escaping, including
-        # instructions and the structured-output schema, before network I/O.
-        logical_input_bytes = (len(payload["instructions"].encode("utf-8")) +
-                               len(payload["input"].encode("utf-8")) +
-                               len(json.dumps(schema, ensure_ascii=False,
-                                              separators=(",", ":")).encode("utf-8")))
-        if logical_input_bytes > self.max_input_bytes:
-            raise ValueError("serialized provider input exceeds configured maxInputBytes")
+        if self.reasoning_effort is not None:
+            payload["reasoning"] = {"effort": self.reasoning_effort}
+        self._guard_send([ref.artifact_id for ref, _ in assignment.contexts], payload["input"], payload)
         request = urllib.request.Request(
             _endpoint(self.base_url), data=json.dumps(payload).encode("utf-8"),
             headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"},
             method="POST")
         try:
-            with _open_provider(request, timeout=self.timeout_seconds) as response:
+            with _open_with_retry(request, self.timeout_seconds, self.max_retries,
+                                  self.budget.acquire) as response:
                 if response.status != 200:
                     raise RuntimeError("provider request failed")
                 expected_origin = urllib.parse.urlsplit(self.base_url)
@@ -354,7 +549,13 @@ class ResponsesAdapter:
                         (expected_origin.scheme, expected_origin.netloc)):
                     raise RuntimeError("provider redirected outside its configured HTTPS origin")
                 raw = response.read(MAX_OUTPUT_BYTES + 1)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                raise RuntimeError("provider request failed: rate limited") from exc
+            raise RuntimeError("provider request failed") from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            if isinstance(exc, TimeoutError) or isinstance(getattr(exc, "reason", None), TimeoutError):
+                raise RuntimeError("provider request failed: timeout") from exc
             raise RuntimeError("provider request failed") from exc
         if len(raw) > MAX_OUTPUT_BYTES:
             raise RuntimeError("provider response exceeded configured limit")
@@ -383,7 +584,8 @@ def load_provider_config(path):
     seen = set()
     for item in config["providers"]:
         required = {"providerId", "modelId", "baseUrl", "apiKeyEnv"}
-        allowed = required | {"maxInputBytes", "timeoutSeconds", "maxOutputTokens", "priority", "capabilities"}
+        allowed = required | {"maxInputBytes", "timeoutSeconds", "maxOutputTokens", "priority", "capabilities",
+                              "maxConcurrentRequests", "reasoningEffort", "maxRetries", "maxRequests"}
         if not isinstance(item, dict) or set(item) - allowed or not required.issubset(item):
             raise ValueError("invalid provider configuration entry")
         provider_id, model_id, base_url, key_env = (item[k] for k in ("providerId", "modelId", "baseUrl", "apiKeyEnv"))
@@ -396,6 +598,18 @@ def load_provider_config(path):
         timeout = item.get("timeoutSeconds", 120)
         output_tokens = item.get("maxOutputTokens", 12000)
         priority = item.get("priority", 0)
+        concurrency = item.get("maxConcurrentRequests", 2)
+        effort = item.get("reasoningEffort")
+        retries = item.get("maxRetries", 0)
+        if type(retries) is not int or not 0 <= retries <= 3:
+            raise ValueError("maxRetries must be between 0 and 3")
+        if effort is not None and (not isinstance(effort, str) or effort not in {"low", "medium", "high", "xhigh", "max"}):
+            raise ValueError("invalid reasoningEffort")
+        max_requests = item.get("maxRequests")
+        if max_requests is not None and (type(max_requests) is not int or max_requests < 1):
+            raise ValueError("maxRequests must be a positive integer")
+        if type(concurrency) is not int or not 1 <= concurrency <= 8:
+            raise ValueError("maxConcurrentRequests must be between 1 and 8")
         if any(not isinstance(v, int) or isinstance(v, bool) for v in (max_bytes, timeout, output_tokens, priority)) or min(max_bytes, timeout, output_tokens) < 1:
             raise ValueError("invalid provider limits")
         capabilities = item.get("capabilities", sorted(DEFAULT_CAPABILITIES))
@@ -405,10 +619,88 @@ def load_provider_config(path):
                 or not set(capabilities).issubset(SUPPORTED_CAPABILITIES)):
             raise ValueError("invalid provider capability declaration")
         spec = ProviderSpec(provider_id, model_id, frozenset(capabilities), max_bytes, SENSITIVITY,
-                            is_local=False, enabled=True, priority=priority)
+                            is_local=False, enabled=True, priority=priority, max_concurrent_requests=concurrency)
         specs.append(spec)
         if os.environ.get(key_env):
             adapters[provider_id] = ResponsesAdapter(provider_id, model_id, base_url, key_env,
-                                                      timeout, output_tokens, max_input_bytes=max_bytes)
+                                                      timeout, output_tokens, max_input_bytes=max_bytes,
+                                                      reasoning_effort=effort, max_retries=retries,
+                                                      budget=RequestBudget(max_requests))
         seen.add(provider_id)
     return tuple(specs), adapters
+
+
+MODEL_RESULT_STATUSES = ("success", "partial", "refused", "invalid_output", "timeout",
+                         "rate_limited", "transport_error", "canceled", "blocked")
+
+
+def _checked(name, value):
+    import model_loader
+    errors = model_loader.check_adapter_candidate(name, value)
+    if errors:
+        raise ValueError("invalid " + name + ": " + "; ".join(errors))
+
+
+@dataclass(frozen=True)
+class AdapterCapabilities:
+    providerId: str
+    modelId: str
+    structuredOutput: bool
+    locality: str
+    toolPolicy: str
+    cancelSupported: bool
+    modelVersion: str | None = None
+    contextLimit: int | None = None
+
+    @classmethod
+    def from_dict(cls, value):
+        _checked("capabilities", value)
+        return cls(**value)
+
+
+@dataclass(frozen=True)
+class ModelRequest:
+    requestId: str
+    taskId: str
+    role: str
+    templateVersion: str
+    contextManifestRef: str
+    allowedTargetKeys: tuple
+    outputSchemaRef: str
+    maxOutputTokens: int
+    timeoutMs: int
+    policyRef: str
+
+    @classmethod
+    def from_dict(cls, value):
+        _checked("modelRequest", value)
+        return cls(**{**value, "allowedTargetKeys": tuple(value["allowedTargetKeys"])})
+
+
+@dataclass(frozen=True)
+class ModelResult:
+    requestId: str
+    status: str
+    diagnostics: tuple = ()
+    modelVersion: str | None = None
+    rawArtifactRef: str | None = None
+    parsedOutput: Any = None
+    usage: dict | None = None  # None: the provider reported no usage
+    finishReason: str | None = None
+
+    @classmethod
+    def from_dict(cls, value):
+        _checked("modelResult", value)
+        return cls(**{**value, "diagnostics": tuple(value["diagnostics"])})
+
+    def to_dict(self):
+        out = {f.name: getattr(self, f.name) for f in fields(self)
+               if f.name in ("requestId", "status", "usage") or getattr(self, f.name) is not None}
+        out["diagnostics"] = list(self.diagnostics)
+        return out
+
+
+class ProviderAdapter(Protocol):
+    def capabilities(self) -> AdapterCapabilities: ...
+    def run(self, request: ModelRequest) -> ModelResult: ...
+    def cancel(self, request_id: str) -> str: ...

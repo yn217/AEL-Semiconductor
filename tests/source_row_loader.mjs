@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createSourceRowLoader,createSourcePageCache} from '../viewer/source-window.mjs'
+import {createSourceRowLoader,createSourcePageCache} from '../viewer/features/spec-rtl/source-window.mjs'
 
 const pages=createSourcePageCache({maxPages:2,maxBytes:1024}), calls=[], pending=new Map()
 const fetchRows=(url,signal)=>{
@@ -18,6 +18,9 @@ pending.get('b').resolve({status:422,rows:[]})
 assert.deepEqual(await first,{status:200,rows:['a']})
 assert.deepEqual(await shared,{status:200,rows:['a']})
 assert.equal(await second,null)
+assert.deepEqual(await loader.read('b'),{status:422,rows:[]})
+assert.equal(await loader.warm('b'),null)
+assert.equal(calls.filter(call=>call.url==='b').length,1)
 assert.equal(pages.size,1)
 assert.equal(pages.has('a'),true)
 const failure=loader.warm('bad')

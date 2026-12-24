@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Regression management type candidate (docs/63 9.1)",
+  "$defs": {
+    "id": {"type": "string", "minLength": 1},
+    "TestTarget": {
+      "type": "object",
+      "properties": {
+        "testRef": {"$ref": "#/$defs/id"},
+        "profileId": {"$ref": "#/$defs/id"},
+        "seed": {"type": ["integer", "string"]},
+        "compileDigest": {"$ref": "#/$defs/id"},
+        "runOptionsDigest": {"$ref": "#/$defs/id"}
+      },
+      "required": ["testRef", "profileId", "seed", "compileDigest", "runOptionsDigest"],
+      "additionalProperties": false
+    },
+    "RegressionPlan": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "revision": {"type": ["integer", "string"]},
+        "snapshotId": {"$ref": "#/$defs/id"},
+        "profileRefs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "testRefs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+        "seedPolicy": {"type": ["object", "string"]},
+        "requiredTargets": {"type": "array", "items": {"$ref": "#/$defs/TestTarget"}},
+        "runnerPolicy": {"type": ["object", "string"]}
+      },
+      "required": ["id", "revision", "snapshotId", "profileRefs", "testRefs", "seedPolicy", "requiredTargets", "runnerPolicy"],
+      "additionalProperties": false
+    },
+    "TestAttempt": {
+      "type": "object",
+      "properties": {
+        "attemptId": {"$ref": "#/$defs/id"},
+        "targetKey": {"$ref": "#/$defs/id"},
+        "runId": {"$ref": "#/$defs/id"},
+        "retryOf": {"$ref": "#/$defs/id"},
+        "start": {"type": "string", "format": "date-time"},
+        "end": {"type": "string", "format": "date-time"},
+        "executionStatus": {"enum": ["queued", "running", "completed", "infra_error", "timeout", "canceled", "not_run"]},
+        "exitCode": {"type": "integer"},
+        "manifestRef": {"$ref": "#/$defs/id"},
+        "diagnostics": {"type": "array"}
+      },
+      "required": ["attemptId", "targetKey", "start", "executionStatus", "diagnostics"],
+      "additionalProperties": false
+    }
+  }
+}

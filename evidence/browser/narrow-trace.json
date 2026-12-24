@@ -1,0 +1,22 @@
+{
+  "scope": "Narrow comparison trace",
+  "checks": [
+    {
+      "check": "Narrow split displays registered trace",
+      "passed": true
+    },
+    {
+      "check": "Both source panes retain at least 110px",
+      "passed": true
+    },
+    {
+      "check": "Auxiliary interface collapsed in narrow split",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "sourceFingerprint": "99d192d268aaff161e41424f1188c8496e558139f8decf0552398263a6faa163",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-22T01:54:00.562378+00:00"
+}

@@ -5,11 +5,13 @@ import sys
 from collections import defaultdict, OrderedDict
 from concurrent.futures import Future
 from threading import Lock, Thread, BoundedSemaphore
+from interval_index import IntervalIndex
 from matrix_index import MatrixIndex, MatrixSearches, check_cancel
 from source_index import IndexCancelled
 from wire_cache import WireCache
 
 WINDOW = 32
+DIRECT_SELECTION_LIMIT = 16_384
 EAGER_LIMIT = 512
 SUBTREE_WINDOW_LIMIT = 256
 IMPLEMENTATION_WINDOW_LIMIT = 1024
@@ -22,6 +24,7 @@ TRACE_WINDOW_REF_BUDGET = 4096
 VERIFIED_WINDOW_LIMIT = 100
 PATTERN_OWNER_LIMIT = 1024
 IMPACT_PAGE = 100
+DOCK_CHECKPOINT_STRIDE = 4096
 LAZY_ANCHOR_LIMIT = 20_000
 REASON_INDEX_LIMIT = 200_000
 _SELECTION_BUILD_SLOTS = BoundedSemaphore(2)
@@ -58,8 +61,18 @@ def pack_display_spans_binary(anchors):
     return result.tobytes()
 
 
+def pack_paint_ranges_binary(ranges):
+    """Encode internal paint tuples without constructing anchor dictionaries."""
+    result = array("d")
+    for item in ranges:
+        result.extend(item[:4])
+    if sys.byteorder != "little":
+        result.byteswap()
+    return result.tobytes()
+
+
 class BrowseIndex:
-    def __init__(self, rows, *, cancel_event=None):
+    def __init__(self, rows, *, cancel_event=None, force_lazy_anchors=False):
         self.wire_cache = WireCache()
         def checkpoint(position=0):
             if position % 128 == 0 and cancel_event is not None and cancel_event.is_set():
@@ -79,6 +92,8 @@ class BrowseIndex:
         self.traces_by_anchor = defaultdict(list)
         self.review_trace_ids = []
         self.review_ids_by_state = defaultdict(list)
+        self.implementation_review_ids = []
+        self.implementation_review_ids_by_state = defaultdict(list)
         self.review_search_text = None
         self.review_text_build = None
         self.review_search_cache = OrderedDict()
@@ -91,6 +106,10 @@ class BrowseIndex:
         self.pattern_id_cache = OrderedDict()
         self.pattern_id_lock = Lock()
         self.pattern_id_weight = 0
+        self.pattern_catalog_cache = OrderedDict()
+        self.pattern_catalog_builds = {}
+        self.pattern_catalog_lock = Lock()
+        self.pattern_catalog_weight = 0
         self.pattern_owner_cache = OrderedDict()
         self.pattern_owner_weight = 0
         self.pattern_owner_builds = {}
@@ -118,11 +137,16 @@ class BrowseIndex:
         self.selection_builds = {}
         self.selection_lock = Lock()
         self.selection_weight = 0
+        self.selection_matches = OrderedDict()
+        self.selection_match_weight = 0
         self.selection_jobs = {}
         self.impact_cache = OrderedDict()
         self.dock_cursors = OrderedDict()
         self.verification_cache = OrderedDict()
         self.trace_edge_cache = OrderedDict()
+        self.source_paint_cache = OrderedDict()
+        self.source_files_cache = OrderedDict()
+        self.source_locations_cache = OrderedDict()
         self.impact_builds = {}
         self.reason_pages = OrderedDict()
         self.reason_builds = {}
@@ -146,11 +170,14 @@ class BrowseIndex:
                     self.traces_by_anchor[anchor_id].append(key)
                 self.links[src].append(row)
                 if row["relation"] == "implemented_by":
+                    self.implementation_review_ids.append(key)
+                    self.implementation_review_ids_by_state[row["reviewState"]].append(key)
                     self.implementation_review_links[src].append(row)
                 if (row["relation"] in ("implemented_by", "allocated_to")
-                        and row["reviewState"] not in ("rejected", "stale")):
+                        and row["reviewState"] != "rejected"
+                        and (row["reviewState"] != "stale" or row["relation"] == "implemented_by")):
                     self.impact_links[src].append(row)
-                if row["relation"] == "implemented_by" and row["reviewState"] not in ("rejected", "stale"):
+                if row["relation"] == "implemented_by" and row["reviewState"] != "rejected":
                     self.implementation_counts[src] += 1
                     self.implementation_ref_counts[src] += len(row["anchors"])
                 if row["relation"] != "implemented_by":
@@ -175,7 +202,7 @@ class BrowseIndex:
                 for aid in row["sourceAnchors"]:
                     self.by_anchor[aid].add(key)
             elif kind == "Component":
-                item = {name: row[name] for name in ("id", "kind", "title", "parent") if name in row}
+                item = {name: row[name] for name in ("id", "kind", "title", "parent", "profiles") if name in row}
                 semiconductor = row.get("extensions", {}).get("semiconductor", {})
                 item["extensions"] = {"semiconductor": {
                     name: semiconductor[name] for name in ("rtlArtifactId", "rtlModule")
@@ -213,14 +240,19 @@ class BrowseIndex:
             self.by_anchor[anchor] = direct, expandable
         self.ids = sorted(ids)
         self.review_trace_ids.sort()
+        self.implementation_review_ids.sort()
+        for trace_ids in self.implementation_review_ids_by_state.values():
+            trace_ids.sort()
         for trace_ids in self.review_ids_by_state.values():
             trace_ids.sort()
         for trace_ids in self.traces_by_anchor.values():
             trace_ids.sort()
         self.invalid_anchors = any(not anchor["valid"] for anchor in self.anchors.values())
-        self.lazy_anchors = len(self.anchors) > LAZY_ANCHOR_LIMIT
+        self.lazy_anchors = force_lazy_anchors or len(self.anchors) > LAZY_ANCHOR_LIMIT
         self.anchor_indexes = {}
         self.small_anchors_by_artifact = defaultdict(list)
+        self.small_line_ranges = {}
+        self.small_page_indexes = {}
         if not self.lazy_anchors:
             # Decide after counting. Large projects never allocate a second
             # catalog entry per anchor just to discard it before publication.
@@ -231,6 +263,19 @@ class BrowseIndex:
                 self.catalog.append(dict(id=anchor["id"], kind="Anchor", valid=anchor["valid"],
                                          artifact=anchor["artifact"],
                                          snapshot={"span": anchor["snapshot"]["span"]}))
+            for artifact, anchors in self.small_anchors_by_artifact.items():
+                intervals = []
+                for anchor in anchors:
+                    span = anchor["snapshot"]["span"]
+                    last = span["endLine"] - int(span["endLine"] > span["startLine"] and span["endColumn"] == 1)
+                    intervals.append((span["startLine"], last))
+                merged = []
+                for first, last in sorted(intervals):
+                    if merged and first <= merged[-1][1] + 1:
+                        merged[-1][1] = max(merged[-1][1], last)
+                    else:
+                        merged.append([first, last])
+                self.small_line_ranges[artifact] = ([a for a, _ in merged], [b for _, b in merged])
         if self.lazy_anchors:
             by_artifact = defaultdict(list)
             for anchor in self.anchors.values():
@@ -246,11 +291,14 @@ class BrowseIndex:
                     checkpoint(position)
                     span = anchor["snapshot"]["span"]
                     starts.append(span["startLine"])
-                    ends.append(span["endLine"])
+                    # End coordinates are exclusive. A span ending at column
+                    # one does not cover text on that final line.
+                    last_line = span["endLine"] - int(span["endLine"] > span["startLine"] and span["endColumn"] == 1)
+                    ends.append(last_line)
                     if lines and span["startLine"] <= lines[-1][1] + 1:
-                        lines[-1][1] = max(lines[-1][1], span["endLine"])
+                        lines[-1][1] = max(lines[-1][1], last_line)
                     else:
-                        lines.append([span["startLine"], span["endLine"]])
+                        lines.append([span["startLine"], last_line])
                 base = 1 << (len(anchors) - 1).bit_length()
                 minimum = array("q", [2**63 - 1]) * (base * 2)
                 maximum = array("q", [0]) * (base * 2)
@@ -286,8 +334,9 @@ class BrowseIndex:
             raise ValueError("Invalid source window")
         index = self.anchor_indexes.get(artifact)
         if not index:
-            return []
-        _, _, _, _, starts, ends = index
+            starts, ends = self.small_line_ranges.get(artifact, ((), ()))
+        else:
+            _, _, _, _, starts, ends = index
         pos = bisect_left(ends, first)
         result = []
         while pos < len(starts) and starts[pos] <= last:
@@ -331,7 +380,31 @@ class BrowseIndex:
             raise ValueError("Invalid anchor page")
         index = self.anchor_indexes.get(artifact)
         if not index:
-            return dict(items=[], total=0)
+            # Even a compact catalog can contain thousands of overlapping
+            # anchors. Build its line index once for paged navigation.
+            with self.selection_lock:
+                index = self.small_page_indexes.get(artifact)
+                if index is None:
+                    anchors = sorted(self.small_anchors_by_artifact.get(artifact, ()),
+                        key=lambda a: (a["snapshot"]["span"]["startLine"],
+                                       a["snapshot"]["span"]["endLine"], a["id"]))
+                    if not anchors:
+                        return dict(items=[], total=0)
+                    starts, ends = [], []
+                    for anchor in anchors:
+                        span = anchor["snapshot"]["span"]
+                        starts.append(span["startLine"])
+                        ends.append(span["endLine"] - int(span["endLine"] > span["startLine"] and span["endColumn"] == 1))
+                    base = 1 << (len(anchors) - 1).bit_length()
+                    minimum = array("q", [2**63 - 1]) * (base * 2)
+                    maximum = array("q", [0]) * (base * 2)
+                    for i, end in enumerate(ends):
+                        minimum[base+i] = maximum[base+i] = end
+                    for i in range(base-1, 0, -1):
+                        minimum[i] = min(minimum[i*2], minimum[i*2+1])
+                        maximum[i] = max(maximum[i*2], maximum[i*2+1])
+                    index = anchors, starts, sorted(ends), (base, minimum, maximum), None, None
+                    self.small_page_indexes[artifact] = index
         anchors, starts, ends, tree, _, _ = index
         stop = bisect_right(starts, line)
         total = stop - bisect_left(ends, line)
@@ -359,9 +432,22 @@ class BrowseIndex:
             visit(1, 0, base)
         return dict(items=items, total=total)
 
-    def warm_selection(self, artifact):
+    def _indexed_selection_window(self, artifact, first, last, end_column):
+        index = self.anchor_indexes.get(artifact)
+        if not index:
+            return None
+        _, starts, ends, _, _, _ = index
+        last_visible = last - int(last > first and end_column == 1)
+        stop = bisect_right(starts, last_visible)
+        # Very broad selections still use the asynchronously built coordinate
+        # index. Bound synchronous work on the HTTP request thread.
+        return (index, stop) if stop - bisect_left(ends, first) <= DIRECT_SELECTION_LIMIT else None
+
+    def warm_selection(self, artifact, coordinates=None):
         """Start at most one background index build per artifact and snapshot."""
         if self.lazy_anchors and artifact not in self.anchor_indexes:
+            return "ready"
+        if coordinates and self._indexed_selection_window(artifact, coordinates[0], coordinates[2], coordinates[3]):
             return "ready"
         with self.selection_lock:
             if artifact in self.selection_indexes:
@@ -405,7 +491,7 @@ class BrowseIndex:
             raise
         return "building"
 
-    def selection_page(self, artifact, first, column, last, end_column, start=0, size=20):
+    def selection_page(self, artifact, first, column, last, end_column, start=0, size=20, *, collect=None):
         """Page anchors overlapping a half-open Unicode source selection."""
         begin, end = (first, column), (last, end_column)
         if (min(first, column, last, end_column) < 1 or begin >= end
@@ -413,6 +499,54 @@ class BrowseIndex:
             raise ValueError("Invalid source selection")
         if self.lazy_anchors and artifact not in self.anchor_indexes:
             return dict(items=[], total=0)
+        indexed = self._indexed_selection_window(artifact, first, last, end_column)
+        if indexed:
+            anchors, _, _, (base, _, maximum), _, _ = indexed[0]
+            stop = indexed[1]
+            begin, end = (first, column), (last, end_column)
+            key = artifact, first, column, last, end_column
+            with self.selection_lock:
+                matches = self.selection_matches.get(key)
+                if matches is not None:
+                    self.selection_matches.move_to_end(key)
+            if matches is None:
+                matches = []
+                stack = [(1, 0, base)]
+                while stack:
+                    node, left, right = stack.pop()
+                    if left >= stop or maximum[node] < first:
+                        continue
+                    if right - left == 1:
+                        anchor = anchors[left]
+                        s = anchor["snapshot"]["span"]
+                        a, b = (s["startLine"], s["startColumn"]), (s["endLine"], s["endColumn"])
+                        if a < end and b > begin:
+                            matches.append((a, b, anchor["id"]))
+                    else:
+                        middle = (left + right) // 2
+                        stack.extend(((node * 2 + 1, middle, right), (node * 2, left, middle)))
+                matches.sort()
+                # Snapshots are immutable. Share bounded results across pages and
+                # reverse lookup without rescanning dense source ranges.
+                with self.selection_lock:
+                    if key not in self.selection_matches:
+                        self.selection_matches[key] = matches
+                        self.selection_match_weight += len(matches)
+                        while len(self.selection_matches) > 64 or self.selection_match_weight > 32_768:
+                            _, evicted = self.selection_matches.popitem(last=False)
+                            self.selection_match_weight -= len(evicted)
+                    else:
+                        matches = self.selection_matches[key]
+                        self.selection_matches.move_to_end(key)
+            if collect is not None:
+                for _, _, anchor_id in matches:
+                    collect(anchor_id)
+                return
+            return dict(total=len(matches), start=start, items=[
+                dict(id=key, start=a, end=b, match=(
+                    "exact" if (a, b) == (begin, end) else "contains" if a <= begin and b >= end
+                    else "contained" if begin <= a and end >= b else "overlap"))
+                for a, b, key in matches[start:start + size]])
         with self.selection_lock:
             index = self.selection_indexes.get(artifact)
             if index is not None:
@@ -472,6 +606,19 @@ class BrowseIndex:
         stop = bisect_left(starts, end)
         from bisect import bisect_right
         total = stop - bisect_right(ends, begin)
+        if collect is not None:
+            def collect_node(node, left, right):
+                if left >= stop or maximum[node] <= begin:
+                    return
+                if minimum[node] > begin:
+                    for position in range(left, min(right, stop)):
+                        collect(spans[position][2])
+                    return
+                middle = (left + right) // 2
+                collect_node(node * 2, left, middle)
+                collect_node(node * 2 + 1, middle, right)
+            collect_node(1, 0, base)
+            return
         items, skip = [], start
         def visit(node, left, right):
             nonlocal skip
@@ -561,8 +708,7 @@ class BrowseIndex:
                         for pattern_id in self.patterns_by_requirement.get(key, ())}
             patterns.update(pattern for key in queue for pattern in self.linked_patterns.get(key, ()))
         rows = [self.patterns[key] for key in sorted(patterns)]
-        deferred = {key: summary for key in sorted(patterns)
-                    if (summary := self.deferred_pattern(key)) is not None}
+        deferred = self.window_deferred_patterns(sorted(patterns))
         for key in sorted(patterns):
             rows.extend(self.history.get(key, ()))
         rows = list({r["id"]:r for r in rows}.values())
@@ -570,7 +716,7 @@ class BrowseIndex:
         for key in queue + sorted(patterns):
             links = self.non_implementation_links if compact else self.links
             for t in links.get(key, ()):
-                if t["reviewState"] in {"rejected","stale"}:
+                if t["reviewState"] == "rejected" or (t["reviewState"] == "stale" and t["relation"] != "implemented_by"):
                     continue
                 if key in deferred and t["relation"] in ("observed_by", "realized_by"):
                     continue
@@ -582,10 +728,19 @@ class BrowseIndex:
                     rows.extend(self.history.get(t["id"], ()))
         for key in queue:
             row = self.records[key]
-            rows.append({name:row[name] for name in ("id","kind","title","statement","parent",
+            item = {name:row[name] for name in ("id","kind","title","statement","parent",
                         "verificationScope","execution","sourceAnchors","acceptance","applicability",
-                        "requiredRelations") if name in row})
-            rows.extend(self.anchors[a] for a in row["sourceAnchors"] if a in self.anchors)
+                        "requiredRelations","outOfProfileRtlLinkCount") if name in row}
+            if len(row["sourceAnchors"]) > 5000:
+                item["deferredSourceCount"] = len(row["sourceAnchors"])
+                # Individual IDs remain available through trace-dock-sources.
+                # Avoid transferring an unbounded ID list in every catalog page.
+                item["sourceAnchors"] = []
+                item["sourcePreview"] = next((self.anchors[a] for a in row["sourceAnchors"]
+                    if a in self.anchors and self.anchors[a]["valid"]), None)
+            else:
+                rows.extend(self.anchors[a] for a in row["sourceAnchors"] if a in self.anchors)
+            rows.append(item)
         # Many medium-sized verification edges can exceed the same wire budget.
         verification_refs = sum(row.get("deferredAnchorCount", len(row["anchors"]))
                                 for row in rows if row.get("kind") == "Trace" and row["relation"] == "verified_by")
@@ -664,6 +819,49 @@ class BrowseIndex:
                 self.pattern_owner_builds.pop(pattern, None)
                 future.set_result(owners)
         return dict(total=len(owners), start=start, items=owners[start:start + 20])
+
+    def question_support_page(self, rid, parent_id, valid_traces, start=0):
+        """Page test and checker links for a selected requirement's pattern trace."""
+        parent = self.records.get(parent_id)
+        if (not parent or parent["kind"] != "Trace" or parent_id not in valid_traces
+                or parent["from"]["id"] != rid or parent["relation"] != "verified_by"
+                or parent["reviewState"] not in ("approved", "proposed")
+                or parent["to"]["id"] not in self.patterns):
+            raise KeyError(parent_id)
+        if not isinstance(start, int) or not 0 <= start <= 10**9:
+            raise ValueError("Invalid question support cursor")
+        links = self.non_implementation_links.get(parent["to"]["id"], ())
+        cursor, items = start, []
+        while cursor < len(links):
+            trace = links[cursor]
+            cursor += 1
+            if (trace["id"] not in valid_traces or trace["relation"] not in ("realized_by", "observed_by")
+                    or trace["reviewState"] not in ("approved", "proposed")):
+                continue
+            items.append({k: trace[k] for k in ("id", "relation", "to", "reviewState", "from")})
+            if len(items) == 20:
+                break
+        return dict(items=items, next=cursor if cursor < len(links) else None)
+
+    def question_targets_page(self, rid, valid_traces, start=0):
+        """Page direct comparison traces for an explicit local AI question."""
+        if rid not in self.records or self.records[rid]["kind"] != "Requirement":
+            raise KeyError(rid)
+        if not isinstance(start, int) or not 0 <= start <= 10**9:
+            raise ValueError("Invalid question target cursor")
+        links = self.links.get(rid, ())
+        items = []
+        cursor = start
+        while cursor < len(links):
+            trace = links[cursor]
+            cursor += 1
+            if (trace["id"] not in valid_traces or trace["relation"] not in ("implemented_by", "verified_by")
+                    or trace["reviewState"] not in ("approved", "proposed")):
+                continue
+            items.append({k: trace[k] for k in ("id", "relation", "to", "reviewState")})
+            if len(items) == 20:
+                break
+        return dict(items=items, next=cursor if cursor < len(links) else None)
 
     def verified_trace_page(self, rid, start=0):
         if rid not in self.records or self.records[rid]["kind"] not in ("Requirement", "VerificationPattern"):
@@ -747,17 +945,29 @@ class BrowseIndex:
             future.set_result(value)
         return value
 
-    def deferred_pattern(self, pattern):
+    def window_deferred_patterns(self, patterns):
+        """Defer medium-sized patterns together when their window exceeds the wire budget."""
+        summaries = {key: summary for key in patterns
+                     if (summary := self.deferred_pattern(key, force=True))}
+        counts = {key: sum(field["total"] for field in summary)
+                  for key, summary in summaries.items()}
+        over_budget = sum(counts.values()) > TRACE_WINDOW_REF_BUDGET
+        return {key: summary for key, summary in summaries.items()
+                if over_budget or counts[key] > PATTERN_LINK_DEFER}
+
+    def deferred_pattern(self, pattern, force=False):
         with self.pattern_field_lock:
             if pattern in self.pattern_field_summaries:
                 self.pattern_field_summaries.move_to_end(pattern)
-                return self.pattern_field_summaries[pattern]
+                count, summary = self.pattern_field_summaries[pattern]
+                return summary if count and (force or count > PATTERN_LINK_DEFER) else None
             future = self.pattern_summary_builds.get(pattern)
             owner = future is None
             if owner:
                 future = self.pattern_summary_builds[pattern] = Future()
         if not owner:
-            return future.result()
+            count, summary = future.result()
+            return summary if count and (force or count > PATTERN_LINK_DEFER) else None
         try:
             def order(anchor):
                 span = anchor["snapshot"]["span"]
@@ -779,7 +989,7 @@ class BrowseIndex:
                 if key not in orders or position < orders[key]:
                     first[artifact_kind] = anchor
                     orders[key] = position
-            result = list(fields.values()) if count > PATTERN_LINK_DEFER else None
+            result = count, list(fields.values())
         except BaseException as exc:
             with self.pattern_field_lock:
                 self.pattern_summary_builds.pop(pattern, None)
@@ -792,7 +1002,7 @@ class BrowseIndex:
                 self.pattern_field_summaries.popitem(last=False)
             self.pattern_summary_builds.pop(pattern, None)
             future.set_result(result)
-        return result
+        return result[1] if count and (force or count > PATTERN_LINK_DEFER) else None
 
     def trace_preview_page(self, trace, start=0):
         if not 0 <= start <= 10**9:
@@ -864,6 +1074,82 @@ class BrowseIndex:
         return dict(total=total, start=start, items=[
             dict(anchor=a, approved=ok, traceId=tid) for a, ok, tid in links])
 
+    def pattern_catalog(self, rid, query='', sort='id', descending=False, start=0, profile=None,
+                        *, evidence=None, evidence_profile=None, valid_traces=None):
+        """Page lightweight pattern summaries across the entire requirement scope."""
+        if rid not in self.records or self.records[rid]['kind'] != 'Requirement':
+            raise KeyError(rid)
+        sortable = ('id', 'title', 'method', 'viewpoints', 'profiles', 'preconditions',
+                    'stimulus', 'expected', 'lifecycle', 'verification')
+        if (not isinstance(query, str) or len(query) > 128 or sort not in sortable
+                or type(descending) is not bool or type(start) is not int or not 0 <= start <= 10**9):
+            raise ValueError('Invalid pattern catalog query')
+        if sort == 'verification' and (evidence is None or evidence_profile is None or valid_traces is None):
+            raise ValueError('Verification sorting requires snapshot evidence')
+        query = query.casefold().strip()
+        key = rid, query, sort, descending, profile, evidence_profile if sort == 'verification' else None
+        with self.pattern_catalog_lock:
+            ids = self.pattern_catalog_cache.get(key)
+            if ids is not None:
+                self.pattern_catalog_cache.move_to_end(key)
+            else:
+                future = self.pattern_catalog_builds.get(key)
+                owner = future is None
+                if owner:
+                    future = self.pattern_catalog_builds[key] = Future()
+        if ids is None:
+            if not owner:
+                ids = future.result()
+            else:
+                try:
+                    ids = self._build_pattern_catalog(rid, query, sort, descending, profile,
+                                                     evidence, evidence_profile, valid_traces)
+                except BaseException as exc:
+                    with self.pattern_catalog_lock:
+                        self.pattern_catalog_builds.pop(key, None)
+                        future.set_exception(exc)
+                    raise
+                with self.pattern_catalog_lock:
+                    self.pattern_catalog_cache[key] = ids
+                    self.pattern_catalog_weight += len(ids)
+                    while len(self.pattern_catalog_cache) > 1 and (
+                            len(self.pattern_catalog_cache) > 16 or self.pattern_catalog_weight > 200_000):
+                        _, old = self.pattern_catalog_cache.popitem(last=False)
+                        self.pattern_catalog_weight -= len(old)
+                    self.pattern_catalog_builds.pop(key, None)
+                    future.set_result(ids)
+        items = []
+        for pid in ids[start:start + 50]:
+            p = self.patterns[pid]
+            items.append(dict(id=pid, title=p['title'], method=p.get('method', ''),
+                              lifecycle=p.get('lifecycle', ''), profiles=p.get('profiles', []),
+                              viewpoints=p.get('viewpoints', []),
+                              preconditions=[e.get('text', '') for e in p.get('preconditions', [])[:2]],
+                              stimulus=[e.get('action', '') for e in p.get('stimulus', [])[:2]],
+                              expected=[e.get('expected', '') for e in p.get('expected', [])[:2]],
+                              expectedCount=len(p.get('expected', []))))
+        return dict(items=items, total=len(ids), start=start, next=start + 50 if start + 50 < len(ids) else None)
+
+    def _build_pattern_catalog(self, rid, query, sort, descending, profile,
+                               evidence, evidence_profile, valid_traces):
+        ids = [pid for pid in self.pattern_ids(rid)
+               if (profile is None or profile in self.patterns[pid].get('profiles', []))
+               and (not query or any(query in str(self.patterns[pid].get(field, '')).casefold()
+                    for field in ('id', 'title', 'method', 'viewpoints')))]
+        from pattern_catalog_evidence import summarize, verification_sort_key
+        def sort_value(pid):
+            if sort == 'verification':
+                summary = summarize(self, evidence, pid, evidence_profile, valid_traces)
+                return verification_sort_key(summary), pid
+            value = self.patterns[pid].get(sort, '')
+            if sort in ('preconditions', 'stimulus', 'expected'):
+                field = {'preconditions': 'text', 'stimulus': 'action', 'expected': 'expected'}[sort]
+                value = [entry.get(field, '') for entry in value[:2]]
+            parts = value if isinstance(value, list) else [value]
+            return tuple(str(part).casefold() for part in parts), pid
+        ids.sort(key=sort_value, reverse=descending)
+        return ids
+
     def pattern_page(self, rid, start=0, pattern=None):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
@@ -878,8 +1164,7 @@ class BrowseIndex:
             start = pos // PATTERN_PAGE * PATTERN_PAGE
         selected = ids[start:start + PATTERN_PAGE]
         rows = [self.patterns[key] for key in selected]
-        deferred = {key: summary for key in selected
-                    if (summary := self.deferred_pattern(key)) is not None}
+        deferred = self.window_deferred_patterns(selected)
         for key in selected:
             rows.extend(self.history.get(key, ()))
             for trace in self.non_implementation_links.get(key, ()):
@@ -907,7 +1192,6 @@ class BrowseIndex:
         if not isinstance(start, int) or start < 0 or start > 10**9:
             raise ValueError("Invalid impact page")
         impact = self.implementation(rid)
-        self.prepare_ranges(impact)
         page = dict(targets=impact["targets"][start:start + IMPACT_PAGE],
                     targetCount=len(impact["targets"]), offset=start)
         if include_ranges:
@@ -916,62 +1200,244 @@ class BrowseIndex:
                         followAnchor=impact["followAnchor"], previewAnchor=impact["previewAnchor"])
         return page
 
-    def trace_dock_page(self, rid, start=0, state="all"):
+    @staticmethod
+    def _navigation_index(impact, key, build):
+        """Build a navigation index once without blocking other range operations."""
+        with impact["_rangeLock"]:
+            if key in impact:
+                return impact[key]
+            builds = impact.setdefault("navigationBuilds", {})
+            future = builds.get(key)
+            owner = future is None
+            if owner:
+                future = builds[key] = Future()
+        if not owner:
+            return future.result()
+        try:
+            value = build()
+        except BaseException as exc:
+            with impact["_rangeLock"]:
+                builds.pop(key, None)
+                future.set_exception(exc)
+            raise
+        with impact["_rangeLock"]:
+            impact[key] = value
+            builds.pop(key, None)
+            future.set_result(value)
+        return value
+
+    def impact_step(self, rid, direction, anchor_id=None, proposed_only=False):
+        """Navigate RTL targets in impact-page order without fetching intervening pages."""
+        if rid not in self.records or self.records[rid]["kind"] != "Requirement":
+            raise KeyError(rid)
+        if direction not in (-1, 1) or type(proposed_only) is not bool:
+            raise ValueError("Invalid impact navigation")
+        impact = self.implementation(rid)
+        def build_steps():
+            # Store only target positions; anchors already live in targets.
+            positions, all_steps, proposed_steps = {}, array("Q"), array("Q")
+            for position, target in enumerate(impact["targets"]):
+                anchor = target["anchor"]
+                if not anchor:
+                    continue
+                positions[anchor["id"]] = position
+                if (not target.get("anyActive", True) or not anchor["valid"] or
+                        self.records.get(anchor["artifact"], {}).get("artifactKind") != "rtl"):
+                    continue
+                all_steps.append(position)
+                if target["anyProposed"]:
+                    proposed_steps.append(position)
+            return positions, (all_steps, proposed_steps)
+        positions, variants = self._navigation_index(impact, "rtlSteps", build_steps)
+        steps = variants[int(proposed_only)]
+        position = positions.get(anchor_id)
+        if anchor_id is not None and position is None:
+            raise KeyError(anchor_id)
+        if not steps:
+            return None
+        if position is None:
+            index = 0 if direction > 0 else len(steps) - 1
+        else:
+            index = (bisect_right(steps, position) if direction > 0
+                     else bisect_left(steps, position) - 1)
+        if not 0 <= index < len(steps):
+            return None
+        position = steps[index]
+        return dict(anchor=impact["targets"][position]["anchor"],
+                    offset=position // IMPACT_PAGE * IMPACT_PAGE)
+
+    def trace_dock_sources(self, rid, start=0):
+        """Page the requirement's source anchors without expanding trace pairs."""
+        req = self.records.get(rid)
+        if not req or req["kind"] != "Requirement":
+            raise KeyError(rid)
+        refs = req.get("sourceAnchors", [])
+        if type(start) is not int or not 0 <= start <= len(refs):
+            raise ValueError("Invalid source page")
+        items = []
+        for aid in refs[start:start + IMPACT_PAGE]:
+            anchor = self.anchors.get(aid)
+            items.append(dict(id=aid, anchor={k: anchor[k] for k in
+                ("id", "kind", "valid", "artifact", "snapshot")} if anchor else None))
+        return dict(items=items, total=len(refs), offset=start)
+
+    def source_files(self, rid, start=0, query=""):
+        """List source artifacts for a requirement without returning all anchors."""
+        req = self.records.get(rid)
+        if not req or req["kind"] != "Requirement":
+            raise KeyError(rid)
+        if type(start) is not int or not 0 <= start <= 10**9 or not isinstance(query, str) or len(query) > 128:
+            raise ValueError("Invalid source files query")
+
+        def build():
+            files = {}
+            for aid in req.get("sourceAnchors", ()):
+                anchor = self.anchors.get(aid)
+                if not anchor or not anchor["valid"]:
+                    continue
+                artifact = anchor["artifact"]
+                record = self.records.get(artifact, {})
+                line = anchor["snapshot"]["span"]["startLine"]
+                if artifact not in files:
+                    files[artifact] = dict(id=artifact, path=record.get("path", artifact),
+                                           kind=record.get("artifactKind"), firstLine=line, count=0)
+                files[artifact]["count"] += 1
+                files[artifact]["firstLine"] = min(files[artifact]["firstLine"], line)
+            return {"files": sorted(files.values(), key=lambda f: (f["path"].casefold(), f["id"]))}
+
+        files = self._cached_impact(("source-files", rid), build)["files"]
+        needle = query.casefold()
+        matching = [f for f in files if needle in f["path"].casefold() or needle in f["id"].casefold()] if needle else files
+        return dict(items=matching[start:start+50], total=len(matching), offset=start)
+
+    def source_locations(self, rid, artifact, start=0):
+        """Page exact source anchors in file order for one requirement."""
+        req = self.records.get(rid)
+        if not req or req["kind"] != "Requirement":
+            raise KeyError(rid)
+        if type(start) is not int or not 0 <= start <= 10**9 or not isinstance(artifact, str):
+            raise ValueError("Invalid source locations query")
+
+        def build():
+            rows = []
+            for aid in req.get("sourceAnchors", ()):
+                anchor = self.anchors.get(aid)
+                if anchor and anchor["valid"] and anchor["artifact"] == artifact:
+                    rows.append(anchor)
+            rows.sort(key=lambda a: (a["snapshot"]["span"]["startLine"],
+                                     a["snapshot"]["span"]["startColumn"], a["id"]))
+            return {"rows": rows}
+
+        rows = self._cached_impact(("source-locations", rid, artifact), build)["rows"]
+        return dict(items=[{k: a[k] for k in ("id", "valid", "artifact", "snapshot")}
+                           for a in rows[start:start+50]], total=len(rows), offset=start)
+
+    def trace_dock_page(self, rid, start=0, state="all", query=""):
         """Page review records, including inactive links, without changing follow ranges."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
+        if not isinstance(query, str) or len(query) > 128 or "\0" in query:
+            raise ValueError("Invalid trace dock search")
+        query = query.strip().casefold()
         if not isinstance(start, int) or not 0 <= start <= 10**9 or state not in {
                 "all", "approved", "proposed", "stale", "rejected"}:
             raise ValueError("Invalid trace dock page")
 
-        def entries(selected):
+        def count():
             queue, seen = [rid], {rid}
             for owner in queue:
                 for child in self.parents.get(owner, ()):
                     if child not in seen:
                         seen.add(child)
                         queue.append(child)
-                for trace in self.implementation_review_links.get(owner, ()):
-                    if selected != "all" and trace["reviewState"] != selected:
-                        continue
-                    for ref in trace["anchors"]:
-                        yield owner, trace, ref
-
-        def count():
             counts = dict.fromkeys(("all", "approved", "proposed", "stale", "rejected"), 0)
-            for _, trace, _ in entries("all"):
-                counts["all"] += 1
-                counts[trace["reviewState"]] += 1
-            return {"counts": counts}
+            points = {name: [] for name in counts}
+            matches = {} if query else None
+            for owner_index, owner in enumerate(queue):
+                for trace_index, trace in enumerate(self.implementation_review_links.get(owner, ())):
+                    if query:
+                        selected_refs = array("Q")
+                        for ref_index, ref in enumerate(trace["anchors"]):
+                            anchor = self.anchors.get(ref["anchorId"], {})
+                            artifact = self.records.get(anchor.get("artifact"), {})
+                            fields = (owner, trace["id"], ref.get("role"), ref["anchorId"],
+                                      artifact.get("id"), artifact.get("path"))
+                            if any(query in str(field).casefold() for field in fields if field is not None):
+                                selected_refs.append(ref_index)
+                        if selected_refs:
+                            matches[owner_index, trace_index] = selected_refs
+                        size = len(selected_refs)
+                    else:
+                        size = len(trace["anchors"])
+                    for selected in ("all", trace["reviewState"]):
+                        ordinal = counts[selected]
+                        first = (-ordinal) % DOCK_CHECKPOINT_STRIDE
+                        for ref_index in range(first, size, DOCK_CHECKPOINT_STRIDE):
+                            points[selected].append((owner_index, trace_index, ref_index))
+                        counts[selected] += size
+            return {"counts": counts, "owners": tuple(queue), "points": points, "matches": matches}
 
-        total = self._cached_impact(("trace-dock-count", rid), count)["counts"][state]
+        index = self._cached_impact(("trace-dock-count", rid, query), count)
+        total = index["counts"][state]
+
+        def entries(point):
+            first_owner, first_trace, first_ref = point
+            owners = index["owners"]
+            for owner_index in range(first_owner, len(owners)):
+                owner = owners[owner_index]
+                traces = self.implementation_review_links.get(owner, ())
+                trace_start = first_trace if owner_index == first_owner else 0
+                for trace_index in range(trace_start, len(traces)):
+                    trace = traces[trace_index]
+                    if state != "all" and trace["reviewState"] != state:
+                        continue
+                    ref_start = first_ref if (owner_index, trace_index) == (first_owner, first_trace) else 0
+                    refs = index["matches"].get((owner_index, trace_index), ()) if query else range(len(trace["anchors"]))
+                    for ref_position in range(ref_start, len(refs)):
+                        yield owner, trace, trace["anchors"][refs[ref_position]]
+
         from itertools import islice
-        key = (rid, state)
+        key = (rid, state, query) if query else (rid, state)
         with self.impact_lock:
             cursor = self.dock_cursors.get(key)
             if cursor is None:
-                cursor = {"lock": Lock(), "position": 0, "iterator": None}
+                cursor = {"lock": Lock(), "position": 0, "iterator": None, "pages": OrderedDict()}
                 self.dock_cursors[key] = cursor
             self.dock_cursors.move_to_end(key)
             while len(self.dock_cursors) > 4:
                 self.dock_cursors.popitem(last=False)
         with cursor["lock"]:
-            if cursor["iterator"] is None or start < cursor["position"]:
-                cursor.update(iterator=entries(state), position=0)
-            skip = start - cursor["position"]
-            try:
-                page = list(islice(cursor["iterator"], skip, skip + IMPACT_PAGE))
-            except BaseException:
-                cursor.update(iterator=None, position=0)
-                raise
-            cursor["position"] = start + len(page)
+            page = cursor["pages"].get(start)
+            if page is None:
+                if start >= total:
+                    return dict(items=[], total=total, offset=start)
+                if cursor["iterator"] is None or start < cursor["position"] or start - cursor["position"] >= DOCK_CHECKPOINT_STRIDE:
+                    checkpoint = start // DOCK_CHECKPOINT_STRIDE
+                    cursor.update(iterator=entries(index["points"][state][checkpoint]),
+                                  position=checkpoint * DOCK_CHECKPOINT_STRIDE)
+                skip = start - cursor["position"]
+                try:
+                    page = tuple(islice(cursor["iterator"], skip, skip + IMPACT_PAGE))
+                except BaseException:
+                    cursor.update(iterator=None, position=0)
+                    raise
+                cursor["position"] = start + len(page)
+                cursor["pages"][start] = page
+                while len(cursor["pages"]) > 16:
+                    cursor["pages"].popitem(last=False)
+            else:
+                # A back/forward navigation must not rewind the active iterator.
+                cursor["pages"].move_to_end(start)
         items = []
         for owner, trace, ref in page:
             anchor = self.anchors.get(ref["anchorId"])
             compact = ({k: anchor[k] for k in ("id", "kind", "valid", "artifact", "snapshot")}
                        if anchor else None)
-            items.append(dict(anchor=compact, ref=ref, owner=owner, trace={
-                k: trace.get(k) for k in ("id", "reviewState", "rationale")}))
+            artifact = self.records.get(anchor.get("artifact")) if anchor else None
+            items.append(dict(anchor=compact, ref=ref, owner=owner,
+                artifact={k: artifact.get(k) for k in ("id", "path", "revision")} if artifact else None,
+                trace={k: trace.get(k) for k in
+                       ("id", "reviewState", "rationale", "relation", "origin", "revision", "scope", "from", "to")}))
         return dict(items=items, total=total, offset=start)
 
     def _iter_reason_refs(self, rid, anchor):
@@ -982,7 +1448,7 @@ class BrowseIndex:
                     visited.add(child)
                     queue.append(child)
             for trace in self.impact_links.get(node, ()):
-                if trace["relation"] != "implemented_by" or trace["reviewState"] in ("rejected", "stale"):
+                if trace["relation"] != "implemented_by" or trace["reviewState"] == "rejected":
                     continue
                 for ref in trace["anchors"]:
                     if ref["anchorId"] == anchor:
@@ -1098,20 +1564,8 @@ class BrowseIndex:
 
     def prepare_ranges(self, impact, artifact=None):
         """Summarize once; build sorted paint indexes only for requested artifacts."""
+        self._prepare_range_groups(impact)
         with impact["_rangeLock"]:
-            if "rangeAnchors" not in impact:
-                by_artifact = defaultdict(list)
-                active_count = 0
-                for target in impact["targets"]:
-                    anchor = target["anchor"]
-                    if anchor and anchor["valid"]:
-                        by_artifact[anchor["artifact"]].append(anchor)
-                        active_count += 1
-                impact["activeCount"] = active_count
-                impact["representatives"] = [items[0] for items in by_artifact.values()]
-                impact["rangeAnchors"] = by_artifact
-                impact["rangeIndexes"] = {}
-                impact["rangeBuilds"] = {}
             if artifact is None or artifact in impact["rangeIndexes"]:
                 return
             anchors = impact["rangeAnchors"].get(artifact)
@@ -1135,6 +1589,44 @@ class BrowseIndex:
             impact["rangeIndexes"][artifact] = index
             impact["rangeBuilds"].pop(artifact, None)
             future.set_result(index)
+
+    def _group_range_anchors(self, impact):
+        by_artifact = defaultdict(list)
+        active_count = 0
+        anchors = (map(self.anchors.get, impact["sourceAnchorIds"])
+                   if "sourceAnchorIds" in impact else
+                   (target["anchor"] for target in impact["targets"] if target.get("anyActive", True)))
+        for anchor in anchors:
+            if anchor and anchor["valid"]:
+                by_artifact[anchor["artifact"]].append(anchor)
+                active_count += 1
+        return by_artifact, active_count
+
+    def _prepare_range_groups(self, impact):
+        # Large source lists must not hold the range lock during traversal.
+        with impact["_rangeLock"]:
+            if "rangeAnchors" in impact:
+                return
+            future = impact.get("rangeGroupBuild")
+            owner = future is None
+            if owner:
+                future = impact["rangeGroupBuild"] = Future()
+        if not owner:
+            future.result()
+            return
+        try:
+            by_artifact, active_count = self._group_range_anchors(impact)
+        except BaseException as exc:
+            with impact["_rangeLock"]:
+                impact.pop("rangeGroupBuild", None)
+                future.set_exception(exc)
+            raise
+        with impact["_rangeLock"]:
+            impact.update(activeCount=active_count,
+                          representatives=[items[0] for items in by_artifact.values()],
+                          rangeAnchors=by_artifact, rangeIndexes={}, rangeBuilds={})
+            impact.pop("rangeGroupBuild", None)
+            future.set_result(None)
 
     @staticmethod
     def _paint_index(anchors):
@@ -1174,47 +1666,98 @@ class BrowseIndex:
         return dict(id=aid, kind="Anchor", valid=True, artifact=artifact,
                     snapshot={"span": dict(startLine=sl, startColumn=sc, endLine=el, endColumn=ec)})
 
+    def _paint_impact(self, rid, *, source_only=False, verification=False, artifact_kind=None,
+                      approved_only=False, proposed_only=False):
+        if rid not in self.records or self.records[rid]["kind"] != "Requirement":
+            raise KeyError(rid)
+        if source_only:
+            return self._cached_impact(("source-paint", rid), lambda: {
+                "sourceAnchorIds": self.records[rid].get("sourceAnchors", ())})
+        if verification:
+            return self.verification_impact(rid, artifact_kind, approved_only)
+        source = self.implementation(rid)
+        if not (proposed_only or approved_only):
+            return source
+        key = "proposedImpact" if proposed_only else "approvedImpact"
+        with source["_rangeLock"]:
+            if key not in source:
+                targets = [target for target in source["targets"] if (
+                    target["anyProposed"] if proposed_only else target["anyApproved"])]
+                source[key] = {"targets": targets, "_rangeLock": Lock()}
+            return source[key]
+
+    def impact_overview(self, rid, artifact, lines, *, approved_only=False, proposed_only=False):
+        """Return bounded whole-file occupancy buckets for linked paint ranges."""
+        if type(lines) is not int or lines < 1 or (approved_only and proposed_only):
+            raise ValueError("Invalid impact overview")
+        impact = self._paint_impact(rid, approved_only=approved_only, proposed_only=proposed_only)
+        self.prepare_ranges(impact, artifact)
+        with impact["_rangeLock"]:
+            cache = impact.setdefault("overviewCache", {})
+            key = artifact, lines
+            if key in cache:
+                return cache[key]
+            index = impact["rangeIndexes"].get(artifact)
+            builds = impact.setdefault("overviewBuilds", {})
+            future = builds.get(key)
+            owner = future is None
+            if owner:
+                future = builds[key] = Future()
+        if not owner:
+            return future.result()
+        try:
+            count = min(512, lines)
+            # Difference array marks occupied buckets without expanding long spans.
+            delta = [0] * (count + 1)
+            for sl, sc, el, ec, *_ in index["ranges"] if index else ():
+                last = el - int(el > sl and ec == 1)
+                if sl > lines or last < 1:
+                    continue
+                a = min(count - 1, (sl - 1) * count // lines)
+                b = min(count - 1, (last - 1) * count // lines)
+                delta[a] += 1
+                delta[b + 1] -= 1
+            result, active = [], 0
+            for i in range(count):
+                active += delta[i]
+                result.append(bool(active))
+        except BaseException as exc:
+            with impact["_rangeLock"]:
+                builds.pop(key, None)
+                future.set_exception(exc)
+            raise
+        with impact["_rangeLock"]:
+            if len(cache) >= 8:
+                cache.pop(next(iter(cache)))
+            cache[key] = result
+            builds.pop(key, None)
+            future.set_result(result)
+        return result
+
     def impact_ranges(self, rid, artifact, first, last, columns=None, column_first=None, column_last=None,
-                      verification=False, artifact_kind=None, approved_only=False, proposed_only=False):
+                      verification=False, artifact_kind=None, approved_only=False, proposed_only=False,
+                      binary=False, include_next=False, source_only=False):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
         if not 1 <= first <= last or last - first >= 192:
             raise ValueError("Invalid source range")
         if columns is not None and not 1 <= columns <= 8192:
             raise ValueError("Invalid column limit")
+        if include_next and columns is None:
+            raise ValueError("Next column requires a column limit")
         if column_first is not None or column_last is not None:
             if (columns is not None or first != last or column_first is None or column_last is None
                     or not 1 <= column_first < column_last or column_last - column_first > 8192):
                 raise ValueError("Invalid column window")
         if proposed_only and (verification or approved_only):
             raise ValueError("Conflicting range states")
-        if verification:
-            impact = self.verification_impact(rid, artifact_kind, approved_only)
-        elif proposed_only:
-            source = self.implementation(rid)
-            with source["_rangeLock"]:
-                if "proposedImpact" not in source:
-                    source["proposedImpact"] = {
-                        "targets": [target for target in source["targets"]
-                                    if any(ref["t"]["reviewState"] == "proposed" for ref in target["refs"])],
-                        "_rangeLock": Lock(),
-                    }
-                impact = source["proposedImpact"]
-        elif approved_only:
-            source = self.implementation(rid)
-            with source["_rangeLock"]:
-                if "approvedImpact" not in source:
-                    source["approvedImpact"] = {
-                        "targets": [target for target in source["targets"] if target["anyApproved"]],
-                        "_rangeLock": Lock(),
-                    }
-                impact = source["approvedImpact"]
-        else:
-            impact = self.implementation(rid)
+        impact = self._paint_impact(rid, source_only=source_only, verification=verification,
+                                    artifact_kind=artifact_kind, approved_only=approved_only,
+                                    proposed_only=proposed_only)
         self.prepare_ranges(impact, artifact)
         index = impact["rangeIndexes"].get(artifact)
         if not index:
-            return []
+            return b"" if binary else []
         if columns is None and column_first is None:
             ends, ranges = index["ends"], index["ranges"]
         else:
@@ -1242,27 +1785,38 @@ class BrowseIndex:
                 begin = bisect_left(index["singleStarts"], (line, 0))
                 stop = bisect_right(index["singleStarts"], (line, columns))
                 result.extend(index["single"][begin:stop])
-            if multi_count and len(result) > multi_count:
+                if include_next:
+                    # Retain one off-screen start per row for the column jump
+                    # control without transferring every span in a long line.
+                    following = bisect_right(index["starts"], (line, columns))
+                    if (following < len(index["ranges"]) and index["starts"][following][0] == line
+                            and index["ranges"][following][2] == line):
+                        result.append(index["ranges"][following])
+            if include_next or multi_count and len(result) > multi_count:
                 result.sort(key=lambda item: item[:4])
-        return [self._paint_record(item) for item in result]
+        return pack_paint_ranges_binary(result) if binary else [self._paint_record(item) for item in result]
 
     def impact_has_anchor(self, rid, anchor):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
         impact = self.implementation(rid)
         target = impact["_targetsByAnchor"].get(anchor)
-        return bool(target and target["anchor"] and target["anchor"]["valid"])
+        return bool(target and target["anyActive"] and target["anchor"] and target["anchor"]["valid"])
 
     def implementation(self, rid):
         return self._cached_impact(rid, lambda: self._build_implementation(rid))
 
     def trace_edge_window(self, rid, artifact, first, last, state,
-                          source_artifact=None, source_first=None, source_last=None, grouped=False):
+                          source_artifact=None, source_first=None, source_last=None, grouped=False, direct_only=False,
+                          excluded_sources=(), excluded_destinations=(), only_anchor=None):
         """Return direct, exact trace endpoints intersecting a source window."""
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
         if state not in ("approved", "proposed") or not 1 <= first <= last or last - first >= 192:
             raise ValueError("Invalid trace edge window")
+        excluded_sources, excluded_destinations = set(excluded_sources), set(excluded_destinations)
+        if len(excluded_sources) > 32 or len(excluded_destinations) > 32:
+            raise ValueError("Too many excluded trace endpoints")
         if any(value is not None for value in (source_artifact, source_first, source_last)):
             if (not source_artifact or source_first is None or source_last is None
                     or not 1 <= source_first <= source_last or source_last - source_first >= 192):
@@ -1270,42 +1824,82 @@ class BrowseIndex:
         # Trace geometry needs only endpoint indexes, not the full impact graph.
         impact = self._cached_impact(("trace-edges", rid), dict)
         with impact["_rangeLock"]:
-            indexes = impact.setdefault("edgeIndexes", {})
-            key = (artifact, state)
-            if key not in indexes:
+            indexes = impact.setdefault("edgeIndexes", OrderedDict())
+            builds = impact.setdefault("edgeIndexBuilds", {})
+            key = (artifact, state, direct_only) if only_anchor is None else (artifact, state, direct_only, only_anchor)
+            edge_index = indexes.get(key)
+            if edge_index is not None:
+                indexes.move_to_end(key)
+            future = builds.get(key)
+            build = edge_index is None and future is None
+            if build:
+                future = builds[key] = Future()
+            source_indexes = impact.setdefault("sourceEdgeIndexes", OrderedDict())
+        if build:
+            try:
                 entries = {}
-                owners, visited = [rid], {rid}
-                for owner in owners:
-                    for child in getattr(self, "parents", {}).get(owner, ()):
-                        if child not in visited:
-                            visited.add(child)
-                            owners.append(child)
-                    for trace in self.impact_links.get(owner, ()):
+                def candidates():
+                    if only_anchor is not None:
+                        for trace_id in self.traces_by_anchor.get(only_anchor, ()):
+                            trace = self.records[trace_id]
+                            owner = trace["from"]["id"]
+                            current, seen = owner, set()
+                            while current and current != rid and current not in seen and not direct_only:
+                                seen.add(current)
+                                current = self.records.get(current, {}).get("parent")
+                            if current == rid:
+                                yield owner, (trace,)
+                        return
+                    owners, visited = [rid], {rid}
+                    for owner in owners:
+                        for child in (() if direct_only else getattr(self, "parents", {}).get(owner, ())):
+                            if child not in visited:
+                                visited.add(child)
+                                owners.append(child)
+                        yield owner, self.impact_links.get(owner, ())
+                for owner, traces in candidates():
+                    for trace in traces:
                         if trace["relation"] != "implemented_by" or trace["reviewState"] != state:
                             continue
                         for ref in trace["anchors"]:
+                            if only_anchor is not None and ref["anchorId"] != only_anchor:
+                                continue
                             anchor = self.anchors.get(ref["anchorId"])
                             if anchor and anchor["valid"] and anchor["artifact"] == artifact:
                                 span = anchor["snapshot"]["span"]
-                                entries.setdefault((anchor["id"], owner), (
+                                entries.setdefault((anchor["id"], owner, trace["id"]), (
                                     (span["startLine"], span["startColumn"]),
                                     (span["endLine"], span["endColumn"]), anchor, trace["id"], owner))
                 ordered = sorted(entries.values(), key=lambda item: (item[0], item[1], item[2]["id"]))
-                ends, maximum = [], (0, 0)
-                for _, end, _, _, _ in ordered:
-                    maximum = max(maximum, end)
-                    ends.append(maximum)
+                edge_index = IntervalIndex(ordered)
+            except BaseException as exc:
+                with impact["_rangeLock"]:
+                    builds.pop(key, None)
+                    future.set_exception(exc)
+                raise
+            with impact["_rangeLock"]:
                 # Bound the number of artifact indexes retained per requirement.
                 if len(indexes) >= 8:
-                    indexes.pop(next(iter(indexes)))
-                indexes[key] = (ordered, ends)
-            ordered, ends = indexes[key]
-            source_indexes = impact.setdefault("sourceEdgeIndexes", {})
+                    indexes.popitem(last=False)
+                indexes[key] = edge_index
+                builds.pop(key, None)
+                future.set_result(edge_index)
+        elif edge_index is None:
+            edge_index = future.result()
         def source_window(owner):
             key = (owner, source_artifact)
             with impact["_rangeLock"]:
-                if key in source_indexes:
-                    return source_indexes[key]
+                builds = impact.setdefault("sourceEdgeBuilds", {})
+                result = source_indexes.get(key)
+                if result is not None:
+                    source_indexes.move_to_end(key)
+                future = builds.get(key)
+                build = result is None and future is None
+                if build:
+                    future = builds[key] = Future()
+            if not build:
+                return result if result is not None else future.result()
+            try:
                 source_order = []
                 for aid in self.records.get(owner, {}).get("sourceAnchors", ()):
                     anchor = self.anchors.get(aid)
@@ -1314,29 +1908,53 @@ class BrowseIndex:
                         source_order.append(((span["startLine"], span["startColumn"]),
                                              (span["endLine"], span["endColumn"]), anchor))
                 source_order.sort(key=lambda item: (item[0], item[1], item[2]["id"]))
-                source_ends, maximum = [], (0, 0)
-                for _, end, _ in source_order:
-                    maximum = max(maximum, end)
-                    source_ends.append(maximum)
+                result = IntervalIndex(source_order)
+            except BaseException as exc:
+                with impact["_rangeLock"]:
+                    builds.pop(key, None)
+                    future.set_exception(exc)
+                raise
+            with impact["_rangeLock"]:
                 if len(source_indexes) >= 32:
-                    source_indexes.pop(next(iter(source_indexes)))
-                source_indexes[key] = source_order, source_ends
-                return source_indexes[key]
+                    source_indexes.popitem(last=False)
+                source_indexes[key] = result
+                builds.pop(key, None)
+                future.set_result(result)
+            return result
         visible_sources = {}
         def sources_for(owner):
             if owner in visible_sources:
                 return visible_sources[owner]
-            source_order, source_ends = source_window(owner)
+            ids = self.records.get(owner, {}).get("sourceAnchors", ())
+            if len(ids) <= 256:
+                # Most requirements have only a few source anchors. Avoid
+                # constructing and evicting a tree per owner when many RTL
+                # links overlap the same viewport.
+                rows = []
+                for aid in ids:
+                    anchor = self.anchors.get(aid)
+                    if (not anchor or not anchor["valid"] or aid in excluded_sources
+                            or source_artifact and anchor["artifact"] != source_artifact):
+                        continue
+                    span = anchor["snapshot"]["span"]
+                    begin = (span["startLine"], span["startColumn"])
+                    end = (span["endLine"], span["endColumn"])
+                    if source_first is not None and (begin >= (source_last + 1, 1) or end <= (source_first, 1)):
+                        continue
+                    rows.append((begin, end, aid, anchor))
+                rows.sort(key=lambda row: row[:3])
+                visible_sources[owner] = [row[3] for row in rows[:9]]
+                return visible_sources[owner]
+            source_index = source_window(owner)
             sources = []
-            begin = bisect_right(source_ends, (source_first, 1)) if source_first is not None else 0
-            for pos in range(begin, len(source_order)):
-                start, end, anchor = source_order[pos]
-                if source_last is not None and start >= (source_last + 1, 1):
+            rows = (source_index.overlap((source_first, 1), (source_last + 1, 1))
+                    if source_first is not None else source_index.rows)
+            for _, _, anchor in rows:
+                if anchor["id"] in excluded_sources:
+                    continue
+                sources.append(anchor)
+                if len(sources) == 9:
                     break
-                if source_first is None or end > (source_first, 1):
-                    sources.append(anchor)
-                    if len(sources) == 9:
-                        break
             visible_sources[owner] = sources
             return sources
         def endpoint(anchor):
@@ -1344,11 +1962,71 @@ class BrowseIndex:
                         snapshot={"span": anchor["snapshot"]["span"]})
         edges = []
         groups, source_count, dest_count = {}, 0, 0
-        for pos in range(bisect_right(ends, (first, 1)), len(ordered)):
-            start, end, anchor, trace, owner = ordered[pos]
-            if start >= (last + 1, 1):
-                break
-            if end <= (first, 1):
+        edge_rows = edge_index.overlap((first, 1), (last + 1, 1))
+        if source_first is not None and len(edge_index.rows) > 1024:
+            # A dense RTL line may reference thousands of unrelated source
+            # owners. Seek the source window first, then visit only their
+            # destination intervals. Preserve the original edge order.
+            inverse_key = (key, source_artifact)
+            with impact["_rangeLock"]:
+                inverse = impact.setdefault("inverseEdgeIndexes", OrderedDict())
+                builds = impact.setdefault("inverseEdgeBuilds", {})
+                cached = inverse.get(inverse_key)
+                future = builds.get(inverse_key)
+                build = cached is None and future is None
+                if build:
+                    future = builds[inverse_key] = Future()
+                if cached is not None:
+                    inverse.move_to_end(inverse_key)
+            if build:
+                try:
+                    by_owner = defaultdict(list)
+                    for ordinal, row in enumerate(edge_index.rows):
+                        by_owner[row[4]].append((row[0], row[1], ordinal, row))
+                    source_rows = []
+                    for owner in by_owner:
+                        for aid in self.records.get(owner, {}).get("sourceAnchors", ()):
+                            anchor = self.anchors.get(aid)
+                            if anchor and anchor["valid"] and anchor["artifact"] == source_artifact:
+                                span = anchor["snapshot"]["span"]
+                                source_rows.append(((span["startLine"], span["startColumn"]),
+                                                    (span["endLine"], span["endColumn"]), owner))
+                    source_rows.sort()
+                    owner_indexes = {owner: IntervalIndex(rows) if len(rows) > 256 else rows
+                                     for owner, rows in by_owner.items()}
+                    cached = IntervalIndex(source_rows), owner_indexes
+                except BaseException as exc:
+                    with impact["_rangeLock"]:
+                        builds.pop(inverse_key, None)
+                        future.set_exception(exc)
+                    raise
+                with impact["_rangeLock"]:
+                    inverse[inverse_key] = cached
+                    while len(inverse) > 4:
+                        inverse.popitem(last=False)
+                    builds.pop(inverse_key, None)
+                    future.set_result(cached)
+            elif cached is None:
+                cached = future.result()
+            source_index, owner_indexes = cached
+            owners = set()
+            for n, row in enumerate(source_index.overlap((source_first, 1), (source_last + 1, 1))):
+                owners.add(row[2])
+                if n >= 1023 or len(owners) > 256:
+                    owners = None
+                    break
+            def matching_rows(owner):
+                rows = owner_indexes[owner]
+                if isinstance(rows, IntervalIndex):
+                    return rows.overlap((first, 1), (last + 1, 1))
+                return (row for row in rows if row[0] < (last + 1, 1) and row[1] > (first, 1))
+            from heapq import merge
+            if owners is not None:
+                edge_rows = (item[3] for item in merge(*(matching_rows(owner) for owner in owners), key=lambda item: item[2]))
+        for start, end, anchor, trace, owner in edge_rows:
+            if anchor["id"] in excluded_destinations:
+                continue
+            if direct_only and owner != rid:
                 continue
             if grouped:
                 sources = sources_for(owner)
@@ -1356,6 +2034,8 @@ class BrowseIndex:
                     continue
                 group_key = (owner, trace)
                 if group_key not in groups:
+                    if direct_only and len(groups) >= 3:
+                        return dict(groups=list(groups.values()), overflow=True)
                     if dest_count >= 8 or source_count >= 8:
                         return dict(groups=list(groups.values()), overflow=True)
                     visible = sources[:8 - source_count]
@@ -1378,72 +2058,85 @@ class BrowseIndex:
                     return edges
         return dict(groups=list(groups.values()), overflow=False) if grouped else edges
 
-    def verification_impact(self, rid, artifact_kind=None, approved_only=False):
+    def verification_impact(self, rid, artifact_kind=None, approved_only=False, include_candidate=False):
         if rid not in self.records or self.records[rid]["kind"] != "Requirement":
             raise KeyError(rid)
 
         def build():
-            anchors = {}
+            anchors, approved = {}, {}
+            def order(anchor):
+                span = anchor["snapshot"]["span"]
+                artifact = self.records.get(anchor["artifact"], {})
+                return (artifact.get("path", ""), span["startLine"], span["startColumn"], anchor["id"])
+            kinds = ({"sva", "checker", "coverage"} if artifact_kind == "assertions" else
+                     {"test", "uvm"} if artifact_kind == "tests" else {artifact_kind})
             for pattern in self.pattern_ids(rid):
                 for trace in self.non_implementation_links.get(pattern, ()):
-                    if approved_only and trace["reviewState"] != "approved":
-                        continue
-                    relations = {"observed_by", "realized_by"} if artifact_kind in {"test", "uvm"} else {"observed_by"}
+                    relations = {"observed_by", "realized_by"} if artifact_kind in {"test", "uvm", "tests"} else {"observed_by"}
                     if trace["relation"] not in relations or trace["reviewState"] in ("rejected", "stale"):
                         continue
                     for ref in trace["anchors"]:
                         anchor = self.anchors.get(ref["anchorId"])
                         if (artifact_kind and anchor and
-                                self.records.get(anchor["artifact"], {}).get("artifactKind") != artifact_kind):
+                                self.records.get(anchor["artifact"], {}).get("artifactKind") not in kinds):
                             continue
                         if anchor and anchor["valid"]:
                             anchors[anchor["id"]] = anchor
-            return dict(targets=[dict(anchor=a) for a in anchors.values()])
+                            if trace["reviewState"] == "approved":
+                                approved[anchor["id"]] = anchor
 
-        return self._cached_impact(("verification", rid, artifact_kind, approved_only), build)
+            def summarize(items, follow):
+                representatives = {}
+                for anchor in items.values():
+                    artifact = anchor["artifact"]
+                    prior = representatives.get(artifact)
+                    if prior is None or follow and order(anchor) < order(prior):
+                        representatives[artifact] = anchor
+                result = dict(targets=[dict(anchor=a) for a in items.values()], activeCount=len(items),
+                              representatives=list(representatives.values()), _rangeLock=Lock())
+                if follow:
+                    result["followActive"] = sorted(result["representatives"], key=order)
+                return result
+
+            # Both views share the trace traversal, while their paint indexes
+            # and navigation state remain independent.
+            candidates = (anchor for aid, anchor in anchors.items() if aid not in approved)
+            return {"all": summarize(anchors, False), "approved": summarize(approved, True),
+                    "candidateFirst": min(candidates, key=order, default=None)}
+
+        pair = self._cached_impact(("verification-pair", rid, artifact_kind), build)
+        if include_candidate:
+            return pair
+        return pair["approved" if approved_only else "all"]
 
     def verification_page(self, rid, artifact_kind=None):
-        impact = self.verification_impact(rid, artifact_kind)
-        self.prepare_ranges(impact)
-        approved = self.verification_impact(rid, artifact_kind, approved_only=True)
-        self.prepare_ranges(approved)
-        def order(anchor):
-            span = anchor["snapshot"]["span"]
-            artifact = self.records.get(anchor["artifact"], {})
-            return (artifact.get("path", ""), span["startLine"], span["startColumn"], anchor["id"])
-
-        with approved["_rangeLock"]:
-            if "followActive" not in approved:
-                first_by_artifact = {}
-                for target in approved["targets"]:
-                    anchor = target["anchor"]
-                    prior = first_by_artifact.get(anchor["artifact"])
-                    if prior is None or order(anchor) < order(prior):
-                        first_by_artifact[anchor["artifact"]] = anchor
-                approved["followActive"] = sorted(first_by_artifact.values(), key=order)
+        pair = self.verification_impact(rid, artifact_kind, include_candidate=True)
+        impact, approved = pair["all"], pair["approved"]
         return dict(active=impact["representatives"], activeCount=impact["activeCount"],
-                    followActive=approved["followActive"], followCount=approved["activeCount"])
+                    followActive=approved["followActive"], followCount=approved["activeCount"],
+                    candidateFirst=pair["candidateFirst"])
 
     def verification_step(self, rid, artifact_kind, anchor_id=None, direction=1):
-        if artifact_kind not in {"sva", "test", "uvm"} or direction not in (-1, 1):
+        if artifact_kind not in {"sva", "checker", "coverage", "test", "uvm"} or direction not in (-1, 1):
             raise ValueError("Invalid verification navigation")
         impact = self.verification_impact(rid, artifact_kind)
-        with impact["_rangeLock"]:
-            if "stepAnchors" not in impact:
-                anchors = sorted((t["anchor"] for t in impact["targets"]), key=lambda a: (
-                    a["artifact"], a["snapshot"]["span"]["startLine"],
-                    a["snapshot"]["span"]["startColumn"], a["id"]))
-                impact["stepAnchors"] = anchors
-                impact["stepPositions"] = {a["id"]: i for i, a in enumerate(anchors)}
-            anchors, positions = impact["stepAnchors"], impact["stepPositions"]
-            if anchor_id is not None and anchor_id not in positions:
-                raise KeyError(anchor_id)
-            index = positions[anchor_id] + direction if anchor_id else (0 if direction == 1 else len(anchors) - 1)
-            return anchors[index] if 0 <= index < len(anchors) else None
+        def build_steps():
+            anchors = sorted((t["anchor"] for t in impact["targets"]), key=lambda a: (
+                a["artifact"], a["snapshot"]["span"]["startLine"],
+                a["snapshot"]["span"]["startColumn"], a["id"]))
+            return anchors, {a["id"]: i for i, a in enumerate(anchors)}
+        anchors, positions = self._navigation_index(impact, "verificationSteps", build_steps)
+        if anchor_id is not None and anchor_id not in positions:
+            raise KeyError(anchor_id)
+        index = positions[anchor_id] + direction if anchor_id else (0 if direction == 1 else len(anchors) - 1)
+        return anchors[index] if 0 <= index < len(anchors) else None
 
     def _cached_impact(self, rid, build):
         verification = isinstance(rid, tuple)
-        cache = (self.trace_edge_cache if verification and rid[0] == "trace-edges" else
+        cache = (self.source_locations_cache if verification and rid[0] == "source-locations" else
+                 self.source_files_cache if verification and rid[0] == "source-files" else
+                 self.source_paint_cache if verification and rid[0] == "source-paint" else
+                 self.trace_edge_cache if verification and rid[0] == "trace-edges" else
                  self.verification_cache if verification else self.impact_cache)
         with self.impact_lock:
             if rid in cache:
@@ -1474,6 +2167,7 @@ class BrowseIndex:
     def _build_implementation(self, rid):
         queue, visited = [rid], {rid}
         groups, components = {}, {}
+        representatives, active_count = {}, 0
         inherited_owners = {}
         direct = indirect = 0
         follow_anchor = follow_key = preview_anchor = preview_key = None
@@ -1502,16 +2196,17 @@ class BrowseIndex:
                     visited.add(child)
                     queue.append(child)
             for trace in self.impact_links.get(owner, ()):
-                if trace["reviewState"] in ("rejected", "stale"):
+                if trace["reviewState"] == "rejected" or (trace["reviewState"] == "stale" and trace["relation"] != "implemented_by"):
                     continue
                 if trace["relation"] == "allocated_to":
                     allocate(trace, owner)
                 if trace["relation"] != "implemented_by":
                     continue
-                if owner == rid:
-                    direct += 1
-                else:
-                    indirect += 1
+                if trace["reviewState"] != "stale":
+                    if owner == rid:
+                        direct += 1
+                    else:
+                        indirect += 1
                 node = self.records.get(owner, {"id": owner})
                 for ref in trace["anchors"]:
                     aid = ref["anchorId"]
@@ -1522,7 +2217,9 @@ class BrowseIndex:
                         artifact = self.records.get(anchor["artifact"], {})
                         key = (owner != rid, artifact.get("path", ""), span["startLine"],
                                span["startColumn"], aid)
-                        if trace["reviewState"] == "approved" and (follow_key is None or key < follow_key):
+                        # Parent requirements expose child links in the range bar.
+                        # Follow only a direct, approved implementation link.
+                        if owner == rid and trace["reviewState"] == "approved" and (follow_key is None or key < follow_key):
                             follow_key, follow_anchor = key, {
                                 k: anchor[k] for k in ("id", "kind", "valid", "artifact", "snapshot")}
                         elif trace["reviewState"] == "proposed" and (preview_key is None or key < preview_key):
@@ -1534,10 +2231,20 @@ class BrowseIndex:
                         compact_anchor = ({key: anchor[key] for key in
                             ("id", "kind", "valid", "artifact", "snapshot")} if anchor else None)
                         group = groups[aid] = dict(anchor=compact_anchor, refs=[], count=0,
-                                                  allApproved=True, anyApproved=False)
+                                                  allApproved=True, anyApproved=False, anyProposed=False,
+                                                  anyDirect=False, anyIndirect=False, anyActive=False, anyStale=False)
                     group["count"] += 1
                     group["allApproved"] &= trace["reviewState"] == "approved"
                     group["anyApproved"] |= trace["reviewState"] == "approved"
+                    group["anyProposed"] |= trace["reviewState"] == "proposed"
+                    group["anyStale"] |= trace["reviewState"] == "stale"
+                    if trace["reviewState"] != "stale" and not group["anyActive"]:
+                        group["anyActive"] = True
+                        if anchor and anchor["valid"]:
+                            active_count += 1
+                            representatives.setdefault(anchor["artifact"], group["anchor"])
+                    group["anyDirect"] |= owner == rid
+                    group["anyIndirect"] |= owner != rid
                     if len(group["refs"]) < 20:
                         group["refs"].append(dict(ref=ref, t={"id": trace["id"],
                             "reviewState": trace["reviewState"]}, node={"id": node["id"]}))
@@ -1551,6 +2258,7 @@ class BrowseIndex:
             ancestor = self.records.get(ancestor, {}).get("parent")
         targets = list(groups.values())
         return dict(direct=direct, indirect=indirect, targets=targets, _targetsByAnchor=groups,
+                    activeCount=active_count, representatives=list(representatives.values()),
                     followAnchor=follow_anchor, previewAnchor=preview_anchor,
                     components=list(components.values()))
 
@@ -1583,10 +2291,15 @@ class BrowseIndex:
             future.set_result(result)
         return result
 
-    def _review_matches(self, needle, state):
-        if not needle:
+    def _review_matches(self, needle, state, relation=None):
+        def candidates():
+            if relation == "implemented_by":
+                return (self.implementation_review_ids if state == "all"
+                        else self.implementation_review_ids_by_state.get(state, ()))
             return self.review_trace_ids if state == "all" else self.review_ids_by_state.get(state, ())
-        key = (needle, state)
+        if not needle:
+            return candidates()
+        key = (needle, state, relation)
         with self.review_search_lock:
             cached = self.review_search_cache.get(key)
             if cached is not None:
@@ -1600,7 +2313,7 @@ class BrowseIndex:
             return future.result()
         try:
             texts = self._review_text_index()
-            ids = self.review_trace_ids if state == "all" else self.review_ids_by_state.get(state, ())
+            ids = candidates()
             result = tuple(key for key in ids if needle in texts[key])
         except BaseException as error:
             with self.review_search_lock:
@@ -1620,11 +2333,12 @@ class BrowseIndex:
             future.set_result(result)
         return result
 
-    def review_trace_page(self, query="", state="proposed", start=0, size=20):
+    def review_trace_page(self, query="", state="proposed", start=0, size=20, relation=None):
         if (len(query) > 128 or state not in ("proposed", "stale", "approved", "rejected", "all")
+                or relation not in (None, "implemented_by")
                 or not 0 <= start <= 10**9 or not 1 <= size <= 100):
             raise ValueError("Invalid review page")
-        ids = self._review_matches(query.casefold(), state)
+        ids = self._review_matches(query.casefold(), state, relation)
         matches = [{k: self.records[key].get(k) for k in
                     ("id", "from", "to", "relation", "reviewState", "owner", "rationale", "revision")}
                    for key in ids[start:start + size]]
@@ -1644,6 +2358,68 @@ class BrowseIndex:
         for owner in expandable:
             result.update(self.by_pattern.get(owner, ()))
         return sorted(result)
+
+    def reverse_auto_eligible(self, anchor, owner, source_ids):
+        """Only source references or approved direct traces authorize a jump."""
+        record = self.records.get(owner, {})
+        if record.get('kind') != 'Requirement':
+            return False
+        if anchor in source_ids:
+            return True
+        return any(self.records[key].get('reviewState') == 'approved'
+                   and self.records[key]['from']['id'] == owner
+                   for key in self.traces_by_anchor.get(anchor, ()))
+
+    def reverse_selection(self, artifact, first, column, last, end_column, start=0, size=20):
+        """Page distinct owners across the entire source selection."""
+        if not 0 <= start <= 10**9 or not 1 <= size <= 100:
+            raise ValueError("Invalid reverse page")
+        key = ("selection", artifact, first, column, last, end_column)
+        with self.reverse_lock:
+            owners = self.reverse_cache.get(key)
+            if owners is not None:
+                self.reverse_cache.move_to_end(key)
+            future = self.reverse_builds.get(key)
+            builder = owners is None and future is None
+            if builder:
+                future = self.reverse_builds[key] = Future()
+        if owners is None and not builder:
+            owners = future.result()
+        elif builder:
+            result, expanded, source_sets = set(), set(), {}
+            eligible = False
+            def collect(anchor):
+                nonlocal eligible
+                direct, expandable = self.by_anchor.get(anchor, ((), ()))
+                result.update(direct)
+                if len(result) == 1 and not eligible:
+                    owner = next(iter(result))
+                    if owner in direct:
+                        if owner not in source_sets:
+                            source_sets[owner] = frozenset(self.records.get(owner, {}).get('sourceAnchors', ()))
+                        eligible = self.reverse_auto_eligible(anchor, owner, source_sets[owner])
+                for owner in expandable:
+                    if owner not in expanded:
+                        expanded.add(owner)
+                        result.update(self.by_pattern.get(owner, ()))
+            try:
+                self.selection_page(artifact, first, column, last, end_column, collect=collect)
+                owners = tuple(sorted(result)), eligible
+            except BaseException as exc:
+                with self.reverse_lock:
+                    self.reverse_builds.pop(key, None)
+                    future.set_exception(exc)
+                raise
+            with self.reverse_lock:
+                self.reverse_cache[key] = owners
+                self.reverse_cache.move_to_end(key)
+                while len(self.reverse_cache) > 4:
+                    self.reverse_cache.popitem(last=False)
+                self.reverse_builds.pop(key, None)
+                future.set_result(owners)
+        owners, eligible = owners
+        return dict(items=list(owners[start:start+size]), total=len(owners), start=start,
+                    autoEligible=len(owners) == 1 and eligible)
 
     def _reverse_owners(self, key):
         """Build a canonical anchor union once per snapshot, even for concurrent readers."""

@@ -1,0 +1,27 @@
+{
+  "fixtureId": "register_map_demo",
+  "provenance": "demo",
+  "id": "BLK-DEMO",
+  "snapshot": "fixture",
+  "profile": "P-REGMAP-DEMO",
+  "baseBytes": 4096,
+  "registers": [
+    {
+      "id": "R-CTRL", "name": "CTRL", "offsetBytes": 0, "widthBits": 32,
+      "links": {"rtl": ["ART-RTL"], "spec": ["ART-SPEC"]},
+      "mirror": {"value": 1},
+      "fields": [
+        {"name": "ENABLE", "lsb": 0, "msb": 0, "access": "RW", "resetValue": 0, "resetKnownMask": 1},
+        {"name": "MODE", "lsb": 4, "msb": 5, "access": "RW", "resetValue": 0, "resetKnownMask": 0}
+      ]
+    },
+    {
+      "id": "R-STATUS", "name": "STATUS", "offsetBytes": 16, "widthBits": 32, "count": 2, "strideBytes": 4,
+      "links": {"rtl": ["ART-RTL"]},
+      "mirror": {"value": 1}, "actual": {"value": 0},
+      "fields": [
+        {"name": "IRQ_PENDING", "lsb": 0, "msb": 0, "access": "W1C", "resetValue": 0, "resetKnownMask": 1}
+      ]
+    }
+  ]
+}

@@ -74,6 +74,7 @@ def main():
                 page.on("pageerror", lambda error: errors.append(str(error)))
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 page.locator("#spec .raw").first.wait_for()
+                page.locator("details:has(#ai-open) > summary").click()
                 page.locator("#ai-open").click()
                 page.locator("#task-dialog [data-kind]").select_option("review_change_impact")
                 page.locator("#task-dialog [data-plan]").click()
@@ -86,6 +87,26 @@ def main():
                 expect(page.locator("#spec .raw").first).to_be_visible()
                 expect(page.locator("#rtl")).to_contain_text("assign wr_accept = rst_n && wr_en && !full;")
                 assert page.locator("#rtl").evaluate("pane => pane.scrollTop") > 0
+                # Isolate rendering of versioned checkpoint evidence from the API
+                # comparison, which has its own deterministic unit tests.
+                import json
+                payload = dict(start=0, next=None, total=1, baselineSnapshotId=baseline.snapshot_id,
+                    snapshotId=current.snapshot_id, items=[dict(id="VP-TEST", kind="VerificationPattern",
+                    change="review_candidate", present=True, checkpointReview=dict(total=1, items=[
+                        dict(id="CP-TEST", scope="linked", requirementIds=["REQ-FIFO-003-A"],
+                             evidenceCount=1, evidenceRunIds=["RUN-TEST"], evidenceVersions={
+                                 "before": dict(count=1, items=[dict(runId="RUN-TEST", runState="current",
+                                     recordedStatus="pass", provenance="real")]),
+                                 "after": dict(count=1, items=[dict(runId="RUN-TEST", runState="stale",
+                                     recordedStatus="pass", provenance="real")])})]))])
+                page.route("**/api/v1/change-impact?*", lambda route: route.fulfill(
+                    status=200, content_type="application/json", body=json.dumps(payload)))
+                page.locator("details:has(#diff-open) > summary").click()
+                page.locator("#diff-open").click()
+                page.locator("[data-impact]").click()
+                page.get_by_text("比較画面で確認").click()
+                expect(page.get_by_text("比較先", exact=False).last).to_contain_text("旧入力版")
+                page.unroute("**/api/v1/change-impact?*")
                 assert not errors, errors
             finally:
                 browser.close()

@@ -2,8 +2,10 @@
 import json, shutil, sys, tempfile, time, unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 import model_loader, serve
+import change_impact
 from task_router import ProviderSpec
 
 class ImpactProvider:
@@ -27,6 +29,43 @@ class ImpactProvider:
                 'recommendedChecks':['Rerun the directed full/empty regression.']}], 'unresolved':[]}
 
 class ChangeImpactTests(unittest.TestCase):
+    def test_review_actions_preserve_uncertainty_and_removed_targets(self):
+        cases = [
+            ("Anchor", True, "unchanged", "investigate"),
+            ("Anchor", True, "changed", "relink"),
+            ("Anchor", True, "unresolved", "reparse"),
+            ("Anchor", False, "removed", "relink"),
+            ("Trace", False, None, "relink"),
+            ("Trace", True, None, "review"),
+            ("EvidenceRun", True, None, "retest"),
+            ("VerificationPattern", True, None, "retest"),
+            ("Requirement", True, None, "review"),
+        ]
+        for kind, present, state, expected in cases:
+            with self.subTest(kind=kind, present=present, state=state):
+                self.assertEqual(change_impact.review_action(kind, present, state), expected)
+
+    def test_incremental_review_reuses_unchanged_record_identity(self):
+        import task_router
+        with tempfile.TemporaryDirectory() as tmp:
+            project=shutil.copytree(ROOT/'examples/sync_fifo',Path(tmp)/'fixture')
+            baseline=model_loader.load(project, verify=True)
+            rtl=project/'rtl/sync_fifo.sv'
+            with rtl.open('ab') as stream: stream.write(b'\n// impact revision\n')
+            current=model_loader.load(project, previous=baseline, verify=True)
+            rows=change_impact.compare(baseline,current)
+            self.assertTrue(any(row['requiredAction']=='review' for row in rows))
+            self.assertTrue(any(row['requiredAction']=='retest' for row in rows))
+            shared={id(record) for key,record in baseline.records.items()
+                    if current.records.get(key) is record}
+            self.assertTrue(shared)
+            with patch.object(model_loader, 'digest', wraps=model_loader.digest) as digest:
+                task, _=task_router.prepare_change_impact_task(baseline,current,'TASK-INCREMENTAL')
+            self.assertFalse(any(id(call.args[0]) in shared for call in digest.call_args_list))
+            coverage=json.loads(task.preamble)['sourceCoverage']
+            self.assertEqual(coverage['ART-RTL']['sourceBytes'],rtl.stat().st_size)
+            self.assertGreater(coverage['ART-RTL']['coveredBytes'],0)
+
     def test_snapshot_change_reports_advisory_impact_without_writes(self):
         with tempfile.TemporaryDirectory() as tmp:
             project=shutil.copytree(ROOT/'examples/sync_fifo',Path(tmp)/'fixture',ignore=shutil.ignore_patterns('.sael-cache'))

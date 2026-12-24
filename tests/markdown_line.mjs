@@ -1,5 +1,39 @@
-import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference} from '../viewer/markdown-line.js'
+import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache,tableCells} from '../viewer/rendering/markdown-line.js'
+{
+  const row='| 😀 ``a`|b`` | `unclosed | 最後 |', chars=Array.from(row)
+  const cells=tableCells(row).map(([a,b])=>chars.slice(a,b).join('').trim())
+  if(JSON.stringify(cells)!==JSON.stringify(['😀 ``a`|b``','`unclosed','最後']))throw Error('code runs in table')
+  const rendered=markdownLine(row,[],false,null,true)
+  if(rendered.columns!==3||!rendered.html.includes('<code>')||!rendered.html.includes('a`|b'))throw Error('code run rendering')
+}
+{
+  const fence=String.fromCharCode(96).repeat(3)
+  const rows=['<!-- start',fence,'end -->本文',fence,'<!-- code -->',fence,'<!-- hidden -->']
+  const result=markdownFenceRows(rows,1)
+  if([...result].join(',')!=='4,5,6'||result.comments.get(3)!==7||result.comments.get(7)!==15)
+    throw Error('Markdown block comments and fences')
+  const html=markdownLine(rows[2],[],false,null,false,null,result.comments.get(3)).html
+  if(html.includes('-->')||!html.includes('data-source-start="7"')||!html.includes('本文'))
+    throw Error('Comment suffix source mapping')
+  const resumed=markdownFenceRows(['end -->tail'],20,{fence:null,comment:true})
+  if(resumed.comments.get(20)!==7)throw Error('Resumed comment context')
+  const clipped=markdownFenceRows(['<!-- clipped','visible'],1,null,new Set([1]))
+  if(clipped.comments.has(2))throw Error('Truncated line must not hide later source')
+}
 function check(ok,message){if(!ok)throw Error(message)}
+for(const text of ['', '通常の仕様 😀 & <信号>', '  plain text', '123 value', 'a > b',
+  '## 見出し', '- item', '1. item', '| a | b |', '**strong**', '`signal`']){
+  const fast=markdownLine(text), full=markdownLine(text,[[0,0]])
+  check(JSON.stringify(fast)===JSON.stringify(full),'plain path parity: '+text)
+}
+const cache=createMarkdownRenderCache({maxEntries:2,maxChars:6})
+cache.set('a',{html:'aaa'});cache.set('b',{html:'bb'});cache.get('a')
+cache.set('c',{html:'ccc'})
+check(!cache.get('b')&&cache.get('a')&&cache.get('c'),'bounded Markdown cache uses LRU')
+cache.set('large',{html:'1234567'})
+check(!cache.get('large')&&cache.get('a'),'oversized Markdown does not evict cache')
+cache.set('a',{html:'x'});cache.set('d',{html:'yy'})
+check(cache.get('a')?.html==='x'&&!cache.get('c'),'cache replacement tracks size')
 const heading=markdownLine('### 要求 **受付**',[[7,9]])
 check(heading.className.includes('md-h3')&&heading.html.includes('<strong>'),'heading')
 check(heading.html.includes('<mark>'),'heading highlight')
@@ -65,4 +99,12 @@ check(!markdownLine('[外部](https://example.com)',[],false,null,false,resolveF
   'external link stays inert')
 check(!markdownLine('`[RTL](../rtl/fifo.sv)`',[],false,null,false,resolveFile).html.includes('<button'),
   'code link stays literal')
+const brackets='['.repeat(4000)
+const bracketLine=markdownLine(brackets+' [信号😀](../rtl/fifo.sv)',[],false,null,false,resolveFile)
+check((bracketLine.html.match(/data-artifact-open=/g)||[]).length===1&&
+  bracketLine.html.includes('data-source-start="4001"'),'long unmatched bracket prefix')
+for(const text of ['[a](bad path)','[a](nested(path))','[a](','[](/x)']){
+  check(!markdownLine(text,[],false,null,false,()=> 'ART-RTL').html.includes('<button'),
+    'invalid link stays literal')
+}
 console.log('Markdown source rendering: PASS')

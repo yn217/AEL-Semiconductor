@@ -1,0 +1,53 @@
+{
+  "runId": "Windows-10-10.0.19045-SP0",
+  "entries": [
+    {
+      "mode": "MUT-09",
+      "test": "AnalysisMutationTest.test_mut09_sva_antecedent_change_is_stale_not_functional_fail",
+      "kind": "fault",
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    },
+    {
+      "mode": "MUT-10",
+      "test": "AnalysisMutationTest.test_mut10_leading_comments_move_the_range_only",
+      "kind": "fault",
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    },
+    {
+      "mode": "MUT-11",
+      "test": "AnalysisMutationTest.test_mut11_duplicate_is_ambiguous_and_deleted_is_missing",
+      "kind": "fault",
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    },
+    {
+      "mode": "MUT-11",
+      "test": "AnalysisMutationTest.test_mut11_deleted_range_is_not_relocated",
+      "kind": "fault",
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    },
+    {
+      "mode": "MUT-12",
+      "test": "EvidenceMutationTest.test_mut12_changed_version_is_stale_and_not_counted",
+      "kind": "fault",
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    },
+    {
+      "mode": "MUT-12",
+      "test": "EvidenceMutationTest.test_mut12_removed_evidence_is_not_current_success",
+      "kind": "fault",
+      "passed": true,
+      "failures": [],
+      "source": "analysis"
+    }
+  ]
+}

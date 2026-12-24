@@ -1,0 +1,260 @@
+{
+  "schemaVersion": 1,
+  "kind": "EvidenceRun",
+  "id": "EV-FIFO-VERILATOR",
+  "runId": "fifo-verilator-2026-12-20T215128.044881_0000",
+  "title": "FIFO Verilator scoreboard",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fifo-simulation",
+  "profileId": "default",
+  "tool": {
+    "name": "Verilator",
+    "version": "Verilator 5.052 2026-09-05 rev conda-forge build"
+  },
+  "seed": null,
+  "startedAt": "2026-12-20T21:51:28.044881+00:00",
+  "endedAt": "2026-12-20T21:52:26.557951+00:00",
+  "provenance": "real",
+  "inputs": {
+    "specDigest": "ce6f78293b8402b193dd86ff9f57cdbb566ce376b6f3dbeac65e0c799899374e",
+    "rtlDigest": "0268fee1c29e6398f33c0c6a7dbd2bf2debdd10138784f352c2f0e9675a4c254",
+    "testDigest": "2580e26ba5e23b17ddd8c78230a579cdeaf5f42e81ea39839a929119e2afe3db",
+    "traceDigest": "50c4996f83dc7d5d4a0d7ab4aa789c39e0bf188b2d87894ee76a8775fd90372f",
+    "profileDigest": "db02a1bda09558240c53d9c3f7ff8afef16c6e2f866ecd75df69393b079941b6",
+    "commandDigest": "a0a0b2267ecaed69c9889387d1e8a8f5f3b85541c6a47097c34bbb23d3f5c1db"
+  },
+  "artifacts": [
+    "ART-FIFO-SIM-LOG",
+    "ART-FIFO-COMMANDS",
+    "ART-FIFO-SVA-RAW-COVERAGE",
+    "ART-FIFO-SVA-COVERAGE"
+  ],
+  "commandArtifactId": "ART-FIFO-COMMANDS",
+  "results": [
+    {
+      "patternId": "VP-FIFO-001-01",
+      "checkpointId": "CP-01",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-001-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-001-01",
+      "checkpointId": "CP-02",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-001-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-002-01",
+      "checkpointId": "CP-01",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-002-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-002-01",
+      "checkpointId": "CP-02",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-002-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-003-01",
+      "checkpointId": "CP-01",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-003-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-003-01",
+      "checkpointId": "CP-02",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-003-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-003-01",
+      "checkpointId": "CP-03",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-003-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-003-02",
+      "checkpointId": "CP-01",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-003-02; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-003-02",
+      "checkpointId": "CP-02",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-003-02; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-003-02",
+      "checkpointId": "CP-03",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-003-02; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-003-02",
+      "checkpointId": "CP-04",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-003-02; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-003-03",
+      "checkpointId": "CP-01",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-003-03; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-003-03",
+      "checkpointId": "CP-02",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-003-03; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-003-03",
+      "checkpointId": "CP-03",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-003-03; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-003-03",
+      "checkpointId": "CP-04",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-003-03; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-003-03",
+      "checkpointId": "CP-05",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-003-03; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-004-01",
+      "checkpointId": "CP-01",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-004-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-004-01",
+      "checkpointId": "CP-02",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-004-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-004-01",
+      "checkpointId": "CP-03",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-004-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-005-01",
+      "checkpointId": "CP-01",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-005-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-005-01",
+      "checkpointId": "CP-02",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-005-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-005-02",
+      "checkpointId": "CP-01",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-005-02; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-005-02",
+      "checkpointId": "CP-02",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-005-02; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-006-01",
+      "checkpointId": "CP-01",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-006-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-006-01",
+      "checkpointId": "CP-02",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-006-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-006-01",
+      "checkpointId": "CP-03",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-006-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-007-01",
+      "checkpointId": "CP-01",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-007-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-007-01",
+      "checkpointId": "CP-02",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-007-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-007-02",
+      "checkpointId": "CP-01",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-007-02; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-007-02",
+      "checkpointId": "CP-02",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-007-02; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-008-01",
+      "checkpointId": "CP-01",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-008-01; adapted SVA enabled"
+    },
+    {
+      "patternId": "VP-FIFO-008-01",
+      "checkpointId": "CP-02",
+      "status": "pass",
+      "artifactId": "ART-FIFO-SIM-LOG",
+      "reason": "Cycle scoreboard and physical memory checks passed for VP-FIFO-008-01; adapted SVA enabled"
+    }
+  ]
+}

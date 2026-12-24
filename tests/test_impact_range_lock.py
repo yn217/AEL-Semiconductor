@@ -1,5 +1,6 @@
 import unittest
 from random import Random
+from concurrent.futures import ThreadPoolExecutor
 from threading import Event, Lock, Thread
 from unittest.mock import patch
 
@@ -13,6 +14,32 @@ def target(key, artifact):
 
 
 class ImpactRangeLockTests(unittest.TestCase):
+    def test_grouping_releases_range_lock_and_can_retry(self):
+        index = BrowseIndex([])
+        impact = {"targets": [target("A", "RTL-A")], "_rangeLock": Lock()}
+        entered, release = Event(), Event()
+        def fail(_):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError("test release")
+            raise ValueError("invalid source")
+        with patch.object(index, "_group_range_anchors", side_effect=fail):
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                result = pool.submit(index.prepare_ranges, impact)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    acquired = impact["_rangeLock"].acquire(timeout=1)
+                    if acquired:
+                        impact["_rangeLock"].release()
+                    self.assertTrue(acquired, "range lock must remain available")
+                finally:
+                    release.set()
+                with self.assertRaisesRegex(ValueError, "invalid source"):
+                    result.result(timeout=5)
+        index.prepare_ranges(impact, "RTL-A")
+        self.assertEqual(impact["activeCount"], 1)
+        self.assertIn("RTL-A", impact["rangeIndexes"])
+
     def test_empty_and_multiple_artifacts_publish(self):
         index = BrowseIndex([])
         for targets, expected in (([], 0), ([target("A", "RTL-A"), target("B", "RTL-B")], 2)):

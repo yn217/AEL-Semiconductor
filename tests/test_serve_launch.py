@@ -4,11 +4,19 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import sael
+from sael.cli import main as sael
 import serve
 
 
 class ServeLaunchTests(unittest.TestCase):
+    def test_direct_entry_forwards_options_without_opening_browser(self):
+        with patch.object(sael, 'main', return_value=0) as cli:
+            self.assertEqual(serve.main(['--project', 'other', '--profile', 'fast', '--port', '9001']), 0)
+            cli.assert_called_once_with(['--project', 'other', '--profile', 'fast', 'serve', '--no-open', '--port', '9001'])
+        with patch.object(sael, 'main', return_value=0) as cli:
+            serve.main([])
+            cli.assert_called_once_with(['--project', str(serve.PROJECT), 'serve', '--no-open'])
+
     def test_cli_opens_by_default_and_can_disable(self):
         project = Path("fixture")
         with patch.object(sael, "project_dir", return_value=project), patch.object(serve, "run") as run:
@@ -22,7 +30,7 @@ class ServeLaunchTests(unittest.TestCase):
         server.server_port = 12345
         context = MagicMock()
         context.__enter__.return_value = server
-        with patch.object(serve, "ThreadingHTTPServer", return_value=context), \
+        with patch.object(serve, "WorkbenchHTTPServer", return_value=context), \
              patch.object(serve, "State") as state, patch.object(serve.threading, "Thread") as thread:
             state.return_value.index_state = "idle"
             serve.run(Path("fixture"), port=0, open_browser=True)

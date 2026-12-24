@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-RTL-004-OWNER",
+  "title": "TR-RTL-004-OWNER",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-NOC-004"
+  },
+  "relation": "implemented_by",
+  "to": {
+    "id": "ART-RTL-OWNER"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-RTL-004-1",
+      "role": "implementation",
+      "order": 0
+    }
+  ],
+  "role": "implementation",
+  "rationale": "原文の対応範囲の候補。要求全体の充足は未承認。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

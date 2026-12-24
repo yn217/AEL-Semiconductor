@@ -1,0 +1,1 @@
+status: draft. mutations.json defines six single-fault mutations (patch find/replace on in-memory copies, baseDigest, expectedFindingRefs, negativeControlRef). baseline/ holds the inputs they target; SYNTH-EVID-1 is a synthetic control record, not an execution result. Execution status in manifest.json stays not_run.

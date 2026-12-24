@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {moveWindow,zoomWindow} from '../viewer/wave-window.mjs'
+import {moveWindow,zoomWindow} from '../viewer/features/waveform/wave-window.mjs'
 assert.deepEqual(moveWindow(3n,13n,25n,-1),[0n,10n])
 assert.deepEqual(moveWindow(10n,20n,25n,1),[15n,25n])
 assert.deepEqual(moveWindow(5n,5n,9n,1),[6n,6n])

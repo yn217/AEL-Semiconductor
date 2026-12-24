@@ -16,7 +16,7 @@ def connect(path):
     return db
 
 def install(db, script):
-    db.executescript((ROOT / "db" / script).read_text(encoding="utf-8"))
+    db.executescript((ROOT / "contracts" / "db" / script).read_text(encoding="utf-8"))
 
 def worker(path, cut):
     db = connect(path)

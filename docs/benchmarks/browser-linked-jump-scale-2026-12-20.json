@@ -1,0 +1,103 @@
+{
+  "snapshotId": "a023dbe8596813c96ab05686f10d97a4c64940693c6e0a7d2812cbdf7939e288",
+  "browser": "159.0.4402.55",
+  "channel": "msedge",
+  "os": "Windows-10-10.0.19045-SP0",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "selectionToSpecPaint": {
+    "samples": 30,
+    "p50Ms": 51.5,
+    "p95Ms": 138.39999997615814,
+    "maxMs": 154.10000002384186
+  },
+  "explicitCandidateToRTLPaint": {
+    "samples": 30,
+    "p50Ms": 98.10000002384186,
+    "p95Ms": 130.89999997615814,
+    "maxMs": 149.29999995231628
+  },
+  "selectionAndExplicitCandidateToPaint": {
+    "samples": 30,
+    "p50Ms": 147.29999995231628,
+    "p95Ms": 217.39999997615814,
+    "maxMs": 252.30000007152557
+  },
+  "scrollWindowToPaint": {
+    "samples": 30,
+    "p50Ms": 53.89999997615814,
+    "p95Ms": 59.799999952316284,
+    "maxMs": 64.90000009536743
+  },
+  "jsHeapBefore": {
+    "usedSize": 9837948,
+    "totalSize": 16543744,
+    "embedderHeapUsedSize": 9442712,
+    "backingStorageSize": 837268
+  },
+  "jsHeapAfter": {
+    "usedSize": 12827408,
+    "totalSize": 22380544,
+    "embedderHeapUsedSize": 41861272,
+    "backingStorageSize": 834181
+  },
+  "domCounters": {
+    "documents": 2,
+    "nodes": 20304,
+    "jsEventListeners": 930
+  },
+  "paneGeometry": {
+    "#rtl": {
+      "height": 531.109375,
+      "clientHeight": 531,
+      "scrollHeight": 2371
+    },
+    "#links": {
+      "height": 41,
+      "clientHeight": 40,
+      "scrollHeight": 40
+    },
+    "#workspace": {
+      "height": 739.875,
+      "clientHeight": 740,
+      "scrollHeight": 740
+    },
+    "#trace-dock": {
+      "height": 40.4375,
+      "clientHeight": 38,
+      "scrollHeight": 38
+    },
+    "#work-area": {
+      "height": 739.875,
+      "clientHeight": 740,
+      "scrollHeight": 740
+    },
+    "body>header": {
+      "height": 50,
+      "clientHeight": 49,
+      "scrollHeight": 49
+    },
+    "#work-guide": {
+      "height": 43.4375,
+      "clientHeight": 41,
+      "scrollHeight": 41
+    },
+    "#work-commands": {
+      "height": 59.578125,
+      "clientHeight": 59,
+      "scrollHeight": 59
+    },
+    "body>footer": {
+      "height": 48.796875,
+      "clientHeight": 48,
+      "scrollHeight": 48
+    }
+  },
+  "longTasks": {
+    "count": 10,
+    "maxMs": 218
+  },
+  "scope": "Requirement selection plus explicit implementation link click; two animation frames after DOM commit; local HTTP included"
+}

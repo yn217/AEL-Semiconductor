@@ -1,0 +1,365 @@
+"""Signal path contract (docs/75 6.1) and structural dependency exploration (docs/75 6.2).
+
+Edges are structural dependencies, not measured propagation. Exploration ranges are
+normalized inclusive (lo, hi) LSB indices; None means unknown width/dynamic.
+"""
+from collections import defaultdict, deque
+from dataclasses import dataclass
+
+SELECTION_KINDS = ("whole", "packed_slice", "unpacked_index", "dynamic")
+DIRECTIONS = ("upstream", "downstream")
+EDGE_KINDS = ("data", "control", "connect", "clock", "reset")
+CERTAINTIES = ("exact", "conservative", "unknown")
+QUERY_FIELDS = ("snapshotId", "profileId", "instanceRef", "signalRef", "selection", "direction",
+                "maxDepth", "nodeBudget", "includeControl", "stopAtSequential")
+EDGE_FIELDS = ("dependencyRef", "fromEndpoint", "toEndpoint", "kind", "guardRefs", "certainty",
+               "boundary", "sourceSpans")
+ENDPOINT_FIELDS = ("instanceRef", "portOrSignalRef", "selection")
+MAX_LIMIT = 1_000_000
+
+
+class ContractError(ValueError):
+    pass
+
+
+def _text(value, name):
+    if not isinstance(value, str) or not value:
+        raise ContractError(f"{name} must be a non-empty string")
+    return value
+
+
+def _int(value, name, low, high=MAX_LIMIT):
+    if type(value) is not int or not low <= value <= high:
+        raise ContractError(f"{name} must be an integer in {low}..{high}")
+    return value
+
+
+def _exact(obj, fields, name):
+    if not isinstance(obj, dict):
+        raise ContractError(f"{name} must be an object")
+    missing = [f for f in fields if f not in obj]
+    extra = [f for f in obj if f not in fields]
+    if missing or extra:
+        raise ContractError(f"{name} fields mismatch: missing={missing} extra={extra}")
+
+
+@dataclass(frozen=True)
+class EndpointSelection:
+    kind: str
+    msb: int | None = None
+    lsb: int | None = None
+    index: int | None = None
+
+
+def parse_selection(obj):
+    if not isinstance(obj, dict):
+        raise ContractError("selection must be an object")
+    kind = obj.get("kind")
+    if kind not in SELECTION_KINDS:
+        raise ContractError(f"selection.kind must be one of {SELECTION_KINDS}")
+    allowed = {"whole": {"kind"}, "dynamic": {"kind"},
+               "packed_slice": {"kind", "msb", "lsb"}, "unpacked_index": {"kind", "index"}}[kind]
+    if set(obj) != allowed:
+        raise ContractError(f"selection fields for {kind} must be {sorted(allowed)}")
+    if kind == "packed_slice":
+        return EndpointSelection(kind, msb=_int(obj["msb"], "msb", -MAX_LIMIT), lsb=_int(obj["lsb"], "lsb", -MAX_LIMIT))
+    if kind == "unpacked_index":
+        return EndpointSelection(kind, index=_int(obj["index"], "index", -MAX_LIMIT))
+    return EndpointSelection(kind)
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    instanceRef: str
+    portOrSignalRef: str
+    selection: EndpointSelection
+
+
+def parse_endpoint(obj):
+    _exact(obj, ENDPOINT_FIELDS, "endpoint")
+    return Endpoint(_text(obj["instanceRef"], "instanceRef"), _text(obj["portOrSignalRef"], "portOrSignalRef"),
+                    parse_selection(obj["selection"]))
+
+
+@dataclass(frozen=True)
+class SignalPathQuery:
+    snapshotId: str
+    profileId: str
+    instanceRef: str
+    signalRef: str
+    selection: EndpointSelection
+    direction: str
+    maxDepth: int
+    nodeBudget: int
+    includeControl: bool
+    stopAtSequential: bool
+
+
+def parse_query(obj):
+    _exact(obj, QUERY_FIELDS, "SignalPathQuery")
+    if obj["direction"] not in DIRECTIONS:
+        raise ContractError(f"direction must be one of {DIRECTIONS}")
+    for flag in ("includeControl", "stopAtSequential"):
+        if type(obj[flag]) is not bool:
+            raise ContractError(f"{flag} must be boolean")
+    return SignalPathQuery(
+        _text(obj["snapshotId"], "snapshotId"), _text(obj["profileId"], "profileId"),
+        _text(obj["instanceRef"], "instanceRef"), _text(obj["signalRef"], "signalRef"),
+        parse_selection(obj["selection"]), obj["direction"],
+        _int(obj["maxDepth"], "maxDepth", 1), _int(obj["nodeBudget"], "nodeBudget", 1),
+        obj["includeControl"], obj["stopAtSequential"])
+
+
+@dataclass(frozen=True)
+class PathEdge:
+    dependencyRef: str
+    fromEndpoint: Endpoint
+    toEndpoint: Endpoint
+    kind: str
+    guardRefs: tuple
+    certainty: str
+    boundary: str | None
+    sourceSpans: tuple
+
+
+def parse_edge(obj):
+    """Unknown certainty is accepted as-is; it is never upgraded to exact."""
+    _exact(obj, EDGE_FIELDS, "PathEdge")
+    if obj["kind"] not in EDGE_KINDS:
+        raise ContractError(f"kind must be one of {EDGE_KINDS}")
+    if obj["certainty"] not in CERTAINTIES:
+        raise ContractError(f"certainty must be one of {CERTAINTIES}")
+    guards, spans = obj["guardRefs"], obj["sourceSpans"]
+    if not isinstance(guards, list) or not all(isinstance(g, str) and g for g in guards):
+        raise ContractError("guardRefs must be a list of non-empty strings")
+    if not isinstance(spans, list) or not all(isinstance(s, dict) for s in spans):
+        raise ContractError("sourceSpans must be a list of objects")
+    boundary = obj["boundary"]
+    if boundary is not None:
+        _text(boundary, "boundary")
+    from_ep, to_ep = parse_endpoint(obj["fromEndpoint"]), parse_endpoint(obj["toEndpoint"])
+    if "dynamic" in (from_ep.selection.kind, to_ep.selection.kind) and obj["certainty"] == "exact":
+        raise ContractError("dynamic selection cannot be certainty=exact")
+    return PathEdge(_text(obj["dependencyRef"], "dependencyRef"), from_ep, to_ep, obj["kind"], tuple(guards),
+                    obj["certainty"], boundary, tuple(dict(s) for s in spans))
+
+
+@dataclass(frozen=True)
+class StructuralPathResult:
+    """Static structural dependencies only."""
+    query: SignalPathQuery
+    edges: tuple
+    status: str = "ready"
+    result_type = "structural"
+
+
+@dataclass(frozen=True)
+class PropagationObservation:
+    """Measured propagation from a run; never merged with structural edges."""
+    snapshotId: str
+    runRef: str
+    dependencyRef: str
+    observedAt: str
+    result_type = "measured"
+
+
+def parse_structural_result(query_obj, edge_objs, *, snapshot_id=None, profile_id=None):
+    query = parse_query(query_obj)
+    if snapshot_id is not None and query.snapshotId != snapshot_id:
+        raise ContractError("query snapshotId does not match the loaded snapshot")
+    if profile_id is not None and query.profileId != profile_id:
+        raise ContractError("query profileId does not match the loaded profile")
+    if not isinstance(edge_objs, list):
+        raise ContractError("edges must be a list")
+    if len(edge_objs) > query.nodeBudget:
+        raise ContractError("edge count exceeds nodeBudget")
+    edges = tuple(parse_edge(e) for e in edge_objs)
+    if not query.includeControl and any(e.kind == "control" for e in edges):
+        raise ContractError("control edge returned although includeControl is false")
+    return StructuralPathResult(query, edges)
+
+_RANK = {"exact": 0, "conservative": 1, "unknown": 2}
+_CONTROL = {"control", "clock", "reset"}
+_STOPS = {"ff", "cdc"}
+
+
+def _worse(*values):
+    return max(values, key=lambda v: _RANK.get(v, 2))
+
+
+def _overlap(a, b):
+    if a is None or b is None:
+        return None  # cannot decide
+    lo, hi = max(a[0], b[0]), min(a[1], b[1])
+    return (lo, hi) if lo <= hi else ()
+
+
+def _map_slice(edge, selected, direction):
+    """Return (target ranges, certainty) or None when the slice does not overlap."""
+    src, dst = (edge["fromEndpoint"], edge["toEndpoint"]) if direction == "down" else \
+        (edge["toEndpoint"], edge["fromEndpoint"])
+    here, there = src.get("range"), dst.get("range")
+    certainty = edge.get("certainty", "unknown")
+    if src.get("dynamic") or dst.get("dynamic"):
+        certainty = _worse(certainty, "conservative")
+        here = there = None
+    if here is None or selected is None:
+        return [there], _worse(certainty, "conservative")
+    if not _overlap(selected, here):
+        return None
+    segments = edge.get("bitMapping")
+    if not segments:
+        if there is None:
+            return [None], _worse(certainty, "conservative")
+        if here[1] - here[0] != there[1] - there[0]:
+            # docs/75 gives no rule for mapping different widths without bitMapping: undecided, not guessed.
+            return [there], _worse(certainty, "unknown")
+        shift = there[0] - here[0]
+        part = _overlap(selected, here)
+        return [(part[0] + shift, part[1] + shift)], certainty
+    if there is None:
+        return [None], _worse(certainty, "conservative")
+    out = []
+    for seg in segments:
+        s_off, t_off = (seg["sourceLsbOffset"], seg["targetLsbOffset"]) if direction == "down" else \
+            (seg["targetLsbOffset"], seg["sourceLsbOffset"])
+        length = seg["length"]
+        mine = (here[0] + s_off, here[0] + s_off + length - 1)
+        part = _overlap(selected, mine)
+        if not part:
+            continue
+        a, b = part[0] - mine[0], part[1] - mine[0]
+        if seg.get("order") == "reverse":
+            a, b = length - 1 - b, length - 1 - a
+        out.append((there[0] + t_off + a, there[0] + t_off + b))
+    return (out, certainty) if out else None
+
+
+def build_index(edges):
+    index = {"down": defaultdict(list), "up": defaultdict(list)}
+    for edge in edges:
+        f, t = edge["fromEndpoint"], edge["toEndpoint"]
+        index["down"][(f["instanceRef"], f["signalRef"])].append(edge)
+        index["up"][(t["instanceRef"], t["signalRef"])].append(edge)
+    return index
+
+
+def _selection_range(selection):
+    """Contract selection -> (range, dynamic). Only packed_slice has a known bit range."""
+    if selection.kind == "packed_slice":
+        return (min(selection.msb, selection.lsb), max(selection.msb, selection.lsb)), False
+    return None, selection.kind == "dynamic"
+
+
+def _endpoint_dict(endpoint):
+    rng, dynamic = _selection_range(endpoint.selection)
+    return {"instanceRef": endpoint.instanceRef, "signalRef": endpoint.portOrSignalRef,
+            "range": rng, "dynamic": dynamic}
+
+
+def edge_to_index_entry(edge):
+    """PathEdge (contract form) -> the dict form build_index/explore consume."""
+    return {"dependencyRef": edge.dependencyRef, "fromEndpoint": _endpoint_dict(edge.fromEndpoint),
+            "toEndpoint": _endpoint_dict(edge.toEndpoint), "kind": edge.kind,
+            "guardRefs": list(edge.guardRefs), "certainty": edge.certainty,
+            "boundary": edge.boundary, "sourceSpans": list(edge.sourceSpans)}
+
+
+def explore_contract(query_obj, edge_objs, *, snapshot_id, profile_id, expand=()):
+    """Run explore from a SignalPathQuery and PathEdge objects (docs/75 6.1 contract form).
+
+    snapshot_id/profile_id are the loaded ones; a query for another snapshot/profile is rejected.
+    """
+    query = parse_query(query_obj)
+    if query.snapshotId != snapshot_id:
+        raise ContractError("query snapshotId does not match the loaded snapshot")
+    if query.profileId != profile_id:
+        raise ContractError("query profileId does not match the loaded profile")
+    if not isinstance(edge_objs, list):
+        raise ContractError("edges must be a list")
+    entries = [edge_to_index_entry(parse_edge(e)) for e in edge_objs]
+    rng, _ = _selection_range(query.selection)
+    result = explore(build_index(entries), {
+        "instanceRef": query.instanceRef, "signalRef": query.signalRef, "selection": rng,
+        "direction": "up" if query.direction == "upstream" else "down",
+        "maxDepth": query.maxDepth, "nodeBudget": query.nodeBudget,
+        "includeControl": query.includeControl, "stopAtSequential": query.stopAtSequential}, expand)
+    return {**result, "snapshotId": query.snapshotId, "profileId": query.profileId}
+
+
+def explore(index, query, expand=()):
+    """Walk the reverse index from query; stop at FF/CDC unless the user expanded it.
+
+    query: instanceRef, signalRef, selection ((lo, hi) or None), direction up/down/both,
+    maxDepth, nodeBudget, includeControl, stopAtSequential.
+    expand: dependencyRefs whose FF/CDC boundary the user chose to cross.
+    """
+    # docs/75 defines no default depth, budget or control inclusion, so they are not invented here.
+    for field in ("direction", "maxDepth", "nodeBudget", "includeControl"):
+        if field not in query:
+            raise ValueError(f"{field} is required")
+    directions = ("up", "down") if query["direction"] == "both" else (query["direction"],)
+    for d in directions:
+        if d not in ("up", "down"):
+            raise ValueError("invalid direction")
+    max_depth = query["maxDepth"]
+    budget = query["nodeBudget"]
+    if type(max_depth) is not int or type(budget) is not int or max_depth < 0 or budget < 1:
+        raise ValueError("invalid limits")
+    if type(query["includeControl"]) is not bool:
+        raise ValueError("includeControl must be boolean")
+    stop_seq = query.get("stopAtSequential", True)  # docs/75: stop at FF/CDC by default
+    control = query["includeControl"]
+    expand = set(expand)
+
+    visited, edges, frontier, cycles = set(), [], [], []
+    status, reason = "ready", None
+    for direction in directions:
+        start = (query["instanceRef"], query["signalRef"], query.get("selection"), direction)
+        queue = deque([(start, 0, "exact")])
+        visited.add(start)
+        while queue:
+            (inst, sig, sel, _), depth, acc = queue.popleft()
+            for edge in index[direction].get((inst, sig), ()):
+                kind = edge.get("kind")
+                if kind is not None and kind not in EDGE_KINDS:
+                    raise ValueError(f"invalid edge kind: {kind!r}")
+                if kind in _CONTROL and not control:
+                    continue
+                mapped = _map_slice(edge, sel, direction)
+                if mapped is None:
+                    continue
+                targets, certainty = mapped
+                certainty = _worse(acc, certainty)
+                end = edge["toEndpoint"] if direction == "down" else edge["fromEndpoint"]
+                record = {"dependencyRef": edge["dependencyRef"], "direction": direction,
+                          "fromEndpoint": edge["fromEndpoint"], "toEndpoint": edge["toEndpoint"],
+                          "kind": kind, "certainty": certainty,
+                          "boundary": edge.get("boundary"),
+                          "guardRefs": list(edge.get("guardRefs", ())),
+                          "guardStatus": "condition_not_selection" if edge.get("guardRefs") else None,
+                          "sourceSpans": edge.get("sourceSpans", [])}
+                if len(edges) >= budget:
+                    status, reason = "partial", "nodeBudget"
+                    break
+                edges.append(record)
+                boundary = edge.get("boundary")
+                if stop_seq and boundary in _STOPS and edge["dependencyRef"] not in expand:
+                    frontier.append({"dependencyRef": edge["dependencyRef"], "boundary": boundary,
+                                     "direction": direction})
+                    continue
+                for target in targets:
+                    node = (end["instanceRef"], end["signalRef"], target, direction)
+                    if node in visited:
+                        cycles.append({"dependencyRef": edge["dependencyRef"], "node": node[:3],
+                                       "direction": direction})
+                        continue
+                    if depth + 1 > max_depth:
+                        status, reason = "partial", "maxDepth"
+                        continue
+                    visited.add(node)
+                    queue.append((node, depth + 1, certainty))
+            if reason == "nodeBudget":
+                break
+    return {"status": status, "reason": reason, "edges": edges, "frontier": frontier,
+            "cycles": cycles, "visited": sorted(visited, key=repr)}

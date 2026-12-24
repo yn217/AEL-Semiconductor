@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import model_loader as loader
+import security_confidentiality
 
 
 class Conflict(ValueError):
@@ -49,6 +50,26 @@ def _save(path, record):
         stream.write(raw)
         stream.flush()
         os.fsync(stream.fileno())
+
+
+SIDECAR_WRITE_KINDS = ("Review", "Trace", "VerificationPattern", "Requirement", "Anchor")
+
+
+def _check_sidecar_write(model, body, record, anchors):
+    """Gate a sidecar write on kind, expectedSnapshotId and (for reviews) targetDigest."""
+    for item in [record, *anchors]:
+        if "targetDigest" in body and item is record:
+            expected = body["targetDigest"]
+            current = model.target_digest(body["targetId"])
+        else:
+            expected = current = loader.digest(item)
+        status, reason = security_confidentiality.check_write(
+            item["kind"], SIDECAR_WRITE_KINDS, body.get("expectedSnapshotId"), model.snapshot_id,
+            expected, current)
+        if status == "conflict":
+            raise Conflict(reason)
+        if status != "ok":
+            raise ValueError(reason)
 
 
 def _publish(model, record, anchors):
@@ -130,16 +151,21 @@ def _eligible(model, trace):
     return all(key in model.resolved and model.records[key]["lifecycle"] != "deprecated" for key in ids)
 
 
+def _parent_exists(model, item):
+    parent = item.get("parent") if item.get("kind") == "Requirement" else None
+    return not parent or parent in model.records
+
+
 def describe(model, trace, *, include_digest=True):
     key = trace["id"]
     if trace.get("kind") == "Trace":
         allowed = _eligible(model, trace)
     else:
-        allowed = (trace.get("kind") in {"Requirement", "VerificationPattern", "VerificationObligation"}
+        allowed = (trace.get("kind") in {"Requirement", "VerificationPattern", "VerificationObligation", "Waiver"}
                    and model.profile in loader.profiles(trace)
                    and trace.get("lifecycle") != "deprecated"
                    and set(trace.get("sourceAnchors", [])) <= model.resolved)
-    allowed = allowed and model.review_sources_resolved(key)
+    allowed = allowed and model.review_sources_resolved(key) and _parent_exists(model, trace)
     state = "proposed"
     try:
         previous = _history(model, key)
@@ -149,26 +175,59 @@ def describe(model, trace, *, include_digest=True):
         state = model.reviews.get(key, {}).get("decision", "stale")
         if state == "approved" and not allowed:
             state = "stale"
+    head = model.records.get(previous) if previous else None
+    if head and state == "proposed" and head.get("reproposalOf"):
+        state = "reproposed"
     result = dict(reviewState=state, canApprove=allowed, previousReviewId=previous)
+    if head and head.get("reproposalOf"):
+        result["reproposalOf"] = head["reproposalOf"]
     if include_digest:
         result["targetDigest"] = model.target_digest(key)
     return result
 
 
+def _reproposal_origin(model, body, previous):
+    origin = body.get("reproposalOf")
+    if origin is None:
+        return None
+    rejected = model.records.get(origin)
+    if not rejected or rejected["kind"] != "Review" or rejected["decision"] != "rejected":
+        raise ValueError("reproposalOf must name a rejected review")
+    if rejected["targetDigest"] == body["targetDigest"]:
+        raise ValueError("A reproposal needs a changed candidate; the rejected digest is unchanged")
+    if previous and previous == origin:
+        raise ValueError("Re-evaluate a changed candidate before reproposing")
+    return origin
+
+
+def rejection_ledger(model):
+    """Every rejected or deferred review, including superseded ones, with its reproposals."""
+    by_origin = defaultdict(list)
+    for item in model.by_kind.get("Review", []):
+        if item.get("reproposalOf"):
+            by_origin[item["reproposalOf"]].append(item)
+    return [dict(reviewId=item["id"], targetId=item["targetId"], decision=item["decision"],
+                 reason=item["reason"], reviewer=item["reviewer"],
+                 reproposals=[dict(reviewId=r["id"], targetId=r["targetId"], reason=r["reason"])
+                              for r in by_origin.get(item["id"], [])])
+            for item in model.by_kind.get("Review", []) if item["decision"] in {"rejected", "deferred"}]
+
+
 def _review(model, body):
     key = body["targetId"]
     item = model.records.get(key)
-    if not item or item["kind"] not in {"Trace", "Requirement", "VerificationPattern", "VerificationObligation"}:
+    if not item or item["kind"] not in {"Trace", "Requirement", "VerificationPattern", "VerificationObligation", "Waiver"}:
         raise ValueError("Unknown or unsupported review target")
     if model.profile not in loader.profiles(item) or body["targetDigest"] != model.target_digest(key):
         raise Conflict("Target digest or profile changed")
     previous = _history(model, key)
-    if body["decision"] not in {"approved", "rejected"}:
+    origin = _reproposal_origin(model, body, previous)
+    if body["decision"] not in {"approved", "rejected", "deferred"} | ({"proposed"} if origin else set()):
         raise ValueError("Invalid decision")
     if body["decision"] == "approved":
         if item["kind"] == "Trace" and not _eligible(model, item):
             raise ValueError("Trace is invalid or its anchors are unresolved")
-        if item["lifecycle"] == "deprecated" or not model.review_sources_resolved(key):
+        if item["lifecycle"] == "deprecated" or not model.review_sources_resolved(key) or not _parent_exists(model, item):
             raise ValueError("Inactive or unresolved target")
     reviewer = getpass.getuser()
     record = dict(schemaVersion=1, id="REV-" + uuid.uuid4().hex.upper(), title="Review " + key,
@@ -177,6 +236,8 @@ def _review(model, body):
                   decision=body["decision"], reason=body["reason"].strip(), previousReviewId=previous,
                   targetDigest=body["targetDigest"], profileDigest=loader.digest(model.profiles[model.profile]),
                   extensions={"snapshotId": model.snapshot_id, "profileId": model.profile})
+    if origin:
+        record["reproposalOf"] = origin
     loader.validate(record)
     return record
 
@@ -190,22 +251,27 @@ def _upgrade_sv_anchor(model, anchor):
             or not artifact.get("path", "").lower().endswith((".sv", ".svh"))):
         return
     try:
-        from sv_adapter import MAX_BYTES, module_units, parse, parse_module
+        from sv_adapter import MAX_BYTES, SELECTIVE_INDEX_BYTES, module_units, parse_module
         art = artifact["id"]
         source = model.sources[art]
-        if source.stamp[2] > MAX_BYTES:
+        if source.stamp[2] > min(MAX_BYTES, SELECTIVE_INDEX_BYTES):
             span = anchor["snapshot"]["span"]
             start = source.byte_offset(span["startLine"], span["startColumn"])
             end = source.byte_offset(span["endLine"], span["endColumn"])
             units = model.sv_unit_ranges.get(art)
             if units is None:
-                units = model.sv_unit_ranges[art] = module_units(source)
-            lookup = model.sv_unit_lookup.get(art)
+                if hasattr(model, "sv_units"):
+                    units = model.sv_units(art)
+                else:
+                    units = model.sv_unit_ranges[art] = module_units(source)
+            # Navigation stores pairs in sv_unit_lookup. Review needs names
+            # and a separate index so neither consumer can misread the other.
+            lookup = model.sv_review_unit_lookup.get(art)
             if lookup is None:
                 rows = sorted((a, b, name) for name, ranges in units.items() for a, b, _, _ in ranges)
                 if any(rows[i][0] < rows[i-1][1] for i in range(1, len(rows))):
                     return
-                lookup = model.sv_unit_lookup[art] = ([row[0] for row in rows], rows)
+                lookup = model.sv_review_unit_lookup.setdefault(art, ([row[0] for row in rows], rows))
             from bisect import bisect_right
             starts, rows = lookup
             position = bisect_right(starts, start) - 1
@@ -215,19 +281,12 @@ def _upgrade_sv_anchor(model, anchor):
             ranges = units[name]
             if len(ranges) != 1:
                 return
-            key = (art, name)
-            index = model.sv_anchor_indexes.get(key)
-            if index is None:
-                index = parse_module(source, name, unit_ranges=ranges)
-                model.sv_anchor_indexes[key] = index
-                while len(model.sv_anchor_indexes) > 4:
-                    model.sv_anchor_indexes.popitem(last=False)
-            else:
-                model.sv_anchor_indexes.move_to_end(key)
+            index = model.sv_module_indexes.get_or_build(
+                (art, name), lambda: parse_module(source, name, unit_ranges=ranges))
         else:
             index = model.sv_indexes.get(art)
             if index is None:
-                index = model.sv_indexes[art] = parse(source)
+                index = model.sv_index(art)
     except (ImportError, KeyError, ValueError):
         return
     locator = index.bind([anchor]).get(anchor["id"])
@@ -386,6 +445,7 @@ def write_manual_requirement(model, body):
         raise ValueError("Source anchor could not be resolved")
     if len({item["id"] for item in record["acceptance"]}) != len(record["acceptance"]):
         raise ValueError("Duplicate acceptance IDs")
+    _check_sidecar_write(model, body, record, [anchor])
     _publish(model, record, [anchor])
     return record["id"]
 
@@ -397,7 +457,10 @@ def write(project: Path, model: loader.Model, path: str, body: dict) -> str:
         "/api/v1/pattern-proposals": {"record", "reason"},
         "/api/v1/requirement-proposals": {"record", "anchors", "reason"},
     }
-    if path not in fields or not isinstance(body, dict) or set(body) != fields[path] | {"expectedSnapshotId", "profileId"}:
+    optional = {"reproposalOf"} if path == "/api/v1/reviews" else set()
+    if (path not in fields or not isinstance(body, dict)
+            or not fields[path] | {"expectedSnapshotId", "profileId"} <= set(body)
+            or set(body) - fields[path] - {"expectedSnapshotId", "profileId"} - optional):
         raise ValueError("Invalid write request")
     if not all(isinstance(v, str) and v.strip() for k, v in body.items() if k not in {"record", "anchors"}):
         raise ValueError("Expected nonempty strings")
@@ -414,6 +477,7 @@ def write(project: Path, model: loader.Model, path: str, body: dict) -> str:
         record, anchors = _requirement_proposal(model, body["record"], body["anchors"], body["reason"])
     else:
         record, anchors = _proposal(model, body["record"])
+    _check_sidecar_write(model, body, record, anchors)
     _publish(model, record, anchors)
     return record["id"]
 
@@ -438,6 +502,7 @@ def write_proposal_batch(project, model, body):
                 raise ValueError("Duplicate ID in proposal batch")
             ids.add(item["id"])
             items.append(item)
+    _check_sidecar_write(model, body, items[0], items[1:])
     sidecar = loader.safe_path(model.root, model.config["roots"]["sidecar"])
     if not sidecar.is_dir() or sidecar == model.root or model.ignored(sidecar):
         raise ValueError("Missing or unsafe sidecar directory")

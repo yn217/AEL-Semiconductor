@@ -1,0 +1,71 @@
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import gui_migration_ledger as led
+
+H = "a" * 64
+
+
+def rec(i="L1", **kw):
+    r = {"legacyId": i, "sourcePath": "viewer/app/app.js#x", "legacyBehavior": "select", "mappingKind": "1:1",
+         "migrationStrategy": "adapter", "risk": "low", "owner": "dev", "status": "VERIFIED",
+         "evidenceDigest": H, "targetSpecId": "GUI-005", "targetComponentId": "C1", "testIds": ["MG-T26"]}
+    r.update(kw)
+    return r
+
+
+class LedgerTest(unittest.TestCase):
+    def bad(self, r):
+        with self.assertRaises(ValueError):
+            led.validate_record(r)
+
+    def test_valid(self):
+        led.validate_record(rec())
+
+    def test_missing_field_and_enums(self):
+        r = rec(); del r["owner"]; self.bad(r)
+        self.bad(rec(status="DONE"))
+        self.bad(rec(mappingKind="2:2"))
+
+    def test_unknown_cannot_be_mapped(self):
+        self.bad(rec(mappingKind="UNKNOWN", status="MAPPED"))
+        led.validate_record(rec(mappingKind="UNKNOWN", status="UNRESOLVED"))
+
+    def test_verified_needs_tests_and_targets(self):
+        self.bad(rec(testIds=[]))
+        self.bad(rec(targetComponentId=""))
+
+    def test_deprecation_needs_independent_approval(self):
+        dep = {f: "x" for f in led.DEPRECATION_FIELDS}
+        dep["approval"] = {"approver": "dev"}
+        self.bad(rec(status="DEPRECATED", deprecation=dep))
+        dep["approval"] = {"approver": "lead"}
+        led.validate_record(rec(status="DEPRECATED", deprecation=dep))
+        self.bad(rec(status="REMOVED"))
+
+    def test_duplicate_ids(self):
+        with self.assertRaises(ValueError):
+            led.validate_ledger([rec("A"), rec("A")])
+
+    def test_summary_sets(self):
+        dep = {f: "x" for f in led.DEPRECATION_FIELDS}
+        dep["approval"] = {"approver": "lead"}
+        rs = [rec("A"), rec("B", status="MAPPED", testIds=[]),
+              rec("C", status="DEPRECATED", deprecation=dep),
+              rec("D", mappingKind="UNKNOWN", status="INVENTORIED")]
+        s = led.summarize(rs, legacy_universe=["A", "B", "C", "D", "E"])
+        self.assertEqual(s["unmapped"], ["D", "E"])
+        self.assertEqual(s["unverified"], ["B", "D", "E"])
+        self.assertEqual(s["unlisted"], ["E"])
+        self.assertEqual(s["unknown"], ["D"])
+        self.assertFalse(s["complete"])
+
+    def test_complete(self):
+        self.assertTrue(led.summarize([rec("A")])["complete"])
+        self.assertFalse(led.summarize([])["complete"])
+
+
+if __name__ == "__main__":
+    unittest.main()

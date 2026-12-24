@@ -1,0 +1,30 @@
+# 再編後の構成・移行ガイド (DIR-08)
+
+基準SHAは `inventory/dir-migration-ledger.json` の `base_sha`。旧パスから現在のパスは `python tools/dir08_path_map.py show <旧パス>` で引ける。
+
+## 旧新パス対応の正本
+| 段階 | 内容 | 記録 |
+|---|---|---|
+| DIR-01 | 基準時点の全ファイル棚卸し (new_path は候補) | `inventory/dir-migration-ledger.json` |
+| DIR-02 | 台帳・記録に痕跡なし。完了は未確認 | - |
+| DIR-03 | `sael.py`/`serve.py`/`sael_mcp.py` を `src/sael/{cli,server,integration}` へ。旧パスは互換ランチャー。他のルート直下モジュールは未移設 | `inventory/dir03-package-moves.json` |
+| DIR-04 | `viewer/*` を `app/components/features/rendering/state/workers/services/styles` へ。旧フラットURLは配信継続 | `viewer_paths.py` の `MOVED` |
+| DIR-05 | `schemas/ api/ db/` を `contracts/` へ | `contracts/LEDGER.json` |
+| DIR-06 | 参照オラクル等を `tests/reference`、候補シナリオを `tests/contract/candidates` へ。残りのフラットな試験は未移設 | `inventory/dir06-test-moves.json` |
+| DIR-07 | 新設 `management/` と生成ツール(移設ではない) | `inventory/dir07-management.json` |
+
+DIR-01 台帳の `python-module` の `src/ael/...` と `test-python` の `tests/python/...` は候補のままで、実際の配置とは異なる。実際の配置は上表の記録が正本。`tools/dir08_path_map.py check` が、台帳の全ファイルが旧パスまたは記録された新パスに存在することを検査する。
+
+## 使い方
+- 全体回帰: `python tools/regression_suite.py --report regression.json` (`--list` で工程一覧、`--stage ID` で絞込、`--strict` で未実行も失敗扱い)。
+- 工程: リンク / import境界 / ビューワー静的import / 起動 / offline CLI / API / MCP / 契約runner / RTLオラクル / ビューワー(node) / ブラウザE2E / 台帳。
+- 前提が無い工程 (node 未導入、playwright 未導入など) は `not-run` と理由を報告に残す。合格扱いにしない。
+
+## OS差分
+- CI は ubuntu-latest と windows-latest の両方で `.github/workflows/regression.yml` を実行し、OSごとの報告を成果物に保存する。
+- ブラウザE2E は `playwright` と `msedge` チャンネルを前提とする。`requirements.txt` に playwright は無いため CI では `not-run` になる。
+- 上記以外のOS別の挙動差は未調査。Linux での実行結果はこの環境では得られていない。
+
+## 既知の未解決 (DIR-08 時点)
+- `docs/` の28件のリンクが旧パス (`../schemas/` `../api/` `../db/` `../viewer/matrix.js`) を指し、`tools/audit_spec_links.py` が失敗する。docs は仕様正本のため本作業では変更していない。修正方針 (docs側の書換え、または旧パスの互換配置) は判断待ち。
+- DIR-02 の完了、ルート直下の残りのPythonモジュールの配置、フラットな試験の移設は未確認・未実施。

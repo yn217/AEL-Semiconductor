@@ -1,0 +1,29 @@
+{
+  "fixtureId": "FX-FAILURE-ANALYSIS-DEMO",
+  "provenance": "demo fixture (manually registered records; not a real simulation result)",
+  "session": {"id": "DS-1", "snapshotId": "SNAP-FA-DEMO", "profileId": "P-FA-DEMO", "runId": "R2"},
+  "failures": [
+    {"runId": "R2", "checkpointRef": "CP-SB", "instanceRef": "top.sb", "eventTime": 100, "expected": 5, "actual": 4,
+     "logAnchorRefs": ["L1"], "waveRefs": ["W1"]},
+    {"runId": "R2", "checkpointRef": "CP-NOTIME", "instanceRef": "top.x", "expected": 1, "actual": 0},
+    {"runId": "R1", "checkpointRef": "CP-SB", "instanceRef": "top.sb", "eventTime": 90, "expected": 5, "actual": 3,
+     "classification": "rtl"},
+    {"runId": "R2", "checkpointRef": "CP-OLD", "instanceRef": "top.sb", "eventTime": 5, "expected": 1, "actual": 0,
+     "snapshotId": "SNAP-OLD"}
+  ],
+  "mismatches": [
+    {"id": "M1", "runId": "R2", "eventTime": 50, "instanceRef": "top.ptr"},
+    {"id": "M2", "runId": "R2", "eventTime": 70, "instanceRef": "top.cnt"},
+    {"id": "M-OLD", "runId": "R2", "eventTime": 1, "instanceRef": "top.ptr", "profileId": "P-OTHER"}
+  ],
+  "candidates": [
+    {"id": "C1", "failureRef": "CP-SB", "hypothesis": "upstream_mismatch", "observedMismatchRefs": ["M1"],
+     "missingEvidenceRefs": [], "reviewState": "candidate"},
+    {"id": "C2", "failureRef": "CP-SB", "hypothesis": "checker_error", "observedMismatchRefs": ["M2"],
+     "missingEvidenceRefs": ["log"], "reviewState": "approved"},
+    {"id": "C3", "failureRef": "CP-SB", "hypothesis": "upstream_mismatch", "observedMismatchRefs": ["M1"],
+     "missingEvidenceRefs": [], "reviewState": "approved"},
+    {"id": "C-OLD", "failureRef": "CP-SB", "hypothesis": "x", "observedMismatchRefs": [], "missingEvidenceRefs": [],
+     "reviewState": "candidate", "snapshotId": "SNAP-OLD"}
+  ]
+}

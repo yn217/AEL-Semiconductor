@@ -1,0 +1,6224 @@
+import {applyGrid,setStatus} from '../components/accessibility.mjs'
+import {bindLazyButton,createLazyFeature} from '../services/lazy-action.mjs'
+import {createAnchorResolver} from '../features/spec-rtl/anchor-resolver.mjs'
+import {createRelatedStepQueue} from '../state/related-step-queue.mjs'
+import {setupSpecFiles} from '../features/spec-rtl/spec-files.mjs'
+import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from '../components/work-guide.mjs'
+import {request as fetch} from '../services/connection.mjs'
+import {createSourcePreviewLoader,visibleSourcePosition} from '../features/spec-rtl/source-window.mjs'
+import {createSourceActionSelection} from '../features/spec-rtl/source-window.mjs'
+import {cancelCenterOnUserInput} from '../features/spec-rtl/source-window.mjs'
+import {setupSourceLocations} from '../features/spec-rtl/source-location.mjs'
+import {sourcePaintSpans,singlePaintRange,hasVisibleSourcePaint} from '../rendering/source-paint.mjs'
+import {pointerSourceRange,sourceSelectionPoint} from '../features/spec-rtl/pointer-source-range.mjs'
+import {setupPatternCatalog} from '../features/verification-plan/pattern-catalog.mjs'
+import {stimulusForCheckpoint,stimulusTiming} from '../state/checkpoint-context.mjs'
+import {setWritable,statusMode} from '../services/connection.mjs'
+import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummaries,verificationSummaries,
+  projectedFieldPage,traceAnchorPage,listMembership,hasCheckerObservation,observationKinds} from '../services/field-pages.mjs'
+import {anchorsAt,anchorsPageAt,anchorsInSelection,selectionAnchorPage,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn,paintAnchorsInWindow} from '../rendering/span-index.js'
+import {createDeferredTopology} from '../features/spec-rtl/deferred-topology.mjs'
+import {setupHierarchy,ancestors} from '../components/hierarchy.js'
+import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from '../rendering/markdown-line.js'
+import {mathExpressions,extractMathBlock,openMathPreview} from '../rendering/math-preview.mjs'
+import {setupDiagramPreviews} from '../features/spec-rtl/diagram-preview.mjs'
+import {createLazySourceSearch} from '../components/lazy-source-search.mjs'
+import {rightSearchPane} from '../features/spec-rtl/source-search-target.mjs'
+import {createArtifactCatalog} from '../services/artifact-catalog.mjs'
+import {rtlAvailability} from '../features/spec-rtl/link-availability.mjs'
+import {setupTraceDock} from '../features/trace-graph/trace-dock.mjs'
+import {RecordStore} from '../state/record-store.mjs'
+import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
+import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from '../rendering/span-wire.mjs'
+import {setupArtifactTabs} from '../components/artifact-tabs.js'
+import {syncMarkdownCellTabStops} from '../components/markdown-cell-navigation.mjs'
+import {paneFocusShortcut,focusSourcePane} from '../features/spec-rtl/source-window.mjs'
+import {createCommandRegistry} from '../state/command-registry.mjs'
+import {setupLinkOverlay} from '../rendering/link-overlay.js'
+import {setupAnchorScrollSync,createScrollAnchorResolver} from '../rendering/anchor-scroll-sync.mjs'
+import {traceEndpointGroups,candidateRanges,visibleLineWindow,visibleSpanElements,sourceRangePoint,createSourceRowCache,createRowGeometry,createTracePageCache,createTraceSourceIndex} from '../rendering/trace-edges.mjs'
+import {setupProjectSettings} from '../services/project-settings.js'
+import {setupAntecedentCoverage} from '../features/gap-review/antecedent-coverage.mjs'
+import {createWorkspace,tabKey,resolveLayout} from '../components/multi-pane.mjs'
+import {mountMultiPanePanel} from '../components/multi-pane-panel.mjs'
+import {setupSplitLayout,setupCompareLayout,threePaneAvailable} from '../components/split-layout.mjs'
+import {reconcileSourceRows,anchorPreviewWindow,linkedSpanFirstColumn,linkedSpanLastLine} from '../features/spec-rtl/source-window.mjs'
+import {comparePresets,comparisonPreset,initialComparisonCheckpoint} from '../features/spec-rtl/compare-presets.mjs'
+import {setupWorkNavigator} from '../components/navigator.js'
+import {createHighlightJobs} from '../rendering/highlight-jobs.mjs'
+import {createSourceLoadQueue,supersedesSourceRequest} from '../state/source-load-queue.mjs'
+import {svWindowAnalysis,renderSvSlice} from '../rendering/sv-lex.mjs'
+import {prepareSvAnalysis} from '../rendering/sv-lex-jobs.mjs'
+import {codeIndentGuides} from '../rendering/code-indent.mjs'
+import {setupSvFolding} from '../rendering/sv-folding.mjs'
+import {visibleFoldedSourceRows} from '../features/spec-rtl/source-window.mjs'
+import {keepSelectionVisible} from '../state/keep-selection.mjs'
+import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,includePrimaryPaint,createDefaultArtifactLookup,initialRequirement} from '../features/spec-rtl/source-window.mjs'
+window.dispatchEvent(new Event('sael:modules-ready'))
+const $ = id => document.getElementById(id)
+$('aux-toggle').addEventListener('click',()=>{
+  const expanded=$('workspace').classList.toggle('aux-expanded')
+  $('aux-toggle').setAttribute('aria-pressed',String(expanded))
+  $('aux-toggle').textContent=expanded?'階層・接続情報を折り畳む':'階層・接続情報を展開'
+})
+let remoteEdgeContext=null,remoteEdgeRequest=null,remoteEdgeTimer=0,remoteEdgeKey='',remoteEdgeDirty=false
+const edgeWindowRows=createSourceRowCache()
+const tracePageCache=createTracePageCache()
+let activeTraceIndex=null
+function emitEdges(rtl,edges,resolve=null,pattern=null,index=null){
+  if(activeTraceIndex!==index)activeTraceIndex?.dispose()
+  activeTraceIndex=index
+  window.dispatchEvent(new CustomEvent('sael:trace-edges',{detail:{rtl,edges,resolve,pattern,indexState:index?.state()}}))
+}
+function queueRemoteEdges(){
+  remoteEdgeDirty=true
+  // Coalesce scroll events while a request is in flight. Repeated aborts
+  // otherwise starve the overlay whenever latency exceeds the timer delay.
+  if(!remoteEdgeContext||remoteEdgeTimer||remoteEdgeRequest)return
+  remoteEdgeTimer=setTimeout(async()=>{
+    remoteEdgeTimer=0;remoteEdgeDirty=false
+    const context=remoteEdgeContext,view=mounted.get('rtl'),pane=$('rtl')
+    function clearViewport(){
+      if(remoteEdgeKey){
+        remoteEdgeRequest?.abort();remoteEdgeRequest=null;remoteEdgeKey='';emitEdges(true,[])
+      }
+    }
+    if(!context||!view||view.art!==context.artifact||view.archiveFile){clearViewport();return}
+    function visibleWindow(id,source){
+      if(!source||source.archiveFile)return null
+      const element=$(id)
+      const {rows}=edgeWindowRows.get(source,element)
+      return visibleLineWindow(rows,source.first,source.first+source.rows.length-1,element.getBoundingClientRect(),192,true)
+    }
+    const rtl=visibleWindow('rtl',view),specView=mounted.get('spec'),spec=visibleWindow('spec',specView)
+    if(!rtl||!spec){clearViewport();return}
+    const {first,last}=rtl
+    const specPane=$('spec')
+    const key=[context.id,context.artifact,context.state,context.onlyAnchor||'',first,last,specView.art,spec.first,spec.last,
+      pane.scrollLeft,specPane.scrollLeft,pane.clientWidth,specPane.clientWidth,
+      JSON.stringify(rtl.clips||[]),JSON.stringify(spec.clips||[])].join('/')
+    if(key===remoteEdgeKey)return
+    remoteEdgeRequest?.abort()
+    const controller=remoteEdgeRequest=new AbortController()
+    remoteEdgeKey=key
+    try{
+      const query=new URLSearchParams({artifact:context.artifact,first:String(first),last:String(last),state:context.state,grouped:'1',direct:'1'})
+      if(context.onlyAnchor)query.set('onlyAnchor',context.onlyAnchor)
+      query.set('sourceArtifact',specView.art)
+      query.set('sourceFirst',String(spec.first));query.set('sourceLast',String(spec.last))
+      const excludedSource=new Set(),excludedDest=new Set()
+      const measure=createRowGeometry()
+      const panes=[[specPane,specView],[pane,view]].map(([element,source])=>({
+        rows:edgeWindowRows.get(source,element).groups,
+        bounds:element.getBoundingClientRect(),visibility:new Map()}))
+      function visible(anchor,index){
+        const {rows,bounds,visibility}=panes[index]
+        if(visibility.has(anchor.id))return visibility.get(anchor.id)
+        let result=false
+        for(const row of visibleSpanElements(rows.get(anchor.artifact)||[],anchor.snapshot.span,bounds,measure)){
+          if(sourceRangePoint(row,anchor.snapshot.span,bounds,index?'left':'right')){result=true;break}
+        }
+        visibility.set(anchor.id,result)
+        return result
+      }
+      let edges
+      // A bounded server window may contain anchors clipped by horizontal
+      // scrolling. Ask for the next endpoints only when the window overflowed.
+      for(let attempt=0;attempt<8;attempt++){
+        if(excludedSource.size)query.set('excludeSource',[...excludedSource].join(','))
+        if(excludedDest.size)query.set('excludeDest',[...excludedDest].join(','))
+        const url=browse+'impact-edges/'+context.id+'?'+query
+        edges=tracePageCache.get(url)
+        if(!edges){
+          const response=await fetch(url,{signal:controller.signal})
+          if(!response.ok)throw Error('Trace edges unavailable')
+          const body=await response.text()
+          edges=JSON.parse(body)
+          if(!controller.signal.aborted)tracePageCache.set(url,edges,body.length)
+        }
+        // Skip additional pages for a viewport already superseded by scroll.
+        if(!edges.overflow||controller.signal.aborted||remoteEdgeDirty)break
+        let added=0
+        for(const group of edges.groups){
+          for(const [anchors,set,index] of [[group.sources,excludedSource,0],[group.destinations,excludedDest,1]]){
+            for(const anchor of anchors)if(set.size<32&&[...set,anchor.id].join(',').length<=4096&&
+              !set.has(anchor.id)&&!visible(anchor,index)){
+              set.add(anchor.id);added++
+            }
+          }
+        }
+        if(!added||attempt===7)break
+      }
+      if(!controller.signal.aborted&&remoteEdgeContext===context&&remoteEdgeKey===key)emitEdges(true,edges)
+    }catch{
+      if(!controller.signal.aborted&&remoteEdgeContext===context&&remoteEdgeKey===key){
+        remoteEdgeKey='';emitEdges(true,[])
+        window.dispatchEvent(new CustomEvent('sael:trace-index-state',{detail:{pending:0,error:true,retryable:true}}))
+      }
+    }finally{
+      if(remoteEdgeRequest===controller){
+        remoteEdgeRequest=null
+        if(remoteEdgeDirty)queueRemoteEdges()
+      }
+    }
+  },50)
+}
+window.addEventListener('sael:trace-retry',()=>{
+  remoteEdgeKey=''
+  queueRemoteEdges()
+})
+function setRemoteEdges(context){
+  const prior=remoteEdgeContext
+  if(prior&&context&&prior.id===context.id&&prior.artifact===context.artifact&&prior.state===context.state&&prior.onlyAnchor===context.onlyAnchor){
+    queueRemoteEdges();return
+  }
+  remoteEdgeRequest?.abort();remoteEdgeRequest=null
+  clearTimeout(remoteEdgeTimer);remoteEdgeTimer=0;remoteEdgeDirty=false
+  remoteEdgeContext=context;remoteEdgeKey=''
+  if(context){emitEdges(true,[]);queueRemoteEdges()}
+}
+const edgeScrollLeft=new WeakMap()
+let horizontalEdgeTimer=0
+document.addEventListener('scroll',event=>{
+  const pane=event.target
+  if(!['rtl','spec'].includes(pane?.id))return
+  const previous=edgeScrollLeft.get(pane)??0
+  edgeScrollLeft.set(pane,pane.scrollLeft)
+  if(previous!==pane.scrollLeft){
+    clearTimeout(horizontalEdgeTimer)
+    horizontalEdgeTimer=setTimeout(queueRemoteEdges,120)
+  }else queueRemoteEdges()
+},true)
+window.addEventListener('resize',queueRemoteEdges)
+window.addEventListener('sael:split-orientation',queueRemoteEdges)
+const candidateState=document.createElement('small')
+candidateState.className='candidate-state'
+candidateState.textContent='未承認候補'
+candidateState.hidden=true
+$('right-file').after(candidateState)
+$('candidate-preview').title='未承認のRTL・検証コード候補を比較表示します'
+function showCandidateBadge(anchor){
+  candidateState.hidden=!anchor
+  if(anchor){
+    candidateState.textContent='未承認候補 · L'+anchor.snapshot.span.startLine
+    candidateState.title=db.get(anchor.artifact)?.path||''
+  }
+}
+function showMissingComparison(pane,{message,kinds,label,hasCandidate}){
+  const text=document.createElement('p');text.textContent=message
+  const pick=document.createElement('button');pick.textContent=label+' ファイルを選択'
+  pick.onclick=async()=>{const owner=current.id,file=await artifactTabs.pickFile(kinds)
+    if(!file||current.id!==owner)return
+    if(kinds.includes(file.artifactKind))artifactTabs.openFile(file.id,1)
+    else $('notice').textContent=label+' ファイルを選択してください。'}
+  pane.replaceChildren(text,pick)
+  if(hasCandidate){const candidate=document.createElement('button');candidate.textContent='候補 '+label+' を表示（未承認）'
+    candidate.onclick=()=>$('candidate-preview').click();pane.append(candidate)}
+}
+setupLinkOverlay()
+const anchorScrollSync=setupAnchorScrollSync($('anchor-scroll-sync'),[$('spec'),$('rtl')])
+const resolveScrollAnchor=createScrollAnchorResolver({onReady:anchors=>{
+  if(!raw||leftPattern||leftRtlFollow||specTabs.current||spec(current)!==anchors)return
+  preserveSpecScroll=true;preserveRTLScroll=true;render()
+}})
+$('index-preview-open').onclick=async()=>{
+  try{
+    const {openIndexPreview}=await import('../services/index-preview.mjs')
+    await openIndexPreview()
+  }catch(error){$('notice').textContent=error.message}
+}
+const esc = s => String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('\"','&quot;')
+let worker
+let initialIndexJob=null
+function indexProgressText(progress){
+  if(!progress)return ''
+  const labels={records:'関連データ',sources:'原文',checks:'整合性検査',browse:'表示索引'}
+  const count=progress.total==null?progress.completed:
+    progress.completed+'/'+progress.total
+  return (labels[progress.phase]||progress.phase)+' '+count.toLocaleString()
+}
+const snapshot=await new Promise(resolve=>{
+  let idleTimer
+  const armIdleTimer=()=>{
+    clearTimeout(idleTimer)
+    idleTimer=setTimeout(()=>{
+      worker.terminate()
+      resolve({error:'worker_timeout',message:'索引の応答が停止しました。再読み込みして再試行してください。'})
+    },30000)
+  }
+  armIdleTimer()
+  const onMessage=e=>{
+    if(e.data.error==='worker'){failed();return}
+    if(e.data.indexing){
+      armIdleTimer()
+      $('index-preview-open').hidden=false
+      initialIndexJob=e.data
+      $('fresh').hidden=false
+      $('fresh').textContent=e.data.state==='cancelling'?'索引を停止しています…':'索引をキャンセル'
+      $('status').textContent='索引中… '+indexProgressText(e.data.progress)
+      $('fresh').onclick=async()=>{
+        if(!initialIndexJob||initialIndexJob.state==='cancelling')return
+        try{
+          const response=await fetch('/api/v1/index/cancel',{method:'POST',headers:{
+            'Content-Type':'application/json','X-SAEL-Session':initialIndexJob.session||'',
+            'X-SAEL-Confirm':'yes'},body:JSON.stringify({jobId:initialIndexJob.jobId})})
+          if(!response.ok)throw Error('索引をキャンセルできません。')
+          initialIndexJob.state='cancelling';$('fresh').textContent='索引を停止しています…'
+        }catch(error){$('notice').textContent=error.message}
+      }
+      return
+    }
+    clearTimeout(idleTimer)
+    // Later worker failures cannot safely replay in-flight UI requests.
+    worker.onerror=()=>{
+      $('notice').textContent='索引との接続が失われました。ビューを再読み込みしてください。'
+      $('fresh').hidden=false
+      $('fresh').textContent='ビューを再読み込み'
+      $('fresh').onclick=()=>location.reload()
+    }
+    resolve(e.data)
+  }
+  let attempts=0
+  const failed=()=>{
+    worker?.terminate()
+    if(attempts<3){
+      armIdleTimer()
+      setTimeout(start,attempts*120)
+      return
+    }
+    clearTimeout(idleTimer)
+    resolve({error:'worker',message:'索引の取得に失敗しました。再読み込みしてください。'})
+  }
+  function start(){
+    attempts++
+    try{
+      const early=window.__saelCatalogStartup
+      if(early){
+        delete window.__saelCatalogStartup
+        early.detach()
+        worker=early.worker
+        worker.addEventListener('message',onMessage)
+        worker.onerror=failed
+        if(early.failed){failed();return}
+        for(const event of early.messages)onMessage(event)
+        early.messages.length=0
+        return
+      }
+      worker=new Worker('/workers/graph.js',{type:'module'})
+      worker.addEventListener('message',onMessage)
+      worker.onerror=failed
+      worker.postMessage('build')
+    }catch{failed()}
+  }
+  start()
+})
+if(snapshot.error){
+  // Source preview remains usable after a failed or canceled initial index.
+  $('index-preview-open').hidden=false
+  $('notice').textContent=snapshot.error==='index_canceled'?
+    '索引をキャンセルしました。公開snapshotは変更されていません。再試行できます。':
+    snapshot.message||'データを取得できません。サーバーとファイルを確認してください。'
+  $('fresh').hidden=false;$('fresh').textContent='索引を再試行';$('fresh').onclick=()=>location.reload()
+  throw Error(snapshot.error)
+}
+$('index-preview-open').hidden=false
+const {records,page:wirePage,outgoing,incoming,observedByCheckpoint,approvedVerificationByCheckpoint,spans}=snapshot
+const firstRequirement=initialRequirement(records)
+// Start the default comparison window before catalog hydration. The returned
+// approved anchor identifies the actual RTL window to warm.
+const startupReads=new Map()
+let startupWindow=null
+if(snapshot.windowed&&!location.hash){
+  const requirement=firstRequirement
+  const sourcePage=sourcePageForViewport(wirePage,window.innerHeight)
+  const warm=(file,line)=>{
+    if(!file||!Number.isInteger(line)||!Number.isInteger(file.lines))return
+    const first=sourceWindowFirst(line,file.lines,sourcePage)
+    const url='/api/lines/'+file.id+'/'+file.hash+'/'+first
+    if(!startupReads.has(url))startupReads.set(url,fetch(url).then(async response=>
+      response.ok?{status:response.status,rows:await response.json()}:null).catch(()=>null))
+  }
+  const sourceFiles=new Map(records.filter(r=>r.kind==='Artifact').map(r=>[r.id,r]))
+  const fileFor=id=>sourceFiles.get(id)
+  const preview=requirement?.sourcePreview
+  if(preview?.valid)warm(fileFor(preview.artifact),preview.snapshot?.span?.startLine)
+  if(requirement){
+    const id=requirement.id
+    const promise=fetch('/api/browse/'+snapshot.snapshotId+'/window/'+id+'?compact=1')
+      .then(async response=>{
+        if(!response.ok)return null
+        const data=await response.json()
+        // Small windows contain explicit traces and anchors instead of an
+        // aggregate impact page. Warm only an approved direct RTL target.
+        const anchors=new Map(data.records.filter(r=>r.kind==='Anchor').map(r=>[r.id,r]))
+        const anchor=data.impact?.value?.followAnchor||data.records
+          .filter(r=>r.kind==='Trace'&&r.from.id===id&&r.relation==='implemented_by'&&r.reviewState==='approved')
+          .flatMap(r=>(r.anchors||[]).map(ref=>anchors.get(ref.anchorId)))
+          .filter(a=>a?.valid&&fileFor(a.artifact)?.artifactKind==='rtl')
+          .sort((a,b)=>(fileFor(a.artifact)?.path||'').localeCompare(fileFor(b.artifact)?.path||'')||
+            a.snapshot.span.startLine-b.snapshot.span.startLine||
+            a.snapshot.span.startColumn-b.snapshot.span.startColumn||a.id.localeCompare(b.id))[0]
+        if(anchor?.valid)warm(fileFor(anchor.artifact),anchor.snapshot?.span?.startLine)
+        return data
+      }).catch(()=>null)
+    startupWindow={id,promise}
+  }
+}
+// Keep a smaller DOM window than the wire page. Overlap keeps scroll
+// transitions smooth while avoiding hundreds of nodes on each source jump.
+const viewportSourcePage=()=>sourcePageForViewport(wirePage,window.innerHeight)
+let page=viewportSourcePage(), sourceStep=sourceWindowStep(page)
+const currentSourcePage=()=>page
+const sourceContextKey='sael:source-context:'+snapshot.projectId+':'+snapshot.profileId
+const contextKinds=new Set(['rtl','sva','checker','test','uvm'])
+const contextControl=$('source-context')
+let sourceContext=0
+try{
+  const stored=Number(localStorage.getItem(sourceContextKey)||0)
+  if([0,3,8,15].includes(stored))sourceContext=stored
+}catch{}
+contextControl.value=String(sourceContext)
+contextControl.onchange=()=>{
+  sourceContext=Number(contextControl.value)
+  try{localStorage.setItem(sourceContextKey,String(sourceContext))}catch{}
+  for(const id of ['spec','rtl','verification']){
+    const pane=$(id), row=pane.querySelector('.row mark')?.closest('.row')
+    if(row&&contextKinds.has(mounted.get(id)?.file.artifactKind)&&pane.getClientRects().length)
+      centerPane(pane,row,pane.firstElementChild?.classList.contains('paging'),
+        ()=>pane.contains(row),sourceContext)
+  }
+}
+setupProjectSettings(snapshot)
+const ensureRelationMap=createLazyFeature(async()=>{
+  const {setupRelationMap}=await import('../features/spec-rtl/relation-map.js')
+  return setupRelationMap()
+})
+const ensureSourceDiff=createLazyFeature(async()=>{
+  const {setupSourceDiff}=await import('../features/spec-rtl/source-diff.js')
+  return setupSourceDiff(snapshot,worker,({patternId,requirementId,checkpointId})=>
+    openCatalogItem(patternId,{requirementId,checkpointId}))
+})
+bindLazyButton($('diff-open'),ensureSourceDiff,error=>{$('notice').textContent=error.message})
+document.addEventListener('sael:trace-diff',async event=>{
+  try{(await ensureSourceDiff()).openTrace(event.detail)}
+  catch(error){$('notice').textContent=error.message}
+})
+const columnDialog=document.createElement('dialog')
+columnDialog.setAttribute('aria-label','原文の列表示')
+columnDialog.innerHTML='<header><strong>原文の列表示</strong><button data-close>閉じる</button></header>'+
+  '<form><label>開始列 <input type="number" min="1" required value="1"></label><button>移動</button></form>'+
+  '<p role="status"></p><pre></pre><nav aria-label="原文の列移動"><button type="button" data-prev>前の列</button><button type="button" data-next>次の列</button></nav>'
+document.body.append(columnDialog)
+const linkedColumnPanels=new Map(['spec','rtl'].map(id=>{
+  const panel=document.createElement('aside')
+  panel.className='linked-column-panel'
+  panel.setAttribute('aria-label','関連する原文の列')
+  panel.hidden=true
+  $(id).before(panel)
+  return [id,panel]
+}))
+const linkedColumnRequests=new Map()
+async function showLinkedColumn(panel,file,line,span,signal,isCurrent){
+  panel.hidden=false
+  let ticket=0
+  async function show(start,sourceLine=line){
+    const current=++ticket
+    panel.textContent='関連列を読み込み中…'
+    try{
+      const query=new URLSearchParams({artifact:file.id,hash:file.hash,line:String(sourceLine),column:String(start)})
+      const response=await fetch('/api/v1/source-columns?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('column')
+      const data=await response.json()
+      if(signal.aborted||!isCurrent()||current!==ticket)return
+      const {parts:[before,selected,after],previous,next}=linkedColumnPage(data.text,start,span,sourceLine)
+      const label=document.createElement('small'), pre=document.createElement('pre'), mark=document.createElement('mark')
+      label.textContent=file.path+' · L'+sourceLine+' · 列 '+start+' からの抜粋'
+      mark.textContent=selected
+      pre.append(document.createTextNode(before),mark,document.createTextNode(after))
+      const navigation=document.createElement('nav')
+      navigation.setAttribute('aria-label','関連範囲の行と列')
+      panel.replaceChildren(label,navigation,pre)
+      const pages=[['前の行',sourceLine>span.startLine?linkedSpanFirstColumn(span,sourceLine-1):null,sourceLine-1],
+        ['前の列',previous,sourceLine],['次の列',next,sourceLine],
+        ['次の行',sourceLine<linkedSpanLastLine(span)?1:null,sourceLine+1]]
+      for(const [name,position,destination] of pages){
+        if(position===null)continue
+        const button=document.createElement('button');button.textContent=name
+        button.onclick=()=>show(position,destination);navigation.append(button)
+      }
+      panel.scrollTop=0
+    }catch(error){
+      if(!signal.aborted&&isCurrent()&&current===ticket){
+        panel.textContent='関連列を取得できませんでした。'
+        const retry=document.createElement('button');retry.textContent='再試行';retry.onclick=()=>show(start,sourceLine);panel.append(retry)
+      }
+    }
+  }
+  await show(linkedSpanFirstColumn(span,line))
+}
+let columnRequest=null, columnFile=null, columnLine=1, columnStart=1, columnNext=null, columnSelection=null
+function paintColumns(text,spans,line,start){
+  const chars=Array.from(text), end=start+chars.length, ranges=[]
+  for(const span of spans){
+    const a=Math.max(start,span.startLine===line?span.startColumn:1)
+    const b=Math.min(end,span.endLine===line?span.endColumn:end)
+    if(a<b)ranges.push([a,b])
+  }
+  ranges.sort((a,b)=>a[0]-b[0])
+  const merged=[]
+  for(const range of ranges){
+    const last=merged[merged.length-1]
+    if(last&&range[0]<=last[1])last[1]=Math.max(last[1],range[1])
+    else merged.push(range)
+  }
+  const fragment=document.createDocumentFragment()
+  let cursor=start
+  const part=(a,b)=>chars.slice(a-start,b-start).join('')
+  for(const [a,b] of merged){
+    fragment.append(document.createTextNode(part(cursor,a)))
+    const mark=document.createElement('mark')
+    mark.textContent=part(a,b)
+    fragment.append(mark);cursor=b
+  }
+  fragment.append(document.createTextNode(part(cursor,end)))
+  columnDialog.querySelector('pre').replaceChildren(fragment)
+}
+async function showColumns(start){
+  columnNext=null
+  columnDialog.querySelector('[data-prev]').disabled=true
+  columnDialog.querySelector('[data-next]').disabled=true
+  columnRequest?.abort()
+  const controller=new AbortController()
+  columnRequest=controller
+  const status=columnDialog.querySelector('[role=status]')
+  status.textContent='読み込み中…'
+  try{
+    const query=new URLSearchParams({artifact:columnFile.id,hash:columnFile.hash,line:String(columnLine),column:String(start)})
+    const response=await fetch('/api/v1/source-columns?'+query,{signal:controller.signal,
+      headers:{'X-SAEL-Session':snapshot.session||''}})
+    if(!response.ok)throw Error('指定列を取得できません。')
+    const data=await response.json()
+    if(controller.signal.aborted)return
+    let spans=[]
+    if(columnSelection?.remote){
+      const params=new URLSearchParams({artifact:columnFile.id,first:String(columnLine),last:String(columnLine),
+        columnFirst:String(start),columnLast:String(start+4096)})
+      const res=await fetch(rangeUrl(columnSelection.remote,params),{signal:controller.signal})
+      if(!res.ok)throw Error('選択範囲を取得できません。')
+      spans=(await res.json()).map(a=>a.snapshot.span)
+    }else if(columnSelection){
+      const {index,active}=columnSelection
+      spans=(index?columnHighlights(index,columnLine,start,start+4096):
+        active.filter(a=>{
+          const s=a.snapshot.span
+          return s.startLine<=columnLine&&s.endLine>=columnLine&&
+            (s.startLine<columnLine||s.startColumn<start+4096)&&(s.endLine>columnLine||s.endColumn>start)
+        })).map(a=>a.snapshot.span)
+    }
+    if(searchHighlight?.artifact===columnFile.id&&spanTouchesLine(searchHighlight.span,columnLine))
+      spans.push(searchHighlight.span)
+    if(controller.signal.aborted)return
+    columnStart=start;columnNext=data.next
+    columnDialog.querySelector('input').value=start
+    paintColumns(data.text,spans,columnLine,start)
+    status.textContent=columnFile.path+' · L'+columnLine+' · 列 '+start
+    columnDialog.querySelector('[data-prev]').disabled=start===1
+    columnDialog.querySelector('[data-next]').disabled=!columnNext
+  }catch(error){if(error.name!=='AbortError')status.textContent=error.message}
+}
+columnDialog.querySelector('[data-close]').onclick=()=>columnDialog.close()
+columnDialog.onclose=()=>columnRequest?.abort()
+columnDialog.querySelector('form').onsubmit=e=>{e.preventDefault();showColumns(Number(columnDialog.querySelector('input').value))}
+columnDialog.querySelector('[data-prev]').onclick=()=>showColumns(Math.max(1,columnStart-4096))
+columnDialog.querySelector('[data-next]').onclick=()=>{if(columnNext)showColumns(columnNext)}
+setupHierarchy($('topology'),snapshot.snapshotId,snapshot.session,(artifact,line)=>{
+  rightKind='rtl';follow=false;assertions=false
+  render();load('rtl',artifact,[],line)
+})
+const files=records.filter(r=>r.kind==='Artifact')
+const diagnosticsButton=document.createElement('button')
+diagnosticsButton.textContent='索引・契約診断'
+$('project-open').before(diagnosticsButton)
+bindLazyButton(diagnosticsButton,async()=>{
+  const {setupDiagnostics}=await import('../components/diagnostics.mjs')
+  setupDiagnostics(diagnosticsButton,{request:fetch,snapshot,
+    canOpen:id=>['Requirement','VerificationPattern','Artifact'].includes((db.get(id)||known.get(id))?.kind),
+    open:async id=>{
+      if(snapshot.windowed&&!db.get(id)&&known.has(id))await fetchWindow(id,new AbortController().signal)
+      await openCatalogItem(id)
+    }})
+},error=>{$('notice').textContent=error.message})
+const configurationButton=document.createElement('button')
+configurationButton.textContent='構成差分'
+diagnosticsButton.before(configurationButton)
+bindLazyButton(configurationButton,async()=>{
+  const {setupConfigurationContract}=await import('../features/contracts/configuration-contract.mjs')
+  setupConfigurationContract(configurationButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
+const datapathNumericButton=document.createElement('button')
+datapathNumericButton.textContent='データパス数値'
+diagnosticsButton.before(datapathNumericButton)
+bindLazyButton(datapathNumericButton,async()=>{
+  const {setupDatapathNumeric}=await import('../features/contracts/datapath-numeric.mjs')
+  setupDatapathNumeric(datapathNumericButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
+const fsmContractButton=document.createElement('button')
+fsmContractButton.textContent='FSM'
+diagnosticsButton.before(fsmContractButton)
+bindLazyButton(fsmContractButton,async()=>{
+  const {setupFsmContract}=await import('../features/contracts/fsm-contract.mjs')
+  setupFsmContract(fsmContractButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
+const rasContractButton=document.createElement('button')
+rasContractButton.textContent='RAS'
+diagnosticsButton.before(rasContractButton)
+bindLazyButton(rasContractButton,async()=>{
+  const {setupRasContract}=await import('../features/contracts/ras-contract.mjs')
+  setupRasContract(rasContractButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
+window.addEventListener('sael:anchor-jump',event=>{
+  const id=event.detail.id
+  const anchor=byKind('Anchor').find(a=>a.id===id&&a.valid)
+  if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+id;return}
+  window.dispatchEvent(new CustomEvent('sael:source-jump',{
+    detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[id]}}))
+})
+const addressSpaceButton=document.createElement('button')
+addressSpaceButton.textContent='アドレス空間'
+diagnosticsButton.before(addressSpaceButton)
+bindLazyButton(addressSpaceButton,async()=>{
+  const {setupAddressSpace}=await import('../features/contracts/address-space.mjs')
+  setupAddressSpace(addressSpaceButton,{request:fetch,snapshot,jump:(anchorId)=>{
+    const anchor=byKind('Anchor').find(a=>a.id===anchorId&&a.valid)
+    if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+anchorId;return}
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{
+      detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
+  }})
+},error=>{$('notice').textContent=error.message})
+const clockResetButton=document.createElement('button')
+clockResetButton.textContent='クロックドメイン'
+diagnosticsButton.before(clockResetButton)
+bindLazyButton(clockResetButton,async()=>{
+  const {setupClockResetDomain}=await import('../features/contracts/clock-reset-domain.mjs')
+  setupClockResetDomain(clockResetButton,{request:fetch,snapshot,jump:(kind,ref)=>{
+    const anchor=kind==='source'?byKind('Anchor').find(a=>a.id===ref&&a.valid):null
+    const file=kind==='source'?null:files.find(f=>f.id===ref||f.path===ref)
+    if(!anchor&&!file){$('notice').textContent='リンク先を解決できません: '+ref;return}
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{
+      detail:anchor?{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[ref]}:{artifact:file.id,search:true}}))
+  }})
+},error=>{$('notice').textContent=error.message})
+const coherencyButton=document.createElement('button')
+coherencyButton.textContent='コヒーレンシ'
+diagnosticsButton.before(coherencyButton)
+bindLazyButton(coherencyButton,async()=>{
+  const {setupCoherency}=await import('../features/contracts/coherency-contract.mjs')
+  setupCoherency(coherencyButton,{request:fetch,snapshot,jump:(anchorId)=>{
+    const anchor=byKind('Anchor').find(a=>a.id===anchorId&&a.valid)
+    if(!anchor){$('notice').textContent='根拠anchorを解決できません: '+anchorId;return}
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{
+      detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[anchorId]}}))
+  }})
+},error=>{$('notice').textContent=error.message})
+const timelineButton=document.createElement('button')
+timelineButton.textContent='Transactionタイムライン'
+diagnosticsButton.before(timelineButton)
+bindLazyButton(timelineButton,async()=>{
+  const {setupTransactionTimeline}=await import('../features/waveform/transaction-timeline.mjs')
+  setupTransactionTimeline(timelineButton,{request:fetch,snapshot,jump:(kind,ref)=>{
+    const anchor=byKind('Anchor').find(a=>a.id===ref&&a.valid)
+    const file=files.find(f=>f.id===ref||f.path===ref)
+    if(!anchor&&!file){$('notice').textContent='リンク先を解決できません: '+kind+' '+ref;return}
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{
+      detail:anchor?{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[ref]}:{artifact:file.id,search:true}}))
+  }})
+},error=>{$('notice').textContent=error.message})
+const uvmEnvironmentSource=files.find(f=>f.artifactKind==='uvm'&&/\.svh?$/i.test(f.path))||files.find(f=>f.artifactKind==='test'&&/\.svh?$/i.test(f.path))
+if(uvmEnvironmentSource){
+  const uvmEnvironmentButton=document.createElement('button')
+  uvmEnvironmentButton.textContent='UVM環境'
+  diagnosticsButton.before(uvmEnvironmentButton)
+  bindLazyButton(uvmEnvironmentButton,async()=>{
+    const {setupUvmEnvironment}=await import('../features/contracts/uvm-environment.mjs')
+    setupUvmEnvironment(uvmEnvironmentButton,{request:fetch,snapshot,sourceId:uvmEnvironmentSource.id,jump:span=>{
+      window.dispatchEvent(new CustomEvent('sael:source-jump',{
+        detail:{artifact:span.sourceId,span:{startLine:span.startLine,startColumn:span.startColumn,endLine:span.endLine,endColumn:span.endColumn},search:true}}))
+    }})
+  },error=>{$('notice').textContent=error.message})
+}
+if(files.some(f=>f.artifactKind==='rtl')){
+  const codeCoverageButton=document.createElement('button')
+  codeCoverageButton.textContent='Code Coverage'
+  diagnosticsButton.before(codeCoverageButton)
+  bindLazyButton(codeCoverageButton,async()=>{
+    const {setupCodeCoverage}=await import('../features/coverage/code-coverage.mjs')
+    setupCodeCoverage(codeCoverageButton,{request:fetch,snapshot,profileId:snapshot.profileId,waivers:()=>byKind('Waiver'),jump:target=>{
+      window.dispatchEvent(new CustomEvent('sael:source-jump',{
+        detail:{artifact:target.artifactRef,span:{startLine:target.line,startColumn:1,endLine:target.line,endColumn:2},search:true}}))
+    }})
+  },error=>{$('notice').textContent=error.message})
+}
+if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
+  const codeViewerButton=document.createElement('button')
+  codeViewerButton.textContent='Code Viewer'
+  diagnosticsButton.before(codeViewerButton)
+  bindLazyButton(codeViewerButton,async()=>{
+    const {setupCodeViewer}=await import('../features/spec-rtl/code-viewer.mjs')
+    setupCodeViewer(codeViewerButton,{request:fetch,snapshot,files,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
+}
+{
+  const formalVerificationButton=document.createElement('button')
+  formalVerificationButton.textContent='Formal Verification'
+  diagnosticsButton.before(formalVerificationButton)
+  bindLazyButton(formalVerificationButton,async()=>{
+    const {setupFormalVerification}=await import('../features/verification-plan/formal-verification.mjs')
+    setupFormalVerification(formalVerificationButton,{request:fetch,snapshot})
+  },error=>{$('notice').textContent=error.message})
+}
+{
+  const verificationWaiverButton=document.createElement('button')
+  verificationWaiverButton.textContent='検証除外'
+  diagnosticsButton.before(verificationWaiverButton)
+  bindLazyButton(verificationWaiverButton,async()=>{
+    const {setupVerificationWaivers}=await import('../features/verification-plan/verification-waiver.mjs')
+    setupVerificationWaivers(verificationWaiverButton,{request:fetch,snapshot})
+  },error=>{$('notice').textContent=error.message})
+}
+{
+  const socEvaluationButton=document.createElement('button')
+  socEvaluationButton.textContent='SoC評価'
+  diagnosticsButton.before(socEvaluationButton)
+  bindLazyButton(socEvaluationButton,async()=>{
+    const {setupSocEvaluation}=await import('../features/contracts/soc-evaluation-fixture.mjs')
+    setupSocEvaluation(socEvaluationButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
+}
+{
+  const registerMapButton=document.createElement('button')
+  registerMapButton.textContent='レジスタマップ'
+  diagnosticsButton.before(registerMapButton)
+  bindLazyButton(registerMapButton,async()=>{
+    const {setupRegisterMap}=await import('../features/contracts/register-map.mjs')
+    setupRegisterMap(registerMapButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
+}
+{
+  const performanceButton=document.createElement('button')
+  performanceButton.textContent='性能契約'
+  diagnosticsButton.before(performanceButton)
+  bindLazyButton(performanceButton,async()=>{
+    const {setupPerformanceContract}=await import('../features/contracts/performance-contract.mjs')
+    setupPerformanceContract(performanceButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
+}
+{
+  const chipletButton=document.createElement('button')
+  chipletButton.textContent='Chiplet契約'
+  diagnosticsButton.before(chipletButton)
+  const failureButton=document.createElement('button')
+  failureButton.textContent='FAIL原因解析'
+  diagnosticsButton.before(failureButton)
+  bindLazyButton(failureButton,async()=>{
+    const {setupFailureAnalysis}=await import('../features/contracts/failure-analysis.mjs')
+    setupFailureAnalysis(failureButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
+  bindLazyButton(chipletButton,async()=>{
+    const {setupChipletContract}=await import('../features/contracts/chiplet-contract.mjs')
+    setupChipletContract(chipletButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+  },error=>{$('notice').textContent=error.message})
+}
+const diagramPaths=new Map(files.filter(f=>f.artifactKind==='diagram').map(f=>[f.path,f]))
+const artifactPaths=new Map()
+for(const file of files){
+  if(!['spec','rtl','test','uvm','sva','checker','coverage','log'].includes(file.artifactKind))continue
+  if(file.artifactKind==='log'&&!/\.(log|txt|json|jsonl|csv|out)$/i.test(file.path))continue
+  // Ambiguous paths must not silently open an arbitrary artifact.
+  artifactPaths.set(file.path,artifactPaths.has(file.path)?null:file)
+}
+const defaultFile=createDefaultArtifactLookup(files,snapshot.profile?.orderedSources,{
+  components:records.filter(r=>r.kind==='Component'),topModules:snapshot.profile?.topModules,profileId:snapshot.profileId
+})
+const head=document.querySelector('header')
+head.querySelector('strong').textContent=snapshot.projectTitle||snapshot.projectId||'SAEL'
+head.querySelector('strong').title=snapshot.projectId||''
+head.querySelector('small').textContent=snapshot.profileId||''
+head.querySelector('small').title=(snapshot.profile?.topModules||[]).join(', ')
+head.querySelector('em').hidden=!snapshot.demo
+document.title='SAEL · '+(snapshot.projectTitle||snapshot.projectId||'比較ビュー')
+document.title='SAEL · '+head.querySelector('strong').textContent
+const db = await RecordStore.create(records,{onProgress:(done,total)=>{
+  $('status').textContent='表示索引を準備中… '+done.toLocaleString()+' / '+total.toLocaleString()
+}})
+const known=new Map(records.filter(r=>r.kind==='Requirement').map(r=>[r.id,r]))
+// A window is immutable for the snapshot lifetime. Admit traces once, even
+// when two pages refer to the same child requirement or shared pattern.
+const loaded=new Set()
+const remoteImpacts=new Map()
+const remoteImpactWeights=new Map()
+let remoteImpactWeight=0
+const remoteImpactBudget=16000
+const remotePatterns=new Map()
+function rememberPatternPage(id,page){
+  remotePatterns.delete(id)
+  remotePatterns.set(id,page)
+  while(remotePatterns.size>8){
+    const oldest=[...remotePatterns.keys()].find(key=>key!==current?.id&&key!==id)
+    if(!oldest)break
+    remotePatterns.delete(oldest)
+    loaded.delete(oldest)
+  }
+}
+const remoteRangeOwners=new WeakMap(), remoteRangePages=createDisplayWindowCache()
+const verificationRanges=new Map()
+let verificationRequest=null
+function rangeEndpoint(owner){
+  return owner.startsWith('s:')?browse+'source-ranges/'+owner.slice(2):
+    /^(v|va|vt|vta):/.test(owner)?
+    browse+'verification-ranges/'+owner.slice(owner.indexOf(':')+1):
+    browse+'impact-ranges/'+(/^(ia|ip):/.test(owner)?owner.slice(3):owner)
+}
+function rangeUrl(owner,params){
+  if(owner.startsWith('v:'))params.set('kind','assertions')
+  if(owner.startsWith('va:')){params.set('kind','assertions');params.set('approved','1')}
+  if(owner.startsWith('vt:'))params.set('kind','tests')
+  if(owner.startsWith('vta:')){params.set('kind','tests');params.set('approved','1')}
+  if(owner.startsWith('ia:'))params.set('approved','1')
+  if(owner.startsWith('ip:'))params.set('proposed','1')
+  return rangeEndpoint(owner)+'?'+params
+}
+function requestVerificationRanges(id,kind='assertions'){
+  const key=kind==='tests'?'tests:'+id:id
+  if(verificationRanges.has(key)||verificationRequest?.key===key)return
+  verificationRequest?.controller.abort()
+  const controller=new AbortController()
+  verificationRequest={key,controller}
+  fetch(browse+'verification/'+id+'?kind='+kind,{signal:controller.signal}).then(response=>{
+    if(!response.ok)throw Error('検証対応範囲を取得できません。')
+    return response.json()
+  }).then(data=>{
+    if(controller.signal.aborted)return
+    remoteRangeOwners.set(data.active,(kind==='tests'?'vt:':'v:')+id)
+    remoteRangeOwners.set(data.followActive,(kind==='tests'?'vta:':'va:')+id)
+    verificationRanges.set(key,data)
+    while(verificationRanges.size>4)verificationRanges.delete(verificationRanges.keys().next().value)
+    if(current?.id===id)scheduleRender()
+  }).catch(error=>{
+    if(error.name!=='AbortError'&&current?.id===id)$('notice').textContent=error.message
+  }).finally(()=>{if(verificationRequest?.controller===controller)verificationRequest=null})
+}
+const browse='/api/browse/'+snapshot.snapshotId+'/'
+const traceDock=setupTraceDock({
+  loadSources:async(id,start,signal)=>{
+    const response=await fetch(browse+'trace-dock-sources/'+id+'?'+new URLSearchParams({start:String(start)}),{signal})
+    if(!response.ok)throw Error('仕様範囲を取得できません。')
+    return response.json()
+  },
+  loadPage:async(id,start,state,signal,q)=>{
+    const query=new URLSearchParams({start:String(start),state,q})
+    const response=await fetch(browse+'trace-dock/'+id+'?'+query,{signal})
+    if(!response.ok)throw Error('関連付けページを取得できません。')
+    return response.json()
+  },
+  loadEvidence:async(pattern,checkpoint,signal)=>{
+    const query=new URLSearchParams({checkpoint,start:'0',size:'1'})
+    const response=await fetch(browse+'checkpoint-evidence/'+pattern+'?'+query,{signal})
+    if(!response.ok)throw Error('実行証跡を取得できません。')
+    const data=await response.json()
+    return evidenceStates[data.state]||'状態不明'
+  },
+  jump:(anchor,owner)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
+    detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[owner.id]}})),
+  review:id=>document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:id}))
+})
+const graphPanel=$('trace-graph'), graphToggle=document.querySelector('[data-trace-graph-toggle]')
+const graphSources=new Map(), graphKinds=new Map(), graphViews=new Map()
+let graphOwner=null
+const graphSource=(anchor,label)=>({id:anchor.id,label,anchor})
+const graphHost={
+  sourcesFor:ref=>graphSources.get(ref.id)||[],
+  openSource:({anchor})=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
+    detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[graphOwner]}})),
+  openReviewDrawer:edge=>document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:edge.reviewTraceId||edge.traceId})),
+  neighbors:async ref=>{
+    if(graphKinds.get(ref.id)!=='requirement')throw Error('この種別の近傍は取得できません')
+    const response=await fetch(browse+'trace-dock/'+ref.id+'?'+new URLSearchParams({start:'0',state:'all',q:''}))
+    if(!response.ok)throw Error('関連付けを取得できません。')
+    const page=await response.json(), nodes=new Map(), edges=[]
+    let skipped=0
+    for(const item of page.items){
+      const artifactId=item.artifact?.id||item.anchor?.artifact
+      if(!artifactId){skipped++;continue}
+      const record=db.get(artifactId)
+      nodes.set(item.owner,{entityRef:{id:item.owner},kind:'requirement',label:item.owner})
+      graphKinds.set(item.owner,'requirement')
+      nodes.set(artifactId,{entityRef:{id:artifactId},kind:record?.artifactKind||'unknown',label:item.artifact?.path||artifactId})
+      graphKinds.set(artifactId,record?.artifactKind||'unknown')
+      if(item.anchor?.valid&&item.anchor.snapshot?.span){
+        const list=graphSources.get(artifactId)||[]
+        if(!list.some(s=>s.id===item.anchor.id))list.push(graphSource(item.anchor,(item.artifact?.path||artifactId)+' · L'+item.anchor.snapshot.span.startLine))
+        graphSources.set(artifactId,list)
+      }
+      edges.push({traceId:item.trace.id+'@'+artifactId,reviewTraceId:item.trace.id,from:{id:item.owner},to:{id:artifactId},
+        relation:item.trace.relation,role:item.ref?.role,reviewState:item.trace.reviewState})
+    }
+    return {snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,nodes:[...nodes.values()],edges,
+      remaining:Math.max(0,page.total-page.items.length)+skipped}
+  }
+}
+async function graphSync(requirement){
+  if(!requirement||graphPanel.hidden)return
+  graphOwner=requirement.id
+  for(const [id,entry] of graphViews)entry.root.hidden=id!==requirement.id
+  if(graphViews.has(requirement.id))return
+  const root=document.createElement('div')
+  graphPanel.append(root)
+  graphViews.set(requirement.id,{root,view:null})
+  graphKinds.set(requirement.id,'requirement')
+  try{
+    const response=await fetch(browse+'trace-dock-sources/'+requirement.id+'?start=0')
+    if(response.ok)graphSources.set(requirement.id,(await response.json()).items
+      .filter(s=>s.anchor?.valid&&s.anchor.snapshot?.span).map(s=>graphSource(s.anchor,s.id+' · L'+s.anchor.snapshot.span.startLine)))
+  }catch{}
+  const {mountTraceGraphView}=await import('../features/trace-graph/trace-graph-view.mjs')
+  graphViews.get(requirement.id).view=mountTraceGraphView({root,snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+    nodes:[{entityRef:{id:requirement.id},kind:'requirement',label:requirement.id+(requirement.title?' '+requirement.title:'')}],
+    host:graphHost,current:()=>({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})})
+  root.hidden=graphOwner!==requirement.id
+}
+graphToggle.onclick=()=>{
+  graphPanel.hidden=!graphPanel.hidden
+  graphToggle.setAttribute('aria-expanded',String(!graphPanel.hidden))
+  graphToggle.textContent=graphPanel.hidden?'関係グラフを開く':'関係グラフを閉じる'
+  graphSync(current).catch(error=>{$('notice').textContent='関係グラフを読み込めませんでした。';console.error(error)})
+}
+window.addEventListener('popstate',()=>{
+  const entry=graphViews.get(graphOwner)
+  if(entry?.view?.savedCount()>0)entry.view.back()
+})
+const deferredPatterns=new Map(), fieldPageCache=new Map(), fieldPending=new Map(), fieldLoaded=new Map()
+const fieldQueue=[]
+let fieldWorkers=0
+function queueField(work){
+  return new Promise((resolve,reject)=>{
+    fieldQueue.push({work,resolve,reject})
+    drainFields()
+  })
+}
+function drainFields(){
+  while(fieldWorkers<4&&fieldQueue.length){
+    const job=fieldQueue.shift()
+    fieldWorkers++
+    Promise.resolve().then(job.work).then(job.resolve,job.reject).finally(()=>{
+      fieldWorkers--
+      drainFields()
+    })
+  }
+}
+let listRevision=0, renderedListRevision=-1
+let graphRevision=0
+const impactCache=new Map()
+let impactCacheWeight=0
+const impactCacheBudget=16000
+// Retain at most one result larger than the ordinary LRU budget.
+let largeImpactEntry=null
+const children=new Map(), parents=new Map()
+const intervalIndexThreshold=24
+const patternCache=new Map()
+const patternCacheLimit=256
+let patternCacheWeight=0
+const patternCacheBudget=16000
+const svaCache=new Map()
+const candidateCheckCache=new Map()
+let svaCacheWeight=0
+const svaCacheBudget=16000
+let largeApprovedChecks=null
+// Reverse index the direct requirement references once. Rendering a new
+// requirement then reads only its own patterns instead of scanning every
+// loaded record on each pane change.
+const patternsByRequirement=new Map()
+const indexedPatternIds=new Set()
+function indexPattern(item){
+  if(item?.kind!=='VerificationPattern'||indexedPatternIds.has(item.id))return false
+  indexedPatternIds.add(item.id)
+  for(const requirement of item.requirements||[])append(patternsByRequirement,requirement,item)
+  return true
+}
+for(const item of records)indexPattern(item)
+let rightKind='rtl'
+let navigation=0, pendingWindow=null, hitRequest=0, hitController=null
+const selectionLookup=createSelectionLookup()
+let hitAnchors=[], hitAnchorTotal=0, hitLine=0, hitArtifact='', hitAnchorPage=null,
+  hitAnchorOffset=0, hitOwnerOffset=0, hitLocalOwners=null, hitFromSearch=false, hitRange=null
+const hitAnchorPageSize=64, hitOwnerPageSize=100
+function append(map,key,value){
+  if(!map.has(key))map.set(key,[])
+  map.get(key).push(value)
+}
+function appendUnique(map,key,value){
+  let values=map.get(key)
+  if(!values){values=[];map.set(key,values)}
+  if(!values.includes(value))values.push(value)
+}
+function appendIncoming(key,owner){
+  let owners=incoming.get(key)
+  if(!owners){owners=new Set();incoming.set(key,owners)}
+  owners.add(owner)
+}
+function appendObserved(item){
+  let fields=observedByCheckpoint.get(item.from.id)
+  if(!fields){fields=new Map();observedByCheckpoint.set(item.from.id,fields)}
+  for(const ref of item.anchors)append(fields,item.from.fieldId||'',ref.anchorId)
+  if(item.reviewState==='approved'){
+    let approved=approvedVerificationByCheckpoint.get(item.from.id)
+    if(!approved){approved=new Map();approvedVerificationByCheckpoint.set(item.from.id,approved)}
+    for(const ref of item.anchors)append(approved,item.from.fieldId||'',ref.anchorId)
+  }
+}
+async function fetchWindow(id,signal){
+  const started=renderMetrics?performance.now():0
+  let data=null
+  if(startupWindow?.id===id){
+    const pending=startupWindow
+    startupWindow=null
+    data=await pending.promise
+  }
+  if(!data){
+    const res=await fetch(browse+'window/'+id+'?compact=1',{signal})
+    if(!res.ok)throw Error('snapshot')
+    data=await res.json()
+  }
+  if(signal?.aborted)return
+  if(data.patternPage)rememberPatternPage(id,data.patternPage)
+  if(data.impact){
+    const {id,value}=data.impact
+    value.remoteId=id
+    remoteRangeOwners.set(value.active,id)
+    value.followRanges=value.followAnchor?[value.followAnchor]:[]
+    remoteRangeOwners.set(value.followRanges,'ia:'+id)
+    value.previewRanges=value.previewAnchor?[value.previewAnchor]:[]
+    remoteRangeOwners.set(value.previewRanges,'ip:'+id)
+    remoteImpactWeight-=remoteImpactWeights.get(id)||0
+    const weight=Math.max(1,(value.active?.length||0)+(value.components?.length||0)+
+      (value.targets||[]).reduce((n,target)=>n+1+(target.refs?.length||0),0))
+    remoteImpactWeights.set(id,weight)
+    remoteImpactWeight+=weight
+    remoteImpacts.delete(id)
+    remoteImpacts.set(id,value)
+    while(remoteImpacts.size>32||remoteImpactWeight>remoteImpactBudget){
+      const oldest=[...remoteImpacts.keys()].find(key=>key!==id&&key!==current?.id&&key!==pinned?.id)
+      if(!oldest)break
+      remoteImpactWeight-=remoteImpactWeights.get(oldest)||0
+      remoteImpactWeights.delete(oldest)
+      remoteImpacts.delete(oldest)
+      loaded.delete(oldest)
+    }
+  }
+  hydrateWindow(data)
+  if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:render-phase',{
+    detail:{phase:'window',ms:performance.now()-started}}))
+}
+function hydrateWindow(data){
+  let listChanged=false, graphChanged=false
+  if(data.deferredVerified)Object.assign(snapshot.deferredVerified||=(Object.create(null)),data.deferredVerified)
+  if(data.deferredPatternOwners)Object.assign(snapshot.deferredPatternOwners||=(Object.create(null)),data.deferredPatternOwners)
+  const affectedOwners=new Set(), allocationOwners=new Set()
+  for(const [id,fields] of Object.entries(data.deferredPatterns||{})){
+    deferredPatterns.set(id,new Map(fields.map(field=>[field.kind+'/'+field.field,field])))
+    for(const field of fields)for(const anchor of [
+      ...Object.values(field.approvedFirst||{}),...Object.values(field.candidateFirst||{})])
+      if(!db.has(anchor.id))db.set(anchor.id,anchor)
+  }
+  for(const item of data.records){
+    if(item.kind==='Requirement'){
+      const catalog=known.get(item.id)
+      if(catalog&&!Object.hasOwn(catalog,'sourceAnchors')){
+        Object.assign(catalog,item)
+        listChanged=true
+      }else known.set(item.id,item)
+      db.set(item.id,item)
+      if(item.parent){parents.set(item.id,item.parent);appendUnique(children,item.parent,item.id)}
+    }
+    if(item.kind==='Trace'){
+      if(!db.has(item.id)){
+        append(snapshot.grouped,item.from.id,item)
+        if(!['rejected','stale'].includes(item.reviewState)){
+          if(item.relation==='observed_by')appendObserved(item)
+          else append(outgoing,item.from.id+'/'+item.relation,item)
+          if(item.relation==='realized_by'&&item.reviewState==='approved'){
+            let fields=approvedVerificationByCheckpoint.get(item.from.id)
+            if(!fields){fields=new Map();approvedVerificationByCheckpoint.set(item.from.id,fields)}
+            for(const ref of item.anchors)append(fields,item.from.fieldId||'',ref.anchorId)
+          }
+        }
+        else if(item.reviewState==='stale'&&item.relation==='implemented_by')
+          append(outgoing,item.from.id+'/'+item.relation,item)
+        if(!['rejected','stale'].includes(item.reviewState))
+          for(const ref of item.anchors)appendIncoming(ref.anchorId,item.from.id)
+        affectedOwners.add(item.from.id)
+        if(item.relation==='allocated_to')allocationOwners.add(item.from.id)
+        graphChanged=true
+      }
+    }
+    if(item.kind==='VerificationPattern'&&indexPattern(item)){
+      for(const owner of item.requirements||[])affectedOwners.add(owner)
+      graphChanged=true
+    }
+    db.set(item.id,item)
+  }
+  if(listChanged)listRevision++
+  if(graphChanged){
+    graphRevision++
+    // Expand shared ancestors once, even when a window contains thousands
+    // of siblings or a deep chain. Set iteration also visits newly added IDs.
+    for(const owner of affectedOwners){
+      const parent=parents.get(owner)
+      if(parent)affectedOwners.add(parent)
+    }
+    // Allocation is inherited by descendants as well as summarized by
+    // ancestors. Only cached descendants can need invalidation.
+    const descendants=[...allocationOwners], seen=new Set(descendants)
+    for(const owner of descendants)for(const child of children.get(owner)||[]){
+      if(!seen.has(child)){seen.add(child);descendants.push(child);affectedOwners.add(child)}
+    }
+    patternCacheWeight=0
+    for(const [key,entry] of patternCache){
+      if(affectedOwners.has(key))patternCache.delete(key)
+      else patternCacheWeight+=entry.weight
+    }
+    svaCache.clear();svaCacheWeight=0;candidateCheckCache.clear()
+    impactCacheWeight=0
+    for(const [key,entry] of impactCache){
+      if(affectedOwners.has(key))impactCache.delete(key)
+      else impactCacheWeight+=entry.weight
+    }
+    if(largeImpactEntry&&affectedOwners.has(largeImpactEntry.id))largeImpactEntry=null
+  }
+  for(const [key,ids] of Object.entries(data.incoming||{})){
+    for(const owner of ids)appendIncoming(key,owner)
+  }
+  for(const owner of data.loaded||[])loaded.add(owner)
+}
+async function fetchPatternPage(id,query,signal){
+  const response=await fetch(browse+'pattern-page/'+id+'?'+new URLSearchParams({...query,compact:'1'}),{signal})
+  if(!response.ok)throw Error('検証パタンを取得できません。')
+  const data=await response.json()
+  if(signal?.aborted)return false
+  hydrateWindow(data)
+  rememberPatternPage(id,{ids:data.ids,total:data.total,offset:data.offset})
+  const cached=patternCache.get(id)
+  if(cached){patternCacheWeight-=cached.weight;patternCache.delete(id)}
+  return true
+}
+function cancelNavigation(){
+  // Pagination belongs to one view intent, including A → B → A.
+  linkRequest?.abort()
+  linkRequest=null
+  cancelEvidencePatternPage()
+  selectionLookup.cancel()
+  navigation++
+  pendingWindow?.abort()
+  pendingWindow=null
+  restoring=false
+  restoreView=null
+  historySourcePositions.clear()
+  $('review-open').disabled=false
+}
+function failedWindow(){
+  $('notice').textContent='関連情報を取得できません。最新版を読み込んでください。'
+  $('fresh').hidden=false
+}
+async function fetchSelectionResult(action,query,signal,onWait=()=>{}){
+  const deadline=performance.now()+120000
+  while(true){
+    const response=await fetch(browse+action+'?'+query,{signal})
+    if(response.status!==202&&response.status!==429){
+      if(!response.ok)throw Error('関連範囲を取得できません。')
+      return response.json()
+    }
+    if(performance.now()>deadline)throw Error('範囲索引の準備がタイムアウトしました。再試行してください。')
+    onWait(response.status)
+    await new Promise((resolve,reject)=>{
+      const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
+      const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve()},350)
+      if(signal.aborted)abort()
+      else signal.addEventListener('abort',abort,{once:true})
+    })
+  }
+}
+async function showHitPage(){
+  hitController?.abort()
+  const controller=new AbortController()
+  hitController=controller
+  const ticket=++hitRequest
+  if(snapshot.windowed){
+    const query=new URLSearchParams({artifact:hitArtifact,first:String(hitLine),
+      column:String(hitRange?.column||1),last:String(hitRange?hitLine:hitLine+1),
+      endColumn:String(hitRange?.endColumn||1),start:String(hitOwnerOffset),size:String(hitOwnerPageSize)})
+    try{
+      const result=await fetchSelectionResult('reverse-selection',query,controller.signal)
+      if(ticket!==hitRequest||controller.signal.aborted)return
+      if(hitController===controller)hitController=null
+      if(result.total===1&&result.autoEligible&&hitOwnerOffset===0){
+        const target=db.get(result.items[0])||known.get(result.items[0])
+        if(target)return chooseLinkedRequirement(target)
+      }
+      const buttons=result.items.map(id=>db.get(id)||known.get(id)).filter(Boolean)
+        .map(item=>button(item.id,short(item))).join('')
+      const nav=result.total>hitOwnerPageSize?'<button data-hit-owner-step="-1" '+(hitOwnerOffset===0?'disabled':'')+
+        '>前の要求</button><small>要求 '+(hitOwnerOffset+1)+'–'+Math.min(hitOwnerOffset+hitOwnerPageSize,result.total)+' / '+result.total+
+        '</small><button data-hit-owner-step="1" '+(hitOwnerOffset+hitOwnerPageSize>=result.total?'disabled':'')+'>次の要求</button>':''
+      const caution=result.total===1&&!result.autoEligible?' · 未承認または間接の関連 · 選択して確認':''
+      $('status').innerHTML=(result.total?'関連要求 '+result.total+' 件':'関連要求なし')+caution+buttons+nav
+    }catch(error){if(ticket===hitRequest&&error.name!=='AbortError')failedWindow()}
+    return
+  }
+  hitLocalOwners??=reverse(hitAnchors)
+  const total=hitLocalOwners.length
+  const owners=hitLocalOwners.slice(hitOwnerOffset,hitOwnerOffset+hitOwnerPageSize).map(owner=>owner.id)
+  if(hitController===controller)hitController=null
+  const only=total===1?hitLocalOwners[0]:null
+  const selectedAnchors=only?new Set(hitAnchors):null
+  const autoEligible=only&&((only.sourceAnchors||[]).some(id=>selectedAnchors.has(id))||
+    (snapshot.grouped.get(only.id)||[]).some(t=>t.reviewState==='approved'&&
+      t.anchors.some(ref=>selectedAnchors.has(ref.anchorId))))
+  if(total===1&&autoEligible&&hitOwnerOffset===0){
+    const target=db.get(owners[0])||known.get(owners[0])
+    if(target)return chooseLinkedRequirement(target)
+  }
+  const buttons=owners.map(id=>db.get(id)||known.get(id)).filter(Boolean)
+    .map(item=>button(item.id,short(item))).join('')
+  const ownerNav=total>hitOwnerPageSize?'<button data-hit-owner-step="-1" '+(hitOwnerOffset===0?'disabled':'')+
+    '>前の要求</button><small>要求 '+(hitOwnerOffset+1)+'–'+Math.min(hitOwnerOffset+hitOwnerPageSize,total)+' / '+total+
+    '</small><button data-hit-owner-step="1" '+(hitOwnerOffset+hitOwnerPageSize>=total?'disabled':'')+'>次の要求</button>':''
+  const caution=total===1&&!autoEligible?' · 未承認または間接の関連 · 選択して確認':''
+  $('status').innerHTML=(total?'関連要求 '+total+' 件':'関連要求なし')+caution+buttons+ownerNav
+}
+
+// An explicit source-to-requirement jump opens the comparison on narrow
+// screens, where the specification and comparison cannot both be visible.
+function chooseLinkedRequirement(target){
+  const fromSpec=db.get(hitArtifact)?.artifactKind==='spec'
+  const fromSearch=hitFromSearch
+  // A unique reverse match navigates automatically. Keep the source viewport
+  // just as when the user chooses an owner from the result list.
+  if(fromSearch||(hitArtifact&&hitArtifact===mounted.get('rtl')?.art))preserveRTLScroll=true
+  hitFromSearch=false
+  choose(target)
+  if(fromSearch&&matchMedia('(max-width: 900px)').matches)setMobilePane('spec')
+  if(fromSpec&&matchMedia('(max-width: 900px)').matches)setMobilePane('right')
+}
+const byKind = k => records.filter(r=>r.kind===k)
+const reqs = byKind('Requirement')
+if(!snapshot.windowed)reqs.sort((a,b)=>a.id.localeCompare(b.id))
+for(const r of reqs)if(r.parent){if(!children.has(r.parent))children.set(r.parent,[]);children.get(r.parent).push(r.id);parents.set(r.id,r.parent)}
+const anchors = byKind('Anchor').filter(a=>a.valid)
+if(snapshot.invalidAnchors||anchors.length!==byKind('Anchor').length)
+  $('notice').textContent='版または範囲が一致しません。該当箇所のジャンプを停止しました。'
+function reverse(ids){
+  const found=new Set()
+  for(const id of ids)for(const key of incoming.get(id)||[]){
+    const item=db.get(key)
+    if(item?.kind==='Requirement')found.add(item)
+    if(item?.kind==='VerificationPattern')
+      for(const req of incoming.get(key)||[])if(db.has(req))found.add(db.get(req))
+  }
+  return [...found]
+}
+const links=(id,rel)=>outgoing.get(id+'/'+rel)||[]
+const emptyRanges=Object.freeze([]), specRanges=new WeakMap()
+const resolveLargeSpec=createAnchorResolver({lookup:id=>db.get(id),revision:()=>db.anchorVersion,
+  onReady:()=>{preserveSpecScroll=true;render()}})
+const remoteSpecRanges=new WeakMap()
+let selectedSpecFile=null
+const spec = r=>{
+  if(r.deferredSourceCount){
+    let ranges=remoteSpecRanges.get(r)
+    if(!ranges){
+      ranges=r.sourcePreview?.valid?[r.sourcePreview]:[]
+      remoteSpecRanges.set(r,ranges)
+      remoteRangeOwners.set(ranges,'s:'+r.id)
+    }
+    return ranges
+  }
+  const ids=r.sourceAnchors
+  if(!ids)return r.sourcePreview?.valid?[r.sourcePreview]:emptyRanges
+  if(ids.length>5000&&r===current){
+    const result=resolveLargeSpec(ids,()=>current?.sourceAnchors===ids)
+    $('spec-anchor-status').hidden=!result.pending
+    return result.ranges
+  }
+  let ranges=specRanges.get(ids)
+  if(!ranges){
+    ranges=ids.map(id=>db.get(id)).filter(a=>a?.valid)
+    // Windowed catalogs may arrive before their anchor records. Do not
+    // permanently cache an incomplete list while hydration is in progress.
+    if(ranges.length===ids.length)specRanges.set(ids,ranges)
+    if(!ranges.length&&r.sourcePreview?.valid)return [r.sourcePreview]
+  }
+  return ranges
+}
+function implementation(r){
+  const remote=remoteImpacts.get(r.id)
+  if(remote){remoteImpacts.delete(r.id);remoteImpacts.set(r.id,remote);return remote}
+  if(largeImpactEntry?.id===r.id)return largeImpactEntry.value
+  const cached=impactCache.get(r.id)
+  if(cached){impactCache.delete(r.id);impactCache.set(r.id,cached);return cached.value}
+  // Keep the link-bar preview bounded and preserve drawable references for
+  // the independent trace index.
+  const visited=new Set([r.id]),queue=[r.id],groups=new Map()
+  let cursor=0,direct=0,indirect=0
+  let followAnchor=null,followKey=null,previewAnchor=null,previewKey=null
+  const components=new Map()
+  const inheritedOwners=new Map()
+  while(cursor<queue.length){
+    const owner=queue[cursor++]
+    for(const child of children.get(owner)||[])if(!visited.has(child)){visited.add(child);queue.push(child)}
+    for(const trace of links(owner,'allocated_to')){
+      const component=db.get(trace.to.id)
+      if(component?.kind!=='Component')continue
+      let item=components.get(component.id)
+      if(!item){item={component,allApproved:true,direct:0,indirect:0,inherited:0,inheritedFrom:[]};components.set(component.id,item)}
+      item.allApproved&&=trace.reviewState==='approved'
+      if(owner===r.id)item.direct++;else item.indirect++
+    }
+    for(const t of links(owner,'implemented_by')){
+      if(t.reviewState!=='stale'){if(owner===r.id)direct++;else indirect++}
+      const node=db.get(t.from.id)||{id:t.from.id,title:t.from.id}
+      for(const ref of t.anchors){
+        const anchor=db.get(ref.anchorId)
+        if(['approved','proposed'].includes(t.reviewState)&&anchor?.valid&&db.get(anchor.artifact)?.artifactKind==='rtl'){
+          const span=anchor.snapshot.span
+          const key=[Number(owner!==r.id),db.get(anchor.artifact)?.path||'',span.startLine,span.startColumn,anchor.id]
+          const previous=t.reviewState==='approved'?followKey:previewKey
+          if(preferRtlEndpoint(owner,r.id,t.reviewState,key,previous)){
+            if(t.reviewState==='approved'){followKey=key;followAnchor=anchor}
+            else{previewKey=key;previewAnchor=anchor}
+          }
+        }
+        let group=groups.get(ref.anchorId)
+        if(!group){group={anchor:db.get(ref.anchorId),refs:[],renderRefs:[],count:0,allApproved:true,anyApproved:false,anyProposed:false,anyDirect:false,anyIndirect:false,anyActive:false,anyStale:false};groups.set(ref.anchorId,group)}
+        group.count++
+        group.allApproved&&=t.reviewState==='approved'
+        group.anyApproved||=t.reviewState==='approved'
+        group.anyProposed||=t.reviewState==='proposed'
+        group.anyStale||=t.reviewState==='stale'
+        group.anyActive||=t.reviewState!=='stale'
+        group.anyDirect||=owner===r.id
+        group.anyIndirect||=owner!==r.id
+        const entry={ref,t,node}
+        if(group.refs.length<20)group.refs.push(entry)
+        if(t.reviewState==='approved'||t.reviewState==='proposed')group.renderRefs.push(entry)
+      }
+    }
+  }
+  for(const ancestor of ancestors(r.id,parents)){
+    for(const trace of links(ancestor,'allocated_to')){
+      const component=db.get(trace.to.id)
+      if(component?.kind!=='Component')continue
+      let item=components.get(component.id)
+      if(!item){item={component,allApproved:true,direct:0,indirect:0,inherited:0,inheritedFrom:[]};components.set(component.id,item)}
+      item.allApproved&&=trace.reviewState==='approved'
+      item.inherited++
+      let owners=inheritedOwners.get(component.id)
+      if(!owners){owners=new Set();inheritedOwners.set(component.id,owners)}
+      if(!owners.has(ancestor)){owners.add(ancestor);item.inheritedFrom.push(ancestor)}
+    }
+  }
+  const targets=[...groups.values()]
+  const value={direct,indirect,targets,followAnchor,previewAnchor,
+               followRanges:targets.filter(t=>t.anyApproved&&t.anchor?.valid).map(t=>t.anchor),
+               previewRanges:candidateRanges({targets,previewAnchor},previewAnchor?.artifact),
+               components:[...components.values()],
+               active:targets.filter(x=>x.anyActive).map(x=>x.anchor).filter(a=>a?.valid)}
+  // Keep a weighted LRU and at most one oversized result.
+  const weight=Math.max(1,components.size+targets.reduce((sum,target)=>sum+1+target.refs.length+target.renderRefs.length,0))
+  if(weight<=impactCacheBudget){
+    const previous=impactCache.get(r.id)
+    if(previous)impactCacheWeight-=previous.weight
+    impactCache.set(r.id,{revision:graphRevision,value,weight})
+    impactCacheWeight+=weight
+    while(impactCacheWeight>impactCacheBudget){
+      const [key,entry]=impactCache.entries().next().value
+      impactCache.delete(key);impactCacheWeight-=entry.weight
+    }
+  }else largeImpactEntry={id:r.id,value}
+  return value
+}
+const rtl=r=>implementation(r).active
+// Fetch only the window the user is approaching. The click still resolves
+// the current link and controls navigation and highlighting.
+function warmRelatedRtl(anchor){
+  const file=anchor?.valid&&db.get(anchor.artifact)
+  if(!file||file.artifactKind!=='rtl'||!Number.isInteger(file.lines))return
+  const first=sourceWindowFirst(line(anchor),file.lines,page)
+  sourceRows.warm('/api/lines/'+file.id+'/'+file.hash+'/'+first).catch(()=>{})
+  svContextCache.warm(file,first)
+  warmSourceMap(file.id,first,Math.min(page,file.lines-first+1))
+}
+// Preview only the first bounded window of a file approached in the picker.
+// Opening still checks the selected artifact and its current revision.
+function warmPickerFile(file){
+  if(!file?.hash||!Number.isSafeInteger(file.lines)||file.lines<1)return
+  sourceRows.warm('/api/lines/'+file.id+'/'+file.hash+'/1').catch(()=>{})
+  warmSourceMap(file.id,1,Math.min(page,file.lines))
+}
+function linkBar(r,result=implementation(r),offset=0){
+  const {targets,direct,indirect,active}=result
+  const total=result.targetCount??targets.length
+  const count=indirect?'<small>直接 '+direct+' · 子要求経由 '+indirect+' · '+(result.activeCount??active.length)+' 範囲</small>':''
+  const items=(result.remoteId?targets:targets.slice(offset,offset+100)).map(({anchor:a,refs,count,allApproved,anyApproved,anyProposed,anyDirect,anyIndirect,anyActive,anyStale},index)=>{
+    const ordinal=offset+index+1
+    const position=ordinal+'/'+total
+    const detail=refs.slice(0,20).map(({ref,t,node})=>t.id+' / '+short(node)+' · '+ref.role+' · '+t.reviewState).join(' | ')+
+      (count>20?' | 他 '+(count-20)+' 件':'')
+    if(!a?.valid)return '<small>'+position+' · '+esc(detail)+' 未解決</small>'
+    const file=db.get(a.artifact)
+    const direct=anyDirect??refs.some(x=>x.node.id===r.id)
+    const state=anyActive===false?'失効':anyApproved&&anyProposed?'承認済・候補':allApproved?'承認済':anyApproved?'承認済・要確認':'候補'
+    const origin=direct&&(anyIndirect??refs.some(x=>x.node.id!==r.id))?'直接・子要求経由':direct?'直接':'子要求経由'
+    const label=position+' · '+state+(anyStale&&anyActive?' · 失効を含む':'')+' · '+origin+
+      ' · '+(file?.path||a.artifact)+' L'+line(a)+' · '+refs[0].ref.role+' · rev '+(file?.revision??'未記録')
+    const context='profile '+snapshot.profileId+' · snapshot '+snapshot.snapshotId+' · '+detail
+    return '<button title="'+esc(context)+'" '+(anyActive===false?'disabled':'data-id="'+a.id+'"')+'>'+esc(label)+
+      (indirect?' · '+refs.slice(0,10).map(x=>short(x.node)).join(', ')+(count>10?' 他'+(count-10)+'件':''):'')+
+      '</button>'+
+      '<button class="link-reason" data-link-reasons="'+(index+(result.remoteId?0:offset))+'" aria-label="'+a.id+' の関連理由">根拠</button>'
+  }).join('')
+  const page=total>100?'<div class="link-pages"><button data-link-page="-1" '+(offset===0?'disabled':'')+'>前へ</button><small>'+
+    (offset+1)+'–'+Math.min(offset+100,total)+' / '+total+'</small><button data-link-page="1" '+
+    (offset+100>=total?'disabled':'')+'>次へ</button></div>':''
+  return count+(items||'直接リンクなし')+page
+}
+function interfaceBar(result){
+  if(!result.components.length)return ''
+  const cards=result.components.slice(0,20).map(({component,allApproved,direct,indirect,inherited,inheritedFrom})=>{
+    const check=component.typedComponent?.rtlCheck
+    const instance=component.typedComponent?.instanceCheck
+    const entries=Object.entries(check?.ports||{}).map(([name,port])=>{
+      const binding=instance?.ports?.[name]
+      const rowStatus=port.status!=='matched'?port.status:
+        (instance&&binding?.status!=='connected'?(binding?.status||'missing'): 'matched')
+      return [name,{...port,binding:binding?.expression??null,bindingStatus:binding?.status||
+        (instance?'missing':null),rowStatus}]
+    })
+    for(const [name,binding] of Object.entries(instance?.ports||{}))if(!Object.hasOwn(check?.ports||{},name))
+      entries.push([name,{status:'unknown_port',rowStatus:binding.status,binding:binding.expression,
+        bindingStatus:binding.status}])
+    const mismatches=entries.filter(([,port])=>port.rowStatus!=='matched')
+    const shown=[...mismatches.slice(0,100),...entries.filter(([,port])=>port.rowStatus==='matched')
+      .slice(0,Math.max(0,100-Math.min(mismatches.length,100)))]
+    const failed=check?.status==='mismatch'||instance?.status==='mismatch'
+    const unavailable=check?.status!=='matched'||instance?.status==='unsupported'
+    const status=failed?'差異あり':unavailable?'照合不能':'一致'
+    const state=failed?'bad':unavailable?'unknown':'good'
+    const label=check?.status==='matched'?entries.length+'端子':mismatches.length+'差異 / '+entries.length+'端子'
+    const allocation=(allApproved?'割当承認済':'割当候補')+
+      (inherited?' · 上位要求 '+inheritedFrom.map(id=>db.get(id)?.id||id).join(', ')+' からの割当候補':'')+
+      (indirect?' · 子要求経由 '+indirect:'')+(direct?' · 直接 '+direct:'')
+    const rows=shown.map(([name,port])=>'<div class="interface-row'+(port.rowStatus==='matched'?'':' port-diff')+'"><span>'+esc(name)+
+      '</span><span>'+esc(port.direction??'—')+' · '+esc(port.width??'—')+'</span><span>'+esc(port.rtlDirection??'—')+
+      ' · '+esc(port.rtlWidth??'—')+'</span>'+(instance?'<span>'+esc(port.binding??'—')+' · '+esc(port.bindingStatus||'missing')+'</span>':'')+
+      '<span>'+esc(port.rowStatus==='matched'?'一致':port.rowStatus)+'</span></div>').join('')
+    const more=entries.length>shown.length?'<small class="port-more">差異を優先して先頭'+shown.length+
+      '端子を表示（全'+entries.length+'端子）</small>':''
+    const instanceParameters=instance?.parameterMismatch?' · RTL parameter '+Object.entries(instance.parameters||{})
+      .map(([key,value])=>key+'='+value).join(', ')+' / Component '+Object.entries(instance.expectedParameters||{})
+      .map(([key,value])=>key+'='+value).join(', '):''
+    const instanceLabel=instance?' · Instance '+instance.instance+' '+(instance.status==='matched'?'接続一致':
+      instance.parameterMismatch?'parameter差異':'接続差異')+' ('+instance.path.join('.')+')'+instanceParameters:''
+    return '<details class="interface-card"'+(failed?' open':'')+'><summary><strong>'+esc(component.id)+'　'+esc(component.title||'')+
+      '</strong><span class="interface-state '+state+'">'+status+' · '+label+'</span><small>'+allocation+
+      esc(instanceLabel)+'</small></summary><div class="interface-table'+(instance?' has-instance':'')+'"><div class="interface-head"><span>Port</span><span>仕様</span><span>RTL</span>'+
+      (instance?'<span>接続信号</span>':'')+'<span>結果</span></div>'+
+      rows+more+'</div></details>'
+  }).join('')
+  return cards+(result.components.length>20?'<small class="port-more">先頭20 Componentを表示（全'+result.components.length+'件）</small>':'')
+}
+function patterns(r){
+  const remote=remotePatterns.get(r.id)
+  if(remote)return remote.ids.map(id=>db.get(id)).filter(Boolean)
+  if(patternCache.has(r.id)){
+    const cached=patternCache.get(r.id)
+    patternCache.delete(r.id);patternCache.set(r.id,cached)
+    return cached.value
+  }
+  const linked=links(r.id,'verified_by').map(t=>db.get(t.to.id)).filter(p=>p?.kind==='VerificationPattern')
+  const direct=patternsByRequirement.get(r.id)||[]
+  const result=[...new Map([...linked,...direct].map(p=>[p.id,p])).values()]
+  const weight=Math.max(1,result.length)
+  if(weight<=patternCacheBudget){
+    while(patternCacheWeight+weight>patternCacheBudget||patternCache.size>=patternCacheLimit){
+      const [oldest,entry]=patternCache.entries().next().value
+      patternCache.delete(oldest);patternCacheWeight-=entry.weight
+    }
+    patternCache.set(r.id,{value:result,weight})
+    patternCacheWeight+=weight
+  }
+  return result
+}
+function sva(p,cp){
+  if(deferredPatterns.has(p.id)){
+    if(cp){
+      if(selectedPattern===p.id&&selectedCheckpoint===cp)ensureRemoteField(p.id,'observed',cp,0)
+      const first=deferredPatterns.get(p.id).get('observed/'+cp)?.approvedFirst||{}
+      const anchors=[...Object.values(first),...loadedFieldAnchors(p.id,cp).map(item=>item.anchor)]
+      return [...new Map(anchors.map(a=>[a.id,a])).values()]
+    }
+    return [...deferredPatterns.get(p.id).values()].filter(f=>f.kind==='observed')
+      .flatMap(f=>[...Object.values(f.approvedFirst),...loadedFieldAnchors(p.id,f.field).map(i=>i.anchor)])
+  }
+  const key=p.id+'\0'+(cp||'')
+  const cached=svaCache.get(key)
+  if(cached){
+    svaCache.delete(key);svaCache.set(key,cached)
+    return cached.value
+  }
+  const value=[]
+  const fields=observedByCheckpoint.get(p.id)
+  for(const [field,traces] of checkpointEntries(fields,cp)){
+    for(const id of traces){
+      const anchor=db.get(id)
+      if(anchor?.valid)value.push(anchor)
+    }
+  }
+  const weight=Math.max(1,value.length)
+  if(weight<=svaCacheBudget){
+    svaCache.set(key,{value,weight})
+    svaCacheWeight+=weight
+    while(svaCacheWeight>svaCacheBudget){
+      const [oldest,entry]=svaCache.entries().next().value
+      svaCache.delete(oldest);svaCacheWeight-=entry.weight
+    }
+  }
+  return value
+}
+const checks = ps=>[...new Set(ps.flatMap(p=>sva(p)))]
+const anchorsOfKind=(anchors,kinds)=>anchors.filter(a=>kinds.includes(db.get(a.artifact)?.artifactKind))
+function compareSourceAnchors(a,b){
+  const x=a.snapshot.span,y=b.snapshot.span
+  const p=db.get(a.artifact)?.path||'',q=db.get(b.artifact)?.path||''
+  return (p<q?-1:p>q?1:0)||x.startLine-y.startLine||x.startColumn-y.startColumn||
+    (a.id<b.id?-1:a.id>b.id?1:0)
+}
+function firstCandidateCheck(pattern,checkpoint,kinds=['sva','checker','coverage']){
+  const includeStimulus=kinds.includes('test')||kinds.includes('uvm')
+  const deferred=deferredPatterns.get(pattern.id)
+  let best=null
+  const consider=anchor=>{
+    if(anchor?.valid&&kinds.includes(db.get(anchor.artifact)?.artifactKind)&&
+       (!best||compareSourceAnchors(anchor,best)<0))best=anchor
+  }
+  if(deferred){
+    for(const field of verificationSummaries(deferred,checkpoint,includeStimulus)){
+      for(const kind of kinds)consider(field.candidateFirst?.[kind])
+      for(const item of loadedFieldAnchors(pattern.id,field.field,field.kind))if(!item.approved)consider(item.anchor)
+    }
+    return best
+  }
+  const key=graphRevision+'|'+pattern.id+'|'+(checkpoint||'')+'|'+kinds.join(',')
+  if(candidateCheckCache.has(key))return candidateCheckCache.get(key)
+  const approved=approvedVerificationByCheckpoint.get(pattern.id)
+  for(const [field,ids] of checkpointEntries(observedByCheckpoint.get(pattern.id),checkpoint)){
+    const approvedIds=new Set(approved?.get(field)||[])
+    for(const id of ids)if(!approvedIds.has(id))consider(db.get(id))
+  }
+  if(includeStimulus){
+    for(const trace of outgoing.get(pattern.id+'/realized_by')||[]){
+      if(trace.reviewState==='approved'||checkpoint&&trace.from.fieldId!==checkpoint)continue
+      for(const ref of trace.anchors)consider(db.get(ref.anchorId))
+    }
+  }
+  candidateCheckCache.set(key,best)
+  if(candidateCheckCache.size>256)candidateCheckCache.delete(candidateCheckCache.keys().next().value)
+  return best
+}
+function approvedChecks(pattern,checkpoint,kinds=['sva','checker','coverage']){
+  if(deferredPatterns.has(pattern.id)){
+    const fields=deferredPatterns.get(pattern.id), result=[]
+    const includeStimulus=kinds.includes('test')||kinds.includes('uvm')
+    for(const field of verificationSummaries(fields,checkpoint,includeStimulus)){
+      for(const kind of kinds)if(field.approvedFirst[kind])result.push(field.approvedFirst[kind])
+      for(const item of loadedFieldAnchors(pattern.id,field.field,field.kind)){
+        if(item.approved&&kinds.includes(db.get(item.anchor.artifact)?.artifactKind))result.push(item.anchor)
+      }
+    }
+    if(checkpoint){
+      ensureRemoteField(pattern.id,'observed',checkpoint,0)
+      if(includeStimulus&&fields.has('stimulus/'+checkpoint))ensureRemoteField(pattern.id,'stimulus',checkpoint,0)
+    }
+    return [...new Map(result.map(a=>[a.id,a])).values()].sort(compareSourceAnchors)
+  }
+  const key='approved\0'+graphRevision+'\0'+pattern.id+'\0'+(checkpoint||'')+'\0'+kinds.join(',')
+  if(largeApprovedChecks?.key===key)return largeApprovedChecks.value
+  const cached=svaCache.get(key)
+  if(cached){svaCache.delete(key);svaCache.set(key,cached);return cached.value}
+  const fields=approvedVerificationByCheckpoint.get(pattern.id), result=[]
+  for(const [field,ids] of checkpointEntries(fields,checkpoint)){
+    for(const id of ids){
+      const anchor=db.get(id)
+      if(anchor?.valid&&kinds.includes(db.get(anchor.artifact)?.artifactKind))result.push(anchor)
+    }
+  }
+  const value=[...new Set(result)].sort(compareSourceAnchors), weight=Math.max(1,value.length)
+  if(weight<=svaCacheBudget){
+    svaCache.set(key,{value,weight});svaCacheWeight+=weight
+    while(svaCacheWeight>svaCacheBudget||svaCache.size>256){
+      const [oldest,entry]=svaCache.entries().next().value
+      svaCache.delete(oldest);svaCacheWeight-=entry.weight
+    }
+  }else largeApprovedChecks={key,value}
+  return value
+}
+
+// The overview needs a small sample, even when one requirement or pattern
+// has hundreds of thousands of links. Avoid materializing the full lists.
+function* previewPatterns(owner){
+  const remote=remotePatterns.get(owner)
+  if(remote){
+    for(const id of remote.ids.slice(0,256)){const p=db.get(id);if(p)yield p}
+    return
+  }
+  let inspected=0
+  for(const trace of links(owner,'verified_by')){
+    if(++inspected>256)return
+    const p=db.get(trace.to.id)
+    if(p?.kind==='VerificationPattern')yield p
+  }
+  for(const p of (patternsByRequirement.get(owner)||[]).slice(0,256))yield p
+}
+function previewObserved(pattern){
+  const result=[]
+  let inspected=0
+  for(const ids of observedByCheckpoint.get(pattern.id)?.values()||[]){
+    for(const id of ids){
+      if(++inspected>64||result.length===4)return result
+      const anchor=db.get(id)
+      const kind=anchor&&db.get(anchor.artifact)?.artifactKind
+      if(anchor?.valid&&['sva','checker','coverage'].includes(kind)&&!result.includes(anchor))result.push(anchor)
+    }
+    if(inspected>=64)return result
+  }
+  return result
+}
+
+const line = a=>a.snapshot.span.startLine
+const button = (id,label=id)=>'<button data-id="'+esc(id)+'">'+esc(label)+'</button>'
+const short = r=>r.id.replace(/^REQ-/,'')
+let current=firstRequirement, follow=true, pinned=null, raw=true, assertions=false
+let candidatePreview=false, candidateOwner=null, candidateFocus=null, rtlPrimaryAnchor=null
+let workNav=null
+bindLazyButton($('export-open'),async()=>{
+  const {setupReviewExport}=await import('../services/review-export.js')
+  setupReviewExport(snapshot,()=>current)
+},error=>{$('notice').textContent=error.message})
+let selectedPattern=null, selectedCheckpoint=null, matrixGap=null, leftPattern=false
+let leftRtlFollow=false, leftRtlAnchor=null, leftRtlRanges=[], leftRtlJumpId=null, leftRtlPreviewOwner=null
+let formattedMarkdown=true
+const linkState=new URLSearchParams(location.hash.slice(1))
+if((linkState.has('project')&&linkState.get('project')!==snapshot.projectId)||
+   (linkState.has('profile')&&linkState.get('profile')!==snapshot.profileId)){
+  for(const key of [...linkState.keys()])linkState.delete(key)
+  $('notice').textContent='URLのプロジェクトまたはプロファイルが起動中の設定と異なります。'
+}
+const linked=db.get(linkState.get('req'))
+if(snapshot.windowed&&linkState.has('req'))current=known.get(linkState.get('req'))||current
+if(snapshot.windowed)current=reqs.find(r=>r.id===linkState.get('req'))||current
+if(linked?.kind==='Requirement'){
+  current=linked
+  if(linkState.get('rev')===snapshot.snapshotId){
+    follow=linkState.has('follow')
+    candidatePreview=linkState.get('preview')==='1'
+    raw=linkState.has('raw')
+    formattedMarkdown=linkState.get('format')!=='source'
+    leftPattern=linkState.has('leftPattern')
+    leftRtlFollow=linkState.has('leftRtl')
+    assertions=linkState.has('sva')
+    rightKind=linkState.get('right')|| (assertions?'sva':'rtl')
+    selectedPattern=linkState.get('pattern')||null
+    selectedCheckpoint=linkState.get('checkpoint')||null
+    matrixGap=linkState.get('gap')||null
+  }else $('notice').textContent='表示中の版が変わりました。要求と関連を確認してください。'
+}
+let evidencePatternRequest=null
+function cancelEvidencePatternPage(){
+  evidencePatternRequest?.abort()
+  evidencePatternRequest=null
+}
+let swapped=false, stackedView=false, maxPane=null, restoring=false, restoreView=null, pos=-1, lastJump, urlTimer, linkOffset=0, linksImpact=null, linkRequest=null
+if(linkState.get('rev')===snapshot.snapshotId){
+  swapped=linkState.has('swapped')
+  if(['spec','right'].includes(linkState.get('pane')))maxPane=linkState.get('pane')
+}
+const visits=[], panes=['spec','rtl','verification'], historySourcePositions=new Map()
+let guideReady=false
+const modeViews=new Map()
+const modeRequirements=new Map()
+let modeResume=null
+function rememberModeView(){
+  const mode=workModeFor(rightKind)
+  modeRequirements.set(mode,current.id)
+  const key=current.id+'|'+mode
+  const pane=$('rtl'), source=mounted.get('rtl')
+  let position=null
+  if(source&&pane.contains(source.node)&&pane.getClientRects().length){
+    const base=Number(pane.firstElementChild?.classList.contains('paging'))
+    const top=pane.getBoundingClientRect().top
+    const index=firstRowAfter(source.rows.length,i=>pane.children[base+i]?.getBoundingClientRect().bottom??0,top+1)
+    const row=index>=0?pane.children[base+index]:null
+    if(row)position={art:source.art,hash:source.hash,line:source.first+index,
+      offset:row.getBoundingClientRect().top-top,x:pane.scrollLeft}
+  }
+  modeViews.delete(key)
+  modeViews.set(key,{kind:rightKind,pattern:selectedPattern,checkpoint:selectedCheckpoint,
+    scroll:$('verification').scrollTop,position})
+  if(modeViews.size>64)modeViews.delete(modeViews.keys().next().value)
+}
+const workModes=setupWorkModes($('work-mode'),$('work-area'),kind=>{
+  rememberModeView()
+  const target=db.get(modeRequirements.get(kind))
+  if(target?.kind==='Requirement'&&target.id!==current.id)choose(target)
+  const view=modeViews.get(current.id+'|'+kind)
+  modeResume=view?.position||null
+  if(view){selectedPattern=view.pattern;selectedCheckpoint=view.checkpoint}
+  setMobilePane('right')
+  selectRightKind(view?.kind||kind,true)
+  if(view&&!$('verification').hidden)$('verification').scrollTop=view.scroll
+})
+const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId},{
+  positions(){
+    const result={}
+    for(const id of ['spec','rtl','verification']){
+      const pane=$(id),view=mounted.get(id)
+      if(!pane.getClientRects().length)continue
+      const x=pane.scrollLeft,y=pane.scrollTop
+      if(!view||!pane.contains(view.node)){
+        if(id==='verification')result[id]={x,y}
+        continue
+      }
+      const base=Number(pane.firstElementChild?.classList.contains('paging'))
+      const top=pane.getBoundingClientRect().top
+      const index=firstRowAfter(view.rows.length,i=>pane.children[base+i]?.getBoundingClientRect().bottom??0,top+1)
+      const row=index>=0?pane.children[base+index]:null
+      if(row)result[id]={art:view.art,hash:view.hash,line:view.first+index,
+        offset:row.getBoundingClientRect().top-top,x,y}
+    }
+    return result
+  },
+  pick(){
+    const jump=$('jump');jump.focus()
+    try{jump.showPicker?.()}catch{}
+  },
+  next(){
+    const action=guideAction(rightKind,guideReady,selectedPattern,selectedCheckpoint)[0]
+    if(action==='rtl'){
+      // The guide explicitly labels candidate preview. Opening it never
+      // approves the link or changes the source files.
+      if(!$('candidate-preview').hidden&&!candidatePreview){
+        $('candidate-preview').click()
+        return
+      }
+      const candidate=$('links').querySelector('button[data-id]')
+      if(candidate){candidate.focus();candidate.scrollIntoView({block:'nearest'})}
+      else $('spec-trace-open').click()
+    }else if(action==='checkpoint'){
+      const button=document.querySelector('#verification .cp-select')
+      if(button)button.focus()
+      else $('status').textContent='この要求に検証チェックポイントはありません。'
+    }else{
+      const select=$('right-kind');select.value=action;select.dispatchEvent(new Event('change',{bubbles:true}))
+      select.focus()
+    }
+  }
+})
+document.addEventListener('scroll',event=>{
+  if(['spec','rtl','verification'].includes(event.target?.id))workGuide.capture()
+},true)
+for(const event of ['pointerdown','keydown','wheel','touchstart']){
+  document.addEventListener(event,()=>{workGuide.discard();modeResume=null},{capture:true,passive:true})
+}
+const historySession=crypto.randomUUID()
+let historySerial=0
+function bookmark(push=false, key=null){
+  if(!snapshot.snapshotId)return
+  const url=new URLSearchParams({project:snapshot.projectId,profile:snapshot.profileId,
+    req:current.id,rev:snapshot.snapshotId})
+  if(follow)url.set('follow','1')
+  if(candidatePreview)url.set('preview','1')
+  if(pinned)url.set('pin',pinned.id)
+  if(swapped)url.set('swapped','1')
+  if(stackedView)url.set('layout','stacked')
+  if(threePane)url.set('three','1')
+  if(maxPane)url.set('pane',maxPane)
+  if(raw)url.set('raw','1')
+  if(!formattedMarkdown)url.set('format','source')
+  if(leftPattern)url.set('leftPattern','1')
+  if(leftRtlFollow)url.set('leftRtl','1')
+  if(assertions)url.set('sva','1')
+  if(rightKind!=='rtl')url.set('right',rightKind)
+  if(selectedPattern)url.set('pattern',selectedPattern)
+  if(selectedCheckpoint)url.set('checkpoint',selectedCheckpoint)
+  if(matrixGap)url.set('gap',matrixGap)
+  if(lastJump?.id?.startsWith('JUMP-')&&lastJump.artifact&&lastJump.snapshot?.span){
+    const s=lastJump.snapshot.span
+    url.set('file',lastJump.artifact)
+    for(const [key,value] of Object.entries({sl:s.startLine,sc:s.startColumn,el:s.endLine,ec:s.endColumn}))
+      url.set(key,value)
+  }else if(lastJump?.id)url.set('anchor',lastJump.id)
+  workGuide.save(url.toString())
+  const state=key?{saelView:key}:window.history.state
+  if(push)window.history.pushState(state,'','#'+url)
+  else window.history.replaceState(state,'','#'+url)
+}
+function storeScroll(){
+  if(pos<0)return
+  const view=visits[pos]
+  view.scroll=panes.map(id=>[$(id).scrollLeft,$(id).scrollTop])
+  view.sourcePositions=Object.create(null)
+  for(const id of panes){
+    const source=mounted.get(id),pane=$(id)
+    if(!source||!pane.contains(source.node))continue
+    const position=visibleSourcePosition(pane,source.first)
+    if(position)view.sourcePositions[id]={...position,art:source.art,hash:source.hash}
+  }
+}
+function recordView(jump){
+  lastJump=jump
+  if(!restoring){
+    const prev=visits[pos]
+    if(!prev||prev.current!==current||prev.raw!==raw||prev.follow!==follow||prev.candidatePreview!==candidatePreview||
+       prev.pinned!==pinned||prev.swapped!==swapped||prev.stackedView!==stackedView||prev.threePane!==threePane||prev.assertions!==assertions||prev.rightKind!==rightKind||
+       prev.selectedPattern!==selectedPattern||prev.selectedCheckpoint!==selectedCheckpoint||prev.leftPattern!==leftPattern||
+       prev.leftRtlFollow!==leftRtlFollow||prev.leftRtlPreviewOwner!==leftRtlPreviewOwner||prev.matrixGap!==matrixGap||prev.jump!==jump||
+       prev.tabId!==(artifactTabs.current?.id||null)||prev.specTabId!==(specTabs.current?.id||null)||prev.maxPane!==maxPane){
+      storeScroll()
+      const key=historySession+'-'+(++historySerial)
+      visits.splice(++pos,Infinity,{key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,threePane,
+        priorCompare,priorRightKind,priorThreeLeft,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,leftRtlFollow,
+        leftRtlAnchor:leftRtlPreviewOwner?null:leftRtlAnchor,leftRtlPreviewOwner,matrixGap,jump,
+        tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane})
+      if(visits.length>128){visits.shift();pos--}
+      bookmark(pos>0,key)
+    }
+  }
+  $('back').disabled=pos<=0
+  $('next').disabled=pos===visits.length-1
+  clearTimeout(urlTimer)
+  urlTimer=setTimeout(()=>bookmark(),80)
+  $('workspace').classList.toggle('swapped',swapped)
+  $('workspace').classList.toggle('max-spec',maxPane==='spec')
+  $('workspace').classList.toggle('max-right',maxPane==='right')
+  for(const b of document.querySelectorAll('[data-max-pane]')){
+    b.textContent=maxPane===b.dataset.maxPane?'縮小':'最大化'
+    b.setAttribute('aria-pressed',String(maxPane===b.dataset.maxPane))
+  }
+  $('swap').classList.toggle('on',swapped)
+}
+async function restore(index){
+  cancelNavigation()
+  const view=visits[index]
+  if(!view)return
+  storeScroll()
+  pos=index
+  for(const [id,position] of Object.entries(view.sourcePositions||{}))historySourcePositions.set(id,position)
+  artifactTabs.activate(view.tabId)
+  artifactTabs.invalidate()
+  specTabs.activate(view.specTabId)
+  specTabs.invalidate()
+  for(const position of Object.values(view.sourcePositions||{})){
+    artifactTabs.restorePosition(position);specTabs.restorePosition(position)
+  }
+  ;({current,raw,follow,candidatePreview=false,pinned,swapped,stackedView=false,maxPane,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern=false,leftRtlFollow=false,leftRtlAnchor=null,matrixGap}=view)
+  leftRtlPreviewOwner=null;leftRtlJumpId=null;leftRtlRanges=[]
+  if(threePane)setThreePane(false,false)
+  const bounds=$('workspace').getBoundingClientRect()
+  if(view.threePane&&rightKind==='rtl'&&threePaneAvailable(bounds.width,bounds.height)){
+    setThreePane(true,false);priorCompare=view.priorCompare;priorRightKind=view.priorRightKind
+    if(view.priorThreeLeft)priorThreeLeft=view.priorThreeLeft
+  }
+  stackedView=view.stackedView||false
+  splitLayout.setOrientation(stackedView)
+  candidateOwner=null
+  restoring=true
+  restoreView=view
+  const token=navigation
+  if(selectedPattern&&remotePatterns.has(current.id)&&!remotePatterns.get(current.id).ids.includes(selectedPattern)){
+    try{await fetchPatternPage(current.id,{pattern:selectedPattern})}
+    catch(error){if(token===navigation)$('notice').textContent=error.message}
+    if(token!==navigation)return
+  }
+  scheduleRender(view.tabId||view.specTabId?undefined:view.jump)
+}
+window.addEventListener('pagehide',()=>{
+  if(workGuide.leaving())return
+  bookmark();workGuide.flush();storeScroll()
+  const positions={}
+  for(const [id,p] of Object.entries(visits[pos]?.sourcePositions||{})){
+    positions[id]={art:p.art,hash:p.hash,line:p.line,offset:p.scroll[1],x:p.scroll[0],y:0}
+  }
+  try{
+    sessionStorage.setItem('sael.source-reload',JSON.stringify({
+      revision:snapshot.snapshotId,hash:location.hash,positions}))
+  }catch{}
+})
+window.addEventListener('popstate',event=>{
+  const index=visits.findIndex(view=>view.key===event.state?.saelView)
+  if(index>=0){if(index!==pos)restore(index)}
+  else location.reload() // Recover from the URL when the in-memory history expired.
+})
+function moveHistory(index){
+  if(index<0||index>=visits.length)return
+  if(window.history.state?.saelView===visits[pos]?.key)window.history.go(index-pos)
+  else restore(index)
+}
+const order=new Map(reqs.map((r,i)=>[r.id,i]))
+const catalogOrder=new Map(records.filter(r=>r.kind==='Requirement').map((r,i)=>[r.id,i]))
+const windowSize=48
+let start=-1
+function displayList(r){
+  const pane=$('spec'), index=order.get(r.id)
+  if(snapshot.windowed&&index===undefined&&catalogOrder.has(r.id)){
+    pane.innerHTML='<article class="active"><small>'+esc(r.id)+'</small><strong>'+esc(r.title)+'</strong>'+esc(r.statement||'')+'</article>'
+    return
+  }
+  if(index===undefined&&snapshot.windowed){
+    pane.innerHTML='<article><small>'+esc(r.id)+'</small><strong>'+esc(r.title)+'</strong>'+esc(r.statement||'')+'</article>'
+    return
+  }
+  if(start<0||index<start||index>=start+windowSize||renderedListRevision!==listRevision){
+    start=Math.max(0,Math.min(reqs.length-windowSize,index-16))
+    const slice=reqs.slice(start,start+windowSize)
+    pane.innerHTML=(start?button('prevReq','↑ 前の要求'):'')+slice.map(q=>
+      '<article tabindex="0" role="button" aria-label="要求 '+esc(q.id)+' '+esc(q.title)+'" data-id="'+q.id+'" class="'+(q.parent?'child':'')+'"><small>'+q.id+
+      (spec(q).length?'　·　L'+line(spec(q)[0]):Object.hasOwn(q,'sourceAnchors')?'　版不一致':'　詳細読込前')+'</small><strong>'+esc(q.title)+'</strong>'+esc(q.statement||'')+'</article>').join('')+
+      (start+windowSize<reqs.length?button('nextReq','↓ 次の要求'):'')
+    renderedListRevision=listRevision
+  }
+  pane.querySelector('.active')?.classList.remove('active')
+  pane.children[index-start+Number(start>0)].classList.add('active')
+}
+let optionKeys, extraOption=null
+function options(list){
+  extraOption=null
+  optionKeys=new Set(list.map(r=>r.id))
+  $('jump').innerHTML=list.map(r=>'<option value="'+r.id+'">'+r.id+'　'+esc(r.title)+'</option>').join('')
+}
+function ensureJumpOption(r){
+  if(optionKeys.has(r.id))return
+  if(extraOption){
+    optionKeys.delete(extraOption.value)
+    extraOption.remove()
+  }
+  extraOption=new Option(r.id+'　'+r.title,r.id)
+  $('jump').prepend(extraOption)
+  optionKeys.add(r.id)
+}
+options(reqs.slice(0,100))
+if(reqs.length>100){
+  const search=document.createElement('input')
+  search.type='search'
+  search.placeholder='要求ID・名称で検索'
+  $('jump').before(search)
+  let searchTicket=0, searchTimer
+  worker.addEventListener('message',({data})=>{
+    if(data?.type!=='search'||data.ticket!==searchTicket)return
+    options(data.items)
+    $('jump').selectedIndex=-1
+  })
+  search.oninput=()=>{
+    clearTimeout(searchTimer)
+    const ticket=++searchTicket,term=search.value
+    searchTimer=setTimeout(()=>worker.postMessage({type:'search',ticket,term}),80)
+  }
+  search.onkeydown=e=>{if(e.key==='Enter'&&$('jump').options.length){
+    const item=db.get($('jump').options[0].value)||known.get($('jump').options[0].value)
+    if(item)choose(item)
+  }}
+}
+// Keep input handling separate from painting. A burst of selections paints
+// only the last state once per frame, and no synchronous render is duplicated.
+let renderPending=false
+let pendingJump=null
+let lastAutoRTL=null
+let explicitRTL=null
+let lastAutoSVA=null
+let lastAutoTest=null
+let explicitSVA=null
+let explicitTest=null
+function scheduleRender(jump){
+  pendingJump=jump
+  if(renderPending)return
+  renderPending=true
+  // Coalesce changes made by the current event handler without waiting for
+  // another animation frame before starting source reads and DOM updates.
+  queueMicrotask(cycle)
+}
+function cycle(){
+  renderPending=false
+  if(snapshot.windowed&&!loaded.has(current.id)){
+    const selected=current, token=navigation
+    pendingJump=null
+    pendingWindow=new AbortController()
+    $('review-open').disabled=true
+    $('status').textContent=selected.id+'　関連を取得中…'
+    fetchWindow(selected.id,pendingWindow.signal).then(()=>{
+      if(token===navigation&&current===selected){
+        pendingWindow=null
+        $('review-open').disabled=false
+        scheduleRender()
+      }
+    }).catch(()=>{
+      if(token===navigation&&current===selected){
+        cancelNavigation()
+        $('jump').value=current.id
+        failedWindow()
+      }
+    })
+    return
+  }
+  const jump=pendingJump
+  pendingJump=null
+  const started=renderMetrics?performance.now():0
+  render(jump)
+  if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:render-phase',{
+    detail:{phase:'render',ms:performance.now()-started}}))
+}
+function choose(r){
+  candidateFocus=null
+  workGuide.start()
+  workGuide.discard()
+  hitFromSearch=false
+  explicitRTL=null
+  explicitTest=null
+  lastAutoRTL=null
+  explicitSVA=null
+  lastAutoSVA=null
+  lastAutoTest=null
+  workNav?.select(r.id)
+  if(r?.kind==='Requirement')setMobilePane('spec')
+  clearSearchHighlight()
+  hitRequest++
+  hitController?.abort()
+  hitController=null
+  cancelNavigation()
+  if(current?.id!==r?.id){selectedPattern=null;selectedCheckpoint=null}
+  matrixGap=null
+  current=r
+  if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:selection-start',{detail:{id:r.id}}))
+  window.dispatchEvent(new CustomEvent('sael:requirement-change'))
+  for(const [id,request] of requests)if(id!=='rtl'||!pinned)request.abort()
+  // Start the resolved specification read while the relationship window is
+  // loading. The full render replaces this single-range preview on hydration.
+  const preview=r.sourcePreview
+  if(snapshot.windowed&&!loaded.has(r.id)&&preview?.valid&&raw&&!leftPattern&&!specTabs.current){
+    const file=db.get(preview.artifact)
+    if(file){
+      const first=sourceWindowFirst(line(preview),file.lines,page)
+      const count=Math.min(page,file.lines-first+1)
+      sourceRows.warm('/api/lines/'+file.id+'/'+file.hash+'/'+first).catch(()=>{})
+      warmSourceMap(file.id,first,count)
+      warmFenceContext(file,first)
+    }
+    load('spec',preview.artifact,[preview],line(preview))
+  }
+  scheduleRender()
+}
+const syntaxWindows=new WeakMap()
+function syntaxForWindow(rows,initial={}){
+  const key=Number(!!initial.block)*2+Number(!!initial.string)
+  let variants=syntaxWindows.get(rows)
+  if(!variants){variants=new Map();syntaxWindows.set(rows,variants)}
+  if(!variants.has(key))variants.set(key,svWindowAnalysis(rows,initial))
+  return variants.get(key)
+}
+async function prepareSyntaxForWindow(rows,initial,signal){
+  const key=Number(!!initial.block)*2+Number(!!initial.string)
+  let variants=syntaxWindows.get(rows)
+  if(!variants){variants=new Map();syntaxWindows.set(rows,variants)}
+  if(variants.has(key))return variants.get(key)
+  const analysis=await prepareSvAnalysis(rows,initial,signal)
+  if(!signal.aborted)variants.set(key,analysis)
+  return analysis
+}
+const mounted=new Map()
+const sourceLocations=setupSourceLocations({spec:$('spec'),rtl:$('rtl'),verification:$('verification')},id=>mounted.get(id),
+  (id,view,anchor)=>load(id,view.art,view.inputActive,anchor.snapshot.span.startLine,false,null,view.archiveFile))
+const svFolding=setupSvFolding({button:$('sv-fold-enable'),getView:()=>mounted.get('rtl'),request:fetch,session:()=>snapshot.session,
+  jump:line=>{const view=mounted.get('rtl');if(view)load('rtl',view.art,view.inputActive,line)}})
+$('rtl').addEventListener('sv-fold-changed',()=>{
+  edgeWindowRows.invalidate(mounted.get('rtl'))
+  queueRemoteEdges()
+})
+const searchArtifacts=createArtifactCatalog(()=>snapshot.records)
+$('interaction-preview-open').hidden=!snapshot.interactionPreview
+bindLazyButton($('interaction-preview-open'),async()=>{
+  const {setupInteractionPreview}=await import('../features/operation-combination/interaction-preview.mjs')
+  setupInteractionPreview($('interaction-preview-open'),{request:fetch,snapshot,artifactCatalog:searchArtifacts})
+},error=>{$('notice').textContent=error.message})
+const inventoryButton=document.createElement('button')
+const planButton=document.createElement('button')
+planButton.textContent='検証計画'
+$('verification-commands').append(planButton)
+bindLazyButton(planButton,async()=>{
+  const {setupVerificationPlan}=await import('../features/verification-plan/verification-plan.mjs')
+  setupVerificationPlan(planButton,{request:fetch,snapshot,openRequirement:async id=>{
+    try{
+      if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,new AbortController().signal)
+      await openCatalogItem(id)
+    }catch(error){$('notice').textContent=error.message}
+  }})
+})
+inventoryButton.textContent='原文棚卸し'
+inventoryButton.hidden=!files.some(file=>file.artifactKind==='spec')
+$('decision-preview-open').before(inventoryButton)
+bindLazyButton(inventoryButton,async()=>{
+  const {setupSourceInventory}=await import('../services/source-inventory.mjs')
+  setupSourceInventory(inventoryButton,{request:fetch,snapshot,files})
+})
+const arbitrationButton=document.createElement('button')
+arbitrationButton.textContent='Arbitration契約'
+arbitrationButton.hidden=!files.some(file=>file.artifactKind==='spec')
+inventoryButton.after(arbitrationButton)
+bindLazyButton(arbitrationButton,async()=>{
+  const {setupArbitrationContract}=await import('../features/contracts/arbitration-contract.mjs')
+  setupArbitrationContract(arbitrationButton,{request:fetch,snapshot,files})
+})
+const dftButton=document.createElement('button')
+dftButton.textContent='DFT契約'
+arbitrationButton.after(dftButton)
+bindLazyButton(dftButton,async()=>{
+  const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
+  setupDftContract(dftButton,{request:fetch,snapshot})
+})
+const patternVerdictButton=document.createElement('button')
+patternVerdictButton.textContent='検証パタン判定'
+dftButton.after(patternVerdictButton)
+bindLazyButton(patternVerdictButton,async()=>{
+  const {setupPatternVerdict}=await import('../features/verification-plan/verification-pattern-detail.mjs')
+  setupPatternVerdict(patternVerdictButton,{request:fetch,snapshot})
+})
+const referenceScoreboardButton=document.createElement('button')
+referenceScoreboardButton.textContent='参照モデル独立性'
+patternVerdictButton.after(referenceScoreboardButton)
+bindLazyButton(referenceScoreboardButton,async()=>{
+  const {setupReferenceScoreboard}=await import('../features/verification-plan/reference-scoreboard.mjs')
+  setupReferenceScoreboard(referenceScoreboardButton,{request:fetch,snapshot})
+})
+$('decision-preview-open').hidden=!snapshot.decisionPreview
+bindLazyButton($('decision-preview-open'),async()=>{
+  const {setupDecisionPreview}=await import('../features/decision-table/decision-preview.mjs')
+  setupDecisionPreview($('decision-preview-open'),{request:(...args)=>fetch(...args),snapshot})
+},error=>{$('notice').textContent=error.message})
+bindLazyButton($('sv-outline-open'),async()=>{
+  const {setupSvOutline}=await import('../rendering/sv-outline.mjs')
+  setupSvOutline($('sv-outline-open'),{
+    getView:()=>rightKind==='rtl'&&!mounted.get('rtl')?.archiveFile?mounted.get('rtl'):null,
+    jump:line=>{
+      const view=mounted.get('rtl')
+      if(view&&rightKind==='rtl')load('rtl',view.art,view.inputActive,line)
+    },
+    request:fetch,session:()=>snapshot.session
+  })
+},error=>{$('notice').textContent=error.message})
+bindLazyButton($('code-minimap-toggle'),async()=>{
+  const {setupCodeMinimap}=await import('../rendering/code-minimap.mjs')
+  setupCodeMinimap($('code-minimap-toggle'),()=>rightKind==='rtl'?mounted.get('rtl'):null,(view,line)=>load('rtl',view.art,view.inputActive,line,false,null,view.archiveFile),()=>snapshot.session,view=>{
+    const owner=remoteRangeOwners.get(view.inputActive)
+    if(!owner||!/^(?:(?:ia|ip):)?[A-Z][A-Z0-9_-]*$/.test(owner))return null
+    const state=owner.startsWith('ia:')?'approved':owner.startsWith('ip:')?'proposed':'all'
+    const rid=owner.replace(/^(?:ia|ip):/,'')
+    return browse+'impact-overview/'+rid+'?'+new URLSearchParams({artifact:view.file.id,hash:view.file.hash,state})
+  })
+},error=>{$('notice').textContent=error.message})
+const detachedWindows=new Map()
+let searchHighlight=null
+function clearSearchHighlight(){
+  if(!searchHighlight)return
+  for(const [id,view] of mounted)if(view.art===searchHighlight.artifact)mounted.delete(id)
+  searchHighlight=null
+}
+// Repeated comparisons revisit distinct windows. Keep source text in memory
+// within a byte budget so those revisits avoid another HTTP read.
+const pages=createSourcePageCache({maxPages:64,maxBytes:8*1024*1024}), requests=new Map(), positions=new Map(), epochs=new Map()
+// implementation() returns a stable active-range array from the impact LRU.
+// Reuse its per-file filter and high-fanout interval index across selections;
+// WeakMap keeps old graph revisions collectible when their cache entries age out.
+const rangeRenderCache=new WeakMap()
+const rangeArtifactGroups=createArtifactGroups()
+let renderMetrics=false
+async function enableRenderMetrics(initialStartup){
+  const {setupRenderMetrics}=await import('../rendering/render-metrics.mjs')
+  if(renderMetrics)return
+  setupRenderMetrics(snapshot,{initialStartup,onStop:()=>{
+    renderMetrics=false
+    showMetricsEnable()
+  }})
+  renderMetrics=true
+}
+function showMetricsEnable(){
+  const enable=document.createElement('button')
+  enable.textContent='描画計測を有効化'
+  document.querySelector('footer').append(enable)
+  enable.onclick=async()=>{
+    enable.disabled=true
+    try{await enableRenderMetrics(false);enable.remove()}
+    catch(error){enable.disabled=false;$('notice').textContent='描画計測を開始できませんでした。'}
+  }
+}
+if(new URLSearchParams(location.search).get('metrics')==='1')await enableRenderMetrics(true)
+else showMetricsEnable()
+const highlightJobs=createHighlightJobs(()=>new Worker('/workers/highlight-worker.js',{type:'module'}))
+const sourceLoadTickets=new Map()
+const paneCenterEpochs=new Map()
+const cancelHighlight=pane=>highlightJobs.cancel(pane)
+const prepareHighlight=(...args)=>highlightJobs.run(...args)
+window.addEventListener('pagehide',()=>highlightJobs.close())
+const sourceMaps=new Map()
+const pendingSourceMaps=new Map()
+function warmSourceMap(artifact,first,count){
+  if(!snapshot.lazyAnchors)return
+  const key=artifact+'/'+first+'/'+count
+  if(sourceMaps.has(key)||pendingSourceMaps.has(key)||pendingSourceMaps.size>=3)return
+  const query=new URLSearchParams({artifact,first:String(first),last:String(first+count-1)})
+  const task=fetch(browse+'source-map?'+query).then(response=>{
+    if(!response.ok)throw Error('source map')
+    return response.json()
+  }).then(lines=>{
+    const mapped=new Set(lines)
+    if(sourceMaps.size>=128)sourceMaps.delete(sourceMaps.keys().next().value)
+    sourceMaps.set(key,mapped)
+    return mapped
+  }).finally(()=>pendingSourceMaps.delete(key))
+  pendingSourceMaps.set(key,task)
+  task.catch(()=>{})
+}
+const fenceContexts=new Map()
+const pendingFenceContexts=new Map()
+function warmFenceContext(file,first){
+  if(!formattedMarkdown||file.artifactKind!=='spec'||first<=1)return
+  const key=file.id+'/'+file.hash+'/'+first
+  if(fenceContexts.has(key)||pendingFenceContexts.has(key)||pendingFenceContexts.size>=3)return
+  const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first),blocks:'1',math:'1'})
+  const task=fetch('/api/v1/markdown-context?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
+    .then(response=>{if(!response.ok)throw Error('Markdown context');return response.json()})
+    .then(state=>{
+      if(fenceContexts.size>=128&&!fenceContexts.has(key))fenceContexts.delete(fenceContexts.keys().next().value)
+      fenceContexts.set(key,state)
+      return state
+    }).finally(()=>pendingFenceContexts.delete(key))
+  pendingFenceContexts.set(key,task)
+  task.catch(()=>{})
+}
+const prefetchedRangeData=createDisplaySpanCache()
+// Share in-flight range responses between scroll prefetch and foreground jumps.
+const displaySpanReads=createSourceRowLoader({has:()=>false},async(url,signal)=>
+  readDisplaySpans(await fetch(url,{signal})))
+const svContextCache=createSvContextCache(async(file,first,signal)=>{
+  const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
+  const response=await fetch('/api/v1/sv-context?'+query,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+  if(!response.ok)throw Error('コードの構文表示に必要な前後状態を取得できません。')
+  return response.json()
+})
+async function fetchSourceRows(url,signal){
+  const early=startupReads.get(url)
+  if(early){
+    const result=await early
+    startupReads.delete(url)
+    if(result)return result
+  }
+  const response=await fetch(url,{signal})
+  if(response.status===422)return {status:422,rows:[]}
+  if(!response.ok)throw Error(response.status)
+  return {status:response.status,rows:await response.json()}
+}
+const sourceRows=createSourceRowLoader(pages,fetchSourceRows)
+const sourcePreviews=createSourcePreviewLoader(async(url,signal)=>{
+  const response=await fetch(url,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+  if(!response.ok)throw Error(response.status)
+  return response.json()
+})
+const centerPane=createPaneCenterQueue()
+function rememberDetachedWindow(id,prior,pane){
+  if(!prior?.windowKey||!pane.contains(prior.node))return
+  let cache=detachedWindows.get(id)
+  if(!cache){cache=createDetachedWindowCache();detachedWindows.set(id,cache)}
+  cache.set(prior.windowKey,Array.from(pane.childNodes),prior.rows,prior.syntaxAnalysis?.tokens)
+}
+const sourceLoadQueue=createSourceLoadQueue()
+function cancelSourceLoad(id){
+  sourceLoadQueue.forget(id)
+  sourceLoadTickets.set(id,(sourceLoadTickets.get(id)||0)+1)
+  requests.get(id)?.abort()
+}
+function load(id,art,active,requested,preserveScroll=false,windowMove=null,archiveFile=null){
+  const reusable=requested==null&&!windowMove&&!requests.get(id)?.signal.aborted
+  const key=[art,active,preserveScroll,archiveFile,current?.id,currentSourcePage(),formattedMarkdown,
+    rightKind,rtlPrimaryAnchor?.id]
+  return sourceLoadQueue.run(id,key,
+    ()=>loadSource(id,art,active,requested,preserveScroll,windowMove,archiveFile),reusable)
+}
+async function loadSource(id,art,active,requested,preserveScroll=false,windowMove=null,archiveFile=null){
+  const centerEpoch=paneCenterEpochs.get(id)||0
+  const page=currentSourcePage()
+  const started=renderMetrics?performance.now():0
+  const metricSelection=renderMetrics?current?.id:null
+  const metricHydrated=renderMetrics&&(!snapshot.windowed||loaded.has(metricSelection))
+  const loadTicket=(sourceLoadTickets.get(id)||0)+1
+  sourceLoadTickets.set(id,loadTicket)
+  rangeArtifactGroups.supersede(id,active)
+  const notifyRendered=(first,linked)=>{
+    if(renderMetrics)requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(current?.id===metricSelection&&sourceLoadTickets.get(id)===loadTicket)
+        window.dispatchEvent(new CustomEvent('sael:pane-rendered',{detail:{
+          requirementId:metricSelection,pane:id,artifact:art,first,windowMove:!!windowMove,
+          linked,hydrated:metricHydrated,painted:id==='rtl'&&linked&&hasVisibleSourcePaint(pane)
+        }}))
+    }))
+  }
+  const running=highlightJobs.get(id)
+  if(running&&(running.owner!==active||running.artifact!==art))cancelHighlight(id)
+  const file=archiveFile||db.get(art), pane=$(id)
+  const primary=id==='rtl'&&rightKind==='rtl'&&!artifactTabs.current&&rtlPrimaryAnchor?.artifact===art?
+    rtlPrimaryAnchor:null
+  // Range grouping and highlighting may take several frames. Release the
+  // previous network reads immediately while the new indexes are prepared.
+  const previousRequest=requests.get(id)
+  if(supersedesSourceRequest(previousRequest,art,active,primary?.id,requested,windowMove))
+    previousRequest.abort()
+  if(!file){
+    requests.get(id)?.abort();mounted.delete(id);pane.textContent='対象ファイルなし'
+    const name=pane.parentNode.querySelector('h2 small')
+    if(name){name.textContent='対象ファイルなし';name.removeAttribute('title')}
+    const identity=pane.parentNode.querySelector('[data-source-identity]')
+    if(identity)identity.hidden=true
+    return
+  }
+  const historyPosition=historySourcePositions.get(id)
+  if(historyPosition?.art===art&&historyPosition.hash===file.hash&&historyPosition.line<=file.lines){
+    requested=historyPosition.line
+    preserveScroll=false
+    windowMove={first:sourceWindowFirst(requested,file.lines,page),anchor:requested,
+      offset:historyPosition.scroll[1],x:historyPosition.scroll[0]}
+  }else if(historyPosition)historySourcePositions.delete(id)
+  const modePosition=id==='rtl'&&modeResume?.art===art&&modeResume.hash===file.hash?modeResume:null
+  if(!historyPosition&&modePosition&&modePosition.line<=file.lines){
+    requested=modePosition.line
+    windowMove={first:sourceWindowFirst(requested,file.lines,page),anchor:requested,
+      offset:modePosition.offset,x:modePosition.x}
+  }
+  let resume=historyPosition?.art===art&&historyPosition.hash===file.hash?null:workGuide.peek(id,art,file.hash)
+  const resumedView=mounted.get(id)
+  if(resume&&resumedView&&requested!=null){workGuide.take(id,art,file.hash);resume=null}
+  else if(resume&&resume.line<=file.lines&&(!resumedView||resumedView.inputActive!==active)){
+    requested=resume.line
+    windowMove={first:sourceWindowFirst(resume.line,file.lines,page),anchor:resume.line,
+      offset:resume.offset,x:resume.x}
+  }else resume=null
+  const inputActive=active, remoteOwner=remoteRangeOwners.get(inputActive)
+  let byArtifact=rangeRenderCache.get(active)
+  if(!byArtifact){byArtifact=new Map();rangeRenderCache.set(active,byArtifact)}
+  let renderedRanges=byArtifact.get(art)
+  if(!renderedRanges){
+    let ranges
+    if(active.length>5000){
+      let groups
+      try{groups=await rangeArtifactGroups.read(id,active,loadTicket)}
+      catch(error){if(error.name==='AbortError')return;throw error}
+      if(sourceLoadTickets.get(id)!==loadTicket)return
+      ranges=groups.get(art)||[]
+    }else ranges=active.filter(a=>a.artifact===art)
+    // Build a compact index for selected anchors only. Querying the global
+    // interval index per row can enumerate thousands of unrelated overlaps.
+    let index=null
+    if(ranges.length>5000){
+      const pendingIndex=prepareHighlight(id,art,ranges,inputActive)
+      renderedRanges={active:ranges,pending:pendingIndex}
+      byArtifact.set(art,renderedRanges)
+      try{index=await pendingIndex}
+      catch(error){
+        if(byArtifact.get(art)===renderedRanges)byArtifact.delete(art)
+        if(error.name!=='AbortError')pane.textContent=error.message
+        return
+      }
+      renderedRanges.index=index
+      delete renderedRanges.pending
+    }else if(ranges.length>intervalIndexThreshold)index=buildHighlightIndex(art,ranges)
+    if(!renderedRanges){
+      renderedRanges={active:ranges,index}
+      byArtifact.set(art,renderedRanges)
+    }
+  }
+  if(renderedRanges.pending){
+    try{await renderedRanges.pending}catch{return}
+  }
+  if(sourceLoadTickets.get(id)!==loadTicket)return
+  active=renderedRanges.active
+  let selectedIndex=renderedRanges.index
+  const name=pane.parentNode.querySelector('h2 small')
+  if(name){if(name.textContent!==file.path)name.textContent=file.path;name.title=file.path}
+  if(name){
+    let identity=pane.parentNode.querySelector('[data-source-identity]')
+    if(!identity){
+      identity=document.createElement('small')
+      identity.dataset.sourceIdentity=''
+      identity.className='source-identity'
+      identity.tabIndex=0
+      name.after(identity)
+    }
+    const revision=file.revision??'未記録'
+    const label='rev '+revision+' · '+(file.hash||'').slice(0,8)
+    const detail=file.path+' · revision '+revision+' · SHA-256 '+(file.hash||'未記録')+
+      ' · snapshot '+snapshot.snapshotId+' · profile '+snapshot.profileId
+    if(identity.textContent!==label)identity.textContent=label
+    identity.title=detail
+    identity.setAttribute('aria-label',detail)
+    identity.hidden=false
+  }
+  const prior=mounted.get(id)
+  const retainSlidingWindow=!!windowMove&&prior?.art===art&&prior.hash===file.hash&&pane.contains(prior.node)
+  // A cached impact reuses the same file-local ranges. Unrelated UI updates
+  // need no source fetch, set construction, HTML generation or scroll change.
+  const pending=requests.get(id)
+  // A render following an explicit jump must retain the target until its
+  // centering frame has run, even if a hydration render supersedes the load.
+  if(!windowMove&&requested==null&&pending?.jump&&pending.jumpArt===art&&pending.jumpOwner===current?.id)
+    requested=pending.jumpLine
+  if(!windowMove&&requested==null&&prior?.pageSize===page&&prior.art===art&&prior.hash===file.hash&&
+    prior.formattedMarkdown===formattedMarkdown&&prior.inputActive===inputActive&&prior.primary?.id===primary?.id&&pane.contains(prior.node)&&
+    (!pending?.loading||pending.renderActive===inputActive)){
+    notifyRendered(prior.first,prior.active.length>0||!!prior.highlightIndex?.packed?.length)
+    return
+  }
+  const epoch=(epochs.get(id)||0)+1
+  epochs.set(id,epoch)
+  const target=requested??(active.length?line(active[0]):positions.get(art)||1)
+  const columnOwner=linkedColumnRequests.get(id)
+  const columnInWindow=windowMove&&columnOwner&&columnOwner.line>=windowMove.first&&columnOwner.line<windowMove.first+page
+  if(columnOwner&&(columnOwner.art!==art||columnOwner.hash!==file.hash||
+    (windowMove?!columnInWindow:columnOwner.line!==target)||archiveFile)){
+    columnOwner.controller.abort()
+    linkedColumnRequests.delete(id)
+    linkedColumnPanels.get(id).hidden=true
+  }
+  if(name&&file.documentSource){
+    const key=art+':'+target
+    name.dataset.documentLocation=key
+    fetch('/api/document-location/'+snapshot.snapshotId+'/'+art+'?line='+target)
+      .then(r=>r.ok?r.json():null).then(data=>{
+        if(!data||name.dataset.documentLocation!==key)return
+        const unit=data.location?.unit
+        const label=unit?(data.format==='pdf'?' p.':' 段落 ')+unit:''
+        name.textContent=file.path+' · '+data.path+label+' · 版 '+data.documentHash.slice(0,12)+(data.stale?' · 要更新':'')
+        name.title=name.textContent
+      }).catch(()=>{})
+  }else if(name)delete name.dataset.documentLocation
+  const savedScroll=preserveScroll&&prior?.art===art?[pane.scrollLeft,pane.scrollTop]:null
+  const keep=!windowMove&&prior?.pageSize===page&&prior.art===art&&prior.hash===file.hash&&
+    prior.formattedMarkdown===formattedMarkdown&&pane.contains(prior.node)&&
+    target>=prior.first&&target<prior.first+prior.rows.length
+  const first=windowMove?windowMove.first:keep?prior.first:sourceWindowFirst(target,file.lines,page)
+  positions.set(art,target)
+  requests.get(id)?.abort()
+  const controller=new AbortController()
+  controller.renderActive=inputActive
+  controller.renderArt=art
+  controller.renderPrimary=primary?.id
+  controller.jump=!windowMove&&requested!=null
+  controller.jumpArt=art;controller.jumpLine=target;controller.jumpOwner=current?.id
+  requests.set(id,controller)
+  const expectedRows=Math.min(page,file.lines-first+1)
+  // The lexical state depends on the file and first line, not on the source
+  // response. Fetch it alongside rows and link metadata.
+  const priorSyntax=prior?.art===art&&prior.hash===file.hash?prior.syntaxStates?.[first-prior.first]:null
+  const contextTask=!['spec','log'].includes(file.artifactKind)&&!priorSyntax&&first>1&&
+    !(keep&&prior.rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed)?
+    svContextCache.read(file,first,controller.signal).then(value=>({value}),error=>({error})):null
+  const measureTask=(phase,task)=>{
+    if(!renderMetrics)return task
+    const begin=performance.now()
+    return task.finally(()=>window.dispatchEvent(new CustomEvent('sael:render-phase',{
+      detail:{phase:id+'-'+phase,ms:performance.now()-begin}})))
+  }
+  // Independent metadata requests share cancellation with the source request.
+  const json=async(url,headers)=>{
+    const response=await fetch(url,{signal:controller.signal,headers})
+    if(!response.ok)throw Error('metadata')
+    return response.json()
+  }
+  const remember=(cache,key,value,limit)=>{
+    if(cache.size>=limit&&!cache.has(key))cache.delete(cache.keys().next().value)
+    cache.set(key,value)
+    return value
+  }
+  const mapTask=async()=>{
+    if(archiveFile)return new Set()
+    if(!snapshot.lazyAnchors)return null
+    if(keep)return prior.mappedLines
+    const key=art+'/'+first+'/'+expectedRows
+    if(sourceMaps.has(key))return sourceMaps.get(key)
+    const query=new URLSearchParams({artifact:art,first:String(first),last:String(first+expectedRows-1)})
+    let lines
+    if(pendingSourceMaps.has(key)){
+      try{lines=await pendingSourceMaps.get(key)}
+      catch(error){if(controller.signal.aborted)throw error}
+    }
+    if(!lines)lines=new Set(await json(browse+'source-map?'+query))
+    if(controller.signal.aborted)return null
+    return remember(sourceMaps,key,lines,128)
+  }
+  const rangeTask=async()=>{
+    if(!remoteOwner)return null
+    const key=displayWindowKey(remoteOwner,art,first,first+expectedRows-1)
+    if(remoteRangePages.has(key))return remoteRangePages.get(key)
+    const query=new URLSearchParams({artifact:art,first:String(first),last:String(first+expectedRows-1),columns:'4096',format:'f64le',includeNext:'1'})
+    const packed=prefetchedRangeData.get(key)??await displaySpanReads.read(rangeUrl(remoteOwner,query),controller.signal)
+    prefetchedRangeData.delete(key)
+    if(controller.signal.aborted)return null
+    let items,index
+    if(packed?.format==='span4'&&packed.spans?.length>5000*4){
+      // The UI receives the merged paint index without expanding every wire
+      // span into an anchor object on the main thread.
+      index=await prepareHighlight(id,art,null,inputActive,packed)
+      items=[]
+    }else{
+      items=unpackDisplaySpans(packed,art)
+      index=items.length>intervalIndexThreshold?buildHighlightIndex(art,items):null
+    }
+    if(controller.signal.aborted)return null
+    const result={active:items,index}
+    remoteRangePages.set(key,result)
+    return result
+  }
+  let fenced=keep?prior.fenced:null
+  const fenceTask=async()=>{
+    if(file.artifactKind!=='spec'||!formattedMarkdown||fenced||first<=1)return null
+    const key=art+'/'+file.hash+'/'+first
+    if(fenceContexts.has(key))return fenceContexts.get(key)
+    if(pendingFenceContexts.has(key)){
+      try{return await pendingFenceContexts.get(key)}
+      catch(error){if(controller.signal.aborted)throw error}
+    }
+    const query=new URLSearchParams({artifact:art,hash:file.hash,first:String(first),blocks:'1',math:'1'})
+    const state=await json('/api/v1/markdown-context?'+query,{'X-SAEL-Session':snapshot.session||''})
+    if(controller.signal.aborted)return null
+    return remember(fenceContexts,key,state,128)
+  }
+  let metadataSettled=false
+  const metadataTask=Promise.all([measureTask('map',mapTask()),measureTask('ranges',rangeTask()),
+    measureTask('fence',fenceTask())])
+    .then(value=>{metadataSettled=true;return {value}},error=>{metadataSettled=true;return {error}})
+  // Only split small inline artifacts. Large sources must stay windowed even
+  // when a caller supplied text in the snapshot payload.
+  let rows=keep?prior.rows:(file.text!==undefined&&file.lines<=page&&file.text.length<=65536&&
+    !/[^\n]{4097}/.test(file.text)?file.text.split('\n'):undefined)
+  let truncated=keep?prior.truncated:null
+  if(!rows){
+    const url='/api/lines/'+art+'/'+file.hash+'/'+first
+    rows=pages.get(url)
+    if(!rows){
+      if(!savedScroll&&!retainSlidingWindow)pane.textContent='読み込み中…'
+      controller.loading=true
+      try{
+        const result=await measureTask('source-read',sourceRows.read(url,controller.signal))
+        rows=result?.rows||[]
+        if(result?.status===422||!result||rows.some(text=>text.length>4096)){
+          const query=new URLSearchParams({artifact:art,hash:file.hash,first:String(first)})
+          const data=await sourcePreviews.read('/api/v1/source-preview?'+query,controller.signal)
+          rows=data.rows;truncated=new Set(data.truncated)
+        }
+        if(controller.signal.aborted)return
+        if(!truncated?.size){
+          pages.set(url,rows)
+        }
+      }catch(error){
+        if(!controller.signal.aborted){
+          const message=error.message==='409'?'版が変わりました。再読み込みしてください。':'取得失敗。読込範囲の上限は 1 MiB です。'
+          if(retainSlidingWindow)$('notice').textContent=message+' 現在の表示範囲を維持します。'
+          else pane.textContent=message
+        }
+        controller.abort()
+        return
+      }finally{controller.loading=false}
+    }
+  }
+  if(rows.length>page)rows=rows.slice(0,page)
+  // Lexing needs rows and lexical context, but not link metadata. Start it
+  // while the independent metadata requests are still in flight.
+  const syntaxTask=(async()=>{
+    if(['spec','log'].includes(file.artifactKind))return null
+    if(keep&&prior.rows===rows&&prior.syntaxAnalysis&&!prior.syntaxAnalysis.failed)return prior.syntaxAnalysis
+    let context=priorSyntax
+    if(!context&&contextTask){
+      const result=await contextTask
+      if(result.error)throw result.error
+      context=result.value
+    }
+    return prepareSyntaxForWindow(rows,context||{},controller.signal)
+  })().then(value=>({value}),error=>({error}))
+  // A table header may be the final row of this source window. Read the
+  // following window only when its first row can establish a table.
+  let markdownNextRow=''
+  if(!keep&&file.artifactKind==='spec'&&formattedMarkdown&&rows.length===page&&
+    rows.at(-1)?.includes('|')&&first+page<=file.lines){
+    try{
+      const nextUrl='/api/lines/'+art+'/'+file.hash+'/'+(first+page)
+      const next=pages.get(nextUrl)||((await sourceRows.read(nextUrl,controller.signal))?.rows||[])
+      if(next.length&&next[0].length<=4096)markdownNextRow=next[0]
+    }catch(error){if(controller.signal.aborted)return}
+  }
+  // Show the fetched original while independent link metadata is pending.
+  // Keep the existing window during scrolling and preserve-scroll updates.
+  if(!metadataSettled&&!keep&&!windowMove&&!savedScroll&&!controller.signal.aborted&&
+    epochs.get(id)===epoch&&sourceLoadTickets.get(id)===loadTicket){
+    rememberDetachedWindow(id,prior,pane)
+    const status=document.createElement('small'), preview=document.createElement('pre')
+    status.className='source-preview-status'
+    status.setAttribute('role','status')
+    status.textContent='原文を表示中 · 紐付けを読み込み中…'
+    preview.className='source-loading-preview'
+    preview.textContent=rows.map((text,index)=>String(first+index).padStart(6)+'  '+text).join('\n')
+    pane.replaceChildren(status,preview)
+  }
+  controller.loading=true
+  let mappedLines,ranges,fenceState
+  try{
+    const metadata=await metadataTask
+    if(metadata.error)throw metadata.error
+    ;[mappedLines,ranges,fenceState]=metadata.value
+    if(controller.signal.aborted)return
+  }catch(error){
+    if(!controller.signal.aborted){
+      controller.abort()
+      if(error.name!=='AbortError'&&epochs.get(id)===epoch&&sourceLoadTickets.get(id)===loadTicket){
+        if(retainSlidingWindow){
+          $('notice').textContent='関連情報を取得できません。現在の表示範囲を維持します。'
+          return
+        }
+        // Keep the fetched source readable while withholding unverified links.
+        rememberDetachedWindow(id,prior,pane)
+        mounted.delete(id)
+        renderSourceMetadataFailure(pane,rows,first,()=>{
+          if(epochs.get(id)!==epoch||sourceLoadTickets.get(id)!==loadTicket)return
+          load(id,art,inputActive,target,false,windowMove,archiveFile)
+        })
+      }
+    }
+    return
+  }finally{controller.loading=false}
+  if(ranges){active=ranges.active;selectedIndex=ranges.index}
+  if(file.artifactKind==='spec'&&formattedMarkdown&&!fenced)
+    fenced=markdownFenceRows(rows,first,fenceState,truncated)
+  const tables=keep&&prior?.tables?prior.tables:file.artifactKind==='spec'&&formattedMarkdown?
+    markdownTableRows(rows,first,fenced||new Set(),prior?.art===art&&prior.hash===file.hash?prior.tables||new Set():new Set(),markdownNextRow,fenceState):new Set()
+  if(epochs.get(id)!==epoch||controller.signal.aborted||sourceLoadTickets.get(id)!==loadTicket)return
+  const key=sourceWindowKey(art,file.hash,first,active,formattedMarkdown,selectedIndex,
+    searchHighlight||truncated?.size)
+  const windowKey=key?key+'|'+page+'|'+(primary?.id||''):null
+  let cachedNodes=null
+  if(!keep&&!windowMove){
+    let cache=detachedWindows.get(id)
+    if(!cache){cache=createDetachedWindowCache();detachedWindows.set(id,cache)}
+    rememberDetachedWindow(id,prior,pane)
+    if(windowKey&&cache.has(windowKey)){
+      cachedNodes=cache.get(windowKey)
+      cache.delete(windowKey)
+    }
+  }
+  const controls=file.lines>page?'<form class="paging"><button type="button" data-step="-1">‹</button><input type="number" aria-label="行番号" min="1" max="'+file.lines+'" value="'+target+'"> / '+file.lines+' <button>移動</button><button type="button" data-step="1">›</button>'+(file.lines>1000?'<input type="range" class="source-overview" aria-label="ファイル全体の行位置" min="1" max="'+file.lines+'" value="'+target+'">':'')+'</form>':''
+  let syntaxAnalysis=null
+  try{
+    const result=await syntaxTask
+    if(result.error)throw result.error
+    syntaxAnalysis=result.value
+  }catch(error){
+    if(error.name==='AbortError')return
+    $('notice').textContent=error.message+' 原文を表示します。'
+    syntaxAnalysis={tokens:rows.map(()=>[]),states:[],failed:true}
+  }
+  if(controller.signal.aborted||epochs.get(id)!==epoch||sourceLoadTickets.get(id)!==loadTicket)return
+  if(savedScroll){
+    const latest=latestSourceScroll(savedScroll,pane,prior?.node)
+    savedScroll[0]=latest[0];savedScroll[1]=latest[1]
+  }
+  const domStarted=renderMetrics?performance.now():0
+  const codeTokens=syntaxAnalysis?.tokens
+  if(keep){
+    let dirty=new Set()
+    if(prior.active!==active||prior.highlightIndex!==selectedIndex){
+      const before=prior.highlightIndex||buildHighlightIndex(art,prior.active.filter(a=>a.valid))
+      const after=selectedIndex||buildHighlightIndex(art,active.filter(a=>a.valid))
+      const candidates=highlightLinesInWindow(before,first,first+rows.length-1)
+      for(const line of highlightLinesInWindow(after,first,first+rows.length-1))candidates.add(line)
+      dirty=changedHighlightRows(before,after,first,rows,truncated,visibleHighlights,candidates)
+    }
+    if(prior.primary?.id!==primary?.id){
+      for(const anchor of [prior.primary,primary]){
+        const s=anchor?.snapshot?.span
+        if(!s)continue
+        const last=s.endLine-Number(s.endLine>s.startLine&&s.endColumn===1)
+        for(let n=Math.max(first,s.startLine);n<=Math.min(first+rows.length-1,last);n++)dirty.add(n)
+      }
+    }
+    for(const [lo,hi] of dirtyRowRuns(dirty,first,rows.length)){
+      const offset=lo-first, end=hi-first, controlCount=Number(!!controls)
+      const template=document.createElement('template')
+      template.innerHTML=source(art,active,rows.slice(offset,end),lo,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens?.slice(offset,end),tables,primary)
+      const range=document.createRange()
+      range.setStartBefore(pane.children[offset+controlCount])
+      range.setEndAfter(pane.children[end-1+controlCount])
+      range.deleteContents()
+      range.insertNode(template.content)
+    }
+    if(controls)pane.querySelector('input').value=target
+  }else if(windowMove&&controls&&pane.firstElementChild?.classList.contains('paging')&&prior?.art===art&&prior.hash===file.hash&&
+    prior.inputActive===inputActive&&prior.primary?.id===primary?.id&&prior.formattedMarkdown===formattedMarkdown&&pane.contains(prior.node)){
+    // Preserve the overlapping rows, including selection and DOM identity.
+    // Newly exposed runs are parsed together in a detached template.
+    const old=Array.from(pane.children), nodes=[old[0]]
+    const reuse=rows.map((_,i)=>{
+      const n=first+i, j=reusableWindowRow(prior.first,prior.rows,first,rows,i)
+      if(j<0||!old[j+1]||prior.syntaxStates?.[j]?.block!==syntaxAnalysis?.states[i]?.block||
+        prior.syntaxStates?.[j]?.string!==syntaxAnalysis?.states[i]?.string||!!prior.mappedLines?.has(n)!==!!mappedLines?.has(n)||
+        !!prior.truncated?.has(n)!==!!truncated?.has(n)||!!prior.fenced?.has(n)!==!!fenced?.has(n)||
+        prior.fenced?.comments?.get(n)!==fenced?.comments?.get(n))return -1
+      return j
+    })
+    for(let i=0;i<rows.length;){
+      if(reuse[i]>=0){nodes.push(old[reuse[i]+1]);i++;continue}
+      let end=i+1
+      while(end<rows.length&&reuse[end]<0)end++
+      const template=document.createElement('template')
+      template.innerHTML=source(art,active,rows.slice(i,end),first+i,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens?.slice(i,end),tables,primary)
+      nodes.push(...template.content.children)
+      i=end
+    }
+    const focused=pane.contains(document.activeElement)?document.activeElement:null
+    reconcileSourceRows(pane,nodes)
+    if(focused&&pane.contains(focused))focused.focus({preventScroll:true})
+  }else if(cachedNodes)pane.replaceChildren(...cachedNodes)
+  else pane.innerHTML=controls+source(art,active,rows,first,selectedIndex,mappedLines,truncated,fenced,file.artifactKind,codeTokens,tables,primary)
+  invalidateMappedRows(pane)
+  syncMappedTabStop(pane)
+  syncMarkdownCellTabStops(pane)
+  if(renderMetrics){
+    window.dispatchEvent(new CustomEvent('sael:render-phase',{detail:{phase:id+'-prepare',ms:domStarted-started}}))
+    window.dispatchEvent(new CustomEvent('sael:render-phase',{detail:{phase:id+'-dom',ms:performance.now()-domStarted}}))
+  }
+  if(requested&&truncated?.has(target)&&lastJump?.artifact===art&&lastJump.snapshot?.span?.startLine===target){
+    const button=pane.querySelector('[data-column-line="'+target+'"]')
+    if(button)button.dataset.columnStart=lastJump.snapshot.span.startColumn
+  }
+  mounted.set(id,{art,hash:file.hash,file,archiveFile,rows,first,pageSize:page,active,inputActive,primary,highlightIndex:selectedIndex,truncated,fenced,tables,mappedLines,formattedMarkdown,windowKey,syntaxAnalysis,syntaxStates:syntaxAnalysis?.states,node:pane.firstElementChild})
+  sourceLocations.schedule()
+  if(id==='rtl')window.dispatchEvent(new Event('sael:rtl-view'))
+  if(id==='rtl')svFolding.refresh(mounted.get(id),windowMove?null:requested)
+  if(id==='rtl'||id==='spec')queueRemoteEdges()
+  const highlightChanged=prior?.inputActive!==inputActive||prior?.highlightIndex!==selectedIndex
+  const hasHighlights=active.length>0||!!selectedIndex?.packed?.length
+  function centerInPane(row){
+    if(!row||savedScroll||centerEpoch!==(paneCenterEpochs.get(id)||0))return
+    // A no-op reload can advance the load ticket before the queued frame.
+    // Keep the jump if its row and selection still belong to this pane.
+    const owner=current?.id, rtlSelection=explicitRTL
+    centerPane(pane,row,!!controls,()=>current?.id===owner&&pane.contains(row)&&
+      (id!=='rtl'||explicitRTL===rtlSelection),contextKinds.has(file.artifactKind)?sourceContext:0)
+  }
+  if(controls){
+    const form=pane.firstElementChild
+    form.querySelector('input').value=target
+    const overview=form.querySelector('.source-overview')
+    if(overview){
+      overview.value=target
+      overview.oninput=()=>{form.querySelector('input[type=number]').value=overview.value}
+      // Fetch only when the drag is committed. Intermediate positions do not
+      // start requests or change the active trace selection.
+      overview.onchange=()=>load(id,art,inputActive,Number(overview.value),false,null,archiveFile)
+    }
+    form.onsubmit=e=>{e.preventDefault();load(id,art,inputActive,Number(form.querySelector('input').value),false,null,archiveFile)}
+    for(const b of form.querySelectorAll('[data-step]')){
+      b.onclick=()=>load(id,art,inputActive,Math.min(file.lines,Math.max(1,target+Number(b.dataset.step)*(page-12))),false,null,archiveFile)
+    }
+    if(!windowMove&&(!keep||requested||highlightChanged&&hasHighlights))centerInPane(pane.children[target-first+1])
+  }else if(requested){
+    centerInPane(pane.querySelectorAll('.row,.raw')[target-1])
+  }else if(hasHighlights&&(!keep||highlightChanged)&&centerEpoch===(paneCenterEpochs.get(id)||0))queueFocus(id)
+  if(savedScroll){
+    if(pane.scrollLeft!==savedScroll[0])pane.scrollLeft=savedScroll[0]
+    if(pane.scrollTop!==savedScroll[1])pane.scrollTop=savedScroll[1]
+  }
+  if(windowMove){
+    const row=pane.children[windowMove.anchor-first+Number(!!controls)]
+    if(row){
+      pane.scrollTop+=row.getBoundingClientRect().top-pane.getBoundingClientRect().top-windowMove.offset
+      pane.scrollLeft=windowMove.x
+      if(historyPosition&&historySourcePositions.get(id)===historyPosition)historySourcePositions.delete(id)
+      if(modePosition&&modeResume===modePosition)modeResume=null
+    }
+    if(resume&&workGuide.take(id,art,file.hash)===resume){
+      // Layout and font metrics can settle after the initial source mount.
+      // Reapply the logical row offset while the resume request is still active.
+      const settle=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(sourceLoadTickets.get(id)!==loadTicket||mounted.get(id)?.art!==art)return
+        const target=pane.querySelector('[data-source-line="'+resume.line+'"]')
+        if(target){
+          pane.scrollTop+=target.getBoundingClientRect().top-pane.getBoundingClientRect().top-resume.offset
+          pane.scrollLeft=resume.x
+        }
+      }))
+      if(document.readyState==='complete')setTimeout(settle,300)
+      else window.addEventListener('load',()=>setTimeout(settle,300),{once:true})
+    }
+  }
+  const linkedAnchor=lastJump?.artifact===art&&lastJump.snapshot?.span?.startLine===target?lastJump:
+    active[0]?.artifact===art&&active[0].snapshot?.span?.startLine===target?active[0]:null
+  const linkedSpan=linkedAnchor?.snapshot?.span
+  const needsLinkedColumn=linkedColumnPanels.has(id)&&!windowMove&&!archiveFile&&requested&&linkedSpan?.startLine===target&&
+      ((linkedSpan.endLine>target&&truncated&&[...truncated].some(line=>spanTouchesLine(linkedSpan,line)))||
+        (truncated?.has(target)&&linkedSpan.endColumn>sourceColumnLength(rows[target-first]||'')+1))
+  if(needsLinkedColumn){
+    {
+      const priorRequest=linkedColumnRequests.get(id)
+      const key=[art,file.hash,target,linkedSpan.startColumn,linkedSpan.endLine,linkedSpan.endColumn].join('/')
+      if(priorRequest?.key!==key){
+        priorRequest?.controller.abort()
+        const request={key,art,hash:file.hash,line:target,controller:new AbortController()}
+        linkedColumnRequests.set(id,request)
+        showLinkedColumn(linkedColumnPanels.get(id),file,target,linkedSpan,request.controller.signal,
+          ()=>linkedColumnRequests.get(id)===request)
+      }
+    }
+  }else if(requested&&linkedColumnRequests.has(id)){
+    linkedColumnRequests.get(id).controller.abort()
+    linkedColumnRequests.delete(id)
+    linkedColumnPanels.get(id).hidden=true
+  }
+  notifyRendered(first,hasHighlights)
+  if(controller.jump)requestAnimationFrame(()=>requestAnimationFrame(()=>{controller.jump=false}))
+  if(id==='spec'||id==='rtl')requestAnimationFrame(()=>{
+    if(sourceLoadTickets.get(id)===loadTicket&&(!windowMove&&requested||Date.now()-lastResizeAt>=500))
+      selectionKeepers[id==='spec'?0:1].remember()
+  })
+  workGuide.capture()
+  if(page!==currentSourcePage())requestAnimationFrame(refreshSourceWindows)
+}
+const sourcePrefetch=new Set()
+function prefetchSource(view,first){
+  const {file,archiveFile}=view
+  if(archiveFile)return
+  const owner=remoteRangeOwners.get(view.inputActive)
+  const url='/api/lines/'+file.id+'/'+file.hash+'/'+first
+  const key=url+'/'+(owner||'')+'/'+page
+  if(sourcePrefetch.has(key)||sourcePrefetch.size>=3)return
+  sourcePrefetch.add(key)
+  if(file.artifactKind!=='spec')svContextCache.warm(file,first)
+  ;(async()=>{
+    // The visible window length is known from the indexed file. Start link
+    // metadata alongside the source read so a selection can reuse both.
+    const count=Math.min(page,file.lines-first+1)
+    if(count<1)return
+    const last=first+count-1
+    const params=()=>new URLSearchParams({artifact:file.id,first:String(first),last:String(last)})
+    const tasks=[sourceRows.warm(url)]
+    const mapKey=file.id+'/'+first+'/'+count
+    if(snapshot.lazyAnchors&&!sourceMaps.has(mapKey)){
+      warmSourceMap(file.id,first,count)
+      if(pendingSourceMaps.has(mapKey))tasks.push(pendingSourceMaps.get(mapKey))
+    }
+    if(owner){
+      const rangeKey=displayWindowKey(owner,file.id,first,last)
+      if(!remoteRangePages.has(rangeKey)&&!prefetchedRangeData.has(rangeKey)){
+        const query=params();query.set('columns','4096');query.set('format','f64le');query.set('includeNext','1')
+        tasks.push(displaySpanReads.read(rangeUrl(owner,query))
+          .then(items=>prefetchedRangeData.set(rangeKey,items)))
+      }
+    }
+    const fenceKey=file.id+'/'+file.hash+'/'+first
+    if(file.artifactKind==='spec'&&formattedMarkdown&&first>1&&!fenceContexts.has(fenceKey)){
+      warmFenceContext(file,first)
+      if(pendingFenceContexts.has(fenceKey))tasks.push(pendingFenceContexts.get(fenceKey))
+    }
+    await Promise.allSettled(tasks)
+  })().catch(()=>{}).finally(()=>sourcePrefetch.delete(key))
+}
+// Shift overlapping source windows near the viewport edges. Keep the first
+// visible row at the same pixel position so scrolling can continue naturally.
+function firstVisibleSourceIndex(pane,base,count,top){
+  if(!pane.classList.contains('sv-has-folded'))return firstRowAfter(count,i=>pane.children[base+i].getBoundingClientRect().bottom,top)
+  const rows=visibleFoldedSourceRows(pane)
+  const index=firstRowAfter(rows.length,i=>rows[i].getBoundingClientRect().bottom,top)
+  return index<0?-1:Number(rows[index].dataset.sourceLine)-Number(pane.children[base].dataset.sourceLine)
+}
+for(const id of ['spec','rtl','verification']){
+  const pane=$(id)
+  cancelCenterOnUserInput(pane,centerPane)
+  let frame=0, moving=false, retry=0
+  function onScroll(){
+    if(frame||moving)return
+    frame=requestAnimationFrame(async()=>{
+      frame=0
+      const view=mounted.get(id), file=view?.file
+      if(!view||!file||file.lines<=page||pane.hidden||!pane.getClientRects().length)return
+      // Programmatic centering can emit scroll events before the target has
+      // settled. Sliding the window here would cancel the pending jump.
+      if(requests.get(id)?.jump&&!requests.get(id)?.signal.aborted)return
+      if(requests.get(id)?.loading){
+        // A scroll during metadata loading must be reconsidered once the
+        // window is ready, even if the user has stopped scrolling.
+        if(!retry)retry=setTimeout(()=>{retry=0;onScroll()},80)
+        return
+      }
+      const bottom=pane.scrollHeight-pane.clientHeight-pane.scrollTop
+      // A folded unit can extend past this source window. Its skip control
+      // opens the following line without mounting the hidden source rows.
+      if(id==='rtl'&&bottom<48&&pane.querySelector('.sv-fold-skip:not([hidden])'))return
+      const lastFirst=Math.max(1,file.lines-page+1)
+      if(bottom<800&&view.first<lastFirst)prefetchSource(view,Math.min(lastFirst,view.first+sourceStep))
+      else if(pane.scrollTop<800&&view.first>1)prefetchSource(view,Math.max(1,view.first-sourceStep))
+      const direction=bottom<48&&view.first+view.rows.length<=file.lines?1:
+        pane.scrollTop<32&&view.first>1?-1:0
+      if(!direction)return
+      const top=pane.getBoundingClientRect().top+32
+      const base=Number(pane.firstElementChild?.classList.contains('paging'))
+      // Rows are vertically ordered, including wrapped Markdown rows.
+      // Probe only logarithmically many rectangles at a window boundary.
+      if(pane.children.length<base+view.rows.length)return
+      const index=firstVisibleSourceIndex(pane,base,view.rows.length,top)
+      if(index<0)return
+      const anchor=view.first+index
+      const first=slidingSourceFirst(view.first,anchor,file.lines,page,direction)
+      if(first===view.first)return
+      if(anchor<first||anchor>=first+page)return
+      const offset=pane.children[base+index].getBoundingClientRect().top-pane.getBoundingClientRect().top
+      moving=true
+      try{await load(id,view.art,view.inputActive,anchor,false,{first,anchor,offset,x:pane.scrollLeft},view.archiveFile)}
+      finally{moving=false}
+    })
+  }
+  pane.addEventListener('scroll',onScroll,{passive:true})
+}
+// Refit source windows after viewport changes while keeping the first visible
+// source row at its previous pixel offset.
+function refreshSourceWindows(){
+  for(const id of ['spec','rtl','verification']){
+    const pane=$(id), view=mounted.get(id)
+    if(!view||view.pageSize===page||!pane.contains(view.node)||!pane.getClientRects().length)continue
+    const base=Number(pane.firstElementChild?.classList.contains('paging'))
+    if(pane.children.length<base+view.rows.length)continue
+    const bounds=pane.getBoundingClientRect()
+    const index=firstVisibleSourceIndex(pane,base,view.rows.length,bounds.top+(base?32:0))
+    if(index<0)continue
+    const anchor=view.first+index, row=pane.children[base+index]
+    const first=sourceWindowFirst(anchor,view.file.lines,page)
+    const move={first,anchor,offset:row.getBoundingClientRect().top-bounds.top,x:pane.scrollLeft}
+    load(id,view.art,view.inputActive,anchor,false,move,view.archiveFile).then(()=>{
+      if(Date.now()-lastResizeAt<1000)selectionKeepers[id==='spec'?0:id==='rtl'?1:-1]?.restore()
+    }).catch(error=>{
+      if(error.name!=='AbortError')$('notice').textContent='表示範囲を更新できませんでした。'
+    })
+  }
+}
+let sourceResizeFrame=0
+window.addEventListener('resize',()=>{
+  if(sourceResizeFrame)return
+  sourceResizeFrame=requestAnimationFrame(()=>{
+    sourceResizeFrame=0
+    const next=viewportSourcePage()
+    if(next!==page){page=next;sourceStep=sourceWindowStep(page)}
+    refreshSourceWindows()
+  })
+},{passive:true})
+// A window or pane resize keeps the item under review in view if it was in view before the resize.
+let lastResizeAt=0,keepTimer=0
+const selectionKeepers=[
+  keepSelectionVisible($('spec'),null,()=>Date.now()-lastResizeAt<500),
+  keepSelectionVisible($('rtl'),null,()=>Date.now()-lastResizeAt<500)]
+window.addEventListener('sael:split-start',()=>{
+  for(const keeper of selectionKeepers)keeper.remember()
+})
+window.addEventListener('sael:layout-save-failed',event=>{
+  let note=document.getElementById('layout-save-error')
+  if(!note){
+    note=document.createElement('p');note.id='layout-save-error';note.setAttribute('role','alert')
+    note.style.cssText='position:fixed;right:12px;bottom:12px;margin:0;padding:6px 10px;background:#fff3cd;color:#000;border:1px solid #b58900;z-index:50'
+    document.body.append(note)
+  }
+  note.textContent='レイアウトの保存に失敗しました（'+event.detail.key+'）。保存済みの設定は変更されていません。'
+})
+window.addEventListener('sael:split-settled',()=>{
+  lastResizeAt=Date.now()
+  requestAnimationFrame(()=>{for(const keeper of selectionKeepers)keeper.restore()})
+})
+window.addEventListener('resize',()=>{
+  lastResizeAt=Date.now()
+  clearTimeout(keepTimer)
+  keepTimer=setTimeout(()=>{for(const keeper of selectionKeepers)keeper.restore()},300)
+},{passive:true})
+const markdownRenderCache=createMarkdownRenderCache()
+function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=null,fenced=null,artifactKind=null,codeTokens=null,tables=null,primary=null){
+  const sourceKind=artifactKind||db.get(art)?.artifactKind
+  const markdown=sourceKind==='spec', plain=sourceKind==='log'
+  const index=spans.get(art)
+  const syntaxRows=markdown||plain?null:(codeTokens||syntaxForWindow(rows).tokens)
+  return rows.map((text,i)=>{
+    const n=i+first
+    const mapped=mappedLines?mappedLines.has(n):hasAnchorAt(index,n)
+    const matched=[]
+    let columns=null
+    if(selectedIndex){
+      const paint=sourcePaintSpans(selectedIndex,n,text)
+      columns=paint.columns
+      for(const span of paint.spans)matched.push(span)
+    }else for(const anchor of active){
+      const span=anchor?.snapshot?.span
+      if(anchor?.valid&&span&&span.startLine<=n&&span.endLine>=n)matched.push(span)
+    }
+    // Remote paint windows contain approved ranges. An explicitly selected
+    // proposal is also visible, without replacing the remote approved window.
+    includePrimaryPaint(matched,primary,art,n)
+    const linked=matched.length>0
+    const traceCount=matched.length
+    if(searchHighlight?.artifact===art&&spanTouchesLine(searchHighlight.span,n))matched.push(searchHighlight.span)
+    const rowClass=(markdown?'raw':'row')+(matched.length?' selected':'')+(mapped?' mapped':'')
+    const indent=!markdown&&!plain?codeIndentGuides(text):0
+    const hitAttrs=' data-source-line="'+n+'" data-source-artifact="'+art+'"'+
+      (indent?' data-indent="'+indent+'"':'')+
+      (linked?' data-linked="1"':'')+(mapped?' tabindex="-1" role="button" aria-label="L'+n+' 関連要求を表示" data-hit="1" data-artifact="'+art+'" data-line="'+n+'"':'')
+    let beyond=null
+    if(truncated?.has(n)){
+      const visible=columns?.length??sourceColumnLength(text)
+      const crosses=matched.some(s=>s.startLine<=n&&(s.startLine<n||s.startColumn<=visible+1)&&
+        (s.endLine>n||s.endColumn>visible+1))
+      beyond=crosses?visible+1:(matched.find(s=>s.startLine===n&&s.startColumn>visible)?.startColumn||
+        nextHighlightColumn(selectedIndex,n,visible))
+    }
+    const jumpColumn=lastJump?.artifact===art&&lastJump.snapshot?.span?.startLine===n?
+      lastJump.snapshot.span.startColumn:0
+    const more=truncated?.has(n)?'<button class="column-more" data-column-art="'+art+'" data-column-line="'+n+
+      '" data-column-start="'+(jumpColumn>4096?jumpColumn:beyond||1)+'">列を開く…</button>':''
+    if(markdown&&formattedMarkdown&&!truncated?.has(n)){
+      const length=columns?.length??sourceColumnLength(text)
+      const intervals=matched.map(s=>[s.startLine===n?s.startColumn-1:0,s.endLine===n?s.endColumn-1:length])
+      const inFence=!!fenced?.has(n), inTable=!!tables?.has(n), commentEnd=fenced?.comments?.get(n)??null
+      const cacheKey=!matched.length?JSON.stringify([art,n,inFence,inTable,commentEnd,text]):null
+      let rendered=cacheKey?markdownRenderCache.get(cacheKey):null
+      if(!rendered){
+        rendered=markdownLine(text,intervals,inFence,
+          target=>diagramReference(db.get(art)?.path||'',target,diagramPaths),inTable,
+          target=>projectReference(db.get(art)?.path||'',target,artifactPaths)?.id,commentEnd)
+        if(cacheKey)markdownRenderCache.set(cacheKey,rendered)
+      }
+      const math=!inFence&&commentEnd===null&&text.includes('$')?mathExpressions(text):[]
+      const previews=math.map((expression,i)=>'<button type="button" class="md-math-preview" data-math-source="'+
+        esc(expression)+'" aria-label="数式 '+(i+1)+' を表示">数式 '+(i+1)+'</button>').join('')
+      const block=fenced?.mathStarts?.has(n)?'<button type="button" class="md-math-preview" data-math-block="'+n+'" data-math-art="'+art+'">数式ブロック</button>':''
+      return '<div class="'+rowClass+' md-rendered '+rendered.className+'"'+hitAttrs+'><span class="num">'+n+'</span>'+rendered.html+previews+block+'</div>'
+    }
+    const prefix='<div class="'+rowClass+'"'+hitAttrs+'><span class="num">'+n+'</span>'
+    const finish=body=>prefix+(truncated?.has(n)?more+'<span class="source-line-excerpt">'+body+'</span>':body)+'</div>'
+    if(!matched.length)return finish(markdown||plain?esc(text):renderSvSlice(text,syntaxRows[i],0,text.length,esc))
+    columns??=sourceColumns(text)
+    const length=columns.length
+    // Most source rows have one painted range. Avoid building and sorting an
+    // event map for this common case; overlapping primary boundaries still
+    // use the general path below.
+    if(matched.length===1){
+      const range=singlePaintRange(matched[0],n,length,primary?.snapshot?.span)
+      if(range){
+        const {start,end,primary:overlaps}=range
+        const render=(a,b)=>{
+          const from=columns.offsetAt(a), to=columns.offsetAt(b)
+          return markdown||plain?esc(text.slice(from,to)):renderSvSlice(text,syntaxRows[i],from,to,esc)
+        }
+        return finish(render(0,start)+'<mark'+(overlaps?' class="primary-link"':'')+
+          (traceCount?' data-trace-paint':'')+'>'+
+          render(start,end)+'</mark>'+render(end,length))
+      }
+    }
+    const intervals=matched.map(s=>[Math.max(0,s.startLine===n?s.startColumn-1:0),
+      Math.min(length,s.endLine===n?s.endColumn-1:length)])
+    const events=new Map()
+    const traceEvents=traceCount>0&&traceCount<intervals.length?new Map():null
+    for(let interval=0;interval<intervals.length;interval++){
+      const [start,end]=intervals[interval]
+      if(end<=start)continue
+      events.set(start,(events.get(start)||0)+1)
+      events.set(end,(events.get(end)||0)-1)
+      if(traceEvents&&interval<traceCount){
+        traceEvents.set(start,(traceEvents.get(start)||0)+1)
+        traceEvents.set(end,(traceEvents.get(end)||0)-1)
+      }
+    }
+    const primarySpan=primary?.snapshot?.span
+    let primaryStart=0,primaryEnd=0
+    if(primarySpan&&primarySpan.startLine<=n&&primarySpan.endLine>=n){
+      primaryStart=Math.max(0,primarySpan.startLine===n?primarySpan.startColumn-1:0)
+      primaryEnd=Math.min(length,primarySpan.endLine===n?primarySpan.endColumn-1:length)
+      if(primaryEnd>primaryStart){
+        if(!events.has(primaryStart))events.set(primaryStart,0)
+        if(!events.has(primaryEnd))events.set(primaryEnd,0)
+      }
+    }
+    const cuts=[...new Set([0,length,...events.keys()])].sort((a,b)=>a-b)
+    let covering=0, traceCovering=0
+    const content=cuts.slice(1).map((end,j)=>{
+      const start=cuts[j]
+      covering+=events.get(start)||0
+      traceCovering+=traceEvents?.get(start)||0
+      const from=columns.offsetAt(start), to=columns.offsetAt(end)
+      const rendered=markdown||plain?esc(text.slice(from,to)):renderSvSlice(text,syntaxRows[i],from,to,esc)
+      const trace=traceCount>0&&(traceCount===intervals.length||traceCovering>0)
+      return covering>0?'<mark'+(start>=primaryStart&&start<primaryEnd?' class="primary-link"':'')+
+        (trace?' data-trace-paint':'')+'>'+rendered+'</mark>':rendered
+    }).join('')
+    return finish(content)
+  }).join('')
+}
+const fieldOffsets=new Map(), noTraces=[]
+function fieldKey(pattern,kind,field){return JSON.stringify([pattern,kind,field])}
+function remoteFieldKey(pattern,kind,field,start){return JSON.stringify([pattern,kind,field,start])}
+function loadedFieldAnchors(pattern,field,kind='observed'){
+  const pages=fieldLoaded.get(fieldKey(pattern,kind,field))
+  return pages?[...pages.values()].flatMap(page=>page.items):[]
+}
+const fieldErrors=new Map()
+function ensureRemoteField(pattern,kind,field,start){
+  const key=remoteFieldKey(pattern,kind,field,start)
+  if(fieldPageCache.has(key)||fieldPending.has(key)||fieldErrors.has(key))return
+  const task=queueField(async()=>{
+    const query=new URLSearchParams({kind,field,start:String(start)})
+    const controller=new AbortController(), timeout=setTimeout(()=>controller.abort(),15000)
+    try{
+      const url=kind==='requirements' ? browse+'pattern-owners/'+pattern+'?start='+start :
+        browse+'pattern-field/'+pattern+'?'+query
+      const response=await fetch(url,{signal:controller.signal})
+      if(!response.ok)throw Error('対応リンクを取得できません。')
+      const page=await response.json()
+      if(kind!=='requirements')for(const item of page.items)if(!db.has(item.anchor.id))db.set(item.anchor.id,item.anchor)
+      fieldPageCache.set(key,page)
+      const group=fieldKey(pattern,kind,field)
+      if(!fieldLoaded.has(group))fieldLoaded.set(group,new Map())
+      fieldLoaded.get(group).set(start,page)
+      while(fieldPageCache.size>128){
+        const oldest=fieldPageCache.keys().next().value
+        const [p,k,f,s]=JSON.parse(oldest), g=fieldKey(p,k,f), pages=fieldLoaded.get(g)
+        pages?.delete(s)
+        if(!pages?.size)fieldLoaded.delete(g)
+        fieldPageCache.delete(oldest)
+      }
+    }finally{clearTimeout(timeout)}
+  }).catch(error=>{
+    fieldErrors.set(key,error.message)
+    while(fieldErrors.size>128)fieldErrors.delete(fieldErrors.keys().next().value)
+  }).finally(()=>{
+    fieldPending.delete(key)
+    preserveSpecScroll=true;preserveRightScroll=true;scheduleRender()
+  })
+  fieldPending.set(key,task)
+}
+function remoteFieldContents(p,kind,field,summary){
+  if(!summary?.total)return kind==='observed'?'<small>観測リンクなし</small>':''
+  const offset=fieldOffsets.get(fieldKey(p.id,kind,field))||0
+  const key=remoteFieldKey(p.id,kind,field,offset), page=fieldPageCache.get(key)
+  if(!page){
+    const error=fieldErrors.get(key)
+    return '<button data-field-load="1">'+(error?'再試行':'リンクを表示')+' · '+summary.total+' 件</button>'
+  }
+  const buttons=page.items.map(({anchor:a,approved,traceId})=>button(a.id,(approved?'承認 · ':'候補 · ')+
+    (kind==='stimulus'?'刺激コード':
+      ({sva:'SVA',test:'テスト',uvm:'UVM',checker:'Checker',coverage:'Coverage',rtl:'RTL'}[
+        db.get(a.artifact)?.artifactKind]||'原文'))+' ↗ L'+line(a))+
+    '<button data-review-trace="'+esc(traceId)+'">レビュー</button>').join('')
+  return buttons+(page.total>20?
+    '<button data-field-page="'+Math.max(0,offset-20)+'" '+(offset===0?'disabled':'')+'>前へ</button>'+
+    '<small>'+(offset+1)+'–'+(offset+page.items.length)+' / '+page.total+'</small>'+
+    '<button data-field-page="'+(offset+20)+'" '+(offset+20>=page.total?'disabled':'')+'>次へ</button>':'')
+}
+function fieldContents(p,kind,field){
+  const key=fieldKey(p.id,kind,field)
+  if(kind==='requirements'){
+    const total=snapshot.deferredPatternOwners?.[p.id]
+    if(total){
+      const offset=fieldOffsets.get(key)||0
+      const page=fieldPageCache.get(remoteFieldKey(p.id,kind,field,offset))
+      if(!page)return '<button data-field-load="1">要求を表示 · '+total+' 件</button>'
+      return '<small>関連要求 · '+page.total+' 件</small>'+
+        page.items.map(id=>button(id,short({id}))).join('')+
+        fieldControls({start:offset,total:page.total,items:page.items,
+          previous:offset>0?offset-20:null,next:offset+20<page.total?offset+20:null})
+    }
+    const ids=[...new Set([...p.requirements,...reverse([p.id]).map(r=>r.id)])]
+    const page=fieldPage(ids,fieldOffsets.get(key)||0)
+    return page.items.map(id=>button(id,short(db.get(id)||{id}))).join('')+fieldControls(page)
+  }
+  if(deferredPatterns.has(p.id)){
+    const summary=deferredPatterns.get(p.id).get(kind+'/'+field)
+    const kinds=Object.keys({...summary?.approvedFirst,...summary?.candidateFirst})
+    return remoteFieldContents(p,kind,field,summary)+(kind==='observed'&&!hasCheckerObservation(kinds)
+      ?'<small>SVA/Checkerリンクなし</small>':'')
+  }
+  let page,approved
+  const offset=fieldOffsets.get(key)||0
+  if(kind==='stimulus'){
+    const traces=tracesForField(outgoing.get(p.id+'/realized_by')||noTraces,field)
+    page=traceAnchorPage(traces,offset,graphRevision,lookupFieldAnchor)
+    approved=page.approved
+  }else{
+    const ids=observedByCheckpoint.get(p.id)?.get(field)||noTraces
+    page=projectedFieldPage(ids,offset,graphRevision,projectObservedAnchor)
+    approved=listMembership(approvedVerificationByCheckpoint.get(p.id)?.get(field)||noTraces,graphRevision)
+  }
+  const buttons=page.items.map(a=>button(a.id,(approved.has(a.id)?'承認 · ':'候補 · ')+
+    (kind==='stimulus'?'刺激コード':
+      ({sva:'SVA',test:'テスト',uvm:'UVM',checker:'Checker',coverage:'Coverage',rtl:'RTL'}[
+        db.get(a.artifact)?.artifactKind]||'原文'))+' ↗ L'+line(a))).join('')
+  const checkerMissing=kind==='observed'&&!hasCheckerObservation(observationKinds(
+    observedByCheckpoint.get(p.id)?.get(field)||[],id=>db.get(id)))
+  return buttons+(!buttons&&kind==='observed'?'<small>観測リンクなし</small>':'')+
+    (checkerMissing?'<small>SVA/Checkerリンクなし</small>':'')+fieldControls(page)
+}
+function lookupFieldAnchor(id){return db.get(id)}
+function projectObservedAnchor(id){
+  const anchor=db.get(id)
+  return anchor?.valid?[anchor]:[]
+}
+function fieldControls(page){
+  return page.total>20?
+    '<button data-field-page="'+(page.previous??0)+'" '+(page.previous===null?'disabled':'')+'>前へ</button>'+
+    '<small>'+(page.start+1)+'–'+(page.start+page.items.length)+' / '+page.total+'</small>'+
+    '<button data-field-page="'+(page.next??page.start)+'" '+(page.next===null?'disabled':'')+'>次へ</button>':''
+}
+function fieldLinks(p,kind,field){
+  return '<span data-field-pattern="'+esc(p.id)+'" data-field-kind="'+kind+'" data-field-id="'+esc(field)+'">'+
+    fieldContents(p,kind,field)+'</span>'
+}
+const patternSectionOffsets=new Map(), checkpointFocus=new Map()
+function rememberPatternSection(key,offset){
+  patternSectionOffsets.delete(key);patternSectionOffsets.set(key,offset)
+  while(patternSectionOffsets.size>768)patternSectionOffsets.delete(patternSectionOffsets.keys().next().value)
+}
+function patternSection(p,section){
+  const key=p.id+'/'+section, items=p[section]||[]
+  if(section==='expected'&&selectedPattern===p.id&&selectedCheckpoint&&checkpointFocus.get(p.id)!==selectedCheckpoint){
+    const index=itemPosition(items,selectedCheckpoint)
+    if(index>=0)rememberPatternSection(key,Math.floor(index/20)*20)
+    checkpointFocus.set(p.id,selectedCheckpoint)
+    while(checkpointFocus.size>256)checkpointFocus.delete(checkpointFocus.keys().next().value)
+  }
+  return fieldPage(items,patternSectionOffsets.get(key)||0)
+}
+function patternSectionControls(section,page){
+  if(page.total<=20)return ''
+  return '<span class="pattern-section-pages"><button data-section="'+section+'" data-section-page="'+(page.previous??0)+'" '+
+    (page.previous===null?'disabled':'')+'>前へ</button><small>'+section+' '+(page.start+1)+'–'+(page.start+page.items.length)+' / '+page.total+
+    '</small><button data-section="'+section+'" data-section-page="'+(page.next??page.start)+'" '+(page.next===null?'disabled':'')+'>次へ</button></span>'
+}
+const checkpointPatterns=new Map()
+function checkpointTable(p,expected){
+  checkpointPatterns.delete(p.id);checkpointPatterns.set(p.id,p)
+  while(checkpointPatterns.size>128)checkpointPatterns.delete(checkpointPatterns.keys().next().value)
+  if(!expected.items.length)return '<small>期待結果が未定義です。</small>'
+  const rows=expected.items.map(cp=>{
+    const stimulus=stimulusForCheckpoint(p,cp)
+    return '<tr class="'+(selectedPattern===p.id&&selectedCheckpoint===cp.id?'selected-cp':'')+'">'+
+      '<td>'+(stimulus?'<small>'+esc(stimulus.id)+' · '+esc(stimulusTiming(stimulus))+'</small><br>'+
+        esc(stimulus.action)+'<br>'+fieldLinks(p,'stimulus',stimulus.id):'刺激参照を解決できません')+'</td>'+
+      '<td><button class="cp-select" data-checkpoint="'+esc(cp.id)+'" aria-pressed="'+
+        (selectedPattern===p.id&&selectedCheckpoint===cp.id)+'">'+esc(cp.id)+'</button><br>'+esc(cp.expected)+
+        '<br><small>'+esc(cp.timing)+' · '+esc(cp.observables.join(', '))+'</small>'+
+        '<br><button type="button" data-checkpoint-obligations="'+esc(cp.id)+'" data-pattern-id="'+esc(p.id)+'">'+
+        '検証義務 · '+(cp.obligationRefs?.length||0)+' 件</button></td>'+
+      '<td><span data-observed-checkpoint="'+esc(cp.id)+'">'+fieldLinks(p,'observed',cp.id)+'</span></td>'+
+      '<td><button type="button" data-checkpoint-evidence="'+esc(cp.id)+'" data-pattern-id="'+esc(p.id)+
+        '" aria-expanded="false">証跡を確認</button><div class="checkpoint-evidence" hidden></div></td></tr>'
+  }).join('')
+  return '<div class="checkpoint-table-wrap"><table class="checkpoint-table"><thead><tr>'+
+    '<th>刺激</th><th>期待・時点・観測信号</th><th>対応コード</th><th>実行判定</th></tr></thead><tbody>'+
+    rows+'</tbody></table></div>'
+}
+function pattern(p){
+  const pre=patternSection(p,'preconditions'), stim=patternSection(p,'stimulus'), expected=patternSection(p,'expected')
+  const refLinks=fieldLinks(p,'requirements','requirements')
+  const stimulus=stim.items.map(step=>
+    '<span>'+esc(step.action)+'</span> <span data-stimulus="'+esc(step.id)+'">'+
+    fieldLinks(p,'stimulus',step.id)+'</span>').join(' / ')
+  return '<article data-id="'+esc(p.id)+'" class="pattern-card'+(selectedPattern===p.id?' active':'')+'"><small>'+p.id+'　/　'+esc(p.method)+'</small><strong>'+esc(p.title)+'</strong>'+
+    (deferredPatterns.has(p.id)?'<small>大量リンクのため、各項目のリンクを必要時に取得します。</small>':'')+
+    '<small>Profile · '+esc((p.profiles||[]).join(', '))+
+    ((p.profiles||[]).includes(snapshot.profileId)?'':' · 現在のProfile対象外')+'</small>'+refLinks+
+    '<p><small>前提　</small>'+esc(pre.items.map(x=>x.text).join(' / '))+patternSectionControls('preconditions',pre)+'</p>'+
+    '<p><small>刺激　</small>'+stimulus+patternSectionControls('stimulus',stim)+'</p>'+
+    checkpointTable(p,expected)+patternSectionControls('expected',expected)+'</article>'
+}
+const compareSvaOffsets=new Map(), compareSvaSelections=new Map()
+let comparePatterns=false, compareKey='', compareRequest=null, comparePreviewRequest=null, compareEvidenceRequest=null, compareOwner='', compareOffset=0
+let threePane=false, priorCompare=false, priorRightKind='rtl', priorThreeLeft=null
+const compareSectionOffsets=new Map()
+let compareCheckpointFocus=''
+let evidencePaneRequest=null
+const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
+  stale:'旧版',demo:'DEMO',multiple:'複数実行'}
+const compareEvidenceCache=new Map()
+const inlineEvidenceRequests=new WeakMap()
+const comparePanel=$('compare-patterns'), compareToggle=$('compare-pattern-toggle')
+async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicated=false,inline=false){
+  if(inline)inlineEvidenceRequests.get(container)?.abort()
+  else if(dedicated)evidencePaneRequest?.abort()
+  else compareEvidenceRequest?.abort()
+  const controller=new AbortController()
+  if(inline)inlineEvidenceRequests.set(container,controller)
+  else if(dedicated)evidencePaneRequest=controller
+  else compareEvidenceRequest=controller
+  const key=[pattern,checkpoint,start].join('/')
+  container.textContent='実行証跡を取得中…'
+  try{
+    let data=compareEvidenceCache.get(key)
+    if(!data){
+      const query=new URLSearchParams({checkpoint,start:String(start),size:'20'})
+      const response=await fetch(browse+'checkpoint-evidence/'+pattern+'?'+query,{signal:controller.signal})
+      if(!response.ok)throw Error('実行証跡を取得できません。')
+      data=await response.json()
+      if(controller.signal.aborted)return
+      if(compareEvidenceCache.size>=64)compareEvidenceCache.delete(compareEvidenceCache.keys().next().value)
+      compareEvidenceCache.set(key,data)
+    }
+    if(controller.signal.aborted)return
+    const labels=evidenceStates
+    const freshness={current:'現行',stale:'旧版',demo:'DEMO',blocked:'無効'}
+    const commandChecks={matched:'コマンド記録一致',invalid:'コマンド記録無効',unverified:'コマンド未照合'}
+    const title=document.createElement('strong')
+    title.textContent='実行証跡 · '+(labels[data.state]||data.state)
+    container.dataset.evidenceKey=[pattern,checkpoint].join('/')
+    container.replaceChildren(title)
+    for(const item of data.items){
+      const row=document.createElement('p')
+      row.textContent=item.runId+' · '+(freshness[item.freshness]||item.freshness)+' · '+
+        (labels[item.status]||item.status)+' · '+(commandChecks[item.commandCheck]||'コマンド未照合')+' · '+item.reason
+      row.title='コマンド記録の内容を照合します。実行主体や実行事実の認証は行いません。'
+      const artifact=db.get(item.artifactId)
+      if(artifact?.kind==='Artifact'&&artifact.artifactKind==='log'&&/\.(log|txt|json|jsonl|csv|out)$/i.test(artifact.path)){
+        const open=document.createElement('button');open.textContent='証跡原文 · '+artifact.path
+        open.onclick=()=>{
+          const s=item.span, valid=s&&[s.startLine,s.startColumn,s.endLine,s.endColumn].every(n=>Number.isSafeInteger(n)&&n>0)&&
+            s.endLine<=artifact.lines&&(s.endLine>s.startLine||s.endLine===s.startLine&&s.endColumn>s.startColumn)
+          artifactTabs.openFile(artifact.id,valid?s.startLine:1,valid?s:null)
+        }
+        row.append(' ',open)
+      }
+      container.append(row)
+    }
+    if(data.total>20){
+      for(const [label,next] of [['前へ',start-20],['次へ',start+20]]){
+        const b=document.createElement('button')
+        b.textContent=label;b.disabled=next<0||next>=data.total
+        b.onclick=()=>loadCompareEvidence(container,pattern,checkpoint,next,dedicated,inline)
+        container.append(b)
+      }
+    }
+  }catch(error){if(!controller.signal.aborted)container.textContent=error.message}
+}
+
+// Keep the selected specification on the left while inspecting individual
+// checkpoint evidence on the right. All statuses come from the evidence API.
+function renderEvidencePane(list,owner){
+  evidencePaneRequest?.abort()
+  const pane=$('verification')
+  pane.hidden=false;pane.classList.remove('code');pane.replaceChildren()
+  const heading=document.createElement('h3');heading.textContent='チェックポイント実行証跡'
+  pane.append(heading)
+  if(!list.length){const note=document.createElement('p');note.textContent='この要求に検証パタンがありません。';pane.append(note);return}
+  const pattern=list[itemPosition(list,selectedPattern)]||list[0]
+  selectedPattern=pattern.id
+  if(itemPosition(pattern.expected,selectedCheckpoint)<0)selectedCheckpoint=pattern.expected[0]?.id||null
+  function picker(label,items,current,describe,change){
+    const wrap=document.createElement('label'), select=document.createElement('select')
+    wrap.textContent=label+' ';select.setAttribute('aria-label',label)
+    const nav=document.createElement('span');nav.className='pattern-section-pages'
+    const previous=document.createElement('button'), next=document.createElement('button'), count=document.createElement('small')
+    previous.textContent='前へ';next.textContent='次へ'
+    const index=itemPosition(items,current())
+    let offset=index<0?0:Math.floor(index/20)*20
+    function showPage(){
+      const page=fieldPage(items,offset)
+      offset=page.start;select.replaceChildren()
+      if(!page.items.some(item=>item.id===current())){
+        const placeholder=new Option('このページから選択','');placeholder.disabled=true;select.add(placeholder)
+      }
+      for(const item of page.items)select.add(new Option(describe(item),item.id))
+      select.value=page.items.some(item=>item.id===current())?current():''
+      previous.disabled=page.previous===null;next.disabled=page.next===null
+      previous.onclick=()=>{offset=page.previous;showPage()}
+      next.onclick=()=>{offset=page.next;showPage()}
+      count.textContent=(page.start+1)+'–'+(page.start+page.items.length)+' / '+page.total
+    }
+    select.onchange=()=>{if(select.value&&current()!==select.value)change(select.value)}
+    showPage();nav.append(previous,count,next);nav.hidden=items.length<=20
+    wrap.append(select);pane.append(wrap,nav)
+  }
+  picker('検証パタン',list,()=>selectedPattern,p=>p.id+' · '+p.title,id=>{
+    selectedPattern=id;selectedCheckpoint=null;preserveSpecScroll=true;render()
+  })
+  if(pattern.expected.length)picker('チェックポイント',pattern.expected,
+    ()=>selectedCheckpoint,cp=>cp.id+' · '+cp.expected,id=>{selectedCheckpoint=id;preserveSpecScroll=true;render()})
+  if(selectedCheckpoint){
+    // Trace linkage and execution verdict are independent. Show neither as a
+    // substitute for the other, even when there has been no verification run.
+    const observation=document.createElement('p')
+    observation.className='evidence-observation'
+    observation.dataset.observedCheckpoint=selectedCheckpoint
+    observation.append('観測リンク：')
+    observation.insertAdjacentHTML('beforeend',fieldLinks(pattern,'observed',selectedCheckpoint))
+    pane.append(observation)
+  }
+  const result=document.createElement('section');result.className='compare-evidence';pane.append(result)
+  if(!selectedCheckpoint)result.textContent='チェックポイントが未定義です。'
+  else loadCompareEvidence(result,pattern.id,selectedCheckpoint,0,true)
+  const remote=remotePatterns.get(owner.id)
+  if(remote&&remote.total>remote.ids.length){
+    const nav=document.createElement('nav')
+    for(const [label,start] of [['前のパタン',remote.offset-patternPageSize],['次のパタン',remote.offset+patternPageSize]]){
+      const button=document.createElement('button');button.textContent=label;button.disabled=start<0||start>=remote.total
+      button.onclick=async()=>{
+        cancelEvidencePatternPage()
+        const controller=evidencePatternRequest=new AbortController(), ticket=navigation
+        const isCurrent=()=>evidencePatternRequest===controller&&!controller.signal.aborted&&
+          navigation===ticket&&current.id===owner.id&&rightKind==='evidence'
+        try{
+          if(!await fetchPatternPage(owner.id,{start},controller.signal)||!isCurrent())return
+          selectedPattern=null;selectedCheckpoint=null;preserveSpecScroll=true;render()
+        }catch(error){if(isCurrent())$('notice').textContent=error.message}
+        finally{if(evidencePatternRequest===controller)evidencePatternRequest=null}
+      };nav.append(button)
+    }
+    pane.append(nav)
+  }
+}
+async function loadCompareSva(container,anchor,nav,page=0){
+  comparePreviewRequest?.abort()
+  const controller=comparePreviewRequest=new AbortController()
+  const file=db.get(anchor.artifact)
+  if(!file){container.textContent='SVA原文を取得できません。';return}
+  const window=anchorPreviewWindow(anchor.snapshot.span,page), first=window.first
+  nav.replaceChildren();nav.hidden=window.count<=1
+  for(const [label,index] of [['前へ',window.index-1],['次へ',window.index+1]]){
+    const button=document.createElement('button')
+    button.textContent=label;button.disabled=index<0||index>=window.count
+    button.onclick=()=>loadCompareSva(container,anchor,nav,index)
+    nav.append(button)
+  }
+  const position=document.createElement('small')
+  position.textContent='L'+first+' · '+(window.index+1)+' / '+window.count;nav.append(position)
+  container.setAttribute('aria-busy','true')
+  container.textContent='SVA原文を取得中…'
+  try{
+    let rows,truncated=null
+    const url='/api/lines/'+file.id+'/'+file.hash+'/'+first
+    rows=pages.get(url)
+    if(!rows){
+      const result=await sourceRows.read(url,controller.signal)
+      rows=result.rows
+      if(result.status===422||rows.some(row=>row.length>4096)){
+        const query=new URLSearchParams({artifact:file.id,hash:file.hash,first:String(first)})
+        const data=await sourcePreviews.read('/api/v1/source-preview?'+query,controller.signal)
+        rows=data.rows;truncated=new Set(data.truncated)
+      }else if(!controller.signal.aborted)pages.set(url,rows)
+    }
+    if(controller.signal.aborted)return
+    const visible=rows.slice(0,12)
+    const index=buildHighlightIndex(file.id,[anchor])
+    container.innerHTML=source(file.id,[anchor],visible,first,index,new Set(),truncated,null,'sva')
+  }catch(error){
+    if(!controller.signal.aborted)container.textContent=error.message
+  }finally{
+    if(comparePreviewRequest===controller)container.setAttribute('aria-busy','false')
+  }
+}
+compareToggle.onclick=()=>{
+  comparePatterns=!comparePatterns
+  if(comparePatterns)follow=true
+  compareKey='';preserveSpecScroll=true;render()
+}
+function renderComparePatterns(r,allPatterns){
+  const visible=comparePatterns&&rightKind==='rtl'
+  compareToggle.hidden=rightKind!=='rtl'
+  compareToggle.setAttribute('aria-pressed',String(comparePatterns))
+  comparePanel.hidden=!visible
+  if(!visible){compareRequest?.abort();comparePreviewRequest?.abort();compareEvidenceRequest?.abort();return}
+  if(compareOwner!==r.id){compareRequest?.abort();compareOwner=r.id;compareOffset=0}
+  const remote=remotePatterns.get(r.id), total=remote?.total??allPatterns.length
+  const offset=remote?.offset??compareOffset
+  const page=remote?allPatterns:allPatterns.slice(offset,offset+patternPageSize)
+  const selected=page.find(p=>p.id===selectedPattern)||page[0]
+  const svaOffset=compareSvaOffsets.get(selected?.id+'/'+selectedCheckpoint)||0
+  const svaPageKey=remoteFieldKey(selected?.id,'observed',selectedCheckpoint,svaOffset)
+  const key=[r.id,graphRevision,pinned?.id||'',offset,page.map(p=>p.id).join(','),selected?.id,selectedCheckpoint,svaOffset,fieldPageCache.has(svaPageKey),fieldErrors.has(svaPageKey)].join('|')
+  if(key===compareKey)return
+  comparePreviewRequest?.abort()
+  compareEvidenceRequest?.abort()
+  const scroll=comparePanel.dataset.owner===r.id?comparePanel.scrollTop:0
+  const contextOpen=comparePanel.dataset.owner===r.id&&!!comparePanel.querySelector('article details')?.open
+  comparePanel.dataset.owner=r.id
+  compareKey=key
+  const heading=document.createElement('header'), title=document.createElement('strong')
+  title.textContent='検証パタン · '+total+' 件'
+  heading.append(title)
+  const full=document.createElement('button')
+  full.textContent='全パタンを開く'
+  full.onclick=()=>{
+    selectedPattern=selected?.id||null
+    patternOffset=offset;rightKind='pattern';assertions=false;patternKey=null;preserveSpecScroll=true;render()
+  }
+  heading.append(full)
+  comparePanel.replaceChildren(heading)
+  if(pinned&&pinned.id!==r.id){
+    const note=document.createElement('p')
+    note.textContent='RTLは '+pinned.id+' に固定中。パタンは '+r.id+' の関連です。'
+    comparePanel.append(note)
+  }
+  if(!selected){
+    const empty=document.createElement('p')
+    empty.textContent='関連する検証パタンはありません。'
+    comparePanel.append(empty)
+    return
+  }
+  const picker=document.createElement('select')
+  picker.setAttribute('aria-label','併記する検証パタン')
+  for(const p of page)picker.add(new Option(p.id+' · '+p.title,p.id))
+  picker.value=selected.id
+  picker.onchange=()=>{
+    selectedPattern=picker.value;selectedCheckpoint=null
+    preserveSpecScroll=true;render()
+    comparePanel.querySelector('select[aria-label="併記する検証パタン"]')?.focus({preventScroll:true})
+  }
+  comparePanel.append(picker)
+  if(total>patternPageSize){
+    for(const [label,step] of [['前のページ',-1],['次のページ',1]]){
+      const b=document.createElement('button'), start=offset+step*patternPageSize
+      b.textContent=label;b.disabled=start<0||start>=total
+      b.onclick=async()=>{
+        compareRequest?.abort()
+        const controller=compareRequest=new AbortController(), owner=r.id
+        try{
+          if(remote&&!await fetchPatternPage(owner,{start},controller.signal))return
+          if(current.id!==owner||controller.signal.aborted)return
+          compareOffset=start;selectedPattern=null;selectedCheckpoint=null
+          compareKey='';preserveSpecScroll=true;render()
+        }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message}
+      }
+      comparePanel.append(b)
+    }
+  }
+  const body=document.createElement('article'), name=document.createElement('strong')
+  name.textContent=selected.title
+  body.append(name)
+  const focus=selected.id+'|'+(selectedPattern===selected.id?selectedCheckpoint||'':'')
+  if(focus!==compareCheckpointFocus){
+    compareCheckpointFocus=focus
+    const index=selectedPattern===selected.id?itemPosition(selected.expected,selectedCheckpoint):-1
+    if(index>=0)compareSectionOffsets.set(selected.id+'/expected',Math.floor(index/20)*20)
+  }
+  function sectionPage(section,items){
+    return fieldPage(items,compareSectionOffsets.get(selected.id+'/'+section)||0)
+  }
+  function sectionNav(parent,section,page){
+    if(page.total<=20)return
+    const nav=document.createElement('span');nav.className='pattern-section-pages';nav.dataset.section=section
+    for(const [label,offset] of [['前へ',page.previous],['次へ',page.next]]){
+      const b=document.createElement('button');b.textContent=label;b.disabled=offset===null
+      b.onclick=()=>{
+        const key=selected.id+'/'+section
+        compareSectionOffsets.delete(key);compareSectionOffsets.set(key,offset)
+        while(compareSectionOffsets.size>768)compareSectionOffsets.delete(compareSectionOffsets.keys().next().value)
+        compareKey='';renderComparePatterns(r,allPatterns)
+        const buttons=[...comparePanel.querySelectorAll('[data-section="'+section+'"] button:not(:disabled)')]
+        ;(label==='次へ'?buttons.at(-1):buttons[0])?.focus({preventScroll:true})
+      }
+      nav.append(b)
+    }
+    const count=document.createElement('small')
+    count.textContent=section+' '+(page.start+1)+'–'+(page.start+page.items.length)+' / '+page.total
+    nav.append(count);parent.append(nav)
+  }
+  const context=document.createElement('details'), summary=document.createElement('summary')
+  context.open=contextOpen
+  summary.textContent='前提・刺激 · '+selected.method
+  context.append(summary)
+  for(const [label,section,items] of [['前提','preconditions',selected.preconditions],['刺激','stimulus',selected.stimulus]]){
+    const page=sectionPage(section,items)
+    for(const item of page.items){
+      const p=document.createElement('p')
+      p.textContent=label+' '+(item.text||item.action||'')
+      context.append(p)
+    }
+    sectionNav(context,section,page)
+  }
+  body.append(context)
+  let selectedRow=null
+  const expectedPage=sectionPage('expected',selected.expected)
+  for(const cp of expectedPage.items){
+    const row=document.createElement('div'), pick=document.createElement('button'), description=document.createElement('span')
+    row.className='compare-check'
+    if(selectedPattern===selected.id&&selectedCheckpoint===cp.id)selectedRow=row
+    pick.textContent=cp.id
+    pick.dataset.compareCp=cp.id
+    pick.setAttribute('aria-pressed',String(selectedPattern===selected.id&&selectedCheckpoint===cp.id))
+    pick.onclick=()=>{
+      selectedPattern=selected.id;selectedCheckpoint=cp.id
+      if(!refreshRtlComparisonSelection(r,allPatterns)){preserveSpecScroll=true;render()}
+      ;[...comparePanel.querySelectorAll('[data-compare-cp]')].find(b=>b.dataset.compareCp===cp.id)?.focus({preventScroll:true})
+    }
+    const stimulus=stimulusForCheckpoint(selected,cp)
+    description.textContent=(stimulus?stimulus.id+' · '+stimulus.action+' · '+stimulusTiming(stimulus):
+      '刺激参照を解決できません')+' → '+cp.expected+' · '+cp.timing+' · '+cp.observables.join(', ')
+    row.append(pick,description);body.append(row)
+  }
+  sectionNav(body,'expected',expectedPage)
+  if(selectedPattern===selected.id&&selectedCheckpoint){
+    const deferred=deferredPatterns.has(selected.id)
+    let items, total, start
+    if(deferred){
+      total=deferredPatterns.get(selected.id).get('observed/'+selectedCheckpoint)?.total||0
+      start=svaOffset
+      if(total&&!fieldPageCache.has(svaPageKey))ensureRemoteField(selected.id,'observed',selectedCheckpoint,start)
+      items=(fieldPageCache.get(svaPageKey)?.items||[]).filter(
+        item=>item.anchor.valid&&db.get(item.anchor.artifact)?.artifactKind==='sva')
+    }else{
+      const approvedIds=new Set(approvedChecks(selected,selectedCheckpoint,['sva']).map(a=>a.id))
+      const anchors=anchorsOfKind(sva(selected,selectedCheckpoint),['sva']).filter(a=>a.valid)
+        .sort((a,b)=>Number(approvedIds.has(b.id))-Number(approvedIds.has(a.id))||compareSourceAnchors(a,b))
+      total=anchors.length;start=svaOffset
+      items=anchors.slice(start,start+20).map(anchor=>({anchor,approved:approvedIds.has(anchor.id)}))
+    }
+    const preview=document.createElement('div')
+    preview.className='compare-sva'
+    const evidence=document.createElement('div')
+    evidence.className='compare-evidence'
+    preview.append(evidence)
+    loadCompareEvidence(evidence,selected.id,selectedCheckpoint)
+    const label=document.createElement('strong')
+    label.textContent=deferred?'対応SVA · 観測リンク '+total+' 件から表示':'対応SVA · '+total+' 範囲'
+    preview.append(label)
+    if(items.length){
+      const picker=document.createElement('select'), code=document.createElement('div'), nav=document.createElement('nav')
+      nav.className='pattern-section-pages'
+      const selectionKey=selected.id+'/'+selectedCheckpoint+'/'+start
+      picker.setAttribute('aria-label','対応SVAの範囲')
+      for(const [i,{anchor:a,approved}] of items.entries()){
+        const file=db.get(a.artifact)
+        picker.add(new Option((approved?'承認 · ':'未承認候補 · ')+
+          (file?.path||a.artifact)+' · L'+line(a),String(i)))
+      }
+      code.className='compare-sva-code code'
+      code.setAttribute('role','region')
+      code.setAttribute('aria-label','対応SVA原文')
+      const previous=compareSvaSelections.get(selectionKey)
+      const index=items.findIndex(item=>item.anchor.id===previous)
+      picker.value=String(Math.max(0,index))
+      picker.onchange=()=>{
+        const anchor=items[Number(picker.value)].anchor
+        compareSvaSelections.delete(selectionKey);compareSvaSelections.set(selectionKey,anchor.id)
+        while(compareSvaSelections.size>256)compareSvaSelections.delete(compareSvaSelections.keys().next().value)
+        loadCompareSva(code,anchor,nav)
+      }
+      preview.append(picker,code,nav)
+      loadCompareSva(code,items[Math.max(0,index)].anchor,nav)
+    }else{
+      const empty=document.createElement('p')
+      empty.textContent=deferred&&total&&!fieldPageCache.has(svaPageKey)?
+        (fieldErrors.has(svaPageKey)?'リンクを取得できません。':'リンクを取得中…'):
+        'このページに有効なSVAリンクはありません。'
+      preview.append(empty)
+      if(deferred&&fieldErrors.has(svaPageKey)){
+        const retry=document.createElement('button')
+        retry.textContent='再試行'
+        retry.onclick=()=>{
+          fieldErrors.delete(svaPageKey)
+          ensureRemoteField(selected.id,'observed',selectedCheckpoint,svaOffset)
+          compareKey='';renderComparePatterns(r,allPatterns)
+        }
+        preview.append(retry)
+      }
+    }
+    if(total>20){
+      const nav=document.createElement('span')
+      nav.className='pattern-section-pages';nav.dataset.section='compare-sva'
+      for(const [label,offset] of [['前へ',start-20],['次へ',start+20]]){
+        const button=document.createElement('button')
+        button.textContent=label;button.disabled=offset<0||offset>=total
+        button.onclick=()=>{
+          const key=selected.id+'/'+selectedCheckpoint
+          compareSvaOffsets.delete(key);compareSvaOffsets.set(key,offset)
+          while(compareSvaOffsets.size>256)compareSvaOffsets.delete(compareSvaOffsets.keys().next().value)
+          compareKey='';renderComparePatterns(r,allPatterns)
+          const buttons=[...comparePanel.querySelectorAll('[data-section="compare-sva"] button:not(:disabled)')]
+          ;(label==='次へ'?buttons.at(-1):buttons[0])?.focus({preventScroll:true})
+        }
+        nav.append(button)
+      }
+      const count=document.createElement('small')
+      count.textContent=(start+1)+'–'+Math.min(start+20,total)+' / '+total
+      nav.append(count);preview.append(nav)
+    }
+    if(selectedRow)selectedRow.after(preview)
+    else body.append(preview)
+  }
+  const svaButton=document.createElement('button')
+  svaButton.textContent='選択した期待結果のSVAを表示'
+  svaButton.onclick=()=>{
+    selectedPattern=selected.id
+    selectedCheckpoint=selectedCheckpoint||selected.expected[0]?.id||null
+    rightKind='sva';follow=true;assertions=true;preserveSpecScroll=true;render()
+  }
+  body.append(svaButton);comparePanel.append(body)
+  comparePanel.scrollTop=scroll
+}
+// Checkpoint selection in the RTL comparison does not change either source
+// pane. Update the dependent controls without remounting the source windows.
+function refreshRtlComparisonSelection(r,ps){
+  if(!comparePatterns||rightKind!=='rtl'||current!==r||leftPattern||leftRtlFollow||
+     specTabs.current||artifactTabs.current||restoring)return false
+  // A checkpoint click supersedes a pending related-range jump just as a
+  // full render does. Its late response must not replace this selection.
+  relatedNavigation?.abort()
+  recordView(undefined)
+  updateSelectionDock(r,ps)
+  renderComparePatterns(r,ps)
+  workGuide.update(r.id,rightKind,selectedPattern,selectedCheckpoint,guideReady,
+    !$('candidate-preview').hidden&&!candidatePreview)
+  return true
+}
+function updateSelectionDock(r,ps){
+  const observedPattern=selectedCheckpoint&&ps.find(p=>p.id===selectedPattern&&
+    itemPosition(p.expected,selectedCheckpoint)>=0)
+  const observedCount=observedPattern&&(deferredPatterns.has(observedPattern.id)?
+    deferredPatterns.get(observedPattern.id).get('observed/'+selectedCheckpoint)?.total??0:
+    sva(observedPattern,selectedCheckpoint).length)
+  traceDock(r,observedPattern?{owner:r.id,pattern:observedPattern.id,checkpoint:selectedCheckpoint,
+    observation:observedCount?'観測リンクあり（承認状態は検証パタンで確認）':'観測リンクなし'}:null)
+  graphSync(r).catch(error=>{$('notice').textContent='関係グラフを読み込めませんでした。';console.error(error)})
+}
+const pendingFocus=new Set()
+let rendering=false
+const deferredTopology=createDeferredTopology($('topology'),error=>{
+  $('notice').textContent='階層図を読み込めませんでした。再度開いてください。';console.error(error)
+})
+let interfaceComponents=null
+let preserveSpecScroll=false
+let preserveRightScroll=false
+let preserveRTLScroll=false
+function queueFocus(id){
+  if(rendering)pendingFocus.add(id)
+  else focusLine(id)
+}
+function focusLine(id,index=0){
+  const pane=$(id), target=pane.querySelectorAll('.selected,.active')[index]
+  if(!target)return
+  if(sourceContext&&target.classList.contains('row')&&contextKinds.has(mounted.get(id)?.file.artifactKind)){
+    const owner=current?.id
+    centerPane(pane,target,pane.firstElementChild?.classList.contains('paging'),
+      ()=>current?.id===owner&&pane.contains(target),sourceContext)
+    return
+  }
+  const box=target.getBoundingClientRect(),view=pane.getBoundingClientRect()
+  if(box.top<view.top+12||box.bottom>view.bottom-12)pane.scrollTop+=box.top-view.top-view.height*.33
+  const mark=target.querySelector('mark')
+  if(mark){
+    const rect=mark.getBoundingClientRect()
+    pane.scrollLeft+=focusHorizontalDelta(rect,view)
+  }
+}
+let patternKey, patternScroll=0, lastPattern, patternOffset=0, patternOwner=null
+const patternPageSize=20
+let patternListRatio=35
+function patternWorkspace(list,offset){
+  const remote=remotePatterns.get(current.id), total=remote?.total??list.length
+  const items=remote?list:list.slice(offset,offset+patternPageSize)
+  if(!items.length)return '<article>直接リンクなし。子要求を選択してください。</article>'
+  const selected=items.find(p=>p.id===selectedPattern)||items[0]
+  const nav=total>patternPageSize?'<nav class="pattern-pages"><button data-pattern-page="-1" '+(offset===0?'disabled':'')+'>前へ</button><small>'+(offset+1)+'–'+Math.min(offset+patternPageSize,total)+' / '+total+'</small><button data-pattern-page="1" '+(offset+patternPageSize>=total?'disabled':'')+'>次へ</button></nav>':''
+  return '<div class="pattern-workspace"><div class="pattern-index">'+nav+
+    '<table data-grid-label="検証パタン一覧" data-grid-rows="'+items.length+'"><thead><tr><th>パタン ID</th><th>検証観点</th><th>手法</th></tr></thead><tbody>'+
+    items.map(p=>'<tr class="'+(p.id===selected.id?'selected':'')+'"><td><button data-id="'+esc(p.id)+'" aria-current="'+(p.id===selected.id?'true':'false')+'">'+esc(p.id)+'</button></td><td>'+esc(p.title)+'</td><td>'+esc(p.method)+'</td></tr>').join('')+
+    '</tbody></table></div><div class="pattern-divider" role="separator" tabindex="0" aria-label="検証一覧の高さ" aria-orientation="horizontal" aria-valuemin="15" aria-valuemax="70" aria-valuenow="'+patternListRatio+'"></div>'+
+    '<div class="pattern-detail" data-pattern-id="'+esc(selected.id)+'">'+pattern(selected)+'</div></div>'
+}
+function setPatternRatio(workspace,value){
+  patternListRatio=Math.max(15,Math.min(70,Math.round(value)))
+  workspace.style.setProperty('--pattern-list-height',patternListRatio+'%')
+  const divider=workspace.querySelector('.pattern-divider')
+  divider.setAttribute('aria-valuenow',patternListRatio)
+  divider.setAttribute('aria-valuetext','一覧 '+patternListRatio+'%')
+}
+document.addEventListener('pointerdown',e=>{
+  const divider=e.target.closest('.pattern-divider')
+  if(!divider)return
+  divider.setPointerCapture(e.pointerId)
+  e.preventDefault()
+})
+document.addEventListener('pointermove',e=>{
+  const divider=e.target.closest('.pattern-divider')
+  if(!divider?.hasPointerCapture(e.pointerId))return
+  const workspace=divider.parentElement, rect=workspace.getBoundingClientRect()
+  if(rect.height)setPatternRatio(workspace,(e.clientY-rect.top)/rect.height*100)
+})
+document.addEventListener('keydown',e=>{
+  const divider=e.target.closest('.pattern-divider')
+  if(!divider||!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return
+  e.preventDefault()
+  setPatternRatio(divider.parentElement,e.key==='Home'?15:e.key==='End'?70:patternListRatio+(e.key==='ArrowUp'?-5:5))
+})
+function patternPage(list,offset){
+  const remote=remotePatterns.get(current.id), total=remote?.total??list.length
+  const items=(remote?list:list.slice(offset,offset+patternPageSize)).map(pattern).join('')
+  if(total<=patternPageSize)return items
+  const nav='<nav class="pattern-pages"><button data-pattern-page="-1" '+(offset===0?'disabled':'')+'>前へ</button><small>'+
+    (offset+1)+'–'+Math.min(offset+patternPageSize,total)+' / '+total+'</small><button data-pattern-page="1" '+
+    (offset+patternPageSize>=total?'disabled':'')+'>次へ</button></nav>'
+  return nav+items+nav
+}
+for(const [i,h] of [...document.querySelectorAll('#workspace>section>h2')].entries()){
+  const b=document.createElement('button')
+  b.type='button';b.dataset.maxPane=i===0?'spec':'right'
+  b.textContent='最大化';b.title=i===0?'仕様ペインを最大化':'比較ペインを最大化'
+  b.onclick=()=>{maxPane=maxPane===b.dataset.maxPane?null:b.dataset.maxPane;render()}
+  h.append(b)
+}
+const tabOptions={files,snapshot,searchWorker:worker,firstLine:id=>mounted.get(id)?.first,cancel:cancelSourceLoad,
+  onPreview:warmPickerFile}
+const artifactTabs=setupArtifactTabs({...tabOptions,onChange:tab=>{
+  if(tab){rightKind=tab.kind;assertions=tab.kind==='sva'}
+  artifactTabs.invalidate()
+  render()
+}})
+const specTabs=setupArtifactTabs({...tabOptions,side:'left',onChange:tab=>{
+  if(tab){raw=true;leftPattern=false;leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[];leftRtlPreviewOwner=null}
+  specTabs.invalidate()
+  render()
+}})
+const specFilesButton=document.createElement('button')
+specFilesButton.textContent='関連仕様ファイル'
+specFilesButton.hidden=true
+$('spec-tabs').before(specFilesButton)
+setupSpecFiles({button:specFilesButton,endpoint:browse+'source-files/',locationsEndpoint:browse+'source-locations/',
+  getOwner:()=>current?.id,request:fetch,
+  choose:(owner,file,anchor)=>{
+    if(current?.id!==owner)return
+    selectedSpecFile={owner,id:file.id,firstLine:file.firstLine}
+    preserveSpecScroll=false
+    render(anchor)
+  }})
+const stopLeftRtlPreview=document.createElement('button')
+stopLeftRtlPreview.textContent='候補表示を終了'
+stopLeftRtlPreview.hidden=true
+$('left-label').after(stopLeftRtlPreview)
+stopLeftRtlPreview.onclick=()=>{leftRtlPreviewOwner=null;leftRtlAnchor=null;leftRtlJumpId=null;render()}
+if(['reload','back_forward'].includes(performance.getEntriesByType('navigation')[0]?.type)){
+  const right=artifactTabs.restore(), left=specTabs.restore()
+  if(right){rightKind=right.kind;assertions=right.kind==='sva'}
+  if(left)raw=true
+}
+window.addEventListener('pagehide',()=>{artifactTabs.save();specTabs.save()})
+const inspectorToggle=document.createElement('button')
+inspectorToggle.id='inspector-toggle'
+inspectorToggle.textContent='Inspector'
+$('navigator-toggle').after(inspectorToggle)
+const traceListToggle=document.createElement('button')
+traceListToggle.id='trace-list-toggle'
+traceListToggle.textContent='省略された関連を一覧で確認'
+traceListToggle.hidden=true
+inspectorToggle.after(traceListToggle)
+window.addEventListener('sael:trace-overflow',event=>{traceListToggle.hidden=!event.detail})
+function openTraceList(){
+  const body=$('trace-dock-body')
+  if(body.hidden)$('trace-dock').querySelector('[data-trace-toggle]').click()
+  $('dock-links-tab').click()
+  $('dock-links-tab').focus({preventScroll:true})
+  $('trace-dock').scrollIntoView({block:'nearest'})
+}
+traceListToggle.onclick=openTraceList
+const inspectorOptions={
+  file:id=>db.get(id),
+  openSource:(item,requirementId)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{
+    detail:{artifact:item.artifactId,span:item.span,search:true,relatedIds:[requirementId]}})),
+  checkSource:async(id,signal)=>{
+    const params=new URLSearchParams({snapshot:snapshot.snapshotId,requirement:id})
+    const response=await fetch('/api/v1/requirement-source-check?'+params,{
+      headers:{'X-SAEL-Session':snapshot.session||''},signal})
+    const result=await response.json()
+    if(!response.ok)throw Error(result.message||'原文を照合できません。')
+    if(result.snapshotId!==snapshot.snapshotId||result.data.requirementId!==id)
+      throw Error('要求または版が変わりました。')
+    return result.data
+  },
+  openAnchor:anchor=>{
+    const kind=db.get(anchor.artifact)?.artifactKind
+    if(kind==='rtl')rightKind='rtl'
+    else if(['sva','checker','coverage'].includes(kind))rightKind='sva'
+    else if(['test','uvm'].includes(kind))rightKind='test'
+    preserveSpecScroll=true;render(anchor)
+  },
+  openAll:openTraceList
+}
+let inspectorView=null, inspectorContext=null
+inspectorToggle.setAttribute('aria-expanded','false')
+const ensureInspector=createLazyFeature(async()=>{
+  const {setupInspector}=await import('../components/inspector.mjs')
+  inspectorView=setupInspector(inspectorToggle,$('workspace'),inspectorOptions)
+  if(inspectorContext)inspectorView.update(...inspectorContext)
+})
+bindLazyButton(inspectorToggle,ensureInspector,error=>{
+  $('notice').textContent='Inspector を読み込めませんでした。再試行できます。';console.error(error)
+})
+const inspector={update(...context){inspectorContext=context;inspectorView?.update(...context)}}
+const aiDockToggle=document.createElement('button')
+aiDockToggle.id='ai-dock-toggle';aiDockToggle.textContent='AI判断'
+inspectorToggle.after(aiDockToggle)
+aiDockToggle.setAttribute('aria-expanded','false')
+let aiDockView=null, aiDockOwner=null
+const pendingAiReviews=[]
+const ensureAiDock=createLazyFeature(async()=>{
+  const {setupAiReviewDock}=await import('../features/ai-review/ai-review-dock.mjs')
+  window.removeEventListener('sael:ai-review',queueAiReview)
+  aiDockView=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot})
+  if(aiDockOwner)aiDockView.update(aiDockOwner)
+  for(const detail of pendingAiReviews.splice(0))
+    window.dispatchEvent(new CustomEvent('sael:ai-review',{detail}))
+})
+function queueAiReview(event){
+  const detail=event.detail
+  if(!detail||detail.snapshotId!==snapshot.snapshotId||detail.profileId!==snapshot.profileId||!detail.requirementId)return
+  pendingAiReviews.push(detail)
+  if(pendingAiReviews.length>20)pendingAiReviews.shift()
+  ensureAiDock().catch(error=>{
+    $('notice').textContent='AI判断パネルを読み込めませんでした。再試行できます。';console.error(error)
+  })
+}
+window.addEventListener('sael:ai-review',queueAiReview)
+bindLazyButton(aiDockToggle,ensureAiDock,error=>{
+  $('notice').textContent='AI判断パネルを読み込めませんでした。再試行できます。';console.error(error)
+})
+const aiDock={update(id){aiDockOwner=id;aiDockView?.update(id)}}
+function render(jump){
+  $('spec-anchor-status').hidden=true
+  if(selectedSpecFile?.owner!==current?.id)selectedSpecFile=null
+  if(jump?.artifact&&db.get(jump.artifact)?.artifactKind==='spec')
+    selectedSpecFile={owner:current.id,id:jump.artifact,firstLine:line(jump)}
+  if(leftPattern){leftRtlFollow=false;leftRtlAnchor=null;leftRtlPreviewOwner=null}
+  $('compare-preset').value=comparisonPreset(leftPattern,rightKind,!!specTabs.current||leftRtlFollow,
+    leftRtlFollow?'rtl':specTabs.current?.kind)
+  if(threePane&&(rightKind!=='rtl'||leftPattern||leftRtlFollow||specTabs.current||!raw))setThreePane(false,false)
+  cancelEvidencePatternPage()
+  if(rightKind!=='evidence'){evidencePaneRequest?.abort();evidencePaneRequest=null}
+  const previewOwner=candidatePreviewOwner(rightKind,current.id,pinned?.id,selectedPattern,selectedCheckpoint)
+  if(candidateOwner!==null&&candidateOwner!==previewOwner)candidatePreview=false
+  candidateOwner=previewOwner
+  // Any new view supersedes an in-flight related-range request.
+  relatedNavigation?.abort()
+  if(jump?.artifact){
+    if(db.get(jump.artifact)?.artifactKind==='spec'){specTabs.follow();specTabs.invalidate()}
+    else{artifactTabs.follow();artifactTabs.invalidate()}
+  }
+  rendering=true
+  const specScroll=preserveSpecScroll?[$('spec').scrollLeft,$('spec').scrollTop]:null
+  const rightScroll=preserveRightScroll?[$('verification').scrollLeft,$('verification').scrollTop]:null
+  const rtlScroll=preserveRTLScroll&&(!snapshot.windowed||loaded.has(current.id))?[$('rtl').scrollLeft,$('rtl').scrollTop]:null
+  const jumpKind=db.get(jump?.artifact)?.artifactKind
+  const jumpSpec=jumpKind==='spec'
+  const jumpRTL=['rtl','test','uvm'].includes(jumpKind)
+  const jumpSVA=['sva','checker','coverage'].includes(jumpKind)
+  if(jumpRTL||jumpSVA)candidatePreview=false
+  const r=current, code=pinned||r, impact=implementation(code)
+  if(jumpKind==='rtl')explicitRTL={owner:code.id,anchor:jump}
+  if(explicitRTL?.owner!==code.id)explicitRTL=null
+  if(['test','uvm'].includes(jumpKind))explicitTest={owner:r.id,anchor:jump}
+  if(explicitTest?.owner!==r.id)explicitTest=null
+  const shownImpact=code===r?impact:implementation(r), ps=patterns(r)
+  if(leftRtlPreviewOwner&&(leftRtlPreviewOwner!==r.id||shownImpact.followAnchor)){
+    leftRtlPreviewOwner=null;leftRtlAnchor=null;leftRtlRanges=[];leftRtlJumpId=null
+  }
+  if(leftRtlFollow&&(follow||!leftRtlAnchor||leftRtlPreviewOwner===r.id)){
+    const preview=leftRtlPreviewOwner===r.id&&!shownImpact.followAnchor
+    leftRtlAnchor=(preview?shownImpact.previewAnchor:shownImpact.followAnchor)||null
+    leftRtlRanges=(preview?shownImpact.previewRanges:shownImpact.followRanges)||emptyRanges
+  }
+  stopLeftRtlPreview.hidden=!(leftRtlFollow&&leftRtlPreviewOwner===r.id&&!shownImpact.followAnchor)
+  inspector.update(r,shownImpact,jump)
+  aiDock.update(r.id)
+  const stepper=$('related-stepper')
+  stepper.hidden=!['rtl','sva','test'].includes(rightKind)
+  for(const button of stepper.querySelectorAll('button')){
+    button.disabled=rightKind==='rtl'&&!(impact.targetCount??impact.targets.length)
+  }
+  $('relation-map').onclick=()=>{
+    // Include child requirements already present in the index, with their
+    // ownership visible on each card. Bound traversal for large hierarchies.
+    const owners=[r.id], visited=new Set(owners)
+    for(let i=0;i<owners.length&&i<128;i++){
+      const owner=owners[i]
+      for(const child of children.get(owner)||[]){
+        if(owners.length>=128)break
+        if(!visited.has(child)){visited.add(child);owners.push(child)}
+      }
+    }
+    const fetchTargets=shownImpact.remoteId?async start=>{
+      const offset=Math.floor(start/100)*100
+      const response=await fetch(browse+'impact/'+shownImpact.remoteId+'?start='+offset)
+      if(!response.ok)throw Error('関連範囲を取得できません。要求を再表示してください。')
+      const page=await response.json()
+      return {targets:page.targets,offset}
+    }:null
+    const fetchPatterns=async(owner,start)=>{
+      const offset=Math.floor(start/20)*20
+      if(!snapshot.windowed){
+        const all=patterns({id:owner})
+        return {owner,offset,total:all.length,items:all.slice(offset,offset+20)}
+      }
+      const response=await fetch(browse+'pattern-page/'+owner+'?'+new URLSearchParams({start:String(offset),compact:'1'}))
+      if(!response.ok)throw Error('検証パタンを取得できません。')
+      const page=await response.json()
+      hydrateWindow(page)
+      return {owner,offset:page.offset,total:page.total,items:page.ids.map(id=>db.get(id)).filter(Boolean)}
+    }
+    const fetchChecks=async(pattern,field,start)=>{
+      const response=await fetch(browse+'pattern-field/'+pattern+'?'+new URLSearchParams({kind:'observed',field,start:String(start)}))
+      if(!response.ok)throw Error('観測範囲を取得できません。')
+      const page=await response.json()
+      return {total:page.total,items:page.items.slice(0,10).filter(item=>item.anchor?.valid)
+        .map(item=>({...item.anchor,linkApproved:item.approved}))}
+    }
+    ensureRelationMap().then(openRelationMap=>{
+    if(current?.id!==r.id)return
+    openRelationMap({requirement:r,impact:shownImpact,patterns:[],fetchTargets,fetchPatterns,fetchChecks,
+    patternOwners:owners.map(id=>db.get(id)||known.get(id)||{id}),
+    observed:previewObserved,file:id=>db.get(id),select:async(id,owner)=>{
+      if(owner&&owner!==current.id){
+        const entity=db.get(owner)||known.get(owner)
+        if(!entity)return
+        choose(entity)
+        if(snapshot.windowed){
+          try{
+            if(!loaded.has(owner))await fetchWindow(owner)
+            if(remotePatterns.has(owner)&&!remotePatterns.get(owner).ids.includes(id))await fetchPatternPage(owner,{pattern:id})
+          }catch{$('notice').textContent='検証パタンを取得できません。';return}
+          if(current.id!==owner)return
+        }
+      }
+      const proxy=document.createElement('button')
+      proxy.dataset.id=id;proxy.hidden=true;document.body.append(proxy);proxy.click();proxy.remove()
+    }})
+    }).catch(error=>{$('notice').textContent='関連マップを読み込めませんでした。再試行できます。';console.error(error)})
+  }
+  if(!ps.some(p=>p.id===selectedPattern)){selectedPattern=null;selectedCheckpoint=null}
+  if(rightKind==='pattern'&&!leftPattern&&!matrixGap&&!selectedPattern&&ps.length){
+    const initial=remotePatterns.has(r.id)?ps[0]:ps[patternOwner===r.id?patternOffset:0]||ps[0]
+    selectedPattern=initial.id
+    selectedCheckpoint=null
+  }
+  const chosenPattern=ps.find(p=>p.id===selectedPattern)
+  if(chosenPattern&&selectedCheckpoint&&itemPosition(chosenPattern.expected,selectedCheckpoint)<0)selectedCheckpoint=null
+  // Resolve the initial comparison selection before recording history and updating the dock.
+  if(threePane&&comparePatterns&&rightKind==='rtl'&&!selectedCheckpoint){
+    const first=remotePatterns.has(r.id)?ps[0]:ps[compareOffset]
+    const displayed=chosenPattern?(remotePatterns.has(r.id)||
+      ps.slice(compareOffset,compareOffset+patternPageSize).includes(chosenPattern)?chosenPattern:null):first
+    const initial=initialComparisonCheckpoint(displayed,selectedPattern,selectedCheckpoint)
+    if(initial){
+      selectedPattern=initial.pattern;selectedCheckpoint=initial.checkpoint
+    }
+  }
+  if(patternOwner!==r.id)patternOffset=0
+  patternOwner=r.id
+  const remotePattern=remotePatterns.get(r.id)
+  patternOffset=remotePattern?remotePattern.offset:Math.min(patternOffset,Math.max(0,Math.ceil(ps.length/patternPageSize)-1)*patternPageSize)
+  const visiblePatterns=remotePattern?ps:ps.slice(patternOffset,patternOffset+patternPageSize)
+  const remoteVerification=remotePattern&&!chosenPattern?verificationRanges.get(r.id):null
+  if(remotePattern&&!chosenPattern&&rightKind==='sva'&&!remoteVerification)requestVerificationRanges(r.id)
+  const remoteTests=remotePattern&&!chosenPattern?verificationRanges.get('tests:'+r.id):null
+  if(remotePattern&&!chosenPattern&&rightKind==='test'&&follow&&!remoteTests)
+    requestVerificationRanges(r.id,'tests')
+  const cs=rightKind==='sva'&&follow?(chosenPattern?approvedChecks(chosenPattern,selectedCheckpoint):
+    remotePattern?(remoteVerification?.followActive||[]):visiblePatterns.flatMap(p=>approvedChecks(p))):[]
+  const partialSva=chosenPattern?deferredPatterns.has(chosenPattern.id):
+    visiblePatterns.some(p=>deferredPatterns.has(p.id))
+  if(reqs.length>100)ensureJumpOption(r)
+  $('jump').value=r.id
+  recordView(jump)
+  $('summary').innerHTML=button('requirement',short(r)+'　'+r.title)+button('implementation','RTL　'+(impact.activeCount??impact.active.length)+' 範囲')+
+    button('test','検証　'+(remotePattern?.total??ps.length)+' 件')+button('assert',rightKind==='sva'&&follow?'SVA　'+
+      (partialSva?'取得済み ':'承認 ')+(remoteVerification?.followCount??cs.length)+' 箇所':'SVA　表示')
+  $('follow').classList.toggle('on',follow)
+  $('follow').setAttribute('aria-pressed',String(follow))
+  $('follow').textContent=follow?'承認リンク追従 ON':'承認リンクを追従'
+  $('pin').classList.toggle('on',!!pinned)
+  $('fixed').textContent=pinned?'固定 '+short(code):''
+  $('source').textContent=raw?'要求一覧':'原文'
+  $('source-format').hidden=!raw
+  $('source-format').textContent=formattedMarkdown?'Markdown 原文':'整形表示'
+  $('left-pattern').setAttribute('aria-pressed',String(leftPattern))
+  $('left-pattern').textContent=leftPattern?'仕様に戻す':'検証パタン'
+  document.querySelector('#pane-switch [data-pane="spec"]').textContent=leftPattern?'検証パタン':'仕様'
+  document.querySelector('[data-search-pane="spec"]').hidden=leftPattern
+  $('source').hidden=leftPattern
+  if(leftPattern){
+    const identity=$('spec').parentNode.querySelector('[data-source-identity]')
+    if(identity)identity.hidden=true
+  }
+  $('source-format').hidden=leftPattern||leftRtlFollow||!raw||!!specTabs.current&&specTabs.current.kind!=='spec'
+  specFilesButton.hidden=leftPattern||leftRtlFollow||!raw||!!specTabs.current
+  if($('spec-selection')){
+    const leftCode=!leftPattern&&(leftRtlFollow||!!specTabs.current&&specTabs.current.kind!=='spec')
+    $('spec-selection').hidden=$('source-format').hidden&&!leftCode
+    $('spec-selection').textContent=leftCode?'比較元の範囲の関連':'仕様範囲の関連'
+  }
+  $('manual-requirement').hidden=leftPattern||leftRtlFollow||!raw||!!specTabs.current&&specTabs.current.kind!=='spec'
+  // A normal raw specification render may still be reading its source.
+  // load() cancels it when a different source actually replaces it.
+  if((!raw&&!specTabs.current&&!leftRtlFollow)||leftPattern)cancelSourceLoad('spec')
+  if(leftPattern){
+    specTabs.invalidate()
+    $('left-label').textContent='01　検証パタン'
+    $('spec').parentNode.querySelector('h2 small').textContent=r.id
+    $('spec').classList.remove('code')
+    $('spec').innerHTML=patternPage(ps,patternOffset)||'<article>対応する検証パタンはありません。</article>'
+  }else if(leftRtlFollow){
+    specTabs.invalidate()
+    const preview=leftRtlPreviewOwner===r.id&&!shownImpact.followAnchor
+    $('left-label').textContent=preview?'01　未承認候補 RTL':'01　関連 RTL'
+    $('spec').classList.add('code')
+    const anchor=leftRtlAnchor
+    $('spec').parentNode.querySelector('h2 small').textContent=anchor?db.get(anchor.artifact)?.path||anchor.artifact:'承認済みリンクなし'
+    if(anchor){
+      const changed=leftRtlJumpId!==anchor.id
+      leftRtlJumpId=anchor.id
+      load('spec',anchor.artifact,leftRtlRanges,changed?line(anchor):undefined)
+    }
+    else{
+      leftRtlRanges=[];leftRtlJumpId=null
+      cancelSourceLoad('spec');mounted.delete('spec')
+      const pane=$('spec'), message=document.createElement('p')
+      message.textContent=rtlAvailability(shownImpact,r).label
+      pane.replaceChildren(message)
+      if(shownImpact.previewAnchor){
+        const candidate=document.createElement('button')
+        candidate.textContent='候補 RTL を表示（未承認）'
+        candidate.onclick=()=>{leftRtlPreviewOwner=r.id;leftRtlJumpId=null;render()}
+        pane.append(candidate,' ')
+      }
+      const open=document.createElement('button')
+      open.textContent='RTL ファイルを選択'
+      open.onclick=async()=>{
+        const owner=current.id, file=await specTabs.pickFile()
+        if(!file||current.id!==owner)return
+        if(file.artifactKind!=='rtl'){$('notice').textContent='左ペインに RTL ファイルを選択してください。';return}
+        leftRtlFollow=false;leftRtlAnchor=null;leftRtlPreviewOwner=null;leftRtlRanges=[]
+        specTabs.openFile(file.id);render()
+      }
+      pane.append(open)
+    }
+  }else if(specTabs.current){
+    start=-1
+    $('left-label').textContent=specTabs.current.kind==='spec'?'01　機能仕様':'01　比較元'
+    $('spec').parentNode.querySelector('h2 small').textContent=specTabs.current.file.path
+    $('spec').classList.toggle('code',specTabs.current.kind!=='spec')
+    $('source-format').hidden=specTabs.current.kind!=='spec'
+    specTabs.mount(load)
+  }else if(raw){
+    specTabs.invalidate()
+    $('left-label').textContent='01　機能仕様'
+    $('spec').classList.remove('code')
+    start=-1
+    const specRanges=spec(r)
+    const chosenFile=selectedSpecFile?.owner===r.id?selectedSpecFile:null
+    const specArtifact=jumpSpec?jump.artifact:chosenFile?.id||specRanges[0]?.artifact||defaultFile('spec')
+    const specView=mounted.get('spec')
+    if(!preserveSpecScroll||specView?.art!==specArtifact||specView?.inputActive!==specRanges)
+      load('spec',specArtifact,specRanges,jumpSpec?line(jump):
+        chosenFile&&specView?.art!==specArtifact?chosenFile.firstLine:undefined,!!specScroll)
+  }
+  else{specTabs.invalidate();$('left-label').textContent='01　機能仕様';$('spec').classList.remove('code');displayList(r)}
+  $('spec-tabs').style.display=leftPattern?'none':''
+  if($('links').dataset.owner!==code.id){
+    linkRequest?.abort()
+    linkRequest=null
+    linkOffset=0
+  }
+  if($('links').dataset.owner!==code.id||linksImpact!==impact){
+    if($('links').dataset.owner!==code.id)linkOffset=impact.offset||0
+    $('links').dataset.owner=code.id
+    linkOffset=Math.min(linkOffset,Math.max(0,Math.ceil((impact.targetCount??impact.targets.length)/100)-1)*100)
+    linksImpact=impact
+    $('links').innerHTML=linkBar(code,impact,linkOffset)
+    if(rightKind==='rtl'&&(!follow||!impact.followAnchor)){
+      const warmed=new Set()
+      for(const target of impact.targets){
+        const anchor=target.anchor, file=anchor?.valid&&db.get(anchor.artifact)
+        if(!file||file.artifactKind!=='rtl')continue
+        const first=sourceWindowFirst(line(anchor),file.lines,page)
+        const url='/api/lines/'+file.id+'/'+file.hash+'/'+first
+        if(warmed.has(url))continue
+        warmed.add(url)
+        sourceRows.warm(url).catch(()=>{})
+        svContextCache.warm(file,first)
+        warmSourceMap(file.id,first,Math.min(page,file.lines-first+1))
+        if(warmed.size===2)break
+      }
+    }
+  }
+  if(interfaceComponents!==shownImpact.components){
+    interfaceComponents=shownImpact.components
+    $('interface').innerHTML=interfaceBar(shownImpact)
+  }
+  deferredTopology.update(shownImpact.components)
+  const previewMode=rtlPreviewMode(impact,{follow,enabled:candidatePreview,explicit:explicitRTL,kind:rightKind})
+  const hasPreview=previewMode.hasCandidate
+  $('candidate-preview').hidden=rightKind!=='rtl'||!hasPreview
+  $('candidate-preview').setAttribute('aria-pressed',String(candidatePreview))
+  $('candidate-preview').textContent=candidatePreview?'候補表示中':'候補を表示'
+  const autoAnchor=previewMode.candidateShown&&candidateFocus?.owner===code.id?
+    candidateFocus.anchor:previewMode.anchor
+  rtlPrimaryAnchor=explicitRTL?.anchor||autoAnchor||null
+  let specLocation=null
+  if(raw&&!leftPattern&&!leftRtlFollow&&!specTabs.current){
+    const ranges=spec(r)
+    const artifact=jumpSpec?jump.artifact:selectedSpecFile?.owner===r.id?selectedSpecFile.id:null
+    specLocation=resolveScrollAnchor(ranges,artifact,jumpSpec?jump:null)
+  }
+  anchorScrollSync.setPair(rightKind==='rtl'&&!artifactTabs.current?specLocation:null,rtlPrimaryAnchor)
+  sourceLocations.set('spec',specLocation)
+  sourceLocations.set('rtl',rightKind==='rtl'&&!artifactTabs.current?(explicitRTL?.anchor||autoAnchor):null)
+  // An explicit jump ends multi-candidate preview, but doesn't approve the link.
+  // Keep its one proposed endpoint eligible without exposing other candidates.
+  const explicitTarget=rightKind==='rtl'&&explicitRTL&&impact.targets.find(
+    target=>target.anchor?.id===explicitRTL.anchor.id)
+  const explicitCandidate=explicitTarget?.anchor?.valid&&!explicitTarget.anyApproved&&
+    explicitTarget.anyProposed
+  showCandidateBadge(explicitCandidate?explicitRTL.anchor:previewMode.candidateShown?autoAnchor:null)
+  const autoKey=autoAnchor?code.id+'|'+autoAnchor.id:null
+  const autoLine=autoKey&&autoKey!==lastAutoRTL?line(autoAnchor):undefined
+  lastAutoRTL=autoKey
+  const codeFile=comparisonSourceFile({jump:jumpRTL?jump.artifact:null,explicit:explicitRTL?.anchor,
+    anchor:autoAnchor,follow,mounted:mounted.get('rtl')?.art,fallback:follow?null:defaultFile('rtl')})
+  let independentNotice=$('independent-rtl-notice')
+  if(!independentNotice){
+    independentNotice=document.createElement('div')
+    independentNotice.id='independent-rtl-notice'
+    independentNotice.className='independent-source-notice'
+    $('rtl').before(independentNotice)
+  }
+  independentNotice.hidden=!(rightKind==='rtl'&&follow&&!codeFile&&defaultFile('rtl'))
+  if(!independentNotice.hidden){
+    const label=document.createElement('span')
+    label.textContent=rtlAvailability(impact,code).label+' · RTL原文を独立表示'
+    independentNotice.replaceChildren(label)
+    if(hasPreview){
+      const candidate=document.createElement('button')
+      candidate.textContent='未承認候補を表示'
+      candidate.onclick=()=>$('candidate-preview').click()
+      independentNotice.append(candidate)
+    }
+  }
+  $('right-kind').value=rightKind
+  $('rtl').hidden=!['rtl','spec','test'].includes(rightKind)
+  window.dispatchEvent(new Event('sael:rtl-view'))
+  if(rightKind!=='rtl')linkedColumnPanels.get('rtl').hidden=true
+  $('rtl').classList.toggle('code',rightKind!=='spec')
+  $('right-kind').classList.toggle('on',rightKind!=='rtl')
+  $('verification').classList.toggle('code',rightKind==='sva')
+  const rightLabel=$('right-file')
+  rightLabel.textContent=rightKind==='rtl'?'RTL':rightKind==='spec'?'仕様':rightKind==='test'?'テストコード':rightKind==='pattern'?'検証パタン':rightKind==='evidence'?'実行証跡':rightKind==='log'?'ログ原文':'SVA'
+  rightLabel.removeAttribute('title')
+  const rightIdentity=rightLabel.parentNode.querySelector('[data-source-identity]')
+  if(rightIdentity&&['pattern','evidence'].includes(rightKind)&&!artifactTabs.current)rightIdentity.hidden=true
+  $('pattern-back').hidden=rightKind!=='sva'||!selectedPattern
+  $('open-related-patterns').hidden=rightKind!=='rtl'||!!artifactTabs.current||!(remotePatterns.get(current.id)?.total??patterns(current).length)
+  const manual=artifactTabs.current
+  $('sva-structure').hidden=(manual?.kind||rightKind)!=='sva'
+  $('sv-outline-open').hidden=(manual?.kind||rightKind)!=='rtl'
+  $('sv-fold-enable').hidden=(manual?.kind||rightKind)!=='rtl'
+  $('code-minimap-toggle').hidden=(manual?.kind||rightKind)!=='rtl'
+  definitionButton.hidden=(manual?.kind||rightKind)!=='rtl'
+  if(manual){
+    rightKind=manual.kind
+    $('right-kind').value=rightKind
+    $('rtl').hidden=!['rtl','spec','test'].includes(rightKind)
+    $('rtl').classList.toggle('code',rightKind!=='spec')
+    $('verification').hidden=['rtl','spec','test'].includes(rightKind)
+    $('verification').classList.toggle('code',['sva','log'].includes(rightKind))
+    rightLabel.textContent=manual.file.path
+    rightLabel.title=manual.file.path
+    requests.get(['rtl','spec','test'].includes(rightKind)?'verification':'rtl')?.abort()
+    const selected=leftPattern&&chosenPattern?sva(chosenPattern,selectedCheckpoint):null
+    artifactTabs.mount(load,selected)
+  }else if(rightKind==='spec'){
+    artifactTabs.invalidate()
+    $('verification').hidden=true
+    const ranges=follow?spec(r):[]
+    load('rtl',ranges[0]?.artifact||defaultFile('spec'),ranges)
+  }else if(rightKind==='test'){
+    artifactTabs.invalidate()
+    $('verification').hidden=true
+    const linked=follow?(chosenPattern?
+      approvedChecks(chosenPattern,selectedCheckpoint,['test','uvm']):
+      remotePattern?(remoteTests?.followActive||[]):
+      visiblePatterns.flatMap(p=>approvedChecks(p,null,['test','uvm'])).sort(compareSourceAnchors)):[]
+    const candidate=!linked.length?(remotePattern&&!chosenPattern?remoteTests?.candidateFirst:
+      (chosenPattern?[chosenPattern]:visiblePatterns).map(p=>firstCandidateCheck(p,
+        p===chosenPattern?selectedCheckpoint:null,['test','uvm'])).filter(Boolean).sort(compareSourceAnchors)[0]):null
+    const mode=verificationPreviewMode(linked[0],candidate,{follow,enabled:candidatePreview,explicit:explicitTest})
+    $('candidate-preview').hidden=!mode.hasCandidate
+    showCandidateBadge(mode.candidateShown?mode.anchor:null)
+    const auto=mode.anchor, autoKey=auto?r.id+'|'+auto.id:null
+    const autoLine=autoKey&&autoKey!==lastAutoTest?line(auto):undefined
+    lastAutoTest=autoKey
+    const file=jumpRTL?jump.artifact:explicitTest?.anchor.artifact||auto?.artifact||
+      (follow?null:defaultFile('test')||defaultFile('uvm'))
+    const ranges=jumpRTL?[jump]:explicitTest?[explicitTest.anchor]:mode.candidateShown?[auto]:linked
+    load('rtl',file,ranges,jumpRTL?line(jump):autoLine)
+    if(!file&&follow&&(!remotePattern||remoteTests))showMissingComparison($('rtl'),{
+      message:candidate?'承認済みのテストコードはありません。候補を明示して確認できます。':
+        '選択中の要求または観測点に承認済みのテストコードがありません。',
+      kinds:['test','uvm'],label:'テスト',hasCandidate:!!candidate})
+  }else if(rightKind==='evidence'){
+    artifactTabs.invalidate()
+    $('rtl').hidden=true
+    if(patternKey!=null){
+      patternScroll=$('verification').scrollTop
+      lastPattern=patternKey
+      patternKey=null
+    }
+    renderEvidencePane(ps,r)
+  }else if(rightKind==='log'){
+    $('rtl').hidden=true;$('verification').hidden=false
+    const pane=$('verification')
+    cancelSourceLoad('verification');mounted.delete('verification')
+    showMissingComparison(pane,{message:'ログ原文を選択してください。要求に対応する実行ログは「実行証跡」から開けます。',
+      kinds:['log'],label:'ログ'})
+  }else if(rightKind==='rtl'){
+    artifactTabs.invalidate()
+    $('verification').hidden=true
+    if(!codeFile&&follow){
+      if(defaultFile('rtl')){
+        load('rtl',defaultFile('rtl'),emptyRanges,undefined,true)
+      }else{
+      void load('rtl',null,emptyRanges)
+      const message=impact.previewAnchor?'承認済み RTL はありません。候補を明示して確認できます。':
+        (impact.targetCount??impact.targets.length)?'解決済みの承認 RTL がありません。関連範囲と版を確認してください。':
+        'この要求に RTL リンクは登録されていません。'
+      showMissingComparison($('rtl'),{message,kinds:['rtl'],label:'RTL',hasCandidate:!!impact.previewAnchor})
+      }
+    }else if(restoring||!pinned||jumpRTL||previewMode.candidateShown||!$('rtl').childElementCount)
+      load('rtl',codeFile,explicitRTL?withPrimaryRange(impact.followRanges,explicitRTL.anchor,remoteRangeOwners):previewMode.candidateShown?
+        impact.previewRanges||candidateRanges(impact,codeFile):autoAnchor?impact.followRanges:emptyRanges,jumpRTL?line(jump):autoLine,
+        !!rtlScroll||(!autoAnchor&&!explicitRTL&&!jumpRTL))
+  }else{
+    artifactTabs.invalidate()
+    cancelSourceLoad('rtl')
+    $('verification').hidden=false
+    if(rightKind!=='sva')cancelSourceLoad('verification')
+    const key=rightKind+'|'+follow+'|'+r.id+'|'+ps.length+'|'+graphRevision+'|'+selectedPattern+'|'+selectedCheckpoint+'|'+(matrixGap||'')
+    if(rightKind==='sva'){
+      if(patternKey!==null){patternScroll=$('verification').scrollTop;lastPattern=patternKey}
+      const selectionKey=r.id+'|'+(selectedPattern||'')+'|'+(selectedCheckpoint||'')
+      if(explicitSVA?.key!==selectionKey)explicitSVA=null
+      if(jumpSVA)explicitSVA={key:selectionKey,anchor:jump}
+      const firstApproved=chosenPattern?approvedChecks(chosenPattern,selectedCheckpoint)[0]:remotePattern?
+        remoteVerification?.followActive?.[0]:
+        visiblePatterns.map(p=>approvedChecks(p)[0]).filter(Boolean).sort(compareSourceAnchors)[0]
+      const candidate=!firstApproved?
+        (chosenPattern?[chosenPattern]:visiblePatterns).map(p=>
+          firstCandidateCheck(p,p===chosenPattern?selectedCheckpoint:null)
+        ).filter(Boolean).sort(compareSourceAnchors)[0]:null
+      const verificationMode=verificationPreviewMode(firstApproved,candidate,{follow,enabled:candidatePreview,explicit:explicitSVA})
+      $('candidate-preview').hidden=!verificationMode.hasCandidate
+      showCandidateBadge(verificationMode.candidateShown?verificationMode.anchor:null)
+      const auto=verificationMode.anchor
+      const autoKey=auto?selectionKey+'|'+auto.id:null
+      const autoLine=autoKey&&autoKey!==lastAutoSVA?line(auto):undefined
+      lastAutoSVA=autoKey
+      const file=comparisonSourceFile({jump:jumpSVA?jump.artifact:null,explicit:explicitSVA?.anchor,
+        anchor:auto,follow,mounted:mounted.get('verification')?.art,fallback:follow?null:defaultFile('sva')})
+      patternKey=null
+      load('verification',file,jumpSVA?[jump]:explicitSVA?[explicitSVA.anchor]:verificationMode.candidateShown?[candidate]:cs,
+        jumpSVA?line(jump):autoLine,!auto&&!explicitSVA&&!jumpSVA)
+      if(!file&&follow)showMissingComparison($('verification'),{
+        message:candidate?'承認済みの観測コードはありません。候補を明示して確認できます。':
+          '選択中の要求または観測点に承認済みの観測コードがありません。',
+        kinds:['sva','checker','coverage'],label:'SVA / Checker',hasCandidate:!!candidate})
+    }else if(patternKey!==key){
+      patternKey=key
+      const oldIndex=$('verification').querySelector('.pattern-index')
+      const indexScroll=oldIndex?.scrollTop||0
+      const focusedId=oldIndex?.contains(document.activeElement)?document.activeElement.dataset.id:null
+      const oldDetail=$('verification').querySelector('.pattern-detail')
+      const detailId=oldDetail?.dataset.patternId, detailScroll=oldDetail?.scrollTop||0
+      $('verification').innerHTML=matrixGap?'<article class="matrix-gap"><strong>対応パタンなし</strong><p>'+esc(matrixGap)+'</p></article>':patternWorkspace(ps,patternOffset)
+      const split=$('verification').querySelector('.pattern-workspace')
+      if(split)setPatternRatio(split,patternListRatio)
+      for(const grid of $('verification').querySelectorAll('table[data-grid-label]'))applyGrid(grid,{label:grid.dataset.gridLabel,rowCount:Number(grid.dataset.gridRows)})
+      const newIndex=$('verification').querySelector('.pattern-index')
+      if(newIndex)newIndex.scrollTop=indexScroll
+      if(focusedId)newIndex?.querySelector('button[data-id="'+CSS.escape(focusedId)+'"]')?.focus({preventScroll:true})
+      const newDetail=$('verification').querySelector('.pattern-detail')
+      if(newDetail&&newDetail.dataset.patternId===detailId)newDetail.scrollTop=detailScroll
+      $('verification').scrollTop=lastPattern===key?patternScroll:0
+    }
+  }
+  $('topology').hidden=rightKind!=='rtl'||!$('topology').childElementCount
+  const leftSearch=document.querySelector('[data-search-pane="spec"]')
+  const rightSearch=document.querySelector('[data-search-pane="right"]')
+  leftSearch.disabled=!specTabs.current&&!raw
+  leftSearch.title=leftSearch.disabled?'原文を表示して検索してください':'表示中の原文を検索'
+  rightSearch.disabled=!rightSearchPane(rightKind)
+  rightSearch.title=rightSearch.disabled?'原文の比較対象を選択してください':'表示中の原文を検索'
+  $('interface').hidden=rightKind!=='rtl'
+  $('links').hidden=rightKind!=='rtl'
+  $('pin').hidden=rightKind!=='rtl'
+  updateSelectionDock(r,ps)
+  renderComparePatterns(r,ps)
+  document.querySelector('footer small').textContent='検証実行　'+({not_run:'未実施',pass:'合格',fail:'失敗',stale:'版不一致'}[r.execution]||r.execution||'未実施')
+  $('status').textContent=r.id+'　'+r.title
+  if(rightKind==='pattern'){
+    const scroll=workGuide.take('verification')
+    if(scroll)$('verification').scrollTo(scroll.x,scroll.y)
+  }
+  guideReady=!!(explicitRTL||previewMode.anchor)
+  workGuide.update(r.id,rightKind,selectedPattern,selectedCheckpoint,guideReady,
+    !$('candidate-preview').hidden&&!candidatePreview)
+  rendering=false
+  if(!raw&&!preserveSpecScroll)pendingFocus.add('spec')
+  for(const id of pendingFocus)focusLine(id)
+  pendingFocus.clear()
+  if(specScroll){$('spec').scrollLeft=specScroll[0];$('spec').scrollTop=specScroll[1]}
+  preserveSpecScroll=false
+  if(rtlScroll)preserveRTLScroll=false
+  if(rightScroll){$('verification').scrollLeft=rightScroll[0];$('verification').scrollTop=rightScroll[1]}
+  if(restoreView){
+    const view=restoreView
+    restoreView=null
+    if(view.current===current)view.scroll?.forEach(([x,y],i)=>{
+      if(!view.sourcePositions?.[panes[i]])$(panes[i]).scrollTo(x,y)
+    })
+    restoring=false
+  }
+  preserveRightScroll=false
+  workModes.update(rightKind)
+  const hasEdges=rightKind==='rtl'&&!manual&&code===r&&(explicitRTL||autoAnchor)
+  if(hasEdges&&snapshot.windowed){
+    setRemoteEdges({id:r.id,artifact:codeFile,state:previewMode.candidateShown||explicitCandidate?'proposed':'approved',
+      onlyAnchor:explicitRTL?.anchor.id})
+  }else{
+    setRemoteEdges(null)
+    // Child links remain navigable through the related-range bar. Connectors
+    // belong only to the displayed requirement, including during navigation.
+    const options={artifact:codeFile,onlyAnchor:explicitRTL?.anchor.id||null,directOnly:true,
+      includeProposed:previewMode.candidateShown||explicitCandidate}
+    const pattern=rightKind==='pattern'&&!leftPattern&&!specTabs.current&&raw&&
+      ps.find(p=>p.id===selectedPattern&&p.requirements?.includes(r.id))
+    const patternEdge=pattern?{id:pattern.id,requirement:r.id,
+      sources:r.sourceAnchors?.length?[]:spec(r),state:pattern.lifecycle}:null
+    const indexState=(pending,error=false)=>window.dispatchEvent(new CustomEvent('sael:trace-index-state',{detail:{pending,error}}))
+    const lookup=id=>db.get(id)
+    const sourceIndex=activeTraceIndex?.owner===r&&activeTraceIndex.store===db?activeTraceIndex:
+      createTraceSourceIndex(lookup,{onStart:count=>indexState(count),onReady:count=>indexState(count),
+        onError:(_,count)=>indexState(count,true)})
+    sourceIndex.owner=r;sourceIndex.store=db
+    if(patternEdge)patternEdge.resolveSources=(artifact,window)=>{
+      if(r.deferredSourceCount){
+        const view=mounted.get('spec')
+        if(view?.art!==artifact)return []
+        return view.highlightIndex?.packed?paintAnchorsInWindow(view.highlightIndex,artifact,window):view.active
+      }
+      return r.sourceAnchors?.length?sourceIndex(r,artifact,window):patternEdge.sources
+    }
+    emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,lookup,{...options,...visible,sourceIndex}):null,patternEdge,sourceIndex)
+  }
+}
+const reasonsDialog=document.createElement('dialog')
+reasonsDialog.className='reasons-dialog'
+reasonsDialog.setAttribute('aria-label','関連リンクの根拠')
+reasonsDialog.innerHTML='<header><strong>関連リンクの根拠</strong><button>閉じる</button></header><div data-reasons></div>'+
+  '<nav><button data-prev>前へ</button><small data-page></small><button data-next>次へ</button></nav>'
+document.body.append(reasonsDialog)
+let reasonsRequest=null
+reasonsDialog.querySelector('button').onclick=()=>reasonsDialog.close()
+reasonsDialog.addEventListener('close',()=>reasonsRequest?.abort())
+async function showLinkReasons(index){
+  const target=linksImpact?.targets[Number(index)]
+  if(!target)return
+  const anchorId=target.anchor.id
+  reasonsRequest?.abort()
+  const controller=reasonsRequest=new AbortController(), panel=reasonsDialog.querySelector('[data-reasons]')
+  const owner=$('links').dataset.owner, prev=reasonsDialog.querySelector('[data-prev]'), next=reasonsDialog.querySelector('[data-next]')
+  function localPage(start){
+    const items=[], queue=[owner], seen=new Set(queue)
+    let skipped=0
+    for(const id of queue){
+      for(const child of children.get(id)||[])if(!seen.has(child)){seen.add(child);queue.push(child)}
+      for(const t of links(id,'implemented_by'))for(const ref of t.anchors){
+        if(ref.anchorId!==anchorId)continue
+        if(skipped++<start)continue
+        items.push({ref,t,node:{id}})
+        if(items.length===20)return items
+      }
+    }
+    return items
+  }
+  async function loadPage(start){
+    panel.textContent='根拠を取得中…';prev.disabled=next.disabled=true
+    try{
+      let rows
+      if(snapshot.windowed){
+        const query=new URLSearchParams({anchor:anchorId,start:String(start)})
+        const response=await fetch(browse+'impact-reasons/'+owner+'?'+query,{signal:controller.signal})
+        if(!response.ok)throw Error('根拠を取得できません。')
+        rows=(await response.json()).items
+      }else rows=localPage(start)
+      if(controller.signal.aborted)return
+      panel.replaceChildren()
+      for(const {ref,t,node} of rows){
+        const article=document.createElement('article'), heading=document.createElement('strong'), reason=document.createElement('p')
+        heading.textContent=t.id+' · '+node.id+' · '+ref.role+' · '+(t.reviewState||'')
+        reason.textContent=t.rationale||'理由を取得できませんでした。'
+        const review=document.createElement('button')
+        review.textContent='Traceをレビュー'
+        review.onclick=()=>{
+          reasonsDialog.close()
+          controller.abort()
+          document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:t.id}))
+        }
+        article.append(heading,reason)
+        if(snapshot.session)article.append(review)
+        panel.append(article)
+      }
+      reasonsDialog.querySelector('[data-page]').textContent=(start+1)+'–'+(start+rows.length)+' / '+target.count
+      prev.disabled=start===0;next.disabled=start+20>=target.count
+      prev.onclick=()=>loadPage(Math.max(0,start-20));next.onclick=()=>loadPage(start+20)
+    }catch(error){if(!controller.signal.aborted){panel.textContent=error.message;prev.disabled=start===0;next.disabled=false;next.onclick=()=>loadPage(start);prev.onclick=()=>loadPage(Math.max(0,start-20))}}
+  }
+  reasonsDialog.showModal()
+  await loadPage(0)
+}
+let definitionRequest=null
+async function openDefinition(event,row){
+  const pane=row.closest('#rtl'), view=pane&&mounted.get('rtl')
+  if(!view||view.archiveFile||view.file.artifactKind!=='rtl')return false
+  const caret=document.caretRangeFromPoint?.(event.clientX,event.clientY)
+  const number=row.querySelector('.num')
+  if(!caret||!number||!row.contains(caret.startContainer)||number.contains(caret.startContainer))return false
+  const prefix=document.createRange()
+  prefix.setStartAfter(number)
+  prefix.setEnd(caret.startContainer,caret.startOffset)
+  const text=prefix.toString()
+  let column=sourceColumnLength(text)+1
+  // A caret can land immediately after the last character of a word.
+  if(/[A-Za-z0-9_$]$/.test(text)&&!/[A-Za-z0-9_$]/.test(caret.startContainer.textContent?.[caret.startOffset]||''))column--
+  return requestDefinition(view,Number(row.querySelector('.num').textContent),column)
+}
+async function requestDefinition(view,line,column){
+  definitionRequest?.abort()
+  const controller=new AbortController()
+  definitionRequest=controller
+  const query=new URLSearchParams({artifact:view.art,hash:view.hash,
+    line:String(line),column:String(column),deferred:'1'})
+  try{
+    let result
+    while(true){
+      const response=await fetch('/api/v1/sv-definition?'+query,{signal:controller.signal,
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(response.status!==202&&response.status!==429){
+        if(!response.ok)throw Error('定義を取得できません。')
+        result=await response.json();break
+      }
+      if(controller.signal.aborted||mounted.get('rtl')!==view)return true
+      $('notice').textContent='RTL定義索引を準備中…'
+      await new Promise((resolve,reject)=>{
+        const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
+        const timer=setTimeout(()=>{controller.signal.removeEventListener('abort',abort);resolve()},750)
+        controller.signal.addEventListener('abort',abort,{once:true})
+      })
+    }
+    if(controller.signal.aborted||mounted.get('rtl')!==view)return true
+    if(!result){$('notice').textContent='一意に解決できる定義がありません。';return true}
+    if(result.kind==='macro-unresolved'){$('notice').textContent=result.name+' · マクロ定義を解決できません（'+result.reason+'）。展開元のみ特定';return true}
+    const label=result.kind==='macro-source-candidate'?result.name+' · マクロ定義候補（展開未評価）':result.name+' の定義'
+    if(result.artifactId&&result.artifactId!==view.art){
+      artifactTabs.openFile(result.artifactId,result.span.startLine,result.span)
+      if(narrowViewport.matches&&$('workspace').dataset.mobileSplit!=='true')setMobilePane('right')
+      $('notice').textContent=label+' · '+result.artifactId
+      return true
+    }
+    clearSearchHighlight()
+    searchHighlight={artifact:view.art,span:result.span}
+    mounted.delete('rtl')
+    await load('rtl',view.art,view.inputActive,result.span.startLine)
+    $('notice').textContent=label
+  }catch(error){if(!controller.signal.aborted)$('notice').textContent=error.message}
+  return true
+}
+
+// Keyboard users can select an identifier from a displayed source line.
+function openDefinitionPicker(target){
+  const pane=$('rtl'), view=mounted.get('rtl')
+  if(!view||view.archiveFile||view.file.artifactKind!=='rtl')return false
+  const rows=[...pane.querySelectorAll('.row')]
+  const row=target.closest('.row')||rows.find(element=>
+    element.getBoundingClientRect().bottom>pane.getBoundingClientRect().top+1)
+  if(!row||!pane.contains(row))return false
+  const dialog=document.createElement('dialog')
+  dialog.setAttribute('aria-label','RTL 定義へ移動')
+  const form=document.createElement('form'), label=document.createElement('label')
+  const lineLabel=document.createElement('label'), lines=document.createElement('select')
+  lineLabel.textContent='表示行 '
+  for(const item of rows){
+    const option=document.createElement('option')
+    option.value=item.dataset.sourceLine;option.textContent='L'+option.value
+    lines.append(option)
+  }
+  lines.value=row.dataset.sourceLine
+  lineLabel.append(lines)
+  label.textContent='識別子 '
+  const select=document.createElement('select')
+  const go=document.createElement('button'), cancel=document.createElement('button')
+  function fill(){
+    select.replaceChildren()
+    const item=rows.find(item=>item.dataset.sourceLine===lines.value)
+    if(!item)return
+    const range=document.createRange()
+    range.setStartAfter(item.querySelector('.num'))
+    const more=item.querySelector('.column-more')
+    if(more)range.setEndBefore(more)
+    else range.setEndAfter(item.lastChild)
+    const text=range.toString()
+    let count=0
+    for(const match of text.matchAll(/[A-Za-z_][A-Za-z0-9_$]*/g)){
+      const option=document.createElement('option')
+      option.value=String(sourceColumnLength(text.slice(0,match.index))+1)
+      option.textContent=match[0]+' · 列 '+option.value
+      select.append(option)
+      if(++count===200)break
+    }
+    go.disabled=!count
+  }
+  lines.onchange=fill
+  fill()
+  label.append(select)
+  go.textContent='定義へ移動';cancel.textContent='閉じる';cancel.type='button'
+  cancel.onclick=()=>dialog.close()
+  form.append(lineLabel,label,go,cancel);dialog.append(form);document.body.append(dialog)
+  dialog.addEventListener('close',()=>{dialog.remove();if(target.isConnected)target.focus()},{once:true})
+  form.onsubmit=event=>{
+    event.preventDefault()
+    const column=Number(select.value)
+    dialog.close()
+    if(mounted.get('rtl')===view&&column)requestDefinition(view,Number(lines.value),column)
+  }
+  dialog.showModal();select.focus()
+  return true
+}
+const definitionButton=document.createElement('button')
+definitionButton.id='definition-open'
+definitionButton.textContent='定義へ'
+definitionButton.title='RTL本文または関連行で Alt+Enter'
+$('sv-outline-open').before(definitionButton)
+$('rtl').tabIndex=0
+$('rtl').setAttribute('aria-label','比較原文。Alt+Enter で RTL 定義を選択')
+definitionButton.onclick=()=>openDefinitionPicker(definitionButton)
+document.onclick=async e=>{
+  selectionLookup.cancel()
+  const obligation=e.target.closest('[data-checkpoint-obligations]')
+  if(obligation){
+    const pattern=checkpointPatterns.get(obligation.dataset.patternId)
+    const position=pattern?itemPosition(pattern.expected,obligation.dataset.checkpointObligations):-1
+    if(position<0){$('notice').textContent='チェックポイントを再表示してください。';return}
+    try{
+      const {openCheckpointObligations}=await import('../features/verification-plan/checkpoint-obligations.mjs')
+      openCheckpointObligations(pattern.expected[position],{request:fetch,snapshot,openRequirement:async id=>{
+        if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,new AbortController().signal)
+        await openCatalogItem(id)
+      }})
+    }catch(error){$('notice').textContent='検証義務を表示できません。'+error.message}
+    return
+  }
+  const checkpointEvidence=e.target.closest('[data-checkpoint-evidence]')
+  if(checkpointEvidence){
+    const result=checkpointEvidence.nextElementSibling
+    result.hidden=!result.hidden
+    checkpointEvidence.setAttribute('aria-expanded',String(!result.hidden))
+    if(result.hidden)inlineEvidenceRequests.get(result)?.abort()
+    else loadCompareEvidence(result,checkpointEvidence.dataset.patternId,
+      checkpointEvidence.dataset.checkpointEvidence,0,false,true)
+    return
+  }
+  const sectionPage=e.target.closest('[data-section-page]')
+  if(sectionPage){
+    const card=sectionPage.closest('.pattern-card'), p=card&&db.get(card.dataset.id)
+    const section=sectionPage.dataset.section, offset=Number(sectionPage.dataset.sectionPage)
+    if(!p||!['preconditions','stimulus','expected'].includes(section)||!Number.isSafeInteger(offset))return
+    const forward=offset>(patternSectionOffsets.get(p.id+'/'+section)||0)
+    rememberPatternSection(p.id+'/'+section,offset)
+    const template=document.createElement('template');template.innerHTML=pattern(p)
+    const replacement=template.content.firstElementChild
+    card.replaceWith(replacement)
+    const controls=[...replacement.querySelectorAll('[data-section="'+section+'"]:not(:disabled)')]
+    ;(controls[forward?controls.length-1:0]||controls[0])?.focus({preventScroll:true})
+    return
+  }
+  const definitionRow=(e.ctrlKey||e.metaKey)&&e.target.closest('#rtl .row')
+  if(definitionRow){await openDefinition(e,definitionRow);return}
+  if(e.target.closest('dialog'))return
+  const traceReview=e.target.closest('[data-review-trace]')
+  if(traceReview){
+    document.dispatchEvent(new CustomEvent('sael:review-trace',{detail:traceReview.dataset.reviewTrace}))
+    return
+  }
+  const fieldLoad=e.target.closest('[data-field-load]')
+  if(fieldLoad){
+    const field=fieldLoad.closest('[data-field-pattern]')
+    const {fieldPattern:pattern,fieldKind:kind,fieldId:id}=field.dataset
+    const start=fieldOffsets.get(fieldKey(pattern,kind,id))||0
+    fieldErrors.delete(remoteFieldKey(pattern,kind,id,start))
+    ensureRemoteField(pattern,kind,id,start)
+    fieldLoad.disabled=true
+    fieldLoad.textContent='取得中…'
+    return
+  }
+  const fieldStep=e.target.closest('[data-field-page]')
+  if(fieldStep){
+    const field=fieldStep.closest('[data-field-pattern]')
+    const pattern=db.get(field?.dataset.fieldPattern)
+    if(!pattern)return
+    const {fieldKind:kind,fieldId:id}=field.dataset
+    const key=fieldKey(pattern.id,kind,id)
+    const forward=Number(fieldStep.dataset.fieldPage)>(fieldOffsets.get(key)||0)
+    fieldOffsets.delete(key)
+    fieldOffsets.set(key,Number(fieldStep.dataset.fieldPage))
+    while(fieldOffsets.size>256)fieldOffsets.delete(fieldOffsets.keys().next().value)
+    if(deferredPatterns.has(pattern.id)||snapshot.deferredPatternOwners?.[pattern.id])
+      ensureRemoteField(pattern.id,kind,id,Number(fieldStep.dataset.fieldPage))
+    field.innerHTML=fieldContents(pattern,kind,id)
+    const controls=field.querySelectorAll('[data-field-page]:not(:disabled)')
+    ;(forward?controls[controls.length-1]:controls[0])?.focus({preventScroll:true})
+    return
+  }
+  const reasonId=e.target.closest('[data-link-reasons]')?.dataset.linkReasons
+  if(reasonId!==undefined){await showLinkReasons(reasonId);return}
+  const column=e.target.closest('[data-column-line]')
+  if(column){
+    const pane=column.closest('#rtl,#spec,#verification')
+    const mountedFile=mounted.get(pane?.id)
+    columnFile=mountedFile?.file||db.get(column.dataset.columnArt)
+    if(!columnFile)return
+    columnLine=Number(column.dataset.columnLine)
+    const input=mountedFile?.archiveFile?null:mountedFile?.inputActive
+    const remote=input&&remoteRangeOwners.get(input)
+    const ranges=input&&rangeRenderCache.get(input)?.get(columnFile.id)
+    columnSelection=remote?{remote}:ranges?{index:ranges.index,active:ranges.active}:null
+    columnDialog.showModal()
+    showColumns(Number(column.dataset.columnStart)||1)
+    return
+  }
+  const componentId=e.target.closest('[data-topology-component]')?.dataset.topologyComponent
+  if(componentId){
+    const component=db.get(componentId), artifact=component?.typedComponent?.rtlCheck?.artifactId
+    if(!artifact)return
+    const anchor=implementation(pinned||current).active.find(a=>a.artifact===artifact)
+    rightKind='rtl';follow=true;assertions=false
+    if(anchor)render(anchor)
+    else{artifactTabs.follow();artifactTabs.invalidate();render();load('rtl',artifact,[],1)}
+    return
+  }
+  const anchorStep=e.target.closest('[data-hit-anchor-step]')?.dataset.hitAnchorStep
+  if(anchorStep){
+    hitAnchorOffset=Math.max(0,Math.min(Math.ceil(hitAnchorTotal/hitAnchorPageSize)-1,
+      Math.floor(hitAnchorOffset/hitAnchorPageSize)+Number(anchorStep)))*hitAnchorPageSize
+    hitOwnerOffset=0
+    hitLocalOwners=null
+    await showHitPage()
+    return
+  }
+  const ownerStep=e.target.closest('[data-hit-owner-step]')?.dataset.hitOwnerStep
+  if(ownerStep){hitOwnerOffset=Math.max(0,hitOwnerOffset+Number(ownerStep)*hitOwnerPageSize);await showHitPage();return}
+  const patternPageStep=e.target.closest('[data-pattern-page]')?.dataset.patternPage
+  if(patternPageStep){
+    const list=patterns(current)
+    const remote=remotePatterns.get(current.id)
+    if(remote){
+      const offset=Math.max(0,Math.min(Math.ceil(remote.total/patternPageSize)-1,
+        Math.floor(remote.offset/patternPageSize)+Number(patternPageStep)))*patternPageSize
+      linkRequest?.abort()
+      const controller=new AbortController(), owner=current.id, intent=navigation
+      linkRequest=controller
+      const isCurrent=()=>!controller.signal.aborted&&linkRequest===controller&&
+        navigation===intent&&current.id===owner
+      try{
+        if(!await fetchPatternPage(owner,{start:offset},controller.signal)||!isCurrent())return
+        selectedPattern=null;selectedCheckpoint=null;patternKey=null
+        preserveSpecScroll=true
+        render()
+        $(leftPattern?'spec':'verification').scrollTop=0
+      }catch(error){if(isCurrent()&&error.name!=='AbortError')$('notice').textContent=error.message}
+      return
+    }
+    const last=Math.max(0,Math.ceil(list.length/patternPageSize)-1)
+    patternOffset=Math.max(0,Math.min(last,Math.floor(patternOffset/patternPageSize)+Number(patternPageStep)))*patternPageSize
+    if(!leftPattern){selectedPattern=null;selectedCheckpoint=null;patternKey=null}
+    render()
+    $(leftPattern?'spec':'verification').scrollTop=0
+    return
+  }
+  const checkpoint=e.target.closest('[data-checkpoint]')
+  if(checkpoint){
+    const card=checkpoint.closest('.pattern-card')
+    selectedPattern=card?.dataset.id||selectedPattern
+    selectedCheckpoint=checkpoint.dataset.checkpoint
+    if(leftPattern&&checkpoint.closest('#spec')){
+      if(follow&&!artifactTabs.current&&!['test','sva','evidence'].includes(rightKind)){rightKind='sva';assertions=true}
+    }else{rightKind='pattern';assertions=false}
+    patternKey=null;preserveSpecScroll=true;preserveRightScroll=true;render()
+    return
+  }
+  if(e.target.closest('#pattern-back')){
+    rightKind='pattern';assertions=false;preserveSpecScroll=true;preserveRightScroll=true;render()
+    return
+  }
+  const linkPage=e.target.closest('[data-link-page]')?.dataset.linkPage
+  if(linkPage){
+    const owner=db.get($('links').dataset.owner)
+    const result=implementation(owner)
+    const offset=Math.max(0,Math.min(Math.ceil((result.targetCount??result.targets.length)/100)-1,Math.floor(linkOffset/100)+Number(linkPage)))*100
+    if(result.remoteId){
+      linkRequest?.abort()
+      const controller=new AbortController(), intent=navigation
+      linkRequest=controller
+      const isCurrent=()=>!controller.signal.aborted&&linkRequest===controller&&
+        navigation===intent&&$('links').dataset.owner===owner.id
+      try{
+        const response=await fetch(browse+'impact/'+result.remoteId+'?start='+offset,{signal:controller.signal})
+        if(!isCurrent())return
+        if(!response.ok)throw Error('リンクを取得できません。')
+        const page=await response.json()
+        if(!isCurrent())return
+        result.targets=page.targets
+        result.offset=offset
+      }catch(error){
+        if(isCurrent()&&error.name!=='AbortError')$('notice').textContent=error.message
+        return
+      }
+    }
+    linkOffset=offset
+    $('links').innerHTML=linkBar(owner,result,linkOffset)
+    return
+  }
+  const hit=e.target.closest('[data-hit]')
+  if(hit){
+    if(!window.getSelection().isCollapsed)return
+    hitFromSearch=false
+    hitRange=null
+    hitLine=Number(hit.dataset.line)
+    hitArtifact=hit.dataset.artifact
+    // Resolve specification and RTL text to source columns. Line numbers and
+    // keyboard activation keep line lookup.
+    if(e.detail>0&&!e.target.closest('.num,button,a')&&
+        (hit.closest('#rtl')||hit.closest('#spec')&&
+          (hit.classList.contains('raw')||hit.classList.contains('md-rendered')))){
+      hitRange=pointerSourceRange(hit,e.clientX,e.clientY)
+    }
+    if(hitRange){
+      hitAnchorPage=null
+      hitAnchors=snapshot.windowed?[]:columnHighlights(spans.get(hitArtifact),hitLine,hitRange.column,hitRange.endColumn).map(a=>a.id)
+      hitAnchorTotal=hitAnchors.length
+      hitAnchorOffset=0;hitOwnerOffset=0;hitLocalOwners=null
+      await showHitPage()
+      return
+    }
+    hitAnchorPage=snapshot.lazyAnchors?null:anchorsPageAt(spans.get(hitArtifact),hitLine,0,hitAnchorPageSize)
+    if(hitAnchorPage){hitAnchorPage.start=0;hitAnchorTotal=hitAnchorPage.total}
+    hitAnchors=snapshot.windowed?[]:anchorsAt(spans.get(hit.dataset.artifact),hitLine).map(anchor=>anchor.id)
+    hitAnchorOffset=0
+    hitOwnerOffset=0
+    hitLocalOwners=null
+    await showHitPage()
+    return
+  }
+  const id=e.target.closest('[data-id]')?.dataset.id
+  if(!id)return
+  if(id==='prevReq')return choose(reqs[start-1])
+  if(id==='nextReq')return choose(reqs[start+windowSize])
+  let item=db.get(id)||known.get(id)
+  if(!item&&e.target.closest('#links button[data-id]')){
+    const anchor=linksImpact?.targets.find(target=>target.anchor?.id===id)?.anchor
+    if(anchor?.valid){item=anchor;db.set(id,anchor)}
+  }
+  const observedCheckpoint=e.target.closest('[data-observed-checkpoint]')
+  if(observedCheckpoint){
+    selectedPattern=observedCheckpoint.closest('.pattern-card')?.dataset.id||selectedPattern
+    selectedCheckpoint=observedCheckpoint.dataset.observedCheckpoint
+    preserveSpecScroll=true
+  }
+  const stimulusLink=e.target.closest('[data-stimulus]')
+  if(stimulusLink){
+    selectedPattern=stimulusLink.closest('.pattern-card')?.dataset.id||selectedPattern
+    selectedCheckpoint=null
+    preserveSpecScroll=true
+  }
+  if(!item&&snapshot.lazyAnchors&&/^[A-Z][A-Z0-9_-]*$/.test(id)){
+    const signal=selectionLookup.begin()
+    try{
+      const response=await fetch(browse+'anchor/'+id,{signal})
+      if(!response.ok)return
+      item=await response.json()
+      if(!selectionLookup.isCurrent(signal))return
+      db.set(id,item)
+    }catch(error){if(selectionLookup.isCurrent(signal)&&error.name!=='AbortError')failedWindow();return}
+  }
+  if(item?.kind==='Requirement'){
+    if(e.target.closest('#status')){
+      raw=true;preserveRTLScroll=rightKind==='rtl'
+      return chooseLinkedRequirement(item)
+    }
+    return choose(item)
+  }
+  if(item?.kind==='VerificationPattern'){
+    if(leftPattern&&e.target.closest('#spec')){
+      selectedPattern=item.id;selectedCheckpoint=item.expected[0]?.id||null
+      if(follow&&!artifactTabs.current&&!['test','sva'].includes(rightKind)){rightKind='sva';assertions=true}
+      preserveSpecScroll=true;render()
+      return
+    }
+    artifactTabs.follow();artifactTabs.invalidate()
+    if(selectedPattern!==item.id)selectedCheckpoint=null
+    selectedPattern=item.id
+    selectedCheckpoint??=item.expected[0]?.id||null
+    rightKind='pattern';assertions=false;patternKey=null;preserveSpecScroll=true;preserveRightScroll=true;render()
+    return
+  }
+  if(id==='requirement'){raw=true;render();return}
+  if(id==='test'||id==='assert'||db.get(item?.artifact)?.artifactKind==='sva')preserveSpecScroll=true
+  if(db.get(item?.artifact)?.artifactKind==='sva'){
+    const owners=incoming.get(item.id)||[]
+    const index=patterns(current).findIndex(p=>owners.has(p.id))
+    if(index>=0)patternOffset=Math.floor(index/patternPageSize)*patternPageSize
+  }
+  if(id==='implementation'){
+    rightKind='rtl';assertions=false;preserveSpecScroll=true
+    navigateRelated(1,true);return
+  }
+  if(id==='test')rightKind='pattern'
+  if(id==='assert'||['sva','checker','coverage'].includes(db.get(item?.artifact)?.artifactKind))rightKind='sva'
+  else if(['test','uvm'].includes(db.get(item?.artifact)?.artifactKind))rightKind='test'
+  else if(db.get(item?.artifact)?.artifactKind==='rtl')rightKind='rtl'
+  render(item)
+}
+
+window.addEventListener('sael:source-trace',async event=>{
+  const {artifact,hash,line,column,endColumn}=event.detail||{}
+  const file=db.get(artifact)
+  if(file?.kind!=='Artifact'||file.artifactKind!=='rtl'||file.hash!==hash||!Number.isSafeInteger(line)||line<1||
+    !Number.isSafeInteger(column)||!Number.isSafeInteger(endColumn)||column<1||endColumn<=column){
+    $('notice').textContent='原文の版が一致しません。再読み込みしてください。'
+    return
+  }
+  clearSearchHighlight()
+  searchHighlight={artifact,span:{startLine:line,endLine:line,startColumn:column,endColumn}}
+  rightKind='rtl';assertions=false;setMobilePane('right')
+  const token=navigation
+  await load('rtl',artifact,[],line)
+  if(token!==navigation)return
+  hitFromSearch=true
+  hitLine=line;hitArtifact=artifact
+  hitRange={column,endColumn}
+  if(!snapshot.windowed){
+    hitAnchors=columnHighlights(spans.get(artifact),line,column,endColumn).map(a=>a.id)
+    hitAnchorTotal=hitAnchors.length
+    hitAnchorPage=null
+  }else hitAnchorPage=null
+  hitAnchorOffset=0;hitOwnerOffset=0;hitLocalOwners=null
+  await showHitPage()
+})
+
+window.addEventListener('sael:source-jump',async event=>{
+  const pane=event.detail?.pane, view=mounted.get(pane)
+  if(event.detail?.search&&view?.archiveFile&&view.art===event.detail.artifact&&view.hash===event.detail.hash){
+    if(!validSourceJumpSpan(event.detail.span,view.file.lines))return
+    cancelNavigation()
+    clearSearchHighlight()
+    searchHighlight={artifact:view.art,span:event.detail.span}
+    mounted.delete(pane)
+    await load(pane,view.art,view.inputActive,event.detail.span.startLine,false,null,view.archiveFile)
+    return
+  }
+  const detail=event.detail||{}, artifact=db.get(detail.artifact)
+  if(!artifact||artifact.kind!=='Artifact'||!detail.span)return
+  const span=detail.span
+  if(!validSourceJumpSpan(span,artifact.lines))return
+  // An explicit source jump supersedes any pending requirement navigation,
+  // even when its own requirement is already cached.
+  cancelNavigation()
+  clearSearchHighlight()
+  if(detail.search){
+    searchHighlight={artifact:artifact.id,span:detail.span}
+    for(const [id,view] of mounted)if(view.art===artifact.id)mounted.delete(id)
+  }
+  const requirement=(detail.relatedIds||[]).map(id=>db.get(id)||known.get(id)).find(item=>item?.kind==='Requirement')
+  if(requirement){
+    current=requirement
+    if(snapshot.windowed&&!loaded.has(requirement.id)){
+      const token=navigation,controller=new AbortController()
+      pendingWindow=controller
+      $('review-open').disabled=true
+      $('status').textContent=requirement.id+'　仕様とリンクを取得中…'
+      try{
+        await fetchWindow(requirement.id,controller.signal)
+        if(token!==navigation)return
+        pendingWindow=null
+        $('review-open').disabled=false
+        current=db.get(requirement.id)||requirement
+      }catch(error){
+        if(error.name!=='AbortError'&&token===navigation){cancelNavigation();failedWindow()}
+        return
+      }
+    }
+  }
+  const kind=artifact.artifactKind
+  if(requirement)window.dispatchEvent(new CustomEvent('sael:requirement-change'))
+  setMobilePane(kind==='spec'?'spec':'right')
+  raw=true;preserveSpecScroll=false
+  if(kind==='sva'||kind==='checker'||kind==='coverage'){rightKind='sva';assertions=true;preserveRightScroll=false}
+  else if(kind==='test'||kind==='uvm'){rightKind='test';assertions=false;preserveRTLScroll=false}
+  else if(kind==='rtl'){rightKind='rtl';preserveRTLScroll=false}
+  const jump={id:'JUMP-'+artifact.id,artifact:artifact.id,kind:'Anchor',valid:true,snapshot:{span}}
+  render(jump)
+})
+let relatedNavigation=null
+const quickOpen=document.createElement('dialog')
+quickOpen.id='quick-open'
+quickOpen.setAttribute('aria-label','ファイル・要求・パタンを開く')
+quickOpen.innerHTML='<header><strong>ファイル・要求・パタンを開く</strong><button data-close>閉じる</button></header>'+
+  '<input type="search" aria-label="ID・名前で検索" placeholder="ID・名前で検索"><p role="status"></p><div data-results></div>'
+document.body.append(quickOpen)
+const quickInput=quickOpen.querySelector('input'), quickResults=quickOpen.querySelector('[data-results]')
+let quickTicket=0, quickTimer, quickController=null
+function searchQuick(){
+  const ticket=++quickTicket, term=quickInput.value
+  setStatus(quickOpen.querySelector('[role=status]'),'',{loading:true})
+  quickResults.replaceChildren()
+  clearTimeout(quickTimer)
+  quickTimer=setTimeout(()=>worker.postMessage({type:'palette-search',ticket,term}),80)
+}
+quickInput.oninput=searchQuick
+quickInput.onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault();quickResults.querySelector('button')?.click()}
+  if(e.key==='ArrowDown'){e.preventDefault();quickResults.querySelector('button')?.focus()}
+}
+quickOpen.querySelector('[data-close]').onclick=()=>quickOpen.close()
+async function openCatalogItem(id,impact=null){
+      const item=db.get(id)||known.get(id)||(impact?{id,kind:'VerificationPattern'}:null)
+      if(!item)return
+      if(quickOpen.open)quickOpen.close()
+      quickController?.abort()
+      const controller=quickController=new AbortController()
+      if(item.kind==='Artifact'){
+        ;(item.artifactKind==='spec'?specTabs:artifactTabs).openFile(id);return
+      }
+      if(item.kind==='Component'){
+        const module=item.extensions?.semiconductor?.rtlModule
+        if(!module){$('notice').textContent='RTL モジュールが登録されていません。';return}
+        const dialog=document.createElement('dialog')
+        dialog.className='relation-dialog';dialog.setAttribute('aria-label','RTL 階層')
+        const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
+        const title=document.createElement('strong');title.textContent=item.id+' · '+module
+        const panel=document.createElement('div'), launch=document.createElement('button')
+        launch.dataset.exploreModule=module;launch.textContent='階層を取得'
+        const explorer=document.createElement('div');explorer.className='hierarchy-explorer'
+        panel.append(launch,explorer);dialog.append(title,close,panel);document.body.append(dialog)
+        setupHierarchy(panel,snapshot.snapshotId,snapshot.session,(artifact,line)=>{
+          dialog.close();rightKind='rtl';follow=false;assertions=false
+          render();load('rtl',artifact,[],line)
+        })
+        dialog.onclose=()=>dialog.remove()
+        dialog.showModal();launch.click();return
+      }
+      try{
+        let target=item, pattern=null
+        if(item.kind==='VerificationPattern'){
+          if(snapshot.windowed){
+            const response=await fetch(browse+'pattern/'+id,{signal:controller.signal})
+            if(!response.ok)throw Error('パタンを取得できません。')
+            pattern=await response.json()
+          }else pattern=item
+          let owner=impact?.requirementId||pattern.requirements?.[0]
+          if(impact&&!pattern.requirements?.includes(owner))throw Error('要求とパタンの関連を確認できません。')
+          if(!owner){
+            if(!snapshot.windowed)owner=reverse([id])[0]?.id
+            else{
+              const response=await fetch(browse+'reverse/'+id,{signal:controller.signal})
+              if(response.ok)owner=(await response.json())[0]
+            }
+          }
+          target=db.get(owner)||known.get(owner)
+          if(!target)throw Error('関連する要求がありません。')
+        }
+        if(controller.signal.aborted)return
+        choose(target)
+        if(pattern){
+          if(snapshot.windowed){
+            if(!loaded.has(target.id))await fetchWindow(target.id,controller.signal)
+            if(!remotePatterns.get(target.id)?.ids.includes(id))await fetchPatternPage(target.id,{pattern:id},controller.signal)
+          }
+          if(controller.signal.aborted||current.id!==target.id)return
+          selectedPattern=id;selectedCheckpoint=impact?.checkpointId||pattern.expected[0]?.id||null
+          if(impact&&selectedCheckpoint&&itemPosition(pattern.expected,selectedCheckpoint)<0)selectedCheckpoint=null
+          leftPattern=!impact;follow=true;rightKind=impact?'pattern':'sva';assertions=!impact;scheduleRender()
+        }
+      }catch(error){if(error.name!=='AbortError')$('notice').textContent=error.message}
+    }
+
+worker.addEventListener('message',({data})=>{
+  if(data?.type!=='palette-search'||data.ticket!==quickTicket||!quickOpen.open)return
+  setStatus(quickOpen.querySelector('[role=status]'),data.total+' 件（先頭100件）')
+  for(const id of data.ids){
+    const item=db.get(id)||known.get(id)
+    if(!item)continue
+    const button=document.createElement('button')
+    button.textContent=[item.kind==='Artifact'?item.artifactKind:item.kind,id,item.path||item.title].join(' · ')
+    button.onclick=()=>openCatalogItem(id)
+    quickResults.append(button)
+  }
+})
+async function navigateRelated(step,fromStart=false){
+  relatedNavigation?.abort()
+  const controller=relatedNavigation=new AbortController(), owner=(pinned||current).id
+  const impact=implementation(pinned||current), total=impact.targetCount??impact.targets.length
+  if(!total){if(fromStart){render();$('notice').textContent='解決済みのRTL範囲がありません。'}return}
+  let offset=impact.remoteId?(impact.offset||0):0, targets=impact.targets
+  const candidateMode=candidatePreview&&!impact.followAnchor
+  const focused=candidateMode?candidateFocus?.anchor.id||impact.previewAnchor?.id:lastJump?.id
+  let index=fromStart?-1:targets.findIndex(t=>t.anchor?.id===focused)
+  index=index<0?(step>0?0:targets.length-1):index+step
+  let scanned=0
+  try{
+    if(impact.remoteId){
+      const query=new URLSearchParams({direction:String(step),state:candidateMode?'proposed':'all'})
+      if(!fromStart&&focused)query.set('anchor',focused)
+      let response=await fetch(browse+'impact-step/'+impact.remoteId+'?'+query,{signal:controller.signal})
+      if(response.status===404&&query.has('anchor')){
+        // A manual source jump may have left the current related ranges.
+        // Restart explicitly and tell the user why the position changed.
+        query.delete('anchor')
+        response=await fetch(browse+'impact-step/'+impact.remoteId+'?'+query,{signal:controller.signal})
+        if(!controller.signal.aborted&&(pinned||current).id===owner)
+          $('notice').textContent='現在位置は関連範囲に含まれません。関連範囲の端から移動します。'
+      }
+      if(!response.ok)throw Error('関連範囲を取得できません。')
+      const result=await response.json()
+      if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
+      if(!result){
+        if(fromStart){render();$('notice').textContent='解決済みのRTL範囲がありません。'}
+        return
+      }
+      if(offset!==result.offset){
+        const pageResponse=await fetch(browse+'impact/'+impact.remoteId+'?start='+result.offset,{signal:controller.signal})
+        if(!pageResponse.ok)throw Error('関連範囲を取得できません。')
+        const page=await pageResponse.json()
+        if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
+        impact.targets=page.targets;impact.offset=result.offset
+      }
+      const anchor=result.anchor
+      db.set(anchor.id,anchor)
+      linkOffset=result.offset
+      $('links').innerHTML=linkBar(pinned||current,impact,linkOffset)
+      preserveSpecScroll=true;setMobilePane('right')
+      if(candidateMode){candidateFocus={owner,anchor};render()}
+      else render(anchor)
+      return true
+    }
+    while(true){
+      if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
+      // Large fan-out graphs can contain many unresolved anchors. Let a new
+      // selection or cancellation run before scanning the next batch.
+      if(scanned&&scanned%256===0){
+        await new Promise(resolve=>setTimeout(resolve,0))
+        if(controller.signal.aborted||(pinned||current).id!==owner||rightKind!=='rtl')return
+      }
+      if(index<0||index>=targets.length){
+        if(fromStart){render();$('notice').textContent='解決済みのRTL範囲がありません。'}
+        return
+      }
+      const target=targets[index],anchor=target?.anchor
+      const eligible=target?.anyActive!==false&&(!candidateMode||target?.anyProposed)
+      if(eligible&&anchor?.valid&&db.get(anchor.artifact)?.artifactKind==='rtl'){
+        linkOffset=Math.floor(index/100)*100
+        $('links').innerHTML=linkBar(pinned||current,impact,linkOffset)
+        preserveSpecScroll=true;setMobilePane('right')
+        if(candidateMode){candidateFocus={owner,anchor};render()}
+        else render(anchor)
+        return true
+      }
+      index+=step;scanned++
+    }
+  }catch(error){if(!fromStart)throw error;if(error.name!=='AbortError')$('notice').textContent=error.message}
+}
+async function navigateVerification(step){
+  relatedNavigation?.abort()
+  const controller=relatedNavigation=new AbortController(), owner=current.id, mode=rightKind
+  const kinds=mode==='sva'?['sva','checker','coverage']:['test','uvm']
+  try{
+    let anchor=null
+    if(snapshot.windowed){
+      const previous=lastJump&&kinds.includes(db.get(lastJump.artifact)?.artifactKind)?lastJump:null
+      const previousKind=previous&&db.get(previous.artifact)?.artifactKind
+      let order=step>0?kinds:[...kinds].reverse()
+      if(previousKind)order=order.slice(order.indexOf(previousKind))
+      for(const kind of order){
+        const query=new URLSearchParams({kind,direction:String(step)})
+        if(previousKind===kind)query.set('anchor',previous.id)
+        let response=await fetch(browse+'verification-step/'+owner+'?'+query,{signal:controller.signal})
+        if(response.status===404&&query.has('anchor')){
+          query.delete('anchor')
+          response=await fetch(browse+'verification-step/'+owner+'?'+query,{signal:controller.signal})
+        }
+        if(response.status===404)continue
+        if(!response.ok)throw Error('検証範囲を取得できません。')
+        anchor=await response.json()
+        if(anchor)break
+      }
+    }else{
+      const ps=patterns(current)
+      const stimuli=mode==='test'?ps.flatMap(p=>(outgoing.get(p.id+'/realized_by')||[])
+        .flatMap(t=>t.anchors.map(ref=>db.get(ref.anchorId))).filter(a=>a?.valid)):[]
+      const anchors=[...new Map(anchorsOfKind([...checks(ps),...stimuli],kinds).map(a=>[a.id,a])).values()].sort((a,b)=>
+        kinds.indexOf(db.get(a.artifact).artifactKind)-kinds.indexOf(db.get(b.artifact).artifactKind)||
+        a.artifact.localeCompare(b.artifact)||line(a)-line(b)||
+        a.snapshot.span.startColumn-b.snapshot.span.startColumn||a.id.localeCompare(b.id))
+      const index=anchors.findIndex(a=>a.id===lastJump?.id)
+      anchor=anchors[index<0?(step>0?0:anchors.length-1):index+step]
+    }
+    if(!anchor||controller.signal.aborted||current.id!==owner||rightKind!==mode)return
+    db.set(anchor.id,anchor)
+    preserveSpecScroll=true;setMobilePane('right');render(anchor)
+    return true
+  }catch(error){throw error}
+}
+const relatedSteps=createRelatedStepQueue({
+  context:()=>[current.id,pinned?.id||'',rightKind].join('|'),
+  cancel:()=>relatedNavigation?.abort(),
+  move:step=>{
+    $('related-stepper').querySelector('small').textContent='F8 / Shift+F8'
+    return rightKind==='rtl'?navigateRelated(step):navigateVerification(step)
+  },
+  boundary:step=>{
+    $('related-stepper').querySelector('small').textContent=
+      step>0?'次の関連範囲はありません。':'前の関連範囲はありません。'
+  },
+  error:error=>{$('notice').textContent=error.message}
+})
+function stepRelated(step){
+  if(!relatedSteps.enqueue(step))$('notice').textContent='関連範囲の移動待ちが上限に達しました。'
+}
+for(const button of document.querySelectorAll('[data-related-step]'))
+  button.onclick=()=>stepRelated(Number(button.dataset.relatedStep))
+
+document.onkeydown=e=>{
+  selectionLookup.cancel()
+  if(e.target.closest('dialog[open]')||document.querySelector('dialog:modal'))return
+  const focusPane=paneFocusShortcut(e,{spec:paneCommands.binding('pane.spec'),right:paneCommands.binding('pane.right')})
+  if(focusPane){
+    void paneCommands.handleKey(e);return
+  }
+  if(e.altKey&&e.key==='Enter'&&e.target.closest('#rtl')&&openDefinitionPicker(e.target)){
+    e.preventDefault();return
+  }
+  if(e.target.matches('[data-hit]')&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+    const pane=e.target.closest('#spec,#rtl,#verification')
+    const rows=pane?mappedRows(pane):[]
+    const index=mappedFocusIndex(pane?mappedRowIndex(pane,e.target):-1,rows.length,e.key)
+    if(index>=0){
+      e.preventDefault()
+      rows[index].focus()
+      syncMappedTabStop(pane)
+      return
+    }
+  }
+  if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='p'){
+    e.preventDefault()
+    quickOpen.showModal();quickInput.focus();quickInput.select();searchQuick()
+    return
+  }
+  if(e.altKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
+    e.preventDefault();moveHistory(pos+(e.key==='ArrowLeft'?-1:1));return
+  }
+  if(e.key==='F8'&&rightKind==='rtl'){
+    e.preventDefault();stepRelated(e.shiftKey?-1:1);return
+  }
+  if(e.key==='F8'&&['sva','test'].includes(rightKind)){
+    e.preventDefault();stepRelated(e.shiftKey?-1:1);return
+  }
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches('article[role="button"],.mapped[role="button"]')){
+    e.preventDefault()
+    e.target.click()
+  }
+}
+$('jump').onchange=e=>choose(db.get(e.target.value))
+$('back').onclick=()=>moveHistory(pos-1)
+$('next').onclick=()=>moveHistory(pos+1)
+$('swap').onclick=()=>{swapped=!swapped;render()}
+{
+  const context={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId}
+  const tab=artifactId=>({artifactId,viewKind:'source',snapshotId:context.snapshotId,profileId:context.profileId})
+  const key=artifactId=>tabKey(tab(artifactId))
+  window.saelMultiPane=mountMultiPanePanel({document,root:$('multi-pane-panel'),
+    workspace:createWorkspace({context,panes:[
+      {id:'L',tabs:[tab('spec')],activeTab:key('spec')},{id:'R',tabs:[tab('right')],activeTab:key('right')}]}),
+    available:entry=>entry?.snapshotId===snapshot.snapshotId&&entry?.profileId===snapshot.profileId,
+    openCurrent:()=>{$('notice').textContent='現行版 '+snapshot.snapshotId+' を表示しています'}})
+}
+const narrowViewport=matchMedia('(max-width: 900px)')
+function setMobilePane(pane){
+  $('workspace').dataset.mobilePane=pane
+  sourceLocations.schedule()
+  for(const button of document.querySelectorAll('#pane-switch [data-pane]'))
+    button.setAttribute('aria-pressed',String($('workspace').dataset.mobileSplit!=='true'&&button.dataset.pane===pane))
+}
+function goToSourcePane(side){
+  if(narrowViewport.matches&&$('workspace').dataset.mobileSplit!=='true')setMobilePane(side)
+  return focusSourcePane($(side==='spec'?'spec':$('rtl').hidden?'verification':'rtl'))
+}
+let shortcutStorage=null
+try{shortcutStorage=localStorage}catch{}
+const paneCommands=createCommandRegistry({storage:shortcutStorage})
+for(const [side,label,binding] of [['spec','仕様へ','Ctrl+Alt+1'],['right','比較へ','Ctrl+Alt+2']]){
+  paneCommands.register({id:'pane.'+side,label,scope:'workbench',ariaLabel:label,
+    defaultBinding:binding,enabledPredicate:()=>true,execute:()=>goToSourcePane(side)})
+  $('focus-'+side).onclick=()=>void paneCommands.run('pane.'+side)
+}
+const shortcutSettings=document.createElement('fieldset')
+shortcutSettings.className='pane-shortcut-settings'
+const shortcutMenu=document.createElement('details'),shortcutSummary=document.createElement('summary')
+shortcutMenu.className='command-menu'
+shortcutSummary.textContent='移動キー設定'
+shortcutMenu.append(shortcutSummary,shortcutSettings)
+const shortcutLegend=document.createElement('legend')
+shortcutLegend.textContent='ペイン移動キー'
+shortcutSettings.append(shortcutLegend)
+function refreshPaneShortcuts(){
+  for(const side of ['spec','right']){
+    const binding=paneCommands.binding('pane.'+side),button=$('focus-'+side)
+    if(binding)button.setAttribute('aria-keyshortcuts',binding.replace('Ctrl','Control'))
+    else button.removeAttribute('aria-keyshortcuts')
+    button.title=(side==='spec'?'仕様原文':'比較対象')+'へフォーカス'+(binding?' ('+binding+')':'')
+  }
+}
+for(const [side,label] of [['spec','仕様'],['right','比較対象']]){
+  const field=document.createElement('label'),select=document.createElement('select')
+  field.append(label+' ')
+  select.add(new Option('無効',''))
+  for(let n=1;n<=4;n++)select.add(new Option('Ctrl+Alt+'+n,'Ctrl+Alt+'+n))
+  select.value=paneCommands.binding('pane.'+side)||''
+  select.onchange=()=>{
+    const result=paneCommands.setBinding('pane.'+side,select.value||null)
+    if(!result.ok){
+      select.value=paneCommands.binding('pane.'+side)||''
+      $('notice').textContent='移動キーを設定できませんでした。重複または保存設定を確認してください。'
+    }
+    refreshPaneShortcuts()
+  }
+  field.append(select);shortcutSettings.append(field)
+}
+$('work-extra').append(shortcutMenu)
+refreshPaneShortcuts()
+function setMobileSplit(enabled){
+  $('workspace').dataset.mobileSplit=String(enabled)
+  $('mobile-split').setAttribute('aria-pressed',String(enabled))
+  $('mobile-orientation').hidden=!enabled
+  setMobilePane($('workspace').dataset.mobilePane||'spec')
+  window.dispatchEvent(new Event('sael:split-measure'))
+}
+const mobileSplitKey='sael:compact-compare:'+snapshot.projectId+':'+snapshot.profileId
+$('mobile-split').onclick=()=>{
+  const enabled=$('workspace').dataset.mobileSplit!=='true'
+  setMobileSplit(enabled)
+  try{localStorage.setItem(mobileSplitKey,String(enabled))}catch{}
+}
+$('mobile-orientation').onclick=()=>$('split-orientation').click()
+window.addEventListener('sael:split-orientation',()=>{
+  $('mobile-orientation').textContent=$('workspace').classList.contains('stacked')?'左右分割':'上下分割'
+})
+for(const button of document.querySelectorAll('#pane-switch [data-pane]'))
+  button.onclick=()=>{
+    setMobileSplit(false);setMobilePane(button.dataset.pane)
+    try{localStorage.setItem(mobileSplitKey,'false')}catch{}
+  }
+$('nav-collapse').onclick=()=>setNavCollapsed(!$('nav-collapse').closest('nav').classList.contains('compact'),true)
+function setNavCollapsed(collapsed,remember=false){
+  const button=$('nav-collapse')
+  button.closest('nav').classList.toggle('compact',collapsed)
+  button.setAttribute('aria-expanded',String(!collapsed))
+  button.textContent=collapsed?'関連バーを展開する':'関連バーを折り畳む'
+  if(remember)try{localStorage.setItem('sael:nav:'+snapshot.projectId,String(collapsed))}catch{}
+}
+try{setNavCollapsed(localStorage.getItem('sael:nav:'+snapshot.projectId)==='true')}catch{}
+function narrowNavigation(){
+  if(narrowViewport.matches)setNavCollapsed(true)
+  else{
+    let collapsed=false
+    try{collapsed=localStorage.getItem('sael:nav:'+snapshot.projectId)==='true'}catch{}
+    setNavCollapsed(collapsed)
+  }
+}
+narrowViewport.addEventListener('change',narrowNavigation)
+if(narrowViewport.matches)narrowNavigation()
+const themeKey='sael:theme:'+snapshot.projectId
+function applyTheme(light){
+  document.body.classList.toggle('light',light)
+  $('theme').textContent=light?'☾ ダーク':'☼ ライト'
+}
+try{applyTheme(localStorage.getItem(themeKey)==='light')}catch{}
+$('theme').onclick=()=>{
+  const light=!document.body.classList.contains('light')
+  applyTheme(light)
+  try{localStorage.setItem(themeKey,light?'light':'dark')}catch{}
+}
+$('left-pattern').onclick=()=>{
+  leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[];leftRtlPreviewOwner=null
+  leftPattern=!leftPattern
+  specTabs.follow();specTabs.invalidate()
+  if(leftPattern){
+    follow=true;selectedPattern=null;selectedCheckpoint=null
+    if(!artifactTabs.current&&rightKind!=='evidence'){rightKind='sva';assertions=true}
+  }
+  render()
+}
+setupPatternCatalog($('pattern-catalog-open'),{snapshot,owner:()=>current?.id,select:async(id,owner)=>{
+  if(current?.id!==owner)return false
+  cancelNavigation()
+  const controller=new AbortController(), intent=navigation
+  linkRequest=controller
+  if(snapshot.windowed&&!await fetchPatternPage(owner,{pattern:id},controller.signal))return false
+  if(controller.signal.aborted||current?.id!==owner||navigation!==intent)return false
+  selectedPattern=id;selectedCheckpoint=null;patternKey=null
+  if(!leftPattern){artifactTabs.follow();artifactTabs.invalidate();rightKind='pattern';assertions=false}
+  else {rightKind='sva';assertions=true}
+  patternOffset=remotePatterns.get(owner)?.offset??Math.floor(Math.max(0,patterns(current).findIndex(p=>p.id===id))/patternPageSize)*patternPageSize
+  preserveSpecScroll=true;render()
+  requestAnimationFrame(()=>{
+    if(current?.id!==owner||selectedPattern!==id)return
+    const pane=$(leftPattern?'spec':'verification')
+    const index=pane.querySelector('.pattern-index')
+    if(index){
+      const button=index.querySelector('button[data-id="'+CSS.escape(id)+'"]')
+      if(!button)return
+      const row=button.closest('tr'), view=index.getBoundingClientRect(), box=row.getBoundingClientRect()
+      if(box.top<view.top||box.bottom>view.bottom)index.scrollTop+=box.top-view.top-view.height/3
+      button.focus({preventScroll:true})
+      return
+    }
+    const card=pane.querySelector('.pattern-card[data-id="'+CSS.escape(id)+'"]')
+    if(!card)return
+    card.tabIndex=-1;card.focus({preventScroll:true})
+    pane.scrollTop+=card.getBoundingClientRect().top-pane.getBoundingClientRect().top
+  })
+  return true
+}})
+$('compare-preset').onchange=async e=>{
+  const preset=comparePresets[e.target.value]
+  if(!preset)return
+  if(preset.leftRtl){
+    const anchor=implementation(current).followAnchor
+    artifactTabs.follow();artifactTabs.invalidate()
+    leftPattern=false;rightKind=preset.rightKind;raw=true;follow=true;assertions=rightKind==='sva';pinned=null
+    leftRtlFollow=true;leftRtlAnchor=anchor||null;leftRtlRanges=[];leftRtlJumpId=null;leftRtlPreviewOwner=null
+    cancelNavigation()
+    preserveSpecScroll=false;preserveRightScroll=false
+    specTabs.follow();specTabs.invalidate()
+    render()
+    return
+  }
+  // Switching a preset resumes the selected requirement's linked sources.
+  // Manual file tabs remain open and can be selected again.
+  specTabs.follow();specTabs.invalidate()
+  artifactTabs.follow();artifactTabs.invalidate()
+  leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[];leftRtlPreviewOwner=null
+  leftPattern=preset.leftPattern;rightKind=preset.rightKind
+  raw=true;follow=true;assertions=rightKind==='sva';pinned=null
+  cancelNavigation()
+  preserveSpecScroll=false;preserveRightScroll=false
+  render()
+}
+$('source').onclick=()=>{leftPattern=false;leftRtlFollow=false;leftRtlAnchor=null;leftRtlRanges=[];leftRtlPreviewOwner=null;specTabs.follow();specTabs.invalidate();raw=!raw;render()}
+$('source-format').onclick=()=>{
+  formattedMarkdown=!formattedMarkdown
+  specTabs.invalidate()
+  cancelSourceLoad('spec')
+  mounted.delete('spec')
+  render()
+}
+$('pin').onclick=()=>{if(pinned){pinned=null;render()}else{follow=true;render();pinned=current;render()}}
+$('candidate-preview').onclick=()=>{
+  candidateFocus=null
+  candidatePreview=!candidatePreview
+  if(candidatePreview){
+    explicitRTL=null
+    explicitSVA=null
+    if(narrowViewport.matches)setMobilePane('right')
+  }
+  render()
+}
+$('follow').onclick=()=>{
+  follow=!follow
+  if(!follow){
+    pinned=null
+    for(const id of ['spec','rtl','verification'])centerPane.cancel($(id))
+    preserveSpecScroll=true;preserveRTLScroll=true;preserveRightScroll=true
+    render();return
+  }
+  // Resume on the next selection without moving either pane.
+  $('follow').classList.add('on');$('follow').textContent='承認リンク追従 ON'
+  $('follow').setAttribute('aria-pressed','true')
+}
+function selectRightKind(kind,restoreComparison=false,redraw=true){
+  paneCenterEpochs.set('spec',(paneCenterEpochs.get('spec')||0)+1)
+  centerPane.cancel($('spec'))
+  artifactTabs.follow();artifactTabs.invalidate()
+  rightKind=kind;assertions=kind==='sva';cancelNavigation()
+  preserveSpecScroll=true
+  if(kind==='pattern')preserveRightScroll=true
+  const restore=restoreComparison&&kind==='rtl'&&explicitRTL?.owner===(pinned||current).id?
+    explicitRTL.anchor:undefined
+  if(redraw)render(restore)
+  selectionKeepers[0].preserveScroll()
+}
+$('right-kind').onchange=e=>selectRightKind(e.target.value)
+$('open-related-patterns').onclick=()=>selectRightKind('pattern')
+$('pattern-back').onclick=()=>{artifactTabs.follow();artifactTabs.invalidate();rightKind='pattern';assertions=false;preserveSpecScroll=true;preserveRightScroll=true;render()}
+const splitKey='sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'+encodeURIComponent(snapshot.profileId||'default')
+const splitLayout=setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),splitKey,$('split-orientation'))
+window.addEventListener('pagehide',splitLayout.flushSave)
+if(linkState.get('rev')===snapshot.snapshotId&&linkState.has('req')){
+  splitLayout.setOrientation(linkState.get('layout')==='stacked')
+}
+stackedView=splitLayout.isStacked()
+// Keep both artifacts visible on compact screens unless the user chose a
+// single pane. Very narrow screens use the stacked comparison for readability.
+if(narrowViewport.matches){
+  let compactCompare=true
+  let savedOrientation=null
+  try{
+    compactCompare=localStorage.getItem(mobileSplitKey)!=='false'
+    savedOrientation=localStorage.getItem(splitKey+':orientation')
+  }catch{}
+  if(compactCompare){
+    if(matchMedia('(max-width: 700px)').matches&&!linkState.has('layout')&&!savedOrientation&&!stackedView){
+      splitLayout.setOrientation(true)
+      stackedView=splitLayout.isStacked()
+    }
+    setMobileSplit(true)
+  }
+}
+$('split-orientation').addEventListener('click',()=>{
+  stackedView=splitLayout.isStacked()
+  if(current&&!restoring)recordView(lastJump)
+})
+setupCompareLayout(document.querySelector('#workspace > section:nth-of-type(2)'),
+  'sael:compare-ratio:'+snapshot.projectId+':'+snapshot.profileId)
+const threeButton=$('three-pane')
+function setThreePane(enabled,redraw=true,restoreKind=false){
+  if(enabled===threePane)return
+  threePane=enabled
+  if(enabled){
+    priorCompare=comparePatterns
+    priorRightKind=rightKind
+    priorThreeLeft={tabId:specTabs.current?.id,raw,leftPattern,leftRtlFollow,
+      anchor:leftRtlPreviewOwner?null:leftRtlAnchor}
+    specTabs.follow();specTabs.invalidate()
+    raw=true;leftPattern=false;leftRtlFollow=false;leftRtlAnchor=null
+    leftRtlRanges=[];leftRtlJumpId=null;leftRtlPreviewOwner=null
+    if(rightKind!=='rtl')selectRightKind('rtl',false,false)
+    comparePatterns=true
+  }else{
+    comparePatterns=priorCompare
+    if(restoreKind&&rightKind==='rtl'&&priorRightKind!=='rtl'){
+      artifactTabs.follow();artifactTabs.invalidate()
+      rightKind=priorRightKind;assertions=rightKind==='sva';cancelNavigation()
+    }
+    if(restoreKind&&priorThreeLeft){
+      specTabs.activate(priorThreeLeft.tabId);specTabs.invalidate()
+      raw=priorThreeLeft.raw;leftPattern=priorThreeLeft.leftPattern
+      leftRtlFollow=priorThreeLeft.leftRtlFollow;leftRtlAnchor=priorThreeLeft.anchor
+      leftRtlRanges=[];leftRtlJumpId=null;leftRtlPreviewOwner=null
+    }
+    priorThreeLeft=null
+  }
+  compareKey=''
+  $('workspace').classList.toggle('three-pane',enabled)
+  threeButton.setAttribute('aria-pressed',String(enabled))
+  splitLayout.setThreePane(enabled)
+  stackedView=splitLayout.isStacked()
+  preserveSpecScroll=true;preserveRightScroll=true
+  if(redraw)render()
+}
+function updateThreePaneAvailability(){
+  const bounds=$('workspace').getBoundingClientRect()
+  const available=threePaneAvailable(bounds.width,bounds.height)
+  threeButton.disabled=!available
+  const layout=resolveLayout(bounds.width)
+  threeButton.dataset.layoutStatus=layout.status
+  threeButton.title=layout.status==='unknown'?'3ペインの配置は未判定です(幅を測定できません)。4ペインと比率の根拠は仕様上未決のため確定表示しません。':available?'仕様・RTL・検証パタンを横並びで表示します。':
+    '仕様・RTL・検証パタンの表示にはワークスペースの幅1146px(各ペイン360px以上)、高さ360px以上。収まらない場合は2ペインで表示しますが必要です。'
+  if(!available&&threePane)setThreePane(false,true,true)
+}
+threeButton.onclick=()=>setThreePane(!threePane,true,true)
+$('split-orientation').addEventListener('click',()=>setThreePane(false),true)
+compareToggle.addEventListener('click',event=>{
+  if(threePane){event.preventDefault();event.stopImmediatePropagation();setThreePane(false)}
+},true)
+window.addEventListener('resize',updateThreePaneAvailability)
+const threePaneObserver=new ResizeObserver(updateThreePaneAvailability)
+threePaneObserver.observe($('workspace'))
+updateThreePaneAvailability()
+if(linkState.get('rev')===snapshot.snapshotId&&linkState.get('three')==='1'&&rightKind==='rtl'){
+  const bounds=$('workspace').getBoundingClientRect()
+  if(threePaneAvailable(bounds.width,bounds.height))setThreePane(true,false)
+}
+if(!current){
+  if(snapshot.session){
+    const {setupFirstRequirement}=await import('../features/gap-review/manual-requirement.mjs')
+    setupFirstRequirement(snapshot,db)
+  }else $('notice').textContent='対象プロファイルに要求がありません。'
+}else{
+if(snapshot.windowed){
+  $('status').textContent='関連情報を取得中…'
+  try{
+    await fetchWindow(current.id)
+    if(selectedPattern&&remotePatterns.has(current.id)&&!remotePatterns.get(current.id).ids.includes(selectedPattern)){
+      await fetchPatternPage(current.id,{pattern:selectedPattern})
+    }
+    current=db.get(current.id)||current
+  }catch(error){failedWindow();throw error}
+}
+// A bookmarked selection is an explicit jump even when Follow is off.
+// Never reinterpret an anchor from an older snapshot as a current selection.
+const initialAnchor=linkState.get('rev')===snapshot.snapshotId?linkState.get('anchor'):null
+if(snapshot.lazyAnchors&&initialAnchor&&/^[A-Z][A-Z0-9_-]*$/.test(initialAnchor)&&!db.has(initialAnchor)){
+  try{
+    const response=await fetch(browse+'anchor/'+initialAnchor)
+    if(response.ok)db.set(initialAnchor,await response.json())
+  }catch{}
+}
+const initial=db.get(initialAnchor)
+const initialSourceJump=restoreSourceJump(linkState,snapshot.snapshotId,id=>db.get(id))
+let initialLinked=initial?.valid&&[...rtl(current),...checks(patterns(current))].some(a=>a.id===initial.id)
+if(initial?.valid&&!initialLinked&&implementation(current).remoteId){
+  try{
+    const response=await fetch(browse+'impact-anchor/'+current.id+'?'+new URLSearchParams({anchorId:initial.id}))
+    if(response.ok)initialLinked=await response.json()
+  }catch{}
+}
+// Only restore on reload for this exact URL and snapshot.
+// A copied URL starts at its explicit linked location.
+const navigationType=performance.getEntriesByType('navigation')[0]?.type
+let savedPositions=null
+try{
+  savedPositions=JSON.parse(sessionStorage.getItem('sael.source-reload')||'null')
+  sessionStorage.removeItem('sael.source-reload')
+}catch{}
+if(navigationType==='reload'&&savedPositions?.revision===snapshot.snapshotId&&savedPositions.hash===location.hash){
+  for(const [id,p] of Object.entries(resumePanes(savedPositions.positions))){
+    if(!p.art)continue
+    const position={art:p.art,hash:p.hash,line:p.line,scroll:[p.x,p.offset]}
+    historySourcePositions.set(id,position)
+    artifactTabs.restorePosition(position);specTabs.restorePosition(position)
+  }
+}
+scheduleRender(artifactTabs.current||specTabs.current?undefined:initialSourceJump||(initialLinked?initial:undefined))
+
+const compareMatrixRow=async(req,row)=>{
+  const target=db.get(req.id)||known.get(req.id)
+  if(!target)return
+  if(!row){choose(target);return}
+  rightKind='pattern';raw=true;assertions=false;follow=false;pinned=null
+  preserveSpecScroll=false;preserveRightScroll=false
+  choose(target)
+  const patternId=row.cps[0]?.pattern.id||null
+  if(snapshot.windowed&&patternId){
+    try{
+      if(!loaded.has(target.id))await fetchWindow(target.id)
+      if(current.id!==target.id)return
+      if(remotePatterns.has(target.id)&&!remotePatterns.get(target.id).ids.includes(patternId))
+        await fetchPatternPage(target.id,{pattern:patternId})
+      if(current.id!==target.id)return
+    }catch(error){$('notice').textContent=error.message;return}
+  }
+  selectedPattern=patternId
+  selectedCheckpoint=row.cps[0]?.cp.id||null
+  matrixGap=row.cps.length?null:(row.ob?'義務 '+row.ob.id+' に対応するcheckpointがありません。':'受入条件 '+row.ac.id+' の検証義務が登録されていません。')
+  scheduleRender()
+}
+const featureError=error=>{$('notice').textContent='機能を読み込めませんでした。再試行できます。';console.error(error)}
+function evidenceFeature(label,initialize,id){
+  const button=document.createElement('button')
+  button.textContent=label
+  if(id)button.id=id
+  $('evidence-commands').append(button)
+  const ensure=createLazyFeature(()=>initialize(button))
+  bindLazyButton(button,ensure,featureError)
+  return ensure
+}
+evidenceFeature('検証表',async button=>{
+  const {setupMatrix}=await import('../features/trace-graph/matrix.js')
+  setupMatrix(worker,compareMatrixRow,snapshot.profileId,snapshot.snapshotId,button)
+},'matrix-open')
+
+const sourceSearch=createLazySourceSearch(id=>{
+  if(id==='spec'&&!raw&&!specTabs.current||id==='verification'&&
+      rightSearchPane(rightKind)!=='verification')return null
+  const view=mounted.get(id)
+  if(id==='verification'&&rightKind==='log'&&view?.file?.artifactKind!=='log')return null
+  if(id==='rtl'&&(rightSearchPane(rightKind)!=='rtl'||
+      !(rightKind==='rtl'?['rtl']:rightKind==='spec'?['spec']:['test','uvm']).includes(view?.file?.artifactKind)))return null
+  return view&&$(id)?.contains(view.node)?view.file:null
+},searchArtifacts.list,worker,searchArtifacts.get)
+sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
+  const specTraceButton=$('spec-trace-open')
+  const updateSpecTrace=()=>{specTraceButton.hidden=$('right-kind').value!=='rtl'}
+  $('right-kind').addEventListener('change',updateSpecTrace)
+  updateSpecTrace()
+  specTraceButton.onclick=()=>{
+    if(current?.kind==='Requirement')sourceSearch.openTrace(current.id)
+    else $('status').textContent='要求を選択してください。'
+  }
+  evidenceFeature('Timing Chart',async button=>{
+  const {setupTimingChart}=await import('../features/waveform/timing-view.js')
+  setupTimingChart({files,session:snapshot.session,searchRtl:term=>sourceSearch.open('rtl',term),
+    jumpToRtl:(file,span)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+      artifact:file.id,hash:file.hash,span,search:true}})),
+    requirementContext:()=>current?.kind==='Requirement'?{id:current.id,title:current.title,anchor:spec(current)[0]||null}:null,
+    jumpToSource:(anchor,id)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+      artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[id]}}))},button)
+  })
+  evidenceFeature('波形 VCD',async button=>{
+  const {setupWaveform}=await import('../features/waveform/waveform.js')
+  setupWaveform(files,snapshot,{requirement:()=>current?.id,searchRtl:term=>sourceSearch.open('rtl',term),
+    requirementContext:()=>current?.kind==='Requirement'?{id:current.id,title:current.title,
+      statement:current.statement,anchor:spec(current)[0]||null}:null},button)
+  })
+  evidenceFeature('EDA 制約',async button=>{
+    const {setupEda}=await import('../features/waveform/eda.js')
+    setupEda(snapshot,()=>current?.id,files,button)
+  })
+  evidenceFeature('UVM 構造',async button=>{
+    const {setupUvm}=await import('../features/waveform/uvm.js')
+    setupUvm(files,snapshot,button)
+  })
+  bindLazyButton($('sva-structure'),async()=>{
+    const {setupSva}=await import('../features/waveform/sva.js')
+    setupSva(files,snapshot,()=>{
+      const pane=mounted.get('verification')
+      if(!pane)return null
+      const anchor=pane.active?.find(a=>a.artifact===pane.art&&a.snapshot?.span)
+      const position=visibleSourcePosition($('verification'),pane.first)
+      return {art:pane.art,line:pane.primary?.snapshot?.span?.startLine??
+        anchor?.snapshot?.span?.startLine??position?.line??pane.first}
+    })
+  },featureError)
+  setupAntecedentCoverage(files,snapshot)
+  const ensureDiagram=evidenceFeature('回路図',async button=>{
+  const {setupDiagram}=await import('../features/spec-rtl/diagram.js')
+  return setupDiagram(files,snapshot,{requirement:()=>current?.id,chooseRequirement:async id=>{
+    try{
+      if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id)
+      const record=db.get(id)||known.get(id)
+      if(record?.kind==='Requirement')choose(record)
+    }catch(error){$('status').textContent=error.message}
+  }},button)
+  })
+for(const event of ['pointerover','focusin'])$('links').addEventListener(event,e=>{
+  const button=e.target.closest('button[data-id]')
+  if(!button||!$('links').contains(button))return
+  const target=linksImpact?.targets.find(item=>item.anchor?.id===button.dataset.id)
+  if(target)warmRelatedRtl(target.anchor)
+})
+setupDiagramPreviews(fetch,()=>snapshot)
+document.addEventListener('click',event=>{
+  if(event.target.closest('[data-diagram-preview]')){event.stopPropagation();return}
+  const block=event.target.closest('[data-math-block]')
+  if(block){
+    event.stopPropagation()
+    const view=mounted.get('spec'), line=Number(block.dataset.mathBlock)
+    if(view?.art!==block.dataset.mathArt)return
+    const query=new URLSearchParams({artifact:view.art,hash:view.hash,first:String(line),count:'66'})
+    fetch('/api/v1/source-preview?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
+      .then(response=>{if(!response.ok)throw Error('数式原文を取得できません。');return response.json()})
+      .then(data=>{if(block.isConnected)openMathPreview(extractMathBlock(data.rows,data.truncated,line))})
+      .catch(error=>{$('notice').textContent=error.message})
+    return
+  }
+  const math=event.target.closest('[data-math-source]')
+  if(math){event.stopPropagation();openMathPreview(math.dataset.mathSource);return}
+  const artifact=event.target.closest('[data-artifact-open]')
+  if(artifact){
+    event.stopPropagation()
+    const file=db.get(artifact.dataset.artifactOpen)||known.get(artifact.dataset.artifactOpen)
+    if(file?.kind==='Artifact')(file.artifactKind==='spec'?specTabs:artifactTabs).openFile(file.id)
+    return
+  }
+  const button=event.target.closest('[data-diagram-open]')
+  if(!button)return
+  event.stopPropagation()
+  ensureDiagram().then(open=>open(button.dataset.diagramOpen)).catch(featureError)
+},true)
+
+if(snapshot.session){
+  let indexJobId=null,indexState='idle',connectionMode='online'
+  const warning=$('connection-warning'), connectionRetry=$('connection-retry')
+  function connectionState(mode){
+    connectionMode=mode
+    setWritable(mode==='online')
+    warning.hidden=mode==='online'
+    warning.querySelector('span').textContent=mode==='restarted'?
+      'Coreが再起動しました。保存するには画面を再読込してください。':
+      mode==='offline'?
+      'Coreとの接続が切れました。表示中の版を保持し、保存を停止しています。':
+      mode==='problem'?'Coreの更新に問題があります。保存を停止しています。':
+      mode==='stale'?'新版があります。保存するには新版を開いてください。':''
+    connectionRetry.textContent=mode==='restarted'?'再読込':mode==='stale'?'新版を開く':'接続を確認'
+  }
+  connectionRetry.onclick=()=>['stale','restarted'].includes(connectionMode)?location.reload():pollStatus()
+  $('fresh').onclick=async()=>{
+    if(connectionMode==='offline')return pollStatus()
+    if(indexState==='cancelling')return
+    if(indexJobId&&indexState==='running'){
+      try{
+        const response=await fetch('/api/v1/index/cancel',{method:'POST',headers:{
+          'Content-Type':'application/json','X-SAEL-Session':snapshot.session,'X-SAEL-Confirm':'yes'},
+          body:JSON.stringify({jobId:indexJobId})})
+        const result=await response.json()
+        if(!response.ok)throw Error(result.message||'索引をキャンセルできません。')
+        indexState='cancelling';$('fresh').textContent='索引を停止しています…'
+      }catch(error){$('notice').textContent=error.message||'索引をキャンセルできません。'}
+      return
+    }
+    location.reload()
+  }
+  let statusPending=false
+  async function pollStatus(){
+    if(document.hidden||statusPending)return
+    statusPending=true
+    const controller=new AbortController()
+    const timeout=setTimeout(()=>controller.abort(),10000)
+    try{
+      const response=await fetch('/api/status',{cache:'no-store',signal:controller.signal})
+      if(!response.ok)throw Error('status')
+      const status=await response.json()
+      const changed=status.snapshotId!==snapshot.snapshotId
+      connectionState(statusMode(snapshot,status))
+      indexJobId=status.indexJobId;indexState=status.indexState||'idle'
+      $('fresh').hidden=!changed&&!status.problem&&!status.indexing&&indexState!=='canceled'
+      $('fresh').textContent=status.indexing?(indexState==='cancelling'?'索引を停止しています…':
+        '索引をキャンセル'+(status.indexProgress?' · '+indexProgressText(status.indexProgress):'')):
+        indexState==='canceled'?'索引を再試行（現行版を保持）':status.problem?'更新失敗・再読込':changed?'新版を開く':'索引更新中'
+    }catch{
+      connectionState('offline')
+      $('fresh').hidden=false;$('fresh').textContent='再接続'
+    }
+    finally{clearTimeout(timeout);statusPending=false}
+  }
+  setInterval(pollStatus,6000)
+  pollStatus()
+  let selection=null
+  let reviewController=null
+  async function ensureReview(){
+    if(!reviewController){
+      const {setupReview}=await import('../features/gap-review/review.js')
+      reviewController=setupReview(snapshot,()=>current,db,()=>{
+        const saved=selection||capture()
+        selection=null
+        return saved
+      },async (id,signal)=>{
+        const target=known.get(id)||db.get(id)
+        if(target?.kind!=='Requirement'||target.id===current.id)return
+        const token=navigation
+        if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,signal)
+        if(!signal.aborted&&token===navigation)choose(target)
+      },()=>captureForAction())
+    }
+    return reviewController
+  }
+  document.addEventListener('sael:review-trace',async event=>{
+    try{(await ensureReview()).showTrace(event.detail)}
+    catch(error){$('notice').textContent=error.message}
+  })
+  function capture(){
+    const sel=window.getSelection()
+    if(sel.isCollapsed||!sel.rangeCount)return null
+    const range=sel.getRangeAt(0)
+    const left=sourceSelectionPoint(range.startContainer,range.startOffset)
+    const right=sourceSelectionPoint(range.endContainer,range.endOffset,'end')
+    if(!left||!right||left.row.parentElement!==right.row.parentElement)return null
+    const start=left.line+':'+left.column,end=right.line+':'+right.column
+    if(start===end)return null
+    const pane=left.row.parentElement.id, art=mounted.get(pane)?.art
+    if(!art)return null
+    if(pane==='spec'&&db.get(art)?.artifactKind==='spec'){
+      const contains=(span)=>
+        (Number(left.line)>span.startLine||Number(left.line)===span.startLine&&left.column>=span.startColumn)&&
+        (Number(right.line)<span.endLine||Number(right.line)===span.endLine&&right.column<=span.endColumn)
+      const linked=current.deferredSourceCount?null:(current.sourceAnchors||[]).some(id=>{
+        const anchor=db.get(id)
+        return anchor?.valid&&anchor.artifact===art&&contains(anchor.snapshot.span)
+      })
+      return {art,pane,range:start+'-'+end,kind:'spec',linked,first:Number(left.line),column:left.column,
+        last:Number(right.line),endColumn:right.column}
+    }
+    const kind=db.get(art)?.artifactKind||'rtl'
+    return {art,pane,range:start+'-'+end,kind,first:Number(left.line),column:left.column,
+      last:Number(right.line),endColumn:right.column}
+  }
+  let keyboardSourceSelection=null
+  function captureForAction(){
+    const live=capture()
+    if(live)return live
+    const saved=keyboardSourceSelection, view=saved&&mounted.get(saved.range.pane)
+    if(saved&&saved.navigation===navigation&&view?.art===saved.range.art&&view.hash===saved.hash)return saved.range
+    // A rendered Markdown table cell is selected without a DOM text range.
+    // Preserve its source coordinates for the same draft actions as text.
+    const specView=mounted.get('spec')
+    if(cellNode?.isConnected&&selectedCell?.art===specView?.art&&selectedCell?.hash===specView?.hash){
+      const cell=selectedCell
+      const linked=current.deferredSourceCount?null:(current.sourceAnchors||[]).some(id=>{
+        const anchor=db.get(id), span=anchor?.snapshot?.span
+        return anchor?.valid&&anchor.artifact===cell.art&&span&&
+          (cell.first>span.startLine||cell.first===span.startLine&&cell.column>=span.startColumn)&&
+          (cell.last<span.endLine||cell.last===span.endLine&&cell.endColumn<=span.endColumn)
+      })
+      return {...cell,linked}
+    }
+    return null
+  }
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){keyboardSourceSelection=null;return}
+    if(event.key!=='Tab')return
+    const range=capture()
+    if(range)keyboardSourceSelection={range,navigation,hash:mounted.get(range.pane)?.hash}
+  },true)
+  document.addEventListener('pointerdown',event=>{
+    if(!event.target.closest('[data-source-selection-action]'))keyboardSourceSelection=null
+    if(!event.target.closest('[data-source-selection-action], [data-cell-start], .command-menu > summary')){
+      cellNode?.classList.remove('cell-selected');cellNode=null;selectedCell=null
+    }
+  },true)
+  // Explicit action keeps ordinary text selection and review drafts unchanged.
+  const selectionLink=document.createElement('button')
+  selectionLink.dataset.sourceSelectionAction=''
+  selectionLink.textContent='選択範囲の関連'
+  selectionLink.title='RTL・SVA・テストコードの選択範囲から関連アンカーを確認'
+  $('right-kind').after(selectionLink)
+  const selectionDialog=document.createElement('dialog')
+  selectionDialog.setAttribute('aria-label','選択範囲の関連')
+  document.body.append(selectionDialog)
+  let selectionRequest=null
+  const actionSelections=createSourceActionSelection()
+  selectionLink.onpointerdown=()=>actionSelections.remember(selectionLink,captureForAction())
+  const specSelection=document.createElement('button')
+  specSelection.id='spec-selection'
+  specSelection.dataset.sourceSelectionAction=''
+  specSelection.hidden=$('source-format').hidden
+  specSelection.textContent='仕様範囲の関連'
+  specSelection.title='仕様本文または表セルを選択して関連を確認'
+  $('source-format').after(specSelection)
+  let selectedCell=null,cellNode=null
+  function selectSpecCell(event){
+    const cell=event.target.closest('[data-cell-start]')
+    if(!cell||event.target.closest('button,a')||!$('spec').contains(cell)||!window.getSelection().isCollapsed)return
+    const row=cell.closest('[data-source-line]'), view=mounted.get('spec')
+    if(!row||!view)return
+    const line=Number(row.dataset.sourceLine), column=Number(cell.dataset.cellStart)+1
+    const endColumn=Number(cell.dataset.cellEnd)+1
+    if(!Number.isSafeInteger(line)||column>=endColumn)return
+    event.preventDefault();event.stopPropagation()
+    cellNode?.classList.remove('cell-selected')
+    cellNode=cell;cell.classList.add('cell-selected')
+    selectedCell={kind:'spec',pane:'spec',art:view.art,hash:view.hash,first:line,column,last:line,endColumn,
+      range:line+':'+column+'-'+line+':'+endColumn}
+    // A cell can contain several anchors. Query its exact source interval
+    // while retaining the cell selection for the explicit review tools.
+    hitFromSearch=false
+    hitLine=line
+    hitArtifact=view.art
+    hitRange={column,endColumn}
+    hitAnchorPage=null
+    hitAnchors=snapshot.windowed?[]:columnHighlights(spans.get(view.art),line,column,endColumn).map(a=>a.id)
+    hitAnchorTotal=hitAnchors.length
+    hitAnchorOffset=0;hitOwnerOffset=0;hitLocalOwners=null
+    showHitPage()
+  }
+  $('spec').addEventListener('click',selectSpecCell,true)
+  $('spec').addEventListener('keydown',event=>{
+    if(event.key==='Enter'||event.key===' ')selectSpecCell(event)
+  },true)
+  specSelection.onpointerdown=()=>actionSelections.remember(specSelection,captureForAction())
+  specSelection.onclick=()=>{
+    const range=actionSelections.take(specSelection,captureForAction)||
+      (cellNode?.isConnected&&selectedCell?.art===mounted.get('spec')?.art&&
+        selectedCell?.hash===mounted.get('spec')?.hash?selectedCell:null)
+    if(range?.pane!=='spec'||!['spec','rtl'].includes(range.kind)){
+      $('notice').textContent='左ペインの原文または表セルを選択してください。';return
+    }
+    selectionDialog.showModal()
+    showSelectionPage(range)
+  }
+  selectionDialog.addEventListener('close',()=>{selectionRequest?.abort();actionSelections.clear()})
+  const selectionLabels={exact:'完全一致',contains:'選択を包含',contained:'選択に包含',overlap:'部分重複'}
+  function selectionElement(parent,tag,text){
+    const node=document.createElement(tag)
+    if(text!==undefined)node.textContent=text
+    parent.append(node)
+    return node
+  }
+  function chooseSelectionTarget(target,range){
+    const keepSource=range.pane==='rtl'&&mounted.get('rtl')?.art===range.art
+    const keepVerification=range.pane==='verification'&&mounted.get('verification')?.art===range.art
+    selectionDialog.close()
+    if(keepSource)preserveRTLScroll=true
+    if(keepVerification)preserveRightScroll=true
+    choose(target)
+    if(keepSource||keepVerification)setMobilePane('right')
+  }
+  async function showSelectionPage(range,start=0){
+    selectionRequest?.abort()
+    const controller=new AbortController()
+    selectionRequest=controller
+    selectionDialog.replaceChildren()
+    const header=selectionElement(selectionDialog,'header')
+    selectionElement(header,'strong','選択範囲の関連 · '+range.range)
+    selectionElement(header,'button','閉じる').onclick=()=>selectionDialog.close()
+    const body=selectionElement(selectionDialog,'div','関連範囲を取得中…')
+    try{
+      let page
+      if(snapshot.windowed){
+        const query=new URLSearchParams({artifact:range.art,first:range.first,column:range.column,
+          last:range.last,endColumn:range.endColumn,start,size:20})
+        page=await fetchSelectionResult('selection-page',query,controller.signal,status=>{
+          body.textContent=status===429?'他の範囲索引を準備中です…':'範囲索引を準備中です…'
+        })
+      }else{
+        const cmp=(a,b)=>a[0]-b[0]||a[1]-b[1]
+        const begin=[range.first,range.column], end=[range.last,range.endColumn]
+        const selected=selectionAnchorPage(spans.get(range.art),range.first,range.column,range.last,range.endColumn,start,20)
+        const items=[]
+        for(const anchor of selected.items){
+          const s=anchor.snapshot.span,a=[s.startLine,s.startColumn],b=[s.endLine,s.endColumn]
+          const match=cmp(a,begin)===0&&cmp(b,end)===0?'exact':cmp(a,begin)<=0&&cmp(b,end)>=0?'contains':
+            cmp(begin,a)<=0&&cmp(end,b)>=0?'contained':'overlap'
+          items.push({id:anchor.id,start:a,end:b,match})
+        }
+        page={items,total:selected.total}
+      }
+      if(controller.signal.aborted)return
+      body.replaceChildren()
+      selectionElement(body,'p',`${page.total} 範囲 · ${page.total?start+1:0}–${Math.min(start+20,page.total)}`)
+      const allOwners=selectionElement(body,'details')
+      selectionElement(allOwners,'summary','選択範囲全体の関連要求')
+      const ownerBody=selectionElement(allOwners,'div')
+      let ownerTicket=0
+      const localOwners=()=>{
+        function* ids(){
+          for(const anchor of anchorsInSelection(spans.get(range.art),range.first,range.column,range.last,range.endColumn))
+            yield anchor.id
+        }
+        return reverse(ids()).map(owner=>owner.id).sort()
+      }
+      let localIds=null
+      async function showAllOwners(offset=0){
+        const ticket=++ownerTicket
+        ownerBody.textContent='関連要求を取得中…'
+        try{
+          let result
+          if(snapshot.windowed){
+            const query=new URLSearchParams({artifact:range.art,first:range.first,column:range.column,
+              last:range.last,endColumn:range.endColumn,start:offset,size:20})
+            result=await fetchSelectionResult('reverse-selection',query,controller.signal)
+          }else{
+            localIds??=localOwners()
+            result={items:localIds.slice(offset,offset+20),total:localIds.length}
+          }
+          if(controller.signal.aborted||ticket!==ownerTicket)return
+          ownerBody.replaceChildren()
+          selectionElement(ownerBody,'small',result.total+' 件')
+          for(const id of result.items){
+            const link=selectionElement(ownerBody,'button',id)
+            link.onclick=async()=>{
+              try{
+                if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,controller.signal)
+                if(controller.signal.aborted)return
+                const target=known.get(id)||db.get(id)
+                if(target)chooseSelectionTarget(target,range)
+              }catch(error){if(!controller.signal.aborted)ownerBody.textContent=error.message}
+            }
+          }
+          if(offset>0)selectionElement(ownerBody,'button','要求 前へ').onclick=()=>showAllOwners(Math.max(0,offset-20))
+          if(offset+20<result.total)selectionElement(ownerBody,'button','要求 次へ').onclick=()=>showAllOwners(offset+20)
+        }catch(error){if(!controller.signal.aborted&&ticket===ownerTicket)ownerBody.textContent=error.message}
+      }
+      allOwners.ontoggle=()=>{if(allOwners.open&&!ownerTicket)showAllOwners()}
+      for(const item of page.items){
+        const row=selectionElement(body,'p',`${selectionLabels[item.match]} · ${item.id} · ${item.start.join(':')}–${item.end.join(':')} `)
+        const owners=selectionElement(row,'button','関連要求')
+        let list=null
+        const showOwners=async(start=0)=>{
+          owners.disabled=true
+          try{
+            const ids=snapshot.windowed?(await (async()=>{
+              const response=await fetch(browse+'reverse-batch?'+new URLSearchParams({ids:item.id,start,size:20}),{signal:controller.signal})
+              if(!response.ok)throw Error('関連要求を取得できません。')
+              return await response.json()
+            })()):(()=>{const all=reverse([item.id]).map(r=>r.id);return {items:all.slice(start,start+20),total:all.length}})()
+            if(controller.signal.aborted)return
+            if(!list)list=selectionElement(row,'span')
+            list.replaceChildren()
+            for(const id of ids.items){
+              const link=selectionElement(list,'button',id)
+              link.onclick=async()=>{
+                try{
+                  if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,controller.signal)
+                  const target=known.get(id)||db.get(id)
+                  if(target)chooseSelectionTarget(target,range)
+                }catch(error){$('notice').textContent=error.message}
+              }
+            }
+            if(!ids.items.length)selectionElement(list,'small','関連要求なし')
+            if(start>0)selectionElement(list,'button','要求 前へ').onclick=()=>showOwners(Math.max(0,start-20))
+            if(start+20<ids.total)selectionElement(list,'button','要求 次へ').onclick=()=>showOwners(start+20)
+          }catch(error){if(!controller.signal.aborted)selectionElement(row,'small',error.message)}
+          finally{owners.disabled=false}
+        }
+        owners.onclick=()=>showOwners()
+      }
+      if(start>0)selectionElement(body,'button','前へ').onclick=()=>showSelectionPage(range,Math.max(0,start-20))
+      if(start+20<page.total)selectionElement(body,'button','次へ').onclick=()=>showSelectionPage(range,start+20)
+    }catch(error){if(!controller.signal.aborted)body.textContent=error.message}
+  }
+  selectionLink.onclick=()=>{
+    const range=actionSelections.take(selectionLink,captureForAction)
+    selectionDialog.showModal()
+    if(range&&range.pane!=='spec'){showSelectionPage(range);return}
+    const view=mounted.get('rtl')
+    if(!view){selectionDialog.close();$('notice').textContent='RTL本文を表示してください。';return}
+    selectionDialog.replaceChildren()
+    selectionElement(selectionDialog,'strong','RTL範囲を指定')
+    const form=selectionElement(selectionDialog,'form')
+    const fields={}
+    const line=lastJump?.artifact===view.art?lastJump.snapshot?.span?.startLine||view.first:view.first
+    for(const [key,label,value] of [['first','開始行',line],['column','開始列',1],['last','終了行',line],['endColumn','終了列（含まない）',2]]){
+      const wrapper=selectionElement(form,'label',label+' '), input=selectionElement(wrapper,'input')
+      input.type='number';input.min='1';input.required=true;input.value=String(value);fields[key]=input
+    }
+    const submit=selectionElement(form,'button','関連を表示');submit.type='submit'
+    selectionElement(form,'button','閉じる').onclick=e=>{e.preventDefault();selectionDialog.close()}
+    form.onsubmit=e=>{
+      e.preventDefault()
+      const values=Object.fromEntries(Object.entries(fields).map(([key,input])=>[key,Number(input.value)]))
+      const {first,column,last,endColumn}=values
+      if(first>last||first===last&&column>=endColumn){$('notice').textContent='終了位置は開始位置より後に指定してください。';return}
+      showSelectionPage({...values,pane:'rtl',art:view.art,range:first+':'+column+'–'+last+':'+endColumn})
+    }
+  }
+  const open=$('review-open')
+  const manual=$('manual-requirement')
+  manual.dataset.sourceSelectionAction=''
+  manual.hidden=false
+  manual.onpointerdown=()=>actionSelections.remember(manual,captureForAction())
+  manual.onclick=async()=>{
+    const selection=actionSelections.take(manual,captureForAction)
+    if(selection?.kind!=='spec'){
+      $('notice').textContent='仕様本文の範囲を選択してください。'
+      return
+    }
+    manual.disabled=true
+    try{
+      const {openManualRequirement}=await import('../features/gap-review/manual-requirement.mjs')
+      await openManualRequirement(snapshot,db.get(selection.art),selection.range)
+      $('notice').textContent=''
+    }catch(error){$('notice').textContent=error.message}
+    finally{manual.disabled=false}
+  }
+  open.dataset.sourceSelectionAction=''
+  open.onpointerdown=()=>{selection=captureForAction()}
+  open.onclick=async()=>{
+    selection=selection||captureForAction()
+    open.disabled=true
+    try{
+      await ensureReview()
+    }finally{open.disabled=false}
+    open.click()
+  }
+  // A pointer press can be canceled or released outside the button. Do not
+  // reuse that selection on a later keyboard activation or another action.
+  // Capture phase runs before each button's own pointerdown handler.
+  function clearActionSelections(){
+    selection=null
+    actionSelections.clear()
+  }
+  document.addEventListener('pointerdown',clearActionSelections,true)
+  document.addEventListener('pointercancel',clearActionSelections,true)
+  document.addEventListener('keydown',event=>{
+    if(event.key==='Enter'||event.key===' ')clearActionSelections()
+  },true)
+  const {setupTaskRunner}=await import('../features/change-review/task.js')
+  setupTaskRunner(snapshot,()=>current,async candidate=>{
+    const review=await ensureReview()
+    await review.showCandidate(candidate)
+  })
+}
+}
+
+workNav=setupWorkNavigator(worker,snapshot.projectId,snapshot.profileId,()=>current,openCatalogItem)
+let specEditorViewer=null
+window.addEventListener('sael:open-spec-editor',async event=>{
+  const {createSpecEditor,mountSpecEditor}=await import('../features/spec-rtl/spec-editor.mjs')
+  const detail=event.detail||{}
+  let host=document.getElementById('spec-editor-viewer')
+  if(!host){host=document.createElement('section');host.id='spec-editor-viewer';document.getElementById('workspace').append(host)}
+  const editor=createSpecEditor({draftId:detail.draftId,artifactId:detail.artifactId,baseSnapshotId:snapshot.snapshotId,baseDigest:detail.baseDigest})
+  if(detail.edit)editor.startEdit()
+  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,check:detail.check,newOp:detail.newOp,onSelect:detail.onSelect})
+})
+window.addEventListener('sael:spec-editor-select',event=>{
+  const {kind,source,id}=event.detail||{}
+  specEditorViewer?.select(kind,source,id)
+})
+window.addEventListener('sael:open-source-pair',event=>{
+  const detail=event.detail
+  const match=(path,kind)=>files.filter(file=>file.path===path&&file.artifactKind===kind)
+  const specs=match(detail.spec.path,'spec'), rtl=match(detail.rtl.path,'rtl')
+  if(specs.length!==1||rtl.length!==1){
+    detail.error='選択した原文を一意の登録済みファイルに対応付けられません。'
+    return
+  }
+  detail.complete=(async()=>{
+    const position=async(file,selection)=>{
+      const query=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:file.id,
+        offset:String(selection.offset),version:selection.version})
+      const response=await fetch('/api/v1/preview-position?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(response.status===409)throw Error('原文の版が変わりました。通常ビューを再読み込みしてください。')
+      if(!response.ok)throw Error('原文位置を取得できません。')
+      return await response.json()
+    }
+    const [specPosition,rtlPosition]=await Promise.all([position(specs[0],detail.spec),position(rtl[0],detail.rtl)])
+    const point=({line,column})=>({startLine:line,startColumn:column,endLine:line,endColumn:column+1})
+    specTabs.openFile(specs[0].id,specPosition.line,point(specPosition))
+    artifactTabs.openFile(rtl[0].id,rtlPosition.line,point(rtlPosition))
+    detail.opened=true
+  })()
+})
+document.documentElement.dataset.indexReady='true'
+window.dispatchEvent(new Event('sael:index-ready'))
+if(linkState.get('rev')===snapshot.snapshotId&&linkState.get('pin')){
+  const pinId=linkState.get('pin'), initial=current.id
+  ;(async()=>{
+    try{
+      if(snapshot.windowed&&!known.has(pinId))await fetchWindow(pinId)
+      const item=known.get(pinId)||db.get(pinId)
+      if(item?.kind!=='Requirement')throw Error('固定した要求を取得できません。')
+      if(current.id===initial&&!pinned){pinned=item;render()}
+    }catch(error){$('notice').textContent=error.message}
+  })()
+}

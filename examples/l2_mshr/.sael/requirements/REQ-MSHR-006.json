@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-MSHR-006",
+  "title": "同時イベント",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-006"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "同一WAIT_REFILL entryへのmerge requestとrefill受理が同edgeなら、pre状態に従いwaiter空きがあればmergeを受理し、postのRESPOND waiter listに含める。最後のresponse受理と新規requestが同edgeでも、preでFREEでないentryはそのedgeの割当に使わない。同一line RESPONDへのrequestもそのedgeはstall。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "N=4 WAITERS=2"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "同一WAIT_REFILL entryへのmerge requestとrefill受理が同edgeなら、pre状態に従いwaiter空きがあればmergeを受理し、postのRESPOND waiter listに含める。最後のresponse受理と新規requestが同edgeでも、preでFREEでないentryはそのedgeの割当に使わない。同一line RESPONDへのrequestもそのedgeはstall。",
+      "timing": "pre状態で判定しpost更新",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

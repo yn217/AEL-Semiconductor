@@ -3,10 +3,56 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from boolean_trace_check import check_assignment, check_four_state
+from boolean_trace_check import check_assignment, check_four_state, check_hypothetical_assignment
 
 
 class BooleanTraceCheckTest(unittest.TestCase):
+    def test_case_equality_and_four_state_literals(self):
+        self.assertEqual(check_four_state("a === 1'bx", "q=1", "assign q = a === 1'bx;")['status'],
+                         'consistent_when_guard_true')
+        self.assertEqual(check_four_state("a === 1'bz", "q=1'bz", "assign q = a;")['status'],
+                         'consistent_when_guard_true')
+        self.assertEqual(check_four_state("a === 1'bx", "q=1'bx", "assign q = a == 1'bx;")['status'],
+                         'consistent_when_guard_true')
+        bad = check_four_state("a === 1'bz", 'q=1', "assign q = a === 1'bx;")
+        self.assertEqual((bad['status'], bad['actual']), ('counterexample_four_state', '0'))
+        self.assertEqual(check_assignment('1', 'q=1', "assign q = a === 1'bx;")['status'], 'unknown')
+        result = check_hypothetical_assignment("a === 1'bx", "q=1", "assign ready = a === 1'bx;",
+                                               'continuous_statement', True)
+        self.assertEqual(result['fourState']['status'], 'consistent_when_guard_true')
+
+    def test_scalar_bitwise_rtl_and_four_state(self):
+        guard = 'empty && rd_en && rst_n'
+        source = 'assign rd_accept = rst_n & rd_en & ~empty;'
+        self.assertEqual(check_assignment(guard, 'rd_accept=0', source)['status'], 'consistent_two_state')
+        self.assertEqual(check_four_state(guard, 'rd_accept=0', source)['status'], 'consistent_when_guard_true')
+        self.assertEqual(check_assignment('a && !c', 'q=1', 'assign q = a | b & c;')['status'],
+                         'consistent_two_state')
+        self.assertEqual(check_assignment('a && !c', 'q=1', 'assign q = (a | b) & c;')['status'],
+                         'counterexample_two_state')
+        self.assertEqual(check_assignment('a && !b', 'q=1', 'assign q = a ^ b;')['status'],
+                         'consistent_two_state')
+        self.assertEqual(check_four_state('1', 'q=0', 'assign q = a ^ a;')['status'],
+                         'counterexample_four_state')
+        self.assertEqual(check_assignment('a', 'q=0', "assign q = a & 8'hff;")['status'], 'unknown')
+        self.assertEqual(check_assignment('1', 'q=1', 'assign q = (~0 == 1);')['status'], 'unknown')
+        self.assertEqual(check_four_state('1', 'q=0', 'assign q = a & 1;')['status'], 'unknown')
+
+    def test_hypothetical_target_mapping_and_negative_conditions(self):
+        good = check_hypothetical_assignment('empty && rd_en', 'rd_accept=0',
+                                             'ready = rd_en && !empty', 'continuous_expression', True)
+        self.assertEqual(good['assumedTarget'], dict(spec='rd_accept', rtl='ready'))
+        self.assertEqual(good['status'], 'consistent_two_state')
+        self.assertEqual(good['fourState']['status'], 'consistent_when_guard_true')
+        bad = check_hypothetical_assignment('empty && rd_en', 'rd_accept=0',
+                                            'assign ready = rd_en;', 'continuous_statement')
+        self.assertEqual(bad['status'], 'counterexample_two_state')
+        unknown = check_hypothetical_assignment('1', 'q=1', 'ready <= a', 'other')
+        self.assertEqual(unknown['status'], 'unknown')
+        four = check_hypothetical_assignment('1', 'q=1', 'assign ready = a || !a;',
+                                             'continuous_statement', True)
+        self.assertEqual(four['fourState']['status'], 'counterexample_four_state')
+
     def test_fifo_guard_and_counterexample(self):
         guard = 'empty && rd_en && rst_n'
         good = check_assignment(guard, 'rd_accept=0', 'assign rd_accept = rst_n && rd_en && !empty;')

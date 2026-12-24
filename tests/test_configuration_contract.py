@@ -1,0 +1,215 @@
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import configuration_contract as cc
+import elaboration
+
+PARAMS = {
+    "DEPTH": {"type": "UInt", "minimum": 1, "default": 8},
+    "PTR_W": {"type": "UInt", "derivedExpr": "clog2(DEPTH)"},
+}
+
+
+class ConfigurationContractTests(unittest.TestCase):
+    def test_topological_order_and_cycle(self):
+        self.assertEqual(cc.dependency_order(PARAMS)["order"], ["DEPTH", "PTR_W"])
+        cyc = {"A": {"type": "UInt", "derivedExpr": "B+1"}, "B": {"type": "UInt", "derivedExpr": "A+1"}}
+        r = cc.dependency_order(cyc)
+        self.assertEqual(r["status"], "cycle")
+        self.assertEqual(r["cycle"][0], r["cycle"][-1])
+        self.assertEqual(cc.resolve(cyc)["status"], "unknown")  # CFG-D05
+
+    def test_provenance(self):
+        r = cc.resolve(PARAMS)
+        self.assertEqual(r["parameters"]["DEPTH"]["source"], "default")
+        self.assertEqual(r["parameters"]["PTR_W"]["source"], "derived")
+        r = cc.resolve(PARAMS, {"DEPTH": 3})
+        self.assertEqual(r["parameters"]["DEPTH"]["source"], "profile_override")
+
+    def test_pointer_width(self):
+        # CFG-D01 / D02 (width via clog2 of 12/90; DEPTH=1 gives 0, which is not a legal width)
+        r = cc.resolve(PARAMS, {"DEPTH": 3})
+        self.assertEqual(r["parameters"]["PTR_W"]["value"], 2)
+        self.assertEqual(cc.width("clog2(DEPTH)", r)["value"], 2)
+        r1 = cc.resolve(PARAMS, {"DEPTH": 1})
+        self.assertEqual(r1["parameters"]["PTR_W"]["legalStatus"], "unknown")
+        self.assertEqual(cc.width("max(1, clog2(DEPTH))", r1)["value"], 1)
+        self.assertEqual(cc.width("clog2(DEPTH)", r1)["status"], "error")
+
+    def test_legal_domain_and_unknown(self):
+        # CFG-D03
+        self.assertEqual(cc.resolve(PARAMS, {"DEPTH": 0})["parameters"]["DEPTH"]["legalStatus"], "illegal")
+        self.assertEqual(cc.resolve(PARAMS, {"DEPTH": 0})["status"], "illegal")
+        self.assertEqual(cc.resolve(PARAMS, {"NOPE": 1})["status"], "illegal")
+        nodefault = {"N": {"type": "UInt"}}
+        r = cc.resolve(nodefault)
+        self.assertEqual(r["parameters"]["N"]["legalStatus"], "unknown")
+        self.assertNotIn("value", r["parameters"]["N"])
+        self.assertEqual(r["status"], "unknown")
+        self.assertEqual(cc.width("N", r)["status"], "unknown")
+
+    def test_constraints(self):
+        c = [{"predicateText": "DEPTH <= 16", "reason": "max"}]
+        self.assertEqual(cc.resolve(PARAMS, {"DEPTH": 4}, c)["status"], "legal")
+        self.assertEqual(cc.resolve(PARAMS, {"DEPTH": 32}, c)["status"], "illegal")
+        u = cc.resolve(PARAMS, {"DEPTH": 4}, [{"predicateText": "OTHER > 1"}, {}])
+        self.assertEqual([x["legalStatus"] for x in u["constraints"]], ["unknown", "unknown"])
+        self.assertEqual(u["status"], "unknown")
+
+    def test_coverage(self):
+        self.assertEqual(cc.coverage(4, ["a", "b"])["rate"], 0.5)
+        for size in (None, "unknown", 0, float("inf")):
+            self.assertIsNone(cc.coverage(size, ["a"])["rate"])
+        self.assertEqual(cc.coverage(1, ["a", "b"])["rateStatus"], "inconsistent")
+
+    def test_active_instance_diff(self):
+        def inst(i, active, w=8):
+            return {"pathSegments": [{"kind": "instance", "name": "top"},
+                                     {"kind": "array_index", "name": "g", "index": i}],
+                    "active": active, "definition": "m", "parameters": {"W": w}}
+        left = [inst(0, True), inst(1, True), inst(2, False)]
+        right = [inst(0, True, 16), inst(2, True), inst(3, False)]
+        d = cc.active_instance_diff(left, right)
+        self.assertEqual(len(d["added"]), 1)
+        self.assertEqual(len(d["removed"]), 1)
+        self.assertEqual(len(d["changed"]), 1)
+        self.assertEqual(cc.active_instance_diff(left, left), {"added": [], "removed": [], "changed": []})
+
+    def test_profile_diff(self):
+        reqs = [{"id": "REQ-A"}, {"id": "REQ-WIDE", "applicableWhen": "DEPTH > 4"},
+                {"id": "REQ-UNK", "applicableWhen": "OTHER > 1"}]
+        widths = {"ptr": "max(1, clog2(DEPTH))"}
+        l, r = {"id": "p8", "overrides": {"DEPTH": 8}}, {"id": "p3", "overrides": {"DEPTH": 3}}
+        lid = cc.profile_identity("p8", cc.resolve(PARAMS, l["overrides"]))
+        ev = [{"id": "E1", "profileRef": "p8", "profileIdentity": lid, "requirementRef": "REQ-A", "result": "pass"},
+              {"id": "E2", "profileRef": "p8", "profileIdentity": lid, "requirementRef": "REQ-WIDE", "result": "pass"},
+              {"id": "E3", "profileRef": "p3", "profileIdentity": "sha256:stale", "requirementRef": "REQ-A", "result": "pass"}]
+        d = cc.profile_diff(PARAMS, l, r, widths=widths, requirements=reqs, evidence=ev)
+        self.assertFalse(d["sameIdentity"])
+        self.assertEqual([c["name"] for c in d["changes"]["parameters"]], ["DEPTH", "PTR_W"])
+        self.assertEqual(d["left"]["widths"]["ptr"]["value"], 3)
+        self.assertEqual(d["right"]["widths"]["ptr"]["value"], 2)
+        self.assertEqual(d["right"]["requirements"]["REQ-WIDE"]["applicability"], "not_applicable")
+        self.assertEqual(d["left"]["requirements"]["REQ-WIDE"]["applicability"], "applicable")
+        self.assertEqual(d["left"]["requirements"]["REQ-UNK"]["applicability"], "unknown")
+        self.assertEqual([c["id"] for c in d["changes"]["requirements"]], ["REQ-WIDE"])
+        self.assertEqual(d["right"]["evidence"], [])
+        self.assertEqual(len(d["left"]["evidence"]), 2)
+        self.assertEqual(d["rightUnverifiedRequirements"], ["REQ-A"])
+        self.assertEqual(d["reuse"], "not_reviewed")
+
+    def test_profile_diff_same_and_unsupported(self):
+        l = {"id": "a", "overrides": {"DEPTH": 8}}
+        d = cc.profile_diff(PARAMS, l, {"id": "b", "overrides": {"DEPTH": 8}})
+        self.assertTrue(d["sameIdentity"])
+        self.assertEqual(d["changes"], {"parameters": [], "widths": [], "requirements": []})
+        d = cc.profile_diff(PARAMS, l, {"id": "c", "overrides": {"DEPTH": 1}}, widths={"p": "clog2(DEPTH)"})
+        self.assertEqual(d["right"]["widths"]["p"]["status"], "error")
+        self.assertEqual(d["unresolvedRefs"], ["PTR_W"])
+        bad = cc.profile_diff(PARAMS, l, {"id": "d", "overrides": {"DEPTH": 0}})
+        self.assertEqual(bad["right"]["legalStatus"], "illegal")
+
+
+# docs/44 9.4: profile difference of parameters, widths, instances, obligations and evidence (CFG-D01/D02/D04, 44-AT-03/05)
+SOURCE = """module ptr #(parameter int DEPTH = 4) (input logic clk, output logic [(DEPTH>1?$clog2(DEPTH):1)-1:0] wp);
+  assign wp = '0;
+endmodule
+module top #(parameter int DEPTH = 4) (input logic clk);
+  logic [(DEPTH>1?$clog2(DEPTH):1)-1:0] w;
+  ptr #(.DEPTH(DEPTH)) u (.clk(clk), .wp(w));
+  if (DEPTH > 2) begin : big
+    logic extra;
+  end
+endmodule
+"""
+
+
+def elaborate(depth):
+    data = dict(sources=[dict(id="A", path="rtl/top.sv", text=SOURCE)], includes=[], tops=["top"], defines={},
+                parameters={"DEPTH": depth}, includeDirs=[])
+    return elaboration.compile_profile(data)
+
+
+def side(profile, depth, obligations=(), runs=(), elab="run"):
+    return dict(snapshotId="s" + profile, profileId=profile, profile=dict(parameterOverrides={"DEPTH": depth}),
+                elaboration=elaborate(depth) if elab == "run" else elab, obligations=list(obligations), runs=list(runs))
+
+
+def ob(oid, profile, applicability="applicable"):
+    return dict(id=oid, profileId=profile, applicability=applicability)
+
+
+class ConfigurationContract(unittest.TestCase):
+    def test_port_width(self):
+        self.assertEqual(cc.port_width("logic"), 1)
+        self.assertEqual(cc.port_width("logic[1:0]"), 2)
+        self.assertEqual(cc.port_width("logic[3:0][7:0]"), 32)
+        self.assertIsNone(cc.port_width("my_pkg::t"))
+        self.assertIsNone(cc.port_width(None))
+
+    def test_depth_1_to_3_changes_parameter_and_pointer_width(self):
+        result = cc.diff(side("p1", 1), side("p3", 3))
+        self.assertEqual(result["status"], "compared")
+        changed = {(r["path"], r["name"]): r for r in result["parameters"]}
+        self.assertEqual((changed[("top", "DEPTH")]["base"], changed[("top", "DEPTH")]["target"]), ("1", "3"))
+        self.assertEqual(changed[("top", "DEPTH")]["baseOrigin"], "override")
+        self.assertEqual(changed[("top.u", "DEPTH")]["baseOrigin"], "unknown")
+        wp = next(w for w in result["widths"] if w["path"] == "top.u" and w["port"] == "wp")
+        self.assertEqual((wp["baseWidth"], wp["targetWidth"]), (1, 2))
+
+    def test_same_profile_has_no_difference(self):
+        result = cc.diff(side("a", 3), side("b", 3))
+        self.assertEqual((result["parameters"], result["widths"]), ([], []))
+
+    def test_unelaborated_side_is_unknown_not_equal(self):
+        for bad in (None, dict(status="error", items=[]), dict(status="limit", items=[], truncated=True)):
+            result = cc.diff(side("a", 3), side("b", 3, elab=bad))
+            self.assertEqual(result["status"], "unknown")
+            self.assertIn("target", result["reason"])
+
+    def test_unparsable_width_is_unknown(self):
+        a, b = side("a", 3), side("b", 3)
+        b["elaboration"]["items"][0]["ports"][0]["type"] = "pkg::clk_t"
+        widths = cc.diff(a, b)["widths"]
+        self.assertEqual(widths[0]["change"], "unknown")
+        self.assertIsNone(widths[0]["targetWidth"])
+
+    def test_obligation_and_evidence_never_cross_profiles(self):
+        runs = [dict(id="R1", profileId="a", freshness="current"), dict(id="R2", profileId="b", freshness="stale")]
+        base = side("a", 3, [ob("O1", "a"), ob("O2", "a"), ob("O4", "a")], runs)
+        target = side("b", 3, [ob("O1", "b"), ob("O3", "b", "undecided"), ob("O4", "b", "NA")], runs)
+        got = {o["id"]: (o["base"], o["target"]) for o in cc.diff(base, target)["obligations"]}
+        self.assertEqual(got["O1"], ("runPresent", "notExecuted"))
+        self.assertEqual(got["O2"], ("runPresent", "unknown"))
+        self.assertEqual(got["O3"], ("unknown", "undecided"))
+        self.assertEqual(got["O4"], ("runPresent", "notApplicable"))
+        evidence = cc.diff(base, target)["evidence"]
+        self.assertEqual([(e["id"], e["counts"]) for e in evidence], [("R2", False)])
+
+    def test_legal_but_unverified_profile_is_not_executed(self):
+        target = side("b", 3, [ob("O1", "b")], [])
+        self.assertEqual(cc.diff(side("a", 3), target)["obligations"][0]["target"], "notExecuted")
+
+    def test_instances_added_and_unselected(self):
+        a, b = side("a", 1), side("b", 3)
+        a["elaboration"]["items"].append(dict(path="top.extra", parent="top", module="x", parameters={}, ports=[], portCount=0))
+        result = cc.diff(a, b)
+        self.assertEqual(result["instances"]["removed"], ["top.extra"])
+        self.assertEqual(cc.diff(b, a)["instances"]["added"], ["top.extra"])
+        self.assertEqual(cc.diff(b, a)["instances"]["unselected"], ["top.big"])
+        self.assertEqual(cc.diff(a, b)["instances"]["unselected"], [])
+        c = side("c", 1)
+        self.assertEqual([u["path"] for u in c["elaboration"]["unselected"]], ["top.big"])
+        self.assertEqual(cc.diff(b, c)["instances"]["unselected"], ["top.big"])
+
+    def test_partial_when_unresolved(self):
+        a, b = side("a", 3), side("b", 3)
+        b["elaboration"]["unresolved"] = [dict(kind="package", name="p")]
+        self.assertTrue(cc.diff(a, b)["partial"])
+        self.assertFalse(cc.diff(a, side("c", 3))["partial"])
+
+
+if __name__ == "__main__":
+    unittest.main()

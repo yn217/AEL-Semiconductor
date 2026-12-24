@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict'
+import {compareJudgments} from '../viewer/features/ai-review/ai-judgment-compare.mjs'
+
+const span={startLine:1,startColumn:1,endLine:2,endColumn:1}
+const base={snapshotId:'s',profileId:'p',requirementId:'R1',targetId:'R1',inputDigest:'d1'}
+const mk=(modelId,verdict,findings=[],extra={})=>({...base,modelId,verdict,findings,...extra})
+const f=(artifactId,s=span)=>({artifactId,span:s})
+
+let r=compareJudgments([mk('A','supported',[f('x'),f('y')]),mk('B','supported',[f('x')])])
+assert.equal(r.groups[0].conclusion,'agree')
+assert.deepEqual(r.groups[0].evidence.map(e=>e.shared),[true,false])
+assert.deepEqual(r.groups[0].evidence[1].models,['A'])
+r=compareJudgments([mk('A','supported'),mk('B','supported'),mk('C','contradicted')])
+assert.equal(r.groups[0].conclusion,'disagree');assert.equal('winner' in r.groups[0],false)
+assert.equal(compareJudgments([mk('A','supported'),mk('B','insufficient')]).groups[0].conclusion,'unknown')
+assert.equal(compareJudgments([mk('A','insufficient'),mk('B','insufficient')]).groups[0].conclusion,'unknown')
+r=compareJudgments([mk('A','supported'),mk('B','contradicted',[],{inputDigest:'d2'})])
+assert.equal(r.inputDiffers,true);assert.equal(r.groups.length,2)
+assert.equal(r.groups[0].conclusion,'single');assert.equal(r.groups[1].conclusion,'single')
+assert.equal(compareJudgments([mk('A','supported'),mk('B','supported',[],{snapshotId:'t'})]).groups.length,2)
+r=compareJudgments([mk('A','supported',[f('x')]),mk('B','supported',[f('x',{...span,endColumn:9})])])
+assert.equal(r.groups[0].evidence.length,2)
+assert.deepEqual(compareJudgments([]),{groups:[],inputDiffers:false})
+console.log('ok')

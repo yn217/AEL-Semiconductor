@@ -1,0 +1,18 @@
+{
+  "rows": 200000,
+  "samples": 30,
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "baseline": {
+    "p50Ms": 133.65194998914376,
+    "p95Ms": 156.87930001877248,
+    "maxMs": 165.33590003382415
+  },
+  "indexBuildMs": 742.7420999156311,
+  "warm": {
+    "p50Ms": 0.28710003243759274,
+    "p95Ms": 0.367600005120039,
+    "maxMs": 0.3792999777942896
+  },
+  "scope": "synthetic postings only; excludes RTL parsing and HTTP"
+}

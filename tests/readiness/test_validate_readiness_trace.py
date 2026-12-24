@@ -1,5 +1,6 @@
 """Negative controls for the readiness auditor; not RTL/product acceptance tests."""
 import copy
+import hashlib
 import json
 import shutil
 import subprocess
@@ -14,6 +15,21 @@ import validate_readiness_trace as checker
 
 
 class TraceAuditTests(unittest.TestCase):
+    def test_git_text_blob_hash_is_checkout_independent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "仕様.md"
+            path.write_bytes("要求\r\n".encode("utf8"))
+            windows = checker.blob_sha(path)
+            path.write_bytes("要求\n".encode("utf8"))
+            self.assertEqual(windows, checker.blob_sha(path))
+            raw = "要求\n".encode("utf8")
+            self.assertEqual(windows, hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\0" + raw).hexdigest())
+            path = Path(folder) / "data.bin"
+            path.write_bytes(b"\r\n")
+            binary = checker.blob_sha(path)
+            path.write_bytes(b"\n")
+            self.assertNotEqual(binary, checker.blob_sha(path))
+
     @classmethod
     def setUpClass(cls):
         cls.matrix = checker.read_json(ROOT / checker.MATRIX)

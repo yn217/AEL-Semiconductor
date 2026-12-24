@@ -1,0 +1,62 @@
+{
+  "case": "AT-023",
+  "method": "In-app browser, actual Tab and Return keys",
+  "sourceFingerprint": "be0b3d50c5b0b021c5b9dc0f98e5ad0177206e6619cb0fc295d9d2278441288f",
+  "sourceUnchanged": true,
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "fixture": "DEMO-FIFO / default, manualKeyboard (automated probe disabled)",
+  "observations": [
+    {
+      "action": "Tab to specification mapped row",
+      "tabsFromPrevious": 46,
+      "focused": "L31 関連要求を表示",
+      "focusVisible": true,
+      "outlineStyle": "solid"
+    },
+    {
+      "action": "Return",
+      "requirement": "REQ-FIFO-001",
+      "sourceLine": 31
+    },
+    {
+      "action": "Tab to RTL mapped row",
+      "tabsFromPrevious": 30,
+      "focused": "L26 関連要求を表示",
+      "focusVisible": true,
+      "outlineStyle": "solid"
+    },
+    {
+      "action": "Return",
+      "relatedRequirements": [
+        "REQ-FIFO-003-A",
+        "REQ-FIFO-005",
+        "REQ-FIFO-007"
+      ]
+    },
+    {
+      "action": "Tab to related requirement",
+      "tabsFromPrevious": 3,
+      "focused": "REQ-FIFO-005",
+      "focusVisible": true,
+      "outlineStyle": "auto"
+    },
+    {
+      "action": "Return",
+      "requirement": "REQ-FIFO-005",
+      "sourceLine": 75
+    },
+    {
+      "action": "Tab to back",
+      "tabsFromPrevious": 12,
+      "focused": "back",
+      "focusVisible": true,
+      "outlineStyle": "auto"
+    },
+    {
+      "action": "Return",
+      "requirement": "REQ-FIFO-001",
+      "sourceLine": 31
+    }
+  ],
+  "limitations": "One fixture and navigation path. Full keyboard accessibility and independent review remain required."
+}

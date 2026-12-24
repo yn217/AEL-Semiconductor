@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "ANC-SVA-003-2",
+  "title": "ANC-SVA-003-2",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Anchor",
+  "artifact": "ART-SVA",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "0f885fcd3fe5f4216f1e60ff39f15c31d542edc16401bd57a9b77af598679423"
+  },
+  "snapshot": {
+    "contentHash": "9e4cd99e6949a3b80e18d5baf2cd7db0de779c16876270ac84d7a4967ff83285",
+    "span": {
+      "startLine": 59,
+      "startColumn": 3,
+      "endLine": 59,
+      "endColumn": 113
+    }
+  }
+}

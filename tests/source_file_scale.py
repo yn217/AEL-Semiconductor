@@ -3,6 +3,7 @@
 The file is read only. No source text or path is included in the report.
 """
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
 import platform
@@ -13,6 +14,35 @@ from time import perf_counter
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import PAGE, Source, open_source
 from workbench_scale import summarize
+
+
+def line_hash_oracle(source, starts, size=PAGE):
+    """Independently scan requested lines, retaining hashes instead of source text."""
+    starts = tuple(starts)
+    if not 1 <= size <= PAGE or any(not 1 <= first <= source.lines for first in starts):
+        raise ValueError('Invalid oracle window')
+    wanted = {line for first in starts for line in range(first, min(source.lines + 1, first + size))}
+    last = max(wanted, default=0)
+    hashes = {}
+    with source.path.open('rb') as stream:
+        source.check(stream)
+        line, ended_with_newline = 0, True
+        while line < last:
+            raw = stream.readline(1024 * 1024 + 1)
+            if not raw:
+                if ended_with_newline and line + 1 == source.lines and line + 1 in wanted:
+                    hashes[line + 1] = sha256(b'').digest()
+                break
+            if len(raw) > 1024 * 1024:
+                raise ValueError('Oracle line exceeds 1 MiB')
+            line += 1
+            ended_with_newline = raw.endswith(b'\n')
+            if line in wanted:
+                hashes[line] = sha256(raw.removesuffix(b'\n').removesuffix(b'\r')).digest()
+        source.check(stream)
+    if hashes.keys() != wanted:
+        raise AssertionError('Oracle source line count differs')
+    return hashes
 
 
 def measure(path, samples=30):
@@ -33,17 +63,20 @@ def measure(path, samples=30):
     rng = random.Random(42)
     starts = [rng.randint(1, max(1, source.lines - PAGE + 1)) for _ in range(samples)]
     starts[-1] = max(1, source.lines - PAGE + 1)
+    oracle = line_hash_oracle(source, starts)
     timings = []
     for first in starts:
         start = perf_counter()
         rows = restored.read(first, PAGE)
         timings.append((perf_counter() - start) * 1000)
-        if rows != source.read(first, PAGE):
+        expected_count = min(PAGE, source.lines - first + 1)
+        if len(rows) != expected_count or any(sha256(row.encode('utf8')).digest() != oracle[first + i]
+                                              for i, row in enumerate(rows)):
             raise AssertionError("Restored index returned different source lines")
     return dict(platform=platform.platform(), python=platform.python_version(),
                 sourceBytes=source.stamp[2], lines=source.lines, indexBytes=len(packed),
                 indexMs=round(index_ms, 2), restoreMs=round(restore_ms, 2),
-                windows=summarize(timings),
+                windows=summarize(timings, correctness_verified=True),
                 scope="Local file index and source windows; OS cache, HTTP and browser excluded")
 
 

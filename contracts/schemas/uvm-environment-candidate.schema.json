@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/uvm-environment-candidate.schema.json",
+  "title": "SAEL UVM environment types and index candidate (docs/55 9.1)",
+  "type": "object",
+  "properties": {
+    "snapshotId": {"$ref": "#/$defs/ref"},
+    "profileId": {"$ref": "#/$defs/ref"},
+    "staticClasses": {"type": "array", "items": {"$ref": "#/$defs/UvmClass"}},
+    "constructionCandidates": {"type": "array", "items": {"$ref": "#/$defs/ConstructionCandidate"}},
+    "runtimeComponents": {"type": "array", "items": {"$ref": "#/$defs/ComponentInstance"}},
+    "factoryOverrides": {"type": "array", "items": {"$ref": "#/$defs/FactoryOverride"}},
+    "configBindings": {"type": "array", "items": {"$ref": "#/$defs/ConfigBinding"}},
+    "tlmConnections": {"type": "array", "items": {"$ref": "#/$defs/TlmConnection"}},
+    "virtualInterfaces": {"type": "array", "items": {"$ref": "#/$defs/VirtualInterface"}}
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "ref": {"type": "string", "minLength": 1},
+    "refs": {"type": "array", "items": {"$ref": "#/$defs/ref"}, "uniqueItems": true},
+    "refsNonEmpty": {"type": "array", "items": {"$ref": "#/$defs/ref"}, "uniqueItems": true, "minItems": 1},
+    "quality": {"enum": ["static", "observed", "unknown"]},
+    "pathSegments": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+    "UvmClass": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/ref"},
+        "qualifiedName": {"$ref": "#/$defs/ref"},
+        "baseClassRef": {"$ref": "#/$defs/ref"},
+        "sourceAnchorRefs": {"$ref": "#/$defs/refsNonEmpty"},
+        "roles": {"$ref": "#/$defs/refs"}
+      },
+      "required": ["id", "qualifiedName", "baseClassRef", "sourceAnchorRefs", "roles"],
+      "additionalProperties": false
+    },
+    "ConstructionCandidate": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/ref"},
+        "pathSegments": {"$ref": "#/$defs/pathSegments"},
+        "declaredClassRef": {"$ref": "#/$defs/ref"},
+        "parentRef": {"$ref": "#/$defs/ref"},
+        "constructionAnchorRefs": {"$ref": "#/$defs/refsNonEmpty"},
+        "quality": {"$ref": "#/$defs/quality"}
+      },
+      "required": ["id", "pathSegments", "declaredClassRef", "parentRef", "constructionAnchorRefs", "quality"],
+      "additionalProperties": false
+    },
+    "ComponentInstance": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/ref"},
+        "runId": {"$ref": "#/$defs/ref"},
+        "pathSegments": {"$ref": "#/$defs/pathSegments"},
+        "declaredClassRef": {"$ref": "#/$defs/ref"},
+        "actualClassRef": {"$ref": "#/$defs/ref"},
+        "parentRef": {"$ref": "#/$defs/ref"},
+        "activeMode": {"$ref": "#/$defs/ref"},
+        "constructionAnchorRefs": {"$ref": "#/$defs/refsNonEmpty"},
+        "quality": {"$ref": "#/$defs/quality"}
+      },
+      "required": ["id", "runId", "pathSegments", "declaredClassRef", "parentRef", "constructionAnchorRefs", "quality"],
+      "additionalProperties": false
+    },
+    "FactoryOverride": {
+      "type": "object",
+      "properties": {
+        "requestedTypeRef": {"$ref": "#/$defs/ref"},
+        "replacementTypeRef": {"$ref": "#/$defs/ref"},
+        "instancePattern": {"$ref": "#/$defs/ref"},
+        "registrationOrder": {"type": "integer", "minimum": 0},
+        "sourceAnchors": {"$ref": "#/$defs/refsNonEmpty"},
+        "observedRunRef": {"$ref": "#/$defs/ref"}
+      },
+      "required": ["requestedTypeRef", "replacementTypeRef", "registrationOrder", "sourceAnchors"],
+      "additionalProperties": false
+    },
+    "ConfigBinding": {
+      "type": "object",
+      "properties": {
+        "fieldName": {"$ref": "#/$defs/ref"},
+        "scopePattern": {"$ref": "#/$defs/ref"},
+        "valueType": {"$ref": "#/$defs/ref"},
+        "valueRef": {"$ref": "#/$defs/ref"},
+        "setAnchor": {"$ref": "#/$defs/ref"},
+        "getAnchor": {"$ref": "#/$defs/ref"},
+        "observedResolution": {"$ref": "#/$defs/ref"}
+      },
+      "required": ["fieldName", "scopePattern", "valueType", "setAnchor", "getAnchor"],
+      "additionalProperties": false
+    },
+    "TlmConnection": {
+      "type": "object",
+      "properties": {
+        "fromPortRef": {"$ref": "#/$defs/ref"},
+        "toPortRef": {"$ref": "#/$defs/ref"},
+        "transactionTypeRef": {"$ref": "#/$defs/ref"},
+        "connectAnchor": {"$ref": "#/$defs/ref"},
+        "observedRunRef": {"$ref": "#/$defs/ref"},
+        "quality": {"$ref": "#/$defs/quality"}
+      },
+      "required": ["fromPortRef", "toPortRef", "transactionTypeRef", "connectAnchor", "quality"],
+      "additionalProperties": false
+    },
+    "VirtualInterface": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/ref"},
+        "typeEvidence": {"$ref": "#/$defs/refs"},
+        "instanceBindingEvidence": {"$ref": "#/$defs/refs"},
+        "configGetEvidence": {"$ref": "#/$defs/refs"}
+      },
+      "required": ["id", "typeEvidence", "instanceBindingEvidence", "configGetEvidence"],
+      "additionalProperties": false
+    }
+  }
+}
