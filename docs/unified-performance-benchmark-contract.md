@@ -1,4 +1,10 @@
 # v0.96 性能評価・高速化統合契約（候補）
+
+Core の `tests/workbench_scale.py` は従来の時間分布に加え、正確性の確認状態を出力する。`operations` 内の `assessment` は未確認の時間集計であり、照合結果は操作別の `*Assessment` に出力する。原文読み取りには別経路の逐次読み取り oracle を接続する。oracle は計測前にOSキャッシュを温める可能性がある。`performance_summary.summarize_trials` は確認済み試行のみを分位値の対象とし、欠測・失敗・timeout・中断・未確認があれば合格を返さない。環境と fixture の比較可能性は呼出側で確認する。ブラウザの描画時間は Core 計測に含まれない。
+
+逆引きは生成プロジェクトの生の trace レコードから要求 ID 集合を構築し、計測結果の件数と先頭ページを照合する。結果は `reverseAssessment` に出力する。範囲照合は生の trace と anchor の半開区間から期待範囲を構築し、`rangeAssessment` に出力する。window は選択要求の読み込みと trace ID 集合、impact は全件数と先頭ページの anchor・trace 対応を照合し、`windowAssessment` と `impactAssessment` に出力する。個別 JSON と bundle を読み取り、表示索引の処理は oracle に使用しない。これらの照合は生成fixtureの直接関連を対象とする。
+
+Workbench の「描画計測」は選択の完了、15秒のタイムアウト、途中の選択変更・候補表示による中断を分けて記録する。RTLの完了には、要求の取得後に表示領域内の強調範囲が描画されたことを要する。2フレーム後のDOMと表示範囲を確認する。成功分の分位値だけでは B02 の合格を判定できない。
 03/48/96、rendering-performance-contract、rendering-advanced-optimization-contract、v0.90〜95を補完。48はDUT性能でありAEL製品性能と混同しない。既存P0目標を維持。追加数値は未承認候補、実測なし。
 
 ## 1. 性能目標台帳
@@ -67,6 +73,23 @@ Summary={profileRef,metricId,sampleCount,successCount,failCount,timeoutCount,p50
 ## 10. 受入候補
 PERF-U01〜36（未実行）: 01 fixture digest、02 環境固定、03 cold/warm、04 30試行、05 p95 rank、06 timeout、07 B01、08 B02、09 B03、10 UI局所応答、11 API first page、12 exact search、13 日本語FTS、14 span逆引き、15 hub、16 全量解析、17 増分同値、18 macro変更、19 profile変更、20 100万候補遅延、21 巨大ordinal、22 solver budget、23 cancel/restart、24 D1、25 D2、26 T1、27 T2短pulse、28 XZ、29 frame、30 overlay、31 GPU loss、32 100回dispose、33 8h soak、34 並列同値、35 背景競合、36 AI品質維持。
 既存AT/SCALE-D/SYS-96を置換しない。MVP必須は既存P0と適用済み受入。追加目標は承認まで参考。未測定を達成としない。
+
+## ブラウザ受入計測の準備
+
+`tests/generate_scale_project.py` に `--benchmark-reviews` を指定すると、
+先頭31要求の関連付けに合成レビューを生成する。実設計の承認には使用しない。
+この準備では索引を一度読み込み、実際の依存digestを算出する。
+
+```text
+python -B tests/generate_scale_project.py .sael-cache/scale-release --bundle-size 500 --benchmark-reviews
+python -B tests/scale_workbench_server.py .sael-cache/scale-release --port 8794 --report .sael-cache/scale-release-report.json
+```
+
+表示中の内蔵ブラウザで `/release-benchmark` を開く。B03は稼働中のアプリで
+30個の異なる未表示ファイルを初めて開く。OSとサーバーのキャッシュは温まり得る。
+リリース計測には1920×1080以上の表示領域とDPR 1が必要になる。
+計測中に表示領域を縮小した場合、その実行は無効とする。
+`?smoke=1` は経路確認専用で、リリース判定には使用できない。
 
 ## 11. 残作業
 fixture generator/実IP棚卸し、正式計測schema、Playwright/CLI runner、環境選定、baseline測定、資源上限・回帰閾値承認、独立レビュー。既存ファイル変更なし。次回v0.97 実装タスク・依存関係整理。

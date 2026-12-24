@@ -1,0 +1,107 @@
+{
+  "schemaVersion": 1,
+  "status": "candidate",
+  "source": "GitHub issue #603 (SEC-006) section 2; candidate packs, not yet reconciled with docs 37-54",
+  "packs": [
+    {"packId": "IP-FIFO", "revision": 1, "extends": ["COMMON"], "applicability": {"ipKinds": ["fifo"], "profiles": ["sync", "async"]}, "perspectives": [
+      {"id": "FIFO-01", "question": "Empty時のRead単独、Write単独、同時要求は受理されるか。bypassの有無は何か"},
+      {"id": "FIFO-02", "question": "Full時のWrite単独、Read単独、同時要求の受理条件は何か", "negativeExamples": ["Full時の同時要求の受理方式を設計仕様なしに固定する"]},
+      {"id": "FIFO-03", "question": "Read/Write Pointerの更新、保持、折返し、非2冪深さの扱いは何か"},
+      {"id": "FIFO-04", "question": "occupancyの増減、同時受理、最大最小、幅は何か"},
+      {"id": "FIFO-05", "question": "Full/Empty/almost flagの生成条件と更新タイミングは何か"},
+      {"id": "FIFO-06", "question": "出力データの有効時点、FWFT/registered方式、非受理時の保持は何か"},
+      {"id": "FIFO-07", "question": "Reset、flush、要求競合時のデータ・pointer・flagの扱いは何か"},
+      {"id": "FIFO-08", "question": "非同期FIFOの場合、Gray pointer、同期遅延、領域別flag、独立Resetの契約は何か", "condition": {"profile": "async"}, "related": ["PER-030", "PER-024"], "negativeExamples": ["同期FIFOにGray pointerを必須と推論する"]}
+    ]},
+    {"packId": "IP-DMA", "revision": 1, "extends": ["COMMON"], "applicability": {"ipKinds": ["dma"], "profiles": []}, "perspectives": [
+      {"id": "DMA-01", "question": "descriptor取得、所有権、valid、連結、終了条件は何か"},
+      {"id": "DMA-02", "question": "転送長、アドレス更新、stride、alignment、境界分割は何か"},
+      {"id": "DMA-03", "question": "Read/Write outstanding上限、ID対応、応答順序は何か"},
+      {"id": "DMA-04", "question": "AW/Wの独立Handshake、W beatとdescriptor/transactionの対応は何か", "negativeExamples": ["使用プロトコル版を確認せずAW/Wの順序関係を一般化する"]},
+      {"id": "DMA-05", "question": "最終beat、byte enable、部分転送、残量更新は何か"},
+      {"id": "DMA-06", "question": "複数channelの仲裁、公平性、優先度、停止条件は何か"},
+      {"id": "DMA-07", "question": "エラー、abort、timeout時の発行済み要求、drain、再開は何か"},
+      {"id": "DMA-08", "question": "完了通知と実際の転送完了の関係、割り込み、書戻しは何か"}
+    ]},
+    {"packId": "IP-NOC", "revision": 1, "extends": ["COMMON"], "applicability": {"ipKinds": ["noc"], "profiles": []}, "perspectives": [
+      {"id": "NOC-01", "question": "宛先decode、route選択、不正宛先、経路変更は何か"},
+      {"id": "NOC-02", "question": "packet/flit境界、header/body/tailの対応と資源解放は何か"},
+      {"id": "NOC-03", "question": "virtual channel、buffer割当、credit初期値・増減・返却は何か"},
+      {"id": "NOC-04", "question": "credit枯渇、backpressure、同時credit返却/消費は何か"},
+      {"id": "NOC-05", "question": "出力競合、仲裁、QoS、公平性、starvation対策は何か"},
+      {"id": "NOC-06", "question": "ordering、reordering、ID、応答経路は何か"},
+      {"id": "NOC-07", "question": "deadlock/livelock回避の前提、依存関係、escape経路は何か", "negativeExamples": ["記述の抽出をdeadlock freedomの証明として扱う"]},
+      {"id": "NOC-08", "question": "Reset、link down、packet途中停止、エラー時の資源回収は何か"}
+    ]},
+    {"packId": "IP-CACHE", "revision": 1, "extends": ["COMMON"], "applicability": {"ipKinds": ["cache"], "profiles": []}, "perspectives": [
+      {"id": "CACHE-01", "question": "tag/index/offset、bank選択、lineサイズ、address aliasの扱いは何か"},
+      {"id": "CACHE-02", "question": "hit/miss、valid/dirty、permissionの判定条件は何か"},
+      {"id": "CACHE-03", "question": "同一lineへの複数miss、MSHR merge、満杯時の動作は何か"},
+      {"id": "CACHE-04", "question": "refill、writeback、eviction、victim選択の順序と競合は何か"},
+      {"id": "CACHE-05", "question": "部分write、byte mask、read/write同時、bank競合は何か"},
+      {"id": "CACHE-06", "question": "invalidate、flush、snoop、coherency状態遷移の優先順位は何か"},
+      {"id": "CACHE-07", "question": "ECC/parityエラー、retry、poison、dirtyデータ保全は何か"},
+      {"id": "CACHE-08", "question": "Reset、初期化、低電力復帰、未完了transactionの扱いは何か"}
+    ]},
+    {"packId": "IP-AXI", "revision": 1, "extends": ["COMMON"], "applicability": {"ipKinds": ["axi"], "profiles": []}, "perspectives": [
+      {"id": "AXI-01", "question": "各channelのVALID/READY成立、stall中のpayload保持は何か"},
+      {"id": "AXI-02", "question": "AW/Wの独立性、write dataとaddressの対応、WLAST条件は何か"},
+      {"id": "AXI-03", "question": "AR/Rのburst長、RLAST、ID、応答順序は何か"},
+      {"id": "AXI-04", "question": "burst type、size、alignment、4KiB境界、WSTRBの扱いは何か"},
+      {"id": "AXI-05", "question": "outstanding、ID再利用、interleave、ordering制約は何か"},
+      {"id": "AXI-06", "question": "BRESP/RRESP、decode error、unsupported transactionの扱いは何か"},
+      {"id": "AXI-07", "question": "Reset中のchannel状態、発行済みtransactionの処理は何か"},
+      {"id": "AXI-08", "question": "使用するAXI版、AXI4/AXI4-Lite等のprofileと任意機能は何か"}
+    ]},
+    {"packId": "IP-CSR", "revision": 1, "extends": ["COMMON"], "applicability": {"ipKinds": ["csr"], "profiles": []}, "perspectives": [
+      {"id": "CSR-01", "question": "address map、alignment、alias、未実装アドレスの応答は何か"},
+      {"id": "CSR-02", "question": "field幅、reset値、reserved bitのread/write動作は何か"},
+      {"id": "CSR-03", "question": "RW/RO/W1C/W1S/RC等のアクセス属性とside effectは何か"},
+      {"id": "CSR-04", "question": "software writeとhardware updateの同時発生時の優先順位は何か", "negativeExamples": ["hardware setとsoftware W1Cの優先順位を原文なしに決める"]},
+      {"id": "CSR-05", "question": "byte enable、部分write、atomic更新、複数word整合性は何か"},
+      {"id": "CSR-06", "question": "権限、lock、security、debug access、違反時応答は何か"},
+      {"id": "CSR-07", "question": "shadow/commit、clock domain越え、更新可視化タイミングは何か"},
+      {"id": "CSR-08", "question": "Reset種別、retention、低電力中のアクセス制約は何か"}
+    ]},
+    {"packId": "IP-CDC", "revision": 1, "extends": ["COMMON"], "applicability": {"ipKinds": ["cdc"], "profiles": []}, "perspectives": [
+      {"id": "CDC-01", "question": "送受信clock/reset領域、周波数・位相の前提は何か"},
+      {"id": "CDC-02", "question": "単bit levelの同期段数、安定条件、同期後利用条件は何か", "negativeExamples": ["同期段数の記載だけで安全性を保証済みとする"]},
+      {"id": "CDC-03", "question": "pulse/eventの取りこぼし防止、最小間隔、ack条件は何か"},
+      {"id": "CDC-04", "question": "multi-bit転送の整合性、Handshake、Gray、FIFO方式は何か"},
+      {"id": "CDC-05", "question": "reconvergence、複数同期経路の相対遅延の前提は何か"},
+      {"id": "CDC-06", "question": "Reset assertion/deassertion、独立Reset、復帰順序は何か"},
+      {"id": "CDC-07", "question": "clock停止・周波数変更時の転送、timeout、再開は何か"},
+      {"id": "CDC-08", "question": "同期例外、CDC/RDC waiverの根拠と適用範囲は何か"}
+    ]},
+    {"packId": "IP-PWR", "revision": 1, "extends": ["COMMON"], "applicability": {"ipKinds": ["power"], "profiles": []}, "perspectives": [
+      {"id": "PWR-01", "question": "power state、遷移条件、許可されるアクセスは何か"},
+      {"id": "PWR-02", "question": "clock gatingのenable、停止・再開条件は何か"},
+      {"id": "PWR-03", "question": "power off前のquiesce、outstanding drain、ackは何か"},
+      {"id": "PWR-04", "question": "isolationの極性、clamp値、assert/release順序は何か"},
+      {"id": "PWR-05", "question": "retention対象、save/restore、非保持状態の初期化は何か"},
+      {"id": "PWR-06", "question": "wake-up source、同時要求、優先順位は何か"},
+      {"id": "PWR-07", "question": "電源・clock・Resetの順序、timeout、異常復帰は何か"},
+      {"id": "PWR-08", "question": "DVFS変更中のtransaction、周波数依存制約は何か"}
+    ]},
+    {"packId": "IP-IRQ", "revision": 1, "extends": ["COMMON"], "applicability": {"ipKinds": ["irq"], "profiles": []}, "perspectives": [
+      {"id": "IRQ-01", "question": "edge/level、極性、event捕捉条件は何か"},
+      {"id": "IRQ-02", "question": "pending、mask、enableの関係と更新順序は何か"},
+      {"id": "IRQ-03", "question": "setとclear同時時の優先順位は何か"},
+      {"id": "IRQ-04", "question": "複数sourceの優先順位、vector、仲裁は何か"},
+      {"id": "IRQ-05", "question": "ack、EOI、再通知、level継続時の動作は何か"},
+      {"id": "IRQ-06", "question": "mask中eventの保持・破棄、解除時の通知は何か"},
+      {"id": "IRQ-07", "question": "CDC、pulse幅、連続event、event合算の扱いは何か"},
+      {"id": "IRQ-08", "question": "Reset、低電力wake-up、異常sourceの扱いは何か"}
+    ]},
+    {"packId": "IP-MEM", "revision": 1, "extends": ["COMMON"], "applicability": {"ipKinds": ["memctrl"], "profiles": []}, "perspectives": [
+      {"id": "MEM-01", "question": "address mapping、channel/rank/bank/row/columnの対応は何か"},
+      {"id": "MEM-02", "question": "command queue、outstanding、ordering、仲裁は何か"},
+      {"id": "MEM-03", "question": "activate/precharge/read/writeのtiming制約と単位は何か"},
+      {"id": "MEM-04", "question": "refresh期限、延期、競合、self-refreshの扱いは何か"},
+      {"id": "MEM-05", "question": "read/write turnaround、bus占有、bank競合は何か"},
+      {"id": "MEM-06", "question": "ECC、scrub、訂正不能エラー、poisonの扱いは何か"},
+      {"id": "MEM-07", "question": "初期化、training、calibration、再training時のアクセスは何か"},
+      {"id": "MEM-08", "question": "低電力遷移、Reset、timeout、未完了要求の扱いは何か"}
+    ]}
+  ]
+}

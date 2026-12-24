@@ -74,3 +74,7 @@ exit 0: 限定構造のみ正常。1: 異常。2: strictで未承認のため正
 - 今回は33〜36に限定し、他章・拡張契約の自然言語義務や全enum・API/DDL・リンクは未監査。全要求の閉鎖を保証しない。
 - 次の作業は既存97契約テストファイルの分類（実行可能runner/参照計算/未実装のvector）、再現可能な実行コマンド・生ログ・未実行理由の記録。続いてTaskManifest/readSet/writeSet/証跡ゲート。
 - RTL/DUT、SVA、製品GUI/API/DDL、実ブラウザ、性能、独立承認、CIは今回未実施。v1.00正式凍結を延期。
+
+## 現行版との区別
+
+`python -B tools/audit_readiness_history.py` は基準コミットの Git blob から根拠142箇所を検証し、HEADとの差分を別途報告する。履歴を取得できない場合は失敗する。現行仕様の構造検査は従来の `validate_readiness_detail.py` を使用する。履歴の一致は現行仕様への適合や承認を意味しない。

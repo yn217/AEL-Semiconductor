@@ -355,6 +355,68 @@
         "AT-018",
         "WEB-AT-06"
       ]
+    },
+    {
+      "id": "E2E-MEM-01",
+      "fixture": "memory-fixture-required",
+      "mode": "isolated-memory-fixture-required",
+      "steps": [
+        {
+          "action": "openMemoryContractComparison"
+        },
+        {
+          "assert": "portCombinationsVisible"
+        },
+        {
+          "assert": "preAndPostMemoryVisible"
+        },
+        {
+          "assert": "readResponseVisible"
+        },
+        {
+          "assert": "unspecifiedRuleShownAsUnknown"
+        },
+        {
+          "assert": "staleEvidenceShownAsStale"
+        }
+      ],
+      "covers": [
+        "42-AT-04"
+      ]
+    },
+    {
+      "id": "E2E-MEM-02",
+      "fixture": "examples/memory_sram",
+      "mode": "isolated-memory-fixture-required",
+      "steps": [
+        {
+          "action": "selectSourceAnchor",
+          "anchor": "A-MEM-SAME"
+        },
+        {
+          "assert": "rtlAnchorHighlighted:A-RTL-READ"
+        },
+        {
+          "assert": "patternAnchorHighlighted:A-VP-SAME"
+        },
+        {
+          "action": "selectSourceAnchor",
+          "anchor": "A-RTL-READ"
+        },
+        {
+          "assert": "specAnchorHighlighted:A-MEM-SAME"
+        },
+        {
+          "action": "selectSourceAnchor",
+          "anchor": "A-VP-SAME"
+        },
+        {
+          "assert": "specAnchorHighlighted:A-MEM-SAME"
+        }
+      ],
+      "covers": [
+        "42-AT-04"
+      ]
     }
   ]
 }

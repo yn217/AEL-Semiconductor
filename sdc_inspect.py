@@ -102,6 +102,36 @@ def inspect(source):
     return result
 
 
+def clock_declarations(items, artifact_id):
+    """Clock names and declared asynchronous relations as written in static SDC commands, in domain_model's input shape.
+    Each record keeps anchorRef 'artifact:line' of its command. Dynamic/unsupported commands, unnamed clocks and
+    set_clock_groups without -asynchronous declare nothing; frequency is not derived (period units are not resolved)."""
+    clocks, relations = {}, []
+    for row in items:
+        if row["status"] != "syntax_only" or row["truncated"]:
+            continue
+        text, anchor = row["text"], f"{artifact_id}:{row['firstLine']}"
+        if row["command"] in ("create_clock", "create_generated_clock"):
+            named = re.search(r"-name\s+(\{[^{}]*\}|\S+)", text)
+            name = named[1].strip("{} ") if named else None
+            if name and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.\[\]]*", name):
+                period = re.search(r"-period\s+(\S+)", text)
+                clocks.setdefault(name, dict(periodText=period[1] if period else None, anchorRef=anchor,
+                                             command=row["command"]))
+        elif row["command"] == "set_clock_groups" and re.search(r"(?:^|\s)-asynchronous(?:\s|$)", text):
+            groups = []
+            for part in re.split(r"(?:^|\s)-group\s+", text)[1:]:
+                part = re.split(r"\s-[a-z]", part)[0]
+                names = [n for m in re.finditer(r"\[get_clocks\s+(\{[^{}]*\}|\S+?)\s*\]", part) for n in m[1].strip("{}").split()]
+                groups.append(names or part.strip().strip("{}").split())
+            for i, left in enumerate(groups):
+                for right in groups[i + 1:]:
+                    for a in left:
+                        for b in right:
+                            relations.append(dict(id=f"{anchor}:{a}|{b}", a=a, b=b, relation="asynchronous", anchorRef=anchor))
+    return clocks, relations
+
+
 def page(items, offset=0, size=100):
     if not 0 <= offset <= MAX_COMMANDS or not 1 <= size <= 100:
         raise ValueError("Invalid SDC page")

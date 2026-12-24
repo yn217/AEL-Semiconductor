@@ -117,21 +117,11 @@ class IndexJobResilienceTest(unittest.TestCase):
         snap = self.get("/api/snapshot")
         self.assertEqual(snap["snapshotId"], self.first_snapshot_id)
 
-    def test_deleted_source_keeps_previous_snapshot_until_publish_completes(self):
-        # Deleting the registered RTL source entirely is not treated as a
-        # fatal load error by model_loader (model.fatal stays False): it
-        # surfaces as a blocking ANC-001 "Missing source file" diagnostic on
-        # the newly built model instead, and that model still only replaces
-        # the old one once publish() succeeds. Confirm both halves: the old
-        # snapshot stays visible while the reindex triggered by the deletion
-        # is still in flight, and the eventual new snapshot actually carries
-        # the diagnostic rather than silently dropping the missing file.
+    def test_deleted_source_keeps_previous_snapshot_until_restored(self):
         rtl_path = self.project / "rtl" / "sync_fifo.sv"
-        self.assertTrue(rtl_path.exists())
+        original = rtl_path.read_bytes()
         rtl_path.unlink()
-
-        entered = Event()
-        release = Event()
+        entered, release = Event(), Event()
         real_load = model_loader.load
 
         def gated_load(*args, **kwargs):
@@ -141,18 +131,18 @@ class IndexJobResilienceTest(unittest.TestCase):
 
         with patch.object(model_loader, "load", side_effect=gated_load):
             job_id = self.state._start_index_job(force=True, verify=True)
-            self.assertTrue(entered.wait(timeout=5))
-            self.assertEqual(self.state.versions[0].snapshot_id, self.first_snapshot_id)
-            snap = self.get("/api/snapshot")
-            self.assertEqual(snap["snapshotId"], self.first_snapshot_id)
-            release.set()
-            job = self.wait_job(job_id, "completed")
-
-        self.assertNotEqual(job["snapshotId"], self.first_snapshot_id)
-        self.assertEqual(self.state.versions[0].snapshot_id, job["snapshotId"])
-        diagnostics = self.state.versions[0].diagnostics
-        self.assertTrue(any(d.get("ruleId") == "ANC-001" and d.get("entityId") == "ART-RTL"
-                             for d in diagnostics), diagnostics)
+            try:
+                self.assertTrue(entered.wait(timeout=5))
+                self.assertEqual(self.get("/api/snapshot")["snapshotId"], self.first_snapshot_id)
+            finally:
+                release.set()
+            job = self.wait_job(job_id, "failed")
+        self.assertIn("登録原文", job["message"])
+        self.assertEqual(self.get("/api/snapshot")["snapshotId"], self.first_snapshot_id)
+        rtl_path.write_bytes(original)
+        job_id = self.state._start_index_job(force=True, verify=True)
+        self.wait_job(job_id, "completed")
+        self.assertEqual(self.state.versions[0].snapshot_id, self.first_snapshot_id)
 
     def test_successful_reindex_switches_snapshot_only_after_publish(self):
         rtl_path = self.project / "rtl" / "sync_fifo.sv"

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-RTL-007-REFILL",
+  "title": "TR-RTL-007-REFILL",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-MSHR-007"
+  },
+  "relation": "implemented_by",
+  "to": {
+    "id": "ART-RTL-REFILL"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-RTL-007-3",
+      "role": "implementation",
+      "order": 0
+    }
+  ],
+  "role": "implementation",
+  "rationale": "原文の対応範囲の候補。要求全体の充足は未承認。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

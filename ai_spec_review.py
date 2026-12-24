@@ -1,0 +1,459 @@
+"""ReviewPlan, ReviewTargetKey and the review rule library (docs/80 7.1).
+
+Core issues every target key; a model never enumerates targets. Facts docs/80
+and docs/26 do not state (applicability, materials, method, completion for the
+auxiliary rules) are recorded as "unknown", never guessed.
+"""
+from functools import lru_cache
+import hashlib
+import json
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+
+SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/ai-spec-review-candidate.schema.json"
+UNKNOWN = "unknown"
+_SPEC = "仕様原文"
+
+
+def _sr(n, title, methods):
+    return {"id": "SR-%02d" % n, "origin": "doc26", "title": title, "applicability": UNKNOWN,
+            "requiredMaterials": [_SPEC], "methods": methods,
+            "completion": "docs/26 SR-%02d の確認結果を保存" % n}
+
+
+def _aux(code, title):
+    return {"id": "AUX-" + code, "origin": "doc80-auxiliary", "title": title,
+            "applicability": UNKNOWN, "requiredMaterials": [UNKNOWN],
+            "methods": [UNKNOWN], "completion": UNKNOWN}
+
+
+# Methods follow the docs/26 SR table (人=human, AI=model, 型/参照/形式/時点=deterministic).
+RULES = [
+    _sr(1, "規範要求と説明の区別", ["human"]),
+    _sr(2, "独立判定可能な要求粒度", ["human", "model"]),
+    _sr(3, "曖昧な「適切」「速い」「必要時」等", ["model"]),
+    _sr(4, "条件・例外・同時イベント・優先順位", ["human", "model"]),
+    _sr(5, "信号名、方向、幅、単位、domain", ["deterministic", "human"]),
+    _sr(6, "reset/初期状態/解除直後", ["deterministic", "human"]),
+    _sr(7, "正常/異常/未定義/対象外", ["human"]),
+    _sr(8, "サイクル、sample/post-update、latency", ["deterministic", "human"]),
+    _sr(9, "構成、合法parameter、依存IP", ["deterministic"]),
+    _sr(10, "他要求との矛盾、抜け漏れ候補", ["human", "model"]),
+    _sr(11, "受入条件と観測点の記述", ["deterministic", "human"]),
+    _sr(12, "設計判断の代替案/理由", ["human"]),
+    _aux("TOTALITY", "条件の全域/排他"),
+    _aux("PRECEDENCE", "明示優先"),
+    _aux("RETENTION", "保持"),
+    _aux("MULTIUPDATE", "複数更新"),
+    _aux("ORDER", "順序/overlap"),
+    _aux("RESOURCE", "資源同一性"),
+    _aux("INTERVENTION", "reset/error介入"),
+    _aux("CONFIG", "構成端点"),
+    _aux("TIMING", "時間/観測"),
+]
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf8")
+
+
+def digest(value):
+    return hashlib.sha256(canonical(value)).hexdigest()
+
+
+@lru_cache(maxsize=1)
+def _defs():
+    return json.loads(SCHEMA.read_text("utf8"))["$defs"]
+
+
+def _errors(name, value):
+    validator = Draft202012Validator({"$ref": "#/$defs/" + name, "$defs": _defs()})
+    return [e.message for e in validator.iter_errors(value)]
+
+
+def validate_library(rules=RULES):
+    errors = []
+    seen = set()
+    for rule in rules:
+        errors += ["%s: %s" % (rule.get("id"), m) for m in _errors("reviewRule", rule)]
+        if rule.get("id") in seen:
+            errors.append("duplicate rule " + str(rule.get("id")))
+        seen.add(rule.get("id"))
+    missing = {"SR-%02d" % n for n in range(1, 13)} - seen
+    if missing:
+        errors.append("missing " + ",".join(sorted(missing)))
+    return errors
+
+
+def rule_set_version(rules=RULES):
+    errors = validate_library(rules)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return digest(sorted(rules, key=lambda r: r["id"]))
+
+
+def scope_digest(snapshot_id, profile_id, source_unit_refs, requirement_refs, case_refs, version):
+    return digest({"snapshotId": snapshot_id, "profileId": profile_id,
+                   "sourceUnitRefs": sorted(source_unit_refs),
+                   "requirementRefs": sorted(requirement_refs),
+                   "caseRefs": sorted(case_refs), "ruleSetVersion": version})
+
+
+def build_plan(snapshot_id, profile_id, source_unit_refs, requirement_refs, case_refs=(), rules=RULES):
+    version = rule_set_version(rules)
+    parts = [sorted(set(source_unit_refs)), sorted(set(requirement_refs)), sorted(set(case_refs))]
+    scope = scope_digest(snapshot_id, profile_id, *parts, version)
+    plan = {"id": "RP-" + scope[:16], "snapshotId": snapshot_id, "profileId": profile_id,
+            "sourceUnitRefs": parts[0], "requirementRefs": parts[1], "caseRefs": parts[2],
+            "ruleSetVersion": version, "scopeDigest": scope}
+    errors = validate_plan(plan, rules)
+    if errors:
+        raise ValueError("; ".join(errors))
+    return plan
+
+
+def validate_plan(plan, rules=RULES):
+    errors = _errors("reviewPlan", plan)
+    if errors:
+        return errors
+    if plan["ruleSetVersion"] != rule_set_version(rules):
+        errors.append("ruleSetVersion does not match the rule library")
+    expected = scope_digest(plan["snapshotId"], plan["profileId"], plan["sourceUnitRefs"],
+                            plan["requirementRefs"], plan["caseRefs"], plan["ruleSetVersion"])
+    if plan["scopeDigest"] != expected:
+        errors.append("scopeDigest does not match plan scope")
+    return errors
+
+
+def issue_target_keys(plan, rules=RULES, applicability=None, case_scoped_rules=(),
+                      expectation_scoped_rules=(), expectations=None):
+    """Core-issued keys: target x rule x profile (x case, or x case x expectation).
+
+    applicability maps (targetId, ruleId) to applicable/not_applicable; anything
+    absent is "unknown" and still gets a key so nothing is silently dropped.
+    Which rules are case/expectation scoped is the caller's decision (docs do not
+    state it). expectations maps caseRef to its expectation refs and is required
+    for every case when expectation_scoped_rules is given.
+    """
+    errors = validate_plan(plan, rules)
+    if errors:
+        raise ValueError("; ".join(errors))
+    applicability = applicability or {}
+    scoped = set(case_scoped_rules)
+    exp_scoped = set(expectation_scoped_rules)
+    known = {r["id"] for r in rules}
+    unknown_rules = (scoped | exp_scoped) - known
+    if unknown_rules:
+        raise ValueError("unknown scoped rules: " + ",".join(sorted(unknown_rules)))
+    if (scoped or exp_scoped) and not plan["caseRefs"]:
+        raise ValueError("case-scoped rules require caseRefs")
+    pairs = []
+    if exp_scoped:
+        expectations = expectations or {}
+        extra = set(expectations) - set(plan["caseRefs"])
+        if extra:
+            raise ValueError("expectations for cases outside the plan: " + ",".join(sorted(extra)))
+        for case in plan["caseRefs"]:
+            refs = expectations.get(case)
+            if (not isinstance(refs, (list, tuple)) or not refs or len(set(refs)) != len(refs)
+                    or any(not isinstance(x, str) or not x for x in refs)):
+                raise ValueError("expectation-scoped rules need unique expectation refs for case " + case)
+            pairs += [(case, x) for x in sorted(refs)]
+    keys = []
+    for target in plan["sourceUnitRefs"] + plan["requirementRefs"]:
+        for rule in sorted(rules, key=lambda r: r["id"]):
+            state = applicability.get((target, rule["id"]), UNKNOWN)
+            if state not in ("applicable", "not_applicable", UNKNOWN):
+                raise ValueError("invalid applicability " + repr(state))
+            if rule["id"] in exp_scoped:
+                scopes = pairs
+            elif rule["id"] in scoped:
+                scopes = [(c, None) for c in plan["caseRefs"]]
+            else:
+                scopes = [(None, None)]
+            for case, expectation in scopes:
+                key = {"planId": plan["id"], "targetId": target, "ruleId": rule["id"],
+                       "profileId": plan["profileId"], "applicability": state}
+                if case is not None:
+                    key["caseRef"] = case
+                if expectation is not None:
+                    key["expectationRef"] = expectation
+                key["keyId"] = digest({k: v for k, v in key.items() if k != "applicability"})
+                keys.append(key)
+    return keys
+
+
+def accept_model_key(key, issued):
+    """A key proposed by a model is accepted only if Core issued it."""
+    issued_ids = {k["keyId"] for k in issued}
+    return not _errors("reviewTargetKey", key) and key["keyId"] in issued_ids
+
+
+def reusable(prior, plan):
+    """A prior judgement is reused only under the identical rule set and scope."""
+    return all(prior.get(k) == plan[k] for k in ("snapshotId", "profileId", "ruleSetVersion", "scopeDigest"))
+
+
+# 80章 7.2: FindingCandidate の正規化。判定は候補であり、欠落の確定ではない。
+CLASSIFICATIONS = ('missing_candidate', 'conflict_candidate', 'ambiguous',
+                   'incomplete_search', 'no_finding_candidate', 'not_applicable_candidate')
+_TEXT = ('targetKey', 'ruleId', 'rationale', 'proposedDisposition')
+_LISTS = ('affectedRefs', 'sourceAnchorRefs', 'missingUnits', 'alternativeInterpretations')
+_COUNTEREXAMPLE = ('precondition', 'action', 'timing', 'expectedDifference', 'basis')
+_DEFINITIVE = ('missing_candidate', 'conflict_candidate', 'no_finding_candidate',
+               'not_applicable_candidate')
+
+
+def _blank(value):
+    return not isinstance(value, str) or not value.strip()
+
+
+def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, rules=RULES):
+    """Return {'ok', 'finding', 'errors'}. 不正入力は拒否し、根拠不足は弱い分類へ下げる。
+
+    issued_keys/plan を渡すと Core 発行キー・版・profile を検証する。
+    """
+    errors = []
+    if not isinstance(raw, dict):
+        return {'ok': False, 'finding': None, 'errors': ['finding must be an object']}
+    for key in _TEXT:
+        if _blank(raw.get(key)):
+            errors.append(key + ' is required')
+    for key in _LISTS:
+        if not isinstance(raw.get(key), list):
+            errors.append(key + ' must be a list')
+    classification = raw.get('classification')
+    if classification not in CLASSIFICATIONS:
+        errors.append('unknown classification: ' + repr(classification))
+    scope = raw.get('searchScope')
+    if scope is not None and not isinstance(scope, dict):
+        errors.append('searchScope must be an object')
+    example = raw.get('counterexample')
+    if example is not None:
+        if not isinstance(example, dict):
+            errors.append('counterexample must be an object')
+        else:
+            errors.extend('counterexample.' + key + ' is required'
+                          for key in _COUNTEREXAMPLE if _blank(example.get(key)))
+    anchors = raw.get('sourceAnchorRefs')
+    if known_anchors is not None and isinstance(anchors, list):
+        errors.extend('sourceAnchorRef not found: ' + str(ref)
+                      for ref in anchors if ref not in known_anchors)
+    if errors:
+        return {'ok': False, 'finding': None, 'errors': errors}
+
+    issued = None
+    if issued_keys is not None:
+        issued = next((k for k in issued_keys if k.get('keyId') == raw['targetKey']), None)
+        if issued is None:
+            errors.append('targetKey not issued by Core')
+        elif issued['ruleId'] != raw['ruleId']:
+            errors.append('ruleId does not match the issued target key')
+    if plan is not None:
+        errors.extend(validate_plan(plan, rules))
+        if issued is not None and (issued['planId'] != plan['id']
+                                   or issued['profileId'] != plan['profileId']):
+            errors.append('target key belongs to another plan or profile')
+    if errors:
+        return {'ok': False, 'finding': None, 'errors': errors}
+
+    effective, reasons = classification, []
+    state = issued['applicability'] if issued else None
+    if state == UNKNOWN and classification in _DEFINITIVE:
+        effective = 'incomplete_search'
+        reasons.append('applicability unknown; finding is not asserted')
+    elif state == 'not_applicable' and classification in ('missing_candidate', 'conflict_candidate'):
+        effective = 'ambiguous'
+        reasons.append('rule is not applicable to the target; finding is unconfirmed')
+    elif state == 'applicable' and classification == 'not_applicable_candidate':
+        effective = 'ambiguous'
+        reasons.append('rule is applicable to the target; not_applicable is unconfirmed')
+    elif raw['missingUnits'] and classification in _DEFINITIVE:
+        effective = 'incomplete_search'
+        reasons.append('missingUnits not retrieved; finding is not asserted')
+    elif not scope and classification in _DEFINITIVE:
+        effective = 'incomplete_search'
+        reasons.append('searchScope unknown; finding is not asserted')
+    elif classification == 'conflict_candidate' and example is None:
+        effective = 'ambiguous'
+        reasons.append('conflict without counterexample is unconfirmed')
+    elif classification == 'missing_candidate' and not raw['sourceAnchorRefs']:
+        effective = 'incomplete_search'
+        reasons.append('no source anchor for missing_candidate')
+    finding = {key: raw[key] for key in _TEXT + _LISTS}
+    finding.update(classification=effective, searchScope=scope or None, confirmed=False)
+    if example is not None:
+        finding['counterexample'] = dict(example)
+    if effective != classification:
+        finding['requestedClassification'] = classification
+        finding['downgradeReasons'] = reasons
+        finding['requestedDisposition'] = raw['proposedDisposition']
+        finding['proposedDisposition'] = UNKNOWN
+    finding['determination'] = UNKNOWN if effective in ('incomplete_search', 'ambiguous') else 'candidate'
+    return {'ok': True, 'finding': finding, 'errors': []}
+
+
+# 80章 7.3: 二段レビュー(独立A/B、和集合統合)。
+CLASSES = CLASSIFICATIONS
+FINDING_KEYS = ('targetKey', 'ruleId', 'classification', 'affectedRefs', 'sourceAnchorRefs',
+                'searchScope', 'missingUnits', 'rationale')
+PEER_KEYS = frozenset({'peerResult', 'peerFindings', 'peerConclusion', 'selfAssessment',
+                       'aResult', 'aFindings', 'aConclusion', 'confidence'})
+
+
+class ReviewError(ValueError):
+    pass
+
+
+def reviewer_input(role, target_key, rule_id, source_units, allowed_materials, *, extra=None):
+    """Same input for A and B; peer conclusions are refused and recorded in the manifest."""
+    extra = dict(extra or {})
+    leaked = sorted(PEER_KEYS & set(extra))
+    if leaked:
+        raise ReviewError('peer conclusion must not reach reviewer: ' + ','.join(leaked))
+    if role not in ('A', 'B'):
+        raise ReviewError('unknown role')
+    payload = {'targetKey': target_key, 'ruleId': rule_id, 'sourceUnits': list(source_units),
+               'allowedMaterials': sorted(allowed_materials), **extra}
+    manifest = {'role': role, 'inputKeys': sorted(payload), 'peerConclusionIncluded': False,
+                'sourceUnits': list(source_units), 'allowedMaterials': sorted(allowed_materials)}
+    return payload, manifest
+
+
+def reviewer_manifest(role, target_key=None, rule_id=None, source_units=(), allowed_materials=(),
+                      **peer):
+    """Input manifest for a reviewer; any peer conclusion passed in is dropped and only its key name recorded."""
+    if role not in ('A', 'B'):
+        raise ReviewError('unknown role')
+    known = {k.lower() for k in PEER_KEYS}
+    dropped = sorted(k for k in peer if k.replace('_', '').lower() in known)
+    if len(dropped) != len(peer):
+        raise ReviewError('unknown reviewer input: ' + ','.join(sorted(set(peer) - set(dropped))))
+    return {'role': role, 'targetKey': target_key, 'ruleId': rule_id,
+            'sourceUnits': list(source_units), 'allowedMaterials': sorted(allowed_materials),
+            'peerConclusionIncluded': False, 'droppedPeerInputs': dropped}
+
+
+def classify_search_result(missing_units=()):
+    """Unretrieved units mean the search is incomplete; only a full search may say no_finding_candidate."""
+    return {'classification': 'incomplete_search' if missing_units else 'no_finding_candidate',
+            'missingUnits': list(missing_units)}
+
+
+def merge_reviewer_findings(a_findings, b_findings):
+    """Union of A and B keyed by (targetKey, ruleId, affectedRefs); one-sided findings are kept."""
+    merged = {}
+    for side, findings in (('A', a_findings), ('B', b_findings)):
+        for f in findings:
+            key = (f['targetKey'], f.get('ruleId'), tuple(sorted(f.get('affectedRefs', ()))))
+            entry = merged.setdefault(key, {'targetKey': f['targetKey'], 'ruleId': f.get('ruleId'),
+                                            'reportedBy': [], 'findings': []})
+            if side not in entry['reportedBy']:
+                entry['reportedBy'].append(side)
+            entry['findings'].append(dict(f, side=side))
+    return list(merged.values())
+
+
+def normalize_reviewer_finding(finding):
+    missing = [k for k in FINDING_KEYS if k not in finding]
+    if missing:
+        raise ReviewError('finding lacks ' + ','.join(missing))
+    cls = finding['classification']
+    if cls not in CLASSES:
+        raise ReviewError('unknown classification: %s' % (cls,))
+    if cls == 'no_finding_candidate' and (finding['missingUnits'] or not finding['searchScope']):
+        cls = 'incomplete_search'
+    if cls in ('missing_candidate', 'conflict_candidate') and not finding['sourceAnchorRefs']:
+        cls = 'incomplete_search'
+    return dict(finding, classification=cls, affectedRefs=sorted(finding['affectedRefs']))
+
+
+def integrate(a_findings, b_findings, mechanical=(), issued_keys=None):
+    """Union of A and B; same diagnosis is bundled, one-sided findings are kept.
+
+    With issued_keys, a finding whose targetKey Core did not issue (e.g. another plan or profile) is refused.
+    """
+    if issued_keys is not None:
+        ids = {k['keyId'] for k in issued_keys}
+        stray = sorted({f.get('targetKey') for f in list(a_findings) + list(b_findings)} - ids)
+        if stray:
+            raise ReviewError('targetKey not issued by Core: ' + ','.join(map(str, stray)))
+    bundles = {}
+    for side, findings in (('A', a_findings), ('B', b_findings)):
+        for raw in findings:
+            f = normalize_reviewer_finding(raw)
+            key = (f['targetKey'], f['ruleId'], tuple(f['affectedRefs']))
+            b = bundles.setdefault(key, {'targetKey': f['targetKey'], 'ruleId': f['ruleId'],
+                                         'affectedRefs': f['affectedRefs'], 'findings': {}})
+            b['findings'].setdefault(side, []).append(f)
+    out = []
+    for b in bundles.values():
+        sides = sorted(b['findings'])
+        classes = sorted({f['classification'] for fs in b['findings'].values() for f in fs})
+        anchors = sorted({r for fs in b['findings'].values() for f in fs for r in f['sourceAnchorRefs']})
+        out.append({'targetKey': b['targetKey'], 'ruleId': b['ruleId'], 'affectedRefs': b['affectedRefs'],
+                    'reportedBy': sides, 'agreement': 'both' if len(sides) == 2 else 'one_sided',
+                    'classifications': classes, 'classificationDisagreement': len(classes) > 1,
+                    'sourceAnchorRefs': anchors, 'findings': b['findings'],
+                    'proposedDisposition': 'human_review', 'autoApproved': False})
+    machine = [{'kind': m['kind'], 'evidence': m, 'independentEvidence': True} for m in mechanical]
+    return {'bundles': out, 'mechanicalEvidence': machine}
+
+
+def save_review_queue(path, plan, keys, done=()):
+    """Persist the review queue (target key x status) with the plan identity it was issued under."""
+    done = set(done)
+    queue = {k: plan[k] for k in ('id', 'snapshotId', 'profileId', 'ruleSetVersion', 'scopeDigest')}
+    queue['items'] = [{'keyId': k['keyId'], 'status': 'done' if k['keyId'] in done else 'pending'}
+                      for k in keys]
+    path = Path(path)
+    tmp = path.with_name(path.name + '.tmp')
+    tmp.write_text(json.dumps(queue, ensure_ascii=False, sort_keys=True), 'utf8')
+    tmp.replace(path)
+
+
+def resume_review_queue(path, plan, keys):
+    """Reload an interrupted queue. Refused if the plan/rule set changed; issued keys missing from the file are re-queued as pending."""
+    queue = json.loads(Path(path).read_text('utf8'))
+    if not reusable(queue, plan):
+        raise ReviewError('saved queue was made under another snapshot/profile/rule set/scope')
+    status = {i['keyId']: i['status'] for i in queue['items']}
+    items = [{'keyId': k['keyId'], 'status': status.get(k['keyId'], 'pending')} for k in keys]
+    return {'items': items, 'pending': [i['keyId'] for i in items if i['status'] != 'done']}
+
+
+def validate_finding_evidence(finding, spec):
+    """Errors for a finding whose evidence is absent from the spec or whose version differs. [] means usable."""
+    errors = []
+    if finding.get('snapshotId') != spec.get('snapshotId'):
+        errors.append('snapshot version mismatch')
+    lines = spec.get('text', '').splitlines()
+    for ref in finding.get('sourceAnchorRefs', []):
+        line = ref.get('line') if isinstance(ref, dict) else None
+        if isinstance(line, bool) or not isinstance(line, int) or not 1 <= line <= len(lines):
+            errors.append('source anchor not found: ' + repr(ref))
+    return errors
+
+
+def register_candidate(finding):
+    """Register an AI finding as a candidate only; approval fields are never taken from the input."""
+    c = {k: v for k, v in finding.items() if k not in ('status', 'approvedBy', 'approvedAt')}
+    c.update(status='candidate', approvedBy=None, approvedAt=None, autoApproved=False)
+    return c
+
+
+def falsification_outcome(bundle, falsification_succeeded):
+    """Failed falsification never rejects the candidate; it goes to human review."""
+    bundle = dict(bundle)
+    bundle['falsification'] = 'succeeded' if falsification_succeeded else 'failed'
+    bundle['proposedDisposition'] = 'human_review'
+    bundle['autoRejected'] = False
+    return bundle
+
+
+def review_verdict(reviewed_digest, current_digest, *, human_approved=False, revised_by_ai=False):
+    """Pass requires human approval on the unchanged input; AI edits cannot create a pass."""
+    if revised_by_ai or current_digest != reviewed_digest:
+        return 'stale' if human_approved else 'unknown'
+    return 'passed' if human_approved else 'unknown'

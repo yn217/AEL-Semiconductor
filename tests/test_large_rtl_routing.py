@@ -2,7 +2,7 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import Future, ThreadPoolExecutor
-from threading import Event
+from threading import Barrier, Event, Lock
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -17,6 +17,336 @@ from serve import State
 
 
 class LargeRtlRoutingTest(unittest.TestCase):
+    def test_oversized_manifest_is_rejected_before_rtl_analysis(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'large.sv'
+            path.write_bytes(b'module top; endmodule\n')
+            source = open_source(path)
+            model = SimpleNamespace(records={
+                'ART-RTL': dict(id='ART-RTL', kind='Artifact', artifactKind='rtl',
+                                path='rtl/' + 'x' * (256 * 1024)),
+                'REQ-ONE': dict(kind='Requirement', title='Check', statement='Behavior')},
+                sources={'ART-RTL': source}, config={'projectId': 'IP-ONE'},
+                snapshot_id='snap', profile='default')
+            with self.assertRaisesRegex(ValueError, 'source manifest context exceeds'):
+                prepare_rtl_task(model, 'ART-RTL', 'TASK-ONE', ['REQ-ONE'])
+
+    def test_source_ordered_ranges_reuse_input_and_preserve_digest(self):
+        refs = tuple(ContextSlice("ART-RTL", f"RTL-{i:08d}", i, i + 1, "a" * 64)
+                     for i in range(5000))
+        self.assertIs(task_router._source_ordered_slices(refs), refs)
+        reversed_refs = tuple(reversed(refs))
+        self.assertEqual(tuple(task_router._source_ordered_slices(reversed_refs)), refs)
+        self.assertEqual(task_router._range_coordinate_digest(refs),
+                         task_router._range_coordinate_digest(reversed_refs))
+
+    def test_large_task_validation_can_be_cancelled(self):
+        refs = tuple(ContextSlice('ART-RTL', f'RTL-{i:08d}', i, i + 1, 'a' * 64)
+                     for i in range(4096))
+
+        class CancelDuringValidation:
+            checks = 0
+
+            def is_set(self):
+                self.checks += 1
+                return self.checks >= 2
+
+        with self.assertRaises(task_router.source_index.IndexCancelled):
+            TaskRequest('TASK-ONE', 'propose_rtl_links', 'PROJECT-ONE', 'snapshot', 'default',
+                        refs, cancel_event=CancelDuringValidation())
+        with self.assertRaises(task_router.source_index.IndexCancelled):
+            task_router._validate_slice_ids(tuple(reversed(refs)), CancelDuringValidation())
+
+    def test_packed_scope_rejects_unknown_ids_in_dense_and_sparse_plans(self):
+        refs = tuple(ContextSlice('ART-RTL', f'RTL-{i:08d}', i, i + 1, 'a' * 64)
+                     for i in range(4096))
+        for count in (2, 2048):
+            with self.subTest(count=count):
+                keys = [('ART-RTL', r.range_id) for r in refs[:count]]
+                keys.append(('ART-OTHER', 'RTL-00000000'))
+                with self.assertRaisesRegex(ValueError, 'unknown RTL routing range'):
+                    TaskRequest('TASK-ONE', 'propose_rtl_links', 'PROJECT-ONE', 'snapshot', 'default',
+                                refs, heavy_ranges=task_router.PackedHeavyRanges(keys))
+
+    def test_routing_scope_representation_switches_at_bound(self):
+        def keys(count):
+            return (("ART-RTL", f"RTL-1-{i:08d}") for i in range(count))
+        small = task_router.compact_heavy_ranges(keys(4096))
+        large = task_router.compact_heavy_ranges(keys(4097))
+        self.assertIsInstance(small, frozenset)
+        self.assertIsInstance(large, task_router.PackedHeavyRanges)
+        self.assertEqual(large, frozenset(keys(4097)))
+        self.assertIn(("ART-RTL", "RTL-1-00004096"), large)
+        self.assertNotIn(("ART-RTL", "RTL-1-00004097"), large)
+
+    def test_packed_heavy_ranges_preserve_routing_and_digest(self):
+        from dataclasses import replace
+        refs = tuple(ContextSlice("ART-RTL", f"RTL-1-{i:08d}", i, i+1, "a"*64)
+                     for i in range(10000))
+        keys = frozenset((ref.artifact_id, ref.range_id) for i, ref in enumerate(refs) if i % 3 == 0)
+        packed = task_router.PackedHeavyRanges(iter(keys))
+        self.assertEqual(packed, keys)
+        self.assertEqual(len(packed), len(keys))
+        self.assertNotIn(("ART-RTL", "RTL-1-00000001"), packed)
+        task = TaskRequest("TASK-ONE", "propose_rtl_links", "PROJECT-ONE", "snapshot", "default",
+                           refs, heavy_ranges=keys)
+        compact = replace(task, heavy_ranges=packed)
+        self.assertEqual(compact.digest, task.digest)
+        providers = [ProviderSpec(name, name, frozenset({task.kind}), 1000000,
+                                  frozenset({"internal"}), is_local=True) for name in ("ASTRA", "OTHER")]
+        router = TaskRouter(large_context_threshold=1)
+        self.assertEqual(router.plan(compact, providers), router.plan(task, providers))
+        with self.assertRaises(AttributeError):
+            packed._count = 0
+
+    def test_sparse_lexical_windows_match_identifier_oracle(self):
+        import random
+        import re
+        rng = random.Random(42)
+        identifier = re.compile(rb"(?<![A-Za-z0-9_$])ready(?![A-Za-z0-9_$])")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "random.sv"
+            for _ in range(25):
+                raw = b"".join(rng.choice((b" ready ", b" xready ", b" ready_extra ",
+                                           b" x ", b"\n", b" " * 1000)) for _ in range(300))
+                path.write_bytes(raw)
+                source = open_source(path)
+                refs, end = [], 0
+                for start in sorted(rng.sample(range(len(raw) - 100), 20)):
+                    if start < end:
+                        continue
+                    end = start + rng.randint(1, 100)
+                    refs.append(ContextSlice("ART-RTL", f"R-{len(refs)}", start, end, "a" * 64))
+                matches = list(identifier.finditer(raw))
+                expected = []
+                for ref in refs:
+                    for match in matches:
+                        if ref.start_byte <= match.start() < ref.end_byte:
+                            expected.append(("ready", match.start(), match.end()))
+                            break
+                self.assertEqual(list(task_router.large_rtl_search_hints(None, source, refs, {"ready"})),
+                                 expected)
+
+    def test_sparse_lexical_windows_skip_unselected_bytes(self):
+        from contextlib import contextmanager
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "sparse.sv"
+            gap = 2 * 1024 * 1024
+            raw = b" ready " + b" " * gap + b" xready ready " + b" " * gap + b" ready "
+            path.write_bytes(raw)
+            source = open_source(path)
+            middle = raw.index(b" xready")
+            last = raw.rindex(b" ready ")
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, 7, "a" * 64),
+                    ContextSlice("ART-RTL", "R-TWO", middle + 2, middle + 14, "b" * 64),
+                    ContextSlice("ART-RTL", "R-THREE", last, len(raw), "c" * 64))
+            reads = []
+            class CountedStream:
+                def __init__(self, stream):
+                    self.stream = stream
+                def __getattr__(self, name):
+                    return getattr(self.stream, name)
+                def read(self, size=-1):
+                    data = self.stream.read(size)
+                    reads.append(len(data))
+                    return data
+            class CountedPath:
+                def stat(self):
+                    return path.stat()
+                @contextmanager
+                def open(self, mode):
+                    with path.open(mode) as stream:
+                        yield CountedStream(stream)
+            source.path = CountedPath()
+            hints = task_router.large_rtl_search_hints(None, source, refs, {"ready"})
+            self.assertEqual([start for _, start, _ in hints], [1, middle + 8, last + 1])
+            self.assertLess(sum(reads), 2048)
+
+    def test_dense_range_validation_and_sparse_fallback(self):
+        refs = tuple(ContextSlice("ART-RTL", f"RTL-{i:08d}", i, i + 1, "a" * 64) for i in range(4096))
+        dense = task_router._validate_slice_ids(refs)["ART-RTL"]
+        self.assertIsInstance(dense, task_router._SortedRangeIds)
+        self.assertIn("RTL-00004095", dense)
+        self.assertNotIn("RTL-00004096", dense)
+        self.assertNotIn(1, dense)
+        shuffled = task_router._validate_slice_ids(tuple(reversed(refs)))["ART-RTL"]
+        self.assertIsInstance(shuffled, task_router._DenseRangeIds)
+        self.assertIn("RTL-00004095", shuffled)
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            task_router._validate_slice_ids((*refs[:-1], refs[0]))
+        sparse = (*refs[:-1], ContextSlice("ART-RTL", "RTL-00009000", 9000, 9001, "a" * 64))
+        self.assertIn("RTL-00009000", task_router._validate_slice_ids(sparse)["ART-RTL"])
+        self.assertIsInstance(task_router._validate_slice_ids(tuple(reversed(sparse)))["ART-RTL"], set)
+
+    def test_file_scan_lookahead_is_bounded_and_ordered(self):
+        release, window_done, lock = Event(), Event(), Lock()
+        started = []
+        def scan(index):
+            with lock:
+                started.append(index)
+                if len(started) == 8:
+                    window_done.set()
+            if index == 0 and not release.wait(5):
+                raise TimeoutError("first scan was not released")
+            return index
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            result = executor.submit(lambda: list(task_router._bounded_rtl_scans(list(range(100)), scan, Event())))
+            try:
+                self.assertTrue(window_done.wait(3))
+                with lock:
+                    self.assertEqual(sorted(started), list(range(8)))
+            finally:
+                release.set()
+            self.assertEqual(result.result(timeout=5), list(range(100)))
+
+    def test_file_scan_streams_before_later_files_finish(self):
+        release, stop = Event(), Event()
+        def scan(index):
+            if index and not release.wait(5):
+                raise TimeoutError('later scan was not released')
+            return index
+        scans = task_router._bounded_rtl_scans(list(range(20)), scan, stop)
+        try:
+            self.assertEqual(next(scans), 0)
+        finally:
+            release.set()
+            scans.close()
+        self.assertTrue(stop.is_set())
+
+    def test_multi_file_planning_scans_independently_and_keeps_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sources = {}
+            for artifact in ("ART-A", "ART-B"):
+                path = Path(tmp) / (artifact + ".sv")
+                path.write_bytes(("module " + artifact.replace("-", "_") + "; endmodule\n").encode())
+                sources[artifact] = open_source(path)
+            model = SimpleNamespace(
+                records={**{key: dict(id=key, kind="Artifact", artifactKind="rtl") for key in sources},
+                         "REQ-ONE": dict(kind="Requirement", title="One", statement="Check",
+                                         applicability=dict(profiles=["default"]))},
+                sources=sources, sv_indexes={}, sv_unit_ranges={},
+                config={"projectId": "IP-ONE"}, snapshot_id="snap", profile="default")
+            barrier = Barrier(2)
+
+            def scan(root, source, slices, words, cancel, **kwargs):
+                barrier.wait(timeout=5)
+                return []
+
+            with (patch.object(task_router, "RTL_STREAM_PLAN_BYTES", 8),
+                  patch.object(task_router, "_rtl_planning_units", return_value={}),
+                  patch.object(task_router, "large_rtl_search_hints", side_effect=scan),
+                  patch.object(task_router, "selected_module_dependency_hints", return_value=[])):
+                task, context = prepare_rtl_task(model, ["ART-A", "ART-B"], "TASK-ONE",
+                                                 ["REQ-ONE"], max_slice_bytes=64)
+            self.assertTrue(context.complete)
+            self.assertEqual([ref.artifact_id for ref in task.slices], ["ART-A", "ART-B"])
+
+    def test_multi_file_planning_cancels_other_scans_on_failure(self):
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            sources = {}
+            for artifact in ("ART-A", "ART-B"):
+                path = Path(tmp) / (artifact + ".sv")
+                path.write_bytes(("module " + artifact.replace("-", "_") + "; endmodule\n").encode())
+                sources[artifact] = open_source(path)
+            model = SimpleNamespace(
+                records={**{key: dict(id=key, kind="Artifact", artifactKind="rtl") for key in sources},
+                         "REQ-ONE": dict(kind="Requirement", title="One", statement="Check",
+                                         applicability=dict(profiles=["default"]))},
+                sources=sources, sv_indexes={}, sv_unit_ranges={},
+                config={"projectId": "IP-ONE"}, snapshot_id="snap", profile="default")
+            barrier, stopped = Barrier(2), Event()
+
+            def scan(root, source, slices, words, cancel, **kwargs):
+                barrier.wait(timeout=5)
+                if source.path.name == "ART-A.sv":
+                    raise ValueError("scan failed")
+                deadline = time.monotonic() + 5
+                while not cancel.is_set() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                if cancel.is_set():
+                    stopped.set()
+                raise task_router.source_index.IndexCancelled("scan canceled")
+
+            with (patch.object(task_router, "RTL_STREAM_PLAN_BYTES", 8),
+                  patch.object(task_router, "_rtl_planning_units", return_value={}),
+                  patch.object(task_router, "large_rtl_search_hints", side_effect=scan)):
+                with self.assertRaisesRegex(ValueError, "scan failed"):
+                    prepare_rtl_task(model, ["ART-A", "ART-B"], "TASK-ONE", ["REQ-ONE"], max_slice_bytes=64)
+            self.assertTrue(stopped.is_set())
+
+    def test_concurrent_lexical_search_retries_after_owner_cancellation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rtl.sv"
+            path.write_bytes(b"assign ready = 1;\n")
+            source = open_source(path)
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, source.stamp[2], "a"*64),)
+            entered, waiting, release, canceled = Event(), Event(), Event(), Event()
+            calls = []
+
+            class ObservedFuture(Future):
+                def result(self, timeout=None):
+                    waiting.set()
+                    return super().result(timeout)
+
+            def scan(root, source, slices, words, cancel_event, **kwargs):
+                calls.append(1)
+                if len(calls) == 1:
+                    entered.set()
+                    if not release.wait(5):
+                        raise TimeoutError()
+                    if cancel_event.is_set():
+                        raise task_router.source_index.IndexCancelled("canceled")
+                return [("ready", 7, 12)]
+
+            with (patch.object(task_router, "Future", ObservedFuture),
+                  patch.object(task_router, "_large_rtl_search_hints", side_effect=scan)):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    first = pool.submit(task_router.large_rtl_search_hints, None, source, refs, {"ready"}, canceled)
+                    self.assertTrue(entered.wait(3))
+                    second = pool.submit(task_router.large_rtl_search_hints, None, source, refs, {"ready"})
+                    try:
+                        self.assertTrue(waiting.wait(3))
+                        canceled.set()
+                    finally:
+                        release.set()
+                    with self.assertRaises(task_router.source_index.IndexCancelled):
+                        first.result(timeout=3)
+                    self.assertEqual(second.result(timeout=3), [("ready", 7, 12)])
+            self.assertEqual(len(calls), 2)
+
+    def test_concurrent_lexical_search_shares_scan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rtl.sv"
+            path.write_bytes(b"assign ready = 1;\n")
+            source = open_source(path)
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, source.stamp[2], "a"*64),)
+            entered, waiting, release = Event(), Event(), Event()
+
+            class ObservedFuture(Future):
+                def result(self, timeout=None):
+                    waiting.set()
+                    return super().result(timeout)
+
+            def scan(*args, **kwargs):
+                entered.set()
+                if not release.wait(5):
+                    raise TimeoutError()
+                return [("ready", 7, 12)]
+
+            with (patch.object(task_router, "Future", ObservedFuture),
+                  patch.object(task_router, "_large_rtl_search_hints", side_effect=scan) as search):
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    first = pool.submit(task_router.large_rtl_search_hints, None, source, refs, {"ready"})
+                    self.assertTrue(entered.wait(3))
+                    second = pool.submit(task_router.large_rtl_search_hints, None, source, refs, {"ready"})
+                    try:
+                        self.assertTrue(waiting.wait(3))
+                    finally:
+                        release.set()
+                    self.assertEqual(first.result(timeout=3), second.result(timeout=3))
+                self.assertEqual(search.call_count, 1)
+
     def test_rtl_windows_prefer_complete_lines_and_preserve_long_utf8(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'large.sv'
@@ -79,6 +409,40 @@ class LargeRtlRoutingTest(unittest.TestCase):
             self.assertEqual(task.slices[0].start_byte, 0)
             self.assertEqual(task.slices[-1].end_byte, source.stamp[2])
 
+    def test_default_threshold_streams_sub_mebibyte_rtl(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'medium.sv'
+            path.write_bytes(b'module first;\n' + b'assign a = b;\n' * 45000 + b'endmodule\n')
+            source = open_source(path)
+            self.assertLess(source.stamp[2], 1024 * 1024)
+            self.assertGreater(source.stamp[2], task_router.RTL_STREAM_PLAN_BYTES)
+            model = SimpleNamespace(records={
+                'ART-RTL': dict(id='ART-RTL', kind='Artifact', artifactKind='rtl'),
+                'REQ-ONE': dict(kind='Requirement', title='Check', statement='Behavior')},
+                sources={'ART-RTL': source}, sv_indexes={}, sv_unit_ranges={},
+                config={'projectId': 'IP-ONE'}, snapshot_id='snap', profile='default')
+            with patch('sv_adapter.parse', side_effect=AssertionError('full AST must not run')):
+                task, context = prepare_rtl_task(model, 'ART-RTL', 'TASK-ONE', ['REQ-ONE'])
+            self.assertTrue(context.complete)
+            self.assertEqual(context.strategy, 'lexical_module_packed')
+            self.assertEqual(sum(ref.size_bytes for ref in task.slices), source.stamp[2])
+
+    def test_unterminated_unit_keeps_source_as_byte_windows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'unfinished.sv'
+            path.write_bytes(b'module complete; endmodule\nmodule unfinished;\nassign x = y;\n')
+            source = open_source(path)
+            model = SimpleNamespace(records={
+                'ART-RTL': dict(id='ART-RTL', kind='Artifact', artifactKind='rtl'),
+                'REQ-ONE': dict(kind='Requirement', title='Check', statement='Behavior')},
+                sources={'ART-RTL': source}, sv_indexes={}, sv_unit_ranges={},
+                config={'projectId': 'IP-ONE'}, snapshot_id='snap', profile='default')
+            with patch.object(task_router, 'RTL_STREAM_PLAN_BYTES', 32):
+                task, context = prepare_rtl_task(model, 'ART-RTL', 'TASK-ONE', ['REQ-ONE'])
+            self.assertTrue(context.complete)
+            self.assertEqual(context.strategy, 'fixed_byte_fallback')
+            self.assertEqual(sum(ref.size_bytes for ref in task.slices), source.stamp[2])
+
     def test_approved_links_prioritize_without_excluding_unlinked_ranges(self):
         span = dict(startLine=1, startColumn=21, endLine=1, endColumn=25)
         traces = [dict(id=t, relation="implemented_by", **{"from": {"id": "REQ"},
@@ -95,6 +459,35 @@ class LargeRtlRoutingTest(unittest.TestCase):
         refs = tuple(ContextSlice("RTL", f"R-{i}", i * 10, (i + 1) * 10, "a" * 64) for i in range(4))
         ordered = task_router.prioritize_rtl_slices(model, refs, [], known_spans=known)
         self.assertEqual(ordered, (refs[2], refs[0], refs[1], refs[3]))
+
+    def test_unused_declarations_skip_only_proven_unreferenced_seeds(self):
+        check = task_router._unused_rtl_declarations
+        raw = b"module m;\n  wire ready;\n  logic valid;\n  assign x = y;\nendmodule\n"
+        self.assertTrue(check(raw, {"ready", "valid"}))
+        self.assertFalse(check(raw, {"missing"}))
+        self.assertFalse(check(raw + b"assign x = ready;\n", {"ready"}))
+        self.assertTrue(check(raw + b"// ready \"quoted\" \\ path\n", {"ready"}))
+        self.assertFalse(check(raw + b'initial $display("// ready");\n', {"ready"}))
+        self.assertFalse(check(raw + b"`include \"other.svh\"\n", {"ready"}))
+        self.assertFalse(check(b"wire ready = x;\n", {"ready"}))
+        self.assertFalse(check(raw + b"\\escaped ", {"ready"}))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "rtl.sv"
+            path.write_bytes(raw)
+            source = open_source(path)
+            pos = raw.index(b"ready")
+            with patch("sv_adapter.parse_module", side_effect=AssertionError("unnecessary AST")):
+                hints = task_router.selected_module_dependency_hints(
+                    None, source, [("m", 0, len(raw))], [("ready", pos, pos + 5)], {"ready"})
+            self.assertEqual(hints, [])
+            # A cached-project path must also avoid importing the native parser
+            # when all selected seeds are unused declarations.
+            with patch.dict(sys.modules, {"pyslang": None}), \
+                 patch("importlib.metadata.version", return_value="11.0.0"), \
+                 patch("sv_adapter.parse_module", side_effect=AssertionError("unnecessary AST")):
+                hints = task_router.selected_module_dependency_hints(
+                    Path(tmp), source, [("m", 0, len(raw))], [("ready", pos, pos + 5)], {"ready"})
+            self.assertEqual(hints, [])
 
     def test_dependency_budget_prefers_distinct_requirement_terms(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -153,6 +546,38 @@ class LargeRtlRoutingTest(unittest.TestCase):
                     root, source, modules, [("full", full, full + 4)], {"full"})
                 self.assertTrue(any(raw[a:b] == b"guarded <= data" for _, a, b in control))
 
+    def test_saturated_windows_skip_unneeded_bytes_and_keep_boundaries(self):
+        from contextlib import contextmanager
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "skip.sv"
+            boundary = 2 * 1024 * 1024
+            raw = b"ready " + b" " * (boundary - 7) + b"xready ready " + b" " * 1024
+            path.write_bytes(raw)
+            source = open_source(path)
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, boundary, "a" * 64),
+                    ContextSlice("ART-RTL", "R-TWO", boundary, len(raw), "b" * 64))
+            reads = []
+            class CountedStream:
+                def __init__(self, stream):
+                    self.stream = stream
+                def __getattr__(self, name):
+                    return getattr(self.stream, name)
+                def read(self, size=-1):
+                    data = self.stream.read(size)
+                    reads.append(len(data))
+                    return data
+            class CountedPath:
+                def stat(self):
+                    return path.stat()
+                @contextmanager
+                def open(self, mode):
+                    with path.open(mode) as stream:
+                        yield CountedStream(stream)
+            source.path = CountedPath()
+            hints = task_router.large_rtl_search_hints(None, source, refs, {"ready"})
+            self.assertEqual([start for _, start, _ in hints], [0, boundary + 6])
+            self.assertLess(sum(reads), boundary // 2)
+
     def test_large_lexical_hints_cross_blocks_and_recover_cache(self):
         import sqlite3
         from contextlib import closing
@@ -178,6 +603,40 @@ class LargeRtlRoutingTest(unittest.TestCase):
                 canceled.set()
                 with self.assertRaises(task_router.source_index.IndexCancelled):
                     task_router.large_rtl_search_hints(root, source, refs, {"ready"}, canceled)
+
+    def test_many_common_prefix_words_match_whole_identifiers_across_blocks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "prefix.sv"
+            words = {f"common_signal_{i:04}" for i in range(256)}
+            raw = (b" " * (256 * 1024 - 5) + b"common_signal_0001 "
+                   b"common_signal_0002_extra common_signal_0255\n")
+            path.write_bytes(raw)
+            source = open_source(path)
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, len(raw), "a" * 64),)
+            hints = task_router.large_rtl_search_hints(None, source, refs, words)
+            self.assertEqual([name for name, _, _ in hints], ["common_signal_0001", "common_signal_0255"])
+            for name, start, end in hints:
+                self.assertEqual(raw[start:end].decode(), name)
+
+    def test_partition_coordinate_digest_reused_for_warm_search(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root / "sample.sv"
+            path.write_bytes(b"assign ready = 1;\n")
+            source = open_source(path)
+            refs = (ContextSlice("ART-RTL", "R-ONE", 0, source.stamp[2], "a" * 64),)
+            context = task_router.ContextSliceSet(refs, source.stamp[2], source.stamp[2], True)
+            with patch.object(task_router.source_index, "cache_dir", return_value=root):
+                digest = context.coordinate_digest
+                expected = task_router.large_rtl_search_hints(root, source, refs, {"ready"})
+                with patch.object(task_router, "_range_coordinate_digest", side_effect=AssertionError):
+                    self.assertEqual(context.coordinate_digest, digest)
+                    actual = task_router.large_rtl_search_hints(
+                        root, source, refs, {"ready"}, coordinate_digest=context.coordinate_digest)
+                self.assertEqual([list(item) for item in expected], actual)
+                changed = task_router.ContextSliceSet(
+                    (ContextSlice("ART-RTL", "R-ONE", 0, 5, "a" * 64),), 5, 5, True)
+                self.assertNotEqual(digest, changed.coordinate_digest)
 
     def test_cached_and_fresh_plan_have_same_priority(self):
         import model_loader
@@ -256,11 +715,58 @@ class LargeRtlRoutingTest(unittest.TestCase):
         with self.assertRaises(task_router.source_index.IndexCancelled):
             task_router.prioritize_rtl_slices(model, refs, [], canceled)
 
+    def test_large_priority_view_does_not_retain_generated_slices(self):
+        from collections.abc import Sequence
+        from weakref import WeakSet
+
+        class TrackedSlice(ContextSlice):
+            pass
+
+        class GeneratedSlices(Sequence):
+            def __init__(self):
+                self.live = WeakSet()
+
+            def __len__(self):
+                return 5000
+
+            def __getitem__(self, index):
+                if not 0 <= index < len(self):
+                    raise IndexError(index)
+                item = TrackedSlice("ART-RTL", f"RANGE-{index:08d}", index * 10,
+                                    (index + 1) * 10, "a" * 64)
+                self.live.add(item)
+                return item
+
+        refs = GeneratedSlices()
+        self.assertIs(task_router.prioritize_rtl_slices(SimpleNamespace(), refs, []), refs)
+        ordered = task_router.prioritize_rtl_slices(SimpleNamespace(), refs, [],
+                                                   known_spans={"ART-RTL": [(49990, 50000)]})
+        self.assertEqual(len(refs.live), 0)
+        self.assertEqual(len(ordered), 5000)
+        self.assertEqual(ordered[0].range_id, "RANGE-00004999")
+        self.assertEqual(ordered[-1].range_id, "RANGE-00004998")
+        self.assertEqual([r.range_id for r in ordered[:3]],
+                         ["RANGE-00004999", "RANGE-00000000", "RANGE-00000001"])
+
+    def test_concatenated_slice_views_preserve_boundaries(self):
+        view = task_router._ConcatenatedSlices([(), (1, 2), (), (3,), ()])
+        self.assertEqual(tuple(view), (1, 2, 3))
+        self.assertEqual(view[-1], 3)
+        self.assertEqual(view[1:], (2, 3))
+        self.assertEqual(view[::-1], (3, 2, 1))
+        with self.assertRaises(IndexError):
+            _ = view[3]
+        with self.assertRaises(IndexError):
+            _ = view[-4]
+
     def test_live_routes_exclude_missing_adapters(self):
         caps, sensitivity = frozenset({"propose_rtl_links"}), frozenset({"internal"})
         astra = ProviderSpec("ASTRA", "astra", caps, 850000, sensitivity)
         other = ProviderSpec("MODEL-B", "other", caps, 524288, sensitivity)
         state = SimpleNamespace(task_providers=(astra, other), task_adapters={"MODEL-B": object()})
+        from threading import Lock
+        state.provider_load_lock = Lock()
+        state.provider_load = {}
         router = TaskRouter()
         def task(size):
             return TaskRequest("TASK-ONE", "propose_rtl_links", "IP-ONE", "snap", "default",
@@ -327,10 +833,14 @@ class LargeRtlRoutingTest(unittest.TestCase):
                                          applicability=dict(profiles=["default"]))},
                 sources=sources, sv_indexes={key: SimpleNamespace(parseLevel="L1", nodes=[]) for key in sources},
                 sv_unit_ranges={}, config={"projectId": "IP-ONE"}, snapshot_id="snap", profile="default")
-            with patch.object(task_router, "rtl_context_slices", wraps=task_router.rtl_context_slices) as partition:
+            with patch.object(task_router, "rtl_context_slices", wraps=task_router.rtl_context_slices) as partition, \
+                    patch.object(task_router, '_rekey_rtl_context', wraps=task_router._rekey_rtl_context) as rekey:
                 first, _ = prepare_rtl_task(model, ["ART-A", "ART-B"], "TASK-ONE", ["REQ-ONE"], max_slice_bytes=16)
                 second, _ = prepare_rtl_task(model, ["ART-B", "ART-A"], "TASK-TWO", ["REQ-ONE"], max_slice_bytes=16)
+                repeated, _ = prepare_rtl_task(model, ["ART-A", "ART-B"], "TASK-THREE", ["REQ-ONE"], max_slice_bytes=16)
             self.assertEqual(partition.call_count, 2)
+            self.assertEqual(rekey.call_count, 2)
+            self.assertEqual(first.slices, repeated.slices)
             for request, order in ((first, ("ART-A", "ART-B")), (second, ("ART-B", "ART-A"))):
                 for index, artifact in enumerate(order, 1):
                     refs = [r for r in request.slices if r.artifact_id == artifact]

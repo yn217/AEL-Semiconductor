@@ -1,0 +1,108 @@
+const keywords=new Set(('module endmodule interface endinterface package endpackage import export ' +
+  'assign logic wire reg input output inout parameter localparam always always_ff always_comb always_latch ' +
+  'if else begin end case endcase default for generate endgenerate function endfunction task endtask ' +
+  'assert assume cover property endproperty sequence endsequence posedge negedge disable iff typedef struct enum ' +
+  'class endclass extends virtual task endtask rand constraint endgroup covergroup coverpoint cross').split(' '))
+const builtinTypes=new Set(('logic wire reg bit byte shortint int longint integer time realtime real shortreal '+
+  'string chandle event void signed unsigned').split(' '))
+
+// Display-only lexical coloring. Offsets are UTF-16 offsets for DOM slicing.
+// This lexer does not resolve symbols or establish source anchors.
+export function svLineTokens(text,state={block:false}){
+  const tokens=[]
+  const lex=/\\[^\s]+|`[A-Za-z_$][A-Za-z0-9_$]*|\/\/|\/\*|"|(?:\b[0-9][0-9_]*)?'[sS]?[bBoOdDhH][0-9a-fA-F_xXzZ?]+|'[01xXzZ]|[A-Za-z_$][A-Za-z0-9_$]*|\b[0-9][0-9_]*/g
+  let pos=0
+  function add(start,end,kind){if(end>start)tokens.push({start,end,kind})}
+  function stringEnd(start){
+    let end=start
+    state.string=false
+    while(end<text.length){
+      if(text[end]==='\\'){
+        if(end+1===text.length){state.string=true;return text.length}
+        end+=2;continue
+      }
+      if(text[end++]==='"')break
+    }
+    return end
+  }
+  if(state.string){const end=stringEnd(0);add(0,end,'string');pos=end}
+  while(pos<text.length){
+    if(state.block){
+      const close=text.indexOf('*/',pos), end=close<0?text.length:close+2
+      add(pos,end,'comment');pos=end;state.block=close<0;continue
+    }
+    lex.lastIndex=pos
+    const match=lex.exec(text)
+    if(!match)break
+    const start=match.index, token=match[0]
+    pos=lex.lastIndex
+    if(token==='//'){add(start,text.length,'comment');break}
+    if(token==='/*'){
+      const close=text.indexOf('*/',pos), end=close<0?text.length:close+2
+      add(start,end,'comment');pos=end;state.block=close<0;continue
+    }
+    if(token==='"'){
+      const end=stringEnd(pos)
+      add(start,end,'string');pos=end;continue
+    }
+    if(token.startsWith('`'))add(start,pos,'macro')
+    else if(builtinTypes.has(token))add(start,pos,'type')
+    else if(keywords.has(token))add(start,pos,'keyword')
+    else if(/^[0-9']/.test(token))add(start,pos,'number')
+    else if(token.startsWith('$'))add(start,pos,'system')
+  }
+  return tokens
+}
+
+export function svWindowTokens(rows){
+  const state={block:false}
+  return rows.map(row=>svLineTokens(row,state))
+}
+
+export function svWindowAnalysis(rows,initial={}){
+  const state={block:!!initial.block,string:!!initial.string}, states=[], tokens=[]
+  for(const row of rows){
+    states.push({block:state.block,string:state.string})
+    tokens.push(svLineTokens(row,state))
+  }
+  return {states,tokens}
+}
+
+const tokenKinds=['keyword','number','system','comment','string','type','macro']
+
+// Transfer one buffer per column group instead of cloning an object per token.
+export function packSvAnalysis({states,tokens}){
+  const offsets=new Uint32Array(tokens.length+1)
+  let count=0
+  for(let i=0;i<tokens.length;i++){offsets[i]=count;count+=tokens[i].length}
+  offsets[tokens.length]=count
+  const data=new Uint32Array(count*3)
+  let at=0
+  for(const row of tokens)for(const token of row){
+    data[at++]=token.start;data[at++]=token.end;data[at++]=tokenKinds.indexOf(token.kind)
+  }
+  return {states,offsets,data}
+}
+
+export function unpackSvAnalysis({states,offsets,data}){
+  const tokens=[]
+  for(let i=0;i+1<offsets.length;i++)tokens.push(data.subarray(offsets[i]*3,offsets[i+1]*3))
+  return {states,tokens}
+}
+
+export function renderSvSlice(text,tokens,start,end,escape){
+  const packed=ArrayBuffer.isView(tokens), count=packed?tokens.length/3:tokens.length
+  const tokenEnd=i=>packed?tokens[i*3+1]:tokens[i].end
+  let lo=0,hi=count
+  while(lo<hi){const mid=(lo+hi)>>>1;if(tokenEnd(mid)<=start)lo=mid+1;else hi=mid}
+  let cursor=start, html=''
+  for(let i=lo;i<count;i++){
+    const token=packed?null:tokens[i], begin=packed?tokens[i*3]:token.start
+    if(begin>=end)break
+    const kind=packed?tokenKinds[tokens[i*3+2]]:token.kind
+    const a=Math.max(cursor,begin), b=Math.min(end,tokenEnd(i))
+    html+=escape(text.slice(cursor,a))+'<span class="sv-'+kind+'">'+escape(text.slice(a,b))+'</span>'
+    cursor=b
+  }
+  return html+escape(text.slice(cursor,end))
+}

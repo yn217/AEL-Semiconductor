@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import unittest
 
-CSS = (Path(__file__).resolve().parents[1] / "viewer/style.css").read_text("utf8")
+CSS = (Path(__file__).resolve().parents[1] / "viewer/styles/style.css").read_text("utf8")
 
 
 def rgb(value):

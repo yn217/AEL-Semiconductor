@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RTL intent extraction candidate draft (docs/84 7.1)",
+  "oneOf": [
+    {"$ref": "#/$defs/extractionTarget"},
+    {"$ref": "#/$defs/implementedBehaviorCandidate"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"},
+    "scopeState": {"enum": ["absent", "present", "unknown"]},
+    "refList": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "span": {
+      "type": "object",
+      "properties": {
+        "artifactId": {"$ref": "#/$defs/id"},
+        "snapshotId": {"$ref": "#/$defs/id"},
+        "byteStart": {"type": "integer", "minimum": 0},
+        "byteEnd": {"type": "integer", "minimum": 1},
+        "contentDigest": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      },
+      "required": ["artifactId", "snapshotId", "byteStart", "byteEnd", "contentDigest"],
+      "additionalProperties": false
+    },
+    "symbolRef": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "width": {"type": ["integer", "null"], "minimum": 1},
+        "widthSource": {"enum": ["syntax_literal", "elaborated", "unknown"]}
+      },
+      "required": ["name", "width", "widthSource"],
+      "additionalProperties": false
+    },
+    "extractionTarget": {
+      "type": "object",
+      "properties": {
+        "kind": {"const": "rtl_extraction_target"},
+        "snapshotId": {"$ref": "#/$defs/id"},
+        "profileId": {"$ref": "#/$defs/id"},
+        "instanceRef": {"type": ["string", "null"], "minLength": 1},
+        "processRef": {"type": ["string", "null"], "minLength": 1},
+        "symbolRefs": {"type": "array", "items": {"$ref": "#/$defs/symbolRef"}},
+        "parseLevel": {"enum": ["L0", "L1", "L1-selective", "L1-partial", "elaborated"]},
+        "elaboratedIrRef": {"$ref": "#/$defs/id"},
+        "coveredScope": {
+          "type": "object",
+          "properties": {
+            "blackbox": {"$ref": "#/$defs/scopeState"},
+            "encrypted": {"$ref": "#/$defs/scopeState"},
+            "unexpandedGenerate": {"$ref": "#/$defs/scopeState"},
+            "dynamicCall": {"$ref": "#/$defs/scopeState"}
+          },
+          "required": ["blackbox", "encrypted", "unexpandedGenerate", "dynamicCall"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["kind", "snapshotId", "profileId", "instanceRef", "symbolRefs", "parseLevel", "coveredScope"],
+      "additionalProperties": false
+    },
+    "implementedBehaviorCandidate": {
+      "type": "object",
+      "properties": {
+        "kind": {"const": "implemented_behavior_candidate"},
+        "id": {"$ref": "#/$defs/id"},
+        "origin": {"const": "rtl_observation"},
+        "guardRefs": {"$ref": "#/$defs/refList"},
+        "readRefs": {"$ref": "#/$defs/refList"},
+        "writeRefs": {"$ref": "#/$defs/refList"},
+        "effectRefs": {"$ref": "#/$defs/refList"},
+        "timing": {"enum": ["sequential_nba", "combinational", "unknown"]},
+        "sourceSpans": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/span"}},
+        "parseQuality": {"enum": ["complete", "partial", "syntax_only", "unknown"]},
+        "limitations": {"$ref": "#/$defs/refList"},
+        "matchedRequirementRefs": {"$ref": "#/$defs/refList"}
+      },
+      "required": ["kind", "id", "origin", "guardRefs", "readRefs", "writeRefs", "effectRefs", "timing",
+                   "sourceSpans", "parseQuality", "limitations", "matchedRequirementRefs"],
+      "additionalProperties": false
+    }
+  }
+}

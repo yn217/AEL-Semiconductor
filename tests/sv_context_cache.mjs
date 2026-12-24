@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createSvContextCache} from '../viewer/source-window.mjs'
+import {createSvContextCache} from '../viewer/features/spec-rtl/source-window.mjs'
 
 const file={id:'RTL',hash:'v1'}, calls=[]
 let finish
@@ -37,4 +37,25 @@ await new Promise(resolve=>setTimeout(resolve,0))
 const retry=cache.read(file,40)
 finish.resolve({recovered:true})
 assert.deepEqual(await retry,{recovered:true})
+
+const flights=[]
+const shared=createSvContextCache((file,line,signal)=>new Promise((resolve,reject)=>{
+  flights.push({signal,resolve,reject})
+}))
+const firstController=new AbortController(), secondController=new AbortController()
+const first=shared.read(file,100,firstController.signal)
+const second=shared.read(file,100,secondController.signal)
+assert.equal(flights.length,1)
+firstController.abort()
+await assert.rejects(first,{name:'AbortError'})
+assert.equal(flights[0].signal.aborted,false)
+secondController.abort()
+await assert.rejects(second,{name:'AbortError'})
+assert.equal(flights[0].signal.aborted,true)
+const replacement=shared.read(file,100)
+assert.equal(flights.length,2)
+flights[0].resolve({stale:true})
+flights[1].resolve({fresh:true})
+assert.deepEqual(await replacement,{fresh:true})
+assert.deepEqual(await shared.read(file,100),{fresh:true})
 console.log('SV context cache: PASS')

@@ -1,0 +1,17 @@
+{
+  "command": "python -B tests/benchmark_requirement_sources.py --anchors 100000 --samples 30",
+  "baseCommit": "f54f1f9",
+  "sourceNote": "Measured with range grouping moved outside the shared lock in the working tree.",
+  "python": "3.10.9",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "anchors": 100000,
+  "coldIndexAndWindowMs": 804.3439999455586,
+  "warmWindows": {
+    "samples": 30,
+    "p50Ms": 0.8661000756546855,
+    "p95Ms": 1.0708000045269728,
+    "maxMs": 1.1777000036090612
+  },
+  "maxWireBytes": 6144,
+  "scope": "Core paint index and binary window only; excludes HTTP, browser rendering and initial BrowseIndex construction."
+}

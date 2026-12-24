@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><title>SV Worker probe</title>
+<body>
+<button id="run">Worker 30回計測</button>
+<p id="result" role="status" aria-live="polite">計測待機中</p>
+<script type="module">
+import {createSvAnalysisPool} from '../viewer/rendering/sv-lex-jobs.mjs'
+import {renderSvSlice,svWindowAnalysis} from '../viewer/rendering/sv-lex.mjs'
+const rows=Array.from({length:256},(_,i)=>('`WIDTH logic signal_'+i+" = 8'hAF; ").repeat(12))
+const reference=svWindowAnalysis(rows)
+const output=document.querySelector('#result'),button=document.querySelector('#run')
+button.onclick=async()=>{
+  button.disabled=true
+  let created=0
+  const pool=createSvAnalysisPool(()=>{
+    created++
+    return new Worker('../viewer/workers/sv-lex-worker.mjs',{type:'module'})
+  })
+  try{
+    const times=[]
+    for(let i=0;i<30;i++){
+      const start=performance.now(),analysis=await pool.prepare(rows,{})
+      times.push(performance.now()-start)
+      if(!ArrayBuffer.isView(analysis.tokens[0])||
+        renderSvSlice(rows[0],analysis.tokens[0],0,80,s=>s)!==
+        renderSvSlice(rows[0],reference.tokens[0],0,80,s=>s))throw Error('Token mismatch')
+    }
+    const warm=times.slice(1).sort((a,b)=>a-b)
+    output.textContent='Worker '+created+' 個 / 初回 '+times[0].toFixed(1)+' ms / warm 29回 p50 '+
+      warm[14].toFixed(1)+' ms / p95 '+warm[27].toFixed(1)+' ms / max '+warm[28].toFixed(1)+' ms'
+  }catch(error){output.textContent='失敗 '+error.message}
+  finally{pool.dispose();button.disabled=false}
+}
+</script>
+</body></html>

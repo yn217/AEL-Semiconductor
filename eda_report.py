@@ -7,6 +7,8 @@ import io
 import json
 from pathlib import Path
 
+import eda_capability
+
 UNITS = {
     "Hz": ("frequency", "1"), "kHz": ("frequency", "1e3"), "MHz": ("frequency", "1e6"), "GHz": ("frequency", "1e9"),
     "s": ("time", "1"), "ms": ("time", "1e-3"), "us": ("time", "1e-6"), "ns": ("time", "1e-9"), "ps": ("time", "1e-12"),
@@ -15,6 +17,7 @@ UNITS = {
     "cycles": ("cycles", "1"), "count": ("count", "1"), "%": ("ratio", ".01"), "ratio": ("ratio", "1"),
 }
 CONTEXT = ("scope", "mode", "corner", "domain", "conditionsDigest")
+OPTIONAL_CONTEXT = ("stage", "powerState")
 CSV_FIELDS = ("id", "requirementId", "metric", "value", "unit", *CONTEXT, "method")
 
 
@@ -30,9 +33,14 @@ def number(value):
 
 def compare(constraint, measurement):
     mismatch = [key for key in ("metric", *CONTEXT) if constraint[key] != measurement[key]]
+    mismatch += [key for key in OPTIONAL_CONTEXT
+                 if key in constraint and key in measurement and constraint[key] != measurement[key]]
     a, b = UNITS.get(constraint["unit"]), UNITS.get(measurement["unit"])
     if mismatch or not a or not b or a[0] != b[0]:
         return dict(status="incomparable", reasons=mismatch + ([] if a and b and a[0] == b[0] else ["unit"]))
+    absent = [key for key in OPTIONAL_CONTEXT if key in constraint and key not in measurement]
+    if absent:
+        return dict(status="unknown", reasons=absent)
     limit = number(constraint["value"])
     value = number(measurement["value"]) * Decimal(b[1]) / Decimal(a[1])
     op = constraint["operator"]
@@ -66,9 +74,16 @@ def rows(model, requirement=None):
             for run, measurement in matches:
                 state = getattr(model, "runs", {}).get(run["id"], "unknown")
                 result = compare(constraint, measurement)
+                capability = eda_capability.classify(run["tool"]["name"], run["tool"]["version"], "ael-eda-csv", "1")
                 if state != "current" or measurement["method"] != "measured":
                     result = dict(status="informational", comparison=result, reason=state if state != "current" else "model")
-                yield dict(base, **result, runId=run["runId"], runState=state, measurement=measurement)
+                elif capability["status"] == "unsupported":
+                    result = dict(status="informational", comparison=result, reason=capability["code"])
+                provenance = dict(tool=run["tool"], artifactId=measurement.get("artifactId"),
+                                  contentHash=measurement.get("contentHash"), sourceLine=measurement.get("sourceLine"),
+                                  capability=capability["status"])
+                yield dict(base, **result, runId=run["runId"], runState=state, measurement=measurement,
+                           provenance=provenance)
 
 
 def page(model, requirement=None, offset=0, size=100):

@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Coherency contract candidate (docs/52 9.1); not part of record.schema.json",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "snapshotId", "profileId"],
+  "properties": {
+    "version": {"const": "0.22-candidate"},
+    "snapshotId": {"$ref": "#/$defs/id"},
+    "profileId": {"$ref": "#/$defs/id"},
+    "models": {"type": "array", "items": {"$ref": "#/$defs/CoherenceModel"}},
+    "lineStates": {"type": "array", "items": {"$ref": "#/$defs/LineState"}},
+    "operations": {"type": "array", "items": {"$ref": "#/$defs/CoherenceOperation"}},
+    "litmus": {"type": "array", "items": {"$ref": "#/$defs/Litmus"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "minLength": 1},
+    "unknown": {"const": "unknown"},
+    "idList": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+    "idListOrUnknown": {"oneOf": [{"$ref": "#/$defs/idList"}, {"$ref": "#/$defs/unknown"}]},
+    "opaqueList": {"type": "array", "items": {"type": "object"}},
+    "CoherenceModel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "snapshotId", "profileId", "protocolRef", "lineBytes", "agentRefs",
+                   "stateRefs", "invariants", "transitions", "orderingModelRef"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"$ref": "#/$defs/id"},
+        "profileId": {"$ref": "#/$defs/id"},
+        "instanceRef": {"$ref": "#/$defs/id"},
+        "anchorRefs": {"$ref": "#/$defs/idList"},
+        "protocolRef": {"$ref": "#/$defs/id"},
+        "lineBytes": {"oneOf": [{"type": "integer", "minimum": 1}, {"$ref": "#/$defs/unknown"}]},
+        "agentRefs": {"$ref": "#/$defs/idList"},
+        "stateRefs": {"$ref": "#/$defs/idList"},
+        "invariants": {"$ref": "#/$defs/opaqueList"},
+        "transitions": {"$ref": "#/$defs/opaqueList"},
+        "orderingModelRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/unknown"}]}
+      }
+    },
+    "LineState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "snapshotId", "profileId", "lineRef", "agentRef", "stateRef", "owner",
+                   "sharers", "dirty", "transientRefs"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"$ref": "#/$defs/id"},
+        "profileId": {"$ref": "#/$defs/id"},
+        "instanceRef": {"$ref": "#/$defs/id"},
+        "anchorRefs": {"$ref": "#/$defs/idList"},
+        "lineRef": {"$ref": "#/$defs/id"},
+        "agentRef": {"$ref": "#/$defs/id"},
+        "stateRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/unknown"}]},
+        "owner": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "sharers": {"$ref": "#/$defs/idListOrUnknown"},
+        "dirty": {"oneOf": [{"type": "boolean"}, {"$ref": "#/$defs/unknown"}]},
+        "transientRefs": {"$ref": "#/$defs/idListOrUnknown"}
+      }
+    },
+    "CoherenceOperation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "snapshotId", "profileId", "kind", "lineRef", "requesterRef", "phase",
+                   "permissionEffects", "dataSourceRule"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"$ref": "#/$defs/id"},
+        "profileId": {"$ref": "#/$defs/id"},
+        "instanceRef": {"$ref": "#/$defs/id"},
+        "anchorRefs": {"$ref": "#/$defs/idList"},
+        "kind": {"$ref": "#/$defs/id"},
+        "lineRef": {"$ref": "#/$defs/id"},
+        "requesterRef": {"$ref": "#/$defs/id"},
+        "phase": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/unknown"}]},
+        "permissionEffects": {"oneOf": [{"$ref": "#/$defs/opaqueList"}, {"$ref": "#/$defs/unknown"}]},
+        "dataSourceRule": {"oneOf": [{"type": "object"}, {"$ref": "#/$defs/unknown"}]}
+      }
+    },
+    "Litmus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "snapshotId", "profileId", "initialState", "agentPrograms",
+                   "allowedOutcomes", "forbiddenOutcomes", "assumptions"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"$ref": "#/$defs/id"},
+        "profileId": {"$ref": "#/$defs/id"},
+        "instanceRef": {"$ref": "#/$defs/id"},
+        "anchorRefs": {"$ref": "#/$defs/idList"},
+        "initialState": {"type": "object"},
+        "agentPrograms": {"type": "object", "minProperties": 1},
+        "allowedOutcomes": {"oneOf": [{"$ref": "#/$defs/opaqueList"}, {"$ref": "#/$defs/unknown"}]},
+        "forbiddenOutcomes": {"oneOf": [{"$ref": "#/$defs/opaqueList"}, {"$ref": "#/$defs/unknown"}]},
+        "assumptions": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      }
+    }
+  }
+}

@@ -26,6 +26,8 @@ M0〜M5の段階別適用範囲を固定。100文書の存在は完成条件で�
 正式schema/API、実装、実fixture、性能・受入測定は未実施。初稿。
 
 ## 8. 詳細実装契約 v0.24（レビュー案）
+
+実装中の `release_gate.py` は M2 の固定範囲を検査します。M0/M1およびM3〜M5の判定には各段階の範囲と受入の契約レビューが必要です。これらの段階では `STAGE_POLICY_NOT_IMPLEMENTED` を返します。
 ### 8.1 段階と範囲
 ReleaseScope {stage,baselineCommit,requirementIds,acceptanceIds,devTaskIds,excludedIds,policyDigest,approvalRef}。M0操作プロトタイプ、M1実データCore、M2ブラウザMVP、M3複雑IP/解析/実証跡、M4 AI/外部連携、M5大規模SoC/追加EDA。05/11の段階定義を優先し、33〜36のM2対象をDEV-019/020に対応。P0の詳細化優先度をMVP MUSTと同一視しない。
 ### 8.2 要求・証跡
@@ -45,3 +47,7 @@ ReleaseDecision {scopeDigest,gateDigest,decision,reviewerRefs,unresolvedRefs,ris
 - REL-D05: 未承認NAで合格不可。
 - REL-D06: 性能・安全・E2E根拠不足で合格不可。
 - REL-D07: 人以外のrelease承認拒否。
+
+### 独立レビューの識別
+
+M2のReleaseScopeに `implementationAuthorIds` を記録し、scope digestに含める。独立レビューの `reviewerId` はこの一覧に含まれてはならない。著者一覧が未指定、重複、空の場合も独立レビューは未確認とする。scope変更後は人による再承認が必要となる。

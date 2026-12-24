@@ -1,16 +1,34 @@
 import json
+from collections import OrderedDict
 from pathlib import Path
 import sys
 from threading import Lock
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from combination_preview import _compile_preview, decision_page, related_links
 
 
 class CombinationPreviewTest(unittest.TestCase):
+    def test_shared_anchor_summary_is_bounded_and_reused(self):
+        class CountedTraces(dict):
+            reads = 0
+            def get(self, *args):
+                self.reads += 1
+                return super().get(*args)
+
+        owners = {'SPEC': [f'R{i}' for i in range(3000)]}
+        traces = CountedTraces({owner: [dict(traceId='T')] for owner in owners['SPEC']})
+        model = SimpleNamespace(preview_link_lock=Lock(), preview_link_index=(owners, traces, OrderedDict()))
+        first = related_links(model, ['SPEC'])['SPEC']
+        self.assertEqual((first['total'], len(first['items'])), (3000, 20))
+        reads = traces.reads
+        self.assertEqual(related_links(model, ['SPEC'])['SPEC'], first)
+        self.assertEqual(traces.reads, reads)
+
     def test_shared_anchor_links_preserve_review_state_and_exclude_stale(self):
         req = dict(kind='Requirement', id='R', lifecycle='draft', sourceAnchors=['SPEC'],
                    applicability=dict(profiles=['default']))
@@ -29,6 +47,31 @@ class CombinationPreviewTest(unittest.TestCase):
         self.assertEqual([x['reviewState'] for x in result['SPEC']['items']], ['approved', 'proposed'])
         self.assertEqual([x['traceId'] for x in result['SPEC']['items']], ['T1', 'T3'])
 
+    def test_shared_anchor_links_distinguish_artifact_kinds_and_skip_non_targets(self):
+        req = dict(kind='Requirement', id='R', lifecycle='draft', sourceAnchors=['SPEC'],
+                   applicability=dict(profiles=['default']))
+        kinds = dict(T1='rtl', T2='sva', T3='test', T4='log')
+        relations = dict(T1='implemented_by', T2='verified_by', T3='verified_by', T4='verified_by')
+        def trace(name):
+            return dict(id=name, scope=['default'], lifecycle='draft', relation=relations[name],
+                        anchors=[dict(anchorId='A' + name)], **{'from': dict(id='R')})
+        records = {}
+        for name, kind in kinds.items():
+            records['A' + name] = dict(kind='Anchor', artifact='ART' + name)
+            records['ART' + name] = dict(artifactKind=kind)
+        model = SimpleNamespace(profile='default', by_kind={'Requirement': [req],
+            'Trace': [trace(n) for n in kinds], 'Review': []},
+            valid_traces=set(kinds), reviews={}, records=records,
+            resolved={'A' + n for n in kinds}, anchor_spans={'A' + n: dict(startLine=1) for n in kinds},
+            preview_link_lock=Lock(), preview_link_index=None)
+        group = related_links(model, ['SPEC'])['SPEC']
+        self.assertEqual(group['total'], 3)
+        self.assertEqual([(x['traceId'], x['artifactKind'], x['relation'], x['reviewState'])
+                          for x in group['items']],
+                         [('T1', 'rtl', 'implemented_by', 'proposed'),
+                          ('T2', 'sva', 'verified_by', 'proposed'),
+                          ('T3', 'test', 'verified_by', 'proposed')])
+
     def test_content_cache_and_resolved_anchors_are_snapshot_local(self):
         table = dict(id="DT", title="Preview", profileId="default",
                      axes=[dict(id="a", partitions=[dict(id="0")])], outputs=[dict(id="out")],
@@ -45,10 +88,12 @@ class CombinationPreviewTest(unittest.TestCase):
                                     resolved={"A"}, anchor_spans={"A": dict(startLine=1)}, by_kind={},
                                     valid_traces=set(), reviews={}, preview_link_lock=Lock(), preview_link_index=None)
             first = decision_page(model, 0, 20)
-            second = decision_page(model, 0, 20)
+            with patch.object(Path, "open", side_effect=AssertionError("unexpected reread")):
+                second = decision_page(model, 0, 20)
             self.assertEqual(first["anchors"], {"A": dict(artifact="DOC", span=dict(startLine=1))})
             self.assertEqual(first["rows"][0]["cells"][0]["specificationState"], "needs_review")
             self.assertEqual(first["previewDigest"], second["previewDigest"])
+            self.assertEqual((first["snapshotId"], first["profileId"]), ("S1", "default"))
             self.assertEqual(_compile_preview.cache_info().hits, 1)
             table["title"] = "Changed"
             path.write_text(json.dumps(table), encoding="utf8")

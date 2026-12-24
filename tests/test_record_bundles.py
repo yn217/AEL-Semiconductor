@@ -11,6 +11,14 @@ import model_loader
 
 
 class RecordBundleTest(unittest.TestCase):
+    def test_small_bundle_chunks_use_process_pool(self):
+        from unittest.mock import Mock
+        pool = Mock()
+        with patch.object(model_loader, "validate_bundle_chunk") as local:
+            model_loader.validate_bundle_members([{}] * 100, pool, lambda: None)
+            pool.submit.assert_called_once_with(local, [{}] * 100, 0)
+        local.assert_not_called()
+
     def test_validation_window_submits_before_waiting(self):
         events = []
 

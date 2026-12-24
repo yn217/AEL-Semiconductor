@@ -1,0 +1,103 @@
+{
+  "snapshotId": "a023dbe8596813c96ab05686f10d97a4c64940693c6e0a7d2812cbdf7939e288",
+  "browser": "159.0.4402.55",
+  "channel": "msedge",
+  "os": "Windows-10-10.0.19045-SP0",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "selectionToSpecPaint": {
+    "samples": 30,
+    "p50Ms": 39.5,
+    "p95Ms": 61.39999997615814,
+    "maxMs": 114.79999995231628
+  },
+  "selectionToApprovedRTLPaint": {
+    "samples": 30,
+    "p50Ms": 96.10000002384186,
+    "p95Ms": 138.70000004768372,
+    "maxMs": 148.29999995231628
+  },
+  "selectionToBothPanesPaint": {
+    "samples": 30,
+    "p50Ms": 96.10000002384186,
+    "p95Ms": 138.70000004768372,
+    "maxMs": 148.29999995231628
+  },
+  "scrollWindowToPaint": {
+    "samples": 30,
+    "p50Ms": 54.699999928474426,
+    "p95Ms": 68.89999997615814,
+    "maxMs": 83.70000004768372
+  },
+  "jsHeapBefore": {
+    "usedSize": 9836700,
+    "totalSize": 16019456,
+    "embedderHeapUsedSize": 9431880,
+    "backingStorageSize": 837188
+  },
+  "jsHeapAfter": {
+    "usedSize": 16276476,
+    "totalSize": 22118400,
+    "embedderHeapUsedSize": 31434400,
+    "backingStorageSize": 606927
+  },
+  "domCounters": {
+    "documents": 2,
+    "nodes": 22106,
+    "jsEventListeners": 657
+  },
+  "paneGeometry": {
+    "#rtl": {
+      "height": 561.640625,
+      "clientHeight": 562,
+      "scrollHeight": 2371
+    },
+    "#links": {
+      "height": 41,
+      "clientHeight": 40,
+      "scrollHeight": 40
+    },
+    "#workspace": {
+      "height": 739.875,
+      "clientHeight": 740,
+      "scrollHeight": 740
+    },
+    "#trace-dock": {
+      "height": 40.4375,
+      "clientHeight": 38,
+      "scrollHeight": 38
+    },
+    "#work-area": {
+      "height": 739.875,
+      "clientHeight": 740,
+      "scrollHeight": 740
+    },
+    "body>header": {
+      "height": 50,
+      "clientHeight": 49,
+      "scrollHeight": 49
+    },
+    "#work-guide": {
+      "height": 43.4375,
+      "clientHeight": 41,
+      "scrollHeight": 41
+    },
+    "#work-commands": {
+      "height": 59.578125,
+      "clientHeight": 59,
+      "scrollHeight": 59
+    },
+    "body>footer": {
+      "height": 48.796875,
+      "clientHeight": 48,
+      "scrollHeight": 48
+    }
+  },
+  "longTasks": {
+    "count": 6,
+    "maxMs": 242
+  },
+  "scope": "Approved automatic follow; two animation frames after DOM commit; local HTTP included"
+}

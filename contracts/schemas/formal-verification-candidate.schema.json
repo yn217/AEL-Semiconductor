@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/formal-verification-candidate.schema.json",
+  "title": "SAEL formal verification data contract candidate (docs/60 9.1)",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "tasks": {"type": "array", "items": {"$ref": "#/$defs/proofTask"}},
+    "assumptions": {"type": "array", "items": {"$ref": "#/$defs/assumption"}},
+    "results": {"type": "array", "items": {"$ref": "#/$defs/proofResult"}}
+  },
+  "$defs": {
+    "ref": {"type": "string", "pattern": "\\S"},
+    "refs": {"type": "array", "items": {"$ref": "#/$defs/ref"}, "uniqueItems": true},
+    "proofTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["propertyRef", "instanceRef", "snapshotId", "profileId", "engine", "modelDigest", "assumptionRefs", "cutpointRefs", "blackboxRefs", "initialStateRef", "timeLimit"],
+      "properties": {
+        "propertyRef": {"$ref": "#/$defs/ref"},
+        "instanceRef": {"$ref": "#/$defs/ref"},
+        "snapshotId": {"$ref": "#/$defs/ref"},
+        "profileId": {"$ref": "#/$defs/ref"},
+        "engine": {"$ref": "#/$defs/ref"},
+        "modelDigest": {"$ref": "#/$defs/ref"},
+        "assumptionRefs": {"$ref": "#/$defs/refs"},
+        "cutpointRefs": {"$ref": "#/$defs/refs"},
+        "blackboxRefs": {"$ref": "#/$defs/refs"},
+        "initialStateRef": {"$ref": "#/$defs/ref"},
+        "bound": {"type": "integer", "minimum": 0},
+        "timeLimit": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "assumption": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expressionRef", "sourceAnchors", "origin", "reviewRef"],
+      "properties": {
+        "expressionRef": {"$ref": "#/$defs/ref"},
+        "sourceAnchors": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/ref"}},
+        "origin": {"$ref": "#/$defs/ref"},
+        "reviewRef": {"$ref": "#/$defs/ref"}
+      }
+    },
+    "proofResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["taskRef", "toolStatus", "normalizedStatus", "proofScope", "diagnostics"],
+      "properties": {
+        "taskRef": {"$ref": "#/$defs/ref"},
+        "toolStatus": {"$ref": "#/$defs/ref"},
+        "normalizedStatus": {"enum": ["proven", "bounded_no_cex", "falsified", "unknown", "timeout", "error", "canceled"]},
+        "proofScope": {"$ref": "#/$defs/ref"},
+        "depth": {"type": "integer", "minimum": 0},
+        "counterexampleRef": {"$ref": "#/$defs/ref"},
+        "proofArtifactRef": {"$ref": "#/$defs/ref"},
+        "diagnostics": {"type": "array", "items": {"type": "string"}}
+      },
+      "if": {"properties": {"normalizedStatus": {"const": "bounded_no_cex"}}},
+      "then": {"required": ["depth"]}
+    }
+  }
+}

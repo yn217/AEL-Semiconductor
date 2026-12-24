@@ -3,6 +3,8 @@ import argparse
 import json
 from pathlib import Path
 import platform
+import subprocess
+from time import monotonic
 import sys
 from threading import Thread
 
@@ -10,20 +12,74 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from workbench_scale import summarize
 import serve
+from acceptance_audit import evidence_fingerprint
 
 
-def run(project, samples, channel=None):
+def selection_report(selection, auto_follow, warm_selection=False):
+    """Mode-specific report fields; approved follow and explicit candidate clicks never share keys."""
+    report = {"selectionToSpecPaint": summarize(selection["spec"])}
+    if auto_follow:
+        report["selectionToApprovedRTLPaint"] = summarize(selection["rtl"])
+        report["selectionToBothPanesPaint"] = summarize(selection["total"])
+        report["approvedFollowBreakdown"] = {
+            "scope": "Approved follow only; excludes explicit candidate clicks. Wait is request-to-first-byte (Core and server handler), transfer is first-to-last byte, render is the remainder",
+            "reuse": {key: summarize(selection[key]) for key in ("httpWait", "httpTransfer", "render")},
+            "firstPass": ({key: summarize(selection["firstPass"][key]) for key in ("httpWait", "httpTransfer", "render")}
+                          if warm_selection else None)}
+        report["firstPass"] = ({key: summarize(values) for key, values in selection["firstPass"].items()}
+                               if warm_selection else None)
+        report["selectionScope"] = ("First pass and revisit of the same selectable scale IDs; cache residency not guaranteed"
+                                    if warm_selection else "First samples+2 selectable scale IDs, after two warmups")
+    else:
+        report["explicitCandidateToRTLPaint"] = summarize(selection["candidate"])
+        report["selectionAndExplicitCandidateToPaint"] = summarize(selection["total"])
+        report["approvedFollowBreakdown"] = None
+        report["firstPass"] = None
+        report["selectionScope"] = "First selectable scale IDs after three warmups"
+    report["scope"] = (("Approved automatic follow" if auto_follow else "Explicit implementation link click")
+                       + "; two animation frames after DOM commit; local HTTP included")
+    return report
+
+
+def run(project, samples, channel=None, allow_bundles=False, url=None, auto_follow=False, warm_selection=False,
+        startup_samples=0):
     from playwright.sync_api import sync_playwright
     if samples < 1:
         raise ValueError("samples must be positive")
+    if warm_selection and samples < 2:
+        raise ValueError("Warm selection requires at least two distinct requirements")
+    if startup_samples < 0:
+        raise ValueError("startup_samples must be nonnegative")
+    # Hash outside the timed operations. A reused server may run different code.
+    source_fingerprint = evidence_fingerprint() if not url else None
     with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server, sync_playwright() as pw:
-        server.project = project.resolve()
-        server.state = serve.State(server)
-        server.state.refresh()
-        revision = server.state.versions[0].snapshot_id
-        thread = Thread(target=server.serve_forever, daemon=True)
-        thread.start()
+        thread = None
+        if url:
+            from urllib.parse import urlsplit
+            from urllib.request import urlopen
+            parsed = urlsplit(url)
+            if parsed.scheme != 'http' or parsed.hostname not in ('127.0.0.1', 'localhost'):
+                raise ValueError('Benchmark URL must be local HTTP')
+            base = f'{parsed.scheme}://{parsed.netloc}'
+            with urlopen(base + '/api/snapshot', timeout=120) as response:
+                revision = json.load(response)['snapshotId']
+        else:
+            server.project = project.resolve()
+            if allow_bundles:
+                from scale_workbench_server import ScaleState
+                server.state = ScaleState(server)
+            else:
+                server.state = serve.State(server)
+            server.state.refresh()
+            revision = server.state.versions[0].snapshot_id
+            base = f'http://127.0.0.1:{server.server_port}'
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
         try:
+            startup = None
+            if startup_samples:
+                from browser_startup_scale import measure
+                startup = measure(base, startup_samples, channel, pw)
             browser = pw.chromium.launch(headless=True, **({"channel": channel} if channel else {}))
             try:
                 page = browser.new_page(viewport={"width": 1920, "height": 1080})
@@ -36,66 +92,172 @@ def run(project, samples, channel=None):
                       .observe({type:'longtask',buffered:true})
                   } catch {}
                 })()""")
-                page.goto(f"http://127.0.0.1:{server.server_port}/?metrics=1", wait_until="domcontentloaded")
+                page.goto(base + '/?metrics=1', wait_until="domcontentloaded")
                 page.locator("#spec .raw").first.wait_for(timeout=120000)
                 page.locator("#rtl .row").first.wait_for(timeout=120000)
+                # A visible preview can precede the hydrated two-pane startup.
+                # Measure selection after the same readiness condition as B01.
+                deadline = monotonic() + 120
+                while True:
+                    ready_ms = page.evaluate("performance.getEntriesByName('sael-interactive-ready','mark')[0]?.startTime ?? null")
+                    if ready_ms is not None:
+                        break
+                    if monotonic() >= deadline:
+                        raise TimeoutError("Hydrated comparison did not become ready")
+                    page.wait_for_timeout(50)
                 # Generated scale links are proposals. Automatic follow only
                 # navigates approved links, so exercise an explicit link click.
                 cdp = page.context.new_cdp_session(page)
                 before = cdp.send("Runtime.getHeapUsage")
-                selection = page.evaluate("""async (samples) => {
-                  const select=document.querySelector('#jump')
-                  const ids=[...select.options].map(o=>o.value).filter(id=>id.startsWith('REQ-SCALE-'))
-                  if(ids.length<2)throw Error('Scale project needs two selectable requirements')
-                  const times={spec:[],candidate:[],total:[]}
-                  for(let i=0;i<samples+3;i++){
-                    const id=ids[(ids.indexOf(select.value)+1)%ids.length]
-                    const sample=await new Promise((resolve,reject)=>{
-                      const panes=new Set(),start=performance.now()
-                      let clicked=false,specMs=0,clickStart=0
-                      const timeout=setTimeout(()=>{window.removeEventListener('sael:pane-rendered',on);reject(Error('Selection timeout '+id+' '+[...panes]))},60000)
-                      function on(e){
-                        if(e.detail.requirementId!==id||e.detail.windowMove)return
-                        if(e.detail.pane==='rtl'&&!clicked)return
-                        panes.add(e.detail.pane)
-                        if(e.detail.pane==='spec'&&!clicked){
-                          const links=document.querySelector('#links')
-                          const link=links?.dataset.owner===id?links.querySelector('button[data-id]'):null
-                          if(!link){
-                            clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on)
-                            reject(Error('No implementation link for '+id));return
-                          }
-                          specMs=performance.now()-start
-                          clicked=true
-                          clickStart=performance.now()
-                          link.click()
+                if auto_follow:
+                    selection = page.evaluate("""async ({samples,warm}) => {
+                      const select=document.querySelector('#jump')
+                  // Keep the warm-up inside the same approved sample set.
+                  const ids=[...select.options].map(o=>o.value).filter(id=>id.startsWith('REQ-SCALE-')).slice(0,samples+2)
+                      if(ids.length<2)throw Error('Scale project needs two selectable requirements')
+                      if(document.querySelector('#follow').getAttribute('aria-pressed')!=='true')
+                        throw Error('Approved follow must be enabled')
+                      const keys=['spec','rtl','total','httpWait','httpTransfer','render']
+                      const make=()=>Object.fromEntries(keys.map(k=>[k,[]]))
+                      const times=make(), first=make()
+                      const union=spans=>{
+                        let sum=0,end=-Infinity
+                        for(const [a,b] of spans.filter(x=>x[1]>x[0]).sort((x,y)=>x[0]-y[0])){
+                          if(b<=end)continue
+                          sum+=b-Math.max(a,end);end=b
                         }
-                        if(clicked&&panes.has('spec')&&panes.has('rtl')){
-                          clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on)
-                          const end=performance.now()
-                          resolve({spec:specMs,candidate:end-clickStart,total:end-start})
-                        }
+                        return sum
                       }
-                      window.addEventListener('sael:pane-rendered',on)
-                      select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}))
-                    })
-                    if(i>=3)for(const key of Object.keys(times))times[key].push(sample[key])
-                  }
-                  return times
-                }""", samples)
+                      // Resource Timing splits Core/server wait, HTTP transfer, and the remaining render time.
+                      const split=(start,now)=>{
+                        const api=performance.getEntriesByType('resource').filter(e=>
+                          new URL(e.name,location.href).pathname.startsWith('/api/')&&e.startTime>=start&&e.responseEnd<=now)
+                        const wait=union(api.map(e=>[e.requestStart||e.startTime,e.responseStart||e.responseEnd]))
+                        const transfer=union(api.map(e=>[e.responseStart||e.responseEnd,e.responseEnd]))
+                        const all=union(api.map(e=>[e.startTime,e.responseEnd]))
+                        return {httpWait:wait,httpTransfer:transfer,render:Math.max(0,now-start-all)}
+                      }
+                      const chosen=warm?ids.slice(0,samples):ids
+                      const iterations=warm?chosen.length*2:samples+2
+                  for(let i=0;i<iterations;i++){
+                        const id=chosen[(chosen.indexOf(select.value)+1)%chosen.length]
+                        const sample=await new Promise((resolve,reject)=>{
+                          const start=performance.now()
+                          let specMs=null,rtlMs=null,done=false
+                          const timer=setTimeout(()=>finish(Error('Follow timeout '+id)),15000)
+                          function finish(error){
+                            if(done)return
+                            done=true;clearTimeout(timer);window.removeEventListener('sael:pane-rendered',on)
+                            if(error)reject(error);else{const now=performance.now();resolve({spec:specMs,rtl:rtlMs,total:now-start,...split(start,now)})}
+                          }
+                          function on(e){
+                            const d=e.detail
+                            if(d.requirementId!==id||!d.hydrated)return
+                            if(d.pane==='spec'&&!d.windowMove&&d.linked&&specMs===null)specMs=performance.now()-start
+                            if(d.pane==='rtl'&&d.linked){
+                              const bar=document.querySelector('#links')
+                              const link=[...bar.querySelectorAll('button[data-id]')].find(b=>b.textContent.includes('承認済'))
+                              const line=Number(link?.textContent.match(/ L([0-9]+)/)?.[1]||0)
+                              const pane=document.querySelector('#rtl')
+                              const row=pane.querySelector('[data-source-line="'+line+'"][data-linked="1"]')
+                              const r=row?.getBoundingClientRect(),p=pane.getBoundingClientRect()
+                              if(bar.dataset.owner===id&&line&&r&&r.bottom>p.top&&r.top<p.bottom)
+                                rtlMs=performance.now()-start
+                            }
+                            if(specMs!==null&&rtlMs!==null)finish()
+                          }
+                          window.addEventListener('sael:pane-rendered',on)
+                          select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}))
+                        })
+                    if(warm){
+                      const target=i<chosen.length?first:times
+                      for(const key of Object.keys(times))target[key].push(sample[key])
+                    }else if(i>=2)for(const key of Object.keys(times))times[key].push(sample[key])
+                      }
+                      return warm?{...times,firstPass:first}:times
+                    }""", {"samples": samples, "warm": warm_selection})
+                else:
+                    selection = page.evaluate("""async (samples) => {
+                      const select=document.querySelector('#jump')
+                      const ids=[...select.options].map(o=>o.value).filter(id=>id.startsWith('REQ-SCALE-'))
+                      if(ids.length<2)throw Error('Scale project needs two selectable requirements')
+                      const times={spec:[],candidate:[],total:[]}
+                      for(let i=0;i<samples+3;i++){
+                        const id=ids[(ids.indexOf(select.value)+1)%ids.length]
+                        const sample=await new Promise((resolve,reject)=>{
+                          const panes=new Set(),start=performance.now()
+                          let clicked=false,specMs=0,clickStart=0,linkId='',targetLine=0
+                          const events=[]
+                          const timeout=setTimeout(()=>{window.removeEventListener('sael:pane-rendered',on);reject(Error('Selection timeout '+JSON.stringify({id,events,linkId,clicked,
+                            notice:document.querySelector('#notice')?.textContent,kind:document.querySelector('#right-kind')?.value,
+                            marks:[...document.querySelectorAll('#rtl mark')].slice(0,3).map(e=>e.textContent),
+                            targetLine, linked:[...document.querySelectorAll('#rtl [data-linked="1"]')].slice(0,5).map(e=>[e.dataset.sourceLine,e.getBoundingClientRect().top]),
+                            pane:document.querySelector('#rtl')?.getBoundingClientRect().toJSON(),
+                            rtl:document.querySelector('#rtl')?.textContent.slice(0,160),file:document.querySelector('#right-file')?.textContent,
+                            links:document.querySelector('#links')?.textContent.slice(0,150)})))},15000)
+                          function on(e){
+                            if(e.detail.requirementId!==id||e.detail.windowMove&&e.detail.pane!=='rtl')return
+                            if(e.detail.pane==='rtl'&&clicked){
+                              // A scroll-driven window can supersede the original
+                              // load while preserving the requested linked line.
+                              const pane=document.querySelector('#rtl')
+                              const row=pane.querySelector('[data-source-line="'+targetLine+'"][data-linked="1"]')
+                              const p=pane.getBoundingClientRect(),r=row?.getBoundingClientRect()
+                              if(!e.detail.linked||!r||r.bottom<=p.top||r.top>=p.bottom)return
+                            }
+                            events.push(e.detail)
+                            if(e.detail.pane==='rtl'&&!clicked)return
+                            panes.add(e.detail.pane)
+                            if(e.detail.pane==='spec'&&!clicked){
+                              if(!e.detail.hydrated)return
+                              const links=document.querySelector('#links')
+                              const link=links?.dataset.owner===id?links.querySelector('button[data-id]'):null
+                              if(!link){
+                                clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on)
+                                reject(Error('No implementation link for '+id));return
+                              }
+                              specMs=performance.now()-start
+                              clicked=true
+                              linkId=link.dataset.id
+                              targetLine=Number(link.textContent.match(/ L([0-9]+)/)?.[1]||0)
+                              if(!targetLine){clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on);reject(Error('Missing link line'));return}
+                              clickStart=performance.now()
+                              link.click()
+                            }
+                            if(clicked&&panes.has('spec')&&panes.has('rtl')){
+                              clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on)
+                              const end=performance.now()
+                              resolve({spec:specMs,candidate:end-clickStart,total:end-start})
+                            }
+                          }
+                          window.addEventListener('sael:pane-rendered',on)
+                          select.value=id;select.dispatchEvent(new Event('change',{bubbles:true}))
+                        })
+                        if(i>=3)for(const key of Object.keys(times))times[key].push(sample[key])
+                      }
+                      return times
+                    }""", samples)
+                pane_geometry = page.evaluate("""() => Object.fromEntries(
+                  ['#rtl','#links','#workspace','#trace-dock','#work-area','body>header','#work-guide','#work-commands','body>footer'].map(s=>{const e=document.querySelector(s),r=e.getBoundingClientRect();
+                    return [s,{height:r.height,clientHeight:e.clientHeight,scrollHeight:e.scrollHeight}]}))""")
+                if pane_geometry['#rtl']['clientHeight'] < 100:
+                    children=page.locator('#work-guide').evaluate("""e=>[...e.children].map(x=>({tag:x.tagName,
+                      text:x.textContent.slice(0,35),hidden:x.hidden,height:x.getBoundingClientRect().height,
+                      width:x.getBoundingClientRect().width}))""")
+                    raise RuntimeError(f"RTL pane is too small: {pane_geometry}; guide={children}")
                 scrolling = page.evaluate("""async (samples) => {
                   const pane=document.querySelector('#rtl'),times=[]
                   for(let i=0;i<samples;i++){
                     const ms=await new Promise((resolve,reject)=>{
                       const start=performance.now()
-                      const timeout=setTimeout(()=>{window.removeEventListener('sael:pane-rendered',on);reject(Error('Scroll timeout'))},60000)
+                      const timeout=setTimeout(()=>{window.removeEventListener('sael:pane-rendered',on);reject(Error('Scroll timeout '+i+' position='+pane.scrollTop+'/'+pane.scrollHeight+' height='+pane.clientHeight+' parent='+pane.parentElement.clientHeight))},15000)
                       function on(e){
                         if(e.detail.pane!=='rtl'||!e.detail.windowMove)return
                         clearTimeout(timeout);window.removeEventListener('sael:pane-rendered',on)
                         resolve(performance.now()-start)
                       }
                       window.addEventListener('sael:pane-rendered',on)
-                      pane.scrollTop=pane.scrollHeight
+                      pane.scrollTop=i%2===0?pane.scrollHeight:0
                     })
                     times.push(ms)
                   }
@@ -106,20 +268,28 @@ def run(project, samples, channel=None):
                 after = cdp.send("Runtime.getHeapUsage")
                 dom = cdp.send("Memory.getDOMCounters")
                 long_tasks = page.evaluate("window.__saelLongTasks || []")
+                revision_info = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT,
+                    capture_output=True, text=True, check=False)
+                if source_fingerprint and evidence_fingerprint() != source_fingerprint:
+                    raise RuntimeError("Source changed during benchmark; discard measurements")
                 return {"snapshotId": revision, "browser": browser.version, "channel": channel,
+                        "sourceFingerprint": source_fingerprint,
+                        "sourceUnchanged": True if source_fingerprint else None,
+                        "implementationBaseCommit": revision_info.stdout.strip() if revision_info.returncode == 0 else None,
+                        "interactiveReadyMs": ready_ms,
+                        "startupBenchmark": startup,
                         "os": platform.platform(), "viewport": [1920, 1080],
-                        "selectionToSpecPaint": summarize(selection["spec"]),
-                        "explicitCandidateToRTLPaint": summarize(selection["candidate"]),
-                        "selectionAndExplicitCandidateToPaint": summarize(selection["total"]),
+                        **selection_report(selection, auto_follow, warm_selection),
                         "scrollWindowToPaint": summarize(scrolling),
-                        "jsHeapBefore": before, "jsHeapAfter": after, "domCounters": dom,
-                        "longTasks": {"count": len(long_tasks), "maxMs": max(long_tasks, default=0)},
-                        "scope": "Requirement selection plus explicit implementation link click; two animation frames after DOM commit; local HTTP included"}
+                        "rawMs": {"selection": selection, "scrollWindow": scrolling},
+                        "jsHeapBefore": before, "jsHeapAfter": after, "domCounters": dom, "paneGeometry": pane_geometry,
+                        "longTasks": {"count": len(long_tasks), "maxMs": max(long_tasks, default=0)}}
             finally:
                 browser.close()
         finally:
-            server.shutdown()
-            thread.join(timeout=5)
+            if thread:
+                server.shutdown()
+                thread.join(timeout=5)
 
 
 if __name__ == "__main__":
@@ -127,9 +297,20 @@ if __name__ == "__main__":
     parser.add_argument("project", type=Path)
     parser.add_argument("--samples", type=int, default=30)
     parser.add_argument("--channel", help="Playwright Chromium channel, such as msedge")
+    parser.add_argument("--allow-bundles", action="store_true", help="Read synthetic benchmark bundles")
+    parser.add_argument("--auto-follow", action="store_true", help="Measure approved automatic RTL follow")
+    parser.add_argument("--warm-selection", action="store_true", help="Measure first pass and revisits for approved follow")
+    parser.add_argument("--startup-samples", type=int, default=0, help="Measure fresh-page startup on the indexed server")
+    parser.add_argument("--url", help="Reuse an already indexed local benchmark server")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
-    result = json.dumps(run(args.project, args.samples, args.channel), indent=2, ensure_ascii=False)
+    if args.warm_selection and not args.auto_follow:
+        parser.error("--warm-selection requires --auto-follow")
+    report = run(args.project, args.samples, args.channel, args.allow_bundles, args.url,
+                 args.auto_follow, args.warm_selection, args.startup_samples)
+    result = json.dumps(report, indent=2, ensure_ascii=False)
     if args.report:
         args.report.write_text(result + "\n", encoding="utf8")
     print(result)
+    if report["startupBenchmark"] and report["startupBenchmark"]["failures"]:
+        raise SystemExit(1)

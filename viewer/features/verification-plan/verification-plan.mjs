@@ -1,0 +1,421 @@
+const labels={not_assessed:'未評価',candidate:'候補',applicable:'適用',NA:'承認済み対象外',conflict:'競合'}
+
+export function setupVerificationPlan(button,{request,snapshot,openRequirement}){
+  const dialog=document.createElement('dialog')
+  dialog.className='decision-preview verification-plan'
+  dialog.setAttribute('aria-label','検証計画の観点一覧')
+  dialog.innerHTML='<header><strong>検証計画 · 観点適用一覧</strong><button data-close>閉じる</button></header>'+
+    '<p>leaf 要求の受入条件と17観点の独立判定台帳を表示します。セルを選ぶと根拠と判定を確認できます。検証実行の合格は示しません。</p>'+
+    '<p role="status"></p><div class="decision-scroll"><table><thead></thead><tbody></tbody></table></div>'+
+    '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
+    '<section data-detail aria-label="選択した観点"></section>'
+  document.body.append(dialog)
+  const $=selector=>dialog.querySelector(selector)
+  let controller=null,detailController=null,history=[],cursor=null,following=null
+  async function page(token){
+    controller?.abort()
+    detailController?.abort()
+    const active=new AbortController()
+    controller=active;cursor=token;following=null
+    $('tbody').replaceChildren();$('thead').replaceChildren();$('[data-detail]').replaceChildren()
+    $('[data-prev]').disabled=!history.length;$('[data-next]').disabled=true
+    $('[data-page]').textContent=(history.length+1)+' ページ'
+    $('[role=status]').textContent='検証計画を取得中…'
+    const query=new URLSearchParams({profile:snapshot.profileId,snapshot:snapshot.snapshotId,limit:'25'})
+    if(token)query.set('cursor',token)
+    try{
+      const response=await request('/api/v1/verification-plan?'+query,{
+        signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      const result=await response.json()
+      if(!response.ok)throw Error(result.message||'取得できませんでした')
+      if(active.signal.aborted)return
+      if(result.snapshotId!==snapshot.snapshotId)throw Error('版が変わりました。再読み込みしてください。')
+      const data=result.data
+      $('[role=status]').textContent='受入条件 '+data.total+' · 分母 '+data.denominator+' 観点セル · '+
+        Object.entries(data.assessmentCounts).map(([key,n])=>(labels[key]||key)+' '+n).join(' / ')
+      const header=document.createElement('tr')
+      for(const name of ['要求 / 受入条件',...data.viewpoints]){
+        const th=document.createElement('th');th.textContent=name;header.append(th)
+      }
+      $('thead').append(header)
+      for(const row of data.rows){
+        const tr=document.createElement('tr'), first=document.createElement('td'), link=document.createElement('button')
+        link.textContent=row.requirementId+' / '+row.acceptanceId
+        link.onclick=()=>{dialog.close();openRequirement(row.requirementId)}
+        first.append(link);tr.append(first)
+        for(const cell of row.cells){
+          const td=document.createElement('td'), control=document.createElement('button')
+          control.textContent=labels[cell.assessmentState]||cell.assessmentState
+          control.setAttribute('aria-label',row.requirementId+' '+row.acceptanceId+' '+cell.viewpoint+' '+control.textContent)
+          control.onclick=()=>{
+            detailController?.abort()
+            detailController=new AbortController()
+            const detail=$('[data-detail]');detail.replaceChildren()
+            const title=document.createElement('strong');title.textContent=row.requirementId+' / '+row.acceptanceId+' · '+cell.viewpoint
+            detail.append(title)
+            if(!cell.obligations.length){const p=document.createElement('p');p.textContent='登録義務なし';detail.append(p)}
+            for(const ob of cell.obligations){
+              const p=document.createElement('p')
+              p.textContent=ob.id+' · '+ob.applicability+' · '+(ob.reviewed?'承認確認済み':'要確認')+' · '+ob.reason
+              detail.append(p)
+            }
+            showAssessment(detail,{request,snapshot,row,cell,signal:detailController.signal,
+              onSaved:()=>page(cursor)})
+          }
+          td.append(control);tr.append(td)
+        }
+        $('tbody').append(tr)
+      }
+      following=result.nextCursor;$('[data-next]').disabled=!following
+    }catch(error){if(!active.signal.aborted)$('[role=status]').textContent=error.message}
+  }
+  $('[data-close]').onclick=()=>dialog.close()
+  dialog.onclose=()=>{controller?.abort();detailController?.abort()}
+  $('[data-prev]').onclick=()=>{if(history.length)page(history.pop())}
+  $('[data-next]').onclick=()=>{if(following){history.push(cursor);page(following)}}
+  button.onclick=()=>{history=[];dialog.showModal();page(null)}
+}
+
+async function showAssessment(parent,{request,snapshot,row,cell,signal,onSaved}){
+  const section=document.createElement('section'), status=document.createElement('p')
+  status.setAttribute('role','status');status.textContent='適用判定を取得中…'
+  section.append(status);parent.append(section)
+  const key={requirementId:row.requirementId,acceptanceId:row.acceptanceId,viewpoint:cell.viewpoint}
+  async function read(){
+    const query=new URLSearchParams({profile:snapshot.profileId,snapshot:snapshot.snapshotId,
+      requirement:key.requirementId,acceptance:key.acceptanceId,viewpoint:key.viewpoint})
+    const response=await request('/api/v1/plan-assessment?'+query,{
+      signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+    const result=await response.json()
+    if(!response.ok)throw Error(result.message||'判定を取得できません')
+    return result.data
+  }
+  try{
+    const data=await read()
+    if(signal.aborted)return
+    const a=data.assessment
+    status.textContent=a?'台帳 '+a.status+' · '+a.decision+' · '+a.reason+
+      (a.reviewer?' · 確認者 '+a.reviewer:''):'独立した適用判定は未登録です。'
+    const form=document.createElement('form')
+    form.innerHTML='<p>判定者名はローカルの自己申告です。原文を確認して記録してください。</p>'+
+      '<label>判定 <select data-decision><option value="undecided">未決</option>'+
+      '<option value="applicable">適用</option><option value="NA">対象外</option></select></label>'+
+      '<label>判定者 <input type="text" data-actor maxlength="100" required></label>'+
+      '<label>理由 <input type="text" data-reason maxlength="2000" required></label>'+
+      '<fieldset><legend>根拠アンカー</legend></fieldset><button type="submit">判定候補を保存</button>'
+    const q=s=>form.querySelector(s)
+    if(a)q('[data-decision]').value=a.decision
+    for(const ref of data.sourceAnchorRefs){
+      const label=document.createElement('label'), input=document.createElement('input')
+      input.type='checkbox';input.value=ref;input.checked=!!a?.sourceAnchorRefs?.includes(ref)
+      label.append(input,document.createTextNode(ref));q('fieldset').append(label)
+    }
+    const send=async(action,decision,actor,reason,refs)=>{
+      const body={snapshotId:snapshot.snapshotId,...key,revision:data.revision,action,decision,actor,reason}
+      if(action==='draft')body.sourceAnchorRefs=refs
+      const response=await request('/api/v1/plan-assessment',{method:'POST',signal,
+        headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify(body)})
+      const result=await response.json()
+      if(!response.ok)throw Error(result.message||'保存できません')
+      if(!signal.aborted)onSaved()
+    }
+    const run=async fn=>{
+      try{await fn()}catch(error){if(!signal.aborted)status.textContent=error.message+'。再選択して読み直してください。'}
+    }
+    form.onsubmit=e=>{
+      e.preventDefault()
+      const refs=[...form.querySelectorAll('input[type=checkbox]:checked')].map(n=>n.value)
+      run(()=>send('draft',q('[data-decision]').value,q('[data-actor]').value,q('[data-reason]').value,refs))
+    }
+    section.append(form)
+    addPartitionPreview(section,{request,snapshot,key,signal,anchors:()=>[
+      ...form.querySelectorAll('input[type=checkbox]:checked')].map(n=>n.value)})
+    if(a?.status==='draft'){
+      const review=document.createElement('form')
+      review.innerHTML='<p>独立レビュー</p><label>確認者 <input type="text" required maxlength="100"></label>'+
+        '<label>理由 <input type="text" required maxlength="2000"></label>'+
+        '<button type="submit" value="approved">承認</button><button type="submit" value="rejected">却下</button>'
+      review.onsubmit=e=>{
+        e.preventDefault()
+        const [actor,reason]=review.querySelectorAll('input')
+        run(()=>send('review',e.submitter.value,actor.value,reason.value))
+      }
+      section.append(review)
+    }
+  }catch(error){if(!signal.aborted)status.textContent=error.message}
+}
+
+function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
+  const details=document.createElement('details')
+  details.innerHTML='<summary>整数条件の分割候補</summary><p>上の根拠アンカーを選択し、仕様に記載された範囲と比較定数を入力します。結果は未承認の候補です。</p>'+
+    '<form><label>軸 <input data-axis type="text" required placeholder="occupancy"></label>'+
+    '<label>下限 <input data-low type="text" required></label>'+
+    '<label>上限 <input data-high type="text" required></label>'+
+    '<div data-cuts></div><button type="button" data-add>比較を追加</button>'+
+    '<label>単独境界値（カンマ区切り） <input data-boundaries type="text"></label>'+
+    '<button type="submit">分割を確認</button></form><div data-result role="status"></div>'+
+    '<h4>保存済み候補（最新100件）</h4><div data-saved></div>'+
+    '<h4>承認済み区間の組合せ</h4><button type="button" data-explore>選択した軸を展開</button>'+
+    '<div data-space role="status"></div><button type="button" data-back disabled>前へ</button>'+
+    '<button type="button" data-forward disabled>次へ</button>'+
+    '<h4>列挙台帳</h4><label>累積予算 <input data-budget type="text" value="1000"></label>'+
+    '<button type="button" data-open-frontier>選択軸の台帳を開く</button>'+
+    '<button type="button" data-advance disabled>次の50件を登録</button><p data-frontier role="status"></p>'+
+    '<button type="button" data-queue disabled>登録済みを見る</button>'+
+    '<button type="button" data-queue-next disabled>登録一覧の次へ</button><div data-queue-list role="status"></div>'
+  parent.append(details)
+  const q=s=>details.querySelector(s), cuts=q('[data-cuts]'), result=q('[data-result]')
+  let spaceHistory=[], spaceNext=null, spaceSelection=[], spaceTicket=0, frontier=null, frontierTicket=0
+  let queueNext=null, queueTicket=0
+  function clearSpace(){
+    spaceTicket++;spaceHistory=[];spaceNext=null;spaceSelection=[]
+    q('[data-back]').disabled=true;q('[data-forward]').disabled=true;q('[data-space]').replaceChildren()
+    frontierTicket++;frontier=null;q('[data-advance]').disabled=true;q('[data-frontier]').textContent=''
+    queueTicket++;queueNext=null;q('[data-queue]').disabled=true;q('[data-queue-next]').disabled=true
+    q('[data-queue-list]').replaceChildren()
+  }
+  async function saved(){
+    const target=q('[data-saved]')
+    try{
+      const query=new URLSearchParams({profile:snapshot.profileId,snapshot:snapshot.snapshotId,
+        requirement:key.requirementId,acceptance:key.acceptanceId,viewpoint:key.viewpoint})
+      const response=await request('/api/v1/partition-drafts?'+query,{signal,
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      const payload=await response.json()
+      if(!response.ok)throw Error(payload.message||'取得できません')
+      if(signal.aborted)return
+      clearSpace()
+      target.replaceChildren()
+      for(const item of payload.data.drafts){
+        const line=document.createElement('div')
+        line.textContent=item.result.axis+' '+item.result.lower+' ～ '+item.result.upper+' · '+
+          item.result.partitions.map(p=>'['+p.lower+','+p.upper+']').join(' ')+
+          ' · '+item.actor+' · '+item.reason+' · '+item.status
+        const evidence=document.createElement('p')
+        evidence.textContent='根拠 '+item.proposal.sourceAnchorRefs.join(', ')+' · 比較 '+
+          (item.proposal.comparisons.map(c=>c.operator+' '+c.constant).join(', ')||'なし')+
+          ' · 境界 '+(item.proposal.boundaries.join(', ')||'なし')+' · '+item.result.scopeDigest
+        line.append(evidence)
+        if(item.status==='approved'){
+          const label=document.createElement('label'), check=document.createElement('input')
+          check.type='checkbox';check.value=item.result.scopeDigest;check.onchange=clearSpace
+          label.append(check,document.createTextNode(' 展開に使用'));line.append(label)
+        }
+        if(item.review)line.append(document.createTextNode(' · '+item.review.actor+' · '+item.review.reason))
+        if(item.status==='draft'){
+          const review=document.createElement('form')
+          review.innerHTML='<label>確認者 <input type="text" required maxlength="100"></label>'+
+            '<label>確認理由 <input type="text" required maxlength="2000"></label>'+
+            '<button type="submit" value="approved">分割を承認</button>'+
+            '<button type="submit" value="rejected">却下</button>'
+          review.onsubmit=async event=>{
+            event.preventDefault()
+            const [actor,reason]=review.querySelectorAll('input')
+            try{
+              const response=await request('/api/v1/partition-review',{method:'POST',signal,
+                headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+                body:JSON.stringify({snapshotId:snapshot.snapshotId,...key,scopeDigest:item.result.scopeDigest,
+                  decision:event.submitter.value,actor:actor.value,reason:reason.value})})
+              const payload=await response.json()
+              if(!response.ok)throw Error(payload.message||'レビューを保存できません')
+              if(!signal.aborted)saved()
+            }catch(error){if(!signal.aborted)line.append(document.createTextNode(' · '+error.message))}
+          }
+          line.append(review)
+        }
+        target.append(line)
+      }
+      if(!target.children.length)target.textContent='保存済み候補なし'
+    }catch(error){if(!signal.aborted)target.textContent=error.message}
+  }
+  details.ontoggle=()=>{if(details.open)saved()}
+  async function explore(start){
+    const ticket=++spaceTicket, target=q('[data-space]')
+    target.textContent='組合せを取得中…'
+    q('[data-back]').disabled=true;q('[data-forward]').disabled=true
+    try{
+      const response=await request('/api/v1/partition-explore',{method:'POST',signal,
+        headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshotId:snapshot.snapshotId,...key,scopeDigests:spaceSelection,start,limit:50})})
+      const payload=await response.json()
+      if(!response.ok)throw Error(payload.message||'展開できません')
+      if(signal.aborted||ticket!==spaceTicket)return
+      const data=payload.data
+      target.dataset.start=data.start
+      target.textContent='全 '+data.total+' 区間組合せ · 開始 '+data.start+' · 期待値は未評価'
+      const list=document.createElement('ol')
+      for(const row of data.rows){
+        const li=document.createElement('li')
+        li.textContent=row.ordinal+' · '+row.selections.map(s=>s.axis+' ['+s.lower+','+s.upper+']'+
+          ' {'+s.representatives.join(', ')+'}').join(' × ')
+        list.append(li)
+      }
+      target.append(list);spaceNext=data.next
+      q('[data-back]').disabled=!spaceHistory.length;q('[data-forward]').disabled=!spaceNext
+    }catch(error){if(!signal.aborted&&ticket===spaceTicket)target.textContent=error.message}
+  }
+  q('[data-explore]').onclick=()=>{
+    const selected=[...q('[data-saved]').querySelectorAll('input[type=checkbox]:checked')].map(n=>n.value)
+    clearSpace();spaceSelection=selected
+    if(!selected.length){q('[data-space]').textContent='承認済みの軸を選択してください。';return}
+    explore('0')
+  }
+  q('[data-forward]').onclick=()=>{
+    if(spaceNext){const start=spaceNext;spaceHistory.push(q('[data-space]').dataset.start||'0');explore(start)}
+  }
+  q('[data-back]').onclick=()=>{if(spaceHistory.length)explore(spaceHistory.pop())}
+  async function updateFrontier(action){
+    const selected=[...q('[data-saved]').querySelectorAll('input[type=checkbox]:checked')].map(n=>n.value)
+    const target=q('[data-frontier]'), ticket=++frontierTicket
+    if(!selected.length){target.textContent='承認済みの軸を選択してください。';return}
+    if(action==='advance'&&!frontier)return
+    const body={snapshotId:snapshot.snapshotId,...key,scopeDigests:selected,action,budget:q('[data-budget]').value.trim()}
+    if(action==='advance'){body.expectedNext=frontier.next;body.limit=50}
+    q('[data-open-frontier]').disabled=true;q('[data-advance]').disabled=true
+    try{
+      const response=await request('/api/v1/partition-frontier',{method:'POST',signal,
+        headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify(body)})
+      const payload=await response.json()
+      if(!response.ok)throw Error(payload.message||'台帳を更新できません')
+      if(signal.aborted||ticket!==frontierTicket)return
+      frontier=payload.data
+      target.textContent='登録 '+frontier.next+' / '+frontier.total+' · 予算 '+frontier.budget+
+        ' · '+frontier.state+' · '+summary(frontier)
+      q('[data-advance]').disabled=frontier.enumerationComplete
+      q('[data-queue]').disabled=false
+    }catch(error){if(!signal.aborted&&ticket===frontierTicket){frontier=null;target.textContent=error.message+'。台帳を開き直してください。'}}
+    finally{q('[data-open-frontier]').disabled=false}
+  }
+  q('[data-open-frontier]').onclick=()=>updateFrontier('open')
+  q('[data-advance]').onclick=()=>updateFrontier('advance')
+  function summary(data){
+    const names={queued:'未評価',proposed:'候補',approved:'承認',rejected:'却下',needs_input:'要仕様確認'}
+    return Object.entries(data.counts).map(([k,n])=>(names[k]||k)+' '+n).join(' / ')+
+      ' · 評価完了 '+(data.evaluationComplete?'済':'未')+' · レビュー完了 '+(data.reviewComplete?'済':'未')
+  }
+  async function queuePage(start){
+    if(!frontier)return
+    const ticket=++queueTicket, target=q('[data-queue-list]')
+    q('[data-queue-next]').disabled=true;target.textContent='登録一覧を取得中…'
+    try{
+      const query=new URLSearchParams({profile:snapshot.profileId,snapshot:snapshot.snapshotId,
+        scope:frontier.scopeDigest,start,limit:'50'})
+      const response=await request('/api/v1/partition-frontier?'+query,{
+        signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      const payload=await response.json()
+      if(!response.ok)throw Error(payload.message||'登録一覧を取得できません')
+      if(signal.aborted||ticket!==queueTicket)return
+      const data=payload.data
+      target.textContent='登録済み '+data.registered+' / '+data.total+' · 開始 '+start+' · '+summary(data)
+      for(const row of data.rows){
+        const line=document.createElement('details'), title=document.createElement('summary')
+        title.textContent=row.ordinal+' · '+row.state+' · '+row.selections.map(s=>s.axis+' ['+s.lower+','+s.upper+']').join(' × ')
+        line.append(title)
+        if(row.assessment){
+          const evidence=document.createElement('p'), a=row.assessment
+          evidence.textContent=[a.expected,a.sourceAnchorRefs?.join(', '),a.actor,a.reason,a.reviewer,a.reviewReason].filter(Boolean).join(' · ')
+          line.append(evidence)
+        }
+        const send=async(action,fields)=>{
+          const response=await request('/api/v1/partition-target-assessment',{method:'POST',signal,
+            headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+            body:JSON.stringify({snapshotId:snapshot.snapshotId,scopeDigest:data.scopeDigest,ordinal:row.ordinal,
+              revision:row.revision,action,...fields})})
+          const payload=await response.json()
+          if(!response.ok)throw Error(payload.message||'評価を保存できません')
+          if(!signal.aborted)queuePage(start)
+        }
+        const form=document.createElement('form')
+        form.innerHTML='<p>上の要求根拠アンカーを選択して期待動作を記録します。</p>'+
+          '<label>期待動作 <input type="text" data-expected maxlength="4000"></label>'+
+          '<label>評価者 <input type="text" data-actor required maxlength="100"></label>'+
+          '<label>理由 <input type="text" data-reason required maxlength="2000"></label>'+
+          '<button type="submit" value="propose">候補を保存</button>'+
+          '<button type="submit" value="needs_input">要仕様確認</button>'
+        const field=s=>form.querySelector(s).value
+        form.onsubmit=async event=>{
+          event.preventDefault()
+          const action=event.submitter.value, fields={actor:field('[data-actor]'),reason:field('[data-reason]')}
+          if(action==='propose'){fields.expected=field('[data-expected]');fields.sourceAnchorRefs=anchors()}
+          try{await send(action,fields)}catch(error){if(!signal.aborted)line.append(document.createTextNode(error.message))}
+        }
+        line.append(form)
+        if(row.state==='proposed'){
+          const review=document.createElement('form')
+          review.innerHTML='<label>確認者 <input type="text" required maxlength="100"></label>'+
+            '<label>理由 <input type="text" required maxlength="2000"></label>'+
+            '<button type="submit" value="approved">承認</button><button type="submit" value="rejected">却下</button>'
+          review.onsubmit=async event=>{
+            event.preventDefault()
+            const [actor,reason]=review.querySelectorAll('input')
+            try{await send('review',{actor:actor.value,reason:reason.value,decision:event.submitter.value})}
+            catch(error){if(!signal.aborted)line.append(document.createTextNode(error.message))}
+          }
+          line.append(review)
+        }
+        target.append(line)
+      }
+      queueNext=data.next;q('[data-queue-next]').disabled=!queueNext
+    }catch(error){if(!signal.aborted&&ticket===queueTicket)target.textContent=error.message}
+  }
+  q('[data-queue]').onclick=()=>queuePage('0')
+  q('[data-queue-next]').onclick=()=>{if(queueNext)queuePage(queueNext)}
+  q('[data-add]').onclick=()=>{
+    if(cuts.children.length>=256)return
+    const row=document.createElement('div')
+    row.innerHTML='<select aria-label="比較演算子"></select><input type="text" aria-label="比較定数" required>'+
+      '<button type="button">削除</button>'
+    for(const op of ['<','<=','>','>=','==','!=']){
+      const option=document.createElement('option');option.value=op;option.textContent=op;row.querySelector('select').append(option)
+    }
+    row.querySelector('button').onclick=()=>row.remove()
+    cuts.append(row)
+  }
+  q('form').onsubmit=async e=>{
+    e.preventDefault()
+    const body={snapshotId:snapshot.snapshotId,...key,sourceAnchorRefs:anchors(),axis:q('[data-axis]').value.trim(),
+      lower:q('[data-low]').value.trim(),upper:q('[data-high]').value.trim(),
+      comparisons:[...cuts.children].map(row=>({operator:row.querySelector('select').value,
+        constant:row.querySelector('input').value.trim()})),
+      boundaries:q('[data-boundaries]').value.split(',').map(s=>s.trim()).filter(Boolean)}
+    result.textContent='計算中…'
+    try{
+      const response=await request('/api/v1/integer-partition-preview',{method:'POST',signal,
+        headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify(body)})
+      const responseBody=await response.json()
+      if(!response.ok)throw Error(responseBody.message||'計算できません')
+      if(signal.aborted)return
+      const data=responseBody.data
+      result.textContent='宣言範囲 '+data.domainSize+' 値 · '+data.partitions.length+' 区間 · 未承認'
+      const list=document.createElement('ul')
+      for(const part of data.partitions){
+        const item=document.createElement('li')
+        item.textContent=part.lower+' ～ '+part.upper+' · 代表 '+part.representatives.join(', ')
+        list.append(item)
+      }
+      result.append(list)
+      const save=document.createElement('form')
+      save.innerHTML='<label>作成者 <input type="text" required maxlength="100"></label>'+
+        '<label>理由 <input type="text" required maxlength="2000"></label><button type="submit">表示中の候補を保存</button>'
+      result.append(save)
+      save.onsubmit=async event=>{
+        event.preventDefault()
+        const [actor,reason]=save.querySelectorAll('input')
+        try{
+          const response=await request('/api/v1/partition-drafts',{method:'POST',signal,
+            headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+            body:JSON.stringify({proposal:body,scopeDigest:data.scopeDigest,actor:actor.value,reason:reason.value})})
+          const payload=await response.json()
+          if(!response.ok)throw Error(payload.message||'保存できません')
+          if(signal.aborted)return
+          save.remove()
+          const message=document.createElement('p');message.textContent='候補を保存しました。'
+          result.append(message);saved()
+        }catch(error){if(!signal.aborted)result.append(document.createTextNode(error.message))}
+      }
+    }catch(error){if(!signal.aborted)result.textContent=error.message}
+  }
+}

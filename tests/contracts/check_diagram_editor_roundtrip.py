@@ -274,14 +274,18 @@ class DiagramEditorRoundTrip(unittest.TestCase):
         self.assertIn("Missing or duplicate diagram element: occupancy", check.stdout + check.stderr)
         bench = self.start()
         status, view, editor = open_editor(bench)
-        # Observed today: the whole view is rejected rather than marking one element missing.
-        self.assertEqual(status, 422, view)
-        self.assertIsNone(editor)
-        # The server-side element query still lists the deleted element; the adapter must not
-        # treat that as a resolved link because no editor revision contains it.
+        self.assertEqual(status, 200, view)
+        self.assertEqual(view["missingElementIds"], ["occupancy"])
+        self.assertNotIn("occupancy", view["mapped"])
+        self.assertIn("write_gate", view["mapped"])
+        self.assertIsNotNone(editor)
+        self.assertEqual(editor.selectElements([editor.target("occupancy")])["missing"],
+                         [editor.target("occupancy")])
         status, body = bench.diagram("?element=occupancy")
         self.assertEqual(status, 200, body)
-        self.assertEqual([i["elementId"] for i in body["items"]], ["occupancy"])
+        self.assertEqual(body["items"], [])
+        status, body = bench.diagram("?element=write_gate")
+        self.assertEqual([i["elementId"] for i in body["items"]], ["write_gate"])
 
 
 if __name__ == "__main__":

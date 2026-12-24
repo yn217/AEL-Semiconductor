@@ -1,0 +1,66 @@
+{
+  "tool": null,
+  "results": [],
+  "passed": true,
+  "analysis": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.10.9",
+    "inputSha256": {
+      "tests/run_fifo_decisions.py": "ed72b1b7491186b1df1835bb9d48390618ae3c02277dc9e1f56ad00dce0f77ed",
+      "tests/test_fifo_analysis_mutations.py": "592f589a2d1a1b7c061141628b90b6a0cffcbc4fcaa881696a490fdda4dfa746"
+    },
+    "results": [
+      {
+        "mode": "baseline",
+        "test": "AnalysisMutationTest.test_unmodified_fixture_control_is_not_stale_and_anchors_resolve",
+        "kind": "control",
+        "passed": true,
+        "failures": []
+      },
+      {
+        "mode": "MUT-09",
+        "test": "AnalysisMutationTest.test_mut09_sva_antecedent_change_is_stale_not_functional_fail",
+        "kind": "fault",
+        "passed": true,
+        "failures": []
+      },
+      {
+        "mode": "MUT-10",
+        "test": "AnalysisMutationTest.test_mut10_leading_comments_move_the_range_only",
+        "kind": "fault",
+        "passed": true,
+        "failures": []
+      },
+      {
+        "mode": "MUT-11",
+        "test": "AnalysisMutationTest.test_mut11_duplicate_is_ambiguous_and_deleted_is_missing",
+        "kind": "fault",
+        "passed": true,
+        "failures": []
+      },
+      {
+        "mode": "MUT-11",
+        "test": "AnalysisMutationTest.test_mut11_deleted_range_is_not_relocated",
+        "kind": "fault",
+        "passed": true,
+        "failures": []
+      },
+      {
+        "mode": "MUT-12",
+        "test": "EvidenceMutationTest.test_mut12_changed_version_is_stale_and_not_counted",
+        "kind": "fault",
+        "passed": true,
+        "failures": []
+      },
+      {
+        "mode": "MUT-12",
+        "test": "EvidenceMutationTest.test_mut12_removed_evidence_is_not_current_success",
+        "kind": "fault",
+        "passed": true,
+        "failures": []
+      }
+    ],
+    "passed": true
+  },
+  "platform": "Windows-10-10.0.19045-SP0"
+}

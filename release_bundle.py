@@ -13,11 +13,12 @@ import tempfile
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
-RUNTIME = ("api_read.py", "browse.py", "coverage_report.py", "evidence.py", "hierarchy.py", "matrix_index.py",
+RUNTIME = ("api_read.py", "browse.py", "coverage_report.py", "evidence.py", "hierarchy.py", "matrix_index.py", "release_gate.py",
            "model_loader.py", "pattern_diff.py", "project_init.py", "providers.py", "resolver.py", "reviews.py", "review_export.py", "rtl_diff.py", "spec_diff.py", "spec_import.py",
            "sael.py", "semiconductor_model.py", "serve.py", "source_archive.py", "source_diff.py",
            "source_index.py", "source_preview.py", "static_assets.py", "sv_adapter.py", "task_router.py", "release_bundle.py")
 MANIFEST = "manifest.json"
+DIFF = "source-diff.json"
 
 
 def digest(path):
@@ -42,6 +43,7 @@ def wheel_info(path):
 def runtime_sources():
     """Resolve imports of local modules, including imports inside functions."""
     pending = list(RUNTIME)
+    pending += [p.relative_to(ROOT).as_posix() for p in (ROOT / "src" / "sael").rglob("*.py")]
     included = set()
     while pending:
         name = pending.pop()
@@ -66,24 +68,66 @@ def runtime_sources():
     return [ROOT / name for name in sorted(included)]
 
 
+def bundled_paths():
+    """Use the Git index or an existing distribution's verified file list."""
+    if (ROOT / ".git").exists():
+        result = subprocess.run(["git", "ls-files", "--cached", "-z"], cwd=ROOT, capture_output=True)
+        if result.returncode:
+            raise ValueError("Cannot read Git bundle file list")
+        names = result.stdout.decode("utf8").split("\0")
+    elif (ROOT / MANIFEST).is_file():
+        verify(ROOT)
+        names = json.loads((ROOT / MANIFEST).read_text(encoding="utf8")).keys()
+    else:
+        raise ValueError("Build requires a Git checkout or a verified distribution manifest")
+    paths = set()
+    for name in names:
+        if not name:
+            continue
+        relative = Path(name)
+        if relative.anchor or ".." in relative.parts:
+            raise ValueError(f"Invalid bundle path: {name}")
+        paths.add(relative)
+    return paths
+
+
 def source_files():
-    yield from runtime_sources()
-    yield ROOT / "README.md"
-    yield ROOT / "requirements.txt"
-    for folder in ("viewer", "schemas", "db", "api", "examples/sync_fifo", "docs"):
-        for path in sorted((ROOT / folder).rglob("*")):
-            parts = path.relative_to(ROOT).parts
-            if (path.is_file() and not any(p in {"__pycache__", ".sael-cache", "node_modules"} for p in parts)
-                    and not (folder == "docs" and "benchmarks" in parts)):
-                if path.is_symlink():
-                    raise ValueError(f"Symlink is not permitted: {path}")
-                yield path
+    allowed = bundled_paths()
+    required = {path.relative_to(ROOT) for path in runtime_sources()} | {
+        Path("README.md"), Path("requirements.txt")}
+    if not required <= allowed:
+        raise ValueError("Runtime files must be included in the bundle file list")
+    folders = tuple(Path(p) for p in ("viewer", "contracts", "examples/sync_fifo", "docs"))
+    selected = required | {p for p in allowed if any(p.is_relative_to(folder) for folder in folders)
+                           and not any(part in {"__pycache__", ".sael-cache", "node_modules"} for part in p.parts)
+                           and not (p.is_relative_to(Path("docs")) and "benchmarks" in p.parts)}
+    for relative in sorted(selected):
+        path = ROOT / relative
+        if any(parent.is_symlink() for parent in (path, *path.parents) if parent != ROOT and parent.is_relative_to(ROOT)):
+            raise ValueError(f"Symlink is not permitted: {relative}")
+        if not path.is_file():
+            raise ValueError(f"Bundle file missing: {relative}")
+        yield path
+
+
+def source_diff(stage):
+    """Compare the staged distribution with the files tracked in the source tree."""
+    original = {}
+    for relative in bundled_paths():
+        name = relative.as_posix()
+        if name not in (MANIFEST, DIFF) and (ROOT / relative).is_file():
+            original[name] = digest(ROOT / relative)
+    bundle = {p.relative_to(stage).as_posix(): digest(p) for p in sorted(stage.rglob("*"))
+              if p.is_file() and p.relative_to(stage).as_posix() not in (MANIFEST, DIFF)}
+    return dict(added=sorted(set(bundle) - set(original)),
+                removed=sorted(set(original) - set(bundle)),
+                modified=sorted(n for n in set(bundle) & set(original) if bundle[n] != original[n]))
 
 
 def build(wheelhouse, output):
     output = output.resolve()
     if any(output.is_relative_to(ROOT / folder) for folder in
-           ("viewer", "schemas", "db", "api", "examples/sync_fifo", "docs")):
+           ("viewer", "contracts", "examples/sync_fifo", "docs")):
         raise ValueError("Output must be outside bundled source directories")
     if output.exists():
         raise ValueError("Output directory already exists")
@@ -135,6 +179,7 @@ def build(wheelhouse, output):
             'python3 -m venv "$envpath"\n'
             '"$envpath/bin/python" -m pip install --no-index --find-links "$root/wheels" --require-hashes -r "$root/requirements.lock"\n',
             encoding="utf8")
+        (stage / DIFF).write_text(json.dumps(source_diff(stage), indent=2) + "\n", encoding="utf8")
         files = {p.relative_to(stage).as_posix(): digest(p) for p in sorted(stage.rglob("*")) if p.is_file()}
         (stage / MANIFEST).write_text(json.dumps(files, indent=2) + "\n", encoding="utf8")
         stage.rename(output)

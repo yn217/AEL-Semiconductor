@@ -1,0 +1,53 @@
+{
+  "checks": [
+    {
+      "check": "Workbench loaded",
+      "passed": true
+    },
+    {
+      "check": "Quick search opened",
+      "passed": true
+    },
+    {
+      "check": "Requirement search result",
+      "passed": true
+    },
+    {
+      "check": "Search selected requirement",
+      "passed": true
+    },
+    {
+      "check": "Matrix command available",
+      "passed": true
+    },
+    {
+      "check": "Matrix opened",
+      "passed": true
+    },
+    {
+      "check": "Filtered matrix row available",
+      "passed": true
+    },
+    {
+      "check": "Matrix opens pattern comparison",
+      "passed": true
+    },
+    {
+      "check": "Back restores comparison state",
+      "passed": true
+    },
+    {
+      "check": "Forward restores pattern comparison",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "viewport": [
+    1280,
+    720
+  ],
+  "sourceFingerprint": "dd4d75b7a63a186a6413290cde4726f31f64e871e056889ad9eb3f778db95233",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-22T10:45:37.648039+00:00"
+}

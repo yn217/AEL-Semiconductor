@@ -1,0 +1,12 @@
+{
+  "issue": 40,
+  "targetCommit": "7ec1936",
+  "rows": [
+    {"specFile": "docs/checker-correctness-contract.md", "requirementId": "EXT-129", "targetCommit": "7ec1936", "implementation": "unknown", "evidenceRefs": [], "acceptance": "not_done"},
+    {"specFile": "docs/stimulus-conformance-contract.md", "requirementId": "EXT-130", "targetCommit": "7ec1936", "implementation": "unknown", "evidenceRefs": [], "acceptance": "not_done"},
+    {"specFile": "docs/counterexample-minimization-contract.md", "requirementId": "EXT-131", "targetCommit": "7ec1936", "implementation": "unknown", "evidenceRefs": [], "acceptance": "not_done"},
+    {"specFile": "docs/defect-knowledge-regression-contract.md", "requirementId": "EXT-132", "targetCommit": "7ec1936", "implementation": "unknown", "evidenceRefs": [], "acceptance": "not_done"},
+    {"specFile": "docs/coverage-delta-analysis-contract.md", "requirementId": "EXT-134", "targetCommit": "7ec1936", "implementation": "unknown", "evidenceRefs": [], "acceptance": "not_done"},
+    {"specFile": "docs/residual-transaction-drain-contract.md", "requirementId": "EXT-135", "targetCommit": "7ec1936", "implementation": "unknown", "evidenceRefs": [], "acceptance": "not_done"}
+  ]
+}

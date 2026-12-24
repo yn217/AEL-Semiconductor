@@ -24,6 +24,8 @@ class ScoreboardLinksTest(unittest.TestCase):
             register_links(project, [before.records[pid] for pid in CASES])
             model = model_loader.load(project)
             self.assertFalse(model.fatal)
+            self.assertEqual(model.records["ANC-SB-ACCEPT"]["revision"],
+                             before.records["ANC-SB-ACCEPT"]["revision"])
             for pid in CASES:
                 suffix = pid.removeprefix('VP-')
                 trace = model.records['TR-ST-SB-' + suffix]
@@ -46,6 +48,20 @@ class ScoreboardLinksTest(unittest.TestCase):
             (project / "verif/fifo_verilator.cpp").write_text("// changed\n", encoding="utf8")
             with self.assertRaisesRegex(ValueError, "check changed"):
                 register_links(project, [])
+
+    def test_existing_draft_is_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp)
+            (project / "verif").mkdir()
+            shutil.copyfile(ROOT / "examples/sync_fifo/verif/fifo_verilator.cpp",
+                            project / "verif/fifo_verilator.cpp")
+            anchors = project / ".sael/anchors"
+            anchors.mkdir(parents=True)
+            existing = anchors / "ANC-SB-ACCEPT.json"
+            existing.write_text("existing draft", encoding="utf8")
+            with self.assertRaises(FileExistsError):
+                register_links(project, [])
+            self.assertEqual(existing.read_text(encoding="utf8"), "existing draft")
 
 
 if __name__ == "__main__":

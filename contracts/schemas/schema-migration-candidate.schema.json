@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Schema migration candidate (docs/94 8.1, unreviewed)",
+  "oneOf": [
+    {"$ref": "#/$defs/MigrationPlan"},
+    {"$ref": "#/$defs/MigrationJournal"}
+  ],
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "id": {"type": "string", "minLength": 1, "maxLength": 200},
+    "version": {"type": "integer", "minimum": 1},
+    "versions": {
+      "type": "object",
+      "properties": {
+        "recordSchemaVersion": {"$ref": "#/$defs/version"},
+        "projectSchemaVersion": {"$ref": "#/$defs/version"},
+        "apiMajor": {"$ref": "#/$defs/version"},
+        "indexFormatVersion": {"$ref": "#/$defs/version"},
+        "uiSettingsFormatVersion": {"$ref": "#/$defs/version"}
+      },
+      "required": ["recordSchemaVersion", "projectSchemaVersion", "apiMajor", "indexFormatVersion", "uiSettingsFormatVersion"],
+      "additionalProperties": false
+    },
+    "step": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "transformVersion": {"type": "string", "minLength": 1},
+        "targetKind": {"type": "string", "minLength": 1},
+        "preInvariants": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "postInvariants": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
+        "reversible": {"enum": [true, false, "unknown"]}
+      },
+      "required": ["id", "transformVersion", "targetKind", "preInvariants", "postInvariants", "reversible"],
+      "additionalProperties": false
+    },
+    "MigrationPlan": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "MigrationPlan"},
+        "id": {"$ref": "#/$defs/id"},
+        "sourceVersions": {"$ref": "#/$defs/versions"},
+        "targetVersions": {"$ref": "#/$defs/versions"},
+        "sourceManifestDigest": {"$ref": "#/$defs/digest"},
+        "steps": {"type": "array", "items": {"$ref": "#/$defs/step"}},
+        "affectedRecords": {"type": "integer", "minimum": 0},
+        "estimatedBytes": {"type": "integer", "minimum": 0},
+        "compatibility": {"enum": ["minor", "major", "unknown"]},
+        "diagnostics": {"type": "array", "items": {"type": "string"}}
+      },
+      "required": ["type", "id", "sourceVersions", "targetVersions", "sourceManifestDigest", "steps", "affectedRecords", "estimatedBytes", "compatibility", "diagnostics"],
+      "additionalProperties": false
+    },
+    "MigrationJournal": {
+      "type": "object",
+      "properties": {
+        "type": {"const": "MigrationJournal"},
+        "id": {"$ref": "#/$defs/id"},
+        "planDigest": {"$ref": "#/$defs/digest"},
+        "state": {"enum": ["planned", "staged", "validated", "publishing", "committed", "rolled_back", "failed"]},
+        "completedSteps": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+        "stagingRoot": {"type": "string", "minLength": 1},
+        "backupRef": {"type": "string", "minLength": 1},
+        "preDigest": {"$ref": "#/$defs/digest"},
+        "postDigest": {"$ref": "#/$defs/digest"}
+      },
+      "required": ["type", "id", "planDigest", "state", "completedSteps", "stagingRoot", "backupRef", "preDigest"],
+      "additionalProperties": false
+    }
+  }
+}

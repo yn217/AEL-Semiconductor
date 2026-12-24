@@ -1,11 +1,13 @@
 """Routing policy reserves large contexts for Astra and delegates fitting slices."""
 import unittest
+import json
 from dataclasses import replace
 from pathlib import Path
 from hashlib import sha256
 from types import SimpleNamespace
 import sys
 import tempfile
+import threading
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -17,7 +19,7 @@ from task_router import (prepare_rtl_task, rtl_context_slices, source_context_sl
                          execute_assignment, validate_rtl_response, prepare_pattern_task,
                          execute_pattern_assignment, prepare_checkpoint_link_task,
                          execute_checkpoint_link_assignment, sampled_source_context_slices)
-from task_router import _span_excerpt, _existing_rtl_anchors
+from task_router import _span_excerpt, _existing_rtl_anchors, _slice_identity_bytes
 from model_loader import load
 
 
@@ -31,6 +33,148 @@ def task(kind, slices, *, allowed=True, sensitivity="internal"):
 
 
 class RouterTests(unittest.TestCase):
+    def test_invalid_source_size_never_routes_to_ordinary_provider(self):
+        for kind, metadata in (
+                ("propose_checkpoint_links", b'{}'),
+                ("propose_checkpoint_links", b'{"sourceBytes":"2000000"}'),
+                ("propose_checkpoint_links", b'{"sourceBytes":true}'),
+                ("review_change_impact", b'{"changedSourceBytes":[1,-2]}'),
+                ("review_change_impact", b'{"changedSourceBytes":[1,"large"]}'),
+                ("review_change_impact", b'not json')):
+            with self.subTest(kind=kind, metadata=metadata):
+                request = TaskRequest("TASK-SIZE", kind, "IP-FIFO", "b" * 64, "default",
+                                      (part("R-1", 100),), preamble=metadata)
+                provider = ProviderSpec("MODEL-B", "B", frozenset({kind}), 10000,
+                                        frozenset({"internal"}), is_local=True)
+                plan = TaskRouter(envelope_reserve=0).plan(request, [provider])
+                self.assertEqual(plan.status, "incomplete_search")
+                self.assertEqual(plan.assignments, ())
+                self.assertEqual(plan.unprocessed, request.slices)
+
+    def test_artifact_load_summary_preserves_unassigned_bytes(self):
+        caps, sensitivity = frozenset({"propose_rtl_links"}), frozenset({"internal"})
+        provider = ProviderSpec("MODEL-B", "B", caps, 800, sensitivity)
+        refs = [part("R-1", 100, artifact="ART-SMALL"), part("R-2", 1500, artifact="ART-LARGE")]
+        plan = TaskRouter(large_context_threshold=1000, envelope_reserve=0).plan(
+            task("propose_rtl_links", refs), [provider], external_send_enabled=True)
+        files = {item["artifactId"]: item for item in plan.artifact_provider_loads}
+        self.assertEqual(files["ART-SMALL"]["providers"],
+                         (dict(providerId="MODEL-B", modelId="B", sourceBytes=100, rangeCount=1),))
+        self.assertEqual(files["ART-LARGE"]["unprocessedBytes"], 1500)
+        self.assertEqual(files["ART-LARGE"]["providers"], ())
+        self.assertIs(plan.artifact_provider_loads, plan.artifact_provider_loads)
+
+    def test_independent_rtl_batches_balance_equivalent_models(self):
+        caps, sensitivity = frozenset({"propose_rtl_links"}), frozenset({"internal"})
+        providers = [ProviderSpec(name, name, caps, 250, sensitivity, max_concurrent_requests=2)
+                     for name in ("MODEL-B", "MODEL-C", "ASTRA")]
+        refs = [part(f"RTL-{i}", 100, artifact=f"ART-{i}") for i in range(8)]
+        router = TaskRouter(large_context_threshold=2000, envelope_reserve=0)
+        request = task("propose_rtl_links", refs)
+        plan = router.plan(request, providers, external_send_enabled=True)
+        self.assertEqual(plan.status, "queued")
+        self.assertEqual([a.provider_id for a in plan.assignments],
+                         ["MODEL-B", "MODEL-C", "MODEL-B", "MODEL-C"])
+        self.assertEqual([r for a in plan.assignments for r in a.slices],
+                         refs)
+        self.assertEqual(router.plan(request, list(reversed(providers)), external_send_enabled=True), plan)
+
+    def test_repeated_window_sizes_preserve_provider_capacity_and_priority(self):
+        caps = frozenset({"propose_rtl_links"})
+        sensitivity = frozenset({"internal"})
+        providers = [
+            ProviderSpec("MODEL-B", "B", caps, 300, sensitivity, priority=100, in_flight=2),
+            ProviderSpec("MODEL-C", "C", caps, 150, sensitivity, in_flight=0),
+            ProviderSpec("ASTRA", "A", caps, 1000, sensitivity),
+        ]
+        refs = [part(f"R-{i}", size, artifact=f"ART-{i}")
+                for i, size in enumerate([100, 200, 100, 200] * 100)]
+        plan = TaskRouter(large_context_threshold=2000, envelope_reserve=0).plan(
+            task("propose_rtl_links", refs), providers, external_send_enabled=True)
+        self.assertEqual(plan.status, "queued")
+        routed = {ref.range_id: assignment.provider_id
+                  for assignment in plan.assignments for ref in assignment.slices}
+        self.assertTrue(all(routed[r.range_id] == ("MODEL-C" if i == 0 else "MODEL-B")
+                            for i, r in enumerate(refs)))
+
+    def test_requirement_extraction_routes_independent_windows(self):
+        router = TaskRouter(large_context_threshold=1000, envelope_reserve=0)
+        caps, sensitivity = frozenset({"extract_requirement"}), frozenset({"internal"})
+        secondary = ProviderSpec("MODEL-B", "B", caps, 10000, sensitivity)
+        astra = ProviderSpec("ASTRA", "A", caps, 10000, sensitivity)
+        request = task("extract_requirement", [part("SPEC-1", 600), part("SPEC-2", 600, offset=600),
+                                              part("SPEC-3", 1200, offset=1200)])
+        plan = router.plan(request, [astra, secondary], external_send_enabled=True)
+        self.assertEqual(plan.status, "queued")
+        self.assertEqual([(a.provider_id, [s.range_id for s in a.slices]) for a in plan.assignments],
+                         [("MODEL-B", ["SPEC-1"]), ("MODEL-B", ["SPEC-2"]), ("ASTRA", ["SPEC-3"])])
+        partial = router.plan(request, [secondary], external_send_enabled=True)
+        self.assertEqual(partial.status, "incomplete_search")
+        self.assertEqual([s.range_id for s in partial.unprocessed], ["SPEC-3"])
+
+    def test_ordinary_work_prefers_available_secondary_provider(self):
+        router = TaskRouter(envelope_reserve=0)
+        busy = ProviderSpec("MODEL-B", "B", frozenset({"propose_pattern"}), 10000,
+                            frozenset({"internal"}), priority=100, in_flight=2)
+        free = ProviderSpec("MODEL-C", "C", busy.capabilities, 10000, busy.allowed_sensitivity)
+        plan = router.plan(task("propose_pattern", [part("R-1", 100)]), [busy, free],
+                           external_send_enabled=True)
+        self.assertEqual(plan.assignments[0].provider_id, "MODEL-C")
+
+    def test_planning_cancellation_interrupts_large_slice_loop(self):
+        from source_index import IndexCancelled
+        class CancelDuringPlanning:
+            calls = 0
+            def is_set(self):
+                self.calls += 1
+                return self.calls >= 3
+        refs = [part(f"SPEC-{i:08d}", 1, offset=i) for i in range(4096)]
+        request = task("extract_requirement", refs)
+        provider = ProviderSpec("ASTRA", "Fixture", frozenset({"extract_requirement"}), 1_000_000,
+                                frozenset({"internal"}), is_local=True)
+        with self.assertRaises(IndexCancelled):
+            request.prepare_digest(CancelDuringPlanning())
+        self.assertNotIn("digest", request.__dict__)
+        request.prepare_digest()
+        with self.assertRaises(IndexCancelled):
+            TaskRouter().plan(request, [provider], cancel_event=CancelDuringPlanning())
+        event = threading.Event(); event.set()
+        with self.assertRaises(IndexCancelled):
+            TaskRouter().plan(request, [provider], cancel_event=event)
+
+    def test_range_identity_hash_does_not_accept_changed_content(self):
+        ref = part("RTL-1", 100)
+        changed = replace(ref, digest="b" * 64)
+        self.assertEqual(hash(ref), hash(changed))
+        self.assertNotEqual(ref, changed)
+        self.assertNotIn(changed, frozenset({ref}))
+
+    def test_range_uniqueness_is_scoped_to_artifact(self):
+        first = part("RTL-1", 100)
+        second = replace(first, artifact_id="ART-OTHER")
+        task = TaskRequest("TASK-A", "propose_rtl_links", "IP-A", "snap", "default", (first, second))
+        self.assertEqual(len(task.slices), 2)
+        with self.assertRaises(ValueError):
+            replace(task, slices=(first, replace(first, digest="b" * 64)))
+        with self.assertRaises(ValueError):
+            replace(task, heavy_ranges=frozenset({1}))
+        with self.assertRaises(ValueError):
+            replace(task, heavy_ranges=frozenset({("ART-OTHER", "UNKNOWN")}))
+
+    def test_fast_range_encoding_matches_json_contract(self):
+        for first, last in ((None, None), (1, 1), (123, 100000)):
+            ref = ContextSlice("ART-RTL", "RTL-12", 123, 98765, "a" * 64,
+                               first, last, 42)
+            identity = dict(artifactId=ref.artifact_id, rangeId=ref.range_id,
+                            startByte=ref.start_byte, endByte=ref.end_byte,
+                            startLine=first, endLine=last, digest=ref.digest)
+            self.assertEqual(_slice_identity_bytes(ref),
+                             json.dumps(identity, sort_keys=True, separators=(",", ":")).encode())
+            metadata = dict(identity, text="")
+            self.assertEqual(ref.planning_bytes, 42 + len(json.dumps(metadata, ensure_ascii=False).encode()) + 1)
+        with self.assertRaises(ValueError):
+            ContextSlice("ART-RTL", "RTL-12", 0, 1, "a" * 64, True, True)
+
     def test_routing_accounts_for_serialized_structured_preamble(self):
         import json
         preamble = json.dumps({"requirements": list(range(10_000))}, separators=(",", ":")).encode()
@@ -154,6 +298,29 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(CountedTuple.scans, 0)
         self.assertFalse(plan.contains_assignment(replace(assignments[0], provider_id="OTHER")))
 
+    def test_dense_slice_positions_validate_full_identity_without_full_set(self):
+        refs = tuple(part(f"RTL-{i:08d}", 4, artifact=artifact, offset=i*4)
+                     for artifact in ("ART-A", "ART-B") for i in range(2500))
+        request = task("propose_rtl_links", tuple(reversed(refs)))
+        self.assertTrue(request.contains_slices((refs[0], refs[2499], refs[2500])))
+        self.assertNotIn("slice_set", request.__dict__)
+        for forged in (replace(refs[0], digest="b"*64), replace(refs[0], start_byte=1),
+                       replace(refs[0], artifact_id="ART-X"), replace(refs[0], range_id="OTHER-00000000"),
+                       replace(refs[0], range_id="RTL-00009999")):
+            self.assertFalse(request.contains_slices((forged,)))
+        sparse = replace(request, slices=(*refs[:-1], replace(refs[-1], range_id="RTL-99999999")))
+        self.assertTrue(sparse.contains_slices((sparse.slices[-1],)))
+        self.assertIsNone(sparse._dense_slice_index)
+
+    def test_sorted_named_ranges_validate_without_full_slice_set(self):
+        refs = tuple(part(f"R-A{i:06d}", 4, offset=i*4) for i in range(5000))
+        request = task("propose_rtl_links", refs)
+        self.assertTrue(request.contains_slices((refs[0], refs[2500], refs[-1])))
+        self.assertFalse(request.contains_slices((replace(refs[2500], digest="b"*64),)))
+        self.assertFalse(request.contains_slices((replace(refs[2500], artifact_id="ART-X"),)))
+        self.assertFalse(request.contains_slices((replace(refs[2500], range_id="R-MISSING"),)))
+        self.assertNotIn("slice_set", request.__dict__)
+
     def test_large_rtl_is_split_across_astra_batches(self):
         request = task("propose_rtl_links", [part("AST-N1", 600_000), part("AST-N2", 600_000)])
         plan = self.router.plan(request, [self.general, self.astra], external_send_enabled=True)
@@ -202,6 +369,12 @@ class RouterTests(unittest.TestCase):
         self.assertEqual([(item.provider_id, [part.range_id for part in item.slices])
                           for item in plan.assignments],
                          [("MODEL-B", ["RTL-SMALL"]), ("ASTRA", ["RTL-LARGE"])])
+        loads = {item["providerId"]: item for item in plan.provider_loads}
+        self.assertEqual(loads["MODEL-B"]["sourceBytes"], 100_000)
+        self.assertEqual(loads["ASTRA"]["sourceBytes"], 600_000)
+        self.assertEqual(loads["ASTRA"]["assignmentCount"], 1)
+        self.assertEqual(loads["MODEL-B"]["rangeCount"], 1)
+        self.assertIs(plan.provider_loads, plan.provider_loads)
 
     def test_independent_pattern_batches_delegate_when_general_model_fits(self):
         request = task("propose_pattern", [part("REQ-A", 600_000, artifact="REQ-1"),
@@ -379,15 +552,34 @@ class RouterTests(unittest.TestCase):
                 },
                 sources={"ART-RTL": source}, sv_indexes={"ART-RTL": ast_index},
                 config={"projectId": "DEMO-FIFO"}, snapshot_id="snap-001", profile="default")
-            request, context = prepare_rtl_task(model, "ART-RTL", "TASK-RTL-1", ["REQ-FIFO-1"],
-                                                max_slice_bytes=32)
+            spec_path = Path(folder) / "spec.md"
+            spec_path.write_text("first\nsecond\n", encoding="utf8")
+            model.sources["ART-SPEC"] = open_source(spec_path)
+            model.records["REQ-FIFO-1"]["sourceAnchors"] = ["ANC-1", "ANC-2"]
+            model.resolved = {"ANC-1", "ANC-2"}
+            model.anchor_spans = {}
+            for i in (1, 2):
+                anchor = f"ANC-{i}"
+                model.records[anchor] = {"kind": "Anchor", "artifact": "ART-SPEC"}
+                model.anchor_spans[anchor] = dict(startLine=i, startColumn=1, endLine=i, endColumn=4)
+            model.records["REQ-FIFO-2"] = dict(model.records["REQ-FIFO-1"], id="REQ-FIFO-2")
+            with patch("task_router._span_excerpt", wraps=_span_excerpt) as excerpts:
+                request, context = prepare_rtl_task(model, "ART-RTL", "TASK-RTL-1", ["REQ-FIFO-1", "REQ-FIFO-2"],
+                                                    max_slice_bytes=32)
+            self.assertEqual(excerpts.call_count, 2)
+            self.assertIs(excerpts.call_args_list[0].args[0], excerpts.call_args_list[1].args[0])
+            requirements = json.loads(request.preamble)["requirements"]
+            self.assertEqual(len(requirements), 2)
+            self.assertEqual(requirements[0]["sourceAnchors"], requirements[1]["sourceAnchors"])
+            self.assertIn(b"fir", request.preamble)
+            self.assertIn(b"sec", request.preamble)
             self.assertEqual(request.project_id, "DEMO-FIFO")
             self.assertEqual(request.snapshot_id, "snap-001")
             self.assertEqual(request.profile_id, "default")
             self.assertIn(b"full blocks write", request.preamble)
             self.assertEqual(request.slices, context.slices)
             provider = ProviderSpec("LOCAL-MODEL", "Local", frozenset({"propose_rtl_links"}),
-                                    1024, frozenset({"internal"}), is_local=True)
+                                    4096, frozenset({"internal"}), is_local=True)
             plan = self.router.plan(request, [provider])
             self.assertEqual(plan.status, "queued")
             self.assertEqual(plan.snapshot_id, model.snapshot_id)
@@ -589,6 +781,14 @@ class RouterTests(unittest.TestCase):
                           and item["profileId"] == model.profile
                           and item["applicability"] == "applicable")
         request, ranges = prepare_pattern_task(model, "TASK-PATTERN-001", [requirement_id])
+        import json
+        for ref in request.slices:
+            payload = ranges[ref.range_id]
+            metadata = dict(artifactId=ref.artifact_id, rangeId=ref.range_id,
+                            startByte=ref.start_byte, endByte=ref.end_byte,
+                            startLine=ref.start_line, endLine=ref.end_line,
+                            digest=ref.digest, text=payload.decode('utf8'))
+            self.assertEqual(ref.planning_bytes, len(json.dumps(metadata, ensure_ascii=False).encode('utf8')) + 1)
         provider = ProviderSpec("MODEL-B", "Local-Pattern", frozenset({"propose_pattern"}),
                                 600_000, frozenset({"internal"}), is_local=True)
         plan = TaskRouter().plan(request, [provider])

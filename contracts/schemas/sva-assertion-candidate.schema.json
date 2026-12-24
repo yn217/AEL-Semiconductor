@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/sva-assertion-candidate.schema.json",
+  "title": "SAEL docs/59 9.1 SVA assertion type contract candidate",
+  "oneOf": [
+    {"$ref": "#/$defs/propertyDefinition"},
+    {"$ref": "#/$defs/assertionInstance"},
+    {"$ref": "#/$defs/attemptSummary"}
+  ],
+  "$defs": {
+    "ref": {"type": "string", "minLength": 1},
+    "count": {"type": ["integer", "null"], "minimum": 0},
+    "span": {
+      "type": "object",
+      "properties": {
+        "startLine": {"type": "integer", "minimum": 1},
+        "startColumn": {"type": "integer", "minimum": 1},
+        "endLine": {"type": "integer", "minimum": 1},
+        "endColumn": {"type": "integer", "minimum": 1}
+      },
+      "required": ["startLine", "startColumn", "endLine", "endColumn"],
+      "additionalProperties": false
+    },
+    "propertyDefinition": {
+      "type": "object",
+      "properties": {
+        "id": {"$ref": "#/$defs/ref"},
+        "kind": {"$ref": "#/$defs/ref"},
+        "clockEvent": {"$ref": "#/$defs/ref"},
+        "disableCondition": {"$ref": "#/$defs/ref"},
+        "antecedentRef": {"$ref": "#/$defs/ref"},
+        "consequentRef": {"$ref": "#/$defs/ref"},
+        "implicationKind": {"$ref": "#/$defs/ref"},
+        "delayRange": {
+          "type": "object",
+          "properties": {
+            "min": {"type": "integer", "minimum": 0},
+            "max": {"type": ["integer", "null"], "minimum": 0}
+          },
+          "required": ["min", "max"],
+          "additionalProperties": false
+        },
+        "sourceSpans": {"type": "array", "items": {"$ref": "#/$defs/span"}, "minItems": 1}
+      },
+      "required": ["id", "kind", "clockEvent", "sourceSpans"],
+      "additionalProperties": false
+    },
+    "assertionInstance": {
+      "type": "object",
+      "properties": {
+        "definitionRef": {"$ref": "#/$defs/ref"},
+        "bindTargetRef": {"$ref": "#/$defs/ref"},
+        "instanceRef": {"$ref": "#/$defs/ref"},
+        "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"}
+      },
+      "required": ["definitionRef", "bindTargetRef", "instanceRef", "profileId"],
+      "additionalProperties": false
+    },
+    "attemptSummary": {
+      "type": "object",
+      "properties": {
+        "runId": {"$ref": "#/$defs/ref"},
+        "assertionInstanceRef": {"$ref": "#/$defs/ref"},
+        "attemptCount": {"$ref": "#/$defs/count"},
+        "nonvacuousPassCount": {"$ref": "#/$defs/count"},
+        "vacuousCount": {"$ref": "#/$defs/count"},
+        "failCount": {"$ref": "#/$defs/count"},
+        "disabledCount": {"$ref": "#/$defs/count"},
+        "pendingCount": {"$ref": "#/$defs/count"},
+        "toolSemanticsRef": {"$ref": "#/$defs/ref"}
+      },
+      "required": ["runId", "assertionInstanceRef", "toolSemanticsRef"],
+      "additionalProperties": false
+    }
+  }
+}

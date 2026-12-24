@@ -1,19 +1,27 @@
 """Bounded context planning and provider routing policy."""
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, replace, InitVar
 from copy import copy
 from datetime import datetime, timezone
-from functools import cached_property
+from functools import cached_property, lru_cache
 from hashlib import sha256
 import json
 import re
 from collections import OrderedDict
+from collections.abc import Set, Sequence
+from array import array
+from operator import index as integer_index
+from types import MappingProxyType
+from itertools import chain, islice
+from contextlib import ExitStack
 from bisect import bisect_left, bisect_right
-from concurrent.futures import Future, TimeoutError as FutureTimeout
-from threading import Lock
+from operator import attrgetter
+from concurrent.futures import Future, ThreadPoolExecutor, wait, FIRST_COMPLETED, TimeoutError as FutureTimeout
+from threading import Event, Lock
 from weakref import ref
 from typing import Callable, Iterable, Protocol
 import uuid
 import source_index
+from ai_policy_gate import NO_GATE, PolicyNotReady, require_ai_policy
 
 TASK_KINDS = frozenset({
     "extract_requirement", "propose_rtl_links", "propose_pattern",
@@ -23,18 +31,31 @@ SENSITIVITIES = frozenset({"public", "internal", "confidential", "restricted"})
 ID = re.compile(r"^[A-Z][A-Z0-9_-]*$")
 PROFILE_ID = re.compile(r"^[A-Za-z0-9_.-]+$")
 HEX = re.compile(r"^[a-f0-9]{64}$")
+
+
+@lru_cache(maxsize=4096)
+def _cached_artifact_id(value):
+    """Reuse validation for the artifact shared by many context slices."""
+    return bool(ID.fullmatch(value))
+
+
+def _valid_artifact_id(value):
+    # Do not retain unbounded strings from malformed checkpoint input.
+    return _cached_artifact_id(value) if isinstance(value, str) and len(value) <= 256 else bool(ID.fullmatch(value))
 _rtl_context_cache = OrderedDict()
 _rtl_context_pending = {}
 _rtl_context_lock = Lock()
 _rtl_anchor_index_lock = Lock()
 _rtl_trace_index_lock = Lock()
+_pattern_context_index_lock = Lock()
 _rtl_context_weight = 0
 _RTL_CACHE_SLICES = 65_536
 MAX_RTL_PLAN_RANGES = 1_000_000
-RTL_STREAM_PLAN_BYTES = 1024 * 1024
+RTL_STREAM_PLAN_BYTES = 512 * 1024
 _RTL_DISK_CHUNK_ENTRIES = 4096
 _RTL_DISK_CHUNK_BYTES = 1024 * 1024
 _RTL_DISK_CACHE_BYTES = 256 * 1024 * 1024
+_RTL_DISK_CACHE_ENTRIES = 64
 _RTL_HINT_BYTES = 4 * 1024**2
 _RTL_HINT_COUNT = 100000
 
@@ -62,10 +83,33 @@ def _restore_partition(source, artifact, prefix, width, strategy, entries):
 
 
 def _partition_chunk_tables(db):
+    db.execute("CREATE TABLE IF NOT EXISTS partitions "
+               "(key TEXT PRIMARY KEY, data BLOB, checksum TEXT, used REAL)")
     db.execute("CREATE TABLE IF NOT EXISTS partition_manifests "
                "(key TEXT PRIMARY KEY, strategy TEXT, entries INTEGER, checksum TEXT, used REAL, bytes INTEGER)")
     db.execute("CREATE TABLE IF NOT EXISTS partition_chunks "
                "(key TEXT, ordinal INTEGER, data BLOB, PRIMARY KEY(key,ordinal))")
+
+
+def _prune_partition_cache(db):
+    """Bound logical payloads across both cache formats in the writing transaction."""
+    _partition_chunk_tables(db)
+    rows = db.execute("SELECT key, length(data), used, 0 FROM partitions UNION ALL "
+                      "SELECT key, bytes, used, 1 FROM partition_manifests "
+                      "ORDER BY 3 DESC, 1, 4").fetchall()
+    used = 0
+    for index, (key, size, _, chunked) in enumerate(rows):
+        if not isinstance(size, int) or size < 1:
+            keep = False
+        else:
+            keep = index < _RTL_DISK_CACHE_ENTRIES and used + size <= _RTL_DISK_CACHE_BYTES
+        if keep:
+            used += size
+        elif chunked:
+            db.execute("DELETE FROM partition_chunks WHERE key=?", (key,))
+            db.execute("DELETE FROM partition_manifests WHERE key=?", (key,))
+        else:
+            db.execute("DELETE FROM partitions WHERE key=?", (key,))
 
 
 def _read_partition_chunks(db, key, source, artifact, prefix, width):
@@ -107,6 +151,7 @@ def _write_partition_chunks(database, key, result):
     try:
         with closing(sqlite3.connect(database, timeout=2)) as db, db:
             _partition_chunk_tables(db)
+            db.execute("DELETE FROM partitions WHERE key=?", (key,))
             db.execute("DELETE FROM partition_chunks WHERE key=?", (key,))
             digest = sha256(key.encode() + result.strategy.encode())
             total = 0
@@ -121,13 +166,7 @@ def _write_partition_chunks(database, key, result):
                 db.execute("INSERT INTO partition_chunks VALUES (?,?,?)", (key, start // _RTL_DISK_CHUNK_ENTRIES, data))
             db.execute("INSERT OR REPLACE INTO partition_manifests VALUES (?,?,?,?,?,?)",
                        (key, result.strategy, len(result.slices), digest.hexdigest(), time(), total))
-            # Bound the aggregate chunk cache as well as each partition.
-            used = 0
-            for old_key, size in db.execute("SELECT key,bytes FROM partition_manifests ORDER BY used DESC").fetchall():
-                used += size
-                if used > _RTL_DISK_CACHE_BYTES:
-                    db.execute("DELETE FROM partition_chunks WHERE key=?", (old_key,))
-                    db.execute("DELETE FROM partition_manifests WHERE key=?", (old_key,))
+            _prune_partition_cache(db)
     except (OSError, ValueError, sqlite3.Error):
         pass
 
@@ -175,8 +214,10 @@ def _persistent_rtl_context(project, source, artifact, width, prefix, build):
                     with db:
                         db.execute("INSERT OR REPLACE INTO partitions VALUES (?,?,?,?)",
                                    (key, data, sha256(key.encode() + data).hexdigest(), time()))
-                        db.execute("DELETE FROM partitions WHERE key NOT IN "
-                                   "(SELECT key FROM partitions ORDER BY used DESC LIMIT 64)")
+                        _partition_chunk_tables(db)
+                        db.execute("DELETE FROM partition_chunks WHERE key=?", (key,))
+                        db.execute("DELETE FROM partition_manifests WHERE key=?", (key,))
+                        _prune_partition_cache(db)
             except (OSError, sqlite3.Error):
                 pass
     return result
@@ -189,6 +230,10 @@ def _cached_rtl_context(source, artifact, max_slice_bytes, prefix, build, *, max
     # A caller's remaining range budget may differ from another task's.
     # Only successful complete partitions are shared across those budgets.
     pending_key = (*key, max_ranges)
+    def check_budget(result):
+        if max_ranges is not None and len(result.slices) > max_ranges:
+            raise ValueError("RTL plan range limit exceeded; select fewer files or increase maxSliceBytes")
+        return result
     while True:
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("RTL planning canceled")
@@ -216,7 +261,7 @@ def _cached_rtl_context(source, artifact, max_slice_bytes, prefix, build, *, max
                     continue
             with source.path.open("rb") as stream:
                 source.check(stream)
-            return result
+            return check_budget(result)
         except source_index.IndexCancelled:
             # The owner may have canceled its own build. Retry independently
             # unless this caller also requested cancellation.
@@ -226,18 +271,19 @@ def _cached_rtl_context(source, artifact, max_slice_bytes, prefix, build, *, max
         # A cached plan must never conceal a modified or replaced source.
         with source.path.open("rb") as stream:
             source.check(stream)
-        return cached
+        return check_budget(cached)
     try:
         result = build()
         with source.path.open("rb") as stream:
             source.check(stream)
+        check_budget(result)
     except BaseException as exc:
         with _rtl_context_lock:
             _rtl_context_pending.pop(pending_key, None)
             pending.set_exception(exc)
         raise
     weight = max(1, len(result.slices))
-    if weight <= _RTL_CACHE_SLICES:
+    if result.complete and weight <= _RTL_CACHE_SLICES:
         with _rtl_context_lock:
             previous = _rtl_context_cache.pop(key, None)
             if previous is not None:
@@ -250,6 +296,19 @@ def _cached_rtl_context(source, artifact, max_slice_bytes, prefix, build, *, max
     with _rtl_context_lock:
         _rtl_context_pending.pop(pending_key, None)
         pending.set_result(result)
+    return result
+
+
+def _rekey_rtl_context(context, old_prefix, new_prefix, cancel_event=None):
+    """Change task-local range IDs without rereading the source partition."""
+    slices = []
+    for index, item in enumerate(context.slices):
+        if index % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("RTL planning canceled")
+        slices.append(replace(item, range_id=new_prefix + item.range_id[len(old_prefix):]))
+    result = replace(context, slices=tuple(slices))
+    if 'coordinate_digest' in context.__dict__:
+        result.__dict__['coordinate_digest'] = context.coordinate_digest
     return result
 DATE_TIME = re.compile(r"^\d{4}-\d\d-\d\d[Tt]\d\d:\d\d:\d\d(?:\.\d+)?(?:[Zz]|[+-]\d\d:\d\d)$")
 
@@ -268,11 +327,16 @@ def _span_excerpt(source, span, *, max_bytes=16 * 1024):
     end = source.byte_offset(span["endLine"], span["endColumn"])
     if end <= start or max_bytes < 1:
         raise ValueError("invalid excerpt range")
-    with source.path.open("rb") as stream:
-        source.check(stream)
+    if isinstance(source, source_index.ValidationReader):
+        stream = source.stream
         stream.seek(start)
         raw = stream.read(min(end - start, max_bytes))
-        source.check(stream)
+    else:
+        with source.path.open("rb") as stream:
+            source.check(stream)
+            stream.seek(start)
+            raw = stream.read(min(end - start, max_bytes))
+            source.check(stream)
     if len(raw) != min(end - start, max_bytes):
         raise ValueError("source changed while reading excerpt")
     truncated = end - start > len(raw)
@@ -354,7 +418,7 @@ def _utf8_bounded(value, limit):
     return True
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ContextSlice:
     artifact_id: str
     range_id: str
@@ -365,8 +429,13 @@ class ContextSlice:
     end_line: int | None = None
     json_text_bytes: int | None = None
 
+    def __hash__(self):
+        # Range identity is unique within a task. Equality still checks every
+        # field, so a changed digest or coordinate cannot pass membership.
+        return hash((self.artifact_id, self.range_id))
+
     def __post_init__(self):
-        if not ID.fullmatch(self.artifact_id) or not ID.fullmatch(self.range_id):
+        if not _valid_artifact_id(self.artifact_id) or not ID.fullmatch(self.range_id):
             raise ValueError("invalid context reference")
         if (not isinstance(self.start_byte, int) or isinstance(self.start_byte, bool)
                 or not isinstance(self.end_byte, int) or isinstance(self.end_byte, bool)
@@ -378,7 +447,8 @@ class ContextSlice:
             raise ValueError("invalid serialized text size")
         if ((self.start_line is None) != (self.end_line is None)
                 or (self.start_line is not None and
-                    (self.start_line < 1 or self.end_line < self.start_line))):
+                    (type(self.start_line) is not int or type(self.end_line) is not int
+                     or self.start_line < 1 or self.end_line < self.start_line))):
             raise ValueError("invalid context line range")
 
     @property
@@ -389,11 +459,23 @@ class ContextSlice:
     def planning_bytes(self):
         if self.json_text_bytes is None:
             return self.size_bytes
-        metadata = {"artifactId": self.artifact_id, "rangeId": self.range_id,
-                    "startByte": self.start_byte, "endByte": self.end_byte,
-                    "startLine": self.start_line, "endLine": self.end_line,
-                    "digest": self.digest, "text": ""}
-        return self.json_text_bytes + len(json.dumps(metadata, ensure_ascii=False).encode("utf8")) + 1
+        first = "null" if self.start_line is None else str(self.start_line)
+        last = "null" if self.end_line is None else str(self.end_line)
+        # All metadata fields are validated ASCII or integers. Match the
+        # default JSON separators used by the provider envelope.
+        metadata = (f'{{"artifactId": "{self.artifact_id}", "rangeId": "{self.range_id}", '
+                    f'"startByte": {self.start_byte}, "endByte": {self.end_byte}, '
+                    f'"startLine": {first}, "endLine": {last}, "digest": "{self.digest}", "text": ""}}')
+        return self.json_text_bytes + len(metadata) + 1
+
+
+def _slice_identity_bytes(ref):
+    """Canonical JSON for validated ASCII IDs, digest and integer coordinates."""
+    first = "null" if ref.start_line is None else str(ref.start_line)
+    last = "null" if ref.end_line is None else str(ref.end_line)
+    return (f'{{"artifactId":"{ref.artifact_id}","digest":"{ref.digest}",'
+            f'"endByte":{ref.end_byte},"endLine":{last},"rangeId":"{ref.range_id}",'
+            f'"startByte":{ref.start_byte},"startLine":{first}}}').encode("ascii")
 
 
 _NON_CONTROL_BYTES = bytes(range(32, 256))
@@ -417,6 +499,179 @@ def _json_text_bytes(payload):
     return len(payload) + payload.count(b'"') + payload.count(b"\\") + 5 * len(controls) - 4 * short
 
 
+class _DenseRangeIds:
+    __slots__ = ("prefix", "seen")
+
+    def __init__(self, prefix, count):
+        self.prefix, self.seen = prefix, bytearray(count)
+
+    def __contains__(self, value):
+        if not isinstance(value, str):
+            return False
+        prefix, sep, suffix = value.rpartition("-")
+        if prefix != self.prefix or not sep or len(suffix) != 8 or not suffix.isascii() or not suffix.isdecimal():
+            return False
+        index = int(suffix)
+        return index < len(self.seen) and bool(self.seen[index])
+
+
+_range_id = attrgetter("range_id")
+
+
+class PackedHeavyRanges(Set):
+    """Immutable routing membership for generated eight-digit range IDs.
+
+    One bit per range avoids retaining a tuple and two strings per selected
+    window. IDs remain the public identity used by digests and checkpoints.
+    """
+    __slots__ = ("_groups", "_count")
+
+    def __init__(self, keys):
+        groups, count = {}, 0
+        for artifact, range_id in keys:
+            prefix, separator, suffix = range_id.rpartition("-")
+            if not separator or len(suffix) != 8 or not suffix.isascii() or not suffix.isdecimal():
+                raise ValueError("invalid generated routing range")
+            index = int(suffix)
+            if index >= MAX_RTL_PLAN_RANGES:
+                raise ValueError("generated routing range exceeds plan limit")
+            group = groups.get(artifact)
+            if group is None:
+                group = groups[artifact] = (prefix, bytearray())
+            if group[0] != prefix:
+                raise ValueError("inconsistent generated routing prefix")
+            bits = group[1]
+            byte, bit = divmod(index, 8)
+            if byte >= len(bits):
+                bits.extend(bytes(byte + 1 - len(bits)))
+            mask = 1 << bit
+            if not bits[byte] & mask:
+                bits[byte] |= mask
+                count += 1
+        object.__setattr__(self, "_groups", MappingProxyType(
+            {key: (prefix, bytes(bits)) for key, (prefix, bits) in groups.items()}))
+        object.__setattr__(self, "_count", count)
+
+    def __setattr__(self, name, value):
+        raise AttributeError("routing ranges are immutable")
+
+    def __len__(self):
+        return self._count
+
+    def __contains__(self, key):
+        if (not isinstance(key, tuple) or len(key) != 2
+                or not isinstance(key[0], str) or not isinstance(key[1], str)):
+            return False
+        group = self._groups.get(key[0])
+        if group is None:
+            return False
+        range_id = key[1]
+        if len(range_id) != len(group[0]) + 9 or range_id[-9] != "-" or range_id[:-9] != group[0]:
+            return False
+        suffix = range_id[-8:]
+        if not suffix.isascii() or not suffix.isdecimal():
+            return False
+        byte, bit = divmod(int(suffix), 8)
+        return byte < len(group[1]) and bool(group[1][byte] & (1 << bit))
+
+    def __iter__(self):
+        for artifact, (prefix, bits) in self._groups.items():
+            for byte, value in enumerate(bits):
+                while value:
+                    mask = value & -value
+                    index = byte * 8 + mask.bit_length() - 1
+                    yield artifact, f"{prefix}-{index:08d}"
+                    value ^= mask
+
+
+def compact_heavy_ranges(keys):
+    """Use fast hash membership for small scopes and bounded storage for large ones."""
+    iterator = iter(keys)
+    first = list(islice(iterator, 4097))
+    if len(first) <= 4096:
+        return frozenset(first)
+    return PackedHeavyRanges(chain(first, iterator))
+
+
+class _SortedRangeIds:
+    __slots__ = ("slices", "start", "end")
+
+    def __init__(self, slices, start):
+        self.slices, self.start, self.end = slices, start, start
+
+    def __contains__(self, value):
+        if not isinstance(value, str):
+            return False
+        index = bisect_left(self.slices, value, self.start, self.end, key=_range_id)
+        return index < self.end and self.slices[index].range_id == value
+
+    def matches(self, ref):
+        index = self.position(ref.range_id)
+        return index is not None and self.slices[index] == ref
+
+    def position(self, range_id):
+        index = bisect_left(self.slices, range_id, self.start, self.end, key=_range_id)
+        return index if index < self.end and self.slices[index].range_id == range_id else None
+
+
+def _validate_slice_ids(slices, cancel_event=None):
+    def check(position):
+        if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("task validation canceled")
+
+    # Generated RTL ranges have dense eight-digit suffixes. Avoid a hash-set
+    # entry per range while validating large plans and their routing scopes.
+    if len(slices) >= 4096:
+        ordered, previous_artifact, previous_id = {}, None, None
+        for position, ref in enumerate(slices):
+            check(position)
+            group = ordered.get(ref.artifact_id)
+            if ref.artifact_id != previous_artifact:
+                if group is not None:
+                    break
+                group = ordered[ref.artifact_id] = _SortedRangeIds(slices, position)
+                previous_id = None
+            if previous_id is not None and ref.range_id <= previous_id:
+                break
+            group.end = position + 1
+            previous_artifact, previous_id = ref.artifact_id, ref.range_id
+        else:
+            return ordered
+        groups = {}
+        for position, ref in enumerate(slices):
+            check(position)
+            prefix, sep, suffix = ref.range_id.rpartition("-")
+            if not sep or len(suffix) != 8 or not suffix.isascii() or not suffix.isdecimal():
+                break
+            group = groups.setdefault(ref.artifact_id, [prefix, 0])
+            if group[0] != prefix:
+                break
+            group[1] += 1
+        else:
+            dense = {artifact: _DenseRangeIds(prefix, count) for artifact, (prefix, count) in groups.items()}
+            for position, ref in enumerate(slices):
+                check(position)
+                group = dense[ref.artifact_id]
+                index = int(ref.range_id[-8:])
+                if index >= len(group.seen):
+                    break  # Sparse IDs use the general validation path.
+                if group.seen[index]:
+                    raise ValueError("duplicate context reference")
+                group.seen[index] = 1
+            else:
+                return dense
+    groups = {}
+    for position, ref in enumerate(slices):
+        check(position)
+        ids = groups.get(ref.artifact_id)
+        if ids is None:
+            ids = groups[ref.artifact_id] = set()
+        if ref.range_id in ids:
+            raise ValueError("duplicate context reference")
+        ids.add(ref.range_id)
+    return groups
+
+
 @dataclass(frozen=True)
 class TaskRequest:
     task_id: str
@@ -424,13 +679,15 @@ class TaskRequest:
     project_id: str
     snapshot_id: str
     profile_id: str
-    slices: tuple[ContextSlice, ...]
+    slices: Sequence[ContextSlice]
     sensitivity: str = "internal"
     external_allowed: bool = False
     preamble: bytes = b""
-    heavy_ranges: frozenset | None = None
+    heavy_ranges: frozenset | PackedHeavyRanges | None = None
+    heavy_artifacts: frozenset = frozenset()
+    cancel_event: InitVar[object] = None
 
-    def __post_init__(self):
+    def __post_init__(self, cancel_event):
         if (not ID.fullmatch(self.task_id) or not ID.fullmatch(self.project_id)
                 or not PROFILE_ID.fullmatch(self.profile_id)):
             raise ValueError("invalid task identity")
@@ -444,14 +701,36 @@ class TaskRequest:
             raise ValueError("invalid or oversized structured task context")
         if not self.slices:
             raise ValueError("task requires bounded context references")
-        range_keys = {(s.artifact_id, s.range_id) for s in self.slices}
-        if len(range_keys) != len(self.slices):
-            raise ValueError("duplicate context reference")
+        ranges_by_artifact = _validate_slice_ids(self.slices, cancel_event)
+        if all(isinstance(group, _SortedRangeIds) for group in ranges_by_artifact.values()):
+            # Reuse the validated sorted ranges for membership checks without
+            # allocating a second hash set containing every source slice.
+            self.__dict__["_sorted_slice_index"] = ranges_by_artifact
         if self.heavy_ranges is not None:
-            if self.kind != "propose_rtl_links" or not isinstance(self.heavy_ranges, frozenset):
+            if self.kind != "propose_rtl_links" or not isinstance(self.heavy_ranges, (frozenset, PackedHeavyRanges)):
                 raise ValueError("invalid RTL routing scope")
-            if not self.heavy_ranges <= range_keys:
-                raise ValueError("unknown RTL routing range")
+            if (isinstance(self.heavy_ranges, PackedHeavyRanges) and '_sorted_slice_index' in self.__dict__
+                    and len(self.heavy_ranges) * 8 > len(self.slices)):
+                # Slice IDs are already unique. Count intersections in source order
+                # instead of expanding every bitmap key and binary-searching it.
+                matched = 0
+                for position, ref in enumerate(self.slices):
+                    if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                        raise source_index.IndexCancelled("task validation canceled")
+                    matched += (ref.artifact_id, ref.range_id) in self.heavy_ranges
+                if matched != len(self.heavy_ranges):
+                    raise ValueError("unknown RTL routing range")
+            else:
+                for position, key in enumerate(self.heavy_ranges):
+                    if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                        raise source_index.IndexCancelled("task validation canceled")
+                    if (not isinstance(key, tuple) or len(key) != 2
+                            or key[1] not in ranges_by_artifact.get(key[0], ())):
+                        raise ValueError("unknown RTL routing range")
+        if (not isinstance(self.heavy_artifacts, frozenset)
+                or self.heavy_artifacts and self.kind != "propose_rtl_links"
+                or self.heavy_artifacts and not self.heavy_artifacts <= ranges_by_artifact.keys()):
+            raise ValueError("invalid RTL routing artifacts")
 
     @cached_property
     def context_bytes(self):
@@ -474,16 +753,23 @@ class TaskRequest:
 
     @cached_property
     def digest(self):
+        return self._compute_digest()
+
+    def _compute_digest(self, cancel_event=None):
         # Stream the canonical JSON so large plans do not duplicate every range
         # in a second list and a single large serialized buffer.
         fields = {"taskId": self.task_id, "kind": self.kind, "projectId": self.project_id,
                   "snapshotId": self.snapshot_id, "profileId": self.profile_id,
                   "sensitivity": self.sensitivity, "externalAllowed": self.external_allowed,
                   "preambleDigest": self.preamble_digest}
+        if self.heavy_artifacts:
+            fields["heavyArtifacts"] = sorted(self.heavy_artifacts)
         encode = lambda value: json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
         if self.heavy_ranges is not None:
             scope = sha256()
-            for ref in self.slices:
+            for index, ref in enumerate(self.slices):
+                if index % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                    raise source_index.IndexCancelled("task digest canceled")
                 key = ref.artifact_id, ref.range_id
                 if key in self.heavy_ranges:
                     scope.update(encode(key) + b"\n")
@@ -498,18 +784,104 @@ class TaskRequest:
                 continue
             digest.update(b"[")
             for position, s in enumerate(self.slices):
+                if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                    raise source_index.IndexCancelled("task digest canceled")
                 if position:
                     digest.update(b",")
-                digest.update(encode({"artifactId": s.artifact_id, "rangeId": s.range_id,
-                    "startByte": s.start_byte, "endByte": s.end_byte,
-                    "startLine": s.start_line, "endLine": s.end_line, "digest": s.digest}))
+                digest.update(_slice_identity_bytes(s))
             digest.update(b"]")
         digest.update(b"}")
         return digest.hexdigest()
 
+    def prepare_digest(self, cancel_event=None):
+        if cancel_event is not None and "digest" not in self.__dict__:
+            self.__dict__["digest"] = self._compute_digest(cancel_event)
+        return self.digest
+
     @cached_property
     def slice_set(self):
         return frozenset(self.slices)
+
+    @cached_property
+    def _dense_slice_index(self):
+        """Compact positions for dense, eight-digit range IDs, or None for other IDs."""
+        from array import array
+        if len(self.slices) < 4096 or len(self.slices) >= 2**32 - 1:
+            return None
+        counts = {}
+        for ref in self.slices:
+            prefix, sep, suffix = ref.range_id.rpartition("-")
+            if not sep or len(suffix) != 8 or not suffix.isascii() or not suffix.isdecimal():
+                return None
+            group = counts.setdefault(ref.artifact_id, [prefix, 0])
+            if group[0] != prefix:
+                return None
+            group[1] += 1
+        groups = {artifact: (prefix, array('I', [0]) * count)
+                  for artifact, (prefix, count) in counts.items()}
+        for position, ref in enumerate(self.slices):
+            prefix, positions = groups[ref.artifact_id]
+            number = int(ref.range_id[-8:])
+            if number >= len(positions) or positions[number]:
+                return None
+            positions[number] = position + 1
+        return groups
+
+    def contains_slices(self, refs):
+        index = self._dense_slice_index
+        if index is None:
+            sorted_index = self.__dict__.get("_sorted_slice_index")
+            if sorted_index is not None:
+                return all((group := sorted_index.get(ref.artifact_id)) is not None
+                           and group.matches(ref) for ref in refs)
+            return all(ref in self.slice_set for ref in refs)
+        for ref in refs:
+            group = index.get(ref.artifact_id)
+            prefix, sep, suffix = ref.range_id.rpartition("-")
+            if (group is None or not sep or prefix != group[0] or len(suffix) != 8
+                    or not suffix.isascii() or not suffix.isdecimal()):
+                return False
+            number, positions = int(suffix), group[1]
+            if number >= len(positions) or not positions[number] or self.slices[positions[number] - 1] != ref:
+                return False
+        return True
+
+    def range_positions(self, keys):
+        """Resolve (artifact, range ID) pairs in order without a full position map."""
+        dense = self._dense_slice_index
+        ordered = self.__dict__.get("_sorted_slice_index")
+        if dense is not None or ordered is not None:
+            result = []
+            for artifact, range_id in keys:
+                position = None
+                if dense is not None:
+                    group = dense.get(artifact)
+                    prefix, sep, suffix = range_id.rpartition("-") if isinstance(range_id, str) else ("", "", "")
+                    if (group and sep and prefix == group[0] and len(suffix) == 8
+                            and suffix.isascii() and suffix.isdecimal()):
+                        number = int(suffix)
+                        if number < len(group[1]) and group[1][number]:
+                            position = group[1][number] - 1
+                else:
+                    group = ordered.get(artifact)
+                    if group and isinstance(range_id, str):
+                        position = group.position(range_id)
+                if position is None:
+                    raise ValueError("unknown context range")
+                result.append(position)
+            return result
+        keys = list(keys)
+        wanted = set(keys)
+        positions = {}
+        for i, ref in enumerate(self.slices) if wanted else ():
+            key = ref.artifact_id, ref.range_id
+            if key in wanted:
+                positions[key] = i
+                if len(positions) == len(wanted):
+                    break
+        if len(positions) != len(wanted):
+            raise ValueError("unknown context range")
+        return [positions[key] for key in keys]
 
 
 @dataclass(frozen=True)
@@ -523,12 +895,15 @@ class ProviderSpec:
     enabled: bool = True
     priority: int = 0
     in_flight: int = 0
+    max_concurrent_requests: int = 2
 
     def __post_init__(self):
         if not ID.fullmatch(self.provider_id) or not self.model_id:
             raise ValueError("invalid provider identity")
         if self.max_input_bytes < 1 or self.in_flight < 0:
             raise ValueError("invalid provider capacity")
+        if type(self.max_concurrent_requests) is not int or not 1 <= self.max_concurrent_requests <= 8:
+            raise ValueError("provider concurrency must be between 1 and 8")
         if not self.allowed_sensitivity.issubset(SENSITIVITIES):
             raise ValueError("invalid provider data policy")
 
@@ -553,6 +928,45 @@ class RoutePlan:
     unprocessed: tuple[ContextSlice, ...]
     diagnostics: tuple[str, ...]
     task_digest: str
+
+    @cached_property
+    def provider_loads(self):
+        """Summarize planned source and repeated context bytes by provider."""
+        loads = {}
+        for assignment in self.assignments:
+            key = assignment.provider_id, assignment.model_id, assignment.is_local
+            entry = loads.setdefault(key, dict(providerId=key[0], modelId=key[1], isLocal=key[2],
+                assignmentCount=0, rangeCount=0, sourceBytes=0, contextBytes=0))
+            entry["assignmentCount"] += 1
+            entry["rangeCount"] += len(assignment.slices)
+            entry["sourceBytes"] += sum(ref.size_bytes for ref in assignment.slices)
+            entry["contextBytes"] += assignment.context_bytes
+        return tuple(loads[key] for key in sorted(loads))
+
+    @cached_property
+    def artifact_provider_loads(self):
+        """Summarize assigned and unassigned source bytes per artifact."""
+        files = {}
+        for assignment in self.assignments:
+            provider = assignment.provider_id, assignment.model_id
+            for ref in assignment.slices:
+                entry = files.get(ref.artifact_id)
+                if entry is None:
+                    entry = files[ref.artifact_id] = {"providers": {}, "unprocessedBytes": 0}
+                load = entry["providers"].get(provider)
+                if load is None:
+                    load = entry["providers"][provider] = {"sourceBytes": 0, "rangeCount": 0}
+                load["sourceBytes"] += ref.size_bytes
+                load["rangeCount"] += 1
+        for ref in self.unprocessed:
+            entry = files.get(ref.artifact_id)
+            if entry is None:
+                entry = files[ref.artifact_id] = {"providers": {}, "unprocessedBytes": 0}
+            entry["unprocessedBytes"] += ref.size_bytes
+        return tuple({"artifactId": artifact, "unprocessedBytes": entry["unprocessedBytes"],
+                      "providers": tuple(dict(providerId=key[0], modelId=key[1], **entry["providers"][key])
+                                         for key in sorted(entry["providers"]))}
+                     for artifact, entry in sorted(files.items()))
 
     @cached_property
     def assignments_by_digest(self):
@@ -589,11 +1003,16 @@ class ProviderAdapter(Protocol):
 
 @dataclass(frozen=True)
 class ContextSliceSet:
-    slices: tuple[ContextSlice, ...]
+    slices: Sequence[ContextSlice]
     source_bytes: int
     covered_bytes: int
     complete: bool
     strategy: str = "fixed_byte_window"
+
+    @cached_property
+    def coordinate_digest(self):
+        """Fingerprint immutable byte ranges once per cached partition."""
+        return _range_coordinate_digest(self.slices)
 
     def __iter__(self):
         return iter(self.slices)
@@ -620,21 +1039,25 @@ class TaskRouter:
         self.envelope_reserve = envelope_reserve
 
     @staticmethod
-    def _assignment(provider, slices, preamble, preamble_digest):
+    def _assignment(provider, slices, preamble, preamble_digest, cancel_event=None):
         digest = sha256(b'{"preambleDigest":"' + preamble_digest.encode("ascii") + b'","ranges":[')
         for index, s in enumerate(slices):
+            if index % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("task planning canceled")
             if index:
                 digest.update(b",")
-            ref = {"artifactId": s.artifact_id, "rangeId": s.range_id,
-                   "startByte": s.start_byte, "endByte": s.end_byte,
-                   "startLine": s.start_line, "endLine": s.end_line, "digest": s.digest}
-            digest.update(json.dumps(ref, sort_keys=True, separators=(",", ":")).encode())
+            digest.update(_slice_identity_bytes(s))
         digest.update(b"]}")
         return Assignment(provider.provider_id, provider.model_id, tuple(slices),
                           len(preamble) + sum(s.size_bytes for s in slices),
                           digest.hexdigest(), preamble_digest, provider.is_local)
 
-    def plan(self, task: TaskRequest, providers: Iterable[ProviderSpec], *, external_send_enabled=False):
+    def plan(self, task: TaskRequest, providers: Iterable[ProviderSpec], *, external_send_enabled=False, cancel_event=None):
+        def check_cancelled():
+            if cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("task planning canceled")
+        check_cancelled()
+        task.prepare_digest(cancel_event)
         providers = tuple(p for p in providers if p.enabled and task.kind in p.capabilities
                           and task.sensitivity in p.allowed_sensitivity
                           and (p.is_local or (external_send_enabled and task.external_allowed)))
@@ -642,18 +1065,29 @@ class TaskRouter:
         if task.kind in {"propose_checkpoint_links", "review_change_impact"}:
             try:
                 policy = json.loads(task.preamble.decode("utf8"))
-                source_bytes = policy.get("sourceBytes", 0)
                 if task.kind == "review_change_impact":
-                    source_bytes = max(policy.get("changedSourceBytes", [0]) or [0])
-            except (UnicodeError, json.JSONDecodeError, AttributeError):
-                source_bytes = 0
+                    sizes = policy["changedSourceBytes"]
+                    if not isinstance(sizes, list) or not all(type(n) is int and n >= 0 for n in sizes):
+                        raise ValueError("invalid source sizes")
+                    source_bytes = max(sizes, default=0)
+                else:
+                    source_bytes = policy["sourceBytes"]
+                    if type(source_bytes) is not int or source_bytes < 0:
+                        raise ValueError("invalid source size")
+            except (UnicodeError, ValueError, TypeError, KeyError):
+                # Unknown source size must not silently route a large file to
+                # an ordinary provider. Rebuild the task from its source.
+                return RoutePlan(task.task_id, task.snapshot_id, "incomplete_search", (), task.slices,
+                                 ("invalid source size metadata; rebuild the task before routing",), task.digest)
         # Pattern batches are independently validated and never share a model
         # context. Their aggregate size does not require a large-context model.
         rtl_sizes = {}
         if task.kind == "propose_rtl_links":
-            for ref in task.slices:
+            for index, ref in enumerate(task.slices):
+                if index % 1024 == 0:
+                    check_cancelled()
                 rtl_sizes[ref.artifact_id] = rtl_sizes.get(ref.artifact_id, 0) + ref.size_bytes
-        is_large_context = ((task.kind not in {"propose_pattern", "propose_rtl_links"}
+        is_large_context = ((task.kind not in {"propose_pattern", "propose_rtl_links", "extract_requirement"}
                              and task.context_bytes > self.large_context_threshold)
                             or (task.kind in {"propose_checkpoint_links", "review_change_impact"}
                                 and source_bytes > self.large_context_threshold))
@@ -671,7 +1105,24 @@ class TaskRouter:
         providers = tuple(sorted(providers, key=lambda p: (-p.priority, p.in_flight, p.provider_id, p.model_id)))
         budgets = {p: p.max_input_bytes - self.envelope_reserve - task.serialized_preamble_bytes
                    for p in providers}
+        if task.kind == "extract_requirement":
+            for p in providers:
+                if p.provider_id != self.large_context_provider:
+                    budgets[p] = min(budgets[p], self.large_context_threshold - len(task.preamble))
         alternatives = tuple(p for p in providers if p.provider_id != self.large_context_provider)
+        alternative_order = tuple(sorted(alternatives, key=lambda p: (p.in_flight, -p.priority,
+                                                                       p.provider_id, p.model_id)))
+
+        @lru_cache(maxsize=4096)
+        def eligible_providers(item_bytes, requires_large):
+            # Reuse capacity decisions for repeated window sizes in large RTL plans.
+            if not is_large_context and not requires_large:
+                preferred = tuple(p for p in alternative_order if budgets[p] >= item_bytes)
+                if preferred:
+                    return preferred
+            return tuple(p for p in providers if budgets[p] >= item_bytes
+                         and (not requires_large or p.provider_id == self.large_context_provider))
+
         chosen = []
         pending = []
         current_bytes = 0
@@ -679,37 +1130,47 @@ class TaskRouter:
         unprocessed = []
         large_unprocessed = False
         rtl_pending, rtl_batches = {}, []
+        rtl_planned_bytes = {}
 
         def close_rtl_batch(provider):
             items, _, first = rtl_pending.pop(provider)
-            rtl_batches.append((first, self._assignment(provider, items, task.preamble, task.preamble_digest)))
+            rtl_batches.append((first, self._assignment(provider, items, task.preamble, task.preamble_digest, cancel_event)))
 
         def close_batch():
             nonlocal pending, current_bytes, current_provider
             if pending:
-                chosen.append(self._assignment(current_provider, pending, task.preamble, task.preamble_digest))
+                chosen.append(self._assignment(current_provider, pending, task.preamble, task.preamble_digest, cancel_event))
             pending, current_bytes, current_provider = [], 0, None
 
         for position, item in enumerate(task.slices):
+            if position % 1024 == 0:
+                check_cancelled()
             item_bytes = item.planning_bytes
             large_file = (task.kind == "propose_rtl_links" and
                           rtl_sizes[item.artifact_id] + len(task.preamble) > self.large_context_threshold
-                          and (task.heavy_ranges is None or
+                          and (item.artifact_id in task.heavy_artifacts or task.heavy_ranges is None or
                                (item.artifact_id, item.range_id) in task.heavy_ranges))
-            candidates = [p for p in providers if budgets[p] >= item_bytes
-                          and (not large_file or p.provider_id == self.large_context_provider)]
-            if not is_large_context and not large_file and alternatives:
-                alternative_candidates = [p for p in alternatives if budgets[p] >= item_bytes]
-                if alternative_candidates:
-                    candidates = alternative_candidates
+            large_slice = (task.kind == "extract_requirement" and
+                           item.size_bytes + len(task.preamble) > self.large_context_threshold)
+            candidates = eligible_providers(item_bytes, large_file or large_slice)
             if not candidates:
                 if task.kind != "propose_rtl_links":
                     close_batch()
                 unprocessed.append(item)
-                large_unprocessed |= large_file
+                large_unprocessed |= large_file or large_slice
                 continue
             provider = current_provider if current_provider in candidates else candidates[0]
             if task.kind == "propose_rtl_links":
+                batch = rtl_pending.get(provider)
+                if batch and batch[1] + item_bytes > budgets[provider]:
+                    close_rtl_batch(provider)
+                    # Spread independent batches across equally preferred models.
+                    # Capacity and the Astra-only policy have already filtered candidates.
+                    preferred = candidates[0].in_flight, candidates[0].priority
+                    peers = (p for p in candidates if (p.in_flight, p.priority) == preferred)
+                    provider = min(peers, key=lambda p: (
+                        rtl_planned_bytes.get(p, 0) / p.max_concurrent_requests,
+                        p.provider_id, p.model_id))
                 current_provider = provider
                 batch = rtl_pending.get(provider)
                 if batch and batch[1] + item_bytes > budgets[provider]:
@@ -719,6 +1180,7 @@ class TaskRouter:
                     batch = rtl_pending[provider] = [[], 0, position]
                 batch[0].append(item)
                 batch[1] += item_bytes
+                rtl_planned_bytes[provider] = rtl_planned_bytes.get(provider, 0) + item_bytes
                 continue
             if pending and (provider != current_provider or current_bytes + item_bytes > budgets[provider]):
                 close_batch()
@@ -735,6 +1197,7 @@ class TaskRouter:
         for provider in tuple(rtl_pending):
             close_rtl_batch(provider)
         chosen.extend(assignment for _, assignment in sorted(rtl_batches, key=lambda item: item[0]))
+        check_cancelled()
 
         if unprocessed and (is_large_context or large_unprocessed):
             status = "incomplete_search"
@@ -761,7 +1224,7 @@ class TaskRouter:
             raise ValueError("route plan does not match task snapshot")
         if plan.status not in {"queued", "incomplete_search", "needs_input"} or not plan.contains_assignment(assignment):
             raise ValueError("assignment is not executable")
-        if (not all(ref in task.slice_set for ref in assignment.slices)
+        if (not task.contains_slices(assignment.slices)
                 or assignment.context_bytes != len(task.preamble)
                 + sum(ref.size_bytes for ref in assignment.slices)):
             raise ValueError("assignment ranges or context size do not match current task")
@@ -787,7 +1250,7 @@ class TaskRouter:
 def source_context_slices(artifact_id, source, *, max_slice_bytes=256 * 1024,
                           max_total_bytes=None, range_prefix="SRC", semantic_spans=(),
                           strategy="fixed_byte_window", cancel_event=None, max_ranges=None,
-                          prefer_line_breaks=False):
+                          prefer_line_breaks=False, prefer_paragraph_breaks=False):
     """Create digest-addressed bounded context slices using sparse source offsets.
 
     Reads bounded chunks from a source_index.Source. It never loads the whole file;
@@ -873,7 +1336,13 @@ def source_context_slices(artifact_id, source, *, max_slice_bytes=256 * 1024,
                     # Preserve complete RTL lines when a nearby boundary exists.
                     # Oversized physical lines still split at a UTF-8 boundary.
                     newline = data.rfind(b"\n", 0, count)
-                    if newline >= count // 2:
+                    paragraph_end = 0
+                    if prefer_paragraph_breaks:
+                        for boundary in re.finditer(rb"\r?\n[ \t]*\r?\n", data[:count]):
+                            paragraph_end = boundary.end()
+                    if paragraph_end >= count // 2 and paragraph_end:
+                        count = paragraph_end
+                    elif newline >= count // 2:
                         count = newline + 1
                     elif count > 1 and data[count-1:count+1] == b"\r\n":
                         count -= 1
@@ -928,11 +1397,31 @@ def rtl_context_slices(artifact_id, source, ast_index, *, max_slice_bytes=256 * 
                                  max_ranges=max_ranges, prefer_line_breaks=True)
 
 
+def _ordered_rtl_boundaries(units, cancel_event=None):
+    """Check cancellation while collecting and consuming sorted module boundaries."""
+    boundaries, count = [], 0
+    for ranges in units.values():
+        for start, end, _, _ in ranges:
+            if count % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("RTL boundary sorting canceled")
+            boundaries.append((start, end))
+            count += 1
+    # Python's native sort is substantially faster than merging Python
+    # iterators. Check cancellation on both sides of the native sort.
+    if cancel_event is not None and cancel_event.is_set():
+        raise source_index.IndexCancelled("RTL boundary sorting canceled")
+    boundaries.sort()
+    for position, boundary in enumerate(boundaries):
+        if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("RTL boundary sorting canceled")
+        yield boundary
+
+
 def rtl_unit_context_slices(artifact_id, source, units, *, max_slice_bytes=256 * 1024,
                             range_prefix="RTL", cancel_event=None, max_ranges=None):
     """Partition large RTL by indexed module boundaries without constructing an AST."""
     spans = []
-    for start, end in sorted((start, end) for ranges in units.values() for start, end, _, _ in ranges):
+    for start, end in _ordered_rtl_boundaries(units, cancel_event):
         if spans and start < spans[-1][1]:
             raise ValueError("overlapping RTL module boundaries")
         # Pack adjacent small modules and their intervening text together.
@@ -969,21 +1458,89 @@ def rtl_search_words(requirements):
 _RTL_IDENTIFIER = re.compile(rb"[A-Za-z_$][A-Za-z0-9_$]*")
 
 
-def large_rtl_search_hints(root, source, slices, words, cancel_event=None):
+def _source_ordered_slices(slices):
+    """Reuse source-ordered task references without copying their objects."""
+    previous = -1
+    for item in slices:
+        if item.start_byte < previous:
+            return sorted(slices, key=attrgetter("start_byte"))
+        previous = item.start_byte
+    return slices
+
+
+def _range_coordinate_digest(slices):
+    import struct
+    digest = sha256()
+    for item in _source_ordered_slices(slices):
+        digest.update(struct.pack(">QQ", item.start_byte, item.end_byte))
+    return digest.digest()
+
+
+_rtl_search_lock = Lock()
+_rtl_search_pending = {}
+
+
+def large_rtl_search_hints(root, source, slices, words, cancel_event=None, *, coordinate_digest=None):
+    """Share concurrent lexical scans without sharing caller cancellation."""
+    if not words or not slices:
+        return ()
+    if cancel_event is not None and cancel_event.is_set():
+        raise source_index.IndexCancelled("RTL search canceled")
+    coordinates = coordinate_digest if coordinate_digest is not None else _range_coordinate_digest(slices)
+    key = (ref(source), coordinates, frozenset(words))
+    while True:
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("RTL search canceled")
+        with _rtl_search_lock:
+            pending = _rtl_search_pending.get(key)
+            owner = pending is None
+            if owner:
+                pending = _rtl_search_pending[key] = Future()
+        if owner:
+            break
+        try:
+            while True:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise source_index.IndexCancelled("RTL search canceled")
+                try:
+                    result = pending.result(timeout=0.1)
+                    break
+                except FutureTimeout:
+                    if pending.done():
+                        result = pending.result()
+                        break
+            with source.path.open("rb") as stream:
+                source.check(stream)
+            return result
+        except source_index.IndexCancelled:
+            if cancel_event is not None and cancel_event.is_set():
+                raise
+            # The owner canceled. Retry for this still-active caller.
+    try:
+        result = _large_rtl_search_hints(root, source, slices, words, cancel_event,
+                                         coordinate_digest=coordinates)
+    except BaseException as exc:
+        with _rtl_search_lock:
+            _rtl_search_pending.pop(key, None)
+            pending.set_exception(exc)
+        raise
+    with _rtl_search_lock:
+        _rtl_search_pending.pop(key, None)
+        pending.set_result(result)
+    return result
+
+
+def _large_rtl_search_hints(root, source, slices, words, cancel_event=None, *, coordinate_digest=None):
     """Find lexical matches in bounded blocks, retaining one hint per window."""
     import sqlite3
-    import struct
     from contextlib import closing
     if not words or not slices:
         return ()
     if cancel_event is not None and cancel_event.is_set():
         raise source_index.IndexCancelled("RTL search canceled")
-    refs = sorted(slices, key=lambda r: r.start_byte)
-    starts = [r.start_byte for r in refs]
-    key_hash = sha256(b"rtl-lex-v2\0" + source.hash.encode())
+    key_hash = sha256(b"rtl-lex-v3\0" + source.hash.encode())
     key_hash.update(json.dumps(sorted(words), separators=(",", ":")).encode())
-    for ref_item in refs:
-        key_hash.update(struct.pack(">QQ", ref_item.start_byte, ref_item.end_byte))
+    key_hash.update(coordinate_digest if coordinate_digest is not None else _range_coordinate_digest(slices))
     key = key_hash.hexdigest()
     database = None
     if root is not None:
@@ -1005,12 +1562,18 @@ def large_rtl_search_hints(root, source, slices, words, cancel_event=None):
                         return result
         except (OSError, ValueError, TypeError, sqlite3.Error):
             database = None
+    refs = _source_ordered_slices(slices)
+    # Store offsets as packed integers rather than one Python object per
+    # window. Source-ordered references are already retained by the task.
+    starts = array("Q", (r.start_byte for r in refs))
     wanted = {word.encode("ascii"): word for word in words}
-    if len(wanted) <= 4096:
+    if len(wanted) <= 128:
         alternatives = b"|".join(re.escape(word) for word in sorted(wanted, key=lambda w: (-len(w), w)))
         # Literal alternatives let the regex engine skip unrelated bytes.
         matcher = re.compile(rb"(?:" + alternatives + rb")")
     else:
+        # Large alternations with common prefixes can spend most of the scan
+        # retrying alternatives. Tokenize once and use the hash lookup instead.
         matcher = _RTL_IDENTIFIER
     identifier_bytes = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_$"
     found, seen, examined = [], {}, {}
@@ -1020,13 +1583,27 @@ def large_rtl_search_hints(root, source, slices, words, cancel_event=None):
         while True:
             if cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("RTL search canceled")
-            chunk = stream.read(256 * 1024)
+            # Seek over unselected source regions. Keep one preceding byte
+            # and 130 trailing bytes for identifier boundary validation.
+            current = bisect_right(starts, processed) - 1
+            if current < 0 or processed >= refs[current].end_byte:
+                following = current + 1
+                if following >= len(refs):
+                    break
+                offset = refs[following].start_byte
+                stream.seek(max(0, offset - 1))
+                tail = stream.read(1) if offset else b""
+                total = processed = offset
+                current = following
+            read_size = min(256 * 1024, refs[current].end_byte + 130 - total)
+            chunk = stream.read(max(1, read_size))
             base = total - len(tail)
             data = tail + chunk
             total += len(chunk)
             # Keep enough bytes for a 128-byte identifier and its boundary.
             safe_end = total if not chunk else max(processed, total - 130)
             position = max(0, processed - base)
+            jump_to, finished = None, False
             while position < len(data):
                 match = matcher.search(data, position)
                 if match is None:
@@ -1057,9 +1634,23 @@ def large_rtl_search_hints(root, source, slices, words, cancel_event=None):
                     # Bound work for a window containing a very common word.
                     if len(names) >= min(8, len(wanted)) or examined[index] >= 256:
                         if index + 1 < len(starts):
-                            position = max(position, starts[index + 1] - base)
+                            following = starts[index + 1]
+                            if following >= total:
+                                jump_to = following
+                                break
+                            position = max(position, following - base)
                         else:
-                            position = len(data)
+                            finished = True
+                            break
+            if finished:
+                break
+            if jump_to is not None:
+                # No further match in the saturated window can be retained.
+                # Keep the preceding byte for identifier-boundary validation.
+                stream.seek(jump_to - 1)
+                tail = stream.read(1)
+                total = processed = jump_to
+                continue
             processed = safe_end
             if not chunk or len(found) >= _RTL_HINT_COUNT:
                 break
@@ -1079,6 +1670,38 @@ def large_rtl_search_hints(root, source, slices, words, cancel_event=None):
     return found
 
 
+def _unused_rtl_declarations(raw, seeds):
+    """Prove seeds occur only as simple uninitialized net declarations.
+
+    Anything outside this narrow syntax still goes through the SV parser.
+    Strip line comments only when block comments and preprocessing are absent.
+    Quotes or escapes in the remaining text force the normal parser.
+    """
+    if not seeds or len(seeds) > 64 or b'`' in raw or b'/*' in raw:
+        return False
+    raw = re.sub(rb"//[^\r\n]*", b"", raw)
+    if b'"' in raw or b'\\' in raw:
+        return False
+    names = {name.encode("ascii") for name in seeds}
+    missing = names.copy()
+    for match in re.finditer(
+            rb"(?m)^[ \t]*(?:wire|logic|reg)[ \t]+([A-Za-z_$][A-Za-z0-9_$]*)[ \t]*;[ \t]*(?://[^\r\n]*)?\r?$", raw):
+        missing.discard(match.group(1))
+        if not missing:
+            break
+    if missing:
+        return False
+    alternatives = b"|".join(re.escape(name) for name in sorted(names, key=len, reverse=True))
+    occurrences = re.compile(rb"(?<![A-Za-z0-9_$])(?:" + alternatives + rb")(?![A-Za-z0-9_$])")
+    seen = set()
+    for match in occurrences.finditer(raw):
+        name = match.group()
+        if name in seen:
+            return False
+        seen.add(name)
+    return seen == names
+
+
 def selected_module_dependency_hints(root, source, modules, lexical, words, cancel_event=None):
     """Expand lexical hits within a bounded number of syntax-parsed modules."""
     if not modules or not lexical or not words:
@@ -1086,17 +1709,25 @@ def selected_module_dependency_hints(root, source, modules, lexical, words, canc
     from sv_adapter import MAX_BYTES, parse_module
     if cancel_event is not None and cancel_event.is_set():
         raise source_index.IndexCancelled("RTL dependency search canceled")
-    try:
-        import pyslang
-    except ImportError:
-        return ()
     import sqlite3
     from contextlib import closing
-    key = sha256(json.dumps(["rtl-dependencies-v3", pyslang.__version__, source.hash,
-                             sorted(modules), list(lexical), sorted(words)],
-                            separators=(",", ":")).encode()).hexdigest()
+    key = None
     database = None
     if root is not None:
+        # Read the installed version without loading the native parser.
+        # Most generated units have no seed dependencies to parse.
+        try:
+            from importlib.metadata import version, PackageNotFoundError
+            parser_version = version("pyslang")
+        except PackageNotFoundError:
+            try:
+                import pyslang
+            except ImportError:
+                return ()
+            parser_version = pyslang.__version__
+        key = sha256(json.dumps(["rtl-dependencies-v3", parser_version, source.hash,
+                                 sorted(modules), list(lexical), sorted(words)],
+                                separators=(",", ":")).encode()).hexdigest()
         try:
             database = source_index.cache_dir(root) / "rtl-partitions-v1.sqlite"
             with closing(sqlite3.connect(database, timeout=2)) as db, db:
@@ -1135,8 +1766,23 @@ def selected_module_dependency_hints(root, source, modules, lexical, words, canc
         if hi - lo > budget:
             continue
         budget -= hi - lo
+        # A generated unit may contain a declaration with no uses among
+        # millions of unrelated assignments. Such a seed cannot enter the
+        # assignment dependency graph. Avoid constructing an entire AST.
+        with source.path.open("rb") as stream:
+            source.check(stream)
+            stream.seek(lo)
+            raw = stream.read(hi - lo)
+            source.check(stream)
+        if len(raw) != hi - lo:
+            raise ValueError("source changed during RTL dependency search")
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("RTL dependency search canceled")
+        if _unused_rtl_declarations(raw, seeds):
+            continue
+        del raw
         line, column = source.coordinate_at_byte(lo)
-        index = parse_module(source, name, unit_ranges=[(lo, hi, line, column)])
+        index = parse_module(source, name, unit_ranges=[(lo, hi, line, column)], cancel=cancel_event)
         if index.parseLevel != "L1-selective":
             continue
         reads = {}
@@ -1233,11 +1879,79 @@ def approved_rtl_spans(model, requirement_ids, artifact_ids, cancel_event=None):
     return spans
 
 
+class _SliceView(Sequence):
+    __slots__ = ()
+
+    def __eq__(self, other):
+        if self is other:
+            return True
+        if not isinstance(other, Sequence):
+            return NotImplemented
+        return len(self) == len(other) and all(a == b for a, b in zip(self, other))
+
+    def __hash__(self):
+        # Match tuple hashing when a caller explicitly requests a hash.
+        return hash(tuple(self))
+
+
+class _ConcatenatedSlices(_SliceView):
+    """Join file partitions without copying their range objects."""
+    __slots__ = ("_parts", "_ends")
+
+    def __init__(self, parts):
+        self._parts = tuple(parts)
+        ends, total = [], 0
+        for part in self._parts:
+            total += len(part)
+            ends.append(total)
+        self._ends = tuple(ends)
+
+    def __len__(self):
+        return self._ends[-1] if self._ends else 0
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return tuple(self[i] for i in range(*index.indices(len(self))))
+        index = integer_index(index)
+        if index < 0:
+            index += len(self)
+        if not 0 <= index < len(self):
+            raise IndexError(index)
+        part = bisect_right(self._ends, index)
+        return self._parts[part][index - (self._ends[part - 1] if part else 0)]
+
+    def __iter__(self):
+        return chain.from_iterable(self._parts)
+
+
+class _OrderedSliceView(_SliceView):
+    """Stable priority order over source slices, retaining only integer positions."""
+    __slots__ = ("_slices", "_positions")
+
+    def __init__(self, slices, positions):
+        self._slices, self._positions = slices, positions
+
+    def __len__(self):
+        return len(self._positions)
+
+    def __getitem__(self, index):
+        if isinstance(index, slice):
+            return tuple(self._slices[self._positions[i]] for i in range(*index.indices(len(self))))
+        return self._slices[self._positions[integer_index(index)]]
+
+    def __iter__(self):
+        return (self._slices[position] for position in self._positions)
+
+
 def prioritize_rtl_slices(model, slices, requirements, cancel_event=None, hints=None, known_spans=None):
     """Order likely relevant windows first using existing symbols, retaining all windows."""
     words = rtl_search_words(requirements)
+    if len(slices) >= 4096 and not words and not known_spans:
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("RTL planning canceled")
+        return slices
     spans = {}
-    for artifact in dict.fromkeys(ref.artifact_id for ref in slices):
+    def prepare_artifact(artifact):
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("RTL planning canceled")
         matches = []
@@ -1271,21 +1985,34 @@ def prioritize_rtl_slices(model, slices, requirements, cancel_event=None, hints=
             else:
                 merged.append((start, end))
         known[artifact] = ([a for a, _ in merged], merged)
-    linked, preferred, remainder = [], [], []
+    # Large plans keep positions instead of retaining every ContextSlice
+    # produced by a lazy source. A million positions occupy about 4 MiB.
+    compact = len(slices) >= 4096
+    linked, preferred, remainder = (array('I') for _ in range(3)) if compact else ([], [], [])
     for position, ref in enumerate(slices):
         if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("RTL planning canceled")
+        if ref.artifact_id not in spans:
+            prepare_artifact(ref.artifact_id)
         starts, ranges = spans[ref.artifact_id]
         index = bisect_left(starts, ref.end_byte) - 1
         linked_starts, linked_ranges = known.get(ref.artifact_id, ((), ()))
         linked_index = bisect_left(linked_starts, ref.end_byte) - 1
+        value = position if compact else ref
         if linked_index >= 0 and linked_ranges[linked_index][1] > ref.start_byte:
-            linked.append(ref)
+            linked.append(value)
         elif index >= 0 and ranges[index][1] > ref.start_byte:
-            preferred.append(ref)
+            preferred.append(value)
         else:
-            remainder.append(ref)
-    return tuple(linked + preferred + remainder)
+            remainder.append(value)
+    if compact:
+        if sum(bool(bucket) for bucket in (linked, preferred, remainder)) <= 1:
+            return slices
+        # Extend in place to avoid a second full-size positions array.
+        linked.extend(preferred)
+        linked.extend(remainder)
+        return _OrderedSliceView(slices, linked)
+    return tuple(chain(linked, preferred, remainder))
 
 
 def rtl_symbol_hints(root, source, units=None):
@@ -1338,6 +2065,33 @@ def rtl_symbol_hints(root, source, units=None):
         return ()
 
 
+def _bounded_rtl_scans(jobs, scan, stop):
+    """Yield ordered file scans with bounded lookahead and retained results."""
+    if not jobs:
+        return
+    results = {}
+    with ThreadPoolExecutor(max_workers=min(4, len(jobs)), thread_name_prefix="sael-rtl-scan") as pool:
+        pending, submitted, consumed = {}, 0, 0
+        try:
+            while consumed < len(jobs):
+                while len(pending) < 4 and submitted < min(len(jobs), consumed + 8):
+                    pending[pool.submit(scan, jobs[submitted])] = submitted
+                    submitted += 1
+                done, _ = wait(pending, return_when=FIRST_COMPLETED)
+                for future in done:
+                    index = pending.pop(future)
+                    results[index] = future.result()
+                while consumed in results:
+                    result = results.pop(consumed)
+                    consumed += 1
+                    yield result
+        except BaseException:
+            stop.set()
+            for future in pending:
+                future.cancel()
+            raise
+
+
 def _rtl_planning_units(model, artifact_id, cancel_event=None):
     """Reuse the model's single-flight index without caching failed scans."""
     indexed = getattr(model, "sv_units", None)
@@ -1377,65 +2131,93 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
                          for key in artifact_ids)
     if minimum_ranges > MAX_RTL_PLAN_RANGES:
         raise ValueError("RTL plan range limit exceeded; select fewer files or increase maxSliceBytes")
-    requirement_context, seen_requirements = [], set()
-    context_size = 0
-    def encoded_size(value):
-        return len(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf8"))
-    for requirement_id in requirement_ids:
-        if cancel_event is not None and cancel_event.is_set():
-            raise source_index.IndexCancelled("RTL planning canceled")
-        if requirement_id in seen_requirements:
-            continue
-        seen_requirements.add(requirement_id)
-        requirement = model.records.get(requirement_id)
-        if not requirement or requirement.get("kind") != "Requirement":
-            raise ValueError("task context includes an unknown requirement")
-        applicable = requirement.get("applicability", {}).get("profiles", [])
-        if applicable and model.profile not in applicable:
-            raise ValueError("requirement is outside the loaded profile")
-        item = {"requirementId": requirement_id,
-                "title": requirement.get("title", ""),
-                "statement": requirement.get("statement", ""),
-                "condition": requirement.get("applicability", {}).get("condition", ""),
-                "acceptance": requirement.get("acceptance", []),
-                "sourceAnchors": []}
-        # Reject oversized structured context before scanning any RTL or reading
-        # further excerpts. The complete envelope is checked again below.
-        context_size += encoded_size(item) + 1
-        if context_size > 256 * 1024:
-            raise ValueError("requirement and source manifest context exceeds 256 KiB; create smaller tasks")
-        for anchor_id in requirement.get("sourceAnchors", []):
+    with ExitStack() as stack:
+        readers, anchor_context = {}, {}
+        requirement_context, seen_requirements = [], set()
+        context_size = 0
+        def encoded_size(value):
+            return len(json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf8"))
+        for requirement_id in requirement_ids:
             if cancel_event is not None and cancel_event.is_set():
                 raise source_index.IndexCancelled("RTL planning canceled")
-            anchor = model.records.get(anchor_id)
-            if not anchor or anchor.get("kind") != "Anchor":
+            if requirement_id in seen_requirements:
                 continue
-            anchor_artifact = anchor.get("artifact")
-            source = model.sources.get(anchor_artifact)
-            span = model.anchor_spans.get(anchor_id) if anchor_id in model.resolved else None
-            excerpt = ""
-            truncated = False
-            if source is not None and span:
-                try:
-                    excerpt, truncated = _span_excerpt(source, span)
-                except (OSError, UnicodeError, ValueError):
-                    excerpt = ""
-            entry = {"anchorId": anchor_id,
-                                         "artifactId": anchor_artifact,
-                                         "contentHash": model.sources[anchor_artifact].hash
-                                         if anchor_artifact in model.sources else None,
-                                         "span": span, "excerpt": excerpt,
-                                         "excerptTruncated": truncated}
-            context_size += encoded_size(entry) + 1
+            seen_requirements.add(requirement_id)
+            requirement = model.records.get(requirement_id)
+            if not requirement or requirement.get("kind") != "Requirement":
+                raise ValueError("task context includes an unknown requirement")
+            applicable = requirement.get("applicability", {}).get("profiles", [])
+            if applicable and model.profile not in applicable:
+                raise ValueError("requirement is outside the loaded profile")
+            item = {"requirementId": requirement_id,
+                    "title": requirement.get("title", ""),
+                    "statement": requirement.get("statement", ""),
+                    "condition": requirement.get("applicability", {}).get("condition", ""),
+                    "acceptance": requirement.get("acceptance", []),
+                    "sourceAnchors": []}
+            # Reject oversized structured context before scanning any RTL or reading
+            # further excerpts. The complete envelope is checked again below.
+            context_size += encoded_size(item) + 1
             if context_size > 256 * 1024:
                 raise ValueError("requirement and source manifest context exceeds 256 KiB; create smaller tasks")
-            item["sourceAnchors"].append(entry)
-        requirement_context.append(item)
+            for anchor_id in requirement.get("sourceAnchors", []):
+                if cancel_event is not None and cancel_event.is_set():
+                    raise source_index.IndexCancelled("RTL planning canceled")
+                if anchor_id in anchor_context:
+                    entry, entry_size = anchor_context[anchor_id]
+                    context_size += entry_size
+                    if context_size > 256 * 1024:
+                        raise ValueError("requirement and source manifest context exceeds 256 KiB; create smaller tasks")
+                    item["sourceAnchors"].append(entry)
+                    continue
+                anchor = model.records.get(anchor_id)
+                if not anchor or anchor.get("kind") != "Anchor":
+                    continue
+                anchor_artifact = anchor.get("artifact")
+                source = model.sources.get(anchor_artifact)
+                span = model.anchor_spans.get(anchor_id) if anchor_id in model.resolved else None
+                excerpt = ""
+                truncated = False
+                if source is not None and span:
+                    try:
+                        if anchor_artifact not in readers and len(readers) < 16:
+                            readers[anchor_artifact] = stack.enter_context(source_index.ValidationReader(source))
+                        excerpt, truncated = _span_excerpt(readers.get(anchor_artifact, source), span)
+                    except (OSError, UnicodeError, ValueError):
+                        excerpt = ""
+                entry = {"anchorId": anchor_id,
+                                             "artifactId": anchor_artifact,
+                                             "contentHash": model.sources[anchor_artifact].hash
+                                             if anchor_artifact in model.sources else None,
+                                             "span": span, "excerpt": excerpt,
+                                             "excerptTruncated": truncated}
+                entry_size = encoded_size(entry) + 1
+                anchor_context[anchor_id] = entry, entry_size
+                context_size += entry_size
+                if context_size > 256 * 1024:
+                    raise ValueError("requirement and source manifest context exceeds 256 KiB; create smaller tasks")
+                item["sourceAnchors"].append(entry)
+            requirement_context.append(item)
     if not requirement_context:
         raise ValueError("RTL link task requires at least one applicable requirement")
+    # Reject an impossible envelope before parsing or scanning potentially large
+    # RTL files. Strategy names may add bytes later, so this is a lower bound;
+    # the exact envelope is still checked after planning.
+    minimum_manifest = [{"artifactId": record["id"],
+                         "path": record.get("path", record["id"]),
+                         "contentHash": model.sources[record["id"]].hash,
+                         "sourceBytes": model.sources[record["id"]].stamp[2],
+                         "coveredBytes": 0, "strategy": "", "complete": True}
+                        for record in artifacts]
+    minimum_envelope = {"contextVersion": 1, "projectId": model.config["projectId"],
+                        "snapshotId": model.snapshot_id, "profileId": model.profile,
+                        "sourceFiles": minimum_manifest, "requirements": requirement_context}
+    if encoded_size(minimum_envelope) > 256 * 1024:
+        raise ValueError("requirement and source manifest context exceeds 256 KiB; create smaller tasks")
     contexts = []
     priority_hints = {}
     routing_spans = {}
+    scan_jobs = []
     search_words = rtl_search_words(requirement_context)
     source_manifest = []
     remaining_ranges = MAX_RTL_PLAN_RANGES
@@ -1444,7 +2226,7 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
             raise source_index.IndexCancelled("RTL planning canceled")
         selected_id = record["id"]
         source = model.sources[selected_id]
-        from sv_adapter import MAX_BYTES, parse
+        from sv_adapter import MAX_BYTES
         stream_threshold = min(MAX_BYTES, RTL_STREAM_PLAN_BYTES)
         prefix = "RTL-" + str(len(contexts) + 1)
         # Cache partitions under one canonical prefix. A source can appear at
@@ -1462,7 +2244,7 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
                     max_ranges=remaining_ranges)
             ast_index = model.sv_indexes.get(selected_id)
             if ast_index is None:
-                ast_index = model.sv_indexes[selected_id] = parse(source)
+                ast_index = model.sv_index(selected_id, cancel_event)
             return rtl_context_slices(selected_id, source, ast_index,
                 max_slice_bytes=max_slice_bytes, range_prefix=canonical_prefix, cancel_event=cancel_event,
                 max_ranges=remaining_ranges)
@@ -1488,7 +2270,7 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
                     except (ValueError, UnicodeError):
                         units = {}
                 else:
-                    ast = model.sv_indexes[selected_id] = parse(source)
+                    ast = model.sv_index(selected_id, cancel_event)
             if not hints and not units and ast is not None:
                 units = {}
                 for node in getattr(ast, "nodes", ()):
@@ -1503,43 +2285,62 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
                 hints = rtl_symbol_hints(model.root, source, units)
             priority_hints[selected_id] = hints
         if source.stamp[2] > stream_threshold:
-            lexical = large_rtl_search_hints(getattr(model, "root", None), source,
-                                            context.slices, search_words, cancel_event)
             module_hints = list(priority_hints.get(selected_id, ()))
             if not module_hints:
                 module_hints = [(name, start, end)
                                 for name, ranges in model.sv_unit_ranges.get(selected_id, {}).items()
                                 for start, end, _, _ in ranges]
-            dependencies = selected_module_dependency_hints(getattr(model, "root", None), source,
-                module_hints, lexical, search_words, cancel_event)
-            routing_spans[selected_id] = [
-                (start, end) for name, start, end in module_hints if name in search_words
-            ] + [(start, end) for _, start, end in lexical] + [
-                (start, end) for _, start, end in dependencies]
-            priority_hints[selected_id] = [*module_hints, *lexical, *dependencies]
+            scan_jobs.append((selected_id, source, context, module_hints))
         if len(context.slices) > remaining_ranges:
             raise ValueError("RTL plan range limit exceeded; select fewer files or increase maxSliceBytes")
         remaining_ranges -= len(context.slices)
         if prefix != canonical_prefix:
-            context = replace(context, slices=tuple(
-                replace(ref, range_id=prefix + ref.range_id[len(canonical_prefix):])
-                for ref in context.slices))
+            # Reordered multi-file tasks reuse the same canonical partition.
+            # Cache the task-local projection as well, so repeated plans do
+            # not allocate and validate every range again.
+            original = context
+            context = _cached_rtl_context(source, selected_id, max_slice_bytes, prefix,
+                lambda: _rekey_rtl_context(original, canonical_prefix, prefix, cancel_event),
+                max_ranges=remaining_ranges, cancel_event=cancel_event)
         contexts.append(context)
         source_manifest.append({"artifactId": selected_id, "path": record.get("path", selected_id),
             "contentHash": source.hash, "sourceBytes": context.source_bytes,
             "coveredBytes": context.covered_bytes, "strategy": context.strategy,
             "complete": context.complete})
-    combined = ContextSliceSet(tuple(ref for context in contexts for ref in context.slices),
-        sum(context.source_bytes for context in contexts),
-        sum(context.covered_bytes for context in contexts),
-        all(context.complete for context in contexts),
-        contexts[0].strategy if len(contexts) == 1 else "multi_artifact_module_hybrid")
+    # Independent files can be searched concurrently. Preserve input order
+    # when publishing hints, and stop other scans if any worker fails.
+    stop_scans = Event()
+    class ScanCancellation:
+        def is_set(self):
+            return stop_scans.is_set() or (cancel_event is not None and cancel_event.is_set())
+    scan_cancel = ScanCancellation()
+    def scan_file(job):
+        selected_id, source, context, module_hints = job
+        root = getattr(model, "root", None)
+        lexical = large_rtl_search_hints(root, source, context.slices, search_words, scan_cancel,
+                                         coordinate_digest=context.coordinate_digest)
+        dependencies = selected_module_dependency_hints(root, source, module_hints, lexical,
+                                                        search_words, scan_cancel)
+        spans = ([(start, end) for name, start, end in module_hints if name in search_words]
+                 + [(start, end) for _, start, end in lexical]
+                 + [(start, end) for _, start, end in dependencies])
+        return selected_id, spans, [*module_hints, *lexical, *dependencies]
+    if scan_jobs:
+        for selected_id, spans, hints in _bounded_rtl_scans(scan_jobs, scan_file, stop_scans):
+            routing_spans[selected_id] = spans
+            priority_hints[selected_id] = hints
+    if len(contexts) == 1:
+        combined = contexts[0]
+    else:
+        combined = ContextSliceSet(_ConcatenatedSlices(context.slices for context in contexts),
+            sum(context.source_bytes for context in contexts),
+            sum(context.covered_bytes for context in contexts),
+            all(context.complete for context in contexts), "multi_artifact_module_hybrid")
     if not combined.complete:
         raise ValueError("failed to cover every registered RTL source")
     known_spans = approved_rtl_spans(model, seen_requirements, artifact_ids, cancel_event)
     ordered = prioritize_rtl_slices(model, combined.slices, requirement_context, cancel_event,
                                     priority_hints, known_spans)
-    heavy_ranges = set() if routing_spans else None
     routing_indexes = {}
     for selected_id, spans in routing_spans.items():
         spans = sorted([*spans, *known_spans.get(selected_id, ())])
@@ -1549,15 +2350,23 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
             starts.append(start)
             ends.append(maximum)
         routing_indexes[selected_id] = starts, ends
-    for position, ref in enumerate(ordered if heavy_ranges is not None else ()):
-        if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
-            raise source_index.IndexCancelled("RTL routing canceled")
-        starts, ends = routing_indexes.get(ref.artifact_id, ((), ()))
-        index = bisect_left(starts, ref.end_byte) - 1
-        # Unknown context stays with Astra. Other windows can be delegated
-        # for an independent first pass without dropping any source bytes.
-        if not starts or index >= 0 and ends[index] > ref.start_byte:
-            heavy_ranges.add((ref.artifact_id, ref.range_id))
+    # Unknown files remain with Astra. Represent that policy once per file
+    # instead of allocating a (file, range) tuple for every source window.
+    heavy_artifacts = (frozenset(key for key in artifact_ids if not routing_indexes.get(key, ((), ()))[0])
+                       if routing_spans else frozenset())
+    def selected_heavy_ranges():
+        for position, ref in enumerate(ordered):
+            if position % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                raise source_index.IndexCancelled("RTL routing canceled")
+            if ref.artifact_id in heavy_artifacts:
+                continue
+            starts, ends = routing_indexes.get(ref.artifact_id, ((), ()))
+            index = bisect_left(starts, ref.end_byte) - 1
+            # Unknown context stays with Astra. Other windows can be delegated
+            # for an independent first pass without dropping any source bytes.
+            if not starts or index >= 0 and ends[index] > ref.start_byte:
+                yield ref.artifact_id, ref.range_id
+    heavy_ranges = compact_heavy_ranges(selected_heavy_ranges()) if routing_spans else None
     combined = replace(combined, slices=ordered)
     preamble = json.dumps({"contextVersion": 1, "projectId": model.config["projectId"],
                            "snapshotId": model.snapshot_id, "profileId": model.profile,
@@ -1569,30 +2378,80 @@ def prepare_rtl_task(model, artifact_id, task_id, requirement_ids, *, sensitivit
     request = TaskRequest(task_id, "propose_rtl_links", model.config["projectId"],
                          model.snapshot_id, model.profile, combined.slices,
                          sensitivity, external_allowed, preamble,
-                         frozenset(heavy_ranges) if heavy_ranges is not None else None)
+                         heavy_ranges,
+                         heavy_artifacts, cancel_event=cancel_event)
     return request, combined
 
 
+def _pattern_context_index(model, cancel_event=None):
+    """Build one profile-specific lookup per immutable model, shared by planning jobs."""
+    def check_cancelled():
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("pattern planning canceled")
+
+    while True:
+        check_cancelled()
+        with _pattern_context_index_lock:
+            future = getattr(model, "_pattern_context_index", None)
+            owner = future is None
+            if owner:
+                future = model._pattern_context_index = Future()
+        if owner:
+            try:
+                obligations, patterns = {}, {}
+                for index, item in enumerate(model.by_kind.get("VerificationObligation", ())):
+                    if index % 1024 == 0:
+                        check_cancelled()
+                    if item.get("profileId") == model.profile and item.get("applicability") == "applicable":
+                        obligations.setdefault(item.get("requirementId"), []).append(item)
+                for index, item in enumerate(model.by_kind.get("VerificationPattern", ())):
+                    if index % 1024 == 0:
+                        check_cancelled()
+                    if model.profile in item.get("profiles", ()):
+                        for key in dict.fromkeys(item.get("requirements", ())):
+                            patterns.setdefault(key, []).append((index, item))
+                check_cancelled()
+                future.set_result((obligations, patterns))
+            except BaseException as error:
+                with _pattern_context_index_lock:
+                    if getattr(model, "_pattern_context_index", None) is future:
+                        del model._pattern_context_index
+                future.set_exception(error)
+                raise
+        try:
+            while True:
+                check_cancelled()
+                try:
+                    return future.result(timeout=0.1)
+                except FutureTimeout:
+                    if future.done():
+                        return future.result()
+        except source_index.IndexCancelled:
+            # A canceled owner must not cancel other callers waiting for the index.
+            check_cancelled()
+
+
 def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="internal",
-                         external_allowed=False, max_context_bytes=400_000, batch_start=0):
+                         external_allowed=False, max_context_bytes=400_000, batch_start=0, cancel_event=None):
     """Build a bounded, snapshot-bound task for verification-pattern candidates."""
     if not isinstance(requirement_ids, (list, tuple)) or not 1 <= len(requirement_ids) <= 32:
         raise ValueError("pattern task requires 1..32 requirement IDs")
-    wanted = set(requirement_ids)
-    obligations_by_requirement = {key: [] for key in wanted}
-    for item in model.by_kind.get("VerificationObligation", []):
-        key = item.get("requirementId")
-        if key in wanted and item.get("profileId") == model.profile and item.get("applicability") == "applicable":
-            obligations_by_requirement[key].append(item)
+    def check_cancelled():
+        if cancel_event is not None and cancel_event.is_set():
+            raise source_index.IndexCancelled("pattern planning canceled")
+    check_cancelled()
+    obligations_by_requirement, existing_by_requirement = _pattern_context_index(model, cancel_event)
+    check_cancelled()
     selected = []
     for requirement_id in dict.fromkeys(requirement_ids):
+        check_cancelled()
         requirement = model.records.get(requirement_id)
         if not requirement or requirement.get("kind") != "Requirement":
             raise ValueError("task context includes an unknown requirement")
         if model.profile not in requirement.get("applicability", {}).get("profiles", []):
             raise ValueError("requirement is outside the loaded profile")
         acceptance_ids = {item["id"] for item in requirement.get("acceptance", [])}
-        obligations = [item for item in obligations_by_requirement[requirement_id]
+        obligations = [item for item in obligations_by_requirement.get(requirement_id, ())
                        if item.get("acceptanceId") in acceptance_ids]
         source_anchors = []
         for anchor_id in requirement.get("sourceAnchors", []):
@@ -1624,12 +2483,6 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
         raise ValueError("selected requirements have no applicable verification obligations")
     if not isinstance(max_context_bytes, int) or isinstance(max_context_bytes, bool) or max_context_bytes < 1:
         raise ValueError("invalid pattern context byte limit")
-    existing_by_requirement = {key: [] for key in wanted}
-    for index, item in enumerate(model.by_kind.get("VerificationPattern", [])):
-        if model.profile not in item.get("profiles", []):
-            continue
-        for key in wanted.intersection(item.get("requirements", [])):
-            existing_by_requirement[key].append((index, item))
     batches, batch, count = [], [], 0
     for requirement in selected:
         obligations = requirement["obligations"]
@@ -1642,36 +2495,113 @@ def prepare_pattern_task(model, task_id, requirement_ids, *, sensitivity="intern
             count += len(part)
     if batch:
         batches.append(batch)
-    if not isinstance(batch_start, int) or isinstance(batch_start, bool) or not 0 <= batch_start < len(batches):
-        raise ValueError("invalid pattern batchStart")
-    ranges, refs, total = {}, [], 0
-    for index, batch in enumerate(batches[batch_start:], batch_start + 1):
+
+    def encode_batch(batch):
         batch_ids = {item["requirementId"] for item in batch}
-        relevant = {index: item for key in batch_ids for index, item in existing_by_requirement[key]}
+        relevant = {index: item for key in batch_ids for index, item in existing_by_requirement.get(key, ())}
         context = {"requirements": batch, "existingPatterns": [
             {"id": item["id"], "title": item["title"], "requirements": item["requirements"]}
             for _, item in sorted(relevant.items())]}
-        payload = json.dumps(context, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")
+        return json.dumps(context, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")
+
+    def fit_batch(batch):
+        check_cancelled()
+        # Split only oversized batches. Preserve every obligation and its
+        # requirement context, so cursors remain deterministic for this limit.
+        if len(encode_batch(batch)) <= max_context_bytes:
+            return [batch]
+        count = sum(len(item["obligations"]) for item in batch)
+        if count <= 1:
+            raise ValueError("single pattern obligation context exceeds configured byte limit")
+        midpoint = count // 2
+        left, right = [], []
+        for item in batch:
+            obligations = item["obligations"]
+            take = min(midpoint, len(obligations))
+            if take:
+                left.append(dict(item, obligations=obligations[:take]))
+            if take < len(obligations):
+                right.append(dict(item, obligations=obligations[take:]))
+            midpoint -= take
+        return fit_batch(left) + fit_batch(right)
+
+    layout_key = (tuple(item["requirementId"] for item in selected), max_context_bytes)
+    with _pattern_context_index_lock:
+        layouts = getattr(model, "_pattern_batch_layouts", None)
+        if layouts is None:
+            layouts = model._pattern_batch_layouts = OrderedDict()
+        layout = layouts.get(layout_key)
+        if layout is not None:
+            layouts.move_to_end(layout_key)
+    if layout is None:
+        layout = tuple(tuple(sum(len(item["obligations"]) for item in part) for part in fit_batch(batch))
+                       for batch in batches)
+        # Bound retained metadata; the immutable snapshot owns this cache.
+        if sum(map(len, layout)) <= 10_000:
+            with _pattern_context_index_lock:
+                layouts[layout_key] = layout
+                layouts.move_to_end(layout_key)
+                while len(layouts) > 8:
+                    layouts.popitem(last=False)
+
+    total_batches = sum(map(len, layout))
+    if not isinstance(batch_start, int) or isinstance(batch_start, bool) or not 0 <= batch_start < total_batches:
+        raise ValueError("invalid pattern batchStart")
+
+    def fitted_page():
+        # The layout is shared across pages. Skip earlier batches by count and
+        # materialize only the requested page, stopping at the byte budget.
+        position = 0
+        for batch, sizes in zip(batches, layout):
+            check_cancelled()
+            if position + len(sizes) <= batch_start:
+                position += len(sizes)
+                continue
+            item_index = obligation_offset = 0
+            for size in sizes:
+                emit = position >= batch_start
+                part = []
+                while size:
+                    item = batch[item_index]
+                    obligations = item["obligations"]
+                    take = min(size, len(obligations) - obligation_offset)
+                    if emit:
+                        part.append(dict(item, obligations=obligations[obligation_offset:obligation_offset + take]))
+                    size -= take
+                    obligation_offset += take
+                    if obligation_offset == len(obligations):
+                        item_index += 1
+                        obligation_offset = 0
+                position += 1
+                if emit:
+                    yield part
+
+    ranges, refs, total = {}, [], 0
+    for index, batch in enumerate(fitted_page(), batch_start + 1):
+        payload = encode_batch(batch)
         if total + len(payload) > max_context_bytes:
             break
         total += len(payload)
         range_id = f"RANGE-PATTERN-{index:04d}"
         ranges[range_id] = payload
-        refs.append(ContextSlice("ART-VERIF-CONTEXT", range_id, 0, len(payload), sha256(payload).hexdigest()))
+        # Pattern contexts are JSON embedded in a provider JSON string. Account
+        # for escaping and range metadata before choosing a provider budget.
+        refs.append(ContextSlice("ART-VERIF-CONTEXT", range_id, 0, len(payload),
+                                 sha256(payload).hexdigest(), json_text_bytes=_json_text_bytes(payload)))
     if not refs:
         raise ValueError("pattern context exceeds configured byte limit; create smaller tasks")
     next_batch = batch_start + len(refs)
     preamble = json.dumps({"contextVersion": 1, "projectId": model.config["projectId"],
                            "snapshotId": model.snapshot_id, "profileId": model.profile,
                            "taskKind": "propose_pattern",
-                           "batchStart": batch_start, "totalBatches": len(batches),
-                           "nextBatchStart": next_batch if next_batch < len(batches) else None,
+                           "batchStart": batch_start, "totalBatches": total_batches,
+                           "nextBatchStart": next_batch if next_batch < total_batches else None,
                            "unplannedRequirementIds": sorted(item["requirementId"] for item in selected
                                                              if not item["obligations"])}, sort_keys=True,
                           separators=(",", ":")).encode("utf8")
     request = TaskRequest(task_id, "propose_pattern", model.config["projectId"],
                           model.snapshot_id, model.profile, tuple(refs), sensitivity,
-                          external_allowed, preamble)
+                          external_allowed, preamble, cancel_event=cancel_event)
     return request, ranges
 
 
@@ -1688,14 +2618,17 @@ def pattern_obligation_coverage(context_ranges, candidates):
 
 
 def prepare_requirement_task(model, artifact_id, task_id, *, sensitivity="internal",
-                             external_allowed=False, max_slice_bytes=128 * 1024):
+                             external_allowed=False, max_slice_bytes=128 * 1024, cancel_event=None):
     """Prepare streaming, digest-bound specification extraction without loading the file."""
     artifact = model.records.get(artifact_id)
     source = model.sources.get(artifact_id)
     if not artifact or artifact.get("kind") != "Artifact" or artifact.get("artifactKind") != "spec" or source is None:
         raise ValueError("requirement extraction requires a registered specification artifact")
+    if max_slice_bytes < 1 or (source.stamp[2] + max_slice_bytes - 1) // max_slice_bytes > MAX_RTL_PLAN_RANGES:
+        raise ValueError("specification plan range limit exceeded; increase maxSliceBytes")
     context = source_context_slices(artifact_id, source, max_slice_bytes=max_slice_bytes,
-                                    range_prefix="SPEC")
+                                    range_prefix="SPEC", max_ranges=MAX_RTL_PLAN_RANGES, cancel_event=cancel_event,
+                                    prefer_line_breaks=True, prefer_paragraph_breaks=True)
     preamble = json.dumps({"contextVersion": 1, "projectId": model.config["projectId"],
                            "snapshotId": model.snapshot_id, "profileId": model.profile,
                            "taskKind": "extract_requirement", "artifactId": artifact_id,
@@ -1707,7 +2640,55 @@ def prepare_requirement_task(model, artifact_id, task_id, *, sensitivity="intern
     return task, context
 
 
+class _ValidationSources:
+    """Reuse bounded source readers during one response validation."""
+    def __init__(self, sources, stack, limit=8):
+        self.sources, self.stack, self.limit = sources, stack, limit
+        self.readers = {}
+        self.overflow_key = None
+        self.overflow = None
+        self.overflow_stack = None
+        # Keep one additional reader for consecutive accesses beyond the fixed
+        # cache. Its lease is closed and checked when the source changes.
+        stack.push(self)
+
+    def __exit__(self, exc_type, exc, tb):
+        if self.overflow_stack is not None:
+            self.overflow_stack.__exit__(exc_type, exc, tb)
+            self.overflow_stack = None
+        return False
+
+    def get(self, key):
+        source = self.sources.get(key)
+        if source is None:
+            return None
+        if key not in self.readers and len(self.readers) < self.limit:
+            self.readers[key] = self.stack.enter_context(source_index.ValidationReader(source))
+        if key in self.readers:
+            return self.readers[key]
+        if key != self.overflow_key:
+            if self.overflow_stack is not None:
+                self.overflow_stack.close()
+                self.overflow_stack = None
+                self.overflow_key = None
+            lease = ExitStack()
+            try:
+                reader = lease.enter_context(source_index.ValidationReader(source))
+            except BaseException:
+                lease.close()
+                raise
+            self.overflow_stack, self.overflow = lease, reader
+            self.overflow_key = key
+        return self.overflow
+
+
 def validate_requirement_response(model, task, plan, assignment, materialized, response):
+    with ExitStack() as stack:
+        readers = _ValidationSources(model.sources, stack)
+        return _validate_requirement_response(model, task, plan, assignment, materialized, response, readers)
+
+
+def _validate_requirement_response(model, task, plan, assignment, materialized, response, readers):
     """Validate extracted requirement records against exact assigned source spans."""
     if task.kind != "extract_requirement":
         raise ValueError("task is not specification extraction")
@@ -1728,15 +2709,16 @@ def validate_requirement_response(model, task, plan, assignment, materialized, r
             or not isinstance(response["unresolved"], list) or len(response["unresolved"]) > 500):
         raise ValueError("invalid extraction response collections")
     unresolved_seen = set()
+    assigned_ids = {ref.range_id for ref, _ in materialized.contexts}
     for item in response["unresolved"]:
         if (not isinstance(item, dict) or set(item) != {"rangeId", "reason"}
-                or not isinstance(item["rangeId"], str) or item["rangeId"] not in {ref.range_id for ref, _ in materialized.contexts}
+                or not isinstance(item["rangeId"], str) or item["rangeId"] not in assigned_ids
                 or not _utf8_bounded(item["reason"], 1000) or not item["reason"].strip()
                 or item["rangeId"] in unresolved_seen):
             raise ValueError("invalid unresolved extraction result")
         unresolved_seen.add(item["rangeId"])
     source_id = json.loads(task.preamble)["artifactId"]
-    source = model.sources.get(source_id)
+    source = readers.get(source_id)
     assigned = {ref.range_id: (ref, payload.decode("utf8")) for ref, payload in materialized.contexts}
     result = []
     import model_loader
@@ -1777,17 +2759,24 @@ def validate_requirement_response(model, task, plan, assignment, materialized, r
                   "snapshot": {"contentHash": source.hash, "span": span}}
         model_loader.validate(record); model_loader.validate(anchor)
         result.append({"record": record, "anchor": anchor, "quote": source_text, "rangeId": ref.range_id, "span": span})
+    reported = unresolved_seen | {item["rangeId"] for item in result}
+    missing = [{"artifactId": ref.artifact_id, "rangeId": ref.range_id, "startByte": ref.start_byte,
+                "endByte": ref.end_byte, "digest": ref.digest}
+               for ref in assignment.slices if ref.range_id not in reported]
     return {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
-            "inputDigest": assignment.input_digest, "status": "proposed" if result else "needs_input",
-            "proposals": result, "unresolved": response["unresolved"], "unprocessedRanges": [], "diagnostics": []}
+            "inputDigest": assignment.input_digest, "status": "incomplete_search" if missing else
+                "proposed" if result else "needs_input",
+            "proposals": result, "unresolved": response["unresolved"], "unprocessedRanges": missing,
+            "diagnostics": ["provider omitted assigned source ranges"] if missing else []}
 
 
 def execute_requirement_assignment(model, task, plan, assignment, read_range, adapter: ProviderAdapter, *,
-                                   external_send_enabled=False):
+                                   external_send_enabled=False, ai_policy=NO_GATE):
     if (getattr(adapter, "provider_id", None) != assignment.provider_id
             or getattr(adapter, "model_id", None) != assignment.model_id
             or getattr(adapter, "is_local", None) != assignment.is_local):
         raise ValueError("provider adapter does not match assigned route")
+    require_ai_policy(ai_policy, task, adapter, external_send_enabled)
     materialized = TaskRouter.materialize(task, plan, assignment, read_range,
         external_send_enabled=external_send_enabled)
     response = adapter.generate(task, materialized)
@@ -2051,11 +3040,12 @@ def validate_checkpoint_link_response(model, task, plan, assignment, materialize
 
 
 def execute_checkpoint_link_assignment(model, task, plan, assignment, read_range, adapter: ProviderAdapter, *,
-                                       external_send_enabled=False):
+                                       external_send_enabled=False, ai_policy=NO_GATE):
     if (getattr(adapter, "provider_id", None) != assignment.provider_id
             or getattr(adapter, "model_id", None) != assignment.model_id
             or getattr(adapter, "is_local", None) != assignment.is_local):
         raise ValueError("provider adapter does not match assigned route")
+    require_ai_policy(ai_policy, task, adapter, external_send_enabled)
     materialized = TaskRouter.materialize(task, plan, assignment, read_range,
         external_send_enabled=external_send_enabled)
     response = adapter.generate(task, materialized)
@@ -2141,11 +3131,12 @@ def validate_change_impact_response(model, task, plan, assignment, materialized,
 
 
 def execute_change_impact_assignment(model, task, plan, assignment, read_range, adapter: ProviderAdapter, *,
-                                     external_send_enabled=False):
+                                     external_send_enabled=False, ai_policy=NO_GATE):
     if (getattr(adapter, "provider_id", None) != assignment.provider_id
             or getattr(adapter, "model_id", None) != assignment.model_id
             or getattr(adapter, "is_local", None) != assignment.is_local):
         raise ValueError("provider adapter does not match assigned route")
+    require_ai_policy(ai_policy, task, adapter, external_send_enabled)
     materialized = TaskRouter.materialize(task, plan, assignment, read_range,
         external_send_enabled=external_send_enabled)
     response = adapter.generate(task, materialized)
@@ -2192,6 +3183,10 @@ def prepare_change_impact_task(baseline, current, task_id, *, artifact_ids=None,
     changed_records = []
     for rid in sorted(set(baseline.records) | set(current.records)):
         before, after = baseline.records.get(rid), current.records.get(rid)
+        # Incremental Core loads reuse validated immutable records. Their
+        # identity proves equality without serializing each unchanged record.
+        if before is after:
+            continue
         before_digest = model_loader.digest(before) if before else None
         after_digest = model_loader.digest(after) if after else None
         if before_digest != after_digest:
@@ -2304,9 +3299,12 @@ def prepare_change_impact_task(baseline, current, task_id, *, artifact_ids=None,
     overhead["evidenceArtifacts"] = evidence_artifacts
     overhead["changedSourceBytes"] = [current.sources[item].stamp[2] for item in evidence_artifacts
                                        if item in current.sources]
-    overhead["sourceCoverage"] = {item: {"coveredBytes": sum(r.size_bytes for r in refs if r.artifact_id == item),
+    covered = {}
+    for ref in refs:
+        covered[ref.artifact_id] = covered.get(ref.artifact_id, 0) + ref.size_bytes
+    overhead["sourceCoverage"] = {item: {"coveredBytes": covered.get(item, 0),
         "sourceBytes": current.sources[item].stamp[2],
-        "complete": (sum(r.size_bytes for r in refs if r.artifact_id == item) >= current.sources[item].stamp[2]
+        "complete": (covered.get(item, 0) >= current.sources[item].stamp[2]
                      and current.sources[item].stamp[2] <= 64 * 1024)}
         for item in evidence_artifacts if item in current.sources}
     preamble = json.dumps(overhead, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf8")
@@ -2367,11 +3365,13 @@ def validate_conflict_review_response(model, task, plan, assignment, materialize
             normalized_payload = payload.decode("utf8").replace("\r\n", "\n").replace("\r", "\n")
             if not ref.start_byte <= start < end <= ref.end_byte or item["quote"] != actual or actual not in normalized_payload:
                 raise ValueError("RTL finding quote does not match assigned source")
+            artifact_id = ref.artifact_id
         else:
             evidence = spec_evidence.get(item["anchorId"])
             if not evidence or item["rangeId"] is not None:
                 raise ValueError("spec finding is outside supplied source evidence")
             source = model.sources[evidence["artifactId"]]
+            artifact_id = evidence["artifactId"]
             actual = _span_text(source, span)
             original = evidence["span"]
             if ((span["startLine"], span["startColumn"]) < (original["startLine"], original["startColumn"])
@@ -2380,13 +3380,14 @@ def validate_conflict_review_response(model, task, plan, assignment, materialize
                 raise ValueError("spec finding quote does not match supplied source evidence")
         signature = (item["sourceKind"], item["rangeId"], item["anchorId"], tuple(span.values()), item["category"])
         if signature in seen: raise ValueError("duplicate independent review finding")
-        seen.add(signature); findings.append(dict(item))
+        seen.add(signature); findings.append(dict(item, artifactId=artifact_id))
     if response["verdict"] == "supported" and findings:
         raise ValueError("supported verdict cannot include unresolved findings")
     if response["verdict"] == "contradicted" and not findings:
         raise ValueError("contradicted verdict requires source-bound findings")
     return {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
         "inputDigest": assignment.input_digest, "targetId": identity["reviewTarget"]["traceId"],
+        "requirementId": identity["reviewTarget"]["requirementId"],
         "verdict": response["verdict"], "summary": response["summary"], "findings": findings,
         "limitations": response["limitations"], "modelId": assignment.model_id,
         "templateVersion": response["templateVersion"], "generatedAt": response["generatedAt"],
@@ -2394,11 +3395,12 @@ def validate_conflict_review_response(model, task, plan, assignment, materialize
 
 
 def execute_conflict_review_assignment(model, task, plan, assignment, read_range, adapter: ProviderAdapter, *,
-                                       external_send_enabled=False):
+                                       external_send_enabled=False, ai_policy=NO_GATE):
     if (getattr(adapter, "provider_id", None) != assignment.provider_id
             or getattr(adapter, "model_id", None) != assignment.model_id
             or getattr(adapter, "is_local", None) != assignment.is_local):
         raise ValueError("provider adapter does not match assigned route")
+    require_ai_policy(ai_policy, task, adapter, external_send_enabled)
     materialized = TaskRouter.materialize(task, plan, assignment, read_range,
         external_send_enabled=external_send_enabled)
     response = adapter.generate(task, materialized)
@@ -2414,7 +3416,7 @@ def _check_materialized_binding(model, task, plan, assignment, materialized):
             or plan.status not in {"queued", "incomplete_search", "needs_input"}
             or not plan.contains_assignment(assignment)):
         raise ValueError("route assignment is stale or incomplete")
-    if not all(ref in task.slice_set for ref in assignment.slices):
+    if not task.contains_slices(assignment.slices):
         raise ValueError("assignment includes ranges outside the current task")
     if (materialized.task_id != task.task_id or materialized.snapshot_id != task.snapshot_id
             or materialized.provider_id != assignment.provider_id
@@ -2549,11 +3551,12 @@ def validate_pattern_response(model, task, plan, assignment, materialized, respo
 
 
 def execute_pattern_assignment(model, task, plan, assignment, read_range, adapter: ProviderAdapter, *,
-                              external_send_enabled=False):
+                              external_send_enabled=False, ai_policy=NO_GATE):
     if (getattr(adapter, "provider_id", None) != assignment.provider_id
             or getattr(adapter, "model_id", None) != assignment.model_id
             or getattr(adapter, "is_local", None) != assignment.is_local):
         raise ValueError("provider adapter does not match assigned route")
+    require_ai_policy(ai_policy, task, adapter, external_send_enabled)
     materialized = TaskRouter.materialize(task, plan, assignment, read_range,
                                           external_send_enabled=external_send_enabled)
     response = adapter.generate(task, materialized)
@@ -2561,6 +3564,12 @@ def execute_pattern_assignment(model, task, plan, assignment, read_range, adapte
 
 
 def validate_rtl_response(model, task, plan, assignment, materialized, response):
+    with ExitStack() as stack:
+        readers = _ValidationSources(model.sources, stack)
+        return _validate_rtl_response(model, task, plan, assignment, materialized, response, readers)
+
+
+def _validate_rtl_response(model, task, plan, assignment, materialized, response, readers):
     """Validate model output and return API-ready draft Trace records.
 
     Every proposed span must fall inside a materialized range and match the
@@ -2575,7 +3584,7 @@ def validate_rtl_response(model, task, plan, assignment, materialized, response)
             or plan.status not in {"queued", "incomplete_search", "needs_input"}
             or not plan.contains_assignment(assignment)):
         raise ValueError("route assignment is stale or incomplete")
-    if not all(ref in task.slice_set for ref in assignment.slices):
+    if not task.contains_slices(assignment.slices):
         raise ValueError("assignment includes ranges outside the current task")
     if (materialized.task_id != task.task_id or materialized.snapshot_id != task.snapshot_id
             or materialized.provider_id != assignment.provider_id
@@ -2681,7 +3690,7 @@ def validate_rtl_response(model, task, plan, assignment, materialized, response)
         line_count = span["endLine"] - span["startLine"] + 1
         if line_count > 192:
             raise ValueError("proposal span exceeds the verification window")
-        source = model.sources.get(target_id)
+        source = readers.get(target_id)
         if source is None or target_id not in model.records or model.records[target_id].get("artifactKind") != "rtl":
             raise ValueError("proposal target is not registered RTL")
         text = _span_text(source, span)
@@ -2751,7 +3760,7 @@ def validate_rtl_response(model, task, plan, assignment, materialized, response)
 
 
 def execute_assignment(model, task, plan, assignment, read_range, adapter: ProviderAdapter, *,
-                       external_send_enabled=False, cancelled=None):
+                       external_send_enabled=False, cancelled=None, ai_policy=NO_GATE):
     """Run one routed batch through an injected adapter and validate its draft output.
 
     This function contains no transport or credential logic. It verifies that the
@@ -2762,6 +3771,7 @@ def execute_assignment(model, task, plan, assignment, read_range, adapter: Provi
             or getattr(adapter, "model_id", None) != assignment.model_id
             or getattr(adapter, "is_local", None) != assignment.is_local):
         raise ValueError("provider adapter does not match assigned route")
+    require_ai_policy(ai_policy, task, adapter, external_send_enabled)
     def check_cancelled():
         if cancelled is not None and cancelled():
             raise source_index.IndexCancelled("RTL assignment canceled before dispatch")

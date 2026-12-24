@@ -2,6 +2,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor, Future
 from pathlib import Path
 from unittest.mock import patch
 
@@ -10,6 +11,142 @@ from source_index import Changed, IndexCancelled, Source, version
 
 
 class SourceSearchTest(unittest.TestCase):
+    def test_ascii_crlf_skip_preserves_byte_and_column_at_split(self):
+        from source_index import LIMIT
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'windows.sv'
+            # The literal overlap leaves six bytes at the end of this page.
+            prefix = b'a' * (LIMIT - 6) + b'\r\n'
+            path.write_bytes(prefix + b'wire needle;\r\n')
+            source = Source(path, version(path.stat()))
+            page = source._search_absent_page('needle', 1, 1, None)
+            self.assertEqual(page['next'], dict(line=1, column=LIMIT - 5))
+            self.assertEqual(source.byte_offset(**page['next']), LIMIT - 6)
+            hits = source.search_page('needle', **page['next'])['items']
+            self.assertEqual([(hit['line'], hit['column']) for hit in hits], [(2, 6)])
+
+    def test_ascii_crlf_skip_tracks_lines_and_columns(self):
+        from source_index import LIMIT
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'windows.sv'
+            path.write_bytes(b'abc\r\n' * (LIMIT // 5 + 20) + b'needle\r\n')
+            source = Source(path, version(path.stat()))
+            page = source._search_absent_page('missing', 1, 1, None)
+            offset = source.byte_offset(**page['next'])
+            self.assertEqual(offset, LIMIT - len('missing') + 1)
+            self.assertEqual(page['next'], dict(line=offset // 5 + 1, column=offset % 5 + 1))
+
+    def test_large_japanese_crlf_absent_page_keeps_exact_cursor(self):
+        from source_index import LIMIT
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'unicode.sv'
+            line = '信号😀\r\n'
+            repetitions = LIMIT // 4 + 100
+            path.write_bytes((line * repetitions + 'needle\r\n').encode('utf8'))
+            source = Source(path, version(path.stat()))
+            page = source._search_absent_page('missing', 1, 1, None)
+            # Each line contains three Unicode characters and one normalized LF.
+            self.assertEqual(page['next'], dict(line=LIMIT // 4 + 1, column=1))
+            self.assertEqual(source.byte_offset(**page['next']), len((line * (LIMIT // 4)).encode('utf8')))
+            hits = source.search_page('needle', **page['next'])['items']
+            self.assertEqual([(hit['line'], hit['column']) for hit in hits], [(repetitions + 1, 1)])
+
+    def test_dense_long_line_pages_preserve_unicode_and_overlap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'dense.sv'
+            text = '😀' * 4095 + 'あああ' * 80 + '\r\n次ああ'
+            path.write_bytes(text.encode('utf8'))
+            source = Source(path, version(path.stat()))
+            cursor, found = dict(line=1, column=1), []
+            while cursor:
+                page = source.search_page('ああ', **cursor)
+                found.extend((item['line'], item['column']) for item in page['items'])
+                cursor = page['next']
+            lines = text.replace('\r\n', '\n').split('\n')
+            expected = [(line, col + 1) for line, value in enumerate(lines, 1)
+                        for col in range(len(value)) if value.startswith('ああ', col)]
+            self.assertEqual(found, expected)
+
+    def test_ascii_lf_skip_preserves_cursor_and_distant_hit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'generated.sv'
+            prefix = b'wire abc;\n' * 220000 + b'assign '
+            path.write_bytes(prefix + b'needle = 1;\n')
+            source = Source(path, version(path.stat()))
+            cursor = dict(line=1, column=1)
+            for _ in range(3):
+                page = source._search_absent_page('needle', **cursor, cancel=None)
+                self.assertIsNotNone(page)
+                cursor = page['next']
+            offset = source.byte_offset(**cursor)
+            self.assertLess(offset, len(prefix))
+            self.assertGreater(offset, len(prefix) - 512)
+            self.assertEqual(cursor['line'], prefix[:offset].count(b'\n') + 1)
+            self.assertEqual(cursor['column'], offset - prefix.rfind(b'\n', 0, offset))
+            found = source.search_page('needle', **cursor)['items']
+            self.assertEqual([(hit['line'], hit['column']) for hit in found], [(220001, 8)])
+
+    def test_concurrent_searches_share_scan_and_retry_canceled_owner(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'source.sv'
+            path.write_text('wire needle;\n', encoding='utf8')
+            source = Source(path, version(path.stat()))
+            started, waiting, release, cancel = (threading.Event() for _ in range(4))
+            original_scan, original_result = source._search_page, Future.result
+            calls = []
+            def scan(*args):
+                calls.append(1)
+                if len(calls) == 1:
+                    started.set()
+                    self.assertTrue(release.wait(5))
+                return original_scan(*args)
+            def wait_result(future, *args, **kwargs):
+                if future is source._search_builds.get(('needle', 1, 1)):
+                    waiting.set()
+                return original_result(future, *args, **kwargs)
+            with patch.object(source, '_search_page', side_effect=scan), \
+                    patch.object(Future, 'result', wait_result), ThreadPoolExecutor(2) as pool:
+                owner = pool.submit(source.search_page, 'needle', cancel=cancel)
+                self.assertTrue(started.wait(5))
+                follower = pool.submit(source.search_page, 'needle')
+                try:
+                    self.assertTrue(waiting.wait(5))
+                finally:
+                    cancel.set()
+                    release.set()
+                with self.assertRaises(IndexCancelled):
+                    owner.result(5)
+                self.assertEqual(follower.result(5)['items'][0]['column'], 6)
+            self.assertEqual(len(calls), 2)
+            self.assertFalse(source._search_builds)
+
+    def test_concurrent_searches_share_successful_scan(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'source.sv'
+            path.write_text('wire needle;\n', encoding='utf8')
+            source = Source(path, version(path.stat()))
+            started, waiting, release = (threading.Event() for _ in range(3))
+            original_scan, original_result = source._search_page, Future.result
+            def scan(*args):
+                started.set()
+                self.assertTrue(release.wait(5))
+                return original_scan(*args)
+            def wait_result(future, *args, **kwargs):
+                if future is source._search_builds.get(('needle', 1, 1)):
+                    waiting.set()
+                return original_result(future, *args, **kwargs)
+            with patch.object(source, '_search_page', side_effect=scan) as mocked, \
+                    patch.object(Future, 'result', wait_result), ThreadPoolExecutor(2) as pool:
+                owner = pool.submit(source.search_page, 'needle')
+                self.assertTrue(started.wait(5))
+                follower = pool.submit(source.search_page, 'needle')
+                try:
+                    self.assertTrue(waiting.wait(5))
+                finally:
+                    release.set()
+                self.assertEqual(owner.result(5), follower.result(5))
+                self.assertEqual(mocked.call_count, 1)
+
     def test_distant_hit_retains_preview_across_utf8_chunk_boundary(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "source.sv"

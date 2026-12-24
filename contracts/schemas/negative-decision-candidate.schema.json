@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sael:negative-decision-candidate:v1",
+  "title": "SAEL SEC-015 negative decision (candidate contract)",
+  "description": "Candidate contract; field names, reason codes and states are candidates. reviewState is set by the harness, never by AI. Structural checks only (negative_decision.py); an accepted structure is not an approval and not proof of absence. disposition reuses the SEC-005 vocabulary; NOT_FOUND/UNDEFINED_CANDIDATE etc. are search/diagnostic states mapped to UNCERTAIN.",
+  "type": "object",
+  "required": ["obligationId", "occurrenceId", "perspectiveId", "perspectiveRevision", "disposition",
+               "negativeDecision", "reviewState"],
+  "properties": {
+    "obligationId": {"type": "string", "minLength": 1},
+    "occurrenceId": {"type": "string", "minLength": 1},
+    "perspectiveId": {"type": "string", "minLength": 1},
+    "perspectiveRevision": {"type": "integer", "minimum": 1},
+    "disposition": {"enum": ["NO_REQUIREMENT", "NOT_APPLICABLE"]},
+    "reviewState": {"const": "PENDING"},
+    "negativeDecision": {
+      "type": "object",
+      "required": ["scope", "reasonCode", "reason", "evidenceRefs", "searchedOccurrenceRefs",
+                   "unresolvedReferenceRefs", "applicabilityRuleRef"],
+      "properties": {
+        "scope": {"enum": ["LOCAL_OCCURRENCE", "IP_WIDE"]},
+        "reasonCode": {"enum": ["NO_LOCAL_NORMATIVE_STATEMENT", "DESCRIPTIVE_ONLY", "DEFINITION_ONLY",
+                                "EXPLICIT_EXCLUSION", "PROFILE_EXCLUSION", "IP_FEATURE_ABSENT",
+                                "REFERENCE_UNRESOLVED", "SOURCE_UNREADABLE", "SEARCH_INCOMPLETE",
+                                "AMBIGUOUS_SCOPE", "CONFLICTING_EVIDENCE", "OTHER"]},
+        "reason": {"type": "string", "minLength": 1},
+        "evidenceRefs": {"type": "array", "items": {"type": "string"}},
+        "searchedOccurrenceRefs": {"type": "array", "items": {"type": "string"}},
+        "unresolvedReferenceRefs": {"type": "array", "items": {"type": "string"}},
+        "applicabilityRuleRef": {"type": ["string", "null"]}
+      }
+    }
+  },
+  "$defs": {
+    "searchState": {"enum": ["NOT_FOUND", "NOT_FOUND_SEARCH_INCOMPLETE", "UNDEFINED_CANDIDATE",
+                             "INSUFFICIENT_CONTEXT", "UNANALYZABLE", "AMBIGUOUS", "DEFERRED"]},
+    "reviewLifecycle": {"enum": ["PROPOSED", "VALIDATED", "REVIEW_PENDING", "APPROVED", "REJECTED",
+                                 "NEEDS_CONTEXT", "REOPENED", "INVALID", "STALE"]}
+  }
+}

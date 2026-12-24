@@ -2,7 +2,9 @@
 from array import array
 from bisect import bisect_left, bisect_right
 import argparse
+from dataclasses import dataclass
 import json
+from pathlib import Path
 import re
 
 from uvm_adapter import Jobs, MAX_BYTES, mask
@@ -17,13 +19,59 @@ SAMPLED = {"$past", "$rose", "$fell", "$stable", "$changed", "$sampled", "$count
 MAX_ITEMS = 10000
 
 
+@dataclass(frozen=True)
+class ModuleRequest:
+    model: object
+    artifact: str
+    line: int
+
+    @property
+    def hash(self):
+        return (self.model.snapshot_id, self.artifact, self.line)
+
+
+def inspect_request(request):
+    if not isinstance(request, ModuleRequest):
+        return inspect(request)
+    source = request.model.sources[request.artifact]
+    from sv_adapter import _unit_module_name
+    _, ordered = request.model.sv_named_units(request.artifact)
+    stop = bisect_right(ordered, request.line, key=lambda unit: unit[2])
+    nearest = ordered[stop-1][2] if stop else 0
+    first = bisect_left(ordered, nearest, key=lambda unit: unit[2])
+    matches = [unit for unit in ordered[first:stop]
+               if request.line <= source.coordinate_at_byte(unit[1])[0]]
+    if len(matches) != 1:
+        raise ValueError('Select a line within one indexed design unit')
+    start, end, line, column = matches[0]
+    if end - start > MAX_BYTES:
+        raise ValueError('Selected module exceeds the 8 MiB SVA analysis budget')
+    with source.path.open('rb') as stream:
+        source.check(stream)
+        name = _unit_module_name(stream, start, end, all_kinds=True)
+        stream.seek(start)
+        raw = stream.read(end - start)
+        source.check(stream)
+    if len(raw) != end - start:
+        raise ValueError('Incomplete module read')
+    result = inspect_bytes(raw, line, column)
+    kind = re.match(rb'[A-Za-z]+', raw).group().decode('ascii')
+    result['scope'] = dict(kind=kind, name=name, startLine=line,
+                           endLine=source.coordinate_at_byte(end)[0])
+    return result
+
+
 def inspect(source):
     if source.stamp[2] > MAX_BYTES:
-        raise ValueError("SVA source exceeds 8 MiB")
+        raise ValueError("SVA source exceeds 8 MiB; select a line within an indexed design unit")
     with source.path.open("rb") as stream:
         source.check(stream)
         raw = stream.read(source.stamp[2] + 1)
         source.check(stream)
+    return inspect_bytes(raw)
+
+
+def inspect_bytes(raw, base_line=1, base_column=1):
     masked, macros, conditional = mask(raw)
     if masked.startswith(b"\xef\xbb\xbf"):
         masked = b"   " + masked[3:]
@@ -35,7 +83,8 @@ def inspect(source):
     def point(offset):
         line = bisect_right(starts, offset) - 1
         first = starts[line]
-        return line+1, offset-first-(bisect_left(continuation, offset)-bisect_left(continuation, first))+1
+        column = offset-first-(bisect_left(continuation, offset)-bisect_left(continuation, first))+1
+        return line+base_line, column + (base_column-1 if line == 0 else 0)
     def part(node):
         if node is None:
             return None
@@ -58,9 +107,10 @@ def inspect(source):
         names, parent = [], node.parent
         while parent is not None:
             kind = parent.kind.name
-            if kind in ("ModuleDeclaration", "PackageDeclaration"):
+            if kind in ("ModuleDeclaration", "PackageDeclaration",
+                        "InterfaceDeclaration", "ProgramDeclaration"):
                 names.append(parent.header.name.valueText)
-            elif kind == "ClassDeclaration":
+            elif kind in ("ClassDeclaration", "CheckerDeclaration"):
                 names.append(parent.name.valueText)
             parent = parent.parent
         return ".".join(reversed(names))
@@ -98,6 +148,13 @@ def inspect(source):
         if not isinstance(node, slang.syntax.SyntaxNode):
             return
         kind = node.kind.name
+        if kind == "BindDirective":
+            whole = part(node)
+            if whole:
+                rows.append(dict(kind="bind", scope=scope(node), span=whole["span"], name="",
+                                 components=dict(target=part(node.target),
+                                                 instantiation=part(node.instantiation))))
+            return
         if kind != "PropertyDeclaration" and kind not in ASSERTIONS:
             return
         if len(rows) >= MAX_ITEMS:
@@ -138,7 +195,51 @@ def page(result, offset=0, search=""):
                 total=len(items), nextOffset=offset+50 if offset+50 < len(items) else None)
 
 
-jobs = Jobs(inspect)
+def evidence_for_span(span, evidences, snapshot_id, profile_id):
+    """Reverse lookup: evidence whose sourceSpan overlaps the given source span.
+    Other snapshot/profile, DEMO evidence and evidence without a valid span are excluded, never guessed."""
+    def key(s, which):
+        return (s[which + "Line"], s[which + "Column"])
+
+    def valid(s):
+        try:
+            return key(s, "start") <= key(s, "end")
+        except (KeyError, TypeError):
+            return False
+    if not valid(span):
+        return []
+    return [e for e in evidences
+            if e.get("snapshotId") == snapshot_id and e.get("profileId") == profile_id
+            and e.get("demo") is not True and isinstance(e.get("sourceSpan"), dict) and valid(e["sourceSpan"])
+            and key(e["sourceSpan"], "start") <= key(span, "end") and key(span, "start") <= key(e["sourceSpan"], "end")]
+
+
+CANDIDATE_SCHEMA = Path(__file__).with_name("contracts") / "schemas" / "sva-assertion-candidate.schema.json"
+COUNTS = ("attemptCount", "nonvacuousPassCount", "vacuousCount", "failCount", "disabledCount", "pendingCount")
+
+
+def validate_candidate(value):
+    """Return error strings for a docs/59 9.1 candidate; empty means valid."""
+    from jsonschema import Draft202012Validator
+    schema = json.loads(CANDIDATE_SCHEMA.read_text(encoding="utf-8"))
+    errors = [e.message for e in Draft202012Validator(schema).iter_errors(value)]
+    if errors:
+        return errors
+    for span in value.get("sourceSpans", ()):
+        if (span["endLine"], span["endColumn"]) < (span["startLine"], span["startColumn"]):
+            errors.append("sourceSpans: end before start")
+    rng = value.get("delayRange")
+    if rng and rng["max"] is not None and rng["max"] < rng["min"]:
+        errors.append("delayRange: max < min")
+    return errors
+
+
+def attempt_statistics(summary):
+    """Absent or null statistics stay None (unknown), never 0."""
+    return {k: summary.get(k) for k in COUNTS}
+
+
+jobs = Jobs(inspect_request)
 
 
 def main():

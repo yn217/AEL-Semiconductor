@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AF-001",
+  "title": "ローカル受付",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-001"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "write側はw_ready && wr_en && !full、read側はr_ready && rd_en && !emptyで当該domainのedgeに受理する。相手側の生pointerや要求を直接用いない。同期遅延で受付が保守的に抑制されることは許容する。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "write側はw_ready && wr_en && !full、read側はr_ready && rd_en && !emptyで当該domainのedgeに受理する。相手側の生pointerや要求を直接用いない。同期遅延で受付が保守的に抑制されることは許容する。",
+      "timing": "各domainのedgeと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 """Read-only OpenAPI v1 view. Build once per published snapshot."""
-from bisect import bisect_right
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
+from concurrent.futures import Future
 from datetime import datetime, timezone
 import hashlib
 import hmac
@@ -11,7 +11,10 @@ import sqlite3
 import threading
 
 from model_loader import fields, profiles
+from interval_index import IntervalIndex
 from source_index import Changed, PAGE
+
+INVENTORY_MAX_LINES = 200_000
 
 
 class RequestError(Exception):
@@ -64,17 +67,22 @@ class View:
                 s = model.anchor_spans[rid]
                 self.intervals[r["artifact"]].append(
                     ((s["startLine"], s["startColumn"]), (s["endLine"], s["endColumn"]), rid))
-        self.starts, self.ends = {}, {}
+        self.interval_indexes = {}
         for art, spans in self.intervals.items():
             spans.sort()
-            self.starts[art] = [a for a, _, _ in spans]
-            ends = self.ends[art] = []
-            for _, end, _ in spans:
-                ends.append(max(end, ends[-1]) if ends else end)
+            self.interval_indexes[art] = IntervalIndex(spans)
+        self.inventory_spans = self._inventory_spans(self.records)
         for r in self.records.values():
             if r["kind"] == "Requirement":
                 self.matrix.append(self._row(r))
         self.lock = threading.Lock()
+        self.inventory_lock = threading.Lock()
+        self.inventory_cache = OrderedDict()
+        self.inventory_builds = {}
+        self.inventory_slots = threading.BoundedSemaphore(2)
+        self.plan_lock = threading.Lock()
+        self.plan_projection = None
+        self.assessment_projection = None
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
         self.db.execute("CREATE VIRTUAL TABLE hits USING fts5(id,kind UNINDEXED,title,body, tokenize='trigram')")
         with self.db:
@@ -131,20 +139,78 @@ class View:
                     cells=cells, executionState=getattr(self.model, "execution", {}).get(r["id"], "not_run") if cells else "NA")
 
     def _at(self, art, start, end):
-        if art not in self.intervals:
+        index = self.interval_indexes.get(art)
+        if index is None:
             return
-        i = bisect_right(self.ends[art], start)
-        stop = bisect_right(self.starts[art], end)
-        for j in range(i, stop):
-            _, last, aid = self.intervals[art][j]
-            if last > start:
-                yield from self.by_anchor.get(aid, [])
+        # Preserve inclusion of anchors beginning at the queried end coordinate.
+        stop = (end[0], end[1] + 1)
+        for _, _, aid in index.overlap(start, stop):
+            yield from self.by_anchor.get(aid, [])
 
     def _source(self, rid):
         require(rid not in self.denied, 403, "Source access denied")
         require(self.records.get(rid, {}).get("kind") == "Artifact", 404, "Unknown artifact")
         require(rid in self.model.sources, 422, "Unresolved source")
         return self.model.sources[rid]
+
+    @staticmethod
+    def _inventory_spans(records):
+        """Group requirement anchors once per snapshot, independent of artifact requests."""
+        grouped = defaultdict(list)
+        for record in records.values():
+            if record.get("kind") != "Requirement":
+                continue
+            for aid in record.get("sourceAnchors", []):
+                anchor = records.get(aid)
+                span = ((anchor or {}).get("snapshot") or {}).get("span")
+                if (anchor and anchor.get("artifact") and anchor.get("valid") is not False
+                        and isinstance(span, dict) and all(type(span.get(k)) is int for k in
+                            ("startLine", "startColumn", "endLine", "endColumn"))):
+                    grouped[anchor["artifact"]].append((aid, span))
+        return grouped
+
+    def _source_inventory(self, artifact, source):
+        """Build once per immutable snapshot, with bounded concurrent builds."""
+        import source_inventory
+        require(source.lines <= INVENTORY_MAX_LINES, 422, "Specification exceeds the inventory line limit")
+        require(source.stamp[2] <= 128 * 1024**2, 422, "Specification exceeds the inventory byte limit")
+        # Cached results cannot hide a source replaced after snapshot publication.
+        with source.path.open("rb") as stream:
+            source.check(stream)
+        with self.inventory_lock:
+            if artifact in self.inventory_cache:
+                self.inventory_cache.move_to_end(artifact)
+                return self.inventory_cache[artifact]
+            future = self.inventory_builds.get(artifact)
+            owner = future is None
+            if owner:
+                future = self.inventory_builds[artifact] = Future()
+        if not owner:
+            return future.result()
+        try:
+            with self.inventory_slots:
+                lines = source_inventory.IndexedLines(source)
+                spans = self.inventory_spans.get(artifact, ())
+                try:
+                    built = source_inventory.build_paged(artifact, lines, spans)
+                except ValueError as exc:
+                    if str(exc) == "Line window exceeds 1 MiB":
+                        raise RequestError(422, "Specification line exceeds the inventory window") from exc
+                    raise
+                with source.path.open("rb") as stream:
+                    source.check(stream)
+        except BaseException as exc:
+            with self.inventory_lock:
+                self.inventory_builds.pop(artifact, None)
+                future.set_exception(exc)
+            raise
+        with self.inventory_lock:
+            self.inventory_cache[artifact] = built
+            while len(self.inventory_cache) > 2:
+                self.inventory_cache.popitem(last=False)
+            self.inventory_builds.pop(artifact, None)
+            future.set_result(built)
+        return built
 
     def _trace(self, p):
         direction = p.get("direction", "both")
@@ -290,6 +356,183 @@ class View:
             data = dict(selectedEntityId=p.get("entity"), links=[self._link(*v) for v in page(self._trace(p))])
         elif route == "search":
             data = page(self._search(p, offset, limit), skip=0)
+        elif route == "source-inventory":
+            # Candidate contract (docs/verification-obligation-discovery-contract.md section 2); read-only.
+            artifact = p.get("artifact")
+            require(artifact, 400, "artifact is required")
+            source = self._source(artifact)
+            require(self.records[artifact].get("artifactKind") == "spec", 422, "Not a specification")
+            built = self._source_inventory(artifact, source)
+            disposition = p.get("disposition")
+            require(disposition is None or disposition in ("extracted", "partial", "unprocessed"))
+            unavailable = sorted(rid for rid, r in self.records.items()
+                                 if r.get("kind") == "Artifact" and r.get("artifactKind") == "spec" and rid not in m.sources)
+            units, total = built["pages"].page(offset, limit, disposition)
+            if total > offset + limit:
+                following = cursor(offset + limit)
+            data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
+                        unavailableArtifacts=unavailable, units=units)
+        elif route == "arbitration-contract":
+            # Candidate contract (docs/43 9.4); read-only, judged by the Core.
+            import arbitration_contract
+            artifact = p.get("artifact")
+            require(artifact, 400, "artifact is required")
+            source = self._source(artifact)
+            require(self.records[artifact].get("artifactKind") == "spec", 422, "Not a specification")
+            require(source.lines <= 20000, 422, "Specification too large")
+            requests = p.get("requests")
+            require(requests is None or re.fullmatch("[01]{1,64}", requests))
+            state = p.get("state")
+            require(state is None or re.fullmatch("[A-Za-z_]{1,32}", state))
+            events = None
+            if "events" in p:
+                require(len(p["events"]) <= 8000)
+                try:
+                    events = json.loads(p["events"])
+                except ValueError:
+                    raise RequestError(400, "Invalid events")
+                require(isinstance(events, list) and len(events) <= 500 and all(
+                    isinstance(e, dict) and isinstance(e.get("kind"), str) and type(e.get("cycle")) is int and
+                    (e.get("requester") is None or type(e["requester"]) is int) for e in events))
+            text = "\n".join(line for first in range(1, source.lines + 1, PAGE)
+                             for line in source.read(first, PAGE))
+            try:
+                data = arbitration_contract.view(
+                    text, self.snapshot, m.profile,
+                    None if requests is None else [int(c) for c in requests], state, events)
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from exc
+            data["artifactId"] = artifact
+        elif route == "dft-contract":
+            # Candidate contract (docs/49 9.4); read-only. The DFT plan and external report are supplied by the caller
+            # and judged by the Core; nothing is inferred from the RTL.
+            import dft_contract
+            parsed = {}
+            for key in ("contract", "report"):
+                if key in p:
+                    require(len(p[key]) <= 16000)
+                    try:
+                        parsed[key] = json.loads(p[key])
+                    except ValueError:
+                        raise RequestError(400, f"Invalid {key}")
+                    require(isinstance(parsed[key], dict), 400, f"Invalid {key}")
+            require("contract" in parsed, 400, "contract is required")
+            contract = parsed["contract"]
+            require(contract.get("profile") == m.profile and contract.get("snapshot") == self.snapshot,
+                    409, "Contract snapshot/profile conflict")
+            for key in ("modes", "chains", "memories", "memoryTests"):
+                require(isinstance(contract.get(key, []), list) and all(isinstance(r, dict) for r in contract.get(key, [])))
+            results = parsed.get("report", {}).get("results", [])
+            require(isinstance(results, list) and all(isinstance(r, dict) for r in results))
+            try:
+                data = dft_contract.build_view(contract, parsed.get("report"), m.profile, self.snapshot)
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from exc
+        elif route == "verification-pattern-detail":
+            # docs/56 9.4; read-only. Checkpoints are supplied by the caller; nothing is inferred from RTL.
+            import verification_pattern_detail
+            require("checkpoints" in p and len(p["checkpoints"]) <= 16000, 400, "checkpoints is required")
+            try:
+                checkpoints = json.loads(p["checkpoints"])
+            except ValueError:
+                raise RequestError(400, "Invalid checkpoints")
+            require(isinstance(checkpoints, list) and all(isinstance(c, dict) for c in checkpoints), 400, "Invalid checkpoints")
+            try:
+                data = verification_pattern_detail.pattern_verdict(m.profile, self.snapshot, checkpoints)
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from exc
+        elif route == "reference-scoreboard":
+            # docs/64 9.3; read-only. Model record, RTL digests and evidence are supplied by the caller; nothing is run.
+            import reference_scoreboard
+            parsed = {}
+            for key, default in (("model", None), ("rtlDigests", []), ("evidence", []), ("runner", None)):
+                if key in p:
+                    require(len(p[key]) <= 16000, 400, f"Invalid {key}")
+                    try:
+                        parsed[key] = json.loads(p[key])
+                    except ValueError:
+                        raise RequestError(400, f"Invalid {key}")
+                else:
+                    parsed[key] = default
+            require(parsed["model"] is not None, 400, "model is required")
+            try:
+                data = reference_scoreboard.view(parsed["model"], parsed["rtlDigests"], parsed["evidence"],
+                                                 parsed["runner"], self.snapshot, m.profile)
+            except ValueError as exc:
+                raise RequestError(400, str(exc)) from exc
+        elif route == "verification-plan":
+            import verification_plan
+            import plan_assessments
+            with self.plan_lock:
+                if self.plan_projection is None:
+                    self.plan_projection = verification_plan.build(m)
+                    self.assessment_projection = plan_assessments.ProjectionCache(m, self.plan_projection["keys"])
+                plan = self.plan_projection
+            page(plan["rows"])
+            rows = verification_plan.page(plan, offset, limit)
+            visible_pairs = {(row["requirementId"], row["acceptanceId"]) for row in rows}
+            counts, assessments = self.assessment_projection.page(visible_pairs)
+            for row in rows:
+                for cell in row["cells"]:
+                    cell["assessmentState"] = assessments.get(
+                        (row["requirementId"], row["acceptanceId"], cell["viewpoint"]), "not_assessed")
+            data = dict({k: v for k, v in plan.items() if k not in ("rows", "cells", "keys")},
+                        rows=rows, assessmentCounts=counts)
+        elif route == "plan-assessment":
+            import plan_assessments
+            require(all(p.get(k) for k in ("requirement", "acceptance", "viewpoint")))
+            data = plan_assessments.load(m, p["requirement"], p["acceptance"], p["viewpoint"])
+        elif route == "partition-drafts":
+            import partition_drafts
+            require(all(p.get(k) for k in ("requirement", "acceptance", "viewpoint")))
+            data = dict(drafts=partition_drafts.list_drafts(m, p["requirement"], p["acceptance"], p["viewpoint"]))
+        elif route == "partition-frontier":
+            import partition_frontier
+            from plan_assessments import Conflict
+            require(p.get("scope"))
+            try:
+                data = partition_frontier.targets(m, p["scope"], p.get("start", "0"), limit)
+            except Conflict as exc:
+                raise RequestError(409, str(exc)) from exc
+        elif route == "soc-evaluation":
+            # Candidate contract (docs/99 8.4): returns recorded fixture inputs; the evaluator runs in the viewer.
+            import soc_evaluation_fixture as socfx
+            from pathlib import Path
+            kind = p.get("kind")
+            require(kind in socfx.SCENARIO_KINDS, 400, "Unknown scenario kind")
+            data = socfx.scenario_for(Path(__file__).resolve().parent / "examples" / "soc_eval",
+                                      kind, p.get("targetProfile"), p.get("version"))
+            require(data is not None, 404, "SoC evaluation fixture unavailable")
+        elif route == "register-map":
+            # Candidate contract (docs/37 8.4): Core builds the view, the viewer only draws it.
+            import register_map_view
+            from pathlib import Path
+            radix = p.get("radix", "hex")
+            require(radix in ("hex", "dec"), 400, "radix must be hex or dec")
+            data = register_map_view.view_for(Path(__file__).resolve().parent / "examples" / "register_map",
+                                              p.get("targetProfile"), radix)
+            require(data is not None, 404, "Register map unavailable")
+        elif route == "performance-contract":
+            # Candidate contract (docs/48 9.4): Core builds the view, the viewer only draws it.
+            import performance_view
+            from pathlib import Path
+            data = performance_view.view_for(Path(__file__).resolve().parent / "examples" / "performance_contract",
+                                             p.get("targetProfile"), p.get("targetSnapshot"))
+            require(data is not None, 404, "Performance contract fixture unavailable")
+        elif route == "chiplet-contract":
+            # Candidate contract (docs/53 9.2/9.4): Core judges, the viewer only draws it.
+            import chiplet_view
+            from pathlib import Path
+            data = chiplet_view.view_for(Path(__file__).resolve().parent / "examples" / "chiplet_contract",
+                                         p.get("targetProfile"), p.get("targetSnapshot"))
+            require(data is not None, 404, "Chiplet contract fixture unavailable")
+        elif route == "failure-analysis":
+            # docs/62 9.3: Core builds the three-column view; the viewer only draws it.
+            import failure_analysis
+            from pathlib import Path
+            data = failure_analysis.view_for(Path(__file__).resolve().parent / "examples" / "failure_analysis",
+                                             p.get("targetProfile"), p.get("targetSnapshot"))
+            require(data is not None, 404, "Failure analysis fixture unavailable")
         elif route == "patterns":
             data = page(self.patterns.get(p.get("requirement"), []))
         elif route == "matrix":

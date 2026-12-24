@@ -43,6 +43,8 @@ class ConflictReviewTests(unittest.TestCase):
    self.assertEqual(job['state'],'completed',job['diagnostics'])
    self.assertEqual(job['data']['verdict'],'contradicted',job['data'])
    result=job['data']['reviews'][0];self.assertEqual(result['targetId'],'TR-RTL-001')
+   self.assertEqual(result['requirementId'],model.records['TR-RTL-001']['from']['id'])
+   self.assertIn(result['findings'][0]['artifactId'],model.sources)
    self.assertIn(result['findings'][0]['rangeId'],[r['rangeId'] for a in plan['assignments'] for r in a['ranges']])
    self.assertFalse(any(x.get('targetId')=='TR-RTL-001' for x in model.by_kind['Review']))
    self.assertFalse(list((project/'.sael/reviews').glob('AI-*')) if (project/'.sael/reviews').exists() else [])

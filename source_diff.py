@@ -140,18 +140,31 @@ def physical_lines(source):
 
 def alignment(project, before, after):
     key = (str(before.path), before.hash, after.hash)
+    def verify_sources():
+        for source in (before, after):
+            with source.path.open("rb") as stream:
+                source.check(stream)
     with _alignment_lock:
         if key in _alignments:
             _alignments.move_to_end(key)
-            return _alignments[key]
-        pending = _pending_alignments.get(key)
-        owner = pending is None
-        if owner:
-            pending = _pending_alignments[key] = Future()
+            cached = _alignments[key]
+        else:
+            cached = None
+        if cached is None:
+            pending = _pending_alignments.get(key)
+            owner = pending is None
+            if owner:
+                pending = _pending_alignments[key] = Future()
+    if cached is not None:
+        verify_sources()
+        return cached
     if not owner:
-        return pending.result()
+        result = pending.result()
+        verify_sources()
+        return result
     try:
         result = _compute_alignment(project, before, after)
+        verify_sources()
     except BaseException as exc:
         with _alignment_lock:
             del _pending_alignments[key]
@@ -169,6 +182,16 @@ def alignment(project, before, after):
 
 def _compute_alignment(project, before, after):
     old_count, new_count = physical_lines(before), physical_lines(after)
+    # Indexed hashes cover the complete raw bytes. Avoid starting Git and
+    # streaming a potentially huge unchanged file through its diff engine.
+    if before.hash == after.hash:
+        with before.path.open("rb") as stream:
+            before.check(stream)
+        with after.path.open("rb") as stream:
+            after.check(stream)
+        if old_count != new_count:
+            raise ValueError("Identical source hashes have inconsistent line counts")
+        return ([(0, old_count, 1, old_count, 1, new_count, "equal")] if old_count else []), old_count
     command = ["git", "-C", str(project), "diff", "--no-index", "--no-ext-diff",
                "--no-textconv", "--no-color", "--text", "--unified=0",
                "--", str(before.path), str(after.path)]
@@ -236,6 +259,43 @@ def _compute_alignment(project, before, after):
     return segments, row
 
 
+def change_neighbors(segments, begin, end):
+    """Find changed segment starts outside the displayed aligned row window."""
+    previous = None
+    index = bisect_right(segments, begin - 1, key=lambda segment: segment[0]) - 1
+    while index >= 0:
+        offset, *_, kind = segments[index]
+        if kind != "equal":
+            previous = offset + 1
+            break
+        index -= 1
+    index = bisect_right(segments, end - 1, key=lambda segment: segment[0])
+    following = None
+    while index < len(segments):
+        offset, *_, kind = segments[index]
+        if kind != "equal":
+            following = offset + 1
+            break
+        index += 1
+    return previous, following
+
+
+def source_columns(model, project, artifact, revision, side, line, column=1):
+    """Read a bounded Unicode window from either version of a registered file."""
+    record = model.records.get(artifact)
+    if not record or record.get("kind") != "Artifact" or artifact not in model.sources:
+        raise ValueError("Unknown artifact")
+    if side not in ("old", "new") or type(line) is not int or type(column) is not int:
+        raise ValueError("Invalid source column window")
+    commit = resolve_commit(project, revision)
+    if side == "new":
+        result = model.sources[artifact].columns(line, column)
+    else:
+        with open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, before):
+            result = before.columns(line, column)
+    return dict(result, commit=commit, side=side, line=line, column=column)
+
+
 def compare(model, project, artifact, revision, first=1):
     if not 1 <= first <= 10**9:
         raise ValueError("Invalid source window")
@@ -249,9 +309,10 @@ def compare(model, project, artifact, revision, first=1):
         with source.path.open("rb") as stream:
             source.check(stream)
         segments, total = alignment(project, before, source)
-        rows, byte_count = [], 0
+        rows = []
         begin, end = first - 1, min(total, first - 1 + PAGE)
         index = max(0, bisect_right(segments, begin, key=lambda segment: segment[0]) - 1)
+        windows = []
         for offset, length, a, ac, b, bc, kind in islice(segments, index, None):
             if offset >= end:
                 break
@@ -259,22 +320,38 @@ def compare(model, project, artifact, revision, first=1):
             if lo >= hi:
                 continue
             old_size, new_size = max(0, min(hi, ac)-lo), max(0, min(hi, bc)-lo)
-            old_page = before.preview(a+lo, old_size) if old_size else dict(rows=[], truncated=[])
-            new_page = source.preview(b+lo, new_size) if new_size else dict(rows=[], truncated=[])
-            old_lines, new_lines = old_page["rows"], new_page["rows"]
-            old_truncated, new_truncated = set(old_page["truncated"]), set(new_page["truncated"])
-            byte_count += sum(len(line.encode("utf8")) for line in old_lines + new_lines)
-            if byte_count > 2 * 1024**2:
-                raise ValueError("Diff window exceeds 2 MiB")
-            for i in range(hi-lo):
+            windows.append((hi-lo, a+lo, old_size, b+lo, new_size, kind))
+        # Each side is a contiguous source interval even when the aligned
+        # display contains insertions and deletions. Read each side once.
+        def read_side(source, column):
+            ranges = [(w[column], w[column+1]) for w in windows if w[column+1]]
+            if not ranges:
+                return {}, set()
+            start = ranges[0][0]
+            size = 0
+            for line, count in ranges:
+                if line != start + size:
+                    raise ValueError("Git diff returned discontinuous source ranges")
+                size += count
+            page = source.preview(start, size)
+            return dict(enumerate(page["rows"], start)), set(page["truncated"])
+        old_lines, old_truncated = read_side(before, 1)
+        new_lines, new_truncated = read_side(source, 3)
+        byte_count = sum(len(line.encode("utf8")) for side in (old_lines, new_lines) for line in side.values())
+        if byte_count > 2 * 1024**2:
+            raise ValueError("Diff window exceeds 2 MiB")
+        for length, a, old_size, b, new_size, kind in windows:
+            for i in range(length):
                 old = i < old_size
                 new = i < new_size
-                rows.append({"kind": kind, "oldLine": a+lo+i if old else None,
-                             "newLine": b+lo+i if new else None,
-                             "oldText": old_lines[i] if old else None,
-                             "newText": new_lines[i] if new else None,
-                             "oldTruncated": old and a+lo+i in old_truncated,
-                             "newTruncated": new and b+lo+i in new_truncated})
+                rows.append({"kind": kind, "oldLine": a+i if old else None,
+                             "newLine": b+i if new else None,
+                             "oldText": old_lines[a+i] if old else None,
+                             "newText": new_lines[b+i] if new else None,
+                             "oldTruncated": old and a+i in old_truncated,
+                             "newTruncated": new and b+i in new_truncated})
+    previous_change, next_change = change_neighbors(segments, begin, end)
     return {"commit": commit, "artifactId": artifact, "contentHash": source.hash,
             "first": first, "next": first + PAGE if end < total else None,
+            "previousChange": previous_change, "nextChange": next_change,
             "rows": rows}

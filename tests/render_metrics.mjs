@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {summarizeSamples,createInitialPaneReadiness,setupRenderMetrics} from '../viewer/render-metrics.mjs'
+import {summarizeSamples,createInitialPaneReadiness,setupRenderMetrics} from '../viewer/rendering/render-metrics.mjs'
 assert.equal(summarizeSamples([]),null)
 assert.deepEqual(summarizeSamples([4,1,3,2]),{samples:4,p50Ms:2,p95Ms:4,maxMs:4})
 const values=Array.from({length:30},(_,i)=>i+1)
@@ -37,9 +37,26 @@ const stop=setupRenderMetrics({snapshotId:'snap',profileId:'default'},{initialSt
 const dialog=body.children[0]
 assert.equal(document.documentElement.hasAttribute('data-render-metrics'),true)
 footer.children[0].onclick()
-const report=JSON.parse(dialog.querySelector('pre').textContent)
+let report=JSON.parse(dialog.querySelector('pre').textContent)
 assert.equal(report.mode,'enabled during session')
 assert.deepEqual(report.firstPaneMs,{})
+function emit(type,detail){const event=new Event(type);event.detail=detail;window.dispatchEvent(event)}
+emit('sael:selection-start',{id:'REQ-1'})
+emit('sael:render-phase',{phase:'matrix-filter-response',ms:251})
+emit('sael:render-phase',{phase:'matrix-filter-paint',ms:307})
+emit('sael:pane-rendered',{pane:'rtl',requirementId:'REQ-1',linked:true,painted:false,hydrated:true})
+emit('sael:selection-start',{id:'REQ-2'})
+emit('sael:pane-rendered',{pane:'rtl',requirementId:'REQ-2',painted:true,hydrated:false})
+emit('sael:pane-rendered',{pane:'rtl',requirementId:'REQ-2',painted:true,hydrated:true})
+dialog.querySelector('[data-refresh]').onclick()
+report=JSON.parse(dialog.querySelector('pre').textContent)
+assert.equal(report.selectionToRtl.samples,1)
+assert.equal(report.outcomes.selection.completed,1)
+assert.equal(report.outcomes.selection.superseded,1)
+assert.equal(report.phases['matrix-filter-response'].p95Ms,251)
+assert.equal(report.phases['matrix-filter-paint'].p95Ms,307)
+dialog.querySelector('[data-reset]').onclick()
+assert.equal(JSON.parse(dialog.querySelector('pre').textContent).outcomes.selection.completed,0)
 dialog.querySelector('[data-stop]').onclick()
 stop()
 assert.equal(stopped,1)

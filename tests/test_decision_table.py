@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from decision_table import DecisionTablePreview, case_id
+from decision_table import DecisionTablePreview, case_id, gap_kind
 
 
 def literal(n):
@@ -33,6 +33,59 @@ def fifo_table():
 
 
 class DecisionTableTest(unittest.TestCase):
+    def test_search_scans_bounded_pages_and_combines_with_filters(self):
+        table = dict(id="DT-SEARCH", profileId="default",
+                     axes=[dict(id="axis", partitions=[dict(id=f"v{i:04}") for i in range(1100)])],
+                     outputs=[dict(id="out")],
+                     rules=[dict(id="SPECIAL", selector={"axis": ["v1099"]},
+                                 expectations={"out": literal(1)}, priority=None, priorityAnchorRefs=[])])
+        preview = DecisionTablePreview(table, verified_rule_ids=["SPECIAL"])
+        first = preview.page(size=5, search="special")
+        self.assertEqual((first["rows"], first["scanned"], first["next"]), ([], 1000, "1000"))
+        last = preview.page(start=int(first["next"]), size=5, search="special")
+        self.assertEqual([r["selections"]["axis"] for r in last["rows"]], ["v1099"])
+        self.assertIsNone(last["next"])
+        filtered = preview.page(size=5, filters={"axis": "v1099"}, search="SPECIAL", gaps_only=True)
+        self.assertEqual(filtered["rows"], [])
+        self.assertEqual(preview.page(size=5, search="V1099")["rows"], [])
+        with self.assertRaises(ValueError):
+            preview.page(search="x" * 129)
+
+    def test_search_does_not_build_cells_for_rejected_rows(self):
+        from unittest.mock import patch
+        preview = DecisionTablePreview(fifo_table())
+        all_rows = preview.page(size=100)["rows"]
+        for query in ("empty", "wr_accept", "rst", all_rows[-1]["id"], "not-present"):
+            expected = [row for row in all_rows if any(query.casefold() in label.casefold() for label in (
+                row["id"], *row["selections"].keys(), *row["selections"].values(),
+                *(cell["outputId"] for cell in row["cells"]),
+                *(rule for cell in row["cells"] for rule in cell["matchedRuleIds"])))]
+            with patch.object(preview, "_row", wraps=preview._row) as build_row:
+                result = preview.page(size=100, search=query)
+                self.assertEqual(result["rows"], expected)
+                self.assertEqual(build_row.call_count, len(expected))
+            gaps = [row for row in expected if any(
+                cell["specificationState"] != "defined" for cell in row["cells"])]
+            self.assertEqual(preview.page(size=100, search=query, gaps_only=True)["rows"], gaps)
+
+    def test_gap_filter_resumes_at_raw_ordinal_without_skipping(self):
+        table = dict(id="DT-GAP", profileId="default",
+                     axes=[dict(id="x", partitions=[dict(id=str(i).zfill(4)) for i in range(1102)])],
+                     outputs=[dict(id="out")],
+                     rules=[dict(id="R", selector={"x": [str(i).zfill(4) for i in range(1000)]},
+                                 expectations={"out": literal(1)}, priority=None, priorityAnchorRefs=[])])
+        preview = DecisionTablePreview(table, verified_rule_ids=["R"])
+        first = preview.page(0, 2, gaps_only=True)
+        self.assertEqual(first["rows"], [])
+        self.assertEqual(first["next"], "1000")
+        second = preview.page(int(first["next"]), 2, gaps_only=True)
+        self.assertEqual([r["selections"]["x"] for r in second["rows"]], ["1000", "1001"])
+        self.assertEqual(second["next"], "1002")
+        self.assertEqual(preview.page(0, 2, {"x": "1001"}, True)["rows"][0]["selections"], {"x": "1001"})
+        self.assertIsNone(preview.page(1101, 2, gaps_only=True)["next"])
+        with self.assertRaises(ValueError):
+            preview.page(0, 2, gaps_only="true")
+
     def test_indexed_rules_match_full_scan_in_source_order(self):
         table = fifo_table()
         table["rules"].extend([
@@ -124,6 +177,29 @@ class DecisionTableTest(unittest.TestCase):
                 out[(tuple(row["selections"].values()), cell["outputId"])] = cell
         return out
 
+    def test_priority_requires_unique_highest_rule_for_conflicting_values(self):
+        table = fifo_table()
+        table["rules"] = [
+            dict(id="LOW", selector={}, expectations={"wr_accept": literal(0)},
+                 priority=1, priorityAnchorRefs=["P"]),
+            dict(id="HIGH1", selector={}, expectations={"wr_accept": literal(1)},
+                 priority=2, priorityAnchorRefs=["P"]),
+            dict(id="HIGH2", selector={}, expectations={"wr_accept": literal(1)},
+                 priority=2, priorityAnchorRefs=["P"]),
+        ]
+        table["rules"][1]["expectations"]["wr_accept"]["sourceAnchorRefs"] = ["A"]
+        table["rules"][2]["expectations"]["wr_accept"]["sourceAnchorRefs"] = ["B"]
+        def first_cell():
+            return DecisionTablePreview(table, verified_rule_ids=["LOW", "HIGH1", "HIGH2"]).page(0, 1)["rows"][0]["cells"][0]
+        cell = first_cell()
+        self.assertEqual(cell["specificationState"], "conflict")
+        table["rules"][0]["expectations"]["wr_accept"] = literal(1)
+        cell = first_cell()
+        self.assertEqual(cell["specificationState"], "defined")
+        self.assertEqual(cell["expectationCandidates"][0]["sourceAnchorRefs"], ["A", "ANC-SPEC", "B"])
+        table["rules"][2]["expectations"]["wr_accept"] = literal(2)
+        self.assertEqual(first_cell()["specificationState"], "conflict")
+
     def test_missing_rule_and_contradicting_rule_are_separate_controls(self):
         # D07 (#158, DT-AT-02 / DT-D03): run the controls separately; never mix missing / conflict / no priority basis.
         base = self._states(fifo_table())
@@ -165,6 +241,35 @@ class DecisionTableTest(unittest.TestCase):
         same = fifo_table()
         same["rules"].append(dict(same["rules"][0], id="DUP"))
         self.assertEqual({c["specificationState"] for c in self._states(same).values()}, {"defined"})
+    def test_gap_kinds_keep_missing_unconfirmed_and_conflict_apart(self):
+        # REM-026: three distinct gap kinds; none collapses into another.
+        table = fifo_table()
+        gone = table["rules"].pop(5)
+        table["rules"].append(dict(id="EXTRA", selector={"occ": ["full"], "wr": ["1"]},
+                                   expectations={"wr_accept": literal(9)}, priority=None, priorityAnchorRefs=[]))
+        table["rules"].append(dict(id="MISS", selector=gone["selector"],
+                                   expectations={"wr_accept": dict(kind="undefined", sourceAnchorRefs=["A"])},
+                                   priority=None, priorityAnchorRefs=[]))
+        ids = [r["id"] for r in table["rules"]]
+        kinds = {c["specificationState"]: gap_kind(c["specificationState"]) for c in self._states(table).values()}
+        self.assertEqual(kinds.get("conflict"), "conflict")
+        self.assertEqual(kinds.get("undefined"), "spec_missing")
+        self.assertIsNone(kinds.get("defined"))
+        self.assertEqual({k for k, v in kinds.items() if v == "evidence_unconfirmed"} - {"unknown", "needs_review"}, set())
+        unverified = self._states(table, verified=False)
+        self.assertEqual({gap_kind(c["specificationState"]) for c in unverified.values()}, {"evidence_unconfirmed"})
+        self.assertNotIn("conflict", {c["specificationState"] for c in unverified.values()})
+        self.assertEqual(len({gap_kind(s) for s in ("undefined", "unknown", "conflict")}), 3)
+        with self.assertRaises(KeyError):
+            gap_kind("bogus")
+        # The page response itself carries gapKind per cell, matching the state.
+        cells = [c for r in DecisionTablePreview(table, verified_rule_ids=ids).page(0, 100)["rows"] for c in r["cells"]]
+        self.assertTrue(all(c["gapKind"] == gap_kind(c["specificationState"]) for c in cells))
+        self.assertEqual({c["gapKind"] for c in cells}, {None, "spec_missing", "evidence_unconfirmed", "conflict"})
+        self.assertTrue(all(c["gapKind"] == "evidence_unconfirmed" for r in
+                            DecisionTablePreview(table).page(0, 100)["rows"] for c in r["cells"]
+                            if c["matchedRuleIds"]))
+
     def test_each_output_keeps_its_own_basis_and_expectation_kind(self):
         # D08 (#160, DT-AT-03/04 / DT-D02/D05): one row, many outputs; 0, bool false, X, Z, hold,
         # dont_care, undefined, unknown and text "0" stay different and keep their own anchors.
@@ -211,3 +316,52 @@ class DecisionTableTest(unittest.TestCase):
         table["rules"][0]["selector"]["missing"] = ["X"]
         with self.assertRaises(ValueError):
             DecisionTablePreview(table)
+
+    def _oracle_rows(self):
+        oracle = json.loads((Path(__file__).parent / "contracts/fifo-decision-oracle.json").read_text(encoding="utf8"))
+        return oracle["rows"]
+
+    def _actual_by_oracle_id(self, table=None):
+        table = table or fifo_table()
+        preview = DecisionTablePreview(table, verified_rule_ids=[r["id"] for r in table["rules"]])
+        actual = {}
+        for row in preview.page(0, 100)["rows"]:
+            s = row["selections"]
+            actual[f"FIFO-DT-{s['rst']}-{s['occ']}-{s['wr']}-{s['rd']}"] = {
+                c["outputId"]: int(c["expectationCandidates"][0]["value"]["value"]) for c in row["cells"]}
+        return actual
+
+    def test_contract_oracle_matches_all_24_rows_by_row_key(self):
+        oracle = self._oracle_rows()
+        actual = self._actual_by_oracle_id()
+        self.assertEqual(len(oracle), 24)
+        self.assertEqual(set(actual), {r["id"] for r in oracle})
+        for ref in oracle:
+            self.assertEqual(actual[ref["id"]], ref["expected"], ref["id"])
+        fixture = json.loads((Path(__file__).parent / "fixtures/fifo-decision-reference.json").read_text(encoding="utf8"))
+        self.assertEqual(fixture["rows"], oracle)
+
+    def test_contract_oracle_reset_released_12_rows(self):
+        oracle = self._oracle_rows()
+        released = [r for r in oracle if r["input"]["rst_n"] == 1]
+        reset = [r for r in oracle if r["input"]["rst_n"] == 0]
+        self.assertEqual((len(released), len(reset)), (12, 12))
+        actual = self._actual_by_oracle_id()
+        for ref in released:
+            self.assertEqual(actual[ref["id"]], ref["expected"], ref["id"])
+        for ref in reset:
+            self.assertEqual(actual[ref["id"]], dict(wr_accept=0, rd_accept=0, post_occupancy=0, post_rd_valid=0))
+        both = {r["input"]["pre_occupancy"]: r["expected"] for r in released
+                if r["input"]["wr_en"] == r["input"]["rd_en"] == 1}
+        pick = lambda e: (e["wr_accept"], e["rd_accept"], e["post_occupancy"])
+        self.assertEqual((pick(both[8]), pick(both[0]), pick(both[4])), ((0, 1, 7), (1, 0, 1), (1, 1, 4)))
+
+    def test_oracle_comparison_detects_mutated_rule(self):
+        table = fifo_table()
+        table["rules"][5]["expectations"]["post_occupancy"] = literal(99)
+        values = self._actual_by_oracle_id(table)
+        self.assertEqual(sum(values[r["id"]] != r["expected"] for r in self._oracle_rows()), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

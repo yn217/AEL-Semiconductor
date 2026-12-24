@@ -53,7 +53,10 @@ def validate_run(m, run, current, command_checks=None):
     if run["profileId"] != m.profile:
         return "other_profile", errors
     for aid in run["artifacts"]:
-        if aid not in m.sources or aid in m.stale:
+        artifact = m.records.get(aid, {})
+        if artifact.get("kind") == "Artifact" and m.profile not in artifact["profiles"]:
+            errors.append(("EV-002", "Result artifact outside run profile: " + aid))
+        elif aid not in m.sources or aid in m.stale:
             errors.append(("EV-002", "Missing or changed result artifact: " + aid))
     if run.get("commandArtifactId"):
         try:

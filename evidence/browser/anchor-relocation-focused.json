@@ -1,0 +1,41 @@
+{
+  "checks": [
+    {
+      "check": "Workbench ready",
+      "passed": true
+    },
+    {
+      "check": "Review action available",
+      "passed": true
+    },
+    {
+      "check": "Trace available",
+      "passed": true
+    },
+    {
+      "check": "Unresolved source offers relocation",
+      "passed": true
+    },
+    {
+      "check": "Exact text candidate displayed",
+      "passed": true
+    },
+    {
+      "check": "Alternate theme displayed",
+      "passed": true
+    },
+    {
+      "check": "Original theme restored",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "092ac4962c68481304816e6bcb7db3c1c74c366c6fce95669c92023462a83431",
+  "sourceFingerprint": "fe78cc69aecd17ca138add0b716907c675ad0a42290b414952579a04042bcb2e",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T05:57:34.881627+00:00"
+}

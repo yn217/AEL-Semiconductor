@@ -35,7 +35,7 @@ class McpTests(unittest.TestCase):
         replies = {r["id"]: r for r in map(json.loads, proc.stdout.splitlines())}
         self.assertEqual(len(replies), 9)
         self.assertEqual(replies[1]["result"]["protocolVersion"], "2025-06-18")
-        self.assertEqual(len(replies[2]["result"]["tools"]), 5)
+        self.assertEqual(len(replies[2]["result"]["tools"]), 6)
         self.assertTrue(replies[5]["result"]["isError"])
         for i in (3, 4, 6, 7):
             self.assertFalse(replies[i]["result"].get("isError"), f"request {i}")
@@ -46,6 +46,93 @@ class McpTests(unittest.TestCase):
         self.assertEqual(len(found["records"]), 1)
         self.assertGreater(found["total"], 1)
         self.assertEqual(found["nextOffset"], 1)
+
+    def test_verify_selection(self):
+        def call(i, args):
+            return dict(jsonrpc="2.0", id=i, method="tools/call",
+                        params=dict(name="verify_selection", arguments=args))
+        info = [call(0, {})]
+        info[0]["params"] = dict(name="project_info")
+        src = dict(jsonrpc="2.0", id=1, method="tools/call", params=dict(
+            name="read_source", arguments=dict(artifactId="ART-RTL", first=1, count=1)))
+        def run(msgs):
+            proc = subprocess.run([sys.executable, "sael_mcp.py", "--project", "examples/sync_fifo"],
+                cwd=ROOT, input="".join(json.dumps(m) + "\n" for m in msgs), text=True,
+                capture_output=True, timeout=30, check=True)
+            return [json.loads(r) for r in proc.stdout.splitlines()]
+        first = run([info[0], src])
+        snap = json.loads(first[0]["result"]["content"][0]["text"])["data"]
+        digest = json.loads(first[1]["result"]["content"][0]["text"])["data"]["hash"]
+
+        def msg(i, **kw):
+            a = dict(messageId=f"m{i}", correlationToken=f"t{i}", snapshotId=snap["snapshotId"],
+                     profileId=snap["profileId"], selectionKind="signal_slice",
+                     artifactRef=dict(artifactId="ART-RTL", revisionDigest=digest))
+            a.update(kw)
+            return call(i, a)
+        msgs = [msg(1), msg(2, snapshotId="old"), msg(3, selectionKind="bogus"),
+                msg(4, artifactRef=dict(artifactId="ART-RTL", revisionDigest="0")),
+                msg(5, artifactRef=dict(artifactId="NOPE", revisionDigest=digest)),
+                msg(6, correlationToken="t1"), msg(7, profileId="other")]
+        out = {r["id"]: json.loads(r["result"]["content"][0]["text"])["data"] for r in run(msgs)}
+        self.assertEqual([out[i]["state"] for i in range(1, 8)],
+                         ["unsupported", "stale", "unsupported", "stale", "missing", "ignored", "stale"])
+        loop = {r["id"]: json.loads(r["result"]["content"][0]["text"])["data"] for r in run(
+            [msg(11, snapshotId="old", correlationToken="x"), msg(12, correlationToken="x"),
+             msg(13, correlationToken="x", snapshotId="old")])}
+        self.assertEqual([loop[i]["state"] for i in (11, 12, 13)], ["stale", "ignored", "stale"])
+        self.assertFalse(any(loop[i]["versionVerified"] for i in (11, 12, 13)))
+        echo = {r["id"]: json.loads(r["result"]["content"][0]["text"])["data"] for r in run(
+            [msg(21, correlationToken="e", selectionKind="bogus"),
+             msg(22, correlationToken="e", selectionKind="bogus"),
+             msg(23, correlationToken="e", artifactRef=dict(artifactId="NOPE", revisionDigest="0")),
+             msg(24, correlationToken="e2"), msg(25, correlationToken="e2", messageId="other")])}
+        self.assertEqual([echo[i]["state"] for i in range(21, 26)],
+                         ["unsupported", "ignored", "ignored", "unsupported", "ignored"])
+        self.assertFalse(any(echo[i]["versionVerified"] for i in (22, 23, 25)))
+        self.assertTrue(out[1]["versionVerified"])
+        self.assertFalse(any(out[i]["versionVerified"] for i in range(2, 8)))
+
+    def test_no_resolution_without_approved_mapping(self):
+        boot = run_session([tool(1, "project_info"),
+                            tool(2, "read_source", artifactId="ART-RTL", first=1, count=1)])
+        snap, digest = payload(boot[1]), payload(boot[2])["hash"]
+        kinds = ["instance", "port", "net", "signal_slice", "time_range", "diagram_element"]
+        replies = run_session([tool(10 + i, "verify_selection", messageId=f"m{i}",
+                                    correlationToken=f"k{i}", snapshotId=snap["snapshotId"],
+                                    profileId=snap["profileId"], selectionKind=kind,
+                                    artifactRef=dict(artifactId="ART-RTL", revisionDigest=digest))
+                               for i, kind in enumerate(kinds)])
+        results = [payload(replies[10 + i]) for i in range(len(kinds))]
+        self.assertEqual({r["state"] for r in results}, {"unsupported"})
+        self.assertTrue(all(r["versionVerified"] for r in results))
+        for r in results:
+            self.assertEqual(set(r), {"messageId", "state", "reason", "versionVerified"})
+
+    def test_rejected_selection_keeps_local_reads(self):
+        replies = run_session([
+            tool(1, "verify_selection", messageId="a", correlationToken="s", snapshotId="old",
+                 profileId="other", selectionKind="instance",
+                 artifactRef=dict(artifactId="ART-RTL", revisionDigest="0")),
+            tool(2, "get_record", id="REQ-FIFO-003")])
+        self.assertEqual(payload(replies[1])["state"], "stale")
+        self.assertFalse(replies[2]["result"].get("isError"))
+        self.assertEqual(payload(replies[2])["id"], "REQ-FIFO-003")
+
+
+def run_session(msgs):
+    proc = subprocess.run([sys.executable, "sael_mcp.py", "--project", "examples/sync_fifo"],
+                          cwd=ROOT, input="".join(json.dumps(m) + "\n" for m in msgs), text=True,
+                          capture_output=True, timeout=30, check=True)
+    return {r["id"]: r for r in map(json.loads, proc.stdout.splitlines())}
+
+
+def tool(i, name, **arguments):
+    return dict(jsonrpc="2.0", id=i, method="tools/call", params=dict(name=name, arguments=arguments))
+
+
+def payload(reply):
+    return json.loads(reply["result"]["content"][0]["text"])["data"]
 
 
 if __name__ == "__main__":

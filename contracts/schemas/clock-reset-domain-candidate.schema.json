@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/clock-reset-domain-candidate.schema.json",
+  "title": "SAEL clock/reset domain data type candidate (docs/40 8.1; not part of record.schema.json)",
+  "oneOf": [
+    {"$ref": "#/$defs/ClockDomain"},
+    {"$ref": "#/$defs/ClockRelation"},
+    {"$ref": "#/$defs/ResetDomain"},
+    {"$ref": "#/$defs/CrossingIntent"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "text": {"type": "string", "minLength": 1},
+    "value": {
+      "description": "Value copied from spec/SDC. The literal 'unknown' means undetermined and is never a confirmed value.",
+      "type": ["string", "number", "boolean", "object", "array"]
+    },
+    "textList": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+    "anchors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["anchorId"],
+        "properties": {"anchorId": {"$ref": "#/$defs/id"}},
+        "additionalProperties": false
+      }
+    },
+    "ClockDomain": {
+      "type": "object",
+      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "clockRef", "edge", "clockKind", "sourceRef", "frequencyRange", "modeRefs", "stopPolicy"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"const": "ClockDomain"},
+        "snapshotId": {"$ref": "#/$defs/text"},
+        "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "anchors": {"$ref": "#/$defs/anchors"},
+        "clockRef": {"$ref": "#/$defs/value"},
+        "edge": {"$ref": "#/$defs/value"},
+        "clockKind": {"$ref": "#/$defs/value"},
+        "sourceRef": {"$ref": "#/$defs/value"},
+        "frequencyRange": {"$ref": "#/$defs/value"},
+        "modeRefs": {"$ref": "#/$defs/textList"},
+        "stopPolicy": {"$ref": "#/$defs/value"}
+      },
+      "additionalProperties": false
+    },
+    "ClockRelation": {
+      "type": "object",
+      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "a", "b", "relation", "phaseConstraint", "mode", "sourceAnchors"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"const": "ClockRelation"},
+        "snapshotId": {"$ref": "#/$defs/text"},
+        "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "a": {"$ref": "#/$defs/value"},
+        "b": {"$ref": "#/$defs/value"},
+        "relation": {"$ref": "#/$defs/value"},
+        "phaseConstraint": {"$ref": "#/$defs/value"},
+        "mode": {"$ref": "#/$defs/value"},
+        "sourceAnchors": {"$ref": "#/$defs/anchors"}
+      },
+      "additionalProperties": false
+    },
+    "ResetDomain": {
+      "type": "object",
+      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "signalRef", "polarity", "assertion", "deassertion", "targetClockRefs", "syncStages", "minWidth", "releaseCondition"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"const": "ResetDomain"},
+        "snapshotId": {"$ref": "#/$defs/text"},
+        "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "anchors": {"$ref": "#/$defs/anchors"},
+        "signalRef": {"$ref": "#/$defs/value"},
+        "polarity": {"$ref": "#/$defs/value"},
+        "assertion": {"$ref": "#/$defs/value"},
+        "deassertion": {"$ref": "#/$defs/value"},
+        "targetClockRefs": {"$ref": "#/$defs/textList"},
+        "syncStages": {"$ref": "#/$defs/value"},
+        "minWidth": {"$ref": "#/$defs/value"},
+        "releaseCondition": {"$ref": "#/$defs/value"}
+      },
+      "additionalProperties": false
+    },
+    "CrossingIntent": {
+      "type": "object",
+      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "sourceEndpoint", "destinationEndpoint", "transferKind", "syncMethod", "stages", "stabilityWindow", "pulseInterval", "resetRelation", "clockStopPolicy"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "kind": {"const": "CrossingIntent"},
+        "snapshotId": {"$ref": "#/$defs/text"},
+        "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "anchors": {"$ref": "#/$defs/anchors"},
+        "sourceEndpoint": {"$ref": "#/$defs/value"},
+        "destinationEndpoint": {"$ref": "#/$defs/value"},
+        "transferKind": {"$ref": "#/$defs/value"},
+        "syncMethod": {"$ref": "#/$defs/value"},
+        "stages": {"$ref": "#/$defs/value"},
+        "stabilityWindow": {"$ref": "#/$defs/value"},
+        "pulseInterval": {"$ref": "#/$defs/value"},
+        "resetRelation": {"$ref": "#/$defs/value"},
+        "clockStopPolicy": {"$ref": "#/$defs/value"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

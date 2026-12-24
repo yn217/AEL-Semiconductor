@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "status": "candidate-not-approved",
+  "source": "issue-595",
+  "note": "Candidate data from issue #595. Not a formal spec, not implemented UI. Scenario detail fields are pending and must not be inferred.",
+  "categories": [
+    {"id": "spec", "label": "仕様", "workflows": ["WF-01", "WF-02", "WF-03"]},
+    {"id": "design", "label": "設計", "workflows": ["WF-04"]},
+    {"id": "verification", "label": "検証", "workflows": ["WF-05", "WF-06", "WF-07"]},
+    {"id": "review", "label": "レビュー", "workflows": ["WF-08"]}
+  ],
+  "workflows": [
+    {"id": "WF-01", "name": "仕様作成", "mainScreen": "仕様エディタ"},
+    {"id": "WF-02", "name": "仕様レビュー", "mainScreen": "仕様書比較"},
+    {"id": "WF-03", "name": "仕様漏れ探索", "mainScreen": "真理値表・動作組合せ"},
+    {"id": "WF-04", "name": "RTL設計・実装確認", "mainScreen": "仕様書・RTL比較"},
+    {"id": "WF-05", "name": "検証計画", "mainScreen": "仕様書・検証パタン比較"},
+    {"id": "WF-06", "name": "検証実装確認", "mainScreen": "検証パタン・検証コード比較"},
+    {"id": "WF-07", "name": "検証結果分析", "mainScreen": "期待結果・実行結果比較"},
+    {"id": "WF-08", "name": "受入・変更レビュー", "mainScreen": "変更前後の比較"}
+  ],
+  "scenarios": [
+    {"id": "SC-01", "title": "新規IPの仕様書を作成する"},
+    {"id": "SC-02", "title": "既存IPの仕様書とRTLを取り込む"},
+    {"id": "SC-03", "title": "仕様の未定義条件を発見する"},
+    {"id": "SC-04", "title": "同時動作の仕様漏れを発見する"},
+    {"id": "SC-05", "title": "複数サイクル動作の矛盾を発見する"},
+    {"id": "SC-06", "title": "仕様に対応するRTLを確認する"},
+    {"id": "SC-07", "title": "RTLから仕様を逆引きする"},
+    {"id": "SC-08", "title": "RTLの実装漏れを発見する"},
+    {"id": "SC-09", "title": "仕様から検証項目を抽出する"},
+    {"id": "SC-10", "title": "検証パタンの抜け漏れを確認する"},
+    {"id": "SC-11", "title": "検証パタンとUVMを照合する"},
+    {"id": "SC-12", "title": "SVA・Checkerの不足を確認する"},
+    {"id": "SC-13", "title": "シミュレーションFAILを解析する"},
+    {"id": "SC-14", "title": "カバレッジ不足の原因を確認する"},
+    {"id": "SC-15", "title": "仕様変更の影響を調査する"},
+    {"id": "SC-16", "title": "RTL変更による再検証対象を抽出する"},
+    {"id": "SC-17", "title": "AIに判断させ、その根拠を確認する"},
+    {"id": "SC-18", "title": "IPの検証完了・受入を判断する"},
+    {"id": "SC-19", "title": "複数IP間の仕様整合性を確認する"},
+    {"id": "SC-20", "title": "中断した作業を再開する"}
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "checks": [
+    {
+      "check": "Workbench ready",
+      "passed": true
+    },
+    {
+      "check": "Review action available",
+      "passed": true
+    },
+    {
+      "check": "Trace available",
+      "passed": true
+    },
+    {
+      "check": "Unresolved source offers relocation",
+      "passed": true
+    },
+    {
+      "check": "Exact text candidate displayed",
+      "passed": true
+    },
+    {
+      "check": "Range search completed",
+      "passed": true
+    },
+    {
+      "check": "Range search completed",
+      "passed": true
+    },
+    {
+      "check": "Range search completed",
+      "passed": true
+    },
+    {
+      "check": "Artifact refresh offered",
+      "passed": true
+    },
+    {
+      "check": "Artifact refresh plan displayed",
+      "passed": true
+    },
+    {
+      "check": "Refresh requires confirmation",
+      "passed": true
+    },
+    {
+      "check": "RTL relocation choices available",
+      "passed": true
+    },
+    {
+      "check": "All RTL ranges transferred in order",
+      "passed": true
+    },
+    {
+      "check": "New trace draft previewed",
+      "passed": true
+    },
+    {
+      "check": "Stale artifact blocks draft save",
+      "passed": true
+    },
+    {
+      "check": "Alternate theme displayed",
+      "passed": true
+    },
+    {
+      "check": "Original theme restored",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "c9f47716177055ba91c4ae72d153ee98dd6fcfa0e0b03145cd042648400443a6",
+  "sourceFingerprint": "86956023d745e139b61fcc9d0fdc724994943a83e19b68c3e19a9f7ead7da542",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T06:25:56.362064+00:00"
+}

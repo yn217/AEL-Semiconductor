@@ -1,0 +1,28 @@
+{
+  "profile": {
+    "total": 1000000,
+    "pageSize": 1000,
+    "resumedAtOrdinal": 500000,
+    "generator": "synthetic T-%08d keys",
+    "os": "Windows-10-10.0.19045-SP0",
+    "python": "3.10.9",
+    "cpus": 20
+  },
+  "result": {
+    "ok": true,
+    "rows": 1000000,
+    "pages": 1000,
+    "elapsedSeconds": 141.71,
+    "pageMs": {
+      "p50": 132.35,
+      "p95": 154.55,
+      "max": 240.28
+    },
+    "peakPythonTracedBytes": 409228,
+    "dbBytes": 146137088,
+    "processRssBytes": null,
+    "exhausted": true,
+    "remaining": "0"
+  },
+  "scope": "queue registration only; no evaluation, HTTP or browser; synthetic keys, not real SoC candidates"
+}

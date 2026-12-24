@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-VP-07-006",
+  "title": "TR-VP-07-006",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-AWA-006"
+  },
+  "relation": "verified_by",
+  "to": {
+    "id": "VP-AWA-07"
+  },
+  "anchors": [],
+  "role": "verification",
+  "rationale": "仕様表の「交互選択」に基づく未承認パタン候補。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

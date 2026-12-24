@@ -50,6 +50,10 @@ def read_json(path: Path):
 
 def blob_sha(path: Path) -> str:
     data = path.read_bytes()
+    # These pinned specification files are Git text blobs. Windows checkout
+    # may materialize CRLF even when the committed blob uses LF.
+    if path.suffix.lower() in {".md", ".json"}:
+        data = data.replace(b"\r\n", b"\n")
     return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
 
 
@@ -281,7 +285,7 @@ def main():
         report = {"check": "readiness-trace-structure", "structuralStatus": "FAIL",
                   "formalReadiness": "NOT_READY", "errors": [str(exc)]}
     output = json.dumps(report, ensure_ascii=False, indent=2) + "\n"
-    print(output, end="")
+    print(json.dumps(report, ensure_ascii=True, indent=2))
     if args.output:
         args.output.write_text(output, encoding="utf-8")
     if report["structuralStatus"] == "FAIL":

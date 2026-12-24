@@ -1,0 +1,35 @@
+{
+  "issue": 281,
+  "item": "EXT-150-B",
+  "command": "python tests/plugin_host_fake.py",
+  "python": "3.10.9",
+  "os": "Windows 10",
+  "fixture": {
+    "id": "ael.fixture.fake",
+    "version": "1.0.0",
+    "entry": "tests/fixtures/fake_plugin/fake_plugin.py",
+    "sha256": "dee98a16e7b0aee7178d2f6216d9b82500bbdd4c25b9048ed3f9a1b2991345ae"
+  },
+  "results": {
+    "ok": "ok",
+    "crash": "crashed",
+    "partial_then_crash": "crashed",
+    "partial_exit0": "invalid_response",
+    "bad_json": "invalid_response",
+    "wrong_id": "invalid_response",
+    "trailing_junk": "invalid_response",
+    "error_response": "plugin_error",
+    "huge": "oversize",
+    "hang": "timeout"
+  },
+  "rejections": [
+    "undeclared capability",
+    "digest mismatch",
+    "entry outside root",
+    "entry path traversal",
+    "empty manifest"
+  ],
+  "repositoryUnchanged": true,
+  "outcome": "PASS",
+  "scope": "bundled fake plugin only; no production or external plugin was run"
+}

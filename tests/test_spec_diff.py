@@ -1,4 +1,5 @@
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -13,6 +14,18 @@ import spec_diff
 
 
 class SpecDiffTest(unittest.TestCase):
+    def test_disk_comparison_matches_in_memory_for_moves_edits_and_duplicates(self):
+        with TemporaryDirectory() as tmp:
+            old, new = Path(tmp) / "old.md", Path(tmp) / "new.md"
+            old.write_text("## REQ-A\n\nAlpha\n\n## REQ-B\n\nBeta\n\n"
+                           "## REQ-D\n\nOne\n\n## REQ-D\n\nTwo\n\n## REQ-X\n\nGone\n",
+                           encoding="utf8")
+            new.write_text("## REQ-B\n\nChanged\n\n## REQ-A\n\nAlpha\n\n"
+                           "## REQ-D\n\nOne\n\n## REQ-Z\n\nNew\n", encoding="utf8")
+            before, after = source_index.open_source(old), source_index.open_source(new)
+            expected = spec_diff.compare_sections(spec_diff.sections(before), spec_diff.sections(after))
+            self.assertEqual(list(spec_diff.compare_disk_sections(before, after)), expected)
+
     def test_many_sections_use_sequential_reader(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "many.md"
@@ -55,13 +68,66 @@ class SpecDiffTest(unittest.TestCase):
             path.write_text("## REQ-B\n\nSecond changed.\n\n## REQ-A\n\nFirst.\n", encoding="utf8")
             model = SimpleNamespace(records={"ART": {"artifactKind": "spec", "path": "spec.md"}},
                                     sources={"ART": source_index.open_source(path)})
-            result = spec_diff.compare(model, root, "ART", "HEAD")
+            with patch.object(spec_diff, "DISK_INDEX_THRESHOLD", 0):
+                result = spec_diff.compare(model, root, "ART", "HEAD")
             kinds = {change["id"]: change["kind"] for change in result["changes"]}
             self.assertEqual(kinds, {"REQ-A": "move", "REQ-B": "move_and_edit"})
             path.write_text("# Intro\n\n## REQ-A\n\nFirst.\n\n## REQ-B\n\nSecond.\n", encoding="utf8")
             model.sources["ART"] = source_index.open_source(path)
             result = spec_diff.compare(model, root, "ART", "HEAD")
             self.assertTrue(all(change["kind"] == "position_changed" for change in result["changes"]))
+
+    def test_spec_diff_reaches_affected_links_and_keeps_old_approval(self):
+        import model_loader
+        import reviews
+        with TemporaryDirectory() as tmp:
+            root = shutil.copytree(ROOT / "examples/sync_fifo", Path(tmp) / "fixture",
+                                   ignore=shutil.ignore_patterns(".sael-cache"))
+            def git(*args):
+                subprocess.run(["git", "-C", str(root), "-c", "user.name=Fixture",
+                                "-c", "user.email=fixture@example.invalid", *args],
+                               check=True, capture_output=True)
+            targets = {"REQ-FIFO-002": "TR-RTL-002", "REQ-FIFO-001": "TR-RTL-001"}
+            approvals = {}
+            for target in targets.values():
+                model = model_loader.load(root)
+                state = reviews.describe(model, model.records[target])
+                approvals[target] = reviews.write(root, model, "/api/v1/reviews", dict(
+                    profileId=model.profile, expectedSnapshotId=model.snapshot_id, targetId=target,
+                    targetDigest=state["targetDigest"], decision="approved", reason="Checked against source"))
+            git("init")
+            git("add", ".")
+            git("commit", "-m", "approved baseline")
+            spec = root / "specs/fifo.md"
+            original = spec.read_bytes()
+            changed = original.replace("readを受理せず".encode("utf8"), "readを受理しない".encode("utf8"))
+            self.assertNotEqual(original, changed)
+            spec.write_bytes(changed)
+            model = model_loader.load(root)
+            result = spec_diff.compare(model, root, "ART-SPEC", "HEAD")
+            changes = {change["id"]: change["kind"] for change in result["changes"]}
+            self.assertEqual(changes, {"REQ-FIFO-002": "edit"})
+            affected = {trace["id"] for change in result["changes"] for trace in model.by_kind["Trace"]
+                        if trace["from"]["id"] == change["id"]}
+            self.assertIn("TR-RTL-002", affected)
+            state = reviews.describe(model, model.records["TR-RTL-002"])
+            self.assertEqual(state["reviewState"], "stale")
+            self.assertEqual(state["previousReviewId"], approvals["TR-RTL-002"])
+            self.assertEqual(model.records[approvals["TR-RTL-002"]]["decision"], "approved")
+            self.assertNotIn("TR-RTL-002", model.reviews)
+            self.assertNotIn("TR-RTL-001", affected)
+
+    def test_unchanged_spec_yields_no_affected_links(self):
+        import model_loader
+        with TemporaryDirectory() as tmp:
+            root = shutil.copytree(ROOT / "examples/sync_fifo", Path(tmp) / "fixture",
+                                   ignore=shutil.ignore_patterns(".sael-cache"))
+            for args in (("init",), ("add", "."), ("commit", "-m", "base")):
+                subprocess.run(["git", "-C", str(root), "-c", "user.name=Fixture",
+                                "-c", "user.email=fixture@example.invalid", *args],
+                               check=True, capture_output=True)
+            result = spec_diff.compare(model_loader.load(root), root, "ART-SPEC", "HEAD")
+            self.assertEqual(result["changes"], [])
 
     def test_duplicate_is_ambiguous(self):
         a = dict(first=1, title="A", textHash="x")

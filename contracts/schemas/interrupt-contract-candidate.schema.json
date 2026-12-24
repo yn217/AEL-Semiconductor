@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/interrupt-contract-candidate.schema.json",
+  "title": "SAEL docs/45 interrupt/exception data type candidate (not part of record.schema.json)",
+  "oneOf": [
+    {"$ref": "#/$defs/interruptSource"},
+    {"$ref": "#/$defs/route"},
+    {"$ref": "#/$defs/exceptionRule"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "profile": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+    "state": {
+      "type": "object",
+      "properties": {"state": {"enum": ["unknown", "undefined", "notApplicable"]}},
+      "required": ["state"],
+      "additionalProperties": false
+    },
+    "text": {
+      "oneOf": [{"type": "string", "minLength": 1}, {"$ref": "#/$defs/state"}]
+    },
+    "ref": {
+      "oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/state"}]
+    },
+    "interruptSource": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "instancePath": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "sourceAnchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "kind": {"const": "InterruptSource"},
+        "triggerKind": {"oneOf": [{"enum": ["edge", "level"]}, {"$ref": "#/$defs/state"}]},
+        "polarity": {"$ref": "#/$defs/text"},
+        "domainRef": {"$ref": "#/$defs/ref"},
+        "pendingRule": {"$ref": "#/$defs/text"},
+        "maskStage": {"$ref": "#/$defs/text"},
+        "clearRule": {"$ref": "#/$defs/text"},
+        "priorityRef": {"$ref": "#/$defs/ref"},
+        "routeRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true}
+      },
+      "required": ["schemaVersion", "id", "snapshotId", "profileId", "instancePath", "sourceAnchorRefs", "lifecycle", "kind",
+        "triggerKind", "polarity", "domainRef", "pendingRule", "maskStage", "clearRule", "priorityRef", "routeRefs"],
+      "additionalProperties": false
+    },
+    "route": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "instancePath": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "sourceAnchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "kind": {"const": "Route"},
+        "sourceRef": {"$ref": "#/$defs/id"},
+        "destinationRef": {"$ref": "#/$defs/ref"},
+        "aggregationRule": {"$ref": "#/$defs/text"},
+        "domainCrossingRef": {"$ref": "#/$defs/ref"}
+      },
+      "required": ["schemaVersion", "id", "snapshotId", "profileId", "instancePath", "sourceAnchorRefs", "lifecycle", "kind",
+        "sourceRef", "destinationRef", "aggregationRule", "domainCrossingRef"],
+      "additionalProperties": false
+    },
+    "exceptionRule": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "instancePath": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "sourceAnchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "kind": {"const": "ExceptionRule"},
+        "cause": {"$ref": "#/$defs/text"},
+        "reportingEvent": {"$ref": "#/$defs/text"},
+        "recoveryAction": {"$ref": "#/$defs/text"},
+        "sideEffects": {
+          "oneOf": [
+            {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+            {"$ref": "#/$defs/state"}
+          ]
+        },
+        "priority": {"$ref": "#/$defs/text"}
+      },
+      "required": ["schemaVersion", "id", "snapshotId", "profileId", "instancePath", "sourceAnchorRefs", "lifecycle", "kind",
+        "cause", "reportingEvent", "recoveryAction", "sideEffects", "priority"],
+      "additionalProperties": false
+    }
+  }
+}

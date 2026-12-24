@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "Candidate for docs/61 9.1. Not part of record.schema.json until contract review.",
+  "$defs": {
+    "tick": {"type": "integer", "minimum": 0},
+    "range": {
+      "type": "object",
+      "properties": {"start": {"$ref": "#/$defs/tick"}, "end": {"$ref": "#/$defs/tick"}},
+      "required": ["start", "end"],
+      "additionalProperties": false
+    },
+    "value": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {"kind": {"const": "logic"}, "bits": {"type": "string", "pattern": "^[01XZxz]+$"}},
+          "required": ["kind", "bits"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"kind": {"const": "real"}, "value": {"type": "string", "minLength": 1}},
+          "required": ["kind", "value"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "waveArtifact": {
+      "type": "object",
+      "properties": {
+        "artifactRef": {"type": "string", "minLength": 1},
+        "runId": {"type": "string", "minLength": 1},
+        "format": {"type": "string", "minLength": 1},
+        "tickUnit": {"type": "string", "pattern": "^(1|10|100)(fs|ps|ns|us|ms|s)$"},
+        "sourceDigest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+        "signalTableRef": {"type": "string", "minLength": 1},
+        "coveredRanges": {"type": "array", "items": {"$ref": "#/$defs/range"}}
+      },
+      "required": ["artifactRef", "runId", "format", "tickUnit", "sourceDigest", "signalTableRef", "coveredRanges"],
+      "additionalProperties": false
+    },
+    "signalBinding": {
+      "type": "object",
+      "properties": {
+        "waveSignalId": {"type": "string", "minLength": 1},
+        "instancePath": {"type": "string", "minLength": 1},
+        "declaredRange": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "properties": {"msb": {"type": "integer"}, "lsb": {"type": "integer"}},
+              "required": ["msb", "lsb"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "type": {"enum": ["logic", "real", "unknown"]},
+        "aliasGroup": {"type": "string", "minLength": 1},
+        "rtlSignalRef": {"type": "string", "minLength": 1},
+        "quality": {"enum": ["exact", "inferred", "unknown"]}
+      },
+      "required": ["waveSignalId", "instancePath", "declaredRange", "type", "quality"],
+      "additionalProperties": false
+    },
+    "waveEvent": {
+      "type": "object",
+      "properties": {
+        "signalId": {"type": "string", "minLength": 1},
+        "tick": {"$ref": "#/$defs/tick"},
+        "value": {"$ref": "#/$defs/value"},
+        "region": {"type": "string", "minLength": 1},
+        "sequenceWithinTick": {"type": "integer", "minimum": 0}
+      },
+      "required": ["signalId", "tick", "value"],
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [
+    {"$ref": "#/$defs/waveArtifact"},
+    {"$ref": "#/$defs/signalBinding"},
+    {"$ref": "#/$defs/waveEvent"}
+  ]
+}

@@ -21,7 +21,8 @@ class GapReviewTest(unittest.TestCase):
 
     def apply(self, action, approved=True):
         return apply_action(self.state, action, verify_review=lambda _, **scope: approved,
-                            references=self.refs, snapshot_id='S2', rechecks=self.rechecks)
+                            references=self.refs, snapshot_id='S2', rechecks=self.rechecks,
+                            basis=dict(approvable=True))
 
     def advance(self, op, **changes):
         self.state, applied = self.apply(self.action(op, **changes))
@@ -39,6 +40,13 @@ class GapReviewTest(unittest.TestCase):
         self.assertEqual((self.state.review, self.state.disposition), ('confirmed', 'resolved'))
         self.advance('reopen')
         self.assertEqual(self.state.disposition, 'open')
+
+    def test_candidate_cannot_resolve_even_with_clearing_recheck(self):
+        before = self.state
+        with self.assertRaises(ValueError):
+            self.apply(self.action('resolve', recheckSnapshotId='S2', evaluationDigest='clear'))
+        self.assertEqual(self.state, before)
+        self.assertEqual((self.state.review, self.state.disposition), ('candidate', 'open'))
 
     def test_reject_reopen_and_risk(self):
         with self.assertRaises(ValueError):
@@ -77,10 +85,31 @@ class GapReviewTest(unittest.TestCase):
             seen.append(limited_scope_required)
             return False
         result, applied = apply_action(self.state, self.action('confirm'), verify_review=verify,
-                                       references=self.refs, snapshot_id='S2', rechecks=self.rechecks)
+                                       references=self.refs, snapshot_id='S2', rechecks=self.rechecks,
+                                       basis=dict(approvable=True))
         self.assertEqual(seen, [True])
         self.assertFalse(applied)
         self.assertEqual(result.review, 'candidate')
+
+    def test_confirmation_requires_specification_basis(self):
+        from source_completeness import approval_basis
+        units = [dict(id='S1', origin='spec', fetched=True, status='extracted', sourceRef='spec#1'),
+                 dict(id='S2', origin='spec', fetched=False, status='unprocessed'),
+                 dict(id='R1', origin='rtl', fetched=True, status='extracted')]
+        ok = lambda *_a, **_k: True
+        for refs in (['R1'], ['S2'], ['R1', 'S2'], []):
+            basis = approval_basis(dict(evidenceRefs=refs), units)
+            with self.assertRaises(ValueError, msg=refs):
+                apply_action(self.state, self.action('confirm'), verify_review=ok,
+                             references=self.refs, snapshot_id='S2', rechecks=self.rechecks, basis=basis)
+        with self.assertRaises(ValueError):
+            apply_action(self.state, self.action('confirm'), verify_review=ok,
+                         references=self.refs, snapshot_id='S2', rechecks=self.rechecks)
+        basis = approval_basis(dict(evidenceRefs=['S1', 'R1']), units)
+        state, applied = apply_action(self.state, self.action('confirm'), verify_review=ok,
+                                      references=self.refs, snapshot_id='S2', rechecks=self.rechecks, basis=basis)
+        self.assertTrue(applied)
+        self.assertEqual(state.review, 'confirmed')
 
 
 if __name__ == '__main__':

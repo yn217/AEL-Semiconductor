@@ -1,0 +1,62 @@
+{
+  "note": "SEC-008 independent expectations written from the issue text (originals A/B/C), not derived from requirement_origin.py output.",
+  "currentRevision": "REV-A",
+  "requirements": {
+    "REQ-RESET-WR": {"candidateId": "REQ-RESET-WR", "origin": "EXPLICIT", "reviewState": "APPROVED", "publicationState": "PUBLISHED",
+      "scope": {"ip": "FIFO", "profile": "default", "revisionId": "REV-A"}}
+  },
+  "candidates": [
+    {"name": "A: Full-reject is the converse, not explicit",
+     "record": {"candidateId": "REQ-A-CONV", "origin": "EXPLICIT", "normalized": "full -> !write_accept",
+       "scope": {"ip": "FIFO", "profile": "default", "revisionId": "REV-A"}, "reviewState": "PENDING", "publicationState": "DRAFT",
+       "sourceEvidence": [{"occurrenceId": "OCC-A", "locatorRef": "LOC-A", "quote": "Fullでない場合にWrite要求を受理する。",
+         "revisionId": "REV-A", "normalized": "write_req & !full -> write_accept"}]},
+     "expectIssues": ["not_stated_by_source"]},
+    {"name": "B/A: Reset over non-Full Write stated by convention only",
+     "record": {"candidateId": "REQ-PRIO-CONV", "origin": "INFERRED", "reasoning": "designs usually let Reset win",
+       "alternativeInterpretations": ["Write wins", "undefined"],
+       "scope": {"ip": "FIFO", "profile": "default", "revisionId": "REV-A"}, "reviewState": "APPROVED", "publicationState": "DRAFT",
+       "sourceEvidence": [{"occurrenceId": "OCC-B", "locatorRef": "LOC-B", "quote": "Reset中はWrite要求を受理しない。", "revisionId": "REV-A"}],
+       "priority": {"winner": "Reset", "loser": "Write", "basisKind": "CONVENTION", "basis": []}},
+     "expectIssues": ["priority_basis_not_source"],
+     "expectUseFormalSpec": ["invalid_candidate", "priority_basis_not_source"]},
+    {"name": "Priority claimed as SOURCE but without quoted text",
+     "record": {"candidateId": "REQ-PRIO-EMPTY", "origin": "INFERRED", "reasoning": "r", "alternativeInterpretations": ["x"],
+       "scope": {"ip": "FIFO", "profile": "default", "revisionId": "REV-A"}, "reviewState": "PENDING", "publicationState": "DRAFT",
+       "sourceEvidence": [{"occurrenceId": "OCC-B", "locatorRef": "LOC-B", "quote": "q", "revisionId": "REV-A"}],
+       "priority": {"winner": "Reset", "loser": "Write", "basisKind": "SOURCE", "basis": []}},
+     "expectIssues": ["priority_evidence_missing"]},
+    {"name": "Priority with source-text basis is structurally accepted",
+     "record": {"candidateId": "REQ-PRIO-OK", "origin": "EXPLICIT",
+       "scope": {"ip": "FIFO", "profile": "default", "revisionId": "REV-A"}, "reviewState": "PENDING", "publicationState": "DRAFT",
+       "sourceEvidence": [{"occurrenceId": "OCC-P", "locatorRef": "LOC-P", "quote": "ResetはFullより優先する。", "revisionId": "REV-A"}],
+       "priority": {"winner": "Reset", "loser": "Write", "basisKind": "SOURCE",
+         "basis": [{"occurrenceId": "OCC-P", "locatorRef": "LOC-P", "quote": "ResetはFullより優先する。", "revisionId": "REV-A"}]}},
+     "expectIssues": []},
+    {"name": "Derived reset exclusion from approved premise, premise not proven",
+     "record": {"candidateId": "REQ-DRAFT-001", "origin": "DERIVED", "premises": ["REQ-RESET-WR"],
+       "scope": {"ip": "FIFO", "profile": "default", "revisionId": "REV-A"}, "reviewState": "PENDING", "publicationState": "DRAFT",
+       "derivation": {"expression": "reset -> !(write_accept && read_accept)", "method": "SMT", "status": "NOT_RUN", "assumptionRefs": []},
+       "sourceEvidence": [{"occurrenceId": "OCC-001", "locatorRef": "LOC-001", "quote": "Reset中はWrite要求を受理しない。", "revisionId": "REV-A"}]},
+     "expectIssues": []}
+  ],
+  "findings": [
+    {"name": "Reset/Full/Write conflict may not carry a convention-based priority",
+     "record": {"findingId": "F-CONF-1", "kind": "CONFLICT", "question": "Resetかつ非FullかつWrite要求ありの優先順位",
+       "sourceEvidence": [
+         {"occurrenceId": "OCC-A", "locatorRef": "LOC-A", "quote": "Fullでない場合にWrite要求を受理する。", "revisionId": "REV-A"},
+         {"occurrenceId": "OCC-B", "locatorRef": "LOC-B", "quote": "Reset中はWrite要求を受理しない。", "revisionId": "REV-A"}],
+       "searchedScopes": [], "unresolvedReferences": [], "alternativeInterpretations": [], "relatedRequirementRefs": [],
+       "resolutionState": "SEARCHING",
+       "priorityDecision": {"winner": "Reset", "loser": "Write", "basisKind": "CONVENTION", "basis": []}},
+     "expectIssues": ["priority_basis_not_source"]},
+    {"name": "Conflict without a priority decision stays open and valid",
+     "record": {"findingId": "F-CONF-2", "kind": "CONFLICT", "question": "同上",
+       "sourceEvidence": [
+         {"occurrenceId": "OCC-A", "locatorRef": "LOC-A", "quote": "a", "revisionId": "REV-A"},
+         {"occurrenceId": "OCC-B", "locatorRef": "LOC-B", "quote": "b", "revisionId": "REV-A"}],
+       "searchedScopes": [], "unresolvedReferences": [], "alternativeInterpretations": [], "relatedRequirementRefs": [],
+       "resolutionState": "SEARCHING"},
+     "expectIssues": []}
+  ]
+}

@@ -26,6 +26,10 @@ class Bench {
     uint32_t data = 0;
     bool valid = false, initialized = false;
     std::string scenario;
+    bool tracking = false;
+    unsigned empty_read = 0, full_write = 0, full_both = 0, middle_both = 0;
+    unsigned empty_both = 0, reset_busy = 0, write_wrap = 0, read_wrap = 0;
+    unsigned reads = 0, idle_after_read = 0, consecutive_full = 0, max_full = 0;
 
     void check(bool ok, const char* what) {
         if (!ok) throw std::runtime_error(scenario + " cycle " + std::to_string(cycle) + ": " + what);
@@ -33,7 +37,12 @@ class Bench {
 public:
     void begin(const char* name) {
         scenario = name;
+        tracking = false;
+        empty_read = full_write = full_both = middle_both = 0;
+        empty_both = reset_busy = write_wrap = read_wrap = 0;
+        reads = idle_after_read = consecutive_full = max_full = 0;
         step(false, true, true, 0);
+        tracking = true;
     }
     void step(bool reset_n, bool wr, bool rd, uint32_t value) {
         ++cycle;
@@ -41,6 +50,21 @@ public:
         dut.wr_data = value; dut.eval();
         const bool wa = reset_n && wr && queue.size() < 8;
         const bool ra = reset_n && rd && !queue.empty();
+        if (tracking) {
+            const auto size = queue.size();
+            empty_read += reset_n && size == 0 && rd;
+            full_write += reset_n && size == 8 && wr;
+            full_both += reset_n && size == 8 && wr && rd;
+            middle_both += reset_n && size > 0 && size < 8 && wr && rd;
+            empty_both += reset_n && size == 0 && wr && rd;
+            reset_busy += !reset_n && size > 0;
+            write_wrap += wa && wp == 7;
+            read_wrap += ra && rp == 7;
+            reads += ra;
+            idle_after_read += reset_n && !ra && valid;
+            consecutive_full = reset_n && size == 8 && wr && !rd ? consecutive_full + 1 : 0;
+            if (consecutive_full > max_full) max_full = consecutive_full;
+        }
         if (initialized) {
             check(bool(dut.wr_accept) == wa && bool(dut.rd_accept) == ra, "acceptance");
             check(bool(dut.full) == (queue.size() == 8) && bool(dut.empty) == queue.empty(), "flags");
@@ -67,7 +91,25 @@ public:
         dut.clk = 0; dut.eval();
     }
     void fill(unsigned n) { for (unsigned i = 0; i < n; ++i) step(true, true, false, 0x100 + i); }
-    void pass() { std::cout << "CASE_PASS " << scenario << "\n"; }
+    void pass() {
+        // A passing scoreboard alone does not prove that the intended stimulus
+        // reached its boundary condition. Check the observed pre-edge events.
+        bool reached = false;
+        if (scenario == "VP-FIFO-001-01") reached = reads >= 3;
+        else if (scenario == "VP-FIFO-002-01") reached = empty_read > 0;
+        else if (scenario == "VP-FIFO-003-01") reached = full_write > 0 && full_both == 0;
+        else if (scenario == "VP-FIFO-003-02") reached = max_full >= 3;
+        else if (scenario == "VP-FIFO-003-03") reached = full_both > 0;
+        else if (scenario == "VP-FIFO-004-01") reached = middle_both > 0;
+        else if (scenario == "VP-FIFO-005-01") reached = reset_busy > 0;
+        else if (scenario == "VP-FIFO-005-02") reached = reset_busy > 0 && reads > 0;
+        else if (scenario == "VP-FIFO-006-01") reached = write_wrap > 0 && read_wrap > 0;
+        else if (scenario == "VP-FIFO-007-01") reached = empty_both > 0;
+        else if (scenario == "VP-FIFO-007-02") reached = full_write > 0 && middle_both == 0;
+        else if (scenario == "VP-FIFO-008-01") reached = reads > 0 && idle_after_read > 0;
+        check(reached, "scenario stimulus not reached");
+        std::cout << "CASE_PASS " << scenario << "\n";
+    }
     void finish() {
         dut.final();
 #if VM_COVERAGE

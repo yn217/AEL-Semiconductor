@@ -1,5 +1,9 @@
 # 96 性能・スケーラビリティ v0.16
 
+### 原文検索の同時走査
+
+同一ファイル版の検索は独立した走査を最大2件に制限する。同じ検索語・開始位置の要求は実行中の結果を共有する。待機中の要求はキャンセル可能で、走査が失敗した場合も枠を解放する。異なるファイルの検索は既存の全体検索枠で並列化する。動作確認は `python -B -m unittest discover -s tests -p test_source_search_slots.py` を使用する。
+
 ## 1. 範囲
 P1。03/05/18/27/35を補完する初稿。既存MVPとschema v1の規範を維持し、拡張は契約レビュー後に導入。
 
@@ -45,3 +49,16 @@ BenchmarkProfile {id,fixtureDigest,hardware,os,browser,buildDigest,cacheMode,ope
 
 ## v0.40 追加描画高速化
 [詳細仕様](rendering-advanced-optimization-contract.md)。候補仕様・未実測。
+
+### 全体検索の限定測定
+
+`python tests/benchmark_global_source_search.py --files 16 --kib 512 --samples 5`
+で一時 RTL ファイルを生成し、索引作成を含む準備時間と全体検索時間を分けて測定する。
+異なる検索語と同じ検索語の再検索を分離する。OS キャッシュは消去しない。
+[Windows 10 の測定結果](../evidence/core/global-source-search-scale.json)は
+8 MiB の合成データによる限定測定。MVP の 100 万行・30回の受入測定は別途必要。
+### アンカー同期位置の再選択
+
+同一 snapshot の仕様アンカーは先頭から順に索引化し、別ファイルへの再選択時に既読の範囲を再走査しない。最大4096ファイルの先頭アンカーを保持し、上限を超える場合も原文順の先頭を選ぶ。`node tests/anchor_scroll_sync.mjs` で重複、索引上限、同期スクロールを確認する。
+
+1024件以上の仕様アンカーからファイルを探す処理は2048件ずつイベントループへ制御を戻す。索引準備中は同期を待機し、準備完了時にスクロール位置を保持して表示を更新する。上限を超えるファイルの検索も分割する。

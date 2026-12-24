@@ -1,0 +1,56 @@
+{
+ "environment": {
+  "python": "3.10.9",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "machine": "AMD64",
+  "cpuCount": 20
+ },
+ "note": "measurement only; peak RSS is the process peak so far (cumulative, ascending sizes); no thresholds approved",
+ "runs": [
+  {
+   "pages": 500,
+   "fixtureSha256": "fa622e57dfefec0913fb8941b5f5dcb2cac8a4f452ef16599b1b0a1845c6d4d6",
+   "status": "IMPORTED",
+   "firstRunSeconds": 2.874,
+   "resumeRunSeconds": 1.303,
+   "totalSeconds": 4.177,
+   "unitMsMedian": 2.19,
+   "unitMsMax": 381.223,
+   "unitMsMean": 3.656,
+   "storageBytes": 214820,
+   "firstRunStatus": "PARTIAL",
+   "reprocessedUnitsOnResume": 250,
+   "peakRssBytesCumulative": 47722496
+  },
+  {
+   "pages": 1000,
+   "fixtureSha256": "288dc07a3d5090b98ff26ca359b57667fbe65ea1bd8b5aa812aeb5df3b5262c9",
+   "status": "IMPORTED",
+   "firstRunSeconds": 2.485,
+   "resumeRunSeconds": 2.682,
+   "totalSeconds": 5.167,
+   "unitMsMedian": 2.276,
+   "unitMsMax": 670.272,
+   "unitMsMean": 3.666,
+   "storageBytes": 428674,
+   "firstRunStatus": "PARTIAL",
+   "reprocessedUnitsOnResume": 500,
+   "peakRssBytesCumulative": 53682176
+  },
+  {
+   "pages": 2000,
+   "fixtureSha256": "93b1082b3cd6b33e211a39a5af06cdbdfcc52b0fa7ff6cd1f5e41abfbc23739b",
+   "status": "IMPORTED",
+   "firstRunSeconds": 4.686,
+   "resumeRunSeconds": 5.23,
+   "totalSeconds": 9.916,
+   "unitMsMedian": 2.085,
+   "unitMsMax": 1398.826,
+   "unitMsMean": 3.489,
+   "storageBytes": 858503,
+   "firstRunStatus": "PARTIAL",
+   "reprocessedUnitsOnResume": 1000,
+   "peakRssBytesCumulative": 58617856
+  }
+ ]
+}

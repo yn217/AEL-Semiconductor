@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "VP-AF-06",
+  "title": "中間/満杯で共通reset、解除順差",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationPattern",
+  "requirements": [
+    "REQ-AF-006"
+  ],
+  "viewpoints": [
+    "RST"
+  ],
+  "profiles": [
+    "default"
+  ],
+  "method": "simulation",
+  "preconditions": [
+    {
+      "id": "PRE-01",
+      "text": "仕様表の前提条件を参照"
+    }
+  ],
+  "stimulus": [
+    {
+      "id": "ST-01",
+      "event": "各domainのedge",
+      "repeat": 1,
+      "action": "中間/満杯で共通reset、解除順差"
+    }
+  ],
+  "expected": [
+    {
+      "id": "CP-01",
+      "stimulusRef": "ST-01",
+      "timing": "仕様の対象edgeと再開後",
+      "expected": "旧データ廃棄、両ready前trafficなし",
+      "observables": [
+        "full",
+        "empty"
+      ],
+      "obligationRefs": [
+        "OB-AF-06"
+      ]
+    }
+  ]
+}

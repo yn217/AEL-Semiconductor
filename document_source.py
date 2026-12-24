@@ -148,8 +148,15 @@ def plan(model, source_name, destination_name):
 
 
 def publish(model, source_name, destination_name, expected):
+    from project_write_lock import publication_lock
+    with publication_lock(model.root):
+        return _publish_locked(model, source_name, destination_name, expected)
+
+
+def _publish_locked(model, source_name, destination_name, expected):
     import model_loader as loader
     from project_init import encode
+    from source_index import Changed
     current = loader.load(model.root, model.profile, previous=model, verify=True)
     report, text = plan(current, source_name, destination_name)
     if report["planDigest"] != expected or current.fatal:
@@ -157,16 +164,21 @@ def publish(model, source_name, destination_name, expected):
     destination = loader.safe_path(current.root, destination_name)
     sidecar = loader.safe_path(current.root, current.config["roots"]["sidecar"])
     metadata = loader.safe_path(sidecar, report["artifact"]["id"] + ".json")
-    created = False
+    encoded = encode(report["artifact"])
+    source = loader.safe_path(current.root, source_name)
+    if file_hash(source) != report["artifact"]["documentSource"]["hash"]:
+        raise Changed("Document changed during publication")
+    created = []
     try:
         with destination.open("xb") as stream:
-            created = True
+            created.append(destination)
             stream.write(text)
         with metadata.open("xb") as stream:
-            stream.write(encode(report["artifact"]))
+            created.append(metadata)
+            stream.write(encoded)
     except Exception:
-        if created:
-            destination.unlink(missing_ok=True)
+        for path in reversed(created):
+            path.unlink(missing_ok=True)
         raise
     return report
 

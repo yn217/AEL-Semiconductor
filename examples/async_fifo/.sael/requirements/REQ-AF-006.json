@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AF-006",
+  "title": "Reset",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-006"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "共通reset assertで両側pointer/同期段/有効状態を初期化し、論理データを廃棄。memory物理clear不要。各domainで同期deassertし、解除完了前の受付を抑止。traffic再開は両readyを環境が確認後。非同期reset解除によるRDC安全性は別解析。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "共通reset assertで両側pointer/同期段/有効状態を初期化し、論理データを廃棄。memory物理clear不要。各domainで同期deassertし、解除完了前の受付を抑止。traffic再開は両readyを環境が確認後。非同期reset解除によるRDC安全性は別解析。",
+      "timing": "各domainのedgeと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

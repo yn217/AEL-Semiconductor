@@ -3,6 +3,8 @@ import re
 from pathlib import Path
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event, Lock
 import unittest
 from unittest.mock import patch
 
@@ -12,6 +14,38 @@ from sv_lex_context import scan_line
 
 
 class SvContextTest(unittest.TestCase):
+    def test_concurrent_cold_scans_reuse_checkpoints(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'shared.sv'
+            path.write_bytes(b'/* open\n' + b'body\n' * 700 + b'*/\n')
+            source = Source(path, version(path.stat()))
+            entered, release, second_started = Event(), Event(), Event()
+            guard, count = Lock(), [0]
+
+            def scan(stream, state):
+                with guard:
+                    count[0] += 1
+                    first = count[0] == 1
+                if first:
+                    entered.set()
+                    if not release.wait(5):
+                        raise TimeoutError('scan gate')
+                return scan_line(stream, state)
+
+            def second():
+                second_started.set()
+                return source.sv_context(600)
+
+            with patch('sv_lex_context.scan_line', side_effect=scan), ThreadPoolExecutor(2) as pool:
+                a = pool.submit(source.sv_context, 600)
+                self.assertTrue(entered.wait(5))
+                b = pool.submit(second)
+                self.assertTrue(second_started.wait(5))
+                release.set()
+                self.assertEqual(a.result(), b.result())
+            # The second reader starts at the checkpoint on line 513.
+            self.assertEqual(count[0], 599 + 87)
+
     def test_comment_blocks_skip_line_scans_only_in_normal_state(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'comments.sv'

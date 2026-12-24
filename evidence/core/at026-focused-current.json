@@ -1,0 +1,57 @@
+{
+  "generatedAt": "2026-12-22T08:49:08.963454+00:00",
+  "cases": {
+    "AT-026": {
+      "focusedUnit": {
+        "module": "test_coverage_report.py",
+        "selectors": [
+          "CoverageReportTest.test_mixed_and_zero_applicable_denominators"
+        ]
+      },
+      "tests": [
+        "test_coverage_report.py",
+        "test_matrix_index.py",
+        "test_evidence.py"
+      ],
+      "review": "required",
+      "gap": "受入条件全体への適合は独立確認が必要",
+      "acceptance": "unverified",
+      "executions": [
+        {
+          "test": "test_coverage_report.py",
+          "command": [
+            "python",
+            "unittest_evidence.py",
+            "test_coverage_report.py",
+            "CoverageReportTest.test_mixed_and_zero_applicable_denominators"
+          ],
+          "commandForm": "repository-relative",
+          "startedAt": "2026-12-22T08:49:13.572479+00:00",
+          "endedAt": "2026-12-22T08:49:14.580452+00:00",
+          "exitCode": 0,
+          "scope": "focused",
+          "counts": {
+            "errors": 0,
+            "expectedFailures": 0,
+            "failures": 0,
+            "run": 1,
+            "skipped": 0,
+            "unexpectedSuccesses": 0
+          },
+          "executionComplete": true
+        }
+      ],
+      "notRun": [
+        "test_matrix_index.py",
+        "test_evidence.py"
+      ]
+    }
+  },
+  "sourceFingerprint": "aa9ed8829dcde09e0d2081e8c23a94fa5c6d4a3ca8a4777d9559a3e9255c54d4",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.10.9"
+  },
+  "finalSourceFingerprint": "aa9ed8829dcde09e0d2081e8c23a94fa5c6d4a3ca8a4777d9559a3e9255c54d4",
+  "sourceUnchanged": true
+}

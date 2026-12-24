@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "docs/95 8.1 external integration candidate draft (not part of record.schema.json)",
+  "oneOf": [
+    {"$ref": "#/$defs/CapabilityManifest"},
+    {"$ref": "#/$defs/ExternalArtifactRef"},
+    {"$ref": "#/$defs/SelectionMessage"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "minLength": 1, "pattern": "^\\S(.*\\S)?$"},
+    "idList": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+    "digest": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*:[0-9a-f]{16,}$"},
+    "uint": {"type": "integer", "minimum": 0},
+    "CapabilityManifest": {
+      "type": "object",
+      "required": ["type", "toolId", "toolVersion", "contractVersion", "readCapabilities", "selectionKinds", "coordinateKinds", "writeCapabilities", "limitations"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"const": "CapabilityManifest"},
+        "toolId": {"$ref": "#/$defs/id"},
+        "toolVersion": {"$ref": "#/$defs/id"},
+        "contractVersion": {"$ref": "#/$defs/id"},
+        "readCapabilities": {"$ref": "#/$defs/idList"},
+        "selectionKinds": {"$ref": "#/$defs/idList"},
+        "coordinateKinds": {"$ref": "#/$defs/idList"},
+        "writeCapabilities": {"$ref": "#/$defs/idList"},
+        "limitations": {"type": "array", "items": {"type": "string", "minLength": 1}}
+      }
+    },
+    "ExternalArtifactRef": {
+      "type": "object",
+      "required": ["type", "toolId", "artifactId", "revisionDigest", "profileId", "kind"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"const": "ExternalArtifactRef"},
+        "toolId": {"$ref": "#/$defs/id"},
+        "artifactId": {"$ref": "#/$defs/id"},
+        "revisionDigest": {"$ref": "#/$defs/digest"},
+        "profileId": {"$ref": "#/$defs/id"},
+        "kind": {"$ref": "#/$defs/id"},
+        "sourceMapDigest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "pathSegments": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/id"}},
+    "bitRange": {
+      "type": "object",
+      "required": ["msb", "lsb"],
+      "additionalProperties": false,
+      "properties": {"msb": {"$ref": "#/$defs/uint"}, "lsb": {"$ref": "#/$defs/uint"}}
+    },
+    "SelectionMessage": {
+      "type": "object",
+      "required": ["type", "messageId", "correlationToken", "originClientId", "snapshotId", "profileId", "artifactRef", "selectionKind", "selectionPayload", "cause"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {"const": "SelectionMessage"},
+        "messageId": {"$ref": "#/$defs/id"},
+        "correlationToken": {"$ref": "#/$defs/id"},
+        "originClientId": {"$ref": "#/$defs/id"},
+        "originPaneId": {"$ref": "#/$defs/id"},
+        "snapshotId": {"$ref": "#/$defs/id"},
+        "profileId": {"$ref": "#/$defs/id"},
+        "artifactRef": {"$ref": "#/$defs/ExternalArtifactRef"},
+        "selectionKind": {"$ref": "#/$defs/id"},
+        "selectionPayload": {"type": "object"},
+        "cause": {"$ref": "#/$defs/id"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"selectionKind": {"const": "instance"}}},
+          "then": {"properties": {"selectionPayload": {
+            "required": ["pathSegments"], "additionalProperties": false,
+            "properties": {"pathSegments": {"$ref": "#/$defs/pathSegments"}, "elementId": {"$ref": "#/$defs/id"}}}}}
+        },
+        {
+          "if": {"properties": {"selectionKind": {"const": "port"}}},
+          "then": {"properties": {"selectionPayload": {
+            "required": ["pathSegments", "elementId"], "additionalProperties": false,
+            "properties": {"pathSegments": {"$ref": "#/$defs/pathSegments"}, "elementId": {"$ref": "#/$defs/id"}}}}}
+        },
+        {
+          "if": {"properties": {"selectionKind": {"const": "net"}}},
+          "then": {"properties": {"selectionPayload": {
+            "required": ["pathSegments", "elementId"], "additionalProperties": false,
+            "properties": {"pathSegments": {"$ref": "#/$defs/pathSegments"}, "elementId": {"$ref": "#/$defs/id"}}}}}
+        },
+        {
+          "if": {"properties": {"selectionKind": {"const": "signal_slice"}}},
+          "then": {"properties": {"selectionPayload": {
+            "required": ["pathSegments", "elementId", "bitRange", "domainRef"], "additionalProperties": false,
+            "properties": {
+              "pathSegments": {"$ref": "#/$defs/pathSegments"},
+              "elementId": {"$ref": "#/$defs/id"},
+              "bitRange": {"$ref": "#/$defs/bitRange"},
+              "domainRef": {"$ref": "#/$defs/id"}}}}}
+        },
+        {
+          "if": {"properties": {"selectionKind": {"const": "time_range"}}},
+          "then": {"properties": {"selectionPayload": {
+            "required": ["elementId", "coordinate"], "additionalProperties": false,
+            "properties": {
+              "elementId": {"$ref": "#/$defs/id"},
+              "coordinate": {"oneOf": [
+                {"type": "object", "required": ["kind", "domainRef", "startEdge", "endEdge"], "additionalProperties": false,
+                 "properties": {"kind": {"const": "localEdge"}, "domainRef": {"$ref": "#/$defs/id"},
+                                "startEdge": {"$ref": "#/$defs/uint"}, "endEdge": {"$ref": "#/$defs/uint"}}},
+                {"type": "object", "required": ["kind", "unit", "start", "end"], "additionalProperties": false,
+                 "properties": {"kind": {"const": "absolute"}, "unit": {"$ref": "#/$defs/id"},
+                                "start": {"$ref": "#/$defs/uint"}, "end": {"$ref": "#/$defs/uint"}}}
+              ]}}}}}
+        },
+        {
+          "if": {"properties": {"selectionKind": {"const": "diagram_element"}}},
+          "then": {"properties": {"selectionPayload": {
+            "required": ["elementId"], "additionalProperties": false,
+            "properties": {"elementId": {"$ref": "#/$defs/id"}}}}}
+        }
+      ]
+    }
+  }
+}

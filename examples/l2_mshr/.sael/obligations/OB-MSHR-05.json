@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "OB-MSHR-05",
+  "title": "OB-MSHR-05",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationObligation",
+  "requirementId": "REQ-MSHR-004",
+  "acceptanceId": "AC-01",
+  "viewpoint": "SEQ",
+  "viewpointVersion": 1,
+  "profileId": "default",
+  "condition": "command stallと別要求",
+  "applicability": "applicable",
+  "reason": "仕様表に基づくレビュー前の候補。",
+  "reviewId": null
+}

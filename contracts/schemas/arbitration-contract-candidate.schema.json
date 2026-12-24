@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/arbitration-contract-candidate.schema.json",
+  "title": "SAEL docs/43 §9.1 arbitration data types (candidate; not part of record.schema.json)",
+  "oneOf": [
+    {"$ref": "#/$defs/arbiter"},
+    {"$ref": "#/$defs/fairness"},
+    {"$ref": "#/$defs/grantRecord"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "text": {"type": "string", "minLength": 1},
+    "absent": {
+      "type": "object",
+      "properties": {"state": {"enum": ["unknown", "notApplicable", "unjudged"]}},
+      "required": ["state"],
+      "additionalProperties": false
+    },
+    "knownText": {
+      "oneOf": [
+        {"type": "object", "properties": {"state": {"const": "specified"}, "value": {"$ref": "#/$defs/text"}}, "required": ["state", "value"], "additionalProperties": false},
+        {"$ref": "#/$defs/absent"}
+      ]
+    },
+    "knownId": {
+      "oneOf": [
+        {"type": "object", "properties": {"state": {"const": "specified"}, "value": {"$ref": "#/$defs/id"}}, "required": ["state", "value"], "additionalProperties": false},
+        {"$ref": "#/$defs/absent"}
+      ]
+    },
+    "knownIndex": {
+      "oneOf": [
+        {"type": "object", "properties": {"state": {"const": "specified"}, "value": {"type": "integer", "minimum": 0}}, "required": ["state", "value"], "additionalProperties": false},
+        {"$ref": "#/$defs/absent"}
+      ]
+    },
+    "arbiter": {
+      "type": "object",
+      "properties": {
+        "kind": {"const": "Arbiter"},
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "profile": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instancePath": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "anchorRef": {"$ref": "#/$defs/id"},
+        "approval": {"enum": ["draft", "approved", "rejected"]},
+        "requesterRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+        "eligibilityRule": {"$ref": "#/$defs/knownText"},
+        "policy": {"$ref": "#/$defs/knownText"},
+        "grantRepresentation": {"$ref": "#/$defs/knownText"},
+        "grantEvent": {"$ref": "#/$defs/knownText"},
+        "acceptEvent": {"$ref": "#/$defs/knownText"},
+        "pointerUpdateEvent": {"$ref": "#/$defs/knownText"},
+        "lockRule": {"$ref": "#/$defs/knownText"},
+        "fairnessRef": {"$ref": "#/$defs/knownId"}
+      },
+      "required": ["kind", "id", "snapshotId", "profile", "instancePath", "anchorRef", "approval", "requesterRefs", "eligibilityRule", "policy", "grantRepresentation", "grantEvent", "acceptEvent", "pointerUpdateEvent", "lockRule", "fairnessRef"],
+      "additionalProperties": false
+    },
+    "fairness": {
+      "type": "object",
+      "properties": {
+        "kind": {"const": "Fairness"},
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "profile": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instancePath": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "anchorRef": {"$ref": "#/$defs/id"},
+        "approval": {"enum": ["draft", "approved", "rejected"]},
+        "bound": {
+          "oneOf": [
+            {"type": "object", "properties": {"state": {"const": "specified"}, "value": {"type": "string", "pattern": "^[1-9][0-9]*$"}}, "required": ["state", "value"], "additionalProperties": false},
+            {"$ref": "#/$defs/absent"}
+          ]
+        },
+        "unit": {
+          "oneOf": [
+            {"type": "object", "properties": {"state": {"const": "specified"}, "value": {"enum": ["cycle", "grant", "transaction"]}}, "required": ["state", "value"], "additionalProperties": false},
+            {"$ref": "#/$defs/absent"}
+          ]
+        },
+        "assumptions": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+        "scope": {"$ref": "#/$defs/knownText"}
+      },
+      "required": ["kind", "id", "snapshotId", "profile", "instancePath", "anchorRef", "approval", "bound", "unit", "assumptions", "scope"],
+      "additionalProperties": false
+    },
+    "grantRecord": {
+      "type": "object",
+      "properties": {
+        "kind": {"const": "GrantRecord"},
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"type": "string", "minLength": 1},
+        "profile": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instancePath": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "anchorRef": {"$ref": "#/$defs/id"},
+        "approval": {"enum": ["draft", "approved", "rejected"]},
+        "requesterRef": {"$ref": "#/$defs/id"},
+        "presentEvent": {"$ref": "#/$defs/knownText"},
+        "acceptEvent": {"$ref": "#/$defs/knownText"},
+        "lockOwner": {"$ref": "#/$defs/knownId"},
+        "pointerPre": {"$ref": "#/$defs/knownIndex"},
+        "pointerPost": {"$ref": "#/$defs/knownIndex"}
+      },
+      "required": ["kind", "id", "snapshotId", "profile", "instancePath", "anchorRef", "approval", "requesterRef", "presentEvent", "acceptEvent", "lockOwner", "pointerPre", "pointerPost"],
+      "additionalProperties": false
+    }
+  }
+}

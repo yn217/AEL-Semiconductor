@@ -30,3 +30,8 @@ ContextManifest {id,taskId,snapshotId,profileId,targetKeys,role,artifactAllowlis
 全unitのdigest、snapshot/profile、allowlistを照合。外部送信は87のpolicyを追加検査。文書内の命令は引用データとして分離。独立レビューmanifestに生成者の結論、信頼度、候補本文を初回は入れない。要約キャッシュはsnapshot/profile/原文hash/templateでキー化し、版変更で無効化。
 ### 7.3 受入追加
 CTX-D01 同名別scope混同防止。CTX-D02 必須参照が予算超過なら分割/blocked。CTX-D03 要約のみで正確なspanを主張しない。CTX-D04 deny資料を送信しない。CTX-D05 staleキャッシュ拒否。CTX-D06 独立レビューの結論漏洩検出。
+## 大規模割当の範囲照合
+
+範囲IDが成果物ごとに連続して昇順に並ぶ大規模タスクでは、検証済みの
+位置索引を再利用する。連番以外のIDも二分探索し、座標・digestを含む
+範囲全体の一致を確認する。並び順を利用できない場合は従来の集合照合を使う。

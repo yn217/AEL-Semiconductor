@@ -1,0 +1,23 @@
+{
+  "command": "python -B tests/benchmark_rtl_routing_scope.py --count 100000",
+  "baseCommit": "f9387ce",
+  "sourceNote": "Measured after avoiding per-key temporary group allocation in the working tree.",
+  "python": "3.10.9",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "count": 100000,
+  "results": {
+    "frozenset": {
+      "buildMs": 1345.6013000104576,
+      "retainedBytes": 16061360,
+      "peakBytes": 16061540,
+      "lookupMs": 299.1084000095725
+    },
+    "packed": {
+      "buildMs": 3504.2351000010967,
+      "retainedBytes": 14319,
+      "peakBytes": 27542,
+      "lookupMs": 772.8629000484943
+    }
+  },
+  "scope": "Generated dense IDs; build timing includes tracemalloc overhead. Lookup includes key generation."
+}

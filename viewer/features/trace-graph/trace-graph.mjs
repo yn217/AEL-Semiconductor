@@ -1,0 +1,241 @@
+// Pure exploration/layout for the relation graph (docs/71 §6.2). No DOM access.
+export const DEFAULT_MAX_DEPTH=1
+export const DEFAULT_NODE_BUDGET=100
+export const LANES=['spec','rtl','verification','evidence']
+const KIND_LANE={spec:'spec',requirement:'spec',rtl:'rtl',verification:'verification',
+  verificationpattern:'verification',evidence:'evidence'}
+const DIRECTIONS=['out','in','both']
+
+export function nodeKey(ref){
+  if(typeof ref==='string')return ref
+  if(!ref||typeof ref.entityRef!=='string')return null
+  return ref.fieldRef?ref.entityRef+'#'+ref.fieldRef:ref.entityRef
+}
+export function laneOf(kind){return KIND_LANE[String(kind||'').toLowerCase()]||'unknown'}
+const byText=(a,b)=>a<b?-1:a>b?1:0
+
+function fail(state,reason){return {state,reason,nodes:[],edges:[],remaining:{nodes:0,edges:0},partial:false}}
+
+// graph: {snapshotId,profileId,nodes:[GraphNode],edges:[GraphEdge]}
+// query: TraceGraphQuery (docs/71 §6.1); maxDepth/nodeBudget default to the proposed values.
+export function exploreTraceGraph(graph,query){
+  if(!graph||!query)return fail('error','missing_input')
+  if(query.snapshotId!==undefined&&query.snapshotId!==graph.snapshotId)return fail('stale','snapshot_mismatch')
+  if(query.profileId!==undefined&&query.profileId!==graph.profileId)return fail('stale','profile_mismatch')
+  if(!DIRECTIONS.includes(query.direction))return fail('error','direction_required')
+  const maxDepth=query.maxDepth??DEFAULT_MAX_DEPTH,budget=query.nodeBudget??DEFAULT_NODE_BUDGET
+  const edgeBudget=query.edgeBudget??Infinity
+  if(!Number.isInteger(maxDepth)||maxDepth<0||!Number.isInteger(budget)||budget<1)return fail('error','invalid_limit')
+  if(edgeBudget!==Infinity&&(!Number.isInteger(edgeBudget)||edgeBudget<1))return fail('error','invalid_limit')
+  const roots=(query.rootRefs||[]).map(nodeKey)
+  if(!roots.length||roots.includes(null))return fail('error','root_required')
+
+  const known=new Map()
+  for(const n of graph.nodes||[]){const k=nodeKey(n);if(k!==null&&!known.has(k))known.set(k,n)}
+  const kinds=query.relationKinds?new Set(query.relationKinds):null
+  const states=query.reviewStates?new Set(query.reviewStates):null
+  const adjacent=new Map()
+  const add=(k,e)=>{if(!adjacent.has(k))adjacent.set(k,[]);adjacent.get(k).push(e)}
+  for(const e of [...(graph.edges||[])].sort((a,b)=>byText(String(a.traceId),String(b.traceId)))){
+    if(kinds&&!kinds.has(e.relation))continue
+    if(states&&!states.has(e.reviewState))continue
+    const f=nodeKey(e.from),t=nodeKey(e.to)
+    if(f===null||t===null)continue
+    if(query.direction!=='in')add(f,e)
+    if(query.direction!=='out')add(t,e)
+  }
+
+  const visited=new Set(),edges=new Map(),order=[]
+  const omittedNodes=new Set(),omittedEdges=new Set()
+  const take=k=>{if(visited.has(k))return true;if(visited.size>=budget)return false;visited.add(k);order.push(k);return true}
+  let frontier=[]
+  for(const r of [...new Set(roots)].sort(byText)){if(take(r))frontier.push(r);else omittedNodes.add(r)}
+  let scanned=0,edgeLimited=false,depthLimited=false
+  for(let depth=0;depth<maxDepth&&frontier.length;depth++){
+    const next=[]
+    for(const k of frontier)for(const e of adjacent.get(k)||[]){
+      if(edges.has(e.traceId))continue
+      if(scanned>=edgeBudget){edgeLimited=true;omittedEdges.add(e.traceId);continue}
+      scanned++
+      const other=nodeKey(e.from)===k?nodeKey(e.to):nodeKey(e.from)
+      const wasVisited=visited.has(other)
+      if(!take(other)){omittedNodes.add(other);omittedEdges.add(e.traceId);continue}
+      edges.set(e.traceId,e)
+      if(!wasVisited)next.push(other)
+    }
+    frontier=next
+  }
+  for(const k of frontier){if((adjacent.get(k)||[]).some(e=>!edges.has(e.traceId))){depthLimited=true;break}}
+  for(const k of [...omittedNodes])if(visited.has(k))omittedNodes.delete(k)
+  for(const id of [...omittedEdges])if(edges.has(id))omittedEdges.delete(id)
+
+  const nodes=order.map(k=>{
+    const n=known.get(k)
+    return n?{key:k,...n,lane:laneOf(n.kind)}:{key:k,entityRef:k,kind:'unknown',label:k,quality:'unknown',lane:'unknown'}
+  })
+  const partial=omittedNodes.size>0||omittedEdges.size>0
+  const stopReasons=[...(omittedNodes.size?['node_budget']:[]),...(edgeLimited?['edge_budget']:[])]
+  return {state:partial?'partial':'ready',nodes:layoutLanes(nodes),
+    edges:[...edges.values()].sort((a,b)=>byText(String(a.traceId),String(b.traceId))),
+    partial,remaining:{nodes:omittedNodes.size,edges:omittedEdges.size},nodeBudget:budget,maxDepth,
+    edgeBudget:edgeBudget===Infinity?null:edgeBudget,scannedEdges:scanned,stopReasons,depthLimited}
+}
+
+export function layoutLanes(nodes){
+  const rank=l=>{const i=LANES.indexOf(l);return i<0?LANES.length:i}
+  const sorted=[...nodes].sort((a,b)=>rank(a.lane)-rank(b.lane)||byText(String(a.label??''),String(b.label??''))||byText(a.key,b.key))
+  const counts={}
+  return sorted.map(n=>({...n,laneIndex:counts[n.lane]=(counts[n.lane]??-1)+1}))
+}
+
+// Indirect edges are emphasised only for the selected node/edge; direct is never inferred.
+export function highlightIndirect(result,selection){
+  if(!selection)return new Set()
+  const out=new Set()
+  for(const e of result.edges){
+    if(e.direct!==false)continue
+    if(selection.traceId===e.traceId||(selection.node&&[nodeKey(e.from),nodeKey(e.to)].includes(selection.node)))out.add(e.traceId)
+  }
+  return out
+}
+
+export function tableView(result){
+  const directness=e=>e.direct===true?'direct':e.direct===false?'indirect':'unknown'
+  return {
+    state:result.state,partial:result.partial,remaining:result.remaining,
+    nodeRows:result.nodes.map(n=>({key:n.key,lane:n.lane,kind:n.kind,label:n.label,quality:n.quality??'unknown'})),
+    edgeRows:result.edges.map(e=>({traceId:e.traceId,from:nodeKey(e.from),to:nodeKey(e.to),relation:e.relation,
+      role:e.role??'unknown',reviewState:e.reviewState??'unknown',resolutionState:e.resolutionState??'unknown',
+      directness:directness(e),cycle:isCycleEdge(result,e)}))
+  }
+}
+
+function isCycleEdge(result,e){
+  const f=nodeKey(e.from),t=nodeKey(e.to)
+  if(f===t)return true
+  return result.edges.some(o=>o!==e&&nodeKey(o.from)===t&&nodeKey(o.to)===f)
+}
+
+// State and operation rules for the trace graph (docs/71 6.3). Pure logic: the
+// host supplies source navigation, comparison and ReviewDrawer callbacks.
+const key=ref=>typeof ref==='string'?ref:ref.id+(ref.fieldId?'#'+ref.fieldId:'')
+
+export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
+  const nodes=new Map(), edges=new Map(), expanded=new Set()
+  let selection=null, view={panX:0,panY:0,zoom:1}, partial=null
+  let filter={relationKinds:null,reviewStates:null}, collapsed=new Set()
+  const log=[], saved=[]
+  const note=(op,detail)=>log.push({op,...detail})
+  const nodeVisible=id=>!collapsed.has(id)
+  const edgeVisible=e=>(!filter.relationKinds||filter.relationKinds.has(e.relation))&&
+    (!filter.reviewStates||filter.reviewStates.has(e.reviewState))&&nodeVisible(key(e.from))&&nodeVisible(key(e.to))
+  function selectionVisible(){
+    if(!selection)return true
+    if(selection.kind==='node')return nodeVisible(selection.id)
+    const e=edges.get(selection.id)
+    return !!e&&edgeVisible(e)
+  }
+  const hiddenNotice=()=>selection&&!selectionVisible()
+    ?{selectionHidden:true,message:'選択中の項目は折畳/フィルタで非表示です（選択は保持）'}
+    :{selectionHidden:false}
+
+  // Nodes dedupe by identity, edges by traceId; cycle edges are kept.
+  // Nodes over budget are not added and are reported as partial.
+  function merge(response){
+    if(response.snapshotId!==snapshotId||response.profileId!==profileId){
+      note('merge-rejected',{reason:'version'})
+      return {accepted:false,state:'stale'}
+    }
+    let dropped=0
+    for(const n of response.nodes||[]){
+      const id=key(n.entityRef)
+      if(nodes.has(id))continue
+      if(nodes.size>=nodeBudget){dropped++;continue}
+      nodes.set(id,{...n,id})
+    }
+    for(const e of response.edges||[]){
+      if(edges.has(e.traceId))continue
+      if(!nodes.has(key(e.from))||!nodes.has(key(e.to)))continue
+      edges.set(e.traceId,{...e,direct:typeof e.direct==='boolean'?e.direct:undefined})
+    }
+    const remaining=dropped+(response.remaining||0)
+    partial=remaining?{remaining}:null
+    return {accepted:true,state:partial?'partial':'ready',partial}
+  }
+
+  return {
+    nodes,edges,
+    get selection(){return selection},
+    get partial(){return partial},
+    get log(){return log},
+    merge,
+    selectNode(id){
+      if(!nodes.has(id))return {ok:false,state:'unknown'}
+      selection={kind:'node',id}
+      const sources=host.sourcesFor(nodes.get(id).entityRef)
+      note('select-node',{id})
+      return sources?.length?{ok:true,sources}:{ok:true,sources:[],state:'unknown'}
+    },
+    selectEdge(traceId){
+      const e=edges.get(traceId)
+      if(!e)return {ok:false,state:'unknown'}
+      selection={kind:'edge',id:traceId}
+      note('select-edge',{id:traceId})
+      host.compare(e.from,e.to,e)
+      return {ok:true,from:e.from,to:e.to,direct:e.direct,resolutionState:e.resolutionState}
+    },
+    async expand(id){
+      if(!nodes.has(id))return {ok:false,state:'unknown'}
+      if(expanded.has(id))return {ok:true,state:'ready',unchanged:true}
+      let response
+      try{response=await host.neighbors(nodes.get(id).entityRef)}
+      catch{note('expand-failed',{id});return {ok:false,state:'error',retry:true}}
+      const result=merge(response)
+      if(result.accepted)expanded.add(id)
+      note('expand',{id,accepted:result.accepted})
+      return {ok:result.accepted,...result}
+    },
+    setFilter(next){
+      filter={...filter,...next}
+      note('filter',{})
+      return hiddenNotice()
+    },
+    toggleCollapse(id){
+      if(collapsed.has(id))collapsed.delete(id);else collapsed.add(id)
+      note('collapse',{id})
+      return hiddenNotice()
+    },
+    setView(next){view={...view,...next}},
+    view:()=>({...view}),
+    expandedIds:()=>[...expanded],
+    visibleEdges:()=>[...edges.values()].filter(edgeVisible),
+    visibleNodes:()=>[...nodes.values()].filter(n=>nodeVisible(n.id)),
+    collapsedIds:()=>[...collapsed],
+    selectionNotice:hiddenNotice,
+    leave(){
+      saved.push({expanded:new Set(expanded),selection,view:{...view},collapsed:new Set(collapsed),
+        filter:{...filter},snapshotId,profileId})
+      note('leave',{})
+    },
+    back(current={snapshotId,profileId}){
+      const s=saved.pop()
+      if(!s)return {ok:false,state:'unknown'}
+      if(s.snapshotId!==current.snapshotId||s.profileId!==current.profileId){
+        note('restore-rejected',{reason:'version'})
+        return {ok:false,state:'stale'}
+      }
+      expanded.clear();s.expanded.forEach(x=>expanded.add(x))
+      selection=s.selection;view=s.view;collapsed=s.collapsed;filter=s.filter
+      note('back',{})
+      return {ok:true,view:{...view},selection,...hiddenNotice()}
+    },
+    // Approval never changes state here; ReviewDrawer owns the decision.
+    requestApproval(traceId){
+      const e=edges.get(traceId)
+      if(!e)return {ok:false,state:'unknown'}
+      host.openReviewDrawer(e)
+      note('delegate-review',{id:traceId})
+      return {ok:true,delegated:true,reviewState:e.reviewState}
+    }
+  }
+}

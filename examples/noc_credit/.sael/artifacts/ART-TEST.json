@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-TEST",
+  "title": "verif/noc_credit_smoke_tb.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "test",
+  "path": "verif/noc_credit_smoke_tb.sv",
+  "contentHash": "787e1caab489d244716d5abe77a788be6a733197e2639133d47d8ac9efc1b8fc",
+  "profiles": [
+    "default"
+  ]
+}

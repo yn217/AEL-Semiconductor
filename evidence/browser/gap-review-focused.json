@@ -1,0 +1,61 @@
+{
+  "checks": [
+    {
+      "check": "Interaction tool available",
+      "passed": true
+    },
+    {
+      "check": "Gap group available",
+      "passed": true
+    },
+    {
+      "check": "Gap review available",
+      "passed": true
+    },
+    {
+      "check": "Manual review form",
+      "passed": true
+    },
+    {
+      "check": "Review recorded",
+      "passed": true
+    },
+    {
+      "check": "Draft link form",
+      "passed": true
+    },
+    {
+      "check": "Draft linked",
+      "passed": true
+    },
+    {
+      "check": "Follow-up action available",
+      "passed": true
+    },
+    {
+      "check": "Follow-up form",
+      "passed": true
+    },
+    {
+      "check": "Recheck recorded",
+      "passed": true
+    },
+    {
+      "check": "Resolution form",
+      "passed": true
+    },
+    {
+      "check": "Resolution recorded",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
+  "sourceFingerprint": "c161b35fd349c6c7869bc186776012c36725070ba98661eb0eef30aef96edabd",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T05:27:48.153980+00:00"
+}

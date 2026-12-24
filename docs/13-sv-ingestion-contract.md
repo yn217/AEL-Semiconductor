@@ -61,6 +61,8 @@ property/sequence、assert/assume/cover、label、clock event、disable iff、ov
 
 比較対象を SVA に切り替え、「SVA 構造」からクロック、disable iff、含意の前件・後件、遅延・反復・サンプリング関数の原文範囲を開ける。名前付きpropertyは同一スコープで一意な宣言への参照を表示する。マクロと条件付きコンパイルは未評価。
 
+大きなファイルでは SVA 構造の「設計単位内の行」に行番号を入力して表示する。境界索引を共有し、その行を含む一つの module、package、checker 等を解析する。結果には対象範囲を表示し、ジャンプ先はファイル原文の行・列を使用する。全体および選択単位の解析上限はそれぞれ 8 MiB。対象外や曖昧な行は解析を拒否する。
+
 ```powershell
 python sva_adapter.py --project <project> --artifact ART-SVA
 ```
@@ -77,4 +79,14 @@ SV-AT-05: UVM factoryの静的候補と実行証跡を区別（M3）。
 SV-AT-06: SVAの前件/後件とサンプリング時点を区別。
 ## 設計単位索引の同時取得
 
+複数の代入を含む `assign a=b, c=d;` の候補検索では各代入式を独立した原文範囲として扱う。単一代入では従来どおり文全体を表示する。読取り依存は各式に結び付ける。`tests/test_rtl_candidate_search.py` で書込み先、読取り元、原文範囲、下流探索を確認する。
+
 同一snapshot・Artifactのmodule境界走査は一つの処理を共有する。待機側は自身のキャンセルで停止できる。走査担当がキャンセルした場合は部分索引を公開せず、待機側は再試行できる。別Artifactの走査は共有ロックを保持せず実行する。対象試験は `tests/test_sv_unit_singleflight.py`。
+
+SV構文索引は、構文ノード走査・位置変換・索引構築の途中でキャンセルを確認する。ネイティブパーサーの構文木生成中は中断できない。キャンセルされた索引は公開せず、再要求で構築する。対象試験は `tests/test_sv_build_cancel.py`。
+
+RTL の「定義へ」はバッククォート付き呼出から、プロファイルの orderedSources と登録済み literal include にある一意の無条件 `define` 原文候補へ移動できる。include は親ファイルのディレクトリと includeDirs の登録パスだけを照合する。条件付き・循環・未登録・曖昧な include、条件付き定義、再定義、`undef`、プロファイルの defines、順序不明では解決しない。対象は1ファイル32 MiB、合計64 MiB・256回の読み込みまで。展開結果の意味解析は行わないため、画面には候補と表示する。`python -B -m unittest discover -s tests -p test_sv_macros.py` で位置と曖昧性を確認できる。
+
+コメント、文字列、エスケープ識別子内のバッククォートはプリプロセッサ命令として扱わない。実際の未対応マクロ・include は引き続き解析を拒否する。対応する単独ディレクティブを空白化する際は原文のバイト位置を保持する。`tests/test_sv_adapter.py` の `test_literal_backticks_do_not_disable_source_anchors` で全体解析と単位解析を確認する。
+
+全体SV索引はsnapshot内で同一Artifactの構築を共有する。保持は最大16 Artifact・合計20万ノードのLRUとし、退避後は必要時に再構築する。レビューとRTL作業計画も同じ取得経路を使用する。

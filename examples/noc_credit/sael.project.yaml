@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "projectId": "NOC-CREDIT-EVAL",
+  "title": "NoC credit evaluation fixture",
+  "roots": {"specs": ["specs"], "rtl": ["rtl"], "verif": ["verif"], "sidecar": ".sael"},
+  "ignore": [".sael-cache/**"],
+  "defaultProfile": "default",
+  "profiles": [{
+    "id": "default", "topModules": ["noc_credit"],
+    "orderedSources": ["rtl/noc_credit.sv", "rtl/noc_input_fifo.sv", "rtl/noc_vc_arbiter.sv",
+                       "rtl/noc_packet_owner.sv", "rtl/noc_credit_counter.sv", "rtl/noc_output_mux.sv"],
+    "includeDirs": [], "defines": {}, "parameterOverrides": {"C": "4", "FIFO_DEPTH": "4"},
+    "languageMode": "systemverilog", "toolMode": "generic"
+  }]
+}

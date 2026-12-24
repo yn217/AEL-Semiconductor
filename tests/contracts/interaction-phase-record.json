@@ -1,0 +1,364 @@
+{
+  "schemaVersion": 1,
+  "scope": "registered pre/sample/post table cells; nothing executed",
+  "previewDigest": "1e2bb835bc5236ba8d5408807f52f451fc4ef806724e365d60cb32d0eed54ce7",
+  "rtlExecution": "not_run",
+  "browserExecution": "not_run",
+  "cases": [
+    {
+      "caseId": "OPC-FIFO-01",
+      "cells": [
+        {
+          "expectationId": "E3",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "pre",
+          "observable": "occupancy",
+          "value": "8",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        {
+          "expectationId": "E0",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "sample",
+          "observable": "wr_accept",
+          "value": "0",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-003-A"
+          ]
+        },
+        {
+          "expectationId": "E1",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "sample",
+          "observable": "rd_accept",
+          "value": "1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        {
+          "expectationId": "E2",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "post",
+          "observable": "occupancy",
+          "value": "7",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "OPC-FIFO-02",
+      "cells": [
+        {
+          "expectationId": "E3",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "pre",
+          "observable": "occupancy",
+          "value": "8",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        {
+          "expectationId": "E0",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "post",
+          "observable": "occupancy",
+          "value": "7",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        {
+          "expectationId": "E4",
+          "stepRef": "S1",
+          "edge": 1,
+          "phase": "pre",
+          "observable": "occupancy",
+          "value": "7",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        {
+          "expectationId": "E1",
+          "stepRef": "S1",
+          "edge": 1,
+          "phase": "sample",
+          "observable": "wr_accept",
+          "value": "1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        {
+          "expectationId": "E2",
+          "stepRef": "S1",
+          "edge": 1,
+          "phase": "post",
+          "observable": "occupancy",
+          "value": "8",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "OPC-FIFO-03",
+      "cells": [
+        {
+          "expectationId": "E0",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "sample",
+          "observable": "wr_accept",
+          "value": "1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        {
+          "expectationId": "E1",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "sample",
+          "observable": "rd_accept",
+          "value": "0",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-002"
+          ]
+        },
+        {
+          "expectationId": "E2",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "post",
+          "observable": "occupancy",
+          "value": "1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "OPC-FIFO-04",
+      "cells": [
+        {
+          "expectationId": "E0",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "post",
+          "observable": "occupancy",
+          "value": "1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-004"
+          ]
+        },
+        {
+          "expectationId": "E1",
+          "stepRef": "S1",
+          "edge": 1,
+          "phase": "sample",
+          "observable": "rd_accept",
+          "value": "1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        {
+          "expectationId": "E2",
+          "stepRef": "S1",
+          "edge": 1,
+          "phase": "post",
+          "observable": "rd_data",
+          "value": "先に受理した write データ",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-001",
+            "ANC-SPEC-008"
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "OPC-FIFO-05",
+      "cells": [
+        {
+          "expectationId": "E0",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "sample",
+          "observable": "wr_accept / rd_accept",
+          "value": "1 / 1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        {
+          "expectationId": "E1",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "post",
+          "observable": "occupancy",
+          "value": "保持",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-004"
+          ]
+        },
+        {
+          "expectationId": "E2",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "post",
+          "observable": "rd_data",
+          "value": "pre の先頭",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "OPC-FIFO-06",
+      "cells": [
+        {
+          "expectationId": "E0",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "sample",
+          "observable": "wr_accept",
+          "value": "0",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-003-A"
+          ]
+        },
+        {
+          "expectationId": "E1",
+          "stepRef": "S1",
+          "edge": 1,
+          "phase": "post",
+          "observable": "write pointer / memory",
+          "value": "保持 / 書込なし",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-003-B",
+            "ANC-SPEC-003-C"
+          ]
+        },
+        {
+          "expectationId": "E2",
+          "stepRef": "S2",
+          "edge": 2,
+          "phase": "post",
+          "observable": "occupancy",
+          "value": "7",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        },
+        {
+          "expectationId": "E3",
+          "stepRef": "S3",
+          "edge": 3,
+          "phase": "sample",
+          "observable": "wr_accept",
+          "value": "1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-007"
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "OPC-FIFO-07",
+      "cells": [
+        {
+          "expectationId": "E0",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "post",
+          "observable": "rd_valid / rd_data",
+          "value": "1 / pre の先頭",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-008"
+          ]
+        },
+        {
+          "expectationId": "E1",
+          "stepRef": "S1",
+          "edge": 1,
+          "phase": "post",
+          "observable": "occupancy / pointers / rd_valid / rd_data",
+          "value": "0 / 0 / 0 / 0",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-005"
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "OPC-FIFO-08",
+      "cells": [
+        {
+          "expectationId": "E0",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "sample",
+          "observable": "wr_accept / rd_accept",
+          "value": "0 / 0",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-005"
+          ]
+        },
+        {
+          "expectationId": "E1",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "post",
+          "observable": "occupancy",
+          "value": "0",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-005"
+          ]
+        }
+      ]
+    },
+    {
+      "caseId": "OPC-FIFO-09",
+      "cells": [
+        {
+          "expectationId": "E0",
+          "stepRef": "S0",
+          "edge": 0,
+          "phase": "post",
+          "observable": "wr_ptr",
+          "value": "0",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-006"
+          ]
+        },
+        {
+          "expectationId": "E1",
+          "stepRef": "S1",
+          "edge": 1,
+          "phase": "post",
+          "observable": "wr_ptr",
+          "value": "1",
+          "sourceAnchorRefs": [
+            "ANC-SPEC-006"
+          ]
+        }
+      ]
+    }
+  ]
+}

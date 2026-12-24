@@ -1,8 +1,10 @@
 """CLI-AT-01/02, AT-011/013/017/025. Uses only a temporary FIFO project."""
 import io
 import json
+import os
 import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -18,6 +20,22 @@ import sael
 
 
 class TestModelCLI(unittest.TestCase):
+    def test_bundle_missing_expectations_reports_pattern_ids(self):
+        paths = [self.side / 'patterns' / f'{pid}.json'
+                 for pid in ('VP-FIFO-003-01', 'VP-FIFO-003-02')]
+        records = [json.loads(path.read_text('utf8')) for path in paths]
+        del records[0]['expected']
+        del records[1]['expected'][0]['observables']
+        for path in paths:
+            path.unlink()
+        (self.side / 'patterns/BUNDLE-TEST.json').write_text(
+            json.dumps(dict(schemaVersion=1, records=records)), encoding='utf8')
+        model = model_loader.load(self.root, allow_bundles=True)
+        self.assertTrue(model.fatal)
+        self.assertEqual({d['entityId'] for d in model.diagnostics if d['ruleId'] == 'VP-001'},
+                         {'VP-FIFO-003-01', 'VP-FIFO-003-02'})
+        self.assertTrue(any(d['ruleId'] == 'SCH-001' for d in model.diagnostics))
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -36,6 +54,7 @@ class TestModelCLI(unittest.TestCase):
     def test_queries(self):
         result = self.cli(0, "check")
         self.assertEqual(result, self.cli(0, "check"))
+
         self.assertFalse(result["summary"]["blocking"])
         self.assertTrue(self.cli(1, "check", "--strict")["summary"]["blocking"])
         self.assertEqual(sael.location(r"C:\path\a.sv:9:8"), (r"C:\path\a.sv", 9, 8))
@@ -50,6 +69,17 @@ class TestModelCLI(unittest.TestCase):
         self.assertEqual(component["rtlCheck"]["status"], "matched")
         self.cli(2, "inspect", "VP-FIFO-003-01", "--field", "BAD")
 
+    def test_strict_check_is_deterministic_across_processes(self):
+        command = [sys.executable, '-B', str(ROOT / 'sael.py'), '--project', str(self.root),
+                   '--format', 'json', 'check', '--strict']
+        results = []
+        for seed in ('1', '42'):
+            proc = subprocess.run(command, cwd=ROOT, env={**os.environ, 'PYTHONHASHSEED': seed},
+                                  capture_output=True, timeout=60)
+            self.assertEqual(proc.returncode, 1, proc.stderr.decode(errors='replace'))
+            self.assertTrue(json.loads(proc.stdout)['diagnostics'])
+            results.append((proc.stdout, proc.stderr))
+        self.assertEqual(results[0], results[1])
     def test_faults(self):
         (self.side / "traces/TR-RTL-003-A.json").unlink()
         req = self.side / "requirements/REQ-FIFO-003.json"

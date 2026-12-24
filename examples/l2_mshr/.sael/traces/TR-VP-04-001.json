@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-VP-04-001",
+  "title": "TR-VP-04-001",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-MSHR-001"
+  },
+  "relation": "verified_by",
+  "to": {
+    "id": "VP-MSHR-04"
+  },
+  "anchors": [],
+  "role": "verification",
+  "rationale": "仕様表に基づく未承認パタン候補。実行証跡は未登録。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

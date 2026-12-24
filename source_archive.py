@@ -13,6 +13,8 @@ import source_index
 
 ARTIFACT = re.compile(r"[A-Z][A-Z0-9_-]{0,127}\Z")
 HASH = re.compile(r"[a-f0-9]{64}\Z")
+ARCHIVE_INDEX_BYTES = 64 * source_index.LIMIT
+ARCHIVE_INDEX_COUNT = 8
 
 
 class SourceArchive:
@@ -24,6 +26,7 @@ class SourceArchive:
         self._loading = {}
         self._pinning = {}
         self._cache = OrderedDict()
+        self._cache_bytes = 0
 
     def path(self, artifact, digest):
         if not isinstance(artifact, str) or not ARTIFACT.fullmatch(artifact) or not isinstance(digest, str) or not HASH.fullmatch(digest):
@@ -31,17 +34,25 @@ class SourceArchive:
         return self.root / (artifact + "-" + digest + ".source")
 
     def _remember(self, artifact, digest, source):
+        weight = source_index.indexed_weight(source)
         with self._lock:
             key = artifact, digest
-            self._cache[key] = source
+            previous = self._cache.pop(key, None)
+            if previous is not None:
+                self._cache_bytes -= previous[1]
+            if weight > ARCHIVE_INDEX_BYTES:
+                return source
+            self._cache[key] = source, weight
+            self._cache_bytes += weight
             self._cache.move_to_end(key)
-            while len(self._cache) > 8:
-                self._cache.popitem(last=False)
+            while len(self._cache) > ARCHIVE_INDEX_COUNT or self._cache_bytes > ARCHIVE_INDEX_BYTES:
+                _, (_, removed) = self._cache.popitem(last=False)
+                self._cache_bytes -= removed
         return source
 
     def _write_index(self, source):
         data = source.pack_index()
-        header = json.dumps(dict(hash=source.hash, lfHash=source.lf_hash, lines=source.lines,
+        header = json.dumps(dict(format=3, hash=source.hash, lfHash=source.lf_hash, lines=source.lines,
                                  stamp=source.stamp), separators=(",", ":")).encode()
         checksum = hashlib.sha256(header + data).digest()
         temporary = None
@@ -67,7 +78,7 @@ class SourceArchive:
                 header, checksum = stream.read(size), stream.read(32)
                 meta = json.loads(header)
                 lines = meta["lines"]
-                if (meta["hash"] != digest or tuple(meta["stamp"]) != stamp
+                if (meta.get("format") != 3 or meta["hash"] != digest or tuple(meta["stamp"]) != stamp
                         or not isinstance(lines, int) or not 1 <= lines <= stamp[2] + 1):
                     return None
                 length = source_index.index_size(lines, stamp[2])
@@ -97,6 +108,7 @@ class SourceArchive:
             return pending.result()
         try:
             result = self._pin(artifact, source)
+            self._write_lf_reference(artifact, source)
             pending.set_result(result)
             return result
         except BaseException as exc:
@@ -105,6 +117,47 @@ class SourceArchive:
         finally:
             with self._lock:
                 self._pinning.pop(key, None)
+
+    def _write_lf_reference(self, artifact, source):
+        """Persist the normalized identity for anchors created from Git LF."""
+        path = self.path(artifact, source.lf_hash).with_suffix(".lfref")
+        # Repeated link creation usually pins the same content. Avoid a
+        # durable write when the reference already identifies these bytes.
+        try:
+            with path.open("rb") as existing:
+                if existing.read(65) == source.hash.encode("ascii"):
+                    return
+        except FileNotFoundError:
+            pass
+        temporary = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=self.root, prefix=".lfref-", delete=False) as out:
+                temporary = Path(out.name)
+                out.write(source.hash.encode("ascii"))
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(temporary, path)
+            temporary = None
+        finally:
+            if temporary is not None:
+                temporary.unlink(missing_ok=True)
+
+    def get_normalized(self, artifact, digest):
+        """Resolve an LF identity through a verified archived source."""
+        exact = self.get(artifact, digest)
+        if exact is not None:
+            return exact
+        path = self.path(artifact, digest).with_suffix(".lfref")
+        try:
+            with path.open("rb") as stream:
+                raw = stream.read(65)
+            target = raw.decode("ascii")
+            if not HASH.fullmatch(target):
+                return None
+            source = self.get(artifact, target)
+            return source if source and source.lf_hash == digest else None
+        except (FileNotFoundError, UnicodeError):
+            return None
 
     def _pin(self, artifact, source):
         destination = self.path(artifact, source.hash)
@@ -151,9 +204,9 @@ class SourceArchive:
             return None
         with self._lock:
             cached = self._cache.get((artifact, digest))
-            if cached is not None and cached.stamp == stamp:
+            if cached is not None and cached[0].stamp == stamp:
                 self._cache.move_to_end((artifact, digest))
-                return cached
+                return cached[0]
             key = artifact, digest, stamp
             pending = self._loading.get(key)
             owner = pending is None
@@ -188,7 +241,12 @@ class SourceArchive:
                 return None
             return self._remember(artifact, digest, indexed)
         # A missing or damaged index requires rehashing the archived bytes.
-        source = source_index.Source(path, stamp)
+        try:
+            source = source_index.Source(path, stamp)
+        except source_index.UnsupportedSource:
+            # Older archives may predate source validation. Never expose
+            # invalid bytes through a restored source index.
+            return None
         if source.hash != digest:
             return None
         self._write_index(source)

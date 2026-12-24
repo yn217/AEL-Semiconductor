@@ -1,0 +1,55 @@
+{
+  "generatedAt": "2026-12-22T11:38:14.648130+00:00",
+  "cases": {
+    "AT-012": {
+      "focusedUnit": {
+        "module": "test_reviews.py",
+        "selectors": [
+          "ReviewTests.test_proposals_do_not_increase_approved_matrix_counts"
+        ]
+      },
+      "tests": [
+        "test_reviews.py",
+        "viewer_smoke.py"
+      ],
+      "review": "required",
+      "gap": "受入条件全体への適合は独立確認が必要",
+      "acceptance": "unverified",
+      "executions": [
+        {
+          "test": "test_reviews.py",
+          "command": [
+            "python",
+            "unittest_evidence.py",
+            "test_reviews.py",
+            "ReviewTests.test_proposals_do_not_increase_approved_matrix_counts"
+          ],
+          "commandForm": "repository-relative",
+          "startedAt": "2026-12-22T11:38:19.436850+00:00",
+          "endedAt": "2026-12-22T11:38:28.232892+00:00",
+          "exitCode": 0,
+          "scope": "focused",
+          "counts": {
+            "errors": 0,
+            "expectedFailures": 0,
+            "failures": 0,
+            "run": 1,
+            "skipped": 0,
+            "unexpectedSuccesses": 0
+          },
+          "executionComplete": true
+        }
+      ],
+      "notRun": [
+        "viewer_smoke.py"
+      ]
+    }
+  },
+  "sourceFingerprint": "da5099f3cce3f18f23ab009883a28dab7782a1b57462bf284e7d0f5faf350e3d",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.10.9"
+  },
+  "finalSourceFingerprint": "da5099f3cce3f18f23ab009883a28dab7782a1b57462bf284e7d0f5faf350e3d",
+  "sourceUnchanged": true
+}

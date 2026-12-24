@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/performance-contract-candidate.schema.json",
+  "title": "SAEL performance contract data type candidate (docs/48 9.1)",
+  "oneOf": [
+    {"$ref": "#/$defs/metric"},
+    {"$ref": "#/$defs/workload"},
+    {"$ref": "#/$defs/measurementWindow"},
+    {"$ref": "#/$defs/measurement"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "profile": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+    "text": {"type": "string", "minLength": 1},
+    "quantity": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "state": {"const": "known"},
+            "value": {"type": "string", "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"}
+          },
+          "required": ["state", "value"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {"state": {"enum": ["unknown", "undefined", "notApplicable", "unjudged"]}},
+          "required": ["state"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "header": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "title": {"$ref": "#/$defs/text"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "owner": {"$ref": "#/$defs/text"},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "baseSnapshotId": {"$ref": "#/$defs/text"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "sourceAnchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true}
+      },
+      "required": ["schemaVersion", "id", "title", "revision", "lifecycle", "owner", "profileId", "baseSnapshotId", "instancePath", "sourceAnchorRefs", "kind"]
+    },
+    "metric": {
+      "allOf": [{"$ref": "#/$defs/header"}],
+      "properties": {
+        "schemaVersion": true, "id": true, "title": true, "revision": true, "lifecycle": true, "owner": true,
+        "profileId": true, "baseSnapshotId": true, "instancePath": true, "sourceAnchorRefs": true,
+        "kind": {"const": "Metric"},
+        "metricKind": {"$ref": "#/$defs/text"},
+        "unit": {"$ref": "#/$defs/text"},
+        "eventStart": {"$ref": "#/$defs/text"},
+        "eventEnd": {"$ref": "#/$defs/text"},
+        "aggregation": {"$ref": "#/$defs/text"},
+        "limit": {"$ref": "#/$defs/quantity"},
+        "comparison": {"$ref": "#/$defs/text"},
+        "scope": {"$ref": "#/$defs/text"}
+      },
+      "required": ["metricKind", "unit", "eventStart", "eventEnd", "aggregation", "limit", "comparison", "scope"],
+      "unevaluatedProperties": false
+    },
+    "workload": {
+      "allOf": [{"$ref": "#/$defs/header"}],
+      "properties": {
+        "schemaVersion": true, "id": true, "title": true, "revision": true, "lifecycle": true, "owner": true,
+        "profileId": true, "baseSnapshotId": true, "instancePath": true, "sourceAnchorRefs": true,
+        "kind": {"const": "Workload"},
+        "trafficPattern": {"$ref": "#/$defs/text"},
+        "requestSize": {"$ref": "#/$defs/quantity"},
+        "concurrency": {"$ref": "#/$defs/quantity"},
+        "backpressure": {"$ref": "#/$defs/text"},
+        "workloadProfile": {"$ref": "#/$defs/text"}
+      },
+      "required": ["trafficPattern", "requestSize", "concurrency", "backpressure", "workloadProfile"],
+      "unevaluatedProperties": false
+    },
+    "measurementWindow": {
+      "allOf": [{"$ref": "#/$defs/header"}],
+      "properties": {
+        "schemaVersion": true, "id": true, "title": true, "revision": true, "lifecycle": true, "owner": true,
+        "profileId": true, "baseSnapshotId": true, "instancePath": true, "sourceAnchorRefs": true,
+        "kind": {"const": "MeasurementWindow"},
+        "warmup": {"$ref": "#/$defs/quantity"},
+        "start": {"$ref": "#/$defs/text"},
+        "end": {"$ref": "#/$defs/text"},
+        "includeIncomplete": {"enum": ["include", "exclude", "unspecified"]},
+        "clockRef": {"$ref": "#/$defs/id"}
+      },
+      "required": ["warmup", "start", "end", "includeIncomplete", "clockRef"],
+      "unevaluatedProperties": false
+    },
+    "measurement": {
+      "allOf": [{"$ref": "#/$defs/header"}],
+      "properties": {
+        "schemaVersion": true, "id": true, "title": true, "revision": true, "lifecycle": true, "owner": true,
+        "profileId": true, "baseSnapshotId": true, "instancePath": true, "sourceAnchorRefs": true,
+        "kind": {"const": "Measurement"},
+        "metricRef": {"$ref": "#/$defs/id"},
+        "sampleCount": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
+        "value": {"$ref": "#/$defs/quantity"},
+        "distribution": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+        "provenance": {"enum": ["intent", "rtlExtraction", "verificationPlan", "executionEvidence"]}
+      },
+      "required": ["metricRef", "sampleCount", "value", "distribution", "provenance"],
+      "unevaluatedProperties": false
+    }
+  }
+}

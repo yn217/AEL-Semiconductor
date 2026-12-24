@@ -1,0 +1,25 @@
+{
+  "environment": {
+    "python": "3.10.9",
+    "os": "Windows-10-10.0.19045-SP0",
+    "machine": "AMD64",
+    "logicalCpus": 20
+  },
+  "scope": "Synthetic plan, SQLite checkpoint and Python response projection; excludes browser and provider latency. Projection timing includes tracemalloc overhead; peaks exclude pre-existing inputs.",
+  "ranges": 10000,
+  "assignments": 625,
+  "plan_ms": 153.34,
+  "page_ms": 0.18,
+  "plan_encode_ms": 55.55,
+  "plan_bytes": 1422142,
+  "initial_checkpoint_ms": 108.1,
+  "updates": 10,
+  "startup_ms": 6.61,
+  "first_job_load_ms": 199.32,
+  "compact_projection_ms": 0.04,
+  "compact_projection_peak_bytes": 1972,
+  "full_projection_ms": 32.67,
+  "full_projection_peak_bytes": 2391373,
+  "update_mean_ms": 9.14,
+  "sqlite_bytes": 172032
+}

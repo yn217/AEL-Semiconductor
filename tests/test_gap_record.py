@@ -1,0 +1,82 @@
+from copy import deepcopy
+from pathlib import Path
+from types import SimpleNamespace
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from combination_catalog import CombinationCatalog
+from gap_record import gap_action_issues, gap_record_issues, gap_state, operation_ref, status
+from gap_review import apply_action
+
+DIGEST = "a" * 64
+COMMON = dict(schemaVersion=1, title="t", revision=1, lifecycle="draft", owner="o", profileId="default",
+              baseSnapshotId="S", sourceAnchorRefs=["ANC-1"])
+GAP = dict(COMMON, id="GAP-1", kind="GapRecord", gapKind="missing_expected",
+           targets=[dict(kind="interaction_expectation", caseRef="IC-1", expectationId="E1")],
+           requirementRefs=[], searchScope=dict(artifactRefs=[], inspectedUnitRefs=["U1"], missingUnitRefs=[],
+                                                queryText="q"), reason="r", assumptions=[])
+ACTION = dict(COMMON, id="GACT-1", kind="GapAction", gapRef="GAP-1", gapRevision=1, gapDigest=DIGEST,
+              previousActionId=None, action="confirm", reason="r", relatedRefs=[], recheckSnapshotId=None,
+              evaluationDigest=None)
+
+
+def model():
+    return SimpleNamespace(profile="default", snapshot_id="S", resolved={"ANC-1"},
+                           records={"ANC-1": {"kind": "Anchor", "artifact": "ART-1"},
+                                    "ART-1": {"kind": "Artifact", "artifactKind": "spec"}})
+
+
+class GapRecordTest(unittest.TestCase):
+    def test_valid_record_and_status(self):
+        self.assertEqual(gap_record_issues(model(), GAP), [])
+        states = {lc: status(dict(GAP, lifecycle=lc)) for lc in ("draft", "reviewed", "approved", "deprecated")}
+        self.assertEqual(states, dict(draft="draft", reviewed="reviewed", approved="approved", deprecated="expired"))
+
+    def test_invalid_records(self):
+        m = model()
+        self.assertEqual(gap_record_issues(m, dict(GAP, extra=1)), ["invalid_schema"])
+        self.assertEqual(gap_record_issues(m, dict(GAP, id="gap-lower")), ["invalid_schema"])
+        self.assertEqual(gap_record_issues(m, dict(GAP, baseSnapshotId="X")), ["snapshot_or_profile"])
+        self.assertEqual(gap_record_issues(m, dict(GAP, sourceAnchorRefs=["ANC-9"])), ["unresolved_anchor"])
+        self.assertEqual(gap_record_issues(m, GAP, other_ids={"GAP-1"}), ["duplicate_id"])
+        self.assertEqual(gap_record_issues(m, dict(GAP, targets=[])), ["invalid_schema"])
+
+    def test_state_and_expiry(self):
+        state = gap_state(model(), GAP, DIGEST)
+        self.assertEqual((state.review, state.disposition, state.head, state.inspected_units),
+                         ("candidate", "open", None, ("U1",)))
+        self.assertIsNone(gap_state(model(), dict(GAP, lifecycle="deprecated"), DIGEST))
+        self.assertIsNone(gap_state(model(), dict(GAP, id="bad"), DIGEST))
+
+    def test_action_binding(self):
+        m = model()
+        self.assertEqual(gap_action_issues(m, ACTION, GAP, DIGEST), [])
+        for change in (dict(gapRevision=2), dict(gapDigest="b" * 64), dict(gapRef="GAP-2")):
+            self.assertEqual(gap_action_issues(m, dict(ACTION, **change), GAP, DIGEST), ["gap_version_mismatch"])
+        self.assertEqual(gap_action_issues(m, ACTION, dict(GAP, lifecycle="deprecated"), DIGEST), ["gap_expired"])
+        self.assertEqual(gap_action_issues(m, dict(ACTION, kind="GapRecord"), GAP, DIGEST), ["invalid_schema"])
+        self.assertEqual(gap_action_issues(m, dict(ACTION, action="approve"), GAP, DIGEST), ["invalid_schema"])
+
+    def test_action_applies_only_with_review(self):
+        state = gap_state(model(), GAP, DIGEST)
+        kwargs = dict(references={}, snapshot_id="S", rechecks={}, basis=dict(approvable=True))
+        same, applied = apply_action(state, ACTION, verify_review=lambda *_a, **_k: False, **kwargs)
+        self.assertEqual((same, applied), (state, False))
+        new, applied = apply_action(state, ACTION, verify_review=lambda *_a, **_k: True, **kwargs)
+        self.assertTrue(applied)
+        self.assertEqual((new.review, new.head), ("confirmed", "GACT-1"))
+
+    def test_gap_is_not_operation(self):
+        records = {"GAP-1": GAP, "OP-1": dict(kind="OperationDefinition", id="OP-1")}
+        self.assertEqual(operation_ref(records, "OP-1")["id"], "OP-1")
+        for ref, message in (("GAP-1", "gap_record_is_not_operation"), ("NOPE", "unresolved_operation")):
+            with self.assertRaisesRegex(ValueError, message):
+                operation_ref(records, ref)
+        catalog = CombinationCatalog(model(), [deepcopy(GAP)])
+        self.assertEqual(catalog.errors, {"GAP-1": "unknown_kind"})
+        self.assertIsNone(catalog.get("GAP-1", "OperationDefinition"))
+
+
+if __name__ == "__main__":
+    unittest.main()

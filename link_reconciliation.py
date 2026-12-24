@@ -1,0 +1,150 @@
+"""PRD-003: many-to-many link reconciliation across spec, RTL, pattern, SVA/checker, coverage and run results.
+
+Every edge is derived from loaded records. Forward (requirement -> target) and reverse
+(target -> requirement) indexes are built independently and compared; nothing is counted
+from constants. A category with no records is reported as 0, never inferred from RTL.
+"""
+from collections import defaultdict
+
+CATEGORIES = ("spec", "rtl", "pattern", "sva", "checker", "coverage", "result")
+_ART_CATEGORY = {"spec": "spec", "rtl": "rtl", "sva": "sva", "test": "checker", "coverage": "coverage"}
+
+
+def _edges(model):
+    """Return (edges, problems); edge = (requirement, category, target, via, anchors, version)."""
+    records = model.records
+    edges, problems = [], []
+
+    def artifact_edge(req, art_id, via, anchors, category=None):
+        art = records.get(art_id)
+        if not art or art.get("kind") != "Artifact":
+            problems.append(dict(code="TARGET-MISSING", requirement=req, target=art_id, via=via))
+            return
+        cat = category or _ART_CATEGORY.get(art.get("artifactKind"))
+        if cat is None:
+            problems.append(dict(code="KIND-UNMAPPED", requirement=req, target=art_id, via=via))
+            return
+        for anchor in anchors:
+            if anchor not in model.resolved:
+                problems.append(dict(code="ANCHOR-UNRESOLVED", requirement=req, target=anchor, via=via))
+        edges.append((req, cat, art_id, via, tuple(sorted(anchors)),
+                      (art.get("revision"), art.get("contentHash"))))
+
+    traces = [r for r in records.values() if r.get("kind") == "Trace"]
+    by_pattern = defaultdict(list)
+    for t in traces:
+        if t["from"]["id"] in records and records[t["from"]["id"]].get("kind") == "VerificationPattern":
+            by_pattern[t["from"]["id"]].append(t)
+    patterns = defaultdict(set)
+    for r in records.values():
+        if r.get("kind") != "Requirement":
+            continue
+        for anchor in r.get("sourceAnchors", []):
+            a = records.get(anchor)
+            if a:
+                artifact_edge(r["id"], a["artifact"], "sourceAnchors", [anchor])
+            else:
+                problems.append(dict(code="ANCHOR-UNRESOLVED", requirement=r["id"], target=anchor, via="sourceAnchors"))
+    for t in traces:
+        src, dst = t["from"]["id"], t["to"]["id"]
+        anchors = [a["anchorId"] for a in t.get("anchors", [])]
+        if t["relation"] == "implemented_by" and records.get(src, {}).get("kind") == "Requirement":
+            artifact_edge(src, dst, t["id"], anchors)
+        elif t["relation"] == "verified_by" and records.get(dst, {}).get("kind") == "VerificationPattern":
+            patterns[src].add(dst)
+            edges.append((src, "pattern", dst, t["id"], (), (records[dst].get("revision"), None)))
+    for req, pids in patterns.items():
+        for pid in sorted(pids):
+            for t in by_pattern.get(pid, []):
+                if t["relation"] in ("observed_by", "realized_by"):
+                    artifact_edge(req, t["to"]["id"], t["id"], [a["anchorId"] for a in t.get("anchors", [])])
+    for run in records.values():
+        if run.get("kind") != "EvidenceRun":
+            continue
+        for res in run.get("results", []):
+            for req in [q for q, pids in patterns.items() if res["patternId"] in pids]:
+                edges.append((req, "result", run["id"], res["patternId"] + "/" + res["checkpointId"], (),
+                              (run.get("revision"), res["status"])))
+        for cov in run.get("coverageMeasurements", []):
+            art = records.get(cov["artifactId"])
+            if records.get(cov["requirementId"], {}).get("kind") != "Requirement":
+                problems.append(dict(code="TARGET-MISSING", requirement=cov["requirementId"], target=cov["requirementId"], via=run["id"]))
+            if not art or art.get("kind") != "Artifact" or art.get("artifactKind") != "coverage":
+                problems.append(dict(code="TARGET-MISSING", requirement=cov["requirementId"], target=cov["artifactId"], via=run["id"]))
+            elif art.get("contentHash") != cov.get("contentHash"):
+                problems.append(dict(code="VERSION-MISMATCH", requirement=cov["requirementId"], target=cov["artifactId"], via=run["id"]))
+            edges.append((cov["requirementId"], "coverage", cov["artifactId"], run["id"], (),
+                          (run.get("revision"), cov.get("contentHash"))))
+    return edges, problems
+
+
+def _reverse_from_targets(model):
+    """Target-first walk over raw records, sharing no code path with _edges: {(requirement, category, target)}."""
+    records = model.records
+    traces = [r for r in records.values() if r.get("kind") == "Trace"]
+
+    def reqs_of_pattern(pid):
+        return {t["from"]["id"] for t in traces if t["relation"] == "verified_by" and t["to"]["id"] == pid}
+
+    found = set()
+    for art in records.values():
+        if art.get("kind") != "Artifact" or art.get("artifactKind") not in _ART_CATEGORY:
+            continue
+        cat = _ART_CATEGORY[art["artifactKind"]]
+        for r in records.values():
+            if r.get("kind") == "Requirement" and any(
+                    records.get(a, {}).get("artifact") == art["id"] for a in r.get("sourceAnchors", [])):
+                found.add((r["id"], cat, art["id"]))
+        for t in traces:
+            if t["to"]["id"] != art["id"]:
+                continue
+            src = t["from"]["id"]
+            if t["relation"] == "implemented_by" and records.get(src, {}).get("kind") == "Requirement":
+                found.add((src, cat, art["id"]))
+            elif t["relation"] in ("observed_by", "realized_by") and records.get(src, {}).get("kind") == "VerificationPattern":
+                found.update((q, cat, art["id"]) for q in reqs_of_pattern(src))
+    for run in records.values():
+        if run.get("kind") != "EvidenceRun":
+            continue
+        for res in run.get("results", []):
+            found.update((q, "result", run["id"]) for q in reqs_of_pattern(res["patternId"]))
+        for cov in run.get("coverageMeasurements", []):
+            found.add((cov["requirementId"], "coverage", cov["artifactId"]))
+    return found
+
+
+def reconcile(model):
+    edges, problems = _edges(model)
+    independent = _reverse_from_targets(model)
+    forward_keys = {(e[0], e[1], e[2]) for e in edges if e[1] != "pattern"}
+    for req, cat, target in sorted(forward_keys - independent):
+        problems.append(dict(code="REVERSE-MISSING", requirement=req, target=target, via=cat))
+    for req, cat, target in sorted(independent - forward_keys):
+        problems.append(dict(code="FORWARD-MISSING", requirement=req, target=target, via=cat))
+    forward = defaultdict(set)
+    reverse = defaultdict(set)
+    for req, cat, target, via, anchors, version in edges:
+        forward[(req, cat)].add((target, via))
+        reverse[(target, cat)].add((req, via))
+    forward_total = sum(len(v) for v in forward.values())
+    reverse_total = sum(len(v) for v in reverse.values())
+    for (req, cat), items in forward.items():
+        for target, via in items:
+            if (req, via) not in reverse[(target, cat)]:
+                problems.append(dict(code="REVERSE-MISSING", requirement=req, target=target, via=via))
+    for d in model.diagnostics:
+        if d.get("blocking"):
+            problems.append(dict(code="MODEL-" + d["ruleId"], target=d.get("entityId"), message=d["message"]))
+    counts = {c: len({e[2:4] + (e[0],) for e in edges if e[1] == c}) for c in CATEGORIES}
+    targets = {c: len({e[2] for e in edges if e[1] == c}) for c in CATEGORIES}
+    return dict(snapshotId=model.snapshot_id, profile=model.profile, edges=len(set(edges)),
+                counts=counts, distinctTargets=targets, forward=forward_total, reverse=reverse_total,
+                requirements=sorted({e[0] for e in edges}),
+                manyToMany=dict(
+                    requirementsWithMultipleTargets=sorted(
+                        {q for (q, c), v in forward.items() if len({t for t, _ in v}) > 1}),
+                    targetsWithMultipleRequirements=sorted(
+                        {t for (t, c), v in reverse.items() if len({q for q, _ in v}) > 1})),
+                problems=problems,
+                consistent=forward_total == reverse_total and not problems,
+                reverseOf={f"{t}|{c}": sorted(q for q, _ in v) for (t, c), v in reverse.items()})

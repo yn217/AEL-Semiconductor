@@ -34,6 +34,27 @@ class ReviewExportTest(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 review_export.write(path, data, "json")
 
+    def test_scope_pinned_and_reconciled(self):
+        data = review_export.pack(self.model, ["REQ-FIFO-003-A"])
+        req = self.model.records["REQ-FIFO-003-A"]
+        self.assertEqual(data["scope"]["requirementRevisions"], {"REQ-FIFO-003-A": req["revision"]})
+        self.assertEqual(data["exportStatus"], "generated")
+        self.assertEqual(data["approvalStatus"], "not_approved_by_export")
+        self.assertEqual(data["requirements"][0]["statement"], req["statement"])
+        j, c = review_export.render(data, "json"), review_export.render(data, "csv")
+        result = review_export.reconcile(j, c)
+        self.assertTrue(result["match"], result)
+        for u in data["unresolved"]:
+            self.assertIn(u["id"], c + j)
+
+    def test_reconcile_detects_dropped_row(self):
+        data = review_export.pack(self.model, ["REQ-FIFO-003-A"])
+        j, c = review_export.render(data, "json"), review_export.render(data, "csv")
+        lines = [l for l in c.splitlines(True) if ",trace," not in l]
+        result = review_export.reconcile(j, "".join(lines))
+        self.assertFalse(result["match"])
+        self.assertIn("trace", result["differences"])
+
     def test_unknown_requirement_rejected(self):
         with self.assertRaises(ValueError):
             review_export.pack(self.model, ["REQ-MISSING"])

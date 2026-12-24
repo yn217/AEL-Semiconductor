@@ -1,0 +1,162 @@
+"""docs/65 waiver helpers: candidate contract for 9.1 (WaiverScope, RiskRecord; not part of canonical schema v1)
+and 9.2 validity rules (pure functions)."""
+import json
+from datetime import datetime, timezone
+from functools import lru_cache
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+
+import model_loader as loader
+
+SCHEMA = Path(__file__).resolve().parent / "contracts/schemas/verification-waiver-candidate.schema.json"
+
+
+@lru_cache(maxsize=1)
+def validators():
+    schema = json.loads(SCHEMA.read_text("utf8"))
+    return {name: Draft202012Validator({"$ref": "#/$defs/" + name, "$defs": schema["$defs"]})
+            for name in ("waiverScope", "riskRecord")}
+
+
+def validate(name, obj):
+    """Raise ValueError for a schema violation or an unparsable expiresAt."""
+    error = next(validators()[name].iter_errors(obj), None)
+    if error:
+        raise ValueError(f"{error.json_path}: {error.message[:240]}")
+    if name == "riskRecord":
+        try:
+            loader.timestamp(obj["expiresAt"])
+        except ValueError as exc:
+            raise ValueError("$.expiresAt: not a date-time") from exc
+
+
+def evaluate(scope, risk, subject, now, *, approved=False, assumptions_confirmed=False):
+    """Return {state, effect}. Anything not proven stays unknown or leaves the original result untouched.
+
+    subject: {entityRef, ruleId, profileId, subjectDigest, instanceRef?, metricKind?} of the item under check.
+    now: timezone-aware datetime, compared in UTC. approved: approvalRef resolved to an approved Review.
+    """
+    validate("waiverScope", scope)
+    validate("riskRecord", risk)
+    if now.tzinfo is None:
+        raise ValueError("now must be timezone-aware")
+    for key in ("ruleId", "entityRef", "profileId"):
+        if subject.get(key) != scope[key]:
+            return {"state": "scope_mismatch:" + key, "effect": "none"}
+    for key in ("instanceRef", "metricKind"):
+        if key in scope and subject.get(key) != scope[key]:
+            return {"state": "scope_mismatch:" + key, "effect": "none"}
+    if subject.get("subjectDigest") != scope["subjectDigest"]:
+        return {"state": "reapproval_required", "effect": "none"}
+    if now.astimezone(timezone.utc) >= loader.timestamp(risk["expiresAt"]).astimezone(timezone.utc):
+        return {"state": "expired", "effect": "none"}
+    if not approved:
+        return {"state": "unapproved", "effect": "none"}
+    category = risk["category"]
+    if category == "not_applicable":
+        return {"state": "valid", "effect": "exclude_from_denominator"}
+    if category == "unreachable" and not assumptions_confirmed:
+        return {"state": "unknown", "effect": "none"}
+    return {"state": "valid", "effect": "risk_accepted"}
+
+
+CATEGORIES = ("not_applicable", "unreachable", "known_defect", "tool_limitation")
+REQUIRED = ("id", "ruleId", "targetId", "targetDigest", "profileId", "revision", "expiresAt")
+
+
+def parse_utc(text):
+    if not isinstance(text, str) or not text:
+        return None
+    try:
+        value = datetime.fromisoformat(text[:-1] + "+00:00" if text.endswith("Z") else text)
+    except ValueError:
+        return None
+    if value.tzinfo is None:
+        return None
+    return value.astimezone(timezone.utc)
+
+
+def _result(waiver, state, reasons, reapproval=False):
+    return {"waiverId": waiver.get("id"), "category": waiver.get("category"),
+            "state": state, "reasons": reasons, "reapprovalRequired": reapproval}
+
+
+def check_waiver(waiver, target, now, approvals=()):
+    """state: valid | invalid | expired | unknown. `now` must be tz-aware (fixed reference time)."""
+    if not isinstance(waiver, dict):
+        return _result({}, "unknown", ["waiver_not_object"])
+    missing = [k for k in REQUIRED if waiver.get(k) in (None, "")]
+    if missing:
+        state = "unknown" if missing == ["expiresAt"] else "invalid"
+        return _result(waiver, state, ["missing:" + k for k in missing])
+    if not isinstance(now, datetime) or now.tzinfo is None:
+        return _result(waiver, "unknown", ["reference_time_not_utc"])
+    category = waiver.get("category")
+    if category not in CATEGORIES:
+        return _result(waiver, "unknown", ["category_unknown"])
+    expires = parse_utc(waiver["expiresAt"])
+    if expires is None:
+        return _result(waiver, "invalid", ["expiresAt_unparseable"])
+    reasons, reapproval = [], False
+    if waiver["targetId"] != target.get("id"):
+        reasons.append("target_id_mismatch")
+    if waiver["ruleId"] != target.get("ruleId"):
+        reasons.append("rule_mismatch")
+    if waiver["profileId"] != target.get("profileId"):
+        reasons.append("profile_mismatch")
+    if waiver["targetDigest"] != target.get("digest"):
+        reasons.append("semantic_digest_changed")
+        reapproval = True
+    if waiver.get("instanceRef") is not None and waiver["instanceRef"] not in target.get("instances", ()):
+        reasons.append("instance_missing")
+    refs = waiver.get("evidenceRefs")
+    if refs is not None and not set(refs) <= set(target.get("evidenceIds", ())):
+        reasons.append("evidence_lost")
+        reapproval = True
+    if "assumptionDigest" in waiver and waiver["assumptionDigest"] != target.get("assumptionDigest"):
+        reasons.append("assumption_changed")
+        reapproval = True
+    ok = [a for a in approvals if a.get("id") == waiver.get("approvalRef")
+          and a.get("status") == "approved" and a.get("waiverId") == waiver["id"]
+          and a.get("revision") == waiver["revision"] and a.get("approver")
+          and a.get("category") == category]
+    if not ok:
+        reasons.append("approval_missing")
+    if reasons:
+        return _result(waiver, "invalid", reasons, reapproval)
+    if category == "unreachable":
+        gaps = []
+        if not waiver.get("assumptionDigest") or not target.get("assumptionDigest"):
+            gaps.append("unreachable_assumption_missing")
+        if not waiver.get("evidenceRefs"):
+            gaps.append("unreachable_evidence_missing")
+        if gaps:
+            return _result(waiver, "unknown", gaps)
+    if now.astimezone(timezone.utc) >= expires:
+        return _result(waiver, "expired", ["expired"])
+    return _result(waiver, "valid", [])
+
+
+def apply_waivers(items, checked):
+    """items: [{id, status}]; checked: [(waiver, check_waiver result)]."""
+    by_target = {}
+    for waiver, res in checked:
+        by_target.setdefault(waiver["targetId"], []).append(res)
+    rows, excluded = [], 0
+    for item in items:
+        row = {"id": item["id"], "status": item["status"], "excluded": False,
+               "riskAccepted": False, "waiverStates": []}
+        for res in by_target.get(item["id"], ()):
+            row["waiverStates"].append({"waiverId": res["waiverId"], "category": res["category"],
+                                        "state": res["state"], "reasons": res["reasons"]})
+            if res["state"] != "valid":
+                continue
+            if res["category"] == "not_applicable":
+                row["excluded"] = True
+            elif res["category"] == "known_defect":
+                row["riskAccepted"] = True
+        excluded += row["excluded"]
+        rows.append(row)
+    return {"rows": rows, "denominatorBefore": len(items), "denominatorAfter": len(items) - excluded,
+            "excluded": excluded, "riskAccepted": sum(r["riskAccepted"] for r in rows)}

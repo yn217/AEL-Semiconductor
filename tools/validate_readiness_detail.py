@@ -195,7 +195,7 @@ def main():
         report={"check":"readiness-detail-overlay-structure","structuralStatus":"FAIL",
                 "formalReadiness":"NOT_READY","errors":[str(exc)]}
     output=json.dumps(report,ensure_ascii=False,indent=2)+"\n"
-    print(output,end="")
+    print(json.dumps(report, ensure_ascii=True, indent=2))
     if args.output:
         args.output.write_text(output,encoding="utf-8")
     if report["structuralStatus"]=="FAIL":

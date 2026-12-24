@@ -56,6 +56,10 @@ DT-AT-06 条件追加・変更で新規行と旧承認の影響を差分表示�
 DT-AT-07 大規模展開の中断や部分評価を明示。架空のPASSや仕様を生成しない。
 DT-AT-08 不足のみ表示、2軸マトリクス、キーボード選択、CSV出力。実ブラウザで確認。
 
+CSV 出力は保存先選択 API が利用できる環境で、現在のフィルタの全ページを順次書き込む。
+中止・取得失敗時は書き込みを破棄する。API が利用できない環境では最大200行の部分出力を使用し、
+走査範囲と出力件数を表示する。
+
 ## 10. M2詳細実装契約（v0.18、レビュー対象）
 ### 10.1 型と不変条件
 Table: id, revision, componentRef, profileId, snapshotId, axes[], outputs[], rules[]。IDは空でない文字列、revisionは1以上。axes/outputsは各1以上、各配列内ID一意。Axis: id, label, phase(pre/sample/post), domainRef, partitions[]。Partition: id,label, predicateText, sourceAnchorRefs[], reviewState。M2のpredicateTextは説明であり実行しない。各partitionは人が排他性と全域性を確認する。未確認なら分母暫定。
@@ -77,4 +81,31 @@ DT-D01 重複ID/不明partition/空軸を拒否。DT-D02 literal 0、false、hol
 Reviewの有効性は19の規範に従いCoreが導出する。拡張型の承認対象と正式schemaはREV-02Aで確定する。入力のreviewStateだけで承認しない。
 
 ## v0.26 追加型の統一候補
+
+### ケースの手動判定
+
+セル詳細から適用範囲、到達可能性、刺激合法性を個別に記録できる。確認者、理由、解決済み Anchor ID を入力し、原文確認後に記録する。判定は snapshot・profile・候補版・ケースに固定し、競合時は再表示する。対象外のみ不足フィルタから除く。到達不能や禁止刺激だけでは除外しない。判定は実行証跡を生成しない。`python -B -m unittest discover -s tests -p test_decision_case_review.py` で検査する。
+
+### ローカル決定表候補の編集
+
+候補評価画面の「候補を編集」で条件軸・区分・出力・規則を編集できる。規則の条件は区分を複数選択し、期待値は出力ごとに編集する。JSON直接編集も利用できる。保存時に参照と規則を検査し、理由付きの版をローカル SQLite に追記する。保存候補は画面から再評価できる。元の仕様とプレビュー元ファイルは変更しない。元の版が変わった場合は明示的に再確認して保存する。候補の承認と正式な決定表への取り込みは未実装。フォームの限定回帰検査は `node tests/decision_editor.mjs`。
 [組合せ検証機械可読データ契約](combination-record-contract.md) と candidate schema を参照。旧フィールド列挙は設計経緯として保持し、候補実装では新契約を使用する。既存正本schema v1への正式統合は未完了。
+
+### 保存候補の差分
+
+「保存候補の差分」で条件座標の追加・削除件数と例、軸・出力・規則の変更、
+基準版のローカル承認を確認できる。座標は軸と区分の ID で比較する。
+例は各20件まで、変更詳細は各20件まで表示する。保存候補には基準版の承認を引き継がない。
+対象試験は `python -m unittest discover -s tests -p test_decision_diff.py`、
+`python -m unittest discover -s tests -p test_decision_drafts.py` と
+`python tests/browser_decision_rule_review.py` を使用する。
+
+### 決定表の検索
+
+ケース ID、軸 ID、区分 ID、出力 ID、適用規則 ID を部分一致で検索できる。
+区分フィルタと不足のみ表示を併用でき、検索・マトリクス・CSV は同じ範囲を使用する。
+一度の応答で最大1000行を走査する。一致が0件でも次の位置がある場合は「次へ」で走査を継続する。
+検索の限定試験は `python -B -m unittest discover -s tests -p test_decision_table.py` を使用する。
+
+決定表と2軸マトリクスは表内のTab停止位置を1箇所に保つ。矢印キーでセルを移動し、
+Enterで根拠を表示する。マトリクスの矢印移動は未登録セルを飛ばす。

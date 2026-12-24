@@ -1,0 +1,1059 @@
+import {createDecisionEditor} from './decision-editor.mjs'
+import {setupCombinationNavigation,takeCombinationResume} from '../../state/combination-navigation.mjs'
+
+const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
+const gapLabels={spec_missing:'仕様欠落',evidence_unconfirmed:'根拠未確認',conflict:'競合'}
+export function gapLabel(cell){return cell.gapKind?gapLabels[cell.gapKind]||cell.gapKind:null}
+const CSV_ROW_LIMIT=200n
+import {createEvaluationRun,describeEvaluation} from './decision-coverage.mjs'
+const CSV_PAGE_SIZE=100n
+const CSV_GAP_PAGES=10
+
+// Generated case IDs retain their full identity in selection and exports.
+export function displayCaseId(id){
+  const match=/^([A-Z][A-Z0-9_-]*-)([A-F0-9]{24,})$/.exec(id)
+  return match?match[1]+match[2].slice(0,8)+'…'+match[2].slice(-4):id
+}
+
+// Keep the table reachable in one Tab stop even for large pages. Arrow keys
+// move within the table, and pointer focus updates the next Tab entry point.
+function rovingFocus(container,selector){
+  const items=[...container.querySelectorAll(selector)]
+  let active=items[0]
+  for(const item of items)item.tabIndex=item===active?0:-1
+  container.onfocusin=event=>{
+    const item=event.target.closest(selector)
+    if(!item||!container.contains(item)||item===active)return
+    if(active)active.tabIndex=-1
+    active=item;active.tabIndex=0
+  }
+}
+
+// Gap pages can be empty while their cursor still advances. The server bounds
+// each gap scan to 1,000 source rows; stop after ten pages or 200 results.
+export function abortedExport(scanned,total,count){
+  const error=Error(interruptionMessage(scanned,total,count))
+  error.name='AbortError';error.progress={scanned,total,count}
+  return error
+}
+export function interruptionMessage(scanned,total,count){
+  const done=BigInt(scanned),all=total===null?null:BigInt(total)
+  if(all===null)return 'CSV 出力を中断しました。未評価: 全範囲（総数未取得）。'
+  return 'CSV 出力を中断しました（走査済み 0–'+done+' / '+all+' 行、出力 '+count+' 行）。未評価: '+
+    (done+1n)+'–'+all+' 行（'+(all-done)+' 行）。出力は破棄しました。'
+}
+export async function collectDecisionExport(fetchPage,gapsOnly,signal){
+  const rows=[]
+  let cursor=0n,total=0n,axes=[],outputs=[],complete=false,pages=0
+  while(rows.length<Number(CSV_ROW_LIMIT)&&pages<(gapsOnly?CSV_GAP_PAGES:2)){
+    if(signal.aborted)throw abortedExport(cursor,pages?total:null,BigInt(rows.length))
+    const size=CSV_ROW_LIMIT-BigInt(rows.length)<CSV_PAGE_SIZE?
+      CSV_ROW_LIMIT-BigInt(rows.length):CSV_PAGE_SIZE
+    const data=await fetchPage(cursor,size,gapsOnly)
+    if(signal.aborted)throw abortedExport(cursor,pages?total:null,BigInt(rows.length))
+    axes=data.axes;outputs=data.outputs
+    const count=BigInt(data.total)
+    if((pages&&count!==total)||count<cursor||data.rows.length>Number(size))
+      throw Error('CSV 出力のページ位置が無効です。')
+    total=count
+    rows.push(...data.rows);pages++
+    if(data.next===null){cursor=total;complete=true;break}
+    const next=BigInt(data.next)
+    if(next<=cursor||next>total)
+      throw Error('CSV 出力のページ位置が無効です。')
+    cursor=next
+  }
+  return {rows,axes,outputs,total,scanned:cursor,complete}
+}
+
+// Write one bounded page at a time. Gap pages may contain no rows while
+// advancing the cursor; they must still be followed to the end.
+export async function streamDecisionExport(fetchPage,write,gapsOnly,signal,onProgress=()=>{}){
+  let cursor=0n,total=null,count=0n,first=true
+  while(true){
+    if(signal.aborted)throw abortedExport(cursor,total,count)
+    const data=await fetchPage(cursor,CSV_PAGE_SIZE,gapsOnly)
+    if(signal.aborted)throw abortedExport(cursor,total,count)
+    const currentTotal=BigInt(data.total)
+    if((total!==null&&total!==currentTotal)||currentTotal<cursor||data.rows.length>Number(CSV_PAGE_SIZE))
+      throw Error('CSV 出力のページ位置が無効です。')
+    total=currentTotal
+    const next=data.next===null?total:BigInt(data.next)
+    if(next<cursor||next>total||(data.next!==null&&next===cursor))
+      throw Error('CSV 出力のページ位置が無効です。')
+    await write(buildDecisionCsv(data.axes,data.outputs,data.rows,{header:first}))
+    first=false
+    count+=BigInt(data.rows.length)
+    cursor=next
+    onProgress({scanned:cursor,total,count})
+    if(data.next===null)return {scanned:cursor,total,count}
+  }
+}
+// Evidence jumps are allowed only inside the snapshot and profile that produced the page.
+export function evidenceJumpBlock(data,snapshot){
+  if(!data)return '表示中の決定表を確認できないため、根拠へ移動できません。'
+  if(data.snapshotId!==snapshot.snapshotId)
+    return '決定表の版（'+data.snapshotId+'）が表示中の版（'+snapshot.snapshotId+'）と異なります。再読込してください。'
+  if(data.profileId!==snapshot.profileId)
+    return '決定表の profile（'+data.profileId+'）が表示中の profile（'+snapshot.profileId+'）と異なるため、根拠を開けません。'
+  return ''
+}
+export function evidenceLinkState(id,anchor,blocked){
+  return {text:id+(anchor?' · 原文へ':' · 根拠未解決'),disabled:!anchor||!!blocked}
+}
+export function relatedReviewLabel(reviewState){
+  return {approved:'承認済み',proposed:'候補'}[reviewState]||reviewState
+}
+export function valueLabel(value){
+  if(value.kind==='literal')return value.value.type+': '+value.value.value
+  if(value.kind==='expression')return value.text
+  return value.kind+(value.reason?' · '+value.reason:'')
+}
+export function rowHasGap(row){
+  return row.applicability!=='excluded'&&row.cells.some(cell=>cell.specificationState!=='defined')
+}
+export function formatDecisionCsvCell(value){
+  let text=String(value??'')
+  if(/^[=+\-@\t\r]/.test(text))text="'"+text
+  if(/[",\r\n]/.test(text))return '"'+text.replace(/"/g,'""')+'"'
+  return text
+}
+export function buildTwoAxisMatrix(rows,rowAxis,colAxis,outputId){
+  const rowValues=[...new Set(rows.map(row=>row.selections[rowAxis]??''))].sort()
+  const colValues=[...new Set(rows.map(row=>row.selections[colAxis]??''))].sort()
+  const cells=new Map()
+  for(const row of rows){
+    const r=row.selections[rowAxis]??'', c=row.selections[colAxis]??''
+    const key=r+'\0'+c
+    if(!cells.has(key))cells.set(key,{count:0,gapCount:0,states:{},items:[]})
+    const bucket=cells.get(key)
+    const cell=row.cells.find(item=>item.outputId===outputId)
+    const state=cell?.specificationState??'unknown'
+    bucket.count++
+    if(state!=='defined')bucket.gapCount++
+    bucket.states[state]=(bucket.states[state]||0)+1
+    bucket.items.push({row,cell})
+  }
+  return {rowValues,colValues,cells}
+}
+
+// Aggregate bounded server pages without retaining every row. Keep the first
+// evidence reference per cell so it can still open its original source.
+// stopSignal ends the scan early and keeps the pages already aggregated.
+export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,signal,start=0n,stopSignal,onProgress}){
+  const cells=new Map(),rowValues=new Set(),colValues=new Set()
+  let cursor=start,total=0n,complete=false,stopped=false
+  for(let page=0;page<100&&cursor-start<10000n;page++){
+    if(signal.aborted)throw Error('マトリクス集計を中止しました。')
+    if(stopSignal?.aborted){stopped=true;break}
+    const pending=fetchPage(cursor)
+    pending.catch(()=>{})
+    const data=stopSignal?await Promise.race([pending,new Promise(resolve=>{
+      if(stopSignal.aborted)resolve(null);else stopSignal.addEventListener('abort',()=>resolve(null),{once:true})
+    })]):await pending
+    if(signal.aborted)throw Error('マトリクス集計を中止しました。')
+    if(stopSignal?.aborted||data===null){stopped=true;break}
+    const count=BigInt(data.total)
+    if((page&&count!==total)||count<cursor)throw Error('マトリクスのページ位置が無効です。')
+    total=count
+    for(const row of data.rows){
+      const r=row.selections[rowAxis]??'',c=row.selections[colAxis]??''
+      rowValues.add(r);colValues.add(c)
+      const key=r+'\0'+c
+      if(!cells.has(key))cells.set(key,{count:0,gapCount:0,states:{},first:null,anchors:null,relatedLinks:null})
+      const bucket=cells.get(key),cell=row.cells.find(item=>item.outputId===outputId)
+      const state=row.applicability==='excluded'?'excluded':cell?.specificationState??'unknown'
+      bucket.count++;bucket.gapCount+=state==='defined'||state==='excluded'?0:1
+      bucket.states[state]=(bucket.states[state]||0)+1
+      if(!bucket.first&&cell){
+        bucket.first=cell;bucket.row=row;bucket.anchors=data.anchors;bucket.relatedLinks=data.relatedLinks
+      }
+    }
+    if(data.next===null){cursor=total;complete=true;break}
+    const next=BigInt(data.next)
+    if(next<=cursor||next>total)throw Error('マトリクスのページ位置が無効です。')
+    cursor=next
+    onProgress?.(cursor,total)
+  }
+  return {cells,rowValues:[...rowValues],colValues:[...colValues],start,scanned:cursor,total,complete,stopped}
+}
+export function decisionRowDisplay(row,axes){
+  return {
+    caseId:row.id,
+    shortId:displayCaseId(row.id),
+    axes:axes.map(axis=>row.selections[axis]),
+    cells:row.cells.map(cell=>({outputId:cell.outputId,state:cell.specificationState,
+      stateLabel:stateLabels[cell.specificationState]||cell.specificationState,
+      gapKind:cell.gapKind??null,gapLabel:gapLabel(cell),
+      expectation:cell.expectationCandidates.map(valueLabel).join(' / '),
+      text:(gapLabel(cell)||stateLabels[cell.specificationState]||cell.specificationState)+' · '+
+        (cell.expectationCandidates.map(valueLabel).join(' / ')||'根拠なし')}))
+  }
+}
+export function buildDecisionCsv(axes,outputs,rows,{header=true}={}){
+  const columns=['caseId',...axes,...outputs.flatMap(id=>[id+':state',id+':expectation']),'hasGap']
+  const lines=header?[columns.map(formatDecisionCsvCell).join(',')]:[]
+  for(const row of rows){
+    const byOutput=new Map(row.cells.map(cell=>[cell.outputId,cell]))
+    const values=[row.id,...axes.map(axis=>row.selections[axis]??'')]
+    for(const output of outputs){
+      const cell=byOutput.get(output)
+      values.push(cell?.specificationState??'unknown')
+      values.push(cell?.expectationCandidates?.map(valueLabel).join(' / ')||'')
+    }
+    values.push(rowHasGap(row)?'true':'false')
+    lines.push(values.map(formatDecisionCsvCell).join(','))
+  }
+  return (header?'\ufeff':'')+(lines.length?lines.join('\r\n')+'\r\n':'')
+}
+
+export function approvalImpactLines(value){
+  const lines=['変更された承認済み規則 '+value.changedRulesCount+' 件 · '+value.changedRules.join(', ')+
+    (value.domainOrOutputsChanged?' · 条件領域または出力が変更されています。':'')]
+  const count=Number(value.coverageChangedRulesCount||0)
+  if(count>0){
+    const ids=value.coverageChangedRules||[]
+    lines.push('軸の変更で適用範囲が変わる承認済み規則 '+count+' 件 · '+ids.join(', ')+(count>ids.length?' …':'')+
+      ' · 規則自体は未変更ですが、再レビューが必要です。')
+  }
+  return lines
+}
+
+export function setupDecisionPreview(button,{request,snapshot}){
+  const dialog=document.createElement('dialog')
+  dialog.className='decision-preview'
+  dialog.setAttribute('aria-label','決定表の候補評価')
+  dialog.innerHTML='<header><strong>決定表の候補評価</strong><button data-close>閉じる</button></header>'+
+    '<p>未承認の仕様候補。実行結果や検証合格を表しません。</p><p role="status"></p>'+
+    '<div class="decision-filters"><label>条件軸 <select data-axis></select></label>'+
+    '<label>区分を検索 <input data-value list="decision-values"><datalist id="decision-values"></datalist></label>'+
+    '<button data-add>絞り込む</button><button data-clear>条件を解除</button>'+
+    '<label><input type="checkbox" data-gaps-only> 不足のみ表示（最大1000行ずつ走査）</label>'+
+    '<button data-export-csv>CSV 出力</button><button data-cancel-csv hidden>CSV 中断</button><button data-edit>候補を編集</button><button data-diff>保存候補の差分</button>'+
+    '<label><input type="checkbox" data-draft-view> 保存候補を表示</label><span data-filters></span></div>'+
+    '<form class="decision-filters" data-search-form><label>ケース・軸・出力・規則を検索 '+
+    '<input data-search maxlength="128" type="search"></label><button type="submit">検索</button>'+
+    '<button type="button" data-search-clear>検索解除</button><span>最大1000行ずつ走査</span></form>'+
+    '<div class="decision-filters"><label><input type="checkbox" data-matrix-toggle> 2軸マトリクス</label>'+
+    '<label>行軸 <select data-matrix-row></select></label>'+
+    '<label>列軸 <select data-matrix-col></select></label>'+
+    '<label>出力 <select data-matrix-output></select></label></div>'+
+    '<p>Ctrl で複数選択、Shift で範囲選択できます。列境界はドラッグまたは矢印キーで調整します。</p>'+
+    '<div class="decision-scroll"><table role="grid"><colgroup></colgroup><thead></thead><tbody></tbody></table></div>'+
+    '<nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'+
+    '<nav data-matrix-nav hidden><button data-matrix-prev>前の集計範囲</button><button data-matrix-next>次の集計範囲</button><button data-matrix-stop disabled>集計を中断</button></nav>'+
+    '<nav data-axis-nav hidden><button data-row-prev>行軸 −</button><button data-row-next>行軸 ＋</button>'+
+    '<button data-col-prev>列軸 −</button><button data-col-next>列軸 ＋</button></nav>'+
+    '<section data-detail aria-label="セルの根拠"></section>'
+  document.body.append(dialog)
+  setupCombinationNavigation(dialog,'decision')
+  const diffDialog=document.createElement('dialog')
+  diffDialog.className='decision-preview'
+  diffDialog.setAttribute('aria-label','決定表候補の差分')
+  diffDialog.innerHTML='<header><strong>決定表候補の差分</strong><button data-close>閉じる</button></header><section data-content role="status"></section>'
+  document.body.append(diffDialog)
+  let diffTicket=0
+  diffDialog.addEventListener('close',()=>diffTicket++)
+  diffDialog.querySelector('[data-close]').onclick=()=>diffDialog.close()
+  dialog.querySelector('[data-diff]').onclick=async()=>{
+    const ticket=++diffTicket, content=diffDialog.querySelector('[data-content]')
+    content.textContent='読み込み中…';diffDialog.showModal()
+    try{
+      const query=new URLSearchParams({snapshot:snapshot.snapshotId})
+      const options={headers:{'X-SAEL-Session':snapshot.session||''}}
+      const draft=await request('/api/v1/decision-draft?'+query,options)
+      if(!draft.ok)throw Error('候補を取得できません。')
+      const context=await draft.json()
+      if(!context.revision||context.stale)throw Error('現行版の保存候補がありません。')
+      query.set('diff',String(context.revision))
+      const response=await request('/api/v1/decision-draft?'+query,options)
+      if(!response.ok)throw Error('候補の版が変わりました。')
+      const diff=await response.json()
+      if(ticket!==diffTicket)return
+      content.replaceChildren()
+      const summary=document.createElement('p')
+      summary.textContent='候補版 '+diff.revision+' · 追加座標 '+diff.newCoordinates.count+' · 削除座標 '+diff.removedCoordinates.count
+      content.append(summary)
+      if(diff.titleChange){
+        const title=document.createElement('p');title.textContent='表題: '+diff.titleChange.before+' → '+diff.titleChange.after;content.append(title)
+      }
+      for(const [label,rows] of [['追加座標の例',diff.newCoordinates],['削除座標の例',diff.removedCoordinates]]){
+        if(rows.count==='0')continue
+        const heading=document.createElement('h3');heading.textContent=label+(rows.truncated?'（先頭20件）':'')
+        const pre=document.createElement('pre');pre.textContent=JSON.stringify(rows.examples,null,2);content.append(heading,pre)
+      }
+      for(const [kind,changes] of Object.entries(diff.changes)){
+        const groups=[['追加',changes.added],['削除',changes.removed],['変更',changes.changed]].filter(([,group])=>group.count)
+        if(!groups.length)continue
+        const heading=document.createElement('h3');heading.textContent={axes:'条件軸',outputs:'出力',rules:'規則'}[kind]
+        content.append(heading)
+        for(const [label,group] of groups){
+          const details=document.createElement('details'), summary=document.createElement('summary')
+          summary.textContent=label+' '+group.count+' 件'
+          const ids=document.createElement('p');ids.textContent=group.ids.join(', ')+(group.count>group.ids.length?' …':'')
+          details.append(summary,ids)
+          if(label==='変更')for(const detail of changes.details){
+            const item=document.createElement('details'), name=document.createElement('summary')
+            name.textContent=detail.id;item.append(name)
+            if(detail.omitted){const p=document.createElement('p');p.textContent='詳細はサイズ上限のため省略されました。';item.append(p)}
+            else for(const [field,value] of Object.entries(detail.fields)){
+              const p=document.createElement('p'), pre=document.createElement('pre')
+              p.textContent=field;pre.textContent='変更前\n'+JSON.stringify(value.before,null,2)+'\n変更後\n'+JSON.stringify(value.after,null,2)
+              item.append(p,pre)
+            }
+            details.append(item)
+          }
+          content.append(details)
+        }
+      }
+      const note=document.createElement('p')
+      note.textContent='基準版の承認 '+diff.baseApprovals.count+' 件 · '+diff.baseApprovals.ids.join(', ')+' · '+diff.approvalNote
+      content.append(note)
+      if(diff.approvalImpact){
+        for(const text of approvalImpactLines(diff.approvalImpact)){
+          const impact=document.createElement('p');impact.textContent=text;content.append(impact)
+        }
+      }
+    }catch(error){if(ticket===diffTicket)content.textContent=error.message}
+  }
+  const editor=document.createElement('dialog')
+  editor.className='decision-preview'
+  editor.setAttribute('aria-label','決定表のローカル候補編集')
+  editor.innerHTML='<header><strong>決定表のローカル候補</strong><button data-close>閉じる</button></header>'+
+    '<p>仕様原文と候補元ファイルは変更しません。保存しても承認されません。</p>'+
+    '<section data-editor-form></section>'+
+    '<label hidden>条件軸・出力・規則（JSON）<textarea data-table rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea></label>'+
+    '<label>変更理由 <input data-reason maxlength="2000"></label>'+
+    '<button data-rebase hidden>現行版を基準に再確認</button><button data-save>候補を保存</button><p role="status"></p>'
+  document.body.append(editor)
+  let draftContext=null
+  const draftStatus=editor.querySelector('[role=status]'), draftText=editor.querySelector('[data-table]')
+  const candidateEditor=createDecisionEditor(editor.querySelector('[data-editor-form]'),draftText)
+  const saveDraft=editor.querySelector('[data-save]')
+  const rebaseDraft=editor.querySelector('[data-rebase]')
+  let rebasing=false
+  const draftView=dialog.querySelector('[data-draft-view]')
+  let draftRevision=null
+  dialog.querySelector('[data-edit]').onclick=async()=>{
+    draftContext=null;rebasing=false;rebaseDraft.hidden=true;saveDraft.disabled=true;draftText.value=''
+    editor.querySelector('[data-reason]').value=''
+    draftStatus.textContent='候補を読み込み中…';editor.showModal()
+    try{
+      const response=await request('/api/v1/decision-draft?'+new URLSearchParams({snapshot:snapshot.snapshotId}),{
+        headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('候補を取得できません。')
+      draftContext=await response.json()
+      candidateEditor.load(draftContext.table)
+      draftStatus.textContent=draftContext.stale?'元の版が変わっています。候補を再確認してください。':
+        '候補版 '+draftContext.revision
+      saveDraft.disabled=!!draftContext.stale
+      rebaseDraft.hidden=!draftContext.stale
+    }catch(error){draftStatus.textContent=error.message}
+  }
+  editor.querySelector('[data-close]').onclick=()=>editor.close()
+  rebaseDraft.onclick=()=>{
+    if(!draftContext?.stale)return
+    draftContext.baseDigest=draftContext.currentBaseDigest
+    rebasing=true;rebaseDraft.hidden=true;saveDraft.disabled=false
+    draftStatus.textContent='現行の原文と候補を照合し、変更理由を入力して保存してください。'
+  }
+  saveDraft.onclick=async()=>{
+    if(!draftContext)return
+    saveDraft.disabled=true
+    try{
+      const table=candidateEditor.read(),reason=editor.querySelector('[data-reason]').value
+      if(!reason.trim())throw Error('変更理由を入力してください。')
+      const response=await request('/api/v1/decision-draft',{method:'POST',headers:{
+        'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshotId:snapshot.snapshotId,baseDigest:draftContext.baseDigest,
+          revision:draftContext.revision,table,reason,rebase:rebasing})})
+      if(!response.ok)throw Error(response.status===409?'版が変わりました。閉じて開き直してください。':'候補を保存できません。JSONと参照を確認してください。')
+      draftContext=await response.json()
+      rebasing=false
+      draftStatus.textContent='候補版 '+draftContext.revision+' を保存しました。未承認です。'
+      draftRevision=draftContext.revision
+      draftView.checked=true
+      digest=null;reviewDigest=null;history.length=0;filters.clear()
+      editor.close();page(0n)
+    }catch(error){draftStatus.textContent=error.message}
+    finally{saveDraft.disabled=false}
+  }
+  const status=dialog.querySelector('[role=status]'), head=dialog.querySelector('thead')
+  const body=dialog.querySelector('tbody'), detail=dialog.querySelector('[data-detail]')
+  dialog.addEventListener('keydown',event=>{
+    if(event.key!=='Escape'||!detail.childNodes.length)return
+    event.preventDefault();event.stopPropagation()
+    const current=body.querySelector('[aria-selected="true"]')
+    for(const cell of body.querySelectorAll('[aria-selected="true"]'))cell.setAttribute('aria-selected','false')
+    selected.clear();pivot=null;retainedCell=null;detail.replaceChildren()
+    current?.focus()
+  })
+  const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
+  const gapsOnly=dialog.querySelector('[data-gaps-only]'), exportCsv=dialog.querySelector('[data-export-csv]'), cancelCsv=dialog.querySelector('[data-cancel-csv]')
+  const searchInput=dialog.querySelector('[data-search]')
+  let search=''
+  dialog.querySelector('[data-search-form]').onsubmit=event=>{
+    event.preventDefault();search=searchInput.value.trim();page(0n)
+  }
+  dialog.querySelector('[data-search-clear]').onclick=()=>{searchInput.value='';search='';page(0n)}
+  const matrixToggle=dialog.querySelector('[data-matrix-toggle]')
+  const matrixRow=dialog.querySelector('[data-matrix-row]')
+  const matrixCol=dialog.querySelector('[data-matrix-col]')
+  const matrixOutput=dialog.querySelector('[data-matrix-output]')
+  let controller=null, exportController=null, cancelled=null, matrixController=null, matrixData=null, matrixStop=null
+  const matrixRun=createEvaluationRun()
+  let offset=0n, following=null, digest=null, reviewDigest=null, lastData=null
+  const ruleDialog=document.createElement('dialog')
+  ruleDialog.className='decision-preview'
+  ruleDialog.setAttribute('aria-label','決定規則の候補レビュー')
+  ruleDialog.innerHTML='<header><strong>決定規則の候補レビュー</strong><button data-close>閉じる</button></header>'+
+    '<p>原文と期待を確認してください。ローカル候補の評価にのみ反映します。</p>'+
+    '<section data-rule></section><section data-anchors></section>'+
+    '<label>確認者 <input data-reviewer maxlength="100"></label>'+
+    '<label>理由 <textarea data-reason maxlength="2000"></textarea></label>'+
+    '<button data-approve>候補を承認</button><button data-reject>候補を却下</button><p data-message role="status"></p>'
+  document.body.append(ruleDialog)
+  const compareDialog=document.createElement('dialog')
+  compareDialog.className='decision-preview rule-comparison'
+  compareDialog.setAttribute('aria-label','適用規則の比較')
+  compareDialog.innerHTML='<header><strong>適用規則の比較</strong><button data-close>閉じる</button></header>'+
+    '<p data-status role="status"></p><div data-cards></div>'
+  document.body.append(compareDialog)
+  let compareTicket=0
+  compareDialog.addEventListener('close',()=>compareTicket++)
+  compareDialog.querySelector('[data-close]').onclick=()=>compareDialog.close()
+  async function compareRules(ids){
+    const ticket=++compareTicket, cards=compareDialog.querySelector('[data-cards]')
+    const status=compareDialog.querySelector('[data-status]')
+    cards.replaceChildren();status.textContent='読み込み中…';compareDialog.showModal()
+    const list=ids.slice(0,8)
+    for(const id of list){
+      try{
+        const query=new URLSearchParams({snapshot:snapshot.snapshotId,rule:id})
+        if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
+        const response=await request('/api/v1/decision-rule-review?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('規則を取得できません。')
+        const ctx=await response.json()
+        if(ticket!==compareTicket||!compareDialog.open)return
+        if(ctx.snapshotId!==snapshot.snapshotId||ctx.previewDigest!==digest)throw Error('候補の版が変わりました。')
+        const card=document.createElement('section'), heading=document.createElement('strong')
+        heading.textContent=id+' · 優先順位 '+(ctx.rule.priority??'未定義');card.append(heading)
+        const value=document.createElement('pre');value.textContent=JSON.stringify(ctx.rule.expectations,null,2);card.append(value)
+        for(const [anchorId,anchor] of Object.entries(ctx.anchors)){
+          const label=document.createElement('small');label.textContent=anchorId;card.append(label)
+          if(anchor.excerpt!==undefined){const pre=document.createElement('pre');pre.textContent=anchor.excerpt;card.append(pre)}
+        }
+        const review=document.createElement('button');review.textContent='規則をレビュー'
+        review.onclick=()=>{compareDialog.close();openRuleReview(id)};card.append(review);cards.append(card)
+      }catch(error){if(ticket!==compareTicket)return;status.textContent=id+' · '+error.message;return}
+    }
+    status.textContent=ids.length>8?'先頭8件を表示しています。':'規則と根拠を比較してください。'
+  }
+  const ruleEl=name=>ruleDialog.querySelector('[data-'+name+']')
+  let ruleContext=null,ruleTicket=0
+  ruleDialog.addEventListener('close',()=>{ruleTicket++;ruleContext=null})
+  ruleEl('close').onclick=()=>ruleDialog.close()
+  async function openRuleReview(id){
+    const ticket=++ruleTicket
+    ruleContext=null
+    ruleEl('rule').replaceChildren();ruleEl('anchors').replaceChildren()
+    ruleEl('reviewer').value=ruleEl('reason').value=''
+    ruleEl('approve').disabled=ruleEl('reject').disabled=true
+    ruleEl('message').textContent='読み込み中…'
+    ruleDialog.showModal()
+    try{
+      const query=new URLSearchParams({snapshot:snapshot.snapshotId,rule:id})
+      if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
+      const response=await request('/api/v1/decision-rule-review?'+query,{headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('規則を取得できません。')
+      const ctx=await response.json()
+      if(!ruleDialog.open||ticket!==ruleTicket)return
+      if(ctx.snapshotId!==snapshot.snapshotId||ctx.previewDigest!==digest)throw Error('候補の版が変わりました。')
+      ruleContext=ctx
+      const pre=document.createElement('pre');pre.textContent=JSON.stringify(ctx.rule,null,2);ruleEl('rule').append(pre)
+      for(const [id,anchor] of Object.entries(ctx.anchors)){
+        const item=document.createElement('div')
+        const b=document.createElement('button');b.textContent=id+' · 原文へ'
+        b.onclick=()=>{
+          ruleDialog.close();dialog.close()
+          window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+            artifact:anchor.artifact,span:anchor.span,search:true}}))
+        }
+        item.append(b)
+        if(anchor.excerpt!==undefined){
+          const pre=document.createElement('pre');pre.textContent=anchor.excerpt;item.append(pre)
+        }else if(anchor.excerptUnavailable){
+          const note=document.createElement('small');note.textContent='抜粋を取得できません。原文を確認してください。';item.append(note)
+        }
+        ruleEl('anchors').append(item)
+      }
+      if(Object.keys(ctx.anchors).length>12){
+        const note=document.createElement('p');note.textContent='抜粋は先頭12件までです。残りは原文へ移動して確認できます。';ruleEl('anchors').append(note)
+      }
+      ruleEl('message').textContent=ctx.review?ctx.review.decision+' · '+ctx.review.reviewer+' · '+ctx.review.reason:'未レビュー'
+      if(ctx.unresolved.length)ruleEl('message').textContent+=' · 根拠未解決 '+ctx.unresolved.join(', ')
+      ruleEl('approve').disabled=!!ctx.unresolved.length||!ctx.rule.sourceAnchorRefs.length||
+        Object.values(ctx.rule.expectations).some(v=>!v.sourceAnchorRefs.length)
+      ruleEl('reject').disabled=false
+    }catch(error){if(ticket===ruleTicket)ruleEl('message').textContent=error.message}
+  }
+  async function submitRule(decision){
+    if(!ruleContext)return
+    const reviewer=ruleEl('reviewer').value.trim(),reason=ruleEl('reason').value.trim()
+    if(!reviewer||!reason){ruleEl('message').textContent='確認者と理由を入力してください。';return}
+    const ctx=ruleContext
+    ruleEl('approve').disabled=ruleEl('reject').disabled=true
+    try{
+      const response=await request('/api/v1/decision-rule-review',{method:'POST',headers:{
+        'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshotId:snapshot.snapshotId,previewDigest:ctx.previewDigest,
+          draftRevision:ctx.draftRevision,ruleId:ctx.rule.id,revision:ctx.review?.revision||0,decision,reviewer,reason})})
+      if(!response.ok)throw Error(response.status===409?'版が変わりました。開き直してください。':'候補レビューを保存できません。')
+      ruleDialog.close();reviewDigest=null;page(0n)
+    }catch(error){ruleEl('message').textContent=error.message}
+    finally{ruleEl('approve').disabled=!!ctx.unresolved.length||!ctx.rule.sourceAnchorRefs.length||
+      Object.values(ctx.rule.expectations).some(v=>!v.sourceAnchorRefs.length);ruleEl('reject').disabled=false}
+  }
+  ruleEl('approve').onclick=()=>submitRule('approved')
+  ruleEl('reject').onclick=()=>submitRule('rejected')
+  const matrixHistory=[]
+  let matrixStart=0n
+  const matrixNav=dialog.querySelector('[data-matrix-nav]')
+  const matrixStopButton=dialog.querySelector('[data-matrix-stop]')
+  const matrixPrev=dialog.querySelector('[data-matrix-prev]'),matrixNext=dialog.querySelector('[data-matrix-next]')
+  const axisNav=dialog.querySelector('[data-axis-nav]')
+  let rowOffset=0,colOffset=0
+  for(const [name,dr,dc] of [['row-prev',-32,0],['row-next',32,0],['col-prev',0,-32],['col-next',0,32]]){
+    dialog.querySelector('[data-'+name+']').onclick=()=>{
+      rowOffset=Math.max(0,rowOffset+dr);colOffset=Math.max(0,colOffset+dc)
+      if(lastData&&matrixData)renderRows(lastData,offset)
+    }
+  }
+  const axisSelect=dialog.querySelector('[data-axis]'), valueInput=dialog.querySelector('[data-value]')
+  const filters=new Map(), widths=new Map(), selected=new Map()
+  let partitions={}, pivot=null, axisSignature=null, retainedCell=null
+  const table=dialog.querySelector('table'), cols=table.querySelector('colgroup')
+  function suggestions(){
+    const term=valueInput.value.toLocaleLowerCase(),matches=[]
+    for(const value of partitions[axisSelect.value]||[]){
+      if(value.toLocaleLowerCase().includes(term))matches.push(value)
+      if(matches.length===100)break
+    }
+    dialog.querySelector('#decision-values').replaceChildren(...matches.map(value=>{
+      const option=document.createElement('option');option.value=value;return option
+    }))
+  }
+  function options(){
+    valueInput.value=''
+    valueInput.setCustomValidity('')
+    suggestions()
+  }
+  function filterLabels(){
+    const box=dialog.querySelector('[data-filters]');box.replaceChildren()
+    for(const [axis,value] of filters){
+      const chip=document.createElement('button');chip.textContent=axis+' = '+value+' ×'
+      chip.onclick=()=>{filters.delete(axis);filterLabels();page(0n)};box.append(chip)
+    }
+    dialog.querySelector('[data-clear]').disabled=!filters.size
+  }
+  axisSelect.onchange=options
+  dialog.querySelector('[data-add]').onclick=()=>{
+    const axis=axisSelect.value,value=valueInput.value
+    if(!(partitions[axis]||[]).includes(value)){valueInput.setCustomValidity('区分を一覧から選択してください。');valueInput.reportValidity();return}
+    valueInput.setCustomValidity('');filters.set(axis,value);filterLabels();page(0n)
+  }
+  valueInput.oninput=()=>{valueInput.setCustomValidity('');suggestions()}
+  dialog.querySelector('[data-clear]').onclick=()=>{filters.clear();filterLabels();page(0n)}
+  function columnWidths(){
+    let total=0
+    for(const [i,col] of [...cols.children].entries()){
+      const width=widths.get(i)||150;col.style.width=width+'px';total+=width
+    }
+    table.style.width=total+'px'
+    table.style.setProperty('--decision-id-width',(widths.get(0)||150)+'px')
+  }
+  function resizeHandle(th,i){
+    const handle=document.createElement('span')
+    handle.className='decision-resize';handle.tabIndex=0;handle.setAttribute('role','separator')
+    handle.setAttribute('aria-label',th.textContent+' 列幅');handle.setAttribute('aria-orientation','vertical')
+    function width(value){widths.set(i,Math.max(80,Math.min(600,value)));columnWidths()}
+    handle.onpointerdown=event=>{
+      const start=event.clientX,original=widths.get(i)||150
+      handle.setPointerCapture(event.pointerId)
+      handle.onpointermove=e=>width(original+e.clientX-start)
+      handle.onlostpointercapture=()=>{handle.onpointermove=null}
+    }
+    handle.onkeydown=event=>{
+      if(!['ArrowLeft','ArrowRight'].includes(event.key))return
+      event.preventDefault();width((widths.get(i)||150)+(event.key==='ArrowRight'?16:-16))
+    }
+    th.append(handle)
+  }
+  function selectCell(td,row,col,event,show){
+    const key=row+':'+col
+    if(event.shiftKey&&pivot){
+      selected.clear()
+      for(let r=Math.min(row,pivot.row);r<=Math.max(row,pivot.row);r++)
+        for(let c=Math.min(col,pivot.col);c<=Math.max(col,pivot.col);c++){
+          const element=body.rows[r]?.cells[c]
+          if(element)selected.set(r+':'+c,element)
+        }
+    }else{
+      if(!event.ctrlKey&&!event.metaKey)selected.clear()
+      if((event.ctrlKey||event.metaKey)&&selected.has(key))selected.delete(key)
+      else selected.set(key,td)
+      pivot={row,col}
+    }
+    for(const cell of body.querySelectorAll('td'))cell.setAttribute('aria-selected','false')
+    for(const cell of selected.values())cell.setAttribute('aria-selected','true')
+    if(selected.size===1&&selected.has(key)){
+      show()
+      retainedCell={id:td.parentElement.dataset.caseId,col,nodes:[...detail.childNodes]}
+    }
+    else{
+      retainedCell=null
+      detail.replaceChildren()
+      const summary=document.createElement('strong');summary.textContent=selected.size+' セル選択中';detail.append(summary)
+    }
+  }
+  const size=20n
+  function inspect(cell,anchors,relatedLinks,row){
+    detail.replaceChildren()
+    const title=document.createElement('strong')
+    title.textContent=cell.outputId+' · '+(stateLabels[cell.specificationState]||cell.specificationState)+(gapLabel(cell)?' · '+gapLabel(cell):'')
+    detail.append(title)
+    const blocked=evidenceJumpBlock(lastData,snapshot)
+    if(blocked){
+      const notice=document.createElement('p');notice.setAttribute('role','alert');notice.textContent=blocked;detail.append(notice)
+    }
+    // Reopening the table resumes the same page, filters and cell.
+    const evidenceJump=target=>{
+      if(evidenceJumpBlock(lastData,snapshot))return
+      button.dataset.resumeCombination='1'
+      dialog.close()
+      window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:target}))
+    }
+    if(row){
+      const form=document.createElement('form'), heading=document.createElement('strong')
+      heading.textContent='ケースの手動判定 · '+row.id;form.append(heading)
+      const evaluation=document.createElement('small')
+      evaluation.textContent='評価版 '+(row.evaluationDigest||'未取得');form.append(evaluation)
+      const fields={applicability:['unknown','applicable','excluded'],
+        reachability:['unknown','reachable','unreachable'],stimulusLegality:['unknown','allowed','forbidden']}
+      const labels={applicability:'適用範囲',reachability:'到達可能性',stimulusLegality:'刺激合法性'}
+      const values={}, prior=row.classificationReview
+      for(const [key,options] of Object.entries(fields)){
+        const label=document.createElement('label'), select=document.createElement('select')
+        label.textContent=labels[key]+' ';for(const value of options)select.add(new Option(value,value))
+        select.value=row[key]||'unknown';values[key]=select;label.append(select);form.append(label)
+      }
+      function input(labelText,value,limit){
+        const label=document.createElement('label'), field=document.createElement('input')
+        label.textContent=labelText+' ';field.value=value||'';field.maxLength=limit
+        label.append(field);form.append(label);return field
+      }
+      const refs=input('根拠 Anchor ID（カンマ区切り）',prior?.anchorRefs?.join(',')||'',4096)
+      for(const id of prior?.anchorRefs||[]){
+        const anchor=anchors[id]
+        if(!anchor)continue
+        const link=document.createElement('button');link.type='button';link.textContent=id+' · 原文へ'
+        link.disabled=!!blocked
+        link.onclick=()=>evidenceJump({artifact:anchor.artifact,span:anchor.span,search:true})
+        form.append(link)
+      }
+      const reviewer=input('確認者',prior?.reviewer,100),reason=input('判定理由',prior?.reason,2000)
+      const save=document.createElement('button'), message=document.createElement('p')
+      save.type='submit';save.textContent='原文確認後に承認して記録';message.setAttribute('role','status')
+      form.append(save,message);detail.append(form)
+      form.onsubmit=async event=>{
+        event.preventDefault();save.disabled=true
+        try{
+          const response=await request('/api/v1/decision-case-review',{method:'POST',headers:{
+            'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+            body:JSON.stringify({snapshotId:snapshot.snapshotId,previewDigest:digest,
+              draftRevision:draftView.checked?(draftRevision||0):0,selections:row.selections,
+              revision:prior?.revision||0,applicability:values.applicability.value,
+              reachability:values.reachability.value,stimulusLegality:values.stimulusLegality.value,
+              anchorRefs:refs.value.split(',').map(s=>s.trim()).filter(Boolean),reviewer:reviewer.value,reason:reason.value})})
+          if(!response.ok)throw Error(response.status===409?'版が変わりました。再表示してください。':'根拠・確認者・理由を確認してください。')
+          reviewDigest=null;page(0n)
+        }catch(error){message.textContent=error.message;save.disabled=false}
+      }
+    }
+    if((cell.matchedRuleIds||[]).length>1){
+      const compare=document.createElement('button');compare.textContent='適用規則と根拠を比較'
+      compare.onclick=()=>compareRules(cell.matchedRuleIds);detail.append(compare)
+    }
+    for(const id of cell.matchedRuleIds||[]){
+      const button=document.createElement('button')
+      button.textContent=id+' · 規則をレビュー'
+      button.onclick=()=>openRuleReview(id)
+      detail.append(button)
+    }
+    for(const value of cell.expectationCandidates){
+      const p=document.createElement('p')
+      p.textContent=valueLabel(value)
+      detail.append(p)
+      for(const id of value.sourceAnchorRefs){
+        const link=document.createElement('button'), anchor=anchors[id]
+        const linkState=evidenceLinkState(id,anchor,blocked)
+        link.textContent=linkState.text
+        link.disabled=linkState.disabled
+        link.onclick=()=>evidenceJump({artifact:anchor.artifact,span:anchor.span,search:true})
+        detail.append(link)
+        const related=relatedLinks[id]
+        if(related?.total){
+          const heading=document.createElement('p')
+          heading.textContent='同じ原文根拠を持つ要求の関連候補 · '+related.total+' 件'
+          detail.append(heading)
+          for(const item of related.items){
+            const source=document.createElement('button')
+            const review=relatedReviewLabel(item.reviewState)
+            source.textContent=item.requirementId+' · '+item.artifactKind+' · '+item.anchorId+' · '+review
+            source.disabled=!!blocked
+            source.onclick=()=>evidenceJump({
+              artifact:item.artifact,span:item.span,relatedIds:[item.requirementId],search:true})
+            detail.append(source)
+          }
+          if(related.total>related.items.length){
+            const more=document.createElement('small')
+            more.textContent='先頭 '+related.items.length+' 件を表示しています。'
+            detail.append(more)
+          }
+        }
+      }
+    }
+  }
+  function renderRows(data,start){
+    head.replaceChildren();body.replaceChildren();cols.replaceChildren();detail.replaceChildren()
+    table.classList.toggle('decision-case-table',!(matrixToggle.checked&&data.axes.length>=2&&data.outputs.length>=1))
+    axisNav.hidden=true
+    selected.clear();pivot=null
+    const visible=data.rows
+    const range=data.rows.length?(start+1n)+'–'+(start+BigInt(data.rows.length)):'0'
+    status.textContent=gapsOnly.checked||search?
+      data.title+' · 一致 '+visible.length+' 行 / 走査 '+data.scanned+' 行（全 '+data.total+' 件中、開始位置 '+start+'）':
+      data.title+' · '+range+' / '+data.total
+    if(matrixToggle.checked&&data.axes.length>=2&&data.outputs.length>=1){
+      if(!matrixData){status.textContent='フィルタ範囲を集計中…'+(matrixRun.snapshot()?' · '+describeEvaluation(matrixRun.snapshot()):'');return}
+      const rAxis=matrixRow.value||data.axes[0]
+      const cAxis=matrixCol.value||data.axes[1]
+      const out=matrixOutput.value||data.outputs[0]
+      const {cells,start:matrixFrom,scanned,total,complete}=matrixData
+      // Bound the DOM even when an axis has thousands of partitions.
+      const rowValues=matrixData.rowValues.slice(rowOffset,rowOffset+32)
+      const colValues=matrixData.colValues.slice(colOffset,colOffset+32)
+      axisNav.hidden=matrixData.rowValues.length<=32&&matrixData.colValues.length<=32
+      dialog.querySelector('[data-row-prev]').disabled=rowOffset===0
+      dialog.querySelector('[data-col-prev]').disabled=colOffset===0
+      dialog.querySelector('[data-row-next]').disabled=rowOffset+32>=matrixData.rowValues.length
+      dialog.querySelector('[data-col-next]').disabled=colOffset+32>=matrixData.colValues.length
+      status.textContent='集計範囲 '+matrixFrom+'–'+scanned+' / '+total+' 行'+
+        (matrixFrom===0n&&complete?'':' · 部分集計')+' · '+describeEvaluation(matrixRun.snapshot())+
+        (!axisNav.hidden?' · 行軸 '+(rowOffset+1)+'–'+(rowOffset+rowValues.length)+' / '+matrixData.rowValues.length+
+          '、列軸 '+(colOffset+1)+'–'+(colOffset+colValues.length)+' / '+matrixData.colValues.length:'')
+      const header=document.createElement('tr')
+      const corner=document.createElement('th');corner.textContent=rAxis+' \\ '+cAxis;corner.scope='col'
+      cols.append(document.createElement('col'));header.append(corner)
+      for(const val of colValues){
+        cols.append(document.createElement('col'))
+        const th=document.createElement('th');th.textContent=val;th.scope='col';header.append(th)
+      }
+      columnWidths();head.append(header)
+      for(const rVal of rowValues){
+        const tr=document.createElement('tr')
+        const rh=document.createElement('th');rh.textContent=rVal;rh.scope='row';tr.append(rh)
+        for(const cVal of colValues){
+          const td=document.createElement('td')
+          const bucket=cells.get(rVal+'\0'+cVal)
+          if(!bucket){td.textContent='—';tr.append(td);continue}
+          const btn=document.createElement('button')
+          btn.textContent=bucket.count+' 件'+(bucket.gapCount?'（不足 '+bucket.gapCount+'）':'')
+          btn.onclick=()=>{
+            detail.replaceChildren()
+            const heading=document.createElement('strong')
+            heading.textContent=rAxis+'='+rVal+' × '+cAxis+'='+cVal+' · '+out+'（'+bucket.count+' 件）'
+            detail.append(heading)
+            const summary=document.createElement('p')
+            summary.textContent=Object.entries(bucket.states).map(([k,v])=>(stateLabels[k]||k)+': '+v).join(' / ')
+            detail.append(summary)
+            const first=bucket.first
+            if(first){
+              const open=document.createElement('button');open.textContent='先頭セルの根拠を表示'
+              open.onclick=()=>inspect(first,bucket.anchors,bucket.relatedLinks,bucket.row)
+              detail.append(open)
+            }
+          }
+          td.append(btn);tr.append(td)
+        }
+        body.append(tr)
+      }
+      for(const [r,row] of [...body.rows].entries())for(const [c,td] of [...row.cells].entries()){
+        if(c===0)continue
+        const btn=td.querySelector('button')
+        if(!btn)continue
+        btn.onkeydown=event=>{
+          const move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key]
+          if(!move)return
+          let y=r+move[0],x=c+move[1]
+          while(y>=0&&y<body.rows.length&&x>0&&x<body.rows[y].cells.length){
+            const target=body.rows[y].cells[x].querySelector('button')
+            if(target){event.preventDefault();target.focus();return}
+            y+=move[0];x+=move[1]
+          }
+        }
+      }
+      rovingFocus(body,'td > button')
+      return
+    }
+    const header=document.createElement('tr')
+    for(const [i,label] of ['ケース ID','仕様の記述状態',...data.axes,...data.outputs].entries()){
+      const col=document.createElement('col');cols.append(col)
+      const th=document.createElement('th');th.textContent=label;th.scope='col';header.append(th);resizeHandle(th,i)
+    }
+    columnWidths()
+    head.append(header)
+    for(const row of visible){
+      const tr=document.createElement('tr')
+      tr.dataset.caseId=row.id
+      const id=document.createElement('td'),state=document.createElement('td')
+      id.textContent=displayCaseId(row.id);id.title=row.id
+      id.setAttribute('aria-label',row.id)
+      id.className='decision-case-id'
+      const states=[...new Set(row.cells.map(cell=>cell.specificationState))]
+      state.textContent=(row.applicability==='excluded'?'承認済み対象外 · ':'')+
+        states.map(s=>stateLabels[s]||s).join(' / ')
+      tr.append(id,state)
+      const display=decisionRowDisplay(row,data.axes)
+      for(const value of display.axes){
+        const td=document.createElement('td');td.textContent=value;tr.append(td)
+      }
+      for(const cell of display.cells){
+        const td=document.createElement('td'), action=document.createElement('button')
+        action.textContent=cell.text
+        td.append(action);tr.append(td)
+      }
+      body.append(tr)
+    }
+    for(const [r,row] of [...body.rows].entries())for(const [c,td] of [...row.cells].entries()){
+      td.setAttribute('aria-selected','false')
+      const action=td.querySelector('button')
+      if(action)action.tabIndex=-1
+      const show=()=>c===0?(detail.textContent='ケース '+visible[r].id):
+        c===1?(detail.textContent=[...new Set(visible[r].cells.map(cell=>stateLabels[cell.specificationState]||cell.specificationState))].join(' / ')):
+        c<data.axes.length+2?(detail.textContent=data.axes[c-2]+' = '+visible[r].selections[data.axes[c-2]]):
+        inspect(visible[r].cells[c-data.axes.length-2],data.anchors,data.relatedLinks,visible[r])
+      td.onclick=event=>selectCell(td,r,c,event,show)
+      td.onkeydown=event=>{
+        if(event.key==='Enter'||event.key===' '){event.preventDefault();selectCell(td,r,c,event,show);return}
+        const move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key]
+        const target=move&&body.rows[r+move[0]]?.cells[c+move[1]]
+        if(target){event.preventDefault();target.focus();if(event.shiftKey)selectCell(target,r+move[0],c+move[1],event,()=>{})}
+      }
+    }
+    rovingFocus(body,'td')
+    if(retainedCell){
+      const row=[...body.rows].find(row=>row.dataset.caseId===retainedCell.id)
+      const cell=row?.cells[retainedCell.col]
+      if(cell)cell.click()
+      else{
+        const notice=document.createElement('p')
+        notice.textContent='選択したケース '+retainedCell.id+' は現在のフィルタまたはページの表示範囲外です。'
+        detail.replaceChildren(notice,...retainedCell.nodes)
+      }
+    }
+  }
+  const history=[]
+  async function page(start){
+    if(start===0n)history.length=0
+    controller?.abort()
+    matrixController?.abort();matrixStop?.abort();matrixData=null
+    matrixStart=0n;matrixHistory.length=0;rowOffset=colOffset=0
+    matrixNav.hidden=!matrixToggle.checked
+    const active=controller=new AbortController()
+    status.textContent='候補を読み込み中…'
+    head.replaceChildren();body.replaceChildren();cols.replaceChildren();detail.replaceChildren()
+    selected.clear();pivot=null;lastData=null
+    prev.disabled=next.disabled=true
+    try{
+      const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(start),size:String(size)})
+      if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
+      if(filters.size)query.set('filter',JSON.stringify(Object.fromEntries(filters)))
+      if(gapsOnly.checked)query.set('gaps','1')
+      if(search)query.set('q',search)
+      const response=await request('/api/v1/decision-preview?'+query,{
+        signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('候補を取得できません。表示版を確認してください。')
+      const data=await response.json()
+      if(active.signal.aborted)return
+      if(data.snapshotId!==snapshot.snapshotId||digest&&digest!==data.previewDigest||
+        reviewDigest&&reviewDigest!==data.reviewDigest)
+        throw Error('候補の版が変わりました。閉じて開き直してください。')
+      digest=data.previewDigest
+      reviewDigest=data.reviewDigest
+      partitions=data.partitions
+      lastData=data
+      const signature=JSON.stringify([data.axes,data.outputs])
+      if(axisSignature!==signature){
+        axisSignature=signature
+        const makeOpts=list=>list.map(item=>{const o=document.createElement('option');o.value=item;o.textContent=item;return o})
+        axisSelect.replaceChildren(...makeOpts(data.axes))
+        matrixRow.replaceChildren(...makeOpts(data.axes))
+        matrixCol.replaceChildren(...makeOpts(data.axes))
+        if(data.axes.length>1)matrixCol.value=data.axes[1]
+        matrixOutput.replaceChildren(...makeOpts(data.outputs))
+        options()
+      }
+      filterLabels()
+      offset=start;following=data.next
+      renderRows(data,start)
+      prev.disabled=matrixToggle.checked||!history.length;next.disabled=matrixToggle.checked||following===null
+      if(matrixToggle.checked&&data.axes.length>=2&&data.outputs.length)loadMatrix(data,active)
+    }catch(error){if(!active.signal.aborted)status.textContent=error.message}
+  }
+  async function loadMatrix(data,pageController){
+    matrixController?.abort()
+    matrixPrev.disabled=matrixNext.disabled=true
+    const active=matrixController=new AbortController()
+    matrixStop?.abort()
+    const stop=matrixStop=new AbortController()
+    const runId=matrixRun.begin(data.total,matrixStart)
+    matrixStopButton.disabled=false
+    status.textContent='フィルタ範囲を集計中… · '+describeEvaluation(matrixRun.snapshot())
+    matrixStopButton.onclick=()=>{
+      if(!matrixRun.stop(runId))return
+      stop.abort();matrixStopButton.disabled=true
+    }
+    const rowAxis=matrixRow.value||data.axes[0],colAxis=matrixCol.value||data.axes[1]
+    const outputId=matrixOutput.value||data.outputs[0]
+    const selectedFilters=new Map(filters),gaps=gapsOnly.checked,querySearch=search,expectedDigest=digest,expectedReview=reviewDigest
+    try{
+      const result=await collectDecisionMatrix(async cursor=>{
+        const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:'100'})
+        if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
+        if(selectedFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(selectedFilters)))
+        if(gaps)query.set('gaps','1')
+        if(querySearch)query.set('q',querySearch)
+        const response=await request('/api/v1/decision-preview?'+query,{
+          signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('マトリクスを取得できません。')
+        const result=await response.json()
+        if(result.snapshotId!==snapshot.snapshotId||result.previewDigest!==expectedDigest||result.reviewDigest!==expectedReview)
+          throw Error('候補の版が変わりました。閉じて開き直してください。')
+        return result
+      },{rowAxis,colAxis,outputId,signal:active.signal,start:matrixStart,stopSignal:stop.signal,
+        onProgress:cursor=>{
+          if(active.signal.aborted||!matrixRun.record(runId,cursor)||matrixData)return
+          status.textContent='フィルタ範囲を集計中… · '+describeEvaluation(matrixRun.snapshot())
+        }})
+      if(active.signal.aborted||pageController.signal.aborted)return
+      if(!result.stopped)matrixRun.record(runId,result.scanned)
+      matrixStopButton.disabled=true
+      matrixData=result;renderRows(data,offset)
+      matrixPrev.disabled=!matrixHistory.length;matrixNext.disabled=result.complete
+    }catch(error){if(!active.signal.aborted&&!pageController.signal.aborted)status.textContent=error.message}
+  }
+  function moveMatrix(start){
+    if(!lastData||!controller||controller.signal.aborted)return
+    matrixStart=start;matrixData=null;rowOffset=colOffset=0;renderRows(lastData,offset);loadMatrix(lastData,controller)
+  }
+  matrixPrev.onclick=()=>{if(matrixHistory.length)moveMatrix(matrixHistory.pop())}
+  matrixNext.onclick=()=>{
+    if(matrixData&&!matrixData.complete){matrixHistory.push(matrixStart);moveMatrix(matrixData.scanned)}
+  }
+  gapsOnly.onchange=()=>page(0n)
+  matrixToggle.onchange=()=>{retainedCell=null;page(0n)}
+  matrixRow.onchange=()=>{
+    if(matrixRow.value===matrixCol.value)matrixCol.value=[...matrixCol.options].find(o=>o.value!==matrixRow.value)?.value||''
+    page(0n)
+  }
+  matrixCol.onchange=()=>{
+    if(matrixRow.value===matrixCol.value)matrixRow.value=[...matrixRow.options].find(o=>o.value!==matrixCol.value)?.value||''
+    page(0n)
+  }
+  matrixOutput.onchange=()=>page(0n)
+  exportCsv.onclick=async()=>{
+    exportController?.abort()
+    const active=exportController=new AbortController()
+    exportCsv.disabled=true;cancelCsv.hidden=false
+    const exportFilters=new Map(filters), exportGaps=gapsOnly.checked, exportSearch=search
+    let writable=null
+    try{
+      const fetchPage=async(cursor,batch,gaps)=>{
+        const query=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(cursor),size:String(batch)})
+        if(draftView.checked&&draftRevision)query.set('draft',String(draftRevision))
+        if(exportFilters.size)query.set('filter',JSON.stringify(Object.fromEntries(exportFilters)))
+        if(gaps)query.set('gaps','1')
+        if(exportSearch)query.set('q',exportSearch)
+        const response=await request('/api/v1/decision-preview?'+query,{
+          signal:active.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('CSV 出力用の候補を取得できません。')
+        const data=await response.json()
+        if(data.snapshotId!==snapshot.snapshotId||digest&&digest!==data.previewDigest||
+          reviewDigest&&reviewDigest!==data.reviewDigest)
+          throw Error('候補の版が変わりました。閉じて開き直してください。')
+        digest=data.previewDigest
+        return data
+      }
+      if(typeof window.showSaveFilePicker==='function'){
+        const handle=await window.showSaveFilePicker({suggestedName:'decision-preview.csv',
+          types:[{description:'CSV',accept:{'text/csv':['.csv']}}]})
+        if(active.signal.aborted)return
+        writable=await handle.createWritable()
+        const result=await streamDecisionExport(fetchPage,chunk=>writable.write(chunk),exportGaps,active.signal,
+          ({scanned,total,count})=>{status.textContent='CSV 出力中 · '+scanned+' / '+total+' 行、出力 '+count+' 行'})
+        if(active.signal.aborted)throw abortedExport(result.scanned,result.total,result.count)
+        await writable.close()
+        writable=null
+        status.textContent='CSV を出力しました（走査 '+result.scanned+' / '+result.total+' 行、出力 '+result.count+' 行）。'
+        return
+      }
+      const {rows,axes,outputs,total,scanned,complete}=await collectDecisionExport(fetchPage,exportGaps,active.signal)
+      if(active.signal.aborted)return
+      const csv=buildDecisionCsv(axes,outputs,rows)
+      const blob=new Blob([csv],{type:'text/csv;charset=utf-8'})
+      const url=URL.createObjectURL(blob)
+      const link=document.createElement('a')
+      link.href=url;link.download='decision-preview.csv'
+      document.body.append(link);link.click();link.remove()
+      setTimeout(()=>URL.revokeObjectURL(url),0)
+      status.textContent=complete?
+        'CSV を出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。':
+        'CSV を部分出力しました（走査 '+scanned+' / '+total+' 行、出力 '+rows.length+' 行）。'
+    }catch(error){
+      if(writable){try{await writable.abort()}catch{}}
+      if(error.progress&&cancelled===active||!active.signal.aborted&&error.name!=='AbortError')status.textContent=error.message
+    }
+    finally{if(exportController===active){exportCsv.disabled=false;cancelCsv.hidden=true}}
+  }
+  cancelCsv.onclick=()=>{cancelled=exportController;exportController?.abort()}
+  draftView.onchange=async()=>{
+    if(draftView.checked){
+      try{
+        const response=await request('/api/v1/decision-draft?'+new URLSearchParams({snapshot:snapshot.snapshotId}),{
+          headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('保存候補を取得できません。')
+        const ctx=await response.json()
+        if(!ctx.revision||ctx.stale)throw Error('現行版の保存候補がありません。')
+        draftRevision=ctx.revision
+      }catch(error){draftView.checked=false;status.textContent=error.message;return}
+    }
+    digest=null;reviewDigest=null;history.length=0;filters.clear();filterLabels();page(0n)
+  }
+  button.onclick=()=>{
+    if(takeCombinationResume(button)){dialog.showModal();page(offset);return}
+    digest=null;reviewDigest=null;retainedCell=null;draftView.checked=false;draftRevision=null;filters.clear();gapsOnly.checked=false;search='';searchInput.value='';filterLabels();dialog.showModal();page(0n)
+  }
+  dialog.querySelector('[data-close]').onclick=()=>dialog.close()
+  dialog.addEventListener('cancel',event=>{
+    if(detail.childNodes.length||selected.size){
+      event.preventDefault()
+      detail.replaceChildren()
+      selected.clear();pivot=null;retainedCell=null
+      for(const cell of body.querySelectorAll('td'))cell.setAttribute('aria-selected','false')
+    }
+  })
+  dialog.addEventListener('close',()=>{controller?.abort();matrixController?.abort();exportController?.abort();exportCsv.disabled=false})
+  prev.onclick=()=>{if(history.length)page(history.pop())}
+  next.onclick=()=>{if(following!==null){history.push(offset);page(BigInt(following))}}
+}

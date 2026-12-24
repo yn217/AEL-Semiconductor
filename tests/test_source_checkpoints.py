@@ -20,6 +20,17 @@ class CheckpointTests(unittest.TestCase):
         self.root = Path(folder.name)
         self.path = self.root / "wide.sv"
 
+    def test_ascii_checkpoint_then_split_unicode(self):
+        # Small chunks exercise both the ASCII fast path and a split UTF-8 scalar.
+        raw = b"a" * 34 + "🙂甲".encode() + b"z\r\nnext\n"
+        self.path.write_bytes(raw)
+        from source_index import version
+        with patch("source_index.LIMIT", 17):
+            source = Source(self.path, version(self.path.stat()))
+        self.assertEqual(source.byte_offset(1, 37), 41)
+        self.assertEqual(source.coordinate_at_byte(41), (1, 37))
+        self.assertEqual(source.read(2, 1), ["next"])
+
     def test_random_jumps_do_not_rescan_giant_line(self):
         header = b"// prefix\r\n"
         marker = "信号🙂"

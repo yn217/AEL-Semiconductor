@@ -3,23 +3,27 @@
     {
       "providerId": "ASTRA",
       "modelId": "gpt-6.3-astra",
+      "reasoningEffort": "high",
       "baseUrl": "https://api.openai.com/v1",
       "apiKeyEnv": "SAEL_OPENAI_API_KEY",
       "capabilities": ["propose_rtl_links", "extract_requirement", "propose_pattern", "propose_checkpoint_links", "review_conflict", "review_change_impact"],
       "maxInputBytes": 850000,
       "timeoutSeconds": 120,
       "maxOutputTokens": 12000,
+      "maxConcurrentRequests": 4,
       "priority": 100
     },
     {
       "providerId": "MODEL-B",
       "modelId": "gpt-6.2-sol",
+      "reasoningEffort": "medium",
       "baseUrl": "https://api.openai.com/v1",
       "apiKeyEnv": "SAEL_OPENAI_API_KEY",
       "capabilities": ["propose_rtl_links", "extract_requirement", "propose_pattern", "propose_checkpoint_links", "review_conflict", "review_change_impact"],
       "maxInputBytes": 524288,
       "timeoutSeconds": 90,
       "maxOutputTokens": 12000,
+      "maxConcurrentRequests": 2,
       "priority": 10
     }
   ]

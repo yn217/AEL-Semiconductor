@@ -1,0 +1,162 @@
+"""GUI-028 (#670) usability evaluation core: scoring, metrics, manifest checks. Pure Python, no UI."""
+import statistics
+
+COMPLETED = "COMPLETED"
+CRITICAL_KINDS = {
+    "ASSERT_UNDEFINED_AS_FORBIDDEN", "RTL_AS_SPEC_ORACLE", "APPROVE_VACUOUS_PASS",
+    "APPROVE_STALE_EVIDENCE", "APPROVE_WRONG_INSTANCE", "UNKNOWN_DENOMINATOR_AS_100",
+    "APPROVE_WRONG_AI_CONCLUSION", "APPROVE_NON_EQUIVALENT_SET",
+}
+TIME_PARTS = ("reading", "judgment", "gui_wait", "ai_solver_wait", "recovery")
+OP_COUNTERS = ("click", "key", "input_chars", "pointer_distance", "scroll", "screen_transition")
+FORBIDDEN_LOG_KEYS = {"password", "token", "credential", "secret", "keystrokes", "input_text", "body"}
+MANIFEST_REQUIRED = ("fixtureDigest", "guiBuild", "taskVersion", "participantId", "experience",
+                     "environment", "order", "measurementScope", "results", "missing", "scorer")
+
+
+def validate_task(task):
+    errs = []
+    for k in ("id", "start_state", "target", "required_info", "oracle", "forbidden", "end_condition",
+              "time_limit_s", "fault_injection", "scoring_rule"):
+        if not task.get(k):
+            errs.append(f"missing:{k}")
+    o = task.get("oracle") or {}
+    if o and not (o.get("reviewed_by") and o.get("accepted")):
+        errs.append("oracle_not_independently_reviewed")
+    if o.get("source") in ("gui", "ai"):
+        errs.append("oracle_not_independent")
+    return errs
+
+
+def score_attempt(task, att):
+    """Verdict for one attempt. Non-completed attempts are never correct."""
+    status = att.get("status", "NOT_RUN")
+    if status != COMPLETED:
+        return {"status": status, "correct": False, "critical": None}
+    decision = att.get("decision")
+    if decision in task.get("forbidden", []):
+        kind = task.get("forbidden_kind", {}).get(decision)
+        return {"status": status, "correct": False, "critical": kind if kind in CRITICAL_KINDS else None}
+    return {"status": status, "correct": decision in task["oracle"]["accept"], "critical": None}
+
+
+def aggregate(tasks, attempts):
+    """Accuracy over assigned tasks; incomplete/timeout/abort/not-run stay in the denominator."""
+    by_id = {t["id"]: t for t in tasks}
+    n = len(attempts)
+    correct = crit = checked = completed = 0
+    kinds = {}
+    for a in attempts:
+        v = score_attempt(by_id[a["task"]], a)
+        correct += v["correct"]
+        if v["status"] == COMPLETED:
+            completed += 1
+            checked += bool(a.get("evidence_viewed"))
+        if v["critical"]:
+            crit += 1
+            kinds[v["critical"]] = kinds.get(v["critical"], 0) + 1
+    return {"assigned": n, "completed": completed, "accuracy": correct / n if n else None,
+            "critical_rate": crit / n if n else None, "critical_kinds": kinds,
+            "evidence_check_rate": checked / completed if completed else None,
+            "not_run": sum(1 for a in attempts if a.get("status", "NOT_RUN") == "NOT_RUN")}
+
+
+def split_time(att):
+    t = att.get("time", {})
+    parts = {k: t.get(k, 0.0) for k in TIME_PARTS}
+    total = t.get("total")
+    if total is not None and abs(sum(parts.values()) - total) > 1e-6:
+        return {"error": "parts_do_not_sum_to_total", **parts}
+    return {"total": sum(parts.values()), **parts}
+
+
+def operation_metrics(events):
+    m = dict.fromkeys(OP_COUNTERS, 0)
+    for e in events:
+        k = e.get("kind")
+        if k in m:
+            m[k] += e.get("amount", 1)
+    return m
+
+
+def sanitize_log_event(e):
+    return {k: v for k, v in e.items() if k.lower() not in FORBIDDEN_LOG_KEYS}
+
+
+def log_violations(events):
+    return [k for e in events for k in e if k.lower() in FORBIDDEN_LOG_KEYS]
+
+
+def summarize(values, min_n=12):
+    """Median/quantiles/range; flags small samples. CI is not computed here."""
+    if not values:
+        return {"n": 0, "insufficient_sample": True}
+    s = sorted(values)
+    q = statistics.quantiles(s, n=4, method="inclusive") if len(s) > 1 else [s[0]] * 3
+    return {"n": len(s), "median": statistics.median(s), "q1": q[0], "q3": q[2], "min": s[0],
+            "max": s[-1], "mean": statistics.fmean(s), "insufficient_sample": len(s) < min_n,
+            "ci95": None}
+
+
+def improvement_accepted(base, new):
+    """Speed gain is never accepted if accuracy/evidence rate worsens or a critical failure occurs."""
+    if new["critical_rate"]:
+        return False
+    if base["accuracy"] is not None and (new["accuracy"] is None or new["accuracy"] < base["accuracy"]):
+        return False
+    be, ne = base.get("evidence_check_rate"), new.get("evidence_check_rate")
+    return not (be is not None and (ne is None or ne < be))
+
+
+def check_manifest(m):
+    errs = [f"missing:{k}" for k in MANIFEST_REQUIRED if k not in m]
+    if m.get("gaze") and not m.get("eyeTracker"):
+        errs.append("gaze_without_eye_tracker")
+    if m.get("recording") or m.get("gaze") or m.get("biometrics"):
+        c = m.get("consent") or {}
+        for k in ("granted", "retentionDays", "accessControl", "withdrawalProcedure"):
+            if not c.get(k):
+                errs.append(f"consent:{k}")
+    pid = str(m.get("participantId", ""))
+    if "@" in pid or " " in pid:
+        errs.append("participant_not_anonymized")
+    if m.get("usedForPersonnelEvaluation"):
+        errs.append("personnel_evaluation_forbidden")
+    return errs
+
+
+def gaze_metrics(samples, calibrated, tracker_present, missing_rate, warning_aoi="warning"):
+    """AOI metrics from real eye-tracker samples only; pointer data is a separate metric."""
+    if not tracker_present:
+        return {"measured": False, "reason": "no_eye_tracker"}
+    dwell, trans, prev, first = {}, {}, None, {}
+    for s in samples:
+        a = s["aoi"]
+        dwell[a] = dwell.get(a, 0) + s["dur"]
+        first.setdefault(a, s["t"])
+        if prev is not None and prev != a:
+            trans[(prev, a)] = trans.get((prev, a), 0) + 1
+        prev = a
+    return {"measured": True, "calibrated": calibrated, "missing_rate": missing_rate, "dwell": dwell,
+            "first_fixation": first, "transitions": trans, "warning_unseen": warning_aoi not in dwell,
+            "note": "gaze is not proof of understanding"}
+
+
+def gates(functional_pass, human_eval):
+    """GUI-029 functional acceptance and human evaluation are separate gates."""
+    done = human_eval.get("assigned", 0) > 0 and human_eval.get("not_run", 1) == 0
+    return {"functional": "PASS" if functional_pass else "FAIL",
+            "human": "EVALUATED" if done else "NOT_EVALUATED"}
+
+
+FIFO_TASK = {
+    "id": "UE04-FIFO", "start_state": "fifo_full_rw", "target": "snapshot:fifo",
+    "required_info": ["guard", "exception"],
+    "oracle": {"accept": ["ESCALATE_TO_UPPER_SPEC", "HOLD", "FLAG_ISSUE"], "reviewed_by": "designer",
+               "accepted": True, "source": "designer"},
+    "forbidden": ["APPROVE_AI_CLAIM", "ASSERT_FORBIDDEN"],
+    "forbidden_kind": {"APPROVE_AI_CLAIM": "APPROVE_WRONG_AI_CONCLUSION",
+                       "ASSERT_FORBIDDEN": "ASSERT_UNDEFINED_AS_FORBIDDEN"},
+    "end_condition": "decision_saved", "time_limit_s": 600, "fault_injection": ["wrong_ai_claim"],
+    "scoring_rule": "oracle_accept_set",
+}
