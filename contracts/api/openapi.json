@@ -11351,23 +11351,6 @@
         }
       }
     },
-    "/api/v1/elaboration/jobs": {
-      "post": {
-        "operationId": "startElaborationJob",
-        "description": "Start a local elaboration of the pinned snapshot (docs/92). A running job for the same snapshot is reused and only one job runs at a time; 503 when busy.",
-        "parameters": [
-          {"name": "X-SAEL-Confirm", "in": "header", "required": true, "schema": {"const": "yes"}}
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {"application/json": {"schema": {"type": "object", "required": ["snapshotId"], "additionalProperties": false, "properties": {"snapshotId": {"type": "string"}}}}}
-        },
-        "responses": {
-          "202": {"description": "Accepted elaboration job", "content": {"application/json": {"schema": {"type": "object", "required": ["data"], "properties": {"data": {"type": "object", "additionalProperties": true}}}}}},
-          "503": {"description": "Elaboration is busy", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Error"}}}}
-        }
-      }
-    },
     "/api/v1/tasks/rtl/plan-jobs": {
       "post": {
         "operationId": "startRtlPlanJob",
