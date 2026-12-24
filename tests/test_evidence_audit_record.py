@@ -1,9 +1,11 @@
 """Issue #40: evidence audit records and requirement/commit/implementation/acceptance correspondence."""
+import json
 import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 import evidence_audit_record as ea
 
 EV = dict(evidenceId="E1", kind="coverage", inputSnapshotId="S1", inputDigest="d1", tool="sim", toolVersion="1.0",
@@ -71,6 +73,34 @@ class Trace(unittest.TestCase):
         self.assertIn("ACCEPTANCE_ON_NON_REAL_EVIDENCE", codes(ea.check_trace_against_evidence([ROW], [dict(EV, origin="demo")])))
         ex = dict(EV, applicability="not_applicable", exclusionReason="r")
         self.assertIn("ACCEPTANCE_ON_EXCLUDED_EVIDENCE", codes(ea.check_trace_against_evidence([ROW], [ex])))
+
+
+class Issue40Rows(unittest.TestCase):
+    def setUp(self):
+        data = json.loads((ROOT / "tests/contracts/issue40-trace-rows.json").read_text(encoding="utf-8"))
+        self.rows = data["rows"]
+
+    def test_rows_are_structurally_valid(self):
+        for row in self.rows:
+            self.assertEqual(ea.validate_trace_row(row), [], row["requirementId"])
+
+    def test_spec_files_exist(self):
+        for row in self.rows:
+            self.assertTrue((ROOT / row["specFile"]).is_file(), row["specFile"])
+
+    def test_covers_issue40_ext_rows_only(self):
+        self.assertEqual(sorted(r["requirementId"] for r in self.rows),
+                         ["EXT-129", "EXT-130", "EXT-131", "EXT-132", "EXT-134", "EXT-135"])
+
+    def test_no_row_claims_implementation_or_acceptance(self):
+        for row in self.rows:
+            self.assertEqual(row["implementation"], "unknown", row["requirementId"])
+            self.assertEqual(row["acceptance"], "not_done", row["requirementId"])
+            self.assertEqual(row["evidenceRefs"], [], row["requirementId"])
+
+    def test_done_acceptance_without_evidence_is_rejected(self):
+        bad = dict(self.rows[0], implementation="present", acceptance="done", implementedBy="dev", acceptedBy="rev")
+        self.assertIn("IMPLEMENTATION_WITHOUT_EVIDENCE", codes(ea.validate_trace_row(bad)))
 
 
 if __name__ == "__main__":
