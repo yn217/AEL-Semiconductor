@@ -1,0 +1,70 @@
+{
+  "issue": 68,
+  "targetVersion": {
+    "baseCommit": "175d091",
+    "note": "この記録の試験は 175d091 の上に積んだ作業ツリーで実行した"
+  },
+  "entries": [
+    {
+      "id": "DT-AT-01",
+      "verification": "partial",
+      "runs": [
+        {
+          "command": "python tests/browser_decision_oracle_ui.py",
+          "result": "PASS: 実ブラウザ(msedge, headless)で FIFO 決定表 24 行を表示し、tests/contracts/fifo-decision-oracle.json と突合。式表示の 4 セルは pre/pre-1/pre+1 を独立に評価して一致。期待値を変えた表では不一致を検出(異常系)。"
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_decision_table.py",
+          "result": "Ran 16 tests OK"
+        },
+        {
+          "command": "python tests/test_fifo_decision_oracle_independent.py",
+          "result": "PASS: 24 oracle rows match independent derivation from fifo.md"
+        }
+      ],
+      "notRun": [
+        "対象外(applicability excluded)の UI 表示: 決定表プレビューは行の applicability を常に unknown で返すため、画面上の対象外は再現できない",
+        "ライト/ダークのスクリーンショット、目視確認: 未取得",
+        "独立人手レビュー(REM-021): 未実施"
+      ]
+    },
+    {
+      "id": "DT-AT-03",
+      "verification": "partial",
+      "runs": [
+        {
+          "command": "python tests/browser_decision_oracle_ui.py",
+          "result": "PASS: 同一行の 9 出力を表示。承認前は全出力が 根拠未確認。出力ごとに承認すると 記述あり / 仕様欠落 / 根拠未確認 が同一行に並ぶことを確認。未定義セルの詳細に 未定義・仕様欠落 を表示。"
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_decision_table.py",
+          "result": "Ran 16 tests OK (test_each_output_keeps_its_own_basis_and_expectation_kind を含む)"
+        }
+      ],
+      "notRun": [
+        "実ブラウザの目視・スクリーンショット: 未取得",
+        "独立人手レビュー: 未実施",
+        "仕様判断が必要: 承認前の未定義(undefined)出力は、設計どおり 根拠未確認 と表示される。仕様欠落として先に見せるかは仕様判断"
+      ]
+    },
+    {
+      "id": "DT-AT-04",
+      "verification": "partial",
+      "runs": [
+        {
+          "command": "python tests/browser_decision_oracle_ui.py",
+          "result": "PASS: 整数 0・bool false・text 0・bits x・bits z・hold・dont_care・undefined・unknown を個別の文字列として表示し、互いに混同しないことを確認。"
+        },
+        {
+          "command": "python -m unittest discover -s tests -p test_decision_table.py",
+          "result": "Ran 16 tests OK"
+        }
+      ],
+      "notRun": [
+        "対象外(applicability excluded)の UI 表示: 未再現(DT-AT-01 と同じ理由)",
+        "実ブラウザの目視・スクリーンショット: 未取得",
+        "独立人手レビュー: 未実施"
+      ]
+    }
+  ]
+}

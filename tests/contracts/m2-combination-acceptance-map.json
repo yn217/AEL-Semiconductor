@@ -9,7 +9,8 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "evidence": "tests/contracts/decision-table-acceptance-evidence.json"
     },
     {
       "id": "DT-AT-02",
@@ -25,7 +26,8 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "evidence": "tests/contracts/decision-table-acceptance-evidence.json"
     },
     {
       "id": "DT-AT-04",
@@ -33,7 +35,8 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "evidence": "tests/contracts/decision-table-acceptance-evidence.json"
     },
     {
       "id": "DT-AT-05",
