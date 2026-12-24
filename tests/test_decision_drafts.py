@@ -73,6 +73,82 @@ class DecisionDraftTests(unittest.TestCase):
         self.assertEqual(impact['coverageChangedRules'], [loose['id']])
         self.assertTrue(impact['domainOrOutputsChanged'])
 
+    def _approve(self, rule_ids):
+        import decision_rule_review as review
+        self.model.anchor_spans = {a: {} for a in self.model.resolved}
+        self.model.records = {a: {'kind': 'Anchor', 'artifact': 'A'} for a in self.model.resolved}
+        _, key = review.scope(self.model)
+        for rule_id in rule_ids:
+            review.submit(self.model, dict(snapshotId='snapshot', previewDigest=key[-1], draftRevision=0,
+                                           ruleId=rule_id, revision=0, decision='approved',
+                                           reviewer='r', reason='ok'))
+
+    def _ids(self, table):
+        from decision_table import DecisionTablePreview
+        return {row['id'] for row in DecisionTablePreview(table).page(0, 100)['rows']}
+
+    def test_renamed_partition_moves_its_rows_and_affects_approved_rule(self):
+        initial = drafts.load(self.model)
+        table = copy.deepcopy(initial['table'])
+        occ = next(a for a in table['axes'] if a['id'] == 'occ')
+        next(p for p in occ['partitions'] if p['id'] == 'full')['id'] = 'saturated'
+        for rule in table['rules']:
+            if 'full' in rule['selector'].get('occ', []):
+                rule['selector']['occ'] = ['saturated' if v == 'full' else v for v in rule['selector']['occ']]
+        affected = [r['id'] for r in table['rules'] if 'saturated' in r['selector'].get('occ', [])]
+        loose = next(r for r in table['rules'] if 'occ' not in r['selector'])
+        self._approve([affected[0], loose['id']])
+        drafts.save(self.model, expected_snapshot='snapshot', expected_digest=initial['baseDigest'],
+                    expected_revision=0, table=table, reason='Rename partition')
+        result = drafts.diff(self.model, 1)
+        self.assertEqual(result['newCoordinates']['count'], '8')
+        self.assertEqual(result['removedCoordinates']['count'], '8')
+        self.assertEqual(len(self._ids(initial['table']) - self._ids(table)), 8)
+        self.assertEqual(len(self._ids(table) - self._ids(initial['table'])), 8)
+        self.assertEqual(result['changes']['rules']['changed']['count'], len(affected))
+        self.assertEqual(result['baseApprovals']['count'], 2)
+        self.assertEqual(result['approvalImpact']['changedRules'], [affected[0]])
+        self.assertEqual(result['approvalImpact']['coverageChangedRules'], [loose['id']])
+
+    def test_removed_partition_with_its_rules_keeps_remaining_row_ids(self):
+        initial = drafts.load(self.model)
+        table = copy.deepcopy(initial['table'])
+        occ = next(a for a in table['axes'] if a['id'] == 'occ')
+        occ['partitions'] = [p for p in occ['partitions'] if p['id'] != 'full']
+        dropped = [r for r in table['rules'] if 'full' in r['selector'].get('occ', [])]
+        table['rules'] = [r for r in table['rules'] if r not in dropped]
+        self._approve([dropped[0]['id']])
+        drafts.save(self.model, expected_snapshot='snapshot', expected_digest=initial['baseDigest'],
+                    expected_revision=0, table=table, reason='Remove partition')
+        result = drafts.diff(self.model, 1)
+        self.assertEqual(result['newCoordinates']['count'], '0')
+        self.assertEqual(result['removedCoordinates']['count'], '8')
+        self.assertEqual(result['changes']['rules']['removed']['count'], len(dropped))
+        self.assertEqual(result['approvalImpact']['changedRules'], [dropped[0]['id']])
+        self.assertTrue(self._ids(table) < self._ids(initial['table']))
+
+    def test_removing_partition_used_by_rule_is_rejected(self):
+        initial = drafts.load(self.model)
+        table = copy.deepcopy(initial['table'])
+        occ = next(a for a in table['axes'] if a['id'] == 'occ')
+        used = next(v for rule in table['rules'] for v in rule['selector'].get('occ', []))
+        occ['partitions'] = [p for p in occ['partitions'] if p['id'] != used]
+        with self.assertRaises(ValueError):
+            drafts.validate(self.model, table, initial['table'])
+
+    def test_changed_approved_rule_is_reported_for_rereview(self):
+        initial = drafts.load(self.model)
+        target = next(r for r in initial['table']['rules'] if r['selector'])
+        self._approve([target['id']])
+        table = copy.deepcopy(initial['table'])
+        next(r for r in table['rules'] if r['id'] == target['id'])['priority'] = 7
+        drafts.save(self.model, expected_snapshot='snapshot', expected_digest=initial['baseDigest'],
+                    expected_revision=0, table=table, reason='Reprioritize')
+        result = drafts.diff(self.model, 1)
+        self.assertEqual(result['baseApprovals']['ids'], [target['id']])
+        self.assertEqual(result['approvalImpact']['changedRules'], [target['id']])
+        self.assertFalse(result['approvalImpact']['domainOrOutputsChanged'])
+
     def test_revision_conflicts_and_source_preservation(self):
         original = self.file.read_bytes()
         initial = drafts.load(self.model)
