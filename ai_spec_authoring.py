@@ -375,3 +375,82 @@ def review_rule_change(existing_rule, alternative, existing_ref):
     return {"kind": "decision", "decision": {
         "question": f"Change existing rule {existing_ref}?", "alternatives": [existing_rule, alternative],
         "affectedRequirementRefs": [existing_ref], "status": "open"}}
+
+
+def inventory_status(units):
+    pending = [u["id"] for u in units if not u.get("fetched")]
+    return {"complete": not pending, "pending": pending}
+
+
+def plan_completion(plan, chapter_results):
+    states = {k: (chapter_results or {}).get(k, {}).get("state") for k in CHAPTER_TEMPLATE}
+    complete = not validate_plan(plan) and all(s == "approved" for s in states.values())
+    return {"complete": complete, "states": states}
+
+
+def resume_run(state, interrupted_after):
+    targets, done = state["targets"], set(state["done"])
+    lost = [t for t in targets if t not in done and t not in state["pending"]]
+    if lost:
+        raise ValueError(f"targets lost on resume: {lost}")
+    return {"targets": targets, "done": [t for t in targets if t in done],
+            "pending": [t for t in targets if t not in done], "resumedAfter": interrupted_after}
+
+
+def check_evidence(candidate, source_index):
+    digests = candidate.get("sourceDigests") or {}
+    errors = []
+    for ref in candidate.get("sourceRefs") or []:
+        if ref not in source_index:
+            errors.append(f"sourceRefs: {ref} not in source index")
+        elif digests.get(ref) != source_index[ref]["digest"]:
+            errors.append(f"sourceDigests: {ref} missing or differs from source digest")
+    return errors
+
+
+def chapter_applicability(plan):
+    judged = plan.get("chapterApplicability") or {}
+    result = {}
+    for key in CHAPTER_TEMPLATE:
+        entry = judged.get(key)
+        if entry is None:
+            result[key] = {"applicable": True, "reason": ""}
+            continue
+        applicable, reason = entry.get("applicable"), _stripped(entry.get("reason"))
+        if not isinstance(applicable, bool) or (not applicable and not reason):
+            raise ValueError(f"{key}: applicable bool required; not applicable needs a reason")
+        result[key] = {"applicable": applicable, "reason": reason}
+    return result
+
+
+def regenerate_ids(source_units, existing_candidates):
+    kept = {c["sourceUnitId"]: c["id"] for c in existing_candidates}
+    used = {c["id"] for c in existing_candidates}
+    out = []
+    for unit in source_units:
+        uid = unit["id"]
+        if uid not in kept:
+            n = 1
+            while f"CAND-{n:03d}" in used:
+                n += 1
+            kept[uid] = f"CAND-{n:03d}"
+            used.add(kept[uid])
+        out.append({"id": kept[uid], "sourceUnitId": uid, "text": unit["text"]})
+    return out
+
+
+def check_interface_widths(chapter_drafts):
+    seen = {}
+    for chapter in chapter_drafts:
+        for sig in chapter.get("signals") or []:
+            seen.setdefault(sig["name"], {}).setdefault(sig["width"], set()).add(chapter["chapterKey"])
+    return [{"signal": name, "widths": {w: sorted(ch) for w, ch in by_width.items()}}
+            for name, by_width in sorted(seen.items()) if len(by_width) > 1]
+
+
+def apply_source_diff(diff, approvals):
+    approved = any(ap.get("diffId") == diff["id"]
+                   and (ap.get("actor") or {}).get("kind") == "designer"
+                   and _text((ap.get("actor") or {}).get("id"))
+                   for ap in approvals)
+    return {"applied": approved, "diffId": diff["id"], "scope": "sidecar"}

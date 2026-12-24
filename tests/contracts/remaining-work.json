@@ -370,7 +370,7 @@
       "area": "AI・外部連携",
       "task": "SourceUnit棚卸し・AI仕様作成/レビュー",
       "status": "open",
-      "evidence": "未確認または未実装。完了には実ファイル・試験証跡が必要"
+      "evidence": "一部実装。対象版・入出力・再現コマンド・結果・未対応範囲は tests/contracts/ai-spec-authoring-evidence.md。全棚卸し・独立レビューは未達"
     },
     {
       "id": "REM-042",
