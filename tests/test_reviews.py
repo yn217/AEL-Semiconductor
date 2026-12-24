@@ -209,6 +209,54 @@ class ReviewTests(unittest.TestCase):
         self.assertTrue(any(d["ruleId"] == "REV-001" and d["entityId"] == TARGET
                             for d in self.model.diagnostics))
 
+    def _cell(self, model, target):
+        from api_read import View
+        trace = model.records[target]
+        row = View(model)._row(model.records[trace["from"]["id"]])
+        return next(c for c in row["cells"] if c["relation"] == trace["relation"])
+
+    def test_candidate_approval_then_source_edits_block_stale_concurrent_approval(self):
+        before = self._cell(self.model, TARGET)
+        candidate = dict(deepcopy(self.target), id="TR-COMPOSITE-CANDIDATE")
+        reviews.write_proposal_batch(self.project, self.model, dict(self.request, records=[candidate]))
+        self.reload()
+        self.assertEqual(reviews.describe(self.model, self.model.records[candidate["id"]])["reviewState"], "proposed")
+        self.assertNotIn(candidate["id"], self.model.reviews)
+        self.assertEqual(self._cell(self.model, candidate["id"])["approved"], before["approved"])
+
+        approved = self.write(self.body)
+        self.reload()
+        self.assertEqual(self.state["reviewState"], "approved")
+        self.assertEqual(self._cell(self.model, TARGET)["approved"], before["approved"] + 1)
+        approved_body = dict(self.body)
+
+        rtl = self.project / "rtl/sync_fifo.sv"
+        original_rtl = rtl.read_bytes()
+        rtl.write_bytes(original_rtl.replace(b"else if (wr_accept)", b"else if (!wr_accept)"))
+        self.reload()
+        self.assertEqual(self.state["reviewState"], "stale")
+        self.assertFalse(self.state["canApprove"])
+        self.assertEqual(self.state["previousReviewId"], approved)
+        self.assertEqual(self._cell(self.model, TARGET)["approved"], before["approved"])
+
+        spec = self.project / "specs/fifo.md"
+        original_spec = spec.read_bytes()
+        spec.write_bytes(original_spec.replace(b"wr_accept", b"wr_accept_changed"))
+        self.reload()
+        self.assertEqual(self.state["reviewState"], "stale")
+        self.assertEqual(self.state["previousReviewId"], approved)
+        files = {p: p.read_bytes() for p in self.sidecar.rglob("*.json")}
+
+        with self.assertRaises(reviews.Conflict):
+            self.write(approved_body)
+        self.assertEqual(files, {p: p.read_bytes() for p in self.sidecar.rglob("*.json")})
+        self.assertNotIn(TARGET, self.model.reviews)
+        self.assertEqual(self.model.records[approved]["decision"], "approved")
+        self.assertEqual(self.model.records[approved]["targetDigest"], approved_body["targetDigest"])
+        self.assertEqual(self.model.records[candidate["id"]]["lifecycle"], "draft")
+        self.assertEqual(reviews.describe(self.model, self.model.records[candidate["id"]])["reviewState"], "proposed")
+        self.assertEqual(self._cell(self.model, TARGET)["approved"], before["approved"])
+
     def approve(self, target_id):
         self.reload()
         state = reviews.describe(self.model, self.model.records[target_id])
