@@ -93,6 +93,47 @@ class McpTests(unittest.TestCase):
         self.assertTrue(out[1]["versionVerified"])
         self.assertFalse(any(out[i]["versionVerified"] for i in range(2, 8)))
 
+    def test_no_resolution_without_approved_mapping(self):
+        boot = run_session([tool(1, "project_info"),
+                            tool(2, "read_source", artifactId="ART-RTL", first=1, count=1)])
+        snap, digest = payload(boot[1]), payload(boot[2])["hash"]
+        kinds = ["instance", "port", "net", "signal_slice", "time_range", "diagram_element"]
+        replies = run_session([tool(10 + i, "verify_selection", messageId=f"m{i}",
+                                    correlationToken=f"k{i}", snapshotId=snap["snapshotId"],
+                                    profileId=snap["profileId"], selectionKind=kind,
+                                    artifactRef=dict(artifactId="ART-RTL", revisionDigest=digest))
+                               for i, kind in enumerate(kinds)])
+        results = [payload(replies[10 + i]) for i in range(len(kinds))]
+        self.assertEqual({r["state"] for r in results}, {"unsupported"})
+        self.assertTrue(all(r["versionVerified"] for r in results))
+        for r in results:
+            self.assertEqual(set(r), {"messageId", "state", "reason", "versionVerified"})
+
+    def test_rejected_selection_keeps_local_reads(self):
+        replies = run_session([
+            tool(1, "verify_selection", messageId="a", correlationToken="s", snapshotId="old",
+                 profileId="other", selectionKind="instance",
+                 artifactRef=dict(artifactId="ART-RTL", revisionDigest="0")),
+            tool(2, "get_record", id="REQ-FIFO-003")])
+        self.assertEqual(payload(replies[1])["state"], "stale")
+        self.assertFalse(replies[2]["result"].get("isError"))
+        self.assertEqual(payload(replies[2])["id"], "REQ-FIFO-003")
+
+
+def run_session(msgs):
+    proc = subprocess.run([sys.executable, "sael_mcp.py", "--project", "examples/sync_fifo"],
+                          cwd=ROOT, input="".join(json.dumps(m) + "\n" for m in msgs), text=True,
+                          capture_output=True, timeout=30, check=True)
+    return {r["id"]: r for r in map(json.loads, proc.stdout.splitlines())}
+
+
+def tool(i, name, **arguments):
+    return dict(jsonrpc="2.0", id=i, method="tools/call", params=dict(name=name, arguments=arguments))
+
+
+def payload(reply):
+    return json.loads(reply["result"]["content"][0]["text"])["data"]
+
 
 if __name__ == "__main__":
     unittest.main()
