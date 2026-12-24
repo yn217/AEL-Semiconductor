@@ -424,7 +424,7 @@
       "area": "AI・外部連携",
       "task": "Timing Chart Editor契約スパイク",
       "status": "open",
-      "evidence": "未確認または未実装。完了には実ファイル・試験証跡が必要"
+      "evidence": "製品の一部: timing_binding.py と POST /api/v1/waveform/timing-binding（版固定の対応付け、versionMismatch拒否、試験 test_timing_binding.py 4件・test_timing_binding_http.py 3件 OK）。契約候補（固定mock、未採用）: tests/contracts/check_timing_editor_roundtrip.py 5件 OK。実Timing Chart Editorとの選択往復・相互運用、ブラウザ実操作、独立受入は未達。詳細は docs/17 の「Timing Chart 対応付けの記録」"
     },
     {
       "id": "REM-048",

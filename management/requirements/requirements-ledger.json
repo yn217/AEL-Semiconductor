@@ -2268,7 +2268,7 @@
       "scope": "MVP",
       "sourceScope": "MVP",
       "stage": null,
-      "state": "部分",
+      "state": "未着手",
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -2320,7 +2320,7 @@
       "scope": "MVP",
       "sourceScope": "MVP",
       "stage": null,
-      "state": "部分",
+      "state": "未着手",
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [
@@ -2347,7 +2347,7 @@
       "scope": "MVP",
       "sourceScope": "MVP",
       "stage": null,
-      "state": "部分",
+      "state": "未着手",
       "refs": {
         "acceptanceRefs": [],
         "devRefs": [

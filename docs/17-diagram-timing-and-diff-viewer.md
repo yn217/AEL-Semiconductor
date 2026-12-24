@@ -46,7 +46,29 @@ Event/Range: eventId, signalIds, start/end, unit, clockDomain?, phase?。サイ�
 
 Workbench の Timing Chart から `.tcd` v2 を選択できる。ファイルはブラウザ内で読み取り、保存や外部送信は行わない。形式は [Timing Chart Editor の DATA_FORMAT](https://github.com/yn217/Semiconductor-Timing-Chart-Editor/blob/main/timing-chart-v2/docs/DATA_FORMAT.md) を参照した。binary/bus/state/logic/pulse の変化点、event の時点、注記と、初期値が非活性の時計を表示する。時計の有効条件と抑止周期は可視区間内で評価する。正のphaseは [WaveDromの描画規則](https://github.com/wavedrom/schema/blob/master/WaveJSON.md) に従い表示を前進させる。未対応信号は件数を表示する。シナリオ、時間軸の折畳みは未対応。入力上限4 MiB、表示32信号、可視変化点5,000件。RTL検索には保存済みの source.signalName を優先する。
 
-信号名からRTL検索へ移動できる。名前一致は対応の証明を意味しない。図のsource-timeとRTLクロック、実測VCDのtickは自動同期しない。外部エディタとの選択往復、版固定の対応付けは未実装。確認には `node tests/timing_chart.mjs` を使用する。
+信号名からRTL検索へ移動できる。名前一致は対応の証明を意味しない。図のsource-timeとRTLクロック、実測VCDのtickは自動同期しない。外部エディタとの選択往復は未実装（固定mockの契約候補のみ、下記参照）。版固定の対応付けは製品の一部として `timing_binding.py` に実装済みだが、実エディタとの相互運用は未確認。確認には `node tests/timing_chart.mjs` を使用する。
+
+### Timing Chart 対応付けの記録（REM-047）
+
+区分: 製品の一部は `timing_binding.py` と `POST /api/v1/waveform/timing-binding`。`tests/contracts/check_timing_editor_roundtrip.py` は読み取り専用の固定mockによる契約候補（未採用）であり、実Timing Chart Editorの仕様・正式採用・独立受入ではない。
+
+対象版: binding の `timingId`、`sourceRevision`、`contentHash`、`waveHash`（VCD索引の `meta.hash`）、`runId`、`clockDomains`（`period`、`origin`、`timeUnit`）、`signals`（`signalId`、`wavePath`、`width`、`domainId`）。要求の `revision` と `contentHash` が一致しない場合、または `waveHash` が索引と一致しない場合は `versionMismatch` で、窓を返さない。
+
+入力: 順方向は `request`（`timingId`、`revision`、`contentHash`、`signalIds`（1〜32件、重複なし）、`domainId`、`cycleStart`、`cycleEnd`）。逆方向は `reverse`（`waveSignalId`、`tick`、`domainId`）。HTTPでは `snapshotId`、`artifactId`、`binding` を併せて送る。
+
+出力の状態: `ok`、`versionMismatch`、`missing`、`domainOrSignalMismatch`、`unsupported`（不明なclockDomainまたはtimeUnit不一致）、`outOfRange`、`invalidRequest`。成功時は `start`、`end`（VCD tick、両端含む）と `signals[].waveSignalId` を返し、`/api/v1/waveform/{snapshot}/{artifact}` の窓取得へ渡す。
+
+再現コマンド（対象版: 本コミット時点の作業ツリー）:
+
+```powershell
+python -m unittest discover -s tests -p test_timing_binding.py
+python -m unittest discover -s tests -p test_timing_binding_http.py
+python -m unittest discover -s tests/contracts -p check_timing_editor_roundtrip.py
+```
+
+実行結果: 4件、3件、5件がすべて OK（正常系と、版不一致・未知ドメイン・範囲外・不正入力の異常系を含む）。
+
+未対応範囲: 実Timing Chart Editorとの選択往復と相互運用、編集エディタへの書き込みや再描画、階層移動時の候補再解決、ブラウザでの実操作確認、別OSでの確認、独立レビュー。
 
 時計が無効な区間は次の有効化時刻へ直接移動して表示する。長い無効区間を周期ごとに展開しない。表示上限に達した場合は未表示区間を明示する。
 
