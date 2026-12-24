@@ -95,10 +95,10 @@ class OfflineDiagnosticsMatrixTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.temp.cleanup()
 
-    def check(self, project):
+    def check(self, project, *options):
         return subprocess.run(
             [sys.executable, "-c", OFFLINE, str(ROOT / "sael.py"), "--project", str(project),
-             "--format", "json", "check"],
+             "--format", "json", "check", *options],
             cwd=self.temp.name, env=self.env, capture_output=True, timeout=300)
 
     def snapshot(self, project):
@@ -181,6 +181,16 @@ class OfflineDiagnosticsMatrixTest(unittest.TestCase):
                     self.assertEqual(matrix_gaps, self.flagged(browser["items"]))
                     self.assertEqual(server_rows, browser["items"])
                     self.assertEqual(server_page["summary"], browser["summary"])
+
+    def test_strict_check_fails_with_trc001_for_unlinked_requirements(self):
+        for name, project in self.projects.items():
+            with self.subTest(case=name):
+                strict = self.check(project, "--strict")
+                self.assertEqual(b"", strict.stderr)
+                result = json.loads(strict.stdout)
+                missing = self.missing_links(result["diagnostics"])
+                self.assertEqual(EXPECTED[name], missing)
+                self.assertEqual(1 if missing or not result["complete"] else 0, strict.returncode)
 
     def test_offline_guard_refuses_outside_connections(self):
         script = Path(self.temp.name) / "probe.py"
