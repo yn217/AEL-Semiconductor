@@ -1,7 +1,7 @@
 # M2 共通受付レジストリの DDL 候補（G5 / M2-MODEL-04）
 基準: `d81b013bb123c337447ba3e58468ed9dca8921df`。[v0.94 共通受付](m2-request-publication-contract.md)で未決だったローカル格納案を追加する。正式 Schema/API/DDL と既存ストレージには適用しない。
 
-- [候補DDL](../db/m2-request-registry-candidate.sql) は空の専用 DB 用。派生索引でも探索作業DBでもなく、型特有の格納形式を metadata で識別する。復旧時は manifest の格納形式・DDL hash を照合し、user_version の一致だけから同一形式と推定しない。
+- [候補DDL](../contracts/db/m2-request-registry-candidate.sql) は空の専用 DB 用。派生索引でも探索作業DBでもなく、型特有の格納形式を metadata で識別する。復旧時は manifest の格納形式・DDL hash を照合し、user_version の一致だけから同一形式と推定しない。
 - `(project_id, request_id)` は提案・承認・探索操作で共用。同じ project に別 action で同じ ID を予約できない。別 project の同名 ID は別物。effect の照合用 `(project_id, operation_id)` も一意。旧 DB の work_request は下流結果の所在であり新規予約の正本ではない。
 - 書込接続は foreign_keys と recursive_triggers を有効化・確認し、通常 INSERT のみを使う。INSERT OR REPLACE を禁止し、一意性衝突時は再読込と認可を経る。固定した actor/action/digest/世代を変更しない。認可、元の操作との照合、状態遷移、resultRef の整合、時刻・lease の妥当性は Core の責務である。
 - 更新は事前状態と lease_epoch を条件とする CAS。0行更新は無条件再試行せず競合／旧 worker として再判定。DB trigger は epoch 後退を止めるが、CAS や許可された遷移そのものの実装を代替しない。

@@ -3,7 +3,7 @@
 
 ## 保存と再開
 1. 共通受付が確保した project/request/operation、actor、action、digest と lease を Core が照合。探索作業DBを `BEGIN IMMEDIATE` で開始し、同一 operation の結果がすでにあるかを先に調べる。参照不能なら未適用と仮定しない。
-2. 未適用が確認できた新規操作だけ、現行 run/revision に対して CAS を行う。run の更新、work_request の結果、[receipt](../db/m2-work-effect-receipt-candidate.sql) は**同じ作業DBトランザクション**で確定。いずれか失敗なら全体を rollback。共通受付の DB とこの DB は別 commit。
+2. 未適用が確認できた新規操作だけ、現行 run/revision に対して CAS を行う。run の更新、work_request の結果、[receipt](../contracts/db/m2-work-effect-receipt-candidate.sql) は**同じ作業DBトランザクション**で確定。いずれか失敗なら全体を rollback。共通受付の DB とこの DB は別 commit。
 3. 確定済み receipt の project/request/inputDigest/run は対応する work_request と外部キーで一致させる。一致する記録があり、現在の認可も得られる再送は既存結果を再利用する。異 digest / action、旧 lease による新規適用、壊れた参照、異なる record は自動再適用せず、競合または要復旧とする。
 4. このDDLは空の作業DBに `combination-work-scope-candidate.sql` を適用した後で使用する。旧 work_request に receipt を後付けする移行は未定義。別DBにある予約の実行単位や認可・権限との一致、旧workerの拒否、revision の単調性は Core が検査する。SQLの参照制約だけで再送制御全体を保証しない。
 

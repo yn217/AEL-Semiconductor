@@ -19,19 +19,29 @@ module noc_credit_sva #(
   wire accept = out_valid && out_ready;
 
   // REQ-NOC-001: reset restores credit C and no owner.
-  a_reset: assert property (@(posedge clk) !rst_n |=> credit[0] == C && credit[1] == C && !owner_valid);
+  a_reset: assert property (@(posedge clk) !rst_n |=> credit[0] == CR_W'(C) && credit[1] == CR_W'(C) && !owner_valid);
 
   // REQ-NOC-002: credit stays within 0..C; a send needs pre-edge credit.
-  a_range: assert property (@(posedge clk) disable iff (!rst_n) credit[0] <= C && credit[1] <= C);
+  a_range: assert property (@(posedge clk) disable iff (!rst_n) credit[0] <= CR_W'(C) && credit[1] <= CR_W'(C));
   a_send_needs_credit: assert property (@(posedge clk) disable iff (!rst_n) out_valid |-> credit[out_vc] != 0);
 
   // REQ-NOC-002: per-VC update post = pre - sent + returned (legal cases).
   for (genvar v = 0; v < 2; v++) begin : g_vc
     wire sent = accept && out_vc == 1'(v);
+    // Pre-edge values kept in registers: the two simulator versions used here (5.020, 5.052)
+    // read $past inside a |=> consequent differently, so the update is written without it.
+    logic [CR_W-1:0] pre_credit;
+    logic pre_sent, pre_returned, pre_checked;
+    always_ff @(posedge clk) begin
+      pre_credit <= credit[v];
+      pre_sent <= sent;
+      pre_returned <= credit_return[v];
+      pre_checked <= rst_n && !credit_violation[v];
+    end
     a_update: assert property (@(posedge clk) disable iff (!rst_n)
-      !credit_violation[v] |=> credit[v] == $past(credit[v]) - CR_W'(sent) + CR_W'(credit_return[v]));
+      pre_checked |-> credit[v] == pre_credit - CR_W'(pre_sent) + CR_W'(pre_returned));
     a_flag_overflow: assert property (@(posedge clk) disable iff (!rst_n)
-      (credit_return[v] && !sent && credit[v] == C) |-> credit_violation[v]);
+      (credit_return[v] && !sent && credit[v] == CR_W'(C)) |-> credit_violation[v]);
   end
 
   // REQ-NOC-003/006: output payload and VC held while stalled.

@@ -51,13 +51,13 @@ module async_fifo_trace_tb;
       end
       begin : p_reset
         real rel;
-        rel = rst2 ? 20.5 : 10.5;
+        rel = (rst2 != 0) ? 20.5 : 10.5;
         arst_n = 0;
         $display("EV x t=%0d level=0", tick($realtime));
         #(rel);
         arst_n = 1;
         $display("EV x t=%0d level=1", tick($realtime));
-        if (rst2) begin
+        if (rst2 != 0) begin
           #(160.5 - rel);
           arst_n = 0; wr_en = 0; rd_en = 0; env_go = 0;
           $display("EV x t=%0d level=0", tick($realtime));

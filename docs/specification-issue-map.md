@@ -82,9 +82,9 @@
 - [19-schema-contract.md](../docs/19-schema-contract.md)
 
 **機械契約・試験資料**
-- [schemas/project.schema.json](../schemas/project.schema.json)
-- [schemas/record-bundle.schema.json](../schemas/record-bundle.schema.json)
-- [schemas/record.schema.json](../schemas/record.schema.json)
+- [schemas/project.schema.json](../contracts/schemas/project.schema.json)
+- [schemas/record-bundle.schema.json](../contracts/schemas/record-bundle.schema.json)
+- [schemas/record.schema.json](../contracts/schemas/record.schema.json)
 
 ### [#19](https://github.com/yn217/AEL--Semiconductor/issues/19) [M1] Markdown/SVの精密座標とアンカー再解決
 
@@ -107,8 +107,8 @@
 - [20-api-index-cli-contract.md](../docs/20-api-index-cli-contract.md)
 
 **機械契約・試験資料**
-- [api/openapi.json](../api/openapi.json)
-- [db/index-v1.sql](../db/index-v1.sql)
+- [api/openapi.json](../contracts/api/openapi.json)
+- [db/index-v1.sql](../contracts/db/index-v1.sql)
 
 ### [#21](https://github.com/yn217/AEL--Semiconductor/issues/21) [M1] オフラインCLI/CI診断と再現性
 
@@ -181,14 +181,14 @@
 - [unified-storage-contract.md](../docs/unified-storage-contract.md)
 
 **機械契約・試験資料**
-- [api/combination-openapi-candidate.json](../api/combination-openapi-candidate.json)
-- [db/combination-index-candidate.sql](../db/combination-index-candidate.sql)
-- [db/combination-index-typed-candidate.sql](../db/combination-index-typed-candidate.sql)
-- [db/combination-work-scope-candidate.sql](../db/combination-work-scope-candidate.sql)
-- [db/combination-work-state-candidate.sql](../db/combination-work-state-candidate.sql)
-- [db/m2-request-registry-candidate.sql](../db/m2-request-registry-candidate.sql)
-- [db/m2-work-effect-receipt-candidate.sql](../db/m2-work-effect-receipt-candidate.sql)
-- [schemas/combination-record-candidate.schema.json](../schemas/combination-record-candidate.schema.json)
+- [api/combination-openapi-candidate.json](../contracts/api/combination-openapi-candidate.json)
+- [db/combination-index-candidate.sql](../contracts/db/combination-index-candidate.sql)
+- [db/combination-index-typed-candidate.sql](../contracts/db/combination-index-typed-candidate.sql)
+- [db/combination-work-scope-candidate.sql](../contracts/db/combination-work-scope-candidate.sql)
+- [db/combination-work-state-candidate.sql](../contracts/db/combination-work-state-candidate.sql)
+- [db/m2-request-registry-candidate.sql](../contracts/db/m2-request-registry-candidate.sql)
+- [db/m2-work-effect-receipt-candidate.sql](../contracts/db/m2-work-effect-receipt-candidate.sql)
+- [schemas/combination-record-candidate.schema.json](../contracts/schemas/combination-record-candidate.schema.json)
 - [tests/contracts/check_combination_identity.mjs](../tests/contracts/check_combination_identity.mjs)
 - [tests/contracts/check_combination_schema.py](../tests/contracts/check_combination_schema.py)
 - [tests/contracts/check_combination_storage.py](../tests/contracts/check_combination_storage.py)
@@ -283,9 +283,9 @@
 - [spec-semantic-ir-contract.md](../docs/spec-semantic-ir-contract.md)
 
 **機械契約・試験資料**
-- [api/semantic-trace-openapi-candidate.json](../api/semantic-trace-openapi-candidate.json)
-- [db/semantic-trace-index-candidate.sql](../db/semantic-trace-index-candidate.sql)
-- [schemas/semantic-trace-candidate.schema.json](../schemas/semantic-trace-candidate.schema.json)
+- [api/semantic-trace-openapi-candidate.json](../contracts/api/semantic-trace-openapi-candidate.json)
+- [db/semantic-trace-index-candidate.sql](../contracts/db/semantic-trace-index-candidate.sql)
+- [schemas/semantic-trace-candidate.schema.json](../contracts/schemas/semantic-trace-candidate.schema.json)
 - [tests/contracts/semantic-trace-schema-vectors.json](../tests/contracts/semantic-trace-schema-vectors.json)
 - [tests/contracts/spec-rtl-comparison-vectors.json](../tests/contracts/spec-rtl-comparison-vectors.json)
 - [tests/contracts/sync-fifo-semantic-trace-vectors.json](../tests/contracts/sync-fifo-semantic-trace-vectors.json)
@@ -547,9 +547,9 @@
 - [unified-test-oracle-contract.md](../docs/unified-test-oracle-contract.md)
 
 **機械契約・試験資料**
-- [schemas/contract-execution-manifest-candidate.schema.json](../schemas/contract-execution-manifest-candidate.schema.json)
-- [schemas/contract-runner-plan-candidate.schema.json](../schemas/contract-runner-plan-candidate.schema.json)
-- [schemas/fifo-oracle-vector-candidate.schema.json](../schemas/fifo-oracle-vector-candidate.schema.json)
+- [schemas/contract-execution-manifest-candidate.schema.json](../contracts/schemas/contract-execution-manifest-candidate.schema.json)
+- [schemas/contract-runner-plan-candidate.schema.json](../contracts/schemas/contract-runner-plan-candidate.schema.json)
+- [schemas/fifo-oracle-vector-candidate.schema.json](../contracts/schemas/fifo-oracle-vector-candidate.schema.json)
 
 ### [#43](https://github.com/yn217/AEL--Semiconductor/issues/43) [詳細仕様] AI判断・質問・候補レビューの画面と境界
 

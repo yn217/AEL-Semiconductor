@@ -7,12 +7,13 @@ The normal control (must PASS) and the fault controls (must be detected) are wri
 log files: normal_control.log and fault_control.log in NOC_CREDIT_LOG_DIR (default: a temp directory).
 
 Parser, log and classification tests run without a simulator. The RTL runs need Verilator and are
-skipped without it; the bench and the SVA have never been run in the authoring environment.
+skipped without it. Run with Verilator 5.020 and 5.052 on Linux (#593); not run on Windows.
 """
 from pathlib import Path
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -185,9 +186,25 @@ def run_bench(workdir, fault=None, sva=False):
     build = subprocess.run(args + sources + [str(TB)], capture_output=True, text=True, cwd=workdir)
     if build.returncode:
         raise AssertionError("Verilator build failed:\n" + build.stdout + build.stderr)
-    run = subprocess.run([str(workdir / "obj_dir/sim")], capture_output=True, text=True, cwd=workdir,
-                         timeout=300)
+    # Keep running after a failed assertion so that one environment assumption hit (the injected
+    # bad return) does not stop the run and hide later DUT assertion failures.
+    run = subprocess.run([str(workdir / "obj_dir/sim"), "+verilator+error+limit+1000"],
+                         capture_output=True, text=True, cwd=workdir, timeout=300)
     return run.returncode, run.stdout + run.stderr
+
+
+ASSUMPTION = re.compile(r"Assertion failed in \S*\.m_\w+:")
+
+
+def split_sva_failures(text):
+    """DUT failures and environment-assumption hits (m_* names), kept apart.
+
+    An assumption hit records an environment violation and is not a DUT failure, as the oracle
+    counts env_violations apart from oracle_errors.
+    """
+    lines = [line for line in text.splitlines() if "Assertion failed" in line or "%Error" in line]
+    env = [line for line in lines if ASSUMPTION.search(line)]
+    return [line for line in lines if line not in env], env
 
 
 def control(fault=None):
@@ -197,9 +214,10 @@ def control(fault=None):
         result = judge_trace(text)
         result["sim_returncode"] = code
         sva_code, sva_text = run_bench(with_sva, fault, sva=True)
-        failed = [line for line in sva_text.splitlines() if "Assertion failed" in line or "%Error" in line]
+        failed, env = split_sva_failures(sva_text)
         result["sva_failed"] = bool(failed) or sva_code != 0
         result["sva_first_failure"] = failed[0] if failed else None
+        result["sva_env_violations"] = len(env)
         result["sva_returncode"] = sva_code
     return result
 
@@ -216,6 +234,7 @@ class NocCreditRtlOracleTest(unittest.TestCase):
         self.assertEqual(normal["sim_returncode"], 0)
         self.assertEqual(normal["done"]["bad_returns"], "1")
         self.assertEqual(normal["env_violations"], 1)
+        self.assertEqual(normal["sva_env_violations"], 1, normal)
         self.assertGreater(normal["accepted"], 400)
         for name, result in faults.items():
             with self.subTest(name):
