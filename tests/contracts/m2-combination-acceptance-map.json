@@ -229,7 +229,11 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "manual_only",
-      "verification": "not_run"
+      "verification": "partial",
+      "targetVersion": "0.92",
+      "evidence": "tests/test_source_completeness.py",
+      "executionEvidence": "python -m unittest discover -s tests -p test_source_completeness.py: 9 tests OK",
+      "unmetReason": "fixture covers unfetched units only; no run on a real specification source, no browser run, no independent review"
     },
     {
       "id": "EXP-AT-08",
@@ -245,7 +249,11 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "targetVersion": "0.92",
+      "evidence": "tests/test_source_completeness.py",
+      "executionEvidence": "python -m unittest discover -s tests -p test_source_completeness.py: 9 tests OK",
+      "unmetReason": "approval basis is checked on fixtures only; RTL-only refusal is not checked in the approval UI, no browser run, no independent review"
     },
     {
       "id": "EXP-AT-10",
