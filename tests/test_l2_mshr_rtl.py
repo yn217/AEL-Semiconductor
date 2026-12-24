@@ -46,6 +46,40 @@ def run_smoke(workdir, fault=None):
     return run.returncode, run.stdout + run.stderr
 
 
+FAULTS = {
+    "bank taken as line match": (
+        "l2_mshr_req_ctrl.sv", "line[e] == req_line", "line[e][0] == req_line[0]",
+        "condition table expects"),
+    "merge into RESPOND": (
+        "l2_mshr_req_ctrl.sv", "st[hit_entry] == 2'd1", "st[hit_entry] != 2'd0",
+        "condition table expects"),
+    "allocate a second entry when waiters are full": (
+        "l2_mshr_req_ctrl.sv", "wire can_alloc = !hit && free_any;",
+        "wire can_alloc = free_any && !can_merge;", "condition table expects"),
+    "merge lost on the refill edge": (
+        "l2_mshr_table.sv", "if (merge && req_entry == E_W'(e)) begin",
+        "if (merge && req_entry == E_W'(e) && !(refill && refill_entry == E_W'(e))) begin",
+        "condition table expects"),
+    "command sent again": (
+        "l2_mshr_refill_ctrl.sv", " && !is_sent[e] && ", " && ",
+        "memory command for a line that is not waiting to send"),
+    "command selection not held": (
+        "l2_mshr_refill_ctrl.sv", "if (!cur_valid || sent) begin", "if (1'b1) begin",
+        "memory command selection or payload changed before acceptance"),
+    "unknown refill not flagged": (
+        "l2_mshr_refill_ctrl.sv", "assign refill_violation = refill_hs && !refill_ok;",
+        "assign refill_violation = 1'b0;", "refill violation flag does not match"),
+}
+
+
+class L2MshrFaultTargetTest(unittest.TestCase):
+    def test_fault_targets_match_current_rtl_once(self):
+        for name, (path, old, _new, _message) in FAULTS.items():
+            with self.subTest(name):
+                text = (RTL_DIR / path).read_text(encoding="utf8")
+                self.assertEqual(text.count(old), 1, path)
+
+
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class L2MshrSmokeTest(unittest.TestCase):
     def test_rtl_lints_clean(self):
@@ -70,31 +104,7 @@ class L2MshrSmokeTest(unittest.TestCase):
         self.assertEqual(re.search(r"resets=(\d+)/(\d+)/(\d+)", output).groups(), ("1", "1", "1"))
 
     def test_faults_are_detected(self):
-        faults = {
-            "bank taken as line match": (
-                "l2_mshr_req_ctrl.sv", "line[e] == req_line", "line[e][0] == req_line[0]",
-                "condition table expects"),
-            "merge into RESPOND": (
-                "l2_mshr_req_ctrl.sv", "st[hit_entry] == 2'd1", "st[hit_entry] != 2'd0",
-                "condition table expects"),
-            "allocate a second entry when waiters are full": (
-                "l2_mshr_req_ctrl.sv", "wire can_alloc = !hit && free_any;",
-                "wire can_alloc = free_any && !can_merge;", "condition table expects"),
-            "merge lost on the refill edge": (
-                "l2_mshr_table.sv", "if (merge && req_entry == E_W'(e)) begin",
-                "if (merge && req_entry == E_W'(e) && !(refill && refill_entry == E_W'(e))) begin",
-                "condition table expects"),
-            "command sent again": (
-                "l2_mshr_refill_ctrl.sv", " && !is_sent[e] && ", " && ",
-                "memory command for a line that is not waiting to send"),
-            "command selection not held": (
-                "l2_mshr_refill_ctrl.sv", "if (!cur_valid || sent) begin", "if (1'b1) begin",
-                "memory command selection or payload changed before acceptance"),
-            "unknown refill not flagged": (
-                "l2_mshr_refill_ctrl.sv", "assign refill_violation = refill_hs && !refill_ok;",
-                "assign refill_violation = 1'b0;", "refill violation flag does not match"),
-        }
-        for name, (path, old, new, message) in faults.items():
+        for name, (path, old, new, message) in FAULTS.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as workdir:
                 code, output = run_smoke(workdir, (path, old, new))
                 self.assertNotEqual(code, 0, output)

@@ -442,7 +442,7 @@
       "area": "SoC・運用",
       "task": "L2 MSHR RTL/SVA/パタン/oracle",
       "status": "open",
-      "evidence": "未確認または未実装。完了には実ファイル・試験証跡が必要"
+      "evidence": "RTL・SVA・smoke testbench・故障対照の対象文字列は examples/l2_mshr に存在し、fixture試験(test_l2_mshr_fixture.py 11件)と故障対象文字列試験(test_l2_mshr_rtl.py)は合格。Verilatorによる lint・smoke実行・故障検出は未実行(3件skip)のため未達。独立oracle接続とWorkbench版付き証跡接続も未達"
     },
     {
       "id": "REM-050",
