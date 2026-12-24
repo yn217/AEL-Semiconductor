@@ -60,6 +60,18 @@ class InitTests(unittest.TestCase):
         self.assertEqual(indexed["links"], 1)
         self.assertEqual(source_hashes(), before)
 
+    def test_example_rtl_and_spec_originals_match_pinned_digests(self):
+        pinned = {
+            "rtl/sync_fifo.sv": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad",
+            "specs/fifo.md": "f53d590f75012802457b7f39b39bd2b7be471eaca8f5916be862daffd47c656c",
+            "specs/fifo-diagram.svg": "d2974d50d8c6aec048f716ab625ee82092dced189d460429aaecc09043275600",
+            "verif/fifo_sva.sv": "2ded8e62112d59c4a7f66351b93dc3624d4b2c7d96f70bb4b8b5f0ac2e56ddd2",
+            "verif/fifo_verilator.cpp": "ccca9296699676f0f0c7f70d6971b847a6b6a37df72e8088c2c54e187f8752e0",
+        }
+        fixture = ROOT / "examples" / "sync_fifo"
+        actual = {rel: hashlib.sha256((fixture / rel).read_bytes()).hexdigest() for rel in pinned}
+        self.assertEqual(actual, pinned)
+
     def test_demo(self):
         dry = self.init("--dry-run")
         self.assertFalse(self.root.exists())
