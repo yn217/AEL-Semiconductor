@@ -12,7 +12,14 @@ from integer_partitions import digest
 ENGINE_VERSION = "m3-high-order-0.1"
 M2_MAX_ARITY = 3
 KINDS = ("simultaneous_k", "ordered_k")
-REPRO = "python tests/test_high_order_exploration.py"
+REPRO = "python high_order_exploration.py"
+EVIDENCE_CLASS = dict(
+    designProposal=True,
+    referenceImplementation=True,
+    product=False,
+    independentAcceptance=False,
+    basis="docs/condition-partition-exploration-contract.md section 9: reference calculation is not product Core, solver, DB persistence, or independent acceptance",
+)
 
 
 def _arity(n, k, max_arity):
@@ -121,5 +128,15 @@ def build_record(snapshot_id, operations, kind, k, max_arity, resources=None, do
         outOfScope=[dict(kind=kind, arity=max_arity + 1, count=None, reason="arity_above_maxArity")],
         unsupported=["solver_pruning", "partial_order_and_overlap_families", "semantic_equivalence_of_skeletons",
                      "rtl_evaluation", "independent_acceptance"],
+        evidenceClass=EVIDENCE_CLASS,
         reproCommand=REPRO, evaluated=False, approved=False,
         note="skeleton counts only; product of the three counts is not claimed as executable cases")
+
+
+def sample_record():
+    return build_record("snap", ["b", "a", "c"], "simultaneous_k", 4, 6, {"o1": [0, 1]}, ["wclk", "rclk"])
+
+
+if __name__ == "__main__":
+    import json
+    print(json.dumps(sample_record(), indent=2, sort_keys=True))
