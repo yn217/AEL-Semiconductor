@@ -40,7 +40,7 @@ export function interruptionMessage(scanned,total,count){
   const done=BigInt(scanned),all=total===null?null:BigInt(total)
   if(all===null)return 'CSV 出力を中断しました。未評価: 全範囲（総数未取得）。'
   return 'CSV 出力を中断しました（走査済み 0–'+done+' / '+all+' 行、出力 '+count+' 行）。未評価: '+
-    (done+1n)+'–'+all+' 行（'+(all-done)+' 行）。出力ファイルは部分的です。'
+    (done+1n)+'–'+all+' 行（'+(all-done)+' 行）。出力は破棄しました。'
 }
 export async function collectDecisionExport(fetchPage,gapsOnly,signal){
   const rows=[]
@@ -1002,7 +1002,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
         writable=await handle.createWritable()
         const result=await streamDecisionExport(fetchPage,chunk=>writable.write(chunk),exportGaps,active.signal,
           ({scanned,total,count})=>{status.textContent='CSV 出力中 · '+scanned+' / '+total+' 行、出力 '+count+' 行'})
-        if(active.signal.aborted)throw Error('CSV 出力を中止しました。')
+        if(active.signal.aborted)throw abortedExport(result.scanned,result.total,result.count)
         await writable.close()
         writable=null
         status.textContent='CSV を出力しました（走査 '+result.scanned+' / '+result.total+' 行、出力 '+result.count+' 行）。'

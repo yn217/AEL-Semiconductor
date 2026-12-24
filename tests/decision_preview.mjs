@@ -243,7 +243,7 @@ await assert.rejects(()=>collectDecisionMatrix(async()=>({total:'2',rows:[],next
   assert.equal(err.name,'AbortError')
   assert.equal(err.progress.scanned,100n)
   assert.equal(err.progress.total,350n)
-  assert.match(err.message,/未評価: 101–350 行（250 行）/)
+  assert.match(err.message,/未評価: 101–350 行（250 行）。出力は破棄しました。/)
   assert.match(interruptionMessage(0n,null,0n),/全範囲/)
   const ac2=new AbortController();ac2.abort()
   await assert.rejects(()=>collectDecisionExport(async()=>({}),false,ac2.signal),e=>e.progress.total===null)
