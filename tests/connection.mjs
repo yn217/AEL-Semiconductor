@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {request,setWritable,statusMode} from '../viewer/connection.mjs'
+import {request,setWritable,statusMode} from '../viewer/services/connection.mjs'
 
 const snapshot={instanceId:'first',snapshotId:'same'}
 assert.equal(statusMode(snapshot,{instanceId:'first',snapshotId:'same'}),'online')

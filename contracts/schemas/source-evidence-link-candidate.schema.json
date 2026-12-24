@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sael:source-evidence-link-candidate:v1",
+  "title": "SAEL SEC-014 source evidence link (candidate contract)",
+  "description": "Candidate contract; field names, roles and states are candidates. Statuses are recomputed by source_evidence_links.py and never trusted from input. Structural checks only: location/quote match does not prove semantic support. linkId and approval are never assigned by AI.",
+  "type": "object",
+  "required": ["linkId", "requirementDraftId", "requirementRevision", "fieldPath", "sourceId", "occurrenceId",
+               "documentRevisionId", "locator", "role", "sourceDigest"],
+  "properties": {
+    "linkId": {"type": "string", "minLength": 1},
+    "requirementDraftId": {"type": "string", "minLength": 1},
+    "requirementRevision": {"type": "integer", "minimum": 1},
+    "fieldPath": {"type": "string", "pattern": "^/"},
+    "sourceId": {"type": "string", "minLength": 1},
+    "occurrenceId": {"type": "string", "minLength": 1},
+    "documentRevisionId": {"type": "string", "minLength": 1},
+    "locator": {"$ref": "#/$defs/locator"},
+    "quote": {"type": "string"},
+    "role": {"enum": ["PRIMARY", "CONDITION", "EFFECT", "EXCEPTION", "TIMING", "DEFINITION", "CONSTRAINT",
+                      "REFERENCE", "CONTRADICTS", "DERIVATION_PREMISE", "CONTEXT"]},
+    "sourceDigest": {"type": "string", "minLength": 1},
+    "external": {"type": "boolean"},
+    "proposedBy": {"enum": ["AI", "HUMAN", "IMPORT"]},
+    "approvedBy": {"type": "string"},
+    "locationStatus": {"enum": ["PENDING", "VERIFIED", "INVALID", "UNRESOLVED", "STALE"]},
+    "quoteStatus": {"enum": ["EXACT", "NORMALIZED", "PARTIAL", "MISMATCH", "NOT_TEXT", "UNKNOWN"]},
+    "semanticStatus": {"enum": ["PENDING", "SUPPORTED", "PARTIALLY_SUPPORTED", "CONTRADICTED", "UNCERTAIN"]},
+    "reviewStatus": {"enum": ["PENDING", "APPROVED", "REJECTED", "STALE"]}
+  },
+  "$defs": {
+    "bbox": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+    "locator": {
+      "oneOf": [
+        {"type": "object", "required": ["kind", "start", "end", "offsetUnit"], "properties": {
+          "kind": {"const": "TEXT_SPAN"}, "start": {"type": "integer", "minimum": 0}, "end": {"type": "integer", "minimum": 1},
+          "offsetUnit": {"const": "UNICODE_CODE_POINT"}, "textView": {"enum": ["ORIGINAL", "NORMALIZED"]}}},
+        {"type": "object", "required": ["kind", "page", "bbox", "coordinateSystem"], "properties": {
+          "kind": {"const": "PDF_BBOX"}, "page": {"type": "integer"}, "bbox": {"$ref": "#/$defs/bbox"},
+          "coordinateSystem": {"type": "string"}}},
+        {"type": "object", "required": ["kind", "assetId", "assetDigest", "bbox", "coordinateSystem"], "properties": {
+          "kind": {"const": "FIGURE_REGION"}, "assetId": {"type": "string"}, "assetDigest": {"type": "string"},
+          "bbox": {"$ref": "#/$defs/bbox"}, "coordinateSystem": {"type": "string"}}},
+        {"type": "object", "required": ["kind", "tableId", "row", "col"], "properties": {
+          "kind": {"const": "TABLE_CELL"}, "tableId": {"type": "string"}, "row": {"type": "integer", "minimum": 0},
+          "col": {"type": "integer", "minimum": 0}, "headerRefs": {"type": "array", "items": {"type": "string"}},
+          "footnoteRefs": {"type": "array", "items": {"type": "string"}}}},
+        {"type": "object", "required": ["kind", "path"], "properties": {
+          "kind": {"const": "DOCX_PATH"}, "path": {"type": "string"}}},
+        {"type": "object", "required": ["kind", "elementId"], "properties": {
+          "kind": {"enum": ["WAVEFORM_EVENT", "FSM_TRANSITION", "CSR_FIELD"]}, "elementId": {"type": "string"},
+          "bitRange": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+          "interval": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}}}
+      ]
+    },
+    "reviewObligation": {
+      "type": "object",
+      "required": ["obligationId", "linkId", "level", "reasons", "status"],
+      "properties": {
+        "obligationId": {"type": "string", "pattern": "^L6-"}, "linkId": {"type": "string"}, "level": {"const": "L6"},
+        "reasons": {"type": "array", "items": {"type": "string"}, "minItems": 1}, "status": {"enum": ["PENDING"]}
+      }
+    }
+  }
+}

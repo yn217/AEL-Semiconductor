@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import random
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "examples/sync_fifo"
@@ -15,7 +16,8 @@ def digest(text):
     return hashlib.sha256(text.encode("utf8")).hexdigest()
 
 
-def generate(output, requirements=10_000, rtl_lines=1_000_000, short_lines=10_000, seed=42, bundle_size=0):
+def generate(output, requirements=10_000, rtl_lines=1_000_000, short_lines=10_000, seed=42, bundle_size=0,
+             benchmark_reviews=False):
     if requirements < 1 or rtl_lines < requirements * 5 + 2 or short_lines < 2 or not 0 <= bundle_size <= 10000:
         raise ValueError("RTL needs five lines per requirement plus module boundaries")
     output = Path(output)
@@ -95,6 +97,15 @@ def generate(output, requirements=10_000, rtl_lines=1_000_000, short_lines=10_00
         ("ART-SCALE-SPEC", "specs/scale.md", spec_hash, "spec"),
     ):
         save("artifacts", dict(artifact, id=aid, title=path, path=path, artifactKind=kind, contentHash=content_hash))
+    # Separate targets allow warm-application B03 trials without reopening a
+    # source already cached by the browser application.
+    for index in range(1, 31):
+        name = f"open-{index:02d}"
+        content = short.replace(b"scale_short", f"scale_open_{index:02d}".encode())
+        path = f"rtl/{name}.sv"
+        (output / path).write_bytes(content)
+        save("artifacts", dict(artifact, id=f"ART-SCALE-OPEN-{index:02d}", title=path,
+             path=path, artifactKind="rtl", contentHash=hashlib.sha256(content).hexdigest()))
 
     anchor_template = template("anchors/ANC-SPEC-003-A.json")
     requirement_template = template("requirements/REQ-FIFO-003-A.json")
@@ -123,6 +134,27 @@ def generate(output, requirements=10_000, rtl_lines=1_000_000, short_lines=10_00
                  to={"id": "ART-SCALE-RTL"}, anchors=[{"anchorId": aid, "role": "implementation", "order": 0}]))
     for folder in list(buffers):
         flush(folder)
+    if benchmark_reviews:
+        # Seed synthetic review decisions for the selection benchmark only.
+        # Use the loader's actual dependency digests, as production reviews do.
+        sys.path.insert(0, str(ROOT))
+        import model_loader
+        model = model_loader.load(output, allow_bundles=True)
+        if model.fatal:
+            raise ValueError(f"Cannot prepare benchmark reviews: {model.diagnostics}")
+        (output / ".sael/reviews").mkdir(exist_ok=True)
+        profile_hash = model_loader.digest(model.profiles[model.profile])
+        for i in range(min(requirements, 31)):
+            target = f"TR-SCALE-{i:06d}-0"
+            if target not in model.valid_traces:
+                raise ValueError(f"Invalid benchmark trace: {target}")
+            rid = f"REV-SCALE-{i:06d}"
+            save("reviews", dict(schemaVersion=1, id=rid, title="Synthetic benchmark review",
+                kind="Review", revision=1, lifecycle="reviewed", owner="benchmark-fixture",
+                reviewer="benchmark-fixture", reviewedAt="2026-01-01T00:00:00+00:00",
+                targetId=target, decision="approved", reason="Synthetic benchmark fixture",
+                previousReviewId=None, targetDigest=model.target_digest(target), profileDigest=profile_hash))
+        flush("reviews")
     return output
 
 
@@ -134,5 +166,7 @@ if __name__ == "__main__":
     parser.add_argument("--short-lines", type=int, default=10_000)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--bundle-size", type=int, default=0, help="Optional extension: records per bundle; 0 writes individual files")
+    parser.add_argument("--benchmark-reviews", action="store_true", help="Seed synthetic reviews for browser selection benchmarks")
     args = parser.parse_args()
-    print(generate(args.output, args.requirements, args.rtl_lines, args.short_lines, args.seed, args.bundle_size))
+    print(generate(args.output, args.requirements, args.rtl_lines, args.short_lines, args.seed,
+                   args.bundle_size, args.benchmark_reviews))

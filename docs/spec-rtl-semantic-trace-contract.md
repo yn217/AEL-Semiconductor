@@ -18,3 +18,9 @@ atomごとに未関連/候補のみ/部分関連/承認済み関連/曖昧/失�
 STR-T01 条件と効果分離、02 AND/OR保持、03 否定、04 例外、05 優先順位、06 複数RTL span、07 多要求同一式、08 宣言と実装区別、09 同名別module、10 macro原文、11 generate/profile、12 clock/reset、13 部分欠落、14 逆引き同一ID、15 コメント移動、16 条件変更失効、17 複製曖昧、18 AI候補非承認、19 未説明コード、20 GUI関連線とdock。実fixtureと独立期待値を次段で作成。全件未実行。
 ## 9 優先工程
 STR-02 原文分解・意味IR、STR-03 AST/symbol/依存索引、STR-04 候補探索・ランキング、STR-05 手動/AIレビュー、STR-06 変更追跡、STR-07 FIFO/AXI/CDC実fixtureと精度評価、STR-08 製品API/GUI統合。既存Oracle詳細化は保留し並行可能。正式schema/API/DDL、製品実装、受入未済。
+
+## 候補束の role 充足検査
+
+`semantic_trace_bundles.evaluate_bundle` は明示された必須 atom/role の代替集合を、指定した一つの候補束について検査します。版・profile・索引が異なる候補や断片、矛盾候補は充足に含めません。束ごとの不足を保持し、別の束の候補を合算しません。
+
+判定は構造上の候補有無です。原文 span の実在性と意味整合、接続経路の妥当性、承認は別途確認します。結果は常に候補・機能未評価として返します。`python -B -m unittest discover -s tests -p test_semantic_trace_bundles.py` で確認できます。

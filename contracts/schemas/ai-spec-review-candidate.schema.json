@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/ai-spec-review-candidate.schema.json",
+  "title": "SAEL AI spec review plan/rule contract candidate (docs/80 7.1)",
+  "oneOf": [
+    {"$ref": "#/$defs/reviewPlan"},
+    {"$ref": "#/$defs/reviewTargetKey"},
+    {"$ref": "#/$defs/reviewRule"}
+  ],
+  "$defs": {
+    "ref": {"type": "string", "minLength": 1},
+    "refs": {"type": "array", "items": {"$ref": "#/$defs/ref"}, "uniqueItems": true},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "reviewPlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "snapshotId", "profileId", "sourceUnitRefs", "requirementRefs", "caseRefs", "ruleSetVersion", "scopeDigest"],
+      "properties": {
+        "id": {"$ref": "#/$defs/ref"},
+        "snapshotId": {"$ref": "#/$defs/ref"},
+        "profileId": {"$ref": "#/$defs/ref"},
+        "sourceUnitRefs": {"$ref": "#/$defs/refs"},
+        "requirementRefs": {"$ref": "#/$defs/refs"},
+        "caseRefs": {"$ref": "#/$defs/refs"},
+        "ruleSetVersion": {"$ref": "#/$defs/digest"},
+        "scopeDigest": {"$ref": "#/$defs/digest"}
+      }
+    },
+    "reviewTargetKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["keyId", "planId", "targetId", "ruleId", "profileId", "applicability"],
+      "properties": {
+        "keyId": {"$ref": "#/$defs/digest"},
+        "planId": {"$ref": "#/$defs/ref"},
+        "targetId": {"$ref": "#/$defs/ref"},
+        "ruleId": {"$ref": "#/$defs/ref"},
+        "profileId": {"$ref": "#/$defs/ref"},
+        "caseRef": {"$ref": "#/$defs/ref"},
+        "expectationRef": {"$ref": "#/$defs/ref"},
+        "applicability": {"enum": ["applicable", "not_applicable", "unknown"]}
+      }
+    },
+    "reviewRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "origin", "title", "applicability", "requiredMaterials", "methods", "completion"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^(SR-(0[1-9]|1[0-2])|AUX-[A-Z]+)$"},
+        "origin": {"enum": ["doc26", "doc80-auxiliary"]},
+        "title": {"type": "string", "minLength": 1},
+        "applicability": {"type": "string", "minLength": 1},
+        "requiredMaterials": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "methods": {"type": "array", "items": {"enum": ["deterministic", "model", "human", "unknown"]}, "minItems": 1, "uniqueItems": true},
+        "completion": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/transaction-ordering-candidate.schema.json",
+  "title": "SAEL transaction ordering data type candidate (docs/51 9.1)",
+  "oneOf": [
+    {"$ref": "#/$defs/transactionContract"},
+    {"$ref": "#/$defs/orderingRule"},
+    {"$ref": "#/$defs/transactionInstance"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "profile": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+    "text": {"type": "string", "minLength": 1},
+    "decimalCount": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
+    "anchorRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "minItems": 1, "uniqueItems": true},
+    "unknown": {
+      "type": "object",
+      "properties": {"state": {"const": "unknown"}, "reason": {"$ref": "#/$defs/text"}},
+      "required": ["state"],
+      "additionalProperties": false
+    },
+    "notApplicable": {
+      "type": "object",
+      "properties": {"state": {"const": "notApplicable"}, "reason": {"$ref": "#/$defs/text"}},
+      "required": ["state", "reason"],
+      "additionalProperties": false
+    },
+    "refSlot": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {"state": {"const": "defined"}, "ref": {"$ref": "#/$defs/id"}},
+          "required": ["state", "ref"],
+          "additionalProperties": false
+        },
+        {"$ref": "#/$defs/unknown"},
+        {"$ref": "#/$defs/notApplicable"}
+      ]
+    },
+    "countSlot": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {"state": {"const": "defined"}, "value": {"$ref": "#/$defs/decimalCount"}},
+          "required": ["state", "value"],
+          "additionalProperties": false
+        },
+        {"$ref": "#/$defs/unknown"},
+        {"$ref": "#/$defs/notApplicable"}
+      ]
+    },
+    "ruleSlot": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "state": {"const": "defined"},
+            "description": {"$ref": "#/$defs/text"},
+            "sourceAnchorRefs": {"$ref": "#/$defs/anchorRefs"}
+          },
+          "required": ["state", "description", "sourceAnchorRefs"],
+          "additionalProperties": false
+        },
+        {"$ref": "#/$defs/unknown"},
+        {"$ref": "#/$defs/notApplicable"}
+      ]
+    },
+    "transactionContract": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "baseSnapshotId": {"$ref": "#/$defs/text"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "kind": {"const": "TransactionContract"},
+        "identityScope": {"$ref": "#/$defs/ruleSlot"},
+        "requestEvent": {"$ref": "#/$defs/refSlot"},
+        "acceptEvent": {"$ref": "#/$defs/refSlot"},
+        "completionEvent": {"$ref": "#/$defs/refSlot"},
+        "responseEvent": {"$ref": "#/$defs/refSlot"},
+        "orderingRules": {
+          "oneOf": [
+            {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+            {"$ref": "#/$defs/unknown"}
+          ]
+        },
+        "outstandingLimit": {"$ref": "#/$defs/countSlot"},
+        "retryRule": {"$ref": "#/$defs/ruleSlot"},
+        "abortRule": {"$ref": "#/$defs/ruleSlot"},
+        "resetRule": {"$ref": "#/$defs/ruleSlot"},
+        "sourceAnchorRefs": {"$ref": "#/$defs/anchorRefs"}
+      },
+      "required": ["schemaVersion", "id", "revision", "lifecycle", "profileId", "baseSnapshotId", "instancePath", "kind",
+        "identityScope", "requestEvent", "acceptEvent", "completionEvent", "responseEvent", "orderingRules",
+        "outstandingLimit", "retryRule", "abortRule", "resetRule", "sourceAnchorRefs"],
+      "additionalProperties": false
+    },
+    "orderingRule": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "baseSnapshotId": {"$ref": "#/$defs/text"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "kind": {"const": "OrderingRule"},
+        "scope": {"$ref": "#/$defs/text"},
+        "relation": {"$ref": "#/$defs/text"},
+        "exceptions": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+        "sourceAnchorRefs": {"$ref": "#/$defs/anchorRefs"}
+      },
+      "required": ["schemaVersion", "id", "revision", "lifecycle", "profileId", "baseSnapshotId", "instancePath", "kind",
+        "scope", "relation", "exceptions", "sourceAnchorRefs"],
+      "additionalProperties": false
+    },
+    "transactionInstance": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "profileId": {"$ref": "#/$defs/profile"},
+        "baseSnapshotId": {"$ref": "#/$defs/text"},
+        "instancePath": {"type": "array", "items": {"$ref": "#/$defs/text"}, "minItems": 1},
+        "kind": {"const": "TransactionInstance"},
+        "contractRef": {"$ref": "#/$defs/id"},
+        "transactionKey": {"$ref": "#/$defs/text"},
+        "epoch": {"$ref": "#/$defs/decimalCount"},
+        "acceptSequence": {"oneOf": [{"$ref": "#/$defs/decimalCount"}, {"$ref": "#/$defs/unknown"}]},
+        "events": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+        "status": {"oneOf": [{"$ref": "#/$defs/text"}, {"$ref": "#/$defs/unknown"}]},
+        "sourceAnchorRefs": {"$ref": "#/$defs/anchorRefs"}
+      },
+      "required": ["schemaVersion", "id", "revision", "lifecycle", "profileId", "baseSnapshotId", "instancePath", "kind",
+        "contractRef", "transactionKey", "epoch", "acceptSequence", "events", "status", "sourceAnchorRefs"],
+      "additionalProperties": false
+    }
+  }
+}

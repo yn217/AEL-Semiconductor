@@ -1,0 +1,141 @@
+"""docs/48 9.4: Core-side view model for budget vs measured, distribution, timeline, stall candidates."""
+from decimal import Decimal, InvalidOperation
+
+import evaluation_window
+
+OPS = {"<=": lambda v, l: v <= l, ">=": lambda v, l: v >= l, "<": lambda v, l: v < l, ">": lambda v, l: v > l}
+
+
+def _num(value):
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        n = Decimal(str(value))
+    except InvalidOperation:
+        return None
+    return n if n.is_finite() else None
+
+
+def _unknown(reason, **extra):
+    return dict(status="unknown", reason=reason, **extra)
+
+
+def budget_vs_measured(budgets, measurements, snapshot, profile, window=None):
+    """Compare each budget with measurements of the same metric, aggregation, unit, snapshot and profile.
+
+    When `window` (evaluation_window.make_window) is given, a measurement is judged only if bound to that fixed window.
+    """
+    rows = []
+    for budget in budgets:
+        base = dict(budgetId=budget.get("id"), metricRef=budget.get("metricRef"))
+        limit = _num(budget.get("limit"))
+        op = budget.get("comparison")
+        if limit is None or op not in OPS:
+            rows.append(dict(base, **_unknown("budget_undefined")))
+            continue
+        matches = [m for m in measurements if m.get("metricRef") == budget.get("metricRef")]
+        if not matches:
+            rows.append(dict(base, **_unknown("measurement_missing")))
+            continue
+        for m in matches:
+            row = dict(base, measurementId=m.get("id"), aggregation=m.get("aggregation"))
+            value = _num(m.get("value"))
+            ok, why = (True, "") if window is None else evaluation_window.judge(m, window)
+            if not ok:
+                rows.append(dict(row, **_unknown("evaluation_window_not_applicable", detail=why)))
+            elif m.get("snapshot") != snapshot or m.get("profile") != profile:
+                rows.append(dict(row, **_unknown("stale_snapshot_or_profile")))
+            elif m.get("aggregation") != budget.get("aggregation"):
+                rows.append(dict(row, **_unknown("aggregation_mismatch")))
+            elif m.get("unit") != budget.get("unit"):
+                rows.append(dict(row, **_unknown("unit_mismatch")))
+            elif value is None or not m.get("sampleCount"):
+                rows.append(dict(row, **_unknown("measurement_undefined")))
+            else:
+                rows.append(dict(row, status="pass" if OPS[op](value, limit) else "fail",
+                                 value=str(value), limit=str(limit), margin=str(limit - value)))
+    return rows
+
+
+def distribution(samples, bins=10):
+    """Histogram of raw samples; empty or non-numeric input is unknown, not zero."""
+    values = [_num(s) for s in samples or []]
+    if not values or any(v is None for v in values) or not 1 <= bins <= 1000:
+        return _unknown("samples_missing_or_invalid")
+    lo, hi = min(values), max(values)
+    width = (hi - lo) / bins if hi > lo else Decimal(1)
+    counts = [0] * bins
+    for v in values:
+        counts[min(int((v - lo) / width), bins - 1)] += 1
+    return dict(status="ok", sampleCount=len(values), min=str(lo), max=str(hi),
+                binWidth=str(width), counts=counts)
+
+
+def timeline(transactions):
+    """Order transactions by request time; missing times or open responses stay explicit."""
+    rows, unknown = [], []
+    for t in transactions:
+        start = _num(t.get("requestNs"))
+        if start is None:
+            unknown.append(dict(id=t.get("id"), reason="request_time_missing"))
+            continue
+        end = _num(t.get("responseNs"))
+        rows.append(dict(id=t.get("id"), requestNs=str(start),
+                         responseNs=None if end is None else str(end),
+                         latencyNs=None if end is None or end < start else str(end - start),
+                         status="complete" if end is not None and end >= start else "incomplete"))
+    rows.sort(key=lambda r: (Decimal(r["requestNs"]), str(r["id"])))
+    return dict(items=rows, unknown=unknown)
+
+
+def stall_candidates(stalls):
+    """Group stalls per resource. Causality is asserted only with evidence references."""
+    groups = {}
+    for s in stalls:
+        resource = s.get("resource")
+        if not resource:
+            continue
+        g = groups.setdefault(resource, dict(resource=resource, stallCount=0, evidenceRefs=[]))
+        g["stallCount"] += 1
+        for ref in s.get("evidenceRefs") or []:
+            if ref not in g["evidenceRefs"]:
+                g["evidenceRefs"].append(ref)
+    out = []
+    for g in groups.values():
+        g["causality"] = "evidenced" if g["evidenceRefs"] else "unknown"
+        g["label"] = "candidate"
+        out.append(g)
+    return sorted(out, key=lambda g: (-g["stallCount"], g["resource"]))
+
+
+def view_for(root, target_profile=None, target_snapshot=None):
+    """Recorded candidate fixture under root/fixture.json -> view; None when unreadable.
+    A different target profile gives profile_mismatch with no rows; a different snapshot makes recorded measurements stale."""
+    import json
+    from pathlib import Path
+    try:
+        data = json.loads((Path(root) / "fixture.json").read_text("utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or not data.get("profile") or not data.get("snapshot"):
+        return None
+    meta = dict(fixtureId=data.get("fixtureId"), provenance=data.get("provenance", "unspecified"))
+    if target_profile is not None and target_profile != data["profile"]:
+        return dict(meta, status="profile_mismatch", reason="fixture profile %r != requested %r" % (data["profile"], target_profile),
+                    budgets=[], distribution=_unknown("profile_mismatch"), timeline=dict(items=[], unknown=[]), stallCandidates=[])
+    view = build_view(data, target_snapshot or data["snapshot"], data["profile"])
+    return dict(meta, status="ok", **view)
+
+
+def build_view(data, snapshot, profile):
+    """Single entry point so the Viewer renders Core results without recomputing them."""
+    if not snapshot or not profile:
+        raise ValueError("snapshot and profile are required")
+    window = data.get("evaluationWindow")
+    return dict(snapshot=snapshot, profile=profile,
+                evaluationWindow=None if window is None else dict(
+                    id=window.get("id"), key=window.get("key"), fixed=window.get("fixed"), missing=window.get("missing")),
+                budgets=budget_vs_measured(data.get("budgets", []), data.get("measurements", []), snapshot, profile, window),
+                distribution=distribution(data.get("samples")),
+                timeline=timeline(data.get("transactions", [])),
+                stallCandidates=stall_candidates(data.get("stalls", [])))

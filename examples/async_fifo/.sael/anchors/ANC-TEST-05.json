@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "ANC-TEST-05",
+  "title": "ANC-TEST-05",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Anchor",
+  "artifact": "ART-TEST",
+  "anchorKind": "range",
+  "locator": {
+    "type": "range",
+    "textHash": "3f223d69cdb9c2fdf88c8502e0785409571b4b4b10deaf7a4c669d8254c3ef6f"
+  },
+  "snapshot": {
+    "contentHash": "abd8cdd59374048abd3c41d41cc00f355c57b67c8483cf92dee044a11c8764c7",
+    "span": {
+      "startLine": 134,
+      "startColumn": 5,
+      "endLine": 134,
+      "endColumn": 56
+    }
+  }
+}

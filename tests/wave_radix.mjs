@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {formatWaveValue as format} from '../viewer/wave-radix.mjs'
+import {formatWaveValue as format} from '../viewer/features/waveform/wave-radix.mjs'
 assert.equal(format('101',8),'00000101')
 assert.equal(format('101',8,'hex'),'0x05')
 assert.equal(format('1111',4,'signed'),'-1')

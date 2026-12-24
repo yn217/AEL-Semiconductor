@@ -1,17 +1,45 @@
 """Candidate-only SystemVerilog L1 index. No preprocessing/elaboration."""
 from bisect import bisect_left, bisect_right
-from collections import defaultdict
+from collections import defaultdict, OrderedDict
 from hashlib import sha256
 from array import array
 from functools import lru_cache
+from concurrent.futures import Future
+from threading import Lock
 import re
 from source_index import Changed, IndexCancelled
+from analysis_budget import SV_PARSE_BUDGET
 
 MAX_BYTES = 8 * 1024**2
 SELECTIVE_INDEX_BYTES = 1024**2
 MAX_SELECTED_UNIT_BYTES = 32 * 1024**2
 MAX_LINE_BYTES = 8 * 1024**2
+MODULE_CACHE_MIN_BYTES = 512 * 1024
 MAX_NODES = 100_000
+MAX_DIAGNOSTICS = 128
+
+
+class BoundedDiagnostics(list):
+    """Retain representative errors and the exact count of omitted messages."""
+    def __init__(self):
+        super().__init__()
+        self.omitted = 0
+
+    def append(self, message):
+        message = str(message)[:512]
+        if len(self) < MAX_DIAGNOSTICS:
+            super().append(message)
+        else:
+            self.omitted += 1
+            summary = f"Additional SV diagnostics omitted: {self.omitted}"
+            if len(self) == MAX_DIAGNOSTICS:
+                super().append(summary)
+            else:
+                self[-1] = summary
+
+    def extend(self, messages):
+        for message in messages:
+            self.append(message)
 _SAFE_DIRECTIVE = re.compile(
     rb"[ \t]*`(?:timescale[ \t]+(?:1|10|100)[ \t]*(?:s|ms|us|ns|ps|fs)"
     rb"[ \t]*/[ \t]*(?:1|10|100)[ \t]*(?:s|ms|us|ns|ps|fs)"
@@ -20,14 +48,34 @@ _SAFE_DIRECTIVE = re.compile(
 )
 
 
-def _strip_safe_directives(raw):
-    """Blank supported standalone directives without changing byte offsets."""
-    if b"\x60" not in raw:
+_PREPROCESS_TOKENS = re.compile(rb'//[^\r\n]*|/\*[\s\S]*?(?:\*/|\Z)|'
+                                rb'"(?:\\[\s\S]|[^"\\])*(?:"|\Z)|\\[^\s]+|`')
+
+
+def _prepare_syntax(raw):
+    """Preserve offsets, ignoring backticks in comments, strings and escaped names.
+
+    Return None for actual preprocessing, which can access files or expand
+    tokens outside the original source coordinates.
+    """
+    if b"\0" in raw:
+        return None
+    if b"`" not in raw:
         return raw
-    return b"".join(
-        re.sub(rb"[^\r\n]", b" ", line) if _SAFE_DIRECTIVE.fullmatch(line) else line
-        for line in raw.splitlines(keepends=True)
-    )
+    result = None
+    for token in _PREPROCESS_TOKENS.finditer(raw):
+        if token.group() != b'`':
+            continue
+        start = raw.rfind(b'\n', 0, token.start()) + 1
+        newline = raw.find(b'\n', token.end())
+        end = len(raw) if newline < 0 else newline + 1
+        line = raw[start:end]
+        if not _SAFE_DIRECTIVE.fullmatch(line):
+            return None
+        if result is None:
+            result = bytearray(raw)
+        result[start:end] = re.sub(rb"[^\r\n]", b" ", line)
+    return bytes(result) if result is not None else raw
 
 
 class NodeBudgetExceeded(ValueError):
@@ -45,6 +93,8 @@ ConditionalPredicate AssignmentExpression NonblockingAssignmentExpression
 
 def _name(node, kind=None):
     kind = kind or node.kind.name
+    if kind == "Declarator":
+        return node.name.valueText
     if kind == "ModuleDeclaration":
         return node.header.name.valueText
     if kind == "ImplicitAnsiPort":
@@ -108,20 +158,23 @@ class Index:
         self.hash = source.hash
         self.parseLevel = "L0"
         self.version = None
-        self.diagnostics = []
+        self.diagnostics = BoundedDiagnostics()
         self.nodes = []
         self._symbols = defaultdict(list)
         self._exact = defaultdict(list)
         self._starts = array("Q")
         self.modules = defaultdict(list)
         self.module_spans = []
+        self._module_span_lookup = None
         self._parameter_defaults = defaultdict(dict)
+        self.module_signal_widths = {}
         self.instances = defaultdict(list)
         self.assignment_reads = []
         self.assignment_controls = []
         self.dependency_hints_truncated = False
 
-    def _build(self, tree, syntax, raw, base_offset=0, base_line=1, base_column=1):
+    def _build(self, tree, syntax, raw, base_offset=0, base_line=1, base_column=1, cancel=None):
+        self._module_span_lookup = None
         pending = []
         kind_cache = {}
         scope_cache = {}
@@ -169,10 +222,24 @@ class Index:
         offsets, starts = array("Q"), array("Q")
         tokens = bytearray()
 
+        visited = 0
+        def check_cancel():
+            if cancel is not None and cancel.is_set():
+                raise IndexCancelled('SV analysis canceled')
+
         def collect(node):
+            nonlocal visited
+            visited += 1
+            if visited % 1024 == 0:
+                check_cancel()
             if isinstance(node, syntax.SyntaxNode):
                 kind = node.kind.name
-                if kind in KINDS:
+                # Keep the declaration anchor for compatibility. For a list,
+                # expose every individual name at its own source range too.
+                list_declarator = (kind == "Declarator" and node.parent is not None
+                    and node.parent.kind.name in ("DataDeclaration", "NetDeclaration", "ParameterDeclaration")
+                    and len(node.parent.declarators) > 1)
+                if kind in KINDS or list_declarator:
                     kind_cache[node] = kind
                     if len(self.nodes) + len(pending) >= MAX_NODES:
                         raise NodeBudgetExceeded("Syntax node budget exceeded")
@@ -185,13 +252,17 @@ class Index:
                 tokens.extend(len(raw_token).to_bytes(4, "big"))
                 tokens.extend(raw_token)
 
+        check_cancel()
         tree.root.visit(collect)
+        check_cancel()
         starts.append(len(tokens))
         encoded = memoryview(tokens)
         points = {}
         cursor = 0
         line, column = base_line, base_column
-        for position in sorted({edge for left, right, _, _ in pending for edge in (left, right)}):
+        for number, position in enumerate(sorted({edge for left, right, _, _ in pending for edge in (left, right)})):
+            if number % 1024 == 0:
+                check_cancel()
             segment = raw[cursor:position]
             newlines = segment.count(b"\n")
             if newlines:
@@ -201,7 +272,9 @@ class Index:
                 column += len(segment.decode("utf8"))
             points[position] = (line, column)
             cursor = position
-        for left, right, node, kind in sorted(pending, key=lambda p: (p[0], -p[1])):
+        for number, (left, right, node, kind) in enumerate(sorted(pending, key=lambda p: (p[0], -p[1]))):
+            if number % 256 == 0:
+                check_cancel()
             first, a = points[left]
             last, b = points[right]
             lo, hi = (starts[bisect_left(offsets, x)] for x in (left, right))
@@ -326,6 +399,7 @@ class Index:
             self.modules[module_name][-1] = None
             return
         supported = True
+        previous_type_dims, previous_direction, previous_scalar = [], "", True
         for node in port_list.ports:
             if getattr(getattr(node, "kind", None), "name", None) == "Comma":
                 continue
@@ -338,7 +412,16 @@ class Index:
             direction = getattr(getattr(header, "direction", None), "valueText", "")
             declarator = node.declarator
             name = declarator.name.valueText
-            dims = list(getattr(header.dataType, "dimensions", []))
+            if direction or str(header.dataType).strip():
+                type_dims = list(getattr(header.dataType, "dimensions", []))
+                scalar_element = header.dataType.kind.name in {"ImplicitType", "LogicType", "BitType", "RegType"}
+            else:
+                # ANSI comma continuations inherit the preceding port type.
+                type_dims = previous_type_dims
+                direction = previous_direction
+                scalar_element = previous_scalar
+            previous_type_dims, previous_direction, previous_scalar = type_dims, direction, scalar_element
+            dims = list(type_dims)
             dims.extend(getattr(declarator, "dimensions", []))
             width = 1
             width_range = None
@@ -356,13 +439,54 @@ class Index:
                         right = self._const_integer(selector.right, params)
                         width = abs(left-right)+1 if left is not None and right is not None else None
             ports[name] = {"direction": direction, "width": width, "widthRange": width_range}
+            if not scalar_element or list(getattr(declarator, "dimensions", [])):
+                ports[name]["scalarCheckUnsupported"] = True
         if not supported or len(ports) != len([p for p in port_list.ports
                                                 if getattr(getattr(p, "kind", None), "name", None) == "ImplicitAnsiPort"]):
             self.modules[module_name][-1] = None
             return
         self.modules[module_name][-1] = {"ports": ports}
 
+        # Only direct module declarations are visible in this map. Nested
+        # scopes and parameter-dependent widths need elaboration.
+        widths, direct_declarations = {}, set()
+        for member in module.members:
+            if getattr(getattr(member, "kind", None), "name", None) not in {"DataDeclaration", "NetDeclaration"}:
+                continue
+            direct_declarations.add(member)
+            data_type = member.type
+            dimensions = list(getattr(data_type, "dimensions", []))
+            width = 1 if data_type.kind.name in {"ImplicitType", "LogicType", "BitType", "RegType"} else None
+            if dimensions and width is not None:
+                selector = getattr(getattr(dimensions[0], "specifier", None), "selector", None)
+                bounds = (str(selector.left).strip(), str(selector.right).strip()) if (
+                    len(dimensions) == 1 and selector and selector.kind.name == "SimpleRangeSelect") else ()
+                width = (abs(int(bounds[0])-int(bounds[1]))+1 if bounds and all(
+                    re.fullmatch(r"[+-]?\d{1,12}", part) for part in bounds) else None)
+            for declarator in member.declarators:
+                if not hasattr(declarator, "name"):
+                    continue
+                name = declarator.name.valueText
+                if len(widths) >= MAX_NODES:
+                    widths = None
+                    break
+                widths[name] = None if name in widths or list(declarator.dimensions) else width
+            if widths is None:
+                break
+        self.module_signal_widths[module_name] = widths
+
         def collect_instances(node):
+            if (self.module_signal_widths.get(module_name) is not None and hasattr(node, "kind")
+                    and node.kind.name in {"DataDeclaration", "NetDeclaration"}
+                    and node not in direct_declarations):
+                # Even unnamed generate scopes can shadow module signals.
+                for declarator in node.declarators:
+                    if hasattr(declarator, "name"):
+                        name = declarator.name.valueText
+                        if len(widths) >= MAX_NODES and name not in widths:
+                            self.module_signal_widths[module_name] = None
+                            break
+                        widths[name] = None
             if not hasattr(node, "kind") or node.kind.name != "HierarchyInstantiation":
                 return
             overrides = getattr(node, "parameters", None)
@@ -436,9 +560,30 @@ class Index:
 
     def bind(self, anchors):
         """Bind original verified ranges to syntax nodes beginning within them."""
-        result = {}
         if self.parseLevel not in {"L1", "L1-selective"}:
-            return result
+            return {}
+        from source_index import ValidationReader
+        # A batch shares one version-checked file handle and decoded line
+        # blocks, including when many anchors cover the same source lines.
+        with ValidationReader(self.source) as reader:
+            return self._bind_ranges(anchors, reader)
+
+    def _contains_module_range(self, begin, end):
+        # Prefix maxima also handle nested modules. The nearest start alone
+        # would reject ranges spanning a nested module and its parent.
+        if self._module_span_lookup is None:
+            starts, ends = [], []
+            for left, right in sorted(self.module_spans):
+                starts.append(left)
+                ends.append(max(right, ends[-1]) if ends else right)
+            self._module_span_lookup = starts, ends
+        starts, ends = self._module_span_lookup
+        i = bisect_right(starts, begin) - 1
+        return begin < end and i >= 0 and end <= ends[i]
+
+    def _bind_ranges(self, anchors, reader):
+        result = {}
+        digests = OrderedDict()
         for anchor in anchors:
             snap = anchor["snapshot"]
             if (snap["contentHash"] != self.hash or anchor["locator"]["type"] != "range"
@@ -448,17 +593,25 @@ class Index:
             if self.parseLevel == "L1-selective":
                 begin = (span["startLine"], span["startColumn"])
                 end = (span["endLine"], span["endColumn"])
-                if not any(left <= begin < end <= right for left, right in self.module_spans):
+                if not self._contains_module_range(begin, end):
                     continue
             count = span["endLine"] - span["startLine"] + 1
             if count < 1 or count > 192:
                 continue
-            try:
-                text = self.source.range_text(span["startLine"], span["startColumn"],
-                                              span["endLine"], span["endColumn"], max_bytes=1024**2)
-            except (OSError, UnicodeError, ValueError):
-                continue
-            if sha256(text.encode("utf8")).hexdigest() != anchor["locator"]["textHash"]:
+            key = tuple(span[k] for k in ("startLine", "startColumn", "endLine", "endColumn"))
+            digest = digests.get(key)
+            if digest is None:
+                try:
+                    text = reader.range_text(*key, max_bytes=1024**2)
+                except (OSError, UnicodeError, ValueError):
+                    continue
+                digest = sha256(text.encode("utf8")).hexdigest()
+                digests[key] = digest
+                if len(digests) > 4096:
+                    digests.popitem(last=False)
+            else:
+                digests.move_to_end(key)
+            if digest != anchor["locator"]["textHash"]:
                 continue
             lo = (span["startLine"] << 32) | span["startColumn"]
             hi = (span["endLine"] << 32) | span["endColumn"]
@@ -505,13 +658,6 @@ _UNITS = {"module": "endmodule", "macromodule": "endmodule", "interface": "endin
 
 
 @lru_cache(maxsize=len(_UNITS))
-def _unit_bulk_stop(end_keyword):
-    # Only skip whole lines without anything that can change lexer state.
-    # Substring matches are deliberately conservative.
-    return re.compile(rb'["\\`]|/[/\*]|\(\*|' + re.escape(end_keyword.encode("ascii")))
-
-
-@lru_cache(maxsize=len(_UNITS))
 def _unit_bulk_markers(end_keyword):
     return (b'"', b'\\', b'`', b'/*', b'(*', end_keyword.encode('ascii'))
 
@@ -531,15 +677,23 @@ def _skip_unit_lines(stream, end_keyword):
     end = data.rfind(b'\n', 0, boundary) + 1
     if end:
         return stream.read(end)
-    pattern, position = _unit_bulk_stop(end_keyword), 0
-    while stop := pattern.search(data, position):
-        if data.startswith(b"//", stop.start()):
-            newline = data.find(b"\n", stop.start() + 2)
-            if newline >= 0:
-                position = newline + 1
-                continue
-        break
-    end = data.rfind(b"\n", 0, stop.start() if stop else len(data)) + 1
+    # Generated RTL often contains quoted comments on every line. Inspect only
+    # code before //, avoiding a regex search for each comment token. A quote
+    # or escape before // still delegates the line to the full lexer.
+    end = 0
+    keyword = end_keyword.encode('ascii')
+    previous = None
+    for line in data.split(b'\n')[:-1]:
+        # Generated buses frequently repeat the same line within a buffer.
+        if line == previous:
+            end += len(line) + 1
+            continue
+        code = line.partition(b'//')[0]
+        if (b'"' in code or b'\\' in code or b'`' in code or b'/*' in code
+                or b'(*' in code or keyword in code):
+            break
+        previous = line
+        end += len(line) + 1
     return stream.read(end) if end else b""
 
 
@@ -663,25 +817,64 @@ def _large_units(stream, source, cancel_event=None):
         line_no += raw.count(b"\n")
     source.check(stream)
     if current:
-        yield current[0], offset, current[1], current[2]
+        raise ValueError(f"Unterminated design unit at line {current[1]}: expected {current[3]}")
 
 
 def _unit_module_name(stream, start, end, *, all_kinds=False):
-    # The scanner starts a span at the declaration keyword; read its first
-    # physical line, bounded by MAX_LINE_BYTES, to avoid treating subsequent
-    # design units as part of the name search.
-    # The unit scanner can be suspended on this same stream. Restore its
-    # position before resuming, including when the name cannot be read.
+    # Headers may span lines and contain comments. Read only enough to identify
+    # the declaration, with a bounded budget for pathological headers.
     position = stream.tell()
     try:
         stream.seek(start)
-        prefix = stream.readline(min(MAX_LINE_BYTES + 1, end - start))
+        remaining = min(end - start, 64 * 1024)
+        prefix = b""
+        kinds = set(_UNITS) if all_kinds else {"module", "macromodule"}
+        token = re.compile(rb"[A-Za-z_][A-Za-z0-9_$]*")
+        def unresolved():
+            if words and words[0] in kinds:
+                raise ValueError("Design unit name unresolved: header exceeds budget or is unsupported")
+            return None
+        words = []
+        while remaining:
+            chunk = stream.read(min(256, remaining))
+            if not chunk:
+                break
+            prefix += chunk
+            remaining -= len(chunk)
+            pos, words = 0, []
+            while pos < len(prefix):
+                if prefix[pos] in b" \t\r\n\f":
+                    pos += 1
+                elif prefix.startswith(b"//", pos):
+                    newline = prefix.find(b"\n", pos + 2)
+                    if newline < 0:
+                        break
+                    pos = newline + 1
+                elif prefix.startswith(b"/*", pos):
+                    close = prefix.find(b"*/", pos + 2)
+                    if close < 0:
+                        break
+                    pos = close + 2
+                else:
+                    match = token.match(prefix, pos)
+                    if not match:
+                        if pos == len(prefix) - 1 and prefix[pos] == 47 and remaining:
+                            break
+                        return unresolved()
+                    if match.end() == len(prefix) and len(prefix) < end - start:
+                        break
+                    word = match.group().decode("ascii")
+                    words.append(word)
+                    pos = match.end()
+                    if len(words) == 1 and word not in kinds:
+                        return None
+                    if len(words) == 2 and word not in ("automatic", "static"):
+                        return word
+                    if len(words) == 3:
+                        return word
+        return unresolved()
     finally:
         stream.seek(position)
-    kinds = (rb"module|macromodule|interface|program|package|checker|primitive|config"
-             if all_kinds else rb"module|macromodule")
-    match = re.search(rb"\b(?:" + kinds + rb")\s+(?:(?:automatic|static)\s+)?([A-Za-z_][A-Za-z0-9_$]*)", prefix)
-    return match.group(1).decode("ascii") if match else None
 
 
 def module_names(source):
@@ -708,6 +901,69 @@ def module_units(source, cancel_event=None):
     return dict(found)
 
 
+def cached_module_units(project, source, cancel_event=None):
+    """Reuse complete lexical module boundaries across server restarts."""
+    import json
+    import sqlite3
+    import time
+    from contextlib import closing
+    from source_index import cache_dir
+
+    limit, max_units = 16 * 1024 * 1024, 100_000
+    def check():
+        if cancel_event is not None and cancel_event.is_set():
+            raise IndexCancelled('SV unit indexing canceled')
+        with source.path.open('rb') as stream:
+            source.check(stream)
+
+    check()
+    key = 'module-units-v1:' + source.hash
+    database = None
+    try:
+        database = cache_dir(project) / 'sv-module-units-v1.sqlite'
+        with closing(sqlite3.connect(database, timeout=2)) as db, db:
+            db.execute('CREATE TABLE IF NOT EXISTS units (key TEXT PRIMARY KEY, data BLOB, digest TEXT, used REAL)')
+            row = db.execute('SELECT data,digest FROM units WHERE key=? AND length(data)<=?', (key, limit)).fetchone()
+        if row and isinstance(row[0], bytes) and sha256(key.encode() + row[0]).hexdigest() == row[1]:
+            entries = json.loads(row[0])
+            if not isinstance(entries, list) or len(entries) > max_units:
+                raise ValueError('invalid unit cache')
+            result, previous = {}, 0
+            for i, entry in enumerate(entries):
+                if i % 1024 == 0 and cancel_event is not None and cancel_event.is_set():
+                    raise IndexCancelled('SV unit indexing canceled')
+                name, start, end, line, column = entry
+                if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_$]*', name)
+                        or any(type(v) is not int for v in (start, end, line, column))
+                        or not previous <= start < end <= source.stamp[2]
+                        or not 1 <= line <= source.lines or not 1 <= column <= 2**31):
+                    raise ValueError('invalid unit cache entry')
+                result.setdefault(name, []).append((start, end, line, column))
+                previous = end
+            check()
+            return result
+    except (OSError, sqlite3.Error, ValueError, TypeError, UnicodeError):
+        pass  # Cache failure must never replace the source scan.
+
+    result = module_units(source, cancel_event)
+    check()
+    if database is not None and sum(map(len, result.values())) <= max_units:
+        entries = sorted((start, end, line, column, name) for name, ranges in result.items()
+                         for start, end, line, column in ranges)
+        data = json.dumps([[name, start, end, line, column] for start, end, line, column, name in entries],
+                          separators=(',', ':')).encode()
+        if len(data) <= limit:
+            try:
+                with closing(sqlite3.connect(database, timeout=2)) as db, db:
+                    db.execute('CREATE TABLE IF NOT EXISTS units (key TEXT PRIMARY KEY, data BLOB, digest TEXT, used REAL)')
+                    db.execute('INSERT OR REPLACE INTO units VALUES (?,?,?,?)',
+                               (key, data, sha256(key.encode() + data).hexdigest(), time.time()))
+                    db.execute('DELETE FROM units WHERE key NOT IN (SELECT key FROM units ORDER BY used DESC LIMIT 8)')
+            except (OSError, sqlite3.Error):
+                pass
+    return result
+
+
 def named_design_units(source, cancel_event=None):
     """Index named design units for selective lookup of non-module anchors."""
     found, count = defaultdict(list), 0
@@ -715,16 +971,23 @@ def named_design_units(source, cancel_event=None):
         source.check(stream)
         for start, end, line, column in _large_units(stream, source, cancel_event):
             name = _unit_module_name(stream, start, end, all_kinds=True)
-            if name is not None:
-                count += 1
-                if count > MAX_NODES:
-                    raise ValueError('Design unit index exceeds the unit budget')
-                found[name].append((start, end, line, column))
+            if name is None:
+                raise ValueError(f'Design unit name unresolved at line {line}')
+            count += 1
+            if count > MAX_NODES:
+                raise ValueError('Design unit index exceeds the unit budget')
+            found[name].append((start, end, line, column))
         source.check(stream)
     return dict(found)
 
 
 def candidate_named_units_batch(source, ordered, symbols, cancel_event=None):
+    """Scan the source once for bounded groups of identifiers."""
+    symbols = sorted(set(symbols))
+    return _candidate_named_units_batch(source, ordered, symbols, cancel_event)
+
+
+def _candidate_named_units_batch(source, ordered, symbols, cancel_event=None):
     """Collect conservative candidate units in one sequential source pass.
 
     A missing result means the caller must use the full index. Substring
@@ -734,14 +997,21 @@ def candidate_named_units_batch(source, ordered, symbols, cancel_event=None):
     names = {s.encode('ascii'): s for s in symbols
              if len(s) <= 256 and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_$]*', s)}
     result = {s: [] for s in symbols}
-    if not names or len(names) > 1024:
+    if not names:
         return {s: None for s in symbols}
-    lengths = sorted({len(n) for n in names})
-    pattern = re.compile(b'(?=(' + b'|'.join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + b'))')
+    # Keep each regex bounded while sharing the source read and unit index
+    # across all groups. A group that exceeds its match budget is declined.
+    names_list = list(names)
+    groups = []
+    for i in range(0, len(names_list), 1024):
+        group = {n: names[n] for n in names_list[i:i + 1024]}
+        lengths = sorted({len(n) for n in group})
+        pattern = re.compile(b'(?=(' + b'|'.join(re.escape(n) for n in sorted(group, key=len, reverse=True)) + b'))')
+        groups.append([group, lengths, pattern, 0])
     starts = [u[0] for u in ordered]
     totals = defaultdict(int)
-    overlap = max(lengths) - 1
-    tail, offset, processed, matches = b'', 0, 0, 0
+    overlap = max(map(len, names)) - 1
+    tail, offset, processed = b'', 0, 0
     with source.path.open('rb') as stream:
         source.check(stream)
         while True:
@@ -751,32 +1021,41 @@ def candidate_named_units_batch(source, ordered, symbols, cancel_event=None):
             data = tail + chunk
             base = offset - len(tail)
             limit = len(data) if not chunk else max(0, len(data) - overlap)
-            for match in pattern.finditer(data, max(0, processed - base)):
-                if match.start() >= limit:
-                    break
-                matches += 1
-                if matches > 1000000:
-                    source.check(stream)
-                    return {s: None for s in symbols}
-                pos = base + match.start()
-                unit_index = bisect_right(starts, pos) - 1
-                longest = match.group(1)
-                # Alternatives at the same position can be prefixes of one another.
-                for length in lengths:
-                    if length > len(longest):
+            for group_state in groups:
+                group, lengths, pattern, matches = group_state
+                if pattern is None:
+                    continue
+                for match in pattern.finditer(data, max(0, processed - base)):
+                    if match.start() >= limit:
                         break
-                    name = names.get(longest[:length])
-                    if name is None or result[name] is None:
-                        continue
-                    if unit_index < 0 or pos + length > ordered[unit_index][1]:
-                        result[name] = None
-                        continue
-                    unit = ordered[unit_index]
-                    if not result[name] or result[name][-1] != unit:
-                        result[name].append(unit)
-                        totals[name] += unit[1] - unit[0]
-                        if len(result[name]) > 64 or totals[name] > MAX_SELECTED_UNIT_BYTES:
+                    matches += 1
+                    if matches > 1000000:
+                        for name in group.values():
                             result[name] = None
+                        group_state[2] = None
+                        break
+                    pos = base + match.start()
+                    unit_index = bisect_right(starts, pos) - 1
+                    longest = match.group(1)
+                    # Alternatives at one position may be prefixes of one another.
+                    for length in lengths:
+                        if length > len(longest):
+                            break
+                        name = group.get(longest[:length])
+                        if name is None or result[name] is None:
+                            continue
+                        if unit_index < 0 or pos + length > ordered[unit_index][1]:
+                            result[name] = None
+                            continue
+                        unit = ordered[unit_index]
+                        if not result[name] or result[name][-1] != unit:
+                            result[name].append(unit)
+                            totals[name] += unit[1] - unit[0]
+                            if len(result[name]) > 64 or totals[name] > MAX_SELECTED_UNIT_BYTES:
+                                result[name] = None
+                group_state[3] = matches
+            if all(group_state[2] is None for group_state in groups):
+                break
             processed = base + limit
             if not chunk:
                 break
@@ -839,8 +1118,41 @@ def _navigation_units(source):
     return sorted((start, end) for entries in units.values() for start, end, _, _ in entries)
 
 
-@lru_cache(maxsize=4)
+_navigation_lock = Lock()
+_navigation_builds = {}
+
+
 def _navigation_module(source, start, end):
+    key = (source, start, end)
+    with _navigation_lock:
+        future = _navigation_builds.get(key)
+        owner = future is None
+        if owner:
+            future = _navigation_builds[key] = Future()
+    if not owner:
+        return future.result()
+    try:
+        result = _navigation_module_cached(source, start, end)
+    except BaseException as error:
+        with _navigation_lock:
+            _navigation_builds.pop(key, None)
+            future.set_exception(error)
+        raise
+    with _navigation_lock:
+        _navigation_builds.pop(key, None)
+        future.set_result(result)
+    return result
+
+
+@lru_cache(maxsize=4)
+def _navigation_module_cached(source, start, end):
+    if not 0 <= end - start <= MAX_SELECTED_UNIT_BYTES:
+        return None
+    with SV_PARSE_BUDGET.reserve(end - start):
+        return _navigation_module_impl(source, start, end)
+
+
+def _navigation_module_impl(source, start, end):
     """Index simple module-local names. Refuse unsupported or shadowed names."""
     if end - start > MAX_SELECTED_UNIT_BYTES:
         return None
@@ -853,8 +1165,8 @@ def _navigation_module(source, start, end):
         stream.seek(start)
         raw = stream.read(end - start)
         source.check(stream)
-    raw = _strip_safe_directives(raw)
-    if b"\x60" in raw or b"\x00" in raw:
+    raw = _prepare_syntax(raw)
+    if raw is None:
         return None
     tree = syntax.SyntaxTree.fromText(raw.decode("utf8"))
     if any(d.isError() for d in tree.diagnostics):
@@ -891,58 +1203,91 @@ def _navigation_module(source, start, end):
             declare(node)
 
     definitions, blocked = defaultdict(list), set()
-    module_references = []
-    reference_offsets, reference_names = array("Q"), array("I")
-    names, name_ids = [], {}
-    ordered = True
+    # One bit per source byte bounds the navigation index even for millions
+    # of repeated identifiers. Token text is read only for the clicked range.
+    reference_starts = bytearray((end - start + 7) // 8)
+    module_starts = bytearray((end - start + 7) // 8)
+    excluded_ranges = []
+    def mark(bits, offset):
+        if 0 <= offset < end - start:
+            bits[offset >> 3] |= 1 << (offset & 7)
     for offset, name in declarations.items():
         definitions[name].append(offset)
 
-    def visit(node):
-        nonlocal ordered
-        kind = getattr(getattr(node, "kind", None), "name", "")
-        if kind == "HierarchyInstantiation":
-            token = node.type
-            name = token.valueText
-            if token.kind.name == "Identifier" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", name):
-                module_references.append((token.location.offset, name))
-        if kind == "Declarator":
-            token = node.name
-            if token.location.offset not in declarations:
-                blocked.add(token.valueText)
-        elif kind == "IdentifierName":
-            parent = getattr(getattr(node, "parent", None), "kind", None)
-            if getattr(parent, "name", "") in {"ScopedName", "MemberAccessExpression"}:
-                return
-            scope = node.parent
-            while scope is not None and scope != module:
-                if getattr(getattr(scope, "kind", None), "name", "") in {
-                    "FunctionDeclaration", "TaskDeclaration", "GenerateBlock", "ClassDeclaration"}:
-                    return
-                scope = getattr(scope, "parent", None)
-            token = node.getFirstToken()
-            offset, name = token.location.offset, token.valueText
-            if reference_offsets and offset < reference_offsets[-1]:
-                ordered = False
-            name_id = name_ids.get(name)
-            if name_id is None:
-                name_id = len(names)
-                name_ids[name] = name_id
-                names.append(name)
-            reference_offsets.append(offset)
-            reference_names.append(name_id)
-            if len(reference_offsets) > 200_000:
-                raise NodeBudgetExceeded("Navigation reference budget exceeded")
+    def visit_instantiation(node):
+        token = node.type
+        name = token.valueText
+        if token.kind.name == "Identifier" and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", name):
+            mark(module_starts, token.location.offset)
 
-    try:
-        module.visit(visit)
-    except NodeBudgetExceeded:
+    def visit_declarator(node):
+        token = node.name
+        if token.location.offset not in declarations:
+            blocked.add(token.valueText)
+
+    def visit_identifier(node):
+        parent = getattr(getattr(node, "parent", None), "kind", None)
+        if getattr(parent, "name", "") in {"ScopedName", "MemberAccessExpression"}:
+            return
+        token = node.getFirstToken()
+        mark(reference_starts, token.location.offset)
+
+    def visit_excluded_scope(node):
+        span = node.sourceRange
+        excluded_ranges.append((span.start.offset, span.end.offset))
+
+    # Filter kinds in slang's native traversal. Calling Python for every
+    # expression and statement dominates the cold index time on large RTL.
+    module.visit(lookup_table={
+        syntax.SyntaxKind.HierarchyInstantiation: visit_instantiation,
+        syntax.SyntaxKind.Declarator: visit_declarator,
+        syntax.SyntaxKind.IdentifierName: visit_identifier,
+        syntax.SyntaxKind.FunctionDeclaration: visit_excluded_scope,
+        syntax.SyntaxKind.TaskDeclaration: visit_excluded_scope,
+        syntax.SyntaxKind.GenerateBlock: visit_excluded_scope,
+        syntax.SyntaxKind.ClassDeclaration: visit_excluded_scope,
+    })
+    # Clear excluded scopes in bulk after traversal. This avoids walking the
+    # Python parent chain for every identifier in a large module.
+    for lo, hi in excluded_ranges:
+        if not 0 <= lo < hi <= end - start:
+            return None
+        first, last = lo >> 3, (hi - 1) >> 3
+        if first == last:
+            reference_starts[first] &= ~(((1 << (hi - lo)) - 1) << (lo & 7))
+        else:
+            reference_starts[first] &= (1 << (lo & 7)) - 1
+            reference_starts[first + 1:last] = bytes(last - first - 1)
+            reference_starts[last] &= ~((1 << (((hi - 1) & 7) + 1)) - 1)
+    return definitions, blocked, reference_starts, module_starts
+
+
+def _navigation_name(source, start, end, offset, starts):
+    """Read a bounded ASCII identifier and require an AST-marked token start."""
+    if not start <= offset < end:
         return None
-    if not ordered:
-        pairs = sorted(zip(reference_offsets, reference_names))
-        reference_offsets = array("Q", (offset for offset, _ in pairs))
-        reference_names = array("I", (name_id for _, name_id in pairs))
-    return definitions, blocked, reference_offsets, reference_names, names, sorted(module_references)
+    first, last = max(start, offset - 256), min(end, offset + 257)
+    with source.path.open("rb") as stream:
+        source.check(stream)
+        stream.seek(first)
+        raw = stream.read(last - first)
+        source.check(stream)
+    index = offset - first
+    word = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_$"
+    if index >= len(raw) or raw[index] not in word:
+        return None
+    lo, hi = index, index + 1
+    while lo > 0 and raw[lo - 1] in word:
+        lo -= 1
+    while hi < len(raw) and raw[hi] in word:
+        hi += 1
+    if hi - lo > 256 or (lo == 0 and first > start) or (hi == len(raw) and last < end):
+        return None
+    relative = first + lo - start
+    if not starts[relative >> 3] & (1 << (relative & 7)):
+        return None
+    name = raw[lo:hi].decode("ascii")
+    return name if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", name) else None
 
 
 def definition_at(source, line, column, units=None):
@@ -963,15 +1308,9 @@ def definition_at(source, line, column, units=None):
         return None
     if data is None:
         return None
-    definitions, blocked, offsets, reference_names, names, _module_references = data
-    offset -= start
-    i = bisect_right(offsets, offset) - 1
-    if i < 0:
-        return None
-    ref_offset, name = offsets[i], names[reference_names[i]]
-    if not name.isascii() or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", name):
-        return None
-    if not ref_offset <= offset < ref_offset + len(name) or name in blocked:
+    definitions, blocked, references, _module_references = data
+    name = _navigation_name(source, start, end, offset, references)
+    if name is None or name in blocked:
         return None
     matches = definitions.get(name, ())
     if len(matches) != 1:
@@ -995,13 +1334,7 @@ def module_reference_at(source, line, column, units=None):
         data = _navigation_module(source, start, end)
         if data is None:
             return None
-        refs = data[5]
-        relative = offset - start
-        i = bisect_right(refs, (relative, chr(0x10ffff))) - 1
-        if i >= 0:
-            at, name = refs[i]
-            if at <= relative < at + len(name):
-                return name
+        return _navigation_name(source, start, end, offset, data[3])
     except (ValueError, UnicodeError):
         return None
     return None
@@ -1009,6 +1342,10 @@ def module_reference_at(source, line, column, units=None):
 
 def definition_in_profile(model, artifact, line, column):
     """Resolve a module instance only when its profile has one definition."""
+    from sv_macros import definition as macro_definition
+    is_macro, macro = macro_definition(model, artifact, line, column)
+    if is_macro:
+        return macro
     source = model.sources[artifact]
     try:
         units = model.sv_navigation_units(artifact)
@@ -1042,13 +1379,43 @@ def definition_in_profile(model, artifact, line, column):
                 span=dict(startLine=first[0], startColumn=first[1], endLine=last[0], endColumn=last[1]))
 
 
-def _parse_large(index, source, syntax, module_filter=None, unit_ranges=None):
+def _parse_unit(index, source, stream, syntax, start, end, line, column, cancel=None):
+    # Keep raw buffers and the native syntax tree inside the admission lease.
+    with SV_PARSE_BUDGET.reserve(end - start, cancel):
+        position = stream.tell()
+        try:
+            source.check(stream)
+            stream.seek(start)
+            raw = stream.read(end - start)
+            source.check(stream)
+        finally:
+            stream.seek(position)
+        sanitized = _prepare_syntax(raw)
+        if sanitized is None:
+            index.diagnostics.append(f"Unsupported preprocessing in unit at line {line}")
+            return False
+        tree = syntax.SyntaxTree.fromText(sanitized.decode("utf8"))
+        errors = (str(d.code) for d in tree.diagnostics if d.isError())
+        first_error = next(errors, None)
+        if first_error is not None:
+            index.diagnostics.append(first_error)
+            index.diagnostics.extend(errors)
+            return False
+        index._build(tree, syntax, raw, start, line, column, cancel)
+        if cancel is not None and cancel.is_set():
+            raise IndexCancelled('SV analysis canceled')
+        return True
+
+
+def _parse_large(index, source, syntax, module_filter=None, unit_ranges=None, cancel=None):
     units = parsed = selected_units = 0
     module_filter = set(module_filter) if module_filter is not None else None
     with source.path.open("rb") as stream:
         source.check(stream)
-        ranges = unit_ranges if unit_ranges is not None else _large_units(stream, source)
+        ranges = unit_ranges if unit_ranges is not None else _large_units(stream, source, cancel)
         for start, end, line, column in ranges:
+            if cancel is not None and cancel.is_set():
+                raise IndexCancelled('SV analysis canceled')
             units += 1
             if unit_ranges is None and module_filter is not None and _unit_module_name(stream, start, end) not in module_filter:
                 continue
@@ -1057,30 +1424,9 @@ def _parse_large(index, source, syntax, module_filter=None, unit_ranges=None):
             if end - start > byte_budget:
                 index.diagnostics.append(f"Compilation unit at line {line} exceeds L1 byte budget ({byte_budget} bytes)")
                 continue
-            # The unit scanner may be suspended on this stream. Restore its
-            # position after reading the unit, as in _unit_module_name.
-            position = stream.tell()
             try:
-                source.check(stream)
-                stream.seek(start)
-                raw = stream.read(end - start)
-                source.check(stream)
-            finally:
-                stream.seek(position)
-            try:
-                sanitized = _strip_safe_directives(raw)
-                # Never allow includes or macro expansion in the syntax-only
-                # indexer. Profile elaboration stages explicitly registered files.
-                if b"\x60" in sanitized or b"\x00" in sanitized:
-                    index.diagnostics.append(f"Unsupported preprocessing in unit at line {line}")
-                    continue
-                tree = syntax.SyntaxTree.fromText(sanitized.decode("utf8"))
-                errors = [str(d.code) for d in tree.diagnostics if d.isError()]
-                if errors:
-                    index.diagnostics.extend(errors)
-                    continue
-                index._build(tree, syntax, raw, start, line, column)
-                parsed += 1
+                if _parse_unit(index, source, stream, syntax, start, end, line, column, cancel):
+                    parsed += 1
             except NodeBudgetExceeded as exc:
                 index.diagnostics.append(str(exc))
                 # Once the global node budget is exhausted, parsing later
@@ -1102,7 +1448,7 @@ def _parse_large(index, source, syntax, module_filter=None, unit_ranges=None):
         index.parseLevel = "L1" if parsed == units and not index.diagnostics else "L1-partial"
 
 
-def parse(source):
+def parse(source, *, cancel=None):
     """Parse one indexed file; large files are partitioned at lexical unit boundaries."""
     index = Index(source)
     try:
@@ -1114,34 +1460,37 @@ def parse(source):
     index.version = pyslang.__version__
     if source.stamp[2] > MAX_BYTES:
         try:
-            _parse_large(index, source, syntax)
+            _parse_large(index, source, syntax, cancel=cancel)
         except (Changed, OSError, UnicodeError, ValueError) as exc:
             index.diagnostics.append(str(exc))
             if index.nodes:
                 index.parseLevel = "L1-partial"
         return index
-    with source.path.open("rb") as f:
-        source.check(f)
-        raw = f.read(MAX_BYTES + 1)
-        source.check(f)
-    # Preprocessing is disabled to prevent includes from accessing arbitrary paths.
-    sanitized = _strip_safe_directives(raw)
-    if b"\x00" in sanitized or b"\x60" in sanitized:
-        index.diagnostics.append("Preprocessing or non-text input unsupported")
-        return index
-    try:
-        tree = syntax.SyntaxTree.fromText(sanitized.decode("utf8"))
-        index.diagnostics.extend(str(d.code) for d in tree.diagnostics if d.isError())
-        if not index.diagnostics:
-            index._build(tree, syntax, raw)
-    except (ValueError, RuntimeError, AttributeError, IndexError) as exc:
-        index = Index(source)
-        index.diagnostics.append(str(exc))
+    with SV_PARSE_BUDGET.reserve(source.stamp[2], cancel):
+        with source.path.open("rb") as f:
+            source.check(f)
+            raw = f.read(MAX_BYTES + 1)
+            source.check(f)
+        # Preprocessing is disabled to prevent includes from accessing arbitrary paths.
+        sanitized = _prepare_syntax(raw)
+        if sanitized is None:
+            index.diagnostics.append("Preprocessing or non-text input unsupported")
+            return index
+        try:
+            tree = syntax.SyntaxTree.fromText(sanitized.decode("utf8"))
+            index.diagnostics.extend(str(d.code) for d in tree.diagnostics if d.isError())
+            if not index.diagnostics:
+                index._build(tree, syntax, raw, cancel=cancel)
+        except (ValueError, RuntimeError, AttributeError, IndexError) as exc:
+            index = Index(source)
+            index.diagnostics.append(str(exc))
     return index
 
 
-def parse_module(source, module_name, *, unit_ranges=None):
+def parse_module(source, module_name, *, unit_ranges=None, cancel=None):
     """Build a bounded AST index for one named module, skipping unrelated units."""
+    if cancel is not None and cancel.is_set():
+        raise IndexCancelled('SV analysis canceled')
     index = Index(source)
     try:
         import pyslang
@@ -1151,7 +1500,9 @@ def parse_module(source, module_name, *, unit_ranges=None):
         return index
     index.version = pyslang.__version__
     try:
-        _parse_large(index, source, syntax, {module_name}, unit_ranges)
+        _parse_large(index, source, syntax, {module_name}, unit_ranges, cancel)
+        if cancel is not None and cancel.is_set():
+            raise IndexCancelled('SV analysis canceled')
     except (Changed, OSError, UnicodeError, ValueError) as exc:
         index.diagnostics.append(str(exc))
         if index.nodes:

@@ -1,5 +1,97 @@
 {
+  "WEB-AT-01": {
+    "browserRequired": true,
+    "tests": [
+      "viewer_smoke.py",
+      "viewer_compare_patterns.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-02": {
+    "browserRequired": true,
+    "tests": [
+      "test_static_assets.py",
+      "test_serve_launch.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-03": {
+    "browserRequired": true,
+    "tests": [
+      "browser_compare_scroll.py",
+      "workbench_follow_pin_browser.cjs"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-04": {
+    "browserRequired": true,
+    "tests": [
+      "browser_search_matrix_history.py",
+      "browser_source_history_position.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-05": {
+    "browserRequired": true,
+    "tests": [
+      "viewer_layout.py",
+      "viewer_zoom.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-06": {
+    "browserRequired": true,
+    "tests": [
+      "test_browse_http.py",
+      "viewer_review.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-07": {
+    "browserRequired": true,
+    "tests": [
+      "test_security_boundary.py",
+      "test_static_assets.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-08": {
+    "browserRequired": true,
+    "tests": [
+      "test_serve_launch.py",
+      "test_scale_server_refresh.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-09": {
+    "browserRequired": true,
+    "tests": [
+      "capture_workbench_evidence.py",
+      "viewer_layout.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
+  "WEB-AT-10": {
+    "browserRequired": true,
+    "tests": [
+      "test_static_assets.py",
+      "test_serve_launch.py"
+    ],
+    "review": "required",
+    "gap": "Browser acceptance and independent review remain required."
+  },
   "AT-001": {
+    "recordedBrowser": "evidence/browser/compare-current.json",
+    "focusedTest": "browser_acceptance_compare.py",
     "tests": [
       "viewer_smoke.py",
       "viewer_artifact_tabs.py"
@@ -8,6 +100,8 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-002": {
+    "recordedBrowser": "evidence/browser/compare-current.json",
+    "focusedTest": "browser_acceptance_compare.py",
     "tests": [
       "viewer_keyboard.py",
       "test_browse_http.py"
@@ -16,6 +110,8 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-003": {
+    "recordedBrowser": "evidence/browser/compare-current.json",
+    "focusedTest": "browser_acceptance_compare.py",
     "tests": [
       "viewer_smoke.py",
       "test_matrix_index.py"
@@ -24,13 +120,18 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-004": {
+    "recordedBrowser": "evidence/browser/compare-current.json",
+    "focusedTest": "browser_acceptance_compare.py",
     "tests": [
-      "viewer_smoke.py"
+      "viewer_smoke.py",
+      "browser_compare_scroll.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-005": {
+    "recordedBrowser": "evidence/browser/compare-current.json",
+    "focusedTest": "browser_acceptance_compare.py",
     "tests": [
       "viewer_smoke.py",
       "test_checkpoint_task.py"
@@ -39,14 +140,18 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-006": {
+    "recordedBrowser": "evidence/browser/compare-current.json",
+    "focusedTest": "browser_acceptance_compare.py",
     "tests": [
       "viewer_smoke.py",
-      "viewer_selection_burst.py"
+      "viewer_selection_burst.py",
+      "workbench_follow_pin_browser.cjs"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-007": {
+    "recordedBrowser": "evidence/browser/at007-race.json",
     "tests": [
       "viewer_selection_burst.py"
     ],
@@ -54,14 +159,26 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-008": {
+    "focusedUnit": {
+      "module": "test_reviews.py",
+      "selectors": [
+        "ReviewTests.test_comment_shift_preserves_approved_trace",
+        "ReviewTests.test_duplicate_relocated_range_cannot_keep_approval"
+      ]
+    },
     "tests": [
       "test_resolver.py",
-      "test_sv_adapter.py"
+      "test_sv_adapter.py",
+      "test_reviews.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-009": {
+    "focusedUnit": {
+      "module": "test_reviews.py",
+      "selectors": ["ReviewTests.test_inverted_write_condition_requires_new_review"]
+    },
     "tests": [
       "test_sv_adapter.py",
       "test_reviews.py"
@@ -70,6 +187,13 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-010": {
+    "focusedUnit": {
+      "module": "test_resolver.py",
+      "selectors": [
+        "ResolverTest.test_relocation",
+        "ResolverTest.test_multiline_relocation_ignores_inline_block_comment"
+      ]
+    },
     "tests": [
       "test_resolver.py",
       "test_sv_unit_stream.py"
@@ -78,13 +202,26 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-011": {
+    "focusedUnit": {
+      "module": "test_offline_diagnostics_matrix.py",
+      "selectors": [
+        "OfflineDiagnosticsMatrixTest.test_cli_check_and_matrix_report_the_same_unlinked_requirements"
+      ]
+    },
     "tests": [
-      "test_model_cli.py"
+      "test_model_cli.py",
+      "test_offline_diagnostics_matrix.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-012": {
+    "focusedUnit": {
+      "module": "test_reviews.py",
+      "selectors": [
+        "ReviewTests.test_proposals_do_not_increase_approved_matrix_counts"
+      ]
+    },
     "tests": [
       "test_reviews.py",
       "viewer_smoke.py"
@@ -93,6 +230,12 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-013": {
+    "focusedUnit": {
+      "module": "test_model_cli.py",
+      "selectors": [
+        "TestModelCLI.test_missing_pattern_expectation_or_observable"
+      ]
+    },
     "tests": [
       "test_model_cli.py"
     ],
@@ -100,27 +243,52 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-014": {
+    "focusedUnit": {
+      "module": "test_checkpoint_evidence.py",
+      "selectors": [
+        "CheckpointEvidenceTest.test_one_fixture_with_every_state_per_checkpoint"
+      ]
+    },
     "tests": [
-      "test_evidence.py"
+      "test_evidence.py",
+      "test_checkpoint_evidence.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-015": {
+    "focusedUnit": {
+      "module": "test_checkpoint_evidence.py",
+      "selectors": [
+        "CheckpointEvidenceTest.test_stale_and_demo_pass_do_not_count"
+      ]
+    },
     "tests": [
-      "test_evidence.py"
+      "test_evidence.py",
+      "test_checkpoint_evidence.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-016": {
+    "focusedUnit": {
+      "module": "test_checkpoint_evidence.py",
+      "selectors": [
+        "CheckpointEvidenceTest.test_freshness_profiles_and_multiple_runs"
+      ]
+    },
     "tests": [
-      "test_evidence.py"
+      "test_evidence.py",
+      "test_checkpoint_evidence.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-017": {
+    "focusedUnit": {
+      "module": "test_model_cli.py",
+      "selectors": ["TestModelCLI.test_strict_loader_rejects_isolated_identity_relation_and_hierarchy_faults"]
+    },
     "tests": [
       "test_model_cli.py"
     ],
@@ -128,23 +296,36 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-018": {
+    "recordedBrowser": "evidence/browser/at018-conflict.json",
     "tests": [
       "test_reviews.py",
-      "viewer_review.py"
+      "viewer_review.py",
+      "workbench_review_conflict_browser.cjs"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-019": {
+    "recordedBrowser": "evidence/browser/at019-history.json",
     "tests": [
       "viewer_smoke.py",
-      "viewer_source_search.py"
+      "viewer_source_search.py",
+      "browser_search_matrix_history.py"
     ],
     "review": "required",
     "gap": "検索・行列・比較の全遷移と profile 復元の独立確認"
   },
   "AT-020": {
+    "focusedUnit": {
+      "module": "test_security_boundary.py",
+      "selectors": [
+        "SecurityBoundaryTest.test_rejects_foreign_and_parent_paths",
+        "SecurityBoundaryTest.test_rejects_link_escape",
+        "SecurityBoundaryTest.test_markdown_payloads_are_inert"
+      ]
+    },
     "tests": [
+      "test_security_boundary.py",
       "test_source_preview.py",
       "test_init.py"
     ],
@@ -152,11 +333,19 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-021": {
+    "focusedUnit": {
+      "module": "test_source_range.py",
+      "selectors": [
+        "SourceRangeTest.test_concurrent_column_checkpoints",
+        "SourceRangeTest.test_unicode_crlf_and_limits"
+      ]
+    },
     "tests": [
       "test_source_range.py",
       "test_source_columns.py",
       "test_source_search.py",
-      "viewer_markdown.py"
+      "viewer_markdown.py",
+      "browser_long_line_unicode.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
@@ -164,28 +353,45 @@
   "AT-022": {
     "tests": [
       "viewer_layout.py",
+      "viewer_zoom.py",
       "viewer_narrow.py",
-      "test_theme_contrast.py"
+      "test_theme_contrast.py",
+      "inapp_responsive_probe.mjs"
     ],
     "review": "required",
-    "gap": "実ブラウザのズームと両テーマの視認性確認"
+    "gap": "CSS画面幅換算の寸法を内蔵ブラウザで確認。実ズームと視認性の独立レビューは未確認"
   },
   "AT-023": {
+    "manualEvidence": "evidence/browser/at023-keyboard-manual.json",
     "tests": [
-      "viewer_keyboard.py"
+      "viewer_keyboard.py",
+      "browser_keyboard_traversal.py"
     ],
     "review": "required",
     "gap": "全操作のフォーカス可視性確認"
   },
   "AT-024": {
+    "focusedUnit": {
+      "module": "test_index_job_resilience.py",
+      "selectors": [
+        "IndexJobResilienceTest.test_cancel_keeps_previous_snapshot",
+        "IndexJobResilienceTest.test_load_failure_keeps_previous_snapshot",
+        "IndexJobResilienceTest.test_deleted_source_keeps_previous_snapshot_until_restored"
+      ]
+    },
     "tests": [
       "test_index_jobs.py",
+      "test_index_job_resilience.py",
       "viewer_index_cancel.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-025": {
+    "focusedUnit": {
+      "module": "test_model_cli.py",
+      "selectors": ["TestModelCLI.test_strict_check_is_deterministic_across_processes"]
+    },
     "tests": [
       "test_model_cli.py"
     ],
@@ -193,7 +399,12 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-026": {
+    "focusedUnit": {
+      "module": "test_coverage_report.py",
+      "selectors": ["CoverageReportTest.test_mixed_and_zero_applicable_denominators"]
+    },
     "tests": [
+      "test_coverage_report.py",
       "test_matrix_index.py",
       "test_evidence.py"
     ],
@@ -201,28 +412,49 @@
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-027": {
+    "focusedUnit": {
+      "module": "test_reviews.py",
+      "selectors": ["ReviewTests.test_changed_spec_source_invalidates_trace_approval"]
+    },
     "tests": [
       "test_reviews.py",
-      "test_resolver.py"
+      "test_resolver.py",
+      "browser_spec_review_staleness.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
   },
   "AT-028": {
-    "tests": [],
-    "review": "missing",
-    "gap": "M4 対象。外部図面・波形エディタの契約試験が必要"
+    "tests": ["test_diagram.py", "test_waveform.py", "diagram_paint.mjs"],
+    "review": "partial",
+    "gap": "内部SVG要素の関連と差分強調、波形読取の試験候補。外部エディタ連携と実回路の再描画範囲の独立受入は未確認。ブラウザ確認は browser_diagram_paint.py を別途実行。"
   },
   "AT-029": {
+    "focusedUnit": {
+      "module": "test_elaboration.py",
+      "selectors": [
+        "ElaborationTests.test_same_definition_with_different_parameters_is_identified_by_width",
+        "ElaborationTests.test_parameter_variants_keep_instances_apart_and_never_fake_a_width"
+      ]
+    },
     "tests": [
+      "test_elaboration.py",
       "test_semiconductor_model.py"
     ],
     "review": "required",
     "gap": "M3 対象。複数インスタンス構成の追加確認"
   },
   "AT-030": {
+    "focusedUnit": {
+      "module": "test_checkpoint_evidence.py",
+      "selectors": [
+        "CheckpointEvidenceTest.test_one_fixture_with_every_state_per_checkpoint",
+        "CheckpointEvidenceTest.test_stale_and_demo_pass_do_not_count"
+      ]
+    },
     "tests": [
-      "test_evidence.py"
+      "test_evidence.py",
+      "test_checkpoint_evidence.py"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
@@ -245,7 +477,8 @@
   },
   "UIA-03": {
     "tests": [
-      "viewer_artifact_tabs.py"
+      "viewer_artifact_tabs.py",
+      "workbench_follow_pin_browser.cjs"
     ],
     "review": "required",
     "gap": "受入条件全体への適合は独立確認が必要"
@@ -268,10 +501,11 @@
   "UIA-06": {
     "tests": [
       "viewer_layout.py",
+      "viewer_zoom.py",
       "test_theme_contrast.py"
     ],
     "review": "required",
-    "gap": "実ブラウザのズームと両テーマの視認性確認"
+    "gap": "実ブラウザのズーム・両テーマの操作寸法は自動確認。視認性の独立レビューは未承認"
   },
   "UIA-07": {
     "tests": [

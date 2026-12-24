@@ -12,6 +12,22 @@ from source_index import open_source
 
 
 class PartitionChunksTest(unittest.TestCase):
+    def test_pruning_shares_budget_between_formats(self):
+        with closing(sqlite3.connect(':memory:')) as db, db, patch.object(
+                router, '_RTL_DISK_CACHE_BYTES', 10), patch.object(router, '_RTL_DISK_CACHE_ENTRIES', 3):
+            router._partition_chunk_tables(db)
+            db.execute('INSERT INTO partitions VALUES (?,?,?,?)', ('small', b'1234', 'hash', 3))
+            db.execute('INSERT INTO partition_manifests VALUES (?,?,?,?,?,?)', ('chunk', 's', 1, 'h', 2, 5))
+            db.execute('INSERT INTO partition_chunks VALUES (?,?,?)', ('chunk', 0, b'12345'))
+            db.execute('INSERT INTO partitions VALUES (?,?,?,?)', ('old', b'1234', 'hash', 1))
+            router._prune_partition_cache(db)
+            self.assertEqual(db.execute('SELECT key FROM partitions').fetchall(), [('small',)])
+            self.assertEqual(db.execute('SELECT key FROM partition_chunks').fetchall(), [('chunk',)])
+            db.execute('INSERT INTO partitions VALUES (?,?,?,?)', ('new', b'123456789', 'hash', 4))
+            router._prune_partition_cache(db)
+            self.assertEqual(db.execute('SELECT key FROM partitions').fetchall(), [('new',)])
+            self.assertEqual(db.execute('SELECT count(*) FROM partition_chunks').fetchone()[0], 0)
+
     def test_large_partition_roundtrip_and_corruption_rebuild(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

@@ -1,0 +1,63 @@
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from design_space_study import enumerate_candidates, evaluate, roofline_upper_bound
+
+COND = dict(scenarioRef="S1", fidelity="L0", modelVersion="m1", seed=1, inputRevision="r1")
+STUDY = dict(id="ST", revision=1, condition=COND,
+             axes=[dict(id="bw", unit="GB/s", values=[32, 64]), dict(id="units", unit="count", values=[4, 8])],
+             objectives=[dict(metric="tops", direction="max"), dict(metric="area", direction="min")],
+             constraints=[dict(metric="area", operator="<=", limit=10)])
+
+
+def rec(tops, area, cond=COND):
+    return dict(condition=cond, metrics=dict(tops=tops, area=area))
+
+
+class DesignSpaceStudyTest(unittest.TestCase):
+    def test_roofline_synthetic(self):
+        self.assertEqual(roofline_upper_bound(4e12, 32e9, 64), 2.048e12)
+        self.assertEqual(roofline_upper_bound(4e12, 64e9, 64), 4e12)
+        with self.assertRaises(ValueError):
+            roofline_upper_bound(-1, 1, 1)
+
+    def test_enumerate(self):
+        self.assertEqual(len(enumerate_candidates(STUDY)), 4)
+
+    def test_pareto_and_unknown(self):
+        m = {"bw=32|units=4": rec(2, 5), "bw=32|units=8": rec(3, 6), "bw=64|units=4": rec(2, 7),
+             "bw=64|units=8": rec(None, 8)}
+        r = evaluate(STUDY, m)
+        self.assertEqual(r["paretoFront"], ["bw=32|units=4", "bw=32|units=8"])
+        d = {x["candidateRef"]: x for x in r["results"]}
+        self.assertEqual(d["bw=64|units=4"]["pareto"], "dominated")
+        self.assertEqual(d["bw=64|units=8"]["status"], "partial")
+        self.assertEqual(r["unjudged"], ["bw=64|units=8"])
+
+    def test_constraint_fail_and_missing(self):
+        r = evaluate(STUDY, {"bw=32|units=4": rec(2, 11)})
+        self.assertEqual(r["paretoFront"], [])
+        self.assertEqual(len(r["unjudged"]), 4)
+        d = {x["candidateRef"]: x for x in r["results"]}
+        self.assertEqual(d["bw=32|units=8"]["status"], "not_run")
+        self.assertEqual(d["bw=32|units=4"]["constraintResults"][0]["result"], "fail")
+
+    def test_stale_condition(self):
+        r = evaluate(STUDY, {"bw=32|units=4": rec(2, 5, dict(COND, seed=2))})
+        self.assertEqual(r["results"][0]["status"], "stale")
+        self.assertEqual(r["paretoFront"], [])
+
+    def test_errors(self):
+        for bad in (dict(STUDY, axes=STUDY["axes"][:1]), dict(STUDY, condition={}),
+                    dict(STUDY, objectives=[]),
+                    dict(STUDY, constraints=[dict(metric="a", operator="~", limit=1)])):
+            with self.assertRaises(ValueError):
+                enumerate_candidates(bad)
+        with self.assertRaises(ValueError):
+            evaluate(STUDY, {"nope": rec(1, 1)})
+
+
+if __name__ == "__main__":
+    unittest.main()

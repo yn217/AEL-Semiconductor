@@ -1,5 +1,5 @@
 // Opt-in Worker search profile: node tests/search_scale.mjs [count].
-import {createRequirementSearch, searchRequirements} from '../viewer/requirement-search.mjs'
+import {createRequirementSearch, searchRequirements} from '../viewer/services/requirement-search.mjs'
 import {performance} from 'node:perf_hooks'
 
 const count = Number(process.argv[2] || 1_000_000)

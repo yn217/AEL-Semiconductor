@@ -1,0 +1,3 @@
+cold: 123.4 ms, 370060 bytes, 1 hints
+warm: 19.0 ms, 370060 bytes, 1 hints
+alternation compile + scan: 1433.2 ms

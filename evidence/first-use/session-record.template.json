@@ -1,0 +1,17 @@
+{
+  "ids": ["UIA-02", "UIA-10"],
+  "baseSha": null,
+  "environment": {"os": null, "browser": null, "viewport": null},
+  "snapshotId": null,
+  "sourceFingerprint": null,
+  "participant": {"id": null, "independent": null, "priorExposure": null},
+  "tasks": [
+    {"no": 1, "goal": "spec to RTL condition", "correct": null, "clicks": null, "seconds": null, "gaveUp": null},
+    {"no": 2, "goal": "other related range", "correct": null, "clicks": null, "seconds": null, "gaveUp": null},
+    {"no": 3, "goal": "pattern", "correct": null, "clicks": null, "seconds": null, "gaveUp": null},
+    {"no": 4, "goal": "SVA location", "correct": null, "clicks": null, "seconds": null, "gaveUp": null}
+  ],
+  "recording": {"path": null, "sha256": null},
+  "log": {"path": null, "sha256": null},
+  "reviewer": {"name": null, "decision": null}
+}

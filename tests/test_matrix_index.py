@@ -81,6 +81,20 @@ class MatrixIndexTest(unittest.TestCase):
         self.assertEqual(page["items"][0]["ac"]["id"], "AC-0")
         self.assertFalse(any("TRACE-AC-1" in line for line in page["items"][0]["details"]))
 
+    def test_proposed_and_stale_links_do_not_satisfy_requirements(self):
+        profile, records = fixture(1, 1)
+        trace = next(r for r in records if r['kind'] == 'Trace')
+        for state in ('proposed', 'stale', 'approved'):
+            trace['reviewState'] = state
+            row = MatrixIndex(records, profile).page(size=1)['items'][0]
+            self.assertEqual(bool(row['counts'].get('rtl')), state == 'approved')
+            self.assertEqual('RTL 不足' in row['flags'], state != 'approved')
+            self.assertTrue(any(state in detail for detail in row['details']))
+        next(r for r in records if r['kind'] == 'Anchor')['valid'] = False
+        row = MatrixIndex(records, profile).page(size=1)['items'][0]
+        self.assertFalse(row['counts'].get('rtl'))
+        self.assertIn('範囲未解決', row['flags'])
+
     def test_search_refinement_reuses_candidates(self):
         profile, records = fixture(20, 0)
         index = MatrixIndex(records, profile)

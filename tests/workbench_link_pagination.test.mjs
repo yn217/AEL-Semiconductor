@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm'
 
 // Run the production event branch with a controllable transport. The stub
 // deliberately does not honor abort, as an already delivered reply can race.
-const source = readFileSync(new URL('../viewer/app.js', import.meta.url), 'utf8')
+const source = readFileSync(new URL('../viewer/app/app.js', import.meta.url), 'utf8')
 function between(start, end) {
   const from = source.indexOf(start)
   const to = source.indexOf(end, from + start.length)
@@ -23,6 +23,7 @@ function setup() {
   const rows = new Map(['A','B'].map(id => [id, {remoteId:id, targetCount:101, targets:[], offset:0}]))
   const vm = runInNewContext(`
     let navigation=0, linkRequest=null, linkOffset=0, pendingWindow=null, restoring=false, restoreView=null
+    const historySourcePositions=new Map()
     const selectionLookup={cancel(){}}, browse='/api/browse/'
     const $=id=>id==='links'?links:id==='notice'?notice:{}
     const db=new Map([['A',{id:'A'}], ['B',{id:'B'}]])
@@ -141,4 +142,32 @@ test('active evidence page still resets pattern and checkpoint for rendering',as
   s.queued[0].resolve(true)
   await pending
   assert.equal(JSON.stringify(s.rendered),'[["A",null,null]]')
+})
+
+// C08 (#134, AT-007 / UIA-09): 100 related-link page requests answered in reverse order.
+// Only the last request may change the list or the notice, whatever the others return.
+for (const mode of ['all-200', 'mixed-200-503']) test(`100 link page requests answered in reverse: only the last applies (${mode})`, async () => {
+  const s = setup()
+  const pending = []
+  for (let i = 0; i < 100; i++) {
+    s.select(i % 2 ? 'B' : 'A')
+    pending.push(s.click())
+  }
+  assert.equal(s.queued.length, 100)
+  assert.equal(s.queued.slice(0, 99).every(q => q.signal.aborted), true)
+  assert.equal(s.queued[99].signal.aborted, false)
+  for (let i = 99; i >= 0; i--) s.release(i, mode === 'all-200' ? true : i === 99 || i % 2 === 0 ? true : false, 'r' + i)
+  await Promise.all(pending)
+  assert.equal(s.links.innerHTML, 'B:100:r99')
+  assert.equal(s.notice.textContent, '')
+})
+
+test('100 requests where the last one fails: the error is shown once and the list is kept', async () => {
+  const s = setup()
+  const pending = []
+  for (let i = 0; i < 100; i++) { s.select(i % 2 ? 'B' : 'A'); pending.push(s.click()) }
+  for (let i = 99; i >= 0; i--) s.release(i, i !== 99, 'r' + i)
+  await Promise.all(pending)
+  assert.equal(s.links.innerHTML, 'B:0')
+  assert.notEqual(s.notice.textContent, '')
 })

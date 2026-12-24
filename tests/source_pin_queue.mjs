@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createSourcePinQueue} from '../viewer/source-pin-queue.mjs'
+import {createSourcePinQueue} from '../viewer/state/source-pin-queue.mjs'
 
 assert.throws(()=>createSourcePinQueue(0),RangeError)
 const queue=createSourcePinQueue(2), starts=[], controls=new Map()

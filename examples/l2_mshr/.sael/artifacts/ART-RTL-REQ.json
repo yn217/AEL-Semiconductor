@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-RTL-REQ",
+  "title": "rtl/l2_mshr_req_ctrl.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "rtl",
+  "path": "rtl/l2_mshr_req_ctrl.sv",
+  "contentHash": "17236862aa4c4ef6e0024d8b12c82c77f7bb9d9f0030e73e62afee3904a97198",
+  "profiles": [
+    "default"
+  ]
+}

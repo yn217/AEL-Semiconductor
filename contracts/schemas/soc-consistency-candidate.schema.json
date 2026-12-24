@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "54 SoC consistency data types candidate draft (docs/54 section 9.1)",
+  "oneOf": [
+    {"$ref": "#/$defs/integrationContract"},
+    {"$ref": "#/$defs/ipBinding"},
+    {"$ref": "#/$defs/finding"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "analysisId": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"},
+    "refs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+    "integrationContract": {
+      "type": "object",
+      "properties": {
+        "kind": {"const": "IntegrationContract"},
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"$ref": "#/$defs/analysisId"},
+        "profileId": {"$ref": "#/$defs/analysisId"},
+        "instanceScope": {"$ref": "#/$defs/refs"},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "topRef": {"$ref": "#/$defs/id"},
+        "ipBindings": {"$ref": "#/$defs/refs"},
+        "connectionRefs": {"$ref": "#/$defs/refs"},
+        "addressSpaceRefs": {"$ref": "#/$defs/refs"},
+        "domainRefs": {"$ref": "#/$defs/refs"},
+        "powerRefs": {"$ref": "#/$defs/refs"},
+        "interruptRoutes": {"$ref": "#/$defs/refs"},
+        "performanceBudgets": {"$ref": "#/$defs/refs"},
+        "profileRef": {"$ref": "#/$defs/analysisId"}
+      },
+      "required": ["kind", "schemaVersion", "id", "snapshotId", "profileId", "instanceScope", "lifecycle",
+                   "topRef", "ipBindings", "connectionRefs", "addressSpaceRefs", "domainRefs",
+                   "powerRefs", "interruptRoutes", "performanceBudgets", "profileRef"],
+      "additionalProperties": false
+    },
+    "ipBinding": {
+      "type": "object",
+      "properties": {
+        "kind": {"const": "IpBinding"},
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"$ref": "#/$defs/analysisId"},
+        "profileId": {"$ref": "#/$defs/analysisId"},
+        "instanceScope": {"$ref": "#/$defs/refs"},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "instanceRef": {"$ref": "#/$defs/id"},
+        "definitionRef": {"$ref": "#/$defs/id"},
+        "versionDigest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "profileRef": {"$ref": "#/$defs/analysisId"},
+        "contractRefs": {"$ref": "#/$defs/refs"}
+      },
+      "required": ["kind", "schemaVersion", "id", "snapshotId", "profileId", "instanceScope", "lifecycle",
+                   "instanceRef", "definitionRef", "versionDigest", "profileRef", "contractRefs"],
+      "additionalProperties": false
+    },
+    "finding": {
+      "type": "object",
+      "properties": {
+        "kind": {"const": "Finding"},
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "snapshotId": {"$ref": "#/$defs/analysisId"},
+        "profileId": {"$ref": "#/$defs/analysisId"},
+        "instanceScope": {"$ref": "#/$defs/refs"},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "ruleId": {"type": "string", "minLength": 1},
+        "affectedRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true, "minItems": 1},
+        "sourceAnchors": {"$ref": "#/$defs/refs"},
+        "missingEvidence": {"type": "boolean"},
+        "classification": {"type": "string", "pattern": "^[a-z][a-z0-9_]*$"},
+        "dependencyRefs": {"$ref": "#/$defs/refs"}
+      },
+      "required": ["kind", "schemaVersion", "id", "snapshotId", "profileId", "instanceScope", "lifecycle",
+                   "ruleId", "affectedRefs", "sourceAnchors", "classification", "dependencyRefs"],
+      "additionalProperties": false
+    }
+  }
+}

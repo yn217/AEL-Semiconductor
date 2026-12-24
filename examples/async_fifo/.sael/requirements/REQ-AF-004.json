@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AF-004",
+  "title": "Full/Empty",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-004"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "各domainはローカルpointerと第2段同期済み相手pointerに基づく状態を使用。emptyはread側が観測したwrite pointerとread pointerが等しい状態、fullはwrite側が観測したread pointerとの差がDEPTHの状態に相当する。実装で登録flagを採用する場合も、次の受付edgeまでにローカルpointer更新を反映し、overflow/underflowを防ぐ。相手側の進行によるflag解除は同期遅延を許容。厳密な解除サイクルは構造選定後に固定。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "各domainはローカルpointerと第2段同期済み相手pointerに基づく状態を使用。emptyはread側が観測したwrite pointerとread pointerが等しい状態、fullはwrite側が観測したread pointerとの差がDEPTHの状態に相当する。実装で登録flagを採用する場合も、次の受付edgeまでにローカルpointer更新を反映し、overflow/underflowを防ぐ。相手側の進行によるflag解除は同期遅延を許容。厳密な解除サイクルは構造選定後に固定。",
+      "timing": "各domainのedgeと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

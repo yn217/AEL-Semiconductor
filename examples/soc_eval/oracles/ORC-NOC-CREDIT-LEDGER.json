@@ -1,0 +1,21 @@
+{
+  "kind": "functional",
+  "oracle": {
+    "id": "ORC-NOC-CREDIT-LEDGER",
+    "targetRefs": ["u_noc"],
+    "initialState": {"model": "credit_ledger", "vcs": {"0": 4, "1": 4}},
+    "stimuli": [
+      {"op": "consume", "vc": "0", "repeat": 4},
+      {"op": "consume", "vc": "0"},
+      {"op": "release", "vc": "1"},
+      {"op": "release", "vc": "0"}
+    ],
+    "expectedObservations": ["ok", "ok", "ok", "ok", "no_credit", "over_release", "ok"],
+    "allowedOutcomes": ["ok", "no_credit", "over_release"],
+    "sourceAnchors": [
+      {"file": "examples/noc_credit/specs/noc_credit.md", "anchor": "REQ-NOC-002, VP-NOC-02, VP-NOC-05, VP-NOC-11"},
+      {"file": "examples/soc_eval/specs/bridge-contract.md", "anchor": "section 4 credit units (C=4 per VC)"}
+    ],
+    "reviewRefs": []
+  }
+}

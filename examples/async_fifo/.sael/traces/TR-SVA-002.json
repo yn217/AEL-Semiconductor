@@ -1,0 +1,44 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-SVA-002",
+  "title": "TR-SVA-002",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-AF-002"
+  },
+  "relation": "verified_by",
+  "to": {
+    "id": "ART-SVA"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-SVA-002-1",
+      "role": "check",
+      "order": 0
+    },
+    {
+      "anchorId": "ANC-SVA-002-2",
+      "role": "check",
+      "order": 1
+    },
+    {
+      "anchorId": "ANC-SVA-002-3",
+      "role": "check",
+      "order": 2
+    },
+    {
+      "anchorId": "ANC-SVA-002-4",
+      "role": "check",
+      "order": 3
+    }
+  ],
+  "role": "check",
+  "rationale": "原文の対応範囲の候補。要求全体の充足は未承認。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

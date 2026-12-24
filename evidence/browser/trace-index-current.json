@@ -1,0 +1,57 @@
+{
+  "checks": [
+    {
+      "check": "Browser viewport ready",
+      "passed": true
+    },
+    {
+      "check": "Workbench ready",
+      "passed": true
+    },
+    {
+      "check": "Dense interval lookup",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry reused",
+      "passed": true
+    },
+    {
+      "check": "Selection styling preserves source index",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry invalidated",
+      "passed": true
+    },
+    {
+      "check": "Alternate theme displayed",
+      "passed": true
+    },
+    {
+      "check": "Original theme restored",
+      "passed": true
+    },
+    {
+      "check": "Selected range below viewport",
+      "passed": true
+    },
+    {
+      "check": "Selected range revealed",
+      "passed": true
+    },
+    {
+      "check": "Offscreen indicator restored",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "sourceFingerprint": "3a9556fb1c77bdbae7090df4dba360a599f37ddefa22547238ce60fd1e74dc24",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-22T07:06:44.705693+00:00"
+}

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-NOC-004",
+  "title": "Packet lock",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-004"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "headが受理されたedgeでowner=(input,VC)を確定し、以降そのpacketのbody/tailのみ送信。ownerのflit待ち、credit枯渇、out_ready=0中もowner保持。他packetをinterleaveしない。single受理は同edgeにpacket完了。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "C=4 FIFO_DEPTH=4"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "headが受理されたedgeでowner=(input,VC)を確定し、以降そのpacketのbody/tailのみ送信。ownerのflit待ち、credit枯渇、out_ready=0中もowner保持。他packetをinterleaveしない。single受理は同edgeにpacket完了。",
+      "timing": "clock edgeと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

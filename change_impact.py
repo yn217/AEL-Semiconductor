@@ -5,6 +5,28 @@ KINDS = {"Artifact", "Anchor", "Requirement", "Trace", "VerificationPattern",
          "VerificationObligation", "EvidenceRun"}
 
 
+def review_action(kind, present, anchor_state, change="review_candidate"):
+    """Suggest a review step without changing approval or execution evidence."""
+    if not present:
+        return "relink" if kind in {"Anchor", "Trace"} else "investigate"
+    if kind == "Anchor":
+        if anchor_state in {"unresolved", "unknown"}:
+            return "reparse"
+        if anchor_state == "changed":
+            return "relink"
+        # Matching text alone cannot prove unchanged dependencies or semantics.
+        return "investigate"
+    if kind == "Artifact":
+        return "reparse" if change in {"source_changed", "added", "record_changed"} else "investigate"
+    if kind == "Trace":
+        return "review"
+    if kind in {"VerificationPattern", "VerificationObligation", "EvidenceRun"}:
+        return "retest"
+    if kind == "Requirement":
+        return "review"
+    return "investigate"
+
+
 def compare(baseline, current):
     if baseline.root != current.root or baseline.profile != current.profile:
         raise ValueError("Snapshots must belong to the same project and profile")
@@ -34,19 +56,40 @@ def compare(baseline, current):
             changed[key] = ("added" if key not in before else "removed" if key not in after
                             else "source_changed" if ah != bh else "record_changed")
 
+    def anchor_text_state(key):
+        old, new = before.get(key), after.get(key)
+        if not old or not new:
+            return "added" if new else "removed"
+        if key not in baseline.resolved or key not in current.resolved:
+            return "unresolved"
+        # Range locators are resolved only after their text hash is verified.
+        # Syntax fingerprints alone cannot establish textual equality.
+        a, b = old.get("locator", {}), new.get("locator", {})
+        if a.get("type") != "range" or b.get("type") != "range" or not a.get("textHash") or not b.get("textHash"):
+            return "unknown"
+        return "unchanged" if a["textHash"] == b["textHash"] else "changed"
+
+    anchor_states = {key: anchor_text_state(key) for key, record in records.items()
+                     if record.get("kind") == "Anchor"}
+
     # Both graphs matter: a removed link must still identify its former owners.
     adjacency = defaultdict(set)
+    evidence_by_checkpoint = defaultdict(set)
+    evidence_versions = defaultdict(lambda: defaultdict(dict))
     def edge(a, b, reason):
         if a in records and b in records and a != b:
             adjacency[a].add((b, reason))
 
-    for model in (baseline, current):
+    for side, model in (("before", baseline), ("after", current)):
         for key, record in model.records.items():
             if not active(record):
                 continue
             kind = record.get("kind")
             if kind == "Anchor":
-                edge(record.get("artifact"), key, "source_anchor")
+                # Unchanged text may still depend on surrounding code. Preserve
+                # the review path while distinguishing contextual uncertainty.
+                reason = "source_context" if anchor_states.get(key) == "unchanged" else "source_anchor"
+                edge(record.get("artifact"), key, reason)
             elif kind == "Requirement":
                 for anchor in record.get("sourceAnchors", ()):
                     edge(anchor, key, "requirement_source")
@@ -71,6 +114,12 @@ def compare(baseline, current):
             elif kind == "EvidenceRun":
                 for result in record.get("results", ()):
                     edge(result.get("patternId"), key, "execution_evidence")
+                    if result.get("patternId") and result.get("checkpointId"):
+                        point = result["patternId"], result["checkpointId"]
+                        evidence_by_checkpoint[point].add(key)
+                        evidence_versions[point][side][key] = dict(
+                            runId=key, runState=getattr(model, "runs", {}).get(key, "unknown"),
+                            recordedStatus=result.get("status"), provenance=record.get("provenance"))
                 for artifact in record.get("artifacts", ()):
                     edge(artifact, key, "evidence_artifact")
 
@@ -87,21 +136,77 @@ def compare(baseline, current):
             if target not in paths:
                 paths[target] = (paths[key][0], key, reason)
                 queue.append(target)
+
+    def checkpoint_review(key, record):
+        # A pattern can cover several requirements. Narrow only through explicit
+        # obligation links; retain unmapped checkpoints for manual review.
+        checkpoints = record.get("expected", ())
+        affected = {oid for cp in checkpoints for oid in cp.get("obligationRefs", ())
+                    if oid in paths or records.get(oid, {}).get("requirementId") in paths}
+        whole_pattern = key in changed or not affected
+        items = []
+        for cp in checkpoints:
+            refs = cp.get("obligationRefs", ())
+            matched = [oid for oid in refs if oid in affected]
+            if not whole_pattern and refs and not matched:
+                continue
+            owners = sorted({records[oid]["requirementId"] for oid in (refs if whole_pattern else matched)
+                             if oid in records and records[oid].get("requirementId") in after})
+            if not owners and (whole_pattern or not refs):
+                owners = [rid for rid in record.get("requirements", ()) if rid in after]
+            point = key, cp["id"]
+            versions = {}
+            for side in ("before", "after"):
+                runs = evidence_versions[point].get(side, {})
+                versions[side] = dict(count=len(runs), items=[runs[rid] for rid in sorted(runs)[:10]])
+            items.append(dict(id=cp["id"], scope="pattern" if whole_pattern else
+                              "linked" if matched else "unmapped",
+                              obligationIds=list(refs) if whole_pattern else matched,
+                              requirementIds=owners[:20],
+                              evidenceRunIds=sorted(evidence_by_checkpoint[key, cp["id"]])[:10],
+                              evidenceCount=len(evidence_by_checkpoint[key, cp["id"]]),
+                              evidenceVersions=versions))
+        return dict(total=len(items), items=items[:50])
     rows = []
     for key in sorted(paths, key=lambda k: (k not in changed, records[k].get("kind", ""), k)):
         root, via, reason = paths[key]
         record = records[key]
         old_source, new_source = baseline.sources.get(key), current.sources.get(key)
         source_change = changed.get(key) == "source_changed"
-        rows.append(dict(id=key, kind=record.get("kind"), change=changed.get(key, "review_candidate"),
+        row = dict(id=key, kind=record.get("kind"), change=changed.get(key, "review_candidate"),
                          root=root, via=via, reason=reason,
                          present=key in after,
                          beforeDigest=(getattr(old_source, "hash", None) if source_change else
                                        baseline.record_digests.get(key)) if key in changed and key in before else None,
                          afterDigest=(getattr(new_source, "hash", None) if source_change else
                                       current.record_digests.get(key)) if key in changed and key in after else None,
-                         resolved=(key in current.resolved) if record.get("kind") == "Anchor" else None))
+                         resolved=(key in current.resolved) if record.get("kind") == "Anchor" else None,
+                         anchorTextState=anchor_states.get(key))
+        row["requiredAction"] = review_action(row["kind"], row["present"], row["anchorTextState"], row["change"])
+        if record.get("kind") == "VerificationPattern":
+            row["checkpointReview"] = checkpoint_review(key, record)
+        rows.append(row)
     return rows
+
+
+def eco_report(baseline, current):
+    """Candidate ECO view: impacted rows, retest targets, and untouched evidence.
+
+    Advisory only: it never approves, applies, or marks anything verified.
+    """
+    rows = compare(baseline, current)
+    hit = {row["id"] for row in rows}
+    retest = [dict(id=r["id"], kind=r["kind"], reason=r["reason"], root=r["root"])
+              for r in rows if r["requiredAction"] == "retest"]
+    unrelated = sorted(k for k, r in current.records.items()
+                       if r.get("kind") == "EvidenceRun" and k not in hit)
+    return dict(baselineSnapshotId=baseline.snapshot_id, snapshotId=current.snapshot_id,
+                changedIds=[r["id"] for r in rows if r["change"] != "review_candidate"],
+                impacted=[dict(id=r["id"], kind=r["kind"], change=r["change"], root=r["root"],
+                               via=r["via"], reason=r["reason"], requiredAction=r["requiredAction"])
+                          for r in rows],
+                unverified=retest, unrelatedEvidenceIds=unrelated,
+                unaffectedClaim="not_established", approval="not_applied")
 
 
 def page(baseline, current, start=0, size=100):

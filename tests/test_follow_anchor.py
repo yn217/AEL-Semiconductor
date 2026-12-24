@@ -39,7 +39,7 @@ class FollowAnchorTests(unittest.TestCase):
             self.assertIsNone(page["followAnchor"])
             self.assertEqual(page["previewAnchor"]["id"], "ANC-A")
         page = self.index(rows + [trace("TR-D", "REQ-B", "ANC-B")]).impact_page("REQ-A")
-        self.assertEqual(page["followAnchor"]["id"], "ANC-B")
+        self.assertIsNone(page["followAnchor"])
         self.assertEqual(page["previewAnchor"]["id"], "ANC-A")
 
     def test_direct_approved_precedes_child_and_is_stable(self):
@@ -47,10 +47,12 @@ class FollowAnchorTests(unittest.TestCase):
         for ordered in (rows, list(reversed(rows))):
             self.assertEqual(self.index(ordered).impact_page("REQ-A")["followAnchor"]["id"], "ANC-A")
 
-    def test_approved_child_is_available_without_direct_approval(self):
+    def test_approved_child_is_available_without_automatic_follow(self):
         page = self.index([trace("TR-A", "REQ-A", "ANC-A", "draft"),
                            trace("TR-B", "REQ-B", "ANC-B")]).impact_page("REQ-A")
-        self.assertEqual(page["followAnchor"]["id"], "ANC-B")
+        self.assertIsNone(page["followAnchor"])
+        self.assertEqual(page["indirect"], 1)
+        self.assertTrue(any(t["anchor"]["id"] == "ANC-B" for t in page["targets"]))
 
     def test_rtl_approved_paint_excludes_candidates_but_keeps_shared_anchors(self):
         index = self.index([trace("TR-A", "REQ-A", "ANC-A"),
@@ -60,6 +62,48 @@ class FollowAnchorTests(unittest.TestCase):
         approved = index.impact_ranges("REQ-A", "ART-RTL", 1, 30, approved_only=True)
         self.assertEqual(len(all_ranges), 2)
         self.assertEqual([a["id"] for a in approved], ["ANC-A"])
+
+    def test_stale_links_are_visible_but_never_followed_or_painted(self):
+        index = self.index([trace("TR-S", "REQ-A", "ANC-A", "stale")])
+        page = index.impact_page("REQ-A")
+        self.assertEqual(page["activeCount"], 0)
+        self.assertTrue(page["targets"][0]["anyStale"])
+        self.assertFalse(page["targets"][0]["anyActive"])
+        self.assertIsNone(page["followAnchor"])
+        self.assertIsNone(page["previewAnchor"])
+        self.assertIsNone(index.impact_step("REQ-A", 1))
+        self.assertFalse(index.impact_has_anchor("REQ-A", "ANC-A"))
+        for options in ({}, {"approved_only": True}, {"proposed_only": True}):
+            self.assertEqual(index.impact_ranges("REQ-A", "ART-RTL", 1, 30, **options), [])
+
+    def test_stale_and_approved_share_an_active_anchor(self):
+        index = self.index([trace("TR-S", "REQ-A", "ANC-A", "stale"),
+                            trace("TR-A", "REQ-A", "ANC-A")])
+        page = index.impact_page("REQ-A")
+        self.assertEqual(page["activeCount"], 1)
+        self.assertTrue(page["targets"][0]["anyStale"])
+        self.assertTrue(page["targets"][0]["anyActive"])
+        self.assertTrue(index.impact_has_anchor("REQ-A", "ANC-A"))
+        self.assertEqual(index.impact_step("REQ-A", 1)["anchor"]["id"], "ANC-A")
+
+    def test_proposed_paint_uses_full_group_beyond_reference_preview_limit(self):
+        rows = [trace(f"TR-{i}", "REQ-A", "ANC-A") for i in range(25)]
+        rows += [trace("TR-P", "REQ-A", "ANC-A", "proposed"),
+                 trace("TR-B", "REQ-A", "ANC-B")]
+        index = self.index(rows)
+        group = index.implementation("REQ-A")["_targetsByAnchor"]["ANC-A"]
+        self.assertEqual(len(group["refs"]), 20)
+        self.assertTrue(group["anyProposed"])
+        ranges = index.impact_ranges("REQ-A", "ART-RTL", 1, 30, proposed_only=True)
+        self.assertEqual([a["id"] for a in ranges], ["ANC-A"])
+
+    def test_group_states_include_direct_and_child_beyond_preview_limit(self):
+        rows = [trace(f"TR-{i}", "REQ-B", "ANC-A") for i in range(25)]
+        rows.append(trace("TR-P", "REQ-A", "ANC-A", "proposed"))
+        group = self.index(rows).implementation("REQ-A")["_targetsByAnchor"]["ANC-A"]
+        self.assertEqual(len(group["refs"]), 20)
+        self.assertTrue(all(group[key] for key in ("anyApproved", "anyProposed", "anyDirect", "anyIndirect")))
+        self.assertFalse(group["allApproved"])
 
     def test_verification_follow_and_ranges_exclude_candidates(self):
         pattern = dict(id="VP-A", kind="VerificationPattern", title="Pattern",

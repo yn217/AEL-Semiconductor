@@ -1,0 +1,77 @@
+"""DT-AT-08: gaps-only filter and 2-axis matrix operated from the keyboard."""
+from pathlib import Path
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import serve
+
+
+def main():
+    with TemporaryDirectory() as folder:
+        project = Path(folder) / "fifo"
+        shutil.copytree(ROOT / "examples/sync_fifo", project,
+                        ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench"))
+        with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+            server.project = project
+            server.state = serve.State(server)
+            server.state.refresh()
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(channel="msedge", headless=True)
+                    try:
+                        page = browser.new_page()
+                        page.goto(f"http://127.0.0.1:{server.server_port}/")
+                        page.locator("details:has(#decision-preview-open) > summary").click()
+                        page.locator("#decision-preview-open").click()
+                        dialog = page.get_by_role("dialog", name="決定表の候補評価")
+                        expect(dialog.locator('tbody td button').first).to_be_visible(timeout=30000)
+                        total_rows = dialog.locator('tbody tr').count()
+                        gaps = dialog.locator('[data-gaps-only]')
+                        gaps.focus()
+                        page.keyboard.press('Space')
+                        expect(gaps).to_be_checked()
+                        expect(dialog.locator('[role=status]')).to_contain_text('走査', timeout=30000)
+                        for row in dialog.locator('tbody tr').all():
+                            assert '記述あり' not in row.locator('td').nth(1).inner_text()
+                        page.keyboard.press('Space')
+                        expect(gaps).not_to_be_checked()
+                        expect(dialog.locator('tbody tr')).to_have_count(total_rows, timeout=30000)
+                        toggle = dialog.locator('[data-matrix-toggle]')
+                        toggle.focus()
+                        page.keyboard.press('Space')
+                        expect(toggle).to_be_checked()
+                        buttons = dialog.locator('tbody td button')
+                        expect(buttons.first).to_be_visible(timeout=30000)
+                        assert dialog.locator('thead th').count() >= 3
+                        buttons.first.focus()
+                        page.keyboard.press('Enter')
+                        expect(dialog.locator('[data-detail]')).not_to_be_empty()
+                        page.keyboard.press('Escape')
+                        expect(dialog).to_be_visible()
+                        expect(dialog.locator('[data-detail]')).to_be_empty()
+                        first_text = buttons.first.inner_text()
+                        moved = False
+                        for key in ('ArrowRight', 'ArrowDown'):
+                            page.keyboard.press(key)
+                            moved = moved or page.evaluate(
+                                'document.activeElement.tagName==="BUTTON"&&document.activeElement.closest("tbody")!==null')
+                        assert moved, first_text
+                        page.keyboard.press('Enter')
+                        expect(dialog.locator('[data-detail]')).not_to_be_empty()
+                    finally:
+                        browser.close()
+            finally:
+                server.shutdown()
+                thread.join()
+
+
+if __name__ == "__main__":
+    main()

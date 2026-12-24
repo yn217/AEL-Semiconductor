@@ -1,0 +1,76 @@
+// Radix switching for numeric trace rows. Values come from Core; unknown stays unknown.
+export function formatNumeric(value,width,radix,fractionBits=0){
+  if(value==null||!Number.isInteger(width)||width<1)return 'unknown'
+  let v
+  try{v=BigInt(value)}catch{return 'unknown'}
+  const mod=1n<<BigInt(width), lo=-(mod>>1n), hi=(mod>>1n)-1n
+  if(v<lo||v>=mod)return 'unknown'
+  const raw=v<0n?v+mod:v
+  const signed=raw>hi?raw-mod:raw
+  if(radix==='hex')return '0x'+raw.toString(16).padStart(Math.ceil(width/4),'0')
+  if(radix==='real'){
+    if(!Number.isInteger(fractionBits)||fractionBits<0)return 'unknown'
+    return String(Number(signed)/2**fractionBits)
+  }
+  if(radix==='signed')return String(signed)
+  if(radix==='unsigned')return String(raw)
+  return 'unknown'
+}
+export function traceRow(row,radix){
+  const cols=['input','intermediate','expected','actual']
+  return Object.fromEntries(cols.map(c=>[c,row[c]==null?'unknown':formatNumeric(row[c],row.width,radix,row.fractionBits)]))
+}
+const text=v=>v==null||v==='unknown'?'未判定':String(v)
+const widths=w=>Object.entries(w||{}).map(([k,v])=>k+':'+(Number.isInteger(v)?v+'bit':'未判定')).join(', ')||'未判定'
+export function numericRows(result,radix='signed'){
+  if(!result||result.status!=='ok')return [{kind:'status',id:'status',cells:['未判定',(result&&result.reason)||'取得できません','','']}]
+  const rows=[]
+  for(const s of result.stages||[])rows.push({kind:'stage',id:s.id,cells:[s.id,text(s.operation),widths(s.widths),s.status==='resolved'?'確定':'未判定']})
+  for(const o of result.operations||[]){
+    rows.push({kind:'operation',id:o.id,cells:[o.id,text(o.expression),widths(o.operandWidths)+' → '+(Number.isInteger(o.resultWidth)?o.resultWidth+'bit':'未判定'),
+      '参照モデル: '+text(o.referenceModelRef)+(o.anchor&&o.anchor.id?' / RTL: '+o.anchor.id:' / RTL: 未判定')]})
+  }
+  ;(result.traceRows||[]).forEach((r,i)=>{
+    const t=traceRow(r,radix)
+    rows.push({kind:'trace',id:r.id||'trace'+i,cells:[r.id||'trace'+i,'入力 '+t.input+' / 中間 '+t.intermediate,'期待 '+t.expected,'実測 '+t.actual]})
+  })
+  if(result.excluded)rows.push({kind:'status',id:'excluded',cells:['除外','別profile/版の記録 '+result.excluded+' 件','','']})
+  if(!rows.length)rows.push({kind:'status',id:'none',cells:['記録なし','','','']})
+  return rows
+}
+export function setupDatapathNumeric(button,{request,snapshot}){
+  const dialog=document.createElement('dialog')
+  dialog.className='decision-preview'
+  dialog.setAttribute('aria-label','データパス数値')
+  dialog.innerHTML='<header><strong>データパス数値</strong><button data-close>閉じる</button></header>'+
+    '<p><label>表示形式 <select data-radix aria-label="表示形式"><option value="signed">signed</option><option value="unsigned">unsigned</option><option value="hex">hex</option><option value="real">real</option></select></label></p>'+
+    '<p role="status" data-status></p><div class="decision-scroll"><table><thead><tr><th>対象</th><th>式/操作</th><th>幅</th><th>状態/根拠</th></tr></thead><tbody></tbody></table></div>'
+  document.body.append(dialog)
+  const $=s=>dialog.querySelector(s)
+  let result=null,active=null
+  const render=()=>{
+    const body=$('tbody')
+    body.replaceChildren()
+    for(const row of numericRows(result,$('[data-radix]').value)){
+      const tr=document.createElement('tr')
+      tr.dataset.kind=row.kind;tr.dataset.id=row.id
+      for(const t of row.cells){const td=document.createElement('td');td.textContent=t;tr.append(td)}
+      body.append(tr)
+    }
+  }
+  $('[data-close]').onclick=()=>dialog.close()
+  $('[data-radix]').onchange=render
+  const load=async()=>{
+    active?.abort()
+    const controller=active=new AbortController()
+    $('[data-status]').textContent='取得中…'
+    try{
+      const response=await request('/api/datapath-numeric/'+snapshot.snapshotId,{signal:controller.signal})
+      if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
+      result=await response.json()
+      $('[data-status]').textContent=result.status==='ok'?'取得済み (profile '+result.profileId+')':'未判定: '+(result.reason||'')
+      render()
+    }catch(error){if(error.name!=='AbortError'){result=null;$('[data-status]').textContent=error.message;render()}}
+  }
+  button.onclick=()=>{dialog.showModal();load()}
+}

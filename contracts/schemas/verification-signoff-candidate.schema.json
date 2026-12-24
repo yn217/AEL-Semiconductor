@@ -1,0 +1,59 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Verification sign-off data candidate (docs/66 9.1, not yet in record.schema.json)",
+  "$defs": {
+    "ref": {"type": "string", "minLength": 1},
+    "refs": {"type": "array", "items": {"$ref": "#/$defs/ref"}, "uniqueItems": true},
+    "SignoffBaseline": {
+      "type": "object", "additionalProperties": false,
+      "required": ["snapshotId", "profileRefs", "requirementDigest", "obligationDigest", "policyVersion", "selectedRunRefs", "aggregationPolicyRefs", "waiverRefs"],
+      "properties": {
+        "snapshotId": {"$ref": "#/$defs/ref"},
+        "profileRefs": {"type": "array", "items": {"$ref": "#/$defs/ref"}, "uniqueItems": true, "minItems": 1},
+        "requirementDigest": {"$ref": "#/$defs/ref"},
+        "obligationDigest": {"$ref": "#/$defs/ref"},
+        "policyVersion": {"$ref": "#/$defs/ref"},
+        "selectedRunRefs": {"$ref": "#/$defs/refs"},
+        "aggregationPolicyRefs": {"$ref": "#/$defs/refs"},
+        "waiverRefs": {"$ref": "#/$defs/refs"}
+      }
+    },
+    "GateDefinition": {
+      "type": "object", "additionalProperties": false,
+      "required": ["id", "kind", "required", "scope", "criterion", "requiredEvidenceKinds"],
+      "properties": {
+        "id": {"$ref": "#/$defs/ref"},
+        "kind": {"$ref": "#/$defs/ref"},
+        "required": {"type": "boolean"},
+        "scope": {"type": "object", "minProperties": 1},
+        "criterion": {"$ref": "#/$defs/ref"},
+        "requiredEvidenceKinds": {"$ref": "#/$defs/refs"}
+      }
+    },
+    "GateResult": {
+      "type": "object", "additionalProperties": false,
+      "required": ["gateRef", "status", "memberRefs", "blockingRefs", "riskRefs", "evidenceRefs", "reason"],
+      "properties": {
+        "gateRef": {"$ref": "#/$defs/ref"},
+        "status": {"enum": ["pass", "fail", "incomplete", "NA"]},
+        "memberRefs": {"$ref": "#/$defs/refs"},
+        "blockingRefs": {"$ref": "#/$defs/refs"},
+        "riskRefs": {"$ref": "#/$defs/refs"},
+        "evidenceRefs": {"$ref": "#/$defs/refs"},
+        "reason": {"type": "string"}
+      }
+    },
+    "ReviewDecision": {
+      "type": "object", "additionalProperties": false,
+      "required": ["baselineDigest", "gateResultDigest", "actorRef", "decision", "reason", "at"],
+      "properties": {
+        "baselineDigest": {"$ref": "#/$defs/ref"},
+        "gateResultDigest": {"$ref": "#/$defs/ref"},
+        "actorRef": {"$ref": "#/$defs/ref"},
+        "decision": {"$ref": "#/$defs/ref"},
+        "reason": {"type": "string"},
+        "at": {"$ref": "#/$defs/ref"}
+      }
+    }
+  }
+}

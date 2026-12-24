@@ -1,0 +1,73 @@
+{
+  "checks": [
+    {
+      "check": "Wave canvas fits scroll viewport",
+      "passed": true
+    },
+    {
+      "check": "First observed tick",
+      "passed": true
+    },
+    {
+      "check": "Next change tick",
+      "passed": true
+    },
+    {
+      "check": "Cursor value at tick 5",
+      "passed": true
+    },
+    {
+      "check": "Manual tick value",
+      "passed": true
+    },
+    {
+      "check": "Previous change tick",
+      "passed": true
+    },
+    {
+      "check": "Zoom narrows window",
+      "passed": true
+    },
+    {
+      "check": "Later window available",
+      "passed": true
+    },
+    {
+      "check": "Pan clamps to final tick",
+      "passed": true
+    },
+    {
+      "check": "Earlier window available",
+      "passed": true
+    },
+    {
+      "check": "Signed bus value",
+      "passed": true
+    },
+    {
+      "check": "Unknown bus bits preserved",
+      "passed": true
+    },
+    {
+      "check": "Wave signal opens RTL trace to requirement",
+      "passed": true
+    },
+    {
+      "check": "Wave context shows selected requirement",
+      "passed": true
+    },
+    {
+      "check": "Wave context opens specification source",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "9c0d331c1d20f47101d4e7256f0ad4c489dc7a38847c3f7412409e58484dcde3",
+  "sourceFingerprint": "419e3c7602ea930c0c5840cd5db4b40358863e383d4338ef74f80208de6098ef",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-22T04:34:53.907625+00:00"
+}

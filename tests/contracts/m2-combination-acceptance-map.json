@@ -9,7 +9,8 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "evidence": "tests/contracts/decision-table-acceptance-evidence.json"
     },
     {
       "id": "DT-AT-02",
@@ -17,7 +18,8 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "evidence": "tests/contracts/decision-table-acceptance-evidence.json"
     },
     {
       "id": "DT-AT-03",
@@ -25,7 +27,8 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "evidence": "tests/contracts/decision-table-acceptance-evidence.json"
     },
     {
       "id": "DT-AT-04",
@@ -33,7 +36,8 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "evidence": "tests/contracts/decision-table-acceptance-evidence.json"
     },
     {
       "id": "DT-AT-05",
@@ -49,7 +53,8 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "evidence": "tests/contracts/decision-table-acceptance-evidence.json"
     },
     {
       "id": "DT-AT-07",
@@ -113,7 +118,11 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "targetVersion": "0.92",
+      "evidence": "tests/test_opc_acceptance_at_06_11.py",
+      "executionEvidence": "python -m unittest discover -s tests -p test_opc_acceptance_at_06_11.py: 7 tests OK",
+      "unmetReason": "independent review and formal acceptance of the current version not done"
     },
     {
       "id": "OPC-AT-07",
@@ -121,7 +130,11 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "targetVersion": "0.92",
+      "evidence": "tests/test_opc_acceptance_at_06_11.py",
+      "executionEvidence": "python -m unittest discover -s tests -p test_opc_acceptance_at_06_11.py: 7 tests OK",
+      "unmetReason": "SVA and RTL jumps are checked only as anchor artifact and span data; no browser run, and no independent review"
     },
     {
       "id": "OPC-AT-08",
@@ -145,7 +158,11 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "targetVersion": "0.92",
+      "evidence": "tests/test_opc_acceptance_at_06_11.py",
+      "executionEvidence": "python -m unittest discover -s tests -p test_opc_acceptance_at_06_11.py: 7 tests OK",
+      "unmetReason": "CSV/JSON output and keyboard operation are not verified here; no browser run"
     },
     {
       "id": "OPC-AT-11",
@@ -153,7 +170,10 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetVersion": "0.92",
+      "executionEvidence": null,
+      "unmetReason": "pair and sequence listing, keyboard use and CSV/JSON output need a real browser, which was not available in this session"
     },
     {
       "id": "EXP-AT-01",
@@ -209,7 +229,11 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "manual_only",
-      "verification": "not_run"
+      "verification": "partial",
+      "targetVersion": "0.92",
+      "evidence": "tests/test_source_completeness.py",
+      "executionEvidence": "python -m unittest discover -s tests -p test_source_completeness.py: 9 tests OK",
+      "unmetReason": "fixture covers unfetched units only; no run on a real specification source, no browser run, no independent review"
     },
     {
       "id": "EXP-AT-08",
@@ -225,7 +249,11 @@
       "stage": "M2",
       "target": "DEV-019",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "targetVersion": "0.92",
+      "evidence": "tests/test_source_completeness.py",
+      "executionEvidence": "python -m unittest discover -s tests -p test_source_completeness.py: 9 tests OK",
+      "unmetReason": "approval basis is checked on fixtures only; RTL-only refusal is not checked in the approval UI, no browser run, no independent review"
     },
     {
       "id": "EXP-AT-10",

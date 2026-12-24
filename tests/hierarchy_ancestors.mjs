@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {ancestors} from '../viewer/hierarchy.js'
+import {ancestors} from '../viewer/components/hierarchy.js'
 
 assert.deepEqual([...ancestors('A',new Map([['A','B'],['B','C'],['C','A']]))],['B','C'])
 assert.deepEqual([...ancestors('A',new Map([['A','A']]))],[])

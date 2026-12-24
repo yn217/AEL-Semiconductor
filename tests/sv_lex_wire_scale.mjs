@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import {Worker} from 'node:worker_threads'
 import {performance} from 'node:perf_hooks'
 import {writeFileSync} from 'node:fs'
-import {unpackSvAnalysis,renderSvSlice} from '../viewer/sv-lex.mjs'
+import {unpackSvAnalysis,renderSvSlice} from '../viewer/rendering/sv-lex.mjs'
 
-const moduleUrl=new URL('../viewer/sv-lex.mjs',import.meta.url).href
+const moduleUrl=new URL('../viewer/rendering/sv-lex.mjs',import.meta.url).href
 const worker=new Worker(`
   const {parentPort}=require('node:worker_threads');
   import(${JSON.stringify(moduleUrl)}).then(({svWindowAnalysis,packSvAnalysis})=>{

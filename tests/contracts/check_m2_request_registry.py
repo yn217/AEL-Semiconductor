@@ -3,7 +3,7 @@ import sqlite3
 import unittest
 from pathlib import Path
 
-DDL = (Path(__file__).resolve().parents[2] / "db/m2-request-registry-candidate.sql").read_text(encoding="utf-8")
+DDL = (Path(__file__).resolve().parents[2] / "contracts/db/m2-request-registry-candidate.sql").read_text(encoding="utf-8")
 H = "a" * 64
 INSERT = """INSERT INTO request_reservation
 (project_id,request_id,operation_id,actor_ref,action,input_digest,policy_revision,lease_epoch,state,result_ref,retired)

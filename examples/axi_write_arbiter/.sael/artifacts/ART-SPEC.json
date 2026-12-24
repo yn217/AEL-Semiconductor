@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-SPEC",
+  "title": "specs/axi_write_arbiter.md",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "spec",
+  "path": "specs/axi_write_arbiter.md",
+  "contentHash": "953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d",
+  "profiles": [
+    "default"
+  ]
+}

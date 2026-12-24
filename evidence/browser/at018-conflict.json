@@ -1,0 +1,45 @@
+{
+  "checks": [
+    {
+      "check": "Requirements loaded",
+      "passed": true
+    },
+    {
+      "check": "Review available",
+      "passed": true
+    },
+    {
+      "check": "Trace loaded",
+      "passed": true
+    },
+    {
+      "check": "Trace preview loaded",
+      "passed": true
+    },
+    {
+      "check": "Approval enabled",
+      "passed": true
+    },
+    {
+      "check": "Conflict displayed",
+      "passed": true
+    },
+    {
+      "check": "First write accepted, stale write rejected and approval disabled",
+      "passed": true
+    }
+  ],
+  "statuses": [
+    200,
+    409
+  ],
+  "passed": true,
+  "snapshotId": "555dc2750bba100e975d4cc513e78d93bee75cbec0205fd1ddc9835fb6374470",
+  "viewport": [
+    1280,
+    720
+  ],
+  "sourceFingerprint": "dd4d75b7a63a186a6413290cde4726f31f64e871e056889ad9eb3f778db95233",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-22T10:45:00.483737+00:00"
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "92 elaborated design adapter result candidate draft (docs/92 section 8.1)",
+  "type": "object",
+  "properties": {
+    "kind": {"const": "ElaborationAdapterResult"},
+    "schemaVersion": {"const": 1},
+    "stage": {"enum": ["parse", "elaborate"]},
+    "quality": {"enum": ["L1", "L2", "L3", "unknown"]},
+    "coveredFiles": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true},
+    "coveredScopes": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "diagnostics": {"type": "array", "items": {"type": "object"}},
+    "inputDigest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "toolVersion": {"type": "string", "minLength": 1},
+    "unsupported": {"type": "array", "items": {"enum": ["L1", "L2", "L3"]}, "uniqueItems": true}
+  },
+  "required": ["kind", "schemaVersion", "stage", "quality", "coveredFiles", "coveredScopes", "diagnostics",
+               "inputDigest", "toolVersion", "unsupported"],
+  "additionalProperties": false
+}

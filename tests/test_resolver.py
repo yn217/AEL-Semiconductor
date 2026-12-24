@@ -1,4 +1,5 @@
 import json
+from hashlib import sha256
 from pathlib import Path
 import sys
 import tempfile
@@ -18,6 +19,24 @@ def record(path):
 
 
 class ResolverTest(unittest.TestCase):
+    def test_multiline_relocation_ignores_inline_block_comment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            original = Path(tmp) / "original.sv"
+            original.write_text("          assign a =\n b;\n", encoding="utf8")
+            baseline = open_source(original)
+            anchor = {"locator": {"type": "range", "textHash": sha256(b"assign a =\n b;").hexdigest()},
+                      "snapshot": {"contentHash": baseline.hash, "span": {
+                          "startLine": 1, "startColumn": 11, "endLine": 2, "endColumn": 4}}}
+            edited = Path(tmp) / "edited.sv"
+            edited.write_text("wire x; /*assign a =\n b;*/ wire y;\n", encoding="utf8")
+            result = resolve(open_source(edited), anchor)
+            self.assertEqual(result["status"], "changed")
+            self.assertIsNone(result["span"])
+            edited.write_text("// moved\n          assign a =\n b;\n", encoding="utf8")
+            moved = resolve(open_source(edited), anchor)
+            self.assertEqual(moved["status"], "resolved")
+            self.assertEqual(moved["span"]["startLine"], 2)
+
     def test_snapshot_ranges(self):
         for path in (FIFO / ".sael/anchors").glob("*.json"):
             anchor = record(path)
@@ -44,6 +63,11 @@ class ResolverTest(unittest.TestCase):
                  patch("resolver._windows", side_effect=AssertionError):
                 self.assertEqual(resolve(moved, anchor, search=False)["status"], "changed")
             self.assertEqual(resolve(moved, anchor)["span"]["startLine"], 27)
+            ten = edited("ten", "".join("// c%d\n" % i for i in range(10)) + text)
+            result = resolve(ten, anchor)
+            self.assertEqual(result["status"], "resolved")
+            self.assertEqual(result["span"]["startLine"], anchor["snapshot"]["span"]["startLine"] + 10)
+            self.assertEqual(len(result["candidates"]), 1)
             duplicate = edited("duplicate", text.replace(line, line + "\n  " + line))
             result = resolve(duplicate, anchor)
             self.assertEqual(result["status"], "ambiguous")

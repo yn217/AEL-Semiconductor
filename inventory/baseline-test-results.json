@@ -1,0 +1,10 @@
+{
+ "schema": "dir-baseline-test-results/v1",
+ "base_sha": "4411e8ff05adb6b43feca1b409d19fe9064c3524",
+ "status": "not-run",
+ "command": "python -m unittest discover -s tests",
+ "total": null,
+ "passed": null,
+ "failed": null,
+ "not_run_reason": "基準SHA(main)のチェックアウトを作業ブランチと並べて全体試験を走らせる手段(git worktree/checkout)がこの作業環境で許可されておらず、基準SHA上の全体試験は未実行。合格扱いしない。移設PRの前に基準SHAのクリーンなチェックアウトで実行し、status/total/passed/failed を更新すること。"
+}

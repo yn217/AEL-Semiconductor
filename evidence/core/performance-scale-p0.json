@@ -1,0 +1,456 @@
+{
+  "schemaVersion": 1,
+  "scope": "core_only_no_browser",
+  "fixtureDigest": "sha256:854d87099423ab67749b40a6f82de5d4fc24134cbad4e9f8c7ddf9da407abc3e",
+  "plan": {
+    "fixtureDigest": "sha256:854d87099423ab67749b40a6f82de5d4fc24134cbad4e9f8c7ddf9da407abc3e",
+    "operations": [
+      {
+        "operationId": "initial_display",
+        "goalMs": 1500,
+        "repeatCount": 30
+      },
+      {
+        "operationId": "select_counterpart",
+        "goalMs": 150,
+        "repeatCount": 30
+      },
+      {
+        "operationId": "open_10k_file",
+        "goalMs": 500,
+        "repeatCount": 30
+      }
+    ],
+    "separateOperations": [
+      {
+        "operationId": "initial_indexing",
+        "goalMs": null,
+        "goalState": "unknown",
+        "repeatCount": 30
+      }
+    ]
+  },
+  "environment": {
+    "python": "3.10.9",
+    "platform": "Windows-10-10.0.19045-SP0"
+  },
+  "coreLoad": {
+    "summary": {
+      "cold": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 30,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 0
+        },
+        "p50Ms": 3413.865,
+        "p95Ms": 3582.606,
+        "p99Ms": 3602.036,
+        "maxMs": 3602.036,
+        "verdict": "no_goal"
+      },
+      "warm": {
+        "samples": 30,
+        "requiredSamples": 30,
+        "counts": {
+          "success": 30,
+          "failed": 0,
+          "timeout": 0,
+          "interrupted": 0,
+          "unverified": 0
+        },
+        "p50Ms": 254.111,
+        "p95Ms": 329.197,
+        "p99Ms": 343.788,
+        "maxMs": 343.788,
+        "verdict": "no_goal"
+      }
+    },
+    "rawTrials": [
+      {
+        "state": "success",
+        "elapsedMs": 3479.832,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 2770.751,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 2526.71,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 2545.198,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3480.084,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3582.606,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3201.57,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3226.049,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3405.905,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3379.12,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3214.96,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3410.981,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3324.447,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3500.436,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3328.829,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3453.972,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3420.137,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3175.192,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3416.072,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3355.882,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3487.686,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3529.834,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3446.969,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3506.399,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3483.685,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3506.87,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3296.228,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3500.381,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3413.865,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 3602.036,
+        "correctness": true,
+        "cacheMode": "cold"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 268.046,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 257.548,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 253.038,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 255.435,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 256.187,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 257.219,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 240.843,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 244.371,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 246.65,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 261.438,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 259.777,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 248.981,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 201.512,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 200.449,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 254.418,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 258.926,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 261.397,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 254.111,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 249.738,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 249.861,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 257.926,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 212.94,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 251.356,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 248.834,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 237.102,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 233.256,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 343.788,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 329.197,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 279.955,
+        "correctness": true,
+        "cacheMode": "warm"
+      },
+      {
+        "state": "success",
+        "elapsedMs": 263.819,
+        "correctness": true,
+        "cacheMode": "warm"
+      }
+    ]
+  },
+  "p0Goals": [
+    {
+      "operationId": "initial_display",
+      "goalMs": 1500,
+      "verdict": "not_measured",
+      "reason": "browser endpoints not measured; Core load is not the P0 operation"
+    },
+    {
+      "operationId": "select_counterpart",
+      "goalMs": 150,
+      "verdict": "not_measured",
+      "reason": "browser endpoints not measured; Core load is not the P0 operation"
+    },
+    {
+      "operationId": "open_10k_file",
+      "goalMs": 500,
+      "verdict": "not_measured",
+      "reason": "browser endpoints not measured; Core load is not the P0 operation"
+    }
+  ],
+  "reproduce": "python -B tools/p0_core_evidence.py evidence/core/performance-scale-p0.json"
+}

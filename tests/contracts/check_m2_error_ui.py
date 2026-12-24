@@ -6,8 +6,8 @@ ROOT = Path(__file__).resolve().parents[2]
 def load(path):
     return json.loads((ROOT / path).read_text(encoding="utf-8"))
 
-base = load("api/openapi.json")
-candidate = load("api/combination-openapi-candidate.json")
+base = load("contracts/api/openapi.json")
+candidate = load("contracts/api/combination-openapi-candidate.json")
 catalog = load("tests/contracts/m2-error-catalog.json")
 vectors = load("tests/contracts/m2-error-ui-vectors.json")
 rules = {r["code"]:r for r in catalog["rules"]}

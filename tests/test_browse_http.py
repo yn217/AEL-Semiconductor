@@ -8,6 +8,8 @@ import sys
 from threading import Thread
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Event
 from unittest.mock import patch
 from urllib.request import urlopen
 from urllib.parse import urlencode
@@ -26,6 +28,14 @@ from task_router import ProviderSpec
 
 
 class BrowseHTTPTest(unittest.TestCase):
+    def test_pattern_field_on_eager_snapshot(self):
+        base = '/api/browse/' + self.revision
+        index = self.model.trace_dock_index
+        pattern = index.pattern_ids('REQ-FIFO-003-A')[0]
+        with patch.object(self.model, 'browse', None):
+            page = self.get(base + '/pattern-field/' + pattern + '?kind=observed&field=CP-01')
+            self.assertEqual(page, index.pattern_field_page(pattern, 'observed', 'CP-01'))
+
     @classmethod
     def setUpClass(cls):
         base = model_loader.load(ROOT / "examples/sync_fifo")
@@ -98,6 +108,37 @@ class BrowseHTTPTest(unittest.TestCase):
         with urlopen(self.base_url + path, timeout=5) as response:
             return json.loads(response.read())
 
+    def test_anchor_relocation_preview_http(self):
+        path = '/api/browse/' + self.revision + '/relocate-anchor/ANC-SPEC-002'
+        result = self.get(path)
+        self.assertTrue(result['candidateOnly'])
+        self.assertEqual(result['status'], 'candidate')
+        self.assertEqual(result['candidates'][0]['startLine'], 35)
+        with self.assertRaises(HTTPError) as error:
+            self.get(path + '?unexpected=1')
+        self.assertEqual(error.exception.code, 400)
+        with patch.object(self.state, 'source_for', return_value=None):
+            model = self.state.versions[0]
+            anchor = model.records['ANC-SPEC-002']
+            changed = dict(anchor, snapshot=dict(anchor['snapshot'], contentHash='0'*64))
+            with patch.dict(model.records, {'ANC-SPEC-002': changed}):
+                with self.assertRaises(HTTPError) as error:
+                    self.get(path)
+                self.assertEqual(error.exception.code, 404)
+
+    def test_batch_anchor_relocation_preview_http(self):
+        base = '/api/browse/' + self.revision + '/relocate-anchors/ART-RTL'
+        result = self.get(base + '?ids=ANC-RTL-WR-GUARD,ANC-RTL-WR-PTR')
+        self.assertEqual(set(result['anchors']), {'ANC-RTL-WR-GUARD', 'ANC-RTL-WR-PTR'})
+        self.assertTrue(all(item['candidateOnly'] for item in result['anchors'].values()))
+        for query in ('?ids=ANC-RTL-WR-GUARD,ANC-RTL-WR-GUARD', '?unexpected=1'):
+            with self.assertRaises(HTTPError) as error:
+                self.get(base + query)
+            self.assertEqual(error.exception.code, 400)
+        with self.assertRaises(HTTPError) as error:
+            self.get(base + '?ids=ANC-SPEC-002')
+        self.assertEqual(error.exception.code, 404)
+
     def test_preview_position_http(self):
         source = self.state.versions[0].sources['ART-RTL']
         token = hashlib.sha256(repr(source.stamp).encode()).hexdigest()
@@ -117,6 +158,90 @@ class BrowseHTTPTest(unittest.TestCase):
             with self.subTest(query=query, authenticated=authenticated), self.assertRaises(HTTPError) as error:
                 fetch(query, authenticated)
             self.assertEqual(error.exception.code, status)
+
+    def test_interaction_case_exposes_anchor_links_without_inventing_any_http(self):
+        request = Request(self.base_url + '/api/v1/interaction-preview?' + urlencode(
+            dict(snapshot=self.revision, case='OPC-FIFO-01', start=0, size=5)),
+            headers={'X-SAEL-Session': self.state.token})
+        with urlopen(request, timeout=10) as response:
+            data = json.loads(response.read())
+        refs = {r for e in data['case']['expectations'] for r in e['sourceAnchorRefs']}
+        self.assertTrue(refs)
+        self.assertEqual(set(data['relatedLinks']), set(data['anchors']))
+        self.assertLessEqual(set(data['anchors']), refs)
+        for ref, group in data['relatedLinks'].items():
+            self.assertGreaterEqual(group['total'], len(group['items']))
+            for link in group['items']:
+                self.assertIn(link['reviewState'], ('proposed', 'approved', 'confirmed', 'accepted'))
+                self.assertTrue(link['requirementId'] and link['artifactKind'])
+        # The fixture's traces have no recorded review, so every link must be shown as a proposal.
+        links = [l for g in data['relatedLinks'].values() for l in g['items']]
+        self.assertTrue(links)
+        self.assertEqual({l['reviewState'] for l in links}, {'proposed'})
+        self.assertIn('rtl', {l['artifactKind'] for l in links})
+        self.assertEqual({r: g['total'] for r, g in data['relatedLinks'].items()},
+                         {'ANC-SPEC-003-A': 1, 'ANC-SPEC-007': 2})
+
+    def test_interaction_preview_gaps_flag_http(self):
+        def fetch(query):
+            request = Request(self.base_url + '/api/v1/interaction-preview?' + urlencode(dict(snapshot=self.revision, **query)),
+                              headers={'X-SAEL-Session': self.state.token})
+            with urlopen(request, timeout=10) as response:
+                return json.loads(response.read())
+
+        everything = fetch(dict(start=0, size=100))
+        gaps = fetch(dict(start=0, size=100, gaps=1))
+        self.assertTrue(everything['cases'])
+        self.assertTrue(all('gaps' in c for c in everything['cases']))
+        self.assertEqual({c['id'] for c in gaps['cases']}, {c['id'] for c in everything['cases'] if c['gaps']})
+        self.assertEqual(gaps['total'], len(gaps['cases']))
+        for query in (dict(start=0, size=100, gaps=2), dict(case='OPC-FIFO-01', start=0, size=5, gaps=1),
+                      dict(row=0, col=0, size=5, relation='same_edge', gaps=1)):
+            with self.subTest(query=query), self.assertRaises(HTTPError) as error:
+                fetch(query)
+            self.assertEqual(error.exception.code, 400)
+
+    def test_gaps_http_lists_unreviewed_candidates_by_group(self):
+        def fetch(query):
+            request = Request(self.base_url + '/api/v1/gaps?' + urlencode(dict(snapshot=self.revision, **query)),
+                              headers={'X-SAEL-Session': self.state.token})
+            with urlopen(request, timeout=10) as response:
+                return json.loads(response.read())
+
+        page = fetch(dict(start=0, size=100, group='basis_unconfirmed'))
+        self.assertEqual({g['group'] for g in page['gaps']} - {'basis_unconfirmed'}, set())
+        self.assertEqual(page['total'], len(page['gaps']))
+        self.assertEqual({g['reviewState'] for g in page['gaps']} - {'candidate'}, set())
+        self.assertEqual((page['confirmed'], page['resolved']), (0, 0))
+        whole = fetch(dict(start=0, size=100))
+        self.assertEqual(whole['total'], sum(whole['counts'].values()))
+        self.assertEqual(sum(page['counts'].values()), sum(fetch(dict(start=0, size=1, group=g))['total']
+                                                         for g in ('undefined', 'basis_unconfirmed', 'conflict')))
+        for query in (dict(start=0, size=100, group='resolved'), dict(start=0, size=0), dict(start=0, size=101),
+                      dict(start=0, size=5, extra=1)):
+            with self.subTest(query=query), self.assertRaises(HTTPError) as error:
+                fetch(query)
+            self.assertEqual(error.exception.code, 400)
+
+    def test_elaboration_reports_config_digest_and_unresolved_list(self):
+        request = Request(self.base_url + '/api/elaboration/' + self.revision, headers={'X-SAEL-Session': self.state.token})
+        with urlopen(request, timeout=60) as response:
+            first = json.loads(response.read())
+        self.assertRegex(first['configDigest'], r'^[0-9a-f]{64}$')
+        self.assertEqual(set(first['configParts']), {'tops', 'defines', 'parameters', 'includeDirs', 'sources', 'includes'})
+        for digest in first['configParts'].values():
+            self.assertRegex(digest, r'^[0-9a-f]{64}$')
+        self.assertIsInstance(first['unresolved'], list)
+        self.assertEqual(first['errorCount'] >= len(first['unresolved']), True)
+        with urlopen(request, timeout=60) as response:
+            second = json.loads(response.read())
+        self.assertEqual(second['configDigest'], first['configDigest'])
+        self.assertEqual(second['configParts'], first['configParts'])  # the cached result keeps its parts
+        self.assertEqual(second['fileDigests'], first['fileDigests'])
+        self.assertTrue(first['fileDigests'])                                   # one sha256 per source/include id
+        for key, digest in first['fileDigests'].items():
+            self.assertRegex(digest, r'^[0-9a-f]{64}$')
+            self.assertTrue(key)
 
     def test_status_identifies_core_instance_without_write_token(self):
         snapshot = self.get("/api/snapshot")
@@ -187,7 +312,22 @@ class BrowseHTTPTest(unittest.TestCase):
                             for g in page["groups"]))
         self.assertTrue(any(g["signal"] == "rd_ptr" and g["mode"] == "write" and g["total"]
                             for g in page["groups"]))
+        self.assertTrue(any(g["signal"] == "empty" and g["mode"] == "read" and g["total"]
+                            and g["signalRoles"] == ["condition"] for g in page["groups"]))
+        condition_query = dict(query, condition="AC-01")
+        request = Request(self.base_url + "/api/v1/rtl-candidates?" + urlencode(condition_query),
+                          headers={"X-SAEL-Session": self.state.token})
+        with urlopen(request, timeout=5) as response:
+            related = json.loads(response.read())
+        self.assertEqual(related["symbols"], ["empty", "rd_en", "rst_n"])
+        self.assertTrue(any("empty" in c["matchedSymbols"] for p in related["pages"] for c in p["candidates"]))
         query["requirement"] = "REQ-FIFO-003-A"
+        request = Request(self.base_url + "/api/v1/rtl-candidates?" + urlencode(dict(query, condition="AC-01")),
+                          headers={"X-SAEL-Session": self.state.token})
+        with urlopen(request, timeout=5) as response:
+            related = json.loads(response.read())
+        hypotheses = [c["hypothesis"] for p in related["pages"] for c in p["candidates"] if "hypothesis" in c]
+        self.assertTrue(any(h.get("assumedTarget", {}).get("spec") == "wr_accept" for h in hypotheses))
         request = Request(self.base_url + "/api/v1/rtl-candidates?" + urlencode(query),
                           headers={"X-SAEL-Session": self.state.token})
         with urlopen(request, timeout=5) as response:
@@ -230,7 +370,7 @@ class BrowseHTTPTest(unittest.TestCase):
 
     def test_paged_browse_responses_match_openapi(self):
         from jsonschema import Draft202012Validator
-        api = json.loads((ROOT / 'api/openapi.json').read_text(encoding='utf8'))
+        api = json.loads((ROOT / 'contracts/api/openapi.json').read_text(encoding='utf8'))
         base = "/api/browse/" + self.revision
         traces = self.get(base + "/verified-traces/REQ-FIFO-003-A")
         trace = traces['items'][0]
@@ -281,6 +421,12 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertGreater(page["total"], 0)
         self.assertLessEqual(len(page["items"]), 2)
         self.assertTrue(all(row["reviewState"] == "proposed" for row in page["items"]))
+        implemented = self.get(base + "?state=all&relation=implemented_by&size=100")
+        self.assertGreater(implemented["total"], 0)
+        self.assertTrue(all(row["relation"] == "implemented_by" for row in implemented["items"]))
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(base + "?relation=invalid")
+        self.assertEqual(invalid.exception.code, 400)
         with self.assertRaises(HTTPError) as invalid:
             self.get(base + "?state=invalid")
         self.assertEqual(invalid.exception.code, 400)
@@ -380,6 +526,34 @@ class BrowseHTTPTest(unittest.TestCase):
             self.get(base + "/verification-ranges/REQ-FIFO-003-A?" + query.replace("approved=1", "approved=0"))
         self.assertEqual(invalid.exception.code, 400)
 
+    def test_verification_tests_group_contract(self):
+        base = "/api/browse/" + self.revision
+        page = self.get(base + "/verification/REQ-FIFO-003-A?kind=tests")
+        self.assertLessEqual(page['followCount'], page['activeCount'])
+        query = urlencode(dict(artifact='ART-SVA', first=1, last=100, kind='tests', approved=1))
+        self.assertEqual(self.get(base + "/verification-ranges/REQ-FIFO-003-A?" + query), [])
+
+    def test_pattern_catalog_contract(self):
+        base = '/api/browse/' + self.revision + '/pattern-catalog/REQ-FIFO-002'
+        page = self.get(base + '?q=empty&sort=title&desc=1&start=0')
+        self.assertGreater(page['total'], 0)
+        from jsonschema import Draft202012Validator
+        from pathlib import Path
+        import json
+        api = json.loads((Path(__file__).resolve().parents[1] / 'contracts/api/openapi.json').read_text(encoding='utf8'))
+        schema = api['paths']['/api/browse/{snapshot}/pattern-catalog/{requirement}']['get']['responses']['200']['content']['application/json']['schema']
+        Draft202012Validator(schema).validate(page)
+        self.assertTrue(all('checkpointStates' in p['verification'] for p in page['items']))
+        self.assertTrue(all(p['verification']['profileApplicable'] for p in page['items']))
+        self.assertEqual(self.get(base + '?scope=all')['total'], self.get(base + '?scope=profile')['total'])
+        with self.assertRaises(HTTPError) as scope_error:
+            self.get(base + '?scope=unknown')
+        self.assertEqual(scope_error.exception.code, 400)
+        self.assertTrue(all('empty' in (p['id'] + p['title'] + p['method']).lower() for p in page['items']))
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(base + '?sort=unsupported')
+        self.assertEqual(invalid.exception.code, 400)
+
     def test_candidate_preview_is_not_an_approved_follow(self):
         page = self.model.browse.impact_page("REQ-FIFO-003-A")
         self.assertIsNone(page["followAnchor"])
@@ -394,6 +568,41 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertEqual(self.get(path), [])
         with self.assertRaises(HTTPError) as invalid:
             self.get(path.replace("approved=1", "approved=0"))
+        self.assertEqual(invalid.exception.code, 400)
+
+    def test_requirement_source_range_contract(self):
+        rid = "REQ-FIFO-002"
+        index = self.model.browse
+        aid = index.records[rid]["sourceAnchors"][0]
+        anchor = index.anchors[aid]
+        span = anchor["snapshot"]["span"]
+        path = (f"/api/browse/{self.revision}/source-ranges/{rid}"
+                f"?artifact={anchor['artifact']}&first={span['startLine']}&last={span['startLine']}")
+        rows = self.get(path)
+        self.assertTrue(any(r["snapshot"]["span"] == span for r in rows))
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(path + "&proposed=1")
+        self.assertEqual(invalid.exception.code, 400)
+
+    def test_requirement_source_files_contract(self):
+        path = f"/api/browse/{self.revision}/source-files/REQ-FIFO-002"
+        page = self.get(path)
+        self.assertGreater(page["total"], 0)
+        self.assertEqual(self.get(path + "?q=NO-SUCH-SOURCE")["total"], 0)
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(path + "?start=-1")
+        self.assertEqual(invalid.exception.code, 400)
+
+    def test_requirement_source_locations_contract(self):
+        rid = "REQ-FIFO-002"
+        index = self.model.trace_dock_index
+        anchor = index.anchors[index.records[rid]["sourceAnchors"][0]]
+        path = (f"/api/browse/{self.revision}/source-locations/{rid}"
+                f"?artifact={anchor['artifact']}")
+        page = self.get(path)
+        self.assertIn(anchor["id"], [a["id"] for a in page["items"]])
+        with self.assertRaises(HTTPError) as invalid:
+            self.get(path + "&start=-1")
         self.assertEqual(invalid.exception.code, 400)
 
     def test_implementation_proposed_ranges_are_separate_from_approved(self):
@@ -424,10 +633,61 @@ class BrowseHTTPTest(unittest.TestCase):
             self.assertEqual(error.exception.code, 400)
         source_query = dict(query, sourceArtifact="ART-SPEC", sourceFirst=1, sourceLast=100)
         self.assertTrue(self.get(path + urlencode(source_query)))
+        # Both horizontal panes can exclude clipped endpoints in the same
+        # request. This is eleven distinct query fields.
+        source_id, dest_id = edges[0]["source"]["id"], edges[0]["dest"]["id"]
+        clipped = self.get(path + urlencode(dict(source_query, grouped=1, direct=1,
+                                                excludeSource=source_id, excludeDest=dest_id)))
+        self.assertTrue(all(source["id"] != source_id for group in clipped["groups"] for source in group["sources"]))
+        self.assertTrue(all(dest["id"] != dest_id for group in clipped["groups"] for dest in group["destinations"]))
         self.assertEqual(self.get(path + urlencode(dict(source_query, sourceFirst=1000, sourceLast=1001))), [])
         with self.assertRaises(HTTPError) as invalid:
             self.get(path + urlencode(dict(query, sourceArtifact="ART-SPEC")))
         self.assertEqual(invalid.exception.code, 400)
+
+    def test_rtl_fold_window_is_bound_to_source_hash_and_line_budget(self):
+        model = self.state.versions[0]
+        query = dict(artifact="ART-RTL", hash=model.sources["ART-RTL"].hash, first=1, last=100)
+        def get_fold(params):
+            request = Request(self.base_url + "/api/v1/sv-fold-window?" + urlencode(params),
+                              headers={"X-SAEL-Session": self.state.token})
+            with urlopen(request, timeout=5) as response:
+                return json.load(response)
+        result = get_fold(query)
+        self.assertEqual(result["items"][0]["name"], "sync_fifo")
+        self.assertGreater(result["items"][0]["endLine"], result["items"][0]["line"])
+        details = get_fold(dict(query, first=30, last=65, moduleLine=2))["items"]
+        self.assertTrue(any(item["name"] == "AlwaysFFBlock" and item["line"] == 33 for item in details))
+        self.assertTrue(any(item["name"] == "ConditionalStatement" and item["line"] == 34 for item in details))
+        for changes, status in ((dict(last=193), 400), (dict(hash="0" * 64), 409),
+                                (dict(artifact="ART-SPEC", hash=model.sources["ART-SPEC"].hash), 409),
+                                (dict(moduleLine=3), 409)):
+            with self.assertRaises(HTTPError) as error:
+                get_fold(dict(query, **changes))
+            self.assertEqual(error.exception.code, status)
+
+    def test_direct_trace_index_preserves_distinct_relationships_without_visiting_children(self):
+        from browse import BrowseIndex
+        from collections import OrderedDict
+        from threading import Lock
+        index = BrowseIndex.__new__(BrowseIndex)
+        def anchor(aid, artifact):
+            return dict(id=aid, artifact=artifact, valid=True, snapshot={"span": dict(
+                startLine=1, startColumn=1, endLine=1, endColumn=5)})
+        class NoChildren(dict):
+            def get(self, *args):
+                raise AssertionError("Direct trace lookup must not traverse descendants")
+        index.records = {"REQ": dict(kind="Requirement", sourceAnchors=["SRC"])}
+        index.anchors = {"SRC": anchor("SRC", "SPEC"), "DST": anchor("DST", "RTL")}
+        index.parents = NoChildren()
+        index.impact_links = {"REQ": [dict(id=tid, relation="implemented_by", reviewState="approved",
+            anchors=[dict(anchorId="DST")]) for tid in ("TRACE-A", "TRACE-B")]}
+        index.trace_edge_cache = OrderedDict()
+        index.impact_builds = {}
+        index.impact_lock = Lock()
+        result = index.trace_edge_window("REQ", "RTL", 1, 1, "approved", "SPEC", 1, 1,
+                                         grouped=True, direct_only=True)
+        self.assertEqual([group["trace"] for group in result["groups"]], ["TRACE-A", "TRACE-B"])
 
     def test_trace_edge_window_beyond_first_candidate_page(self):
         from browse import BrowseIndex
@@ -449,6 +709,9 @@ class BrowseHTTPTest(unittest.TestCase):
         index.implementation = lambda rid: self.fail("Trace edges must not build the impact graph")
         edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "proposed")
         self.assertEqual([e["dest"]["id"] for e in edges], ["RTL-349", "RTL-350"])
+        with patch("browse.IntervalIndex", side_effect=AssertionError("small source needs no tree")):
+            edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 350, "proposed", "SPEC-FILE", 1, 1)
+        self.assertEqual([(e["source"]["id"], e["dest"]["id"]) for e in edges], [("SPEC", "RTL-349")])
         self.assertEqual(index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "approved"), [])
         sources = [anchor(f"SPEC-{n}", "SPEC-FILE", n + 1) for n in range(400)]
         index.records["REQ"]["sourceAnchors"] = [a["id"] for a in sources]
@@ -462,6 +725,9 @@ class BrowseHTTPTest(unittest.TestCase):
         index.trace_edge_cache.clear()
         edges = index.trace_edge_window("REQ", "RTL-FILE", 350, 350, "approved", "SPEC-FILE", 2, 2)
         self.assertEqual([(e["owner"], e["source"]["id"]) for e in edges], [("CHILD", "SPEC-1")])
+        self.assertEqual(index.trace_edge_window("REQ", "RTL-FILE", 350, 350, "approved",
+                         "SPEC-FILE", 2, 2, grouped=True, direct_only=True),
+                         dict(groups=[], overflow=False))
         # Nine sources for one destination must preserve the overflow signal.
         index.parents = {}
         index.records["REQ"]["sourceAnchors"] = [a["id"] for a in sources]
@@ -476,6 +742,17 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertTrue(grouped["overflow"])
         self.assertEqual(len(grouped["groups"][0]["sources"]), 8)
         self.assertEqual(len(grouped["groups"][0]["destinations"]), 1)
+        # Excluding clipped endpoints must continue past the first bounded group.
+        continued = index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "proposed",
+            "SPEC-FILE", 1, 1, grouped=True,
+            excluded_sources=[a["id"] for a in grouped["groups"][0]["sources"]],
+            excluded_destinations=["RTL-349"])
+        self.assertNotIn(continued["groups"][0]["sources"][0]["id"],
+                         {a["id"] for a in grouped["groups"][0]["sources"]})
+        self.assertEqual(continued["groups"][0]["destinations"][0]["id"], "RTL-350")
+        with self.assertRaises(ValueError):
+            index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "proposed",
+                                    excluded_sources=[str(n) for n in range(33)])
         index.records["REQ"]["sourceAnchors"] = [a["id"] for a in sources[:3]]
         index.trace_edge_cache.clear()
         grouped = index.trace_edge_window("REQ", "RTL-FILE", 350, 351, "proposed",
@@ -483,6 +760,13 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertFalse(grouped["overflow"])
         self.assertEqual(len(grouped["groups"][0]["sources"]), 3)
         self.assertEqual(len(grouped["groups"][0]["destinations"]), 2)
+        index.impact_links["REQ"] = [dict(id=f"T-{n}", relation="implemented_by",
+            reviewState="proposed", anchors=[dict(anchorId=f"RTL-{n}")]) for n in range(4)]
+        index.trace_edge_cache.clear()
+        limited = index.trace_edge_window("REQ", "RTL-FILE", 1, 4, "proposed",
+                                          grouped=True, direct_only=True)
+        self.assertEqual(len(limited["groups"]), 3)
+        self.assertTrue(limited["overflow"])
 
     def test_rtl_summary_and_authenticated_range_page(self):
         headers = {"Content-Type": "application/json", "Origin": self.base_url,
@@ -496,7 +780,7 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertGreater(plan["assignmentCount"], 0)
         self.assertNotIn("ranges", plan["assignments"][0])
         from jsonschema import Draft202012Validator
-        api = json.loads((ROOT / "api/openapi.json").read_text(encoding="utf8"))
+        api = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf8"))
         Draft202012Validator(api["components"]["schemas"]["RtlTaskPlan"]).validate(plan)
         path = f"/api/v1/tasks/rtl/plans/{plan['taskId']}?" + urlencode(
             {"snapshot": self.revision, "assignment": 0, "size": 1})
@@ -551,6 +835,53 @@ class BrowseHTTPTest(unittest.TestCase):
         with self.assertRaises(HTTPError) as error:
             read(dict(query, snapshot="0" * 64))
         self.assertEqual(error.exception.code, 409)
+
+    def test_reverse_selection_shares_concurrent_build(self):
+        index = self.model.browse
+        entered, release = Event(), Event()
+        original = index.selection_page
+        def slow_selection(*args, **kwargs):
+            entered.set()
+            if not release.wait(5):
+                raise TimeoutError("selection test")
+            return original(*args, **kwargs)
+        with patch.object(index, "selection_page", side_effect=slow_selection) as build, ThreadPoolExecutor(2) as pool:
+            first = pool.submit(index.reverse_selection, "ART-RTL", 1, 1, 202, 1)
+            try:
+                self.assertTrue(entered.wait(5))
+                second = pool.submit(index.reverse_selection, "ART-RTL", 1, 1, 202, 1)
+            finally:
+                release.set()
+            self.assertEqual(first.result(timeout=5), second.result(timeout=5))
+            self.assertEqual(build.call_count, 1)
+
+    def test_reverse_selection_deduplicates_across_anchor_pages(self):
+        index = self.model.browse
+        coords = (1, 1, 200, 1)
+        anchors = index.selection_page("ART-RTL", *coords, size=64)
+        ids = [row["id"] for row in anchors["items"]]
+        for start in range(64, anchors["total"], 64):
+            ids.extend(row["id"] for row in index.selection_page("ART-RTL", *coords, start, 64)["items"])
+        expected = sorted({owner for anchor in ids for owner in index.reverse(anchor)})
+        self.assertTrue(expected)
+        query = urlencode(dict(artifact="ART-RTL", first=1, column=1, last=200, endColumn=1, size=1))
+        base = "/api/browse/" + self.revision + "/reverse-selection?" + query
+        deadline = time.monotonic() + 10
+        while True:
+            with urlopen(self.base_url + base, timeout=5) as response:
+                result = json.loads(response.read())
+                if response.status == 200:
+                    break
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(.02)
+        self.assertEqual(result["total"], len(expected))
+        actual = result["items"][:]
+        for start in range(1, len(expected)):
+            actual.extend(self.get(base + "&start=" + str(start))["items"])
+        self.assertEqual(actual, expected)
+        self.assertEqual(self.get(base.replace("size=1", "size=100"))["items"], expected[:100])
+        with patch.object(index, "_sparse_selection_window", return_value=None):
+            self.assertEqual(index.reverse_selection("ART-RTL", 1, 1, 201, 1)["items"], expected[:20])
 
     def test_selection_page_http(self):
         base = "/api/browse/" + self.revision + "/selection-page?"

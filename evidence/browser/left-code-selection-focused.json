@@ -1,0 +1,49 @@
+{
+  "checks": [
+    {
+      "check": "Workbench ready",
+      "passed": true
+    },
+    {
+      "check": "Dense interval lookup",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry reused",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry invalidated",
+      "passed": true
+    },
+    {
+      "check": "Alternate theme displayed",
+      "passed": true
+    },
+    {
+      "check": "Original theme restored",
+      "passed": true
+    },
+    {
+      "check": "Left RTL file available",
+      "passed": true
+    },
+    {
+      "check": "Left RTL source displayed",
+      "passed": true
+    },
+    {
+      "check": "Left RTL anchor resolved",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
+  "sourceFingerprint": "e44b8b41d89c73e3ab3710874f78c9e6137c7ce0300cda143b00f2a58f05998f",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T08:08:37.606014+00:00"
+}

@@ -1,0 +1,124 @@
+{
+  "fixtureId": "sael_eval_soc",
+  "version": "0.1-draft",
+  "stage": "M5-bridge-boundary-only",
+  "profileRefs": [
+    "unspecified"
+  ],
+  "note": "bridge境界と版固定のみ。top RTL・実oracle・mutation patch・実行証跡は未作成。",
+  "artifactDigests": {
+    "examples/soc_eval/specs/bridge-contract.md": "sha256:b0e4f3dc439815b381f63f542c2993162d02a42bce6428a60b5ed531cd18be0f",
+    "examples/sync_fifo/specs/fifo.md": "sha256:b2c40eb4a34abc018b85d15185d138b25170c365ab34c692c28461d1dcfbcdb5",
+    "examples/async_fifo/specs/async_fifo.md": "sha256:494b4b3709b5d398368dee7be308feb7a4395b73271b4be5e1dd932e689c2b41",
+    "examples/axi_write_arbiter/specs/axi_write_arbiter.md": "sha256:953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d",
+    "examples/l2_mshr/specs/l2_mshr.md": "sha256:870df470102066adaa9ed138f712170ce1c9ee28e86fcd0751c76e387cf66e26",
+    "examples/noc_credit/specs/noc_credit.md": "sha256:c5c50a092b397b804d8b1ab8a8b5df4bf9679441526222a37a2354d1cc3d6d84",
+    "examples/sync_fifo/rtl/sync_fifo.sv": "sha256:859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
+    "examples/async_fifo/rtl/async_fifo.sv": "sha256:d53a70e848f2c964d87e10d2cc6da2e8cc766416fb8c787f4a2772b39920daa0",
+    "examples/axi_write_arbiter/rtl/axi_write_arbiter.sv": "sha256:4de451bfe2a4553bf1328c1dcaed3933b64b51bd492bff2e21243e4f4ac0af55",
+    "examples/l2_mshr/rtl/l2_mshr.sv": "sha256:4f6885419a09e1e7cfc9e5c8b373711cc77e7e43de2be4e6f786764d836ecfb3",
+    "examples/noc_credit/rtl/noc_credit.sv": "sha256:74fbbdd96a9891b5f820a061844d5e9c74929e6361b5b792794cb63a9156e958"
+  },
+  "oracleRefs": [
+    {
+      "id": "ORC-AXI-LEDGER",
+      "kind": "functional",
+      "targetRefs": [
+        "u_arb"
+      ],
+      "status": "not_implemented",
+      "specDigests": {
+        "examples/axi_write_arbiter/specs/axi_write_arbiter.md": "sha256:953f9183a5788cce9964bc9b08646c2f40231e5be147a7f8654c48c343c74f6d"
+      }
+    },
+    {
+      "id": "ORC-CDC-QUEUE",
+      "kind": "functional",
+      "targetRefs": [
+        "u_cdc_req",
+        "u_cdc_resp"
+      ],
+      "status": "not_implemented",
+      "specDigests": {
+        "examples/async_fifo/specs/async_fifo.md": "sha256:494b4b3709b5d398368dee7be308feb7a4395b73271b4be5e1dd932e689c2b41"
+      }
+    },
+    {
+      "id": "ORC-MSHR-TABLE",
+      "kind": "functional",
+      "targetRefs": [
+        "u_l2"
+      ],
+      "status": "not_implemented",
+      "specDigests": {
+        "examples/l2_mshr/specs/l2_mshr.md": "sha256:870df470102066adaa9ed138f712170ce1c9ee28e86fcd0751c76e387cf66e26"
+      }
+    },
+    {
+      "id": "ORC-NOC-CREDIT-LEDGER",
+      "kind": "functional",
+      "targetRefs": [
+        "u_noc"
+      ],
+      "status": "not_implemented",
+      "specDigests": {
+        "examples/noc_credit/specs/noc_credit.md": "sha256:c5c50a092b397b804d8b1ab8a8b5df4bf9679441526222a37a2354d1cc3d6d84"
+      }
+    },
+    {
+      "id": "ORC-BRIDGE-ASSUMPTIONS",
+      "kind": "trace_span",
+      "targetRefs": [
+        "BR-AXI-NOC",
+        "BR-CDC-REQ",
+        "BR-CDC-RESP",
+        "BR-NOC-L2"
+      ],
+      "status": "not_implemented",
+      "specDigests": {
+        "examples/soc_eval/specs/bridge-contract.md": "sha256:b0e4f3dc439815b381f63f542c2993162d02a42bce6428a60b5ed531cd18be0f"
+      }
+    }
+  ],
+  "mutationRefs": [
+    {
+      "id": "MUT-WIDTH",
+      "targetArtifactRef": "BR-WIDTH",
+      "status": "not_implemented"
+    },
+    {
+      "id": "MUT-RESET-ORDER",
+      "targetArtifactRef": "BR-AXI-NOC",
+      "status": "not_implemented"
+    },
+    {
+      "id": "MUT-CREDIT-LEAK",
+      "targetArtifactRef": "BR-CDC-RESP",
+      "status": "not_implemented"
+    },
+    {
+      "id": "MUT-ORDER-VIOLATION",
+      "targetArtifactRef": "BR-CDC-REQ",
+      "status": "not_implemented"
+    },
+    {
+      "id": "MUT-SPEC-GAP",
+      "targetArtifactRef": "examples/soc_eval/specs/bridge-contract.md",
+      "status": "not_implemented"
+    },
+    {
+      "id": "MUT-STALE-EVIDENCE",
+      "targetArtifactRef": "evidence",
+      "status": "not_implemented"
+    }
+  ],
+  "openItems": [
+    "BR-WIDTH",
+    "BR-CDC-RESP encoding",
+    "BR-NOC-L2 mapping",
+    "BR-L2-WRITE contradiction",
+    "profileRefs",
+    "clock domains"
+  ],
+  "executionStatus": "not_run"
+}

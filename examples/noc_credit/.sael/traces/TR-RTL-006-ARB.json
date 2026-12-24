@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-RTL-006-ARB",
+  "title": "TR-RTL-006-ARB",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-NOC-006"
+  },
+  "relation": "implemented_by",
+  "to": {
+    "id": "ART-RTL-ARB"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-RTL-006-2",
+      "role": "implementation",
+      "order": 0
+    }
+  ],
+  "role": "implementation",
+  "rationale": "原文の対応範囲の候補。要求全体の充足は未承認。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

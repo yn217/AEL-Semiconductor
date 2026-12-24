@@ -1,0 +1,50 @@
+{
+  "issue": 22,
+  "subject": "同期FIFO 独立期待値と実RTL/SVA故障対照の実行記録",
+  "acceptanceIds": {
+    "UIA-05": {
+      "tests": ["viewer_smoke.py"],
+      "status": "not-covered-by-this-record",
+      "note": "同時 read/write の意味と表示の独立確認は未実施"
+    },
+    "DT-AT-01": {
+      "source": "docs/33-decision-table-workbench.md",
+      "status": "partial",
+      "note": "24行のRTL判定記録は fifo-mutations.json の baseline。12行/24行の独立oracle査読と UI の受入は未実施"
+    },
+    "DT-AT-02..08": {
+      "status": "not-covered-by-this-record"
+    }
+  },
+  "records": {
+    "behaviourMutations": {
+      "file": "evidence/core/fifo-mutations.json",
+      "oracleSha256": "0cb0b0c17a276d6dfeaeccdb22653968d4c169bfc4571e32f8c5e14907c82d9a",
+      "rtlSha256": "248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad",
+      "tool": "Verilator 5.052",
+      "svaEnabled": false,
+      "sourceRunCommit": "not-recorded",
+      "sourceRunEnvironment": "WSL2 Linux（docs/22 §6 の記載による。JSONには環境が無い）",
+      "sourceRunResult": "baseline と data-order-mutant を含む 10 modes（baseline、data-order-mutant、MUT-01〜08）、全件 passed"
+    },
+    "currentReproduction": {
+      "recordedAtCommit": "d8c79ad8fb3edb3cfe964c38ef4350c9b016e947",
+      "host": "Windows 10 Home 10.0.19045, Python 3.10.9",
+      "command": "python -B tests/run_fifo_decisions.py --mutations",
+      "status": "not-run",
+      "reason": "Verilator が PATH に無く実行不能（FileNotFoundError WinError 2）"
+    }
+  },
+  "steps": [
+    "python -B -m unittest discover -s tests -p test_fifo_mutation_matrix.py",
+    "python -B -m unittest discover -s tests -p test_fifo_issue22_record.py",
+    "python -B tests/run_fifo_decisions.py --mutations   （Verilator 5.052 が必要。WSL2 では docs/22 §6 の手順を使う）"
+  ],
+  "unmet": [
+    "現行版の MUT-01〜12 再実行（Verilator 未導入のため未実行）",
+    "独立 oracle 査読（DT-AT-01 の 24行、完了条件 1）",
+    "ブラウザ確認（UIA-05、DT-AT-08）",
+    "独立レビュー",
+    "Windows 以外の OS での再現"
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-MSHR-003",
+  "title": "Merge",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-003"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "同一lineのWAIT_REFILL entryがありwaiterに空きがあればmerge。FREE entryの有無に依存しない。RESPOND entryにはmergeせず、該当line requestをstall。waiter満杯では他entryへの新規割当も禁止。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "N=4 WAITERS=2"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "同一lineのWAIT_REFILL entryがありwaiterに空きがあればmerge。FREE entryの有無に依存しない。RESPOND entryにはmergeせず、該当line requestをstall。waiter満杯では他entryへの新規割当も禁止。",
+      "timing": "pre状態で判定しpost更新",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

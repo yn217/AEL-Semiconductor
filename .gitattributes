@@ -1,1 +1,17 @@
 evidence/core/fifo-sva-coverage.dat -text
+evidence/core/fifo-verilator-current/* -text
+evidence/core/fifo-verilator-current/capture.json text eol=lf
+evidence/core/fifo-verilator-current/fifo_simulation.log whitespace=-trailing-space,cr-at-eol
+evidence/core/fifo-verilator-20261221/* -text
+evidence/core/fifo-verilator-20261221/fifo_simulation.log whitespace=-trailing-space,cr-at-eol
+examples/async_fifo/specs/*.md text eol=lf
+examples/async_fifo/rtl/*.sv text eol=lf
+examples/async_fifo/verif/*.sv text eol=lf
+examples/l2_mshr/specs/*.md text eol=lf
+examples/l2_mshr/rtl/*.sv text eol=lf
+examples/l2_mshr/verif/*.sv text eol=lf
+examples/sync_fifo/verif/fifo_verilator.cpp text eol=lf
+tests/rtl/fifo_verilator.cpp text eol=lf
+examples/axi_write_arbiter/specs/*.md text eol=lf
+examples/axi_write_arbiter/rtl/*.sv text eol=lf
+examples/axi_write_arbiter/verif/*.sv text eol=lf

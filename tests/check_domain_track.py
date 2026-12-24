@@ -1,0 +1,68 @@
+"""Verify tests/contracts/domain-implementation-map.json against the repository (issue #39).
+
+Checks that every domain of docs/37-54 is mapped to spec, case IDs, fixture, modules and tests that exist, that no
+domain claims independent acceptance or a blanket pass, and that case IDs match hardware-domain-detail-part1/2.json.
+"""
+import json
+import os
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FIELDS = ("doc", "domain", "prefix", "constraints", "counterexamples", "fixture", "judgement", "dependsOn", "stage",
+          "requirements", "modules", "tests", "productImplementation", "evidence", "independentAcceptance")
+
+
+def load(*parts):
+    with open(os.path.join(ROOT, *parts), encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def check():
+    errors = []
+    mp = load("tests", "contracts", "domain-implementation-map.json")
+    cases = {}
+    for part in ("part1", "part2"):
+        for case in load("tests", "contracts", f"hardware-domain-detail-{part}.json")["cases"]:
+            cases[case["id"]] = case
+    prefixes = {r.get("prefix") for r in mp["domains"]}
+    for row in mp["domains"]:
+        name = row.get("prefix", "?")
+        for field in FIELDS:
+            if field not in row:
+                errors.append(f"{name}: missing {field}")
+        if not os.path.exists(os.path.join(ROOT, "docs", row.get("doc", ""))):
+            errors.append(f"{name}: doc not found {row.get('doc')}")
+        ids = [c["id"] for c in row.get("counterexamples", [])]
+        expected = sorted(i for i, c in cases.items() if c["document"] == row.get("doc"))
+        if sorted(ids) != expected:
+            errors.append(f"{name}: counterexample IDs {sorted(ids)} != contract {expected}")
+        for c in row.get("counterexamples", []):
+            if not c.get("basis") or cases.get(c["id"], {}).get("assertion") != c.get("assertion"):
+                errors.append(f"{name}: {c.get('id')} assertion/basis mismatch")
+        for path in row.get("modules", []) + row.get("tests", []) + row.get("fixture", {}).get("paths", []):
+            if not os.path.exists(os.path.join(ROOT, path)):
+                errors.append(f"{name}: path not found {path}")
+        if not row.get("tests"):
+            errors.append(f"{name}: no tests")
+        if row.get("independentAcceptance", {}).get("state") != "not_done":
+            errors.append(f"{name}: independentAcceptance must be not_done")
+        if row.get("productImplementation", {}).get("state") not in ("library_only", "none"):
+            errors.append(f"{name}: productImplementation must not claim an integrated product")
+        if not row.get("evidence", {}).get("commit"):
+            errors.append(f"{name}: evidence.commit missing")
+        for dep in row.get("dependsOn", []):
+            if dep not in prefixes:
+                errors.append(f"{name}: unknown dependency {dep}")
+    if len(mp["domains"]) != 18 or len(prefixes) != 18:
+        errors.append(f"expected 18 domains, got {len(mp['domains'])}")
+    if mp.get("blanketPass") is not False:
+        errors.append("blanketPass must be false")
+    return errors
+
+
+if __name__ == "__main__":
+    problems = check()
+    for problem in problems:
+        print("FAIL", problem)
+    print("domain track:", "FAIL" if problems else "OK")
+    sys.exit(1 if problems else 0)

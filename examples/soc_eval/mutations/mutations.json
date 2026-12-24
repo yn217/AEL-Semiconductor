@@ -1,0 +1,97 @@
+{
+  "note": "Each mutation is applied alone on an in-memory copy; sources are never rewritten. negativeControlRef 'baseline' = the unmutated artifacts. Digests are of LF-normalised text.",
+  "mutations": [
+    {
+      "id": "MUT-WIDTH",
+      "category": "width_mismatch",
+      "baseDigest": "sha256:af6254e734658dc656719fcc81746b6271ca350f9994228f92fb86d43ccd6f0e",
+      "targetArtifactRef": "mutations/baseline/contract.json",
+      "patchRef": "PATCH-WIDTH",
+      "expectedFindingRefs": [
+        "conn.width_mismatch"
+      ],
+      "negativeControlRef": "baseline"
+    },
+    {
+      "id": "MUT-RESET-ORDER",
+      "category": "reset_order",
+      "baseDigest": "sha256:af6254e734658dc656719fcc81746b6271ca350f9994228f92fb86d43ccd6f0e",
+      "targetArtifactRef": "mutations/baseline/contract.json",
+      "patchRef": "PATCH-RESET-ORDER",
+      "expectedFindingRefs": [
+        "dom.reset_order_missing"
+      ],
+      "negativeControlRef": "baseline"
+    },
+    {
+      "id": "MUT-CREDIT-LEAK",
+      "category": "credit_leak",
+      "baseDigest": "sha256:9f7225bb6ebcf12e646c1e3e88cbb6fb0ff7cc8236bcf4bdcd1bc505a1c38553",
+      "targetArtifactRef": "mutations/baseline/credit-events.json",
+      "patchRef": "PATCH-CREDIT-LEAK",
+      "expectedFindingRefs": [
+        "credit.credit_leak"
+      ],
+      "negativeControlRef": "baseline"
+    },
+    {
+      "id": "MUT-ORDER-VIOLATION",
+      "category": "same_id_ordering",
+      "baseDigest": "sha256:94f380af09c39a564f2633719a48d9f12857ec599ed5af02a3c179a3b11c0fa5",
+      "targetArtifactRef": "mutations/baseline/order-events.json",
+      "patchRef": "PATCH-ORDER-VIOLATION",
+      "expectedFindingRefs": [
+        "order.ordering_violation"
+      ],
+      "negativeControlRef": "baseline"
+    },
+    {
+      "id": "MUT-SPEC-GAP",
+      "category": "spec_expectation_missing",
+      "baseDigest": "sha256:b0e4f3dc439815b381f63f542c2993162d02a42bce6428a60b5ed531cd18be0f",
+      "targetArtifactRef": "specs/bridge-contract.md",
+      "patchRef": "PATCH-SPEC-GAP",
+      "expectedFindingRefs": [
+        "spec.expectation_missing"
+      ],
+      "negativeControlRef": "baseline"
+    },
+    {
+      "id": "MUT-STALE-EVIDENCE",
+      "category": "stale_evidence",
+      "baseDigest": "sha256:182f48c5ffcc6a7ce09ce156381cf8abdf1d69aab318b0cd35ca82273ce891f4",
+      "targetArtifactRef": "mutations/baseline/evidence.json",
+      "patchRef": "PATCH-STALE-EVIDENCE",
+      "expectedFindingRefs": [
+        "evid.stale"
+      ],
+      "negativeControlRef": "baseline"
+    }
+  ],
+  "patches": {
+    "PATCH-WIDTH": {
+      "find": "\"to\": {\"instanceRef\": \"u_cdc_req\", \"width\": 64}",
+      "replace": "\"to\": {\"instanceRef\": \"u_cdc_req\", \"width\": 32}"
+    },
+    "PATCH-RESET-ORDER": {
+      "find": "\"after\": [\"r_noc\", \"r_l2\", \"r_cdc_req\", \"r_cdc_resp\"]",
+      "replace": "\"after\": [\"r_noc\", \"r_l2\", \"r_cdc_req\"]"
+    },
+    "PATCH-CREDIT-LEAK": {
+      "find": "    {\"vc\": \"0\", \"op\": \"release\", \"tag\": \"ret-vc0-b\"},\n",
+      "replace": ""
+    },
+    "PATCH-ORDER-VIOLATION": {
+      "find": "{\"op\": \"respond\", \"id\": \"1\", \"tag\": \"a\"}",
+      "replace": "{\"op\": \"respond\", \"id\": \"1\", \"tag\": \"b\"}"
+    },
+    "PATCH-SPEC-GAP": {
+      "find": "|BR-CDC-REQ|",
+      "replace": "|BR-CDC-REQ-REMOVED|"
+    },
+    "PATCH-STALE-EVIDENCE": {
+      "find": "\"evidence\": [\n    {\"ref\": \"SYNTH-EVID-1\", \"snapshotId\": \"S1\"",
+      "replace": "\"evidence\": [\n    {\"ref\": \"SYNTH-EVID-1\", \"snapshotId\": \"S0\""
+    }
+  }
+}

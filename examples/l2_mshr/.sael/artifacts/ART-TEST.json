@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-TEST",
+  "title": "verif/l2_mshr_smoke_tb.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "test",
+  "path": "verif/l2_mshr_smoke_tb.sv",
+  "contentHash": "ed17e2a85c38fee67d42484089e5593c7ad611b964fc174c2f05b53e63200524",
+  "profiles": [
+    "default"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "issue": 44,
+  "baseCommit": "d0037c4",
+  "note": "EXT-149..155の仕様・対象コミット・製品実装・証拠・独立受入の対応。候補仕様の登録を機能実装扱いにしない。docs/は変更していない。",
+  "items": [
+    {"id": "EXT-149", "spec": "docs/project-worktree-contract.md", "productCode": [], "evidence": [], "productImplementation": "none_found", "independentAcceptance": "not_done"},
+    {"id": "EXT-150", "spec": "docs/plugin-sdk-contract.md", "productCode": ["plugin_manifest.py", "plugin_host.py"], "evidence": ["tests/plugin_host_fake.py", "tests/test_plugin_host_fake.py", "tests/evidence/plugin-host-fake-result.json"], "productImplementation": "partial", "independentAcceptance": "not_done"},
+    {"id": "EXT-151", "spec": "docs/template-ip-catalog-contract.md", "productCode": [], "evidence": [], "productImplementation": "none_found", "independentAcceptance": "not_done"},
+    {"id": "EXT-152", "spec": "docs/eda-compatibility-contract.md", "productCode": ["eda_report.py", "sarif_adapter.py", "sdc_inspect.py"], "evidence": ["tests/test_eda_report.py", "tests/test_sdc_inspect.py"], "productImplementation": "partial", "independentAcceptance": "not_done"},
+    {"id": "EXT-153", "spec": "docs/review-export-contract.md", "productCode": ["review_export.py"], "evidence": ["tests/test_review_export.py", "tests/test_review_export_response.py", "tests/contracts/review-export-vectors.json"], "productImplementation": "partial", "independentAcceptance": "not_done"},
+    {"id": "EXT-154", "spec": "docs/operation-history-contract.md", "productCode": [], "evidence": [], "productImplementation": "none_found", "independentAcceptance": "not_done"},
+    {"id": "EXT-155", "spec": "docs/continuous-consistency-audit-contract.md", "productCode": [], "evidence": ["tests/contracts/continuous-consistency-audit-vectors.json"], "productImplementation": "none_found", "independentAcceptance": "not_done"}
+  ]
+}

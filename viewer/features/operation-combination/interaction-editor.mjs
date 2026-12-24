@@ -1,0 +1,128 @@
+// Edit one detached interaction case. Core validates references on save.
+export function createInteractionEditor(root,raw){
+  const node=(tag,text)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;return n}
+  const toggle=node('button','JSON を直接編集'),form=node('fieldset')
+  toggle.type='button';root.append(toggle,form)
+  let candidate=null,operations={},group='steps',index=0,rawMode=false,flush=()=>{}
+  const groups=[['steps','ステップ'],['occurrences','動作'],['relations','時間関係'],
+    ['resourceBindings','資源割当'],['resourceRelations','資源関係'],['expectations','期待値']]
+  function field(label,value,kind='text',options=[]){
+    const wrap=node('label',label+' '),input=node(kind==='select'?'select':kind==='json'?'textarea':'input')
+    if(kind==='select'){
+      for(const value of ['',...new Set(options)]){
+        const option=node('option',value||'未指定');option.value=value;input.append(option)
+      }
+    }
+    input.value=kind==='json'?JSON.stringify(value??{},null,2):value??''
+    if(kind==='json'){input.rows=4;input.style.width='100%'}
+    wrap.append(input);form.append(wrap,node('br'))
+    const read=()=>kind==='json'?JSON.parse(input.value):kind==='number'?
+      (input.value.trim()===''?undefined:Number(input.value)):kind==='list'?
+        input.value.split(/[\s,]+/).filter(Boolean):input.value.trim()
+    read.input=input
+    return read
+  }
+  function button(label,fn){
+    const b=node('button',label);b.type='button';b.onclick=fn;form.append(b);return b
+  }
+  function draw(){
+    form.replaceChildren(node('legend','ケースの構造'))
+    const title=field('題名',candidate.title),initial=field('初期条件',candidate.initial)
+    const tabs=node('select')
+    for(const [key,label] of groups){const o=node('option',label);o.value=key;tabs.append(o)}
+    tabs.value=group;form.append(tabs)
+    const items=candidate[group]??(candidate[group]=[]),select=node('select')
+    items.forEach((item,i)=>{const o=node('option',item.id||item.label||'#'+(i+1));o.value=String(i);select.append(o)})
+    select.value=String(index);form.append(select,node('br'))
+    const item=items[index],readers={}
+    const ids=key=>(candidate[key]||[]).map(x=>x.id)
+    const add=(key,label,kind='text',options=[])=>readers[key]=field(label,item[key],kind,options)
+    if(item){
+      if(group==='steps'){
+        add('id','ID');add('edge','Edge','number');add('domainRef','Clock domain');add('stimuli','入力刺激（JSON）','json')
+      }else if(group==='occurrences'){
+        add('id','ID')
+        const operation=add('operationId','動作','select',Object.keys(operations)).input
+        const phasesFor=id=>(operations[id]?.phases||[]).map(p=>p.id)
+        const phase=add('phaseId','Phase','select',phasesFor(item.operationId)).input
+        operation.onchange=()=>{
+          const previous=phase.value,choices=phasesFor(operation.value)
+          phase.replaceChildren()
+          for(const value of ['',...choices]){
+            const option=node('option',value||'未指定');option.value=value;phase.append(option)
+          }
+          phase.value=choices.includes(previous)?previous:''
+        }
+        add('stepRef','ステップ','select',ids('steps'))
+        add('transactionRef','Transaction');add('resourceLabel','資源ラベル')
+      }else if(group==='relations'){
+        add('kind','関係','select',['same_edge','before','during','overlap','interrupted_by'])
+        add('domainRef','Clock domain');add('from','開始動作','select',ids('occurrences'))
+        add('to','相手動作','select',ids('occurrences'))
+        add('fromEnd','開始側の終端','select',ids('occurrences'));add('toEnd','相手側の終端','select',ids('occurrences'))
+        add('minOffset','最小差','number');add('maxOffset','最大差','number')
+      }else if(group==='resourceBindings'){
+        add('label','ラベル');add('resourceRef','資源 ID');add('coordinates','座標（JSON）','json')
+      }else if(group==='resourceRelations'){
+        add('kind','関係','select',['same','distinct','unknown']);add('leftLabel','左の資源');add('rightLabel','右の資源')
+      }else{
+        add('id','ID');add('stepRef','ステップ','select',ids('steps'))
+        add('phase','Phase','select',['pre','sample','post']);add('observable','観測対象')
+        add('value','期待値');add('sourceAnchorRefs','原文 ID','list')
+      }
+    }
+    flush=()=>{
+      const values=Object.fromEntries(Object.entries(readers).map(([key,read])=>[key,read()]))
+      if(item){
+        for(const [key,value] of Object.entries(values)){
+          if(key==='value'&&group==='expectations')item[key]=value
+          else if(value===undefined||value==='')delete item[key]
+          else item[key]=value
+        }
+      }
+      candidate.title=title();candidate.initial=initial()
+    }
+    const move=(nextGroup,nextIndex)=>{
+      try{flush();group=nextGroup;index=nextIndex;draw()}
+      catch(error){alert(error.message);tabs.value=group;select.value=String(index)}
+    }
+    tabs.onchange=()=>move(tabs.value,0)
+    select.onchange=()=>move(group,Number(select.value))
+    button('項目を追加',()=>{
+      try{
+        flush()
+        const step=ids('steps')[0]||'',occ=ids('occurrences')[0]||''
+        let n=items.length+1
+        while(items.some(x=>x.id==='NEW-'+n))n++
+        const id='NEW-'+n
+        const defaults={
+          steps:{id,edge:0,domainRef:'CLK',stimuli:{}},
+          occurrences:{id,operationId:Object.keys(operations)[0]||'',phaseId:'request',stepRef:step},
+          relations:{kind:'same_edge',domainRef:'CLK',from:occ,to:'',minOffset:0,maxOffset:0},
+          resourceBindings:{label:id,resourceRef:'',coordinates:{}},
+          resourceRelations:{kind:'distinct',leftLabel:'',rightLabel:''},
+          expectations:{id,stepRef:step,phase:'sample',observable:'',value:'',sourceAnchorRefs:[]}
+        }
+        items.push(defaults[group]);index=items.length-1;draw()
+      }catch(error){alert(error.message)}
+    })
+    const remove=button('項目を削除',()=>{
+      if(!item||!confirm('項目を候補から削除しますか。'))return
+      try{flush();items.splice(index,1);index=Math.max(0,index-1);draw()}catch(error){alert(error.message)}
+    })
+    remove.disabled=!item
+  }
+  toggle.onclick=()=>{
+    try{
+      if(rawMode){candidate=JSON.parse(raw.value);rawMode=false;draw()}
+      else{flush();raw.value=JSON.stringify(candidate,null,2);rawMode=true}
+      raw.parentElement.hidden=!rawMode;form.hidden=rawMode
+      toggle.textContent=rawMode?'構造化フォームに戻る':'JSON を直接編集'
+    }catch(error){alert(error.message)}
+  }
+  return {
+    load(value,ops){candidate=structuredClone(value);operations=ops;group='steps';index=0;rawMode=false
+      raw.parentElement.hidden=true;form.hidden=false;toggle.textContent='JSON を直接編集';draw()},
+    read(){if(rawMode)return JSON.parse(raw.value);flush();return structuredClone(candidate)}
+  }
+}

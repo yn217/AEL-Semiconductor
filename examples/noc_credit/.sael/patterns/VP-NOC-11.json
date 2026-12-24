@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "VP-NOC-11",
+  "title": "不正credit return",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationPattern",
+  "requirements": [
+    "REQ-NOC-002"
+  ],
+  "viewpoints": [
+    "ERR"
+  ],
+  "profiles": [
+    "default"
+  ],
+  "method": "simulation",
+  "preconditions": [
+    {
+      "id": "PRE-01",
+      "text": "仕様表の前提条件を参照"
+    }
+  ],
+  "stimulus": [
+    {
+      "id": "ST-01",
+      "event": "clock edge",
+      "repeat": 1,
+      "action": "不正credit return"
+    }
+  ],
+  "expected": [
+    {
+      "id": "CP-01",
+      "stimulusRef": "ST-01",
+      "timing": "仕様の対象edge",
+      "expected": "環境違反として記録",
+      "observables": [
+        "out_valid",
+        "credit_violation"
+      ],
+      "obligationRefs": [
+        "OB-NOC-11"
+      ]
+    }
+  ]
+}

@@ -12,15 +12,22 @@ import model_loader
 class WorkbenchContractReferences(unittest.TestCase):
     def test_post_allowlist_requires_documented_operations(self):
         from check_mvp_contracts import validate_post_allowlist
-        source = 'class Handler:\n def do_POST(self):\n  if self.path not in ("/api/v1/example",): pass\n'
+        source = 'class Handler:\n def handle_post(self):\n  if self.path not in ("/api/v1/example",): pass\n'
         validate_post_allowlist(source, {"paths": {"/api/v1/example": {"post": {}}}})
         with self.assertRaises(ValueError):
             validate_post_allowlist(source, {"paths": {}})
 
+    def test_get_routes_require_documented_operations(self):
+        from check_mvp_contracts import validate_get_routes
+        source = 'class Handler:\n def respond(self):\n  if url.path == "/api/v1/example": pass\n'
+        validate_get_routes(source, {"paths": {"/api/v1/example": {"get": {}}}})
+        with self.assertRaises(ValueError):
+            validate_get_routes(source, {"paths": {}})
+
     def test_openapi_local_references_and_source_pin_contract(self):
         from check_mvp_contracts import validate_local_refs
         from jsonschema import Draft202012Validator
-        api = json.loads((ROOT / "api/openapi.json").read_text(encoding="utf8"))
+        api = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf8"))
         validate_local_refs(api)
         validate_local_refs({"a/b": [1], "ref": {"$ref": "#/a~1b/0"}})
         for ref in ("#/missing", "#/a~2b", "#/a/-1", "https://example.com/schema"):

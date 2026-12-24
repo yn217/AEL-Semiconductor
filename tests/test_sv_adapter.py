@@ -17,8 +17,83 @@ import reviews
 import serve
 
 
+class BoundedDiagnosticTest(unittest.TestCase):
+    def test_retains_samples_and_exact_omitted_count(self):
+        import json
+        diagnostics = sv_adapter.BoundedDiagnostics()
+        diagnostics.extend(f'error {i}' for i in range(5000))
+        self.assertEqual(len(diagnostics), sv_adapter.MAX_DIAGNOSTICS + 1)
+        self.assertEqual(diagnostics[0], 'error 0')
+        self.assertEqual(diagnostics.omitted, 5000 - sv_adapter.MAX_DIAGNOSTICS)
+        self.assertIn(str(diagnostics.omitted), json.loads(json.dumps(diagnostics))[-1])
+        diagnostics.append('x' * 10000)
+        self.assertEqual(diagnostics.omitted, 5001 - sv_adapter.MAX_DIAGNOSTICS)
+
+
 @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
 class SvAdapterTest(unittest.TestCase):
+    def test_list_declarators_have_independent_relocatable_anchors(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'declarations.sv'
+            raw = b'module m; logic x, y; wire p, q; parameter int A=1, B=2; endmodule\n'
+            path.write_bytes(raw)
+            before = sv_adapter.parse(source_index.open_source(path))
+            self.assertEqual(before.parseLevel, 'L1', before.diagnostics)
+            extra = {n['locator']['symbol']: n for n in before.nodes if n['locator']['nodeKind'] == 'Declarator'}
+            self.assertEqual(set(extra), {'m.x', 'm.y', 'm.p', 'm.q', 'm.A', 'm.B'})
+            self.assertEqual(raw[extra['m.x']['startByte']:extra['m.x']['endByte']], b'x')
+            self.assertEqual(raw[extra['m.B']['startByte']:extra['m.B']['endByte']], b'B=2')
+            ranges = []
+            for symbol, node in extra.items():
+                text = raw[node['startByte']:node['endByte']]
+                ranges.append(dict(id=symbol, locator=dict(type='range', textHash=sha256(text).hexdigest()),
+                                   snapshot=dict(contentHash=before.hash, span=node['span'])))
+            bound = before.bind(ranges)
+            self.assertEqual({key: value['symbol'] for key, value in bound.items()},
+                             {symbol: symbol for symbol in extra})
+            anchor = dict(id='ANC-B', locator=extra['m.B']['locator'],
+                          snapshot=dict(contentHash=before.hash, span=extra['m.B']['span']))
+            path.write_bytes(b'// inserted\n' + raw)
+            after = sv_adapter.parse(source_index.open_source(path))
+            result = after.resolve([anchor])['ANC-B']
+            self.assertEqual(result['status'], 'resolved')
+            self.assertEqual(result['span']['startLine'], 2)
+
+    def test_duplicate_and_removed_assignment_never_supply_a_jump(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "fifo.sv"
+            prefix = "module fifo(input logic a, output logic ready);\n"
+            assignment = "assign ready = a;\n"
+            path.write_text(prefix + assignment + "endmodule\n", encoding="utf8")
+            before = sv_adapter.parse(source_index.open_source(path))
+            node = next(n for n in before.nodes if n["locator"]["nodeKind"] == "ContinuousAssign")
+            anchor = dict(id="ANC-READY", locator=node["locator"],
+                          snapshot=dict(contentHash=before.hash, span=node["span"]))
+            for body, status, count in ((assignment * 2, "ambiguous", 2), ("", "missing", 0)):
+                path.write_text(prefix + body + "endmodule\n", encoding="utf8")
+                current = sv_adapter.parse(source_index.open_source(path))
+                result = current.resolve([anchor])["ANC-READY"]
+                self.assertEqual(result["status"], status)
+                self.assertEqual(result["count"], count)
+                self.assertIsNone(result["span"])
+
+    def test_literal_backticks_do_not_disable_source_anchors(self):
+        raw = (b'// example `include "outside.svh"\r\n'
+               b'/* documentation\r\n`timescale 1ns/1ps // */\r\n'
+               b'`timescale 1ns/1ps\r\n'
+               b'module m; string s = "literal `name"; assign ready = 1; endmodule\r\n')
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'literal.sv'
+            path.write_bytes(raw)
+            source = source_index.open_source(path)
+            index = sv_adapter.parse(source)
+            self.assertEqual(index.parseLevel, 'L1', index.diagnostics)
+            assign = next(n for n in index.nodes if n['locator']['nodeKind'] == 'ContinuousAssign')
+            self.assertEqual(assign['span']['startLine'], 5)
+            self.assertEqual(sv_adapter.parse_module(source, 'm').parseLevel, 'L1-selective')
+            self.assertIsNone(sv_adapter._prepare_syntax(b'module m; `MACRO endmodule'))
+            self.assertIsNone(sv_adapter._prepare_syntax(b'`include "outside.svh"\nmodule m; endmodule'))
+
     def test_selected_unit_rejects_preprocessor_includes(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "unsafe.sv"
@@ -110,6 +185,7 @@ class SvAdapterTest(unittest.TestCase):
             model.resolved = set()
             model.stale = {"ART-FIFO-RTL"}
             model.profile = "default"
+            model.profiles = {"default": {}}
             model.complete = True
             model.fatal = False
             model.diagnostics = []

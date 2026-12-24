@@ -1,0 +1,61 @@
+{
+  "generatedAt": "2026-12-22T08:48:22.431114+00:00",
+  "cases": {
+    "AT-024": {
+      "focusedUnit": {
+        "module": "test_index_job_resilience.py",
+        "selectors": [
+          "IndexJobResilienceTest.test_cancel_keeps_previous_snapshot",
+          "IndexJobResilienceTest.test_load_failure_keeps_previous_snapshot",
+          "IndexJobResilienceTest.test_deleted_source_keeps_previous_snapshot_until_restored"
+        ]
+      },
+      "tests": [
+        "test_index_jobs.py",
+        "test_index_job_resilience.py",
+        "viewer_index_cancel.py"
+      ],
+      "review": "required",
+      "gap": "受入条件全体への適合は独立確認が必要",
+      "acceptance": "unverified",
+      "executions": [
+        {
+          "test": "test_index_job_resilience.py",
+          "command": [
+            "python",
+            "unittest_evidence.py",
+            "test_index_job_resilience.py",
+            "IndexJobResilienceTest.test_cancel_keeps_previous_snapshot",
+            "IndexJobResilienceTest.test_load_failure_keeps_previous_snapshot",
+            "IndexJobResilienceTest.test_deleted_source_keeps_previous_snapshot_until_restored"
+          ],
+          "commandForm": "repository-relative",
+          "startedAt": "2026-12-22T08:48:26.380902+00:00",
+          "endedAt": "2026-12-22T08:48:42.478904+00:00",
+          "exitCode": 0,
+          "scope": "focused",
+          "counts": {
+            "errors": 0,
+            "expectedFailures": 0,
+            "failures": 0,
+            "run": 3,
+            "skipped": 0,
+            "unexpectedSuccesses": 0
+          },
+          "executionComplete": true
+        }
+      ],
+      "notRun": [
+        "test_index_jobs.py",
+        "viewer_index_cancel.py"
+      ]
+    }
+  },
+  "sourceFingerprint": "aa9ed8829dcde09e0d2081e8c23a94fa5c6d4a3ca8a4777d9559a3e9255c54d4",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.10.9"
+  },
+  "finalSourceFingerprint": "aa9ed8829dcde09e0d2081e8c23a94fa5c6d4a3ca8a4777d9559a3e9255c54d4",
+  "sourceUnchanged": true
+}

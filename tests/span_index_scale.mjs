@@ -1,5 +1,5 @@
 // Opt-in interval-index benchmark: node tests/span_index_scale.mjs [count].
-import {buildSpanIndexes, anchorsAt, anchorsPageAt, hasAnchorAt} from '../viewer/span-index.js'
+import {buildSpanIndexes, anchorsAt, anchorsPageAt, hasAnchorAt} from '../viewer/rendering/span-index.js'
 import {performance} from 'node:perf_hooks'
 
 const count = Number(process.argv[2] || 100_000)

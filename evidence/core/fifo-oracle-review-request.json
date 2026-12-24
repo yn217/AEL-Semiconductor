@@ -9,7 +9,7 @@
   "oracleStatus": "spec-derived-reference-not-executed",
   "oracleNote": "仕様表から作成した固定期待値。RTLや製品評価器を使用していない。middle=4は代表値で全中間状態の証明ではない。独立レビュー未実施。",
   "rtlLfSha256": "859d1519a15fb0bc6484c89218ed52308771289b85a078ff02a464bb8e7b55be",
-  "tool": "Verilator 5.020 2024-01-01 rev (Debian 5.020-1)",
+  "tool": "Verilator 5.052 2026-09-05 rev v5.052",
   "dutResultsAreNotReview": true,
   "rows": [
     {

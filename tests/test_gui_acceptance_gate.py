@@ -1,0 +1,74 @@
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import gui_acceptance_gate as gate
+
+D = "a" * 64
+
+
+def ob(i, severity="critical", rev="r1", expected="FIFO Full=1 write is rejected"):
+    return {**{f: "x" for f in gate.OBLIGATION_FIELDS}, "obligationId": i, "severity": severity,
+            "specRevision": rev, "expected": expected + i}
+
+
+def run(ids, result="PASS", rev="r1", **extra):
+    base = {**{f: "x" for f in gate.MANIFEST_FIELDS}, "obligationIds": ids, "result": result,
+            "specRevision": rev, "seed": 0, "logDigest": D}
+    return {**base, **extra}
+
+
+class GateTest(unittest.TestCase):
+    def test_obligation_validation(self):
+        self.assertEqual(gate.validate_obligation(ob("O1")), [])
+        bad = ob("O1"); bad["expected"] = "T01-T24"; del bad["fixtureId"]
+        self.assertEqual(len(gate.validate_obligation(bad)), 2)
+        self.assertIn("invalid severity", gate.validate_obligation({**ob("O1"), "severity": "x"}))
+
+    def test_duplicates_are_linked_not_merged(self):
+        a, b = ob("O1"), ob("O2")
+        b["expected"] = a["expected"]
+        self.assertEqual(gate.find_duplicate_obligations([a, b, ob("O3")]), [["O1", "O2"]])
+
+    def test_manifest_rules(self):
+        self.assertEqual(gate.validate_manifest(run(["O1"])), [])
+        self.assertIn("PASS without evidence digest", gate.validate_manifest(run(["O1"], logDigest=None)))
+        self.assertIn("failure reason required", gate.validate_manifest(run(["O1"], "FAIL")))
+        self.assertIn("invalid result", gate.validate_manifest(run(["O1"], "OK")))
+        retry = run(["O1"], attempts=[{"result": "FAIL"}, {"result": "PASS"}])
+        self.assertTrue(gate.validate_manifest(retry))
+        self.assertEqual(gate.validate_manifest({**retry, "flaky": True}), [])
+
+    def test_coverage_separates_sets_and_stale(self):
+        obs = [ob("O1"), ob("O2"), ob("O3"), ob("O4")]
+        runs = [run(["O1"]), run(["O2"], rev="old"), run(["O3"], "WAIVED")]
+        cov = gate.coverage(obs, runs, [{"obligationId": "O4", "approver": "me", "notApplicable": True}])
+        self.assertEqual(cov["results"]["O2"], "STALE")
+        self.assertEqual(cov["passRate"], 0.25)
+        self.assertEqual(cov["executionRate"], 0.75)
+        self.assertEqual(cov["remaining"], ["O2", "O3"])
+        self.assertFalse(cov["closable"])
+        self.assertEqual(gate.gate_blockers(obs, cov), ["O2", "O3"])
+
+    def test_zero_denominator_and_provisional(self):
+        cov = gate.coverage([], [])
+        self.assertIsNone(cov["passRate"])
+        self.assertFalse(cov["closable"])
+        obs = [ob("O1")]
+        self.assertTrue(gate.coverage(obs, [run(["O1"])])["closable"])
+        self.assertFalse(gate.coverage(obs, [run(["O1"])], provisional=True)["closable"])
+
+    def test_unrun_not_pass_and_minor_not_blocking(self):
+        obs = [ob("O1"), ob("O2", "minor")]
+        cov = gate.coverage(obs, [])
+        self.assertEqual(gate.gate_blockers(obs, cov), ["O1"])
+
+    def test_relaxation_detection(self):
+        before = {"a": {}, "b": {}}
+        after = {"a": {"skip": True}}
+        self.assertEqual(gate.detect_test_relaxation(before, after), ["removed b", "skip added to a"])
+
+
+if __name__ == "__main__":
+    unittest.main()

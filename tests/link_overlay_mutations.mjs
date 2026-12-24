@@ -1,20 +1,13 @@
 import assert from 'node:assert/strict'
-import {affectsConnectorRows,visibleConnectorPoints,visibleConnectorXs} from '../viewer/link-overlay.js'
+import {affectsConnectorRows,sourceRowsChanged,traceFrameKey} from '../viewer/rendering/link-overlay.js'
 
-let reads=0
-const many=Array.from({length:100000},(_,i)=>({getBoundingClientRect(){
-  reads++;return {top:i*10,bottom:i*10+10}
-}}))
-const visible=visibleConnectorPoints(many,{top:500000,bottom:500200,width:400,height:200})
-assert.equal(visible.count,20)
-assert.equal(visible.points.length,8)
-assert.equal(visible.points[0],500005)
-assert.ok(reads<50)
-assert.deepEqual(visibleConnectorPoints(many,{top:0,bottom:0,width:0,height:0}),{points:[],count:0})
-const columns=Array.from({length:100000},(_,i)=>({getBoundingClientRect:()=>
-  ({top:i*10,bottom:i*10+10,left:10,right:210})}))
-assert.deepEqual(visibleConnectorXs(columns,{top:500000,bottom:500200,left:0,right:220,width:220,height:200},2),
-  {xs:[90,90],count:20})
+const rect={left:0,top:0,width:200,height:100}
+const pane={scrollLeft:0,scrollTop:0,scrollWidth:200,scrollHeight:500}
+const key=traceFrameKey(1,false,800,[rect,rect],[pane,pane])
+assert.equal(traceFrameKey(1,false,800,[{...rect},rect],[pane,{...pane}]),key)
+assert.notEqual(traceFrameKey(2,false,800,[rect,rect],[pane,pane]),key)
+assert.notEqual(traceFrameKey(1,false,800,[rect,rect],[pane,{...pane,scrollTop:1}]),key)
+assert.notEqual(traceFrameKey(1,true,800,[rect,rect],[pane,pane]),key)
 
 const element=(matches=false,descendant=false)=>({
   nodeType:1,matches:()=>matches,querySelector:()=>descendant?{}:null
@@ -27,4 +20,11 @@ assert.equal(affectsConnectorRows({type:'attributes',attributeName:'class',targe
 assert.equal(affectsConnectorRows({type:'attributes',attributeName:'class',target:element(),oldValue:'cp selected-cp'}),true)
 assert.equal(affectsConnectorRows({type:'attributes',attributeName:'data-linked'}),true)
 assert.equal(affectsConnectorRows({type:'attributes',attributeName:'hidden'}),true)
+assert.equal(sourceRowsChanged(child([element(false,true)])),true)
+assert.equal(sourceRowsChanged(child([],[element(true)])),true)
+assert.equal(sourceRowsChanged(child([{nodeType:3},element()])),false)
+assert.equal(sourceRowsChanged({type:'attributes',attributeName:'data-source-artifact'}),true)
+const folded={matches:()=>true,classList:{contains:()=>true}}
+assert.equal(sourceRowsChanged({type:'attributes',attributeName:'class',target:folded,oldValue:'row'}),true)
+assert.equal(sourceRowsChanged({type:'attributes',attributeName:'class',target:folded,oldValue:'row sv-fold-hidden'}),false)
 console.log('Link overlay mutations: PASS')

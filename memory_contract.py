@@ -1,0 +1,370 @@
+"""Memory/SRAM analysis rules (docs/42 §9.2) and the Core-side cycle comparison (docs/42 §9.4: spec vs macro vs RTL).
+CANDIDATE contract: docs/42 §9 is an unadopted extension proposal, so this is a library with no schema/OpenAPI type.
+The Core decides; the UI must not re-implement these rules.
+
+Nothing is inferred: missing evidence yields "unknown", an unspecified write priority is a diagnostic (never a
+guessed winner), and accesses in different clock domains never share an edge. Record shapes are provisional.
+"""
+from itertools import combinations_with_replacement
+
+READ_RESULTS = ("old", "new", "no_change", "undefined", "unknown")
+MAPPING_ALIASES = {"low_interleave": "low_interleave", "low_bits": "low_interleave",
+                   "high_partition": "high_partition", "high_bits": "high_partition"}
+MAPPINGS = tuple(MAPPING_ALIASES)
+UNKNOWN = "unknown"
+
+
+def _is_int(v):
+    return type(v) is int
+
+
+def _pos(v):
+    return _is_int(v) and v > 0
+
+
+def check_memory(memory):
+    """Structural findings for depth/width/bankCount/mapping."""
+    out = []
+    for key in ("depth", "width"):
+        if not _pos(memory.get(key)):
+            out.append(dict(code="BAD_" + key.upper()))
+    banks = memory.get("bankCount", 1)
+    if not _pos(banks):
+        out.append(dict(code="BAD_BANK_COUNT"))
+    elif _pos(memory.get("depth")) and memory["depth"] % banks:
+        out.append(dict(code="DEPTH_NOT_DIVISIBLE_BY_BANKS"))
+    if banks != 1 and memory.get("addressMapping") not in MAPPINGS:
+        out.append(dict(code="UNKNOWN_ADDRESS_MAPPING"))
+    return out
+
+
+def check_address(memory, address):
+    """status in_range / out_of_range; unknown when depth or address is not a usable integer."""
+    if not _pos(memory.get("depth")) or not _is_int(address):
+        return dict(status=UNKNOWN)
+    return dict(status="in_range" if 0 <= address < memory["depth"] else "out_of_range")
+
+
+def check_mask(memory, port, mask):
+    """Mask must fit width/granularity lanes. Granularity absent -> unknown (no whole-word assumption)."""
+    width, gran = memory.get("width"), port.get("writeMaskGranularity")
+    if not _pos(width) or not _pos(gran) or not _is_int(mask):
+        return dict(status=UNKNOWN)
+    if width % gran:
+        return dict(status="bad_granularity", code="WIDTH_NOT_MULTIPLE_OF_GRANULARITY")
+    lanes = width // gran
+    if mask < 0 or mask >= 1 << lanes:
+        return dict(status="out_of_range", lanes=lanes)
+    return dict(status="ok", lanes=lanes)
+
+
+def bank_row(memory, address):
+    """Explicit bank/row translation; unknown for an unspecified mapping or out-of-range address."""
+    banks = memory.get("bankCount", 1)
+    if check_memory(memory) or check_address(memory, address)["status"] != "in_range":
+        return dict(status=UNKNOWN)
+    if banks == 1:
+        return dict(status="ok", bank=0, row=address)
+    if MAPPING_ALIASES[memory["addressMapping"]] == "low_interleave":
+        return dict(status="ok", bank=address % banks, row=address // banks)
+    rows = memory["depth"] // banks
+    return dict(status="ok", bank=address // rows, row=address % rows)
+
+
+def classify_pair(memory, a, b):
+    """Address relation (same_address / same_bank_diff_address / diff_bank) and, for the same address, mask relation."""
+    ta, tb = bank_row(memory, a.get("address")), bank_row(memory, b.get("address"))
+    if ta["status"] != "ok" or tb["status"] != "ok":
+        return dict(addressRelation=UNKNOWN, maskRelation=UNKNOWN)
+    if a["address"] == b["address"]:
+        rel = "same_address"
+    elif ta["bank"] == tb["bank"]:
+        rel = "same_bank_diff_address"
+    else:
+        rel = "diff_bank"
+    ma, mb = a.get("mask"), b.get("mask")
+    if rel != "same_address":
+        mask = "not_applicable"
+    elif not _is_int(ma) or not _is_int(mb) or ma < 0 or mb < 0:
+        mask = UNKNOWN
+    else:
+        mask = "overlap" if ma & mb else "disjoint"
+    return dict(addressRelation=rel, maskRelation=mask)
+
+
+def read_timing(accept_cycle, latency, consume_cycle=None):
+    """Accept (request taken), present (data valid at latency) and consume (receiver takes it) are separate points."""
+    if not _is_int(accept_cycle) or not _is_int(latency) or latency < 0:
+        return dict(acceptCycle=None, presentCycle=None, consumeCycle=None, status=UNKNOWN)
+    present = accept_cycle + latency
+    if consume_cycle is None:
+        return dict(acceptCycle=accept_cycle, presentCycle=present, consumeCycle=None, status=UNKNOWN)
+    if not _is_int(consume_cycle) or consume_cycle < present:
+        return dict(acceptCycle=accept_cycle, presentCycle=present, consumeCycle=None, status="consume_before_present")
+    return dict(acceptCycle=accept_cycle, presentCycle=present, consumeCycle=consume_cycle, status="ok")
+
+
+def read_response(read_result, old, new, previous_output):
+    """Value the read port shows. no_change keeps the previous output; undefined/unknown yield no value."""
+    if read_result not in READ_RESULTS:
+        raise ValueError("readResult must be one of %s" % (READ_RESULTS,))
+    value = {"old": old, "new": new, "no_change": previous_output}.get(read_result)
+    if value is None:
+        return dict(status=read_result if read_result in ("undefined", UNKNOWN) else UNKNOWN, value=None)
+    return dict(status=read_result, value=value)
+
+
+def read_result(policy, old, new, previous):
+    """Expected read data for a same-address read/write; None when the policy gives no value."""
+    return read_response(policy, old, new, previous)["value"]
+
+
+def check_read(policy, old, new, previous, observed):
+    """pass/fail/unknown of observed read data against the policy, with evidence."""
+    expected = read_result(policy, old, new, previous)
+    evidence = dict(policy=policy, old=old, new=new, previous=previous, expected=expected, observed=observed)
+    if expected is None or observed is None:
+        return dict(result=UNKNOWN, evidence=evidence)
+    return dict(result="pass" if expected == observed else "fail", evidence=evidence)
+
+
+def evidence_state(run, profile, snapshot):
+    """current only when the run was made for the same profile and snapshot; otherwise stale."""
+    if run.get("profile") is None or run.get("snapshot") is None:
+        return UNKNOWN
+    return "current" if run["profile"] == profile and run["snapshot"] == snapshot else "stale"
+
+
+def memory_update(write_result, old, new):
+    """Memory content after the cycle, decided from the write side only (independent of the read response)."""
+    if write_result == "written":
+        return dict(status="written", value=new)
+    if write_result == "not_written":
+        return dict(status="not_written", value=old)
+    if write_result == "undefined":
+        return dict(status="undefined", value=None)
+    return dict(status=UNKNOWN, value=None)
+
+
+def collide(rule, old, new, previous_output):
+    """Read response and memory update are separate judgments for one same-address read/write collision."""
+    return dict(read=read_response(rule.get("readResult"), old, new, previous_output),
+                update=memory_update(rule.get("writeResult"), old, new))
+
+
+def diagnose_write_write(memory, a, b, priority=None):
+    """Duplicate write needs an explicit priority when addresses match and masks overlap; never pick a winner."""
+    rel = classify_pair(memory, a, b)
+    if rel["addressRelation"] == UNKNOWN or (rel["addressRelation"] == "same_address" and rel["maskRelation"] == UNKNOWN):
+        return dict(status=UNKNOWN, **rel)
+    if rel["addressRelation"] != "same_address" or rel["maskRelation"] == "disjoint":
+        return dict(status="no_conflict", **rel)
+    if priority in (None, ""):
+        return dict(status="diagnostic", code="MISSING_WRITE_PRIORITY", **rel)
+    return dict(status="resolved", priority=priority, **rel)
+
+
+def check_common_edge(port_a, port_b, common_edge=False):
+    """Different clock domains must not be given a common edge; their collision timing is undefined."""
+    da, db = port_a.get("domainRef"), port_b.get("domainRef")
+    if not da or not db:
+        return dict(status=UNKNOWN)
+    if da == db:
+        return dict(status="same_domain")
+    if common_edge:
+        return dict(status="violation", code="CROSS_DOMAIN_COMMON_EDGE")
+    return dict(status="timing_undefined", code="CROSS_DOMAIN_COLLISION_UNDEFINED")
+
+
+SAME, SAME_BANK, OTHER_BANK = 'same_address', 'different_address_same_bank', 'different_bank'
+
+
+def _need(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def _check_memory(memory):
+    _need(isinstance(memory, dict), 'Memory must be an object')
+    _need(_is_int(memory.get('depth')) and memory['depth'] > 0 and _is_int(memory.get('width')) and memory['width'] > 0,
+          'Memory depth and width must be positive integers')
+    ports = memory.get('ports')
+    _need(isinstance(ports, list) and ports and all(isinstance(p, dict) and isinstance(p.get('id'), str) and p.get('kind') in ('r', 'w', 'rw') for p in ports),
+          'Each port needs a string id and kind r/w/rw')
+    _need(len({p['id'] for p in ports}) == len(ports), 'Port ids must be unique')
+    banks = memory.get('bankCount', 1)
+    _need(_is_int(banks) and banks > 0 and memory['depth'] % banks == 0, 'bankCount must divide depth')
+    mapping = memory.get('addressMapping')
+    _need(mapping is None or mapping in MAPPINGS, 'Unknown addressMapping')
+
+
+def _bank(memory, address):
+    banks = memory.get('bankCount', 1)
+    if banks == 1:
+        return 0
+    mapping = MAPPING_ALIASES.get(memory.get('addressMapping'))
+    if mapping == 'low_interleave':
+        return address % banks
+    if mapping == 'high_partition':
+        return address // (memory['depth'] // banks)
+    return None
+
+
+def address_relation(memory, first, second):
+    """Same address / same bank / other bank; unknown when the bank mapping is not stated."""
+    _check_memory(memory)
+    for a in (first, second):
+        _need(_is_int(a) and 0 <= a < memory['depth'], 'Address out of range')
+    if first == second:
+        return SAME
+    b1, b2 = _bank(memory, first), _bank(memory, second)
+    if b1 is None or b2 is None:
+        return UNKNOWN
+    return SAME_BANK if b1 == b2 else OTHER_BANK
+
+
+def port_combinations(memory):
+    """Every unordered port pair with the address relations that can occur; unstated bank mapping stays unknown."""
+    _check_memory(memory)
+    relations = [SAME]
+    if memory['depth'] > 1:
+        if memory.get('bankCount', 1) == 1:
+            relations.append(SAME_BANK)
+        elif memory.get('addressMapping'):
+            relations += [SAME_BANK, OTHER_BANK]
+        else:
+            relations.append(UNKNOWN)
+    return [dict(portPair=[a['id'], b['id']], addressRelation=r)
+            for a, b in combinations_with_replacement(memory['ports'], 2) if a['id'] != b['id'] or a['kind'] == 'rw'
+            for r in relations]
+
+
+def _rule_for(memory, pair, relation):
+    hits = [r for r in memory.get('collisionRules', [])
+            if sorted(r.get('portPair', [])) == sorted(pair) and r.get('addressRelation') == relation]
+    return hits[0] if len(hits) == 1 else None
+
+
+def _apply_mask(old, new, mask, width):
+    full = (1 << width) - 1
+    return (old & ~mask & full) | (new & mask & full)
+
+
+def expected_cycle(memory, pre, accesses, previous_output=None):
+    """Expected post memory and read responses of one cycle from the spec rules; `unknown` where the spec is silent.
+
+    pre: {address: value}; accesses: [{port, op: read|write, address, data?, mask?, domain?}].
+    """
+    _check_memory(memory)
+    ports = {p['id']: p for p in memory['ports']}
+    width, depth = memory['width'], memory['depth']
+    for a in accesses:
+        _need(a.get('port') in ports and a.get('op') in ('read', 'write'), 'Access needs a known port and op')
+        _need(_is_int(a.get('address')) and 0 <= a['address'] < depth, 'Address out of range')
+        if a['op'] == 'write':
+            _need(_is_int(a.get('data')) and 0 <= a['data'] < (1 << width), 'Write data does not fit the width')
+            _need(_is_int(a.get('mask', (1 << width) - 1)) and 0 <= a.get('mask', 0) < (1 << width), 'Mask does not fit the width')
+    post = {addr: ('value', v) for addr, v in pre.items()}
+    reads, notes = {}, []
+    writes = [a for a in accesses if a['op'] == 'write']
+    reads_in = [a for a in accesses if a['op'] == 'read']
+    domains = {a.get('domain') for a in accesses}
+    cross_domain = len(domains) > 1
+    by_addr = {}
+    for w in writes:
+        by_addr.setdefault(w['address'], []).append(w)
+    for addr, group in by_addr.items():
+        current = pre.get(addr)
+        if len(group) > 1:
+            pair = [g['port'] for g in group[:2]]
+            rule = _rule_for(memory, pair, SAME) if len(group) == 2 else None
+            overlap = len(group) == 2 and (group[0].get('mask', -1) & group[1].get('mask', -1)) != 0
+            if cross_domain:
+                post[addr] = ('undefined', 'different clock domains collide: timing not defined')
+            elif not overlap and len(group) == 2:
+                merged = current if current is not None else 0
+                for g in group:
+                    merged = _apply_mask(merged, g['data'], g.get('mask', (1 << width) - 1), width)
+                post[addr] = ('value', merged) if current is not None else ('unknown', 'pre value not given')
+            elif rule and rule.get('priority') in pair and rule.get('sourceAnchors'):
+                win = next(g for g in group if g['port'] == rule['priority'])
+                post[addr] = ('value', _apply_mask(current if current is not None else 0, win['data'],
+                                                   win.get('mask', (1 << width) - 1), width)) if current is not None \
+                    else ('unknown', 'pre value not given')
+            else:
+                post[addr] = ('unknown', 'overlapping writes without a sourced priority')
+                notes.append(dict(kind='write_priority_missing', address=addr, ports=sorted(g['port'] for g in group)))
+        else:
+            w = group[0]
+            if current is None:
+                full = w.get('mask', (1 << width) - 1) == (1 << width) - 1
+                post[addr] = ('value', w['data']) if full else ('unknown', 'pre value not given for a partial write')
+            else:
+                post[addr] = ('value', _apply_mask(current, w['data'], w.get('mask', (1 << width) - 1), width))
+    for r in reads_in:
+        addr, key = r['address'], r['port']
+        same = by_addr.get(addr)
+        if not same:
+            reads[key] = ('value', pre[addr]) if addr in pre else ('unknown', 'pre value not given')
+            continue
+        if cross_domain:
+            reads[key] = ('undefined', 'different clock domains collide: timing not defined')
+            continue
+        rule = _rule_for(memory, [r['port'], same[0]['port']], SAME)
+        result = rule.get('readResult') if rule and rule.get('sourceAnchors') else None
+        if result == 'old':
+            reads[key] = ('value', pre[addr]) if addr in pre else ('unknown', 'pre value not given')
+        elif result == 'new':
+            reads[key] = post[addr] if post[addr][0] == 'value' else ('unknown', 'post value is not known')
+        elif result == 'no_change':
+            reads[key] = ('value', previous_output) if previous_output is not None else ('unknown', 'previous output not given')
+        elif result == 'undefined':
+            reads[key] = ('undefined', 'spec states the result is undefined')
+        else:
+            reads[key] = ('unknown', 'same-address read result is not stated for this port pair')
+            notes.append(dict(kind='read_result_missing', address=addr, ports=[r['port'], same[0]['port']]))
+    return dict(post=post, reads=reads, notes=notes)
+
+
+def _judge(expected, observed):
+    if observed is None:
+        return 'not_observed'
+    if expected is None or expected[0] == 'unknown':
+        return 'unknown'
+    if expected[0] == 'undefined':
+        return 'undefined_by_spec'
+    return 'match' if observed == expected[1] else 'mismatch'
+
+
+def compare_views(memory, cycle, observations, snapshot=None, profile=None):
+    """Judge the spec expectation against named observations (e.g. macro, rtl). Evidence from another snapshot/profile is stale."""
+    _need(isinstance(observations, dict), 'Observations must be an object')
+    rows = []
+    for source, obs in sorted(observations.items()):
+        _need(isinstance(obs, dict), 'Each observation must be an object')
+        stale = (snapshot is not None and obs.get('snapshot') != snapshot) or (profile is not None and obs.get('profile') != profile)
+        for kind, expected in (('read', cycle['reads']), ('memory', cycle['post'])):
+            for key in sorted(expected, key=str):
+                value = obs.get('reads' if kind == 'read' else 'post', {}).get(key)
+                rows.append(dict(source=source, kind=kind, key=key, expected=expected[key], observed=value,
+                                 status='stale' if stale else _judge(expected[key], value)))
+    return dict(rows=rows, notes=cycle['notes'], snapshot=snapshot, profile=profile)
+
+
+def _expectation(pair):
+    return dict(state=pair[0], value=pair[1] if pair[0] == 'value' else None,
+                reason=pair[1] if pair[0] != 'value' else None)
+
+
+def comparison_payload(memory, pre, accesses, observations, snapshot, profile, previous_output=None):
+    """Read-API payload for the viewer: port combinations, pre/post memory, read responses and spec/macro/RTL verdicts."""
+    cycle = expected_cycle(memory, pre, accesses, previous_output)
+    compared = compare_views(memory, cycle, observations, snapshot, profile)
+    return dict(
+        snapshot=snapshot, profile=profile,
+        portCombinations=port_combinations(memory),
+        pre=[dict(address=a, value=v) for a, v in sorted(pre.items())],
+        post=[dict(address=a, **_expectation(p)) for a, p in sorted(cycle['post'].items())],
+        reads=[dict(port=k, **_expectation(p)) for k, p in sorted(cycle['reads'].items(), key=lambda kv: str(kv[0]))],
+        rows=[dict(r, expected=_expectation(r['expected'])) for r in compared['rows']],
+        notes=cycle['notes'])

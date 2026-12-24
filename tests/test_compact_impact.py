@@ -11,6 +11,56 @@ from browse import (BrowseIndex, SUBTREE_WINDOW_LIMIT, IMPLEMENTATION_WINDOW_LIM
 
 
 class CompactImpactTest(unittest.TestCase):
+    def test_target_pagination_does_not_build_range_groups(self):
+        index = BrowseIndex([dict(id="REQ-ROOT", kind="Requirement", title="Root", sourceAnchors=[])])
+        with patch.object(index, "prepare_ranges", side_effect=AssertionError("unexpected full scan")):
+            page = index.impact_page("REQ-ROOT", start=100, include_ranges=False)
+            summary = index.impact_page("REQ-ROOT")
+        self.assertEqual(page, dict(targets=[], targetCount=0, offset=100))
+        self.assertEqual(summary["activeCount"], 0)
+        self.assertNotIn("rangeAnchors", index.implementation("REQ-ROOT"))
+
+    def test_impact_overview_covers_whole_file_and_respects_review_state(self):
+        rows = [dict(id="REQ", kind="Requirement", title="Root", sourceAnchors=[])]
+        for aid, start, end, column, state in [("A", 2, 5, 1, "approved"),
+                                               ("B", 900, 900, 4, "proposed")]:
+            rows.append(dict(id=aid, kind="Anchor", valid=True, artifact="RTL",
+                             snapshot=dict(span=dict(startLine=start, startColumn=1,
+                                                     endLine=end, endColumn=column))))
+            rows.append(dict(id="TR-" + aid, kind="Trace", relation="implemented_by", reviewState=state,
+                             **{"from": {"id": "REQ"}, "to": {"id": "RTL"}}, anchors=[dict(anchorId=aid)]))
+        index = BrowseIndex(rows)
+        all_ranges = index.impact_overview("REQ", "RTL", 1000)
+        approved = index.impact_overview("REQ", "RTL", 1000, approved_only=True)
+        proposed = index.impact_overview("REQ", "RTL", 1000, proposed_only=True)
+        self.assertEqual(len(all_ranges), 512)
+        self.assertTrue(all_ranges[0])
+        self.assertTrue(all_ranges[460])
+        self.assertFalse(approved[460])
+        self.assertFalse(proposed[0])
+        self.assertTrue(proposed[460])
+        self.assertIs(all_ranges, index.impact_overview("REQ", "RTL", 1000))
+        with self.assertRaises(ValueError):
+            index.impact_overview("REQ", "RTL", 1000, approved_only=True, proposed_only=True)
+
+    def test_long_line_keeps_only_next_offscreen_start(self):
+        rows = [dict(id="REQ", kind="Requirement", title="Root", sourceAnchors=[])]
+        spans = [(1, 1, 2, 4), (1, 1, 5000, 5005), (1, 1, 9000, 9005),
+                 (2, 2, 6000, 6004)]
+        for i, (first, last, col, end) in enumerate(spans):
+            aid = f"ANC-{i}"
+            rows.append(dict(id=aid, kind="Anchor", artifact="RTL", valid=True,
+                             snapshot=dict(span=dict(startLine=first, endLine=last,
+                                                     startColumn=col, endColumn=end))))
+            rows.append(dict(id=f"TR-{i}", kind="Trace", relation="implemented_by", reviewState="approved",
+                             **{"from": {"id": "REQ"}, "to": {"id": "RTL"}},
+                             anchors=[dict(anchorId=aid, role="implementation")]))
+        index = BrowseIndex(rows)
+        result = index.impact_ranges("REQ", "RTL", 1, 2, columns=4096, include_next=True)
+        self.assertEqual([(r["snapshot"]["span"]["startLine"], r["snapshot"]["span"]["startColumn"])
+                          for r in result], [(1, 2), (1, 5000), (2, 6000)])
+        self.assertEqual(len(index.impact_ranges("REQ", "RTL", 1, 2, columns=4096)), 1)
+
     def test_impact_uses_relation_index_with_large_verification_fanout(self):
         rows = [dict(id="REQ", kind="Requirement", title="Root", sourceAnchors=[]),
                 dict(id="ANC", kind="Anchor", valid=True, artifact="RTL",
@@ -98,13 +148,22 @@ class CompactImpactTest(unittest.TestCase):
                 "to": {"id": "ART-ONE"}}, relation="implemented_by", reviewState="approved",
                 anchors=[dict(anchorId=aid, role="implementation")]))
         index = BrowseIndex(rows)
-        page = index.impact_page("REQ-ROOT")
+        with patch.object(index, "_group_range_anchors", side_effect=AssertionError("unexpected full scan")):
+            page = index.impact_page("REQ-ROOT")
+            self.assertEqual(index.impact_page("REQ-ROOT", start=2, include_ranges=False)["targetCount"], 4)
         self.assertEqual(page["activeCount"], 4)
         self.assertEqual(len(page["active"]), 1)
         self.assertEqual(len(index.impact_ranges("REQ-ROOT", "ART-ONE", 3, 5)), 1)
         self.assertEqual(len(index.impact_ranges("REQ-ROOT", "ART-ONE", 192, 310)), 2)
         self.assertEqual(index.impact_ranges("REQ-ROOT", "ART-OTHER", 1, 10), [])
         self.assertEqual(len(index.impact_ranges("REQ-ROOT", "ART-ONE", 300, 300, columns=5)), 1)
+        from browse import pack_display_spans_binary
+        for first, last, options in ((3, 5, {}), (192, 310, {}), (300, 300, {"columns": 5}),
+                                     (300, 300, {"column_first": 5, "column_last": 10})):
+            full = index.impact_ranges("REQ-ROOT", "ART-ONE", first, last, **options)
+            packed = index.impact_ranges("REQ-ROOT", "ART-ONE", first, last, binary=True, **options)
+            self.assertEqual(packed, pack_display_spans_binary(full))
+        self.assertEqual(index.impact_ranges("REQ-ROOT", "ART-OTHER", 1, 10, binary=True), b"")
         with self.assertRaises(ValueError):
             index.impact_ranges("REQ-ROOT", "ART-ONE", 1, 193)
 

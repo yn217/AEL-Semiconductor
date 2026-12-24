@@ -1,0 +1,86 @@
+"""Independent L2 MSHR oracle derived only from examples/l2_mshr/specs/l2_mshr.md.
+
+State: line -> entry record (waiter FIFO, command-sent flag, phase). No CAM or
+priority-encoder structure of the RTL is reused. Expected acceptance is computed from the
+pre state; the ledger is updated with the expected result, never with what the DUT reported.
+status is pass/fail; environment violations are a separate axis.
+"""
+N_ENTRIES = 4
+WAITERS = 2
+
+
+def line_of(addr):
+    return addr >> 6
+
+
+def bank_of(line):
+    return line & 1
+
+
+class Oracle:
+    def __init__(self):
+        self.entries = {}
+        self.results = []
+
+    def reset(self):
+        self.entries = {}
+
+    def _res(self, cycle, checkpoint, refs, expected, actual, env=False):
+        status = "pass" if expected == actual else "fail"
+        self.results.append({"cycle": cycle, "checkpoint": checkpoint, "requirementRefs": refs,
+                             "expected": expected, "actual": actual, "status": status,
+                             "environmentViolation": env})
+
+    def step(self, cycle, ev):
+        """ev: rst_n, req (id, addr)|None, req_ready, mem_hs line|None, refill line|None,
+        refill_violation, resp_hs (id, line)|None."""
+        if not ev["rst_n"]:
+            self.reset()
+            return
+        pre = {k: dict(v, waiters=list(v["waiters"])) for k, v in self.entries.items()}
+        action = None
+        if ev.get("req"):
+            ln = line_of(ev["req"][1])
+            if ln in pre:
+                if pre[ln]["phase"] == "WAIT_REFILL" and len(pre[ln]["waiters"]) < WAITERS:
+                    action = "merge"
+            elif len(pre) < N_ENTRIES:
+                action = "alloc"
+            self._res(cycle, "req_ready", ["REQ-MSHR-001", "REQ-MSHR-002", "REQ-MSHR-003"],
+                      action is not None, bool(ev["req_ready"]))
+        if ev.get("mem_hs") is not None:
+            ln = ev["mem_hs"]
+            ok = ln in pre and pre[ln]["phase"] == "WAIT_REFILL" and not pre[ln]["sent"]
+            self._res(cycle, "mem_cmd_once", ["REQ-MSHR-004"], True, ok)
+        refill_ok = False
+        if ev.get("refill") is not None:
+            ln = ev["refill"]
+            refill_ok = ln in pre and pre[ln]["phase"] == "WAIT_REFILL" and pre[ln]["sent"]
+            if not refill_ok:
+                self._res(cycle, "refill_violation", ["REQ-MSHR-004"], True,
+                          bool(ev.get("refill_violation")), env=True)
+        freed = None
+        if ev.get("resp_hs") is not None:
+            rid, ln = ev["resp_hs"]
+            e = pre.get(ln)
+            ok = (e is not None and e["phase"] == "RESPOND" and e["next"] < len(e["waiters"])
+                  and e["waiters"][e["next"]] == rid)
+            self._res(cycle, "resp_fifo", ["REQ-MSHR-005"], True, ok)
+            if ok:
+                self.entries[ln]["next"] += 1
+                if self.entries[ln]["next"] == len(e["waiters"]):
+                    freed = ln
+        if ev.get("mem_hs") is not None and ev["mem_hs"] in self.entries:
+            self.entries[ev["mem_hs"]]["sent"] = True
+        if action == "alloc":
+            self.entries[line_of(ev["req"][1])] = {"phase": "WAIT_REFILL", "waiters": [ev["req"][0]],
+                                                   "sent": False, "next": 0}
+        elif action == "merge":
+            self.entries[line_of(ev["req"][1])]["waiters"].append(ev["req"][0])
+        if refill_ok:
+            self.entries[ev["refill"]]["phase"] = "RESPOND"
+        if freed is not None:
+            del self.entries[freed]
+
+    def failures(self):
+        return [r for r in self.results if r["status"] == "fail"]

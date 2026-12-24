@@ -1,0 +1,42 @@
+{
+  "generatedAt": "2026-12-21T04:22:53.546670+00:00",
+  "cases": {
+    "AT-003": {
+      "focusedTest": "browser_acceptance_compare.py",
+      "tests": [
+        "viewer_smoke.py",
+        "test_matrix_index.py"
+      ],
+      "review": "required",
+      "gap": "受入条件全体への適合は独立確認が必要",
+      "acceptance": "unverified",
+      "executions": [
+        {
+          "test": "browser_acceptance_compare.py",
+          "command": [
+            "python",
+            "tests/browser_acceptance_compare.py",
+            "--case",
+            "AT-003"
+          ],
+          "commandForm": "repository-relative",
+          "startedAt": "2026-12-21T04:22:56.974757+00:00",
+          "endedAt": "2026-12-21T04:23:09.487855+00:00",
+          "exitCode": 0,
+          "scope": "focused"
+        }
+      ],
+      "notRun": [
+        "viewer_smoke.py",
+        "test_matrix_index.py"
+      ]
+    }
+  },
+  "sourceFingerprint": "bf374c9535f850ab7242948e4efbf6d4ef28a747086717296a4a5c59ee149268",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.10.9"
+  },
+  "finalSourceFingerprint": "bf374c9535f850ab7242948e4efbf6d4ef28a747086717296a4a5c59ee149268",
+  "sourceUnchanged": true
+}

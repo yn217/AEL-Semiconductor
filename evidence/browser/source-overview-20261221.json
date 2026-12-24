@@ -1,0 +1,26 @@
+{
+  "scope": "Source overview navigation",
+  "checks": [
+    {
+      "check": "Drag updates line preview",
+      "passed": true
+    },
+    {
+      "check": "Preview preserves source window",
+      "passed": true
+    },
+    {
+      "check": "Committed jump reaches target",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    846
+  ],
+  "snapshotId": "10497e442f86e621d79809ced5f325cbeb4ccef89938b739382745107fb6606a",
+  "sourceFingerprint": "5748a4e4058098a3c10646d76578fbfa81f97e09d39d3916eca3ce68a712ac50",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-21T11:48:09.806460+00:00"
+}

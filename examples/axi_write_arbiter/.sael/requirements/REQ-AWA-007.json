@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AWA-007",
+  "title": "Reset",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-007"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "reset edgeで状態IDLE、owner valid=0、counter=0、pointer=0、pending AW無効。reset中handshakeを抑止。未完了transactionは両側環境と協調して廃棄する。片側resetのみは対象外。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "ID_W=4 ADDR_W=32 DATA_W=32"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "reset edgeで状態IDLE、owner valid=0、counter=0、pointer=0、pending AW無効。reset中handshakeを抑止。未完了transactionは両側環境と協調して廃棄する。片側resetのみは対象外。",
+      "timing": "clkのposedgeのpre/postと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

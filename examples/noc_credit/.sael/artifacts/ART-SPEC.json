@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-SPEC",
+  "title": "specs/noc_credit.md",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "spec",
+  "path": "specs/noc_credit.md",
+  "contentHash": "964313762a8ea883a8b70102218bbbb28f9fe4d9c1d4208440bfccfb68269f27",
+  "profiles": [
+    "default"
+  ]
+}

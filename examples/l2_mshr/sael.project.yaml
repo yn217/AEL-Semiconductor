@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "projectId": "L2-MSHR-EVAL",
+  "title": "L2 MSHR evaluation fixture",
+  "roots": {"specs": ["specs"], "rtl": ["rtl"], "verif": ["verif"], "sidecar": ".sael"},
+  "ignore": [".sael-cache/**"],
+  "defaultProfile": "default",
+  "profiles": [{
+    "id": "default", "topModules": ["l2_mshr"],
+    "orderedSources": ["rtl/l2_mshr.sv", "rtl/l2_mshr_req_ctrl.sv", "rtl/l2_mshr_table.sv",
+                       "rtl/l2_mshr_refill_ctrl.sv", "rtl/l2_mshr_resp_ctrl.sv"],
+    "includeDirs": [], "defines": {}, "parameterOverrides": {}, "languageMode": "systemverilog",
+    "toolMode": "generic"
+  }]
+}

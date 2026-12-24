@@ -1,0 +1,15 @@
+{
+  "kind": "trace_span",
+  "oracle": {
+    "id": "ORC-BRIDGE-ASSUMPTIONS",
+    "targetRefs": ["BR-AXI-NOC", "BR-CDC-REQ", "BR-CDC-RESP", "BR-NOC-L2"],
+    "initialState": {"source": "examples/soc_eval/specs/bridge-contract.md"},
+    "stimuli": [{"op": "read_bridge_table"}],
+    "expectedObservations": ["ASSUME", "ASSUME", "ASSUME", "OPEN"],
+    "allowedOutcomes": ["ASSUME", "OPEN", "absent"],
+    "sourceAnchors": [
+      {"file": "examples/soc_eval/specs/bridge-contract.md", "anchor": "section 2 bridge table (kind column)"}
+    ],
+    "reviewRefs": []
+  }
+}

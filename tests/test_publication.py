@@ -14,6 +14,43 @@ import source_index
 
 
 class PublicationTest(unittest.TestCase):
+    def test_source_progress_counts_aliases_and_is_batched(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source.sv"
+            source.write_text("module test; endmodule\n", encoding="utf8")
+            paths = {f"ART-{i}": source for i in range(1000)}
+            events = []
+            stats = []
+            original_stat = Path.stat
+            def stat(path, *args, **kwargs):
+                if path == source:
+                    stats.append(path)
+                return original_stat(path, *args, **kwargs)
+            with patch.object(Path, "stat", stat):
+                result = source_index.index_files(paths, root, cache=root, full=True,
+                    progress=lambda *event: events.append(event))
+            self.assertEqual(len(result), 1000)
+            self.assertIs(result["ART-0"], result["ART-999"])
+            self.assertEqual(events[-1], ("sources", 1000, 1000))
+            self.assertLess(len(events), 20)
+            self.assertEqual([e[1] for e in events], sorted(e[1] for e in events))
+            # Source construction also checks the path after reading.
+            self.assertEqual(len(stats), 3)  # initial, source read, publication
+
+    def test_shared_source_is_checked_again_before_publication(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source.sv"
+            source.write_text("module a; endmodule\n", encoding="utf8")
+            paths = {"A": source, "B": source}
+            source_index.index_files(paths, root, cache=root)
+            def change_after_loading(phase, completed, total):
+                if phase == "sources" and completed == total:
+                    source.write_text("module changed; endmodule\n", encoding="utf8")
+            with self.assertRaises(source_index.Changed):
+                source_index.index_files(paths, root, cache=root, progress=change_after_loading)
+
     def test_source_progress_and_cancellation(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -43,12 +80,16 @@ class PublicationTest(unittest.TestCase):
         state = serve.State.__new__(serve.State)
         old = object()
         state.versions, state.stamp, state.token = (old,), {"old": 1}, "token"
-        model = SimpleNamespace(fatal=False, records=dict.fromkeys(range(513)),
-            inputs={Path("changed"): ((1,), {})}, sources={}, profile="default", snapshot_id="new",
-            config={"projectId": "P", "title": "P"}, profiles={"default": {}})
+        state.instance_id = "instance"
         index = SimpleNamespace(catalog=[], lazy_anchors=False, invalid_anchors=False)
-        with (patch.object(serve, "BrowseIndex", return_value=index),
+        # publish() probes optional analysis previews under the project root,
+        # so the double needs a real (empty) root to reach the signature check.
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.object(serve, "BrowseIndex", return_value=index),
               patch.object(state, "signature", return_value={Path("changed"): (2,)})):
+            model = SimpleNamespace(fatal=False, records=dict.fromkeys(range(513)), root=Path(folder),
+                inputs={Path("changed"): ((1,), {})}, sources={}, profile="default", snapshot_id="new",
+                config={"projectId": "P", "title": "P"}, profiles={"default": {}})
             with self.assertRaises(serve.Changed):
                 state.publish(model)
         self.assertEqual(state.versions, (old,))

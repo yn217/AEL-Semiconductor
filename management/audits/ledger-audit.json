@@ -1,0 +1,11 @@
+{
+  "findings": [
+    {
+      "kind": "unclassified-scope",
+      "id": "UI-006",
+      "sourceScope": "SCOPE_UNDECIDED"
+    }
+  ],
+  "evidenceProblems": [],
+  "note": "証跡の無い項目は未着手。試験合格は成功した実行コマンド付き試験記録、受入完了は実装者と別のレビュー承認が必要。"
+}

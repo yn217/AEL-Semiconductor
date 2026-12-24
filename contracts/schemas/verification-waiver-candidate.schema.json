@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Verification waiver extension candidate (docs/65 9.1, review draft)",
+  "oneOf": [
+    {"$ref": "#/$defs/waiverScope"},
+    {"$ref": "#/$defs/riskRecord"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "waiverScope": {
+      "type": "object",
+      "properties": {
+        "ruleId": {"type": "string", "minLength": 1},
+        "entityRef": {"$ref": "#/$defs/id"},
+        "profileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+        "instanceRef": {"type": "string", "minLength": 1},
+        "metricKind": {"type": "string", "minLength": 1},
+        "subjectDigest": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      },
+      "required": ["ruleId", "entityRef", "profileId", "subjectDigest"],
+      "additionalProperties": false
+    },
+    "riskRecord": {
+      "type": "object",
+      "properties": {
+        "category": {"enum": ["not_applicable", "unreachable", "known_defect", "tool_limitation"]},
+        "rationale": {"type": "string", "minLength": 1},
+        "evidenceRefs": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+        "impact": {"type": "string", "minLength": 1},
+        "mitigation": {"type": "string", "minLength": 1},
+        "owner": {"type": "string", "minLength": 1},
+        "approvalRef": {"$ref": "#/$defs/id"},
+        "expiresAt": {"type": "string", "pattern": "^\\d{4}-\\d\\d-\\d\\d[Tt]\\d\\d:\\d\\d:\\d\\d(\\.\\d+)?([Zz]|[+-]\\d\\d:\\d\\d)$"},
+        "recheckConditions": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}
+      },
+      "required": ["category", "rationale", "evidenceRefs", "impact", "mitigation", "owner",
+                   "approvalRef", "expiresAt", "recheckConditions"],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sael.local/schemas/configuration-contract-candidate.schema.json",
+  "title": "SAEL docs/44 9.1 configuration data type candidate",
+  "oneOf": [
+    {"$ref": "#/$defs/parameter"},
+    {"$ref": "#/$defs/variantConstraint"},
+    {"$ref": "#/$defs/profile"},
+    {"$ref": "#/$defs/variantResult"}
+  ],
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
+    "profileName": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+    "idList": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true},
+    "decimal": {"type": "string", "pattern": "^(0|-?[1-9][0-9]*)$"},
+    "value": {
+      "oneOf": [
+        {"type": "object", "properties": {"type": {"const": "integer"}, "value": {"$ref": "#/$defs/decimal"}}, "required": ["type", "value"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "bool"}, "value": {"type": "boolean"}}, "required": ["type", "value"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "string"}, "value": {"type": "string"}}, "required": ["type", "value"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "unknown"}}, "required": ["type"], "additionalProperties": false}
+      ]
+    },
+    "legalDomain": {
+      "oneOf": [
+        {"type": "object", "properties": {"type": {"const": "integerRange"},
+          "minimum": {"oneOf": [{"$ref": "#/$defs/decimal"}, {"type": "null"}]},
+          "maximum": {"oneOf": [{"$ref": "#/$defs/decimal"}, {"type": "null"}]}},
+          "required": ["type", "minimum", "maximum"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "enum"},
+          "values": {"type": "array", "items": {"$ref": "#/$defs/value"}, "minItems": 1}},
+          "required": ["type", "values"], "additionalProperties": false},
+        {"type": "object", "properties": {"type": {"const": "unknown"}}, "required": ["type"], "additionalProperties": false}
+      ]
+    },
+    "common": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {"const": 1},
+        "id": {"$ref": "#/$defs/id"},
+        "revision": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
+        "lifecycle": {"enum": ["draft", "reviewed", "approved", "deprecated"]},
+        "profileId": {"$ref": "#/$defs/profileName"},
+        "baseSnapshotId": {"type": "string", "minLength": 1},
+        "instancePath": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
+        "sourceAnchorRefs": {"$ref": "#/$defs/idList"}
+      },
+      "required": ["schemaVersion", "id", "revision", "lifecycle", "profileId", "baseSnapshotId", "instancePath", "sourceAnchorRefs"]
+    },
+    "parameter": {
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "type": "object",
+      "properties": {
+        "schemaVersion": true, "id": true, "revision": true, "lifecycle": true, "profileId": true,
+        "baseSnapshotId": true, "instancePath": true, "sourceAnchorRefs": true,
+        "kind": {"const": "Parameter"},
+        "name": {"type": "string", "minLength": 1},
+        "typeRef": {"$ref": "#/$defs/id"},
+        "legalDomain": {"$ref": "#/$defs/legalDomain"},
+        "defaultValue": {"$ref": "#/$defs/value"},
+        "dependencyRefs": {"$ref": "#/$defs/idList"},
+        "derivedExprRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "sourceAnchors": {"$ref": "#/$defs/idList"}
+      },
+      "required": ["kind", "name", "typeRef", "legalDomain", "defaultValue", "dependencyRefs", "derivedExprRef", "sourceAnchors"],
+      "additionalProperties": false
+    },
+    "variantConstraint": {
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "type": "object",
+      "properties": {
+        "schemaVersion": true, "id": true, "revision": true, "lifecycle": true, "profileId": true,
+        "baseSnapshotId": true, "instancePath": true, "sourceAnchorRefs": true,
+        "kind": {"const": "VariantConstraint"},
+        "predicateRef": {"$ref": "#/$defs/id"},
+        "reason": {"type": "string", "minLength": 1}
+      },
+      "required": ["kind", "predicateRef", "reason"],
+      "additionalProperties": false
+    },
+    "profile": {
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "type": "object",
+      "properties": {
+        "schemaVersion": true, "id": true, "revision": true, "lifecycle": true, "profileId": true,
+        "baseSnapshotId": true, "instancePath": true, "sourceAnchorRefs": true,
+        "kind": {"const": "ConfigurationProfile"},
+        "parameterBindings": {
+          "type": "array",
+          "items": {"type": "object", "properties": {"parameterRef": {"$ref": "#/$defs/id"}, "value": {"$ref": "#/$defs/value"}},
+                    "required": ["parameterRef", "value"], "additionalProperties": false}
+        },
+        "compileProfileRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "applicability": {"enum": ["applicable", "NA", "unknown"]},
+        "approvalRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]}
+      },
+      "required": ["kind", "parameterBindings", "compileProfileRef", "applicability", "approvalRef"],
+      "additionalProperties": false
+    },
+    "variantResult": {
+      "allOf": [{"$ref": "#/$defs/common"}],
+      "type": "object",
+      "properties": {
+        "schemaVersion": true, "id": true, "revision": true, "lifecycle": true, "profileId": true,
+        "baseSnapshotId": true, "instancePath": true, "sourceAnchorRefs": true,
+        "kind": {"const": "VariantResult"},
+        "legalStatus": {"enum": ["legal", "illegal", "unknown"]},
+        "elaborationRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
+        "obligationRefs": {"$ref": "#/$defs/idList"},
+        "evidenceRefs": {"$ref": "#/$defs/idList"}
+      },
+      "required": ["kind", "legalStatus", "elaborationRef", "obligationRefs", "evidenceRefs"],
+      "additionalProperties": false
+    }
+  }
+}

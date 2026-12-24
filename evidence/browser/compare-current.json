@@ -1,0 +1,186 @@
+{
+  "scope": "AT-002/003/004/005/006 focused fixture flow",
+  "checks": [
+    {
+      "check": "Independent RTL is labelled",
+      "passed": true
+    },
+    {
+      "check": "Independent RTL has no linked highlight",
+      "passed": true
+    },
+    {
+      "check": "Table exposes a single entry point",
+      "passed": true
+    },
+    {
+      "check": "Table header has one Tab stop",
+      "passed": true
+    },
+    {
+      "check": "Arrow right moves between cells",
+      "passed": true
+    },
+    {
+      "check": "Arrow down moves to the next table row",
+      "passed": true
+    },
+    {
+      "check": "Picker preview leaves the source pane unchanged",
+      "passed": true
+    },
+    {
+      "check": "Both source panes visible",
+      "passed": true
+    },
+    {
+      "check": "Candidate remains unapproved",
+      "passed": true
+    },
+    {
+      "check": "Specification endpoint is highlighted",
+      "passed": true
+    },
+    {
+      "check": "Candidate trace visible in comparison layout",
+      "passed": true
+    },
+    {
+      "check": "Rendered specification paragraph is available",
+      "passed": true
+    },
+    {
+      "check": "Rendered source text has a coordinate map",
+      "passed": true
+    },
+    {
+      "check": "Pointer resolves to source",
+      "passed": true
+    },
+    {
+      "check": "Rendered source caret shows original line and column",
+      "passed": true
+    },
+    {
+      "check": "Source click remains in viewport",
+      "passed": true
+    },
+    {
+      "check": "Pointer selection is collapsed",
+      "passed": true
+    },
+    {
+      "check": "Rendered prose click excludes adjacent source anchors",
+      "passed": true
+    },
+    {
+      "check": "Raw specification has source text",
+      "passed": true
+    },
+    {
+      "check": "Raw source click excludes adjacent anchors",
+      "passed": true
+    },
+    {
+      "check": "Specification requirement source is navigable",
+      "passed": true
+    },
+    {
+      "check": "Specification source selects matching requirement",
+      "passed": true
+    },
+    {
+      "check": "Requirement selected",
+      "passed": true
+    },
+    {
+      "check": "Exact RTL source span",
+      "passed": true
+    },
+    {
+      "check": "Exact RTL span ANC-RTL-WR-GUARD",
+      "passed": true
+    },
+    {
+      "check": "Exact RTL span ANC-RTL-WR-MEM",
+      "passed": true
+    },
+    {
+      "check": "Exact RTL span ANC-RTL-WR-PTR",
+      "passed": true
+    },
+    {
+      "check": "Multiple RTL spans preserve requirement",
+      "passed": true
+    },
+    {
+      "check": "Parent without direct patterns has no shortcut",
+      "passed": true
+    },
+    {
+      "check": "Direct verification navigation preserves requirement",
+      "passed": true
+    },
+    {
+      "check": "Pattern preserves requirement",
+      "passed": true
+    },
+    {
+      "check": "SVA checkpoint preserves requirement",
+      "passed": true
+    },
+    {
+      "check": "RTL switch preserves specification scroll",
+      "passed": true
+    },
+    {
+      "check": "RTL switch preserves specification selection",
+      "passed": true
+    },
+    {
+      "check": "Follow disabled",
+      "passed": true
+    },
+    {
+      "check": "Both panes independently scroll",
+      "passed": true
+    },
+    {
+      "check": "Specification scroll leaves RTL unchanged",
+      "passed": true
+    },
+    {
+      "check": "Manual scroll cancellation has a source row",
+      "passed": true
+    },
+    {
+      "check": "Wheel cancels pending pane centering",
+      "passed": true
+    },
+    {
+      "check": "Resuming follow preserves current scroll positions",
+      "passed": true
+    },
+    {
+      "check": "Write pointer lists all linked requirements",
+      "passed": true
+    },
+    {
+      "check": "Multiple reverse matches do not choose automatically",
+      "passed": true
+    },
+    {
+      "check": "Reverse selection opens specification source",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "sourceFingerprint": "e5913fe47402641869a0e2ee30b5bbd424e3e38ef3d35aec13a05c7bfd6a6522",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-22T08:53:50.403383+00:00"
+}

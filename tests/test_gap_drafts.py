@@ -14,7 +14,7 @@ class GapDraftTest(unittest.TestCase):
     def setUp(self):
         self.temp = TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.model = SimpleNamespace(root=Path(self.temp.name).resolve(), snapshot_id='S', profile='default')
+        self.model = SimpleNamespace(root=Path(self.temp.name).resolve(), snapshot_id='S', profile='default', resolved={'A'})
         self.ctx = dict(snapshotId='S', profileId='default', previewDigest='D',
                         anchors={'A': dict(text='original', textDigest='hash')})
         self.patch = patch.object(gap_drafts, 'context', return_value=self.ctx)
@@ -38,12 +38,92 @@ class GapDraftTest(unittest.TestCase):
         self.assertEqual((count, drafts[0]['revision']), (1, 2))
         self.assertEqual(list(self.model.root.glob('*.md')), [])
 
+    def test_review_choices_filter_before_limit_and_use_current_heads(self):
+        gap = dict(caseRefs=['C'], expectationRefs=['E'], sourceAnchorRefs=['A'], interactionDigest='D')
+        old = gap_drafts.save(self.model, self.body)
+        self.ctx.update(snapshotId='old')
+        for i in range(1, 46):
+            gap_drafts.save(self.model, dict(self.body, expectedSnapshotId='old', requestId=f'{i:032x}'))
+        self.ctx.update(snapshotId='S')
+        current = gap_drafts.save(self.model, dict(self.body, requestId='f'*32))
+        gap_drafts.save(self.model, dict(self.body, draftId=old['draftId'], expectedRevision=1,
+            requestId='e'*32, replacement='changed'))
+        self.assertCountEqual(gap_drafts.review_choices(self.model, gap),
+            [current['draftId'] + ':1', old['draftId'] + ':2'])
+        self.assertEqual(gap_drafts.review_choices(self.model, dict(gap, expectationRefs=['other'])), [])
+
     def test_stale_or_unresolved_never_creates_workspace(self):
         with self.assertRaises(gap_drafts.DraftConflict):
             gap_drafts.save(self.model, dict(self.body, expectedSnapshotId='old'))
         with self.assertRaises(ValueError):
             gap_drafts.save(self.model, dict(self.body, anchorId='missing'))
         self.assertFalse((self.model.root / '.sael-workbench').exists())
+
+    @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
+    def test_review_export_requires_current_revision_and_source(self, _gaps):
+        first = gap_drafts.save(self.model, self.body)
+        packet = gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 1)
+        self.assertEqual(packet['status'], 'draft')
+        self.assertEqual(packet['diffScope'], 'anchor-snippet')
+        self.assertEqual(packet['impact']['gapRefs'], ['GAP-1'])
+        self.assertEqual(packet['impact']['impactType'], 'candidate')
+        self.assertEqual(packet['impact']['executed'], 'not_assessed')
+        self.assertIn('-original\n', packet['unifiedDiff'])
+        self.assertIn('+new text\n', packet['unifiedDiff'])
+        with self.assertRaises(gap_drafts.DraftConflict):
+            gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 2)
+        with self.assertRaises(gap_drafts.DraftConflict):
+            gap_drafts.export_review(self.model, 'other', 'E', first['draftId'], 1)
+        self.ctx['anchors']['A'] = dict(text='changed', textDigest='new')
+        with self.assertRaises(gap_drafts.DraftConflict):
+            gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 1)
+
+    @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
+    def test_one_expectation_fix_shows_impact_on_several_obligations_and_patterns(self, _gaps):
+        # GREV-AT-05
+        req = lambda: dict(kind='Requirement', sourceAnchors=['A'])
+        self.model.records = {
+            'R1': req(), 'R2': req(), 'R9': dict(kind='Requirement', sourceAnchors=['Z']),
+            'OB1': dict(kind='VerificationObligation', requirementId='R1'),
+            'OB2': dict(kind='VerificationObligation', requirementId='R2'),
+            'OB9': dict(kind='VerificationObligation', requirementId='R9'),
+            'VP1': dict(kind='VerificationPattern', requirements=['R1']),
+            'VP2': dict(kind='VerificationPattern', requirements=['R2']),
+        }
+        self.model.reviews = {}
+        first = gap_drafts.save(self.model, self.body)
+        impact = gap_drafts.export_review(self.model, 'C', 'E', first['draftId'], 1)['impact']
+        self.assertEqual(impact['requirements'], dict(ids=['R1', 'R2'], total=2))
+        self.assertEqual(impact['obligations'], dict(ids=['OB1', 'OB2'], total=2))
+        self.assertEqual(impact['patterns'], dict(ids=['VP1', 'VP2'], total=2))
+        self.assertEqual((impact['rtl']['status'], impact['verification']['status']), ('no_link', 'no_link'))
+        self.assertEqual(impact['executed'], 'not_assessed')
+
+    @patch.object(gap_drafts, 'gap_candidates', return_value=[dict(id='GAP-1', expectationRefs=['E'], sourceAnchorRefs=['A'])])
+    def test_recheck_records_current_and_stale_without_touching_source(self, _gaps):
+        source = self.model.root / 'spec.md'
+        source.write_text('original', encoding='utf-8')
+        before = source.read_bytes()
+        first = gap_drafts.save(self.model, self.body)
+        args = (self.model, 'C', 'E', first['draftId'], 1)
+        ok = gap_drafts.recheck(*args, 'a1' * 16, 'checked')
+        self.assertEqual((ok['outcome'], ok['gapResolved']), ('current', False))
+        self.assertEqual(ok['impact']['gapRefs'], ['GAP-1'])
+        self.assertEqual(gap_drafts.recheck(*args, 'a1' * 16, 'checked'), ok)
+        with self.assertRaises(gap_drafts.DraftConflict):
+            gap_drafts.recheck(*args, 'a1' * 16, 'other reason')
+        self.ctx['anchors']['A'] = dict(text='changed', textDigest='new')
+        stale = gap_drafts.recheck(*args, 'b2' * 16, 'after source change')
+        self.assertEqual((stale['outcome'], stale['impact']), ('stale', None))
+        self.assertIn('Source anchor changed', stale['conflict'])
+        self.assertEqual([r['outcome'] for r in gap_drafts.list_rechecks(self.model, first['draftId'])],
+                         ['stale', 'current'])
+        with self.assertRaises(ValueError):
+            gap_drafts.recheck(self.model, 'C', 'E', first['draftId'], 9, 'c3' * 16, 'x')
+        with self.assertRaises(ValueError):
+            gap_drafts.recheck(*args, 'bad', 'x')
+        self.assertEqual(source.read_bytes(), before)
+        self.assertEqual(gap_drafts.list_rechecks(self.model, 'GDR-' + 'B' * 32), [])
 
     def test_concurrent_revision_has_one_winner(self):
         first = gap_drafts.save(self.model, self.body)
@@ -55,6 +135,30 @@ class GapDraftTest(unittest.TestCase):
                 return 'conflict'
         with ThreadPoolExecutor(max_workers=2) as pool:
             self.assertCountEqual(pool.map(update, ['b'*32, 'c'*32]), [2, 'conflict'])
+
+    @patch.object(gap_drafts, 'gap_candidates', return_value=[])
+    def test_bundle_rejects_overlap_duplicates_and_stale_revisions(self, _gaps):
+        self.ctx['anchors']['A'].update(artifact='FILE', span=dict(startLine=1, startColumn=1, endLine=2, endColumn=1))
+        self.ctx['anchors']['B'] = dict(self.ctx['anchors']['A'], span=dict(startLine=2, startColumn=1, endLine=3, endColumn=1))
+        self.ctx['anchors']['C'] = dict(self.ctx['anchors']['A'])
+        entries = []
+        for anchor, token in [('A', 'a'), ('B', 'b'), ('C', 'c')]:
+            draft = gap_drafts.save(self.model, dict(self.body, anchorId=anchor, requestId=token*32))
+            entries.append(dict(caseId='C', expectationId='E', draftId=draft['draftId'], revision=1))
+        with patch('gap_workbench.downstream', return_value=dict(requirements=[], obligations=[], patterns=[],
+                rtl=dict(status='unknown', targets=[], targetCount=0), verification=dict(status='unknown', targets=[], targetCount=0))):
+            _gaps.reset_mock()
+            bundle = gap_drafts.export_bundle(self.model, entries[:2])
+            self.assertEqual(len(bundle['packets']), 2)
+            _gaps.assert_called_once_with(self.model, case_id='C')
+            with self.assertRaises(gap_drafts.DraftConflict):
+                gap_drafts.export_bundle(self.model, [entries[0], entries[2]])
+            with self.assertRaises(gap_drafts.DraftConflict):
+                gap_drafts.export_bundle(self.model, [dict(entries[0], revision=2)])
+        with self.assertRaises(ValueError):
+            gap_drafts.export_bundle(self.model, [entries[0], entries[0]])
+        with self.assertRaises(ValueError):
+            gap_drafts.export_bundle(self.model, [])
 
     def test_rebase_requires_explicit_confirmation_and_keeps_history(self):
         first = gap_drafts.save(self.model, self.body)

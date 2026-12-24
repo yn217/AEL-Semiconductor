@@ -2,13 +2,59 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import sys
 from threading import Event
+from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from serve import bounded_assignments, ordered_assignment_batches
+from serve import IndexedAssignments, bounded_assignments, ordered_assignment_batches, provider_ordered_batches
 
 
 class OrderedAssignmentTests(unittest.TestCase):
+    def test_resumed_provider_view_preserves_original_positions(self):
+        assignments = [SimpleNamespace(provider_id="ASTRA", index=i) for i in range(12)]
+        assignments[10].provider_id = "SOL"
+        remaining = [2, 4, 6, 8, 10, 11]
+        other_started = Event()
+
+        def execute(assignment):
+            if assignment.provider_id == "SOL":
+                other_started.set()
+            elif assignment.index == 2 and not other_started.wait(3):
+                raise TimeoutError("second provider was starved")
+            return assignment.index
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = [(remaining[index], future.result())
+                       for _, batch in provider_ordered_batches(pool, execute,
+                           IndexedAssignments(assignments, remaining), {"ASTRA": 1, "SOL": 1}, 2)
+                       for index, future in batch]
+        self.assertEqual(results, [(i, i) for i in remaining])
+
+    def test_provider_queue_reaches_other_model_and_preserves_order(self):
+        assignments = [SimpleNamespace(provider_id="ASTRA", index=i) for i in range(30)]
+        assignments.append(SimpleNamespace(provider_id="SOL", index=30))
+        other_started = Event()
+
+        def execute(assignment):
+            if assignment.provider_id == "SOL":
+                other_started.set()
+            elif assignment.index == 0 and not other_started.wait(3):
+                raise TimeoutError("second provider was starved")
+            return assignment.index
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = [(index, future.result())
+                       for _, batch in provider_ordered_batches(
+                           pool, execute, assignments, {"ASTRA": 1, "SOL": 1}, 2)
+                       for index, future in batch]
+        self.assertEqual(results, [(i, i) for i in range(31)])
+
+    def test_provider_queue_validates_capacity_and_empty_plan(self):
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            self.assertEqual(list(provider_ordered_batches(pool, str, [], {}, 1)), [])
+            with self.assertRaises(ValueError):
+                list(provider_ordered_batches(pool, str, [], {"ASTRA": 0}, 1))
+
     def test_snapshot_change_stops_submitting_remaining_assignments(self):
         for ordered in (False, True):
             with self.subTest(ordered=ordered), ThreadPoolExecutor(max_workers=1) as pool:
@@ -64,3 +110,18 @@ class OrderedAssignmentTests(unittest.TestCase):
         with ThreadPoolExecutor(max_workers=1) as pool:
             with self.assertRaises(ValueError):
                 list(ordered_assignment_batches(pool, str, [], 0))
+
+    def test_accepts_single_pass_iterators_with_bounded_lookahead(self):
+        consumed = []
+        def values():
+            for index in range(1000):
+                consumed.append(index)
+                yield index
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            batches = ordered_assignment_batches(pool, lambda value: value, values(), 2)
+            _, first = next(batches)
+            self.assertLessEqual(len(consumed), 4)
+            results = [future.result() for _, future in first]
+            results.extend(future.result() for _, batch in batches for _, future in batch)
+        self.assertEqual(results, list(range(1000)))

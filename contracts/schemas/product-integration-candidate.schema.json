@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Product integration candidates (release scope 8.1, cross-review 8.4)",
+  "oneOf": [
+    {"$ref": "#/$defs/releaseScope"},
+    {"$ref": "#/$defs/crossReview"}
+  ],
+  "$defs": {
+    "releaseScope": {
+      "title": "Product integration candidate (docs/100 8.1 ReleaseScope)",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stage", "baselineCommit", "requirementIds", "acceptanceIds", "devTaskIds", "excludedIds", "policyDigest", "approvalRef"],
+      "properties": {
+        "stage": {"enum": ["M0", "M1", "M2", "M3", "M4", "M5"]},
+        "baselineCommit": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+        "requirementIds": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^PRD-[0-9]{3}$"}},
+        "acceptanceIds": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "devTaskIds": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^DEV-[0-9]{3}$"}},
+        "excludedIds": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "policyDigest": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "approvalRef": {"type": ["string", "null"], "minLength": 1}
+      }
+    },
+    "crossReview": {
+      "title": "Product integration cross-review candidate v0.24 (section 8.4)",
+      "type": "object",
+      "required": ["reviewId", "targetDigests", "findingIds", "diffRefs", "verification", "approval"],
+      "additionalProperties": false,
+      "properties": {
+        "reviewId": {"enum": ["REV-01", "REV-02", "REV-03", "REV-04", "REV-05", "REV-06"]},
+        "targetDigests": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {"pattern": "^docs/[^/]+\\.md$"},
+          "additionalProperties": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+        },
+        "findingIds": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "diffRefs": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "verification": {
+          "type": "object",
+          "required": ["result"],
+          "additionalProperties": false,
+          "properties": {
+            "result": {"enum": ["pass", "fail", "incomplete", "not_run"]},
+            "command": {"type": "string"},
+            "artifactRefs": {"type": "array", "items": {"type": "string"}}
+          }
+        },
+        "approval": {
+          "type": "object",
+          "required": ["state"],
+          "additionalProperties": false,
+          "properties": {
+            "state": {"enum": ["unapproved", "approved", "rejected"]},
+            "approverKind": {"enum": ["human", "ai", "system"]},
+            "approver": {"type": "string", "minLength": 1},
+            "decidedAt": {"type": "string", "minLength": 1}
+          }
+        }
+      }
+    }
+  }
+}

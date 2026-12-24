@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-AF-005",
+  "title": "順序",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-005"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "受理writeは、resetによる廃棄がない限り、受理readにFIFO順で応答する。read受理edgeの更新後にrd_valid/dataを登録。未受理readでvalid=0、data保持。論理データ数を0..DEPTHに保つ。fullとemptyは異domainの観測値なので同時状態だけで異常と判断しない。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "WIDTH=32 DEPTH=8"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "受理writeは、resetによる廃棄がない限り、受理readにFIFO順で応答する。read受理edgeの更新後にrd_valid/dataを登録。未受理readでvalid=0、data保持。論理データ数を0..DEPTHに保つ。fullとemptyは異domainの観測値なので同時状態だけで異常と判断しない。",
+      "timing": "各domainのedgeと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}

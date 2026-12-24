@@ -1,0 +1,49 @@
+{
+  "checks": [
+    {
+      "check": "Workbench ready",
+      "passed": true
+    },
+    {
+      "check": "Dense interval lookup",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry reused",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry invalidated",
+      "passed": true
+    },
+    {
+      "check": "Alternate theme displayed",
+      "passed": true
+    },
+    {
+      "check": "Original theme restored",
+      "passed": true
+    },
+    {
+      "check": "Unprocessed range section restored",
+      "passed": true
+    },
+    {
+      "check": "First range page displayed",
+      "passed": true
+    },
+    {
+      "check": "Next range page displayed",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
+  "sourceFingerprint": "742d6962fdd8aa60bf1d25b0655f0f56b706f5bf78eb7d0f8e62fa78b065b64f",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T06:53:44.908318+00:00"
+}

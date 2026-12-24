@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from time import perf_counter
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from source_index import open_source
+from source_index import Source, open_source, version
 
 
 def run():
@@ -23,9 +23,10 @@ def run():
                 out.write(block)
             out.write(b"\r\nwire tail;\r\n")
         source = open_source(path)
+        column_source = Source(path, version(path.stat()))
         print(platform.system(), platform.python_version(), "bytes", path.stat().st_size,
               "index payload", len(source.pack_index()))
-        reads, spans = [], []
+        reads, spans, columns = [], [], []
         for index in Random(42).sample(range(count // 2, count), 30):
             column = 4 + index * len(token)
             start = perf_counter()
@@ -35,7 +36,11 @@ def run():
             span = source.range_text(1, column, 1, column + len(token))
             spans.append((perf_counter() - start) * 1000)
             assert tail == ["wire tail;"] and span == token
-        for label, values in (("next line", reads), ("random span", spans)):
+            start = perf_counter()
+            page = column_source.columns(1, column, len(token))
+            columns.append((perf_counter() - start) * 1000)
+            assert page["text"] == token
+        for label, values in (("next line", reads), ("random span", spans), ("random column", columns)):
             p95 = sorted(values)[ceil(len(values) * .95) - 1]
             print(f"{label}: n={len(values)} p50={median(values):.3f} "
                   f"p95={p95:.3f} max={max(values):.3f} ms")

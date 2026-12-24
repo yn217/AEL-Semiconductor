@@ -1,0 +1,49 @@
+{
+  "checks": [
+    {
+      "check": "Workbench ready",
+      "passed": true
+    },
+    {
+      "check": "Dense interval lookup",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry reused",
+      "passed": true
+    },
+    {
+      "check": "Mapped geometry invalidated",
+      "passed": true
+    },
+    {
+      "check": "Alternate theme displayed",
+      "passed": true
+    },
+    {
+      "check": "Original theme restored",
+      "passed": true
+    },
+    {
+      "check": "Registered chart loaded",
+      "passed": true
+    },
+    {
+      "check": "Chart revision displayed",
+      "passed": true
+    },
+    {
+      "check": "Registered clock cursor displayed",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "a9e6fbaa0b437427433d35eb9db65929ef7024ecb160537ca95a98837219b381",
+  "sourceFingerprint": "a628968d481d18114ea11785e77f6de54adf951b4fb1152e2c03bb7a77a0c420",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T07:46:10.071337+00:00"
+}

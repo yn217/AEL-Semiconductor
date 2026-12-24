@@ -7,8 +7,8 @@ docs/11 のMVPを実装する。最優先は仕様書とRTL・検証パタンの
 - README.md: 仕様索引、段階
 - docs/01, 05, 11: 要求・受入・タスク
 - docs/03, 07, 21: Workbenchの画面/操作/コンポーネント
-- docs/19 + schemas/: MVPの正規データ契約（旧説明例より優先）
-- docs/20 + api/openapi.json + db/index-v1.sql: API・CLI・索引
+- docs/19 + contracts/schemas/: MVPの正規データ契約（旧説明例より優先）
+- docs/20 + contracts/api/openapi.json + contracts/db/index-v1.sql: API・CLI・索引
 - docs/22 + examples/sync_fifo/specs/fifo.md: 評価回路の正本・期待値
 - docs/27, 29, 30, 32 + tests/contracts/workbench-scenarios.json: ブラウザ実行・比較・レビュー・E2E契約（未実行）
 - docs/33, 34 + tests/contracts/operation-combination-cases.json: 真理値表と動作組合せのM2追加要求（DEV-019/020）。同時、順序、重複、介入、3動作以上を区別。仕様の期待をRTLから補完しない。自動探索は後続。
@@ -19,6 +19,9 @@ docs/11 のMVPを実装する。最優先は仕様書とRTL・検証パタンの
 RTL/仕様原文を非破壊。外部送信は既定無効。秘密情報、生成索引、個人UI設定、巨大ログはコミットしない。外部ライブラリは版/ライセンス/Windows対応を確認。
 UI変更では実操作に基づくライト/ダークのスクリーンショット、左右ジャンプ、複数範囲、Follow、ピン、版競合を確認。生成画像の貼付を実装としない。
 PRには実装範囲、対象ID、実行コマンド、結果、未達/制限、UI証跡を記載。テスト実行不能なら理由を明示。すべてのMUSTを満たすまでリリース完了としない。
+
+## 再編後の構成（DIR-01〜08）
+実装は `src/sael/`（CLI/サーバー/MCP。ルート直下の `sael.py` `serve.py` `sael_mcp.py` は互換ランチャー）、ビューワーは `viewer/` 配下の機能別ディレクトリ、契約は `contracts/`、参照オラクルは `tests/reference/`。新しいビューワーファイルは `viewer_paths.py` の `MOVED` に登録する。旧新パスは `inventory/` の記録と `python tools/dir08_path_map.py show <旧パス>` で確認し、手順は `inventory/MIGRATION-GUIDE.md`。変更後は `python tools/regression_suite.py` を実行し、`not-run` を合格と書かない。
 
 ## 最初の作業
 DEV-001技術スパイク、DEV-002画面シェル、DEV-003同期FIFO fixtureを独立タスクとして開始可能。実装前にschema/OpenAPI/DDLの検証を行い、契約の不整合は修正案を提示。未確定のパーサ・ライセンス・フレームワークを既決と扱わない。

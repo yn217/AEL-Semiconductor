@@ -9,10 +9,10 @@ import sys
 from jsonschema import Draft202012Validator
 
 root = Path(__file__).resolve().parents[1]
-schemas = list((root / "schemas").glob("*.json"))
+schemas = list((root / "contracts/schemas").glob("*.json"))
 for path in schemas:
     Draft202012Validator.check_schema(json.loads(path.read_text(encoding="utf8")))
-api = json.loads((root / "api/openapi.json").read_text(encoding="utf8"))
+api = json.loads((root / "contracts/api/openapi.json").read_text(encoding="utf8"))
 assert api["openapi"].startswith("3.1.")
 assert isinstance(api["paths"], dict) and api["paths"]
 
@@ -54,7 +54,7 @@ def validate_post_allowlist(server_source, document):
     """Check literal POST allowlist entries against the OpenAPI contract."""
     tree = ast.parse(server_source)
     handlers = [node for node in ast.walk(tree)
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "do_POST"]
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "handle_post"]   # do_POST only adds the 500 catch-all around it
     if len(handlers) != 1:
         raise ValueError("Expected one POST handler")
     routes = set()
@@ -74,7 +74,32 @@ def validate_post_allowlist(server_source, document):
         raise ValueError("POST routes missing from OpenAPI: " + ", ".join(missing))
 
 
-validate_post_allowlist((root / "serve.py").read_text(encoding="utf8"), api)
+validate_post_allowlist((root / "src/sael/server/app.py").read_text(encoding="utf8"), api)
+
+
+def validate_get_routes(server_source, document):
+    """Check literal GET /api/v1/ routes in respond() against the OpenAPI contract."""
+    tree = ast.parse(server_source)
+    handlers = [node for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "respond"]
+    if len(handlers) != 1:
+        raise ValueError("Expected one GET respond handler")
+    routes = set()
+    for node in ast.walk(handlers[0]):
+        if (isinstance(node, ast.Compare) and len(node.ops) == 1
+                and isinstance(node.ops[0], ast.Eq)
+                and isinstance(node.comparators[0], ast.Constant)
+                and isinstance(node.comparators[0].value, str)
+                and node.comparators[0].value.startswith("/api/v1/")):
+            routes.add(node.comparators[0].value)
+    if not routes:
+        raise ValueError("GET /api/v1/ routes were not found")
+    missing = sorted(route for route in routes if "get" not in document["paths"].get(route, {}))
+    if missing:
+        raise ValueError("GET routes missing from OpenAPI: " + ", ".join(missing))
+
+
+validate_get_routes((root / "src/sael/server/app.py").read_text(encoding="utf8"), api)
 operation_ids = set()
 for route, methods in api["paths"].items():
     for method, operation in methods.items():
@@ -88,7 +113,7 @@ for route, methods in api["paths"].items():
         assert all(p.get("required") is True for p in parameters), route
 db = sqlite3.connect(":memory:")
 try:
-    db.executescript((root / "db/index-v1.sql").read_text(encoding="utf8"))
+    db.executescript((root / "contracts/db/index-v1.sql").read_text(encoding="utf8"))
     assert db.execute("PRAGMA foreign_keys").fetchone()[0] == 1
     assert db.execute("PRAGMA foreign_key_check").fetchall() == []
 finally:

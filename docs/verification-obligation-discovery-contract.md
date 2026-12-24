@@ -48,3 +48,13 @@ tests/contracts/verification-discovery-cases.jsonの32件は設計契約。正�
 
 ## v0.32 条件分割・高次探索
 [詳細契約](condition-partition-exploration-contract.md)。整数区間、骨格、transaction同一性、枝刈り、FIFO例を追加。参照計算10ベクタ照合成功、Node runner全体・意味試験26件は未実行。正式統合未済。
+## SourceUnit 棚卸しの実行時制限
+
+`source-inventory` は仕様を分割読み込みし、アンカーの区間索引で包含・重複を判定する。同一snapshotの結果を最大2成果物まで再利用し、取得時に原文の版を再検査する。メモリ内の棚卸しは20万行・128 MiBまでとする。単一行が読込窓を超える場合は422を返す。制限を超える資料は未処理として扱う。検査は `test_inventory_scale.py` を使用する。
+
+Workbench の「ツール → 原文棚卸し」から仕様書と状態を選択し、原文範囲へ移動できる。API の任意の `disposition` は `extracted`、`partial`、`unprocessed` を受け付ける。集計値は仕様書全体の値を返し、ページは選択状態に限定する。カーソルは状態を含む検索条件に結び付く。抽出状態は承認や検証実行の状態とは独立する。
+
+## 観点一覧の参照実装
+
+Workbench の「ツール → 検証計画」と GET /api/v1/verification-plan は leaf 要求の受入条件×17観点を表示する。登録義務由来の状態と独立した適用判定台帳の状態を区別する。分母は受入条件数×17。
+GET/POST /api/v1/plan-assessment は要求・受入条件・観点・プロファイル・snapshot をキーにローカル台帳を記録する。候補保存には解決済み要求アンカーと理由が必要。別の自己申告者による承認・却下を履歴に追記し、競合する版の書込を拒否する。承認済みの適用・対象外だけを台帳の判定済みに数える。旧 snapshot の判定は引き継がない。本人認証、条件分割の網羅性、検証実行の合格は保証しない。

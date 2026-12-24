@@ -1,0 +1,76 @@
+"""REM-042 durable verification-generation queue (library; no model call, no Core/API wiring).
+
+Persists docs/81 §7.3 generation targets over exploration_queue (candidate DDL, SQLite file) so a stop
+mid-run, an expired lease or a stale snapshot never loses or double-counts a target. Valid candidates end
+in `needs_review`; nothing is approved here. Timestamps are caller-supplied UTC strings.
+"""
+import json
+
+import exploration_queue as q
+from ai_verification_generation import BATCH_LIMIT, MAX_ATTEMPTS, validate_candidate
+
+QueueError = q.QueueError
+
+
+def start_run(conn, run, keys, now, page_size=BATCH_LIMIT * 10):
+    """Register targets page by page; the run's `total` is the known denominator."""
+    q.create_run(conn, dict(run, total=str(len(keys))), now)
+    for start in range(0, len(keys), page_size):
+        chunk = keys[start:start + page_size]
+        q.save_page(conn, run['runId'], str(start), [(str(start + i), k) for i, k in enumerate(chunk)],
+                    str(start + len(chunk)), start + len(chunk) == len(keys), now)
+
+
+def process_batch(conn, run_id, token, now, lease_until, respond, anchors, max_attempts=MAX_ATTEMPTS, limit=BATCH_LIMIT):
+    """Lease up to `limit` targets, call respond(keys) -> {key: [candidates] | {'refused'|'error': why}}.
+
+    A target without a valid candidate is committed failed and re-queued until max_attempts.
+    Returns the processed keys.
+    """
+    leased = []
+    for n in range(limit):
+        item = q.acquire(conn, run_id, f'{token}-{n}', now, lease_until)
+        if item is None:
+            break
+        leased.append(item)
+    if not leased:
+        return []
+    responses = respond([i['targetKey'] for i in leased])
+    for item in leased:
+        key = item['targetKey']
+        resp = responses.get(key)
+        reason, good = None, []
+        if resp is None:
+            reason = 'missing from model response'
+        elif isinstance(resp, dict) and ('refused' in resp or 'error' in resp):
+            reason = 'refused: %s' % resp['refused'] if 'refused' in resp else 'failed: %s' % resp['error']
+        elif not isinstance(resp, list) or not resp:
+            reason = 'empty response'
+        else:
+            bad = set()
+            for c in resp:
+                errs = validate_candidate(c, key, anchors.get(key, set()))
+                bad.update(errs)
+                if not errs:
+                    good.append(c)
+            if not good:
+                reason = 'no valid candidate: ' + '; '.join(sorted(bad))
+        try:
+            if good:
+                q.commit_item(conn, run_id, key, item['leaseToken'], 'needs_review', now, json.dumps(good, sort_keys=True))
+            else:
+                q.commit_item(conn, run_id, key, item['leaseToken'], 'failed', now, json.dumps({'reason': reason}))
+                if item['attempt'] < max_attempts:
+                    q.retry(conn, run_id, key, now)
+        except QueueError:
+            pass  # lease lost or run stale: the late result changes nothing
+    return [i['targetKey'] for i in leased]
+
+
+def counts(conn, run_id):
+    p = q.progress(conn, run_id)
+    done = p['items'].get('needs_review', 0)
+    total = p['total']
+    return dict(targetsRegistered=sum(p['items'].values()), enumerationComplete=p['exhausted'], targetsProcessed=done,
+                unprocessed=None if total is None else int(total) - done, byState=p['items'], humanApproved=0,
+                obligationsSatisfied=None, partial=total is None or int(total) - done > 0)

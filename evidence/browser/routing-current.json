@@ -1,0 +1,30 @@
+{
+  "scope": "Local planning-only provider fixture",
+  "checks": [
+    {
+      "check": "File selector contains planned RTL",
+      "passed": true
+    },
+    {
+      "check": "Assigned provider is shown",
+      "passed": true
+    },
+    {
+      "check": "Assigned byte count is shown",
+      "passed": true
+    },
+    {
+      "check": "Provider totals are shown",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+  "viewport": [
+    782,
+    846
+  ],
+  "sourceFingerprint": "18d86c8826d2a4e8024a65509531d00f555becfc45b529b95d317c0bf7c0dafd",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-22T04:53:24.819204+00:00"
+}

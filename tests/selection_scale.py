@@ -26,7 +26,9 @@ def main():
         rows.append(dict(id=f"ANC-{i}", kind="Anchor", artifact="RTL", valid=True,
                          snapshot=dict(span=dict(startLine=line, startColumn=col,
                                                  endLine=line + 1, endColumn=col))))
+    start = time.perf_counter()
     index = BrowseIndex(rows)
+    browse_build_ms = (time.perf_counter() - start) * 1000
     tracemalloc.start()
     start = time.perf_counter()
     index.selection_page("RTL", 1, 1, 2, 1)
@@ -41,8 +43,10 @@ def main():
         samples.append((time.perf_counter() - start) * 1000)
     samples.sort()
     print(json.dumps(dict(platform=platform.platform(), python=platform.python_version(),
-        anchors=args.anchors, samples=args.samples, buildMsWithTracing=round(build_ms, 2),
-        indexRetainedBytes=retained, indexPeakBytes=peak, p50Ms=round(samples[(len(samples)-1)//2], 4),
+        anchors=args.anchors, samples=args.samples, browseBuildMs=round(browse_build_ms, 2),
+        firstSelectionMsWithTracing=round(build_ms, 2),
+        selectionIndexBuilt="RTL" in index.selection_indexes,
+        selectionRetainedBytes=retained, selectionPeakBytes=peak, p50Ms=round(samples[(len(samples)-1)//2], 4),
         p95Ms=round(samples[min(len(samples)-1, (95*len(samples)+99)//100-1)], 4),
         maxMs=round(samples[-1], 4)), ensure_ascii=False, indent=2))
 

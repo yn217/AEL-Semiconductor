@@ -1,0 +1,179 @@
+{
+  "snapshotId": "a023dbe8596813c96ab05686f10d97a4c64940693c6e0a7d2812cbdf7939e288",
+  "browser": "159.0.4402.55",
+  "channel": "msedge",
+  "implementationBaseCommit": "60f4103be718a565e8e0e6998aa608fee806a8bf",
+  "interactiveReadyMs": 1983.6000000238419,
+  "startupBenchmark": {
+    "snapshotId": "a023dbe8596813c96ab05686f10d97a4c64940693c6e0a7d2812cbdf7939e288",
+    "browser": "159.0.4402.55",
+    "channel": "msedge",
+    "os": "Windows-10-10.0.19045-SP0",
+    "viewport": [
+      1920,
+      1080
+    ],
+    "devicePixelRatio": 1,
+    "scope": "Fresh pages in one context; warm browser and published index permitted. Navigation to hydrated two-pane readiness.",
+    "attempts": 30,
+    "failures": [],
+    "summary": {
+      "samples": 30,
+      "p50Ms": 633.1000000238419,
+      "p95Ms": 1400,
+      "maxMs": 1507.7999999523163
+    },
+    "rawMs": [
+      1327.2000000476837,
+      1507.7999999523163,
+      1337.1999999284744,
+      1400,
+      1296.8000000715256,
+      1019.8999999761581,
+      883,
+      1140.8999999761581,
+      1252.6999999284744,
+      1164.3999999761581,
+      998.8999999761581,
+      961.2999999523163,
+      812.5,
+      702.8999999761581,
+      633.1000000238419,
+      641.5,
+      592.2999999523163,
+      612.8000000715256,
+      529.0999999046326,
+      521.1000000238419,
+      517.0999999046326,
+      489.5,
+      512.3999999761581,
+      445.6999999284744,
+      467.5,
+      421.90000009536743,
+      289.39999997615814,
+      259.60000002384186,
+      293.60000002384186,
+      276.10000002384186
+    ]
+  },
+  "os": "Windows-10-10.0.19045-SP0",
+  "viewport": [
+    1920,
+    1080
+  ],
+  "selectionToSpecPaint": {
+    "samples": 2,
+    "p50Ms": 44.300000071525574,
+    "p95Ms": 193.60000002384186,
+    "maxMs": 193.60000002384186
+  },
+  "selectionToApprovedRTLPaint": {
+    "samples": 2,
+    "p50Ms": 137,
+    "p95Ms": 193.89999997615814,
+    "maxMs": 193.89999997615814
+  },
+  "selectionToBothPanesPaint": {
+    "samples": 2,
+    "p50Ms": 137,
+    "p95Ms": 194,
+    "maxMs": 194
+  },
+  "scrollWindowToPaint": {
+    "samples": 2,
+    "p50Ms": 36.300000071525574,
+    "p95Ms": 55.89999997615814,
+    "maxMs": 55.89999997615814
+  },
+  "rawMs": {
+    "selection": {
+      "spec": [
+        44.300000071525574,
+        193.60000002384186
+      ],
+      "rtl": [
+        137,
+        193.89999997615814
+      ],
+      "total": [
+        137,
+        194
+      ]
+    },
+    "scrollWindow": [
+      36.300000071525574,
+      55.89999997615814
+    ]
+  },
+  "firstPass": null,
+  "selectionScope": "First samples+2 selectable scale IDs, after two warmups",
+  "jsHeapBefore": {
+    "usedSize": 9423356,
+    "totalSize": 16019456,
+    "embedderHeapUsedSize": 7619072,
+    "backingStorageSize": 771121
+  },
+  "jsHeapAfter": {
+    "usedSize": 11237420,
+    "totalSize": 16805888,
+    "embedderHeapUsedSize": 16827344,
+    "backingStorageSize": 797645
+  },
+  "domCounters": {
+    "documents": 5,
+    "nodes": 6139,
+    "jsEventListeners": 925
+  },
+  "paneGeometry": {
+    "#rtl": {
+      "height": 561.640625,
+      "clientHeight": 562,
+      "scrollHeight": 1481
+    },
+    "#links": {
+      "height": 41,
+      "clientHeight": 40,
+      "scrollHeight": 40
+    },
+    "#workspace": {
+      "height": 739.875,
+      "clientHeight": 740,
+      "scrollHeight": 740
+    },
+    "#trace-dock": {
+      "height": 40.4375,
+      "clientHeight": 38,
+      "scrollHeight": 38
+    },
+    "#work-area": {
+      "height": 739.875,
+      "clientHeight": 740,
+      "scrollHeight": 740
+    },
+    "body>header": {
+      "height": 50,
+      "clientHeight": 49,
+      "scrollHeight": 49
+    },
+    "#work-guide": {
+      "height": 43.4375,
+      "clientHeight": 41,
+      "scrollHeight": 41
+    },
+    "#work-commands": {
+      "height": 59.578125,
+      "clientHeight": 59,
+      "scrollHeight": 59
+    },
+    "body>footer": {
+      "height": 48.796875,
+      "clientHeight": 48,
+      "scrollHeight": 48
+    }
+  },
+  "longTasks": {
+    "count": 7,
+    "maxMs": 297
+  },
+  "scope": "Approved automatic follow; two animation frames after DOM commit; local HTTP included"
+}

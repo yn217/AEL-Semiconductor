@@ -1,0 +1,150 @@
+// Presents the Core UVM environment view; never judges. Unknown/absent values show as 未判定, not as a value.
+const UNDECIDED = '未判定'
+const shown = (v) => (v === null || v === undefined || v === 'unknown' || v === '' ? UNDECIDED : String(v))
+
+export function acceptUvmEnvironmentResponse(result, snapshot, source) {
+  if (!result || typeof result !== 'object' || result.state !== 'ready' || !result.static || !result.runtime ||
+      !Array.isArray(result.static.tree) || !Array.isArray(result.runtime.components)) return { ok: false, reason: 'invalid' }
+  if (result.snapshotId !== snapshot || (source && result.sourceId !== source)) return { ok: false, reason: 'version-mismatch' }
+  return { ok: true }
+}
+
+const add = (doc, parent, tag, text, data = {}) => {
+  const el = doc.createElement(tag)
+  el.textContent = text
+  Object.assign(el.dataset, data)
+  parent.append(el)
+  return el
+}
+
+function jumpButton(doc, parent, span, stale, jump) {
+  const b = add(doc, parent, 'button', span ? '原文へ' : '原文: 根拠なし', { jump: 'source' })
+  b.disabled = !span || stale
+  b.onclick = () => { if (span && !stale) jump(span) }
+}
+
+function staticNodes(doc, parent, nodes, selected, onSelect, depth = 0) {
+  for (const n of nodes) {
+    const label = n.classId ? `${n.instanceName ?? '(top)'} : ${n.classId}` : `${shown(n.instanceName)} : ${n.declaredType ?? UNDECIDED}`
+    const id = `${depth}:${n.classId ?? n.declaredType}:${n.instanceName ?? ''}:${n.span?.startLine ?? ''}`
+    const el = add(doc, parent, 'div', label + (n.quality === 'static_candidate' ? ' (候補)' : n.quality === 'unknown' ? ` (${UNDECIDED})` : ` (${n.quality})`),
+      { node: id, quality: n.quality, selected: String(selected === id) })
+    el.onclick = () => onSelect({ id, node: n })
+    staticNodes(doc, parent, n.children || [], selected, onSelect, depth + 1)
+  }
+}
+
+function connectionRow(doc, parent, c) {
+  const unresolved = c.status === 'unresolved'
+  const el = add(doc, parent, 'div', `${shown(c.fromPort)} → ${shown(c.toPort)} [${unresolved ? '未解決' : c.status ?? '静的候補'}]`,
+    { row: 'connection', status: c.status ?? 'static_candidate' })
+  for (const cand of c.candidates || []) {
+    add(doc, el, 'div', `候補: ${cand.fromPort} → ${shown(cand.toPort)}`, { row: 'connection-candidate' })
+  }
+}
+
+function detail(doc, host, selection, view, tab, stale, jump) {
+  host.replaceChildren()
+  if (!selection) { add(doc, host, 'p', 'componentを選択してください', { empty: 'true' }); return }
+  if (tab === 'runtime') {
+    const d = view.runtime.details?.[selection.id]
+    if (!d) { add(doc, host, 'p', `${UNDECIDED}: 詳細なし`); return }
+    add(doc, host, 'div', `宣言型: ${shown(d.declaredClass)}`, { field: 'declared' })
+    add(doc, host, 'div', `実型: ${shown(d.actualClass)}`, { field: 'actual' })
+    add(doc, host, 'div', `active/passive: ${shown(d.activeMode)}`, { field: 'mode' })
+    add(doc, host, 'div', `phase: ${d.phases.length ? d.phases.map(p => p.name).join(',') : UNDECIDED}`, { field: 'phase' })
+    add(doc, host, 'div', `接続状態: ${shown(d.connectionState)}`, { field: 'connection-state' })
+    for (const c of d.connections) connectionRow(doc, host, c)
+    add(doc, host, 'div', `関連checkpoint: ${d.checkpoints.length ? d.checkpoints.map(c => c.checkpointId).join(',') : UNDECIDED}`, { field: 'checkpoint' })
+    jumpButton(doc, host, d.source ? { sourceId: view.sourceId, ...d.source } : null, stale, jump)
+    return
+  }
+  const n = selection.node
+  const cls = n.classId ? view.static.classes.find(c => c.id === n.classId) : null
+  add(doc, host, 'div', `宣言型: ${cls ? cls.id : shown(n.declaredType)}`, { field: 'declared' })
+  add(doc, host, 'div', `実型: ${UNDECIDED} (静的解析では確定しない)`, { field: 'actual' })
+  add(doc, host, 'div', `phase: ${cls && cls.phases.length ? cls.phases.map(p => p.name).join(',') : UNDECIDED}`, { field: 'phase' })
+  for (const c of view.static.connections.filter(c => cls && c.owner === cls.id)) {
+    connectionRow(doc, host, { fromPort: c.fromPort, toPort: c.toPort })
+  }
+  add(doc, host, 'div', `関連checkpoint: ${UNDECIDED} (run選択が必要)`, { field: 'checkpoint' })
+  jumpButton(doc, host, n.span || cls?.span ? { sourceId: view.sourceId, ...(n.span || cls.span) } : null, stale, jump)
+}
+
+export function renderUvmEnvironment(doc, host, view, state, { current, source, jump = () => {}, onSelect = () => {}, onTab = () => {}, onRun = () => {} }) {
+  host.replaceChildren()
+  const stale = !view || view.snapshotId !== current || (source && view.sourceId !== source)
+  const tabs = add(doc, host, 'div', '')
+  for (const [key, label] of [['static', '静的'], ['runtime', '実行時']]) {
+    const b = add(doc, tabs, 'button', label, { tab: key, active: String(state.tab === key) })
+    b.onclick = () => onTab(key)
+  }
+  if (!view) return
+  const pane = add(doc, host, 'div', '', { pane: state.tab })
+  if (state.tab === 'runtime') {
+    const input = add(doc, pane, 'input', '', { field: 'run' })
+    input.value = state.run || ''
+    input.onchange = () => onRun(input.value)
+    const rt = view.runtime
+    if (rt.status !== 'ok') {
+      add(doc, pane, 'p', `${UNDECIDED}: ${rt.reason}`, { runtimeStatus: rt.status })
+    } else {
+      for (const c of rt.components) {
+        const el = add(doc, pane, 'div', `${c.path} : ${shown(c.declaredClass)}${c.overridden ? ' → ' + shown(c.actualClass) : ''}`,
+          { node: c.path, selected: String(state.selected?.id === c.path) })
+        el.onclick = () => onSelect({ id: c.path })
+      }
+    }
+  } else {
+    if (view.status !== 'ok') add(doc, pane, 'p', `${UNDECIDED}: ${view.reason}`)
+    staticNodes(doc, pane, view.static.tree, state.selected?.id, onSelect)
+  }
+  detail(doc, add(doc, host, 'div', '', { panel: 'detail' }), state.selected, view, state.tab, stale, (span) => jump(span))
+}
+
+export function setupUvmEnvironment(button, { request, snapshot, sourceId, currentSnapshot = () => snapshot.snapshotId, jump }) {
+  const dialog = document.createElement('dialog')
+  dialog.id = 'uvm-environment-view'
+  dialog.className = 'decision-preview'
+  dialog.setAttribute('aria-label', 'UVM環境')
+  dialog.innerHTML = '<header><strong>UVM環境</strong><button data-ue-reload>再読込</button><button data-close>閉じる</button></header>' +
+    '<p role="status" data-ue-status></p><div data-ue-body></div>'
+  document.body.append(dialog)
+  const status = dialog.querySelector('[data-ue-status]')
+  const body = dialog.querySelector('[data-ue-body]')
+  const state = { tab: 'static', selected: null, run: '' }
+  let view = null
+  let active = null
+  const draw = () => renderUvmEnvironment(document, body, view, state, {
+    current: currentSnapshot(), source: sourceId,
+    jump: (span) => { dialog.dataset.ueJump = `${span.sourceId}:${span.startLine}`; jump?.(span) },
+    onSelect: (s) => { state.selected = s; draw() },
+    onTab: (t) => { state.tab = t; state.selected = null; draw() },
+    onRun: (r) => { state.run = r.trim(); load() }
+  })
+  const load = async () => {
+    active?.abort()
+    const controller = active = new AbortController()
+    const asked = currentSnapshot()
+    status.textContent = '取得中…'
+    dialog.dataset.ueStale = 'true'
+    try {
+      const query = state.run ? '?run=' + encodeURIComponent(state.run) : ''
+      const response = await request(`/api/uvm-environment/${asked}/${sourceId}${query}`, { signal: controller.signal })
+      if (!response.ok) throw new Error(response.status === 409 ? 'スナップショットを再読込してください' : '取得できません')
+      const data = await response.json()
+      if (controller.signal.aborted || asked !== currentSnapshot()) return
+      if (!acceptUvmEnvironmentResponse(data, asked, sourceId).ok) throw new Error('版が一致しない応答を破棄しました')
+      view = data
+      dialog.dataset.ueVersion = data.snapshotId
+      dialog.dataset.ueStale = 'false'
+      status.textContent = data.status === 'ok' ? `取得済み (profile ${data.profileId})` : `${UNDECIDED}: ${data.reason || ''}`
+      draw()
+    } catch (error) {
+      if (error.name !== 'AbortError') { view = null; status.textContent = error.message; body.replaceChildren() }
+    }
+  }
+  dialog.querySelector('[data-close]').onclick = () => dialog.close()
+  dialog.querySelector('[data-ue-reload]').onclick = load
+  button.onclick = () => { dialog.showModal(); load() }
+}

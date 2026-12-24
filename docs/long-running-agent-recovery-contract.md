@@ -23,3 +23,6 @@ pauseは新規dispatch停止、in-flight完了を受入れるdrain pauseかtoken
 RunStatus=running/partial/paused/blocked/canceled/needs_review/scoped_complete/stale/error。全target inventory/frontier確定、すべての必須role/laneで有効結果、未決/失敗/未処理なし、レビュー方針成立の場合だけscoped_complete。未知仕様の完全性は主張しない。残り=既知対象数−一意有効処理対象数（未展開分母は率null）、別に未承認・不足・実行PASSを表示。UIは対象キー台帳、現在worker/lease、attempt履歴、retry理由、依存blocked、費用予約/精算/不明、再開位置、入力版、許可期限、停止/再開操作。例: 120対象で50件処理したら残70件、50出力が40対象なら残80件。1件停止でも独立対象が継続。RPO/RTO、処理throughput、二重採用、消失件数、再開時間/費用は実fault injection後に測定。正式schema/API/DDL未確定。
 ## 12. 受入
 合成in-memory対象台帳で部分batch、冪等採用、lease fencing、復旧再queue、依存と予算判定を参考試験。実DB transaction、プロセスkill、外部provider/課金、分散clock/lease、独立評価、GUIは未実施。参照試験は永続性・exactly-onceを実証しない。
+大規模RTLタスクのチェックポイントでは、未処理範囲を既存の範囲位置索引で
+解決する。保存順と重複を保持し、座標とdigestが一致しない範囲は拒否する。
+索引が利用できない並び順では必要なIDのみを走査する。

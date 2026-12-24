@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {RecordStore} from '../viewer/record-store.mjs'
+import {RecordStore} from '../viewer/state/record-store.mjs'
 const rows=Array.from({length:100000},(_,i)=>({id:'A'+i,kind:'Anchor',artifact:'F'+(i%100)}))
 rows.push({id:'P',kind:'VerificationPattern',requirements:['R']},
   {id:'F1',kind:'Artifact',artifactKind:'rtl'})
@@ -28,6 +28,13 @@ db.set('RTL-FIFO',{id:'RTL-FIFO',title:'FIFO write guard',kind:'Artifact',artifa
 assert.equal((await db.searchDestinations(['rtl'],'writ',()=>true))[0].id,'RTL-FIFO')
 assert.equal((await db.searchDestinations(['rtl'],'rtl-f',()=>true))[0].id,'RTL-FIFO')
 const cached=db.searchIndexes.get('rtl')
+db.set('P2',{id:'P2',kind:'VerificationPattern',title:'Pattern',requirements:['R']})
+assert.equal(db.searchIndexes.get('rtl'),cached)
+db.set('RTL-FIFO',{id:'RTL-FIFO',title:'FIFO write guard',kind:'Artifact',artifactKind:'rtl',revision:2})
+assert.equal(db.searchIndexes.get('rtl'),cached)
+assert.equal((await db.searchDestinations(['rtl'],'writ',()=>true))[0].revision,2)
+db.delete('P2')
+assert.equal(db.searchIndexes.get('rtl'),cached)
 db.set('ANC-NEW',{id:'ANC-NEW',kind:'Anchor',artifact:'RTL-FIFO'})
 assert.equal(db.searchIndexes.get('rtl'),cached)
 assert.equal((await db.searchDestinations(['rtl'],'writ',()=>true))[0].id,'RTL-FIFO')
@@ -37,4 +44,30 @@ assert.deepEqual(await db.searchDestinations(['rtl'],'fifo',()=>true,()=>false),
 db.delete('RTL-FIFO')
 assert.equal(db.searchIndexes.size,0)
 assert.deepEqual(await db.searchDestinations(['rtl'],'writ',()=>true),[])
+const large=new RecordStore(Array.from({length:5000},(_,i)=>({
+  id:'RTL-'+i,kind:'Artifact',artifactKind:'rtl',title:'signal '+i
+})))
+setTimeout(()=>large.set('P',{id:'P',kind:'VerificationPattern',title:'new pattern'}),0)
+assert.equal((await large.searchDestinations(['rtl'],'signal 4999',()=>true))[0].id,'RTL-4999')
+const rtlIndex=large.searchIndexes.get('rtl')
+large.set('P',{id:'P',kind:'VerificationPattern',title:'renamed pattern'})
+assert.equal(large.searchIndexes.get('rtl'),rtlIndex)
+large.set('RTL-4999',{id:'RTL-4999',kind:'Artifact',artifactKind:'rtl',title:'renamed signal'})
+assert.equal(large.searchIndexes.has('rtl'),false)
+assert.equal((await large.searchDestinations(['rtl'],'renamed',()=>true))[0].id,'RTL-4999')
+// Clearing a snapshot must also invalidate searches still building an index.
+const clearing=new RecordStore(Array.from({length:5000},(_,i)=>({
+  id:'F'+i,kind:'Artifact',artifactKind:'rtl',title:'fifo '+i
+})))
+clearing.set('A',{id:'A',kind:'Anchor',artifact:'F0'})
+clearing.set('P',{id:'P',kind:'VerificationPattern',requirements:['R']})
+const pending=clearing.searchDestinations(['rtl'],'fifo',()=>true)
+clearing.clear()
+assert.deepEqual(await pending,[])
+assert.equal(clearing.size,0)
+assert.equal([...clearing.anchorsFor('F0')].length,0)
+assert.equal([...clearing.patternsFor('R')].length,0)
+assert.equal([...clearing.destinationsFor(['rtl'])].length,0)
+clearing.set('NEW',{id:'NEW',kind:'Artifact',artifactKind:'rtl',title:'fifo new'})
+assert.equal((await clearing.searchDestinations(['rtl'],'fifo',()=>true))[0].id,'NEW')
 console.log('Record store: PASS')

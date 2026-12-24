@@ -1,0 +1,40 @@
+{
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "lines": 100000,
+  "rangesPerTrial": 256,
+  "trials": 30,
+  "separate": {
+    "samples": 30,
+    "requiredSamples": 30,
+    "counts": {
+      "success": 30,
+      "failed": 0,
+      "timeout": 0,
+      "interrupted": 0,
+      "unverified": 0
+    },
+    "p50Ms": 511.48960005957633,
+    "p95Ms": 580.2835000213236,
+    "p99Ms": 824.9614000087604,
+    "maxMs": 824.9614000087604,
+    "verdict": "no_goal"
+  },
+  "scoped": {
+    "samples": 30,
+    "requiredSamples": 30,
+    "counts": {
+      "success": 30,
+      "failed": 0,
+      "timeout": 0,
+      "interrupted": 0,
+      "unverified": 0
+    },
+    "p50Ms": 189.32320002932101,
+    "p95Ms": 227.1202999399975,
+    "p99Ms": 270.24290000554174,
+    "maxMs": 270.24290000554174,
+    "verdict": "no_goal"
+  },
+  "scope": "Separate public coordinate calls vs scoped reads; warm local file and coordinate cache; no HTTP or browser"
+}

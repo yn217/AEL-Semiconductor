@@ -1,0 +1,245 @@
+{
+  "checks": [
+    {
+      "check": "Failed link metadata retains safe unhighlighted source",
+      "passed": true
+    },
+    {
+      "check": "Failed link metadata offers retry",
+      "passed": true
+    },
+    {
+      "check": "Markdown list and emphasis retain source mapping",
+      "passed": true
+    },
+    {
+      "check": "RTL worker transfers packed tokens",
+      "passed": true
+    },
+    {
+      "check": "Packed RTL tokens render identically",
+      "passed": true
+    },
+    {
+      "check": "Candidate requires explicit action",
+      "passed": true
+    },
+    {
+      "check": "RTL candidate source",
+      "passed": true
+    },
+    {
+      "check": "Candidate labelled unapproved",
+      "passed": true
+    },
+    {
+      "check": "Both comparison panes visible",
+      "passed": true
+    },
+    {
+      "check": "Independent scroll containers",
+      "passed": true
+    },
+    {
+      "check": "Specification scrolling preserves RTL position",
+      "passed": true
+    },
+    {
+      "check": "Workspace remains visible",
+      "passed": true
+    },
+    {
+      "check": "Registered trace endpoints",
+      "passed": true
+    },
+    {
+      "check": "Stacked comparison geometry",
+      "passed": true
+    },
+    {
+      "check": "Mobile orientation label",
+      "passed": true
+    },
+    {
+      "check": "Global trace state filter",
+      "passed": true
+    },
+    {
+      "check": "Version comparison searches RTL files",
+      "passed": true
+    },
+    {
+      "check": "Missing impact baseline explained",
+      "passed": true
+    },
+    {
+      "check": "Follow initially enabled",
+      "passed": true
+    },
+    {
+      "check": "Follow disabled",
+      "passed": true
+    },
+    {
+      "check": "Follow enabled",
+      "passed": true
+    },
+    {
+      "check": "Theme switched",
+      "passed": true
+    },
+    {
+      "check": "Theme restored",
+      "passed": true
+    },
+    {
+      "check": "RTL pinned",
+      "passed": true
+    },
+    {
+      "check": "RTL unpinned",
+      "passed": true
+    },
+    {
+      "check": "Pattern comparison opened",
+      "passed": true
+    },
+    {
+      "check": "Comparison checkpoint available",
+      "passed": true
+    },
+    {
+      "check": "Comparison SVA selected",
+      "passed": true
+    },
+    {
+      "check": "Checkpoint evidence state rendered",
+      "passed": true
+    },
+    {
+      "check": "Pattern cards rendered",
+      "passed": true
+    },
+    {
+      "check": "Checkpoint selected",
+      "passed": true
+    },
+    {
+      "check": "SVA source rendered",
+      "passed": true
+    },
+    {
+      "check": "Return to pattern",
+      "passed": true
+    },
+    {
+      "check": "RTL outline opened",
+      "passed": true
+    },
+    {
+      "check": "RTL outline source module",
+      "passed": true
+    },
+    {
+      "check": "RTL outline navigated",
+      "passed": true
+    },
+    {
+      "check": "Decision preview first page",
+      "passed": true
+    },
+    {
+      "check": "Decision gap rows only",
+      "passed": true
+    },
+    {
+      "check": "Decision filter applies across pages",
+      "passed": true
+    },
+    {
+      "check": "Decision multi-cell selection",
+      "passed": true
+    },
+    {
+      "check": "Decision column resize",
+      "passed": true
+    },
+    {
+      "check": "Decision preview pagination",
+      "passed": true
+    },
+    {
+      "check": "Decision cell linked RTL candidate",
+      "passed": true
+    },
+    {
+      "check": "Symmetric interaction matrix",
+      "passed": true
+    },
+    {
+      "check": "Interaction timeline",
+      "passed": true
+    },
+    {
+      "check": "Horizontal timing phases",
+      "passed": true
+    },
+    {
+      "check": "Binary expectation waveform available",
+      "passed": true
+    },
+    {
+      "check": "Waveform sample opens evidence",
+      "passed": true
+    },
+    {
+      "check": "Timing signal filter",
+      "passed": true
+    },
+    {
+      "check": "Interaction source evidence",
+      "passed": true
+    },
+    {
+      "check": "Related range buttons available",
+      "passed": true
+    },
+    {
+      "check": "Related range navigation highlights source",
+      "passed": true
+    },
+    {
+      "check": "Specification table cell available",
+      "passed": true
+    },
+    {
+      "check": "Specification cell selected",
+      "passed": true
+    },
+    {
+      "check": "Specification cell related anchors",
+      "passed": true
+    },
+    {
+      "check": "Multiline source jump highlights every intersecting line",
+      "passed": true
+    },
+    {
+      "check": "Registered specification link rendered",
+      "passed": true
+    },
+    {
+      "check": "Registered specification link opens RTL tab",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "2611662cdd94c9c2a1457d626f7120bb9d745632b83efd77bb6187b19006490d",
+  "sourceFingerprint": "e0e828464648a8173993f64acb0b1ac2c97a6c6d5b68db6a1b526595ca8c5452",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T00:38:38.739533+00:00"
+}

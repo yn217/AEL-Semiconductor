@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-SVA",
+  "title": "verif/async_fifo_sva.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "sva",
+  "path": "verif/async_fifo_sva.sv",
+  "contentHash": "436db35b736bd550c6e0317a61c131ea2437fb4f46f001db072dc795a2b0e31b",
+  "profiles": [
+    "default"
+  ]
+}

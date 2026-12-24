@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "solver-reachability-candidate.schema.json",
+  "description": "Candidate (not part of record.schema.json) query composition for docs/91 8.3.",
+  "type": "object",
+  "required": ["id", "kind", "snapshotId", "profileId", "variables", "queries"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {"type": "string", "minLength": 1},
+    "kind": {"enum": ["satisfiability", "overlap", "gap", "equivalence", "inclusion", "expectation_conflict"]},
+    "snapshotId": {"type": "string", "minLength": 1},
+    "profileId": {"type": "string", "minLength": 1},
+    "variables": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {"type": "object", "required": ["type"], "additionalProperties": false,
+           "properties": {"type": {"const": "Bool"}}},
+          {"type": "object", "required": ["type", "min", "max"], "additionalProperties": false,
+           "properties": {"type": {"const": "Int"}, "min": {"type": "integer"}, "max": {"type": "integer"}}},
+          {"type": "object", "required": ["type", "width"], "additionalProperties": false,
+           "properties": {"type": {"const": "Bits"}, "width": {"type": "integer", "minimum": 1, "maximum": 16},
+                          "signed": {"type": "boolean"}}}
+        ]
+      }
+    },
+    "domain": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "expr", "reviewState"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "minLength": 1},
+          "expr": {"type": "string", "minLength": 1},
+          "reviewState": {"type": "string"},
+          "origin": {"type": "string"},
+          "sourceAnchorRefs": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "queries": {"type": "array", "items": {"type": "string", "minLength": 1}},
+    "expectations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "observation": {"type": "string", "minLength": 1},
+          "type": {"type": "string", "minLength": 1},
+          "time": {"type": ["string", "integer"]},
+          "value": {}
+        }
+      }
+    },
+    "maxAssignments": {"type": "integer", "minimum": 1},
+    "timeoutMs": {"type": "integer", "minimum": 1}
+  },
+  "allOf": [
+    {"if": {"properties": {"kind": {"const": "expectation_conflict"}}},
+     "then": {"required": ["expectations"]}},
+    {"if": {"properties": {"kind": {"enum": ["equivalence", "inclusion"]}}},
+     "then": {"properties": {"queries": {"minItems": 2, "maxItems": 2}}}},
+    {"if": {"properties": {"kind": {"enum": ["overlap", "expectation_conflict"]}}},
+     "then": {"properties": {"queries": {"minItems": 2}}}},
+    {"if": {"properties": {"kind": {"const": "satisfiability"}}},
+     "then": {"properties": {"queries": {"minItems": 1, "maxItems": 1}}}}
+  ]
+}

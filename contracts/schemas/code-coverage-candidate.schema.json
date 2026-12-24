@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Code coverage candidate (docs/58 9.1). Not part of record.schema.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "report", "regions", "measurements"],
+  "properties": {
+    "version": {"const": "candidate-0.1"},
+    "report": {"$ref": "#/$defs/CodeCoverageReport"},
+    "regions": {"type": "array", "items": {"$ref": "#/$defs/SourceRegion"}},
+    "measurements": {"type": "array", "items": {"$ref": "#/$defs/RegionMeasurement"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "minLength": 1},
+    "digest": {"type": "string", "pattern": "^sha256:[a-f0-9]{64}$"},
+    "metricKind": {"enum": ["line", "statement", "branch", "condition", "toggle", "fsm"]},
+    "CodeCoverageReport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["runId", "toolId", "toolVersion", "compileDigest", "instrumentationDigest",
+                   "sourceDigest", "metricDefinitions", "regionRefs"],
+      "properties": {
+        "runId": {"$ref": "#/$defs/id"},
+        "toolId": {"$ref": "#/$defs/id"},
+        "toolVersion": {"$ref": "#/$defs/id"},
+        "compileDigest": {"$ref": "#/$defs/digest"},
+        "instrumentationDigest": {"$ref": "#/$defs/digest"},
+        "sourceDigest": {"$ref": "#/$defs/digest"},
+        "metricDefinitions": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["metricKind", "toolDefinition"],
+            "properties": {
+              "metricKind": {"$ref": "#/$defs/metricKind"},
+              "toolDefinition": {"type": "object"}
+            }
+          }
+        },
+        "regionRefs": {"type": "array", "items": {"$ref": "#/$defs/id"}, "uniqueItems": true}
+      }
+    },
+    "SourceRegion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "metricKind", "instanceRef", "artifactRef", "sourceSpans", "toolRegionKey"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "metricKind": {"$ref": "#/$defs/metricKind"},
+        "instanceRef": {"$ref": "#/$defs/id"},
+        "artifactRef": {"$ref": "#/$defs/id"},
+        "sourceSpans": {
+          "description": "Empty means the tool region could not be resolved to source; no highlight may be drawn.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["startLine", "endLine"],
+            "properties": {
+              "startLine": {"type": "integer", "minimum": 1},
+              "endLine": {"type": "integer", "minimum": 1},
+              "startColumn": {"type": "integer", "minimum": 1},
+              "endColumn": {"type": "integer", "minimum": 1}
+            }
+          }
+        },
+        "toolRegionKey": {"$ref": "#/$defs/id"},
+        "branchOutcome": {"type": "string", "minLength": 1},
+        "toggleDirection": {"type": "string", "minLength": 1},
+        "fsmStateOrTransition": {"type": "string", "minLength": 1}
+      }
+    },
+    "RegionMeasurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["regionRef", "status"],
+      "properties": {
+        "regionRef": {"$ref": "#/$defs/id"},
+        "hitCount": {"type": "integer", "minimum": 0},
+        "status": {"enum": ["measured", "unmeasured", "excluded", "unknown"]},
+        "exclusionRef": {"$ref": "#/$defs/id"}
+      }
+    }
+  }
+}

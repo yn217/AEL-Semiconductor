@@ -86,20 +86,22 @@ class ReproductionTests(unittest.TestCase):
             process = subprocess.run(
                 [sys.executable, str(ROOT / 'tests/run_fifo_decisions.py'), '--mutations',
                  '--compare', str(RECORD), '--report', str(out / 'report.json'),
-                 '--log', str(out / 'fault-controls.log'), '--review-packet', str(out / 'review.json')],
+                 '--log-dir', str(out / 'logs'), '--review-packet', str(out / 'review.json')],
                 capture_output=True, text=True, timeout=900)
             self.assertEqual(process.returncode, 0, process.stdout[-4000:] + process.stderr[-4000:])
             report = json.loads((out / 'report.json').read_text(encoding='utf8'))
             self.assertFalse(report['svaEnabled'])
             self.assertEqual(report['reproduction']['differences'], [])
             self.assertTrue(report['reproduction']['reproduced'])
-            log = (out / 'fault-controls.log').read_text(encoding='utf8')
-            self.assertIn('svaEnabled: false', log)
-            baseline = log.split('[baseline] passed=true exitCode=0\n', 1)[1].split('\n\n', 1)[0]
-            self.assertEqual(baseline.count('ROW_PASS '), 24)
-            self.assertNotIn('FAIL ', baseline)
-            for mode in FAULTS:
-                self.assertIn('[' + mode + '] passed=true exitCode=1', log)
+            # Normal and fault controls are written to separate logs (write_split_logs).
+            normal = json.loads((out / 'logs/normal-operation-log.json').read_text(encoding='utf8'))['entries']
+            fault = json.loads((out / 'logs/fault-operation-log.json').read_text(encoding='utf8'))['entries']
+            self.assertEqual([e['mode'] for e in normal], ['baseline'])
+            self.assertEqual(sum(o.startswith('ROW_PASS ') for o in normal[0]['observations']), 24)
+            self.assertFalse([o for o in normal[0]['observations'] if o.startswith('FAIL ')])
+            self.assertEqual([e['mode'] for e in fault], FAULTS)
+            for entry in fault:
+                self.assertTrue(entry['passed'] and entry['exitCode'] == 1, entry['mode'])
             packet = json.loads((out / 'review.json').read_text(encoding='utf8'))
             self.assertEqual(packet['state'], 'awaiting_independent_review')
             self.assertEqual(packet['oracleLfSha256'], report['oracleLfSha256'])

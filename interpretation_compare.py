@@ -1,0 +1,109 @@
+"""Side-by-side comparison of two independent interpretation lanes (EXT-139 candidate).
+
+Pure and deterministic: no majority vote, no approval, no writes. Agreement is only
+ever a candidate; unprocessed targets are never filled from the other lane.
+"""
+
+REQUIRED = ('id', 'targetKey', 'attemptRef', 'scopeDigest', 'classification', 'observableRefs', 'phase')
+CLASSES = {'defined_direct', 'defined_derived', 'missing_candidate', 'conflict_candidate',
+           'ambiguous', 'incomplete_search', 'not_applicable_candidate'}
+NEEDS_ANCHOR = {'defined_direct', 'defined_derived', 'conflict_candidate'}
+
+
+def validate_record(record, scope_digest):
+    """Return a list of problems; an empty list means the record is valid."""
+    problems = [f'missing:{f}' for f in REQUIRED if record.get(f) in (None, '', [])]
+    if record.get('classification') not in CLASSES:
+        problems.append('bad_classification')
+    if record.get('classification') in NEEDS_ANCHOR and not record.get('sourceAnchorRefs'):
+        problems.append('missing:sourceAnchorRefs')
+    if record.get('classification') in ('defined_direct', 'defined_derived') and not record.get('expected'):
+        problems.append('missing:expected')
+    if record.get('scopeDigest') != scope_digest:
+        problems.append('stale_scope')
+    return problems
+
+
+def _lane(records, scope_digest):
+    valid, rejected = {}, []
+    for r in records:
+        problems = validate_record(r, scope_digest)
+        if problems:
+            rejected.append({'id': r.get('id'), 'targetKey': r.get('targetKey'), 'problems': problems})
+        else:
+            valid.setdefault(r['targetKey'], []).append(r)
+    return valid, rejected
+
+
+def _expect(rs):
+    return frozenset(e for r in rs for e in r.get('expected', ()))
+
+
+def _assumptions(rs):
+    return {tuple(r.get('assumptionRefs') or ()) for r in rs}
+
+
+def _relation(left, right):
+    lo = {o for r in left for o in r['observableRefs']}
+    ro = {o for r in right for o in r['observableRefs']}
+    if lo != ro:
+        return 'observable_difference', 'observableRefs'
+    if {r['phase'] for r in left} != {r['phase'] for r in right}:
+        return 'time_difference', 'phase'
+    lc, rc = {r['classification'] for r in left}, {r['classification'] for r in right}
+    if lc == rc == {'not_applicable_candidate'}:
+        return 'not_applicable_candidate', None
+    if lc == rc == {'missing_candidate'}:
+        return 'both_missing', None
+    if ('not_applicable_candidate' in lc) != ('not_applicable_candidate' in rc):
+        return 'applicability_difference', 'classification'
+    if {r.get('conditionRef') for r in left} != {r.get('conditionRef') for r in right}:
+        return 'condition_difference', 'conditionRef'
+    if _expect(left) != _expect(right):
+        return 'expectation_difference', 'expected'
+    if _assumptions(left) != _assumptions(right):
+        return 'assumption_difference', 'assumptionRefs'
+    if lc != rc:
+        return 'finding_difference', 'classification'
+    return 'agreement_candidate', None
+
+
+def compare_lanes(plan, left_records, right_records, *, independence_verified=False):
+    """plan: {'scopeDigest', 'targetKeys'}. Returns diffs, matrix, union and queues."""
+    scope = plan['scopeDigest']
+    left, left_bad = _lane(left_records, scope)
+    right, right_bad = _lane(right_records, scope)
+    targets = list(plan['targetKeys'])
+    diffs, matrix, unprocessed = [], {}, []
+    for key in targets:
+        l, r = left.get(key, []), right.get(key, [])
+        matrix[key] = {'left': 'processed' if l else 'unprocessed', 'right': 'processed' if r else 'unprocessed'}
+        if not l and not r:
+            unprocessed.append(key)
+            continue
+        if not l or not r:
+            diffs.append({'targetKey': key, 'relation': 'one_sided_finding',
+                          'leftRefs': [x['id'] for x in l], 'rightRefs': [x['id'] for x in r],
+                          'unmatchedRefs': [x['id'] for x in l or r],
+                          'limitations': ['other lane has no valid record; not filled from this lane']})
+            continue
+        relation, axis = _relation(l, r)
+        limits = []
+        if axis:
+            limits.append(f'differs:{axis}')
+        if relation == 'agreement_candidate':
+            la = {a for x in l for a in x.get('sourceAnchorRefs', ())}
+            ra = {a for x in r for a in x.get('sourceAnchorRefs', ())}
+            if la != ra:
+                limits.append('evidence_differs')
+            limits.append('agreement_is_not_correctness')
+        if not independence_verified:
+            limits.append('independence_unverified')
+        diffs.append({'targetKey': key, 'relation': relation,
+                      'leftRefs': [x['id'] for x in l], 'rightRefs': [x['id'] for x in r],
+                      'unmatchedRefs': [], 'limitations': limits})
+    extra = sorted((set(left) | set(right)) - set(targets))
+    union = [x['id'] for lane in (left, right) for k in sorted(lane) for x in lane[k]]
+    return {'diffs': diffs, 'matrix': matrix, 'unprocessedTargets': unprocessed,
+            'unknownTargets': extra, 'rejected': {'left': left_bad, 'right': right_bad},
+            'union': union, 'status': 'draft', 'approved': False}

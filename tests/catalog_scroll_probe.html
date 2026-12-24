@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><title>Catalog scroll probe</title>
+<link rel="stylesheet" href="/styles/style.css">
+<body>
+<button id="open">一覧を開く</button>
+<output id="selected"></output>
+<script type="module">
+import {setupPatternCatalog} from '/features/verification-plan/pattern-catalog.mjs'
+const nativeFetch=window.fetch.bind(window)
+let inFlight=0,peak=0,aborted=0
+window.fetch=async(...args)=>{
+  if(!String(args[0]).includes('/pattern-catalog/'))return nativeFetch(...args)
+  inFlight++;peak=Math.max(peak,inFlight)
+  try{return await nativeFetch(...args)}
+  catch(error){if(error.name==='AbortError')aborted++;throw error}
+  finally{inFlight--}
+}
+setupPatternCatalog(document.querySelector('#open'), {
+  snapshot:{snapshotId:'probe'},owner:()=> 'REQ-PROBE',
+  select:async id=>{document.querySelector('#selected').textContent=id;return true}
+})
+const dialog=document.querySelector('dialog')
+const controls=document.createElement('section')
+controls.innerHTML='<button type="button">中央へ移動</button> <button type="button" data-bench disabled>30回計測</button> <button type="button" data-stress disabled>連続移動</button> <output aria-live="polite"></output><output data-report aria-live="polite"></output>'
+dialog.prepend(controls)
+const scroller=dialog.querySelector('.pattern-catalog-scroll')
+controls.querySelector('button').onclick=()=>{scroller.scrollTop=(scroller.scrollHeight-scroller.clientHeight)/2}
+const report=()=>{controls.querySelector('[data-bench]').disabled=!dialog.querySelector('.catalog-row')
+  controls.querySelector('[data-stress]').disabled=!dialog.querySelector('.catalog-row')
+  controls.querySelector('output').textContent=
+  '描画行 '+dialog.querySelectorAll('.catalog-row').length+' · 先頭 '+
+  (dialog.querySelector('.catalog-row button')?.textContent||'読込中')}
+new MutationObserver(report).observe(dialog.querySelector('tbody'),{childList:true})
+controls.querySelector('[data-bench]').onclick=async e=>{
+  const button=e.currentTarget, output=controls.querySelector('[data-report]')
+  button.disabled=true
+  const samples=[];let maxRows=0
+  try{
+    for(let n=0;n<30;n++){
+      const fraction=[0.1,0.8,0.3,0.95,0.5,0][n%6]
+      const start=performance.now()
+      scroller.scrollTop=(scroller.scrollHeight-scroller.clientHeight)*fraction
+      // Wait for the actual visible row to be hydrated by the production renderer.
+      const expected=Math.max(0,Math.floor(scroller.scrollTop/88)-4)
+      let matched=false
+      while(performance.now()-start<5000){
+        await new Promise(resolve=>requestAnimationFrame(resolve))
+        const row=dialog.querySelector('.catalog-row')
+        const index=row?Number(row.getAttribute('aria-rowindex'))-2:-1
+        const count=dialog.querySelectorAll('.catalog-row').length
+        maxRows=Math.max(maxRows,count)
+        if(index>=0&&Math.abs(index-expected)<=2){matched=true;break}
+      }
+      if(!matched)throw Error('描画待機がタイムアウトしました。')
+      samples.push(performance.now()-start)
+    }
+    const sorted=[...samples].sort((a,b)=>a-b)
+    const percentile=p=>sorted[Math.ceil(p*sorted.length)-1].toFixed(1)
+    output.textContent='30回 / p50 '+percentile(.5)+' ms / p95 '+percentile(.95)+
+      ' ms / max '+sorted.at(-1).toFixed(1)+' ms / 最大描画行 '+maxRows+
+      ' / API取得 '+performance.getEntriesByType('resource').filter(r=>r.name.includes('/pattern-catalog/')).length+' 回'
+  }catch(error){output.textContent=error.message+' ('+samples.length+' 回完了)'}
+  finally{button.disabled=false}
+}
+controls.querySelector('[data-stress]').onclick=async()=>{
+  for(let i=0;i<100;i++){
+    scroller.scrollTop=(scroller.scrollHeight-scroller.clientHeight)*((i*37)%100)/100
+    await new Promise(resolve=>requestAnimationFrame(resolve))
+  }
+  controls.querySelector('[data-report]').textContent='100回移動 / 同時取得最大 '+peak+' / 中止 '+aborted+' 回'
+}
+</script>
+</body></html>

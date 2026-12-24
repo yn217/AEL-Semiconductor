@@ -1,0 +1,52 @@
+{
+  "generatedAt": "2026-12-22T08:45:44.151631+00:00",
+  "cases": {
+    "AT-013": {
+      "focusedUnit": {
+        "module": "test_model_cli.py",
+        "selectors": [
+          "TestModelCLI.test_missing_pattern_expectation_or_observable"
+        ]
+      },
+      "tests": [
+        "test_model_cli.py"
+      ],
+      "review": "required",
+      "gap": "受入条件全体への適合は独立確認が必要",
+      "acceptance": "unverified",
+      "executions": [
+        {
+          "test": "test_model_cli.py",
+          "command": [
+            "python",
+            "unittest_evidence.py",
+            "test_model_cli.py",
+            "TestModelCLI.test_missing_pattern_expectation_or_observable"
+          ],
+          "commandForm": "repository-relative",
+          "startedAt": "2026-12-22T08:45:48.767876+00:00",
+          "endedAt": "2026-12-22T08:46:01.899737+00:00",
+          "exitCode": 0,
+          "scope": "focused",
+          "counts": {
+            "errors": 0,
+            "expectedFailures": 0,
+            "failures": 0,
+            "run": 1,
+            "skipped": 0,
+            "unexpectedSuccesses": 0
+          },
+          "executionComplete": true
+        }
+      ],
+      "notRun": []
+    }
+  },
+  "sourceFingerprint": "aa9ed8829dcde09e0d2081e8c23a94fa5c6d4a3ca8a4777d9559a3e9255c54d4",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.10.9"
+  },
+  "finalSourceFingerprint": "aa9ed8829dcde09e0d2081e8c23a94fa5c6d4a3ca8a4777d9559a3e9255c54d4",
+  "sourceUnchanged": true
+}

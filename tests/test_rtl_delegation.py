@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from source_index import open_source
 from task_router import ContextSlice, ProviderSpec, TaskRequest, TaskRouter, prepare_rtl_task
@@ -12,6 +13,59 @@ from serve import order_rtl_proposals
 
 
 class RtlDelegationTest(unittest.TestCase):
+    def test_preparation_keeps_unresolved_file_scope_compact(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "unknown.sv"
+            path.write_bytes(b"// unknown source\n" * 70000)
+            source = open_source(path)
+            model = SimpleNamespace(records={
+                "RTL-A": dict(id="RTL-A", kind="Artifact", artifactKind="rtl"),
+                "REQ-A": dict(kind="Requirement", title="unknown", statement="unknown",
+                              applicability=dict(profiles=["default"]))},
+                sources={"RTL-A": source}, sv_indexes={}, sv_unit_ranges={},
+                config={"projectId": "IP-A"}, snapshot_id="snap", profile="default")
+            with patch("task_router._rtl_planning_units", return_value={}), \
+                 patch("task_router.large_rtl_search_hints", return_value=()), \
+                 patch("task_router.selected_module_dependency_hints", return_value=()):
+                task, _ = prepare_rtl_task(model, "RTL-A", "TASK-A", ["REQ-A"], max_slice_bytes=16384)
+            self.assertEqual(task.heavy_artifacts, frozenset({"RTL-A"}))
+            self.assertEqual(task.heavy_ranges, frozenset())
+            caps, sensitivity = frozenset({task.kind}), frozenset({"internal"})
+            providers = [ProviderSpec("ASTRA", "large", caps, 100000, sensitivity, is_local=True),
+                         ProviderSpec("MODEL-B", "small", caps, 100000, sensitivity, is_local=True)]
+            plan = TaskRouter().plan(task, providers)
+            self.assertEqual(plan.status, "queued")
+            self.assertEqual({a.provider_id for a in plan.assignments}, {"ASTRA"})
+
+    def test_unknown_large_file_routes_to_astra_without_per_range_scope(self):
+        import serve
+        digest = "a" * 64
+        refs = tuple(ContextSlice(artifact, f"R-{i}", i * 60, (i + 1) * 60, digest)
+                     for artifact in ("RTL-UNKNOWN", "RTL-KNOWN") for i in range(3))
+        task = TaskRequest("TASK-A", "propose_rtl_links", "IP-A", "snap", "default", refs,
+                           heavy_ranges=frozenset({("RTL-KNOWN", "R-1")}),
+                           heavy_artifacts=frozenset({"RTL-UNKNOWN"}))
+        caps, sensitivity = frozenset({task.kind}), frozenset({"internal"})
+        providers = [ProviderSpec("ASTRA", "large", caps, 1000, sensitivity, is_local=True),
+                     ProviderSpec("MODEL-B", "small", caps, 1000, sensitivity, is_local=True)]
+        router = TaskRouter(large_context_threshold=100, envelope_reserve=0)
+        plan = router.plan(task, providers)
+        routes = {(r.artifact_id, r.range_id): a.provider_id for a in plan.assignments for r in a.slices}
+        self.assertTrue(all(routes[("RTL-UNKNOWN", f"R-{i}")] == "ASTRA" for i in range(3)))
+        self.assertEqual(routes[("RTL-KNOWN", "R-1")], "ASTRA")
+        self.assertEqual(routes[("RTL-KNOWN", "R-0")], "MODEL-B")
+        encoded = serve._serialize_task_plan(task, plan)
+        self.assertEqual(encoded["task"]["heavyIndices"], [4])
+        self.assertEqual(encoded["task"]["heavyArtifacts"], ["RTL-UNKNOWN"])
+        self.assertEqual("".join(serve._iter_task_plan_json(task, plan)),
+                         json.dumps(encoded, ensure_ascii=False, separators=(",", ":")))
+        restored, restored_plan = serve._deserialize_task_plan(encoded)
+        self.assertEqual(restored, task)
+        self.assertEqual(restored_plan, plan)
+        self.assertNotEqual(task.digest, replace(task, heavy_artifacts=frozenset()).digest)
+        with self.assertRaises(ValueError):
+            replace(task, heavy_artifacts=frozenset({"UNKNOWN"}))
+
     def test_proposals_follow_task_order_after_provider_grouping(self):
         refs = [SimpleNamespace(artifact_id=a, range_id=r) for a, r in
                 [("RTL-A", "R-1"), ("RTL-B", "R-1"), ("RTL-A", "R-2")]]

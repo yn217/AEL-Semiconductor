@@ -1,0 +1,89 @@
+{
+  "checks": [
+    {
+      "check": "Long Unicode trace endpoint matches DOM range",
+      "passed": true
+    },
+    {
+      "check": "Changed Unicode node refreshes trace columns",
+      "passed": true
+    },
+    {
+      "check": "Wide preset displays three independent panes 15,1015,1000,976 / 1045,1920,875,734 / 1920,2545,625,734",
+      "passed": true
+    },
+    {
+      "check": "Wide preset uses 40 percent specification width",
+      "passed": true
+    },
+    {
+      "check": "Wide preset restores two pane mode",
+      "passed": true
+    },
+    {
+      "check": "Failed link metadata retains safe unhighlighted source",
+      "passed": true
+    },
+    {
+      "check": "Failed link metadata offers retry",
+      "passed": true
+    },
+    {
+      "check": "Markdown list and emphasis retain source mapping",
+      "passed": true
+    },
+    {
+      "check": "Interaction diagnostics open their evidence",
+      "passed": true
+    },
+    {
+      "check": "RTL worker transfers packed tokens",
+      "passed": true
+    },
+    {
+      "check": "Packed RTL tokens render identically",
+      "passed": true
+    },
+    {
+      "check": "Distant source change available",
+      "passed": true
+    },
+    {
+      "check": "Second source change available",
+      "passed": true
+    },
+    {
+      "check": "Both versions offer long-line inspection",
+      "passed": true
+    },
+    {
+      "check": "Long-line removed version available",
+      "passed": true
+    },
+    {
+      "check": "Long-line Unicode columns preserved",
+      "passed": true
+    },
+    {
+      "check": "Long-line added version available",
+      "passed": true
+    },
+    {
+      "check": "Long-line Unicode columns preserved",
+      "passed": true
+    },
+    {
+      "check": "Change navigation returns to first change",
+      "passed": true
+    }
+  ],
+  "passed": true,
+  "viewport": [
+    782,
+    797
+  ],
+  "snapshotId": "9929dcb1e7938b9346bfb05bae08d2f11a5f2ce335eac566273408dd937e933e",
+  "sourceFingerprint": "87e52ddd320f1b4a21579ae7c0180c9fc3611f6bf66ef600de494d5061d0497d",
+  "sourceUnchanged": true,
+  "receivedAt": "2026-12-20T03:43:03.405940+00:00"
+}

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ael:ai-structured-output-candidate:1",
+  "title": "SEC-013 obligation record (candidate-1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["type", "contractVersion", "taskId", "attemptId", "scopeDigest", "inputDigest", "passId",
+               "obligationId", "occurrenceId", "perspectiveId", "perspectiveRevision", "disposition",
+               "requirements", "findings", "unprocessedRanges"],
+  "properties": {
+    "type": {"const": "obligation"},
+    "contractVersion": {"const": "candidate-1"},
+    "taskId": {"type": "string", "minLength": 1},
+    "attemptId": {"type": "string", "minLength": 1},
+    "scopeDigest": {"type": "string", "minLength": 1},
+    "inputDigest": {"type": "string", "minLength": 1},
+    "passId": {"type": "string", "minLength": 1},
+    "obligationId": {"type": "string", "minLength": 1},
+    "occurrenceId": {"type": "string", "minLength": 1},
+    "perspectiveId": {"type": "string", "minLength": 1},
+    "perspectiveRevision": {"type": "integer", "minimum": 1},
+    "disposition": {"enum": ["EXTRACTED", "NO_REQUIREMENT", "NOT_APPLICABLE", "UNCERTAIN", "CONFLICT", "PARTIAL"]},
+    "requirements": {"type": "array", "maxItems": 1000},
+    "findings": {"type": "array", "maxItems": 1000},
+    "unprocessedRanges": {"type": "array", "maxItems": 1000},
+    "reason": {"type": "string"},
+    "scopeChecked": {"type": "array"},
+    "applicability": {"type": "string"},
+    "questions": {"type": "array"},
+    "unresolvedRefs": {"type": "array"},
+    "conflicts": {"type": "array"},
+    "metadata": {"type": "object"},
+    "extension": {"type": "object"}
+  },
+  "allOf": [
+    {"if": {"properties": {"disposition": {"const": "EXTRACTED"}}}, "then": {"properties": {"requirements": {"minItems": 1}}}},
+    {"if": {"properties": {"disposition": {"const": "PARTIAL"}}}, "then": {"properties": {"requirements": {"minItems": 1}, "unprocessedRanges": {"minItems": 1}}}},
+    {"if": {"properties": {"disposition": {"const": "NO_REQUIREMENT"}}}, "then": {"required": ["reason", "scopeChecked"], "properties": {"requirements": {"maxItems": 0}}}},
+    {"if": {"properties": {"disposition": {"const": "NOT_APPLICABLE"}}}, "then": {"required": ["reason", "applicability"], "properties": {"requirements": {"maxItems": 0}}}},
+    {"if": {"properties": {"disposition": {"const": "UNCERTAIN"}}}, "then": {"required": ["reason", "questions"], "properties": {"requirements": {"maxItems": 0}}}},
+    {"if": {"properties": {"disposition": {"const": "CONFLICT"}}}, "then": {"required": ["conflicts"], "properties": {"requirements": {"maxItems": 0}}}}
+  ]
+}

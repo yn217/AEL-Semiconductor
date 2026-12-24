@@ -57,13 +57,71 @@ class IndexJobTests(unittest.TestCase):
             original = path.read_bytes()
             path.unlink()
             self.assertNotEqual(state.signature(initial), state.stamp)
-            missing = state.refresh()
-            self.assertNotEqual(missing.snapshot_id, initial.snapshot_id)
-            self.assertEqual(state.signature(missing), state.stamp)
+            with self.assertRaises(serve.SourceUnavailable):
+                state.refresh()
+            self.assertIs(state.versions[0], initial)
+            job_id = state._start_index_job(force=True)
+            state.index_thread.join(timeout=15)
+            self.assertFalse(state.index_thread.is_alive())
+            self.assertEqual(state.index_job(job_id)["state"], "failed")
+            self.assertIn("登録原文", state.index_job(job_id)["message"])
+            self.assertIs(state.versions[0], initial)
             path.write_bytes(original)
-            self.assertNotEqual(state.signature(missing), state.stamp)
+            self.assertNotEqual(state.signature(initial), state.stamp)
             restored = state.refresh()
             self.assertEqual(restored.snapshot_id, initial.snapshot_id)
+
+    def _published_state(self, temporary):
+        project = Path(temporary) / "project"
+        shutil.copytree(ROOT / "examples/sync_fifo", project)
+        state = serve.State(SimpleNamespace(project=project,
+            task_cache=Path(temporary) / "jobs.sqlite"))
+        return project, state, state.refresh()
+
+    def test_exception_during_reindex_keeps_published_snapshot(self):
+        with TemporaryDirectory() as temporary:
+            _project, state, initial = self._published_state(temporary)
+            stamp = state.stamp
+            with patch.object(serve.model_loader, "load", side_effect=RuntimeError("boom")):
+                job_id = state._start_index_job(force=True)
+                state.index_thread.join(timeout=15)
+            self.assertFalse(state.index_thread.is_alive())
+            self.assertEqual(state.index_job(job_id)["state"], "failed")
+            self.assertEqual(state.index_state, "failed")
+            self.assertTrue(state.problem)
+            self.assertFalse(state.busy)
+            self.assertIs(state.versions[0], initial)
+            self.assertEqual(len(state.versions), 1)
+            self.assertEqual(state.stamp, stamp)
+
+    def test_new_snapshot_is_published_only_after_success(self):
+        with TemporaryDirectory() as temporary:
+            project, state, initial = self._published_state(temporary)
+            path = project / "specs/fifo.md"
+            path.write_bytes(path.read_bytes() + b"\n\nappended\n")
+            observed = []
+            real_load = serve.model_loader.load
+            real_publish = state.publish
+
+            def load(*args, **kwargs):
+                observed.append(("load", state.versions[0]))
+                return real_load(*args, **kwargs)
+
+            def publish(model, **kwargs):
+                observed.append(("publish", state.versions[0]))
+                return real_publish(model, **kwargs)
+
+            with patch.object(serve.model_loader, "load", side_effect=load), \
+                    patch.object(state, "publish", side_effect=publish):
+                job_id = state._start_index_job(force=True)
+                state.index_thread.join(timeout=30)
+            self.assertEqual(state.index_job(job_id)["state"], "completed")
+            self.assertEqual([step for step, _ in observed], ["load", "publish"])
+            self.assertTrue(all(model is initial for _, model in observed))
+            self.assertIsNot(state.versions[0], initial)
+            self.assertNotEqual(state.versions[0].snapshot_id, initial.snapshot_id)
+            self.assertEqual(state.index_job(job_id)["snapshotId"], state.versions[0].snapshot_id)
+            self.assertIs(state.versions[1], initial)
 
     def test_missing_dependency_marks_worker_failed(self):
         with TemporaryDirectory() as temporary:

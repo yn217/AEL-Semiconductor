@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {createRangeReader,mapConcurrent,readRangePreview} from '../viewer/range-reader.mjs'
+import {createRangeReader,mapConcurrent,readRangePreview} from '../viewer/services/range-reader.mjs'
 let active=0, peak=0
 const calls=[]
 globalThis.fetch=async (url,{signal})=>{
@@ -19,17 +19,69 @@ const values=await mapConcurrent([...spans,spans[0]],4,span=>read(file,span,192)
 assert.equal(calls.length,30)
 assert.equal(values[0],values.at(-1))
 assert.ok(peak<=4)
+// A failed read must stop dispatching the rest of a large review batch.
+const dispatched=[]
+let release
+const gate=new Promise(resolve=>{release=resolve})
+const batch=mapConcurrent(Array.from({length:1000},(_,i)=>i),2,async index=>{
+  dispatched.push(index)
+  if(index===0){await gate;return index}
+  throw Error('snapshot changed')
+})
+await assert.rejects(batch,/snapshot changed/)
+release()
+await new Promise(resolve=>setTimeout(resolve,0))
+assert.deepEqual(dispatched,[0,1])
+await assert.rejects(mapConcurrent([1],0,async x=>x),RangeError)
 controller.abort()
+await assert.rejects(read(file,spans[0],192),error=>error.name==='AbortError')
 await assert.rejects(read(file,{startLine:99,startColumn:1,endLine:99,endColumn:2},192))
 await assert.rejects(read(file,{startLine:0,startColumn:1,endLine:1,endColumn:2},192))
 const long={startLine:2,startColumn:3,endLine:250,endColumn:4}
+const previewController=new AbortController()
+await assert.rejects(readRangePreview(async()=>{
+  previewController.abort()
+  return 'obsolete'
+},file,spans[0],192,previewController.signal),error=>error.name==='AbortError')
 let requested
 const preview=await readRangePreview(async(_file,span)=>{requested=span;return 'prefix'},file,long,192)
 assert.deepEqual(requested,{startLine:2,startColumn:3,endLine:18,endColumn:1})
 assert.deepEqual(preview,{text:'prefix',truncated:true})
 assert.equal(long.endLine,250)
-const unavailable=await readRangePreview(async()=>{throw Error('oversized')},file,long,192)
+const unavailable=await readRangePreview(async()=>{throw Object.assign(Error('oversized'),{status:400})},file,long,192)
 assert.deepEqual(unavailable,{text:null,truncated:true})
+const longFirstLine=await readRangePreview(async(_file,span)=>{
+  if(span.endLine!==span.startLine)throw Object.assign(Error('too large'),{status:400})
+  return 'x'.repeat(span.endColumn-span.startColumn)
+},file,long,192)
+assert.equal(longFirstLine.truncated,true)
+assert.equal(longFirstLine.text.length,16384)
+const wide={startLine:4,startColumn:9,endLine:4,endColumn:100000}
+const wideReads=[]
+const widePreview=await readRangePreview(async(_file,span)=>{
+  wideReads.push(span)
+  if(span.endColumn-span.startColumn>16384)throw Object.assign(Error('oversized'),{status:400})
+  return 'bounded prefix'
+},file,wide,192)
+assert.deepEqual(widePreview,{text:'bounded prefix',truncated:true})
+assert.equal(wideReads[1].endColumn,16393)
+assert.equal(wide.endColumn,100000)
+await assert.rejects(readRangePreview(async(_file,span)=>{
+  if(span.endColumn===wide.endColumn)throw Object.assign(Error('oversized'),{status:400})
+  throw Object.assign(Error('conflict'),{status:409})
+},file,wide,192),error=>error.status===409)
 await assert.rejects(readRangePreview(async()=>{throw new DOMException('Aborted','AbortError')},
   file,long,192))
+assert.deepEqual(await readRangePreview(async()=>{throw Object.assign(Error('missing'),{status:404})},file,long,192),{text:null,truncated:true})
+await assert.rejects(readRangePreview(async()=>{throw Object.assign(Error('conflict'),{status:409})},
+  file,long,192),/conflict/)
+await assert.rejects(readRangePreview(async()=>{throw Error('offline')},file,long,192),/offline/)
+await assert.rejects(readRangePreview(async()=>{throw Object.assign(Error('server'),{status:503})},
+  file,long,192),/server/)
+let conflicts=0
+globalThis.fetch=async()=>{conflicts++;return {ok:false,status:409}}
+const stale= createRangeReader(new AbortController().signal)
+await assert.rejects(readRangePreview(stale,file,{startLine:1,startColumn:1,endLine:2,endColumn:2},192),
+  error=>error.status===409&&error.message.includes('版'))
+assert.equal(conflicts,1)
 console.log('Range reader: PASS')

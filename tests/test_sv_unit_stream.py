@@ -15,11 +15,69 @@ from model_loader import Model
 def isolated_model():
     model = Model.__new__(Model)
     model._sv_unit_lock = Lock()
+    model._sv_anchor_lock = Lock()
     model._sv_unit_builds = {}
+    model._sv_named_builds = {}
+    model._sv_named_cache = {}
     return model
 
 
 class UnitStreamTest(unittest.TestCase):
+    def test_anchor_cache_concurrent_eviction(self):
+        from concurrent.futures import ThreadPoolExecutor
+        model = isolated_model()
+        model.sv_anchor_indexes = OrderedDict()
+
+        def exercise(worker):
+            for i in range(500):
+                key = ('ART', (i + worker) % 12)
+                model._remember_sv_anchor_index(key, key)
+                cached = model._get_sv_anchor_index(key)
+                if cached is not None:
+                    self.assertEqual(cached, key)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            list(pool.map(exercise, range(8)))
+        self.assertLessEqual(len(model.sv_anchor_indexes), 4)
+
+    def test_large_symbol_batch_keeps_selective_candidates(self):
+        from sv_adapter import candidate_named_units, candidate_named_units_batch, named_design_units
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'many.sv'
+            symbols = [f'signal_{i:04d}' for i in range(1025)]
+            path.write_text('module top;\n' + '\n'.join('logic ' + s + ';' for s in symbols)
+                            + '\nendmodule\n', encoding='utf8')
+            source = open_source(path)
+            units = sorted(u for group in named_design_units(source).values() for u in group)
+            candidates = candidate_named_units_batch(source, units, symbols)
+            self.assertEqual(len(candidates), len(symbols))
+            for symbol in (symbols[0], symbols[-1]):
+                self.assertEqual(candidates[symbol], candidate_named_units(source, units, symbol))
+                self.assertTrue(candidates[symbol])
+
+    def test_multiline_design_unit_headers(self):
+        from sv_adapter import named_design_units
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'headers.sv'
+            raw = (b'module\n/* name follows */ automatic\nfirst; endmodule\n'
+                   b'package // comment\nsecond; endpackage\n'
+                   b'module /*' + b'x' * 600 + b'*/ third; endmodule\n')
+            path.write_bytes(raw)
+            source = open_source(path)
+            self.assertEqual(set(module_units(source)), {'first', 'third'})
+            self.assertEqual(set(named_design_units(source)), {'first', 'second', 'third'})
+            for name, ranges in module_units(source).items():
+                index = parse_module(source, name, unit_ranges=ranges)
+                self.assertEqual(index.parseLevel, 'L1-selective', index.diagnostics)
+
+    def test_unresolved_header_is_not_silently_omitted(self):
+        from sv_adapter import named_design_units
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'long.sv'
+            path.write_bytes(b'module /*' + b'x' * 65536 + b'*/ hidden; endmodule\n')
+            with self.assertRaisesRegex(ValueError, 'name unresolved'):
+                named_design_units(open_source(path))
+
     def test_bulk_scan_matches_line_scan(self):
         from sv_adapter import _large_units, _skip_unit_lines
         class LineReader:
@@ -33,6 +91,9 @@ class UnitStreamTest(unittest.TestCase):
                 b'assign a = (b / c) & fn(d); // endmodule " ` \\ /*\n' * 3000 +
                 b'// endmodule\n/* endmodule\n */\n(* keep = "true" *) logic x;\n'
                 b'always @(*) x = a;\ninitial $display("endmodule");\n'
+                b'initial $display("// endmodule");\r\n'
+                b'wire \\escaped//name ; // comment\r\n'
+                + b'assign x = a; // repeated " /* ` endmodule\r\n' * 3 +
                 b'endmodule\nmodule second; endmodule\n')
             source = open_source(path)
             with path.open('rb') as stream:
@@ -49,6 +110,19 @@ class UnitStreamTest(unittest.TestCase):
             path.write_bytes(b'module m;\n' + b'assign a = b; // bad\0\n' + b'endmodule\n')
             with self.assertRaisesRegex(ValueError, 'Non-text'):
                 module_units(open_source(path))
+
+    def test_unterminated_unit_is_not_published_as_complete(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'unfinished.sv'
+            path.write_bytes(b'module complete; endmodule\nmodule unfinished;\n'
+                             b'assign x = y; // endmodule\n')
+            source = open_source(path)
+            with self.assertRaisesRegex(ValueError, 'Unterminated design unit at line 2: expected endmodule'):
+                module_units(source)
+            with patch('sv_adapter.MAX_BYTES', 32):
+                index = parse(source)
+            self.assertEqual(index.parseLevel, 'L1-partial')
+            self.assertTrue(any('Unterminated design unit' in message for message in index.diagnostics))
 
     def test_plain_line_skip_preserves_lexical_boundaries(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -166,6 +240,27 @@ class UnitStreamTest(unittest.TestCase):
             batch = candidate_named_units_batch(source, ordered, names)
             for name in names:
                 self.assertEqual(batch[name], candidate_named_units(source, ordered, name), name)
+
+    def test_many_candidate_groups_read_the_source_once(self):
+        from sv_adapter import candidate_named_units, candidate_named_units_batch, named_design_units
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'many.sv'
+            path.write_text('package p; parameter int WIDTH = 8; endpackage\n'
+                            'package q; parameter int WIDTH_MAX = 9; endpackage\n', encoding='utf8')
+            source = open_source(path)
+            ordered = sorted(u for entries in named_design_units(source).values() for u in entries)
+            names = {f'UNUSED_{i}' for i in range(2100)} | {'WIDTH', 'WIDTH_MAX'}
+            original_open = Path.open
+            opened = []
+            def tracked_open(p, *args, **kwargs):
+                if p == path:
+                    opened.append(p)
+                return original_open(p, *args, **kwargs)
+            with patch.object(Path, 'open', tracked_open):
+                batch = candidate_named_units_batch(source, ordered, names)
+            self.assertEqual(len(opened), 1)
+            for name in ('WIDTH', 'WIDTH_MAX', 'UNUSED_0'):
+                self.assertEqual(batch[name], candidate_named_units(source, ordered, name))
 
     def test_same_version_package_anchor_detects_duplicate(self):
         with tempfile.TemporaryDirectory() as tmp:

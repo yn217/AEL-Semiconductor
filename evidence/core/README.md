@@ -1,5 +1,67 @@
 # Core の構文状態取得計測
 
+## P0 規模の Core 比較操作
+
+[計測結果](p0-core-audit.json)は Windows 10、Python 3.10.9、
+論理20 CPU で取得した。基点は `2c4bbb7`、seed は42。
+1万要求、5万トレース、生成RTL 100万行を使用した。行索引の報告値は
+末尾空行を含む1000001行。レコードは256件単位の任意バンドル形式を使用した。
+30回の window p95 は3.29ms、範囲取得 p95 は0.23ms、逆引き p95 は0.14ms。
+初回ロードは66.35秒、増分は5.77秒、表示索引構築は6.70秒だった。
+HTTP、ブラウザ描画、標準の個別JSON形式の読込時間は含まない。
+P0のブラウザ受入判定には使用できない。
+
+[タグ分岐後の再計測](p0-core-dispatch.json)は同じ snapshot と条件で初回ロード
+57.59秒だった。前回66.35秒との各1回の比較で、実行環境の変動を含む。
+Anchor の locator は schema の必須かつ一意な type 定数を確認してから
+該当分岐を検証する。失敗時と未知のタグでは全スキーマで診断する。
+全スキーマとの比較は `python -B -m unittest discover -s tests -p test_anchor_schema_dispatch.py`。
+
+[JSON解析変更後のP0計測](p0-core-json.json)では、同じ snapshot の初回ロードが
+48.30秒だった。各条件1回のため、実行時間の差には環境変動を含む。
+JSONは重複キーと非有限数を解析時に拒否し、Unicodeエスケープを含む場合は
+従来のUTF-8正規化検査も行う。YAMLの検査は従来どおり。
+[解析単体の計測](sidecar-json-parse-scale.json)は先頭40バンドルの
+メモリ内解析を比較した。再現には上記生成先を用いて
+`python -B tests/sidecar_parse_scale.py .sael-cache/p0-core-audit/.sael/anchors` を実行する。
+
+```powershell
+python -B tests/generate_scale_project.py .sael-cache/p0-core-audit --requirements 10000 --rtl-lines 1000000 --bundle-size 256
+python -B tests/workbench_scale.py .sael-cache/p0-core-audit --allow-bundles --samples 30 --report .sael-cache/p0-core-audit-result.json
+```
+
+## FIFO 現行実装の実行記録
+
+[fifo-verilator-current](fifo-verilator-current/capture.json) は Verilator 5.052 で
+隔離した FIFO プロジェクトを実行した際の記録。生成した scoreboard リンクと
+SVA アダプターを含む入力に対し、32 checkpoint が current として取り込まれた。
+元の `examples/sync_fifo` の証跡や承認状態は変更していない。
+14 種の前件ヒットは機能カバレッジ率や形式証明を表さない。
+
+整合性は `python tools/capture_fifo_run.py evidence/core/fifo-verilator-current` で確認できる。
+再実行は `python tests/run_fifo_sim.py <新規ディレクトリ> --coverage --make-arg=CXX=g++ --make-arg=AR=ar --make-arg=LINK=g++`、
+記録の取得は `python tools/capture_fifo_run.py <実行先> <新規記録先>` を使う。
+記録には生成時の入力 digest を保持する。原文・トレース変更後の現行性は再実行または
+生成プロジェクトの再評価で確認する。コマンド中の一時パスは実行環境固有。
+
+生成先を Workbench で開くには
+`python sael.py --project <実行先> serve` を使う。
+実行済みプロジェクトに対するブラウザ確認は
+`python tests/browser_fifo_run.py <実行先>` で行う。
+REQ-FIFO-002 の実行証跡表示、コマンド記録の一致、ログ原文への移動を確認する。
+新しく実行した記録には、各ケースの一意な `CASE_PASS` 行の範囲を保存する。
+同じケースの checkpoint はそのケース結果行へ移動する。行自体は個別の
+checkpoint 出力ではない。過去の記録には範囲を遡及追加しない。
+
+## DEV-001 Linux 起動スパイク
+
+[Linux 実行記録](technology-spike-linux.json)は WSL2 Linux、Python 3.11.18 で
+`python -B tools/technology_spike.py --report <report.json>` を実行した結果。
+固定依存版を一時環境に導入し、loopback snapshot、ポート競合拒否、再起動時の
+snapshot 一致、SV 解析・位置照合の3試験群を確認した。試験の skip はない。
+Windows 記録とは fixture の内容ハッシュが異なるため、両者を同一入力の性能比較には使わない。
+ブラウザ操作と Linux ネイティブ配布の検証はこの記録の対象外。
+
 ## FIFO の実行証跡
 
 `fifo-sva-coverage.json` と `.dat` は WSL2 Linux、Verilator 5.052 で `python tests/run_fifo_sim.py <新規ディレクトリ> --coverage --make-arg=CXX=g++ --make-arg=AR=ar --make-arg=LINK=g++` を実行した結果です。32 checkpoint を記録し、14種類の前件にすべてヒットしました。RTL SHA-256 は `248e05ad2670443fb0e48d30da38a4015cffd325c79c97aa4eb74bef6a87d7ad`、SVA は `2ded8e62112d59c4a7f66351b93dc3624d4b2c7d96f70bb4b8b5f0ac2e56ddd2` です。JSON の rawSha256 は同ディレクトリの `.dat` に対応します。
@@ -8,7 +70,7 @@
 
 `fifo-mutations.json` は `python tests/run_fifo_decisions.py --mutations` による行動検査の結果です。正常版と故障9種を分離して実行し、この計測では SVA を無効にしています。
 
-`fifo-mutations-linux-reproduction.json` は Linux、Debian 版 Verilator 5.020 で `python tests/run_fifo_decisions.py --mutations --compare evidence/core/fifo-mutations.json` を実行し、上の記録の24行と故障9種を観測行まで差分なしで再現した結果です。故障対照の観測は `fifo-fault-controls-linux.log`、SVA 前件の到達回数は `run_fifo_sim.py --coverage` の `fifo-sva-antecedents-linux.log` と `fifo-sva-coverage-linux.json`（`.dat` が raw）に分けています。前件の到達回数は 5.052 の記録と同じでした。`fifo-oracle-review-request.json` は固定期待値24行を未査読のまま人へ渡す査読依頼で、承認の記録ではありません。
+`fifo-mutations-linux-reproduction.json` は Linux、公式タグから build した Verilator 5.052 で `python tests/run_fifo_decisions.py --mutations --compare evidence/core/fifo-mutations.json --log-dir <出力> --review-packet <出力>` を実行し、上の記録の24行と故障9種を観測行まで差分なしで再現した結果です（2026-12-24、Debian 版 5.020 でも差分なし）。記録の期待値・RTL の SHA-256 は CRLF の作業ツリーで取られているため、照合は `line_endings_only` と表示し、LF にそろえた値も残しています。正常対照と故障対照の観測は `fifo-linux-reproduction/` の `normal-operation-log.json` と `fault-operation-log.json` に分け、SVA 前件の到達回数は `run_fifo_sim.py --coverage` の `fifo-sva-antecedents-linux.log` と `fifo-sva-coverage-linux.json`（`.dat` が raw）に分けています。前件14種の到達回数は既存の記録と同じでした。`fifo-oracle-review-request.json` は固定期待値24行を未査読のまま人へ渡す査読依頼で、承認の記録ではありません。
 
 sv-context-scale.json は `python tests/sv_context_scale.py --report .sael-cache/sv-context-scale.json` の実行結果です。100万行の行コメントと末尾のブロックコメントを含む合成ファイルを使用しました。
 
@@ -35,3 +97,7 @@ sv-context-rtl.json は `python tests/sv_context_scale.py --workload rtl --repor
 ## RTL 色分けの Worker 転送
 
 `node tests/sv_lex_wire_scale.mjs <出力JSON>` で密な192行の構文解析と転送を計測します。`sv-lex-wire-scale.json` の5回の中央値はオブジェクト転送323ms、型付き配列の転送84ms でした。DOM描画は含みません。ブラウザでは転送配列を直接参照して色分けし、Worker非対応時は従来経路を使用します。
+
+## ローカル起動の技術スパイク（C01 / #129）
+
+`technology-spike-windows.json` は `python -B tools/technology_spike.py --report evidence/core/technology-spike-windows.json` をWindows 10・Python 3.10.9で実行した結果です。sync FIFO fixtureの隔離コピーに対し、loopback snapshot（HTTP 200・64桁digest）、占有ポートの2重起動拒否（終了コード非0・OSError）、停止後の再起動でsnapshotが一致することを確認し、`test_sv_adapter.py`・`test_sv_unit_stream.py`・`test_source_range.py`も実行して全件PASSでした。プロジェクトパスや秘密情報は含みません。Linux側はこの計測では未実施です。

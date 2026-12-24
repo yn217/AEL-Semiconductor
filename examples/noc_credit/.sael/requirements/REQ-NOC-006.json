@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "id": "REQ-NOC-006",
+  "title": "保持と順序",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Requirement",
+  "authority": "source_document",
+  "sourceAnchors": [
+    "ANC-SPEC-006"
+  ],
+  "parent": null,
+  "verificationScope": "leaf",
+  "statement": "入力FIFO popとcredit減少は同じ送信受理に対応。stall中のout payload/VCは不変。各packet内flitの順序と欠落/重複なしを維持。resetで未完了packetは協調廃棄。",
+  "applicability": {
+    "profiles": [
+      "default"
+    ],
+    "condition": "C=4 FIFO_DEPTH=4"
+  },
+  "requiredRelations": [
+    "implemented_by",
+    "verified_by"
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "condition": "仕様本文の条件",
+      "expected": "入力FIFO popとcredit減少は同じ送信受理に対応。stall中のout payload/VCは不変。各packet内flitの順序と欠落/重複なしを維持。resetで未完了packetは協調廃棄。",
+      "timing": "clock edgeと仕様本文を参照",
+      "observables": [
+        "仕様本文の信号"
+      ],
+      "exceptions": []
+    }
+  ]
+}
