@@ -147,18 +147,22 @@ class ExprD08(unittest.TestCase):
 
 
 class ExprD09(unittest.TestCase):
-    @unittest.expectedFailure
     def test_conflicting_simultaneous_writes_not_auto_resolved(self):
-        self.assertTrue(hasattr(expr_eval, 'resolve_updates'), 'no simultaneous-update API')
         r = expr_eval.resolve_updates([dict(target='q', value=1), dict(target='q', value=2)])
         self.assertIn(r['status'], ('error', 'unknown'))
         self.assertNotIn('value', r)
 
-    @unittest.expectedFailure
+    def test_conflict_hidden_among_other_writes_is_still_rejected(self):
+        r = expr_eval.resolve_updates([dict(target='p', value=1), dict(target='q', value=2), dict(target='q', value=3)])
+        self.assertEqual(r['status'], 'error')
+        self.assertNotIn('value', r)
+
     def test_non_conflicting_writes_apply_from_same_pre_state(self):
-        self.assertTrue(hasattr(expr_eval, 'resolve_updates'), 'no simultaneous-update API')
         r = expr_eval.resolve_updates([dict(target='p', value=1), dict(target='q', value=2)])
-        self.assertEqual(r['status'], 'value')
+        self.assertEqual((r['status'], r['value']), ('value', dict(p=1, q=2)))
+
+    def test_no_writes_yields_empty_post_state(self):
+        self.assertEqual(expr_eval.resolve_updates([])['value'], {})
 
 
 class Sys9001(unittest.TestCase):

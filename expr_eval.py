@@ -229,6 +229,18 @@ def evaluate_condition(text, bindings=None):
     return evaluate(tree, bindings)
 
 
+def resolve_updates(writes):
+    """Merge simultaneous writes computed from one pre-state; differing writes to one target are undefined (docs/90 §8.4)."""
+    post = {}
+    for write in writes:
+        target, value = write['target'], write['value']
+        if target in post and post[target] != value:
+            return dict(status='error', diagnostics=[dict(
+                code='CONFLICTING_WRITE', message=f'{target} is written with different values in one step')])
+        post[target] = value
+    return dict(status='value', value=post, diagnostics=[])
+
+
 def evaluate_in_context(text, context, bindings=None):
     """Evaluate under an EvalContext (docs/90 §2): a binding tagged with another snapshotId or
     profileId than the context is rejected, never mixed. Untagged bindings are not checked."""
