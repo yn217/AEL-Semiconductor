@@ -6,10 +6,12 @@ the endpoint reports expected values as unevaluated. Core, HTTP and browser rend
 first call and repeats are separate. Nothing is kept in memory beyond one page.
 """
 import argparse
+import hashlib
 import json
 import platform
 import random
 import shutil
+import subprocess
 import sys
 import tempfile
 import tracemalloc
@@ -31,6 +33,18 @@ from workbench_scale import summarize
 AXES = 3
 BOUNDARIES = 50  # 2 cuts each + domain ends -> 101 intervals per axis; 101**3 = 1,030,301
 PAGE = 50
+FINGERPRINTED = ("tests/benchmark_million_candidates.py", "partition_space.py", "exploration_plan.py", "serve.py")
+REPRODUCE = "python -B tests/benchmark_million_candidates.py --channel msedge --report <new-output.json>"
+
+
+def provenance():
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
+    dirty = subprocess.run(["git", "status", "--porcelain", "--", *FINGERPRINTED], cwd=ROOT,
+                           capture_output=True, text=True)
+    return dict(commit=head.stdout.strip() if head.returncode == 0 else None,
+                uncommittedSources=bool(dirty.stdout.strip()) if dirty.returncode == 0 else None,
+                sourceSha256={p: hashlib.sha256((ROOT / p).read_bytes()).hexdigest() for p in FINGERPRINTED},
+                reproduce=REPRODUCE)
 
 
 def rss_bytes():
@@ -229,7 +243,7 @@ def main():
             if browser and f"全 {total} " not in browser["heading"]:
                 raise RuntimeError("Browser total does not match Core: " + browser["heading"])
             report = dict(
-                issue=198, requirement="REM-054", seed=args.seed, total=str(total), axes=AXES,
+                issue=198, requirement="REM-054", seed=args.seed, total=str(total), axes=AXES, provenance=provenance(),
                 partitionsPerAxis=round(total ** (1 / AXES)), pageSize=PAGE, samples=args.samples,
                 os=platform.platform(), python=platform.python_version(), cpuCount=__import__("os").cpu_count(),
                 snapshotId=model.snapshot_id, core=core, http=http, browser=browser,

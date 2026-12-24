@@ -12,11 +12,14 @@ import tracemalloc
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import exploration_plan as ep
 import model_loader
+import partition_space
 import performance_contract as pc
 import performance_summary as ps
 import serve
@@ -177,6 +180,67 @@ class Scale05LazyEnumeration(unittest.TestCase):
         # No recorded 1e6 measurement exists, so the achievement must read as unconfirmed.
         result = ps.summarize_trials([], required_count=30, goal_ms=1000)
         self.assertEqual(result['verdict'], 'not_measured')
+
+
+class Scale05PartitionSpace(unittest.TestCase):
+    """SCALE-D05: partition exploration pages one ordinal range of a 101**3 space."""
+    AXES = 3
+    PARTS = 101
+    TOTAL = PARTS ** AXES
+
+    def setUp(self):
+        axes = [dict(axis=f'axis{a}', partitions=[dict(lower=str(i), upper=str(i + 1)) for i in range(self.PARTS)])
+                for a in range(self.AXES)]
+        patcher = mock.patch.object(partition_space, 'approved', return_value=axes)
+        self.approved = patcher.start()
+        self.addCleanup(patcher.stop)
+        self.model = SimpleNamespace(snapshot_id='S1', profile='P1')
+        self.body = dict(snapshotId='S1', requirementId='R1', acceptanceId='A1', viewpoint='BND',
+                         scopeDigests=['d0', 'd1', 'd2'], start='0', limit=50)
+
+    def test_page_near_end_of_million_space_lists_only_its_rows(self):
+        body = dict(self.body, start=str(self.TOTAL - 10))
+        result = partition_space.page(self.model, body)
+        self.assertEqual([r['ordinal'] for r in result['rows']], [str(i) for i in range(self.TOTAL - 10, self.TOTAL)])
+        self.assertEqual((result['total'], result['next']), (str(self.TOTAL), None))
+        self.assertEqual(result['status'], 'enumerated_intervals_only')
+
+    def test_million_space_page_does_not_expand_the_space(self):
+        body = dict(self.body, start=str(self.TOTAL // 2))
+        tracemalloc.start()
+        try:
+            result = partition_space.page(self.model, body)
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(len(result['rows']), 50)
+        self.assertLess(peak, 2_000_000)  # materializing 1e6 selections would need far more
+        self.assertEqual(self.approved.call_count, 1)
+
+    def test_out_of_range_start_and_bad_limit_rejected(self):
+        for bad in (dict(start=str(self.TOTAL + 1)), dict(start='01'), dict(start='-1'), dict(limit=101), dict(limit=0)):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                partition_space.page(self.model, dict(self.body, **bad))
+
+    def test_wrong_snapshot_and_extra_fields_rejected(self):
+        with self.assertRaises(ValueError):
+            partition_space.page(self.model, dict(self.body, snapshotId='S2'))
+        with self.assertRaises(ValueError):
+            partition_space.page(self.model, dict(self.body, extra=1))
+
+
+class Scale05Provenance(unittest.TestCase):
+    """SYS-96-04: stored measurements name their source version and reproduction command."""
+
+    def test_provenance_fingerprints_match_current_sources(self):
+        import hashlib
+        import benchmark_million_candidates as bmc
+        info = bmc.provenance()
+        self.assertEqual(set(info['sourceSha256']), set(bmc.FINGERPRINTED))
+        for rel, digest in info['sourceSha256'].items():
+            self.assertEqual(digest, hashlib.sha256((ROOT / rel).read_bytes()).hexdigest(), rel)
+        self.assertIn('--report', info['reproduce'])
+        self.assertTrue(info['commit'] is None or len(info['commit']) == 40)
 
 
 class Scale06IncrementalVsFull(unittest.TestCase):
