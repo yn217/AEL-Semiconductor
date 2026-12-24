@@ -1,0 +1,125 @@
+{
+  "issue": "#44",
+  "basis": "コード・試験ファイルの静的確認。試験は本記録作成時に再実行した結果を別途コミットメッセージに記載。独立受入・実EDA・実ブラウザ・別OSは未実施。",
+  "integrations": [
+    {
+      "extId": "EXT-149",
+      "name": "Project Worktree",
+      "specDoc": "docs/project-worktree-contract.md",
+      "productStatus": "candidate",
+      "appliedScope": "読取専用のWorktree同定（HEAD解決とcache key）のみ。作成・削除・提出・統合は未実装。",
+      "formats": [],
+      "implementedFiles": ["worktree_identity.py"],
+      "tests": ["tests/test_worktree_identity.py"],
+      "reversibleIntroduction": {"status": "not_implemented", "note": "作成・削除の操作と戻し手順はコードに無い。"},
+      "operationEvidence": {"status": "not_implemented", "note": "提出・統合の操作履歴はEXT-154側の未実装に依存。"},
+      "auditEvidence": {"status": "not_implemented", "note": "EDA実行環境のRunEnvironment記録は未実装。"},
+      "unmet": ["WT-X01〜X20の大半は未実行", "clean base作成とdirty元の保護は未実装", "EDA RunEnvironment記録は未実装"],
+      "independentAcceptance": "not_run"
+    },
+    {
+      "extId": "EXT-150",
+      "name": "Plugin SDK",
+      "specDoc": "docs/plugin-sdk-contract.md",
+      "productStatus": "candidate",
+      "appliedScope": "manifest検証、fixture用ホストによる外部プロセス実行（timeout・応答上限付き）、候補結果の検証と承認記録。既存承認の上書きや任意の権限付与はしない。",
+      "formats": [
+        {"id": "plugin-manifest", "version": "1", "status": "experimental", "basis": "SUPPORTED_MANIFEST_VERSION=1"},
+        {"id": "sdk", "version": "1.0", "status": "experimental", "basis": "SUPPORTED_SDK_VERSIONS"},
+        {"id": "json-rpc", "version": "2.0", "status": "experimental", "basis": "SUPPORTED_PROTOCOLS"}
+      ],
+      "implementedFiles": ["plugin_manifest.py", "plugin_host.py", "plugin_candidate.py"],
+      "tests": ["tests/test_plugin_manifest.py", "tests/test_plugin_host_fake.py", "tests/test_plugin_candidate.py", "tests/test_plugin_candidate_host.py"],
+      "reversibleIntroduction": {"status": "not_implemented", "note": "Plugin導入・無効化・削除の操作は未実装。更新rollbackは未実装。"},
+      "operationEvidence": {"status": "partial", "note": "候補結果はapprove()で承認記録を持つ。実行結果の操作履歴への接続は未確認。"},
+      "auditEvidence": {"status": "partial", "note": "run_pluginはstatus付きの記録を返す。digest・署名検証は未実装（仕様上も署名は安全性保証ではない）。"},
+      "unmet": ["AT-150-15〜22（framing異常、依存循環、digest差替え、旧lease、停止不能process、blind lane隔離、cache環境差、更新rollback）は未実行", "依存DAG・lockfileは未実装", "EDA連携アダプタ（VCS/Verilator等）は未実装"],
+      "independentAcceptance": "not_run"
+    },
+    {
+      "extId": "EXT-151",
+      "name": "テンプレートIPカタログ",
+      "specDoc": "docs/template-ip-catalog-contract.md",
+      "productStatus": "candidate",
+      "appliedScope": "Catalogの依存・parameter・port照合、evaluate、版比較。カタログ公開・外部取得・義務展開の保存は未実装。",
+      "formats": [],
+      "implementedFiles": ["template_ip_catalog.py"],
+      "tests": ["tests/test_template_ip_catalog.py"],
+      "reversibleIntroduction": {"status": "not_implemented", "note": "staging検証後の原子的公開と旧binding保持は未確認。"},
+      "operationEvidence": {"status": "not_implemented", "note": "展開・派生の履歴は未実装。"},
+      "auditEvidence": {"status": "partial", "note": "compare_versionsで版差分を出せる。規格版・利用許諾・根拠位置の保存は未確認。"},
+      "unmet": ["P0〜P8の段階のうち、型・照合のみ実装", "外部取得は既定無効のまま未検証", "GUIとupgrade/監査は未実装"],
+      "independentAcceptance": "not_run"
+    },
+    {
+      "extId": "EXT-152",
+      "name": "EDA互換",
+      "specDoc": "docs/eda-compatibility-contract.md",
+      "productStatus": "partial",
+      "appliedScope": "読取専用の取り込み。CSV計測、SARIF診断、静的SDCの検査。商用ツールの生レポート・Tcl/UPF実行は対象外。",
+      "formats": [
+        {"id": "ael-eda-csv", "version": "1", "status": "experimental", "basis": "eda_capability.REGISTRY。独立oracleなし・形式確認のみ"},
+        {"id": "sarif", "version": "2.1.0", "status": "experimental", "basis": "eda_capability.REGISTRY。独立oracleなし・形式確認のみ"},
+        {"id": "sdc-static", "version": "未定義", "status": "experimental", "basis": "sdc_inspect.COMMANDS。版の登録なし"}
+      ],
+      "implementedFiles": ["eda_capability.py", "eda_report.py", "sdc_inspect.py", "sarif_adapter.py"],
+      "tests": ["tests/test_eda_report.py", "tests/test_sdc_inspect.py"],
+      "reversibleIntroduction": {"status": "partial", "note": "読取専用のため導入の戻し対象が無い。取り込み失敗時に既存証跡を消さない仕様の試験は未確認。"},
+      "operationEvidence": {"status": "not_implemented", "note": "eda_import・eda_audit相当の論理保存は未実装。"},
+      "auditEvidence": {"status": "partial", "note": "classifyが版不明・未知形式をunsupportedへ分類する。原本hashの保存は未確認。"},
+      "unmet": ["supportedへの昇格なし（独立oracle付き受入試験が未実施）", "商用ツールの生形式（FSDB・UCIS・STA/CDC生レポート等）は未対応", "EDA-152-E01〜E14の異常コードは網羅未確認", "AT-152-01等の受入は未実行"],
+      "independentAcceptance": "not_run"
+    },
+    {
+      "extId": "EXT-153",
+      "name": "レビュー出力",
+      "specDoc": "docs/review-export-contract.md",
+      "productStatus": "partial",
+      "appliedScope": "要求・トレース・検証・カバレッジの限定データセットからjson/html/markdown/csvへ出力し、json・csvの整合を検査する。",
+      "formats": [
+        {"id": "json", "version": "未定義", "status": "partial", "basis": "review_export.render"},
+        {"id": "html", "version": "未定義", "status": "partial", "basis": "review_export.render"},
+        {"id": "markdown", "version": "未定義", "status": "partial", "basis": "review_export.render"},
+        {"id": "csv", "version": "未定義", "status": "partial", "basis": "review_export.render"},
+        {"id": "pdf", "version": "未実装", "status": "not_implemented", "basis": "render()にPDF分岐なし"}
+      ],
+      "implementedFiles": ["review_export.py"],
+      "tests": ["tests/test_review_export.py", "tests/test_review_export_response.py"],
+      "reversibleIntroduction": {"status": "partial", "note": "出力はファイル書込み。書込み前後の既存ファイルの扱いは未確認。"},
+      "operationEvidence": {"status": "not_implemented", "note": "review_export_job・review_export_audit相当の記録は未実装。"},
+      "auditEvidence": {"status": "partial", "note": "reconcile()でjsonとcsvの件数・ID集合を照合する。入力digestと版固定の保存は未実装。"},
+      "unmet": ["PDF出力は未実装（版・ページ番号・付録索引等の要件も未対応）", "全帳票種（RV-01〜RV-08）の網羅は未確認", "snapshot固定・権限・版競合の受入は未実行", "性能目標（10万行のp95）は未計測"],
+      "independentAcceptance": "not_run"
+    },
+    {
+      "extId": "EXT-154",
+      "name": "操作履歴",
+      "specDoc": "docs/operation-history-contract.md",
+      "productStatus": "candidate",
+      "appliedScope": "操作イベントの正規化、digestによる連鎖検査、表示。ローカル記録であり認証済み監査証跡ではない（assuranceの既定はlocal_claim）。",
+      "formats": [],
+      "implementedFiles": ["operation_history.py"],
+      "tests": ["tests/test_operation_history.py"],
+      "reversibleIntroduction": {"status": "not_implemented", "note": "Undo/Redoと復元previewは未確認。"},
+      "operationEvidence": {"status": "partial", "note": "normalize・load・verify_chainでイベントを検査する。"},
+      "auditEvidence": {"status": "partial", "note": "verify_chainが連鎖改変を検出する。認証・署名は未実装のためverified_serviceと称さない。"},
+      "unmet": ["Undo/Redoと復元preview（受入23件のうち未実行）", "競合管理と原子的記録は未実装", "旧版誤編集防止のGUIは未実装", "schema移行時の元版保持は未確認"],
+      "independentAcceptance": "not_run"
+    },
+    {
+      "extId": "EXT-155",
+      "name": "自動整合監査",
+      "specDoc": "docs/continuous-consistency-audit-contract.md",
+      "productStatus": "candidate",
+      "appliedScope": "監査結果の許容値集合、AI応答の採否、ゲート判定、集計の純粋関数。常時実行・永続化・APIは未実装。",
+      "formats": [],
+      "implementedFiles": ["consistency_audit_ledger.py"],
+      "tests": ["tests/test_consistency_audit_ledger.py"],
+      "reversibleIntroduction": {"status": "not_implemented", "note": "監査計画の一時停止・再開・取消は未実装。"},
+      "operationEvidence": {"status": "not_implemented", "note": "audit_run・audit_item等の永続化は未実装。"},
+      "auditEvidence": {"status": "partial", "note": "gateとaggregateでscoped判定の純粋な集計を行う。監査自体の改変検出（AU19）は未実装。"},
+      "unmet": ["API（previewPlan〜exportReport）と論理テーブルは未実装", "GUI（Audit Workbench）は未実装", "増分・常時実行・AI独立レビューの統合は未実装", "受入は全件未実行"],
+      "independentAcceptance": "not_run"
+    }
+  ]
+}
