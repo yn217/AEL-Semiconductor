@@ -40,10 +40,10 @@ class Project:
         (self.dir / "analysis/catalog-test.json").write_text(json.dumps(dict(catalog=replace(entries), cases=[])), encoding="utf8")
         self.db = self.dir / ".sael-workbench/operation-exploration.sqlite"
 
-    def run(self, extra, ok=True):
+    def run(self, extra, ok=True, run_id="R"):
         command = [sys.executable, "-B", str(ROOT / "sael.py"), "--project", str(self.dir), "--format", "json",
                    "combination-explore", "--input", "analysis/catalog-test.json", "--kind", "ordered_pair",
-                   "--all-operations", "--run-id", "R"] + extra
+                   "--all-operations", "--run-id", run_id] + extra
         done = subprocess.run(command, capture_output=True, text=True, encoding="utf8")
         if ok:
             self.assertion.assertEqual(done.returncode, 0, done.stdout + done.stderr)
@@ -131,6 +131,73 @@ class WorkCliTests(unittest.TestCase):
         self.assertEqual(self.p.work("f1", "finalize")["response"]["state"], "partial")
         reuse = self.p.work("a2", "acquire", "--token", "t1", "--lease-seconds", "30")["response"]["item"]
         self.assertEqual(reuse["attempt"], 1)            # same token = the same lease handed back, never a second target
+
+
+class ResumeThroughCliTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.p = Project(self.temp.name)
+        self.p.assertion = self
+
+    def test_restart_in_the_middle_of_enumeration_and_lease_expiry_lose_and_duplicate_nothing(self):
+        first = self.p.run(["--size", "2"])
+        self.assertEqual(first["progress"]["enumerated"], "2")
+        dead = self.p.work("a-dead", "acquire", "--token", "dead", "--lease-seconds", "1")["response"]["item"]
+        rest = self.p.run(["--size", "2"])                               # a new process resumes from the stored cursor
+        self.assertEqual((rest["progress"]["enumerated"], rest["progress"]["exhausted"]), ("4", True))
+        self.assertEqual(self.p.rows("SELECT COUNT(*) FROM exploration_item"), [(4,)])
+        time.sleep(2.2)
+        seen = []
+        for n in range(5):
+            item = self.p.work(f"a{n}", "acquire", "--token", f"w{n}")["response"]["item"]
+            if item is None:
+                break
+            seen.append(item["targetKey"])
+            self.p.work(f"c{n}", "commit", "--token", f"w{n}", "--target-key", item["targetKey"], "--result", "proposed")
+        self.assertEqual(sorted(seen), sorted(set(seen)))
+        self.assertEqual(len(seen), 4)
+        self.assertIn(dead["targetKey"], seen)
+        late = self.p.work("c-dead", "commit", "--token", "dead", "--target-key", dead["targetKey"], "--result", "proposed", ok=False)
+        self.assertIn("Lease is not held", late.stderr + late.stdout)
+        self.assertEqual(self.p.work("f1", "finalize")["response"]["state"], "completed")
+
+    def test_source_version_change_stales_the_old_run_and_its_open_lease_is_refused(self):
+        self.p.run(["--size", "4"])
+        held = self.p.work("a1", "acquire", "--token", "t1")["response"]["item"]
+        with open(self.p.dir / "rtl/sync_fifo.sv", "a", encoding="utf8") as f:
+            f.write("\n// version change\n")
+        changed = self.p.run(["--size", "4"], ok=False)
+        self.assertIn("Run snapshot or profile changed", changed.stderr + changed.stdout)
+        self.assertEqual(self.p.rows("SELECT state FROM exploration_run WHERE run_id='R'"), [("stale",)])
+        self.assertEqual(self.p.rows("SELECT COUNT(*) FROM exploration_item WHERE status='stale'"), [(4,)])
+        self.assertEqual(self.p.rows("SELECT COUNT(*) FROM exploration_attempt WHERE result='stale'"), [(1,)])
+        late = self.p.work("c-old", "commit", "--token", "t1", "--target-key", held["targetKey"], "--result", "proposed", ok=False)
+        self.assertIn("Lease is not held", late.stderr + late.stdout)
+        self.assertEqual(self.p.work("f1", "finalize")["response"]["state"], "stale")
+
+
+class BudgetThroughCliTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.p = Project(self.temp.name)
+        self.p.assertion = self
+        self.p.run(["--size", "4"])
+        with closing(sqlite3.connect(self.p.db)) as conn:
+            conn.execute("UPDATE exploration_run SET budget='2' WHERE run_id='R'")   # the run budget is set by the caller
+            conn.commit()
+
+    def test_budget_spent_on_failed_and_blocked_work_is_partial_and_never_completed(self):
+        for n, status in enumerate(["failed", "blocked"]):
+            item = self.p.work(f"a{n}", "acquire", "--token", f"b{n}")["response"]["item"]
+            self.p.work(f"c{n}", "commit", "--token", f"b{n}", "--target-key", item["targetKey"], "--result", status)
+        self.assertIsNone(self.p.work("a-over", "acquire", "--token", "b-over")["response"]["item"])
+        state = self.p.work("f1", "finalize")
+        self.assertEqual(state["progress"]["budgetExhausted"], True)
+        self.assertEqual(state["response"]["state"], "partial")
+        self.assertEqual(self.p.rows("SELECT status, COUNT(*) FROM exploration_item GROUP BY status ORDER BY status"),
+                         [("blocked", 1), ("failed", 1), ("queued", 2)])
 
 
 class RunStateTests(unittest.TestCase):
