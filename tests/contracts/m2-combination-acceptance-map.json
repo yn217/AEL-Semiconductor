@@ -118,7 +118,11 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "targetVersion": "0.92",
+      "evidence": "tests/test_opc_acceptance_at_06_11.py",
+      "executionEvidence": "python -m unittest discover -s tests -p test_opc_acceptance_at_06_11.py: 7 tests OK",
+      "unmetReason": "independent review and formal acceptance of the current version not done"
     },
     {
       "id": "OPC-AT-07",
@@ -126,7 +130,11 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "targetVersion": "0.92",
+      "evidence": "tests/test_opc_acceptance_at_06_11.py",
+      "executionEvidence": "python -m unittest discover -s tests -p test_opc_acceptance_at_06_11.py: 7 tests OK",
+      "unmetReason": "SVA and RTL jumps are checked only as anchor artifact and span data; no browser run, and no independent review"
     },
     {
       "id": "OPC-AT-08",
@@ -150,7 +158,11 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "partial",
+      "targetVersion": "0.92",
+      "evidence": "tests/test_opc_acceptance_at_06_11.py",
+      "executionEvidence": "python -m unittest discover -s tests -p test_opc_acceptance_at_06_11.py: 7 tests OK",
+      "unmetReason": "CSV/JSON output and keyboard operation are not verified here; no browser run"
     },
     {
       "id": "OPC-AT-11",
@@ -158,7 +170,10 @@
       "stage": "M2",
       "target": "DEV-020",
       "scope": "full",
-      "verification": "not_run"
+      "verification": "not_run",
+      "targetVersion": "0.92",
+      "executionEvidence": null,
+      "unmetReason": "pair and sequence listing, keyboard use and CSV/JSON output need a real browser, which was not available in this session"
     },
     {
       "id": "EXP-AT-01",
