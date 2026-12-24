@@ -242,6 +242,7 @@ py-modules = [
   "pattern_drafts",
   "pattern_editor_model",
   "pattern_reduction",
+  "pattern_reduction_run",
   "pattern_to_sva",
   "pattern_to_uvm",
   "performance_comparability",
