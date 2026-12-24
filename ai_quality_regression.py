@@ -351,6 +351,41 @@ def load_manifest(path):
         return json.load(f)
 
 
+MANIFEST_FIELDS = ('id', 'targetVersion', 'inputDigest', 'modelVersion', 'promptVersion',
+                   'reproCommand', 'unsupportedScope', 'artifactKind')
+ARTIFACT_KINDS = ('design_proposal', 'reference_implementation', 'product', 'independent_acceptance')
+
+
+def build_measurement_manifest(runs):
+    """Keep measured runs whose provenance is complete. DEMO, unmeasured and incomplete runs are excluded and counted."""
+    kept, excluded = [], []
+    for r in runs:
+        if r.get('demo') or str(r.get('source', '')).upper() == 'DEMO':
+            excluded.append(dict(id=r.get('id'), reason='demo'))
+        elif r.get('metrics') is None:
+            excluded.append(dict(id=r.get('id'), reason='not_measured'))
+        else:
+            missing = [k for k in MANIFEST_FIELDS if not r.get(k)]
+            if 'artifactKind' not in missing and r['artifactKind'] not in ARTIFACT_KINDS:
+                missing.append('artifactKind')
+            if missing:
+                excluded.append(dict(id=r.get('id'), reason='incomplete_record', missing=missing))
+            else:
+                kept.append({**{k: r[k] for k in MANIFEST_FIELDS},
+                             'goldDigest': r.get('goldDigest'), 'metrics': r['metrics']})
+    return dict(runs=kept, excluded=excluded)
+
+
+def save_measurement_manifest(path, runs):
+    """Write the measurement manifest as UTF-8 JSON. Refuses when no complete measured run remains."""
+    manifest = build_measurement_manifest(runs)
+    if not manifest['runs']:
+        raise ValueError('No complete measured runs to save')
+    with open(path, 'w', encoding='utf-8', newline='\n') as f:
+        f.write(dump_manifest(manifest))
+    return manifest
+
+
 # IP別独立Oracleの共通契約 (docs/ip-independent-oracle-contract.md, v0.34 候補)。
 # 実装範囲: 共通実行契約(OracleInput/OracleResult)、同期FIFOの独立oracle、
 # 変異体の集計規則、33シナリオ候補の扱い。他4 IPのoracleは未実装(TBD)。

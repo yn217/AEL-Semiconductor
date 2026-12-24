@@ -10,6 +10,12 @@ from ai_quality_regression import (CAUSES, build_run_manifest, check_gold_change
                                    classify_failure, compare_runs, dump_manifest, pair_fixtures, score)
 
 
+def complete_run(run_id):
+    return dict(id=run_id, targetVersion='v1', inputDigest='d1', modelVersion='model-x',
+                promptVersion='p1', reproCommand='python x', unsupportedScope=['scope'],
+                artifactKind='reference_implementation', goldDigest='g', metrics={'p': 1})
+
+
 def req(i, role, **kw):
     return dict(id=i, role=role) | kw
 
@@ -186,6 +192,48 @@ class RegressionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 q.save_manifest(p, [dict(id='r1', demo=True, metrics={}), dict(id='r2')])
             self.assertFalse(p.exists())
+
+    def test_measurement_manifest_keeps_complete_run(self):
+        m = q.build_measurement_manifest([complete_run('r1')])
+        self.assertEqual(m['excluded'], [])
+        self.assertEqual(m['runs'][0]['modelVersion'], 'model-x')
+        self.assertEqual(m['runs'][0]['artifactKind'], 'reference_implementation')
+        self.assertEqual(m['runs'][0]['metrics'], {'p': 1})
+
+    def test_measurement_manifest_rejects_incomplete_and_invalid_artifact(self):
+        partial = complete_run('r1')
+        del partial['reproCommand']
+        bad_kind = dict(complete_run('r2'), artifactKind='approved')
+        no_scope = dict(complete_run('r3'), unsupportedScope=[])
+        m = q.build_measurement_manifest([partial, bad_kind, no_scope])
+        self.assertEqual(m['runs'], [])
+        self.assertEqual(m['excluded'], [
+            dict(id='r1', reason='incomplete_record', missing=['reproCommand']),
+            dict(id='r2', reason='incomplete_record', missing=['artifactKind']),
+            dict(id='r3', reason='incomplete_record', missing=['unsupportedScope']),
+        ])
+
+    def test_measurement_manifest_excludes_demo_and_unmeasured(self):
+        m = q.build_measurement_manifest([complete_run('r1'), dict(complete_run('r2'), demo=True),
+                                          dict(complete_run('r3'), metrics=None)])
+        self.assertEqual([r['id'] for r in m['runs']], ['r1'])
+        self.assertEqual(m['excluded'], [dict(id='r2', reason='demo'),
+                                         dict(id='r3', reason='not_measured')])
+
+    def test_save_measurement_manifest_refuses_when_nothing_complete(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'manifest.json'
+            with self.assertRaises(ValueError):
+                q.save_measurement_manifest(p, [dict(complete_run('r1'), demo=True)])
+            self.assertFalse(p.exists())
+
+    def test_recorded_manifest_is_reference_run_not_claimed_as_product(self):
+        data = q.load_manifest(ROOT / 'tests' / 'contracts' / 'ai-run-manifest.json')
+        self.assertEqual(len(data['runs']), 1)
+        run = data['runs'][0]
+        self.assertEqual(run['artifactKind'], 'reference_implementation')
+        self.assertEqual(run['metrics']['verdict'], 'NOT_RUN')
+        self.assertIn('no AI model run', run['unsupportedScope'])
 
     def test_compare_profile_and_gold_version_mismatch_incomparable(self):
         base = dict(goldDigest='g', profileId='p1', goldVersion='1', cases={'a': dict(passed=True)})
