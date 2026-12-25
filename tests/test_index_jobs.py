@@ -19,6 +19,20 @@ import source_index
 
 
 class IndexJobTests(unittest.TestCase):
+    def test_failed_task_attachment_keeps_previous_publication(self):
+        with TemporaryDirectory() as temporary:
+            state = serve.State(SimpleNamespace(project=ROOT / "examples/sync_fifo",
+                task_cache=Path(temporary) / "jobs.sqlite"))
+            model = serve.model_loader.load(state.project, state.profile)
+            previous = SimpleNamespace(snapshot_id="previous")
+            state.versions = (previous,)
+            state.stamp = {"previous": 1}
+            with patch.object(state, "_attach_task_models", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    state.publish(model)
+            self.assertEqual(state.versions, (previous,))
+            self.assertEqual(state.stamp, {"previous": 1})
+
     def test_status_poll_coalesces_slow_tree_probe(self):
         with TemporaryDirectory() as temporary:
             state = serve.State(SimpleNamespace(project=Path(temporary),

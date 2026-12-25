@@ -1290,10 +1290,13 @@ class State:
             raise Changed
         if cancel_event is not None and cancel_event.is_set():
             raise source_index.IndexCancelled("project indexing canceled")
+        versions = (model,) + tuple(v for v in self.versions if v.snapshot_id != model.snapshot_id)[:1]
+        # Job persistence can fail. Keep the previous snapshot published until
+        # the dependent models have been attached successfully.
+        self._attach_task_models(model)
         self.stamp = stamp
         self.suppressed_signature = None
-        self.versions = (model,) + tuple(v for v in self.versions if v.snapshot_id != model.snapshot_id)[:1]
-        self._attach_task_models(model)
+        self.versions = versions
         return model
 
     def _persist_pattern_job_locked(self, job):
