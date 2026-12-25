@@ -64,3 +64,23 @@ assert.equal(fixed.restore(),false)
   }
 }
 console.log('keep selection ok')
+
+// A scrollbar or accessibility scroll may have no preceding wheel event.
+// A subsequent layout resize must not drag the reader back to the selection.
+{
+  let resize, top=0, h=300
+  globalThis.ResizeObserver=class { constructor(callback){resize=callback} observe(){} }
+  const events=new Map()
+  const item={dataset:{sourceLine:'8',sourceArtifact:'spec'},matches:()=>true,
+    getBoundingClientRect:()=>({top:160-top,bottom:180-top})}
+  const pane={get scrollTop(){return top},set scrollTop(value){top=value},
+    getBoundingClientRect:()=>({top:0,bottom:h,left:0,right:100}),
+    addEventListener:(name,callback)=>events.set(name,callback),
+    querySelectorAll:()=>[item],contains:()=>true,querySelector:()=>item}
+  keepSelectionVisible(pane,()=>item)
+  top=220
+  events.get('scroll')()
+  h=250
+  resize()
+  assert.equal(top,220)
+}

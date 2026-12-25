@@ -76,12 +76,16 @@ export function keepSelectionVisible(pane,find,suspended=()=>false){
   pane.addEventListener('scroll',()=>{
     const r=pane.getBoundingClientRect()
     const resized=dimensions&&(dimensions[0]!==r.right-r.left||dimensions[1]!==r.bottom-r.top)
-    if(userScroll&&!resized){
-      const item=findSelection()
-      userAway=!!item&&!isVisible(r,item.getBoundingClientRect())
+    if(!suspended()&&!resized){
+      const previous=identity, previousItem=remembered
+      remember()
+      // Scrollbar drags and accessibility/programmatic scrolling need not
+      // produce a wheel or pointer event on the pane itself.
+      const same=identity&&previous?identity.line===previous.line&&identity.artifact===previous.artifact:
+        remembered===previousItem
+      if(userScroll||same)userAway=!!remembered&&!wasVisible
     }
     userScroll=false
-    if(!suspended()&&!resized)remember()
   },{passive:true})
   // Selection can change without scrolling (for example after a request jump).
   // Record the rendered selection while the pane still has its old size.

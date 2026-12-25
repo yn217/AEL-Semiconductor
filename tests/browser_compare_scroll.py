@@ -48,8 +48,12 @@ def check(url, channel):
             pane = page.locator('#spec')
             scroll = pane.evaluate("e => {e.scrollTop = Math.min(160, e.scrollHeight-e.clientHeight); return e.scrollTop}")
             assert scroll > 0, "Fixture must have a scrollable specification"
-            for kind, content in [('pattern', '#verification article'), ('sva', '#verification .row'),
-                                  ('rtl', '#rtl .row'), ('pattern', '#verification article')]:
+            # This fixture may have only proposed links. Follow mode then
+            # correctly shows a missing-approved-link action instead of code.
+            for kind, content in [('pattern', '#verification article'),
+                                  ('sva', '#verification .row, #verification button:has-text("SVA / Checker ファイルを選択")'),
+                                  ('rtl', '#rtl .row, #rtl button:has-text("RTL ファイルを選択")'),
+                                  ('pattern', '#verification article')]:
                 page.locator('#right-kind').select_option(kind)
                 page.locator(content).first.wait_for(timeout=30000)
                 assert page.locator('#jump').input_value() == 'REQ-FIFO-002'
