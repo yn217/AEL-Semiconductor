@@ -25,7 +25,7 @@ def compute(expected, planned, approved, excluded, denominator_state="FIXED"):
     overlap = sorted((A & X) & E)
     planned_in = E & P
     approved_in = E & A
-    excluded_in = E & X
+    excluded_in = (E & X) - A
     n = len(E)
     unknown = denominator_state == "UNKNOWN"
     warnings = []

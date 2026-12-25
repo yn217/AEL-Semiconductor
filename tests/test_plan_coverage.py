@@ -53,6 +53,7 @@ class PlanCoverageTests(unittest.TestCase):
         self.assertEqual(r["plannedRatio"], 0.0)
         r = pc.compute({"O1"}, {"O1"}, {"O1"}, {"O1"})
         self.assertEqual(r["exclusionOverlap"], ["O1"])
+        self.assertEqual(r["excluded"], 0)
 
     def test_row_aggregate_is_union(self):
         exp = {"R1": ["O1", "O2"], "R2": ["O2", "O3"]}
