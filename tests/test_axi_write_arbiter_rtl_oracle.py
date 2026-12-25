@@ -240,7 +240,8 @@ class AxiWriteArbiterRtlOracleTest(unittest.TestCase):
         for key, run in normal["runs"].items():
             with self.subTest(key):
                 self.assertTrue(run["ended"])
-                self.assertGreater(run["b"], 3)
+                # maxlen sends 256-beat bursts, so only a few transactions fit in the run.
+                self.assertGreater(run["b"], 2 if key.startswith("maxlen/") else 10)
                 # Environment violations appear only where the bench injects them.
                 self.assertEqual(run["env_violations"] > 0, key.startswith("violation/"), run)
         for name, result in faults.items():
