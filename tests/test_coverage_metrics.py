@@ -87,6 +87,8 @@ class T(unittest.TestCase):
         self.assertEqual(verify_snapshot(s, E, V), [])
         self.assertIn("ratio", verify_snapshot(dict(s, ratio=1.0), E, V))
         self.assertIn("numerator", verify_snapshot(dict(s, numerator=21), E, V))
+        self.assertIn("complete", verify_snapshot(dict(s, complete=True), E, V))
+        self.assertIn("approved", verify_snapshot(dict(s, approved=999), E, V))
 
     def test_version_compare(self):
         c = compare_versions(dict(expected=["a"]), dict(expected=["a", "b"]))

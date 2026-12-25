@@ -99,11 +99,16 @@ def metric_snapshot(definition, expected, valid, approved=(), exclusions=(),
     return snap
 
 
-def verify_snapshot(snap, expected, valid, approved=()):
+def verify_snapshot(snap, expected, valid, approved=(), *, exclusions=(), upstream_blockers=()):
     """Full recomputation; returns names of fields that disagree with the stored snapshot."""
     fresh = metric_snapshot({k: snap[k] for k in _DEF_KEYS}, expected, valid, approved,
-                            denominator_state=snap["denominatorState"], empty_justification="recheck")
-    return [k for k in ("expectedSetDigest", "denominator", "numerator", "remaining", "ratio")
+                            denominator_state=snap["denominatorState"], exclusions=exclusions,
+                            upstream_blockers=upstream_blockers, empty_justification="recheck")
+    return [k for k in ("expectedSetDigest", "denominator", "numerator", "remaining", "ratio",
+                        "display", "approved", "approvedOfProcessed", "approvedRatio",
+                        "approvedOfProcessedRatio", "excludedApproved", "applicableRatio",
+                        "unprocessedIds", "unexpectedIds", "duplicateExpected", "duplicateResults",
+                        "upstreamBlockers", "referenceOnly", "complete")
             if fresh[k] != snap.get(k)]
 
 
