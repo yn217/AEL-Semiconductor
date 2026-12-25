@@ -1479,7 +1479,6 @@ class State:
 
     def _attach_task_models(self, model):
         with self.task_lock:
-            self._attached_task_model = model
             for job in self.task_jobs.values():
                 if "_pat" in job:
                     if job["snapshotId"] == model.snapshot_id:
@@ -1501,6 +1500,7 @@ class State:
                 job["_model"] = model
                 if job["state"] == "canceled":
                     self._persist_rtl_job_locked(job)
+            self._attached_task_model = model
 
     def start_rtl_plan(self, body, kind="rtl"):
         if not isinstance(body.get("snapshotId"), str) or not 1 <= len(body["snapshotId"]) <= 256:

@@ -19,6 +19,18 @@ import source_index
 
 
 class IndexJobTests(unittest.TestCase):
+    def test_failed_job_persistence_keeps_attached_model(self):
+        with TemporaryDirectory() as temporary:
+            state = serve.State(SimpleNamespace(project=Path(temporary),
+                task_cache=Path(temporary) / "jobs.sqlite"))
+            previous = SimpleNamespace(snapshot_id="old")
+            state._attached_task_model = previous
+            state.task_jobs["job"] = dict(snapshotId="old", state="completed", _task={})
+            with patch.object(state, "_persist_rtl_job_locked", side_effect=OSError("disk full")):
+                with self.assertRaises(OSError):
+                    state._attach_task_models(SimpleNamespace(snapshot_id="new"))
+            self.assertIs(state._attached_task_model, previous)
+
     def test_failed_task_attachment_keeps_previous_publication(self):
         with TemporaryDirectory() as temporary:
             state = serve.State(SimpleNamespace(project=ROOT / "examples/sync_fifo",
