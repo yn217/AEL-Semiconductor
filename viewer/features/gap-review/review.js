@@ -971,7 +971,9 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
           for(const key of ['from','to','relation','role','rationale','anchors','reviewState','targetDigest','title','description','stimulus','expected','preconditions']){
             if(JSON.stringify(previous[key])===JSON.stringify(item[key]))continue
             add(diff,'strong',key)
-            add(diff,'pre','当初\n'+JSON.stringify(previous[key]??null,null,2)+'\n現在\n'+JSON.stringify(item[key]??null,null,2))
+            const display=value=>key==='reviewState'?(states[value]||value):
+              JSON.stringify(value??null,null,2)
+            add(diff,'pre','当初\n'+display(previous[key])+'\n現在\n'+display(item[key]))
           }
           status.append(diff)
         } else add(status,'p','最新版に対象がありません。最新版を読み込んでください。')

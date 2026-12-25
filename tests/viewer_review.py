@@ -73,6 +73,8 @@ def exercise(browser, server, folder):
     expect(page.locator("#review-preview")).to_contain_text("wr_accept")
     page.locator("#review-close").click()
     page.evaluate("window.getSelection().removeAllRanges()")
+    if not page.locator("#theme").is_visible():
+        page.locator("details").filter(has=page.locator("#theme")).locator("summary").first.click()
     page.locator("#theme").click()
     page.locator("#review-open").click()
     page.locator("#review-new").click()
