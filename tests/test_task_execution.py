@@ -432,9 +432,11 @@ class TaskExecutionTests(unittest.TestCase):
             index = int(assignment.slices[0].range_id.rsplit("-", 1)[1])
             with lock:
                 calls.append(index)
-            if index >= 2:
-                if index == 3:
+                # Both ranges of the second batch run on their own threads in either order. Change
+                # the snapshot only after both have started, or the later one is (correctly) refused.
+                if {2, 3} <= set(calls):
                     second_batch_started.set()
+            if index >= 2:
                 if not release_second_batch.wait(timeout=2):
                     raise TimeoutError("test did not release the second provider batch")
             return {"proposals": [{"id": f"CAND-{index}"}], "unresolved": [],
@@ -588,9 +590,11 @@ class TaskExecutionTests(unittest.TestCase):
             index = int(assignment.slices[0].range_id.rsplit("-", 1)[1])
             with lock:
                 calls.append(index)
-            if index >= 2:
-                if index == 3:
+                # Both ranges of the second batch run on their own threads in either order. Change
+                # the snapshot only after both have started, or the later one is (correctly) refused.
+                if {2, 3} <= set(calls):
                     second_batch_started.set()
+            if index >= 2:
                 if not release_second_batch.wait(timeout=2):
                     raise TimeoutError("test did not release stale provider batch")
             return {"proposals": [{"id": f"CAND-{index}"}], "unresolved": [],
