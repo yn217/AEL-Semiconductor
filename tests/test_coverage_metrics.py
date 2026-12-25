@@ -15,6 +15,13 @@ def ids(n, p="I"):
 
 
 class T(unittest.TestCase):
+    def test_blocker_iterators_preserve_completion(self):
+        complete = metric_snapshot(D, ["a"], ["a"], upstream_blockers=iter(()))
+        blocked = metric_snapshot(D, ["a"], ["a"], upstream_blockers=iter(["review"]))
+        self.assertTrue(complete["complete"])
+        self.assertFalse(blocked["complete"])
+        self.assertEqual(blocked["upstreamBlockers"], ["review"])
+
     def test_pages_96(self):
         s = metric_snapshot(dict(D, family="COV-002"), ids(500), ids(480))
         self.assertEqual(s["ratio"], 0.96)

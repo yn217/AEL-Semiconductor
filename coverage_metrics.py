@@ -71,6 +71,7 @@ def metric_snapshot(definition, expected, valid, approved=(), exclusions=(),
         if not definition.get(key):
             raise ValueError("%s is required" % key)
     expected, valid, approved = list(expected), list(valid), list(approved)
+    upstream_blockers = tuple(upstream_blockers)
     E, V, A = set(expected), set(valid), set(approved)
     excluded = check_exclusions(exclusions, E)
     if not E and denominator_state == "FIXED" and not empty_justification:
