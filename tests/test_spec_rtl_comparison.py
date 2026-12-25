@@ -38,6 +38,23 @@ class SpecRtlComparisonTest(unittest.TestCase):
     def test_non_assigned_target_not_applicable(self):
         self.assertEqual(compare_acceptance(dict(AC, expected='occupancy=0'), RTL)['status'], 'not_applicable')
 
+    def test_non_code_cannot_supply_or_duplicate_a_driver(self):
+        source = 'module m; string note = "assign rd_accept = 1;"; endmodule'
+        self.assertNotEqual(compare_acceptance(AC, source, signal_widths=W)['status'], 'scoped_match')
+        annotated = RTL.replace('module sync_fifo', '// assign rd_accept = 0;\nmodule sync_fifo')
+        annotated = annotated.replace('logic [WIDTH-1:0] mem',
+                                      'string note = "assign rd_accept = 0;";\n  logic [WIDTH-1:0] mem')
+        self.assertEqual(compare_acceptance(AC, annotated, signal_widths=W)['status'], 'scoped_match')
+
+    def test_unelaborated_scopes_and_macros_are_unknown(self):
+        for source in (RTL + '\nmodule other; endmodule',
+                       RTL.replace('assign rd_accept', '`ifdef ENABLE\n  assign rd_accept')
+                          .replace('rst_n && rd_en && !empty;', 'rst_n && rd_en && !empty;\n`endif'),
+                       RTL.replace('assign rd_accept', 'generate assign rd_accept')
+                          .replace('rst_n && rd_en && !empty;', 'rst_n && rd_en && !empty; endgenerate')):
+            with self.subTest(source=source[:60]):
+                self.assertEqual(compare_acceptance(AC, source, signal_widths=W)['status'], 'unknown')
+
 
 if __name__ == '__main__':
     unittest.main()

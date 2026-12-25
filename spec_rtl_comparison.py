@@ -7,12 +7,20 @@ Mappings require explicit approval; nothing is inferred from RTL.
 import re
 from boolean_trace_check import check_assignment, check_four_state
 from spec_expression import parse_expected
+from sv_adapter import _prepare_syntax
 
 SCOPE = 'same-name independent one-bit inputs; two-state and four-state exhaustive; combinational only'
 
 
-def _strip_comments(source):
-    return re.sub(r'//[^\n]*|/\*.*?\*/', ' ', source, flags=re.DOTALL)
+_NON_CODE = re.compile(
+    r'//[^\r\n]*|/\*[\s\S]*?(?:\*/|\Z)|'
+    r'"(?:\\[\s\S]|[^"\\])*(?:"|\Z)|\\[^\s]+'
+)
+
+
+def _code_only(source):
+    """Mask comments, strings and escaped identifiers before looking for drivers."""
+    return _NON_CODE.sub(lambda match: re.sub(r'[^\r\n]', ' ', match.group()), source)
 
 
 def _rename(text, mapping):
@@ -41,7 +49,13 @@ def compare_acceptance(acceptance, rtl_source, mapping=None, signal_widths=None)
             continue
         rename[name] = entry['rtl']
     target = rename.get(spec_target, spec_target)
-    code = _strip_comments(rtl_source)
+    # This checker has no elaboration or module-selection context. Preprocessor
+    # expansion and generated scopes cannot safely be interpreted as plain text.
+    if _prepare_syntax(rtl_source.encode('utf8')) is None:
+        return result('unknown', 'preprocessing is required for this RTL')
+    code = _code_only(rtl_source)
+    if len(re.findall(r'\bmodule\b', code)) > 1 or re.search(r'\bgenerate\b', code):
+        return result('unknown', 'multiple modules or generated scopes require explicit elaboration')
     drivers = re.findall(r'\bassign\s+%s\s*=\s*[^;]+;' % re.escape(target), code)
     if not drivers:
         if re.search(r'\b%s\b' % re.escape(target), code):
