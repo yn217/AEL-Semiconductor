@@ -197,6 +197,8 @@ class MatrixIndex:
         if not approved_na and not cps:
             flag("期待未登録")
         if not approved_na and (not cps or not all(any(e["run"]["provenance"] != "synthetic"
+                                  and e["run"].get("freshness") == "current"
+                                  and e["result"]["status"] != "not_run"
                                   and e["result"].get("artifactId")
                                   and e["result"]["artifactId"] in entities
                                   for e in runs[pattern["id"] + "/" + cp["id"]]) for pattern, cp in

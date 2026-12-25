@@ -115,6 +115,25 @@ class MatrixIndexTest(unittest.TestCase):
             self.assertEqual('パターン未リンク' in row['flags'], not valid)
             self.assertEqual('観測未リンク' in row['flags'], not valid)
 
+    def test_evidence_requires_current_executed_real_run(self):
+        profile, records = fixture(1, 0)
+        obligation = next(r for r in records if r['kind'] == 'VerificationObligation')
+        records.append({'id': 'VP', 'kind': 'VerificationPattern', 'profiles': [profile],
+                        'expected': [{'id': 'CP', 'expected': 'read', 'obligationRefs': [obligation['id']]}]})
+        run = {'id': 'RUN', 'kind': 'EvidenceRun', 'runId': 'RUN', 'profileId': profile,
+               'provenance': 'measured', 'freshness': 'current',
+               'results': [{'patternId': 'VP', 'checkpointId': 'CP', 'status': 'pass', 'artifactId': 'ART',
+                            'reason': 'test'}]}
+        records.append(run)
+        for freshness, status, provenance, sufficient in (
+                ('current', 'pass', 'measured', True), ('stale', 'pass', 'measured', False),
+                ('current', 'not_run', 'measured', False), ('current', 'pass', 'synthetic', False),
+                ('current', 'fail', 'measured', True)):
+            run.update(freshness=freshness, provenance=provenance)
+            run['results'][0]['status'] = status
+            row = MatrixIndex(records, profile).page(size=1)['items'][0]
+            self.assertEqual('証跡不足' not in row['flags'], sufficient)
+
     def test_search_refinement_reuses_candidates(self):
         profile, records = fixture(20, 0)
         index = MatrixIndex(records, profile)

@@ -7,6 +7,8 @@ function group(map, key, value) {
 
 function inspect(records, profile) {
   const entities = new Map(records.map(item => [item.id, item]))
+  const approved = trace => trace.reviewState === 'approved' && trace.anchors?.length > 0 &&
+    trace.anchors.every(anchor => entities.get(anchor.anchorId)?.valid === true)
   const obligations = new Map(), links = new Map(), checkpoints = new Map(), runs = new Map()
   const requirements = []
   for (const item of records) {
@@ -57,13 +59,13 @@ function inspect(records, profile) {
         const observations = []
         const details = []
         for (const {pattern, cp} of cps) {
-          const linked = direct.some(t => t.reviewState === 'approved' && t.relation === 'verified_by' && t.to.id === pattern.id &&
+          const linked = direct.some(t => approved(t) && t.relation === 'verified_by' && t.to.id === pattern.id &&
             (!t.to.fieldId || t.to.fieldId === cp.id))
           if (!approvedNA && !linked) flags.add('パターン未リンク')
           const key = pattern.id + '/' + cp.id
           const support = (links.get(pattern.id) || []).filter(t => !t.from.fieldId || t.from.fieldId === cp.id)
           for (const trace of support) related.add(trace)
-          const check = support.filter(t => t.reviewState === 'approved' && t.relation === 'observed_by' && t.from.fieldId === cp.id)
+          const check = support.filter(t => approved(t) && t.relation === 'observed_by' && t.from.fieldId === cp.id)
           if (!approvedNA && !check.length) flags.add('観測未リンク')
           const evidence = runs.get(key) || []
           if (!approvedNA && (!evidence.length || evidence.every(e => e.result.status === 'not_run'))) flags.add('未実施')
@@ -78,7 +80,8 @@ function inspect(records, profile) {
         }
         if (!approvedNA && !cps.length) flags.add('期待未登録')
         if (!approvedNA && (!cps.length || !cps.every(({pattern, cp}) => runs.get(pattern.id + '/' + cp.id)?.some(
-          e => e.run.provenance !== 'synthetic' && e.result.artifactId && entities.has(e.result.artifactId)
+          e => e.run.provenance !== 'synthetic' && e.run.freshness === 'current' && e.result.status !== 'not_run' &&
+            e.result.artifactId && entities.has(e.result.artifactId)
         )))) flags.add('証跡不足')
         const counts = new Map()
         for (const trace of related) {
@@ -93,7 +96,7 @@ function inspect(records, profile) {
           details.push(trace.id + ' → ' + trace.to.id + '　' + (current ? trace.reviewState||'候補' : '範囲未解決'))
         }
         if (!approvedNA && !counts.has('rtl') && req.requiredRelations.includes('implemented_by')) flags.add('RTL 不足')
-        if (!approvedNA && req.requiredRelations.includes('verified_by') && !direct.some(t => t.reviewState === 'approved' && t.relation === 'verified_by'))
+        if (!approvedNA && req.requiredRelations.includes('verified_by') && !direct.some(t => approved(t) && t.relation === 'verified_by'))
           flags.add('パターン未リンク')
         const text = [req.id, req.title, req.statement, ac.id, ac.expected, ob?.id, ob?.condition,
           ob?.viewpoint, ...details].join(' ').toLowerCase()
