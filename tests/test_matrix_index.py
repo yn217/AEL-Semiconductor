@@ -95,6 +95,26 @@ class MatrixIndexTest(unittest.TestCase):
         self.assertFalse(row['counts'].get('rtl'))
         self.assertIn('範囲未解決', row['flags'])
 
+    def test_approved_but_unresolved_verification_links_do_not_cover(self):
+        profile, records = fixture(1, 0)
+        req = next(r for r in records if r['kind'] == 'Requirement')
+        req['requiredRelations'] = ['verified_by']
+        obligation = next(r for r in records if r['kind'] == 'VerificationObligation')
+        records.append({'id': 'VP', 'kind': 'VerificationPattern', 'profiles': [profile],
+                        'expected': [{'id': 'CP', 'expected': 'read', 'obligationRefs': [obligation['id']]}]})
+        for tid, owner, field, target, relation in (
+                ('V', req['id'], 'AC-0', 'VP', 'verified_by'),
+                ('O', 'VP', 'CP', 'ART', 'observed_by')):
+            records.append({'id': tid, 'kind': 'Trace', 'reviewState': 'approved', 'scope': [profile],
+                            'from': {'id': owner, 'fieldId': field}, 'to': {'id': target},
+                            'relation': relation, 'anchors': [{'anchorId': 'A'}]})
+        anchor = next(r for r in records if r['kind'] == 'Anchor')
+        for valid in (True, False):
+            anchor['valid'] = valid
+            row = MatrixIndex(records, profile).page(size=1)['items'][0]
+            self.assertEqual('パターン未リンク' in row['flags'], not valid)
+            self.assertEqual('観測未リンク' in row['flags'], not valid)
+
     def test_search_refinement_reuses_candidates(self):
         profile, records = fixture(20, 0)
         index = MatrixIndex(records, profile)
