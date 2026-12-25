@@ -41,6 +41,7 @@ class PlanCoverageTests(unittest.TestCase):
     def test_unknown_and_provisional_denominator(self):
         r = pc.compute({"O1"}, {"O1"}, {"O1"}, (), "UNKNOWN")
         self.assertIsNone(r["plannedRatio"])
+        self.assertIsNone(r["denominator"])
         r = pc.compute({"O1"}, {"O1"}, {"O1"}, (), "PROVISIONAL")
         self.assertEqual(r["plannedRatio"], 1.0)
         self.assertIn("denominator is provisional", r["warnings"])

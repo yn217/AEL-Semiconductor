@@ -39,7 +39,7 @@ def compute(expected, planned, approved, excluded, denominator_state="FIXED"):
         warnings.append("zero denominator: ratios undefined")
     return dict(
         denominatorState=denominator_state,
-        denominator=n,
+        denominator=None if unknown else n,
         planned=len(planned_in),
         approved=len(approved_in),
         excluded=len(excluded_in),
