@@ -32,6 +32,13 @@ def main():
                 dialog.locator("[data-pattern]").fill("VP-FIFO-002-01")
                 dialog.get_by_role("button", name="表示", exact=True).click()
                 expect(dialog.locator("[data-rows]")).to_contain_text("TR-CP-002-01-CP-01", timeout=30000)
+                dialog.get_by_role("button", name="意味レビュー").first.click()
+                try:
+                    expect(dialog.locator("[data-review]")).to_contain_text("関連レビュー", timeout=15000)
+                except AssertionError:
+                    print("REVIEW STATUS", ascii(dialog.locator("[data-review]").inner_text()))
+                    raise
+                expect(dialog.get_by_role("button", name="判断を保存")).to_be_disabled()
                 expect(dialog.get_by_role("button", name="ANC-SVA-A-EMPTY-REJECT", exact=False)).to_be_visible()
                 dialog.get_by_role("button", name="ANC-SVA-A-EMPTY-REJECT", exact=False).click()
                 expect(dialog).not_to_be_visible()

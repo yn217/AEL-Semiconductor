@@ -4,14 +4,64 @@ export function setupVerificationSources(button,{request,snapshot}){
   dialog.innerHTML='<header><strong>検証実装の根拠</strong><button data-close>閉じる</button></header>'+
     '<p>登録された関連と原文位置を表示します。関連の存在は意味一致や実行成功を示しません。</p>'+
     '<form><label>検証パタン ID <input data-pattern required maxlength="128" placeholder="VP-FIFO-002-01"></label> <button>表示</button></form>'+
-    '<p data-status role="status"></p><section data-rows></section>'+
+    '<p data-status role="status"></p><section data-rows></section><section data-review></section>'+
     '<nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'
   document.body.append(dialog)
   const $=name=>dialog.querySelector('[data-'+name+']')
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
-  let controller=null,offset=0,following=null,pattern=''
+  let controller=null,reviewController=null,offset=0,following=null,pattern=''
+  async function semantic(operation,body,signal){
+    const response=await request('/api/v1/verification-semantic-review',{method:'POST',signal,
+      headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+      body:JSON.stringify({operation,...body})})
+    const result=await response.json()
+    if(!response.ok)throw Error(result.message||'判断を取得できませんでした。')
+    return result
+  }
+  async function review(traceId){
+    reviewController?.abort();reviewController=new AbortController();const signal=reviewController.signal
+    const host=$('review');host.replaceChildren(node('p','判断を取得中…'))
+    try{
+      const data=await semantic('read',{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,traceId},signal)
+      if(signal.aborted)return
+      const ctx=data.context, title=node('strong',traceId+' · 意味レビュー'), status=node('p','関連レビュー '+ctx.reviewState)
+      host.replaceChildren(title,status)
+      for(const cp of ctx.expected)host.append(node('p',cp.id+' · '+cp.timing+' · '+cp.expected))
+      const aspect=node('select','');aspect.setAttribute('aria-label','確認項目')
+      for(const a of ctx.aspects)aspect.add(new Option(a,a))
+      const state=node('select','');state.setAttribute('aria-label','意味判断')
+      for(const s of ['UNKNOWN','MATCH','MISMATCH','PARTIAL'])state.add(new Option(s,s))
+      const reason=node('textarea','');reason.setAttribute('aria-label','判断の根拠');reason.placeholder='原文と照合した根拠';reason.maxLength=2000
+      const save=node('button','判断を保存'), reload=node('button','保存済み判断を再取得')
+      let judgmentKey=null
+      function display(){
+        const j=data.judgments[aspect.value]
+        state.value=j.state;reason.value=j.reason||'';judgmentKey=null
+        status.textContent='関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
+        save.disabled=!ctx.eligible||ctx.reviewState!=='approved'
+      }
+      aspect.onchange=display
+      state.onchange=reason.oninput=()=>{judgmentKey=null}
+      reload.onclick=()=>review(traceId)
+      save.onclick=async()=>{
+        if(!reason.value.trim()){status.textContent='判断の根拠を入力してください。';return}
+        judgmentKey??=crypto.randomUUID()
+        const payload={snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,traceDigest:ctx.traceDigest,
+          aspect:aspect.value,state:state.value,reason:reason.value,version:data.judgments[aspect.value].version,key:judgmentKey}
+        save.disabled=aspect.disabled=state.disabled=reason.disabled=reload.disabled=true
+        try{
+          const result=await semantic('write',{judgment:payload},signal)
+          if(signal.aborted)return
+          data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version
+        }catch(error){if(!signal.aborted){status.textContent=error.message+' · 入力は保持しています。';save.disabled=false}}
+        finally{aspect.disabled=state.disabled=reason.disabled=reload.disabled=false}
+      }
+      host.append(aspect,state,reason,save,reload);display()
+    }catch(error){if(!signal.aborted)host.replaceChildren(node('p',error.message))}
+  }
   async function load(start=0){
-    controller?.abort();controller=new AbortController();const signal=controller.signal
+    controller?.abort();reviewController?.abort();$('review').replaceChildren()
+    controller=new AbortController();const signal=controller.signal
     $('status').textContent='取得中…';$('rows').replaceChildren()
     $('prev').disabled=$('next').disabled=true
     try{
@@ -38,6 +88,7 @@ export function setupVerificationSources(button,{request,snapshot}){
           row.append(jump)
         }
         if(!item.anchors.length)row.append(node('p','原文位置未解決'))
+        const inspect=node('button','意味レビュー');inspect.onclick=()=>review(item.traceId);row.append(inspect)
         $('rows').append(row)
       }
       $('prev').disabled=!offset;$('next').disabled=following===null
@@ -47,7 +98,7 @@ export function setupVerificationSources(button,{request,snapshot}){
   $('prev').onclick=()=>load(Math.max(0,offset-50))
   $('next').onclick=()=>{if(following!==null)load(following)}
   $('close').onclick=()=>dialog.close()
-  dialog.onclose=()=>controller?.abort()
+  dialog.onclose=()=>{controller?.abort();reviewController?.abort()}
   button.onclick=()=>dialog.showModal()
   dialog.showModal()
 }

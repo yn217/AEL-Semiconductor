@@ -1,0 +1,104 @@
+"""Versioned local human review of a registered verification implementation link."""
+from contextlib import closing
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+import re
+import sqlite3
+
+import model_loader
+import reviews
+from security_confidentiality import check_relative_path
+from rtl_semantic_review import SEMANTIC_STATES
+
+ASPECTS = ("precondition", "stimulus", "ordering", "observation", "sample_phase", "oracle",
+           "latency", "reset", "termination")
+
+
+def context(model, trace_id):
+    trace = model.records.get(trace_id, {})
+    if (trace.get("kind") != "Trace" or trace.get("relation") not in {"observed_by", "verified_by", "realized_by"}
+            or model.profile not in trace.get("scope", ())):
+        raise ValueError("Active verification trace required")
+    source = trace["from"]
+    pattern = model.records.get(source["id"], {})
+    artifact = model.records.get(trace["to"]["id"], {})
+    if pattern.get("kind") != "VerificationPattern" or artifact.get("kind") != "Artifact":
+        raise ValueError("Pattern to artifact trace required")
+    info = reviews.describe(model, trace)
+    anchors = [dict(id=a["anchorId"], span=model.anchor_spans[a["anchorId"]]) for a in trace["anchors"]
+               if a["anchorId"] in model.resolved and model.records[a["anchorId"]].get("artifact") == artifact["id"]]
+    return dict(snapshotId=model.snapshot_id, profileId=model.profile, traceId=trace_id,
+                traceDigest=info["targetDigest"], reviewState=info["reviewState"],
+                patternId=pattern["id"], preconditions=pattern.get("preconditions", []),
+                stimulus=pattern.get("stimulus", []), expected=[c for c in pattern.get("expected", [])
+                    if not source.get("fieldId") or c["id"] == source["fieldId"]],
+                artifactId=artifact["id"], path=artifact.get("path"), anchors=anchors,
+                eligible=info["canApprove"] and bool(anchors), aspects=list(ASPECTS))
+
+
+def _db(root):
+    name = ".sael-workbench/verification-semantic.sqlite3"
+    path = check_relative_path(root, name)
+    for suffix in ("-journal", "-wal", "-shm"):
+        check_relative_path(root, name + suffix)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, timeout=15, isolation_level=None)
+    db.execute("""CREATE TABLE IF NOT EXISTS judgment (
+        trace TEXT, aspect TEXT, version INTEGER, request_key TEXT UNIQUE, digest TEXT NOT NULL,
+        body TEXT NOT NULL, PRIMARY KEY(trace,aspect,version))""")
+    return db
+
+
+def _current(db, ctx, aspect):
+    row = db.execute("SELECT version,body FROM judgment WHERE trace=? AND aspect=? ORDER BY version DESC LIMIT 1",
+                     (ctx["traceId"], aspect)).fetchone()
+    if not row:
+        return dict(version=0, state="UNKNOWN", freshness="NONE")
+    body = json.loads(row[1])
+    fresh = all(body.get(k) == ctx[k] for k in ("snapshotId", "profileId", "traceDigest"))
+    return dict(body, version=row[0], freshness="CURRENT" if fresh else "STALE",
+                state=body["state"] if fresh else "UNKNOWN")
+
+
+def read(model, trace_id):
+    ctx = context(model, trace_id)
+    with closing(_db(model.root)) as db:
+        return dict(context=ctx, judgments={a: _current(db, ctx, a) for a in ASPECTS})
+
+
+def write(model, payload, actor):
+    fields = {"snapshotId", "profileId", "traceId", "traceDigest", "aspect", "state", "reason", "version", "key"}
+    if not isinstance(payload, dict) or set(payload) != fields:
+        raise ValueError("Invalid judgment fields")
+    ctx = context(model, payload["traceId"])
+    if any(payload[k] != ctx[k] for k in ("snapshotId", "profileId", "traceDigest")):
+        raise ValueError("Judgment basis changed")
+    if ctx["reviewState"] != "approved" or not ctx["eligible"]:
+        raise ValueError("Approve and resolve the trace separately first")
+    aspect, state, reason, version, key = (payload[k] for k in ("aspect", "state", "reason", "version", "key"))
+    if (aspect not in ASPECTS or state not in SEMANTIC_STATES or type(version) is not int or version < 0
+            or not isinstance(reason, str) or not reason.strip() or len(reason) > 2000
+            or not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{16,128}", key) or not actor):
+        raise ValueError("Invalid judgment")
+    digest = sha256(json.dumps([payload, actor], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    with closing(_db(model.root)) as db:
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            prior = db.execute("SELECT digest,body FROM judgment WHERE request_key=?", (key,)).fetchone()
+            if prior:
+                if prior[0] != digest:
+                    raise ValueError("Idempotency key reused")
+                db.execute("COMMIT")
+                return json.loads(prior[1])
+            if _current(db, ctx, aspect)["version"] != version:
+                raise ValueError("Judgment version conflict")
+            result = dict(payload, actor=actor, version=version+1, freshness="CURRENT",
+                          at=datetime.now(timezone.utc).isoformat())
+            db.execute("INSERT INTO judgment VALUES (?,?,?,?,?,?)",
+                       (ctx["traceId"], aspect, version+1, key, digest, json.dumps(result, ensure_ascii=False)))
+            db.execute("COMMIT")
+            return result
+        except BaseException:
+            db.execute("ROLLBACK")
+            raise

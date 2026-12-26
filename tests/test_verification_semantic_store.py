@@ -1,0 +1,29 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import verification_semantic_store as store
+
+
+class VerificationSemanticStoreTest(unittest.TestCase):
+    def test_cas_idempotency_stale_and_approval_gate(self):
+        ctx = dict(snapshotId="s1", profileId="p", traceId="T", traceDigest="d", reviewState="approved", eligible=True)
+        with tempfile.TemporaryDirectory() as root, patch.object(store, "context", return_value=ctx):
+            model = SimpleNamespace(root=Path(root))
+            payload = dict(snapshotId="s1", profileId="p", traceId="T", traceDigest="d", aspect="oracle",
+                           state="MATCH", reason="Independent expected value", version=0, key="request_1234567890")
+            first = store.write(model, payload, "reviewer")
+            self.assertEqual(store.write(model, payload, "reviewer"), first)
+            with self.assertRaisesRegex(ValueError, "conflict"):
+                store.write(model, dict(payload, key="request_2234567890"), "reviewer")
+            self.assertEqual(store.read(model, "T")["judgments"]["oracle"]["state"], "MATCH")
+            ctx["snapshotId"] = "s2"
+            stale = store.read(model, "T")["judgments"]["oracle"]
+            self.assertEqual((stale["state"], stale["freshness"]), ("UNKNOWN", "STALE"))
+            ctx["reviewState"] = "proposed"
+            with self.assertRaises(ValueError):
+                store.write(model, dict(payload, snapshotId="s2"), "reviewer")
