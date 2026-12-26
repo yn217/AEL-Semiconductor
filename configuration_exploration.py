@@ -12,28 +12,16 @@ def _int(value):
 
 def dependency_order(parameters):
     """Topological order of parameter ids; raises ValueError on unknown refs or a cycle."""
-    deps = {p["id"]: list(p.get("dependencyRefs", [])) for p in parameters}
-    if len(deps) != len(parameters):
+    from configuration_contract import dependency_order as order_graph
+    specs = {p["id"]: p for p in parameters}
+    if len(specs) != len(parameters):
         raise ValueError("Duplicate parameter id")
-    for key, refs in deps.items():
-        if any(ref not in deps for ref in refs):
-            raise ValueError("Unknown dependency reference: " + key)
-    order, state = [], {}
-
-    def visit(key):
-        if state.get(key) == 1:
-            raise ValueError("Dependency cycle: " + key)
-        if key in state:
-            return
-        state[key] = 1
-        for ref in deps[key]:
-            visit(ref)
-        state[key] = 2
-        order.append(key)
-
-    for key in deps:
-        visit(key)
-    return order
+    graph = order_graph(specs)
+    if graph["unresolvedRefs"]:
+        raise ValueError("Unknown dependency reference: " + next(iter(graph["unresolvedRefs"])))
+    if graph["status"] == "cycle":
+        raise ValueError("Dependency cycle: " + " -> ".join(graph["cycle"]))
+    return graph["order"]
 
 
 def _non_pow2(low, high):
@@ -64,16 +52,33 @@ def explore(parameters, constraints=(), instances=(), obligations=(), evaluated=
     constraint_unknown = any(not isinstance(c.get("forbidden"), list) for c in constraints)
 
     def legal(bindings):
+        unknown = False
         for key, value in bindings.items():
-            domain = params.get(key, {}).get("legalDomain") or {}
+            if key not in params:
+                unknown = True
+                continue
+            spec = params[key]
+            domain = spec.get("legalDomain") or {}
             low, high = domain.get("min"), domain.get("max")
+            if spec.get("typeRef") == "enable":
+                if value not in (0, 1):
+                    return "illegal"
+                continue
+            if not _int(value) or (low is not None and not _int(low)) or (high is not None and not _int(high)):
+                unknown = True
+                continue
+            if low is None and high is None:
+                unknown = True
             if (low is not None and value < low) or (high is not None and value > high):
                 return "illegal"
         for c in constraints:
             for item in c.get("forbidden") or []:
-                if all(bindings.get(k) == v for k, v in item.items()):
+                if not isinstance(item, dict):
+                    unknown = True
+                    continue
+                if item and all(k in bindings and bindings[k] == v for k, v in item.items()):
                     return "illegal"
-        return "unknown" if constraint_unknown or cyclic else "legal"
+        return "unknown" if constraint_unknown or cyclic or unknown else "legal"
 
     def add(kind, subject, bindings, status=None, reason=None, **extra):
         cid = "cfg:%s:%s" % (subject, kind)

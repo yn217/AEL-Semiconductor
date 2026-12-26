@@ -17,6 +17,10 @@ DEPTH = dict(id="DEPTH", legalDomain=dict(min=1, max=16), defaultValue=8)
 
 
 class ExplorationTests(unittest.TestCase):
+    def test_missing_domain_and_partial_forbidden_bindings_do_not_prove_legality(self):
+        r = ce.explore([dict(id="X", defaultValue=2)], [dict(id="C", forbidden=[{"OTHER": None}])])
+        self.assertEqual(by(r, "default", "X")["legalStatus"], "unknown")
+
     def test_boundaries_default_and_non_pow2(self):
         r = ce.explore([DEPTH])
         self.assertEqual(by(r, "min", "DEPTH")["bindings"], {"DEPTH": 1})
