@@ -10,6 +10,8 @@ from pathlib import Path
 import eda_capability
 
 UNITS = {
+    "B/s": ("bandwidth", "1"), "MB/s": ("bandwidth", "1e6"), "GB/s": ("bandwidth", "1e9"),
+    "MiB/s": ("bandwidth", "1048576"), "GiB/s": ("bandwidth", "1073741824"),
     "Hz": ("frequency", "1"), "kHz": ("frequency", "1e3"), "MHz": ("frequency", "1e6"), "GHz": ("frequency", "1e9"),
     "s": ("time", "1"), "ms": ("time", "1e-3"), "us": ("time", "1e-6"), "ns": ("time", "1e-9"), "ps": ("time", "1e-12"),
     "W": ("power", "1"), "mW": ("power", "1e-3"), "uW": ("power", "1e-6"),
