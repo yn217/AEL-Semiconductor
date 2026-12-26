@@ -3,6 +3,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -61,6 +62,18 @@ class DenominatorEventTests(StoreCase):
 
 
 class PersistenceTests(StoreCase):
+    def test_aggregate_cache_is_versioned_and_returns_independent_values(self):
+        self.store.save_scope(base_scope(), 'alice', 'import')
+        with patch('source_coverage_store.ledger.aggregate', wraps=aggregate) as compute:
+            first = self.store.aggregate('COV')
+            first['sourceProcessing']['numerator'] = -1
+            second = self.store.aggregate('COV')
+            self.assertNotEqual(second['sourceProcessing']['numerator'], -1)
+            self.assertEqual(compute.call_count, 1)
+            self.store.update_entry('COV', 'E2', dict(processingState='RUNNING'), 'alice', 'start')
+            self.store.aggregate('COV')
+            self.assertEqual(compute.call_count, 2)
+
     def test_restart_reproduces_ledger_and_aggregate(self):
         self.store.save_scope(base_scope(), 'alice', 'import')
         self.store.update_entry('COV', 'E2', dict(processingState='RUNNING'), 'alice', 'start', attempt_ref='ATT-1')

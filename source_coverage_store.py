@@ -7,6 +7,7 @@ Old scope generations and all audit rows are kept (never deleted or overwritten)
 import json
 import sqlite3
 import time
+from collections import OrderedDict
 
 import source_coverage_ledger as ledger
 
@@ -50,6 +51,8 @@ class SourceCoverageStore:
         self.db.execute('PRAGMA foreign_keys=ON')
         self.db.execute('PRAGMA journal_mode=WAL')
         self.db.executescript(SCHEMA)
+        self._aggregate_cache = OrderedDict()
+        self._aggregate_bytes = 0
 
     def close(self):
         self.db.close()
@@ -90,8 +93,38 @@ class SourceCoverageStore:
         return cur[1] if cur else None
 
     def aggregate(self, scope_id, generation=None):
+        # Version and status are read together. Superseding a generation does
+        # not change its version, but does change its effective denominator.
+        if generation is None:
+            row = self.db.execute("SELECT generation, version, status FROM scopes "
+                                  "WHERE scope_id=? AND status='CURRENT'", (scope_id,)).fetchone()
+        else:
+            row = self.db.execute('SELECT generation, version, status FROM scopes '
+                                  'WHERE scope_id=? AND generation=?', (scope_id, generation)).fetchone()
+        if not row:
+            raise KeyError('unknown scope: ' + scope_id)
+        key = (scope_id, *row)
+        if key in self._aggregate_cache:
+            payload = self._aggregate_cache.pop(key)
+            self._aggregate_cache[key] = payload
+            return json.loads(payload)
         scope = self.load_scope(scope_id, generation)
-        return dict(ledger.aggregate(scope), generation=scope['generation'], storeVersion=scope['storeVersion'])
+        result = dict(ledger.aggregate(scope), generation=scope['generation'], storeVersion=scope['storeVersion'])
+        # A writer may have advanced or superseded the scope during the read.
+        # Cache only under the version and status observed by load_scope.
+        superseded = scope.get('denominatorState') == 'SUPERSEDED'
+        if (scope['generation'] == row[0] and scope['storeVersion'] == row[1]
+                and superseded == (row[2] == 'SUPERSEDED')):
+            payload = _dumps(result).encode('utf-8')
+            budget = 8 * 1024 * 1024
+            if len(payload) <= budget:
+                while self._aggregate_cache and (len(self._aggregate_cache) >= 4
+                                                 or self._aggregate_bytes + len(payload) > budget):
+                    _, old = self._aggregate_cache.popitem(last=False)
+                    self._aggregate_bytes -= len(old)
+                self._aggregate_cache[key] = payload
+                self._aggregate_bytes += len(payload)
+        return result
 
     def save_scope(self, scope, actor, reason=None, expected_version=None, now=None):
         """Store a scope. Digest/profile/policy/snapshot change => new generation, old one kept as SUPERSEDED history.
