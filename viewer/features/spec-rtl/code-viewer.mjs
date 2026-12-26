@@ -8,9 +8,10 @@ const add=(doc,parent,tag,text,data={})=>{
 }
 const shown=v=>v==null?UNKNOWN:v
 
-export function acceptViewerResponse(result,snapshot,artifact){
+export function acceptViewerResponse(result,snapshot,artifact,profile){
   if(!result||typeof result!=='object'||result.state!=='ready'||!Array.isArray(result.lines)||!result.window||result.readOnly!==true)return {ok:false,reason:'invalid'}
   if(result.snapshotId!==snapshot||result.artifact!==artifact)return {ok:false,reason:'version-mismatch'}
+  if(profile!==undefined&&result.profileId!==profile)return {ok:false,reason:'profile-mismatch'}
   return {ok:true}
 }
 
@@ -111,43 +112,111 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   const record=entry=>{log.push(entry);dialog.dataset.cvLog=JSON.stringify(log)}
   dialog.dataset.cvLog='[]'
   const st={mode:'full',first:1,focus:null,data:null,cursor:null,selectedAnchor:null,pinned:new Map()}
-  let active=null
+  let active=null,definitionRequest=null,pendingReveal=false
   const anchors=()=>Array.isArray(st.data?.anchors)?st.data.anchors:[]
   const showLocation=()=>renderLocationBar(document,location,sourceLocationBarModel(st.cursor,anchors(),st.selectedAnchor))
   const showToolbar=(state,data=st.data)=>renderToolbar(document,toolbar,codeToolbarModel({
     kind:data?.kind,file:data?.file,version:data?.version,profile:data?.profileId??profileId,scope:data?.scope,level:data?.level,state}))
+  const selectAnchor=id=>{
+    const a=anchors().find(x=>x.id===id)
+    if(!a)return
+    st.selectedAnchor=id;st.cursor={line:a.span.startLine,column:a.span.startColumn}
+    paint();showLocation()
+    const row=body.querySelector(`[data-line="${a.span.startLine}"]`)
+    if(row){const box=row.getBoundingClientRect(),viewport=body.getBoundingClientRect()
+      if(box.top<viewport.top||box.bottom>viewport.bottom)row.scrollIntoView({block:'nearest'})}
+    record({op:'anchor',id})
+  }
+  const showCandidates=line=>{
+    const hits=anchors().filter(a=>a.startLine<=line&&a.endLine>=line)
+    popupHost.replaceChildren();popupHost.hidden=false
+    if(!hits.length){add(document,popupHost,'p',`${UNKNOWN}: 関連アンカーなし`);return}
+    for(const a of hits){const b=add(document,popupHost,'button',`${a.id} / ${a.state} / ${a.role??UNKNOWN}`)
+      b.onclick=()=>{popupHost.hidden=true;selectAnchor(a.id)}}
+  }
+  const lookupDefinition=async(line,column,jump)=>{
+    definitionRequest?.abort()
+    const controller=definitionRequest=new AbortController(),data=st.data
+    popupHost.hidden=false;popupHost.textContent='定義索引を確認中…'
+    if(data?.kind!=='RTL'){popupHost.textContent=`${UNKNOWN}: この種別の定義索引はありません`;return}
+    const query=new URLSearchParams({artifact:data.artifact,hash:data.version,line:String(line),column:String(column),deferred:'1'})
+    try{
+      let result=null
+      for(let attempt=0;attempt<40;attempt++){
+        const response=await request('/api/v1/sv-definition?'+query,{signal:controller.signal,
+          headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(response.status!==202&&response.status!==429){
+          if(!response.ok)throw Error('定義を取得できません。')
+          result=await response.json();break
+        }
+        await new Promise((resolve,reject)=>{
+          const abort=()=>{clearTimeout(timer);reject(new DOMException('Aborted','AbortError'))}
+          const timer=setTimeout(()=>{controller.signal.removeEventListener('abort',abort);resolve()},750)
+          controller.signal.addEventListener('abort',abort,{once:true})
+        })
+      }
+      if(controller.signal.aborted||st.data!==data)return
+      popupHost.replaceChildren()
+      if(!result?.span){popupHost.textContent=`${UNKNOWN}: 一意に解決できる定義がありません。`;return}
+      const go=()=>{
+        const target=result.artifactId||data.artifact
+        if(!list.some(f=>f.id===target)){popupHost.textContent=`${UNKNOWN}: 定義ファイルが表示対象にありません。`;return}
+        select.value=target;st.mode='full';focusBox.hidden=true;st.first=Math.floor((result.span.startLine-1)/PAGE)*PAGE+1
+        st.cursor={line:result.span.startLine,column:result.span.startColumn};st.selectedAnchor=null
+        pendingReveal=true
+        popupHost.hidden=true;load()
+      }
+      const b=add(document,popupHost,'button',`${result.name||'定義'} / ${result.artifactId||data.artifact} L${result.span.startLine}`)
+      b.onclick=go
+      if(jump)go()
+    }catch(error){if(!controller.signal.aborted)popupHost.textContent=error.message}
+  }
   const paint=()=>{
     const data=st.data
     body.replaceChildren()
+    const suppliedDecorations=currentDecorations(data)
+    const byLine=new Map()
+    for(const a of anchors())for(let n=Math.max(a.startLine,data.window.first);n<=Math.min(a.endLine,data.window.last);n++){
+      if(!byLine.has(n))byLine.set(n,[])
+      byLine.get(n).push(a)
+    }
     data.lines.forEach((text,i)=>{
       const line=data.window.first+i
       const row=add(document,body,'div','',{line:String(line)})
       const gutter=add(document,row,'span','',{gutter:''})
-      renderGutterCell(document,gutter,Array.isArray(data.anchors)?traceGutterModel(data.anchors,line):null)
+      renderGutterCell(document,gutter,Array.isArray(data.anchors)?traceGutterModel(byLine.get(line)||[],line):null)
+      gutter.onclick=()=>showCandidates(line)
       add(document,row,'span',String(line),{lineNo:''})
       const code=add(document,row,'span',text,{code:''})
-      const decorations=currentDecorations(data)
+      const decorations=[...suppliedDecorations,...(byLine.get(line)||[]).map(a=>({id:a.id,span:a.span,
+        layer:a.id===st.selectedAnchor?'primary':'secondary'}))]
       if(decorations.length)renderDecoratedLine(document,row,code,text,line,decorations,gutter)
-      const columnOf=()=>{
+      const columnOf=event=>{
+        const caret=event&&document.caretRangeFromPoint?.(event.clientX,event.clientY)
+        if(caret&&code.contains(caret.startContainer)){
+          const range=document.createRange();range.selectNodeContents(code);range.setEnd(caret.startContainer,caret.startOffset)
+          return [...range.toString()].length+1
+        }
         const sel=window.getSelection?.()
         if(!sel||!sel.anchorNode||!code.contains(sel.anchorNode))return 1
         const range=document.createRange();range.selectNodeContents(code);range.setEnd(sel.anchorNode,sel.anchorOffset)
         return [...text.slice(0,range.toString().length)].length+1
       }
-      code.onclick=()=>{
-        const column=columnOf()
+      code.onclick=event=>{
+        const column=columnOf(event)
         st.cursor={line,column};showLocation();record({op:'cursor',line,column})
+        if(event.ctrlKey||event.metaKey)lookupDefinition(line,column,true)
       }
-      code.ondblclick=()=>{
-        const column=columnOf()
+      code.ondblclick=event=>{
+        const column=columnOf(event)
         const word=wordAt(text,(utf16Index(text,column)??0)+1)
         st.cursor={line,column};showLocation()
-        const popup=symbolPopupModel(word?{name:word,definitions:[],references:[]}:null,{level:data.level})
-        renderSymbolPopup(document,popupHost,popup);record({op:'symbol',word,status:popup.status})
+        lookupDefinition(line,column,false);record({op:'symbol',word})
       }
     })
   }
   const load=async()=>{
+    definitionRequest?.abort();popupHost.hidden=true
     active?.abort()
     const controller=active=new AbortController(),asked=currentSnapshot(),artifact=select.value
     if(!artifact){status.textContent=`${UNKNOWN}: RTL/UVM/SVA ファイルがありません`;showToolbar('unknown',null);return}
@@ -163,13 +232,17 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
       if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':response.status===400?'範囲が不正です':'取得できません')
       const data=await response.json()
       if(controller.signal.aborted||asked!==currentSnapshot())return
-      if(!acceptViewerResponse(data,asked,artifact).ok)throw new Error('版が一致しない応答を破棄しました')
+      if(!acceptViewerResponse(data,asked,artifact,profileId??snapshot.profileId).ok)throw new Error('版が一致しない応答を破棄しました')
       const pinned=st.pinned.get(artifact)
       if(pinned&&pinned!==data.version){showToolbar('stale',data);status.textContent='ファイルの版が変わりました。再読込してください';st.pinned.delete(artifact);return}
       st.pinned.set(artifact,data.version)
       st.data=data;dialog.dataset.cvStale='false';dialog.dataset.cvVersion=data.version;dialog.dataset.cvKind=data.kind;dialog.dataset.cvMode=st.mode
       dialog.dataset.cvFirst=String(data.window.first);dialog.dataset.cvLast=String(data.window.last);dialog.dataset.cvTotal=String(data.totalLines)
       showToolbar('ready',data);paint();showLocation()
+      if(pendingReveal&&st.cursor){
+        body.querySelector(`[data-line="${st.cursor.line}"]`)?.scrollIntoView({block:'nearest'})
+        pendingReveal=false
+      }
       status.textContent=st.mode==='focus'
         ?`集中: ${data.file} L${data.window.first}-${data.window.last} (原ファイル ${data.totalLines} 行の範囲参照・編集不可)`
         :`全文: ${data.file} L${data.window.first}-${data.window.last} / ${data.totalLines} 行 (read-only)`
@@ -197,7 +270,7 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
   for(const [sel,dir] of [['[data-cv-prev-anchor]',-1],['[data-cv-next-anchor]',1]])q(sel).onclick=()=>{
     const id=stepAnchor(anchors(),st.selectedAnchor,dir)
     if(id==null){status.textContent=`${UNKNOWN}: アンカーがありません`;return}
-    st.selectedAnchor=id;showLocation();record({op:'anchor',id})
+    selectAnchor(id)
   }
   q('[data-close]').onclick=()=>dialog.close()
   button.onclick=()=>{dialog.showModal();load()}

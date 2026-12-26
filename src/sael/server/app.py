@@ -3882,9 +3882,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid or oversized code viewer window")
             except (OSError, source_index.Changed):
                 return self.error(409, "Snapshot changed")
-            return self.send(encode(dict(state="ready", stale=code_view[2] in model.stale,
-                **code_viewer_view.read_view(model.snapshot_id, model.profile, code_view[2], record,
-                                             source.hash, source.lines, first, lines))))
+            view = code_viewer_view.read_view(model.snapshot_id, model.profile, code_view[2], record,
+                                              source.hash, source.lines, first, lines)
+            anchors = code_viewer_view.anchor_window(model, code_view[2], source.hash, first, first + len(lines) - 1)
+            view.update(anchors=anchors if code_view[2] not in model.stale else None,
+                        anchorsStatus="resolved" if code_view[2] not in model.stale else "unknown",
+                        reason=None if code_view[2] not in model.stale else "stale_source")
+            return self.send(encode(dict(state="ready", stale=code_view[2] in model.stale, **view)))
         code_cov = re.fullmatch(r"/api/code-coverage/([a-f0-9]{64})", request_url.path)
         if code_cov:
             import code_coverage_view
