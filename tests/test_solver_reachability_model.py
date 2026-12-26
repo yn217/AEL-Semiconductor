@@ -15,6 +15,14 @@ def target_task(queries, variables=None, **extra):
 
 
 class TargetTests(unittest.TestCase):
+    def test_explicit_four_state_or_unknown_signedness_is_not_enumerated(self):
+        for declaration, code in ((dict(type='Bits', width=4, state='four'), 'FOUR_STATE'),
+                                  (dict(type='Bits', width=4, fourState=True), 'FOUR_STATE'),
+                                  (dict(type='Bits', width=4, signed='false'), 'SIGNEDNESS_UNKNOWN')):
+            self.assertEqual(classify_variable(declaration)[0]['code'], code)
+            result = solve_in_scope(target_task(['v == 1'], dict(v=declaration)))
+            self.assertNotIn(result['status'], ('sat', 'unsat'))
+
     def test_supported_bool_bits_and_int_are_solved(self):
         variables = dict(b=dict(type='Bool'), v=dict(type='Bits', width=4), x=dict(type='Int', min=0, max=7))
         self.assertEqual(classify_variable(variables['v']), [])

@@ -27,6 +27,10 @@ def classify_variable(variable):
             return []
         return [_issue('INT_RANGE_UNKNOWN', 'unknown', 'Int needs finite integer min <= max')]
     if kind == 'Bits':
+        if variable.get('state', 'two') not in ('two', '2', 2) or variable.get('fourState', False) is not False:
+            return [_issue('FOUR_STATE', 'unsupported', 'only explicitly two-state bitvectors are supported')]
+        if 'signed' in variable and type(variable['signed']) is not bool:
+            return [_issue('SIGNEDNESS_UNKNOWN', 'unknown', 'Bits signedness must be boolean')]
         width = variable.get('width')
         if type(width) is not int or width < 1:
             return [_issue('WIDTH_UNKNOWN', 'unknown', 'Bits needs a known positive width')]
