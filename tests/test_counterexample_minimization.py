@@ -5,12 +5,27 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from counterexample_minimization import reduce_case, replay
+from counterexample_minimization import compare_failure, reduce_case, replay
 
 V = json.loads((ROOT / 'tests/contracts/counterexample-minimization-vectors.json').read_text(encoding='utf-8'))
 
 
 class MinimizationTests(unittest.TestCase):
+    def test_reduction_preserves_signature_and_root_reference(self):
+        target = dict(obligationRef='O', checkpointRef='CP', checkerRef='CHK', instanceRef='u',
+                      observableRef='ptr', violationKind='wrong_update', phase='post', cycle=3,
+                      transactionRef='T', relativeCycle=1, rootCauseRef='R')
+        shifted = dict(target, cycle=2)
+        wrong = dict(target, rootCauseRef='other')
+        self.assertEqual(compare_failure(shifted, target), 'different_failure')
+        self.assertEqual(compare_failure(shifted, target, 'transaction_relative'), 'reproduced')
+        self.assertEqual(compare_failure(wrong, target), 'different_failure')
+        case = dict(kind='table', input='AB', targetFailure=target, budget=10,
+                    outcomes={'AB': dict(status='reproduced', signature=target),
+                              'A': dict(status='reproduced', signature=wrong),
+                              'B': dict(status='reproduced')})
+        result = reduce_case(case)
+        self.assertEqual((result['best'], result['minimum']), ('AB', 'best_found'))
     def test_all_vectors(self):
         refs = {r['id']: r for r in V['referenceResults']}
         for c in V['cases']:

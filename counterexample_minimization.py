@@ -3,9 +3,33 @@ RESOLVED = ('not_reproduced', 'different_failure', 'invalid')
 MAX_GLOBAL_TOKENS = 16
 
 
+def compare_failure(actual, target, policy='absolute'):
+    """Compare violation identity; a matching signature alone does not prove root cause."""
+    fields = ('obligationRef', 'checkpointRef', 'checkerRef', 'instanceRef',
+              'observableRef', 'violationKind', 'phase')
+    if policy not in ('absolute', 'transaction_relative'):
+        return 'unknown'
+    fields += ('cycle',) if policy == 'absolute' else ('transactionRef', 'relativeCycle')
+    if isinstance(target, dict) and 'rootCauseRef' in target:
+        fields += ('rootCauseRef',)
+    if not isinstance(actual, dict) or not isinstance(target, dict) or any(
+            actual.get(k) is None or target.get(k) is None for k in fields):
+        return 'unknown'
+    return 'reproduced' if all(actual[k] == target[k] for k in fields) else 'different_failure'
+
+
 def replay(case, stimulus):
     if case['kind'] == 'table':
-        return case['outcomes'].get(stimulus, 'not_reproduced')
+        outcome = case['outcomes'].get(stimulus, 'not_reproduced')
+        if isinstance(outcome, dict):
+            status = outcome.get('status', 'unknown')
+            if status == 'reproduced' and 'targetFailure' in case:
+                return compare_failure(outcome.get('signature'), case['targetFailure'],
+                                       case.get('comparisonPolicy', 'absolute'))
+            return status
+        if outcome == 'reproduced' and 'targetFailure' in case:
+            return 'unknown'
+        return outcome
     occ = case['seed']
     for token in stimulus:
         if token not in 'WRIB':
