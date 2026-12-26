@@ -68,7 +68,7 @@ function inspect(records, profile) {
           const check = support.filter(t => approved(t) && t.relation === 'observed_by' && t.from.fieldId === cp.id)
           if (!approvedNA && !check.length) flags.add('観測未リンク')
           const evidence = runs.get(key) || []
-          if (!approvedNA && (!evidence.length || evidence.every(e => e.result.status === 'not_run'))) flags.add('未実施')
+          if (!approvedNA && !evidence.some(e => e.run.freshness === 'current' && e.run.provenance !== 'synthetic' && e.result.status !== 'not_run')) flags.add('未実施')
           for (const {run, result} of evidence) {
             const synthetic = run.provenance === 'synthetic'
             if (synthetic) flags.add('DEMO')
