@@ -358,7 +358,13 @@ def evaluate(scope, gates, evidence, root, requirement_gates=None, findings=None
         decision = "unknown"
     else:
         decision = "not_ready"
-    return {"decision": decision, "blockers": blockers}
+    # A human decision must be invalidated when passing evidence changes too.
+    # Bind the exact reviewed inputs, including artifact hashes, to the result.
+    reviewed = {"scope": scope, "gates": gates, "evidence": evidence,
+                "requirementGates": requirement_gates, "findings": findings}
+    digest = hashlib.sha256(json.dumps(reviewed, sort_keys=True, separators=(",", ":"),
+                                       ensure_ascii=False).encode("utf8")).hexdigest()
+    return {"decision": decision, "blockers": blockers, "evidenceDigest": digest}
 
 
 def collect_report(scope, gates, evidence, requirement_gates, blockers):
