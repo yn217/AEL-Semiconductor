@@ -5,6 +5,25 @@ KINDS = {"Artifact", "Anchor", "Requirement", "Trace", "VerificationPattern",
          "VerificationObligation", "EvidenceRun"}
 
 
+class ImpactRows(list):
+    """Cached rows with constant-time predecessor lookup for paged explanations."""
+    def __init__(self, rows):
+        super().__init__(rows)
+        self.by_id = {r["id"]: r for r in rows}
+
+
+def explain_page(rows, start, size=100):
+    result = []
+    for row in rows[start:start+size]:
+        steps, current = [], row
+        while current["via"] is not None and len(steps) < 12:
+            steps.append(dict(source=current["via"], target=current["id"], reason=current["reason"],
+                              versions=current["edgeVersions"]))
+            current = rows.by_id[current["via"]]
+        result.append(dict(row, dependencyPath=dict(steps=list(reversed(steps)), truncated=current["via"] is not None)))
+    return result
+
+
 def review_action(kind, present, anchor_state, change="review_candidate"):
     """Suggest a review step without changing approval or execution evidence."""
     if not present:
@@ -74,11 +93,14 @@ def compare(baseline, current):
 
     # Both graphs matter: a removed link must still identify its former owners.
     adjacency = defaultdict(set)
+    edge_sides = {}
     evidence_by_checkpoint = defaultdict(set)
     evidence_versions = defaultdict(lambda: defaultdict(dict))
     def edge(a, b, reason):
         if a in records and b in records and a != b:
             adjacency[a].add((b, reason))
+            key = a, b, reason
+            edge_sides[key] = edge_sides.get(key, 0) | (1 if side == "before" else 2)
 
     for side, model in (("before", baseline), ("after", current)):
         for key, record in model.records.items():
@@ -183,10 +205,12 @@ def compare(baseline, current):
                          resolved=(key in current.resolved) if record.get("kind") == "Anchor" else None,
                          anchorTextState=anchor_states.get(key))
         row["requiredAction"] = review_action(row["kind"], row["present"], row["anchorTextState"], row["change"])
+        mask = edge_sides.get((via, key, reason), 0)
+        row["edgeVersions"] = [name for bit, name in ((1, "before"), (2, "after")) if mask & bit]
         if record.get("kind") == "VerificationPattern":
             row["checkpointReview"] = checkpoint_review(key, record)
         rows.append(row)
-    return rows
+    return ImpactRows(rows)
 
 
 def eco_report(baseline, current):

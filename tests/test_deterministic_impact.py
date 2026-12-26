@@ -61,6 +61,16 @@ class DeterministicImpactTest(unittest.TestCase):
         self.assertEqual(len(page["items"]), 2)
         self.assertEqual(page["total"], len(rows))
 
+    def test_explanation_retains_removed_edge_and_versions(self):
+        records = copy.deepcopy(self.records)
+        del records["T"]
+        current = snapshot(records, {"RTL": "old", "SPEC": "same"}, "new")
+        rows = change_impact.compare(self.baseline, current)
+        explained = {r["id"]: r for r in change_impact.explain_page(rows, 0)}
+        path = explained["R"]["dependencyPath"]
+        self.assertFalse(path["truncated"])
+        self.assertEqual(path["steps"][-1], dict(source="T", target="R", reason="trace_owner", versions=["before"]))
+
     def test_anchor_text_and_surrounding_context_are_distinguished(self):
         records = copy.deepcopy(self.records)
         for key in ("A", "B"):

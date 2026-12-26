@@ -386,6 +386,18 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
           (cp.total>cp.items.length?' / 以降省略':''):''
         const explanation=cell(item.via,detail+(item.anchorTextState?' · '+anchorStates[item.anchorTextState]:'')+
           (actions[item.requiredAction]?' · '+actions[item.requiredAction]:'')+checks,'equal')
+        if(item.dependencyPath?.steps.length){
+          const path=document.createElement('details'),summary=document.createElement('summary')
+          summary.textContent='依存経路'+(item.dependencyPath.truncated?' · 途中省略':'')
+          path.append(summary)
+          for(const step of item.dependencyPath.steps){
+            const line=document.createElement('p')
+            line.textContent=step.source+' → '+step.target+' · '+(reasons[step.reason]||step.reason)+
+              ' · '+step.versions.map(v=>v==='before'?'比較元':'比較先').join(' / ')
+            path.append(line)
+          }
+          explanation.append(path)
+        }
         if(cp&&cp.items.length){
           const list=document.createElement('details'), summary=document.createElement('summary')
           summary.textContent='比較画面で確認';list.append(summary)

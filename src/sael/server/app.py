@@ -3692,12 +3692,14 @@ class Handler(BaseHTTPRequestHandler):
             if current is None or baseline is None:
                 return self.error(409, "Two retained snapshots are required")
             rows = self.state.impact_report(baseline, current)
+            import change_impact
             if params.get("view") == "retest":
-                import change_impact
                 rows = change_impact.retest_preview(rows, current)
             offset = int(start)
+            items = (rows[offset:offset+100] if params.get("view") == "retest" else
+                     change_impact.explain_page(rows, offset, 100))
             return self.send(encode(dict(snapshotId=current.snapshot_id, baselineSnapshotId=baseline.snapshot_id,
-                profileId=current.profile, total=len(rows), start=offset, items=rows[offset:offset+100],
+                profileId=current.profile, total=len(rows), start=offset, items=items,
                 next=offset+100 if offset+100 < len(rows) else None)))
         sva = re.fullmatch(r"/api/v1/sva/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
         if sva:
