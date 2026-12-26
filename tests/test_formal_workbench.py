@@ -8,6 +8,14 @@ from formal_solver import solve
 
 
 class FormalWorkbenchTests(unittest.TestCase):
+    def test_bmc_applies_assumptions_to_initial_frame(self):
+        a = dict(op="var", name="a")
+        not_a = dict(op="not", args=[a])
+        result = solve(dict(kind="bmc", types=dict(a={"kind": "bool"}), assumptions=[not_a],
+                            state=["a"], bound=0, initial=dict(op="lit", type={"kind": "bool"}, value=True),
+                            transition=dict(op="lit", type={"kind": "bool"}, value=True), bad=a))
+        self.assertEqual(result["result"], "UNSAT")
+
     def test_review_run_and_scope_isolation(self):
         scope = dict(coverageScopeId="scope", snapshotId="s1", profileId="p", generation=1, documents=[])
         evidence = {"e": dict(occurrenceId="occ")}

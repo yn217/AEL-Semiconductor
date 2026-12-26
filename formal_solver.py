@@ -162,9 +162,10 @@ def _solve(request):
     s = z3.Solver()
     s.set(timeout=request.get("timeoutMs", 1000), random_seed=0)
     env = c.env()
-    for a in request.get("assumptions", []):
-        s.add(c.boolean(a, env))
     kind = request["kind"]
+    if kind != "bmc":
+        for a in request.get("assumptions", []):
+            s.add(c.boolean(a, env))
     bound = request.get("bound")
     if kind == "bmc":
         if type(bound) is not int or not 0 <= bound <= 64:
@@ -173,6 +174,8 @@ def _solve(request):
         if not names or len(set(names)) != len(names) or any(n not in c.types for n in names):
             raise Unsupported("explicit state symbols required")
         frames = [c.env("@"+str(i)) for i in range(bound+1)]
+        for a in request.get("assumptions", []):
+            s.add(c.boolean(a, frames[0]))
         s.add(c.boolean(request["initial"], frames[0]))
         # Check each prefix separately so a dead end cannot hide a shorter witness.
         started = time.monotonic()
