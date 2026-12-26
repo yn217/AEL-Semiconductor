@@ -24,6 +24,13 @@ export function createInitialPaneReadiness(){
 export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}={}) {
   const lifetime=new AbortController(), listenerOptions={signal:lifetime.signal}
   const samples={selectionToSpec:[],selectionToRtl:[],explicitLinkToRtl:[]}
+  const trials=[]
+  let cacheMode='unknown'
+  const record=(operationId,state,elapsedMs,correct)=>{
+    trials.push({operationId,state:state==='completed'?'success':state==='timeout'?'timeout':'interrupted',
+      outcome:state,elapsedMs,correct,cacheMode,snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
+    if(trials.length>limit)trials.shift()
+  }
   const first={}, phases={}, limit=1000, initialReady=createInitialPaneReadiness()
   const outcomes={selection:{completed:0,timeout:0,superseded:0,stopped:0},
     link:{completed:0,timeout:0,superseded:0,stopped:0}}
@@ -35,6 +42,8 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
     const pending=kind==='selection'?selection:link
     if(!pending)return
     clearTimeout(pending.timer);outcomes[kind][result]++
+    record(kind==='selection'?'select_counterpart':'explicit_link',result,
+      now()-pending.start,result==='completed')
     if(kind==='selection')selection=null
     else link=null
   }
@@ -66,6 +75,7 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
     const {pane,requirementId,windowMove,painted,hydrated}=event.detail
     if(initialStartup&&initialReady(event.detail)){
       interactiveMs=now()
+      record('initial_display','completed',interactiveMs,true)
       performance.mark('sael-interactive-ready')
     }
     if(windowMove)return
@@ -90,11 +100,20 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
   dialog.setAttribute('aria-label','描画計測結果')
   dialog.innerHTML='<header><strong>描画計測結果</strong><button data-close>閉じる</button></header>'+
     '<p>要求選択と関連リンクの操作を計測します。描画後の2フレームを含みます。</p>'+
-    '<pre role="status"></pre><button data-refresh>更新</button><button data-reset>計測をリセット</button>'+
+    '<label>キャッシュ条件 <select data-mode><option value="unknown">未記録</option><option value="cold">cold</option><option value="warm">warm</option></select></label> '+
+    '<label>Fixture digest <input data-fixture></label> <label>Build digest <input data-build></label>'+
+    '<pre role="status"></pre><button data-refresh>更新</button><button data-export>JSON出力</button><button data-reset>計測をリセット</button>'+
     '<button data-stop>計測を終了</button>'
   document.body.append(dialog)
-  function refresh(){
-    const report={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+  dialog.querySelector('[data-mode]').onchange=e=>{cacheMode=e.target.value}
+  function reportData(){
+    const mode=dialog.querySelector('[data-mode]').value
+    return {snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+      fixtureDigest:dialog.querySelector('[data-fixture]').value||null,
+      buildDigest:dialog.querySelector('[data-build]').value||null,cacheMode:mode,
+      environment:{userAgent:navigator.userAgent,logicalCores:navigator.hardwareConcurrency||null,
+        viewport:[innerWidth,innerHeight],devicePixelRatio},
+      rawTrials:trials.map(t=>({...t})),
       mode:initialStartup?'navigation':'enabled during session',
       viewport:[innerWidth,innerHeight],devicePixelRatio,
       firstPaneMs:first,interactiveMs,selectionToSpec:summarizeSamples(samples.selectionToSpec),
@@ -103,15 +122,23 @@ export function setupRenderMetrics(snapshot,{initialStartup=true,onStop=()=>{}}=
       outcomes,
       phases:Object.fromEntries(Object.entries(phases).map(([key,values])=>[key,summarizeSamples(values)])),
       scope:'Browser navigation start to first pane, and user actions to two animation frames'}
-    dialog.querySelector('pre').textContent=JSON.stringify(report,null,2)
+  }
+  function refresh(){
+    dialog.querySelector('pre').textContent=JSON.stringify(reportData(),null,2)
   }
   button.onclick=()=>{refresh();dialog.showModal()}
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
   dialog.querySelector('[data-refresh]').onclick=refresh
+  dialog.querySelector('[data-export]').onclick=()=>{
+    const url=URL.createObjectURL(new Blob([JSON.stringify(reportData(),null,2)],{type:'application/json'}))
+    const link=document.createElement('a');link.href=url;link.download='sael-render-measurements.json';link.click()
+    setTimeout(()=>URL.revokeObjectURL(url),1000)
+  }
   dialog.querySelector('[data-reset]').onclick=()=>{
     finish('selection','superseded');finish('link','superseded')
     for(const counts of Object.values(outcomes))for(const key of Object.keys(counts))counts[key]=0
     for(const values of [...Object.values(samples),...Object.values(phases)])values.length=0
+    trials.length=0
     refresh()
   }
   function stop(){

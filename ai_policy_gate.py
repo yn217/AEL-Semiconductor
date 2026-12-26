@@ -94,8 +94,11 @@ def require_ai_policy(policy, task, adapter, external_send_enabled=False):
         policy = getattr(adapter, 'ai_policy', NO_GATE)
     if policy is NO_GATE:
         policy = None
+    sensitivity = getattr(task, "sensitivity", None)
+    if not isinstance(sensitivity, str) or not sensitivity.strip():
+        raise PolicyNotReady(dict(status=INCOMPLETE, diagnostics=["task sensitivity is unknown"]))
     verdict = evaluate_policy(policy, provider_id=adapter.provider_id, is_local=adapter.is_local,
-                              sensitivity=task.sensitivity, external_send_enabled=external_send_enabled)
+                              sensitivity=sensitivity, external_send_enabled=external_send_enabled)
     if verdict["status"] != READY:
         raise PolicyNotReady(verdict)
     return verdict
