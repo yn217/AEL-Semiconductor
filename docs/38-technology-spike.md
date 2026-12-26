@@ -1,5 +1,16 @@
 # DEV-001 技術スパイクの記録
 
+## 2026-12-26 の限定再確認
+
+[Windows](../evidence/core/dev001-windows-20261226.json) と
+[WSL2 Linux](../evidence/core/dev001-linux-20261226.json) で
+`python -B tools/technology_spike.py --report <report.json>` を実行した。
+loopback、root 配信、ポート競合、再起動、ポート解放と位置試験6件が成功した。
+両報告のコード・fixtureハッシュと依存版は比較スクリプトで一致した。
+Linux は隔離した追加依存ディレクトリから pypdf 6.9.2 を読み込んだ。
+GitHub Actions は請求設定の注記により runner 未起動だったため、ローカル実行を記録した。
+Monaco 比較、配布物全体のライセンス審査、独立承認は未実施。
+
 ## 現行実装の選択
 
 - Core は Python 3.10 と標準ライブラリの HTTP サーバーを使う。専用の GUI や追加の Web フレームワークは必須にしない。

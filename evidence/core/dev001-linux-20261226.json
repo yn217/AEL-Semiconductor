@@ -1,0 +1,88 @@
+{
+  "environment": {
+    "os": "Linux",
+    "release": "5.10.102.1-microsoft-standard-WSL2",
+    "python": "3.10.22",
+    "sqlite": "3.53.1",
+    "dependencies": {
+      "pyslang": {
+        "version": "11.0.0",
+        "licenses": [
+          "License :: OSI Approved :: MIT License"
+        ],
+        "licenseExpression": null
+      },
+      "jsonschema": {
+        "version": "4.26.0",
+        "licenses": [],
+        "licenseExpression": "MIT"
+      },
+      "PyYAML": {
+        "version": "6.0.3",
+        "licenses": [
+          "License :: OSI Approved :: MIT License"
+        ],
+        "licenseExpression": null
+      },
+      "pypdf": {
+        "version": "6.9.2",
+        "licenses": [],
+        "licenseExpression": "BSD-3-Clause"
+      }
+    }
+  },
+  "codeSha256": "94533411d7d940f385af5fdadeb7d20e09c2e4894c027b24f7644bb27e6b4468",
+  "fixtureSha256": "01579acfc68b14be456cce5ba10ece96492bb90ea04eb3b7b6c4202a9dd12d0b",
+  "checks": [
+    {
+      "name": "loopback snapshot",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "name": "health: root served",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "name": "occupied port rejected",
+      "passed": true,
+      "exitCode": 1
+    },
+    {
+      "name": "restart preserves snapshot",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "name": "restart reuses released port",
+      "passed": true
+    },
+    {
+      "name": "stopped server releases port",
+      "passed": true
+    },
+    {
+      "name": "focused source position probes",
+      "passed": true,
+      "exitCode": 0,
+      "workingDirectory": "tests",
+      "command": [
+        "python",
+        "-B",
+        "-m",
+        "unittest",
+        "test_sv_adapter.SvAdapterTest.test_fifo_ast_anchor_relocates_after_comments",
+        "test_sv_adapter.SvAdapterTest.test_list_declarators_have_independent_relocatable_anchors",
+        "test_sv_adapter.SvAdapterTest.test_literal_backticks_do_not_disable_source_anchors",
+        "test_sv_unit_stream.UnitStreamTest.test_multiline_design_unit_headers",
+        "test_sv_unit_stream.UnitStreamTest.test_standalone_directives_preserve_source_positions",
+        "test_source_range.SourceRangeTest.test_unicode_crlf_and_limits"
+      ],
+      "output": "......\n----------------------------------------------------------------------\nRan 6 tests in 0.384s\n\nOK\n",
+      "outputSha256": "6650224d9eb1c184b186d3760a188dc4f7273ff27bce865e0653f207de6bd833",
+      "skipped": false
+    }
+  ],
+  "passed": true
+}

@@ -8,8 +8,9 @@ import sys
 from technology_spike import POSITION_PROBES
 
 DEPENDENCIES = ('pyslang', 'jsonschema', 'PyYAML', 'pypdf')
-CHECKS = ('loopback snapshot', 'occupied port rejected', 'restart preserves snapshot',
-          'focused source position probes')
+CHECKS = ('loopback snapshot', 'health: root served', 'occupied port rejected',
+          'restart preserves snapshot', 'restart reuses released port',
+          'stopped server releases port', 'focused source position probes')
 
 
 def compare(windows, linux):
@@ -39,11 +40,14 @@ def compare(windows, linux):
             continue
         if any(c.get('passed') is not True for c in checks):
             problems.append(label + ': failed check')
-        if checks[0].get('status') != 200 or checks[2].get('status') != 200:
+        by_name = {check['name']: check for check in checks}
+        if any(by_name[name].get('status') != 200 for name in
+               ('loopback snapshot', 'restart preserves snapshot')):
             problems.append(label + ': snapshot status')
-        if not isinstance(checks[1].get('exitCode'), int) or checks[1]['exitCode'] == 0:
+        port_code = by_name['occupied port rejected'].get('exitCode')
+        if type(port_code) is not int or port_code == 0:
             problems.append(label + ': port conflict not rejected')
-        probe = checks[3]
+        probe = by_name['focused source position probes']
         if (probe.get('exitCode') != 0 or probe.get('skipped') is not False
                 or probe.get('workingDirectory') != 'tests'
                 or probe.get('command') != ['python', '-B', '-m', 'unittest', *POSITION_PROBES]
