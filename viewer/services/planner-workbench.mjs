@@ -20,7 +20,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<details><summary>予算・品質上限の再計画プレビュー</summary>'+
     '<p>選択タスクの shard を新しい設定で試算します。品質評価は未実行です。</p>'+
     '<textarea data-budget-options rows="10" style="width:100%"></textarea>'+
-    '<button data-budget-preview>割当差分を試算</button><pre data-budget-diff></pre></details>'
+    '<button data-budget-preview>割当差分を試算</button><div data-budget-summary role="status"></div>'+
+    '<details><summary>予算 manifest 詳細</summary><pre data-budget-diff></pre></details></details>'
   dialog.insertAdjacentHTML('beforeend','<details><summary>永続実行台帳・再開</summary>'+
     '<p>選択タスクの状態を取得してから操作します。手動引継ぎは外部送信を行いません。</p>'+
     '<button data-run-load>状態を取得</button> <button data-run-package>引継ぎ JSON</button>'+
@@ -1263,6 +1264,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   $('[data-preview]').onclick=()=>revise(false)
   $('[data-save]').onclick=()=>revise(true)
   $('[data-budget-preview]').onclick=async()=>{
+    const summary=$('[data-budget-summary]');summary.replaceChildren();summary.textContent='試算中…'
     try{
       const options=JSON.parse($('[data-budget-options]').value)
       const res=await request('/api/v1/budget-preview',{method:'POST',headers:{'Content-Type':'application/json',
@@ -1270,8 +1272,22 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         body:JSON.stringify({snapshot:snapshot.snapshotId,task,options})})
       const body=await res.json()
       if(!res.ok)throw Error(body.message||'試算できません')
-      $('[data-budget-diff]').textContent=JSON.stringify(body.data,null,2)
-    }catch(e){$('[data-budget-diff]').textContent=e.message}
+      const d=body.data, table=document.createElement('table')
+      for(const [label,a,b] of [['タスク',d.before.taskCount,d.after.taskCount],
+        ['blocked',d.before.blockedCount,d.after.blockedCount],
+        ['主原文 token',d.before.primaryTokensEstimate,d.after.primaryTokensEstimate],
+        ['補助文脈 token',d.before.supplementaryTokensEstimate,d.after.supplementaryTokensEstimate],
+        ['出力予約 token',d.before.outputTokensReserve,d.after.outputTokensReserve]]){
+        const row=document.createElement('tr')
+        for(const v of [label,a??'未確定',b??'未確定']){
+          const cell=document.createElement('td');cell.textContent=String(v);row.append(cell)
+        }
+        table.append(row)
+      }
+      summary.replaceChildren(table,document.createTextNode('変更割当 '+d.changedAssignments+
+        ' · 品質評価 '+d.qualityEvaluation+' · '+d.note))
+      $('[data-budget-diff]').textContent=JSON.stringify(d,null,2)
+    }catch(e){summary.textContent=e.message;$('[data-budget-diff]').textContent=''}
   }
   $('[data-close]').onclick=()=>dialog.close()
   dialog.onclose=()=>active?.abort()

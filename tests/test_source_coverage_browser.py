@@ -17,6 +17,8 @@ from origin_workbench import submit as submit_origin, review_bound as review_ori
 from planner_workbench import make_plan, persist
 from extraction_perspectives import common_library
 from ip_perspective_packs import load_packs
+from extraction_perspectives import library_digest
+from perspective_workbench import pending_requeues
 from requirement_atom_store import Store as AtomicStore
 from source_coverage_build import build, identity_map
 from source_coverage_store import SourceCoverageStore
@@ -106,8 +108,6 @@ class CoverageBrowserTest(unittest.TestCase):
                 first = next(e["occurrenceId"] for e in scope["entries"] if e["processingRole"] == "PRIMARY")
                 context_id = next(oid for oid in metadata if oid != first and metadata[oid]["status"] == "available")
                 metadata[first]["requires"] = [dict(occurrenceId=context_id, reason="TERMS", required=True)]
-                meta, shards = make_plan(scope, metadata, None, load_packs(), common_library())
-                persist(db / "plans.sqlite3", meta, shards)
                 self.assertEqual(server.state.signature(model), server.state.stamp,
                                  "derived workbench files must not invalidate the project snapshot")
                 with sync_playwright() as pw:
@@ -250,6 +250,11 @@ class CoverageBrowserTest(unittest.TestCase):
                             origin.locator("[data-links] path").first.wait_for(state="attached")
                             page.screenshot(path=str(out / "origin-dark.jpg"), type="jpeg", quality=80)
                         origin.locator("[data-close]").click()
+                        library = common_library()
+                        with closing(sqlite3.connect(db / "perspectives.sqlite3")) as perspectives:
+                            queued = pending_requeues(perspectives, scope, library_digest(library))
+                        meta, shards = make_plan(scope, metadata, None, load_packs(), library, requeue_keys=queued)
+                        persist(db / "plans.sqlite3", meta, shards)
                         page.get_by_text("仕様漏れ探索", exact=True).click()
                         page.locator("#ai-planner-open").click()
                         planner = page.get_by_role("dialog", name="AIタスク計画")
@@ -271,6 +276,25 @@ class CoverageBrowserTest(unittest.TestCase):
                             planner.locator("tbody tr").first.click()
                             planner.locator("[data-primary] button").first.wait_for()
                             page.screenshot(path=str(out / "planner-light.jpg"), type="jpeg", quality=80)
+                        planner.get_by_text("予算・品質上限の再計画プレビュー", exact=True).click()
+                        planner.locator("[data-budget-preview]").click()
+                        planner.locator("[data-budget-summary] table").wait_for()
+                        self.assertIn("NOT_RUN", planner.locator("[data-budget-summary]").inner_text())
+                        if os.environ.get("SAEL_BUDGET_SCREENSHOT_DIR"):
+                            out = Path(os.environ["SAEL_BUDGET_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(out / "budget-dark.jpg"), type="jpeg", quality=80)
+                            planner.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.locator("#ai-planner-open").click()
+                            planner.locator("tbody tr").first.click()
+                            if not planner.locator("[data-budget-preview]").is_visible():
+                                planner.get_by_text("予算・品質上限の再計画プレビュー", exact=True).click()
+                            planner.locator("[data-budget-preview]").click()
+                            planner.locator("[data-budget-summary] table").wait_for()
+                            page.screenshot(path=str(out / "budget-light.jpg"), type="jpeg", quality=80)
                     finally:
                         browser.close()
             finally:
