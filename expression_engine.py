@@ -268,7 +268,7 @@ def _same_int(op, a, b):
 def _bits(v, op):
     if v['type'] != 'Bits':
         raise _err('TYPE_MISMATCH', f'{op} needs Bits, got {v["type"]}')
-    if not (isinstance(v.get('bits'), str) and v.get('width') == len(v['bits']) > 0
+    if not (isinstance(v.get('bits'), str) and type(v.get('width')) is int and v.get('width') == len(v['bits']) > 0
             and isinstance(v.get('signed'), bool) and not set(v['bits']) - set('01xz')):
         raise _err('BAD_VALUE', 'malformed Bits value')
     if v['width'] > MAX_WIDTH:
@@ -441,13 +441,41 @@ def _apply(op, args):
 _BINARY = ('+', '-', '*', '/', '%', '===', '!==', '&&', '||', *_CMP)
 
 
+def _check_value(v):
+    if v is None:
+        return
+    if not isinstance(v, dict):
+        raise _err('BAD_VALUE', 'operand must be a typed value')
+    kind = v.get('type')
+    if kind == 'Bits':
+        _bits(v, 'operand')
+    elif kind == 'Bool':
+        if type(v.get('value')) is not bool:
+            raise _err('BAD_VALUE', 'Bool needs a boolean value')
+    elif kind in ('Int', 'UInt'):
+        if type(v.get('value')) is not int or (kind == 'UInt' and v['value'] < 0):
+            raise _err('BAD_VALUE', 'integer operand is invalid')
+    elif kind == 'Enum':
+        if not all(isinstance(v.get(k), str) and v[k] for k in ('enum', 'value')):
+            raise _err('BAD_VALUE', 'Enum needs a type and member')
+    elif kind == 'Quantity':
+        if type(v.get('value')) not in (int, Fraction) or not isinstance(v.get('unit'), str) or not v['unit']:
+            raise _err('BAD_VALUE', 'Quantity needs a number and unit')
+    else:
+        raise _err('BAD_VALUE', 'unknown operand type')
+
+
 def apply(op, *args):
     """Apply an operator or allow-listed function. A None argument is an unobserved input."""
     try:
+        if not isinstance(op, str):
+            raise _err('BAD_OPERATOR', 'operator must be text')
         if op in _BINARY and len(args) != 2:
             raise _err('ARITY', f'{op} takes 2 operands')
         if op in ('!', '~') and len(args) != 1:
             raise _err('ARITY', f'{op} takes 1 operand')
+        for arg in args:
+            _check_value(arg)
         value = _call(op, list(args)) if op.isidentifier() else _apply(op, list(args))
     except _Stop as stop:
         return dict(status=stop.status, code=stop.code, message=stop.message)

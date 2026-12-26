@@ -197,6 +197,13 @@ def val(result):
 
 
 class EngineTests(unittest.TestCase):
+    def test_invalid_typed_operands(self):
+        self.assertEqual(apply('&&', dict(type='Bool', value=1), B(True))['code'], 'BAD_VALUE')
+        self.assertEqual(apply('+', dict(type='UInt', value=-1), U(1))['code'], 'BAD_VALUE')
+        self.assertEqual(apply('+', dict(type='Int', value=True), I(1))['code'], 'BAD_VALUE')
+        self.assertEqual(apply('~', dict(type='Bits', bits='0', width=True, signed=False))['code'], 'BAD_VALUE')
+        self.assertEqual(apply(None, I(1))['code'], 'BAD_OPERATOR')
+
     def test_arithmetic(self):
         self.assertEqual(val(apply('+', I(255), I(1)))['value'], 256)
         self.assertEqual(val(apply('*', I(10**30), I(10**30)))['value'], 10**60)
