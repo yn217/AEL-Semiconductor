@@ -1,3 +1,5 @@
+import {request as fetch} from '../../services/connection.mjs'
+
 export function setupUvm(files,snapshot,trigger=null){
   const button=trigger||document.createElement('button');button.textContent='UVM 構造'
   if(!trigger)document.getElementById('evidence-commands').append(button)
@@ -8,7 +10,7 @@ export function setupUvm(files,snapshot,trigger=null){
     '<div class="uvm-controls"><select data-file aria-label="検証ファイル"></select>'+
     '<select data-kind aria-label="種類"><option value="">全種類</option>'+
     ['class','task','function','covergroup','coverpoint','property','sequence','call','macro'].map(k=>'<option>'+k+'</option>').join('')+
-    '</select><input data-search type="search" placeholder="名前・スコープ" maxlength="256"></div>'+
+    '</select><input data-search type="search" placeholder="名前・スコープ・役割・呼出引数" maxlength="256"></div>'+
     '<p data-status role="status"></p><div data-rows></div>'+
     '<nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'
   document.body.append(dialog)
@@ -17,9 +19,10 @@ export function setupUvm(files,snapshot,trigger=null){
   for(const f of files.filter(f=>['uvm','test'].includes(f.artifactKind)&&/\.svh?$/i.test(f.path))){
     const opt=node('option',f.path);opt.value=f.id;$('file').append(opt)
   }
-  let offset=0,next=null,ticket=0,timer=null,debounce=null
+  let offset=0,next=null,ticket=0,timer=null,debounce=null,controller=null
   async function load(start=0){
     clearTimeout(timer)
+    controller?.abort();controller=new AbortController()
     const t=++ticket;offset=start
     if(!$('file').value){$('status').textContent='登録済みの検証SVファイルがありません。';return}
     $('status').textContent='構文索引を取得中…';$('rows').replaceChildren()
@@ -27,7 +30,7 @@ export function setupUvm(files,snapshot,trigger=null){
     try{
       const params=new URLSearchParams({offset:String(start),kind:$('kind').value,search:$('search').value})
       const response=await fetch('/api/v1/uvm/'+snapshot.snapshotId+'/'+$('file').value+'?'+params,
-        {headers:{'X-SAEL-Session':snapshot.session||''}})
+        {headers:{'X-SAEL-Session':snapshot.session||''},signal:controller.signal})
       if(!response.ok)throw Error('UVM構造を取得できません。')
       const data=await response.json()
       if(t!==ticket||!dialog.open)return
@@ -41,7 +44,7 @@ export function setupUvm(files,snapshot,trigger=null){
       for(const row of data.items){
         const card=node('article','')
         card.append(node('strong',row.kind+' · '+(row.name||'')+' · L'+row.span.startLine),
-          node('small',[row.scope,row.base?'extends '+row.base:'',row.role,row.category,row.arguments].filter(Boolean).join(' · ')))
+          node('small',[row.scope,row.base?'extends '+row.base:'',row.role,row.category,row.callArguments||row.arguments].filter(Boolean).join(' · ')))
         const jump=node('button','原文へ')
         jump.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
           artifact:$('file').value,span:row.span}}))}
@@ -51,7 +54,7 @@ export function setupUvm(files,snapshot,trigger=null){
   }
   button.onclick=()=>{dialog.showModal();load()}
   $('close').onclick=()=>dialog.close()
-  dialog.onclose=()=>{ticket++;clearTimeout(timer);clearTimeout(debounce)}
+  dialog.onclose=()=>{ticket++;controller?.abort();clearTimeout(timer);clearTimeout(debounce)}
   $('file').onchange=$('kind').onchange=()=>load()
   $('search').oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>load(),200)}
   $('prev').onclick=()=>load(Math.max(0,offset-100))

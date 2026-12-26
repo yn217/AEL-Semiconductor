@@ -200,7 +200,8 @@ def page(result, offset=0, kind=None, search=""):
         raise ValueError("Invalid UVM page")
     term = search.casefold()
     items = [r for r in result["items"] if (not kind or r["kind"] == kind)
-             and (not term or term in (r.get("name", "") + " " + r.get("scope", "")).casefold())]
+             and (not term or term in " ".join(str(r.get(key, "")) for key in
+                 ("name", "scope", "role", "category", "base", "callArguments", "arguments")).casefold())]
     return dict(**{k: v for k, v in result.items() if k != "items"}, items=items[offset:offset+100],
                 total=len(items), nextOffset=offset+100 if offset+100 < len(items) else None)
 
