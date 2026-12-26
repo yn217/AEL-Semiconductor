@@ -39,4 +39,13 @@ const fresh=texts(renderJudgmentList(doc,[{...normal[0],freshness:{state:'fresh'
 assert.ok(fresh.includes('現入力と一致')&&!fresh.includes('stale')&&!fresh.includes('再評価候補'))
 assert.ok(texts(renderJudgmentList(doc,[{...normal[0],freshness:{state:'bogus'}}])).includes('鮮度不明'))
 assert.ok(!texts(renderJudgmentList(doc,normal)).includes('鮮度'))
+let selected=null
+const located={...normal[0],snapshotId:'s',profileId:'p',
+  findings:[{...normal[0].findings[0],span:{startLine:3,startColumn:1,endLine:5,endColumn:4}}]}
+const navigable=renderJudgmentList(doc,[located],{onEvidence:(ref,result)=>{selected={ref,result}}})
+walk(navigable,e=>{if(e.tag==='button')e.onclick()})
+assert.equal(selected.ref.artifactId,'spec')
+assert.equal(selected.result.snapshotId,'s')
+assert.ok(!tags(renderJudgmentList(doc,[{...located,freshness:{state:'stale'}}],
+  {onEvidence:()=>{}})).has('button'))
 console.log('AI judgment list: PASS')

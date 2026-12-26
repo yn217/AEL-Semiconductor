@@ -111,3 +111,71 @@ def compare_inventories(before, after, records):
                 approvedRemovals=sorted(approved), removalBlockers=sorted(removed-approved),
                 changed=changed, unmapped=sorted(set(old)-set(ledger)),
                 scope="static control inventory only", dynamicBehavior="UNKNOWN")
+
+
+def compare_behavior_contracts(before, after, records):
+    """Compare explicit behavior inventories. Missing behavior evidence stays unknown.
+
+    Inventories identify routes, handlers, shortcuts, deep links and storage
+    formats independently of DOM IDs. A changed contract needs verification or
+    an approved removal in the migration ledger.
+    """
+    validate_ledger(records)
+    fields = ("route", "handler", "shortcut", "deepLink", "storageFormat", "behaviorDigest")
+    def index(items):
+        if not isinstance(items, list):
+            raise ValueError("behavior inventory required")
+        out = {}
+        for item in items:
+            if not isinstance(item, dict) or not isinstance(item.get("legacyId"), str) or not item["legacyId"]:
+                raise ValueError("invalid behavior ID")
+            key = item["legacyId"]
+            if key in out:
+                raise ValueError("duplicate behavior ID: " + key)
+            out[key] = item
+        return out
+    old, new = index(before), index(after)
+    ledger = {r["legacyId"]: r for r in records}
+    removed, changed, unknown, unverified = [], [], [], []
+    for key, source in old.items():
+        target = new.get(key)
+        record = ledger.get(key, {})
+        if target is None:
+            removed.append(key)
+            if record.get("status") != "REMOVED":
+                unverified.append(key)
+            continue
+        if any("behaviorDigest" not in item or not isinstance(item["behaviorDigest"], str)
+               or not re.fullmatch(r"[a-f0-9]{64}", item["behaviorDigest"]) for item in (source, target)):
+            unknown.append(key)
+        if any(source.get(field) != target.get(field) for field in fields):
+            changed.append(key)
+            if record.get("status") != "VERIFIED" or record.get("evidenceDigest") != target.get("behaviorDigest"):
+                unverified.append(key)
+    unmapped = sorted(set(old) - set(ledger))
+    return dict(added=sorted(set(new)-set(old)), removed=sorted(removed), changed=sorted(changed),
+                unknown=sorted(unknown), unverified=sorted(unverified), unmapped=unmapped,
+                complete=bool(old) and not (unknown or unverified or unmapped))
+
+
+def evaluate_rollback(plan):
+    """Evaluate supplied rollback evidence without executing a rollback."""
+    layers = plan.get("layers")
+    if not isinstance(layers, list) or not layers or not all(isinstance(v, str) for v in layers) or len(layers) != len(set(layers)):
+        return dict(status="BLOCKED", reasons=["rollback layers required"])
+    reasons = []
+    for layer in layers:
+        if layer not in ("ui-flag", "frontend", "api", "schema-data"):
+            reasons.append("unknown layer: " + str(layer))
+    if plan.get("targetCanReadCurrentSchema") is not True:
+        reasons.append("target schema compatibility unverified")
+    evidence = ["preservationTestDigest"]
+    if "schema-data" in layers:
+        evidence.extend(("backupDigest", "restoreTestDigest"))
+    for field in evidence:
+        value = plan.get(field)
+        if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value):
+            reasons.append(field + " required")
+    if not plan.get("stopConditions") or not plan.get("recoveryProcedure"):
+        reasons.append("stop conditions and recovery procedure required")
+    return dict(status="BLOCKED" if reasons else "REQUIRES_EVIDENCE_REVIEW", reasons=reasons)

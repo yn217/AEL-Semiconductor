@@ -1,0 +1,34 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {createWorkflowDraftStore} from '../viewer/components/workflow-navigator.mjs'
+import {createSelectionContext,createSelectionHistory} from '../viewer/state/selection-context.mjs'
+
+test('workflow drafts survive reload only in the same snapshot and profile',()=>{
+  const values=new Map(),storage={getItem:k=>values.get(k)??null,setItem:(k,v)=>values.set(k,v)}
+  const context={project:'P',profile:'F',snapshot:'S'}
+  const draft={version:2,state:'BLOCKED',note:'根拠確認',refs:['REQ-1']}
+  const first=createWorkflowDraftStore(storage,context)
+  assert.equal(first.set('SC-01',draft),true)
+  assert.equal(first.set('SC-01',{...draft,version:-1}),false)
+  assert.deepEqual(createWorkflowDraftStore(storage,context).get('SC-01'),draft)
+  assert.equal(createWorkflowDraftStore(storage,{...context,snapshot:'OLD'}).get('SC-01'),undefined)
+  first.delete('SC-01')
+  assert.equal(createWorkflowDraftStore(storage,context).get('SC-01'),undefined)
+})
+
+test('selection history restores positions and fences pending requests across contexts',()=>{
+  const s=createSelectionContext({project:'P',profile:'F',revisionId:'S'})
+  const history=createSelectionHistory(s,3)
+  s.select('Requirement','REQ-A');s.pane('rtl','Artifact','RTL-A',
+    {startLine:2,startColumn:1,endLine:3,endColumn:1});history.visit()
+  s.select('Requirement','REQ-B');history.visit()
+  const pending=s.begin('read')
+  assert.equal(history.back(),true)
+  assert.equal(pending.signal.aborted,true)
+  assert.equal(s.value().primary.id,'REQ-A')
+  assert.equal(s.value().panes.rtl.id,'RTL-A')
+  assert.equal(history.forward(),true)
+  s.context({project:'P',profile:'OTHER',revisionId:'S'})
+  assert.equal(history.back(),false)
+  assert.equal(s.value().primary,null)
+})

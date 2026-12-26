@@ -2,7 +2,7 @@
 export function createSelectionContext(project){
   let base=Object.freeze({...project})
   let primary=null,mode='rtl',revision=0,panes=Object.freeze({}),comparison=null,accessRevoked=false
-  const lanes=new Map(), views=new Map(), cache=new Map(), revoked=new Set()
+  const lanes=new Map(), views=new Map(), cache=new Map(), revoked=new Set(), paneGenerations=new Map()
   const limit=32, statuses=new Set(['ok','partial','empty','unanalyzed','failed','cancelled','expired'])
   function stop(lane){
     const entry=lanes.get(lane)
@@ -20,8 +20,47 @@ export function createSelectionContext(project){
     while(cache.size>limit)cache.delete(cache.keys().next().value)
   }
   function value(){return Object.freeze({...base,primary,mode,revision,panes,comparison})}
+  function identity(){
+    return JSON.stringify(['project','profile','revisionId','snapshotId','instance','domain'].map(k=>base[k]??null))
+  }
   return {
     value,
+    // A checkpoint contains positions and identifiers only. Responses and
+    // permission-scoped caches are never restored from history.
+    checkpoint(){
+      return structuredClone({schema:1,identity:identity(),primary,mode,panes,comparison})
+    },
+    restore(saved){
+      if(accessRevoked||!saved||saved.schema!==1||saved.identity!==identity())return false
+      const id=v=>typeof v==='string'&&/^[A-Za-z][A-Za-z0-9_.:-]{0,159}$/.test(v)
+      const selection=v=>v&&id(v.kind)&&id(v.id)
+      if(saved.primary!==null&&!selection(saved.primary))return false
+      if(typeof saved.mode!=='string'||!/^[a-z][a-z_-]{0,31}$/.test(saved.mode))return false
+      if(!saved.panes||typeof saved.panes!=='object'||Array.isArray(saved.panes))return false
+      const next={}
+      for(const [name,p] of Object.entries(saved.panes)){
+        if(!['spec','rtl','verification'].includes(name)||!selection(p))return false
+        let anchor=p.anchor??null
+        if(anchor!==null&&typeof anchor!=='string'){
+          const fields=['startLine','startColumn','endLine','endColumn']
+          if(!anchor||fields.some(k=>!Number.isSafeInteger(anchor[k])||anchor[k]<1))return false
+          anchor=Object.fromEntries(fields.map(k=>[k,anchor[k]]))
+          if(anchor.endLine<anchor.startLine||anchor.endLine===anchor.startLine&&anchor.endColumn<anchor.startColumn)return false
+        }else if(typeof anchor==='string'&&!id(anchor))return false
+        next[name]=Object.freeze({kind:p.kind,id:p.id,anchor})
+      }
+      let compare=null
+      if(saved.comparison){
+        const endpoint=e=>e&&['snapshotId','profileId','instanceId','domain']
+          .every(k=>typeof e[k]==='string'&&e[k].length>0&&e[k].length<=256)
+        if(!endpoint(saved.comparison.left)||!endpoint(saved.comparison.right))return false
+        compare=structuredClone(saved.comparison)
+      }
+      reset();cache.clear()
+      primary=saved.primary?Object.freeze({kind:saved.primary.kind,id:saved.primary.id}):null
+      mode=saved.mode;panes=Object.freeze(next);comparison=compare;revision++
+      return true
+    },
     compare(left,right){
       const endpoint=e=>{
         const fields=['snapshotId','profileId','instanceId','domain']
@@ -45,6 +84,14 @@ export function createSelectionContext(project){
     },
     pane(pane,kind,id,anchor=null){
       if(!['spec','rtl','verification'].includes(pane))return value()
+      const previous=panes[pane]
+      if((previous?.id??null)===(id??null)&&(!id||(previous.kind===kind&&
+        JSON.stringify(previous.anchor)===JSON.stringify(anchor))))return value()
+      paneGenerations.set(pane,(paneGenerations.get(pane)||0)+1)
+      // A pane can change independently of the primary selection. Fence its
+      // outstanding requests without disturbing other panes or their focus.
+      for(const [lane,entry] of [...lanes])if(entry.ticket.pane===pane)stop(lane)
+      for(const [lane,view] of views)if(view.pane===pane)views.delete(lane)
       const next={...panes}
       if(id)next[pane]=Object.freeze({kind,id,anchor:anchor&&typeof anchor==='object'?Object.freeze({...anchor}):anchor})
       else delete next[pane]
@@ -62,23 +109,27 @@ export function createSelectionContext(project){
     },
     begin(lane,options={}){
       if(accessRevoked||revoked.has(options.scope??null))throw Error('Query permission revoked')
+      const pane=options.pane??null
+      if(pane!==null&&!['spec','rtl','verification'].includes(pane))throw Error('Invalid query pane')
       stop(lane)
       const controller=new AbortController(), key=queryKey(options)
-      const ticket=Object.freeze({lane,revision,key,scope:options.scope??null,signal:controller.signal,nonce:Symbol(lane)})
+      const paneGeneration=pane===null?null:(paneGenerations.get(pane)||0)
+      const ticket=Object.freeze({lane,revision,key,pane,paneGeneration,scope:options.scope??null,signal:controller.signal,nonce:Symbol(lane)})
       lanes.set(lane,{ticket,controller})
       // Cached data is only an explicitly marked previous value while a new request runs.
       const cached=options.scope!=null?cache.get(key):undefined
-      views.set(lane,Object.freeze({key,scope:ticket.scope,status:'loading',data:cached?.data}))
+      views.set(lane,Object.freeze({key,pane,scope:ticket.scope,status:'loading',data:cached?.data}))
       return ticket
     },
-    accepts(ticket){return !!ticket&&!ticket.signal.aborted&&ticket.revision===revision&&lanes.get(ticket.lane)?.ticket===ticket},
+    accepts(ticket){return !!ticket&&!ticket.signal.aborted&&ticket.revision===revision&&
+      (ticket.pane===null||ticket.paneGeneration===(paneGenerations.get(ticket.pane)||0))&&lanes.get(ticket.lane)?.ticket===ticket},
     finish(ticket,status,data){
       if(!statuses.has(status))throw Error('Invalid query status')
       if(!this.accepts(ticket))return false
       lanes.delete(ticket.lane)
       const value=(status==='ok'||status==='partial')?data:undefined
       if(ticket.scope!=null&&(status==='ok'||status==='partial'))put(ticket.key,{scope:ticket.scope,data:value})
-      views.set(ticket.lane,Object.freeze({key:ticket.key,scope:ticket.scope,status,data:value}))
+      views.set(ticket.lane,Object.freeze({key:ticket.key,pane:ticket.pane,scope:ticket.scope,status,data:value}))
       return true
     },
     view(lane){return views.get(lane)||null},
@@ -105,6 +156,25 @@ export function createSelectionContext(project){
       else revoked.delete(scope)
     }
   }
+}
+
+// Explicit history entries let callers group a multi-pane navigation as one visit.
+export function createSelectionHistory(context,limit=64){
+  let entries=[],index=-1
+  const capacity=Math.max(2,Math.min(256,Number.isSafeInteger(limit)?limit:64))
+  function visit(){
+    const next=context.checkpoint()
+    if(index>=0&&JSON.stringify(entries[index])===JSON.stringify(next))return false
+    entries=entries.slice(0,index+1);entries.push(next)
+    if(entries.length>capacity)entries.shift()
+    index=entries.length-1;return true
+  }
+  function move(step){
+    const n=index+step
+    if(n<0||n>=entries.length||!context.restore(entries[n]))return false
+    index=n;return true
+  }
+  return {visit,back:()=>move(-1),forward:()=>move(1),clear(){entries=[];index=-1}}
 }
 
 export function describeSelection(context){

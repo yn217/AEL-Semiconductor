@@ -200,7 +200,7 @@ export function setupLinkOverlay(){
     const sourceBoundsRect=sourceBounds(left,a)
     const sources=[], seen=new Set()
     let overflowed=false
-    const artifact=left.querySelector('[data-source-line]')?.dataset.sourceArtifact
+    const artifact=firstSourceArtifact(left)
     const window=artifact&&visibleSourceLines(sourceRows(left,artifact),sourceBoundsRect,measure,true,true)
     if(!window){hide();return}
     // Pixel scrolling changes endpoint geometry, but the candidate set only
@@ -259,6 +259,12 @@ export function setupLinkOverlay(){
     }
     return entry.get(artifact)||[]
   }
+  function firstSourceArtifact(pane){
+    // Populate the mounted-row cache once. Avoid a DOM query on every
+    // scrolling frame just to discover the current artifact.
+    if(!sourceCache.has(pane))sourceRows(pane,null)
+    return sourceCache.get(pane)?.keys().next().value
+  }
   function sourceBounds(pane,bounds){
     const header=pane.firstElementChild
     return sourceViewportBounds(bounds,header?.classList.contains('paging')?header.getBoundingClientRect():null)
@@ -272,9 +278,12 @@ export function setupLinkOverlay(){
     const measured=new Map(), drawnPoints=new Set()
     function point(pane,anchor,bounds,direction){
       bounds=pane===left?leftBounds:rightBounds
-      const key=pane.id+'|'+anchor.id+'|'+direction
-      if(measured.has(key))return measured.get(key)
       const span=anchor.snapshot.span
+      // Several anchors can address the same source range. Geometry depends
+      // on the range, not the anchor ID, and is reusable within this frame.
+      const key=JSON.stringify([pane.id,anchor.artifact,span.startLine,span.startColumn,
+        span.endLine,span.endColumn,direction])
+      if(measured.has(key))return measured.get(key)
       let result=null
       for(const row of visibleSpanElements(sourceRows(pane,anchor.artifact),span,bounds,measure)){
         result=sourceRangePoint(row,span,bounds,direction,measureText)
@@ -288,9 +297,9 @@ export function setupLinkOverlay(){
     }
     let edges=traceState.edges
     if(traceState.resolve){
-      const artifact=right.querySelector('[data-source-line]')?.dataset.sourceArtifact
+      const artifact=firstSourceArtifact(right)
       const destinationWindow=artifact&&visibleSourceLines(sourceRows(right,artifact),rightBounds,measure,true,true)
-      const sourceArtifact=left.querySelector('[data-source-line]')?.dataset.sourceArtifact
+      const sourceArtifact=firstSourceArtifact(left)
       const sourceWindow=sourceArtifact&&visibleSourceLines(sourceRows(left,sourceArtifact),leftBounds,measure,true,true)
       // Horizontal scrolling can reveal a different range on the same lines.
       const key=JSON.stringify([sourceArtifact,sourceWindow,left.scrollLeft,a.width,

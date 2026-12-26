@@ -1,5 +1,7 @@
 """GUI-028 (#670) usability evaluation core: scoring, metrics, manifest checks. Pure Python, no UI."""
 import statistics
+import math
+import re
 
 COMPLETED = "COMPLETED"
 CRITICAL_KINDS = {
@@ -80,11 +82,34 @@ def operation_metrics(events):
 
 
 def sanitize_log_event(e):
-    return {k: v for k, v in e.items() if k.lower() not in FORBIDDEN_LOG_KEYS}
+    """Only retain typed measurement fields. Never copy free text or nested payloads."""
+    out = {}
+    if e.get("kind") in OP_COUNTERS:
+        out["kind"] = e["kind"]
+    for key in ("amount", "durationMs"):
+        value = e.get(key)
+        if type(value) in (int, float) and math.isfinite(value) and value >= 0:
+            out[key] = value
+    for key in ("taskId", "stepId", "targetId"):
+        value = e.get(key)
+        if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}", value):
+            out[key] = value
+    if e.get("outcome") in ("success", "failure", "cancelled"):
+        out["outcome"] = e["outcome"]
+    return out
 
 
 def log_violations(events):
-    return [k for e in events for k in e if k.lower() in FORBIDDEN_LOG_KEYS]
+    def scan(value):
+        if isinstance(value, dict):
+            for key, child in value.items():
+                if str(key).lower() in FORBIDDEN_LOG_KEYS:
+                    yield key
+                yield from scan(child)
+        elif isinstance(value, (list, tuple)):
+            for child in value:
+                yield from scan(child)
+    return [key for event in events for key in scan(event)]
 
 
 def summarize(values, min_n=12):

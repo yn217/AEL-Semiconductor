@@ -4,7 +4,7 @@ import {renderJudgmentList} from './ai-judgment-list.mjs'
 import {renderQuestionList} from './ai-question-list.mjs'
 // Read-only list of AI judgments and their grounds. No input fields, no network
 // access and no approval path; results stay in this page session.
-export function setupAiReviewDock(toggle,workspace,{snapshot}){
+export function setupAiReviewDock(toggle,workspace,{snapshot,openEvidence}){
   const panel=document.createElement('aside')
   panel.id='ai-review-dock';panel.hidden=true;panel.setAttribute('aria-label','AI判断一覧')
   toggle.setAttribute('aria-controls',panel.id);toggle.setAttribute('aria-expanded','false')
@@ -77,7 +77,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
       }
       content.append(box)
     }
-    content.append(renderJudgmentList(document,rows))
+    content.append(renderJudgmentList(document,rows,{onEvidence:openEvidence}))
     content.append(renderQuestionList(document,questions.filter(q=>q.requirementId===scope.split('/').at(-1))))
     const resize=document.createElement('input');resize.type='range'
     resize.min=placement==='right'?'240':'120';resize.max=placement==='right'?String(Math.min(320,Math.floor(availableWidth()-minimumWorkspace()))):'480'

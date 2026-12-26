@@ -10,8 +10,11 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import gui_acceptance_gate as gate
+import gui_obligation_ledger
 import gui_migration_ledger as migration
 import usability_eval as usability
+from tools.gui_contrast_audit import audit as audit_contrast
+from tools.gui_evidence_verify import verify_run_evidence
 
 
 class Controls(HTMLParser):
@@ -35,7 +38,7 @@ def inventory():
                 unknown="Dynamic controls, handlers, shortcuts and behavior require separate inventory.")
 
 
-def report(data):
+def report(data, evidence_root=None):
     obligations, runs = data.get("obligations", []), data.get("runs", [])
     problems = []
     if not data.get("commitSha"): problems.append("commitSha required")
@@ -50,13 +53,42 @@ def report(data):
         if r.get("commitSha") != data.get("commitSha"): problems.append("run commit mismatch")
         if not set(r.get("obligationIds") or []) <= ids: problems.append("unknown run obligation")
     if problems: return dict(status="BLOCKED", problems=problems)
+    evidence = None
+    if evidence_root is not None:
+        try:
+            evidence = verify_run_evidence(runs, evidence_root)
+        except (OSError, ValueError) as exc:
+            evidence = dict(status="BLOCKED", error=type(exc).__name__)
+        if evidence["status"] != "VERIFIED":
+            problems.append("local evidence verification failed")
     cov = gate.coverage(obligations, runs, data.get("approvals", []), provisional=data.get("provisional", True))
     migration_result = None
+    behavior_result = None
     if "migration" in data:
         try:
             migration_result = migration.summarize(data["migration"], data.get("legacyUniverse"))
+            if not migration_result["complete"]:
+                problems.append("migration: legacy universe or verification incomplete")
         except (ValueError, TypeError, KeyError) as e:
             problems.append("migration: " + str(e))
+    if "behaviorInventories" in data:
+        try:
+            inventories = data["behaviorInventories"]
+            behavior_result = migration.compare_behavior_contracts(inventories["before"], inventories["after"], data["migration"])
+            if not behavior_result["complete"]:
+                problems.append("migration: behavior compatibility unverified")
+        except (ValueError, TypeError, KeyError) as e:
+            problems.append("behavior inventory: " + str(e))
+    elif data.get("requireBehaviorInventory"):
+        problems.append("behavior inventory required")
+    rollback_result = None
+    if "rollback" in data:
+        try:
+            rollback_result = migration.evaluate_rollback(data["rollback"])
+            if rollback_result["status"] == "BLOCKED":
+                problems.append("rollback: evidence incomplete")
+        except (ValueError, TypeError, AttributeError) as e:
+            problems.append("rollback: " + str(e))
     tasks = data.get("tasks", [])
     task_errors = [dict(id=t.get("id"), errors=usability.validate_task(t)) for t in tasks]
     task_errors = [x for x in task_errors if x["errors"]]
@@ -72,8 +104,9 @@ def report(data):
             problems.append("GUI gates: " + str(exc))
     return dict(status="BLOCKED" if problems or task_errors or not cov["closable"] or
                 (gui_gates is not None and gui_gates["status"] != "PASS") else "REQUIRES_EVIDENCE_REVIEW",
-                problems=problems, migration=migration_result, coverage=cov, criticalBlockers=gate.gate_blockers(obligations, cov),
-                guiGates=gui_gates,
+                problems=problems, migration=migration_result, behaviorCompatibility=behavior_result, rollback=rollback_result,
+                coverage=cov, criticalBlockers=gate.gate_blockers(obligations, cov),
+                guiGates=gui_gates, localEvidence=evidence,
                 usability=usability.aggregate(tasks, data.get("attempts", [])) if tasks and not task_errors else None,
                 taskErrors=task_errors,
                 note="Evidence digests and human approval identities require independent verification.")
@@ -83,7 +116,11 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("inventory")
-    sub.add_parser("report").add_argument("manifest", type=Path)
+    sub.add_parser("obligations")
+    sub.add_parser("contrast")
+    report_parser = sub.add_parser("report")
+    report_parser.add_argument("manifest", type=Path)
+    report_parser.add_argument("--evidence-root", type=Path)
     compare = sub.add_parser("compare-inventory")
     compare.add_argument("before", type=Path)
     compare.add_argument("after", type=Path)
@@ -91,9 +128,15 @@ if __name__ == "__main__":
     args = p.parse_args()
     if args.command == "inventory":
         result = inventory()
+    elif args.command == "obligations":
+        ledger = gui_obligation_ledger.load()
+        result = dict(status="PROVISIONAL", count=len(ledger["obligations"]),
+                      unreviewed=ledger["unreviewed"], sourceRevisions=ledger["sourceRevisions"])
+    elif args.command == "contrast":
+        result = audit_contrast((ROOT / "viewer/styles/style.css").read_text(encoding="utf-8-sig"))
     elif args.command == "compare-inventory":
         def load(path): return json.loads(path.read_text(encoding="utf-8-sig"))
         result = migration.compare_inventories(load(args.before), load(args.after), load(args.ledger))
     else:
-        result = report(json.loads(args.manifest.read_text(encoding="utf-8-sig")))
+        result = report(json.loads(args.manifest.read_text(encoding="utf-8-sig")), args.evidence_root)
     print(json.dumps(result, ensure_ascii=False, indent=2))

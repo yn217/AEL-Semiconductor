@@ -75,7 +75,9 @@ class ReleaseGateTest(unittest.TestCase):
         return evaluate(self.scope, self.gates, self.evidence, self.root, self.requirement_gates, self.findings)
 
     def test_ready_requires_all_current_evidence_and_never_approves(self):
-        self.assertEqual(self.run_gate(), {"decision": "ready_for_review", "blockers": []})
+        result = self.run_gate()
+        self.assertEqual((result["decision"], result["blockers"]), ("ready_for_review", []))
+        self.assertRegex(result["evidenceDigest"], r"^[a-f0-9]{64}$")
         for field, value, code in (("snapshotId", "old", "EVIDENCE_IDENTITY_MISMATCH"),
                                    ("profileId", "other", "EVIDENCE_IDENTITY_MISMATCH"),
                                    ("provenance", "DEMO", "EVIDENCE_NOT_PASS"),
@@ -94,6 +96,19 @@ class ReleaseGateTest(unittest.TestCase):
         codes = {b["code"] for b in self.run_gate()["blockers"]}
         self.assertTrue({"REQUIRED_GATE_OMITTED", "HUMAN_REVIEW_MISSING",
                          "ARTIFACT_DIGEST_MISMATCH"} <= codes)
+
+    def test_passing_evidence_change_invalidates_human_decision(self):
+        from product_integration import gate_digest, record_human_decision, recompute
+        original = self.run_gate()
+        stamp = "2026-12-22T00:00:00Z"
+        review = dict(provenance="human_approval", reviewerType="human", reviewerId="reviewer",
+                      result="approved", scopeDigest=scope_digest(self.scope), gateDigest=gate_digest(original))
+        history = record_human_decision([], self.scope, original, "approved", review, stamp)
+        self.evidence[0]["command"] = "different command"
+        changed = self.run_gate()
+        self.assertEqual(changed["decision"], "ready_for_review")
+        self.assertNotEqual(gate_digest(original), gate_digest(changed))
+        self.assertEqual(recompute(history, self.scope, changed, stamp)[-1]["decision"], "ready_for_review")
 
     def test_na_requires_current_human_approval_and_file(self):
         self.scope["requiredGateIds"].append("optional")

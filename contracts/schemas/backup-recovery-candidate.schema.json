@@ -6,7 +6,9 @@
   "required": ["backupId", "formatVersion", "createdAt", "projectId", "snapshotRefs", "schemaVersions", "files", "excludedRefs", "scopeDigest"],
   "properties": {
     "backupId": {"type": "string", "minLength": 1},
-    "formatVersion": {"type": "string", "minLength": 1},
+    "formatVersion": {"oneOf": [{"type": "string", "minLength": 1}, {"type": "integer", "minimum": 1}]},
+    "profileId": {"type": "string", "minLength": 1},
+    "dirtySources": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
     "createdAt": {"type": "string", "format": "date-time"},
     "projectId": {"type": "string", "minLength": 1},
     "snapshotRefs": {
@@ -41,7 +43,7 @@
         "type": "object", "additionalProperties": false, "required": ["ref", "reason"],
         "properties": {
           "ref": {"type": "string", "minLength": 1},
-          "reason": {"enum": ["secret", "credential", "cache", "derived-index"]}
+        "reason": {"enum": ["secret", "credential", "cache", "derived-index", "secret-default-exclude", "dirty-excluded", "missing-optional"]}
         }
       }
     },
