@@ -9,6 +9,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import bounded_solver
+import solver_reachability as solver_contract
 from bounded_solver import solve, reach, SolverCache
 
 CASES = {c['id']: c for c in json.loads((ROOT / 'tests/contracts/analysis-engine-cases.json').read_text('utf-8'))['solver']}
@@ -25,6 +26,22 @@ def counter(bound, initial=0, target=3, **extra):
 
 
 class SolverAcceptance(unittest.TestCase):
+    def test_overlap_witness_pair_and_forged_witness(self):
+        t = task('overlap', ['x < 3', 'x == 1', 'x > 3'])
+        result = solve(t)
+        self.assertEqual((result['status'], result['witness']), ('sat', {'x': 1}))
+        self.assertEqual(solver_contract.validate_witness(t, result)['status'], 'sat')
+        forged = dict(result, witness={'x': 2})
+        self.assertEqual(solver_contract.validate_witness(t, forged)['status'], 'error')
+
+    def test_solver_table_is_separate_from_simulation(self):
+        result = reach(counter(3))
+        table = solver_contract.witness_table({}, result)
+        self.assertEqual((table['lane'], table['origin'], table['simulated'], table['evidence']),
+                         ('solver_witness', 'solver', False, False))
+        self.assertEqual([r['s'] for r in table['rows']], [0, 1, 2, 3])
+        self.assertIsNone(solver_contract.witness_table({}, reach(counter(2))))
+
     def test_sol_d01_inconsistent_assumption_blocks_coverage_pass(self):
         bad = solve(task('gap', ['x < 4', 'x >= 4'], assumptions=[dict(id='A', expr='x > 9', reviewState='approved')]))
         self.assertEqual(bad['assumptionStatus'], 'inconsistent')
