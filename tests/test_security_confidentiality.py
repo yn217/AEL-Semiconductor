@@ -11,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import security_confidentiality as sc
+from provider_test_policy import work_policy
 from model_loader import parse_object
 from providers import ResponsesAdapter
 
@@ -282,14 +283,16 @@ class PolicyTests(unittest.TestCase):
 
 class AdapterTests(unittest.TestCase):
     def setUp(self):
-        self.task = SimpleNamespace(task_id="T", snapshot_id="s", profile_id="d", kind="propose_rtl_links")
+        self.task = SimpleNamespace(task_id="T", snapshot_id="s", profile_id="d", kind="propose_rtl_links",
+                                    sensitivity="internal")
         ref = SimpleNamespace(artifact_id="ART-RTL", range_id="R", start_byte=0, end_byte=3,
                               start_line=1, end_line=1, digest="a" * 64)
         self.assignment = SimpleNamespace(preamble=b'{"requirements": []}', contexts=((ref, b"rtl"),), input_digest="b" * 64)
 
     def test_denied_send_does_not_touch_network(self):
         adapter = ResponsesAdapter("ASTRA", "m", "https://api.openai.com/v1", "K_TEST",
-                                   send_policy=policy(allowedArtifactIds=["ART-OTHER"]), enforce_send_policy=True)
+                                   send_policy=policy(allowedArtifactIds=["ART-OTHER"]), enforce_send_policy=True,
+                                   ai_policy=work_policy(), ai_policy_external_send_enabled=True)
         with patch.dict(os.environ, {"K_TEST": "secret-value-1"}), patch("providers._open_provider") as call:
             with self.assertRaises(sc.SendDenied) as ctx:
                 adapter.generate(self.task, self.assignment)
@@ -298,7 +301,8 @@ class AdapterTests(unittest.TestCase):
         self.assertNotIn("secret-value-1", str(ctx.exception))
 
     def test_enforced_without_policy_denies(self):
-        adapter = ResponsesAdapter("ASTRA", "m", "https://api.openai.com/v1", "K_TEST", enforce_send_policy=True)
+        adapter = ResponsesAdapter("ASTRA", "m", "https://api.openai.com/v1", "K_TEST", enforce_send_policy=True,
+                                   ai_policy=work_policy(), ai_policy_external_send_enabled=True)
         with patch.dict(os.environ, {"K_TEST": "secret-value-1"}), patch("providers._open_provider") as call:
             with self.assertRaises(sc.SendDenied):
                 adapter.generate(self.task, self.assignment)

@@ -3,23 +3,31 @@
 const KINDS=new Set(['data','control','connect','clock','reset'])
 const CERTAINTY=new Set(['exact','conservative','unknown'])
 
+// Diagram endpoints may be serialized names or the endpoint objects returned by Core.
+export function endpointKey(ep){
+  if(typeof ep==='string')return ep
+  const signal=ep?.signalRef??ep?.portOrSignalRef
+  return ep?.instanceRef&&signal ? ep.instanceRef+'.'+signal : null
+}
+
 export function overlayPath(diagram,path){
-  const nodes=new Set((diagram?.nodes||[]).map(n=>n.endpoint).filter(Boolean))
+  const nodes=new Set((diagram?.nodes||[]).map(n=>endpointKey(n.endpoint)).filter(Boolean))
   const edgeIndex=new Map()
-  for(const e of diagram?.edges||[])edgeIndex.set(e.from+' '+e.to,e.id)
+  for(const e of diagram?.edges||[])edgeIndex.set(JSON.stringify([endpointKey(e.from),endpointKey(e.to)]),e.id)
   const highlightEdges=[], highlightNodes=new Set(), unsupported=[]
   for(const dep of path?.edges||[]){
     const kind=KINDS.has(dep.kind)?dep.kind:'unknown'
     const certainty=CERTAINTY.has(dep.certainty)?dep.certainty:'unknown'
-    const missing=[dep.fromEndpoint,dep.toEndpoint].filter(ep=>!nodes.has(ep))
-    const edgeId=edgeIndex.get(dep.fromEndpoint+' '+dep.toEndpoint)
+    const from=endpointKey(dep.fromEndpoint), to=endpointKey(dep.toEndpoint)
+    const missing=[from,to].filter(ep=>!ep||!nodes.has(ep))
+    const edgeId=edgeIndex.get(JSON.stringify([from,to]))
     if(missing.length||edgeId===undefined){
       unsupported.push({dependencyRef:dep.dependencyRef,fromEndpoint:dep.fromEndpoint,toEndpoint:dep.toEndpoint,
         kind,certainty,reason:missing.length?'endpoint-not-in-diagram':'no-diagram-edge',missing})
       continue
     }
     highlightEdges.push({edgeId,dependencyRef:dep.dependencyRef,kind,certainty})
-    highlightNodes.add(dep.fromEndpoint);highlightNodes.add(dep.toEndpoint)
+    highlightNodes.add(from);highlightNodes.add(to)
   }
   return {highlightEdges,highlightNodes:[...highlightNodes],unsupported,
     cssClass:e=>`signal-path ${e.kind} ${e.certainty}`}
@@ -46,3 +54,23 @@ export function assignPanes(left,right){
 }
 
 export const editorConnection=()=>({available:false,reason:'diagram-editor-contract-95-not-decided'})
+
+// Ignore superseded responses without discarding the last successful view on failure.
+export function createPathSession(){
+  let sequence=0, current=null, context=null
+  return {
+    begin(snapshotId,profileId){
+      context={snapshotId,profileId}
+      return {sequence:++sequence,...context}
+    },
+    accept(ticket,path){
+      if(ticket.sequence!==sequence||ticket.snapshotId!==context?.snapshotId||
+        ticket.profileId!==context?.profileId||path?.snapshotId!==ticket.snapshotId||
+        path?.profileId!==ticket.profileId)return false
+      current=path
+      return true
+    },
+    fail(ticket){return ticket.sequence===sequence?{status:'error',previous:current}:{status:'stale',previous:current}},
+    get current(){return current}
+  }
+}

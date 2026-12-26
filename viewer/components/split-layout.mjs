@@ -115,6 +115,8 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
   let stacked=false
   let beforePreset=null
   let drag=null, dragFrame=0
+  splitter.setAttribute('role','separator')
+  splitter.setAttribute('tabindex','0')
   const saver=createLayoutSaver({setItem:(k,v)=>localStorage.setItem(k,v)},
     detail=>window.dispatchEvent(new CustomEvent('sael:layout-save-failed',{detail})))
   try{
@@ -132,7 +134,7 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
   if(stacked)restoreRatio()
   function applyOrientation(){
     workspace.classList.toggle('stacked',stacked)
-    splitter.setAttribute('aria-orientation',stacked?'vertical':'horizontal')
+    splitter.setAttribute('aria-orientation',stacked?'horizontal':'vertical')
     if(orientationButton){
       orientationButton.setAttribute('aria-pressed',String(stacked))
       orientationButton.textContent=stacked?'左右分割':'上下分割'
@@ -169,6 +171,9 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
     }
     workspace.style.setProperty(stacked?'--top':'--left',geometry.pixels+'px')
     splitter.value=String(Math.round(geometry.ratio))
+    splitter.setAttribute('aria-valuemin',String(Math.round(geometry.min)))
+    splitter.setAttribute('aria-valuemax',String(Math.round(geometry.max)))
+    splitter.setAttribute('aria-valuenow',String(Math.round(geometry.ratio)))
     splitter.setAttribute('aria-valuetext',Math.round(geometry.ratio)+'%')
   }
   function set(value,save=false){
@@ -215,8 +220,14 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
   splitter.addEventListener('lostpointercapture',finishDrag)
   splitter.addEventListener('dblclick',()=>set(50,true))
   splitter.addEventListener('keydown',event=>{
-    if(!(stacked?['ArrowUp','ArrowDown']:['ArrowLeft','ArrowRight']).includes(event.key))return
+    if(event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey)return
+    const directions=stacked?['ArrowUp','ArrowDown']:['ArrowLeft','ArrowRight']
+    if(![...directions,'Home','End'].includes(event.key))return
     event.preventDefault()
+    if(event.key==='Home'||event.key==='End'){
+      const attr=event.key==='Home'?'aria-valuemin':'aria-valuemax'
+      set(Number(splitter.getAttribute(attr)),'debounce');return
+    }
     const direction=(['ArrowRight','ArrowDown'].includes(event.key)?1:-1)*(workspace.classList.contains('swapped')?-1:1)
     set(preferred+direction,'debounce')
   })
@@ -234,6 +245,8 @@ export function setupSplitLayout(workspace, splitter, key, orientationButton=nul
   render()
   return {
     isStacked(){return stacked},
+    getState(){return {ratio:preferred,stacked}},
+    setRatio(value){set(value,false)},
     flushSave:saver.flush,
     setOrientation,
     setThreePane(enabled){

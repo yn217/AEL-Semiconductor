@@ -71,6 +71,8 @@ def check_send(policy, provider, manifest, now=None):
         reasons.append("manifest-invalid")
         items = []
     if policy is not None:
+        if not isinstance(policy.approvalRef, str) or not policy.approvalRef.strip():
+            undetermined.add("approval-unknown")
         locality = provider.get("locality") if isinstance(provider, dict) else None
         if locality not in ("local", "remote"):
             undetermined.add("locality-unknown")

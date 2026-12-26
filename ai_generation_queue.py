@@ -85,3 +85,63 @@ def counts(conn, run_id):
     return dict(targetsRegistered=sum(p['items'].values()), enumerationComplete=p['exhausted'], targetsProcessed=done,
                 unprocessed=None if total is None else int(total) - done, byState=p['items'], humanApproved=0,
                 obligationsSatisfied=None, partial=total is None or int(total) - done > 0)
+
+
+def process_reviewed_batch(conn, run_id, token, now, lease_until, respond, anchors, *,
+                           snapshot_id, profile_id, input_digest, generator_id, reviewer_id,
+                           find_duplicates, review, clock, limit=BATCH_LIMIT, max_attempts=MAX_ATTEMPTS):
+    """Strict generation path. Store candidate and independent evidence together under the live lease."""
+    if not generator_id or not reviewer_id or generator_id == reviewer_id:
+        raise ValueError('distinct generator and reviewer identities required')
+    if type(limit) is not int or not 1 <= limit <= BATCH_LIMIT or type(max_attempts) is not int or max_attempts < 1:
+        raise ValueError('invalid batch or retry limit')
+    run = conn.execute('SELECT snapshot_id,profile_id,input_digest FROM exploration_run WHERE run_id=?',
+                       (run_id,)).fetchone()
+    if not run or tuple(run) != (snapshot_id, profile_id, input_digest):
+        raise QueueError('generation context does not match the registered run')
+    leased = []
+    for n in range(limit):
+        item = q.acquire(conn, run_id, f'{token}-{n}', now, lease_until)
+        if item is None:
+            break
+        leased.append(item)
+    if not leased:
+        return []
+    try:
+        responses = respond([i['targetKey'] for i in leased])
+        if not isinstance(responses, dict):
+            responses = {}
+    except Exception:
+        responses = {}
+    for item in leased:
+        key, records, reason = item['targetKey'], [], 'missing or invalid response'
+        response = responses.get(key)
+        for candidate in response if isinstance(response, list) else ():
+            if validate_candidate(candidate, key, anchors.get(key, set())) or candidate.get('expectedOrigin') == 'TBD':
+                continue
+            try:
+                duplicates = list(find_duplicates(candidate))
+                checks = review({k: v for k, v in candidate.items() if k != 'selfEvaluation'})
+                if not isinstance(checks, dict) or not all(checks.get(k) is True for k in (
+                        'sideEffect', 'retention', 'conditionInversion')):
+                    reason = 'independent review incomplete or rejected'
+                    continue
+                records.append({'candidate': candidate, 'duplicates': duplicates,
+                                'independent': {'reviewer': reviewer_id, 'generator': generator_id,
+                                                'checks': {k: checks[k] for k in (
+                                                    'sideEffect', 'retention', 'conditionInversion')}}})
+            except Exception:
+                reason = 'duplicate or independent review failed'
+        try:
+            if records:
+                q.commit_item(conn, run_id, key, item['leaseToken'], 'needs_review', clock(),
+                              json.dumps({'records': records, 'inputDigest': input_digest,
+                                          'snapshotId': snapshot_id, 'profileId': profile_id}, sort_keys=True))
+            else:
+                ended = clock()
+                q.commit_item(conn, run_id, key, item['leaseToken'], 'failed', ended, json.dumps({'reason': reason}))
+                if item['attempt'] < max_attempts:
+                    q.retry(conn, run_id, key, ended)
+        except QueueError:
+            pass  # Expired or invalidated leases cannot publish.
+    return [i['targetKey'] for i in leased]

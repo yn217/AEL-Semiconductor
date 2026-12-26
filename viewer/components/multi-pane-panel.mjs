@@ -27,7 +27,7 @@ export function describePanel(ws,missing=null){
 }
 
 // available(context) -> true only when that snapshot is known readable; anything else is treated as missing.
-export function mountMultiPanePanel({document,root,workspace,available=()=>true,openCurrent=()=>{}}){
+export function mountMultiPanePanel({document,root,workspace,available=()=>true,openCurrent=()=>{},onChange=()=>{}}){
   const state={ws:workspace,missing:null}
   const dispatch=(op,...args)=>{
     const before=state.ws
@@ -49,6 +49,7 @@ export function mountMultiPanePanel({document,root,workspace,available=()=>true,
         state.missing=null;openCurrent(state.ws.context);break
     }
     if(op!=='back'&&op!=='forward'&&op!=='open-current')state.missing=null
+    onChange(op,args,state.ws)
     render()
   }
   function button(label,id,onclick,{pressed,disabled}={}){

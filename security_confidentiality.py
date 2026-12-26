@@ -228,15 +228,52 @@ def check_relative_path(root, name):
 
 
 def open_checked(root, name):
-    """Open for reading, rejecting a file replaced between check and open."""
+    """Open a regular file under root without following a swapped parent link."""
     path = check_relative_path(root, name)
-    before = os.stat(path)
+    root = Path(root).resolve(strict=True)
+    if os.name == "posix" and os.open in os.supports_dir_fd and hasattr(os, "O_NOFOLLOW"):
+        parts = PureWindowsPath(name).parts
+        if not parts:
+            raise ValueError("file path required")
+        directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            for part in parts[:-1]:
+                child = os.open(part, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+                os.close(directory)
+                directory = child
+            fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+        finally:
+            os.close(directory)
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            os.close(fd)
+            raise ValueError("regular file required")
+        return os.fdopen(fd, "rb")
+    if os.name != "nt":
+        raise ValueError("secure file opening unsupported on this platform")
+    # Verify the actual opened Windows handle, including resolved junctions.
+    import ctypes
+    from ctypes import wintypes
+    import msvcrt
     handle = open(path, "rb")
-    after = os.fstat(handle.fileno())
-    if (after.st_dev, after.st_ino) != (before.st_dev, before.st_ino) or _is_link(os.lstat(path)):
+    try:
+        fn = ctypes.WinDLL("kernel32", use_last_error=True).GetFinalPathNameByHandleW
+        fn.argtypes = (wintypes.HANDLE, wintypes.LPWSTR, wintypes.DWORD, wintypes.DWORD)
+        fn.restype = wintypes.DWORD
+        buf = ctypes.create_unicode_buffer(32768)
+        n = fn(msvcrt.get_osfhandle(handle.fileno()), buf, len(buf), 0)
+        if not n or n >= len(buf):
+            raise ValueError("cannot verify opened file")
+        final = buf.value
+        if final.startswith("\\\\?\\UNC\\"):
+            final = "\\\\" + final[8:]
+        elif final.startswith("\\\\?\\"):
+            final = final[4:]
+        if not _inside(os.path.normcase(final), os.path.normcase(str(root))):
+            raise ValueError("opened file outside root")
+        return handle
+    except BaseException:
         handle.close()
-        raise ValueError("file replaced during check")
-    return handle
+        raise
 
 
 def open_under(roots, path):
@@ -278,7 +315,7 @@ def check_limits(size, compressed_size, depth, limits):
         if limit is None:
             result[key] = "unknown"
         else:
-            result[key] = "exceeded" if value is not None and value > limit else "ok"
+            result[key] = "unknown" if value is None else "exceeded" if value > limit else "ok"
     return result
 
 
@@ -299,11 +336,11 @@ def check_sql(sql, params):
 
 
 def check_external_args(argv, allowed):
-    """allowed maps executable name to the set of permitted flags."""
+    """allowed maps executable name to the exact set of permitted arguments."""
     if not argv or argv[0] not in allowed:
         raise ValueError("executable not allowed")
     for arg in argv[1:]:
-        if arg.startswith("-") and arg not in allowed[argv[0]]:
+        if arg not in allowed[argv[0]]:
             raise ValueError("argument not allowed")
     return list(argv)
 
@@ -316,6 +353,7 @@ _PATTERNS = (
     re.compile(r"\bsk-[A-Za-z0-9_-]{8,}"),
     re.compile(r"(?i)(x-sael-session\s*[:=]\s*)[^\s,;&\"']+"),
     re.compile(r"(?i)([?&](?:token|session|key|api_key|apikey)=)[^\s&\"']+"),
+    re.compile(r"(?i)(\b(?:api[_-]?key|access[_-]?token|password|secret|session)\b[\"']?\s*[:=]\s*[\"']?)[^\s,;&\"'}]+"),
 )
 
 
@@ -369,6 +407,8 @@ def check_send(policy, provider_id, artifact_ids, classification, now=None):
     if policy is None:
         return ["no-policy"]
     reasons = []
+    if not policy.approval_ref:
+        reasons.append("approval-missing")
     if not policy.allow_external:
         reasons.append("external-off")
     if provider_id not in policy.allowed_provider_ids:

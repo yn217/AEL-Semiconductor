@@ -503,7 +503,7 @@ def _cell(numerator, denominator, reason):
 
 def dashboard(model, run_id=None):
     """Hierarchy table for the Coverage screen; measured coverage stays a separate count."""
-    import hashlib
+    from coverage_drilldown import scope_digest
     data = report(model, by="requirement", run_id=run_id)
     unresolved = "適用判断が未決のため分母不明"
 
@@ -519,10 +519,14 @@ def dashboard(model, run_id=None):
             undecided=dict(count=undecided, state="count"),
             excluded=dict(count=na, state="count"))
 
-    scope = "\0".join(str(p) for p in (model.snapshot_id, model.profile, run_id))
+    measured = data["measuredFunctionalCoverage"] or []
+    measured_view = dict(count=len(measured), state="measured" if measured else "not_measured")
+    if measured:
+        measured_view["items"] = measured[:100]
+        measured_view["truncated"] = len(measured) > 100
     return dict(
         snapshotId=model.snapshot_id, profileId=model.profile, runId=run_id,
-        scopeDigest=hashlib.sha256(scope.encode()).hexdigest(),
+        scopeDigest=scope_digest(model, run_id),
         runs=sorted(r["runId"] for r in model.by_kind["EvidenceRun"]
                     if r.get("lifecycle") != "deprecated" and r["profileId"] == model.profile
                     and getattr(model, "runs", {}).get(r["id"]) == "current" and r["provenance"] != "synthetic"),
@@ -531,5 +535,4 @@ def dashboard(model, run_id=None):
         ip=dict(id=None, reason="仕様にIP階層の定義がないため未判定"),
         total=cells(data["summary"]["counts"]),
         rows=[dict(id=g["id"], **cells(g["counts"])) for g in data["groups"]],
-        measured=dict(count=len(data["measuredFunctionalCoverage"] or []),
-                      state="measured" if data["measuredFunctionalCoverage"] else "not_measured"))
+        measured=measured_view)

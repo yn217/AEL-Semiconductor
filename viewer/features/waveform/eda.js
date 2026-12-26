@@ -5,7 +5,7 @@ export function setupEda(snapshot,requirement,files,trigger=null){
   dialog.setAttribute('aria-label','EDA 制約比較')
   dialog.innerHTML='<header><strong>EDA 制約比較</strong><button data-close>閉じる</button></header>'+
     '<form><label>要求 ID <input data-req placeholder="空欄で全要求"></label><button>表示</button></form>'+
-    '<p data-status role="status"></p><div data-rows></div>'+
+    '<p data-status role="status"></p><p>ツールの比較結果は要求全体の合格を示しません。</p><div data-rows></div>'+
     '<nav><button data-prev>前へ</button><button data-next>次へ</button></nav>'+
     '<details><summary>SDC 制約一覧</summary><select data-sdc aria-label="SDC ファイル"></select>'+
     '<button data-sdc-open>静的解析</button><p data-sdc-status role="status"></p><div data-sdc-rows></div>'+
@@ -113,8 +113,11 @@ export function setupEda(snapshot,requirement,files,trigger=null){
           node('p',c.metric+' '+c.operator+' '+c.value+' '+c.unit),
           node('small',[c.scope,c.mode,c.corner,c.domain].join(' · ')))
         if(m){
+          const tool=row.provenance?.tool
+          if(tool)card.append(node('small','ツール '+tool.name+' · '+tool.version+' · '+(row.provenance.capability||'unknown')))
           card.append(node('p',m.value+' '+m.unit+' · '+m.method+' · '+row.runId+' · '+row.runState),
             node('small',[m.scope,m.mode,m.corner,m.domain].join(' · ')))
+          if(row.value!==undefined)card.append(node('p','換算値 '+row.value+' '+row.unit+' · 元単位 '+m.unit))
           if(row.margin!==undefined)card.append(node('p','余裕 '+row.margin+' '+row.unit))
           if(row.reasons?.length)card.append(node('p','条件不一致 '+row.reasons.join(', ')))
           const source=node('button','報告原文 L'+m.sourceLine),quote=node('pre','')

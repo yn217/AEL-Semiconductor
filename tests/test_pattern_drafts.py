@@ -22,6 +22,13 @@ def make():
 
 
 class PatternDraftTests(unittest.TestCase):
+    def test_deleted_ids_are_not_reissued(self):
+        draft = make()
+        first = pd.duplicate_row(draft, "expected", draft["pattern"]["expected"][0]["id"])
+        pd.delete_row(draft, "expected", first)
+        second = pd.duplicate_row(draft, "expected", draft["pattern"]["expected"][0]["id"])
+        self.assertNotEqual(first, second)
+
     def test_origin_saved_and_required(self):
         self.assertEqual(make()["origin"], dict(caseId="CASE-1", expectationId="EXP-1", sourceRefs=["ANC-1"]))
         for args in (("", "E", ["A"]), ("C", "E", []), ("C", "E", [""])):

@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from ai_provider_adapter import Policy, check_send, log_record, policy_from_dict, sanitize_request
+from provider_test_policy import work_policy
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
 REMOTE = {"providerId": "P1", "locality": "remote"}
@@ -123,7 +124,8 @@ class AdapterIntegrationTests(unittest.TestCase):
     def setUp(self):
         import security_confidentiality as sc
         self.sc = sc
-        self.task = SimpleNamespace(task_id="T", snapshot_id="s", profile_id="d", kind="propose_rtl_links")
+        self.task = SimpleNamespace(task_id="T", snapshot_id="s", profile_id="d", kind="propose_rtl_links",
+                                    sensitivity="internal")
         ref = SimpleNamespace(artifact_id="ART-RTL", range_id="R", start_byte=0, end_byte=3,
                               start_line=1, end_line=1, digest="a" * 64)
         self.assignment = SimpleNamespace(preamble=b'{"requirements": []}', contexts=((ref, b"rtl-text"),),
@@ -138,6 +140,8 @@ class AdapterIntegrationTests(unittest.TestCase):
 
     def adapter(self, **kw):
         import providers
+        kw.setdefault("ai_policy", work_policy())
+        kw.setdefault("ai_policy_external_send_enabled", True)
         return providers.ResponsesAdapter("ASTRA", "m", "https://api.openai.com/v1", "K_TEST", **kw)
 
     def test_allowed_send_logs_digest_and_counts_only_and_sanitizes(self):

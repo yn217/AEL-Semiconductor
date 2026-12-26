@@ -118,6 +118,29 @@ class Orchestrator:
                         raise OrchestrationError("independence_violation",
                                                  f"counter_reviewer {task.id} must not depend on generation task {dep.taskId}")
             self._check_acyclic(merged)
+            for task in batch.values():
+                if task.role == "counter_reviewer":
+                    pending = [d.taskId for d in task.dependencies]
+                    seen = set()
+                    while pending:
+                        dep_id = pending.pop()
+                        if dep_id in seen:
+                            continue
+                        seen.add(dep_id)
+                        upstream = merged[dep_id]
+                        if upstream.role in GENERATION_ROLES or upstream.role == "integrator":
+                            raise OrchestrationError("independence_violation",
+                                                     f"{task.id} indirectly references {dep_id}")
+                        pending.extend(d.taskId for d in upstream.dependencies)
+                if task.role == "integrator":
+                    upstream = [merged[d.taskId] for d in task.dependencies]
+                    generators = [t for t in upstream if t.role in GENERATION_ROLES]
+                    counters = [t for t in upstream if t.role == "counter_reviewer"]
+                    if not generators or not counters:
+                        raise OrchestrationError("missing_review_side", task.id)
+                    if any(t.inputDigest != task.inputDigest or t.targetKey != task.targetKey
+                           for t in generators + counters):
+                        raise OrchestrationError("input_mismatch", task.id)
             self._tasks = merged
             return tuple(batch)
 
@@ -393,7 +416,7 @@ class Budget:
         self._held = {}
 
     def reserve(self, task_id, amount):
-        if amount < 0 or task_id in self._held:
+        if type(amount) is not int or amount < 0 or task_id in self._held:
             raise ValueError("invalid reservation")
         if amount > self.remaining:
             return False
@@ -402,6 +425,8 @@ class Budget:
         return True
 
     def settle(self, task_id, actual):
+        if type(actual) is not int or actual < 0 or actual > self._held[task_id]:
+            raise ValueError("actual cost must be within the reservation")
         held = self._held.pop(task_id)
         self.remaining += max(0, held - actual)
 

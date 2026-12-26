@@ -3285,6 +3285,30 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
+        if static_path == "/api/v1/ai-generation-view":
+            import ai_generation_view
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)
+            params = dict(pairs)
+            model = self.state.versions[0] if self.state.versions else None
+            if not model or params.get("snapshot") != model.snapshot_id:
+                return self.error(409, "Reload the snapshot")
+            if len(params) != len(pairs) or set(params) - {"snapshot", "requirement", "offset"} or not params.get("requirement"):
+                return self.error(400, "Snapshot and requirement are required")
+            offset = params.get("offset", "0")
+            if not offset.isdecimal() or len(offset) > 9:
+                return self.error(400, "Invalid generation window")
+            data = ai_generation_view.page(model, params["requirement"], int(offset))
+            return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=data)))
+        if static_path == "/api/v1/review-threads":
+            import review_comment_store
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)
+            params = dict(pairs)
+            current = self.state.versions[0] if self.state.versions else None
+            if (not current or params.get("snapshot") != current.snapshot_id or len(params) != len(pairs)
+                    or set(params) - {"snapshot", "anchor", "target"}):
+                return self.error(409, "Reload the snapshot")
+            threads = review_comment_store.list_threads(self.state.project, current, params.get("anchor"), params.get("target"))
+            return self.send(encode(dict(snapshotId=current.snapshot_id, profileId=current.profile, threads=threads)))
         if static_path == "/api/v1/run-workbench":
             params = dict(parse_qsl(urlsplit(self.path).query, max_num_fields=3))
             if (set(params) - {"snapshot", "task", "package"} or not self.state.versions or
@@ -3901,6 +3925,18 @@ class Handler(BaseHTTPRequestHandler):
                       if model.records[key]["artifactKind"] == "rtl"}
             return self.send(encode(dict(state="ready",
                 **code_coverage_view.read_view(model.snapshot_id, model.profile, counts))))
+        spec_editor = re.fullmatch(r"/api/spec-editor/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)
+        if spec_editor:
+            import spec_editor_payload
+            from source_index import Changed
+            model = next((m for m in versions if m.snapshot_id == spec_editor[1]), None)
+            if model is None or request_url.query:
+                return self.error(409, "Reload the snapshot")
+            try:
+                payload = spec_editor_payload.read_payload(model, spec_editor[2])
+            except (Changed, OSError, ValueError, UnicodeError):
+                return self.error(409, "Specification source unavailable or changed")
+            return self.send(encode(payload))
         formal_view = re.fullmatch(r"/api/formal-verification/([a-f0-9]{64})", request_url.path)
         if formal_view:
             import formal_verification_view
@@ -4321,6 +4357,25 @@ class Handler(BaseHTTPRequestHandler):
                 rows = model.functional_coverage_rows
                 return self.send(encode(dict(snapshotId=model.snapshot_id, total=len(rows), start=start,
                                              items=rows[start:start + size])))
+        drill = re.fullmatch(r"/api/browse/([a-f0-9]{64})/coverage-dashboard/(members|export)", request_url.path)
+        if drill:
+            model = next((m for m in versions if m.snapshot_id == drill[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                params = dict(pairs)
+                if len(params) != len(pairs) or set(params) - {"metric", "digest", "run"} or not params.get("digest"):
+                    raise ValueError("Invalid coverage arguments")
+                from coverage_drilldown import metric_members, export_csv, scope_digest
+                run = params.get("run") or None
+                with model.matrix_coverage_lock:
+                    data = metric_members(model, params.get("metric"), run, expected_digest=params["digest"])
+                    if drill[2] == "export":
+                        data = dict(scopeDigest=data["scopeDigest"], csv=export_csv(model, params["metric"], run))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=data)))
+            except ValueError as error:
+                return self.error(409 if "scopeDigest mismatch" in str(error) else 400, str(error))
         board = re.fullmatch(r"/api/browse/([a-f0-9]{64})/coverage-dashboard", request_url.path)
         if board:
             from coverage_report import dashboard
@@ -5963,7 +6018,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
                              "/api/v1/verification-semantic-review", "/api/v1/coverage-resolution",
-                             "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review") and not re.fullmatch(
+                             "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review", "/api/v1/review-threads") and not re.fullmatch(
                                  r"(?:/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
@@ -5977,6 +6032,22 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/review-threads":
+                import review_comment_store
+                from reviews import Conflict
+                with self.state.lock:
+                    current = self.state.versions[0] if self.state.versions else None
+                    if not current:
+                        return self.error(409, "Reload the snapshot")
+                    try:
+                        thread = review_comment_store.update(self.state.project, current, body)
+                    except Conflict as exc:
+                        return self.error(409, str(exc))
+                    except PermissionError as exc:
+                        return self.error(403, str(exc))
+                    except (ValueError, KeyError, TypeError) as exc:
+                        return self.error(400, str(exc))
+                return self.send(encode(dict(thread=thread)))
             if self.path == "/api/v1/signoff-preview":
                 import verification_signoff as signoff
                 model = self.state.versions[0] if self.state.versions else None

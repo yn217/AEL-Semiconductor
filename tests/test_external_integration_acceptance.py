@@ -64,7 +64,6 @@ def digest(obj):
 
 
 class ExtD(unittest.TestCase):
-    @unittest.expectedFailure
     def test_d01_stale_digest_not_followed(self):
         ok = resolve(message())
         self.assertEqual(ok["status"], "resolved")
@@ -74,11 +73,9 @@ class ExtD(unittest.TestCase):
         self.assertEqual(bad["status"], "stale")
         self.assertFalse(bad["autoReveal"])
 
-    @unittest.expectedFailure
     def test_d01_follow_off_does_not_reveal(self):
         self.assertFalse(resolve(message(), follow=False)["autoReveal"])
 
-    @unittest.expectedFailure
     def test_d02_same_name_instances_distinguished(self):
         a = resolve(message(selectionPayload=dict(path=["u_fifo", "u_mem"])))
         b = resolve(message(selectionPayload=dict(path=["u_other", "u_mem"])))
@@ -86,7 +83,6 @@ class ExtD(unittest.TestCase):
         self.assertEqual(a["candidates"], ["INST-MEM-A"])
         self.assertEqual(b["candidates"], ["INST-MEM-B"])
 
-    @unittest.expectedFailure
     def test_d02_name_only_is_ambiguous(self):
         r = resolve(message(selectionPayload=dict(path=["u_mem"], nameOnly=True)),
                     mapping={"u_mem": ["INST-MEM-A", "INST-MEM-B"]})
@@ -94,7 +90,6 @@ class ExtD(unittest.TestCase):
         self.assertFalse(r["autoReveal"])
         self.assertEqual(sorted(r["candidates"]), ["INST-MEM-A", "INST-MEM-B"])
 
-    @unittest.expectedFailure
     def test_d03_overlay_keeps_base_digest(self):
         d = diagram()
         before = digest(d)
@@ -104,7 +99,6 @@ class ExtD(unittest.TestCase):
         self.assertEqual(digest(base), before)
         self.assertIn("INST-MEM-A", json.dumps(out.get("overlay")))
 
-    @unittest.expectedFailure
     def test_d03_fault_overlay_that_moves_element_is_detectable(self):
         d = diagram()
         moved = copy.deepcopy(d)
@@ -113,7 +107,6 @@ class ExtD(unittest.TestCase):
         out = api().apply_overlay(d, resolve(message()))
         self.assertEqual(out["instances"][0]["x"], 10)
 
-    @unittest.expectedFailure
     def test_d04_correlation_token_stops_loop(self):
         first = resolve(message())
         self.assertTrue(first["emitted"])
@@ -125,11 +118,9 @@ class ExtD(unittest.TestCase):
                                         copy.deepcopy(MANIFEST), dict(MAPPING), True)
         self.assertTrue(fresh["emitted"])
 
-    @unittest.expectedFailure
     def test_d04_programmatic_cause_not_reemitted(self):
         self.assertFalse(resolve(message(cause="programmatic"))["emitted"])
 
-    @unittest.expectedFailure
     def test_d05_cross_domain_cycle_not_synced(self):
         same = resolve(message(selectionKind="time_range",
                                selectionPayload=dict(domainRef="clkA", localEdge=5)),
@@ -141,7 +132,6 @@ class ExtD(unittest.TestCase):
         self.assertNotEqual(cross["status"], "resolved")
         self.assertFalse(cross["autoReveal"])
 
-    @unittest.expectedFailure
     def test_d06_offline_tool_keeps_viewing(self):
         with TemporaryDirectory() as tmp:
             on = api().open_viewer(tmp, tool_online=True)
@@ -151,7 +141,6 @@ class ExtD(unittest.TestCase):
         self.assertEqual(off["toolStatus"], "offline")
         self.assertEqual(off["diagram"], on["diagram"])
 
-    @unittest.expectedFailure
     def test_d07_unsupported_kind_generates_nothing(self):
         d = diagram()
         r = resolve(message(selectionKind="hologram"))
@@ -160,7 +149,6 @@ class ExtD(unittest.TestCase):
         self.assertEqual(out["instances"], d["instances"])
         self.assertEqual(out["wires"], d["wires"])
 
-    @unittest.expectedFailure
     def test_d07_supported_kind_missing_mapping_is_missing(self):
         r = resolve(message(selectionPayload=dict(path=["nowhere"])))
         self.assertEqual(r["status"], "missing")
@@ -170,7 +158,6 @@ class ExtD(unittest.TestCase):
 
 
 class Sys95(unittest.TestCase):
-    @unittest.expectedFailure
     def test_01_no_false_sync(self):
         self.assertEqual(resolve(message(artifactRef=dict(message()["artifactRef"],
                                                           revisionDigest="old")))["status"], "stale")
@@ -178,7 +165,6 @@ class Sys95(unittest.TestCase):
         self.assertEqual(api().resolve_selection(message(), dict(STATE, toolOnline=False),
                                                  MANIFEST, MAPPING, True)["status"], "offline")
 
-    @unittest.expectedFailure
     def test_01_time_unit_difference(self):
         ns = message(selectionKind="time_range", selectionPayload=dict(tick=2, unit="ns"))
         ps_ok = resolve(ns, state=dict(STATE, timeUnit="ps", expectedTick=2000))
@@ -188,7 +174,6 @@ class Sys95(unittest.TestCase):
         self.assertNotEqual(wrong["status"], "resolved")
         self.assertFalse(wrong["autoReveal"])
 
-    @unittest.expectedFailure
     def test_02_mixed_snapshot_or_profile_rejected(self):
         self.assertEqual(resolve(message())["status"], "resolved")
         for kw in (dict(snapshotId="snap-2"), dict(profileId="other")):
@@ -196,7 +181,6 @@ class Sys95(unittest.TestCase):
             self.assertNotEqual(r["status"], "resolved", kw)
             self.assertFalse(r["autoReveal"], kw)
 
-    @unittest.expectedFailure
     def test_03_failures_explicit_and_canonical_protected(self):
         with TemporaryDirectory() as tmp:
             canon = Path(tmp) / "spec.json"
@@ -209,13 +193,11 @@ class Sys95(unittest.TestCase):
                 self.assertFalse(r.get("autoReveal"))
             self.assertEqual(canon.read_bytes(), before)
 
-    @unittest.expectedFailure
     def test_04_unexecuted_is_not_pass(self):
         self.assertNotEqual(api().record_acceptance("EXT-D01", executed=False, passed=True)["result"], "pass")
         self.assertEqual(api().record_acceptance("EXT-D01", executed=True, passed=True)["result"], "pass")
         self.assertEqual(api().record_acceptance("EXT-D01", executed=True, passed=False)["result"], "fail")
 
-    @unittest.expectedFailure
     def test_04_oracle_matches_resolution(self):
         oracle = {c["id"]: c for c in json.loads((CONTRACTS / "system-integration-oracles.json").read_text("utf8"))["cases"]}
         case = oracle["EXT-D01"]

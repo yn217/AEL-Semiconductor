@@ -21,6 +21,27 @@ ROLES = {
 FIRST_RESULT_INPUTS = {"first_conclusion", "author_output", "linker_output", "planner_output"}
 
 
+def validate_context(task, manifest):
+    """Bind a role's permitted context to the exact task input version."""
+    result = check_task({"role": task.role, "inputs": list(manifest.get("inputs", {})),
+                         "outputs": manifest.get("outputs", []),
+                         "actions": manifest.get("actions", []),
+                         "input_version": manifest.get("inputDigest"),
+                         "current_version": task.inputDigest})
+    reasons = list(result["reasons"])
+    if manifest.get("id") != task.contextManifestRef:
+        reasons.append("manifest-reference-mismatch")
+    if manifest.get("targetKey") != task.targetKey:
+        reasons.append("target-mismatch")
+    if not manifest.get("inputDigest"):
+        reasons.append("input-version-missing")
+    if reasons and result["status"] != "unknown":
+        return {"status": "rejected", "reasons": reasons}
+    if any(r != "human-authority-defers-to-existing-permissions" for r in reasons):
+        return {"status": "rejected", "reasons": reasons}
+    return result
+
+
 def check_task(task):
     """Return {'status': 'ok'|'rejected'|'unknown', 'reasons': [...]}.
     Unknown role or unspecified human authority is 'unknown', never a confirmed pass."""

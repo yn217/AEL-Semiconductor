@@ -5,6 +5,7 @@ excludedCount is read as approved exclusions only (7.2: unapproved candidates st
 Also holds the coverage ledger rules of docs/verification-obligation-discovery-contract.md 5, 6, 8.
 """
 import re
+import json
 from fractions import Fraction
 
 from verification_plan import VIEWPOINT_ORDER
@@ -49,6 +50,8 @@ def make_dimension(src):
         applicable = int(expected) - row["excludedCount"]
         if applicable < 0:
             raise ValueError("excludedCount exceeds expectedCount")
+        if row["enumeratedCount"] > int(expected):
+            raise ValueError("enumeratedCount exceeds expectedCount")
         for name in ("evaluatedCount", "reviewedCount"):
             if row[name] > applicable:
                 raise ValueError(f"{name} exceeds applicable targets")
@@ -162,14 +165,15 @@ def gate_dimension_rates(dim):
     evaluated = c['evaluatedCount']
     if applicable is not None:
         for k in ('enumeratedCount', 'evaluatedCount', 'reviewedCount'):
-            if c[k] is not None and c[k] > applicable:
+            ceiling = expected if k == 'enumeratedCount' else applicable
+            if c[k] is not None and c[k] > ceiling:
                 raise ValueError(k + ' exceeds the applicable targets')
         open_ = [c[k] for k in ('unknownCount', 'blockedCount', 'failedCount')]
         if evaluated is not None and sum(v or 0 for v in open_) + evaluated > applicable:
             raise ValueError('evaluated + unknown + blocked + failed exceeds the applicable targets')
     return dict(
         applicable=None if applicable is None else str(applicable),
-        enumeration=_ratio(c['enumeratedCount'], applicable, 'planned count or approved exclusion is unknown'),
+        enumeration=_ratio(c['enumeratedCount'], expected, 'planned count is unknown'),
         evaluation=_ratio(evaluated, applicable, 'applicable count or evaluated count is unknown'),
         review=_ratio(c['reviewedCount'], applicable, 'applicable count or reviewed count is unknown'),
         unapprovedExclusions=None if excluded is None or approved is None else str(excluded - approved),
@@ -187,7 +191,7 @@ def _blockers(name, r):
                      ('reviewedCount', 'not fully reviewed')):
         if c[k] is None:
             out.append(name + ': ' + k + ' unknown')
-        elif c[k] != app:
+        elif c[k] != (int(r['counts']['expectedCount']) if k == 'enumeratedCount' else app):
             out.append(name + ': ' + label)
     for k in ('unknownCount', 'blockedCount', 'failedCount'):
         if c[k] is None:
@@ -233,7 +237,7 @@ def evaluate(scope, dimensions, gate):
 
 
 def scope_key(scope):
-    return repr({k: scope[k] for k in SCOPE_KEYS})
+    return json.dumps({k: scope[k] for k in SCOPE_KEYS}, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
 
 
 def reevaluate(history, scope, dimensions, gate):
@@ -315,7 +319,9 @@ def ledger_dimension_rates(dim):
 
 def merge_scopes(scopes):
     """Counts of different scopes must never be summed."""
-    if len({s.get('id') for s in scopes}) > 1:
+    identities = {json.dumps({k: s.get(k) for k in IDENTITY_FIELDS}, sort_keys=True,
+                             separators=(',', ':'), ensure_ascii=False) for s in scopes}
+    if len(identities) > 1:
         raise LedgerError('counts from different scopes must not be merged')
     return scopes[0] if scopes else None
 

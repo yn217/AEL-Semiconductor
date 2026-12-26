@@ -186,8 +186,8 @@ def issue_target_keys(plan, rules=RULES, applicability=None, case_scoped_rules=(
 
 def accept_model_key(key, issued):
     """A key proposed by a model is accepted only if Core issued it."""
-    issued_ids = {k["keyId"] for k in issued}
-    return not _errors("reviewTargetKey", key) and key["keyId"] in issued_ids
+    return (not _errors("reviewTargetKey", key)
+            and any(key == issued_key for issued_key in issued))
 
 
 def reusable(prior, plan):
@@ -239,7 +239,7 @@ def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, r
     anchors = raw.get('sourceAnchorRefs')
     if known_anchors is not None and isinstance(anchors, list):
         errors.extend('sourceAnchorRef not found: ' + str(ref)
-                      for ref in anchors if ref not in known_anchors)
+                      for ref in anchors if not any(ref == known for known in known_anchors))
     if errors:
         return {'ok': False, 'finding': None, 'errors': errors}
 
@@ -260,7 +260,10 @@ def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, r
 
     effective, reasons = classification, []
     state = issued['applicability'] if issued else None
-    if state == UNKNOWN and classification in _DEFINITIVE:
+    if raw['missingUnits']:
+        effective = 'incomplete_search'
+        reasons.append('missingUnits not retrieved; finding is not asserted')
+    elif state == UNKNOWN and classification in _DEFINITIVE:
         effective = 'incomplete_search'
         reasons.append('applicability unknown; finding is not asserted')
     elif state == 'not_applicable' and classification in ('missing_candidate', 'conflict_candidate'):
@@ -269,9 +272,6 @@ def normalize_finding(raw, *, known_anchors=None, issued_keys=None, plan=None, r
     elif state == 'applicable' and classification == 'not_applicable_candidate':
         effective = 'ambiguous'
         reasons.append('rule is applicable to the target; not_applicable is unconfirmed')
-    elif raw['missingUnits'] and classification in _DEFINITIVE:
-        effective = 'incomplete_search'
-        reasons.append('missingUnits not retrieved; finding is not asserted')
     elif not scope and classification in _DEFINITIVE:
         effective = 'incomplete_search'
         reasons.append('searchScope unknown; finding is not asserted')
@@ -309,16 +309,25 @@ class ReviewError(ValueError):
 def reviewer_input(role, target_key, rule_id, source_units, allowed_materials, *, extra=None):
     """Same input for A and B; peer conclusions are refused and recorded in the manifest."""
     extra = dict(extra or {})
-    leaked = sorted(PEER_KEYS & set(extra))
+    leaked = sorted(k for k in extra if _peer_key(k))
     if leaked:
         raise ReviewError('peer conclusion must not reach reviewer: ' + ','.join(leaked))
+    if extra:
+        raise ReviewError('unknown reviewer input: ' + ','.join(sorted(extra)))
     if role not in ('A', 'B'):
         raise ReviewError('unknown role')
-    payload = {'targetKey': target_key, 'ruleId': rule_id, 'sourceUnits': list(source_units),
-               'allowedMaterials': sorted(allowed_materials), **extra}
+    units = list(source_units)
+    materials = sorted(allowed_materials)
+    payload = {'targetKey': target_key, 'ruleId': rule_id, 'sourceUnits': units,
+               'allowedMaterials': materials}
     manifest = {'role': role, 'inputKeys': sorted(payload), 'peerConclusionIncluded': False,
-                'sourceUnits': list(source_units), 'allowedMaterials': sorted(allowed_materials)}
+                'sourceUnits': units, 'allowedMaterials': materials, 'inputDigest': digest(payload)}
     return payload, manifest
+
+
+def _peer_key(key):
+    normalize = lambda s: s.replace('_', '').replace('-', '').lower()
+    return normalize(key) in {normalize(k) for k in PEER_KEYS}
 
 
 def reviewer_manifest(role, target_key=None, rule_id=None, source_units=(), allowed_materials=(),
@@ -326,8 +335,7 @@ def reviewer_manifest(role, target_key=None, rule_id=None, source_units=(), allo
     """Input manifest for a reviewer; any peer conclusion passed in is dropped and only its key name recorded."""
     if role not in ('A', 'B'):
         raise ReviewError('unknown role')
-    known = {k.lower() for k in PEER_KEYS}
-    dropped = sorted(k for k in peer if k.replace('_', '').lower() in known)
+    dropped = sorted(k for k in peer if _peer_key(k))
     if len(dropped) != len(peer):
         raise ReviewError('unknown reviewer input: ' + ','.join(sorted(set(peer) - set(dropped))))
     return {'role': role, 'targetKey': target_key, 'ruleId': rule_id,
@@ -339,6 +347,12 @@ def classify_search_result(missing_units=()):
     """Unretrieved units mean the search is incomplete; only a full search may say no_finding_candidate."""
     return {'classification': 'incomplete_search' if missing_units else 'no_finding_candidate',
             'missingUnits': list(missing_units)}
+
+
+def review_spec_text(text, *, complete=True):
+    """Review supplied FIFO specification text for explicit boundary rules."""
+    from ai_spec_review_text import review_fifo_text
+    return review_fifo_text(text, complete=complete)
 
 
 def merge_reviewer_findings(a_findings, b_findings):
@@ -356,17 +370,31 @@ def merge_reviewer_findings(a_findings, b_findings):
 
 
 def normalize_reviewer_finding(finding):
+    if not isinstance(finding, dict):
+        raise ReviewError('finding must be an object')
     missing = [k for k in FINDING_KEYS if k not in finding]
     if missing:
         raise ReviewError('finding lacks ' + ','.join(missing))
     cls = finding['classification']
     if cls not in CLASSES:
         raise ReviewError('unknown classification: %s' % (cls,))
-    if cls == 'no_finding_candidate' and (finding['missingUnits'] or not finding['searchScope']):
+    for field in ('targetKey', 'ruleId', 'rationale'):
+        if _blank(finding[field]):
+            raise ReviewError(field + ' must be a nonempty string')
+    for field in ('affectedRefs', 'missingUnits'):
+        if not isinstance(finding[field], list) or any(_blank(v) for v in finding[field]):
+            raise ReviewError(field + ' must be a list of nonempty references')
+    anchors = finding['sourceAnchorRefs']
+    if not isinstance(anchors, list) or any(
+            _blank(a) and not (isinstance(a, dict) and isinstance(a.get('line'), int)
+                               and not isinstance(a.get('line'), bool) and a['line'] > 0)
+            for a in anchors):
+        raise ReviewError('sourceAnchorRefs must contain reference strings or line anchors')
+    if finding['missingUnits'] or not finding['searchScope']:
         cls = 'incomplete_search'
     if cls in ('missing_candidate', 'conflict_candidate') and not finding['sourceAnchorRefs']:
         cls = 'incomplete_search'
-    return dict(finding, classification=cls, affectedRefs=sorted(finding['affectedRefs']))
+    return dict(finding, classification=cls, affectedRefs=sorted(set(finding['affectedRefs'])))
 
 
 def integrate(a_findings, b_findings, mechanical=(), issued_keys=None):
@@ -374,24 +402,28 @@ def integrate(a_findings, b_findings, mechanical=(), issued_keys=None):
 
     With issued_keys, a finding whose targetKey Core did not issue (e.g. another plan or profile) is refused.
     """
-    if issued_keys is not None:
-        ids = {k['keyId'] for k in issued_keys}
-        stray = sorted({f.get('targetKey') for f in list(a_findings) + list(b_findings)} - ids)
-        if stray:
-            raise ReviewError('targetKey not issued by Core: ' + ','.join(map(str, stray)))
+    issued = {k['keyId']: k for k in issued_keys} if issued_keys is not None else None
     bundles = {}
     for side, findings in (('A', a_findings), ('B', b_findings)):
         for raw in findings:
             f = normalize_reviewer_finding(raw)
+            if issued is not None:
+                key = issued.get(f['targetKey'])
+                if key is None or key['ruleId'] != f['ruleId']:
+                    raise ReviewError('targetKey or ruleId not issued by Core: ' + f['targetKey'])
             key = (f['targetKey'], f['ruleId'], tuple(f['affectedRefs']))
             b = bundles.setdefault(key, {'targetKey': f['targetKey'], 'ruleId': f['ruleId'],
                                          'affectedRefs': f['affectedRefs'], 'findings': {}})
-            b['findings'].setdefault(side, []).append(f)
+            side_findings = b['findings'].setdefault(side, [])
+            if f not in side_findings:
+                side_findings.append(f)
     out = []
     for b in bundles.values():
         sides = sorted(b['findings'])
         classes = sorted({f['classification'] for fs in b['findings'].values() for f in fs})
-        anchors = sorted({r for fs in b['findings'].values() for f in fs for r in f['sourceAnchorRefs']})
+        anchor_map = {canonical(r): r for fs in b['findings'].values()
+                      for f in fs for r in f['sourceAnchorRefs']}
+        anchors = [anchor_map[k] for k in sorted(anchor_map)]
         out.append({'targetKey': b['targetKey'], 'ruleId': b['ruleId'], 'affectedRefs': b['affectedRefs'],
                     'reportedBy': sides, 'agreement': 'both' if len(sides) == 2 else 'one_sided',
                     'classifications': classes, 'classificationDisagreement': len(classes) > 1,
@@ -426,13 +458,16 @@ def resume_review_queue(path, plan, keys):
 def validate_finding_evidence(finding, spec):
     """Errors for a finding whose evidence is absent from the spec or whose version differs. [] means usable."""
     errors = []
-    if finding.get('snapshotId') != spec.get('snapshotId'):
+    if not spec.get('snapshotId') or finding.get('snapshotId') != spec.get('snapshotId'):
         errors.append('snapshot version mismatch')
     lines = spec.get('text', '').splitlines()
     for ref in finding.get('sourceAnchorRefs', []):
         line = ref.get('line') if isinstance(ref, dict) else None
         if isinstance(line, bool) or not isinstance(line, int) or not 1 <= line <= len(lines):
             errors.append('source anchor not found: ' + repr(ref))
+        elif 'text' in ref and (not isinstance(ref['text'], str)
+                                or ref['text'].strip() != lines[line - 1].strip()):
+            errors.append('source anchor text mismatch: ' + repr(ref))
     return errors
 
 

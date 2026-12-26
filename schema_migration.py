@@ -15,7 +15,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
+import tempfile
+from types import CodeType
 
 from model_loader import digest
 from project_write_lock import publication_lock
@@ -39,10 +42,31 @@ class Step:
     transform: callable          # record -> record
     semantic: callable = None    # record -> JSON value that approvals depend on; None means unprovable
     reversible: bool = False
+    version: str = "1"
+    validate: callable = None   # optional target-record validator, returns True on success
 
 
 def _sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def _function_fingerprint(fn):
+    if fn is None:
+        return None
+    code = getattr(fn, "__code__", None)
+    if code is None:
+        raise MigrationRefused("migration callbacks must have a verifiable version")
+    def describe(c):
+        return [c.co_code.hex(), list(c.co_names), [describe(x) if isinstance(x, CodeType) else repr(x)
+                                                   for x in c.co_consts]]
+    closure = [repr(c.cell_contents) for c in (getattr(fn, "__closure__", None) or ())]
+    return digest([describe(code), repr(getattr(fn, "__defaults__", None)), closure])
+
+
+def _step_fingerprint(step):
+    return {"source": step.source, "target": step.target, "version": step.version,
+            "transform": _function_fingerprint(step.transform), "semantic": _function_fingerprint(step.semantic),
+            "validate": _function_fingerprint(step.validate), "reversible": step.reversible}
 
 
 def _dump(value):
@@ -70,7 +94,10 @@ def init_store(root, files, generation="g0001"):
 
 
 def current_generation(root):
-    return json.loads((Path(root) / POINTER).read_text("utf-8"))["generation"]
+    name = json.loads((Path(root) / POINTER).read_text("utf-8"))["generation"]
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", name):
+        raise RecoveryRequired("invalid generation pointer")
+    return name
 
 
 def manifest(directory):
@@ -104,10 +131,17 @@ def _convert(data, steps, target):
             or type(data["schemaVersion"]) is not int or not isinstance(data["records"], list)):
         return None, [], "malformed record file"
     version = data["schemaVersion"]
+    if type(target) is not int or target < 1 or version < 1:
+        return None, [], "invalid schemaVersion"
     if version > target:
         return None, [], f"schemaVersion {version} is newer than target {target}; downgrade is not supported"
+    known = {1} | {v for s in steps for v in (s.source, s.target)}
+    if version not in known or target not in known:
+        return None, [], f"unknown schemaVersion {version} or target {target}"
     chain = []
     by_source = {s.source: s for s in steps}
+    if len(by_source) != len(steps):
+        return None, [], "ambiguous migration steps"
     while version < target:
         step = by_source.get(version)
         if step is None or step.target <= version or step.target > target:
@@ -115,21 +149,27 @@ def _convert(data, steps, target):
         chain.append(step)
         version = step.target
     records, changed = data["records"], set()
-    for step in chain:
-        records = [step.transform(json.loads(json.dumps(r))) for r in records]
+    try:
+        for step in chain:
+            records = [step.transform(json.loads(json.dumps(r))) for r in records]
+            if any(not isinstance(r, dict) or (step.validate is not None and step.validate(r) is not True)
+                   for r in records):
+                return None, [], f"target validation failed for schemaVersion {step.target}"
+    except Exception as exc:
+        return None, [], f"transform failed: {type(exc).__name__}"
     for before, after in zip(data["records"], records):
         if before != after:
             changed.add(before.get("id") if isinstance(before, dict) else None)
     return {"schemaVersion": target, "records": records}, sorted(map(str, changed)), None
 
 
-def plan(root, steps, target):
+def plan(root, steps, target, *, reference_fields=("target", "refs"), expected_context=None):
     """Dry-run: reads only, writes nothing. Incompatibilities are reported, never repaired."""
     root = Path(root)
     gen = open_current(root)
     source = manifest(gen)
     files, incompatible, diagnostics, total_new = {}, [], [], 0
-    converted_all = {}
+    converted_all, source_files, review_required = {}, {}, []
     for name in source:
         try:
             data = json.loads((gen / name).read_text("utf-8"))
@@ -140,9 +180,19 @@ def plan(root, steps, target):
             incompatible.append({"file": name, "reason": problem})
             continue
         converted_all[name] = converted
+        source_files[name] = data
         total_new += len(_dump(converted))
         files[name] = {"fromVersion": data["schemaVersion"], "records": len(data["records"]),
                        "changedRecordIds": changed}
+    if not incompatible:
+        try:
+            _check_target(converted_all, gen, source_files, reference_fields)
+            if expected_context is not None:
+                check_store_context(source_files, expected_context)
+                check_store_context(converted_all, expected_context)
+            review_required = _semantic_changes(source_files, converted_all, steps)
+        except (MigrationRefused, KeyError, TypeError) as exc:
+            incompatible.append({"file": None, "reason": str(exc)})
     old_bytes = sum((gen / n).stat().st_size for n in source)
     needed = old_bytes + total_new  # backup copy + staged generation
     free = shutil.disk_usage(root).free
@@ -153,10 +203,25 @@ def plan(root, steps, target):
             "files": files, "affectedRecords": sum(len(f["changedRecordIds"]) for f in files.values()),
             "estimatedBytes": needed,
             "stepVersions": [[s.source, s.target] for s in steps],
+            "stepFingerprints": [_step_fingerprint(s) for s in steps],
+            "referenceFields": list(reference_fields), "expectedContext": expected_context,
+            "reviewRequired": review_required,
+            "targetManifestDigest": digest({n: _sha(_dump(v)) for n, v in converted_all.items()}),
             "compatibility": "incompatible" if incompatible else ("noop" if pending else "compatible"),
             "incompatibilities": incompatible, "diagnostics": diagnostics}
     body["planDigest"] = digest(body)
     return body
+
+
+def check_store_context(files, expected):
+    """Check the caller's snapshot/profile scope without inferring missing identifiers."""
+    if not isinstance(expected, dict) or set(expected) != {"snapshotId", "profileId"} or not all(
+            isinstance(v, str) and v for v in expected.values()):
+        raise MigrationRefused("snapshotId and profileId required")
+    for name, data in files.items():
+        for record in data["records"]:
+            if any(record.get(k) != v for k, v in expected.items()):
+                raise MigrationRefused(f"{name}: snapshot/profile mismatch for {record.get('id')}")
 
 
 def _check_target(staged, gen, source_files, reference_fields):
@@ -195,16 +260,23 @@ def _semantic_changes(source_files, staged, steps):
         if record.get("decision") != "approved":
             continue
         target = record.get("target")
-        if target not in old or old[target] == new.get(target):
+        if target not in old or target not in new:
+            required.append({"approvalId": rid, "target": target, "reason": "unknown"})
             continue
-        if all(semantics) and all(f(old[target]) == f(new[target]) for f in semantics):
+        if old[target] == new.get(target):
             continue
-        reason = "unknown" if not all(semantics) else "changed"
+        try:
+            if all(semantics) and all(f(old[target]) == f(new[target]) for f in semantics):
+                continue
+            reason = "unknown" if not all(semantics) else "changed"
+        except Exception:
+            reason = "unknown"
         required.append({"approvalId": rid, "target": target, "reason": reason})
     return required
 
 
-def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=("target", "refs"), fault=None):
+def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=("target", "refs"),
+            expected_context=None, fault=None):
     """Run a confirmed plan. ``fault(point)`` is a test hook that may raise to simulate a stop."""
     root = Path(root)
     fault = fault or (lambda point: None)
@@ -212,10 +284,14 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
         raise MigrationRefused("explicit human confirmation is required")
     for journal in _journals(root):
         if journal["planDigest"] == plan_digest and journal["state"] == "committed":
+            if (journal.get("stepFingerprints") != [_step_fingerprint(s) for s in steps] or
+                    journal.get("targetVersion") != target or journal.get("referenceFields") != list(reference_fields)
+                    or journal.get("expectedContext") != expected_context):
+                raise MigrationRefused("committed plan steps or target differ")
             return journal  # same plan re-run: nothing duplicated
     with publication_lock(root):
         open_current(root)
-        current = plan(root, steps, target)
+        current = plan(root, steps, target, reference_fields=reference_fields, expected_context=expected_context)
         if current["compatibility"] != "compatible":
             raise MigrationRefused(f"plan is {current['compatibility']}: {current['incompatibilities']}")
         if current["planDigest"] != plan_digest:
@@ -224,19 +300,29 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
         number = len(list((root / "generations").iterdir())) + 1
         new_name = f"g{number:04d}"
         mig = root / ".migration"
-        journal = {"id": "mig-" + plan_digest[:16], "planDigest": plan_digest, "state": "planned",
+        base_id = "mig-" + plan_digest[:16]
+        used_ids = {j["id"] for j in _journals(root)}
+        journal_id, attempt = base_id, 1
+        while journal_id in used_ids:
+            attempt += 1
+            journal_id = f"{base_id}-a{attempt}"
+        journal = {"id": journal_id, "planDigest": plan_digest, "state": "planned",
                    "confirmedBy": confirmed_by, "completedSteps": [], "preDigest": current["sourceManifestDigest"],
+                   "sourceGeneration": gen.name, "stepFingerprints": current["stepFingerprints"], "targetVersion": target,
+                   "referenceFields": list(reference_fields), "expectedContext": expected_context,
                    "backupRef": None, "stagingRoot": None, "newGeneration": new_name, "reviewRequired": []}
         stage = mig / "staging" / journal["id"]
         if stage.exists():
             raise MigrationRefused("stage already exists for this plan; it is not reused unverified")
         _save_journal(root, journal)
 
-        def mark(state=None, step=None, **extra):
+        def mark(state=None, step=None, step_input=None, step_output=None, **extra):
             if state:
                 journal["state"] = state
             if step:
-                journal["completedSteps"].append(step)
+                input_hash = step_input or journal["preDigest"]
+                output_hash = step_output or extra.get("postDigest", input_hash)
+                journal["completedSteps"].append({"id": step, "inputHash": input_hash, "outputHash": output_hash})
             journal.update(extra)
             _save_journal(root, journal)
 
@@ -258,21 +344,26 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
                 staged[name], _, problem = _convert(source_files[name], steps, target)
                 if problem:
                     raise MigrationRefused(problem)
+            if digest({n: _sha(_dump(v)) for n, v in staged.items()}) != current["targetManifestDigest"]:
+                raise MigrationRefused("conversion differs from confirmed dry-run")
             for name, data in staged.items():
                 (stage / name).parent.mkdir(parents=True, exist_ok=True)
                 (stage / name).write_bytes(_dump(data))
-            mark("staged", "staged", stagingRoot=str(stage.relative_to(root)))
+            stage_digest = digest(manifest(stage))
+            mark("staged", "staged", step_output=stage_digest, stagingRoot=str(stage.relative_to(root)))
             fault("staged")
             _check_target(staged, gen, source_files, reference_fields)
             reread = {n: json.loads((stage / n).read_text("utf-8")) for n in staged}
             if reread != staged:
                 raise MigrationRefused("staged files differ from converted data")
             required = _semantic_changes(source_files, staged, steps)
+            if required != current["reviewRequired"]:
+                raise MigrationRefused("approval meaning differs from confirmed dry-run")
             if required:
                 notice = {"schemaVersion": target, "records": [
                     {"id": "re-review-" + r["approvalId"], "kind": "reReviewRequired", **r} for r in required]}
                 (stage / "migration-review-required.json").write_bytes(_dump(notice))
-            mark("validated", "validated", postDigest=digest(manifest(stage)), reviewRequired=required)
+            mark("validated", "validated", step_input=stage_digest, postDigest=digest(manifest(stage)), reviewRequired=required)
             fault("validated")
             mark("publishing")
             if manifest(gen) != source or current_generation(root) != gen.name:
@@ -280,7 +371,7 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
             os.rename(stage, root / "generations" / new_name)
             fault("renamed")
             _write_atomic(root / POINTER, _dump({"generation": new_name}))
-            mark("committed", "published")
+            mark("committed", "published", step_input=journal["postDigest"], step_output=journal["postDigest"])
         except BaseException as exc:
             if current_generation(root) == new_name:  # pointer already switched; cannot be undone here
                 mark("committed", "published-after-error")
@@ -289,6 +380,37 @@ def migrate(root, plan_digest, steps, target, *, confirmed_by, reference_fields=
                      repr(exc))
             raise
         return journal
+
+
+def rebuild_derived_index(canonical_dir, destination, build, validate):
+    """Rebuild only a derived file. Keep the previous index until validation succeeds."""
+    canonical = Path(canonical_dir).resolve()
+    destination = Path(destination).resolve()
+    if destination == canonical or canonical in destination.parents or destination.suffix.lower() not in (".db", ".sqlite", ".sqlite3"):
+        raise MigrationRefused("derived index must be outside the canonical generation")
+    before = manifest(canonical)
+    try:
+        source = {name: json.loads((canonical / name).read_text("utf8")) for name in before}
+        if not source or any(type(d.get("schemaVersion")) is not int or d["schemaVersion"] < 1 or
+                             not isinstance(d.get("records"), list) for d in source.values()):
+            raise ValueError("invalid canonical structure")
+        _check_target(source, canonical, source, ("target", "refs"))
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise MigrationRefused("canonical data invalid; index rebuild refused") from exc
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    fd, name = tempfile.mkstemp(prefix=".reindex-", suffix=".tmp", dir=destination.parent)
+    os.close(fd)
+    stage = Path(name)
+    try:
+        build(canonical, stage)
+        if validate(stage) is not True:
+            raise MigrationRefused("derived index validation failed")
+        if manifest(canonical) != before:
+            raise MigrationRefused("canonical generation changed during reindex")
+        os.replace(stage, destination)
+        return {"state": "committed", "canonicalDigest": digest(before), "indexDigest": _sha(destination.read_bytes())}
+    finally:
+        stage.unlink(missing_ok=True)
 
 
 def _abandon(root, journal, stage, new_name, state, reason):
@@ -310,10 +432,19 @@ def recover_store(root):
             if journal["state"] in TERMINAL:
                 continue
             new_name = journal["newGeneration"]
-            if current_generation(root) == new_name:
+            if (not isinstance(new_name, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", new_name) or
+                    not re.fullmatch(r"[A-Za-z0-9_-]+", journal.get("id", ""))):
+                raise RecoveryRequired("invalid journal generation")
+            live = current_generation(root)
+            live_digest = digest(manifest(root / "generations" / live))
+            if live == new_name:
+                if not journal.get("postDigest") or live_digest != journal["postDigest"]:
+                    raise RecoveryRequired("published generation does not match validated journal")
                 journal.update(state="committed")
                 _save_journal(root, journal)
             else:
+                if not journal.get("preDigest") or live_digest != journal["preDigest"]:
+                    raise RecoveryRequired("live generation does not match journal preDigest")
                 stage = root / ".migration" / "staging" / journal["id"]
                 _abandon(root, journal, stage, new_name, "rolled_back", "recovered after interruption")
             settled.append((journal["id"], journal["state"]))

@@ -308,6 +308,8 @@ def _validate_request_candidate(candidate, request):
     if not problems:
         if not set(candidate["obligationRefs"]) <= set(request["obligationRefs"]):
             problems.append("obligationRefs outside the request")
+        if request["targetKey"]["obligationId"] not in candidate["obligationRefs"]:
+            problems.append("target obligation missing from candidate")
         if not set(candidate["requirements"]) <= set(request["requirementRefs"]):
             problems.append("requirements outside the request")
         if request["targetKey"]["profileId"] not in candidate["profiles"]:
@@ -321,8 +323,8 @@ def _validate_request_candidate(candidate, request):
             if not set(item["obligationRefs"]) <= set(candidate["obligationRefs"]):
                 problems.append(f"expected {item['id']} obligationRefs outside the candidate")
         unknown = set(candidate["sourceAnchorRefs"]) - set(request["approvedSpecAnchors"])
-        if candidate["expectedOrigin"] == "approved_spec" and unknown:
-            problems.append("approved_spec sourceAnchorRefs not in approvedSpecAnchors")
+        if unknown:
+            problems.append("sourceAnchorRefs not in approvedSpecAnchors")
     if problems:
         return {"problems": problems, "status": "rejected"}
     status = "not_executable" if candidate["expectedOrigin"] == "TBD" else "candidate"
