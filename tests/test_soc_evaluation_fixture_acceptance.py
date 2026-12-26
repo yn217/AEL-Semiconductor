@@ -61,7 +61,6 @@ class WidthMismatch(unittest.TestCase):  # SOCFX-D03
 
 
 class ResetOrder(unittest.TestCase):  # SOCFX-D04
-    @unittest.expectedFailure
     def test_pair(self):
         # Spec: u_arb must be released after r_dma. Mutation drops that ordering.
         required = {"r_arb": ["r_dma"]}
@@ -71,9 +70,11 @@ class ResetOrder(unittest.TestCase):  # SOCFX-D04
         self.assertEqual(missing(contract()), [])
         c = contract(); c["domainRefs"][1]["after"] = []
         self.assertEqual(missing(c), [("r_arb", "r_dma")])  # oracle side
-        r = sc.analyze(c, CTX)
+        ctx = dict(CTX, requiredResetOrder=required)
+        self.assertNotIn("dom.reset_order_conflict", rule_ids(sc.analyze(contract(), ctx)))
+        r = sc.analyze(c, ctx)
         self.assertIn("dom.reset_order_conflict", rule_ids(r),
-                      "Core does not detect insufficient reset order (only cycles)")
+                      "Required reset ordering must be checked against the specification")
 
 
 class CreditAndOrdering(unittest.TestCase):  # SOCFX-D05

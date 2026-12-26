@@ -14,6 +14,38 @@ EXECUTION_STATUS = ("not_implemented", "not_run", "DEMO")
 ORACLE_KINDS = ("functional", "trace_span")
 
 
+def propose_topology(stage="M5", accepted_fixtures=()):
+    """Build the docs/99 topology proposal without asserting implementation or acceptance."""
+    from model_loader import SOC_FIXTURE_STAGES, SOC_INSTANCE_FIXTURES, SOC_SHAPES
+    if stage in ("MVP", "M3"):
+        return dict(status="not_required", candidate=None)
+    if stage != "M5":
+        return dict(status="unknown", candidate=None)
+    accepted = set(accepted_fixtures)
+    unknown = accepted - set(SOC_FIXTURE_STAGES)
+    if unknown:
+        raise ValueError("unknown fixtures: " + ",".join(sorted(unknown)))
+    roles = {"u_host": "host traffic", "u_dma": "traffic source", "u_arb": "AW/W/B arbiter",
+             "u_noc": "NoC", "u_l2": "L2 MSHR", "u_cdc_req": "request CDC",
+             "u_cdc_resp": "response CDC"}
+    candidate = dict(schemaVersion="0.1-candidate", kind="SocEvaluationFixtureCandidate",
+                     top="sael_eval_soc",
+                     fixtures=[dict(id=k, stage=v, path="examples/" + k,
+                                    acceptance="accepted" if k in accepted else "not_reviewed")
+                               for k, v in SOC_FIXTURE_STAGES.items()],
+                     instances=[dict(name=k, role=roles[k], fixtureRef=v,
+                                     **({"shape": dict(SOC_SHAPES[k])} if k in SOC_SHAPES else {}))
+                                for k, v in SOC_INSTANCE_FIXTURES.items()],
+                     connections=[{"from": "u_arb", "to": "u_noc", "viaBridge": "br_arb_noc"}],
+                     bridges=[{"id": "br_arb_noc", "from": "u_arb", "to": "u_noc",
+                               "status": "unresolved"}],
+                     conventions={k: {"value": "unknown"} for k in
+                                  ("signalWidth", "idTranslation", "clockReset", "creditUnit", "addressRange")},
+                     executionStatus="not_implemented")
+    return dict(status="proposal", candidate=candidate,
+                pendingAcceptance=sorted(set(SOC_FIXTURE_STAGES) - accepted))
+
+
 def _f(code, **extra):
     return dict(code=code, **extra)
 
@@ -97,7 +129,67 @@ def check_compatible(a, b):
         return dict(status="unknown", code="NO_PROFILE")
     if set(pa) != set(pb):
         return dict(status="rejected", code="PROFILE_MISMATCH")
+    if "snapshotId" in a or "snapshotId" in b:
+        if not a.get("snapshotId") or not b.get("snapshotId"):
+            return dict(status="unknown", code="NO_SNAPSHOT")
+        if a["snapshotId"] != b["snapshotId"]:
+            return dict(status="rejected", code="SNAPSHOT_MISMATCH")
     return dict(status="compatible")
+
+
+def audit_fixture(root, repository_root):
+    """Verify pinned artifacts and references without modifying the fixture."""
+    root, repo = Path(root).resolve(), Path(repository_root).resolve()
+    manifest = _read_json(root, "manifest.json")
+    if not isinstance(manifest, dict):
+        return {"status": "unknown", "findings": [_f("MANIFEST_UNREADABLE")]}
+    findings = []
+    for ref, expected in manifest.get("artifactDigests", {}).items():
+        path = (repo / ref).resolve()
+        if Path(ref).is_absolute() or repo not in path.parents:
+            findings.append(_f("ARTIFACT_OUTSIDE_REPOSITORY", ref=ref))
+            continue
+        try:
+            # Fixture digests use LF-normalised UTF-8 text, including on Windows.
+            actual = digest(path.read_bytes().replace(b"\r\n", b"\n"))
+        except OSError:
+            findings.append(_f("ARTIFACT_MISSING", ref=ref))
+            continue
+        if actual != expected:
+            findings.append(_f("ARTIFACT_DIGEST_MISMATCH", ref=ref, expected=expected, actual=actual))
+    try:
+        oracles = load_oracles(root / "oracles")
+        findings.extend(check_manifest(manifest, oracles))
+        for ref in manifest.get("oracleRefs", []):
+            if not isinstance(ref, dict):
+                continue
+            for artifact, expected in ref.get("specDigests", {}).items():
+                if manifest.get("artifactDigests", {}).get(artifact) != expected:
+                    findings.append(_f("ORACLE_SOURCE_DIGEST_MISMATCH", oracleId=ref.get("id"), ref=artifact))
+        for kind, items in oracles.items():
+            for oracle in items:
+                findings.extend(dict(f, oracleId=oracle.get("id")) for f in check_oracle(oracle)["findings"])
+        mutations, patches = load_mutations(root)
+        artifacts = load_artifacts(root)
+        baseline = freeze_baseline(artifacts)
+        for mutation in mutations:
+            try:
+                apply_mutation(artifacts, baseline, mutation, patches)
+            except (ValueError, KeyError) as exc:
+                findings.append(_f("INVALID_MUTATION", mutationId=mutation.get("id"), reason=str(exc)))
+        missing = category_coverage(mutations)["missing"]
+        if missing:
+            findings.append(_f("MISSING_MUTATION_CATEGORIES", categories=missing))
+        declared = {m["id"] for m in manifest.get("mutationRefs", [])}
+        actual = {m["id"] for m in mutations}
+        if declared != actual:
+            findings.append(_f("MUTATION_REF_MISMATCH", missing=sorted(declared - actual),
+                               undeclared=sorted(actual - declared)))
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        findings.append(_f("FIXTURE_UNREADABLE", reason=type(exc).__name__))
+    return {"status": "invalid" if findings else "verified_inventory", "findings": findings,
+            "layout": inventory(root), "executionStatus": manifest.get("executionStatus"),
+            "profileStatus": "unknown" if "unspecified" in manifest.get("profileRefs", []) else "declared"}
 
 
 class AbstractQueue:
@@ -287,6 +379,7 @@ def evaluate_detection(mutation, mutated_findings, control_findings):
         "missingExpected": missing,
         "falsePositives": [_brief(f) for f in control_findings],
         "negativeControlClean": not control_findings,
+        "qualified": not missing and not control_findings,
     }
 
 
@@ -552,12 +645,41 @@ def run_fixture_mutation(artifacts, baseline, mutation, patches):
     return evaluate_detection(mutation, mutated, control)
 
 
+def run_mutation_suite(root, repository_root):
+    """Run isolated fixture checks against one frozen baseline; this does not run RTL."""
+    audit = audit_fixture(root, repository_root)
+    if audit["status"] != "verified_inventory":
+        return {"status": "unknown", "audit": audit, "results": [], "executionKind": "fixture_checks"}
+    artifacts = load_artifacts(root)
+    baseline = freeze_baseline(artifacts)
+    mutations, patches = load_mutations(root)
+    control = detect_findings(artifacts)
+    results = []
+    for mutation in mutations:
+        try:
+            changed = apply_mutation(artifacts, baseline, mutation, patches)
+            findings = detect_findings(changed)
+            result = evaluate_detection(mutation, findings, control)
+        except (ValueError, KeyError, TypeError) as exc:
+            result = {"mutationId": mutation["id"], "status": "unknown", "reason": type(exc).__name__,
+                      "qualified": False}
+        results.append(result)
+    clean = control is not None and not control
+    return {"status": "checked" if clean and all(r.get("qualified") for r in results) else "incomplete",
+            "executionKind": "fixture_checks", "rtlExecution": "not_run", "baselineDigest": baseline["baselineDigest"],
+            "controlFindings": control, "results": results, "sourcesUnchanged": freeze_baseline(artifacts) == baseline}
+
+
 def store_evidence(evidence_dir, record):
     """Write one run record (oracle id, repro steps, observations, status); a not_run record stays not_run."""
     d = Path(evidence_dir)
     d.mkdir(parents=True, exist_ok=True)
-    p = d / ("%s.json" % record["oracleId"])
-    p.write_text(json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True) + "\n", encoding="utf-8")
+    oid = record.get("oracleId")
+    if not isinstance(oid, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", oid):
+        raise ValueError("invalid oracle id")
+    p = d / ("%s.json" % oid)
+    with p.open("x", encoding="utf-8") as stream:
+        stream.write(json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True) + "\n")
     return p
 
 
