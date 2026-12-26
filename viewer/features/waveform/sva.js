@@ -1,4 +1,5 @@
 import {panelModel,createSelection} from './sva-assertion.mjs'
+import {request as fetch} from '../../services/connection.mjs'
 const COMPONENT_KEYS={expression:'property'}
 
 export function setupSva(files,snapshot,currentFile){
@@ -18,13 +19,14 @@ export function setupSva(files,snapshot,currentFile){
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   const sources=files.filter(f=>['sva','checker','rtl','uvm','test'].includes(f.artifactKind)&&/\.svh?$/i.test(f.path))
   for(const f of sources){const opt=node('option',f.path);opt.value=f.id;$('file').append(opt)}
-  let ticket=0,timer=null,debounce=null,offset=0,next=null
+  let ticket=0,timer=null,debounce=null,offset=0,next=null,controller=null
   function jump(span,keepOpen){
     if(!span)return
     if(!keepOpen)dialog.close()
     window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:$('file').value,span}}))
   }
   async function load(start=0){
+    controller?.abort();controller=new AbortController()
     clearTimeout(timer);const t=++ticket;offset=start
     if(!$('file').value){$('status').textContent='登録済みSVがありません。';return}
     $('status').textContent='構文を解析中…';$('rows').replaceChildren()
@@ -36,7 +38,7 @@ export function setupSva(files,snapshot,currentFile){
         params.set('line',$('line').value)
       }
       const response=await fetch('/api/v1/sva/'+snapshot.snapshotId+'/'+$('file').value+'?'+params,
-        {headers:{'X-SAEL-Session':snapshot.session||''}})
+        {headers:{'X-SAEL-Session':snapshot.session||''},signal:controller.signal})
       if(!response.ok)throw Error('SVAを取得できません。')
       const data=await response.json()
       if(t!==ticket||!dialog.open)return
@@ -96,7 +98,7 @@ export function setupSva(files,snapshot,currentFile){
     dialog.showModal();load()
   }
   $('close').onclick=()=>dialog.close()
-  dialog.onclose=()=>{ticket++;clearTimeout(timer);clearTimeout(debounce)}
+  dialog.onclose=()=>{ticket++;controller?.abort();clearTimeout(timer);clearTimeout(debounce)}
   $('file').onchange=()=>{$('line').value='';load()}
   $('current').onclick=()=>{
     const current=currentFile()

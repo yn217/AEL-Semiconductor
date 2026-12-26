@@ -9,6 +9,8 @@ export function expectedTiming(row){
   if(!c.antecedent||!c.consequent)return {status:'unknown',offset:null,reason:'前件または後件が不明'}
   if(c.antecedent.truncated||HAS_TEMPORAL(row,c.antecedent.span))
     return {status:'unknown',offset:null,reason:'sequence前件は終端基準。終端時点は未判定'}
+  if(c.consequent.truncated||HAS_TEMPORAL(row,c.consequent.span))
+    return {status:'unknown',offset:null,reason:'sequence後件の成立時点は未判定'}
   return {status:'derived',offset:OFFSETS[c.implication],basis:'単一cycle前件',
     label:c.implication==='|->'?'同じ sample edge':'次の sample edge'}
 }
@@ -35,7 +37,9 @@ export function panelModel(row,summary){
 function attemptStateCore(summary){
   if(!summary)return {state:'unavailable',label:'証跡なし'}
   if(summary.demo===true)return {state:'excluded-demo',label:'DEMO証跡（実結果に数えない）'}
-  const n=k=>Number.isInteger(summary[k])?summary[k]:null
+  const n=k=>Number.isSafeInteger(summary[k])&&summary[k]>=0?summary[k]:null
+  const counts=['attemptCount','nonvacuousPassCount','vacuousCount','failCount','disabledCount','pendingCount']
+  if(counts.some(key=>summary[key]!=null&&n(key)===null))return {state:'unknown',label:'統計値が不正'}
   if(n('attemptCount')===null)return {state:'unknown',label:'統計不明'}
   if(n('failCount'))return {state:'failed',label:'失敗あり'}
   if(n('pendingCount'))return {state:'pending',label:'未完'}

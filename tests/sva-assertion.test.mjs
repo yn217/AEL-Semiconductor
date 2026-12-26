@@ -21,6 +21,11 @@ test('sampled value functions in antecedent stay single-cycle',()=>{
   const r=row('|=>',{temporal:[{kind:'InvocationExpression',span:sp(1)}]})
   assert.equal(expectedTiming(r).offset,1)
 })
+test('delayed consequent and malformed attempt counts are unknown',()=>{
+  const r=row('|->',{consequent:{span:sp(2),text:'##2 B'},temporal:[{kind:'DelayedSequenceExpr',span:sp(2)}]})
+  assert.equal(expectedTiming(r).status,'unknown')
+  assert.equal(attemptState({attemptCount:3,failCount:-1}).state,'unknown')
+})
 test('SVA-D02..04 attempt states never become PASS by absence',()=>{
   assert.equal(attemptState({attemptCount:0}).state,'no-attempt')
   assert.equal(attemptState({attemptCount:3,nonvacuousPassCount:0,vacuousCount:3}).state,'vacuous-only')
