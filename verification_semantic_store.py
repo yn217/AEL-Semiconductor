@@ -12,7 +12,8 @@ from security_confidentiality import check_relative_path
 from rtl_semantic_review import SEMANTIC_STATES
 
 ASPECTS = ("precondition", "stimulus", "ordering", "observation", "sample_phase", "oracle",
-           "latency", "reset", "termination")
+           "latency", "reset", "termination", "constraint", "handshake", "transaction_id",
+           "comparison_mask", "unknown_values", "timeout", "configuration", "vacuity")
 
 
 def context(model, trace_id):

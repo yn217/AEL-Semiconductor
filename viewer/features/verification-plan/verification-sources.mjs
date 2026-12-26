@@ -10,6 +10,7 @@ export function setupVerificationSources(button,{request,snapshot}){
   const $=name=>dialog.querySelector('[data-'+name+']')
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
   let controller=null,reviewController=null,offset=0,following=null,pattern=''
+  const drafts=new Map()
   async function semantic(operation,body,signal){
     const response=await request('/api/v1/verification-semantic-review',{method:'POST',signal,
       headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
@@ -51,25 +52,34 @@ export function setupVerificationSources(button,{request,snapshot}){
       }
       source.append(preview);comparison.append(plan,source);host.append(comparison)
       if(ctx.anchors.length&&ctx.sourceHash)excerpt(ctx.anchors[0])
-      for(const cp of ctx.expected)host.append(node('p',cp.id+' · '+cp.timing+' · '+cp.expected))
+      for(const cp of ctx.expected)plan.append(node('p',cp.id+' · '+cp.timing+' · '+cp.expected))
       const aspect=node('select','');aspect.setAttribute('aria-label','確認項目')
       for(const a of ctx.aspects)aspect.add(new Option(a,a))
       const state=node('select','');state.setAttribute('aria-label','意味判断')
       for(const s of ['UNKNOWN','MATCH','MISMATCH','PARTIAL'])state.add(new Option(s,s))
       const reason=node('textarea','');reason.setAttribute('aria-label','判断の根拠');reason.placeholder='原文と照合した根拠';reason.maxLength=2000
       const save=node('button','判断を保存'), reload=node('button','保存済み判断を再取得')
+      const confirm=node('input','');confirm.type='checkbox'
+      const confirmation=node('label','');confirmation.append(confirm,' 対象版と原文を確認した')
       let judgmentKey=null
+      const draftKey=()=>JSON.stringify([ctx.snapshotId,ctx.traceId,aspect.value])
+      function remember(){
+        drafts.set(draftKey(),{state:state.value,reason:reason.value})
+        if(drafts.size>128)drafts.delete(drafts.keys().next().value)
+        judgmentKey=null;confirm.checked=false
+      }
       function display(){
         const j=data.judgments[aspect.value]
-        state.value=j.state;reason.value=j.reason||'';judgmentKey=null
+        const draft=drafts.get(draftKey())
+        state.value=draft?.state??j.state;reason.value=draft?.reason??j.reason??'';judgmentKey=null;confirm.checked=false
         status.textContent='関連レビュー '+ctx.reviewState+' · '+j.freshness+' · version '+j.version
         save.disabled=!ctx.eligible||ctx.reviewState!=='approved'
       }
       aspect.onchange=display
-      state.onchange=reason.oninput=()=>{judgmentKey=null}
+      state.onchange=reason.oninput=remember
       reload.onclick=()=>review(traceId)
       save.onclick=async()=>{
-        if(!reason.value.trim()){status.textContent='判断の根拠を入力してください。';return}
+        if(!reason.value.trim()||!confirm.checked){status.textContent='判断の根拠と対象版の確認が必要です。';return}
         judgmentKey??=crypto.randomUUID()
         const payload={snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId,traceDigest:ctx.traceDigest,
           aspect:aspect.value,state:state.value,reason:reason.value,version:data.judgments[aspect.value].version,key:judgmentKey}
@@ -77,11 +87,11 @@ export function setupVerificationSources(button,{request,snapshot}){
         try{
           const result=await semantic('write',{judgment:payload},signal)
           if(signal.aborted)return
-          data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version
+          drafts.delete(draftKey());data.judgments[payload.aspect]=result;display();status.textContent='保存しました · version '+result.version
         }catch(error){if(!signal.aborted){status.textContent=error.message+' · 入力は保持しています。';save.disabled=false}}
         finally{aspect.disabled=state.disabled=reason.disabled=reload.disabled=false}
       }
-      host.append(aspect,state,reason,save,reload);display()
+      host.append(aspect,state,reason,confirmation,save,reload);display()
     }catch(error){if(!signal.aborted)host.replaceChildren(node('p',error.message))}
   }
   async function load(start=0){
