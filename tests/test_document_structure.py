@@ -3,6 +3,8 @@ import json
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from threading import Event
+from unittest.mock import patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -239,6 +241,23 @@ class DocxTests(unittest.TestCase):
 
 
 class PdfTests(unittest.TestCase):
+    def test_cancel_preserves_confirmed_pages_without_publishing_manifest(self):
+        with TemporaryDirectory() as tmp:
+            path, out = Path(tmp) / "s.pdf", Path(tmp) / "cache"
+            make_pdf(path, ["one", "two"])
+            cancel = Event()
+            extract = ds._pdf_page_specs
+            def stop_after_page(*args):
+                result = extract(*args)
+                cancel.set()
+                return result
+            with patch.object(ds, "_pdf_page_specs", side_effect=stop_after_page):
+                with self.assertRaises(ds.DecompositionCancelled):
+                    ds.decompose(path, out_dir=out, cancel_event=cancel)
+            self.assertEqual(list(out.glob("manifest-*.json")), [])
+            resumed = ds.decompose(path, out_dir=out)
+            self.assertEqual(resumed["resume"], dict(reusedUnits=1, computedUnits=1))
+
     def test_pdf_pages_keep_uncertainty(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "s.pdf"

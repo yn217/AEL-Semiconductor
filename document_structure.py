@@ -3,6 +3,7 @@
 Nothing here interprets meaning. Anything that cannot be decomposed is kept as UNKNOWN_REGION.
 """
 import argparse
+from collections import Counter
 import hashlib
 import io
 import json
@@ -39,6 +40,15 @@ LEAF_BLOCKS = {"SECTION", "PARAGRAPH", "LIST_ITEM", "TABLE", "CODE_BLOCK", "FIGU
 
 class StaleSource(ValueError):
     pass
+
+
+class DecompositionCancelled(Exception):
+    """Confirmed page cache remains available for a later resume."""
+
+
+def _check_cancel(cancel_event):
+    if cancel_event is not None and cancel_event.is_set():
+        raise DecompositionCancelled("document decomposition cancelled")
 
 
 class Builder:
@@ -902,7 +912,7 @@ def atomic_write(path, text):
     os.replace(tmp, path)
 
 
-def _pdf(b, data, diagnostics, expected_units, store=None):
+def _pdf(b, data, diagnostics, expected_units, store=None, cancel_event=None):
     from pypdf import PdfReader
     reader = PdfReader(io.BytesIO(data))
     if reader.is_encrypted:
@@ -917,6 +927,7 @@ def _pdf(b, data, diagnostics, expected_units, store=None):
     for number in range(count + 1, (expected_units or 0) + 1):
         b.unknown(doc["localId"], dict(kind="pdf", page=number, bbox=None), "EXPECTED_PAGE_MISSING", "pdf.page")
     for number in range(1, count + 1):
+        _check_cancel(cancel_event)
         unit = store.load(number) if store else None
         if unit:
             store.reused += 1
@@ -945,7 +956,7 @@ def check_coverage(manifest, source_text=None):
     """Structural checks: unique ids, valid parents/contextRefs and (Markdown) line coverage by block elements."""
     elements = manifest["elements"]
     ids = [e["localId"] for e in elements]
-    found = dict(duplicateIds=sorted({i for i in ids if ids.count(i) > 1}) if len(set(ids)) != len(ids) else [],
+    found = dict(duplicateIds=sorted(i for i, count in Counter(ids).items() if count > 1),
                  danglingReferences=[])
     known = set(ids)
     for e in elements:
@@ -1015,8 +1026,9 @@ def link_table_continuations(manifest):
 
 
 def decompose(path, *, document_id="DOC-001", revision_id="REV-001", expected_hash=None, expected_units=None,
-              tracked_view="FINAL", out_dir=None):
+              tracked_view="FINAL", out_dir=None, cancel_event=None):
     path = Path(path)
+    _check_cancel(cancel_event)
     fmt = path.suffix.lower().lstrip(".")
     fmt = "markdown" if fmt in ("md", "markdown") else fmt
     b = Builder()
@@ -1024,7 +1036,16 @@ def decompose(path, *, document_id="DOC-001", revision_id="REV-001", expected_ha
     if path.stat().st_size > MAX_DOCUMENT:
         failure, data = "DOCUMENT_TOO_LARGE", b""
     else:
-        data = path.read_bytes()
+        chunks, size = [], 0
+        with path.open("rb") as stream:
+            while chunk := stream.read(1024 * 1024):
+                _check_cancel(cancel_event)
+                size += len(chunk)
+                if size > MAX_DOCUMENT:
+                    raise ValueError("Document exceeds size limit")
+                chunks.append(chunk)
+        data = b"".join(chunks)
+        del chunks
     digest = hashlib.sha256(data).hexdigest()
     if expected_hash is not None and digest != expected_hash:
         raise StaleSource("Source hash differs from the registered revision; decompose a new revision")
@@ -1045,12 +1066,15 @@ def decompose(path, *, document_id="DOC-001", revision_id="REV-001", expected_ha
                     settings = json.dumps(dict(units=expected_units), sort_keys=True)
                     store = UnitStore(out_dir, hashlib.sha256(
                         f"{digest}|{PARSER_VERSION}|{settings}".encode()).hexdigest())
-                _pdf(b, data, b.diagnostics, expected_units, store)
+                _pdf(b, data, b.diagnostics, expected_units, store, cancel_event)
             else:
                 failure = "UNSUPPORTED_FORMAT"
+        except DecompositionCancelled:
+            raise
         except Exception as error:
             failure = f"PARSE_FAILED:{type(error).__name__}"
             b.diagnostics.append(dict(code="PARSE_FAILED", errorType=type(error).__name__, message=str(error)[:200]))
+    _check_cancel(cancel_event)
     if failure:
         b.elements.clear()
         doc = b.add("DOCUMENT", None, dict(kind="document"), None, quality=None, format=fmt or None)
