@@ -5721,7 +5721,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_post(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/run-action", "/api/v1/budget-preview", "/api/v1/planner-revise", "/api/v1/origin-action", "/api/v1/atomic-revise", "/api/v1/atomic-review", "/api/v1/specification-inventory", "/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
+        if self.path not in ("/api/v1/human-review-action", "/api/v1/run-action", "/api/v1/budget-preview", "/api/v1/planner-revise", "/api/v1/origin-action", "/api/v1/atomic-revise", "/api/v1/atomic-review", "/api/v1/specification-inventory", "/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
                              "/api/v1/elaboration/jobs", "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan", "/api/v1/tasks/patterns/plan-jobs",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -5744,6 +5744,29 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/human-review-action":
+                if (set(body) != {"snapshot", "scope", "operation", "payload"} or not self.state.versions or
+                    body["snapshot"] != self.state.versions[0].snapshot_id or not isinstance(body["payload"], dict)
+                    or not isinstance(body["scope"], str) or not body["scope"]):
+                    return self.error(400, "Invalid human review request")
+                import origin_workbench
+                import human_review_store
+                try:
+                    _, scope = origin_workbench.current_scope(self.state.project, body["snapshot"],
+                        self.state.versions[0].profile, body["scope"])
+                    p = body["payload"]
+                    if body["operation"] == "page":
+                        result = human_review_store.read_page(self.state.project, scope, p["metric"],
+                            p.get("offset", 0), p.get("limit", 50))
+                    elif body["operation"] in ("preview", "commit"):
+                        result = human_review_store.decide(self.state.project, scope, p["metric"], p["target"],
+                            p["actor"], p["decision"], p["reason"], p["version"], p["key"],
+                            p.get("previewDigest"), body["operation"] == "commit")
+                    else:
+                        return self.error(400, "Unknown human review operation")
+                except (KeyError, ValueError, OSError) as exc:
+                    return self.error(409, str(exc))
+                return self.send(encode(dict(snapshotId=body["snapshot"], data=result)))
             if self.path == "/api/v1/run-action":
                 if (set(body) != {"snapshot", "task", "operation", "actor", "reason", "shardDigest", "payload"} or
                     not self.state.versions or body["snapshot"] != self.state.versions[0].snapshot_id or

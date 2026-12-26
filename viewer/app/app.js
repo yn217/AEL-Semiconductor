@@ -2097,6 +2097,13 @@ plannerButton.before(dashboardButton)
 const sourceMapButton=document.createElement('button')
 sourceMapButton.textContent='原文 Coverage Map'
 dashboardButton.before(sourceMapButton)
+const humanReviewButton=document.createElement('button')
+humanReviewButton.textContent='人間レビュー'
+sourceMapButton.before(humanReviewButton)
+bindLazyButton(humanReviewButton,async()=>{
+  const {setupHumanReview}=await import('../services/human-review.mjs')
+  setupHumanReview(humanReviewButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 bindLazyButton(sourceMapButton,async()=>{
   const {setupSourceMap}=await import('../services/source-map.mjs')
   setupSourceMap(sourceMapButton,{request:fetch,snapshot})
