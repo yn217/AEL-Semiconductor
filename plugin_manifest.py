@@ -4,6 +4,7 @@ CANDIDATE contract: adds no schema/OpenAPI/DB type. Library only: it never start
 sources. A declared permission is only a request; nothing is granted here (default deny). Unknown capability or
 permission names are reported as unsupported, never accepted silently.
 """
+import copy
 import re
 
 READY, INCOMPATIBLE, INVALID = "Ready", "Incompatible", "Invalid"
@@ -112,14 +113,14 @@ class Registry:
         if res["status"] == READY:
             key = (res["id"], res["version"])
             if key not in self._plugins:
-                self._plugins[key] = res
+                self._plugins[key] = copy.deepcopy(res)
                 return res
             res = dict(res, status=INVALID, errors=[dict(code="DUPLICATE_ID_VERSION", id=res["id"], version=res["version"])])
-        self.rejected.append(res)
+        self.rejected.append(copy.deepcopy(res))
         return res
 
     def providers(self, capability):
         return sorted(f"{i}@{v}" for (i, v), r in self._plugins.items() if capability in r["capabilities"])
 
     def plugins(self):
-        return [self._plugins[k] for k in sorted(self._plugins)]
+        return [copy.deepcopy(self._plugins[k]) for k in sorted(self._plugins)]

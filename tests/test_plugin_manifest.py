@@ -83,6 +83,14 @@ class Manifest(unittest.TestCase):
         self.assertEqual(len(reg.rejected), 2)
         self.assertEqual(len(reg.plugins()), 2)
 
+    def test_registry_results_cannot_mutate_registered_capabilities(self):
+        reg = p.Registry(HOST)
+        result = reg.register(FAKE)
+        result["capabilities"].append("network")
+        reg.plugins()[0]["capabilities"].append("network")
+        self.assertEqual(reg.providers("network"), [])
+        self.assertEqual(reg.providers("cdc.detect"), ["ael.analyzer.cdc@1.0.0"])
+
 
 if __name__ == "__main__":
     unittest.main()
