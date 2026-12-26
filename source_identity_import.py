@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
@@ -57,6 +58,11 @@ def structure_elements(manifest):
         if kind == 'TABLE_CELL' and parent.get('kind') == 'TABLE_ROW':
             refs += parent.get('contextRefs') or []
         context = {}
+        media_hash = item.get('imageHash')
+        if kind == 'FIGURE' and isinstance(media_hash, str) and re.fullmatch(r'[0-9a-f]{64}', media_hash):
+            context['imageHash'] = media_hash
+        else:
+            media_hash = None
         if kind == 'FIGURE' and text:
             context['figureText'] = hashlib.sha256(text.encode('utf8')).hexdigest()
         if refs:
@@ -69,9 +75,12 @@ def structure_elements(manifest):
         span = item.get('span')
         if span is None and ('rowSpan' in item or 'colSpan' in item):
             span = (item.get('rowSpan', 1), item.get('colSpan', 1))
-        result.append(element(local, kind, text, item['locator'], parent=item.get('parentLocalId'),
+        record = element(local, kind, text, item['locator'], parent=item.get('parentLocalId'),
                               prev=prev, next=following, content_hash=content_hash,
-                              context=context, span=span))
+                              context=context, span=span)
+        if media_hash:
+            record['media_hash'] = media_hash
+        result.append(record)
     return result
 
 

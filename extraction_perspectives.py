@@ -282,17 +282,29 @@ def unprocessed_obligations(scope_id, occurrences, library, completed_keys):
 
 # ---- results -------------------------------------------------------------------------------------------------
 
-def _evidence_errors(result, source_text):
+def _evidence_errors(result, source_text, source_image=None):
     errors = []
     for item in result.get('sourceEvidence') or []:
-        if not isinstance(item, dict) or not _nonempty(item.get('quote')) or not _nonempty(item.get('locatorRef')):
+        if isinstance(item, dict) and 'imageHash' in item:
+            locator = (source_image or {}).get('locator') or {}
+            kind = locator.get('kind')
+            located = ((kind == 'pdf' and isinstance(locator.get('page'), int) and bool(locator.get('bbox')))
+                       or (kind == 'docx' and bool(locator.get('path')) and bool(locator.get('part')))
+                       or (kind == 'markdown' and type(locator.get('startChar')) is int
+                           and type(locator.get('endChar')) is int
+                           and locator['endChar'] > locator['startChar']))
+            if (not located or item.get('imageHash') != (source_image or {}).get('hash')
+                    or item.get('locatorRef') != (source_image or {}).get('occurrenceId')
+                    or item.get('locator') != locator):
+                errors.append('image_evidence_mismatch')
+        elif not isinstance(item, dict) or not _nonempty(item.get('quote')) or not _nonempty(item.get('locatorRef')):
             errors.append('evidence_incomplete')
         elif source_text is not None and item['quote'] not in source_text:
             errors.append('quote_not_in_source')
     return errors
 
 
-def _result_errors(result, source_text):
+def _result_errors(result, source_text, source_image=None):
     errors = []
     disposition = result.get('disposition')
     if disposition not in DISPOSITIONS:
@@ -303,7 +315,7 @@ def _result_errors(result, source_text):
         errors.append('invalid_review_state')
     refs = result.get('requirementRefs') or []
     evidence = result.get('sourceEvidence') or []
-    errors += _evidence_errors(result, source_text)
+    errors += _evidence_errors(result, source_text, source_image)
     if disposition == 'EXTRACTED' and (not refs or not evidence):
         errors.append('extracted_needs_requirement_and_evidence')
     if disposition != 'EXTRACTED' and refs:
@@ -320,7 +332,8 @@ def _result_errors(result, source_text):
     return errors
 
 
-def check_results(scope_id, occurrences, library, results, input_digests=None, source_texts=None, *, include_missing=True):
+def check_results(scope_id, occurrences, library, results, input_digests=None, source_texts=None, *,
+                  source_images=None, include_missing=True):
     """Check each obligation result independently against the expected set.
 
     Returns accepted keys (valid, current revision/digest, latest attempt), and retry candidates:
@@ -345,7 +358,7 @@ def check_results(scope_id, occurrences, library, results, input_digests=None, s
                 or (verify_texts and occ not in source_texts):
             stale.append(r)
             continue
-        errors = _result_errors(r, source_texts.get(occ))
+        errors = _result_errors(r, source_texts.get(occ), (source_images or {}).get(occ))
         if errors:
             invalid.append(dict(result=r, errors=errors))
             continue

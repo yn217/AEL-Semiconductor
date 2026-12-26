@@ -36,7 +36,9 @@ def import_results(db, scope, library, results, bindings):
     occurrences = primary(scope)
     checked = model.check_results(scope['coverageScopeId'], occurrences, library, results,
                                   {k: v['hash'] for k, v in bindings.items()},
-                                  {k: v['text'] for k, v in bindings.items()}, include_missing=False)
+                                  {k: v['text'] for k, v in bindings.items()},
+                                  source_images={k: v['image'] for k, v in bindings.items() if v.get('image')},
+                                  include_missing=False)
     if checked['invalid'] or checked['unknown'] or checked['stale'] or checked['duplicates']:
         raise ValueError('invalid, unknown, stale or duplicate result; no changes saved')
     key = (scope['coverageScopeId'], scope['generation'])
@@ -179,11 +181,18 @@ def main():
     try:
         scope = store.load_scope(args.scope)
         bindings = {}
+        has_media = bool(identity.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='occurrence_media'").fetchone())
         for e in primary(scope):
-            row = identity.execute('SELECT content_hash,text FROM occurrences WHERE occurrence_id=?',
-                                   (e['occurrenceId'],)).fetchone()
-            if row and row[1] is not None:
-                bindings[e['occurrenceId']] = dict(hash=row[0], text=row[1])
+            query = ('SELECT o.content_hash,o.text,o.locator,m.image_hash FROM occurrences o '
+                     'LEFT JOIN occurrence_media m ON m.occurrence_id=o.occurrence_id '
+                     'WHERE o.occurrence_id=?' if has_media else
+                     'SELECT content_hash,text,locator,NULL FROM occurrences WHERE occurrence_id=?')
+            row = identity.execute(query, (e['occurrenceId'],)).fetchone()
+            if row and (row[1] is not None or row[3]):
+                binding = dict(hash=row[0], text=row[1] or '')
+                if row[3]:
+                    binding['image'] = dict(hash=row[3], locator=json.loads(row[2]), occurrenceId=e['occurrenceId'])
+                bindings[e['occurrenceId']] = binding
         db.executescript(SCHEMA)
         library = json.loads(args.library.read_text(encoding='utf8')) if args.library else model.common_library()
         results = json.loads(args.results.read_text(encoding='utf8'))

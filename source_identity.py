@@ -34,6 +34,8 @@ CREATE TABLE IF NOT EXISTS occurrences(
   UNIQUE(document_id, revision_id, manifest_digest, local_id));
 CREATE INDEX IF NOT EXISTS occ_source ON occurrences(source_id);
 CREATE INDEX IF NOT EXISTS occ_revision ON occurrences(document_id,revision_id,manifest_digest);
+CREATE TABLE IF NOT EXISTS occurrence_media(
+  occurrence_id TEXT PRIMARY KEY REFERENCES occurrences(occurrence_id), image_hash TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS lineage(
   lineage_id INTEGER PRIMARY KEY AUTOINCREMENT, document_id TEXT NOT NULL,
   from_occurrence TEXT, to_occurrence TEXT, relation TEXT NOT NULL, decision TEXT NOT NULL,
@@ -616,6 +618,11 @@ class SourceLedger:
                            (occ[e["local_id"]], doc, new_rev[0], new_rev[1], e["local_id"], source_of.get(e["local_id"]), e["kind"],
                             json.dumps(e["locator"], sort_keys=True), e["content_hash"], e["norm_hash"], e["parent"], e["prev"],
                             e["next"], e["key"], e["context_hash"], e["text"]))
+                if e.get("media_hash"):
+                    if (e["kind"] != "FIGURE" or e["media_hash"] != e["content_hash"]
+                            or not re.fullmatch(r"[0-9a-f]{64}", e["media_hash"])):
+                        raise Conflict("invalid figure media hash")
+                    db.execute("INSERT INTO occurrence_media VALUES(?,?)", (occ[e["local_id"]], e["media_hash"]))
             if callable(current_source_hash) and current_source_hash() != preview["newSourceHash"]:
                 raise Conflict("source changed since preview; re-preview")
             db.execute("COMMIT")
