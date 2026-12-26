@@ -1,6 +1,7 @@
 import {request as fetch} from '../../services/connection.mjs'
 import {createRangeReader} from '../../services/range-reader.mjs'
 import {createDraftHistory} from './draft-history.mjs'
+import {formatStatement,parseStatement} from './statement-conversion.mjs'
 import {draftRecovery,previousDrafts,submissionRecovery,submissionFingerprint,checkSubmission} from './session-draft.mjs'
 
 export function setupFirstRequirement(snapshot,store){
@@ -55,6 +56,11 @@ export async function openManualRequirement(snapshot,file,range,store){
       <section data-conversion-preview hidden><strong>現在の本文</strong><pre data-current-statement></pre>
         <strong>構造化条件からの候補</strong><pre data-candidate-statement></pre>
         <button type="button" data-apply-statement>候補を本文に適用</button></section>
+      <button type="button" data-parse-statement>本文から構造化条件の候補を確認</button>
+      <section data-parse-preview hidden><strong>現在の構造化条件</strong><pre data-current-structure></pre>
+        <strong>本文からの候補</strong><pre data-parsed-structure></pre>
+        <button type="button" data-apply-structure>候補を構造化条件に適用</button></section>
+      <p data-conversion-status role="status"></p>
     </details>
     <label>登録理由 <textarea name="reason" required maxlength="2000"></textarea></label>
     <button type="button" data-preview>内容を確認</button>
@@ -126,6 +132,7 @@ export async function openManualRequirement(snapshot,file,range,store){
     find('[data-save]').disabled=true
     find('[data-preview-summary]').hidden=true;find('[data-preview-json]').hidden=true
     find('[data-conversion-preview]').hidden=true
+    find('[data-parse-preview]').hidden=true
   }
   function addRow(){
     const row=document.createElement('div')
@@ -273,15 +280,7 @@ export async function openManualRequirement(snapshot,file,range,store){
   const list=s=>s.split(',').map(v=>v.trim()).filter(Boolean)
   let statementCandidate=null
   find('[data-build-statement]').onclick=()=>{
-    const body=payload()
-    const lines=[]
-    if(body.condition)lines.push('適用条件　'+body.condition)
-    for(const item of body.acceptance){
-      const fields=[['成立条件',item.condition],['期待結果',item.expected],['観測時点',item.timing],
-        ['観測信号',item.observables.join(', ')],['例外',item.exceptions.join(', ')]]
-      lines.push(item.id+'\n'+fields.filter(([,v])=>v).map(([k,v])=>k+'　'+v).join('\n'))
-    }
-    statementCandidate=lines.join('\n\n')
+    statementCandidate=formatStatement(payload())
     find('[data-current-statement]').textContent=form.elements.statement.value
     find('[data-candidate-statement]').textContent=statementCandidate||'変換できる入力がありません。'
     find('[data-apply-statement]').disabled=!statementCandidate
@@ -289,9 +288,38 @@ export async function openManualRequirement(snapshot,file,range,store){
   }
   find('[data-apply-statement]').onclick=()=>{
     if(!statementCandidate||find('[data-conversion-preview]').hidden)return
+    checkpoint()
     form.elements.statement.value=statementCandidate
     invalidate();checkpoint()
     find('[data-status]').textContent='本文候補を適用しました。元の本文は「元に戻す」で復元できます。'
+  }
+  let structureCandidate=null
+  find('[data-parse-statement]').onclick=()=>{
+    const status=find('[data-conversion-status]')
+    find('[data-parse-preview]').hidden=true;structureCandidate=null
+    try{
+      const candidate=parseStatement(form.elements.statement.value)
+      if(form.elements.scope.value==='informative'&&candidate.acceptance.length)
+        throw Error('informative では受入条件を適用できません。')
+      const body=payload()
+      find('[data-current-structure]').textContent=JSON.stringify({condition:body.condition,acceptance:body.acceptance},null,2)
+      find('[data-parsed-structure]').textContent=JSON.stringify(candidate,null,2)
+      structureCandidate=candidate;find('[data-parse-preview]').hidden=false;status.textContent=''
+    }catch(error){status.textContent=error.message}
+  }
+  find('[data-apply-structure]').onclick=()=>{
+    if(!structureCandidate||find('[data-parse-preview]').hidden)return
+    checkpoint();restoring=true
+    form.elements.condition.value=structureCandidate.condition
+    find('[data-rows]').replaceChildren()
+    for(const item of structureCandidate.acceptance){
+      const row=addRow()
+      for(const key of ['id','condition','expected','timing','observables','exceptions'])
+        row.querySelector('[data-'+key+']').value=Array.isArray(item[key])?item[key].join(', '):item[key]
+    }
+    restoring=false
+    invalidate();checkpoint()
+    find('[data-conversion-status]').textContent='候補を適用しました。元の条件は「元に戻す」で復元できます。'
   }
   function payload(){
     const f=form.elements
