@@ -122,7 +122,7 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
-    if operation in ('reference-preview', 'reference-save'):
+    if operation in ('reference-preview', 'reference-save', 'reference-review-preview', 'reference-review', 'reference-trace'):
         import reference_workbench
         ledger = open_shard(root, dg, shard)
         if ledger is None:

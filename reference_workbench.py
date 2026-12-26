@@ -1,6 +1,7 @@
 """Build a source-bound reference inventory for a planner shard."""
 import json
 import re
+import copy
 
 import ai_task_planner as planner
 import planner_workbench as wb
@@ -78,8 +79,79 @@ def action(root, shard, db, operation, actor, reason, payload):
     _, scope = current_scope(root, shard['plan']['snapshotId'], shard['plan']['profileId'], shard['plan']['scopeId'])
     result = inventory(root, shard, scope)
     digest = planner.digest(result)
+    db.execute('CREATE TABLE IF NOT EXISTS reference_reviews '
+               '(inventory_digest TEXT NOT NULL, edge_id TEXT NOT NULL, version INTEGER NOT NULL, body TEXT NOT NULL, '
+               'actor TEXT NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(inventory_digest,edge_id,version))')
+    latest = {}
+    for edge_id, version, body in db.execute('SELECT edge_id,version,body FROM reference_reviews '
+                                            'WHERE inventory_digest=? ORDER BY version', (digest,)):
+        latest[edge_id] = (version, json.loads(body))
+    result['edges'] = [latest.get(e['referenceId'], (0, e))[1] for e in result['edges']]
+    result['coverage'] = rr.coverage(result['edges'], source_scan_complete=False)
     if operation == 'reference-preview':
-        return dict(result, previewDigest=digest)
+        return dict(result, previewDigest=digest, versions={k: v[0] for k, v in latest.items()})
+    if operation in ('reference-review-preview', 'reference-review'):
+        if not isinstance(payload, dict) or payload.get('inventoryDigest') != digest:
+            raise ValueError('reference inventory changed')
+        edge = next((e for e in result['edges'] if e['referenceId'] == payload.get('edgeId')), None)
+        if not edge:
+            raise ValueError('reference unavailable')
+        version = latest.get(edge['referenceId'], (0, None))[0]
+        changes = payload.get('changes')
+        allowed = {'resolutionState', 'semanticState', 'relationKind', 'applicabilityState', 'reviewState', 'targetCandidates'}
+        if not isinstance(changes, dict) or set(changes) - allowed:
+            raise ValueError('invalid review fields')
+        if 'targetCandidates' in changes and (not isinstance(changes['targetCandidates'], list) or
+                any(c not in edge['targetCandidates'] for c in changes['targetCandidates'])):
+            raise ValueError('target must come from indexed candidates')
+        if changes.get('resolutionState') == 'RESOLVED' and not changes.get('targetCandidates'):
+            raise ValueError('select a candidate target')
+        updated = rr.update_edge(copy.deepcopy(edge), {'id': actor, 'kind': 'HUMAN'}, **changes)
+        updated['history'][-1]['reason'] = reason
+        token = planner.digest([digest, version, updated, actor, reason])
+        if operation == 'reference-review-preview':
+            return dict(edge=updated, version=version, previewDigest=token)
+        if payload.get('previewDigest') != token:
+            raise ValueError('reference review preview changed')
+        db.execute('BEGIN IMMEDIATE')
+        try:
+            current = db.execute('SELECT MAX(version) FROM reference_reviews WHERE inventory_digest=? AND edge_id=?',
+                                 (digest, edge['referenceId'])).fetchone()[0] or 0
+            if current != version:
+                raise ValueError('reference was reviewed concurrently')
+            db.execute('INSERT INTO reference_reviews VALUES (?,?,?,?,?,?)',
+                       (digest, edge['referenceId'], version + 1, json.dumps(updated, ensure_ascii=False), actor, reason))
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+        return dict(edge=updated, version=version + 1)
+    if operation == 'reference-trace':
+        start, max_depth = payload.get('occurrenceId'), payload.get('maxDepth', 4)
+        if not isinstance(start, str) or type(max_depth) is not int or not 1 <= max_depth <= 20:
+            raise ValueError('invalid trace parameters')
+        by_source = {}
+        for edge in result['edges']:
+            by_source.setdefault(edge['sourceOccurrenceId'], []).append(edge)
+        queue, visited, paths, frontier, cycles = [(start, 0, [start])], set(), [], [], []
+        while queue:
+            oid, depth, path = queue.pop(0)
+            if oid in visited:
+                continue
+            visited.add(oid)
+            for edge in by_source.get(oid, []):
+                if edge['resolutionState'] != 'RESOLVED' or edge['reviewState'] != 'APPROVED':
+                    frontier.append(dict(referenceId=edge['referenceId'], reason='UNREVIEWED_OR_UNRESOLVED'))
+                    continue
+                target = edge['targetCandidates'][0]['occurrenceId']
+                paths.append(dict(referenceId=edge['referenceId'], path=path + [target]))
+                if target in path:
+                    cycles.append(path + [target])
+                elif depth + 1 >= max_depth:
+                    frontier.append(dict(referenceId=edge['referenceId'], occurrenceId=target, reason='DEPTH_LIMIT'))
+                else:
+                    queue.append((target, depth + 1, path + [target]))
+        return dict(visited=sorted(visited), paths=paths, cycles=cycles, frontier=frontier)
     if operation != 'reference-save' or not isinstance(payload, dict) or payload.get('previewDigest') != digest:
         raise ValueError('current reference preview required')
     db.execute('CREATE TABLE IF NOT EXISTS reference_inventories '

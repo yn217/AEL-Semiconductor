@@ -1,12 +1,31 @@
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import reference_workbench as rw
 
 
 class ReferenceWorkbenchTest(unittest.TestCase):
+    def test_reviewed_target_and_trace(self):
+        mention = dict(referenceKind='REF-002', mention='表 2-3', origin='EXPLICIT')
+        target = dict(documentId='d', revisionId='v', sourceId='d', occurrenceId='b', scope=None)
+        edge = rw.rr.make_edge('edge', 'scope', 'a', mention,
+            dict(targetCandidates=[target], resolutionState='AMBIGUOUS', availabilityState='AVAILABLE'))
+        inventory = dict(edges=[edge], scans=[], missing=[], coverage=rw.rr.coverage([edge], source_scan_complete=False))
+        shard = {'plan': {'snapshotId': 's', 'profileId': 'p', 'scopeId': 'scope'}}
+        db = sqlite3.connect(':memory:', isolation_level=None)
+        with patch('origin_workbench.current_scope', return_value=([], {})), patch('reference_workbench.inventory', return_value=inventory):
+            call = lambda op, payload: rw.action('.', shard, db, op, 'reviewer', 'checked', payload)
+            initial = call('reference-preview', {})
+            params = dict(inventoryDigest=initial['previewDigest'], edgeId='edge', changes={
+                'resolutionState': 'RESOLVED', 'targetCandidates': [target], 'reviewState': 'APPROVED'})
+            preview = call('reference-review-preview', params)
+            call('reference-review', dict(params, previewDigest=preview['previewDigest']))
+            trace = call('reference-trace', dict(occurrenceId='a', maxDepth=4))
+            self.assertEqual(trace['paths'][0]['path'], ['a', 'b'])
+
     def test_scope_inventory_includes_other_documents(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp) / '.sael' / 'coverage'

@@ -94,6 +94,9 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   dialog.insertAdjacentHTML('beforeend','<details><summary>章間参照の棚卸し</summary>'+
     '<p>現在の仕様範囲に含まれる文書から参照候補を抽出します。意味確認は未完了です。</p>'+
     '<button data-ref-preview>候補を確認</button> <button data-ref-save disabled>棚卸しを保存</button>'+
+    '<details><summary>参照のレビューと追跡</summary><select data-ref-op><option>reference-review-preview</option>'+
+    '<option>reference-review</option><option>reference-trace</option></select> <button data-ref-run>実行</button>'+
+    '<textarea data-ref-payload rows="6" style="width:100%"></textarea></details>'+
     '<pre data-ref-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
@@ -119,6 +122,19 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   }
   $('[data-ref-preview]').onclick=()=>referenceAction(false)
   $('[data-ref-save]').onclick=()=>referenceAction(true)
+  $('[data-ref-payload]').value=JSON.stringify({occurrenceId:'',maxDepth:4},null,2)
+  $('[data-ref-run]').onclick=async()=>{
+    try{
+      const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
+      if(!task||!runDigest||!actor||!reason)throw Error('実行台帳の状態取得、担当、理由が必要です')
+      const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
+        'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({
+        snapshot:snapshot.snapshotId,task,operation:$('[data-ref-op]').value,actor,reason,shardDigest:runDigest,
+        payload:JSON.parse($('[data-ref-payload]').value)})})
+      const body=await res.json();if(!res.ok)throw Error(body.message||'参照を処理できません')
+      $('[data-ref-result]').textContent=JSON.stringify(body.data,null,2)
+    }catch(e){$('[data-ref-result]').textContent=e.message}
+  }
   $('[data-gap-payload]').value=JSON.stringify({policy:{policyVersion:'1',modes:['BLIND_REVIEW','REVERSE_REVIEW'],
     perspectives:['REV-001','REV-002','REV-004']}},null,2)
   let gapPlan=null,gapOffset=0,gapTotal=0
