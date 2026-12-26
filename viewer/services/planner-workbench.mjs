@@ -43,7 +43,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<details><summary>原文側の未対応候補</summary><div data-ev-source></div></details>'+
     '<details><summary>手動 field リンク</summary><textarea data-ev-manual rows="5" style="width:100%"></textarea>'+
     '<button data-ev-add>リンク差分を確認</button></details>'+
-    '<pre data-ev-result></pre></details>')
+    '<div data-ev-comparison></div><pre data-ev-result></pre></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>要求なし・対象外の独立レビュー</summary>'+
     '<p>実行台帳で状態を取得し、担当と理由を入力してください。独立確認用の出力には初回判定を含めません。</p>'+
     '<label>否定義務 ID <input data-neg-id></label> <button data-neg-list>一覧・集計</button> '+
@@ -228,6 +228,19 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<section><strong>旧版原文</strong><pre data-ch-before style="max-height:24rem;overflow:auto;white-space:pre-wrap"></pre></section>'+
     '<section><strong>新版原文</strong><pre data-ch-after style="max-height:24rem;overflow:auto;white-space:pre-wrap"></pre></section></div>'+
     '<pre data-ch-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>SEC-029 評価 Workbench</summary>'+
+    '<p>正解、抽出 run、対応裁定をそれぞれ登録し、独立審査後に評価します。</p>'+
+    '<select data-ev-kind><option value="dataset">正解データ</option><option value="run">抽出 run</option>'+
+    '<option value="alignment">対応裁定</option></select> <label>入力 JSON <textarea data-ev-json rows="6" style="width:100%">{}</textarea></label>'+
+    '<button data-ev-preview>試算</button> <button data-ev-save disabled>登録</button> '+
+    '<label>ID <input data-ev-id style="width:24rem"></label> <button data-ev-rpreview>独立審査試算</button> '+
+    '<button data-ev-review disabled>審査保存</button> '+
+    '<select data-ev-action><option value="catalog">指標一覧</option><option value="history">履歴</option>'+
+    '<option value="candidates">対応候補</option><option value="score">採点</option><option value="compare">比較</option>'+
+    '<option value="detail">詳細ページ</option></select> <button data-ev-run>実行</button>'+
+    '<p data-ev-status role="status"></p><div style="max-height:22rem;overflow:auto"><table>'+
+    '<thead><tr><th>指標</th><th>値</th><th>分子 / 分母</th><th>状態</th></tr></thead><tbody data-ev-metrics></tbody></table></div>'+
+    '<pre data-ev-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -366,6 +379,60 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       }
     }catch(e){$('[data-ch-status]').textContent=e.message}
   }
+  let evToken=null
+  const evVal=k=>$('[data-ev-'+k+']').value.trim()
+  const evClear=()=>{evToken=null;for(const k of ['save','review'])$('[data-ev-'+k+']').disabled=true}
+  for(const k of ['kind','json','id'])$('[data-ev-'+k+']').oninput=evClear
+  const evShow=r=>{
+    if(r.id)$('[data-ev-id]').value=r.id
+    if(r.reportId)$('[data-ev-id]').value=r.reportId
+    const metrics=r.report?.metrics
+    const comparison=$('[data-ev-comparison]');comparison.replaceChildren()
+    for(const g of r.groups||[]){
+      const row=document.createElement('p'),rec=g.metrics['EVAL-001'],prec=g.metrics['EVAL-002']
+      row.textContent=g.configuration.variant+' · '+g.configuration.modelProfile+' · '+g.runs+' run · '
+      for(const [label,m] of [['Recall',rec],['Precision',prec]]){
+        const tag=document.createElement('span');tag.textContent=label+' '+(m.mean==null?'—':(100*m.mean).toFixed(1)+'%')+' · '
+        row.append(tag)
+      };comparison.append(row)
+    }
+    const body=$('[data-ev-metrics]');body.replaceChildren()
+    if(metrics)for(const [id,m] of Object.entries(metrics)){
+      const tr=document.createElement('tr'),v=document.createElement('td')
+      for(const x of [id]){const td=document.createElement('td');td.textContent=x;tr.append(td)}
+      if(m.value!=null){const bar=document.createElement('progress');bar.max=1;bar.value=m.value;v.append(bar,' '+(100*m.value).toFixed(1)+'%')}
+      else v.textContent='—'
+      tr.append(v)
+      for(const x of [(m.numerator??'—')+' / '+(m.denominator??'—'),m.state]){
+        const td=document.createElement('td');td.textContent=x;tr.append(td)
+      };body.append(tr)
+    }
+    $('[data-ev-status]').textContent='取得完了'
+    $('[data-ev-result]').textContent=JSON.stringify(r,null,2)
+  }
+  const evRun=(k,fn)=>{$('[data-ev-'+k+']').onclick=async()=>{try{await fn()}catch(e){$('[data-ev-status]').textContent=e.message}}}
+  evRun('preview',async()=>{
+    evClear();const kind=evVal('kind'),data=JSON.parse(evVal('json'))
+    const r=await graphRequest('eval-'+kind+'-preview',data);evShow(r)
+    evToken={kind,data,digest:r.previewDigest};$('[data-ev-save]').disabled=false
+  })
+  evRun('save',async()=>{
+    if(!evToken)throw Error('先に試算してください')
+    const t=evToken;evClear();evShow(await graphRequest('eval-'+t.kind+'-save',{body:t.data,previewDigest:t.digest}))
+  })
+  evRun('rpreview',async()=>{
+    evClear();const data={kind:evVal('kind'),id:evVal('id')}
+    const r=await graphRequest('eval-review-preview',data);evShow(r)
+    evToken={data,digest:r.previewDigest};$('[data-ev-review]').disabled=false
+  })
+  evRun('review',async()=>{
+    if(!evToken)throw Error('先に審査試算してください')
+    const t=evToken;evClear();evShow(await graphRequest('eval-review',{...t.data,previewDigest:t.digest}))
+  })
+  evRun('run',async()=>{
+    const op=evVal('action'),data=JSON.parse(evVal('json'))
+    evShow(await graphRequest('eval-'+op,data))
+  })
   const covId=()=> $('[data-cov-id]').value.trim()
   function covRun(selector,fn){$(selector).onclick=async()=>{try{await fn()}catch(e){$('[data-cov-status]').textContent=e.message}}}
   function covShow(r){
