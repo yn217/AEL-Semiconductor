@@ -66,6 +66,7 @@ def main(argv=None):
     ap.add_argument("--old-domains", help="JSON file with declared domains")
     ap.add_argument("--new-domains", help="JSON file with declared domains")
     ap.add_argument("--format", choices=("text", "json"), default="text")
+    ap.add_argument("--record", help="Create a new versioned JSON evidence record; never overwrite")
     args = ap.parse_args(argv)
 
     def domains(path):
@@ -81,8 +82,24 @@ def main(argv=None):
     except (ValueError, OSError) as exc:
         print(f"error: {exc}", file=__import__("sys").stderr)
         return 2
+    if args.record:
+        try:
+            write_record(args.record, report)
+        except OSError as exc:
+            print(f"error: {exc}", file=__import__("sys").stderr)
+            return 2
     print(json.dumps(report, indent=2, sort_keys=True) if args.format == "json" else render_text(report))
     return 0
+
+
+def write_record(path, report):
+    """Write immutable-by-convention evidence without replacing an existing file."""
+    record = {"schema": "ip-compat-record/v1", "report": report,
+              "reportDigest": release_digest(report),
+              "reviewStatus": "pending"}
+    with open(path, "x", encoding="utf-8", newline="\n") as stream:
+        json.dump(record, stream, ensure_ascii=False, indent=2, sort_keys=True)
+        stream.write("\n")
 
 
 def release_digest(release):

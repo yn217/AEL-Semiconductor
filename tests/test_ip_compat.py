@@ -29,6 +29,20 @@ def variant(**edit):
 
 
 class IpCompatTest(unittest.TestCase):
+    def test_record_is_versioned_and_never_overwrites(self):
+        report = compare_releases(A, variant())
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "record.json"
+            ip_compat.write_record(path, report)
+            original = path.read_bytes()
+            record = json.loads(original)
+            self.assertEqual(record["schema"], "ip-compat-record/v1")
+            self.assertEqual(record["reportDigest"], ip_compat.release_digest(record["report"]))
+            self.assertEqual(record["reviewStatus"], "pending")
+            with self.assertRaises(FileExistsError):
+                ip_compat.write_record(path, report)
+            self.assertEqual(path.read_bytes(), original)
+
     def test_identical_content_new_release_is_scoped_only(self):
         r = compare_releases(A, variant())
         self.assertEqual(r["status"], "compatible_scoped")

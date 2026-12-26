@@ -19,3 +19,10 @@ CatalogEntry {ipId,releaseRefs,publicInterfaceRefs,legalProfileRefs,licenseRef,a
 共通FIFO release AのDEPTH=8を製品Xが8、製品Yが16へ変更する仮例。新release Bでdefault=12ならXは12候補、Yは競合候補。DEPTH=16/12は既存FIFO保証範囲の拡張を意味しない。別製品がAにpinされたままなら現行証跡を変更しない。新releaseのreset/受付規則変更は統合義務も再評価。
 ## 10. 受入
 合成scalar三者比較と依存閉包のみ簡易確認。実Git複数repo解決、意味比較、互換性証明、証跡転用、独立gold未実施。
+
+### 版付きインターフェース比較の記録
+`python ip_compat.py --old-project OLD --new-project NEW --module MODULE --old-release A --new-release B --record compatibility.json`
+で比較結果を新規ファイルに記録する。既存ファイルは上書きしない。明示したドメイン定義は
+`--old-domains` と `--new-domains` で指定できる。未指定の軸は unknown として扱う。
+記録は入力記述の digest、比較結果の digest、未審査状態を保持する。プロトコルやタイミング等の
+互換性証明と自動置換は行わない。
