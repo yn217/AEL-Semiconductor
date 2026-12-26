@@ -11,6 +11,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class NumericTests(unittest.TestCase):
+    def test_minimum_negative_width_and_invalid_vectors(self):
+        self.assertEqual(dn.required_width(-2, -2), (2, True))
+        self.assertEqual(dn.required_width(-1, -1), (1, True))
+        with self.assertRaises(ValueError):
+            dn.signed_range(8, None)
+        for values in ([], [(128, 1)], [(True, 1)]):
+            with self.assertRaises(ValueError):
+                dn.check_sum_of_products(8, 1, 16, values)
+
     def test_mac_int8(self):
         r = dn.mac_required_width(8, True, 8, True, 4)
         self.assertEqual(r["sumRange"][1], 65536)

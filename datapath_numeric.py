@@ -27,7 +27,7 @@ def required_width(lo, hi):
         return None
     if lo >= 0:
         return (max(hi.bit_length(), 1), False)
-    return (max((-lo - 1).bit_length(), hi.bit_length()) + 1, True)
+    return (max((-lo - 1).bit_length(), max(hi, 0).bit_length()) + 1, True)
 
 
 def product_range(a, b):
@@ -131,9 +131,9 @@ def stage_values(math_value, stages):
 
 
 def signed_range(width, signed=True):
-    if not _is_int(width) or width < 1:
-        raise ValueError("width must be a positive integer")
-    return range_of(width, bool(signed))
+    if not _is_int(width) or width < 1 or type(signed) is not bool:
+        raise ValueError("width must be positive and signed must be boolean")
+    return range_of(width, signed)
 
 
 def sum_of_products_width(operand_width, terms, signed=True):
@@ -156,6 +156,10 @@ def round_shift_nearest_even(value, shift):
 def check_sum_of_products(operand_width, terms, accumulator_width, values):
     """Compare an accumulator width and mathematical sum for a vector."""
     needed = sum_of_products_width(operand_width, terms)
+    lo_operand, hi_operand = signed_range(operand_width)
+    if (len(values) != terms or any(not isinstance(pair, (tuple, list)) or len(pair) != 2 or
+            any(not _is_int(v) or not lo_operand <= v <= hi_operand for v in pair) for pair in values)):
+        raise ValueError("values must contain exactly terms signed operand pairs within width")
     total = sum(a * b for a, b in values)
     lo, hi = signed_range(accumulator_width)
     return {"status": "pass" if lo <= total <= hi and accumulator_width >= needed else "fail",
