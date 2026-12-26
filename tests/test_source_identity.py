@@ -1,6 +1,8 @@
 import sys
 import tempfile
 import unittest
+import uuid
+from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -228,6 +230,16 @@ class TableAndIdentityTest(unittest.TestCase):
 
 
 class LedgerTest(unittest.TestCase):
+    def test_occurrence_id_collision_before_insert_is_retried(self):
+        f = Fixture(self)
+        real_uuid = uuid.uuid4
+        repeated = iter([uuid.UUID(int=1), uuid.UUID(int=1)])
+        def next_uuid():
+            return next(repeated, None) or real_uuid()
+        with patch.object(si.uuid, "uuid4", side_effect=next_uuid):
+            f.commit("REV-A", doc(self.rows))
+        self.assertEqual(f.ledger.db.execute("SELECT COUNT(*) FROM occurrences").fetchone()[0], 3)
+
     rows = [("S", "SECTION", "Reset", None), ("P1", "PARAGRAPH", "Reset中はWrite要求を受理しない。", "S"),
             ("P2", "PARAGRAPH", "other", "S")]
 

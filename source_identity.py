@@ -83,11 +83,12 @@ def _depths(elements):
     by_id = {e["local_id"]: e for e in elements}
     depth = {}
     for e in elements:
-        chain, cur = [], e
+        chain, visiting, cur = [], set(), e
         while cur is not None and cur["local_id"] not in depth:
-            if cur["local_id"] in chain:
+            if cur["local_id"] in visiting:
                 raise Conflict("parent cycle at " + cur["local_id"])
             chain.append(cur["local_id"])
+            visiting.add(cur["local_id"])
             cur = by_id.get(cur["parent"])
         base = depth[cur["local_id"]] if cur is not None else -1
         for lid in reversed(chain):
@@ -383,10 +384,11 @@ class SourceLedger:
     def close(self):
         self.db.close()
 
-    def _new_id(self, prefix, table, column):
+    def _new_id(self, prefix, table, column, reserved=None):
         while True:
             value = prefix + uuid.uuid4().hex
-            if not self.db.execute("SELECT 1 FROM %s WHERE %s=?" % (table, column), (value,)).fetchone():
+            if (not reserved or value not in reserved) and not self.db.execute(
+                    "SELECT 1 FROM %s WHERE %s=?" % (table, column), (value,)).fetchone():
                 return value
 
     def revision(self, document_id, revision_id, manifest):
@@ -459,12 +461,14 @@ class SourceLedger:
                 raise Conflict("revision state changed since preview; re-preview")
             old_by = {e["local_id"]: e for e in self.elements(doc, *old_rev)} if old_rev else {}
             new_by = {e["local_id"]: e for e in new_elements}
-            occ = {}
+            occ, reserved = {}, set()
             for e in new_elements:
-                occ[e["local_id"]] = self._new_id("OCC-", "occurrences", "occurrence_id")
-            old_occ = {k: r["occurrence_id"] for k, r in ((e["local_id"], self.db.execute(
-                "SELECT occurrence_id FROM occurrences WHERE document_id=? AND revision_id=? AND manifest_digest=? AND local_id=?",
-                (doc, old_rev[0], old_rev[1], e["local_id"])).fetchone()) for e in old_by.values())} if old_rev else {}
+                oid = self._new_id("OCC-", "occurrences", "occurrence_id", reserved)
+                reserved.add(oid)
+                occ[e["local_id"]] = oid
+            old_occ = dict(self.db.execute(
+                "SELECT local_id, occurrence_id FROM occurrences "
+                "WHERE document_id=? AND revision_id=? AND manifest_digest=?", (doc, *old_rev))) if old_rev else {}
             source_of = {}
 
             def new_source(local):
