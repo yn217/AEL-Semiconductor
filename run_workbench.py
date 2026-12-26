@@ -204,7 +204,7 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
         from origin_workbench import current_scope
         _, scope = current_scope(root, snapshot, profile, shard['plan']['scopeId'])
         return semantic_graph_workbench.action(root, scope, operation, actor, reason, payload or {})
-    if operation in ('reference-preview', 'reference-save', 'reference-review-preview', 'reference-review', 'reference-trace'):
+    if operation in ('reference-preview', 'reference-save', 'reference-review-preview', 'reference-review', 'reference-trace', 'reference-detail'):
         import reference_workbench
         ledger = open_shard(root, dg, shard)
         if ledger is None:

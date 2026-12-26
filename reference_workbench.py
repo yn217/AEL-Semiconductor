@@ -173,6 +173,29 @@ def action(root, shard, db, operation, actor, reason, payload):
     result['coverage'] = rr.coverage(result['edges'], source_scan_complete=False)
     if operation == 'reference-preview':
         return dict(result, previewDigest=digest, versions={k: v[0] for k, v in latest.items()})
+    if operation == 'reference-detail':
+        edge = next((e for e in result['edges'] if e['referenceId'] == payload.get('edgeId')), None)
+        if not edge:
+            raise ValueError('reference unavailable')
+        path = check_relative_path(root, '.sael/coverage/identity.sqlite3')
+        for suffix in ('-wal', '-shm'):
+            check_relative_path(root, '.sael/coverage/identity.sqlite3' + suffix)
+        identity = wb.readonly(path)
+        try:
+            def source_text(oid, revision, doc):
+                row = identity.execute('SELECT text,content_hash FROM occurrences WHERE occurrence_id=? '
+                    'AND revision_id=? AND document_id=?', (oid, revision, doc)).fetchone()
+                return dict(occurrenceId=oid, revisionId=revision, documentId=doc,
+                            text=row[0] if row else None, digest=row[1] if row else None)
+            row = identity.execute('SELECT document_id FROM occurrences WHERE occurrence_id=? '
+                'AND revision_id=? AND content_hash=?', (edge['sourceOccurrenceId'], edge['sourceRevisionId'],
+                                                         edge['sourceDigest'])).fetchone()
+            source = source_text(edge['sourceOccurrenceId'], edge['sourceRevisionId'], row[0] if row else None)
+            targets = [source_text(c['occurrenceId'], c['revisionId'], c['documentId'])
+                       for c in edge.get('indexedCandidates', [])]
+            return dict(edge=edge, source=source, targets=targets, inventoryDigest=digest)
+        finally:
+            identity.close()
     if operation in ('reference-review-preview', 'reference-review'):
         if not isinstance(payload, dict) or payload.get('inventoryDigest') != digest:
             raise ValueError('reference inventory changed')
@@ -210,31 +233,8 @@ def action(root, shard, db, operation, actor, reason, payload):
             raise
         return dict(edge=updated, version=version + 1)
     if operation == 'reference-trace':
-        start, max_depth = payload.get('occurrenceId'), payload.get('maxDepth', 4)
-        if not isinstance(start, str) or type(max_depth) is not int or not 1 <= max_depth <= 20:
-            raise ValueError('invalid trace parameters')
-        by_source = {}
-        for edge in result['edges']:
-            by_source.setdefault(edge['sourceOccurrenceId'], []).append(edge)
-        queue, visited, paths, frontier, cycles = [(start, 0, [start])], set(), [], [], []
-        while queue:
-            oid, depth, path = queue.pop(0)
-            if oid in visited:
-                continue
-            visited.add(oid)
-            for edge in by_source.get(oid, []):
-                if edge['resolutionState'] != 'RESOLVED' or edge['reviewState'] != 'APPROVED':
-                    frontier.append(dict(referenceId=edge['referenceId'], reason='UNREVIEWED_OR_UNRESOLVED'))
-                    continue
-                target = edge['targetCandidates'][0]['occurrenceId']
-                paths.append(dict(referenceId=edge['referenceId'], path=path + [target]))
-                if target in path:
-                    cycles.append(path + [target])
-                elif depth + 1 >= max_depth:
-                    frontier.append(dict(referenceId=edge['referenceId'], occurrenceId=target, reason='DEPTH_LIMIT'))
-                else:
-                    queue.append((target, depth + 1, path + [target]))
-        return dict(visited=sorted(visited), paths=paths, cycles=cycles, frontier=frontier)
+        return rr.trace_reviewed(result['edges'], payload.get('occurrenceId'),
+                                 payload.get('maxDepth', 4), payload.get('maxEdges', 10000))
     if operation != 'reference-save' or not isinstance(payload, dict) or payload.get('previewDigest') != digest:
         raise ValueError('current reference preview required')
     db.execute('CREATE TABLE IF NOT EXISTS reference_inventories '

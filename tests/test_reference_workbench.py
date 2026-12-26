@@ -8,6 +8,29 @@ import reference_workbench as rw
 
 
 class ReferenceWorkbenchTest(unittest.TestCase):
+    def test_reviewed_trace_preserves_diamond_cycles_and_limits(self):
+        import reference_resolution as rr
+        def edge(a, b):
+            return dict(referenceId=a+b, sourceOccurrenceId=a, targetCandidates=[dict(occurrenceId=b)],
+                        resolutionState='RESOLVED', reviewState='APPROVED',
+                        relationKind='DEPENDS_ON', applicabilityState='TRUE')
+        edges = [edge('A', 'B'), edge('A', 'C'), edge('B', 'D'), edge('C', 'D'), edge('D', 'B')]
+        result = rr.trace_reviewed(edges, 'A')
+        self.assertEqual(result['cycles'], [['B', 'D']])
+        self.assertEqual([p['path'] for p in result['paths'] if p['path'][-1] == 'D'],
+                         [['A', 'B', 'D'], ['A', 'C', 'D']])
+        limited = rr.trace_reviewed(edges, 'A', max_depth=1)
+        self.assertTrue(all(f['reason'] == 'DEPTH_LIMIT' for f in limited['frontier']))
+        self.assertTrue(rr.trace_reviewed(edges, 'A', max_edges=2)['frontier'])
+
+    def test_external_standard_requires_provided_source(self):
+        import reference_resolution as rr
+        mentions = rr.extract_references(dict(text='IEEE 1800-2023 と ISO 26262-1:2018 を参照'))
+        external = [m for m in mentions if m['referenceKind'] == 'REF-018']
+        self.assertEqual([m['external']['edition'] for m in external], ['2023', '2018'])
+        self.assertEqual(rr.resolve(external[0], 'doc', {})['availabilityState'], 'MISSING')
+        self.assertEqual(external[0]['external']['access'], 'NOT_VERIFIED')
+
     def test_implicit_reset_candidates_remain_pending(self):
         docs = {'d': dict(revisionId='v', elements=[
             dict(kind='section', occurrenceId='a', sourceId='d', text='共通Reset仕様に従う'),
@@ -77,6 +100,15 @@ class ReferenceWorkbenchTest(unittest.TestCase):
             result = rw.inventory(tmp, {'plan': {'scopeId':'S'}, 'occurrenceRefs':{}}, scope)
             self.assertEqual(result['edges'][0]['targetCandidates'][0]['occurrenceId'], 'b')
             self.assertEqual(result['edges'][0]['resolutionState'], 'AMBIGUOUS')
+            from unittest.mock import patch
+            shard = dict(plan=dict(scopeId='S', snapshotId='V', profileId='P'), occurrenceRefs={})
+            ledger = sqlite3.connect(':memory:', isolation_level=None)
+            with patch('origin_workbench.current_scope', return_value=([], scope)):
+                detail = rw.action(tmp, shard, ledger, 'reference-detail', 'reviewer', 'test',
+                                   dict(edgeId=result['edges'][0]['referenceId']))
+            self.assertEqual(detail['source']['text'], '表 2-3 を参照')
+            self.assertEqual(detail['targets'][0]['text'], '表 2-3 Reset')
+            ledger.close()
 
     def test_inventory_retains_missing_and_unconfirmed_target(self):
         with tempfile.TemporaryDirectory() as tmp:

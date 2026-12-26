@@ -37,6 +37,9 @@ class CoverageBrowserTest(unittest.TestCase):
             project = Path(tmp) / "project"
             shutil.copytree(bench.ROOT / "examples/sync_fifo", project,
                             ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))
+            if os.environ.get("SAEL_REFERENCE_SCREENSHOT_DIR"):
+                with (project / "specs/fifo.md").open("a", encoding="utf-8") as source:
+                    source.write("\n\n第 3 章を参照。\n")
             server, model = bench.build(project, tmp)
             try:
                 doc = inspect(project, "specs/fifo.md")
@@ -648,6 +651,33 @@ class CoverageBrowserTest(unittest.TestCase):
                             planner.locator("[data-gap-run]").click()
                             planner.locator("[data-gap-source]").filter(has_text="locatorRef").wait_for()
                             page.screenshot(path=str(out / "gap-dark.jpg"), type="jpeg", quality=80)
+                        if os.environ.get("SAEL_REFERENCE_SCREENSHOT_DIR"):
+                            out = Path(os.environ["SAEL_REFERENCE_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            planner.get_by_text("章間参照の棚卸し", exact=True).click()
+                            planner.locator("[data-ref-preview]").click()
+                            planner.locator("[data-ref-rows] tr").first.wait_for()
+                            planner.locator("[data-ref-rows] tr").first.click()
+                            planner.locator("[data-ref-source]").filter(has_text="第 3 章").wait_for()
+                            self.assertTrue(planner.locator("[data-ref-target]").inner_text())
+                            page.screenshot(path=str(out / "references-first.jpg"), type="jpeg", quality=80)
+                            planner.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.locator("#ai-planner-open").click()
+                            planner.locator("tbody tr").filter(has_text="PLANNED").first.click()
+                            if not planner.locator("[data-run-load]").is_visible():
+                                planner.get_by_text("永続実行台帳・再開", exact=True).click()
+                            planner.locator("[data-run-load]").click()
+                            planner.locator("[data-run-summary]").filter(has_text="PARTIAL").wait_for()
+                            if not planner.locator("[data-ref-preview]").is_visible():
+                                planner.get_by_text("章間参照の棚卸し", exact=True).click()
+                            planner.locator("[data-ref-preview]").click()
+                            planner.locator("[data-ref-rows] tr").first.wait_for()
+                            planner.locator("[data-ref-rows] tr").first.click()
+                            planner.locator("[data-ref-source]").filter(has_text="第 3 章").wait_for()
+                            page.screenshot(path=str(out / "references-second.jpg"), type="jpeg", quality=80)
                     finally:
                         browser.close()
             finally:

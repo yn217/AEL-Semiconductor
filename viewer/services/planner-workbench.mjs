@@ -103,8 +103,12 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   dialog.insertAdjacentHTML('beforeend','<details><summary>章間参照の棚卸し</summary>'+
     '<p>現在の仕様範囲に含まれる文書から参照候補を抽出します。意味確認は未完了です。</p>'+
     '<button data-ref-preview>候補を確認</button> <button data-ref-save disabled>棚卸しを保存</button>'+
+    '<p data-ref-coverage></p><nav><button data-ref-prev>前へ</button> <span data-ref-count></span> <button data-ref-next>次へ</button></nav>'+
+    '<div style="max-height:16rem;overflow:auto"><table><thead><tr><th>参照元</th><th>参照</th><th>解決</th><th>レビュー</th></tr></thead><tbody data-ref-rows></tbody></table></div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section><h4>参照元</h4><pre data-ref-source></pre></section>'+
+    '<section><h4>参照先候補</h4><pre data-ref-target></pre></section></div>'+
     '<details><summary>参照のレビューと追跡</summary><select data-ref-op><option>reference-review-preview</option>'+
-    '<option>reference-review</option><option>reference-trace</option></select> <button data-ref-run>実行</button>'+
+    '<option>reference-review</option><option>reference-trace</option><option>reference-detail</option></select> <button data-ref-run>実行</button>'+
     '<textarea data-ref-payload rows="6" style="width:100%"></textarea></details>'+
     '<pre data-ref-result></pre></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>意味グラフ・資源探索</summary>'+
@@ -866,6 +870,30 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const r=await graphRequest('graph-review',graphReview);graphReview=null;graphDigest=r.digest
     $('[data-graph-review]').disabled=true;return r
   })
+  let referenceRows=[],referenceOffset=0,referenceSelection=null
+  function renderReferences(){
+    const rows=$('[data-ref-rows]');rows.replaceChildren()
+    $('[data-ref-count]').textContent=referenceRows.length ?
+      (referenceOffset+1)+'–'+Math.min(referenceOffset+50,referenceRows.length)+' / '+referenceRows.length : '0'
+    for(const edge of referenceRows.slice(referenceOffset,referenceOffset+50)){
+      const tr=document.createElement('tr');tr.tabIndex=0
+      tr.setAttribute('aria-selected',String(referenceSelection===edge.referenceId))
+      for(const value of [edge.sourceOccurrenceId,edge.mention,edge.resolutionState,edge.reviewState]){
+        const td=document.createElement('td');td.textContent=value;tr.append(td)
+      }
+      const select=()=>{
+        referenceSelection=edge.referenceId
+        $('[data-ref-op]').value='reference-detail'
+        $('[data-ref-payload]').value=JSON.stringify({edgeId:edge.referenceId},null,2)
+        $('[data-ref-run]').click()
+        for(const row of rows.children)row.setAttribute('aria-selected',String(row===tr))
+      }
+      tr.onclick=select;tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select()}}
+      rows.append(tr)
+    }
+  }
+  $('[data-ref-prev]').onclick=()=>{referenceOffset=Math.max(0,referenceOffset-50);renderReferences()}
+  $('[data-ref-next]').onclick=()=>{if(referenceOffset+50<referenceRows.length){referenceOffset+=50;renderReferences()}}
   async function referenceAction(save){
     try{
       const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
@@ -876,7 +904,13 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         shardDigest:runDigest,payload:save?{previewDigest:referenceDigest}:null})})
       const body=await res.json();if(!res.ok)throw Error(body.message||'参照を取得できません')
       referenceDigest=save?null:body.data.previewDigest;$('[data-ref-save]').disabled=!referenceDigest
-      $('[data-ref-result]').textContent=JSON.stringify(body.data,null,2)
+      if(!save){
+        referenceRows=body.data.edges||[];referenceOffset=0;referenceSelection=null;renderReferences()
+        const c=body.data.coverage
+        $('[data-ref-coverage]').textContent='分母 '+c.denominatorState+' · 発見 '+c.discovered+
+          ' · 未解決 '+c.unresolved.length+' · 適用不明 '+c.unknownApplicability.length
+      }
+      $('[data-ref-result]').textContent=JSON.stringify(save?body.data:{previewDigest:referenceDigest,missing:body.data.missing},null,2)
     }catch(e){referenceDigest=null;$('[data-ref-save]').disabled=true;$('[data-ref-result]').textContent=e.message}
   }
   $('[data-ref-preview]').onclick=()=>referenceAction(false)
@@ -891,7 +925,15 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         snapshot:snapshot.snapshotId,task,operation:$('[data-ref-op]').value,actor,reason,shardDigest:runDigest,
         payload:JSON.parse($('[data-ref-payload]').value)})})
       const body=await res.json();if(!res.ok)throw Error(body.message||'参照を処理できません')
-      $('[data-ref-result]').textContent=JSON.stringify(body.data,null,2)
+      if($('[data-ref-op]').value==='reference-detail'){
+        const d=body.data
+        $('[data-ref-source]').textContent=d.source.text??'原文を取得できません'
+        $('[data-ref-target]').textContent=JSON.stringify(d.targets.length?d.targets:d.edge.external||d.edge.targetCandidates,null,2)
+        $('[data-ref-op]').value='reference-review-preview'
+        $('[data-ref-payload]').value=JSON.stringify({inventoryDigest:d.inventoryDigest,
+          edgeId:d.edge.referenceId,changes:{}},null,2)
+        $('[data-ref-result]').textContent=JSON.stringify(d.edge,null,2)
+      }else $('[data-ref-result]').textContent=JSON.stringify(body.data,null,2)
     }catch(e){$('[data-ref-result]').textContent=e.message}
   }
   $('[data-gap-payload]').value=JSON.stringify({policy:{policyVersion:'1',modes:['BLIND_REVIEW','REVERSE_REVIEW'],

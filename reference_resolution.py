@@ -5,6 +5,7 @@ Similarity search only produces candidates; nothing here promotes an implicit
 relation to a formal spec or sets APPROVED on behalf of AI.
 """
 import re
+from collections import deque
 
 RESOLUTION = frozenset({"PENDING", "RESOLVED", "AMBIGUOUS", "NOT_FOUND", "SEARCH_INCOMPLETE", "STALE"})
 AVAILABILITY = frozenset({"AVAILABLE", "MISSING", "ACCESS_DENIED", "UNSUPPORTED", "UNREADABLE"})
@@ -23,6 +24,7 @@ _EXPLICIT = (
     ("REF-005", "footnote", re.compile(r"脚注\s*([A-Za-z0-9]+)")),
     ("REF-001", "section", re.compile(r"(?:第\s*)?(\d+(?:\.\d+)*)\s*(?:章|節)")),
     ("REF-001", "section", re.compile(r"(?:section|clause)\s+(\d+(?:\.\d+)*)", re.I)),
+    ("REF-018", "external", re.compile(r"\b(IEEE\s+\d+(?:\.\d+)?(?:-\d{4})?|ISO(?:/IEC)?\s+\d+(?:-\d+)?(?::\d{4})?|IEC\s+\d+(?:-\d+)?(?::\d{4})?)\b", re.I)),
 )
 # Natural-language mentions are candidates only: label is a keyword to look up.
 _IMPLICIT = (
@@ -45,8 +47,13 @@ def extract_references(element):
     found = []
     for kind, ekind, pat in _EXPLICIT:
         for m in pat.finditer(text):
-            found.append({"referenceKind": kind, "targetElementKind": ekind, "label": m.group(1),
-                          "mention": m.group(0), "origin": "EXPLICIT", "start": m.start(), "end": m.end()})
+            mention = {"referenceKind": kind, "targetElementKind": ekind, "label": m.group(1),
+                       "mention": m.group(0), "origin": "EXPLICIT", "start": m.start(), "end": m.end()}
+            if ekind == "external":
+                version = re.search(r"(?:-|:)(\d{4})$", m.group(1))
+                mention["external"] = dict(designation=m.group(1), edition=version.group(1) if version else None,
+                                           publisher=m.group(1).split()[0].upper(), access="NOT_VERIFIED")
+            found.append(mention)
     for kind, word in _IMPLICIT:
         for match in re.finditer(re.escape(word), text):
             found.append({"referenceKind": kind, "targetElementKind": None, "label": word,
@@ -71,6 +78,9 @@ def resolve(mention, source_doc_id, index, *, revision_constraint=None, scope=No
     if mention["origin"] == "CANDIDATE":
         return {"targetCandidates": [], "resolutionState": "PENDING", "availabilityState": "AVAILABLE",
                 "reason": "implicit mention needs candidate search/review"}
+    if mention.get("targetElementKind") == "external":
+        return dict(targetCandidates=[], resolutionState="PENDING", availabilityState="MISSING",
+                    reason="external source not provided")
     if mention["referenceKind"] in unreadable_regions:
         return {"targetCandidates": [], "resolutionState": "PENDING", "availabilityState": "UNREADABLE",
                 "reason": "unparsed region"}
@@ -109,6 +119,8 @@ def make_edge(edge_id, scope_id, source_occurrence_id, mention, resolution, *, e
         "applicabilityState": "UNKNOWN", "evidenceRefs": list(evidence_refs), "reviewState": "PENDING",
         "history": [],
     }
+    if mention.get("external"):
+        edge["external"] = mention["external"]
     validate_edge(edge)
     return edge
 
@@ -140,6 +152,77 @@ def update_edge(edge, actor, **changes):
     edge.update(changes)
     edge["history"].append({"actor": actor.get("id"), "before": before, "after": dict(changes)})
     return edge
+
+
+def trace_reviewed(edges, start, max_depth=4, max_edges=10000):
+    """Trace reviewed edges, retaining alternate incoming paths and bounded frontiers."""
+    if not isinstance(start, str) or type(max_depth) is not int or not 1 <= max_depth <= 20:
+        raise ValueError('invalid trace parameters')
+    if type(max_edges) is not int or not 1 <= max_edges <= 10000:
+        raise ValueError('invalid trace edge limit')
+    by_source = {}
+    for edge in edges:
+        by_source.setdefault(edge['sourceOccurrenceId'], []).append(edge)
+    queue = deque([(start, [start])])
+    visited, paths, frontier, graph = set(), [], [], {}
+    count = 0
+    while queue:
+        oid, path = queue.popleft()
+        if oid in visited:
+            continue
+        visited.add(oid)
+        for edge in by_source.get(oid, ()):
+            if count >= max_edges:
+                frontier.append(dict(occurrenceId=oid, referenceId=edge['referenceId'],
+                                     reason='EDGE_LIMIT'))
+                frontier.extend(dict(occurrenceId=q[0], reason='EDGE_LIMIT') for q in queue)
+                queue.clear()
+                break
+            count += 1
+            if edge['resolutionState'] != 'RESOLVED' or edge['reviewState'] != 'APPROVED':
+                frontier.append(dict(referenceId=edge['referenceId'], reason='UNREVIEWED_OR_UNRESOLVED'))
+                continue
+            target = edge['targetCandidates'][0]['occurrenceId']
+            paths.append(dict(referenceId=edge['referenceId'], path=path + [target],
+                              relationKind=edge.get('relationKind'), applicability=edge.get('applicabilityState')))
+            graph.setdefault(oid, set()).add(target)
+            if target not in visited:
+                if len(path) >= max_depth + 1:
+                    frontier.append(dict(referenceId=edge['referenceId'], occurrenceId=target, reason='DEPTH_LIMIT'))
+                else:
+                    queue.append((target, path + [target]))
+    # Iterative Kosaraju keeps deep graphs off the Python call stack.
+    reverse = {}
+    for source, targets in graph.items():
+        reverse.setdefault(source, set())
+        for target in targets:
+            reverse.setdefault(target, set()).add(source)
+    seen, order = set(), []
+    for root in sorted(reverse):
+        stack = [(root, False)]
+        while stack:
+            node, expanded = stack.pop()
+            if expanded:
+                order.append(node)
+            elif node not in seen:
+                seen.add(node)
+                stack.append((node, True))
+                stack.extend((t, False) for t in sorted(graph.get(node, ()), reverse=True) if t not in seen)
+    seen, components = set(), []
+    for root in reversed(order):
+        if root in seen:
+            continue
+        component, stack = [], [root]
+        while stack:
+            node = stack.pop()
+            if node in seen:
+                continue
+            seen.add(node)
+            component.append(node)
+            stack.extend(reverse.get(node, ()))
+        if len(component) > 1 or root in graph.get(root, ()):
+            components.append(sorted(component))
+    return dict(visited=sorted(visited), paths=paths, cycles=components, frontier=frontier)
 
 
 def trace(documents, start_occurrence_id, *, max_depth, scope_id="SCOPE", revision_constraints=None):
