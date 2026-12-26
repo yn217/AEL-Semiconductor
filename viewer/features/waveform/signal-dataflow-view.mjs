@@ -1,10 +1,10 @@
 // DOM view for the signal path overlay (docs/75 §6.3). Renders lists only; it never draws wiring.
-import {overlayPath,editorConnection} from './signal-dataflow.mjs'
+import {overlayPath,editorConnection,endpointKey} from './signal-dataflow.mjs'
 
 const UNDECIDED='未判定'
 const label=v=>v==='unknown'||!v?UNDECIDED:v
 
-export function mountSignalDataflowView({root,doc,diagram,path,snapshotId,profileId}){
+export function mountSignalDataflowView({root,doc,diagram,path,snapshotId,profileId,onSource,operationLog=[]}){
   const el=(tag,attrs={},text)=>{
     const n=doc.createElement(tag)
     for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v)
@@ -25,17 +25,50 @@ export function mountSignalDataflowView({root,doc,diagram,path,snapshotId,profil
     return {state:'stale'}
   }
   const o=overlayPath(diagram,path)
-  root.setAttribute('data-state',(path?.edges||[]).length?'ready':'empty')
+  const state=['loading','partial','error'].includes(path?.status)?path.status:
+    (path?.edges||[]).length?'ready':'empty'
+  root.setAttribute('data-state',state)
   const hl=el('ul',{'data-highlight-list':''})
-  for(const h of o.highlightEdges)
+  const dependencies=new Map((path?.edges||[]).map(e=>[e.dependencyRef,e]))
+  for(const h of o.highlightEdges){
+    const dep=dependencies.get(h.dependencyRef)
     hl.append(el('li',{'data-highlight-edge':h.edgeId,'data-certainty':h.certainty,'data-kind':h.kind},
-      `${h.dependencyRef} ${label(h.kind)} ${label(h.certainty)}`))
+      `${h.dependencyRef} ${label(h.kind)} ${label(h.certainty)}`+
+      (dep?.guardRefs?.length?' 条件: '+dep.guardRefs.join(', ')+'（選択状態は未判定）':'')))
+  }
   parts.push(hl)
+  const endpoints=el('ul',{'data-endpoints':''})
+  const seen=new Set()
+  for(const dep of path?.edges||[]){
+    for(const ep of [dep.fromEndpoint,dep.toEndpoint]){
+      const key=endpointKey(ep)
+      if(!key||seen.has(key))continue
+      seen.add(key)
+      const row=el('li',{'data-endpoint-id':key},key)
+      if(ep?.range)row.append(el('span',{'data-slice':ep.range.join(':')},' ['+ep.range.join(':')+']'))
+      endpoints.append(row)
+    }
+    for(const guard of dep.guardRefs||[])
+      endpoints.append(el('li',{'data-guard-ref':guard},'条件: '+guard+'（選択状態は未判定）'))
+  }
+  parts.push(endpoints)
   const un=el('ul',{'data-unsupported-list':''})
   for(const u of o.unsupported)
     un.append(el('li',{'data-unsupported':u.dependencyRef,'data-reason':u.reason,'data-certainty':u.certainty},
-      `未対応 ${u.dependencyRef}: ${u.fromEndpoint} -> ${u.toEndpoint} (${u.reason}) ${label(u.kind)} ${label(u.certainty)}`))
+      `未対応 ${u.dependencyRef}: ${endpointKey(u.fromEndpoint)??UNDECIDED} -> ${endpointKey(u.toEndpoint)??UNDECIDED} (${u.reason}) ${label(u.kind)} ${label(u.certainty)}`))
   parts.push(un)
+  if(typeof onSource==='function'){
+    const sources=el('div',{'data-source-links':''})
+    for(const dep of path?.edges||[])for(const span of dep.sourceSpans||[]){
+      const button=el('button',{'data-source-jump':dep.dependencyRef},'原文へ: '+dep.dependencyRef)
+      button.addEventListener('click',()=>onSource(span,dep))
+      sources.append(button)
+    }
+    parts.push(sources)
+  }
+  const log=el('ul',{'data-operation-log':''})
+  for(const entry of operationLog)log.append(el('li',{},String(entry.label??entry)))
+  parts.push(log)
   root.replaceChildren(...parts)
   return {state:root.getAttribute('data-state'),overlay:o}
 }
