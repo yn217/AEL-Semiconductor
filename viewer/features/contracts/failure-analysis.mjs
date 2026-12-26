@@ -24,7 +24,8 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId}){
     '<div style="display:flex;gap:1em"><section data-fa-col="first"><h4>最初の観測不一致</h4></section>'+
     '<section data-fa-col="reported"><h4>報告されたFAIL</h4></section>'+
     '<section data-fa-col="candidates"><h4>原因候補</h4></section></div>'+
-    '<div data-fa-prior></div><div data-fa-ranges></div><div data-fa-excluded></div><p data-fa-selected></p>'
+    '<div data-fa-prior></div><div data-fa-ranges></div><div data-fa-excluded></div><p data-fa-selected></p>'+
+    '<section aria-label="選択対象の根拠"><h4>選択対象の詳細</h4><pre data-fa-detail style="white-space:pre-wrap"></pre></section>'
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
   const status=q('[data-fa-status]')
@@ -33,12 +34,14 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId}){
   const clear=()=>{
     for(const s of ['first','reported','candidates'])q(`[data-fa-col="${s}"]`).querySelectorAll('p,button').forEach(n=>n.remove())
     for(const s of ['[data-fa-prior]','[data-fa-ranges]','[data-fa-excluded]'])q(s).replaceChildren()
+    q('[data-fa-selected]').textContent='';q('[data-fa-detail]').textContent=''
   }
-  const add=(parent,tag,label,data,select)=>{
+  const add=(parent,tag,label,data,select,detail)=>{
     const el=document.createElement(tag);el.textContent=label
     for(const [k,v] of Object.entries(data))el.dataset[k]=v
     if(select)el.addEventListener('click',()=>{
       dialog.dataset.faSelected=select;q('[data-fa-selected]').textContent=select
+      q('[data-fa-detail]').textContent=JSON.stringify((typeof detail==='function'?detail():detail)??{},null,2)
       record({select})
     })
     parent.append(el);return el
@@ -50,9 +53,13 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId}){
     add(first,'p',`${cols.first.state}${cols.first.eventTime!==undefined?' t='+cols.first.eventTime:''} ${cols.first.refs.join(',')} ${cols.first.reason||''}`.trim(),
       {faFirst:cols.first.state,faFirstTime:text(cols.first.eventTime)})
     for(const f of cols.failures)add(q('[data-fa-col="reported"]'),'button',`${f.checkpointRef} t=${text(f.eventTime)} expected ${text(f.expected)} actual ${text(f.actual)}`,
-      {faFailure:f.checkpointRef,faRun:f.runId},'failure:'+f.checkpointRef)
+      {faFailure:f.checkpointRef,faRun:f.runId},'failure:'+f.checkpointRef,
+      ()=>({runId:f.runId,checkpoint:f.checkpointRef,instance:f.instanceRef??'unknown',time:f.eventTime??'unknown',
+        expected:f.expected,actual:f.actual,classification:f.classification,logs:f.logAnchorRefs,waves:f.waveRefs,
+        suggestedWindows:cols.ranges.filter(r=>r.runId===f.runId&&Number.isSafeInteger(f.eventTime)&&
+          r.start<=f.eventTime&&f.eventTime<=r.end)}))
     for(const c of cols.candidates)add(q('[data-fa-col="candidates"]'),'button',`${c.id||c.hypothesis} ${c.displayLabel} (${c.displayState})`,
-      {faCandidate:c.id||c.hypothesis,faState:c.displayState},'candidate:'+(c.id||c.hypothesis))
+      {faCandidate:c.id||c.hypothesis,faState:c.displayState},'candidate:'+(c.id||c.hypothesis),c)
     for(const f of cols.prior)add(q('[data-fa-prior]'),'p',`履歴 ${f.runId} ${f.checkpointRef} expected ${text(f.expected)} actual ${text(f.actual)}`,
       {faPrior:f.runId+':'+f.checkpointRef})
     for(const r of cols.ranges)add(q('[data-fa-ranges]'),'p',`波形範囲 ${r.runId} ${r.start}-${r.end}`,{faRange:`${r.start}-${r.end}`})
