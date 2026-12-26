@@ -50,6 +50,25 @@ class CoverageDeltaTest(unittest.TestCase):
         self.assertFalse(r["comparable"])
         self.assertIsNone(r["common"]["rateDelta"])
         self.assertIn("scope_mismatch:profile", r["blockedReasons"])
+        self.assertEqual(r['common']['hitTransitions']['retained_hit'], [])
+
+    def test_partial_inventory_and_missing_identity_are_not_removals(self):
+        r = compare(side([mem('a'), mem('b')]), side([mem('a')], complete=False))
+        self.assertEqual(r['outsideCommon']['removed'], [])
+        self.assertEqual(r['outsideCommon']['unobservedCandidate'], ['b'])
+        self.assertIsNone(r['denominatorChanged'])
+        a = mem('a')
+        del a['definitionDigest']
+        r = compare(side([a]), side([a]))
+        self.assertEqual(r['outsideCommon']['unresolvedDefinition'], ['a'])
+        self.assertIsNone(r['common']['rateDelta'])
+
+    def test_duplicate_ids_and_missing_scope_do_not_compare(self):
+        with self.assertRaises(ValueError):
+            compare(side([mem('a'), mem('a')]), side([mem('a')]))
+        r = compare(side([mem('a')], scope={}), side([mem('a')], scope={}))
+        self.assertFalse(r['comparable'])
+        self.assertIsNone(r['common']['rateDelta'])
 
     def test_modified_definition_and_exclusion(self):
         old = [mem("a"), mem("b"), mem("c")]
