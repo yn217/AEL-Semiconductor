@@ -646,7 +646,8 @@ def run(model, cancel_event=None, baseline=None):
     data = payload(model, cancel_event=cancel_event)
     import security_confidentiality
     command = security_confidentiality.check_external_args(
-        [sys.executable, str(Path(__file__).resolve()), "--worker"], {sys.executable: {"--worker"}})
+        [sys.executable, str(Path(__file__).resolve()), "--worker"],
+        {sys.executable: {str(Path(__file__).resolve()), "--worker"}})
     if cancel_event is None:
         process = subprocess.run(command, input=json.dumps(data), capture_output=True,
                                  text=True, encoding="utf-8", timeout=20)
