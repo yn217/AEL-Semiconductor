@@ -51,8 +51,8 @@ def check_record(record):
     if not _text(record.get("snapshotId")):
         add("SNAPSHOT_MISSING", "snapshotId")
     profiles = record.get("profiles")
-    if not (isinstance(profiles, list) and profiles and len(set(profiles)) == len(profiles)
-            and all(isinstance(p, str) and PROFILE.match(p) for p in profiles)):
+    if not (isinstance(profiles, list) and profiles and all(isinstance(p, str) and PROFILE.match(p) for p in profiles)
+            and len(set(profiles)) == len(profiles)):
         add("PROFILE_MISSING", "profiles")
     path = record.get("instancePath")
     if not (isinstance(path, list) and path and all(_text(p) for p in path)):
@@ -79,6 +79,8 @@ def _memory(r, add):
     for field in ("addressMapping", "initializationPolicy"):
         if field in r and not _text(r[field]):
             add("BAD_VALUE", field)
+    if _count(r.get("depth"), 1) and _count(r.get("bankCount"), 1) and r["depth"] % r["bankCount"]:
+        add("BANK_COUNT_NOT_DIVISOR", "bankCount")
     if "portRefs" in r and not _ids(r["portRefs"]):
         add("BAD_VALUE", "portRefs")
 
@@ -134,7 +136,8 @@ def check_model(records):
         if target.get("snapshotId") != src.get("snapshotId"):
             out.append(dict(code="SNAPSHOT_MISMATCH", id=src["id"], field=field, ref=target_id))
         sp, tp = src.get("profiles"), target.get("profiles")
-        if isinstance(sp, list) and isinstance(tp, list) and not set(sp) & set(tp):
+        if (isinstance(sp, list) and isinstance(tp, list) and all(isinstance(p, str) for p in sp + tp)
+                and not set(sp) & set(tp)):
             out.append(dict(code="PROFILE_MISMATCH", id=src["id"], field=field, ref=target_id))
         if target.get("instancePath") != src.get("instancePath"):
             out.append(dict(code="INSTANCE_MISMATCH", id=src["id"], field=field, ref=target_id))

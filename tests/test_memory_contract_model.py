@@ -34,6 +34,10 @@ def codes(findings):
 
 
 class Memory(unittest.TestCase):
+    def test_invalid_bank_partition_and_profile_shapes(self):
+        self.assertIn(('BANK_COUNT_NOT_DIVISOR', 'bankCount'), codes(mm.check_record(memory(bankCount=3))))
+        self.assertIn(('PROFILE_MISSING', 'profiles'), codes(mm.check_record(dict(memory(), profiles=[{}]))))
+
     def test_well_formed_model_has_no_findings(self):
         self.assertEqual(mm.check_model([memory(), port("P-A"), port("P-B"), rule()]), [])
 
