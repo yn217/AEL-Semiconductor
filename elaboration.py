@@ -510,8 +510,8 @@ def config_digest(data):
     except Exception:
         parser = None
     canonical = dict(
-        tops=list(data["tops"]), defines=dict(sorted(data["defines"].items())),
-        parameters=dict(sorted(data["parameters"].items())), includeDirs=list(data["includeDirs"]),
+        tops=list(data["tops"]), defines=list(data["defines"].items()),
+        parameters=list(data["parameters"].items()), includeDirs=list(data["includeDirs"]),
         sources=[[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in data["sources"]],
         includes=[[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in data["includes"]],
         parser=parser)
@@ -529,8 +529,8 @@ def config_parts(data):
 
     def files(rows):
         return [[s["id"], s["path"], hashlib.sha256(s["text"].encode("utf-8")).hexdigest()] for s in rows]
-    return dict(tops=part(list(data["tops"])), defines=part(dict(sorted(data["defines"].items()))),
-                parameters=part(dict(sorted(data["parameters"].items()))), includeDirs=part(list(data["includeDirs"])),
+    return dict(tops=part(list(data["tops"])), defines=part(list(data["defines"].items())),
+                parameters=part(list(data["parameters"].items())), includeDirs=part(list(data["includeDirs"])),
                 sources=part(files(data["sources"])), includes=part(files(data["includes"])))
 
 
@@ -552,6 +552,29 @@ def file_digests(data):
     """sha256 of every source and include text by id, stored with a result so a later change can be traced to instances."""
     import hashlib
     return {row["id"]: hashlib.sha256(row["text"].encode("utf-8")).hexdigest() for row in list(data["sources"]) + list(data["includes"])}
+
+
+def include_reverse(*maps):
+    """Build the reverse include graph once for change-impact traversal."""
+    reverse = {}
+    for edges in maps:
+        if isinstance(edges, dict):
+            for parent, children in edges.items():
+                if isinstance(children, list):
+                    for child in children:
+                        reverse.setdefault(child, set()).add(parent)
+    return reverse
+
+
+def include_ancestors(reverse, files):
+    frontier = list(files)
+    seen = set(frontier)
+    while frontier:
+        for parent in reverse.get(frontier.pop(), ()):
+            if parent not in seen:
+                seen.add(parent)
+                frontier.append(parent)
+    return seen
 
 
 def impact(stored, data):
@@ -579,22 +602,14 @@ def impact(stored, data):
         return everything
     owners = {row.get("artifactId") for row in items}
     edge_maps = [m for m in (stored.get("includeEdges"), data.get("includeEdges")) if isinstance(m, dict)]
-    def includers(file):
-        return {a for m in edge_maps for a, bs in m.items() if isinstance(bs, list) and file in bs}
-    def closure(file):
-        seen, frontier = {file}, [file]
-        while frontier:
-            for parent in includers(frontier.pop()):
-                if parent not in seen:
-                    seen.add(parent); frontier.append(parent)
-        return seen
+    reverse = include_reverse(*edge_maps)
     # A changed file must itself define an instance or be reached by an include chain that ends in one; otherwise it
     # cannot be narrowed (e.g. a package-only file, or an include whose includers define no instance). Judged per file.
     if "includes" in changed and not (isinstance(stored.get("includeEdges"), dict) and isinstance(data.get("includeEdges"), dict)):
         return dict(everything, changedFiles=files)
     traced = set()
     for file in files:
-        reached = closure(file)
+        reached = include_ancestors(reverse, [file])
         if not reached & owners:
             return dict(everything, changedFiles=files)
         traced |= reached

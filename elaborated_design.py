@@ -958,14 +958,7 @@ def change_impact(stored, data, current_items=None, traces=None):
 def _include_closure(stored, data, files):
     """Files reached from `files` by walking recorded include edges (included -> includers), plus the files themselves."""
     maps = [m for m in ((stored or {}).get("includeEdges"), (data or {}).get("includeEdges")) if isinstance(m, dict)]
-    seen, frontier = set(files), list(files)
-    while frontier:
-        file = frontier.pop()
-        for parent in {a for m in maps for a, bs in m.items() if isinstance(bs, list) and file in bs}:
-            if parent not in seen:
-                seen.add(parent)
-                frontier.append(parent)
-    return seen
+    return elaboration.include_ancestors(elaboration.include_reverse(*maps), files)
 
 
 def _stage_results(stored, data, base, trace):

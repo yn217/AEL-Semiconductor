@@ -518,6 +518,17 @@ def stored(data, items=ITEMS):
 
 
 class ChangeImpactTests(unittest.TestCase):
+    def test_reordered_defines_invalidate_and_reverse_graph_handles_deep_chains(self):
+        a = deepcopy(DATA)
+        b = deepcopy(DATA)
+        a["defines"] = {"A": "1", "B": "2"}
+        b["defines"] = {"B": "2", "A": "1"}
+        self.assertNotEqual(elaboration.config_digest(a), elaboration.config_digest(b))
+        self.assertNotEqual(elaboration.config_parts(a)["defines"], elaboration.config_parts(b)["defines"])
+        edges = {str(i): [str(i + 1)] for i in range(3000)}
+        reverse = elaboration.include_reverse(edges)
+        self.assertEqual(len(elaboration.include_ancestors(reverse, ["3000"])), 3001)
+
     def test_unchanged_has_no_impact_and_stage_order_is_fixed(self):
         r = ed.change_impact(stored(DATA), deepcopy(DATA))
         self.assertEqual(r['scope'], 'none')
