@@ -38,6 +38,15 @@ def run(ref, bound, **extra):
 
 
 class Ext128Tests(unittest.TestCase):
+    def test_resolved_model_and_query_are_bound_to_result(self):
+        base = run('full', 7)
+        changed = fifo_model()
+        changed['initial'] = ['n == 1']
+        other = run_reachability(task('full', 7), EXPRS, dict(tm=changed))
+        query = run_reachability(task('full', 7), dict(EXPRS, full='n == 0'), dict(tm=fifo_model()))
+        self.assertNotEqual(base['inputDigest'], other['inputDigest'])
+        self.assertNotEqual(base['inputDigest'], query['inputDigest'])
+        self.assertEqual(base['transitionModelRef'], 'tm')
     def test_reachable_with_shortest_witness(self):
         r = run('full', 8)
         self.assertEqual((r['status'], r['exploredDepth']), ('reachable_model', 8))

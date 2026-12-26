@@ -137,6 +137,10 @@ def run_task(task, exprs, models, cancel=None):
     if missing:
         return _result(task, 'unknown', started=started, digest=digest,
                        diagnostics=diagnostics + [dict(code='UNRESOLVED_REF', ref=m) for m in missing])
+    # References can resolve to different content in separate local inventories.
+    # Bind the result to the actual resolved inputs as well as the task identity.
+    digest = bounded_solver._digest(dict(task=task, model=model,
+                                         queries=[exprs[r] for r in refs], assumptions=approved))
     limits = dict(timeoutMs=task['timeoutMs'], maxAssignments=task['resourceLimit'])
     try:
         if kind == 'reachability':
@@ -410,6 +414,7 @@ def run_reachability(task, exprs, models, cancel=None):
     if not bound_refs:
         limitations.append('bound has no source anchor; its basis in the source text is unattributed')
     return dict(taskRef=raw['taskId'], status=status, assumptionStatus=raw['assumptionStatus'],
+                transitionModelRef=task.get('transitionModelRef'), queryExprRef=task.get('queryExprRef'),
                 bound=task.get('bound'), boundSourceAnchorRefs=bound_refs,
                 boundAttribution='anchored' if bound_refs else 'unattributed',
                 exploredDepth=explored, closureComplete=False,
