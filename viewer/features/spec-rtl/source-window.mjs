@@ -508,6 +508,31 @@ export function includePrimaryPaint(matched,primary,artifact,line){
 
 // Bound source retention by estimated UTF-16 payload and row overhead.
 // Map insertion order supplies least-recently-used eviction.
+// Speculative reads must release their slots when the user changes context.
+// Shared transports remain alive while a foreground consumer still needs them.
+export function createPrefetchSlots(limit=3){
+  const active=new Map()
+  return {
+    get size(){return active.size},
+    run(key,task){
+      if(active.has(key)||active.size>=limit)return false
+      const controller=new AbortController()
+      active.set(key,controller)
+      Promise.resolve().then(()=>{
+        if(!controller.signal.aborted)return task(controller.signal)
+      }).catch(()=>{}).finally(()=>{
+        if(active.get(key)===controller)active.delete(key)
+      })
+      return true
+    },
+    cancel(){
+      const previous=[...active.values()]
+      active.clear()
+      for(const controller of previous)controller.abort()
+    }
+  }
+}
+
 export function createSourcePageCache({maxBytes=2*1024*1024,maxPages=8}={}){
   const entries=new Map()
   let bytes=0

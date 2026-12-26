@@ -31,7 +31,7 @@ import {createArtifactCatalog} from '../services/artifact-catalog.mjs'
 import {rtlAvailability} from '../features/spec-rtl/link-availability.mjs'
 import {setupTraceDock} from '../features/trace-graph/trace-dock.mjs'
 import {RecordStore} from '../state/record-store.mjs'
-import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
+import {firstRowAfter,reusableWindowRow,mappedFocusIndex,mappedRows,mappedRowIndex,invalidateMappedRows,syncMappedTabStop,sourcePageForViewport,sourceWindowStep,sourceWindowFirst,sourceWindowKey,createSourceRowLoader,createSourcePageCache,createPrefetchSlots,createPaneCenterQueue,createSelectionLookup,sourceColumnLength,sourceColumns,focusHorizontalDelta,linkedColumnPage,spanTouchesLine,latestSourceScroll} from '../features/spec-rtl/source-window.mjs'
 import {unpackDisplaySpans,readDisplaySpans,createDisplaySpanCache,createDisplayWindowCache,displayWindowKey} from '../rendering/span-wire.mjs'
 import {setupArtifactTabs} from '../components/artifact-tabs.js'
 import {syncMarkdownCellTabStops} from '../components/markdown-cell-navigation.mjs'
@@ -1146,6 +1146,7 @@ function cancelNavigation(){
   linkRequest=null
   cancelEvidencePatternPage()
   selectionLookup.cancel()
+  sourcePrefetch.cancel()
   navigation++
   pendingWindow?.abort()
   pendingWindow=null
@@ -2962,17 +2963,15 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
   workGuide.capture()
   if(page!==currentSourcePage())requestAnimationFrame(refreshSourceWindows)
 }
-const sourcePrefetch=new Set()
+const sourcePrefetch=createPrefetchSlots(3)
 function prefetchSource(view,first){
   const {file,archiveFile}=view
   if(archiveFile)return
   const owner=remoteRangeOwners.get(view.inputActive)
   const url='/api/lines/'+file.id+'/'+file.hash+'/'+first
   const key=url+'/'+(owner||'')+'/'+page
-  if(sourcePrefetch.has(key)||sourcePrefetch.size>=3)return
-  sourcePrefetch.add(key)
-  if(file.artifactKind!=='spec')svContextCache.warm(file,first)
-  ;(async()=>{
+  sourcePrefetch.run(key,async signal=>{
+    if(file.artifactKind!=='spec')svContextCache.warm(file,first)
     // The visible window length is known from the indexed file. Start link
     // metadata alongside the source read so a selection can reuse both.
     const count=Math.min(page,file.lines-first+1)
@@ -2989,8 +2988,8 @@ function prefetchSource(view,first){
       const rangeKey=displayWindowKey(owner,file.id,first,last)
       if(!remoteRangePages.has(rangeKey)&&!prefetchedRangeData.has(rangeKey)){
         const query=params();query.set('columns','4096');query.set('format','f64le');query.set('includeNext','1')
-        tasks.push(displaySpanReads.read(rangeUrl(owner,query))
-          .then(items=>prefetchedRangeData.set(rangeKey,items)))
+        tasks.push(displaySpanReads.read(rangeUrl(owner,query),signal)
+          .then(items=>{if(!signal.aborted)prefetchedRangeData.set(rangeKey,items)}))
       }
     }
     const fenceKey=file.id+'/'+file.hash+'/'+first
@@ -2999,7 +2998,7 @@ function prefetchSource(view,first){
       if(pendingFenceContexts.has(fenceKey))tasks.push(pendingFenceContexts.get(fenceKey))
     }
     await Promise.allSettled(tasks)
-  })().catch(()=>{}).finally(()=>sourcePrefetch.delete(key))
+  })
 }
 // Shift overlapping source windows near the viewport edges. Keep the first
 // visible row at the same pixel position so scrolling can continue naturally.
