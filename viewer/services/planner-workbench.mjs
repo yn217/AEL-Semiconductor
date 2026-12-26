@@ -211,6 +211,23 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<option value="failure">失敗記録</option><option value="pause">中断</option><option value="cancel">取消</option>'+
     '<option value="recover">復旧</option><option value="dispatch">優先キューから取得</option></select> <button data-rt-exec>操作</button>'+
     '<p data-rt-status role="status"></p><pre data-rt-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>SEC-028 変更影響</summary>'+
+    '<p>旧世代と現行世代の差分、依存探索、再評価対象を確認します。</p>'+
+    '<label>Plan ID <input data-ch-id style="width:24rem"></label> '+
+    '<label>操作 JSON <textarea data-ch-json rows="6" style="width:100%">{"oldGeneration":1}</textarea></label>'+
+    '<select data-ch-op><option value="catalog">分類一覧</option><option value="build">差分計画作成</option>'+
+    '<option value="history">履歴</option><option value="summary">集計</option><option value="step">依存探索</option>'+
+    '<option value="finalize">影響集計</option><option value="page">原文差分</option><option value="detail">原文比較</option><option value="impact-page">影響一覧</option>'+
+    '<option value="requeue">再投入対象</option><option value="review-preview">独立審査試算</option>'+
+    '<option value="review">独立審査保存</option><option value="apply-preview">適用試算</option><option value="apply">適用</option>'+
+    '<option value="resolve">現行証跡照合</option><option value="resolution-preview">対応案試算</option>'+
+    '<option value="resolution-save">対応案保存</option><option value="resolution-review-preview">対応審査試算</option>'+
+    '<option value="resolution-review">対応審査保存</option></select> <button data-ch-run>実行</button>'+
+    '<p data-ch-status role="status"></p><div data-ch-list style="max-height:14rem;overflow:auto"></div>'+
+    '<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.7rem">'+
+    '<section><strong>旧版原文</strong><pre data-ch-before style="max-height:24rem;overflow:auto;white-space:pre-wrap"></pre></section>'+
+    '<section><strong>新版原文</strong><pre data-ch-after style="max-height:24rem;overflow:auto;white-space:pre-wrap"></pre></section></div>'+
+    '<pre data-ch-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -311,6 +328,44 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const op=rtVal('action'), data=JSON.parse(rtVal('json'))
     rtShow(await graphRequest('retry-'+op,{...data,jobId:rtVal('id')}))
   })
+  $('[data-ch-run]').onclick=async()=>{
+    try{
+      const op=$('[data-ch-op]').value, data=JSON.parse($('[data-ch-json]').value)
+      const r=await graphRequest('change-'+op,{...data,planId:$('[data-ch-id]').value.trim()||undefined})
+      if(r.planId)$('[data-ch-id]').value=r.planId
+      $('[data-ch-status]').textContent=r.state||'取得完了'
+      $('[data-ch-result]').textContent=JSON.stringify(r,null,2)
+      if(op==='page'){
+        const list=$('[data-ch-list]');list.replaceChildren()
+        for(const item of r.items){
+          const b=document.createElement('button');b.textContent=item.sourceId+' · '+item.state
+          b.onclick=async()=>{
+            try{
+              const d=await graphRequest('change-detail',{planId:$('[data-ch-id]').value.trim(),sourceId:item.sourceId})
+              const left=d.change.before[0]?.text||'',right=d.change.after[0]?.text||''
+              let start=0,end=0
+              while(start<left.length&&start<right.length&&left[start]===right[start])start++
+              while(end<left.length-start&&end<right.length-start&&left[left.length-1-end]===right[right.length-1-end])end++
+              for(const side of ['before','after']){
+                const pane=$('[data-ch-'+side+']');pane.replaceChildren()
+                for(const x of d.change[side]){
+                  const title=document.createElement('strong');title.textContent=x.occurrenceId+' · '+x.locator+'\n'
+                  const text=x.text??'原文取得不可',part=document.createElement('span')
+                  if(d.change.before.length===1&&d.change.after.length===1&&x.text!=null){
+                    const mark=document.createElement('mark')
+                    mark.textContent=text.slice(start,text.length-end)
+                    part.append(document.createTextNode(text.slice(0,start)),mark,document.createTextNode(text.slice(text.length-end)))
+                  }else part.textContent=text
+                  pane.append(title,part,document.createTextNode(x.truncated?'\n[表示上限]\n':'\n'))
+                }
+              }
+              $('[data-ch-result]').textContent=JSON.stringify(d.change.kinds,null,2)
+            }catch(e){$('[data-ch-status]').textContent=e.message}
+          };list.append(b)
+        }
+      }
+    }catch(e){$('[data-ch-status]').textContent=e.message}
+  }
   const covId=()=> $('[data-cov-id]').value.trim()
   function covRun(selector,fn){$(selector).onclick=async()=>{try{await fn()}catch(e){$('[data-cov-status]').textContent=e.message}}}
   function covShow(r){

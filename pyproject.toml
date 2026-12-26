@@ -58,6 +58,7 @@ py-modules = [
   "formal_solver", "formal_obligations", "formal_workbench", "finding_workbench", "coverage_sources", "coverage_workbench",
   "completion_workbench",
   "retry_workbench",
+  "change_workbench",
   "semantic_graph_workbench", "combination_workbench", "sequence_plan", "sequence_workbench",
   "evidence_workbench",
   "negative_workbench",

@@ -376,13 +376,17 @@ def evaluate_current(root, scope, db, policy_id, policy):
             elif n == 8:
                 status, reasons, proof = output_checks(root, scope)
             elif n == 29:
+                from change_workbench import completion_blockers
+                changes = completion_blockers(root, scope)
                 kinds = {a["kind"] for a in artifact_ok}
                 need = set()
                 stage = gate.STAGES.index(policy["stage"])
                 if stage >= 4: need.add("RTL")
                 if stage >= 5: need.update(("TEST", "CHECKER"))
                 if stage >= 6: need.add("RUN")
-                if any(not c["matches"] for c in checks):
+                if any(c["pending"] or not c["sourceMatches"] for c in changes):
+                    status, reasons = "UNKNOWN", ["CHANGE_IMPACT_REVIEW_PENDING"]
+                elif any(not c["matches"] for c in checks):
                     status, reasons = "FAIL", ["EVIDENCE_INCONSISTENT"]
                 elif need - kinds:
                     status, reasons = "UNKNOWN", ["ARTIFACT_INVENTORY_INCOMPLETE"]
@@ -394,7 +398,8 @@ def evaluate_current(root, scope, db, policy_id, policy):
             else:
                 status, reasons = "UNKNOWN", ["NO_PREDICATE"]
             observed[g] = dict(status=status, reasons=reasons, expected=None, valid=None, remaining=None,
-                               evidenceRefs=[proof] if n == 8 and proof else [])
+                               evidenceRefs=([proof] if n == 8 and proof else
+                                             [digest(changes)] if n == 29 and changes else []))
     finally:
         cdb.close()
     input_digest = digest([VERSION, binding, scope.get("storeVersion"), policy_id, checks, observed])
