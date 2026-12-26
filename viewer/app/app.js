@@ -3459,12 +3459,13 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     filter.setAttribute('aria-pressed',String(statusFilter==='fail'));container.append(filter)
     for(const item of data.items){
       const row=document.createElement('p')
-      row.textContent=item.runId+' · '+(freshness[item.freshness]||item.freshness)+' · '+
+      row.textContent=item.runId+' · '+(item.provenance==='synthetic'?'DEMO':freshness[item.freshness]||item.freshness)+' · '+
         (labels[item.status]||item.status)+' · '+(commandChecks[item.commandCheck]||'コマンド未照合')+' · '+item.reason
       row.title='コマンド記録の内容を照合します。実行主体や実行事実の認証は行いません。'
       if(item.status==='fail'){
         const note=document.createElement('small')
-        note.textContent=item.freshness==='current'?' · 現行版の FAIL 記録。原因は未確定。':
+        note.textContent=item.provenance==='synthetic'?' · 合成データの FAIL 記録。':
+          item.freshness==='current'?' · 現行版の FAIL 記録。原因は未確定。':
           ' · 旧版または未確認の FAIL 記録。現行版の失敗判定には使用しません。'
         row.append(note)
       }
