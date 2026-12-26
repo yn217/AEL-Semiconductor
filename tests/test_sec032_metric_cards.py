@@ -50,6 +50,11 @@ class T(unittest.TestCase):
         c = card(e, d)
         self.assertEqual((c["numerator"], c["denominator"]), (2, 3))
 
+    def test_rollup_exclusion_requires_all_scopes(self):
+        e, d, x = union_rollup([dict(expected=["a", "b"], done=["outside"], exclusions=["a", "b"]),
+                                dict(expected=["a"], done=[], exclusions=[])])
+        self.assertEqual((e, d, x), ({"a", "b"}, set(), {"b"}))
+
     def test_snapshot_mix_rejected_and_invalid(self):
         with self.assertRaises(ValueError):
             build_dashboard("S1", [card([1], [1]), card([1], [1], mid="COV-005", snap="S2")])

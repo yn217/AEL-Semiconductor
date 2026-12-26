@@ -75,9 +75,10 @@ def build_dashboard(snapshot_id, cards, gate_result=None):
 
 def union_rollup(children):
     """Parent counts the union of child ID sets (shared requirements counted once)."""
-    exp, done, exc = set(), set(), set()
+    exp, done, included = set(), set(), set()
     for c in children:
-        exp |= set(c["expected"])
-        done |= set(c["done"])
-        exc |= set(c.get("exclusions", ()))
-    return exp, done, exc
+        child_expected = set(c["expected"])
+        exp |= child_expected
+        done |= set(c["done"]) & child_expected
+        included |= child_expected - set(c.get("exclusions", ()))
+    return exp, done, exp - included
