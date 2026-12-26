@@ -2094,6 +2094,13 @@ originButton.before(plannerButton)
 const dashboardButton=document.createElement('button')
 dashboardButton.textContent='網羅性ダッシュボード'
 plannerButton.before(dashboardButton)
+const sourceMapButton=document.createElement('button')
+sourceMapButton.textContent='原文 Coverage Map'
+dashboardButton.before(sourceMapButton)
+bindLazyButton(sourceMapButton,async()=>{
+  const {setupSourceMap}=await import('../services/source-map.mjs')
+  setupSourceMap(sourceMapButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 bindLazyButton(dashboardButton,async()=>{
   const {setupCoverageDashboard}=await import('../services/coverage-dashboard.mjs')
   setupCoverageDashboard(dashboardButton,{request:fetch,snapshot})

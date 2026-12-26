@@ -3360,6 +3360,26 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.error(400, "Invalid perspective query")
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
+        if static_path == "/api/v1/source-coverage-map":
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=9)
+            params = dict(pairs)
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "map", "source", "layer", "state", "offset", "limit"}:
+                return self.error(400, "Invalid source map query")
+            if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
+                return self.error(409, "Reload the snapshot")
+            import origin_workbench
+            import source_map_projection
+            try:
+                scopes, scope = origin_workbench.current_scope(self.state.project, params["snapshot"],
+                    self.state.versions[0].profile, params.get("scope"))
+                data = (dict(scopes=scopes) if scope is None else source_map_projection.page(scope, params.get("map"),
+                    params.get("source"), params.get("layer", "L02"), params.get("state"),
+                    int(params.get("offset", "0")), int(params.get("limit", "50"))))
+            except KeyError:
+                return self.error(404, "Source map scope unavailable")
+            except (ValueError, OSError):
+                return self.error(409, "Source map changed or unavailable")
+            return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/coverage-dashboard":
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=9)
             params = dict(pairs)

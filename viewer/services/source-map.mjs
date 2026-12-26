@@ -1,0 +1,67 @@
+export function setupSourceMap(button,{request,snapshot}){
+  const d=document.createElement('dialog')
+  d.className='decision-preview'
+  d.style.cssText='width:min(1150px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
+  d.setAttribute('aria-label','原文 Coverage Map')
+  d.innerHTML='<header><strong>原文 Coverage Map</strong> <button data-close>閉じる</button></header>'+
+    '<p>原文台帳に記録された位置と判定を表示します。位置が未確定の箇所は推測しません。</p>'+
+    '<label>範囲 <select data-scope></select></label> <label>文書 <select data-source></select></label> '+
+    '<label>レイヤー <select data-layer></select></label> <button data-refresh>最新版を取得</button>'+
+    '<p role="status" data-status></p><div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(180px,1fr);gap:1rem">'+
+    '<section><div style="max-height:52vh;overflow:auto"><table><thead><tr><th>要素</th><th>位置</th><th>状態</th></tr></thead>'+
+    '<tbody data-rows></tbody></table></div><nav><button data-prev>前へ</button> <button data-next>次へ</button></nav></section>'+
+    '<section><h3>選択要素</h3><pre data-detail style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div>'
+  document.body.append(d)
+  const $=s=>d.querySelector(s), sc=$('[data-scope]'), src=$('[data-source]'), layer=$('[data-layer]'), status=$('[data-status]')
+  let token='',offset=0,next=null,serial=0,abort
+  const node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);return e}
+  function options(select,values){select.replaceChildren();for(const [id,name] of values){const o=node('option',name);o.value=id;select.append(o)}}
+  async function read(params,signal){
+    const q=new URLSearchParams({snapshot:snapshot.snapshotId,...params})
+    const res=await request('/api/v1/source-coverage-map?'+q,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+    if(!res.ok)throw Error(res.status===409?'原文台帳が変更されました。最新版を取得してください。':'原文マップを取得できません。')
+    const body=await res.json()
+    if(body.snapshotId!==snapshot.snapshotId)throw Error('表示版が変更されました。')
+    return body.data
+  }
+  async function load(reset=false){
+    if(reset){token='';offset=0}
+    const id=++serial;abort?.abort();abort=new AbortController()
+    status.textContent='取得中…'
+    try{
+      if(!sc.options.length){
+        const list=await read({},abort.signal);if(id!==serial)return
+        options(sc,list.scopes.map(s=>[s.scopeId,s.scopeId]))
+        if(!sc.value){status.textContent='原文台帳の対象範囲がありません。';return}
+      }
+      const p={scope:sc.value,offset:String(offset)}
+      if(token)p.map=token
+      if(src.value)p.source=src.value
+      if(layer.value)p.layer=layer.value
+      const data=await read(p,abort.signal);if(id!==serial)return
+      token=data.mapSnapshotId
+      const oldSource=src.value,oldLayer=layer.value
+      options(src,[['','すべて'],...data.documents.map(x=>[x.id,x.id])]);src.value=oldSource
+      options(layer,data.layers.map(x=>[x.id,x.id+' '+x.name]));layer.value=oldLayer||'L02'
+      const rows=$('[data-rows]');rows.replaceChildren()
+      for(const r of data.items){
+        const tr=node('tr'),c=node('td'),b=node('button',r.id);b.type='button'
+        b.onclick=()=>{$('[data-detail]').textContent=JSON.stringify(r,null,2)}
+        c.append(b);tr.append(c,node('td',r.position||'位置未確定'),node('td',r.layers[layer.value]||'UNKNOWN'));rows.append(tr)
+      }
+      next=data.nextOffset;$('[data-prev]').disabled=offset===0;$('[data-next]').disabled=next==null
+      $('[data-detail]').textContent=''
+      status.textContent='Generation '+data.generation+' · '+data.total+' 件 · '+(offset+1)+'–'+Math.min(offset+data.items.length,data.total)
+    }catch(e){if(id===serial&&e.name!=='AbortError')status.textContent=e.message}
+  }
+  $('[data-close]').onclick=()=>d.close()
+  d.addEventListener('close',()=>{serial++;abort?.abort()})
+  sc.onchange=()=>{options(src,[]);load(true)}
+  src.onchange=()=>{offset=0;load()}
+  layer.onchange=()=>{offset=0;load()}
+  $('[data-refresh]').onclick=()=>load(true)
+  $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-50);load()}
+  $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
+  button.onclick=()=>{d.showModal();load()}
+  button.onclick()
+}
