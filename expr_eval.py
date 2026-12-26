@@ -5,6 +5,8 @@ Four-state data (X/Z in a value), an unobserved reference, an unsupported constr
 a typing/width error and a resource limit are reported as different statuses.
 Nothing is inferred from RTL, and M2 predicate text is never executed.
 """
+import hashlib
+import json
 import re
 
 from spec_expression import parse_condition
@@ -12,7 +14,7 @@ from spec_expression import parse_condition
 MAX_DEPTH = 128
 MAX_NODES = 10000
 MAX_WIDTH = 4096
-STATUSES = ('value', 'unknown', 'unsupported', 'error', 'limit')
+STATUSES = ('value', 'unknown', 'unsupported', 'error', 'limit', 'cancelled')
 _BITS = {'b': 1, 'o': 3, 'h': 4}
 
 
@@ -113,12 +115,14 @@ def _truth(value, op):
     return value['value']
 
 
-def evaluate(tree, bindings=None):
+def evaluate(tree, bindings=None, cancelled=None):
     """Return dict(status, value?, diagnostics). `unknown` carries a code: UNOBSERVED or FOUR_STATE."""
     bindings = bindings or {}
     diagnostics, count = [], [0]
 
     def node(item, depth):
+        if cancelled is not None and cancelled():
+            raise _Stop('cancelled', 'CANCELLED', 'evaluation was cancelled')
         count[0] += 1
         if depth > MAX_DEPTH or count[0] > MAX_NODES:
             raise _Stop('limit', 'AST_LIMIT', 'expression exceeds the evaluation budget')
@@ -221,12 +225,20 @@ def binding_from_text(text):
         raise ValueError(str(exc)) from None
 
 
-def evaluate_condition(text, bindings=None):
+def evaluate_condition(text, bindings=None, *, cancelled=None, context=None):
+    try:
+        payload = json.dumps(dict(text=text, bindings=bindings or {}, context=context),
+                             sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False)
+        digest = hashlib.sha256(payload.encode('utf-8')).hexdigest()
+    except (TypeError, ValueError):
+        return dict(status='error', diagnostics=[dict(code='BAD_INPUT', message='input must be JSON serializable')])
     tree = parse_condition(text, max_chars=None, max_tokens=2 * MAX_NODES, max_depth=MAX_DEPTH, arithmetic=True)
     if tree.get('budget'):
-        return dict(status='limit', diagnostics=[dict(
+        result = dict(status='limit', diagnostics=[dict(
             code='AST_LIMIT', message='expression exceeds the depth or node limit')])
-    return evaluate(tree, bindings)
+    else:
+        result = evaluate(tree, bindings, cancelled=cancelled)
+    return dict(result, inputDigest=digest)
 
 
 def resolve_updates(writes):
@@ -250,4 +262,4 @@ def evaluate_in_context(text, context, bindings=None):
                 return dict(status='error', diagnostics=[dict(
                     code='CONTEXT_MISMATCH', message=f'binding {name} has {key} {value[key]!r}, '
                     f'context has {(context or {}).get(key)!r}')])
-    return evaluate_condition(text, bindings)
+    return evaluate_condition(text, bindings, context=context)

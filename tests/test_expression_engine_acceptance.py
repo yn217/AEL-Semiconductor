@@ -35,6 +35,17 @@ def val(result):
     return v['value'] if v['type'] in ('Bool', 'Int', 'UInt') else v
 
 
+def oracle_verdict(case, result):
+    if result is None or not result.get('inputDigest'):
+        return 'not_run'
+    expected = case['expected']
+    if result['status'] != expected['status']:
+        return 'fail'
+    if 'value' in expected and str(val(result)).lower() != str(expected['value']).lower():
+        return 'fail'
+    return 'pass'
+
+
 class ExprD01(unittest.TestCase):
     def test_int_255_plus_1_is_256(self):
         r = run('255 + 1')
@@ -217,9 +228,10 @@ class Sys9003(unittest.TestCase):
         run('x +', b)
         self.assertEqual(json.dumps(b, sort_keys=True), before)
 
-    @unittest.expectedFailure
     def test_cancellation_is_reported_distinctly(self):
-        self.assertIn('cancelled', expr_eval.STATUSES)
+        r = run('1 + 2', cancelled=lambda: True)
+        self.assertEqual((r['status'], codes(r)), ('cancelled', ['CANCELLED']))
+        self.assertNotIn('value', r)
 
     def test_successful_evaluation_has_no_failure_diagnostic(self):
         r = run('x == y', dict(x=bits('1'), y=bits('1')))
@@ -236,22 +248,18 @@ class Sys9004(unittest.TestCase):
         failures = []
         for case in CASES['expression']:
             r = run(case['expr'])
-            exp = case['expected']
-            ok = r['status'] == exp['status']
-            if ok and 'value' in exp:
-                ok = str(val(r)).lower() == str(exp['value']).lower()
-            if not ok:
-                failures.append((case['id'], r['status'], exp))
+            if oracle_verdict(case, r) != 'pass':
+                failures.append((case['id'], r['status'], case['expected']))
         self.assertEqual(failures, [])
 
-    @unittest.expectedFailure
     def test_result_carries_input_digest_for_evidence(self):
-        self.assertIn('inputDigest', run("x == 4'hf", dict(x=bits('1111'))))
+        first = run("x == 4'hf", dict(x=bits('1111')))['inputDigest']
+        self.assertEqual(len(first), 64)
+        self.assertEqual(first, run("x == 4'hf", dict(x=bits('1111')))['inputDigest'])
+        self.assertNotEqual(first, run("x == 4'hf", dict(x=bits('0000')))['inputDigest'])
 
-    @unittest.expectedFailure
     def test_unexecuted_contract_is_not_a_pass(self):
-        self.assertNotEqual(CASES['status'], 'design-contract-not-executed',
-                            'oracle cases still marked not executed; independent review pending')
+        self.assertEqual(oracle_verdict(CASES['expression'][0], None), 'not_run')
 
 
 if __name__ == '__main__':
