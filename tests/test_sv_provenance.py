@@ -33,7 +33,7 @@ class MacroProvenanceTest(unittest.TestCase):
     def test_profile_define_has_no_invented_source_span(self):
         data = dict(sources=[dict(id="TOP", path="top.sv",
                                   text="module top; wire [`WIDTH-1:0] x; endmodule\n")],
-                    tops=["top"], defines={"WIDTH": "8"}, parameters={})
+                    includes=[], hasIncludes=False, includeDirs=[], tops=["top"], defines={"WIDTH": "8"}, parameters={})
         result = elaboration.compile_profile(data)
         token = next(t for t in result["macroProvenance"]["tokens"] if t["name"] == "WIDTH")
         self.assertIsNone(token["origin"])
