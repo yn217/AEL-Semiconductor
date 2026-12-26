@@ -28,6 +28,13 @@ from task_router import ProviderSpec
 
 
 class BrowseHTTPTest(unittest.TestCase):
+    def test_window_reports_core_time_and_wire_cache_hit(self):
+        path = self.base_url + "/api/browse/" + self.revision + "/window/REQ-FIFO-003-A?compact=1"
+        with urlopen(path, timeout=5) as response:
+            self.assertIn("window-core;dur=", response.headers["Server-Timing"])
+        with urlopen(path, timeout=5) as response:
+            self.assertIn("wire-cache-hit", response.headers["Server-Timing"])
+
     def test_pattern_field_on_eager_snapshot(self):
         base = '/api/browse/' + self.revision
         index = self.model.trace_dock_index

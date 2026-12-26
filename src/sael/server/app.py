@@ -3196,7 +3196,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send(encode(dict(code=str(status),message=message,diagnosticId=secrets.token_hex(8),
                               retryable=status == 409,details={})),status)
 
-    def send(self, data, status=200, mime="application/json", asset=None, compressed_data=None):
+    def send(self, data, status=200, mime="application/json", asset=None, compressed_data=None, server_timing=None):
         accepts_gzip = False
         for part in self.headers.get("Accept-Encoding", "").split(","):
             fields = part.strip().split(";")
@@ -3218,6 +3218,8 @@ class Handler(BaseHTTPRequestHandler):
                     asset.compressed if asset and asset.compressed else gzip.compress(data, compresslevel=1, mtime=0))
         self.send_response(status)
         self.send_header("Content-Type", mime + "; charset=utf-8")
+        if server_timing:
+            self.send_header("Server-Timing", server_timing)
         self.send_header("Cache-Control", "no-cache" if asset else "no-store")
         if asset:
             self.send_header("ETag", asset.etag)
@@ -4318,13 +4320,25 @@ class Handler(BaseHTTPRequestHandler):
                     return self.error(400, "Invalid window arguments")
                 try:
                     if params.get("compact") == "1":
-                        raw, zipped = index.wire_cache.get(("window", key), lambda: encode(index.window(key)))
-                        return self.send(raw, compressed_data=zipped)
+                        core_ms = None
+                        def load_window():
+                            nonlocal core_ms
+                            started = time.perf_counter()
+                            window = index.window(key)
+                            core_ms = (time.perf_counter() - started) * 1000
+                            return encode(window)
+                        raw, zipped = index.wire_cache.get(("window", key), load_window)
+                        timing = (f"window-core;dur={core_ms:.3f}" if core_ms is not None
+                                  else 'window-core;dur=0;desc="wire-cache-hit"')
+                        return self.send(raw, compressed_data=zipped, server_timing=timing)
+                    started = time.perf_counter()
                     window = index.window(key)
+                    core_ms = (time.perf_counter() - started) * 1000
                 except KeyError:
                     pass
                 else:
-                    return self.send(encode(review_wire_page(model, window)))
+                    return self.send(encode(review_wire_page(model, window)),
+                                     server_timing=f"window-core;dur={core_ms:.3f}")
             if action == "source-locations" and key:
                 try:
                     pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=2)

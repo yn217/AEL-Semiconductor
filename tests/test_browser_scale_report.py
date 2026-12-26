@@ -23,6 +23,13 @@ def explicit_selection():
 
 
 class SelectionReportSeparation(unittest.TestCase):
+    def test_window_core_timing_is_optional_and_separate(self):
+        sel = follow_selection()
+        self.assertIsNone(selection_report(sel, True)["approvedFollowBreakdown"]["windowCore"])
+        sel["windowCoreMs"] = [0.0, 1.0, 2.0]
+        result = selection_report(sel, True)["approvedFollowBreakdown"]["windowCore"]
+        self.assertEqual(result["maxMs"], 2.0)
+
     def test_auto_follow_has_no_explicit_candidate_keys(self):
         for warm in (False, True):
             report = selection_report(follow_selection(warm), True, warm)

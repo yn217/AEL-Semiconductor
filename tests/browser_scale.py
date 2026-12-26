@@ -17,6 +17,8 @@ from acceptance_audit import evidence_fingerprint
 
 def selection_report(selection, auto_follow, warm_selection=False):
     """Mode-specific report fields; approved follow and explicit candidate clicks never share keys."""
+    def measured(values):
+        return summarize(values) if values and all(isinstance(v, (int, float)) for v in values) else None
     report = {"selectionToSpecPaint": summarize(selection["spec"])}
     if auto_follow:
         report["selectionToApprovedRTLPaint"] = summarize(selection["rtl"])
@@ -24,9 +26,10 @@ def selection_report(selection, auto_follow, warm_selection=False):
         report["approvedFollowBreakdown"] = {
             "scope": "Approved follow only; excludes explicit candidate clicks. Wait is request-to-first-byte (Core and server handler), transfer is first-to-last byte, render is the remainder",
             "reuse": {key: summarize(selection[key]) for key in ("httpWait", "httpTransfer", "render")},
+            "windowCore": measured(selection.get("windowCoreMs", [])),
             "firstPass": ({key: summarize(selection["firstPass"][key]) for key in ("httpWait", "httpTransfer", "render")}
                           if warm_selection else None)}
-        report["firstPass"] = ({key: summarize(values) for key, values in selection["firstPass"].items()}
+        report["firstPass"] = ({key: measured(values) for key, values in selection["firstPass"].items()}
                                if warm_selection else None)
         report["selectionScope"] = ("First pass and revisit of the same selectable scale IDs; cache residency not guaranteed"
                                     if warm_selection else "First samples+2 selectable scale IDs, after two warmups")
@@ -118,7 +121,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         throw Error('Not enough scale requirements for the requested samples and warmups')
                       if(document.querySelector('#follow').getAttribute('aria-pressed')!=='true')
                         throw Error('Approved follow must be enabled')
-                      const keys=['spec','rtl','total','httpWait','httpTransfer','render']
+                      const keys=['spec','rtl','total','httpWait','httpTransfer','render','windowCoreMs']
                       const make=()=>Object.fromEntries(keys.map(k=>[k,[]]))
                       const times=make(), first=make()
                       const union=spans=>{
@@ -136,7 +139,9 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         const wait=union(api.map(e=>[e.requestStart||e.startTime,e.responseStart||e.responseEnd]))
                         const transfer=union(api.map(e=>[e.responseStart||e.responseEnd,e.responseEnd]))
                         const all=union(api.map(e=>[e.startTime,e.responseEnd]))
-                        return {httpWait:wait,httpTransfer:transfer,render:Math.max(0,now-start-all)}
+                        const core=api.flatMap(e=>(e.serverTiming||[]).filter(t=>t.name==='window-core').map(t=>t.duration))
+                        return {httpWait:wait,httpTransfer:transfer,render:Math.max(0,now-start-all),
+                          windowCoreMs:core.length?core.reduce((a,b)=>a+b,0):null}
                       }
                       const chosen=warm?ids.slice(0,samples):ids
                       const iterations=warm?chosen.length*2:samples+2
