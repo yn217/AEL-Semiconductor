@@ -239,9 +239,22 @@ def port_combinations(memory):
             for r in relations]
 
 
-def _rule_for(memory, pair, relation):
-    hits = [r for r in memory.get('collisionRules', [])
-            if sorted(r.get('portPair', [])) == sorted(pair) and r.get('addressRelation') == relation]
+def _rule_for(memory, pair, relation, operations=None, mask_relation=None):
+    def matches(r):
+        ports = r.get('portPair', [])
+        if sorted(ports) != sorted(pair) or r.get('addressRelation') != relation:
+            return False
+        if operations and 'operationPair' in r:
+            actual = list(zip(pair, operations))
+            if sorted(zip(ports, r['operationPair'])) != sorted(actual):
+                return False
+        if 'timingRelation' in r and r['timingRelation'] not in ('same_cycle', 'same_edge'):
+            return False
+        if mask_relation and 'maskRelation' in r and r['maskRelation'] != mask_relation:
+            return False
+        return True
+
+    hits = [r for r in memory.get('collisionRules', []) if matches(r)]
     return hits[0] if len(hits) == 1 else None
 
 
@@ -260,6 +273,10 @@ def expected_cycle(memory, pre, accesses, previous_output=None):
     width, depth = memory['width'], memory['depth']
     for a in accesses:
         _need(a.get('port') in ports and a.get('op') in ('read', 'write'), 'Access needs a known port and op')
+        kind = ports[a['port']]['kind']
+        _need(kind == 'rw' or kind == ('r' if a['op'] == 'read' else 'w'), 'Operation not supported by port')
+        declared_domain = ports[a['port']].get('domainRef')
+        _need(not declared_domain or not a.get('domain') or declared_domain == a['domain'], 'Access domain differs from port')
         _need(_is_int(a.get('address')) and 0 <= a['address'] < depth, 'Address out of range')
         if a['op'] == 'write':
             _need(_is_int(a.get('data')) and 0 <= a['data'] < (1 << width), 'Write data does not fit the width')
@@ -268,8 +285,8 @@ def expected_cycle(memory, pre, accesses, previous_output=None):
     reads, notes = {}, []
     writes = [a for a in accesses if a['op'] == 'write']
     reads_in = [a for a in accesses if a['op'] == 'read']
-    domains = {a.get('domain') for a in accesses}
-    cross_domain = len(domains) > 1
+    def different_domains(group):
+        return len({a.get('domain') or ports[a['port']].get('domainRef') for a in group}) > 1
     by_addr = {}
     for w in writes:
         by_addr.setdefault(w['address'], []).append(w)
@@ -277,9 +294,9 @@ def expected_cycle(memory, pre, accesses, previous_output=None):
         current = pre.get(addr)
         if len(group) > 1:
             pair = [g['port'] for g in group[:2]]
-            rule = _rule_for(memory, pair, SAME) if len(group) == 2 else None
             overlap = len(group) == 2 and (group[0].get('mask', -1) & group[1].get('mask', -1)) != 0
-            if cross_domain:
+            rule = _rule_for(memory, pair, SAME, ['write', 'write'], 'overlap' if overlap else 'disjoint') if len(group) == 2 else None
+            if different_domains(group):
                 post[addr] = ('undefined', 'different clock domains collide: timing not defined')
             elif not overlap and len(group) == 2:
                 merged = current if current is not None else 0
@@ -301,16 +318,34 @@ def expected_cycle(memory, pre, accesses, previous_output=None):
                 post[addr] = ('value', w['data']) if full else ('unknown', 'pre value not given for a partial write')
             else:
                 post[addr] = ('value', _apply_mask(current, w['data'], w.get('mask', (1 << width) - 1), width))
+    # A sourced read/write collision may independently specify whether the write takes effect.
+    for addr, group in by_addr.items():
+        policies = set()
+        for r in (r for r in reads_in if r['address'] == addr):
+            for w in group:
+                if different_domains([r, w]):
+                    continue
+                rule = _rule_for(memory, [r['port'], w['port']], SAME, ['read', 'write'])
+                if rule and rule.get('sourceAnchors') and 'writeResult' in rule:
+                    policies.add(rule['writeResult'])
+        if len(policies) > 1:
+            post[addr] = ('unknown', 'conflicting write-result policies')
+        elif policies:
+            policy = next(iter(policies))
+            if policy == 'not_written':
+                post[addr] = ('value', pre[addr]) if addr in pre else ('unknown', 'pre value not given')
+            elif policy != 'written':
+                post[addr] = ('undefined' if policy == 'undefined' else 'unknown', 'write result: ' + str(policy))
     for r in reads_in:
         addr, key = r['address'], r['port']
         same = by_addr.get(addr)
         if not same:
             reads[key] = ('value', pre[addr]) if addr in pre else ('unknown', 'pre value not given')
             continue
-        if cross_domain:
+        if different_domains([r] + same):
             reads[key] = ('undefined', 'different clock domains collide: timing not defined')
             continue
-        rule = _rule_for(memory, [r['port'], same[0]['port']], SAME)
+        rule = _rule_for(memory, [r['port'], same[0]['port']], SAME, ['read', 'write'])
         result = rule.get('readResult') if rule and rule.get('sourceAnchors') else None
         if result == 'old':
             reads[key] = ('value', pre[addr]) if addr in pre else ('unknown', 'pre value not given')

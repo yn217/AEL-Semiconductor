@@ -101,6 +101,25 @@ CYCLE = [dict(port='W', op='write', address=3, data=0x34), dict(port='R', op='re
 
 
 class ExpectedTests(unittest.TestCase):
+    def test_read_response_and_memory_write_policy_are_independent(self):
+        m = mem(collisionRules=[rule('old', writeResult='not_written')])
+        cycle = expected_cycle(m, {3: 0x12}, CYCLE)
+        self.assertEqual(cycle['reads']['R'], ('value', 0x12))
+        self.assertEqual(cycle['post'][3], ('value', 0x12))
+
+    def test_unrelated_domain_does_not_poison_same_domain_collision(self):
+        m = mem(ports=[dict(id='R', kind='r', domainRef='A'), dict(id='W', kind='w', domainRef='A'),
+                       dict(id='W2', kind='w', domainRef='B')], collisionRules=[rule('new')])
+        cycle = CYCLE + [dict(port='W2', op='write', address=4, data=3)]
+        self.assertEqual(expected_cycle(m, {3: 0x12}, cycle)['reads']['R'], ('value', 0x34))
+        with self.assertRaises(ValueError):
+            expected_cycle(m, {}, [dict(port='R', op='write', address=0, data=0)])
+
+    def test_rule_for_different_operation_or_timing_is_not_applied(self):
+        for extra in (dict(operationPair=['write', 'read']), dict(timingRelation='different_cycle')):
+            m = mem(collisionRules=[rule('new', **extra)])
+            self.assertEqual(expected_cycle(m, {3: 0x12}, CYCLE)['reads']['R'][0], 'unknown')
+
     def run_rule(self, result, **kw):
         return expected_cycle(mem(collisionRules=[rule(result)] if result else []), {3: 0x12}, CYCLE, **kw)
 
