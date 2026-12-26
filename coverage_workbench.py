@@ -31,6 +31,7 @@ def open_db(root):
       CREATE INDEX IF NOT EXISTS member_order ON members(binding,snapshot,ordinal);
       CREATE TABLE IF NOT EXISTS groups(binding TEXT,snapshot TEXT,groupId TEXT,member TEXT,
         PRIMARY KEY(binding,snapshot,groupId,member));
+      CREATE INDEX IF NOT EXISTS group_member ON groups(binding,snapshot,member,groupId);
       CREATE TABLE IF NOT EXISTS issues(binding TEXT,snapshot TEXT,kind TEXT,id TEXT,count INTEGER,
         PRIMARY KEY(binding,snapshot,kind,id));
       CREATE TABLE IF NOT EXISTS counters(binding TEXT,snapshot TEXT,den INTEGER,num INTEGER,processed INTEGER,

@@ -3360,6 +3360,38 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.error(400, "Invalid perspective query")
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
+        if static_path == "/api/v1/coverage-dashboard":
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=9)
+            params = dict(pairs)
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "mode", "sid", "offset", "limit", "view", "group", "document"}:
+                return self.error(400, "Invalid dashboard query")
+            if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
+                return self.error(409, "Reload the snapshot")
+            import origin_workbench
+            import coverage_dashboard
+            try:
+                scopes, scope = origin_workbench.current_scope(self.state.project, params["snapshot"],
+                    self.state.versions[0].profile, params.get("scope"))
+                mode = params.get("mode", "overview")
+                if scope is None:
+                    data = dict(scopes=scopes)
+                elif mode == "overview":
+                    data = coverage_dashboard.overview(self.state.project, scope)
+                elif mode == "matrix":
+                    data = coverage_dashboard.matrix(self.state.project, scope, params["sid"],
+                        int(params.get("offset", "0")), int(params.get("limit", "50")))
+                elif mode == "page":
+                    data = coverage_dashboard.page(self.state.project, scope, params["sid"], params.get("view", "remaining"),
+                        int(params.get("offset", "0")), int(params.get("limit", "50")), params.get("group"), params.get("document"))
+                elif mode == "gates":
+                    data = coverage_dashboard.gates(self.state.project, scope)
+                else:
+                    return self.error(400, "Invalid dashboard mode")
+            except KeyError:
+                return self.error(404, "Dashboard scope or snapshot unavailable")
+            except (ValueError, OSError):
+                return self.error(409, "Dashboard data unavailable or changed")
+            return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/source-coverage":
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=4)
             params = dict(pairs)

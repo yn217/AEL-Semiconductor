@@ -2091,6 +2091,13 @@ atomicButton.before(originButton)
 const plannerButton=document.createElement('button')
 plannerButton.textContent='AIタスク計画'
 originButton.before(plannerButton)
+const dashboardButton=document.createElement('button')
+dashboardButton.textContent='網羅性ダッシュボード'
+plannerButton.before(dashboardButton)
+bindLazyButton(dashboardButton,async()=>{
+  const {setupCoverageDashboard}=await import('../services/coverage-dashboard.mjs')
+  setupCoverageDashboard(dashboardButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 bindLazyButton(plannerButton,async()=>{
   const {setupPlannerWorkbench}=await import('../services/planner-workbench.mjs')
   setupPlannerWorkbench(plannerButton,{request:fetch,snapshot})

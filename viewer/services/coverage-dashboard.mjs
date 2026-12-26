@@ -1,0 +1,114 @@
+export function setupCoverageDashboard(button,{request,snapshot}){
+  const dialog=document.createElement('dialog')
+  dialog.className='decision-preview'
+  dialog.style.cssText='width:min(1200px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
+  dialog.setAttribute('aria-label','網羅性ダッシュボード')
+  dialog.innerHTML='<header><strong>網羅性ダッシュボード</strong> <button data-close>閉じる</button></header>'+
+    '<p>指標ごとの期待集合を表示します。総合完成度は算出しません。</p>'+
+    '<label>対象範囲 <select data-scope></select></label> <button data-refresh>更新</button>'+
+    '<p data-context></p><nav><button data-overview>指標一覧</button> <button data-matrix>章・観点マトリクス</button> '+
+    '<button data-gates>Completion Gate</button> <button data-back>戻る</button></nav>'+
+    '<p role="status" data-status></p><section data-content></section>'
+  document.body.append(dialog)
+  const $=s=>dialog.querySelector(s), content=$('[data-content]'), status=$('[data-status]'), scope=$('[data-scope]')
+  let generation=0, controller, state={mode:'overview'}, history=[], overview
+  const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);return e}
+  const action=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b}
+  async function api(mode,extra={},signal){
+    const q=new URLSearchParams({snapshot:snapshot.snapshotId,mode,...extra})
+    if(scope.value)q.set('scope',scope.value)
+    const r=await request('/api/v1/coverage-dashboard?'+q,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+    if(!r.ok)throw Error('データを取得できません ('+r.status+')')
+    const result=await r.json()
+    if(result.snapshotId!==snapshot.snapshotId)throw Error('表示版が変更されました')
+    return result.data
+  }
+  function navigate(next){history.push(state);state=next;load()}
+  function table(headers,rows){
+    const wrap=el('div');wrap.style.cssText='overflow:auto;max-height:52vh'
+    const t=el('table'),head=el('thead'),tr=el('tr')
+    headers.forEach(h=>tr.append(el('th',h)));head.append(tr);t.append(head)
+    const body=el('tbody')
+    rows.forEach(row=>{const r=el('tr');row.forEach(v=>{const c=el('td');if(v instanceof Node)c.append(v);else c.textContent=String(v??'—');r.append(c)});body.append(r)})
+    t.append(body);wrap.append(t);return wrap
+  }
+  function pager(next){
+    const nav=el('nav')
+    if(state.offset)nav.append(action('前へ',()=>{state.offset=Math.max(0,state.offset-50);load()}))
+    if(next!=null)nav.append(action('次へ',()=>{state.offset=next;load()}))
+    content.append(nav)
+  }
+  async function load(){
+    const id=++generation
+    controller?.abort();controller=new AbortController()
+    const signal=controller.signal
+    status.textContent='取得中…';content.replaceChildren()
+    $('[data-back]').disabled=!history.length
+    try{
+      if(!scope.options.length){
+        const list=await api('overview',{},signal);if(id!==generation)return
+        for(const s of list.scopes){const o=el('option',s.scopeId);o.value=s.scopeId;scope.append(o)}
+        if(!scope.options.length){status.textContent='対象範囲がありません。原文カバレッジで範囲を作成してください。';return}
+      }
+      const data=await api(state.mode==='detail'?'page':state.mode,
+        state.mode==='detail'?{sid:state.sid,view:state.view||'remaining',offset:String(state.offset||0),...(state.group?{group:state.group}:{}),...(state.document?{document:state.document}:{})}:
+        state.mode==='matrix'?{sid:state.sid,offset:String(state.offset||0)}:{},signal)
+      if(id!==generation)return
+      status.textContent=''
+      if(state.mode==='overview'){
+        overview=data
+        $('[data-context]').textContent='Snapshot '+data.snapshot+' · Profile '+data.profile+' · Generation '+data.generation+
+          ' · Policy '+(data.policy||'—')+' · '+(data.denominatorState||'UNKNOWN')
+        const groups=[['原文管理',0,3],['要求抽出',3,8],['分析・レビュー',8,13],['動作網羅性',13,18],['形式検査・指摘',18,20],['設計・検証',20,24]]
+        for(const [title,start,end] of groups){
+          content.append(el('h3',title))
+          const grid=el('div');grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:.6rem'
+          for(const card of data.cards.slice(start,end)){
+            const box=el('article');box.style.cssText='border:1px solid #8886;border-radius:8px;padding:.7rem'
+            box.append(el('strong',card.family+' '+card.name))
+            if(!card.snapshots.length)box.append(el('p','未計測'))
+            for(const s of card.snapshots){
+              const st=s.stats, line=el('p')
+              line.append(el('span',s.axis+' · '+s.state+' · '+s.status+' '))
+              line.append(action(st?(st.display||'N/A')+' ('+(st.numerator??'？')+'/'+(st.denominator??'？')+')':'詳細',
+                ()=>navigate({mode:'detail',sid:s.snapshotId,view:'remaining',offset:0})))
+              line.append(action('行列',()=>navigate({mode:'matrix',sid:s.snapshotId,offset:0})))
+              box.append(line)
+            }
+            grid.append(box)
+          }
+          content.append(grid)
+        }
+      }else if(state.mode==='matrix'){
+        content.append(el('h3','文書 × 観点・グループ'),el('p',data.fresh?'取得時点で一致':'上流データ変更の可能性があります'))
+        content.append(table(['文書','グループ',data.axis+' 有効 / 期待','承認','承認対象外'],data.items.map(r=>[
+          r.document,action(r.group,()=>navigate({mode:'detail',sid:state.sid,view:'denominator',group:r.group,document:r.document,offset:0})),
+          r.numerator+'/'+r.denominator,r.approved,r.excluded])))
+        if(!data.items.length)content.append(el('p','対応する文書・グループの組がありません。'))
+        pager(data.nextOffset)
+      }else if(state.mode==='detail'){
+        content.append(el('h3','期待集合の詳細 · '+data.axis),el('p',data.fresh?'取得時点で一致':'上流データ変更の可能性があります'))
+        const select=el('select')
+        for(const v of ['remaining','denominator','numerator','excluded','unapproved']){const o=el('option',v);o.value=v;select.append(o)}
+        select.value=state.view||'remaining';select.onchange=()=>{state.view=select.value;state.offset=0;load()}
+        content.append(select)
+        content.append(table(['義務 ID','状態','原文・証跡参照'],data.items.map(r=>[r.id,JSON.stringify(r.states),r.refs.join(', ')])))
+        pager(data.nextOffset)
+      }else{
+        if(!data.available){content.append(el('p','Gate 評価は未登録です。'));return}
+        content.append(el('h3',data.stage+' · '+data.overall),el('p',data.fresh?'評価入力と一致':'評価入力が変更されています'))
+        content.append(table(['Gate','状態','理由'],Object.values(data.gates).map(g=>[g.title,g.status,(g.reasons||[]).join(', ')])))
+      }
+    }catch(e){if(id===generation&&e.name!=='AbortError')status.textContent=e.message}
+  }
+  $('[data-close]').onclick=()=>dialog.close()
+  dialog.addEventListener('close',()=>{generation++;controller?.abort()})
+  $('[data-overview]').onclick=()=>navigate({mode:'overview'})
+  $('[data-gates]').onclick=()=>navigate({mode:'gates'})
+  $('[data-matrix]').onclick=()=>{if(state.sid)navigate({mode:'matrix',sid:state.sid,offset:0});else status.textContent='指標一覧の「行列」から対象を選択してください。'}
+  $('[data-back]').onclick=()=>{if(history.length){state=history.pop();load()}}
+  $('[data-refresh]').onclick=load
+  scope.onchange=()=>{history=[];state={mode:'overview'};load()}
+  button.onclick=()=>{dialog.showModal();load()}
+  button.onclick()
+}
