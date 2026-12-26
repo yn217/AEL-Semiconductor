@@ -35,5 +35,11 @@ class SourceCoverageBuildTest(unittest.TestCase):
                 self.assertEqual(aggregate(scope)['scope']['denominatorState'], 'PROVISIONAL')
                 missing = build(inventory, {doc['documentId']: manifest}, {}, **args)
                 self.assertEqual(missing['units'][0]['decomposition'], 'PARTIAL')
+                inventory['unresolvedReferences'] = [dict(fromDocumentId=doc['documentId'], referenceText='missing.pdf')]
+                unresolved = build(inventory, {doc['documentId']: manifest}, {doc['documentId']: ids}, **args)
+                self.assertTrue(unresolved['documents'][0]['unresolvedReferences'])
+                self.assertTrue(aggregate(unresolved)['documentInventory']['unresolvedReferences'])
+                with self.assertRaises(ValueError):
+                    build(dict(inventory, snapshotId='other'), {}, {}, **args)
             finally:
                 store.close()

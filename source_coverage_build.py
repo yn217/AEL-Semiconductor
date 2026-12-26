@@ -27,14 +27,26 @@ def identity_map(db, document, structure):
 
 def build(inventory, structures, identities, *, scope_id, project, snapshot, profile):
     """Keep unresolved physical units visible. Identity maps must come from the source ledger."""
+    for key, requested in (('projectId', project), ('snapshotId', snapshot), ('profileId', profile)):
+        if inventory.get(key) is not None and inventory[key] != requested:
+            raise ValueError('inventory scope mismatch: ' + key)
     docs, units, entries, issues = [], [], [], []
+    for diagnostic in inventory.get('discovery', []):
+        issues.append(dict(reason='INVENTORY_DISCOVERY_INCOMPLETE', diagnostic=diagnostic))
+    unresolved = inventory.get('unresolvedReferences', [])
+    unresolved_by_doc = {}
+    for reference in unresolved:
+        unresolved_by_doc.setdefault(reference.get('fromDocumentId'), []).append(reference)
+    if unresolved:
+        issues.append(dict(reason='UNRESOLVED_REFERENCES', references=unresolved))
     for doc in inventory['documents']:
         did = doc['documentId']
         status = doc.get('status')
         registered = bool(doc.get('sha256')) and status in ('REGISTERED', 'IMPORTED', 'PARTIAL', 'CANCELLED', 'IMPORTING')
         registration = 'REGISTERED' if registered else 'UNSUPPORTED' if status == 'UNSUPPORTED' else 'BLOCKED'
         docs.append(dict(sourceId=did, registration=registration, revisionId=doc.get('revisionId'), sha256=doc.get('sha256'),
-                         relativePath=doc['relativePath'], expectedUnitCount=doc.get('expectedUnitCount')))
+                         relativePath=doc['relativePath'], expectedUnitCount=doc.get('expectedUnitCount'),
+                         unresolvedReferences=unresolved_by_doc.get(did, [])))
         structure = structures.get(did)
         valid = bool(structure and registered and structure.get('documentId') == did
                      and structure.get('revisionId') == doc.get('revisionId')
@@ -95,7 +107,8 @@ def build(inventory, structures, identities, *, scope_id, project, snapshot, pro
                     elementId=ident['sourceId'], occurrenceId=ident['occurrenceId'], locator=e['locator'],
                     processingRole='PRIMARY', processingState='PENDING', disposition='UNKNOWN', reviewState='PENDING'))
     scope = dict(coverageScopeId=scope_id, projectId=project, snapshotId=snapshot, profileId=profile,
-                 inventoryDigest=ledger._digest(docs), decompositionDigest=ledger._digest(
+                 inventoryDigest=ledger._digest([docs, inventory.get('discovery', []),
+                                                 inventory.get('referenceDocuments', []), unresolved]), decompositionDigest=ledger._digest(
                      [structures, identities]), policyVersion='source-leaves-1', denominatorState='PROVISIONAL',
                  denominatorIssues=issues, documents=docs, units=units, entries=entries)
     return ledger.validate_scope(scope)
