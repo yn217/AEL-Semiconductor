@@ -1,16 +1,17 @@
 // Compares imported AI answers only within one input digest. Different inputs
 // are listed as separate groups; no majority vote or approval is derived.
-const spanKey=f=>[f.artifactId,f.span?.startLine,f.span?.startColumn,f.span?.endLine,f.span?.endColumn].join(':')
+const spanKey=f=>JSON.stringify([f.artifactId,f.span?.startLine,f.span?.startColumn,f.span?.endLine,f.span?.endColumn])
 
 export function compareJudgments(results){
   const groups=new Map()
-  for(const result of results){
-    const key=[result.snapshotId,result.profileId,result.requirementId,result.targetId,result.inputDigest].join('/')
+  for(const [index,result] of results.entries()){
+    const scope=[result?.snapshotId,result?.profileId,result?.requirementId,result?.targetId,result?.inputDigest]
+    const key=scope.every(v=>typeof v==='string'&&v.trim())?JSON.stringify(scope):'invalid:'+index
     if(!groups.has(key))groups.set(key,[])
-    groups.get(key).push(result)
+    groups.get(key).push(result||{})
   }
-  const inputs=[...groups.values()].map(group=>group.length===1?{inputDigest:group[0].inputDigest,models:[group[0].modelId],
-    conclusion:'single',evidence:[]}:compareGroup(group))
+  const inputs=[...groups.entries()].map(([key,group])=>group.length===1?{inputDigest:group[0].inputDigest,models:[group[0].modelId],
+    conclusion:key.startsWith('invalid:')?'unknown':'single',evidence:[]}:compareGroup(group))
   return {groups:inputs,inputDiffers:inputs.length>1}
 }
 
@@ -20,8 +21,10 @@ function compareGroup(group){
   if(definite.length<group.length)conclusion='unknown'
   else conclusion=new Set(definite).size===1?'agree':'disagree'
   const byEvidence=new Map()
+  let unlocated=0
   group.forEach((result,index)=>{
     for(const finding of result.findings||[]){
+      if(!finding?.artifactId||!['startLine','startColumn','endLine','endColumn'].every(k=>Number.isInteger(finding.span?.[k]))){unlocated++;continue}
       const key=spanKey(finding)
       if(!byEvidence.has(key))byEvidence.set(key,{artifactId:finding.artifactId,span:finding.span,models:new Set(),findings:[]})
       byEvidence.get(key).models.add(index)
@@ -32,7 +35,7 @@ function compareGroup(group){
   const evidence=[...byEvidence.values()].map(e=>({artifactId:e.artifactId,span:e.span,
     models:[...e.models].map(i=>group[i].modelId),shared:e.models.size===group.length,findings:e.findings}))
   return {inputDigest:group[0].inputDigest,models:group.map(r=>r.modelId),
-    verdicts:Object.fromEntries(group.map(r=>[r.modelId,r.verdict])),conclusion,evidence}
+    verdicts:Object.fromEntries(group.map(r=>[r.modelId,r.verdict])),conclusion,evidence,unlocated}
 }
 
 export const conclusionLabel={agree:'結論一致（正解の保証ではない）',disagree:'結論不一致',unknown:'未知（判断材料不足を含む）',

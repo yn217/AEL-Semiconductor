@@ -65,6 +65,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
       if(comparison.inputDiffers)box.append(node('p','入力版が異なる回答があります。異なる版の値は比較せず別群で表示します。'))
       for(const group of comparison.groups){
         box.append(node('p','入力 '+String(group.inputDigest).slice(0,12)+' · '+conclusionLabel[group.conclusion]+' · '+group.models.join(', ')))
+        if(group.unlocated)box.append(node('p','位置未確認の根拠 · '+group.unlocated+' 件'))
         for(const item of group.evidence){
           const detail=node('details',''), heading=node('summary',(item.shared?'共通参照 ':'参照差 ')+item.artifactId+' L'+
             item.span.startLine+'–'+item.span.endLine+' · '+item.models.join(', '))
@@ -110,7 +111,7 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
   window.addEventListener('sael:ai-review',({detail:result})=>{
     if(!result||result.snapshotId!==snapshot.snapshotId||result.profileId!==snapshot.profileId||!result.requirementId)return
     const scope=key(result.requirementId), rows=results.get(scope)||[]
-    results.delete(scope);results.set(scope,[...rows.filter(r=>r.inputDigest!==result.inputDigest),result].slice(-20))
+    results.delete(scope);results.set(scope,[...rows.filter(r=>r.inputDigest!==result.inputDigest||r.modelId!==result.modelId),result].slice(-20))
     if(results.size>20)results.delete(results.keys().next().value)
     if(!follow||requirement?.id!==result.requirementId){follow=false;pinned=scope}
     show()

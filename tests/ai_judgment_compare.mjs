@@ -25,4 +25,10 @@ r=compareJudgments([mk('A','supported',[{...f('x'),category:'reset',issue:'A',im
 assert.deepEqual(r.groups[0].evidence[0].findings.map(f=>[f.model,f.category,f.issue]),
   [['A','reset','A'],['B','timing','B']])
 assert.deepEqual(compareJudgments([]),{groups:[],inputDiffers:false})
+assert.deepEqual(compareJudgments([mk('A','supported',[],{inputDigest:null}),
+  mk('B','supported',[],{inputDigest:null})]).groups.map(g=>g.conclusion),['unknown','unknown'])
+r=compareJudgments([mk('A','supported',[{artifactId:'x'}]),mk('B','supported',[{artifactId:'x'}])])
+assert.equal(r.groups[0].unlocated,2);assert.deepEqual(r.groups[0].evidence,[])
+assert.equal(compareJudgments([mk('A','supported',[],{targetId:'a/b',inputDigest:'c'}),
+  mk('B','supported',[],{targetId:'a',inputDigest:'b/c'})]).groups.length,2)
 console.log('ok')
