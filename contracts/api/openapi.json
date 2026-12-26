@@ -3304,6 +3304,32 @@
         }
       }
     },
+    "/api/v1/rtl-signals": {
+      "get": {
+        "operationId": "getRtlSignalSuggestions",
+        "description": "Module-scoped declaration suggestions. Width is null when not statically known. Requires the current session.",
+        "parameters": [
+          {"name":"snapshot","in":"query","required":true,"schema":{"type":"string"}},
+          {"name":"artifact","in":"query","required":true,"schema":{"type":"string"}},
+          {"name":"module","in":"query","required":true,"schema":{"type":"string"}},
+          {"name":"prefix","in":"query","schema":{"type":"string","maxLength":256}},
+          {"name":"start","in":"query","schema":{"type":"integer","minimum":0,"maximum":1000000}},
+          {"name":"size","in":"query","schema":{"type":"integer","minimum":1,"maximum":100}}
+        ],
+        "responses": {
+          "200": {"description":"Snapshot and signal page", "content":{"application/json":{"schema":{"type":"object","required":["snapshotId","data"],"properties":{
+            "snapshotId":{"type":"string"},"data":{"type":"object","required":["status","items","nextStart"],"properties":{
+              "status":{"enum":["available","unsupported"]},"reason":{"type":"string"},
+              "nextStart":{"type":["integer","null"]},"items":{"type":"array","items":{"type":"object","required":["name","direction","width"],"properties":{
+                "name":{"type":"string"},"direction":{"type":["string","null"]},"width":{"type":["integer","null"]}
+              }}}
+            }}
+          }}}}},
+          "400": {"description":"Invalid query"}, "403": {"description":"Session rejected"},
+          "409": {"description":"Snapshot or artifact unavailable"}, "429": {"description":"Index busy"}
+        }
+      }
+    },
     "/api/v1/rtl-candidates": {
       "get": {
         "operationId": "getRtlCandidates",

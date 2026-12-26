@@ -5810,6 +5810,36 @@ class Handler(BaseHTTPRequestHandler):
                         status="unknown", items=[], total=0, reason="transaction ordering data is invalid: %s" % error))))
                 return self.send(encode(dict(snapshotId=model.snapshot_id, data=dict(
                     status="available", items=items, total=len(items)))))
+            if url.path == "/api/v1/rtl-signals":
+                pairs = parse_qsl(url.query, keep_blank_values=True, max_num_fields=6)
+                q = dict(pairs)
+                if (len(q) != len(pairs) or not {"snapshot", "artifact", "module"} <= q.keys()
+                        or set(q) - {"snapshot", "artifact", "module", "prefix", "start", "size"}
+                        or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]{0,255}", q["module"])
+                        or not re.fullmatch(r"[A-Za-z0-9_$]{0,256}", q.get("prefix", ""))
+                        or not re.fullmatch(r"[0-9]{1,7}", q.get("start", "0"))
+                        or not re.fullmatch(r"[0-9]{1,3}", q.get("size", "50"))):
+                    return self.error(400, "Invalid signal query")
+                model = next((m for m in versions if m.snapshot_id == q["snapshot"]), None)
+                artifact = q["artifact"]
+                record = model.records.get(artifact, {}) if model else {}
+                if (not model or record.get("artifactKind") != "rtl" or artifact not in model.sources
+                        or model.profile not in record.get("profiles", [])):
+                    return self.error(409, "RTL artifact unavailable")
+                if not self.state.search_slots.acquire(blocking=False):
+                    return self.error(429, "RTL index busy")
+                try:
+                    from rtl_signal_catalog import signal_page
+                    with model.sources[artifact].path.open("rb") as stream:
+                        model.sources[artifact].check(stream)
+                    index = model.sv_module_index(artifact, q["module"])
+                    data = signal_page(index, q["module"], q.get("prefix", ""),
+                                       int(q.get("start", "0")), int(q.get("size", "50")))
+                    return self.send(encode(dict(snapshotId=model.snapshot_id, data=data)))
+                except ValueError as error:
+                    return self.error(400, str(error))
+                finally:
+                    self.state.search_slots.release()
             if url.path in {"/api/v1/hierarchy", "/api/v1/hierarchy/net", "/api/v1/interface-contract/connections"}:
                 import hierarchy
                 allowed = {"snapshot", "module", "start", "size"}

@@ -66,6 +66,15 @@ export async function openManualRequirement(snapshot,file,range,store){
     <label>分類 <select name="scope"><option value="leaf">leaf</option><option value="composite">composite</option><option value="informative">informative</option></select></label>
     <label>親要求 ID <input name="parent"></label>
     <label>適用条件 <input name="condition" required></label>
+    <details data-signal-picker data-signal-controls><summary>RTL 信号候補</summary>
+      <label>RTL ファイル検索 <input type="search" data-rtl-query></label>
+      <label>RTL <select data-rtl-file></select></label>
+      <label>モジュール <input data-rtl-module maxlength="256"></label>
+      <label>信号名の語頭 <input data-signal-prefix maxlength="256"></label>
+      <button type="button" data-find-signals>信号を検索</button>
+      <p data-signal-status role="status"></p><div data-signal-results></div>
+      <button type="button" data-more-signals hidden>次の信号</button>
+    </details>
     <fieldset data-acceptance><legend>受入条件</legend><div data-rows></div>
       <button type="button" data-add>条件を追加</button></fieldset>
     <details data-statement-conversion><summary>本文と構造化条件の変換</summary>
@@ -162,6 +171,63 @@ export async function openManualRequirement(snapshot,file,range,store){
     find('[data-existing]').ontoggle=event=>{if(event.target.open&&!select.options.length)search()}
     controller.signal.addEventListener('abort',()=>{++ticket;clearTimeout(timer)},{once:true})
   }else find('[data-existing]').hidden=true
+  if(store){
+    const picker=find('[data-signal-picker]'), files=find('[data-rtl-file]'), status=find('[data-signal-status]')
+    let fileTicket=0, signalRequest=null, cursor=null, queryKey='', target=form.elements.condition, debounce=null
+    async function findFiles(){
+      const ticket=++fileTicket
+      const rows=await store.searchDestinations(['rtl'],find('[data-rtl-query]').value,
+        r=>r.profiles?.includes(snapshot.profileId),()=>ticket===fileTicket&&!controller.signal.aborted,100)
+      if(ticket!==fileTicket||controller.signal.aborted)return
+      files.replaceChildren(new Option('RTL を選択',''))
+      for(const row of rows)files.add(new Option(row.path||row.id,row.id))
+      status.textContent=rows.length+' ファイル候補'+(rows.length===100?' · 検索で絞ってください。':'')
+    }
+    picker.ontoggle=()=>{if(picker.open&&!files.options.length)findFiles()}
+    find('[data-rtl-query]').oninput=()=>{++fileTicket;clearTimeout(debounce);debounce=setTimeout(findFiles,200)}
+    function resetSignals(){
+      signalRequest?.abort();cursor=null;queryKey='';find('[data-more-signals]').hidden=true
+      find('[data-signal-results]').replaceChildren()
+    }
+    for(const input of [files,find('[data-rtl-module]'),find('[data-signal-prefix]')])input.oninput=resetSignals
+    form.addEventListener('focusin',event=>{
+      if(event.target.matches('[name="condition"],[data-condition],[data-expected],[data-observables]'))target=event.target
+    })
+    async function signals(next=false){
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:files.value,
+        module:find('[data-rtl-module]').value.trim(),prefix:find('[data-signal-prefix]').value.trim()})
+      const key=params.toString()
+      if(!files.value||!/^[A-Za-z_][A-Za-z0-9_$]{0,255}$/.test(params.get('module'))||
+        !/^[A-Za-z0-9_$]{0,256}$/.test(params.get('prefix'))){status.textContent='RTL とモジュール名を指定してください。';return}
+      if(next&&(cursor===null||key!==queryKey))return
+      signalRequest?.abort();const owner=signalRequest=new AbortController()
+      if(next)params.set('start',String(cursor));else find('[data-signal-results]').replaceChildren()
+      status.textContent='信号を取得中…';find('[data-more-signals]').hidden=true
+      try{
+        const response=await fetch('/api/v1/rtl-signals?'+params,{signal:owner.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('信号を取得できません。版とモジュールを確認してください。')
+        const {data}=await response.json()
+        if(owner.signal.aborted)return
+        cursor=data.nextStart;queryKey=key
+        status.textContent=data.status==='available'?'構文上の宣言候補 · 型幅未確定は ?':(data.reason||'解析できません。')
+        for(const row of data.items){
+          const button=document.createElement('button');button.type='button'
+          button.textContent=row.name+' · '+(row.direction||'内部')+' · '+(row.width??'?')+' bit'
+          button.onclick=()=>{
+            if(!target.isConnected)return
+            const separator=target.matches('[data-observables]')?(target.value.trim()?', ':''):(target.value?' ':'')
+            target.value+=separator+row.name;target.dispatchEvent(new Event('input',{bubbles:true}))
+            target.dispatchEvent(new Event('change',{bubbles:true}));target.focus()
+          }
+          find('[data-signal-results]').append(button)
+        }
+        find('[data-more-signals]').hidden=cursor===null
+      }catch(error){if(!owner.signal.aborted)status.textContent=error.message}
+    }
+    find('[data-find-signals]').onclick=()=>signals()
+    find('[data-more-signals]').onclick=()=>signals(true)
+    controller.signal.addEventListener('abort',()=>{signalRequest?.abort();clearTimeout(debounce)},{once:true})
+  }else find('[data-signal-picker]').hidden=true
   function updateRevision(){
     const ref=form.elements.revises.value
     find('[data-revision-status]').textContent=ref?'改訂元　'+ref+' · 元の要求は保持されます。新しい要求 ID を指定してください。':''
@@ -317,7 +383,7 @@ export async function openManualRequirement(snapshot,file,range,store){
     }
   })
   form.addEventListener('input',event=>{
-    if(event.target.matches('[data-existing-query],[data-existing-select]'))return
+    if(event.target.closest('[data-signal-controls]')||event.target.matches('[data-existing-query],[data-existing-select]'))return
     if(event.target!==find('[data-confirm]')){invalidate();scheduleRecovery()}
     else find('[data-save]').disabled=!ready||!event.target.checked
   })
