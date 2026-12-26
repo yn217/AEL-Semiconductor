@@ -64,6 +64,9 @@ def evaluate_spec_expression(text, bindings=None, language=GRAMMAR):
         return dict(status='unsupported', diagnostics=[dict(
             code='LANGUAGE_VERSION', message=f'language {language!r} is not {GRAMMAR}')])
     tree = parse_condition(text)
+    if tree.get('budget'):
+        return dict(status='limit', diagnostics=[dict(
+            code='AST_LIMIT', message='expression exceeds the parser budget', budget=tree['budget'])])
     later = _later_kind(tree, text)
     if later:
         return dict(status='unsupported', diagnostics=[dict(

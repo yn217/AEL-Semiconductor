@@ -31,6 +31,11 @@ def codes(result):
 
 
 class ExpressionEngineScopeTests(unittest.TestCase):
+    def test_parser_budget_precedes_extension_detection(self):
+        result = engine.evaluate_spec_expression('a + ' * 2000 + 'a[0]')
+        self.assertEqual((result['status'], codes(result)), ('limit', ['AST_LIMIT']))
+        self.assertEqual(result['diagnostics'][0]['budget'], 'chars')
+
     def test_profile_declares_scope_and_no_sv_compatibility(self):
         p = engine.profile()
         self.assertEqual(p['grammar'], 'sael-expr-v1')
