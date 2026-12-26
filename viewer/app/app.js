@@ -4,6 +4,7 @@ import {createAnchorResolver} from '../features/spec-rtl/anchor-resolver.mjs'
 import {createRelatedStepQueue} from '../state/related-step-queue.mjs'
 import {setupSpecFiles} from '../features/spec-rtl/spec-files.mjs'
 import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from '../components/work-guide.mjs'
+import {createSelectionContext,describeSelection} from '../state/selection-context.mjs'
 import {request as fetch} from '../services/connection.mjs'
 import {waitForShared} from '../services/wait-for-shared.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from '../features/spec-rtl/source-window.mjs'
@@ -1607,6 +1608,14 @@ const line = a=>a.snapshot.span.startLine
 const button = (id,label=id)=>'<button data-id="'+esc(id)+'">'+esc(label)+'</button>'
 const short = r=>r.id.replace(/^REQ-/,'')
 let current=firstRequirement, follow=true, pinned=null, raw=true, assertions=false
+const selectionContext=createSelectionContext({project:snapshot.projectId,profile:snapshot.profileId,revisionId:snapshot.snapshotId})
+function publishSelectionContext(context){
+  const output=$('selection-context')
+  output.textContent=describeSelection(context)
+  output.title=[context.project,context.profile,context.revisionId].filter(Boolean).join(' · ')
+  window.dispatchEvent(new CustomEvent('sael:selection-context',{detail:context}))
+}
+publishSelectionContext(selectionContext.select(current?.kind||'Requirement',current?.id))
 let candidatePreview=false, candidateOwner=null, candidateFocus=null, rtlPrimaryAnchor=null
 let workNav=null
 bindLazyButton($('export-open'),async()=>{
@@ -1962,18 +1971,19 @@ function cycle(){
   renderPending=false
   if(snapshot.windowed&&!loaded.has(current.id)){
     const selected=current, token=navigation
+    const selectionTicket=selectionContext.begin('requirement-window')
     pendingJump=null
     pendingWindow=new AbortController()
     $('review-open').disabled=true
     $('status').textContent=selected.id+'　関連を取得中…'
     fetchWindow(selected.id,pendingWindow.signal).then(()=>{
-      if(token===navigation&&current===selected){
+      if(token===navigation&&current===selected&&selectionContext.accepts(selectionTicket)){
         pendingWindow=null
         $('review-open').disabled=false
         scheduleRender()
       }
     }).catch(()=>{
-      if(token===navigation&&current===selected){
+      if(token===navigation&&current===selected&&selectionContext.accepts(selectionTicket)){
         cancelNavigation()
         $('jump').value=current.id
         failedWindow()
@@ -2009,6 +2019,7 @@ function choose(r){
   if(current?.id!==r?.id){selectedPattern=null;selectedCheckpoint=null}
   matrixGap=null
   current=r
+  publishSelectionContext(selectionContext.select(r.kind,r.id))
   if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:selection-start',{detail:{id:r.id}}))
   window.dispatchEvent(new CustomEvent('sael:requirement-change'))
   for(const [id,request] of requests)if(id!=='rtl'||!pinned)request.abort()
@@ -5556,6 +5567,7 @@ $('follow').onclick=()=>{
   $('follow').setAttribute('aria-pressed','true')
 }
 function selectRightKind(kind,restoreComparison=false,redraw=true){
+  publishSelectionContext(selectionContext.mode(kind))
   paneCenterEpochs.set('spec',(paneCenterEpochs.get('spec')||0)+1)
   centerPane.cancel($('spec'))
   artifactTabs.follow();artifactTabs.invalidate()
