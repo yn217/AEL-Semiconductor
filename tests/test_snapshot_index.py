@@ -47,6 +47,21 @@ class T(unittest.TestCase):
     def files(self):
         return [x.name for x in self.p.parent.iterdir()]
 
+    def test_retention_copy_failure_does_not_leave_or_overwrite_backup(self):
+        source = self.p
+        source.write_bytes(b"live")
+        backup = source.with_suffix(".prev")
+        with patch("snapshot_index.os.link", side_effect=OSError), \
+                patch("snapshot_index.shutil.copyfileobj", side_effect=OSError):
+            with self.assertRaises(OSError):
+                si._retain_image(source, backup)
+        self.assertFalse(backup.exists())
+        backup.write_bytes(b"existing")
+        with patch("snapshot_index.os.link", side_effect=OSError):
+            with self.assertRaises(FileExistsError):
+                si._retain_image(source, backup)
+        self.assertEqual(backup.read_bytes(), b"existing")
+
     def test_build_records_version_fk_and_state(self):
         si.build_index(self.p, snap("S1"), tables())
         db = sqlite3.connect(self.p)

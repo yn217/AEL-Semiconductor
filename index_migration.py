@@ -169,16 +169,17 @@ def activate(live, stage):
     if receipt != dict(sourceSha256=_sha(live), stageSha256=_sha(stage)):
         raise MigrationRejected("migration_basis_changed")
     import os
-    os.replace(live, prev)
+    from snapshot_index import _retain_image
+    _retain_image(live, prev)
     try:
-        os.replace(stage, live)
+        os.replace(_receipt(stage), _receipt(live))
         try:
-            os.replace(_receipt(stage), _receipt(live))
+            os.replace(stage, live)
         except BaseException:
-            os.replace(live, stage)
+            os.replace(_receipt(live), _receipt(stage))
             raise
     except BaseException:
-        os.replace(prev, live)
+        prev.unlink(missing_ok=True)
         raise
     return live
 
@@ -203,16 +204,17 @@ def rollback(live):
         raise MigrationRejected("migration_basis_changed")
     if _receipt(kept).exists():
         raise MigrationRejected("receipt_exists")
-    os.replace(live, kept)
+    from snapshot_index import _retain_image
+    _retain_image(live, kept)
     try:
-        os.replace(prev, live)
+        os.replace(_receipt(live), _receipt(kept))
         try:
-            os.replace(_receipt(live), _receipt(kept))
+            os.replace(prev, live)
         except BaseException:
-            os.replace(live, prev)
+            os.replace(_receipt(kept), _receipt(live))
             raise
     except BaseException:
-        os.replace(kept, live)
+        kept.unlink(missing_ok=True)
         raise
     return live
 

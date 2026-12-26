@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -99,6 +100,35 @@ class IndexMigration(unittest.TestCase):
 
 
 class IndexSwitchRollback(IndexMigration):
+    def test_failed_switch_keeps_live_and_receipts(self):
+        import os
+        build(self.src, False)
+        original = self.src.read_bytes()
+        im.migrate_index(self.src, self.stage)
+        replace = os.replace
+
+        def fail_live(source, destination):
+            if Path(destination) == self.src:
+                self.assertTrue(self.src.exists())
+                raise OSError("switch failed")
+            return replace(source, destination)
+
+        with patch("os.replace", side_effect=fail_live):
+            with self.assertRaises(OSError):
+                im.activate(self.src, self.stage)
+        self.assertEqual(self.src.read_bytes(), original)
+        self.assertTrue(im._receipt(self.stage).exists())
+        im.activate(self.src, self.stage)
+        typed = self.src.read_bytes()
+        with patch("os.replace", side_effect=fail_live):
+            with self.assertRaises(OSError):
+                im.rollback(self.src)
+        self.assertEqual(self.src.read_bytes(), typed)
+        self.assertTrue(im._receipt(self.src).exists())
+        self.assertEqual(im._prev(self.src).read_bytes(), original)
+        im.rollback(self.src)
+        self.assertEqual(self.src.read_bytes(), original)
+
     def test_activate_then_rollback_restores_old_bytes(self):
         build(self.src, False)
         old = self.src.read_bytes()

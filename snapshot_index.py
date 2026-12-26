@@ -51,9 +51,17 @@ def _retain_image(source, destination):
     try:
         os.link(source, destination)
     except OSError:
-        shutil.copyfile(source, destination)
-        with destination.open("r+b") as stream:
-            os.fsync(stream.fileno())
+        created = False
+        try:
+            with source.open("rb") as src, destination.open("xb") as dst:
+                created = True
+                shutil.copyfileobj(src, dst, 1024 * 1024)
+                dst.flush()
+                os.fsync(dst.fileno())
+        except BaseException:
+            if created:
+                destination.unlink(missing_ok=True)
+            raise
 
 
 def _publish(staging, live):
