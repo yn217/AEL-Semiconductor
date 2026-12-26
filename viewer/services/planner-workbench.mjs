@@ -104,6 +104,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<textarea data-graph-spec rows="6" style="width:100%" placeholder="nodes / edges / evidence"></textarea>'+
     '<button data-graph-preview>登録プレビュー</button> <button data-graph-save disabled>登録</button> '+
     '<button data-graph-page>関連一覧</button> <button data-graph-prev>前へ</button> <button data-graph-next>次へ</button> '+
+    '<button data-graph-history>版履歴</button> <input data-graph-version type="number" min="1" placeholder="版"> '+
     '<span data-graph-count></span> <button data-graph-explore>探索</button> '+
     '<select data-explore-kind><option>findings</option><option>obligations</option><option>frontier</option></select> '+
     '<button data-explore-prev>探索結果 前へ</button> <button data-explore-next>探索結果 次へ</button> '+
@@ -147,19 +148,21 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     graphPreview=null;$('[data-graph-save]').disabled=true;return r
   })
   async function graphPage(){
-    const r=await graphRequest('graph-page',{nodeId:$('[data-graph-node]').value.trim(),offset:graphOffset,limit:50})
+    const version=Number($('[data-graph-version]').value)||undefined
+    const r=await graphRequest('graph-page',{nodeId:$('[data-graph-node]').value.trim(),offset:graphOffset,limit:50,version})
     graphDigest=r.digest;graphEdge=null;graphReview=null;$('[data-graph-review]').disabled=true
     $('[data-graph-count]').textContent=`${r.total?graphOffset+1:0}–${Math.min(graphOffset+50,r.total)} / ${r.total}`
     $('[data-graph-prev]').disabled=graphOffset===0;$('[data-graph-next]').disabled=graphOffset+50>=r.total
     const rows=$('[data-graph-rows]');rows.replaceChildren()
     for(const e of r.edges){const tr=document.createElement('tr')
       for(const v of [e.edgeId,e.fromNodeId,e.kind,e.toNodeId,e.reviewState]){const td=document.createElement('td');td.textContent=v;tr.append(td)}
-      tr.onclick=()=>{graphEdge=e.edgeId;graphReview=null;$('[data-graph-review]').disabled=true;
+      tr.onclick=()=>{graphEdge=r.version===r.latestVersion?e.edgeId:null;graphReview=null;$('[data-graph-review]').disabled=true;
         $('[data-graph-result]').textContent=JSON.stringify({edge:e,evidence:e.evidenceRefs.map(id=>r.evidence[id])},null,2)}
       rows.append(tr)
     }return {total:r.total,digest:r.digest}
   }
   graphRun('[data-graph-page]',()=>{graphOffset=0;return graphPage()})
+  graphRun('[data-graph-history]',()=>graphRequest('graph-history',{}))
   graphRun('[data-graph-prev]',()=>{graphOffset=Math.max(0,graphOffset-50);return graphPage()})
   graphRun('[data-graph-next]',()=>{graphOffset+=50;return graphPage()})
   graphRun('[data-graph-explore]',()=>{exploreOffset=0;return graphRequest('graph-explore',{})})
@@ -169,6 +172,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   graphRun('[data-explore-next]',()=>explorePage(50))
   $('[data-explore-kind]').onchange=()=>{exploreOffset=0}
   graphRun('[data-graph-review-preview]',async()=>{
+    if(!graphEdge)throw Error('最新版の辺を選択してください')
     const params={expectedDigest:graphDigest,edgeId:graphEdge,decision:$('[data-graph-decision]').value}
     const r=await graphRequest('graph-review-preview',params);graphReview={...params,previewDigest:r.previewDigest}
     $('[data-graph-review]').disabled=false;return r

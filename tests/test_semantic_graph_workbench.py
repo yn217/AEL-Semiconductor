@@ -49,6 +49,10 @@ class SemanticGraphWorkbenchTest(unittest.TestCase):
             page = call('graph-page', dict(nodeId='occ'))
             self.assertEqual(page['total'], 2)
             self.assertEqual(page['edges'][0]['reviewState'], 'CONFIRMED')
+            old = call('graph-page', dict(version=1, nodeId='occ'))
+            self.assertEqual(old['edges'][0]['reviewState'], 'PROPOSED')
+            self.assertEqual(old['latestVersion'], 2)
+            self.assertEqual(call('graph-history', {})['total'], 2)
             result = call('graph-explore', {})['result']
             self.assertTrue(any(f['patternId'] == 'PAT-001' for f in result['findings']))
             frontier = call('graph-explore', dict(policy=dict(maxSteps=1)))

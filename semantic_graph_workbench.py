@@ -191,7 +191,7 @@ def action(root, scope, operation, actor, reason, payload):
     if operation in ('graph-preview', 'graph-save'):
         spec = payload.get('graph') if operation == 'graph-save' else payload
         prepared = _prepare(root, scope, spec)
-    elif operation not in ('graph-page', 'graph-explore', 'graph-exploration-page', 'graph-review-preview', 'graph-review'):
+    elif operation not in ('graph-page', 'graph-history', 'graph-explore', 'graph-exploration-page', 'graph-review-preview', 'graph-review'):
         raise ValueError('unknown graph operation')
     db = sqlite3.connect(path, timeout=30, isolation_level=None)
     try:
@@ -219,10 +219,28 @@ def action(root, scope, operation, actor, reason, payload):
         else:
             if not row:
                 raise ValueError('graph unavailable')
+            if operation == 'graph-history':
+                offset, limit = payload.get('offset', 0), payload.get('limit', 50)
+                if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+                    raise ValueError('invalid history page')
+                rows = db.execute('SELECT version,digest,actor,reason FROM versions WHERE binding=? '
+                    'ORDER BY version DESC LIMIT ? OFFSET ?', (binding, limit, offset)).fetchall()
+                return dict(total=version, versions=[dict(version=v, digest=d, actor=a, reason=r) for v, d, a, r in rows])
             if operation in ('graph-explore', 'graph-exploration-page'):
                 return exploration(db, binding, row[1], version, scope, payload, actor, reason,
                                    create=operation == 'graph-explore')
             if operation == 'graph-page':
+                latest_version = version
+                requested = payload.get('version', version)
+                if type(requested) is not int or not 1 <= requested <= version:
+                    raise ValueError('invalid graph version')
+                if requested != version:
+                    historical = db.execute('SELECT digest FROM versions WHERE binding=? AND version=?',
+                                            (binding, requested)).fetchone()
+                    if not historical:
+                        raise ValueError('graph version unavailable')
+                    row = (requested, historical[0])
+                    version = requested
                 offset, limit = payload.get('offset', 0), payload.get('limit', 50)
                 if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
                     raise ValueError('invalid page')
@@ -237,7 +255,7 @@ def action(root, scope, operation, actor, reason, payload):
                 def item(kind, key):
                     return json.loads(db.execute('SELECT body FROM graph_items WHERE binding=? AND version=? '
                         'AND kind=? AND id=?', (binding, version, kind, key)).fetchone()[0])
-                return dict(version=version, digest=row[1], total=total, edges=page,
+                return dict(version=version, latestVersion=latest_version, digest=row[1], total=total, edges=page,
                     nodes={n: item('node', n) for n in ids}, evidence={r: item('evidence', r)
                     for e in page for r in e['evidenceRefs']})
             body = db.execute('SELECT body FROM versions WHERE binding=? AND version=?', (binding, version)).fetchone()[0]
