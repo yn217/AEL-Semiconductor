@@ -42,6 +42,7 @@ MOVED = {
     "compare-presets.mjs": "features/spec-rtl/compare-presets.mjs",
     "configuration-contract.mjs": "features/contracts/configuration-contract.mjs",
     "connection.mjs": "services/connection.mjs",
+    "read-coalescer.mjs": "services/read-coalescer.mjs",
     "wait-for-shared.mjs": "services/wait-for-shared.mjs",
     "inventory-ledger.mjs": "services/inventory-ledger.mjs",
     "source-coverage-view.mjs": "services/source-coverage-view.mjs",
