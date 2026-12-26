@@ -18,13 +18,37 @@ def _compile_preview(raw, reviewed=()):
     return table, preview, anchors
 
 
+def _trace_state(model, trace, reviewed):
+    review = model.reviews.get(trace['id'])
+    state = review['decision'] if review else 'stale' if trace['id'] in reviewed else 'proposed'
+    return None if state in ('rejected', 'stale') else state
+
+
+def _anchor_items(model, trace, state):
+    items = []
+    for ref in trace['anchors']:
+        key = ref['anchorId']
+        anchor = model.records.get(key)
+        if not anchor or anchor['kind'] != 'Anchor' or key not in model.resolved or key not in model.anchor_spans:
+            continue
+        artifact = model.records.get(anchor['artifact'], {})
+        if artifact.get('artifactKind') not in ('rtl', 'sva', 'test', 'uvm', 'checker', 'coverage'):
+            continue
+        items.append(dict(traceId=trace['id'], anchorId=key, artifact=anchor['artifact'],
+                          span=model.anchor_spans[key], reviewState=state, relation=trace['relation'],
+                          artifactKind=artifact['artifactKind']))
+    return items
+
+
 def build_link_index(model):
     """Index only explicit shared source anchors and direct trace records.
 
     Shared source anchors suggest a relationship to the requirement. They do
     not establish that a particular decision cell is implemented by a trace.
+    A requirement reaches pattern artifacts only through its verified_by pattern
+    trace followed by the pattern's realized_by / observed_by traces.
     """
-    owners, traces = {}, {}
+    owners, traces, pattern_links, pattern_hops = {}, {}, {}, {}
     for requirement in model.by_kind.get('Requirement', ()):
         if model.profile not in profiles(requirement) or requirement['lifecycle'] == 'deprecated':
             continue
@@ -33,24 +57,26 @@ def build_link_index(model):
     reviewed = {r['targetId'] for r in model.by_kind.get('Review', ())}
     for trace in model.by_kind.get('Trace', ()):
         if (trace['id'] not in model.valid_traces or model.profile not in trace['scope']
-                or trace['lifecycle'] == 'deprecated' or trace['relation'] not in ('implemented_by', 'verified_by')):
+                or trace['lifecycle'] == 'deprecated'):
             continue
-        review = model.reviews.get(trace['id'])
-        state = review['decision'] if review else 'stale' if trace['id'] in reviewed else 'proposed'
-        if state in ('rejected', 'stale'):
-            continue
-        for ref in trace['anchors']:
-            key = ref['anchorId']
-            anchor = model.records.get(key)
-            if not anchor or anchor['kind'] != 'Anchor' or key not in model.resolved or key not in model.anchor_spans:
+        relation, source = trace['relation'], trace['from']['id']
+        if relation in ('realized_by', 'observed_by'):
+            state = _trace_state(model, trace, reviewed)
+            if state:
+                pattern_hops.setdefault(source, []).extend(_anchor_items(model, trace, state))
+        elif relation in ('implemented_by', 'verified_by'):
+            state = _trace_state(model, trace, reviewed)
+            if not state:
                 continue
-            artifact = model.records.get(anchor['artifact'], {})
-            if artifact.get('artifactKind') not in ('rtl', 'sva', 'test', 'uvm', 'checker', 'coverage'):
-                continue
-            item = dict(traceId=trace['id'], anchorId=key, artifact=anchor['artifact'],
-                        span=model.anchor_spans[key], reviewState=state, relation=trace['relation'],
-                        artifactKind=artifact['artifactKind'])
-            traces.setdefault(trace['from']['id'], []).append(item)
+            traces.setdefault(source, []).extend(_anchor_items(model, trace, state))
+            pattern = trace['to']['id'] if relation == 'verified_by' else None
+            if pattern and model.records.get(pattern, {}).get('kind') == 'VerificationPattern':
+                pattern_links.setdefault(source, []).append((pattern, trace['id'], state))
+    for requirement, links in pattern_links.items():
+        for pattern, trace_id, pattern_state in links:
+            for item in pattern_hops.get(pattern, ()):
+                traces.setdefault(requirement, []).append(
+                    dict(item, patternId=pattern, patternTraceId=trace_id, patternReviewState=pattern_state))
     for values in owners.values():
         values.sort()
     for values in traces.values():

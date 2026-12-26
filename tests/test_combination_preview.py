@@ -54,7 +54,7 @@ class CombinationPreviewTest(unittest.TestCase):
         relations = dict(T1='implemented_by', T2='verified_by', T3='verified_by', T4='verified_by')
         def trace(name):
             return dict(id=name, scope=['default'], lifecycle='draft', relation=relations[name],
-                        anchors=[dict(anchorId='A' + name)], **{'from': dict(id='R')})
+                        anchors=[dict(anchorId='A' + name)], to=dict(id='X' + name), **{'from': dict(id='R')})
         records = {}
         for name, kind in kinds.items():
             records['A' + name] = dict(kind='Anchor', artifact='ART' + name)

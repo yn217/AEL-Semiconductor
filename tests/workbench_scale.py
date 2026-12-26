@@ -150,6 +150,7 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
         link_trials = []
         index, browse_ms = timed(lambda: BrowseIndex(display_records(warm, compact_reviews=True)))
         operations = {name: [] for name in ("window", "impact", "ranges", "reverse", "source")}
+        samples_seen = []
         for first in starts:
             rid = rng.choice(ids)
             page, ms = timed(lambda: index.window(rid))
@@ -177,6 +178,14 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
             operations["source"].append(ms)
             matches = actual == expected[first]
             source_trials.append(dict(state='success' if matches else 'failed', elapsedMs=ms, correctness=matches))
+            samples_seen.append((rid, first, anchor["id"], line))
+        reuse = {name: [] for name in operations}
+        for rid, first, anchor_id, line in samples_seen:
+            reuse["window"].append(timed(lambda: index.window(rid))[1])
+            reuse["impact"].append(timed(lambda: index.impact_page(rid))[1])
+            reuse["ranges"].append(timed(lambda: index.impact_ranges(rid, "ART-SCALE-RTL", line, line, columns=4096))[1])
+            reuse["reverse"].append(timed(lambda: index.reverse_many([anchor_id]))[1])
+            reuse["source"].append(timed(lambda: source.read(first, 192))[1])
         owners = reverse_oracle(project, {key for key, _, _ in reverse_trials})
         expected_links = link_oracle(project, {rid for rid, *_ in link_trials})
         checked_window, checked_impact = [], []
@@ -208,6 +217,8 @@ def run(project, samples=30, seed=42, *, allow_bundles=False):
                 "traces": len(warm.by_kind["Trace"]), "rtlLines": source.lines,
                 "coldSourceCacheMs": cold_ms, "incrementalMs": warm_ms, "browseIndexMs": browse_ms,
                 "operations": {name: summarize(values) for name, values in operations.items()},
+                "operationsReuse": {name: summarize(values) for name, values in reuse.items()},
+                "reuseScope": "Second call on the same sampled requirement, anchor, line and source window after the first pass",
                 "sourceAssessment": summarize_trials(source_trials, required_count=samples),
                 "reverseAssessment": summarize_trials(checked_reverse, required_count=samples),
                 "rangeAssessment": summarize_trials(checked_ranges, required_count=samples),

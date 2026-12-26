@@ -53,6 +53,14 @@ export function caseStatusText(status){
   if(!status)return ''
   return ' · 実行: '+(executionLabels[status.execution]||status.execution)
 }
+export const relationLabels={same_edge:'同 edge',before:'前後',during:'実行中',overlap:'重複',interrupted_by:'中断'}
+// Every relation kind stays selectable; kinds without registered pairs are labelled as unregistered.
+export function relationOptions(registered){
+  return Object.keys(relationLabels).map(value=>{
+    const isRegistered=registered.includes(value)
+    return {value,label:isRegistered?relationLabels[value]:relationLabels[value]+' · 未登録',registered:isRegistered}
+  })
+}
 export function interactionExport(cases,kind,gapsOnly,truncated=false){
   // Spec-side gap state only. Execution/verification state is a separate axis and is not exported here.
   const rows=cases.map(c=>({id:c.id,title:c.title,specificationGaps:c.gaps||[]}))
@@ -202,7 +210,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   dialog.setAttribute('aria-label','動作組合せ候補')
   dialog.innerHTML=`<header><strong>動作組合せ候補</strong><button data-close>閉じる</button></header>
     <p>手動候補の期待です。実測結果や承認を表しません。</p>
-    <label>時間関係 <select data-kind></select></label>
+    <div data-kind-tabs role="group" aria-label="時間関係"></div>
     <label><input type="checkbox" data-gaps> 仕様不足のある候補のみ</label>
     <label>実行状態 <select data-execution>${executionOptions()}</select></label>
     <button data-export-csv>CSV 出力</button><button data-export-json>JSON 出力</button>
@@ -280,7 +288,6 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     }catch(error){if(ticket===reportTicket)reportArea.textContent=error.message}
     finally{if(ticket===reportTicket)reportFile.value=''}
   }
-  const labels={same_edge:'同 edge',before:'前後',during:'実行中',overlap:'重複',interrupted_by:'中断'}
   let controller=null, gapController=null, row=0, col=0, kind='same_edge', digest=null, gapsOnly=false, selectedPair=null, gapPos={group:null,start:0,id:null,resume:false}
   let draftRevision=null, exportController=null
   const editor=document.createElement('dialog')
@@ -386,13 +393,14 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     el('matrix').replaceChildren();status.textContent='読み込み中…'
     try{
       const data=await get({row:String(row),col:String(col),size:String(size),relation:kind},signal)
-      if(data.relationKinds.length&&!data.relationKinds.includes(kind)){
-        kind=data.relationKinds[0];return matrix()
-      }
-      const select=el('kind')
-      select.replaceChildren(...data.relationKinds.map(k=>{const o=node('option',labels[k]||k);o.value=k;return o}))
-      select.value=kind
-      status.textContent=data.title+' · 操作 '+data.total+' 件 · '+(row+1)+'行 / '+(col+1)+'列'
+      el('kind-tabs').replaceChildren(...relationOptions(data.relationKinds).map(({value,label,registered})=>{
+        const tab=action(label,()=>{kind=value;row=col=0;selectedPair=null;matrix()})
+        tab.setAttribute('aria-pressed',String(kind===value));tab.dataset.kind=value
+        if(!registered)tab.title='手動登録はありません（0 件）'
+        return tab
+      }))
+      status.textContent=data.title+' · 操作 '+data.total+' 件 · '+(row+1)+'行 / '+(col+1)+'列'+
+        (data.relationKinds.includes(kind)?'':' · 「'+relationLabels[kind]+'」の手動登録はありません（0 件）')
       el('up').disabled=row===0;el('left').disabled=col===0
       el('down').disabled=row+size>=data.total;el('right').disabled=col+size>=data.total
       const counts=new Map(data.cells.map(c=>[c.left+'|'+c.right,c.count])), directed=data.cells.some(c=>c.directed)
@@ -1020,7 +1028,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         })
       }
       for(const relation of c.relations){
-        const row=node('p',labels[relation.kind]||relation.kind)
+        const row=node('p',relationLabels[relation.kind]||relation.kind)
         row.append(' ',occurrenceButton(relation.from),' → ',occurrenceButton(relation.to))
         if(relation.fromEnd)row.append(' · 終端 ',occurrenceButton(relation.fromEnd))
         if(relation.toEnd)row.append(' / ',occurrenceButton(relation.toEnd))
@@ -1222,7 +1230,6 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(data.nextStep!==null)out.append(action('次の edge',()=>detail(id,data.nextStep)))
     }catch(error){fail(error,signal)}
   }
-  el('kind').onchange=()=>{kind=el('kind').value;row=col=0;selectedPair=null;matrix()}
   el('up').onclick=()=>{row=Math.max(0,row-size);selectedPair=null;matrix()}
   el('down').onclick=()=>{row+=size;selectedPair=null;matrix()}
   el('left').onclick=()=>{col=Math.max(0,col-size);selectedPair=null;matrix()}

@@ -49,6 +49,10 @@ class ScaleProjectTest(unittest.TestCase):
             self.assertEqual(report["requirements"], 3)
             self.assertEqual(report["traces"], 15)
             self.assertEqual(report["operations"]["ranges"]["samples"], 3)
+            self.assertEqual(set(report["operationsReuse"]), set(report["operations"]))
+            for name, summary in report["operationsReuse"].items():
+                self.assertEqual(summary["samples"], 3, name)
+                self.assertEqual(report["operations"][name]["samples"], 3, name)
 
     def test_invalid_size_does_not_create_output(self):
         with TemporaryDirectory() as tmp:

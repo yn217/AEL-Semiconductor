@@ -85,7 +85,7 @@ def validate_interaction(case, operations):
         elif kind in ("during", "overlap", "interrupted_by"):
             ends = []
             for field, begin in (("fromEnd", left), ("toEnd", right)):
-                end = occurrences.get(relation[field])
+                end = occurrences.get(relation.get(field))
                 if not end:
                     raise ValueError("Missing interval end occurrence")
                 begin_occurrence = occurrences[a if field == "fromEnd" else b]

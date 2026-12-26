@@ -137,6 +137,26 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(approved["approved"], before["approved"] + 1)
         self.assertEqual(approved["proposed"], before["proposed"])
 
+    def test_ai_origin_candidate_does_not_increase_approved_matrix_counts(self):
+        from api_read import View
+
+        def cell(model, target):
+            trace = model.records[target]
+            row = View(model)._row(model.records[trace["from"]["id"]])
+            return next(c for c in row["cells"] if c["relation"] == trace["relation"])
+
+        before = cell(self.model, TARGET)
+        candidate = dict(deepcopy(self.target), id="TR-AT012-AI-CANDIDATE", origin="ai", proposalMetadata=dict(
+            model="test-model", templateVersion="1", generatedAt="2026-12-22T00:00:00Z", inputDigest="a" * 64,
+            searchedArtifacts=[]))
+        reviews.write_proposal_batch(self.project, self.model, dict(self.request, records=[candidate]))
+        self.reload()
+        self.assertEqual(self.model.records[candidate["id"]]["origin"], "ai")
+        self.assertEqual(reviews.describe(self.model, self.model.records[candidate["id"]])["reviewState"], "proposed")
+        proposed = cell(self.model, candidate["id"])
+        self.assertEqual(proposed["approved"], before["approved"])
+        self.assertEqual(proposed["proposed"], before["proposed"] + 1)
+
     def test_review_chain_and_conflict(self):
         self.assertEqual(self.state["reviewState"], "proposed")
         self.assertFalse(self.model.by_kind["Review"])

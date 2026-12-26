@@ -1,0 +1,77 @@
+[
+  {
+    "name": "normal split with one window-core timing",
+    "start": 0,
+    "now": 30,
+    "entries": [
+      {"name": "http://127.0.0.1/api/browse/w/window/A?compact=1", "path": "/api/browse/w/window/A", "startTime": 10, "requestStart": 11, "responseStart": 14, "responseEnd": 20,
+       "serverTiming": [{"name": "window-core", "duration": 2.0}]}
+    ],
+    "expected": {"httpWait": 3, "httpTransfer": 6, "render": 20, "windowCoreMs": 2.0}
+  },
+  {
+    "name": "overlapping requests are not double counted",
+    "start": 0,
+    "now": 30,
+    "entries": [
+      {"name": "http://127.0.0.1/api/a", "path": "/api/a", "startTime": 10, "requestStart": 10, "responseStart": 12, "responseEnd": 20, "serverTiming": []},
+      {"name": "http://127.0.0.1/api/b", "path": "/api/b", "startTime": 11, "requestStart": 11, "responseStart": 15, "responseEnd": 18, "serverTiming": []}
+    ],
+    "expected": {"httpWait": 5, "httpTransfer": 8, "render": 20, "windowCoreMs": null}
+  },
+  {
+    "name": "cache hit with zero requestStart and responseStart falls back to start and end",
+    "start": 0,
+    "now": 30,
+    "entries": [
+      {"name": "http://127.0.0.1/api/browse/w/window/A?compact=1", "path": "/api/browse/w/window/A", "startTime": 10, "requestStart": 0, "responseStart": 0, "responseEnd": 12,
+       "serverTiming": [{"name": "window-core", "duration": 0}]}
+    ],
+    "expected": {"httpWait": 2, "httpTransfer": 0, "render": 28, "windowCoreMs": 0}
+  },
+  {
+    "name": "requests outside the window or not under api are excluded",
+    "start": 0,
+    "now": 30,
+    "entries": [
+      {"name": "http://127.0.0.1/api/a", "path": "/api/a", "startTime": -5, "requestStart": 0, "responseStart": 1, "responseEnd": 4, "serverTiming": []},
+      {"name": "http://127.0.0.1/api/b", "path": "/api/b", "startTime": 10, "requestStart": 10, "responseStart": 12, "responseEnd": 40, "serverTiming": []},
+      {"name": "http://127.0.0.1/assets/app.js", "path": "/assets/app.js", "startTime": 10, "requestStart": 10, "responseStart": 12, "responseEnd": 20, "serverTiming": []}
+    ],
+    "expected": {"httpWait": 0, "httpTransfer": 0, "render": 30, "windowCoreMs": null}
+  },
+  {
+    "name": "missing server timing yields null core time",
+    "start": 0,
+    "now": 30,
+    "entries": [
+      {"name": "http://127.0.0.1/api/browse/w/window/A?compact=1", "path": "/api/browse/w/window/A", "startTime": 10, "requestStart": 11, "responseStart": 14, "responseEnd": 20, "serverTiming": []}
+    ],
+    "expected": {"httpWait": 3, "httpTransfer": 6, "render": 20, "windowCoreMs": null}
+  },
+  {
+    "name": "missing response timing falls back to response end",
+    "start": 0,
+    "now": 30,
+    "entries": [
+      {"name": "http://127.0.0.1/api/a", "path": "/api/a", "startTime": 10, "requestStart": null, "responseStart": null, "responseEnd": 20, "serverTiming": []}
+    ],
+    "expected": {"httpWait": 10, "httpTransfer": 0, "render": 20, "windowCoreMs": null}
+  },
+  {
+    "name": "render never negative when requests exceed the window",
+    "start": 0,
+    "now": 20,
+    "entries": [
+      {"name": "http://127.0.0.1/api/a", "path": "/api/a", "startTime": 0, "requestStart": 0, "responseStart": 5, "responseEnd": 20, "serverTiming": []}
+    ],
+    "expected": {"httpWait": 5, "httpTransfer": 15, "render": 0, "windowCoreMs": null}
+  },
+  {
+    "name": "no requests yields all render time",
+    "start": 5,
+    "now": 25,
+    "entries": [],
+    "expected": {"httpWait": 0, "httpTransfer": 0, "render": 20, "windowCoreMs": null}
+  }
+]

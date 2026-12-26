@@ -82,28 +82,36 @@ class InteractionLinksHTTP(unittest.TestCase):
     def test_cells_reach_rtl_and_sva_artifacts_with_review_state(self):
         self.assertEqual({d["entityId"] for d in self.model_fatal}, set())
         links = self.fetch(case="OPC-FIFO-01", start=0, size=5)["relatedLinks"]
-        summary = lambda ref: [(l["traceId"], l["artifactKind"], l["relation"], l["reviewState"])
-                               for l in links[ref]["items"]]
-        self.assertEqual(summary("ANC-SPEC-007"),
-                         [(SVA_TRACE, "sva", "verified_by", "approved"),
-                          ("TR-RTL-007", "rtl", "implemented_by", "proposed"),
-                          ("TR-RTL-007", "rtl", "implemented_by", "proposed")])
-        self.assertEqual(links["ANC-SPEC-007"]["total"], 3)
-        sva = links["ANC-SPEC-007"]["items"][0]
+        items = links["ANC-SPEC-007"]["items"]
+        self.assertIn((SVA_TRACE, "sva", "verified_by", "approved"), summary_kinds(items))
+        self.assertEqual(sum(1 for l in items if l["traceId"] == "TR-RTL-007"), 2)
+        sva = next(l for l in items if l["traceId"] == SVA_TRACE)
         self.assertEqual((sva["artifact"], sva["requirementId"]), ("ART-SVA", "REQ-FIFO-007"))
         self.assertTrue(sva["span"]["startLine"] > 0)
 
     def test_approved_is_distinct_from_proposed_and_rejected_is_hidden(self):
         links = self.fetch(case="OPC-FIFO-01", start=0, size=5)["relatedLinks"]
-        self.assertEqual(summary_states(links["ANC-SPEC-003-A"]), [("TR-RTL-003-A", "approved")])
-        self.assertEqual(links["ANC-SPEC-003-A"]["total"], 1)
+        self.assertIn(("TR-RTL-003-A", "approved"), summary_states(links["ANC-SPEC-003-A"]))
+        self.assertIn(("TR-CP-003-01-CP-01", "proposed"), summary_states(links["ANC-SPEC-003-A"]))
         shown = {l["traceId"] for g in links.values() for l in g["items"]}
         self.assertNotIn(REJECTED_TRACE, shown)
 
     def test_requirement_to_test_artifact_trace_is_invalid_and_never_shown(self):
         self.assertIn(TEST_TRACE, self.rejected_ids)
         links = self.fetch(case="OPC-FIFO-01", start=0, size=5)["relatedLinks"]
-        self.assertNotIn("test", {l["artifactKind"] for g in links.values() for l in g["items"]})
+        shown = {l["traceId"] for g in links.values() for l in g["items"]}
+        self.assertNotIn(TEST_TRACE, shown)
+
+    def test_cell_reaches_pattern_stimulus_code_through_requirement_pattern_trace(self):
+        links = self.fetch(case="OPC-FIFO-01", start=0, size=5)["relatedLinks"]
+        hops = [l for l in links["ANC-SPEC-003-A"]["items"] if l.get("patternId") == "VP-FIFO-003-01"]
+        self.assertTrue(hops)
+        hop = next(h for h in hops if h["relation"] == "observed_by")
+        self.assertIn(hop["artifactKind"], ("sva", "checker", "coverage", "test", "uvm"))
+        self.assertEqual((hop["patternTraceId"], hop["patternReviewState"], hop["requirementId"]),
+                         ("TR-VP-003-01-003-A", "proposed", "REQ-FIFO-003-A"))
+        self.assertEqual(hop["reviewState"], "proposed")
+        self.assertTrue(hop["span"]["startLine"] > 0)
 
     def test_unknown_case_is_rejected(self):
         with self.assertRaises(HTTPError) as error:
@@ -113,6 +121,10 @@ class InteractionLinksHTTP(unittest.TestCase):
 
 def summary_states(group):
     return [(l["traceId"], l["reviewState"]) for l in group["items"]]
+
+
+def summary_kinds(items):
+    return [(l["traceId"], l["artifactKind"], l["relation"], l["reviewState"]) for l in items]
 
 
 if __name__ == "__main__":

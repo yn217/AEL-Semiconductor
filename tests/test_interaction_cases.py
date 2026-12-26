@@ -192,6 +192,16 @@ class InteractionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_interaction(case, self.ops)
 
+    def test_interval_relation_without_end_reference_is_rejected(self):
+        case = deepcopy(self.case)
+        case["steps"].append(dict(id="S2", edge=2, domainRef="CLK"))
+        case["occurrences"].append(dict(id="BE", operationId="WRITE", phaseId="accept", stepRef="S2"))
+        for kind in ("during", "overlap", "interrupted_by"):
+            with self.subTest(kind=kind):
+                case["relations"] = [dict(kind=kind, domainRef="CLK", **{"from": "A", "to": "B"}, toEnd="BE")]
+                with self.assertRaisesRegex(ValueError, "Missing interval end"):
+                    validate_interaction(case, self.ops)
+
     def test_diagnostics_distinguish_missing_basis_and_literal_conflict(self):
         def observation(key, value, refs, phase='sample'):
             return dict(id=key, stepRef='S0', phase=phase, observable='accept',
