@@ -170,6 +170,9 @@ class SemiconductorIrAcceptance(unittest.TestCase):
         rec = m.record_run(oracle="analysis-engine-cases.json", executed=True, command="python x", result="ok")
         self.assertEqual(rec["verdict"], "pass")
         self.assertTrue(rec["command"] and rec["oracle"])
+        self.assertEqual(m.record_run("oracle", True, "test", "failed")["verdict"], "fail")
+        self.assertEqual(m.record_run("oracle", True, "test", "some output")["verdict"], "incomplete")
+        self.assertEqual(m.record_run("oracle", True, "test", dict(status="pass", exitCode=1))["verdict"], "fail")
 
 
 if __name__ == "__main__":

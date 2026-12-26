@@ -1589,11 +1589,18 @@ def publish_snapshot(path, data, fail=False):
 
 
 def record_run(oracle, executed, command=None, result=None):
-    """Execution record; only an executed run with oracle, command and result can be a pass."""
+    """Record an explicit outcome; free-form output alone cannot establish a pass."""
     if not executed:
         verdict = "not-run"
-    elif _nonempty(oracle) and _nonempty(command) and _nonempty(result):
-        verdict = "pass"
+    elif _nonempty(oracle) and _nonempty(command):
+        status = result.get('status') if isinstance(result, dict) else result
+        exit_code = result.get('exitCode') if isinstance(result, dict) else None
+        if status in ('fail', 'failed', 'error') or (type(exit_code) is int and exit_code != 0):
+            verdict = 'fail'
+        elif status in ('pass', 'passed', 'ok'):
+            verdict = 'pass'
+        else:
+            verdict = 'incomplete'
     else:
         verdict = "incomplete"
     return {"verdict": verdict, "oracle": oracle, "command": command, "result": result, "executed": bool(executed)}
