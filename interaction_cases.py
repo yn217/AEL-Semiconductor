@@ -9,6 +9,26 @@ import re
 SAMPLING_PHASES = ("pre", "sample", "post")
 
 
+def occurrence_labels(occurrence):
+    """Canonical occurrences may bind several resources."""
+    labels = list(occurrence.get("resourceLabels", ()))
+    if occurrence.get("resourceLabel") is not None:
+        labels.append(occurrence["resourceLabel"])
+    return tuple(dict.fromkeys(labels))
+
+
+def resource_pair_state(left, right, root, distinct):
+    if not left or not right:
+        return "unbound"
+    states = set()
+    for a in left:
+        for b in right:
+            a_root, b_root = root(a), root(b)
+            states.add("same" if a_root == b_root else
+                       "distinct" if frozenset((a_root, b_root)) in distinct else "unknown")
+    return next(iter(states)) if len(states) == 1 else "unknown"
+
+
 def _ref(value, label):
     if not isinstance(value, str) or not value:
         raise ValueError(f"Invalid {label} reference type")
@@ -139,22 +159,15 @@ def classify_interaction_pairs(case, operations):
             merged = group.get(left, {left}) | group.get(right, {right})
             for label in merged:
                 group[label] = merged
-    distinct = [(r["leftLabel"], r["rightLabel"]) for r in case["resourceRelations"] if r["kind"] == "distinct"]
+    def root(label):
+        return min(group.get(label, {label}))
+    distinct = {frozenset((root(r["leftLabel"]), root(r["rightLabel"])))
+                for r in case["resourceRelations"] if r["kind"] == "distinct"}
     pairs = []
     for i, a in enumerate(occurrences):
         for b in occurrences[i + 1:]:
             same_domain = steps[a["stepRef"]]["domainRef"] == steps[b["stepRef"]]["domainRef"]
-            la, lb = a.get("resourceLabel"), b.get("resourceLabel")
-            if la is None or lb is None:
-                resource = "unbound"
-            else:
-                ga, gb = group.get(la, {la}), group.get(lb, {lb})
-                if lb in ga:
-                    resource = "same"
-                elif any((x in ga and y in gb) or (y in ga and x in gb) for x, y in distinct):
-                    resource = "distinct"
-                else:
-                    resource = "unknown"
+            resource = resource_pair_state(occurrence_labels(a), occurrence_labels(b), root, distinct)
             pairs.append(dict(occurrences=[a["id"], b["id"]],
                               timing="same_domain" if same_domain else "cross_domain_unexpanded",
                               resource=resource))

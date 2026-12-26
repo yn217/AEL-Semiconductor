@@ -6,7 +6,8 @@ import json
 from hashlib import sha256
 from model_loader import safe_path
 from preview_file import read_preview
-from interaction_cases import validate_interaction, interaction_diagnostics, sequence_diagnostics
+from interaction_cases import (validate_interaction, interaction_diagnostics, sequence_diagnostics,
+                               occurrence_labels, resource_pair_state)
 from combination_preview import related_links
 
 _gap_cache_lock = Lock()
@@ -135,19 +136,23 @@ def relation_pairs(case, kind=None, left=None, right=None):
                 for r in case.get('resourceRelations', []) if r['kind'] == 'distinct'}
     result, seen = [], set()
     for relation in case['relations']:
-        ends = [dict(operationId=occurrences[relation[k]]['operationId'],
-                     transactionRef=occurrences[relation[k]].get('transactionRef'),
-                     resourceLabel=occurrences[relation[k]].get('resourceLabel')) for k in ('from', 'to')]
+        def endpoint(occurrence):
+            labels = occurrence_labels(occurrence)
+            return dict(operationId=occurrence['operationId'],
+                        transactionRef=occurrence.get('transactionLabel', occurrence.get('transactionRef')),
+                        resourceLabel=labels[0] if len(labels) == 1 else None)
+        left_occ, right_occ = (occurrences[relation[k]] for k in ('from', 'to'))
+        ends = [endpoint(left_occ), endpoint(right_occ)]
         if relation['kind'] == 'same_edge':
             ends.sort(key=lambda e: (e['operationId'], e['transactionRef'] or ''))
         if kind and (relation['kind'], ends[0]['operationId'], ends[1]['operationId']) != (kind, left, right):
             continue
         label = lambda e: e['operationId'] + ('[' + e['transactionRef'] + ']' if e['transactionRef'] else '')
         pair_id = f"{relation['kind']}:{label(ends[0])}>{label(ends[1])}"
-        resource = None
-        if ends[0]['resourceLabel'] is not None and ends[1]['resourceLabel'] is not None:
-            a, b = root(ends[0]['resourceLabel']), root(ends[1]['resourceLabel'])
-            resource = 'same' if a == b else 'distinct' if frozenset((a, b)) in distinct else 'unknown'
+        resource = resource_pair_state(occurrence_labels(left_occ), occurrence_labels(right_occ), root, distinct)
+        if resource == 'unbound':
+            resource = None
+        else:
             pair_id += '@' + resource
         if pair_id not in seen:
             seen.add(pair_id)
@@ -368,7 +373,7 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
     related_occurrences = {key: dict(by_occurrence[key], stepIndex=step_positions[by_occurrence[key]['stepRef']],
                                      edge=steps[step_positions[by_occurrence[key]['stepRef']]]['edge'])
                            for key in endpoints}
-    labels = {o.get('resourceLabel') for o in occurrences if o.get('resourceLabel') is not None}
+    labels = {label for occurrence in occurrences for label in occurrence_labels(occurrence)}
     resource_ids = {i for label in labels for i in resource_index.get(label, ())}
     resources = [case['resourceRelations'][i] for i in sorted(resource_ids)]
     visible = dict(id=case['id'], title=case['title'], initial=case['initial'], steps=window,
