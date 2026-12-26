@@ -14,6 +14,11 @@ for(const index of indexes)for(const text of ['abc','😀日本語😀','x'.repe
   assert.deepEqual(sourcePaintSpans(index,line,text).spans,expected)
 }
 assert.equal(sourcePaintSpans(indexes[0],1,'😀').columns,null)
+// Repeated paints reuse decoded packed spans, but Unicode column counts remain exact.
+const packed=indexes[1]
+assert.equal(sourcePaintSpans(packed,2,'abcde').spans,sourcePaintSpans(packed,2,'xyzab').spans)
+assert.deepEqual(sourcePaintSpans(packed,2,'😀😀').spans,
+  visibleHighlights(packed,2,2).map(a=>a.snapshot.span))
 // A long UTF-16 row can contain fewer source columns than its code-unit length.
 // Do not paint an anchor past the actual Unicode source position.
 for(const index of indexes){

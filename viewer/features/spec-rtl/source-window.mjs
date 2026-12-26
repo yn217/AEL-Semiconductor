@@ -363,14 +363,24 @@ export function sourceColumnOffsets(text){
 const unicodeColumns=new Map()
 let unicodeColumnBytes=0
 const unicodeColumnBudget=2*1024*1024
+// ASCII/BMP column conversion depends only on length, not the source text.
+// Reuse these small objects across repaint windows without retaining text.
+const plainColumns=new Map()
+function plainSourceColumns(length){
+  let columns=plainColumns.get(length)
+  if(columns){plainColumns.delete(length);plainColumns.set(length,columns);return columns}
+  const clamp=n=>Math.max(0,Math.min(length,n))
+  columns=Object.freeze({length,offsetAt:clamp,columnAt:clamp,slice(start,first,last){
+    const from=Math.max(0,first-start),to=Math.min(length,last-start)
+    return from<to?{from,to}:null
+  }})
+  plainColumns.set(length,columns)
+  if(plainColumns.size>256)plainColumns.delete(plainColumns.keys().next().value)
+  return columns
+}
 export function sourceColumns(text){
   if(!/[\uD800-\uDBFF]/.test(text)){
-    const clamp=n=>Math.max(0,Math.min(text.length,n))
-    return {length:text.length,offsetAt:clamp,columnAt:clamp,
-      slice(start,first,last){
-        const from=Math.max(0,first-start),to=Math.min(text.length,last-start)
-        return from<to?{from,to}:null
-      }}
+    return plainSourceColumns(text.length)
   }
   const cached=unicodeColumns.get(text)
   if(cached){unicodeColumns.delete(text);unicodeColumns.set(text,cached);return cached.columns}
