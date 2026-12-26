@@ -1,0 +1,25 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {auditEvidence, compareEvidenceRuns, displayEvidenceValue} from '../viewer/features/verification-plan/result-evidence-audit.mjs'
+
+test('synthetic and stale PASS are never current evidence', () => {
+  const demo = auditEvidence({status:'pass', freshness:'current', provenance:'synthetic', commandCheck:'matched'})
+  assert.equal(demo.current, false)
+  assert.equal(demo.synthetic, true)
+  assert.ok(demo.notes.some(note => note.includes('合成')))
+  const stale = auditEvidence({status:'pass', freshness:'stale'})
+  assert.equal(stale.current, false)
+  assert.ok(stale.notes.some(note => note.includes('Checker')))
+})
+
+test('compare all recorded inputs and retain missing values as unknown', () => {
+  const rows = compareEvidenceRuns(
+    {manifest:{seed:0, inputs:{rtlDigest:'old', custom:'a'}}},
+    {manifest:{seed:0, inputs:{rtlDigest:'new', extra:'b'}}})
+  const state = key => rows.find(row => row.key === key).state
+  assert.equal(state('seed'), 'same')
+  assert.equal(state('inputs.rtlDigest'), 'changed')
+  assert.equal(state('inputs.custom'), 'unknown')
+  assert.equal(state('inputs.extra'), 'unknown')
+  assert.equal(displayEvidenceValue(0), '0')
+})

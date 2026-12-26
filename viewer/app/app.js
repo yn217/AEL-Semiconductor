@@ -3727,6 +3727,8 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
   const key=[pattern,checkpoint,start,statusFilter||'all'].join('/')
   container.textContent='実行証跡を取得中…'
   try{
+    const {compareEvidenceRuns,renderEvidenceAudit,displayEvidenceValue}=await import('../features/verification-plan/result-evidence-audit.mjs')
+    if(controller.signal.aborted)return
     let data=compareEvidenceCache.get(key)
     if(!data){
       const query=new URLSearchParams({checkpoint,start:String(start),size:'20'})
@@ -3773,9 +3775,10 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
         table.append(tr)
       }
       appendRow(['項目',a.runId,b.runId,'比較'],true)
-      const fields=['profileId','seed','specDigest','rtlDigest','testDigest','traceDigest','profileDigest','commandDigest']
-      const value=(run,key)=>run.manifest?.[key]??run.manifest?.inputs?.[key]
-      for(const field of fields){const left=value(a,field),right=value(b,field);appendRow([field,left??'未記録',right??'未記録',left==null||right==null?'不明':left===right?'一致':'変更'])}
+      for(const field of compareEvidenceRuns(a,b)){
+        appendRow([field.key,displayEvidenceValue(field.left),displayEvidenceValue(field.right),
+          field.state==='unknown'?'不明':field.state==='same'?'一致':'変更'])
+      }
       appendRow(['記録結果',labels[a.status]||a.status,labels[b.status]||b.status,'個別結果'])
       comparisonTable.append(table)
     }
@@ -3801,6 +3804,9 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
         renderRunComparison()
       }
       row.append(' ',compare)
+      const audit=document.createElement('details'), auditTitle=document.createElement('summary')
+      auditTitle.textContent='証跡の確認事項'
+      audit.append(auditTitle,renderEvidenceAudit(item));row.append(audit)
       const warningLabels={synthetic_pass:'合成データの PASS',noncurrent_pass:'現行版以外の PASS',
         command_unverified:'コマンド記録未照合'}
       if(item.warnings?.length){
