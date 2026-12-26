@@ -17,6 +17,8 @@ REQUIRED = ('datasetId', 'revision', 'caseId', 'familyId', 'split', 'ipKinds', '
             'sourceArtifactRef', 'sourceDigest', 'goldObligationSetRef', 'oracleRef',
             'reviewState', 'licenseRef')
 FORBIDDEN_PUBLIC = ('goldObligationSetRef', 'oracleRef', 'knownFindingsRefs', 'assumptionRefs')
+PUBLIC_FIELDS = frozenset(('datasetId', 'revision', 'caseId', 'familyId', 'split', 'ipKinds',
+                           'difficulty', 'sourceArtifactRef', 'sourceDigest', 'licenseRef'))
 
 
 def digest(data):
@@ -44,11 +46,14 @@ def validate_manifest(entries):
 
 
 def public_package(entry):
-    return {k: v for k, v in entry.items() if k not in FORBIDDEN_PUBLIC}
+    return {k: v for k, v in entry.items() if k in PUBLIC_FIELDS and
+            (isinstance(v, str) or isinstance(v, list) and all(isinstance(x, str) for x in v))}
 
 
 def check_public_package(package):
-    return [f'gold field leaked: {k}' for k in FORBIDDEN_PUBLIC if k in package]
+    return [f'non-public field: {k}' for k, v in package.items()
+            if k not in PUBLIC_FIELDS or not (isinstance(v, str) or isinstance(v, list)
+                                              and all(isinstance(x, str) for x in v))]
 
 
 def can_view_holdout(entry, role):

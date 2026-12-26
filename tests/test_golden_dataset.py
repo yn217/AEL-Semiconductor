@@ -42,6 +42,10 @@ class GoldenTest(unittest.TestCase):
         pub = g.public_package(entry())
         self.assertEqual(g.check_public_package(pub), [])
         self.assertTrue(g.check_public_package(entry()))
+        poisoned = entry(extra={'oracle': 'secret'}, ipKinds=[{'gold': 'secret'}])
+        self.assertNotIn('extra', g.public_package(poisoned))
+        self.assertNotIn('ipKinds', g.public_package(poisoned))
+        self.assertTrue(g.check_public_package({'ipKinds': [{'gold': 'secret'}]}))
 
     def test_holdout_permission(self):
         self.assertFalse(g.can_view_holdout(entry(), 'author'))
