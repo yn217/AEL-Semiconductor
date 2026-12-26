@@ -185,6 +185,20 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<button data-cov-compare>版比較</button>'+
     '<p data-cov-status role="status"></p><div style="max-height:22rem;overflow:auto"><table><thead><tr><th>ID</th><th>処理</th><th>定義</th><th>承認</th><th>参照</th></tr></thead><tbody data-cov-rows></tbody></table></div>'+
     '<pre data-cov-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>SEC-026 完了判定</summary>'+
+    '<p>段階別の必須ゲートを原本と証跡から再計算します。承認には実行台帳の担当と理由を使用します。</p>'+
+    '<button data-cg-catalog>ゲート一覧</button> <label>ポリシー JSON <textarea data-cg-policy rows="5" style="width:100%">{"stage":"L0_IMPORT","revision":"1","metrics":{}}</textarea></label>'+
+    '<button data-cg-preview>ポリシー試算</button> <button data-cg-save disabled>保存</button> '+
+    '<input data-cg-pid placeholder="Policy ID" style="width:20rem"> '+
+    '<button data-cg-rpreview>独立承認を確認</button> <button data-cg-review disabled>承認</button> '+
+    '<button data-cg-evaluate>完了判定</button> <button data-cg-history>履歴</button> '+
+    '<input data-cg-eid placeholder="Evaluation ID" style="width:20rem"> <button data-cg-current>現行確認</button> '+
+    '<button data-cg-apreview>最終承認を確認</button> <button data-cg-approve disabled>最終承認</button>'+
+    '<p data-cg-status role="status"></p><div style="max-height:20rem;overflow:auto"><table><thead><tr><th>ゲート</th><th>状態</th><th>理由</th></tr></thead><tbody data-cg-rows></tbody></table></div>'+
+    '<pre data-cg-detail></pre><label>例外 JSON <textarea data-cg-ex rows="5" style="width:100%">{}</textarea></label>'+
+    '<button data-cg-xpreview>例外試算</button> <button data-cg-xsave disabled>例外保存</button> '+
+    '<input data-cg-xid placeholder="Exception ID" style="width:20rem"> '+
+    '<button data-cg-xreviewpreview>独立審査を確認</button> <button data-cg-xreview disabled>例外承認</button></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -204,6 +218,55 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const body=await res.json();if(!res.ok)throw Error(body.message||'グラフ処理に失敗しました')
     return body.data
   }
+  const cgVal=k=>$('[data-cg-'+k+']').value.trim()
+  const cgShow=r=>{
+    if(r.policyId)$('[data-cg-pid]').value=r.policyId
+    if(r.evaluationId)$('[data-cg-eid]').value=r.evaluationId
+    if(r.exceptionId)$('[data-cg-xid]').value=r.exceptionId
+    const report=r.report||r.current
+    if(report){
+      const body=$('[data-cg-rows]');body.replaceChildren()
+      for(const [id,g] of Object.entries(report.gates)){
+        const tr=document.createElement('tr')
+        for(const value of [id,g.status,(g.reasons||[]).join(', ')]){
+          const td=document.createElement('td');td.textContent=value;tr.append(td)
+        }
+        tr.tabIndex=0
+        const detail=()=>{$('[data-cg-detail]').textContent=JSON.stringify({id,...g},null,2)}
+        tr.onclick=detail;tr.onkeydown=e=>{if(e.key==='Enter')detail()};body.append(tr)
+      }
+    }
+    $('[data-cg-status]').textContent=r.status||r.overall||report?.overall||'取得完了'
+    $('[data-cg-detail]').textContent=JSON.stringify(report?{overall:report.overall,snapshotDigest:report.snapshotDigest,manifest:r.manifest}:r,null,2)
+  }
+  function cgRun(key,fn){
+    $('[data-cg-'+key+']').onclick=async()=>{try{await fn()}catch(e){$('[data-cg-status]').textContent=e.message}}
+  }
+  let cgToken=null
+  function cgClear(){cgToken=null;for(const k of ['save','review','approve','xsave','xreview'])$('[data-cg-'+k+']').disabled=true}
+  for(const k of ['policy','pid','eid','ex','xid'])$('[data-cg-'+k+']').oninput=cgClear
+  const cgPreview=async(key,op,payload,saveKey)=>{
+    cgClear();const r=await graphRequest(op,payload);cgShow(r)
+    cgToken={key,payload,digest:r.previewDigest};$('[data-cg-'+saveKey+']').disabled=false
+  }
+  const cgSave=async(key,op)=>{
+    if(!cgToken||cgToken.key!==key)throw Error('先に試算してください')
+    const t=cgToken;cgClear();cgShow(await graphRequest(op,{...t.payload,previewDigest:t.digest}))
+  }
+  cgRun('catalog',async()=>cgShow(await graphRequest('completion-catalog',{})))
+  cgRun('preview',async()=>cgPreview('policy','completion-policy-preview',JSON.parse(cgVal('policy')),'save'))
+  cgRun('save',async()=>cgSave('policy','completion-policy-save'))
+  cgRun('rpreview',async()=>cgPreview('review','completion-policy-review-preview',{policyId:cgVal('pid')},'review'))
+  cgRun('review',async()=>cgSave('review','completion-policy-review'))
+  cgRun('evaluate',async()=>cgShow(await graphRequest('completion-evaluate',{policyId:cgVal('pid')})))
+  cgRun('history',async()=>cgShow(await graphRequest('completion-history',{})))
+  cgRun('current',async()=>cgShow(await graphRequest('completion-current',{evaluationId:cgVal('eid')})))
+  cgRun('apreview',async()=>cgPreview('approve','completion-approve-preview',{evaluationId:cgVal('eid')},'approve'))
+  cgRun('approve',async()=>cgSave('approve','completion-approve'))
+  cgRun('xpreview',async()=>cgPreview('exception','completion-exception-preview',{evaluationId:cgVal('eid'),exception:JSON.parse(cgVal('ex'))},'xsave'))
+  cgRun('xsave',async()=>cgSave('exception','completion-exception-save'))
+  cgRun('xreviewpreview',async()=>cgPreview('xreview','completion-exception-review-preview',{exceptionId:cgVal('xid')},'xreview'))
+  cgRun('xreview',async()=>cgSave('xreview','completion-exception-review'))
   const covId=()=> $('[data-cov-id]').value.trim()
   function covRun(selector,fn){$(selector).onclick=async()=>{try{await fn()}catch(e){$('[data-cov-status]').textContent=e.message}}}
   function covShow(r){

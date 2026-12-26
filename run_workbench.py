@@ -122,6 +122,15 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
+    if operation in ('completion-catalog', 'completion-policy-preview', 'completion-policy-save',
+                     'completion-policy-review-preview', 'completion-policy-review', 'completion-evaluate',
+                     'completion-history', 'completion-current', 'completion-approve-preview', 'completion-approve',
+                     'completion-exception-preview', 'completion-exception-save',
+                     'completion-exception-review-preview', 'completion-exception-review'):
+        import completion_workbench
+        from origin_workbench import current_scope
+        _, scope = current_scope(root, snapshot, profile, shard['plan']['scopeId'])
+        return completion_workbench.action(root, scope, operation, actor, reason, payload or {})
     if operation in ('coverage-catalog', 'coverage-start', 'coverage-advance', 'coverage-cancel', 'coverage-resume',
                      'coverage-page', 'coverage-groups', 'coverage-verify', 'coverage-compare', 'coverage-refresh', 'coverage-history'):
         import coverage_workbench
