@@ -1963,6 +1963,35 @@ class Model:
             key = pending.pop()
             obj = self.records.get(key, {})
             deps = list(obj.get("sourceAnchors", [])) + list(obj.get("sourceAnchorRefs", []))
+            if obj.get("kind") in ("DecisionTable", "OperationDefinition", "InteractionCase",
+                                   "DomainDefinition", "ResourceDefinition", "GapRecord", "GapAction"):
+                def nested_anchors(value):
+                    if isinstance(value, dict):
+                        for name, item in value.items():
+                            if name in ("sourceAnchorRefs", "priorityAnchorRefs"):
+                                yield from item
+                            else:
+                                yield from nested_anchors(item)
+                    elif isinstance(value, list):
+                        for item in value:
+                            yield from nested_anchors(item)
+                deps.extend(nested_anchors(obj))
+                if obj["kind"] == "OperationDefinition":
+                    deps.extend(obj["resourceRefs"])
+                    deps.extend(p["domainRef"] for p in obj["phases"])
+                elif obj["kind"] == "InteractionCase":
+                    deps.append(obj["domainRef"])
+                    deps.extend(o["operationId"] for o in obj["occurrences"])
+                    deps.extend(b["resourceRef"] for b in obj["resourceBindings"])
+                elif obj["kind"] == "GapAction":
+                    deps.append(obj["gapRef"])
+                    if obj["previousActionId"]:
+                        deps.append(obj["previousActionId"])
+                elif obj["kind"] == "GapRecord":
+                    deps.extend(obj["requirementRefs"])
+                    deps.extend(t.get("tableRef") or t.get("caseRef") for t in obj["targets"])
+                elif obj["kind"] == "ResourceDefinition":
+                    deps.append(obj["domainRef"])
             if obj.get("kind") == "Trace":
                 deps.extend(ref["anchorId"] for ref in obj["anchors"])
                 deps.extend(obj[side]["id"] for side in ("from", "to"))
