@@ -8,6 +8,16 @@ import reference_workbench as rw
 
 
 class ReferenceWorkbenchTest(unittest.TestCase):
+    def test_implicit_reset_candidates_remain_pending(self):
+        docs = {'d': dict(revisionId='v', elements=[
+            dict(kind='section', occurrenceId='a', sourceId='d', text='共通Reset仕様に従う'),
+            dict(kind='section', occurrenceId='b', sourceId='d', text='Reset解除後の制約')])}
+        index = rw.candidate_sections(docs)
+        mention = rw.rr.extract_references(docs['d']['elements'][0])[0]
+        result = rw.implicit_candidates(mention, 'd', 'a', index)
+        self.assertEqual(result['resolutionState'], 'PENDING')
+        self.assertEqual([c['occurrenceId'] for c in result['targetCandidates']], ['b'])
+
     def test_published_context_is_bound_to_scope_and_review(self):
         scope = dict(coverageScopeId='scope', snapshotId='s', profileId='p', generation=1,
                      documents=[dict(sourceId='doc', revisionId='v', sha256='hash')])

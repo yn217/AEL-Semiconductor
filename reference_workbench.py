@@ -15,6 +15,31 @@ def scope_binding(scope):
         sorted((d['sourceId'], d.get('revisionId') or '', d.get('sha256') or '') for d in scope['documents'])])
 
 
+def candidate_sections(documents):
+    """Index possible targets for implicit references without approving them."""
+    terms = {'REF-011': re.compile(r'reset|リセット', re.I),
+             'REF-012': re.compile(r'clock|クロック', re.I),
+             'REF-010': re.compile(r'共通仕様|共通制約|common\s+(?:spec|constraint)', re.I)}
+    index = {kind: [] for kind in terms}
+    for docid, document in documents.items():
+        for element in document['elements']:
+            if element['kind'] != 'section':
+                continue
+            for kind, pattern in terms.items():
+                if pattern.search(element['text']):
+                    index[kind].append(dict(documentId=docid, revisionId=document['revisionId'],
+                        sourceId=element['sourceId'], occurrenceId=element['occurrenceId'], scope=None))
+    return index
+
+
+def implicit_candidates(mention, source_id, occurrence_id, index, limit=100):
+    candidates = [c for c in index.get(mention['referenceKind'], []) if c['occurrenceId'] != occurrence_id]
+    candidates.sort(key=lambda c: (c['documentId'] != source_id, c['documentId'], c['occurrenceId']))
+    return dict(targetCandidates=candidates[:limit],
+                resolutionState='SEARCH_INCOMPLETE' if len(candidates) > limit else 'PENDING',
+                availabilityState='AVAILABLE', reason='implicit targets require review')
+
+
 def apply_publication(path, scope, metadata):
     """Attach published normative context; stale publications cannot authorize context."""
     if not path.is_file():
@@ -103,6 +128,7 @@ def inventory(root, shard, scope=None):
     finally:
         db.close()
     index = rr.build_index(documents)
+    implicit_index = candidate_sections(documents)
     edges, scan = [], []
     for docid, document in documents.items():
         for element in document['elements']:
@@ -111,6 +137,8 @@ def inventory(root, shard, scope=None):
                              semanticReview='PENDING', sourceDigest=element['digest']))
             for position, mention in enumerate(mentions):
                 resolved = rr.resolve(mention, docid, index)
+                if mention['origin'] == 'CANDIDATE':
+                    resolved = implicit_candidates(mention, docid, element['occurrenceId'], implicit_index)
                 edge = rr.make_edge('REF-' + planner.digest([element['occurrenceId'], element['digest'], position, mention])[:24],
                     shard['plan']['scopeId'], element['occurrenceId'], mention, resolved)
                 edge['sourceDigest'] = element['digest']
@@ -131,7 +159,7 @@ def inventory(root, shard, scope=None):
 def action(root, shard, db, operation, actor, reason, payload):
     from origin_workbench import current_scope
     _, scope = current_scope(root, shard['plan']['snapshotId'], shard['plan']['profileId'], shard['plan']['scopeId'])
-    result = inventory(root, shard, scope)
+    result = dict(inventory(root, shard, scope))
     digest = planner.digest(result)
     db.execute('CREATE TABLE IF NOT EXISTS reference_reviews '
                '(inventory_digest TEXT NOT NULL, edge_id TEXT NOT NULL, version INTEGER NOT NULL, body TEXT NOT NULL, '
@@ -140,7 +168,8 @@ def action(root, shard, db, operation, actor, reason, payload):
     for edge_id, version, body in db.execute('SELECT edge_id,version,body FROM reference_reviews '
                                             'WHERE inventory_digest=? ORDER BY version', (digest,)):
         latest[edge_id] = (version, json.loads(body))
-    result['edges'] = [latest.get(e['referenceId'], (0, e))[1] for e in result['edges']]
+    result['edges'] = [dict(latest.get(e['referenceId'], (0, e))[1], indexedCandidates=e['targetCandidates'])
+                       for e in result['edges']]
     result['coverage'] = rr.coverage(result['edges'], source_scan_complete=False)
     if operation == 'reference-preview':
         return dict(result, previewDigest=digest, versions={k: v[0] for k, v in latest.items()})
@@ -156,7 +185,7 @@ def action(root, shard, db, operation, actor, reason, payload):
         if not isinstance(changes, dict) or set(changes) - allowed:
             raise ValueError('invalid review fields')
         if 'targetCandidates' in changes and (not isinstance(changes['targetCandidates'], list) or
-                any(c not in edge['targetCandidates'] for c in changes['targetCandidates'])):
+                any(c not in edge['indexedCandidates'] for c in changes['targetCandidates'])):
             raise ValueError('target must come from indexed candidates')
         if changes.get('resolutionState') == 'RESOLVED' and not changes.get('targetCandidates'):
             raise ValueError('select a candidate target')
