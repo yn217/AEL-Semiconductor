@@ -108,9 +108,14 @@ def _normalize(entry):
     zero_bound = status == 'bounded_no_cex' and depth == 0  # a zero-step bound says nothing
     scope = 'unbounded' if status == 'proven' else 'bounded' if status == 'bounded_no_cex' else 'none'
     blocking, incomplete = [], []
+    if status == 'bounded_no_cex' and depth is None:
+        incomplete.append('bound_missing')
     if zero_bound:
         incomplete.append('zero_depth_bound')
     if status in ('proven', 'bounded_no_cex'):
+        for field in ('taskRef', 'propertyRef'):
+            if not _ref(entry.get(field)):
+                incomplete.append(field + '_missing')
         if not assumptions:
             incomplete.append('assumptions_not_listed')
         for assumption in assumptions or []:
@@ -138,6 +143,9 @@ def _normalize(entry):
                   blackboxes=list(entry.get('blackboxes') or []),   # FORM-D04: limits of the guarantee stay visible
                   coverReached=cover, vacuous=vacuous,
                   tool=entry.get('tool'), toolVersion=entry.get('toolVersion'),
+                  assumptions=list(assumptions or []),
+                  assumptionRefs=[a['id'] for a in assumptions or [] if _ref(a.get('id'))],
+                  sourceText=entry.get('sourceText'), initialStateRef=_ref(entry.get('initialStateRef')),
                   countable=isinstance(provenance, str) and bool(provenance.strip())
                   and provenance.strip().lower() not in UNCOUNTED_PROVENANCE,
                   provenance=KIND, sourceProvenance=entry.get('provenance'),
@@ -154,6 +162,8 @@ def gate(result, required_scope):
         return 'incomplete'
     if result.get('proofScope') != required_scope:
         return 'incomplete'
+    if result.get('countable') is not True:
+        return 'incomplete'
     return result.get('acceptance', 'incomplete')
 
 
@@ -162,7 +172,7 @@ def normalize_report(report, snapshot_id, profile_id):
         raise ValueError('Not a formal report')
     if (report.get('snapshotId'), report.get('profileId')) != (snapshot_id, profile_id):
         raise ValueError('Report belongs to another snapshot or profile')  # V60-AT-04
-    if not isinstance(report.get('results') or [], list):
+    if not isinstance(report.get('results', []), list):
         raise ValueError('results must be a list')
     results, rejected = [], []
     for index, entry in enumerate(report.get('results') or []):

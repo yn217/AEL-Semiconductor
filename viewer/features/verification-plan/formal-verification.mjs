@@ -26,11 +26,20 @@ export function renderFormal(doc,report){
   const root=doc.createElement('section');root.className='formal-verification'
   for(const r of report.rejected||[])add(doc,root,'p',`未判定: 取り込み拒否 (${r.reason}${r.taskRef?' '+r.taskRef:''})`,{fvRejected:r.reason})
   for(const result of report.results||[]){
-    const model=compareModel(result,null,[])
+    const model=compareModel(result,result.sourceText??null,[])
     const box=add(doc,root,'div','',{fvResult:String(result.taskRef),status:result.normalizedStatus,acceptance:result.acceptance})
     const left=add(doc,box,'div','',{fvSide:'left'})
     add(doc,left,'p',`原文: ${model.left.sourceText}`,{fvSource:''})
     add(doc,left,'p',`仮定: ${model.left.assumptions.join(', ')||'unknown'}`,{fvAssumptions:''})
+    if(result.initialStateRef)add(doc,left,'p',`初期条件: ${result.initialStateRef}`)
+    for(const [label,ref] of [['仕様原文',result.anchorRef],['コード',result.codeRef]]){
+      if(!ref)continue
+      const link=add(doc,left,'button',`${label}: ${ref}`,{fvAnchor:ref})
+      link.onclick=()=>{
+        link.closest('dialog')?.close()
+        window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id:ref}}))
+      }
+    }
     const right=add(doc,box,'div','',{fvSide:'right'})
     add(doc,right,'p',`property: ${model.right.propertyRef} / ${model.right.status} / ${model.right.acceptance}`,{fvProperty:''})
     const oos=add(doc,right,'ul','',{fvOutOfScope:''})
@@ -80,7 +89,7 @@ export function setupFormalVerification(button,{request,snapshot,currentSnapshot
 // Left: requirement text and assumptions. Right: property, result and what is not covered.
 export function compareModel(result,sourceText,simSamples){
   return {
-    left:{sourceText:sourceText==null?'unknown':sourceText,assumptions:(result.counterexample&&result.counterexample.assumptionRefs)||[]},
+    left:{sourceText:sourceText==null?'unknown':sourceText,assumptions:result.assumptionRefs?.length?result.assumptionRefs:(result.counterexample&&result.counterexample.assumptionRefs)||[]},
     right:{propertyRef:result.propertyRef==null?'unknown':result.propertyRef,status:result.normalizedStatus,
       acceptance:result.acceptance,outOfScope:result.outOfScope||[]},
     lanes:{formal:formalLane(result),simulation:simLane(simSamples)}}
