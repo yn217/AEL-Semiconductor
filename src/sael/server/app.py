@@ -4211,9 +4211,9 @@ class Handler(BaseHTTPRequestHandler):
             if model is None:
                 return self.error(409, "Reload the snapshot")
             try:
-                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
                 params = dict(pairs)
-                if (len(params) != len(pairs) or set(params) - {"checkpoint", "start", "size"}
+                if (len(params) != len(pairs) or set(params) - {"checkpoint", "start", "size", "filter"}
                         or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", params.get("checkpoint", ""))
                         or any(not params[k].isdecimal() or len(params[k]) > 10 for k in ("start", "size") if k in params)):
                     raise ValueError
@@ -4226,7 +4226,7 @@ class Handler(BaseHTTPRequestHandler):
                         model.checkpoint_evidence_index = CheckpointEvidence(model)
                     index = model.checkpoint_evidence_index
                 return self.send(encode(index.page(checkpoint[2], params["checkpoint"],
-                    int(params.get("start", "0")), int(params.get("size", "20")))))
+                    int(params.get("start", "0")), int(params.get("size", "20")), params.get("filter"))))
             except ValueError:
                 return self.error(400, "Invalid evidence page")
         coverage_view = re.fullmatch(r"/api/browse/([a-f0-9]{64})/functional-coverage/view", request_url.path)

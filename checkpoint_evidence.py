@@ -6,6 +6,7 @@ class CheckpointEvidence:
     def __init__(self, model):
         self.rows = defaultdict(list)
         self.states = {}
+        self.failures = {}
         for run in model.by_kind["EvidenceRun"]:
             if run["profileId"] != model.profile or run.get("lifecycle") == "deprecated":
                 continue
@@ -24,10 +25,16 @@ class CheckpointEvidence:
                      "demo" if any(item["freshness"] == "demo" for item in items) else
                      "blocked" if any(item["freshness"] == "blocked" for item in items) else "not_run")
             self.states[key] = state, len(current)
+            self.failures[key] = [item for item in items if item["status"] == "fail"]
 
-    def page(self, pattern, checkpoint, start=0, size=20):
-        if not 0 <= start <= 10**9 or not 1 <= size <= 100:
+    def page(self, pattern, checkpoint, start=0, size=20, status_filter=None):
+        if not 0 <= start <= 10**9 or not 1 <= size <= 100 or status_filter not in (None, "fail"):
             raise ValueError("Invalid evidence page")
         items = self.rows.get((pattern, checkpoint), ())
+        failures = self.failures.get((pattern, checkpoint), ())
+        total = len(items)
+        if status_filter == "fail":
+            items = failures
         state, count = self.states.get((pattern, checkpoint), ("not_run", 0))
-        return dict(state=state, currentCount=count, total=len(items), start=start, items=items[start:start + size])
+        return dict(state=state, currentCount=count, total=len(items), allCount=total, failureCount=len(failures),
+                    filter=status_filter, start=start, items=items[start:start + size])

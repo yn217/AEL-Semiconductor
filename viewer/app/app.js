@@ -3421,7 +3421,7 @@ const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'
 const compareEvidenceCache=new Map()
 const inlineEvidenceRequests=new WeakMap()
 const comparePanel=$('compare-patterns'), compareToggle=$('compare-pattern-toggle')
-async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicated=false,inline=false){
+async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicated=false,inline=false,statusFilter=null){
   if(inline)inlineEvidenceRequests.get(container)?.abort()
   else if(dedicated)evidencePaneRequest?.abort()
   else compareEvidenceRequest?.abort()
@@ -3429,12 +3429,13 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
   if(inline)inlineEvidenceRequests.set(container,controller)
   else if(dedicated)evidencePaneRequest=controller
   else compareEvidenceRequest=controller
-  const key=[pattern,checkpoint,start].join('/')
+  const key=[pattern,checkpoint,start,statusFilter||'all'].join('/')
   container.textContent='実行証跡を取得中…'
   try{
     let data=compareEvidenceCache.get(key)
     if(!data){
       const query=new URLSearchParams({checkpoint,start:String(start),size:'20'})
+      if(statusFilter)query.set('filter',statusFilter)
       const response=await fetch(browse+'checkpoint-evidence/'+pattern+'?'+query,{signal:controller.signal})
       if(!response.ok)throw Error('実行証跡を取得できません。')
       data=await response.json()
@@ -3451,12 +3452,11 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     container.dataset.evidenceKey=[pattern,checkpoint].join('/')
     container.replaceChildren(title)
     const pageSummary=document.createElement('p')
-    const failures=data.items.filter(item=>item.status==='fail')
-    pageSummary.textContent='表示ページ · FAIL 記録 '+failures.length+' 件 · 版と実行結果は個別に確認してください。'
+    pageSummary.textContent='FAIL 記録 '+(data.failureCount??data.items.filter(item=>item.status==='fail').length)+
+      ' 件 · 全 '+(data.allCount??data.total)+' 件 · 版と実行結果は個別に確認してください。'
     container.append(pageSummary)
-    const filter=document.createElement('button');filter.type='button';filter.textContent='表示ページの FAIL のみ'
-    filter.setAttribute('aria-pressed','false');container.append(filter)
-    const evidenceRows=[]
+    const filter=document.createElement('button');filter.type='button';filter.textContent='FAIL のみ'
+    filter.setAttribute('aria-pressed',String(statusFilter==='fail'));container.append(filter)
     for(const item of data.items){
       const row=document.createElement('p')
       row.textContent=item.runId+' · '+(freshness[item.freshness]||item.freshness)+' · '+
@@ -3479,18 +3479,15 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
         row.append(' ',open)
       }
       container.append(row)
-      evidenceRows.push({row,status:item.status})
     }
     filter.onclick=()=>{
-      const active=filter.getAttribute('aria-pressed')!=='true'
-      filter.setAttribute('aria-pressed',String(active))
-      for(const entry of evidenceRows)entry.row.hidden=active&&entry.status!=='fail'
+      loadCompareEvidence(container,pattern,checkpoint,0,dedicated,inline,statusFilter?null:'fail')
     }
     if(data.total>20){
       for(const [label,next] of [['前へ',start-20],['次へ',start+20]]){
         const b=document.createElement('button')
         b.textContent=label;b.disabled=next<0||next>=data.total
-        b.onclick=()=>loadCompareEvidence(container,pattern,checkpoint,next,dedicated,inline)
+        b.onclick=()=>loadCompareEvidence(container,pattern,checkpoint,next,dedicated,inline,statusFilter)
         container.append(b)
       }
     }

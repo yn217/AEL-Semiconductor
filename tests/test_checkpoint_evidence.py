@@ -24,6 +24,12 @@ class CheckpointEvidenceTest(unittest.TestCase):
         self.assertEqual((page["state"], page["currentCount"], page["total"]), ("multiple", 2, 4))
         self.assertEqual([r["runId"] for r in page["items"]], ["RUN-B", "RUN-C"])
         self.assertEqual(page["items"][0]["commandCheck"], "unverified")
+        filtered = index.page("VP-ONE", "CP-01", 0, 1, "fail")
+        self.assertEqual((filtered["state"], filtered["total"], filtered["allCount"], filtered["failureCount"]),
+                         ("multiple", 1, 4, 1))
+        self.assertEqual(filtered["items"][0]["runId"], "RUN-B")
+        with self.assertRaises(ValueError):
+            index.page("VP-ONE", "CP-01", status_filter="pass")
         self.assertEqual(index.page("VP-ONE", "CP-02")["state"], "not_run")
         with self.assertRaises(ValueError):
             index.page("VP-ONE", "CP-01", size=101)
