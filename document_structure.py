@@ -424,6 +424,18 @@ def _read_xml(archive, name, diagnostics):
     return ET.fromstring(data)
 
 
+def _archive_hash(archive, info):
+    """Hash embedded media without materializing its decompressed bytes."""
+    digest, size = hashlib.sha256(), 0
+    with archive.open(info) as member:
+        while chunk := member.read(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_IMAGE_BYTES:
+                return None
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def _docx(b, data, diagnostics, view="FINAL"):
     if view not in TRACKED_VIEWS:
         raise ValueError(f"Unknown tracked-change view: {view}")
@@ -444,7 +456,7 @@ def _docx(b, data, diagnostics, view="FINAL"):
         for n in names:
             if n.startswith("word/media/"):
                 info = archive.getinfo(n)
-                media[n] = None if info.file_size > MAX_IMAGE_BYTES else hashlib.sha256(archive.read(info)).hexdigest()
+                media[n] = None if info.file_size > MAX_IMAGE_BYTES else _archive_hash(archive, info)
         rels_xml = _read_xml(archive, "word/_rels/document.xml.rels", diagnostics)
         hf = {n: _read_xml(archive, n, diagnostics) for n in names
               if re.fullmatch(r"word/(header|footer)\d*\.xml", n)}

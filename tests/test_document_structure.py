@@ -205,6 +205,18 @@ class MarkdownTests(unittest.TestCase):
 
 
 class DocxTests(unittest.TestCase):
+    def test_embedded_media_hash_stream_and_limit(self):
+        import hashlib
+        import io
+        import zipfile
+        data = b'media' * 250000
+        with zipfile.ZipFile(io.BytesIO(), 'w') as archive:
+            archive.writestr('word/media/image.bin', data)
+            info = archive.getinfo('word/media/image.bin')
+            self.assertEqual(ds._archive_hash(archive, info), hashlib.sha256(data).hexdigest())
+            with patch.object(ds, 'MAX_IMAGE_BYTES', 10):
+                self.assertIsNone(ds._archive_hash(archive, info))
+
     def test_docx_structure(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "s.docx"
