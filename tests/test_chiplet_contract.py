@@ -27,6 +27,15 @@ def variant(**ends):
 
 
 class ChipletContract(unittest.TestCase):
+    def test_invalid_width_and_training_declarations_never_pass(self):
+        self.assertEqual(codes(cc.compare_endpoints(dict(endpoints=[
+            dict(width=0, format="F", creditUnit=1, laneMap=[]),
+            dict(width=0, format="F", creditUnit=1, laneMap=[])]))), ["WIDTH_INVALID"])
+        self.assertEqual(codes(cc.compare_endpoints(dict(endpoints=[None, {}]))), ["ENDPOINTS_UNKNOWN"])
+        self.assertEqual(codes(cc.check_training([None, dict(state="A", acceptAllowed=True),
+                                                  dict(state="A", acceptAllowed=False)])),
+                         ["TRAINING_RULE_UNKNOWN", "TRAINING_STATE_DUPLICATE"])
+
     def test_good_link_passes_without_standard_claim(self):
         r = cc.evaluate_link(GOOD)
         self.assertEqual((r["status"], r["findings"], r["standardConformance"], r["accept"]),

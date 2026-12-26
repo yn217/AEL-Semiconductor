@@ -22,7 +22,7 @@ def _int(value):
 def compare_endpoints(link):
     """Width, lane mapping, payload format, credit unit across both ends. Missing evidence is *_UNKNOWN, not a match."""
     ends = link.get("endpoints")
-    if not isinstance(ends, (list, tuple)) or len(ends) != 2:
+    if not isinstance(ends, (list, tuple)) or len(ends) != 2 or not all(isinstance(e, dict) for e in ends):
         return [_finding("ENDPOINTS_UNKNOWN", "unknown")]
     a, b = ends
     out = []
@@ -30,6 +30,8 @@ def compare_endpoints(link):
         va, vb = a.get(key), b.get(key)
         if va is None or vb is None:
             out.append(_finding(code + "_UNKNOWN", "unknown"))
+        elif key == "width" and (not _int(va) or not _int(vb)):
+            out.append(_finding("WIDTH_INVALID", "error", values=[va, vb]))
         elif va != vb:
             out.append(_finding(code + "_MISMATCH", "error", values=[va, vb]))
     out += _lane_findings(a, b)
@@ -54,8 +56,21 @@ def check_training(rules):
     """Each training state must say explicitly whether it accepts traffic (D2D-D01)."""
     if not isinstance(rules, (list, tuple)) or not rules:
         return [_finding("TRAINING_UNKNOWN", "unknown")]
-    return [_finding("TRAINING_ACCEPT_UNDEFINED", "unknown", state=rule.get("state"))
-            for rule in rules if not isinstance(rule.get("acceptAllowed"), bool)]
+    findings, states = [], set()
+    for rule in rules:
+        if not isinstance(rule, dict):
+            findings.append(_finding("TRAINING_RULE_UNKNOWN", "unknown"))
+            continue
+        state = rule.get("state")
+        if not isinstance(state, str) or not state:
+            findings.append(_finding("TRAINING_STATE_UNKNOWN", "unknown"))
+        elif state in states:
+            findings.append(_finding("TRAINING_STATE_DUPLICATE", "unknown", state=state))
+        else:
+            states.add(state)
+        if not isinstance(rule.get("acceptAllowed"), bool):
+            findings.append(_finding("TRAINING_ACCEPT_UNDEFINED", "unknown", state=state))
+    return findings
 
 
 def accept_decision(link_active, accept_allowed):
