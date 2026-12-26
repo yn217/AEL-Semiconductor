@@ -4,6 +4,7 @@ Text-extraction progress only; never evidence of semantic requirement coverage.
 Source files are opened read-only. No AI or network access is used.
 """
 import argparse
+from collections import Counter
 import hashlib
 import json
 from datetime import datetime, timezone
@@ -165,6 +166,9 @@ def inspect(root, rel, cancel_event=None):
         doc["diagnostics"].append(dict(code="CANCELLED"))
         return doc
     doc["status"] = "REGISTERED"
+    settings = [doc["sha256"], fmt, PARSER_ID, PARSER_VERSION, MD_BLOCK_LINES,
+                doc["unitKind"], doc["expectedUnitCount"]]
+    doc["processingKey"] = hashlib.sha256(json.dumps(settings, separators=(",", ":")).encode()).hexdigest()
     return doc
 
 
@@ -232,7 +236,7 @@ def verify_units(doc, results):
     seen = set(nums)
     return dict(
         missing=[n for n in range(1, expected + 1) if n not in seen],
-        duplicate=sorted({n for n in nums if nums.count(n) > 1}),
+        duplicate=sorted(n for n, count in Counter(nums).items() if count > 1),
         outOfRange=sorted(n for n in seen if n < 1 or n > expected))
 
 
@@ -246,15 +250,17 @@ def _atomic(path, data):
 
 
 def _load_units(ledger_dir):
-    """Last-record-wins unit records keyed by revisionId; a torn last line is ignored."""
+    """Last-record-wins by revision and parser settings; ignore torn records."""
     table, path = {}, Path(ledger_dir) / UNITS
     if path.exists():
-        for line in path.read_text("utf8").splitlines():
-            try:
-                rec = json.loads(line)
-            except ValueError:
-                continue
-            table.setdefault(rec["revisionId"], {})[rec["unit"]] = rec
+        with path.open(encoding="utf8", errors="replace") as stream:
+            for line in stream:
+                try:
+                    rec = json.loads(line)
+                    key = (rec["revisionId"], rec["processingKey"])
+                    table.setdefault(key, {})[rec["unit"]] = rec
+                except (ValueError, KeyError, TypeError):
+                    continue
     return table
 
 
@@ -306,6 +312,7 @@ def run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=False
                 d["diagnostics"].append(dict(code="ID_CONFLICT", note="same documentId for different sources: "
                                              + ", ".join(sorted(x["relativePath"] for x in same))))
     stored = _load_units(ledger_dir) if ledger_dir.exists() else {}
+    stored_revisions = {key[0] for key in stored}
     prior = {}
     if (ledger_dir / LEDGER).exists():
         prior = {d["documentId"]: d for d in json.loads((ledger_dir / LEDGER).read_text("utf8"))["documents"]}
@@ -328,7 +335,9 @@ def run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=False
         if d["status"] != "REGISTERED":
             continue
         rid, total = d["revisionId"], d["expectedUnitCount"]
-        done = {n: r for n, r in stored.get(rid, {}).items() if r["status"] in DONE_UNIT and 1 <= n <= total}
+        cache_key = (rid, d["processingKey"])
+        done = {n: r for n, r in stored.get(cache_key, {}).items()
+                if r["status"] in DONE_UNIT and 1 <= n <= total}
         pending = [n for n in range(1, total + 1) if n not in done]
         results = dict(done)
         if dry_run:
@@ -336,16 +345,25 @@ def run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=False
             d["units"] = []
             continue
         d["status"] = "IMPORTING"
-        reprocessed += len(pending) if done else 0
+        reprocessed += len(pending) if rid in stored_revisions else 0
         if budget is not None:
             pending_run = pending[:max(budget, 0)]
         else:
             pending_run = pending
-        with (ledger_dir / UNITS).open("a", encoding="utf8") as log:
+        unit_path = ledger_dir / UNITS
+        needs_separator = False
+        if unit_path.exists() and unit_path.stat().st_size:
+            with unit_path.open("rb") as stream:
+                stream.seek(-1, os.SEEK_END)
+                needs_separator = stream.read(1) != b"\n"
+        with unit_path.open("a", encoding="utf8") as log:
+            if needs_separator:
+                log.write("\n")
             tick = time.perf_counter()
             for n, res in process_units(root, d, pending_run, cancel_event):
                 elapsed, tick = time.perf_counter() - tick, time.perf_counter()
-                rec = dict(revisionId=rid, unit=n, elapsedMs=round(elapsed * 1000, 3), **res)
+                rec = dict(revisionId=rid, processingKey=d["processingKey"], unit=n,
+                           elapsedMs=round(elapsed * 1000, 3), **res)
                 log.write(json.dumps(rec, ensure_ascii=True) + "\n")
                 log.flush()
                 os.fsync(log.fileno())

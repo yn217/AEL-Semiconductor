@@ -5,6 +5,7 @@ import sys
 from tempfile import TemporaryDirectory
 from threading import Event
 import unittest
+from unittest.mock import patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -63,6 +64,24 @@ def para(text):
 
 
 class InventoryTests(unittest.TestCase):
+    def test_resume_rejects_changed_parser_and_recovers_torn_tail(self):
+        (self.root / "specs" / "r.md").write_text("line\n" * 600, encoding="utf8")
+        first = self.run_inv(max_units=1)
+        self.assertEqual(self.doc(first, "r.md")["status"], "PARTIAL")
+        path = self.root / "ledger" / inv.UNITS
+        with path.open("ab") as stream:
+            stream.write(b'{"torn":')
+        resumed = self.run_inv()
+        self.assertEqual(self.doc(resumed, "r.md")["status"], "IMPORTED")
+        self.assertEqual(self.run_inv()["reprocessedUnits"], 0)
+        with patch.object(inv, "PARSER_VERSION", "next"):
+            changed = self.run_inv()
+        self.assertNotEqual(self.doc(changed, "r.md")["processingKey"], self.doc(first, "r.md")["processingKey"])
+        self.assertEqual(changed["reprocessedUnits"], 2)
+        self.assertEqual(len(self.doc(changed, "r.md")["units"]), 2)
+        records = [json.loads(line) for line in path.read_text().splitlines() if not line.startswith('{"torn":')]
+        self.assertEqual(len({r["processingKey"] for r in records}), 2)
+
     def setUp(self):
         self.tmp = TemporaryDirectory()
         self.root = Path(self.tmp.name)
