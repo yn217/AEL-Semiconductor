@@ -102,6 +102,6 @@ def apply_result(obligations, validated_ids, state_by_id):
             new = state_by_id.get(o['id'])
             if new not in PROCESSED_STATES:
                 raise ValueError('not a processed state: ' + o['id'])
-            o = dict(o, sourceState=new)
+            o = dict(o, sourceState=new, approved=False, excludedApproved=False)
         out.append(o)
     return out

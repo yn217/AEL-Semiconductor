@@ -82,6 +82,9 @@ class ReinjectionTests(unittest.TestCase):
         out = apply_result(obs, ['a'], {'a': 'HAS_REQUIREMENT', 'b': 'HAS_REQUIREMENT'})
         self.assertEqual([o['sourceState'] for o in out], ['HAS_REQUIREMENT', 'FAILED'])
         self.assertEqual(obs[0]['sourceState'], 'FAILED')
+        old = [ob('a', 'STALE', approved=True, excludedApproved=True)]
+        updated = apply_result(old, ['a'], {'a': 'HAS_REQUIREMENT'})[0]
+        self.assertFalse(updated['approved'] or updated['excludedApproved'])
         with self.assertRaises(ValueError):
             apply_result(obs, ['a'], {'a': 'FAILED'})
 
