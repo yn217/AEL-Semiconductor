@@ -71,3 +71,18 @@ reason と scope を必要とする。evidence に occurrenceId と digest を�
 終了情報と義務充足は別に表示する。原文節の分母が未検証の場合は意味的診断を UNKNOWN とする。
 意味的診断は attempt、diagnostic、certainty を指定し、担当と理由を記録してレビューする。
 診断の承認は確定済み結果を上書きしない。
+
+## SEC-013 構造化出力契約
+
+現行の登録経路は candidate-1 の構造化契約を必須とする。
+「構造化 JSONL プレビュー」「構造化 JSONL 検査・登録」で attempt、generation、raw を指定する。
+引継ぎ JSON の contractHeader を先頭行に使用し、各 obligation は primary のキー、
+原文 locatorRef と原文に存在する quote に結合する。
+終端には type=trailer、returnedCount を指定できる。未到着でも検査済み独立 record のみ受理候補となる。
+format は既定 jsonl。json-array と fenced-jsonl は明示選択時のみ変換し、変換履歴と原出力を保持する。
+破損した配列は修復しない。PARTIAL は確定済み義務に含めない。
+NO_REQUIREMENT と NOT_APPLICABLE は scopeChecked に原文 locatorRef を指定する。
+旧 JSONL 診断はプレビュー用であり登録には使用できない。
+Schema は contracts/schemas/ai-structured-stream-candidate.schema.json と参照先の
+ai-structured-output-candidate.schema.json。参照はローカルに限定する。
+構造受理は意味レビュー完了を示さない。

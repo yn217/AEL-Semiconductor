@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ael:ai-structured-stream-candidate:1",
+  "title": "SEC-013 JSONL frame candidate-1",
+  "oneOf": [
+    {"$ref": "#/$defs/header"},
+    {"$ref": "ai-structured-output-candidate.schema.json"},
+    {"$ref": "#/$defs/trailer"}
+  ],
+  "$defs": {
+    "identity": {
+      "type": "object",
+      "required": ["contractVersion", "taskId", "attemptId", "scopeDigest", "inputDigest", "passId"],
+      "properties": {
+        "contractVersion": {"const": "candidate-1"},
+        "taskId": {"type": "string", "minLength": 1},
+        "attemptId": {"type": "string", "minLength": 1},
+        "scopeDigest": {"type": "string", "minLength": 1},
+        "inputDigest": {"type": "string", "minLength": 1},
+        "passId": {"type": "string", "minLength": 1}
+      }
+    },
+    "header": {
+      "allOf": [{"$ref": "#/$defs/identity"}],
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": {"const": "header"},
+        "contractVersion": {}, "taskId": {}, "attemptId": {},
+        "scopeDigest": {}, "inputDigest": {}, "passId": {},
+        "metadata": {"type": "object"}
+      },
+      "additionalProperties": false
+    },
+    "trailer": {
+      "type": "object",
+      "required": ["type", "returnedCount"],
+      "properties": {
+        "type": {"const": "trailer"},
+        "returnedCount": {"type": "integer", "minimum": 0},
+        "declaredUnprocessed": {"type": "array", "items": {"type": "string"}},
+        "complete": {"type": "boolean"},
+        "metadata": {"type": "object"}
+      },
+      "additionalProperties": false
+    }
+  }
+}

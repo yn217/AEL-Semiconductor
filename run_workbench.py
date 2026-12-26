@@ -89,12 +89,22 @@ def page(root, snapshot, profile, task_id):
         def rows(sql):
             return [dict(r) for r in ledger.db.execute(sql, (task_id,))]
         has_output = ledger.db.execute("SELECT 1 FROM sqlite_master WHERE name='output_diagnostics'").fetchone()
+        has_contract = ledger.db.execute("SELECT 1 FROM sqlite_master WHERE name='structured_checks'").fetchone()
+        checks = []
+        if has_contract:
+            for c in ledger.db.execute('SELECT s.attempt,s.result FROM structured_checks s JOIN attempts a '
+                                      'ON a.attempt_id=s.attempt WHERE a.task_id=? ORDER BY a.generation DESC LIMIT 20',
+                                      (task_id,)):
+                r = json.loads(c['result'])
+                checks.append(dict(attempt=c['attempt'], **{k: r[k] for k in
+                    ('counts', 'quarantined', 'diagnostics', 'missing', 'semanticReview', 'adapterLog')}))
         return dict(initialized=True, state=row['state'], plannerStatus=task['status'], shardDigest=dg,
             attempt=row['attempt_id'], generation=row['lease_gen'], worker=row['worker'], expires=row['expires'],
             remaining=ledger.remaining(task_id), committed=rows('SELECT key,digest FROM results WHERE task_id=?'),
             shardStates={r[0]: r[1] for r in ledger.db.execute('SELECT state,COUNT(*) FROM tasks GROUP BY state')},
             staged=rows('SELECT s.attempt_id,s.key,s.digest FROM staging s JOIN attempts a USING(attempt_id) WHERE a.task_id=?'),
             diagnostics=rows('SELECT * FROM output_diagnostics WHERE task_id=? ORDER BY attempt_id,diagnostic_id') if has_output else [],
+            structuredChecks=checks,
             dependencies=rows('SELECT depends_on FROM task_deps WHERE task_id=?'),
             attempts=rows('SELECT * FROM attempts WHERE task_id=?'),
             checkpoints=rows('SELECT * FROM checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT 20'),
@@ -111,7 +121,11 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
-    if operation in ('preview-output', 'submit-output'):
+    if operation in ('preview-contract', 'submit-contract'):
+        return structured_output(root, snapshot, profile, task_id, operation, actor, reason, dg, shard, payload)
+    if operation == 'submit-output':
+        raise ValueError('legacy JSONL cannot be committed; use the structured contract')
+    if operation == 'preview-output':
         return inspect_output(root, snapshot, profile, task_id, operation, actor, reason, expected_digest, payload)
     if operation == 'resolve-output':
         return resolve_output(root, snapshot, profile, task_id, actor, reason, dg, shard, payload)
@@ -186,6 +200,108 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     finally:
         ledger.close()
     return page(root, snapshot, profile, task_id)
+
+
+def locator_ref(oid, source):
+    return 'LOC-' + planner.digest([oid, source.get('digest'), source.get('locator')])[:24]
+
+
+def structured_manifest(root, shard, task, attempt):
+    import ai_structured_output as contract
+    name = '.sael/coverage/identity.sqlite3'
+    path = check_relative_path(root, name)
+    for suffix in ('-wal', '-shm'):
+        check_relative_path(root, name + suffix)
+    db = workbench.readonly(path)
+    expected, occurrences = {}, {}
+    try:
+        for entry in task['primary']:
+            oid = entry['occurrenceId']
+            source = shard['occurrenceRefs'][oid]
+            row = db.execute('SELECT text FROM occurrences WHERE occurrence_id=? AND content_hash=?',
+                             (oid, source['digest'])).fetchone()
+            if not row or row[0] is None:
+                raise ValueError('source unavailable for contract validation')
+            ref = locator_ref(oid, source)
+            occurrences[oid] = dict(locators={ref: row[0]}, digest=source['digest'])
+            expected[key(entry)] = dict(occurrenceId=oid, perspectiveId=entry['perspectiveId'],
+                perspectiveRevision=entry.get('perspectiveRevision', entry.get('packRevision')))
+    finally:
+        db.close()
+    return dict(contractVersion=contract.CONTRACT_VERSION, taskId=task['taskId'], attemptId=attempt,
+        scopeDigest=shard['plan']['scopeDigest'], inputDigest=task['inputDigest'], passId=task['passId'],
+        expected=expected, occurrences=occurrences, requireScopeEvidence=True)
+
+
+def structured_output(root, snapshot, profile, task_id, operation, actor, reason, dg, shard, payload):
+    import ai_structured_output as contract
+    import ai_structured_output_store as storage
+    if (not isinstance(payload, dict) or set(payload) - {'attempt', 'generation', 'raw', 'format'} or
+        not {'attempt', 'generation', 'raw'} <= set(payload) or not isinstance(payload['raw'], str)):
+        raise ValueError('invalid structured output envelope')
+    task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
+    manifest = structured_manifest(root, shard, task, payload['attempt'])
+    manifest['leaseGeneration'] = payload['generation']
+    raw = payload['raw'].encode('utf-8')
+    if len(raw) > contract.Policy().max_total_bytes:
+        raise ValueError('structured output too large')
+    fmt = payload.get('format', 'jsonl')
+    if fmt not in ('jsonl', 'json-array', 'fenced-jsonl'):
+        raise ValueError('unsupported adapter format')
+    adapter = storage.CapabilityProfile(name='manual-' + fmt, manual_file_output=True,
+        accept_json_array=fmt == 'json-array', strip_code_fence=fmt == 'fenced-jsonl')
+    normalized, adapter_log, adapter_diagnostics = storage.normalize_output(adapter, payload['raw'], manifest)
+    if normalized is None:
+        raise ValueError('adapter rejected output: ' + json.dumps(adapter_log))
+    result = contract.ingest(normalized, manifest)
+    result['adapterLog'] = adapter_log
+    result['adapterDiagnostics'] = adapter_diagnostics
+    summary = {k: result[k] for k in ('validatorVersion', 'contractVersion', 'artifactDigest', 'headerValid',
+               'streamComplete', 'semanticReview', 'counts', 'quarantined', 'diagnostics', 'missing')}
+    summary.update(adapterLog=adapter_log, adapterDiagnostics=adapter_diagnostics)
+    summary['partialObligations'] = [r['obligationId'] for r in result['accepted']
+                                     if r['record']['disposition'] == 'PARTIAL']
+    if operation == 'preview-contract':
+        return summary
+    ledger = open_shard(root, dg, shard)
+    if ledger is None:
+        raise ValueError('initialize ledger first')
+    try:
+        owner = ledger.db.execute('SELECT task_id,generation FROM attempts WHERE attempt_id=?',
+                                  (payload['attempt'],)).fetchone()
+        if not owner or owner['task_id'] != task_id or owner['generation'] != payload['generation']:
+            raise ValueError('attempt mismatch')
+        stream_schema = storage.SCHEMA_PATH.with_name('ai-structured-stream-candidate.schema.json')
+        schema_digest = planner.digest([storage.schema_digest(), storage.schema_digest(stream_schema)])
+        ledger.db.execute('''CREATE TABLE IF NOT EXISTS structured_checks (
+            attempt TEXT PRIMARY KEY, raw BLOB NOT NULL, digest TEXT NOT NULL, schema_digest TEXT NOT NULL,
+            validator TEXT NOT NULL, generation INTEGER NOT NULL, result TEXT NOT NULL)''')
+        prior = ledger.db.execute('SELECT digest,schema_digest,validator,generation FROM structured_checks WHERE attempt=?',
+                                  (payload['attempt'],)).fetchone()
+        binding = (storage.sha256(raw), schema_digest,
+                   result['validatorVersion'] + ':' + storage.ADAPTER_VERSION + ':' + fmt, payload['generation'])
+        if prior and tuple(prior) != binding:
+            raise ValueError('attempt already has different structured output')
+        ledger.db.execute('INSERT OR IGNORE INTO structured_checks VALUES(?,?,?,?,?,?,?)',
+            (payload['attempt'], raw, *binding, json.dumps(result, ensure_ascii=False)))
+        values = {}
+        for accepted in result['accepted']:
+            record = accepted['record']
+            if record['disposition'] == 'PARTIAL':
+                continue
+            oid = record['occurrenceId']
+            lk = accepted['obligationId']
+            values[lk] = dict(obligationId=lk, inputDigest=task['inputDigest'],
+                evidence=[dict(occurrenceId=oid, digest=shard['occurrenceRefs'][oid]['digest'])],
+                outputRecord=record, semanticReview='PENDING')
+        if not result['headerValid'] or not values:
+            return dict(inspection=summary, registration='QUARANTINED')
+        committed = action(root, snapshot, profile, task_id, 'submit', actor, reason, dg,
+            dict(attempt=payload['attempt'], generation=payload['generation'], inputDigest=task['inputDigest'],
+                 results=values), _checked=True)
+        return dict(inspection=summary, registration=committed)
+    finally:
+        ledger.close()
 
 
 def output_manifest(shard, task, attempt):
@@ -298,6 +414,7 @@ def package(root, snapshot, profile, task_id):
                                    (oid, ref.get('digest'))).fetchone()
             if row:
                 ref['text'] = row[0]
+                ref['locatorRef'] = locator_ref(oid, ref)
             elif ref:
                 raise ValueError('source content unavailable or changed')
             return ref
@@ -313,5 +430,8 @@ def package(root, snapshot, profile, task_id):
                     for e in t['supplementary']], budget=t.get('budgetManifest'),
                resultContract=planner.RESULT_CONTRACT_VERSION, attempt=state.get('attempt'),
                generation=state.get('generation'))
+    pkg['contractHeader'] = dict(type='header', contractVersion=planner.RESULT_CONTRACT_VERSION,
+        taskId=task_id, attemptId=state.get('attempt'), scopeDigest=shard['plan']['scopeDigest'],
+        inputDigest=t['inputDigest'], passId=t['passId'])
     pkg['packageDigest'] = planner.digest(pkg)
     return pkg

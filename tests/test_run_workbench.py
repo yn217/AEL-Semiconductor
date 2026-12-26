@@ -8,6 +8,41 @@ from run_ledger import LedgerError
 
 
 class RunWorkbenchTest(unittest.TestCase):
+    def test_structured_contract_gates_registration(self):
+        entry = dict(occurrenceId='A', perspectiveId='P', perspectiveRevision=1)
+        task = dict(taskId='T', status='PLANNED', inputDigest='input', primary=[entry],
+                    supplementary=[], dependencies=[], passId='primary')
+        shard = dict(plan=dict(planId='plan', scopeDigest='scope', projectId='project', snapshotId='snap',
+                               profileId='profile', tasks=[task]), occurrenceRefs={'A': dict(digest='a')})
+        def manifest(root, shard, task, attempt):
+            return dict(contractVersion='candidate-1', taskId='T', attemptId=attempt, scopeDigest='scope',
+                inputDigest='input', passId='primary', requireScopeEvidence=True,
+                expected={rw.key(entry): entry}, occurrences={'A': dict(locators={'L': 'Reset holds'})})
+        with tempfile.TemporaryDirectory() as root, patch('run_workbench.load', return_value=('digest', shard)), \
+                patch('run_workbench.structured_manifest', side_effect=manifest):
+            act = lambda op, payload=None: rw.action(root, 'snap', 'profile', 'T', op, 'worker', 'test',
+                                                     'digest', payload)
+            act('initialize')
+            lease = act('claim')
+            ident = dict(contractVersion='candidate-1', taskId='T', attemptId=lease['attempt'],
+                         scopeDigest='scope', inputDigest='input', passId='primary')
+            record = dict(type='obligation', **ident, obligationId=rw.key(entry), **entry,
+                disposition='EXTRACTED', findings=[], unprocessedRanges=[], requirements=[dict(
+                    localDraftId='D', origin='EXPLICIT', statement='Reset holds',
+                    unformalized=dict(text='Reset holds', reason='no symbols'),
+                    evidence=[dict(occurrenceId='A', locatorRef='L', quote='Reset holds')], unresolvedFields=[])])
+            raw = '\n'.join(map(json.dumps, [dict(type='header', **ident), record,
+                                             dict(type='trailer', returnedCount=1)])) + '\n'
+            payload = dict(attempt=lease['attempt'], generation=lease['generation'], raw=raw)
+            self.assertTrue(act('preview-contract', payload)['headerValid'])
+            array_preview = act('preview-contract', dict(payload, raw=json.dumps([record]), format='json-array'))
+            self.assertTrue(array_preview['headerValid'])
+            self.assertEqual(array_preview['adapterLog'][0]['code'], 'ARRAY_CONVERTED')
+            result = act('submit-contract', payload)
+            self.assertEqual(len(result['registration']['summary']['committed']), 1)
+            with self.assertRaises(ValueError):
+                act('submit-contract', dict(payload, raw=raw + ' '))
+
     def test_checked_jsonl_quarantines_duplicate_and_commits_valid(self):
         entries = [dict(occurrenceId=o, perspectiveId='P', perspectiveRevision=1) for o in 'ABC']
         task = dict(taskId='T', status='PLANNED', inputDigest='input', primary=entries,
@@ -31,13 +66,8 @@ class RunWorkbenchTest(unittest.TestCase):
             preview = act('preview-output', payload)
             self.assertEqual(preview['termination'], 'TRUNCATED')
             self.assertEqual(preview['acceptedCount'], 1)
-            result = act('submit-output', payload)
-            self.assertEqual(len(result['registration']['summary']['committed']), 1)
-            self.assertEqual(len(rw.page(root, 'snap', 'profile', 'T')['remaining']), 2)
-            diagnostic = next(d for d in preview['diagnostics'] if d['kind'] == 'TRN-008')
-            review = act('resolve-output', dict(attempt=lease['attempt'], diagnostic=diagnostic['diagnosticId'],
-                                                certainty='DISMISSED'))
-            self.assertTrue(any(d['certainty'] == 'DISMISSED' for d in review['diagnostics']))
+            with self.assertRaises(ValueError):
+                act('submit-output', payload)
             with self.assertRaises(ValueError):
                 act('submit-output', dict(payload, raw=raw + ' '))
             with self.assertRaises(ValueError):

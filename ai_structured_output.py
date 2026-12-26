@@ -332,6 +332,11 @@ def check_obligation(rec, manifest, policy=Policy()):
         for i, c in enumerate(rec["conflicts"]):
             if not isinstance(c, dict) or not isinstance(c.get("evidence"), list) or len(c["evidence"]) < 2:
                 raise Reject("L2", "CONFLICT_NEEDS_TWO_EVIDENCE", f"/conflicts/{i}")
+    if d in ("NO_REQUIREMENT", "NOT_APPLICABLE") and manifest.get("requireScopeEvidence"):
+        refs = rec.get("scopeChecked")
+        locators = manifest["occurrences"][rec["occurrenceId"]]["locators"]
+        if not isinstance(refs, list) or not refs or any(not isinstance(r, str) or r not in locators for r in refs):
+            raise Reject("L5", "NEGATIVE_SCOPE_UNVERIFIED", "/scopeChecked")
     return rec
 
 
@@ -415,6 +420,9 @@ def ingest(raw, manifest, policy=Policy()):
             except Exception:
                 pass
             quarantine(n, r.layer, r.code, r.pointer, r.detail, ob if isinstance(ob, str) else None)
+            continue
+        except (TypeError, ValueError, KeyError, RecursionError) as exc:
+            quarantine(n, "L2", "INVALID_RECORD_SHAPE", detail=type(exc).__name__)
             continue
         oid, canon = rec["obligationId"], canonical(rec)
         if oid in seen:
