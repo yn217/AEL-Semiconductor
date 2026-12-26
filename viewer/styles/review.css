@@ -56,6 +56,10 @@ header button{white-space:nowrap}
 #manual-requirement-dialog pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto;background:var(--bg);padding:10px}
 #manual-requirement-dialog [data-row]{border-bottom:1px solid var(--line);padding:6px}
 #manual-requirement-dialog header{justify-content:space-between}
+#manual-requirement-dialog [hidden]{display:none!important}
+#manual-requirement-dialog [data-combination-table]{overflow:auto;max-height:22rem}
+#manual-requirement-dialog [data-combination-table] table{border-collapse:collapse;width:100%}
+#manual-requirement-dialog [data-combination-table] :is(th,td){border:1px solid var(--line);padding:4px;text-align:left;white-space:nowrap}
 #index-preview-dialog{width:min(1500px,94vw);max-width:94vw;max-height:88vh;overflow:auto;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:18px}
 #index-preview-dialog::backdrop{background:rgb(2 9 20/.68)}
 #index-preview-dialog header{justify-content:space-between}

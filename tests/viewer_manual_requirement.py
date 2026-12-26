@@ -95,6 +95,7 @@ def main():
                 dialog.locator('[data-signal-picker] summary').click()
                 dialog.locator('[data-existing] summary').click()
                 dialog.locator('[data-existing-query]').fill('REQ-FIFO-002')
+                expect(dialog.locator('[data-existing-status]')).to_have_attribute('data-query','REQ-FIFO-002')
                 expect(dialog.locator('[data-existing-select] option[value="REQ-FIFO-002"]')).to_be_attached()
                 dialog.locator('[data-existing-select]').select_option('REQ-FIFO-002')
                 expect(dialog.locator('[data-existing-comparison]')).to_contain_text('REQ-FIFO-002')
@@ -110,6 +111,7 @@ def main():
                 expect(dialog.locator('[data-revision-status]')).to_have_text('')
                 dialog.locator('[data-existing] summary').click()
                 dialog.locator('[data-existing-query]').fill('REQ-FIFO-002')
+                expect(dialog.locator('[data-existing-status]')).to_have_attribute('data-query','REQ-FIFO-002')
                 expect(dialog.locator('[data-existing-select] option[value="REQ-FIFO-002"]')).to_be_attached()
                 dialog.locator('[data-existing-select]').select_option('REQ-FIFO-002')
                 if os.environ.get("SAEL_UI_EVIDENCE"):
@@ -145,6 +147,22 @@ def main():
                     page.locator('#theme').evaluate('button => button.click()')
                 dialog.locator('[data-time-apply]').first.click()
                 expect(dialog.locator('[data-timing]').first).to_have_value(__import__('re').compile('clock=clk'))
+                dialog.locator('[data-numeric-helper] summary').first.click()
+                for key,value in {'signal':'count','width':'8','unit':'count','value':'256'}.items():
+                    dialog.locator('[data-num-'+key+']').first.fill(value)
+                dialog.locator('[data-num-preview]').first.click()
+                expect(dialog.locator('[data-num-status]').first).to_contain_text('0..255')
+                expect(dialog.locator('[data-num-comparison]').first).to_be_hidden()
+                dialog.locator('[data-num-value]').first.fill('255')
+                dialog.locator('[data-num-preview]').first.click()
+                expect(dialog.locator('[data-num-after]').first).to_contain_text('count = 255')
+                if os.environ.get("SAEL_UI_EVIDENCE"):
+                    page.screenshot(path=evidence / 'numeric-draft-dark.png')
+                    page.locator('#theme').evaluate('button => button.click()')
+                    page.screenshot(path=evidence / 'numeric-draft-light.png')
+                    page.locator('#theme').evaluate('button => button.click()')
+                dialog.locator('[data-num-apply]').first.click()
+                expect(dialog.locator('[data-expected]').first).to_have_value(__import__('re').compile('count = 255'))
                 for key, value in {"condition":"full", "expected":"no write",
                                    "timing":"same cycle", "observables":"wr_accept"}.items():
                     dialog.locator(f"[data-{key}]").fill(value)

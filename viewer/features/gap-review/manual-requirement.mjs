@@ -4,6 +4,7 @@ import {createDraftHistory} from './draft-history.mjs'
 import {formatStatement,parseStatement} from './statement-conversion.mjs'
 import {booleanCombinationPage} from './boolean-combinations.mjs'
 import {timingDraft,parseTimingDraft} from './timing-draft.mjs'
+import {numericDraft} from './numeric-draft.mjs'
 import {draftRecovery,previousDrafts,submissionRecovery,submissionFingerprint,checkSubmission} from './session-draft.mjs'
 
 const continuationKey='sael:manual-requirement-continuation:v1'
@@ -118,7 +119,10 @@ export async function openManualRequirement(snapshot,file,range,store){
     const query=find('[data-existing-query]'), select=find('[data-existing-select]')
     const status=find('[data-existing-status]'), comparison=find('[data-existing-comparison]')
     async function search(){
+      clearTimeout(timer);timer=null
       const current=++ticket
+      const term=query.value
+      delete status.dataset.query
       select.replaceChildren();comparison.replaceChildren();find('[data-revise-existing]').hidden=true;status.textContent='検索中…'
       const results=await store.searchDestinations(['Requirement'],query.value,
         r=>r.lifecycle!=='deprecated'&&r.applicability?.profiles?.includes(snapshot.profileId),
@@ -126,6 +130,7 @@ export async function openManualRequirement(snapshot,file,range,store){
       if(current!==ticket||controller.signal.aborted)return
       select.add(new Option('比較対象を選択',''))
       for(const r of results)select.add(new Option(r.id+' · '+r.title,r.id))
+      status.dataset.query=term
       status.textContent=results.length+' 件'+(results.length===100?' · 語頭を絞ってください。':'')
     }
     function compare(){
@@ -139,7 +144,11 @@ export async function openManualRequirement(snapshot,file,range,store){
         heading.textContent=label;content.textContent=value||'未記録';comparison.append(heading,content)
       }
     }
-    query.oninput=()=>{++ticket;clearTimeout(timer);timer=setTimeout(search,200)}
+    query.oninput=()=>{
+      ++ticket;clearTimeout(timer);select.replaceChildren();comparison.replaceChildren()
+      find('[data-revise-existing]').hidden=true;delete status.dataset.query
+      status.textContent='検索待機中…';timer=setTimeout(search,200)
+    }
     select.onchange=compare
     find('[data-revise-existing]').onclick=()=>{
       const r=store.get(select.value)
@@ -175,7 +184,7 @@ export async function openManualRequirement(snapshot,file,range,store){
         }
       })
     }
-    find('[data-existing]').ontoggle=event=>{if(event.target.open&&!select.options.length)search()}
+    find('[data-existing]').ontoggle=event=>{if(event.target.open&&!select.options.length&&!timer)search()}
     controller.signal.addEventListener('abort',()=>{++ticket;clearTimeout(timer)},{once:true})
   }else find('[data-existing]').hidden=true
   if(store){
@@ -317,7 +326,18 @@ export async function openManualRequirement(snapshot,file,range,store){
         <button type="button" data-time-preview>時刻候補を確認</button><p data-time-status role="status"></p>
         <section data-time-comparison hidden><strong>現在の時刻</strong><pre data-time-before></pre>
           <strong>起点 → 遅延 → 観測</strong><pre data-time-after></pre>
-          <button type="button" data-time-apply>時刻欄に適用</button></section></details>`+
+          <button type="button" data-time-apply>時刻欄に適用</button></section></details>
+      <details data-numeric-helper><summary>整数の期待値と境界を確認</summary>
+        <label>信号 <input data-num-signal></label><label>幅 (bit) <input data-num-width inputmode="numeric"></label>
+        <label>符号 <select data-num-signed><option value="unsigned">unsigned</option><option value="signed">signed</option></select></label>
+        <label>単位 <input data-num-unit></label><label>期待値 <input data-num-value inputmode="numeric"></label>
+        <label>上位制約の最小値 <input data-num-min inputmode="numeric"></label>
+        <label>上位制約の最大値 <input data-num-max inputmode="numeric"></label>
+        <label>上位制約の単位 <input data-num-limit-unit></label>
+        <button type="button" data-num-preview>境界と候補を確認</button><p data-num-status role="status"></p>
+        <section data-num-comparison hidden><strong>現在の期待結果</strong><pre data-num-before></pre>
+          <strong>期待結果候補</strong><pre data-num-after></pre><button type="button" data-num-apply>期待結果欄に適用</button></section>
+      </details>`+
       '<button type="button" data-remove>削除</button>'
     const time=k=>row.querySelector('[data-time-'+k+']'), timing=row.querySelector('[data-timing]')
     const comparison=time('comparison'), status=time('status')
@@ -342,6 +362,25 @@ export async function openManualRequirement(snapshot,file,range,store){
       if(!candidate||comparison.hidden)return
       checkpoint();timing.value=candidate;invalidate();checkpoint()
       row.querySelector('[data-timing-helper]').open=false
+    }
+    const num=k=>row.querySelector('[data-num-'+k+']'), numericComparison=num('comparison')
+    let numericCandidate=null
+    row.querySelector('[data-numeric-helper]').addEventListener('input',()=>{numericCandidate=null;numericComparison.hidden=true})
+    row.querySelector('[data-expected]').addEventListener('input',()=>{numericCandidate=null;numericComparison.hidden=true})
+    num('preview').onclick=()=>{
+      try{
+        const fields=Object.fromEntries(['signal','width','signed','unit','value','min','max'].map(k=>[k,num(k).value.trim()]))
+        fields.limitUnit=num('limit-unit').value.trim()
+        const result=numericDraft(fields)
+        num('status').textContent='表現範囲 '+result.lower+'..'+result.upper+(result.issues.length?' · '+result.issues.join(' · '):'')
+        numericCandidate=result.candidate;numericComparison.hidden=!numericCandidate
+        num('before').textContent=row.querySelector('[data-expected]').value||'未記録';num('after').textContent=numericCandidate||''
+      }catch(error){numericCandidate=null;numericComparison.hidden=true;num('status').textContent=error.message}
+    }
+    num('apply').onclick=()=>{
+      if(!numericCandidate||numericComparison.hidden)return
+      checkpoint();row.querySelector('[data-expected]').value=numericCandidate;invalidate();checkpoint()
+      row.querySelector('[data-numeric-helper]').open=false
     }
     row.querySelector('[data-id]').value='AC-'+(++serial)
     row.querySelector('[data-remove]').onclick=()=>{row.remove();invalidate();checkpoint()}
@@ -473,7 +512,7 @@ export async function openManualRequirement(snapshot,file,range,store){
     }
   })
   form.addEventListener('input',event=>{
-    if(event.target.closest('[data-signal-controls],[data-timing-helper]')||event.target.matches('[data-existing-query],[data-existing-select]'))return
+    if(event.target.closest('[data-signal-controls],[data-timing-helper],[data-numeric-helper]')||event.target.matches('[data-existing-query],[data-existing-select]'))return
     if(event.target!==find('[data-confirm]')){invalidate();scheduleRecovery()}
     else find('[data-save]').disabled=!ready||!event.target.checked
   })
