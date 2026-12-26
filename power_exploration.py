@@ -9,6 +9,7 @@ from decision_table import _unique
 STATE_KINDS = ("on", "off", "retention", "transition")
 CATEGORIES = ("state", "request_x_power_down", "wake_x_reset", "save_x_write",
               "restore_x_accept", "isolation_x_boundary_output")
+MAX_CANDIDATES = 100000
 
 
 def _candidate(domain, category, key, refs, status, **extra):
@@ -45,6 +46,8 @@ def _pairs(domain_id, category, left, right, exclusions):
             return [_candidate(domain_id, category, "all", [], "not_applicable",
                                reason=exc["reason"], anchorRefs=exc["anchorRefs"])]
         return [_candidate(domain_id, category, "all", [], "unknown", missing=problems)]
+    if len(left[0]) * len(right[0]) > MAX_CANDIDATES:
+        raise ValueError("Candidate limit exceeded; narrow the exploration scope")
     return [_candidate(domain_id, category, f"{a}|{b}", [a, b], "unexplored")
             for a in left[0] for b in right[0]]
 
@@ -109,6 +112,8 @@ def enumerate_candidates(contract):
         if not domain.get("isolationRefs"):
             out.append(_candidate(did, "isolation_x_boundary_output", "all", [], "unknown",
                                   missing=["undefined:isolationRefs"]))
+        if len(out) > MAX_CANDIDATES:
+            raise ValueError("Candidate limit exceeded; narrow the exploration scope")
     return out
 
 

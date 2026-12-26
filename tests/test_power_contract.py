@@ -19,6 +19,13 @@ FLIGHT = [dict(id="wr", expect="drain"), dict(id="rd", expect="abort"), dict(id=
 
 
 class PowerContract(unittest.TestCase):
+    def test_deep_order_cycle_and_invalid_records(self):
+        edges = [dict(before=str(i), after=str(i + 1)) for i in range(1500)]
+        edges.append(dict(before='1500', after='0'))
+        cycles = pc.find_cycles(edges)
+        self.assertEqual((len(cycles), len(cycles[0])), (1, 1502))
+        self.assertTrue(pc.check_bundle([None, {'id': []}], 'S', 'P'))
+
     def test_full_order_is_determined_with_anchors(self):
         r = pc.analyze(spec(FULL, inFlight=FLIGHT))
         self.assertEqual(r["status"], "determined")

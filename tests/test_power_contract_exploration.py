@@ -27,6 +27,13 @@ def by_cat(result):
 
 
 class PowerExplorationTest(unittest.TestCase):
+    def test_excessive_cross_product_is_rejected_before_allocation(self):
+        from unittest.mock import patch
+        import power_exploration as pe
+        with patch.object(pe, 'MAX_CANDIDATES', 3):
+            with self.assertRaisesRegex(ValueError, 'Candidate limit'):
+                pe._pairs('D', 'wake_x_reset', (['a', 'b'], None), (['x', 'y'], None), {})
+
     def test_all_categories_enumerated(self):
         cats = by_cat(register(contract()))
         self.assertEqual(set(cats), {"state", "request_x_power_down", "wake_x_reset", "save_x_write",

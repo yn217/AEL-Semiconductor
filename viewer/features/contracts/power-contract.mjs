@@ -39,10 +39,13 @@ export function renderPowerContract(root,view,{onSelect}={}){
     table(['domain','状態','電源','clock','reset'],view.states,(tr,r)=>{
       tr.append(domainCell(r),cell(r.id),cell(r.supplyStatus),cell(r.clockPolicy),cell(r.resetPolicy))
     },onSelect,'states'),
-    table(['順','domain','動作','前提','順序'],view.sequence,(tr,r,index)=>{
+    table(['表示順','domain','動作','前提','順序'],view.sequence,(tr,r,index)=>{
       tr.append(cell(r.orderStatus==='cycle'?'-':String(index+1)),
         domainCell(r),cell(r.action),cell(r.after.join(', ')||'-'),cell(r.orderStatus))
     },onSelect,'sequence'))
+  const orderNote=document.createElement('p')
+  orderNote.textContent='実行順序の根拠は「前提」欄です。表示順は未指定の順序を確定しません。'
+  root.append(orderNote)
   const list=document.createElement('ul')
   for(const d of view.diagnostics){
     const li=document.createElement('li')

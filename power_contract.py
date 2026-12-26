@@ -4,6 +4,7 @@ Library only: no record.schema.json/API change. Nothing is inferred: a missing f
 power sequence, and unresolved references or stale snapshot/profile are reported rather than repaired.
 """
 import json
+import heapq
 from pathlib import Path
 
 import evaluation_window
@@ -40,18 +41,26 @@ def unknown_facts(record):
 
 def check_bundle(records, snapshot_id, profile_id):
     """Cross-record findings: schema, duplicate IDs, snapshot/profile mismatch, dangling or kind-mismatched refs."""
-    findings, by_id = [], {}
+    records = list(records)
+    findings, by_id, valid, duplicates = [], {}, [], set()
     for rec in records:
-        rid = rec.get("id")
-        findings += [dict(f, id=rid) for f in validate_record(rec)]
+        rid = rec.get("id") if isinstance(rec, dict) else None
+        errors = validate_record(rec)
+        findings += [dict(f, id=rid) for f in errors]
+        if errors or not isinstance(rid, str):
+            continue
+        valid.append(rec)
         if rid in by_id:
             findings.append(dict(code="DUPLICATE_ID", id=rid))
+            duplicates.add(rid)
         by_id.setdefault(rid, rec)
         if rec.get("snapshotId") != snapshot_id:
             findings.append(dict(code="SNAPSHOT_MISMATCH", id=rid, expected=snapshot_id, actual=rec.get("snapshotId")))
         if rec.get("profileId") != profile_id:
             findings.append(dict(code="PROFILE_MISMATCH", id=rid, expected=profile_id, actual=rec.get("profileId")))
-    for rec in records:
+    for rid in duplicates:
+        by_id.pop(rid, None)
+    for rec in valid:
         kind = rec.get("kind")
         refs = [(f, rec.get(f), want) for f, want in LIST_REFS.get(kind, {}).items()]
         if kind == "PowerTransition":
@@ -109,26 +118,33 @@ def find_cycles(constraints):
     for c in constraints:
         graph.setdefault(c["before"], []).append(c["after"])
         graph.setdefault(c["after"], [])
-    color, stack, cycles, seen = {}, [], [], set()
-
-    def visit(node):
-        color[node] = 1
-        stack.append(node)
-        for nxt in graph[node]:
-            if color.get(nxt, 0) == 0:
-                visit(nxt)
+    color, path, positions, cycles, seen = {}, [], {}, [], set()
+    for root in graph:
+        if color.get(root, 0):
+            continue
+        color[root] = 1
+        positions[root] = len(path)
+        path.append(root)
+        frames = [(root, iter(graph[root]))]
+        while frames:
+            node, edges = frames[-1]
+            nxt = next(edges, None)
+            if nxt is None:
+                frames.pop()
+                path.pop()
+                positions.pop(node)
+                color[node] = 2
+            elif color.get(nxt, 0) == 0:
+                color[nxt] = 1
+                positions[nxt] = len(path)
+                path.append(nxt)
+                frames.append((nxt, iter(graph[nxt])))
             elif color[nxt] == 1:
-                cycle = stack[stack.index(nxt):]
+                cycle = path[positions[nxt]:]
                 key = frozenset(cycle)
                 if key not in seen:
                     seen.add(key)
                     cycles.append(cycle + [nxt])
-        stack.pop()
-        color[node] = 2
-
-    for node in graph:
-        if color.get(node, 0) == 0:
-            visit(node)
     return cycles
 
 
@@ -185,6 +201,8 @@ def _value(record, field):
 
 def _order(steps, diagnostics):
     ids = {s["id"] for s in steps}
+    if len(ids) != len(steps):
+        raise ValueError("Duplicate power step ID")
     after, indegree = {i: [] for i in ids}, {i: 0 for i in ids}
     for step in steps:
         for dep in step.get("after") or []:
@@ -194,16 +212,16 @@ def _order(steps, diagnostics):
                 continue
             after[dep].append(step["id"])
             indegree[step["id"]] += 1
-    ready = sorted(i for i, n in indegree.items() if n == 0)
+    ready = [i for i, n in indegree.items() if n == 0]
+    heapq.heapify(ready)
     out = []
     while ready:
-        current = ready.pop(0)
+        current = heapq.heappop(ready)
         out.append(current)
         for nxt in after[current]:
             indegree[nxt] -= 1
             if indegree[nxt] == 0:
-                ready.append(nxt)
-        ready.sort()
+                heapq.heappush(ready, nxt)
     cyclic = sorted(ids - set(out))
     if cyclic:
         diagnostics.append({"rule": "order-cycle", "target": ",".join(cyclic),
