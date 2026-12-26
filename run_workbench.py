@@ -137,6 +137,9 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
         from origin_workbench import current_scope
         _, scope = current_scope(root, snapshot, profile, shard['plan']['scopeId'])
         return evaluation_workbench.action(root, scope, operation, actor, reason, payload or {})
+    if operation.startswith('golden-'):
+        import golden_workbench
+        return golden_workbench.action(root, operation, actor, reason, payload or {})
     if operation in ('completion-catalog', 'completion-policy-preview', 'completion-policy-save',
                      'completion-policy-review-preview', 'completion-policy-review', 'completion-evaluate',
                      'completion-history', 'completion-current', 'completion-approve-preview', 'completion-approve',

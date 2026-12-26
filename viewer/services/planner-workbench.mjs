@@ -241,6 +241,19 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<p data-ev-status role="status"></p><div style="max-height:22rem;overflow:auto"><table>'+
     '<thead><tr><th>指標</th><th>値</th><th>分子 / 分母</th><th>状態</th></tr></thead><tbody data-ev-metrics></tbody></table></div>'+
     '<pre data-ev-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>SEC-030 Dataset Workbench</summary>'+
+    '<p>合成候補、独立抽出、裁定を分離します。公開入力には正解を含めません。</p>'+
+    '<label>Draft ID <input data-gd-id style="width:24rem"></label> '+
+    '<select data-gd-op><option value="generate">合成候補生成</option><option value="import">ローカル候補取込</option>'+
+    '<option value="history">履歴</option><option value="blind-package">独立抽出用一覧</option>'+
+    '<option value="annotation-preview">抽出試算</option><option value="annotation">抽出保存</option>'+
+    '<option value="review-preview">裁定試算</option><option value="review">裁定保存</option>'+
+    '<option value="detail">原文・正解比較</option><option value="export">評価用出力</option><option value="scale-fixture">性能用原文生成</option>'+
+    '<option value="fifo-oracle">FIFO oracle</option></select> '+
+    '<label>操作 JSON <textarea data-gd-json rows="5" style="width:100%">{}</textarea></label>'+
+    '<button data-gd-run>実行</button><p data-gd-status role="status"></p>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem"><section><strong>原文</strong><pre data-gd-source></pre></section>'+
+    '<section><strong>正解・裁定</strong><pre data-gd-gold></pre></section></div><pre data-gd-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -433,6 +446,22 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const op=evVal('action'),data=JSON.parse(evVal('json'))
     evShow(await graphRequest('eval-'+op,data))
   })
+  $('[data-gd-run]').onclick=async()=>{
+    try{
+      const op=$('[data-gd-op]').value,data=JSON.parse($('[data-gd-json]').value)
+      const r=await graphRequest('golden-'+op,{...data,draftId:$('[data-gd-id]').value.trim()||undefined})
+      if(r.draftId)$('[data-gd-id]').value=r.draftId
+      if(r.previewDigest){
+        data.previewDigest=r.previewDigest;$('[data-gd-json]').value=JSON.stringify(data,null,2)
+      }
+      $('[data-gd-status]').textContent=r.state||'取得完了'
+      if(r.case){
+        $('[data-gd-source]').textContent=r.sourceText??r.case.source.path
+        $('[data-gd-gold]').textContent=JSON.stringify({objects:r.case.objects,annotation:r.annotation,decision:r.decision},null,2)
+      }
+      $('[data-gd-result]').textContent=JSON.stringify(r.case?{caseId:r.case.caseId}:r,null,2)
+    }catch(e){$('[data-gd-status]').textContent=e.message}
+  }
   const covId=()=> $('[data-cov-id]').value.trim()
   function covRun(selector,fn){$(selector).onclick=async()=>{try{await fn()}catch(e){$('[data-cov-status]').textContent=e.message}}}
   function covShow(r){
