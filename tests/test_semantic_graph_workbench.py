@@ -7,6 +7,22 @@ import semantic_graph_workbench as workbench
 
 
 class SemanticGraphWorkbenchTest(unittest.TestCase):
+    def test_atomic_candidates_preserve_hierarchy_and_guards(self):
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.execute('CREATE TABLE occurrences(occurrence_id TEXT,text TEXT)')
+        db.execute('INSERT INTO occurrences VALUES (?,?)', ('o', 'Write updates pointer'))
+        scope = dict(coverageScopeId='s', entries=[dict(occurrenceId='o')])
+        base = dict(trigger=dict(event='write'), effect=dict(kind='update', target='pointer'),
+                    guard=dict(op='and', args=[dict(symbol='a'), dict(symbol='b')]), classification='EXPLICIT',
+                    sourceEvidence=[dict(occurrenceId='o', quote='Write updates pointer')])
+        drafts = [dict(base, draftId=str(i), scope=dict(instancePath=['top', i])) for i in ('u0', 'u1')]
+        spec, unresolved = workbench.from_drafts(drafts, scope, db)
+        self.assertFalse(unresolved)
+        self.assertEqual(len(spec['nodes']), 4)
+        self.assertEqual(spec['edges'][0]['condition']['op'], 'AND')
+        self.assertTrue(all(e['reviewState'] == 'PROPOSED' for e in spec['edges']))
+
     def test_source_bound_review_and_exploration(self):
         with tempfile.TemporaryDirectory() as root:
             directory = Path(root) / '.sael' / 'coverage'

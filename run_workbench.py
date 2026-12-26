@@ -122,7 +122,7 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
-    if operation in ('graph-preview', 'graph-save', 'graph-page', 'graph-explore',
+    if operation in ('graph-from-atoms', 'graph-preview', 'graph-save', 'graph-page', 'graph-explore',
                      'graph-review-preview', 'graph-review'):
         import semantic_graph_workbench
         from origin_workbench import current_scope

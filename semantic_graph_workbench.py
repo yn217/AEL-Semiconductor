@@ -9,6 +9,90 @@ import semantic_graph as graph
 from security_confidentiality import check_relative_path
 
 
+def _condition(value):
+    if value is None:
+        return None
+    if isinstance(value, dict) and set(value) == {'symbol'} and isinstance(value['symbol'], str):
+        return dict(op='ATOM', ref=value['symbol'])
+    if isinstance(value, dict) and value.get('op') in ('and', 'or') and isinstance(value.get('args'), list):
+        args = [_condition(v) for v in value['args']]
+        if args and all(args):
+            return dict(op=value['op'].upper(), args=args)
+    if isinstance(value, dict) and value.get('op') == 'not':
+        arg = _condition(value.get('arg'))
+        if arg:
+            return dict(op='NOT', args=[arg])
+    raise ValueError('unsupported guard')
+
+
+def from_drafts(drafts, scope, identity):
+    """Produce proposed graph edges from bound atomic drafts; unknown hierarchy stays separate."""
+    members = {e.get('occurrenceId') for e in scope['entries']}
+    nodes, edges, evidence, unresolved = {}, [], {}, []
+    kinds = dict(update='UPDATES', write='WRITES', read='READS', hold='HOLDS', reset='UPDATES')
+    for draft in drafts:
+        did = draft.get('draftId')
+        if draft.get('currentReview', {}).get('state') in ('STALE', 'REJECTED'):
+            unresolved.append(dict(draftId=did, reason='STALE_OR_REJECTED'))
+            continue
+        trigger = (draft.get('trigger') or {}).get('event')
+        effect = draft.get('effect') or {}
+        target, kind = effect.get('target'), kinds.get(effect.get('kind'))
+        refs = []
+        for ev in draft.get('sourceEvidence') or []:
+            oid, quote = ev.get('occurrenceId'), ev.get('quote')
+            row = identity.execute('SELECT text FROM occurrences WHERE occurrence_id=?', (oid,)).fetchone() if oid in members else None
+            if not row or not isinstance(quote, str) or not quote or not row[0] or row[0].count(quote) != 1:
+                continue
+            start = row[0].index(quote)
+            eid = 'EVID-' + planner.digest([oid, start, quote])[:24]
+            evidence[eid] = dict(id=eid, occurrenceId=oid, start=start, quote=quote)
+            refs.append(eid)
+        if not all(isinstance(v, str) and v for v in (trigger, target, did)) or not kind or not refs:
+            unresolved.append(dict(draftId=did, reason='UNSUPPORTED_OR_UNBOUND'))
+            continue
+        try:
+            condition = _condition(draft.get('guard'))
+        except ValueError:
+            unresolved.append(dict(draftId=did, reason='GUARD_UNSUPPORTED'))
+            continue
+        domain = draft.get('scope') or {}
+        path = domain.get('instancePath')
+        # Without an explicit instance path, equal names across drafts cannot be merged.
+        namespace = [domain, path if path else did]
+        node_ids = []
+        for name, node_kind in ((trigger, 'Event'), (target, 'Resource')):
+            nid = 'NODE-' + planner.digest([scope['coverageScopeId'], namespace, node_kind, name])[:24]
+            nodes[nid] = dict(id=nid, kind=node_kind, name=name, scopeId=scope['coverageScopeId'],
+                path=[str(p) for p in path] if isinstance(path, list) else [str(path or did)],
+                unknownReasons={f: 'not specified by atomic draft' for f in graph.UNKNOWN_FIELDS})
+            node_ids.append(nid)
+        edges.append(dict(edgeId='EDGE-' + planner.digest([did, node_ids, kind])[:24],
+            fromNodeId=node_ids[0], toNodeId=node_ids[1], kind=kind, condition=condition,
+            timing=draft.get('timing'), origin='EXPLICIT' if draft.get('classification') == 'EXPLICIT' else 'INFERRED',
+            evidenceRefs=sorted(set(refs)), sourceOccurrenceRefs=sorted({evidence[r]['occurrenceId'] for r in refs}),
+            reviewState='PROPOSED', draftId=did))
+    return dict(nodes=list(nodes.values()), edges=edges, evidence=list(evidence.values())), unresolved
+
+
+def atom_candidates(root, scope, run_id):
+    from requirement_atom_store import Store
+    from atomic_workbench import current_binding
+    path = check_relative_path(root, '.sael/coverage/atoms.sqlite3')
+    store = Store(path, readonly=True)
+    identity = wb.readonly(check_relative_path(root, '.sael/coverage/identity.sqlite3'))
+    try:
+        review = store.review_run(run_id)
+        if not current_binding(root, scope['snapshotId'], scope['profileId'], review) or \
+                review['group'].get('coverageScopeId') != scope['coverageScopeId']:
+            raise ValueError('atomic run binding changed')
+        spec, unresolved = from_drafts(review['drafts'], scope, identity)
+        return dict(graph=spec, unresolved=unresolved)
+    finally:
+        identity.close()
+        store.db.close()
+
+
 def _prepare(root, scope, payload):
     if not isinstance(payload, dict) or not isinstance(payload.get('evidence'), list):
         raise ValueError('graph evidence required')
@@ -43,6 +127,10 @@ def _prepare(root, scope, payload):
 
 
 def action(root, scope, operation, actor, reason, payload):
+    if operation == 'graph-from-atoms':
+        if not isinstance(payload.get('runId'), str) or not payload['runId']:
+            raise ValueError('atomic run id required')
+        return atom_candidates(root, scope, payload['runId'])
     path = check_relative_path(root, '.sael/coverage/semantic-graph.sqlite3')
     for suffix in ('-wal', '-shm', '-journal'):
         check_relative_path(root, '.sael/coverage/semantic-graph.sqlite3' + suffix)

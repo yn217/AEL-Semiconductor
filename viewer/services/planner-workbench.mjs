@@ -100,6 +100,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<pre data-ref-result></pre></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>意味グラフ・資源探索</summary>'+
     '<p>原文根拠付きのグラフ候補を登録し、選択資源の関連を確認します。</p>'+
+    '<input data-graph-run-id placeholder="原子化実行 ID"> <button data-graph-atoms>要求候補から取込</button> '+
     '<textarea data-graph-spec rows="6" style="width:100%" placeholder="nodes / edges / evidence"></textarea>'+
     '<button data-graph-preview>登録プレビュー</button> <button data-graph-save disabled>登録</button> '+
     '<button data-graph-page>関連一覧</button> <button data-graph-prev>前へ</button> <button data-graph-next>次へ</button> '+
@@ -130,6 +131,11 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   function graphRun(selector,fn){$(selector).onclick=async()=>{try{
     const data=await fn();if(data) $('[data-graph-result]').textContent=JSON.stringify(data,null,2)
   }catch(e){$('[data-graph-result]').textContent=e.message}}}
+  graphRun('[data-graph-atoms]',async()=>{
+    const r=await graphRequest('graph-from-atoms',{runId:$('[data-graph-run-id]').value.trim()})
+    $('[data-graph-spec]').value=JSON.stringify(r.graph,null,2)
+    graphPreview=null;$('[data-graph-save]').disabled=true;return {unresolved:r.unresolved}
+  })
   graphRun('[data-graph-preview]',async()=>{
     graphSpec=JSON.parse($('[data-graph-spec]').value);const r=await graphRequest('graph-preview',graphSpec)
     graphPreview=r.previewDigest;$('[data-graph-save]').disabled=false;return r
