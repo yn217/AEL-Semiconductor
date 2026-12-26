@@ -1,6 +1,7 @@
 // Radix switching for numeric trace rows. Values come from Core; unknown stays unknown.
 export function formatNumeric(value,width,radix,fractionBits=0){
-  if(value==null||!Number.isInteger(width)||width<1)return 'unknown'
+  if(value==null||!Number.isInteger(width)||width<1||width>4096||
+     (typeof value==='number'&&!Number.isSafeInteger(value)))return 'unknown'
   let v
   try{v=BigInt(value)}catch{return 'unknown'}
   const mod=1n<<BigInt(width), lo=-(mod>>1n), hi=(mod>>1n)-1n
@@ -9,8 +10,12 @@ export function formatNumeric(value,width,radix,fractionBits=0){
   const signed=raw>hi?raw-mod:raw
   if(radix==='hex')return '0x'+raw.toString(16).padStart(Math.ceil(width/4),'0')
   if(radix==='real'){
-    if(!Number.isInteger(fractionBits)||fractionBits<0)return 'unknown'
-    return String(Number(signed)/2**fractionBits)
+    if(!Number.isInteger(fractionBits)||fractionBits<0||fractionBits>4096)return 'unknown'
+    if(!fractionBits)return String(signed)
+    const negative=signed<0n, magnitude=negative?-signed:signed
+    const digits=(magnitude*5n**BigInt(fractionBits)).toString().padStart(fractionBits+1,'0')
+    const whole=digits.slice(0,-fractionBits), fraction=digits.slice(-fractionBits).replace(/0+$/,'')
+    return (negative?'-':'')+whole+(fraction?'.'+fraction:'')
   }
   if(radix==='signed')return String(signed)
   if(radix==='unsigned')return String(raw)

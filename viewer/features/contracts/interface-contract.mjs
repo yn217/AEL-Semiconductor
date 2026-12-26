@@ -50,6 +50,22 @@ export function renderInterfaceContract(root, payload, context, onSelect, log = 
           endpoints: item.endpoints.map(e => ({instance: e.instance, port: e.port, artifactId: e.artifactId}))}
         log.push(selection)
         onSelect(selection)
+        if (p.role === 'rtl' && selection.endpoints.length > 1) {
+          row.querySelector('[data-endpoints]')?.remove()
+          const endpoints = el(doc, 'div', {'data-endpoints': '1', 'aria-label': '接続両端の RTL'})
+          for (const endpoint of selection.endpoints) {
+            const open = el(doc, 'button', {type: 'button', 'data-endpoint': endpoint.instance + '.' + endpoint.port},
+              endpoint.instance + '.' + endpoint.port)
+            if (!endpoint.artifactId) { open.disabled = true; open.title = 'RTL 根拠なし' }
+            else open.onclick = () => {
+              const chosen = {...selection, endpoint}
+              log.push(chosen)
+              onSelect(chosen)
+            }
+            endpoints.append(open)
+          }
+          row.append(endpoints)
+        }
       }
       row.append(b)
     }

@@ -28,16 +28,19 @@ def _slice_width(endpoint):
         return None
     s = endpoint.get("slice")
     if s is not None:
+        if not isinstance(s, dict):
+            return None
         lo, hi = s.get("lsb"), s.get("msb")
-        if isinstance(lo, int) and isinstance(hi, int) and hi >= lo:
+        if type(lo) is int and type(hi) is int and 0 <= lo <= hi:
             return hi - lo + 1
         return None
     w = endpoint.get("width")
-    return w if isinstance(w, int) and w > 0 else None
+    return w if type(w) is int and w > 0 else None
 
 
 def _check_direction(b, p, c):
-    pd, cd = p.get("direction"), c.get("direction")
+    normalize = {"input": "in", "output": "out"}
+    pd, cd = (normalize.get(e.get("direction"), e.get("direction")) for e in (p, c))
     if pd not in ("in", "out", "inout") or cd not in ("in", "out", "inout"):
         return _finding(b, "direction", UNKNOWN, "direction_undefined")
     if pd == "in" or cd == "out":
@@ -74,7 +77,17 @@ def _check_bits(b, p, c):
     pw, cw = _slice_width(p), _slice_width(c)
     if pw is None or cw is None:
         return _finding(b, "bitMapping", UNKNOWN, "width_unknown")
-    ranges = [(tuple(m["from"]), tuple(m["to"])) for m in mappings]
+    try:
+        def span(m, legacy, contract):
+            if contract in m:
+                s = m[contract]
+                return (s['lsb'], s['msb'])
+            return tuple(m[legacy])
+        ranges = [(span(m, 'from', 'producerSlice'), span(m, 'to', 'consumerSlice')) for m in mappings]
+        if any(len(r) != 2 or any(type(v) is not int for v in r) for pair in ranges for r in pair):
+            raise ValueError("invalid range")
+    except (KeyError, TypeError, ValueError):
+        return _finding(b, "bitMapping", UNKNOWN, "mapping_range_unknown")
     for (flo, fhi), (tlo, thi) in ranges:
         if fhi < flo or thi < tlo or fhi - flo != thi - tlo:
             return _finding(b, "bitMapping", MISMATCH, "mapping_range_invalid")
@@ -149,8 +162,8 @@ def _source(endpoint):
 
 def _check_profile(b, p, c, clauses):
     items = [p, c, *clauses]
-    snaps = {x.get("snapshot") for x in items}
-    profs = {x.get("profile") for x in items}
+    snaps = {x.get("snapshot", x.get("baseSnapshotId")) for x in items}
+    profs = {x.get("profile", x.get("profileId")) for x in items}
     if None in snaps or None in profs:
         return _finding(b, "profile", UNKNOWN, "profile_or_snapshot_missing")
     if len(snaps) > 1 or len(profs) > 1:
@@ -158,7 +171,7 @@ def _check_profile(b, p, c, clauses):
     return _finding(b, "profile", OK, "same_profile_and_snapshot")
 
 
-def _check_contract(b, p, c, clauses):
+def _check_contract(b, p, c, clauses, solver_context=None):
     guarantees = [x for x in clauses if x.get("kind") == "guarantee"
                   and x.get("endpointRef") == p.get("id")]
     assumptions = [x for x in clauses if x.get("kind") == "assumption"
@@ -167,13 +180,20 @@ def _check_contract(b, p, c, clauses):
         missing = [n for n, v in (("producerGuarantee", guarantees),
                                   ("consumerAssumption", assumptions)) if not v]
         return _finding(b, "contract", UNKNOWN, "clause_missing", missing=missing)
+    if solver_context is not None:
+        if len(guarantees) != 1 or len(assumptions) != 1:
+            return _finding(b, 'contract', UNKNOWN, 'clause_composition_unspecified')
+        checks = [compatibility(g, a, solver_context) for g in guarantees for a in assumptions]
+        verdicts = {c['verdict'] for c in checks}
+        status = MISMATCH if 'incompatible' in verdicts else UNKNOWN if UNKNOWN in verdicts else OK
+        return _finding(b, 'contract', status, 'counterexample_search', checks=checks)
     # 対応式の充足は docs/91 の反例探索の担当。ここでは okにしない。
     return _finding(b, "contract", UNKNOWN, "pending_counterexample_search_doc91",
                     guarantees=[x.get("predicateRef") for x in guarantees],
                     assumptions=[x.get("predicateRef") for x in assumptions])
 
 
-def evaluate_binding(binding, endpoints, clauses=(), adapters=()):
+def evaluate_binding(binding, endpoints, clauses=(), adapters=(), solver_context=None):
     by_id = {e["id"]: e for e in endpoints}
     p, c = by_id.get(binding.get("producerRef")), by_id.get(binding.get("consumerRef"))
     if p is None or c is None:
@@ -191,7 +211,7 @@ def evaluate_binding(binding, endpoints, clauses=(), adapters=()):
                 _check_reset(binding, p, c),
                 _check_dependency(binding, p, c),
                 _check_profile(binding, p, c, clauses),
-                _check_contract(binding, p, c, clauses)]
+                _check_contract(binding, p, c, clauses, solver_context)]
     states = {f["status"] for f in findings}
     status = MISMATCH if MISMATCH in states else UNKNOWN if UNKNOWN in states else OK
     return {"bindingRef": binding.get("id"), "status": status, "findings": findings,
@@ -209,7 +229,7 @@ def check_binding(binding, producer, consumer, adapters=None):
     return [{**f, "code": _WIDTH_CODES.get(f["reason"], f["reason"])}]
 
 
-def compatibility(guarantee, assumption):
+def compatibility(guarantee, assumption, solver_context=None):
     """Domain-gated clause compatibility. Only identical predicates in a known same domain are
     'compatible'; any other predicate pair needs the docs/91 counterexample search (unknown)."""
     gd, ad = guarantee.get("domain"), assumption.get("domain")
@@ -217,6 +237,31 @@ def compatibility(guarantee, assumption):
         return {"verdict": UNKNOWN, "basis": "domain_unknown"}
     if gd != ad:
         return {"verdict": "incompatible", "basis": "domain_differs", "crossingContractRequired": True}
+    if solver_context is not None:
+        for key in ('snapshot', 'profile', 'event'):
+            if (not guarantee.get(key) or guarantee.get(key) != assumption.get(key)
+                    or guarantee.get(key) != solver_context.get(key)):
+                return {"verdict": UNKNOWN, "basis": "context_mismatch_or_missing"}
+        if guarantee.get('reviewState') != 'approved' or assumption.get('reviewState') != 'approved':
+            return {"verdict": UNKNOWN, "basis": "unapproved_clause"}
+        expressions = solver_context.get('expressions', {})
+        predicates = [expressions.get(c.get('predicateRef')) for c in (guarantee, assumption)]
+        if not all(isinstance(p, str) and p for p in predicates) or not solver_context.get('variables'):
+            return {"verdict": UNKNOWN, "basis": "predicate_or_domain_missing"}
+        from bounded_solver import solve
+        try:
+            result = solve(dict(id='interface-compatibility', kind='inclusion',
+                                variables=solver_context['variables'], queries=predicates,
+                                domain=solver_context.get('domain', []),
+                                assumptions=solver_context.get('assumptions', []),
+                                maxAssignments=solver_context.get('resourceLimit', 10000),
+                                timeoutMs=solver_context.get('timeoutMs', 1000)))
+        except (TypeError, ValueError, KeyError):
+            return {"verdict": UNKNOWN, "basis": "solver_input_invalid"}
+        if result['assumptionStatus'] != 'consistent':
+            return {"verdict": UNKNOWN, "basis": "legal_region_unconfirmed", "solver": result}
+        verdict = {'sat': 'incompatible', 'unsat': 'compatible'}.get(result['status'], UNKNOWN)
+        return {"verdict": verdict, "basis": "bounded_counterexample_search", "solver": result}
     if guarantee.get("predicate") and guarantee.get("predicate") == assumption.get("predicate"):
         return {"verdict": "compatible", "basis": "identical_predicate"}
     return {"verdict": UNKNOWN, "basis": "pending_counterexample_search_doc91"}
@@ -329,7 +374,7 @@ def comb_loop_candidates(edges):
 
 def analyze(model):
     results = [evaluate_binding(b, model.get("endpoints", []), model.get("clauses", []),
-                                model.get("adapters", [])) for b in model.get("bindings", [])]
+                                model.get("adapters", []), model.get('solverContext')) for b in model.get("bindings", [])]
     return {"results": results,
             "combLoopCandidates": comb_loop_candidates(model.get("combEdges", []))}
 

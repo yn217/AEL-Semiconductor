@@ -29,6 +29,31 @@ def check(result, name):
 
 
 class BindingTest(unittest.TestCase):
+    def test_approved_same_event_contracts_use_bounded_inclusion(self):
+        from interface_contract import compatibility
+        common = dict(domain='clk', snapshot='s', profile='p', event='sample', reviewState='approved')
+        g, a = dict(common, predicateRef='g'), dict(common, predicateRef='a')
+        ctx = dict(snapshot='s', profile='p', event='sample', variables={'x': dict(type='Int', min=0, max=7)},
+                   expressions={'g': 'x < 3', 'a': 'x < 5'})
+        self.assertEqual(compatibility(g, a, ctx)['verdict'], 'compatible')
+        bad = compatibility(a, g, ctx)
+        self.assertEqual((bad['verdict'], bad['solver']['witness']), ('incompatible', {'x': 3}))
+        self.assertEqual(compatibility(g, dict(a, event='other'), ctx)['verdict'], 'unknown')
+        self.assertEqual(compatibility(g, a, dict(ctx, domain=['x > 9']))['verdict'], 'unknown')
+
+    def test_malformed_width_and_mapping_are_unknown(self):
+        self.assertEqual(check(self.ev(c=ep('c', 'in', True)), 'width')['status'], 'unknown')
+        self.assertEqual(check(self.ev(c=ep('c', 'in', slice='bad')), 'width')['status'], 'unknown')
+        r = self.ev(b=bind(bitMappings=[{'from': [0], 'to': [0, 7]}]))
+        self.assertEqual(check(r, 'bitMapping')['reason'], 'mapping_range_unknown')
+
+    def test_candidate_contract_direction_and_slice_shapes(self):
+        r = self.ev(p=ep('p', 'output'), c=ep('c', 'input'),
+                    b=bind(bitMappings=[dict(producerSlice=dict(lsb=0, msb=7),
+                                             consumerSlice=dict(lsb=0, msb=7))]))
+        self.assertEqual(check(r, 'direction')['status'], 'ok')
+        self.assertEqual(check(r, 'bitMapping')['status'], 'ok')
+
     def ev(self, p=None, c=None, b=None, clauses=(), adapters=()):
         return evaluate_binding(b or bind(), [p or ep("p", "out"), c or ep("c", "in")], clauses, adapters)
 

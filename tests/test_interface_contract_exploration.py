@@ -13,6 +13,13 @@ def channel(**kw):
 
 
 class ExplorationTest(unittest.TestCase):
+    def test_registration_checks_full_inventory_and_requires_profile(self):
+        items = explore([channel()], 'P', registrations={'CH0:id': 'C1', 'CH0:reset': 'C2'},
+                        known_combinations=iter(['C1', 'C2']))
+        self.assertEqual(sum(i['status'] == 'registered' for i in items), 2)
+        with self.assertRaises(ValueError):
+            explore([dict(id='CH0')], None)
+
     def test_all_categories_listed_and_unexplored_by_default(self):
         items = explore([channel()], "P")
         self.assertEqual({i["category"] for i in items}, set(CATEGORIES))

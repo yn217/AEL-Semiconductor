@@ -282,7 +282,10 @@ export function setupHierarchy(panel,snapshotId,session,openSource){
             const body=await response.json()
             const {renderInterfaceContract}=await import('/interface-contract.mjs')
             renderInterfaceContract(result,body.data,{snapshot:body.snapshotId,profile:'rtl-structure'},selection=>{
-              if(selection.role==='rtl'){const hit=selection.endpoints.find(e=>e.artifactId);if(hit)openSource(hit.artifactId,1)}
+              if(selection.role==='rtl'){
+                const hit=selection.endpoint || (selection.endpoints.length===1 ? selection.endpoints[0] : null)
+                if(hit?.artifactId)openSource(hit.artifactId,1)
+              }
             })
           }catch(error){result.textContent=error.message}
         }

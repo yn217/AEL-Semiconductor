@@ -37,8 +37,10 @@ def explore(channels, profile, registrations=None, obligations=None,
     known_combinations: when given, every registration target must be in this set.
     """
     registrations, obligation_map = registrations or {}, obligation_map or {}
+    _check_id(profile, "profile")
+    known_combinations = None if known_combinations is None else set(known_combinations)
     if known_combinations is not None and any(
-            ref not in set(known_combinations) for ref in registrations.values()):
+            ref not in known_combinations for ref in registrations.values()):
         raise ValueError("Registration refers to unknown combination")
     not_applicable, known = not_applicable or {}, set(obligations or ())
     seen, items = set(), []

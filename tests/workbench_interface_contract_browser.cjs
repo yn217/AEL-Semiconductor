@@ -53,6 +53,9 @@ async function run(){
     const sel=await page.evaluate(()=>window.__sel)
     assert.deepEqual(sel.map(s=>[s.connectionId,s.role,s.snapshot,s.profile,s.endpoints.map(e=>e.instance+'.'+e.port).join()]),
       [['top:data','rtl','S1','P1','u_a.out,u_b.inp']])
+    await row.locator('[data-endpoint="u_b.inp"]').click()
+    const chosen=await page.evaluate(()=>window.__sel.at(-1).endpoint)
+    assert.deepEqual(chosen,{instance:'u_b',port:'inp',artifactId:'A-b'})
     console.log('interface contract browser ok')
   }finally{
     if(browser)await browser.close()
