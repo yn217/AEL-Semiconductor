@@ -5,6 +5,7 @@ and provider finish reasons are auxiliary and never prove completeness.
 """
 import copy
 import json
+from ai_structured_output import parse_strict, Reject, Policy
 from collections import Counter
 from hashlib import sha256
 
@@ -45,6 +46,8 @@ def _valid_record(rec, scope):
         if rec.get(f) != scope[f]:
             return 'SCOPE_MISMATCH_' + f
     result = rec.get('result')
+    if not isinstance(result, str):
+        return 'UNKNOWN_RESULT'
     if result in NEGATIVE_RESULTS:
         if not rec.get('reason') or not rec.get('scope'):
             return 'NEGATIVE_WITHOUT_REASON'
@@ -72,25 +75,40 @@ def check_output(manifest, raw_output, finish=None):
         termination = 'TRUNCATED'
         diagnostics.append(_diag('TRN-001', 'CONFIRMED_STRUCTURAL', None, 'FINISH_' + reason.upper(),
                                  'REQUEUE', finishReason=reason))
-    else:
+    elif reason in {'stop', 'end_turn', 'completed'}:
         termination = 'NORMAL'
+    else:
+        termination = 'UNKNOWN'
+        diagnostics.append(_diag('TRN-001', 'UNKNOWN', None, 'FINISH_REASON_UNRECOGNIZED', 'NONE'))
 
     text = raw_output if isinstance(raw_output, str) else ''
-    records = []
+    records, observed_keys = [], Counter()
     for no, line in enumerate(text.split('\n'), 1):
         if not line.strip():
             continue
         try:
-            rec = json.loads(line)
-        except ValueError:
+            rec = parse_strict(line, Policy())
+        except (ValueError, Reject):
             quarantined.append({'line': no, 'reason': 'SYNTAX'})
             diagnostics.append(_diag('TRN-002', 'CONFIRMED_STRUCTURAL', None, 'BROKEN_RECORD',
                                      'REQUEUE', line=no))
             continue
+        candidate = obligation_key(rec)
+        if all(isinstance(v, str) and v for v in candidate):
+            observed_keys[candidate] += 1
         problem = _valid_record(rec, scope)
+        if not problem and manifest.get('inputDigest') and rec.get('inputDigest') != manifest['inputDigest']:
+            problem = 'INPUT_DIGEST_MISMATCH'
+        if not problem and manifest.get('sourceDigests') is not None:
+            expected_digest = manifest['sourceDigests'].get(rec['sourceOccurrenceId'])
+            if expected_digest is None or not any(isinstance(e, dict) and
+                    e.get('occurrenceId') == rec['sourceOccurrenceId'] and e.get('digest') == expected_digest
+                    for e in (rec.get('evidence') if isinstance(rec.get('evidence'), list) else [])):
+                problem = 'SOURCE_EVIDENCE_MISMATCH'
         if problem:
             quarantined.append({'line': no, 'reason': problem})
-            kind = {'NEGATIVE_WITHOUT_REASON': 'TRN-010', 'MISSING_EVIDENCE': 'TRN-009'}.get(problem, 'TRN-002')
+            kind = {'NEGATIVE_WITHOUT_REASON': 'TRN-010', 'MISSING_EVIDENCE': 'TRN-009',
+                    'SOURCE_EVIDENCE_MISMATCH': 'TRN-009', 'INPUT_DIGEST_MISMATCH': 'TRN-004'}.get(problem, 'TRN-002')
             key = obligation_key(rec) if isinstance(rec, dict) else None
             diagnostics.append(_diag(kind, 'CONFIRMED_STRUCTURAL', key, problem, 'REQUEUE', line=no))
             continue
@@ -98,7 +116,7 @@ def check_output(manifest, raw_output, finish=None):
 
     counts = Counter(obligation_key(r) for r in records)
     conflicted = set()
-    for key, n in counts.items():
+    for key, n in observed_keys.items():
         if n > 1:
             conflicted.add(key)
             diagnostics.append(_diag('TRN-003', 'CONFIRMED_STRUCTURAL', key, 'DUPLICATE_RECORD',
@@ -175,6 +193,8 @@ def semantic_candidates(entries, accepted):
         clauses = entry.get('clauses')
         refs = rec.get('clauseRefs')
         flagged = set()
+        if entry.get('denominatorProvisional') and not clauses:
+            out.append(_diag('TRN-012', 'UNKNOWN', key, 'SOURCE_CLAUSES_NOT_VERIFIED', 'REVIEW'))
         if clauses:
             if not isinstance(refs, list):
                 out.append(_diag('TRN-012', 'UNKNOWN', key, 'CLAUSE_MAPPING_ABSENT', 'REVIEW'))

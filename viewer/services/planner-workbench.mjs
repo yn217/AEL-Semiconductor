@@ -27,7 +27,9 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<label>理由 <input data-run-reason></label> '+
     '<select data-run-op><option value="initialize">台帳作成</option><option value="claim">取得・開始</option>'+
     '<option value="pause">停止要求</option><option value="resume">再開待ちに戻す</option>'+
-    '<option value="recover">期限切れ lease 復旧</option><option value="submit">結果登録</option></select> '+
+    '<option value="recover">期限切れ lease 復旧</option>'+
+    '<option value="preview-output">JSONL 完全性プレビュー</option><option value="submit-output">JSONL 検査・登録</option>'+
+    '<option value="resolve-output">意味的診断のレビュー</option></select> '+
     '<button data-run-apply disabled>操作を実行</button>'+
     '<label>結果 JSON <textarea data-run-payload rows="6" style="width:100%"></textarea></label></details>')
   document.body.append(dialog)
@@ -47,8 +49,10 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       runDigest=d.shardDigest
       $('[data-run-state]').textContent=JSON.stringify(d,null,2)
       $('[data-run-apply]').disabled=!runDigest
-      if(pkg&&d.attempt)$('[data-run-payload]').value=JSON.stringify({
-        attempt:d.attempt,generation:d.generation,inputDigest:d.inputDigest,results:{}},null,2)
+      if(pkg&&d.attempt)$('[data-run-payload]').value=JSON.stringify(
+        $('[data-run-op]').value.includes('output')?
+          {attempt:d.attempt,generation:d.generation,raw:'',finish:null,usage:null}:
+          {attempt:d.attempt,generation:d.generation,inputDigest:d.inputDigest,results:{}},null,2)
     }catch(e){$('[data-run-state]').textContent=e.message}
   }
   $('[data-run-load]').onclick=()=>runRead()
@@ -58,7 +62,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
       if(!task||!runDigest||!actor||!reason)throw Error('状態取得、担当、理由が必要です')
       const operation=$('[data-run-op]').value
-      const payload=operation==='submit'?JSON.parse($('[data-run-payload]').value):null
+      const payload=operation.includes('output')?JSON.parse($('[data-run-payload]').value):null
       if(!window.confirm('選択タスクに操作 '+operation+' を実行しますか？'))return
       const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
         'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},

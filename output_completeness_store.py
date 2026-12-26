@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS key_attempts(task_id TEXT NOT NULL, key TEXT NOT NULL
 """
 
 
-class StoreError(Exception):
+class StoreError(ValueError):
     pass
 
 
@@ -49,10 +49,14 @@ class OutputStore:
         """Persist contract + diagnostics once per attempt. Returns 'SAVED' or 'UNCHANGED'."""
         tid, att = manifest['taskId'], manifest['attemptId']
         raw_digest = digest_of(raw_output)
-        row = self.db.execute('SELECT raw_digest FROM output_contracts WHERE task_id=? AND attempt_id=?',
+        row = self.db.execute('SELECT * FROM output_contracts WHERE task_id=? AND attempt_id=?',
                               (tid, att)).fetchone()
         if row is not None:
-            if row['raw_digest'] != raw_digest:
+            if (row['raw_digest'] != raw_digest or row['contract_version'] != contract_version or
+                row['input_digest'] != manifest.get('inputDigest', row['input_digest']) or
+                row['scope_digest'] != manifest.get('scopeDigest', row['scope_digest']) or
+                row['finish'] != (None if finish is None else json.dumps(finish, sort_keys=True)) or
+                row['usage'] != (None if usage is None else json.dumps(usage, sort_keys=True))):
                 raise StoreError('attempt %s already stored with different raw output' % att)
             return 'UNCHANGED'
         keys = sorted(json.dumps([e.get(f) for f in ('sourceOccurrenceId', 'perspectiveId', 'version', 'passId')])

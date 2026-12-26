@@ -55,3 +55,19 @@ results のキーは引継ぎ JSON の obligationId と一致させ、
 期限切れの結果は拒否し、復旧時に検査済み確定結果のみを再開位置の根拠とする。
 staging は自動承認せず、独立した確認と再登録が必要。
 外部 AI の起動や送信は行わない。
+
+## SEC-012 JSONL 完全性検査
+
+実行台帳で lease を取得後、引継ぎ JSON から attempt と generation を確認する。
+操作「JSONL 完全性プレビュー」「JSONL 検査・登録」では結果 JSON 欄に
+attempt、generation、raw（1行1 record の文字列）、finish、usage を指定する。
+finish と usage が取得できない場合は null とする。
+record は taskId、attemptId、sourceOccurrenceId、perspectiveId、version（文字列）、
+passId、inputDigest、result、evidence を持つ。
+REQUIREMENTS は空でない requirements、NO_REQUIREMENT と NOT_APPLICABLE は
+reason と scope を必要とする。evidence に occurrenceId と digest を指定する。
+
+重複キー、破損行、版不一致、根拠不足は隔離し、有効な独立 record のみ確定する。
+終了情報と義務充足は別に表示する。原文節の分母が未検証の場合は意味的診断を UNKNOWN とする。
+意味的診断は attempt、diagnostic、certainty を指定し、担当と理由を記録してレビューする。
+診断の承認は確定済み結果を上書きしない。

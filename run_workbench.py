@@ -88,11 +88,13 @@ def page(root, snapshot, profile, task_id):
             return dict(initialized=True, plannerStatus=task['status'], state='SUPERSEDED', shardDigest=dg)
         def rows(sql):
             return [dict(r) for r in ledger.db.execute(sql, (task_id,))]
+        has_output = ledger.db.execute("SELECT 1 FROM sqlite_master WHERE name='output_diagnostics'").fetchone()
         return dict(initialized=True, state=row['state'], plannerStatus=task['status'], shardDigest=dg,
             attempt=row['attempt_id'], generation=row['lease_gen'], worker=row['worker'], expires=row['expires'],
             remaining=ledger.remaining(task_id), committed=rows('SELECT key,digest FROM results WHERE task_id=?'),
             shardStates={r[0]: r[1] for r in ledger.db.execute('SELECT state,COUNT(*) FROM tasks GROUP BY state')},
             staged=rows('SELECT s.attempt_id,s.key,s.digest FROM staging s JOIN attempts a USING(attempt_id) WHERE a.task_id=?'),
+            diagnostics=rows('SELECT * FROM output_diagnostics WHERE task_id=? ORDER BY attempt_id,diagnostic_id') if has_output else [],
             dependencies=rows('SELECT depends_on FROM task_deps WHERE task_id=?'),
             attempts=rows('SELECT * FROM attempts WHERE task_id=?'),
             checkpoints=rows('SELECT * FROM checkpoints WHERE task_id=? ORDER BY sequence DESC LIMIT 20'),
@@ -102,13 +104,19 @@ def page(root, snapshot, profile, task_id):
         ledger.close()
 
 
-def action(root, snapshot, profile, task_id, operation, actor, reason, expected_digest, payload=None):
+def action(root, snapshot, profile, task_id, operation, actor, reason, expected_digest, payload=None, _checked=False):
     dg, shard = load(root, snapshot, profile, task_id)
     if dg != expected_digest or not actor or not reason:
         raise ValueError('current shard digest, actor and reason required')
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
+    if operation in ('preview-output', 'submit-output'):
+        return inspect_output(root, snapshot, profile, task_id, operation, actor, reason, expected_digest, payload)
+    if operation == 'resolve-output':
+        return resolve_output(root, snapshot, profile, task_id, actor, reason, dg, shard, payload)
+    if operation == 'submit' and not _checked:
+        raise ValueError('submit through JSONL completeness inspection')
     ledger = open_shard(root, dg, shard, create=operation == 'initialize')
     if ledger is None:
         raise ValueError('initialize ledger first')
@@ -178,6 +186,100 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     finally:
         ledger.close()
     return page(root, snapshot, profile, task_id)
+
+
+def output_manifest(shard, task, attempt):
+    import output_completeness as checker
+    expected, ledger_keys = [], {}
+    for entry in task['primary']:
+        e = dict(sourceOccurrenceId=entry['occurrenceId'], perspectiveId=entry['perspectiveId'],
+                 version=str(entry.get('perspectiveRevision', entry.get('packRevision'))), passId=task['passId'],
+                 denominatorProvisional=True)
+        expected.append(e)
+        ledger_keys[checker.key_id(checker.obligation_key(e))] = key(entry)
+    manifest = dict(taskId=task['taskId'], attemptId=attempt, expected=expected,
+        inputDigest=task['inputDigest'], scopeDigest=shard['plan']['scopeDigest'],
+        sourceDigests={e['occurrenceId']: shard['occurrenceRefs'][e['occurrenceId']]['digest']
+                       for e in task['primary']})
+    return manifest, ledger_keys
+
+
+def inspect_output(root, snapshot, profile, task_id, operation, actor, reason, expected_digest, payload):
+    import output_completeness as checker
+    from output_completeness_store import OutputStore
+    dg, shard = load(root, snapshot, profile, task_id)
+    if dg != expected_digest or not isinstance(payload, dict) or set(payload) != {
+            'attempt', 'generation', 'raw', 'finish', 'usage'}:
+        raise ValueError('invalid output inspection envelope')
+    if not isinstance(payload['raw'], str) or len(payload['raw'].encode('utf-8')) > 64 * 1024 * 1024:
+        raise ValueError('invalid or oversized output')
+    task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
+    manifest, ledger_keys = output_manifest(shard, task, payload['attempt'])
+    result = checker.safe_check_output(manifest, payload['raw'], payload['finish'])
+    summary = dict(termination=result.get('termination', 'UNKNOWN'), counts=result.get('counts'),
+        expectedCount=result.get('expectedCount'), returnedRecordCount=result.get('returnedRecordCount'),
+        acceptedCount=len(result.get('acceptedKeys', [])), remaining=result.get('remainingKeys'),
+        review=result.get('reviewKeys'), diagnostics=result.get('diagnostics'), status=result.get('status', 'CHECKED'),
+        structuralComplete=result.get('structuralComplete', False), inputResultDigest=result.get('inputResultDigest'))
+    if operation == 'preview-output' or result.get('status') == 'BLOCKED':
+        return summary
+    ledger = open_shard(root, dg, shard)
+    if ledger is None:
+        raise ValueError('initialize ledger first')
+    try:
+        owner = ledger.db.execute('SELECT task_id,generation FROM attempts WHERE attempt_id=?',
+                                  (payload['attempt'],)).fetchone()
+        if not owner or owner['task_id'] != task_id or owner['generation'] != payload['generation']:
+            raise ValueError('attempt mismatch')
+        db_path = ledger.db.execute('PRAGMA database_list').fetchone()[2]
+        store = OutputStore(db_path)
+        try:
+            store.save_check(manifest, payload['raw'], payload['finish'], result,
+                             planner.RESULT_CONTRACT_VERSION, payload['usage'])
+        finally:
+            store.close()
+        values = {}
+        for k, record in result['acceptedRecords'].items():
+            lk = ledger_keys[k]
+            values[lk] = dict(obligationId=lk, inputDigest=task['inputDigest'], evidence=record['evidence'],
+                              outputRecord=record)
+        committed = action(root, snapshot, profile, task_id, 'submit', actor, reason, dg,
+            dict(attempt=payload['attempt'], generation=payload['generation'], inputDigest=task['inputDigest'],
+                 results=values), _checked=True)
+        return dict(inspection=summary, registration=committed)
+    finally:
+        ledger.close()
+
+
+def resolve_output(root, snapshot, profile, task_id, actor, reason, dg, shard, payload):
+    import output_completeness as checker
+    from output_completeness_store import OutputStore
+    if not isinstance(payload, dict) or set(payload) != {'attempt', 'diagnostic', 'certainty'}:
+        raise ValueError('invalid diagnostic review')
+    ledger = open_shard(root, dg, shard)
+    if ledger is None:
+        raise ValueError('ledger unavailable')
+    try:
+        store = OutputStore(ledger.db.execute('PRAGMA database_list').fetchone()[2])
+        try:
+            row = store.db.execute('SELECT * FROM output_contracts WHERE task_id=? AND attempt_id=?',
+                                   (task_id, payload['attempt'])).fetchone()
+            if not row:
+                raise ValueError('output contract not found')
+            task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
+            manifest, _ = output_manifest(shard, task, payload['attempt'])
+            result = checker.check_output(manifest, row['raw_output'], json.loads(row['finish']) if row['finish'] else None)
+            for h in store.db.execute('SELECT * FROM diagnostic_resolutions WHERE task_id=? AND attempt_id=? ORDER BY id',
+                                      (task_id, payload['attempt'])):
+                result = checker.resolve_diagnostic(result, h['diagnostic_id'], h['to_certainty'],
+                                                    h['actor'], h['note'], h['at'])
+            result = store.resolve(result, payload['diagnostic'], payload['certainty'], actor, reason, str(time.time()))
+            return dict(diagnostics=result['diagnostics'], remaining=result['remainingKeys'], review=result['reviewKeys'],
+                        counts=result['counts'], complete=result['complete'])
+        finally:
+            store.close()
+    finally:
+        ledger.close()
 
 
 def package(root, snapshot, profile, task_id):
