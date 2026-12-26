@@ -168,7 +168,8 @@ def generate(text, operator_id, seed, family_id, base_ref, params=None, mode="BL
     if mode not in MODES:
         raise ValueError("unknown mode %s" % mode)
     params = params or {}
-    key = "%s|%s|%s|%s|%s" % (operator_id, seed, sha(text), json.dumps(params, sort_keys=True), mode)
+    key = json.dumps([operator_id, op["revision"], seed, sha(text), params, mode,
+                      family_id, base_ref, GENERATOR_VERSION], sort_keys=True, ensure_ascii=False)
     rec = {"mutationId": "M-" + sha(key)[:12],
            "operatorId": operator_id, "operatorRevision": op["revision"], "familyId": family_id,
            "baseCaseRef": base_ref, "evaluationMode": mode, "seed": seed,
@@ -212,6 +213,10 @@ def adjudicate_detectability(rec, value, basis):
 
 def score(records, outcomes):
     """Denominator is VALID and DETECTABLE records; PARTIAL earns no credit."""
+    records = list(records)
+    ids = [r["mutationId"] for r in records]
+    if len(ids) != len(set(ids)) or set(outcomes) - set(ids):
+        raise ValueError("duplicate mutation IDs or outcomes outside the run")
     counts = {k: 0 for k in OUTCOMES}
     excluded = {"EQUIVALENT": 0, "INVALID": 0, "DUPLICATE": 0, "UNRESOLVED_VALIDITY": 0,
                 "NOT_APPLICABLE": 0, "NOT_OBSERVABLE": 0, "UNCERTAIN_DETECTABILITY": 0}
@@ -255,6 +260,8 @@ def mixed_blind_set(records, clean_texts, seed):
     """Shuffle clean controls into blind packages; the answer key is returned apart."""
     items = [(blind_package(r), r["mutationId"]) for r in records]
     items += [({"packageId": "P-" + sha(t)[:12], "text": t}, None) for t in clean_texts]
+    if len({p["packageId"] for p, _ in items}) != len(items):
+        raise ValueError("identical blind artifacts require separate evaluation scopes")
     items.sort(key=lambda x: sha("%s|%s" % (seed, x[0]["packageId"])))
     return [i[0] for i in items], {i[0]["packageId"]: i[1] for i in items}
 

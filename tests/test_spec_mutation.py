@@ -15,6 +15,17 @@ def gen(op, text=A, seed=1, **p):
 
 
 class MutationTests(unittest.TestCase):
+    def test_scope_bound_ids_and_blind_collisions(self):
+        a = gen("MUT-031", condition="!Reset")
+        b = m.generate(A, "MUT-031", 1, "OTHER", "OTHER", params={"condition": "!Reset"})
+        self.assertNotEqual(a["mutationId"], b["mutationId"])
+        with self.assertRaises(ValueError):
+            m.mixed_blind_set([a, b], [], 1)
+        with self.assertRaises(ValueError):
+            m.score([a, a], {})
+        with self.assertRaises(ValueError):
+            m.score([a], {"unknown": "KILLED"})
+
     def test_registry_has_50_operators(self):
         self.assertEqual(sorted(m.REGISTRY), ["MUT-%03d" % n for n in range(1, 51)])
         self.assertEqual(m.REGISTRY["MUT-031"]["name"], "Reset Condition Deletion")
