@@ -295,6 +295,10 @@ def resolve_references(references, docs):
 
 def run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=False,
         cancel_event=None, max_units=None, project_id=None, profile_id="default", references=(), now=None):
+    if ledger_dir is None:
+        import security_confidentiality
+        for name in (LEDGER, UNITS, LEDGER + ".tmp"):
+            security_confidentiality.check_relative_path(root, ".sael/inventory/" + name)
     if dry_run:
         return _run(root, spec_roots, files, ledger_dir, dry_run=True, cancel_event=cancel_event,
                     max_units=max_units, project_id=project_id, profile_id=profile_id, references=references, now=now)
@@ -427,19 +431,26 @@ def _summary(docs):
     return dict(documentStatus=counts, unitStatus=units)
 
 
-def inventory_page(root, document_id=None, offset=0, limit=100):
-    """Read the default ledger without opening or modifying source documents."""
+def read_inventory_manifest(root):
+    """Read the default ledger without following project links."""
     import security_confidentiality
-    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
-        raise ValueError("invalid inventory page")
     try:
         with security_confidentiality.open_checked(root, ".sael/inventory/" + LEDGER) as stream:
             raw = stream.read(64 * 1024 * 1024 + 1)
     except FileNotFoundError:
-        return dict(available=False, documents=[], units=[], total=0)
+        return None
     if len(raw) > 64 * 1024 * 1024:
         raise ValueError("inventory ledger exceeds viewer limit")
-    manifest = json.loads(raw)
+    return json.loads(raw)
+
+
+def inventory_page(root, document_id=None, offset=0, limit=100):
+    """Read the default ledger without opening or modifying source documents."""
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError("invalid inventory page")
+    manifest = read_inventory_manifest(root)
+    if manifest is None:
+        return dict(available=False, documents=[], units=[], total=0)
     docs = manifest["documents"]
     if document_id is None:
         items = docs
@@ -479,7 +490,16 @@ class InventoryJobs:
 
         def work():
             try:
-                result = run(root, cancel_event=job["cancel"], profile_id=profile)
+                prior = read_inventory_manifest(root)
+                options = {}
+                if prior:
+                    options["files"] = [d["relativePath"] for d in prior["documents"]]
+                    options["project_id"] = prior.get("projectId")
+                    options["references"] = [
+                        dict(fromDocumentId=r.get("fromDocumentId"), referenceText=r.get("referenceText"),
+                             version=r.get("declaredVersion"), relativePath=r.get("relativePath"))
+                        for r in prior.get("referenceDocuments", [])]
+                result = run(root, cancel_event=job["cancel"], profile_id=profile, **options)
                 state = "CANCELLED" if job["cancel"].is_set() else "COMPLETED"
                 with self.lock:
                     job.update(state=state, summary=result["summary"], inventoryId=result["inventoryId"])
