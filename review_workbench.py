@@ -41,7 +41,7 @@ def create_plan(db, shard, policy, actor):
     return body
 
 
-def prepare_input(db, plan_id, obligation_id, source, requirements=(), context=()):
+def prepare_input(db, plan_id, obligation_id, source, requirements=(), context=(), recheck=None):
     row = db.execute('SELECT body FROM gap_review_plans WHERE id=?', (plan_id,)).fetchone()
     if not row:
         raise ValueError('review plan unavailable')
@@ -52,6 +52,11 @@ def prepare_input(db, plan_id, obligation_id, source, requirements=(), context=(
     if not isinstance(source, dict) or source.get('occurrenceId') != ob['occurrenceId'] or not source.get('digest'):
         raise ValueError('source binding required')
     package = review.build_input(ob, source, requirements=requirements, context=context)
+    if recheck is not None:
+        if ob['mode'] == 'BLIND_REVIEW':
+            raise ValueError('fix verification requires a non-blind review')
+        package['fixReview'] = recheck
+        package['inputDigest'] = review.digest({k: v for k, v in package.items() if k != 'inputDigest'})
     if not review.check_blind_isolation(package):
         raise ValueError('blind input contains prior results')
     package['isolation'] = 'UNVERIFIED' if ob['mode'] == 'BLIND_REVIEW' else 'NOT_APPLICABLE'
@@ -151,7 +156,21 @@ def action(root, shard, db, operation, actor, reason, payload):
                     raise ValueError('required review context unavailable')
                 continue
             context.append(dict(occurrenceId=target['occurrenceId'], digest=related['digest'], text=row[0]))
-        return prepare_input(db, plan['id'], ident, source_data, requirements=requirements, context=context)
+        fix = None
+        if payload.get('recheckFindingId'):
+            row = db.execute('SELECT body,obligation_id FROM gap_review_findings WHERE id=?',
+                             (payload['recheckFindingId'],)).fetchone()
+            if not row:
+                raise ValueError('finding unavailable')
+            finding = json.loads(row[0])
+            original = next((o for o in plan['obligations'] if o['reviewObligationId'] == row[1]), None)
+            if finding['state'] != 'RECHECK_PENDING' or not original or any(original[k] != ob[k] for k in
+                    ('occurrenceId', 'extractionPerspectiveId', 'extractionPerspectiveRevision')):
+                raise ValueError('finding is not awaiting this related review')
+            fix = dict(findingId=payload['recheckFindingId'], finding=finding['finding'],
+                       description=finding['fixDescription'], proposedAt=finding['fixProposedAt'])
+        return prepare_input(db, plan['id'], ident, source_data, requirements=requirements, context=context,
+                             recheck=fix)
     if operation == 'gap-submit':
         row = db.execute('SELECT body FROM gap_review_inputs WHERE id=? AND plan_id=?', (ident, plan['id'])).fetchone()
         if not row:
@@ -218,6 +237,10 @@ def transition(db, finding_id, state, actor, reason, recheck_id=None, plan=None)
                 raise ValueError('accepted NO_FINDING from rechecker required')
             if not ledger.findings[finding_id].get('fixProposedAt') or check[2] <= ledger.findings[finding_id]['fixProposedAt']:
                 raise ValueError('recheck must be recorded after the proposed fix')
+            inp = db.execute('SELECT body FROM gap_review_inputs WHERE id=?', (recheck_id,)).fetchone()
+            fix = json.loads(inp[0]).get('fixReview') if inp else None
+            if not fix or fix.get('findingId') != finding_id or fix.get('proposedAt') != ledger.findings[finding_id]['fixProposedAt']:
+                raise ValueError('recheck input must include the current proposed fix')
             ledger.findings[finding_id]['recheckObligationId'] = recheck_id
         ledger.move(finding_id, state, actor, reason)
         body = ledger.findings[finding_id]

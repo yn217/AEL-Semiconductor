@@ -68,6 +68,9 @@ class ReviewWorkbenchTest(unittest.TestCase):
                         'reviewPerspectiveId': ob['reviewPerspectiveId'], 'inputDigest': 'new',
                         'result': 'NO_FINDING', 'findings': [], 'checkedTargets': ['reset'], 'method': 'review',
                         'evidenceRefs': ['E'], 'limitations': 'local'}
+        fix = __import__('json').loads(db.execute('SELECT body FROM gap_review_findings WHERE id=?', (fid,)).fetchone()[0])
+        db.execute('INSERT INTO gap_review_inputs VALUES (?,?,?)', ('other', plan['id'],
+            __import__('json').dumps({'fixReview': {'findingId': fid, 'proposedAt': fix['fixProposedAt']}})))
         rw.record_result(db, recheck, check_package, check_result, {'E'}, actor='reviewer')
         state = rw.transition(db, fid, 'RESOLVED', 'reviewer', 'verified', recheck_id='other',
                               plan={'obligations': [ob, recheck]})
