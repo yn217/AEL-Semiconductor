@@ -11,6 +11,15 @@ import model_loader
 
 
 class ScaleProjectTest(unittest.TestCase):
+    def test_benchmark_review_count_is_configurable(self):
+        with TemporaryDirectory() as tmp:
+            project = generate(Path(tmp) / "reviewed", 3, 30, 10, bundle_size=50,
+                               benchmark_reviews=True, benchmark_review_count=2)
+            model = model_loader.load(project, allow_bundles=True)
+            self.assertFalse(model.fatal, model.diagnostics)
+            self.assertEqual(len(model.reviews), 2)
+            self.assertNotIn("TR-SCALE-000002-0", model.reviews)
+
     def test_browser_benchmark_fixture_has_current_synthetic_reviews(self):
         with TemporaryDirectory() as tmp:
             project = generate(Path(tmp) / "reviewed", 3, 30, 10, bundle_size=50, benchmark_reviews=True)

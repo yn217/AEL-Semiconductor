@@ -10,7 +10,7 @@ const listeners=new Set()
 const emit=(pane,id)=>{for(const fn of [...listeners])fn({detail:{pane,requirementId:id,windowMove:false,hydrated:true,linked:true}})}
 const select={
   value:'REQ-SCALE-000000',
-  options:['REQ-SCALE-000000','REQ-SCALE-000001'].map(value=>({value})),
+  options:['REQ-SCALE-000000','REQ-SCALE-000001','REQ-SCALE-000002','REQ-SCALE-000003'].map(value=>({value})),
   dispatchEvent(){const id=this.value;links.dataset.owner=id;queueMicrotask(()=>emit('spec',id));queueMicrotask(()=>emit('rtl',id))}
 }
 const links={

@@ -17,9 +17,11 @@ def digest(text):
 
 
 def generate(output, requirements=10_000, rtl_lines=1_000_000, short_lines=10_000, seed=42, bundle_size=0,
-             benchmark_reviews=False):
+             benchmark_reviews=False, benchmark_review_count=32):
     if requirements < 1 or rtl_lines < requirements * 5 + 2 or short_lines < 2 or not 0 <= bundle_size <= 10000:
         raise ValueError("RTL needs five lines per requirement plus module boundaries")
+    if type(benchmark_review_count) is not int or benchmark_review_count < 1:
+        raise ValueError("benchmark_review_count must be positive")
     output = Path(output)
     output.mkdir(parents=True, exist_ok=False)
     for folder in ("specs", "rtl", "verif", ".sael/artifacts", ".sael/requirements",
@@ -144,7 +146,7 @@ def generate(output, requirements=10_000, rtl_lines=1_000_000, short_lines=10_00
             raise ValueError(f"Cannot prepare benchmark reviews: {model.diagnostics}")
         (output / ".sael/reviews").mkdir(exist_ok=True)
         profile_hash = model_loader.digest(model.profiles[model.profile])
-        for i in range(min(requirements, 31)):
+        for i in range(min(requirements, benchmark_review_count)):
             target = f"TR-SCALE-{i:06d}-0"
             if target not in model.valid_traces:
                 raise ValueError(f"Invalid benchmark trace: {target}")
@@ -167,6 +169,8 @@ if __name__ == "__main__":
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--bundle-size", type=int, default=0, help="Optional extension: records per bundle; 0 writes individual files")
     parser.add_argument("--benchmark-reviews", action="store_true", help="Seed synthetic reviews for browser selection benchmarks")
+    parser.add_argument("--benchmark-review-count", type=int, default=32,
+                        help="Number of approved scale requirements, including warmup selections")
     args = parser.parse_args()
     print(generate(args.output, args.requirements, args.rtl_lines, args.short_lines, args.seed,
-                   args.bundle_size, args.benchmark_reviews))
+                   args.bundle_size, args.benchmark_reviews, args.benchmark_review_count))

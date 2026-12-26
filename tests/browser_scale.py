@@ -114,7 +114,8 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                       const select=document.querySelector('#jump')
                   // Keep the warm-up inside the same approved sample set.
                   const ids=[...select.options].map(o=>o.value).filter(id=>id.startsWith('REQ-SCALE-')).slice(0,samples+2)
-                      if(ids.length<2)throw Error('Scale project needs two selectable requirements')
+                      if(ids.length<(warm?samples:samples+2))
+                        throw Error('Not enough scale requirements for the requested samples and warmups')
                       if(document.querySelector('#follow').getAttribute('aria-pressed')!=='true')
                         throw Error('Approved follow must be enabled')
                       const keys=['spec','rtl','total','httpWait','httpTransfer','render']
