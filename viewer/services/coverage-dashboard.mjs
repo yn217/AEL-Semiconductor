@@ -38,6 +38,58 @@ export function setupCoverageDashboard(button,{request,snapshot}){
     if(next!=null)nav.append(action('次へ',()=>{state.offset=next;load()}))
     content.append(nav)
   }
+  function renderMatrix(data){
+    const controls=el('div'), area=el('div'), filter=el('input')
+    filter.placeholder='文書・グループを絞り込み';filter.setAttribute('aria-label','取得ページ内の絞り込み')
+    filter.value=state.matrixQuery||''
+    const transpose=action('転置',()=>{state.transposed=!state.transposed;draw()})
+    controls.append(transpose,filter,el('small','取得ページ内の表示'))
+    content.append(controls,area)
+    function draw(){
+      area.replaceChildren()
+      transpose.textContent=state.transposed?'文書を行に表示':'グループを行に表示'
+      const query=filter.value.trim().toLocaleLowerCase()
+      const cells=data.items.filter(r=>!query||[r.document,r.group].some(v=>String(v).toLocaleLowerCase().includes(query)))
+      const rowKey=state.transposed?'group':'document', colKey=state.transposed?'document':'group'
+      const rows=[...new Set(cells.map(r=>r[rowKey]))], cols=[...new Set(cells.map(r=>r[colKey]))]
+      const lookup=new Map(cells.map(r=>[JSON.stringify([r[rowKey],r[colKey]]),r]))
+      const wrap=el('div');wrap.style.cssText='overflow:auto;max-height:52vh'
+      const t=el('table'), h=el('thead'), hr=el('tr'), body=el('tbody'), buttons=new Map()
+      for(const label of [state.transposed?'グループ / 文書':'文書 / グループ',...cols]){
+        const th=el('th',label);th.style.cssText='position:sticky;top:0;background:var(--panel);z-index:1';hr.append(th)
+      }
+      h.append(hr);t.append(h,body)
+      rows.forEach((row,i)=>{
+        const tr=el('tr'), th=el('th',row);th.scope='row';tr.append(th)
+        cols.forEach((col,j)=>{
+          const td=el('td'), r=lookup.get(JSON.stringify([row,col]))
+          if(r){
+            const b=action(r.numerator+'/'+r.denominator,()=>navigate({mode:'detail',sid:state.sid,
+              view:'denominator',group:r.group,document:r.document,offset:0}))
+            b.title='承認 '+r.approved+' · 承認対象外 '+r.excluded
+            b.setAttribute('aria-label',r.document+' '+r.group+' '+b.textContent+' '+b.title)
+            buttons.set(i+','+j,b)
+            b.onkeydown=e=>{
+              const delta={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key]
+              if(!delta||e.altKey||e.ctrlKey||e.metaKey)return
+              let y=i+delta[0],x=j+delta[1],next
+              while(y>=0&&y<rows.length&&x>=0&&x<cols.length){
+                next=buttons.get(y+','+x);if(next)break
+                y+=delta[0];x+=delta[1]
+              }
+              if(next){e.preventDefault();next.focus()}
+            }
+            td.append(b)
+          }else td.textContent='—'
+          tr.append(td)
+        })
+        body.append(tr)
+      })
+      wrap.append(t);area.append(wrap)
+      if(!cells.length)area.append(el('p','このページに該当するセルはありません。'))
+    }
+    filter.oninput=()=>{state.matrixQuery=filter.value;draw()};draw()
+  }
   async function load(){
     const id=++generation
     controller?.abort();controller=new AbortController()
@@ -81,10 +133,7 @@ export function setupCoverageDashboard(button,{request,snapshot}){
         }
       }else if(state.mode==='matrix'){
         content.append(el('h3','文書 × 観点・グループ'),el('p',data.fresh?'取得時点で一致':'上流データ変更の可能性があります'))
-        content.append(table(['文書','グループ',data.axis+' 有効 / 期待','承認','承認対象外'],data.items.map(r=>[
-          r.document,action(r.group,()=>navigate({mode:'detail',sid:state.sid,view:'denominator',group:r.group,document:r.document,offset:0})),
-          r.numerator+'/'+r.denominator,r.approved,r.excluded])))
-        if(!data.items.length)content.append(el('p','対応する文書・グループの組がありません。'))
+        renderMatrix(data)
         pager(data.nextOffset)
       }else if(state.mode==='detail'){
         content.append(el('h3','期待集合の詳細 · '+data.axis),el('p',data.fresh?'取得時点で一致':'上流データ変更の可能性があります'))
