@@ -13,21 +13,30 @@ def _d(stage, code, subject, message, severity="error"):
 
 def _find_cycle(deps):
     state, found = {}, set()
-
-    def visit(node, path):
-        state[node] = 1
-        for nxt in deps.get(node, ()):
+    for root in deps:
+        if root in state:
+            continue
+        path, positions = [root], {root: 0}
+        stack = [iter(deps.get(root, ()))]
+        state[root] = 1
+        while stack:
+            try:
+                nxt = next(stack[-1])
+            except StopIteration:
+                node = path.pop()
+                positions.pop(node)
+                state[node] = 2
+                stack.pop()
+                continue
             if nxt not in deps:
                 continue
             if state.get(nxt) == 1:
-                found.update(path[path.index(nxt):] if nxt in path else [node, nxt])
+                found.update(path[positions[nxt]:])
             elif nxt not in state:
-                visit(nxt, path + [nxt])
-        state[node] = 2
-
-    for n in deps:
-        if n not in state:
-            visit(n, [n])
+                state[nxt] = 1
+                positions[nxt] = len(path)
+                path.append(nxt)
+                stack.append(iter(deps.get(nxt, ())))
     return sorted(found, key=str)
 
 
@@ -59,7 +68,7 @@ def check_schedule(pattern, schedule):
         for dep in deps[ref]:
             if dep not in known and dep not in domains:
                 out.append(_d("stimulus", "unknown-step", dep, f"{ref} dependsOn unknown step"))
-            elif (row.get("offset") is not None and domains.get(dep) is not None
+            elif (row.get("offset") not in (None, 0) and domains.get(dep) is not None
                   and domains[dep] != row.get("domainRef")):
                 out.append(_d("stimulus", "cross-domain-offset", ref,
                               f"offset mixes domain {row.get('domainRef')} and {domains[dep]}"))
@@ -241,7 +250,7 @@ def pattern_verdict(profile_id, snapshot_id, checkpoints):
         if mismatch:
             fresh = "none"
         counted = None
-        if result == "na":
+        if result == "na" and not mismatch:
             counted = "na" if cp.get("naApproved") is True else None
         elif fresh == "current" and result in ("pass", "fail"):
             counted = result
@@ -342,7 +351,12 @@ def judge_checkpoint(case_id, checkpoint_id, requirement_refs, expected, actual,
 
 def aggregate_results(results, required_ids):
     """Overall pass only when every required checkpoint passed; partial PASS is not carried over."""
-    by = {r["checkpointId"]: r["status"] for r in results}
+    by = {}
+    for r in results:
+        cid = r["checkpointId"]
+        if cid in by:
+            raise ValueError(f"duplicate checkpoint result: {cid}")
+        by[cid] = r["status"]
     sts = [by.get(c, "not_run") for c in required_ids]
     if not sts:
         return "unknown"
@@ -521,7 +535,7 @@ class MshrOracle:
                 return "allocate", i
         return "stall", None
 
-    def edge(self, ev, cmd=None, refill_line=None, response_done=None):
+    def edge(self, ev, cmd=None, refill_line=None, response_done=None, observed_action=None):
         """cmd=(line, waiter). All decisions use the pre state; response_done frees only after the edge."""
         out, pre_action = [], None
         if cmd:
@@ -543,7 +557,7 @@ class MshrOracle:
             self.entries[response_done] = None
         if pre_action:
             out.append(judge_checkpoint(self.case, "command-action", ["mshr"], pre_action[0],
-                                        pre_action[0], event_ref=ev))
+                                        observed_action, event_ref=ev))
         return out, pre_action
 
     def fairness(self, ev, observed):
@@ -584,4 +598,7 @@ class NocCreditOracle:
 def is_gold_approved(scenario):
     """The 33 scenarios are review candidates; approval needs a recorded independent reviewer."""
     a = scenario.get("goldApproval") or {}
-    return bool(a.get("reviewer")) and a.get("reviewer") != scenario.get("author")
+    author, reviewer = scenario.get("author"), a.get("reviewer")
+    return (isinstance(author, str) and bool(author.strip()) and
+            isinstance(reviewer, str) and bool(reviewer.strip()) and
+            reviewer.strip() != author.strip())
