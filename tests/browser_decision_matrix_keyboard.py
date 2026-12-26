@@ -66,6 +66,13 @@ def main():
                         assert moved, first_text
                         page.keyboard.press('Enter')
                         expect(dialog.locator('[data-detail]')).not_to_be_empty()
+                        dialog.get_by_role('button', name='構成条件を個別に表示').click()
+                        expect(toggle).not_to_be_checked()
+                        expect(dialog.get_by_role('button', name='集約マトリクスに戻る')).to_be_visible()
+                        expect(dialog.locator('tbody td button').first).to_be_visible(timeout=30000)
+                        dialog.get_by_role('button', name='集約マトリクスに戻る').click()
+                        expect(toggle).to_be_checked()
+                        expect(dialog.locator('tbody td button').first).to_be_visible(timeout=30000)
                     finally:
                         browser.close()
             finally:
