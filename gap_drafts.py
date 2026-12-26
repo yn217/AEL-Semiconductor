@@ -132,7 +132,10 @@ def export_review(model, case_id, expectation_id, draft_id, revision, *, impact_
         impact[name] = dict(ids=standing[name][:50], total=len(standing[name]))
     for name in ('rtl', 'verification'):
         links = standing[name]
-        impact[name] = dict(status=links['status'], targets=links['targets'], targetCount=links['targetCount'])
+        by_requirement = links['byRequirement']
+        impact[name] = dict(status=links['status'], targets=links['targets'], targetCount=links['targetCount'],
+                            byRequirement={rid: by_requirement[rid] for rid in standing['requirements'][:50]},
+                            unapprovedRequirementCount=sum(1 for state in by_requirement.values() if state != 'approved'))
     return dict(format='sael-gap-review-v1', status='draft', diffScope='anchor-snippet',
                 draft=draft, unifiedDiff=diff, impact=impact)
 
