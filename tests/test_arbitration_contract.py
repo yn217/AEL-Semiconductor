@@ -8,6 +8,10 @@ import arbitration_contract as arb
 
 
 class Arbitration(unittest.TestCase):
+    def test_unknown_presentation_and_priority_do_not_become_decisions(self):
+        self.assertEqual(arb.grant_status(None, True), 'unknown')
+        self.assertEqual(arb.stall_hold(False, True, False, None)['status'], 'unknown')
+
     def test_eligible_is_request_and_permit(self):
         self.assertIs(arb.eligible(True, True), True)
         self.assertIs(arb.eligible(True, False), False)

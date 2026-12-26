@@ -30,6 +30,8 @@ def grant_status(presented, accepted):
     presented, accepted = _tri(presented, "presented"), _tri(accepted, "accepted")
     if accepted is True and presented is False:
         return "inconsistent"
+    if accepted is True and presented is None:
+        return "unknown"
     if accepted is True:
         return "accepted"
     if presented is False:
@@ -84,6 +86,8 @@ def stall_hold(hold_required, presented, accepted, higher_priority_arrives):
         return dict(status="unknown", reason="hold-during-stall not specified")
     if hold_required or higher_priority_arrives is False:
         return dict(status="hold")
+    if higher_priority_arrives is None:
+        return dict(status="unknown", reason="higher-priority arrival unknown")
     return dict(status="may_change")
 
 

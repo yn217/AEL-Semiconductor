@@ -51,8 +51,9 @@ export function renderArbitrationContract(host, payload, context) {
 
   const fair = document.createElement('p')
   fair.dataset.role = 'fairness'
-  fair.dataset.state = payload.fairnessJudgment.status
-  fair.textContent = '公平性: ' + (payload.fairnessJudgment.status === 'unknown' ? UNJUDGED : payload.fairnessJudgment.status)
+  const fairnessStatus = payload.fairnessJudgment?.status || 'unknown'
+  fair.dataset.state = stale ? 'stale' : fairnessStatus
+  fair.textContent = '公平性: ' + (stale ? '古い結果' : fairnessStatus === 'unknown' ? UNJUDGED : fairnessStatus)
   host.append(fair)
 
   const table = document.createElement('table')
@@ -64,7 +65,7 @@ export function renderArbitrationContract(host, payload, context) {
       const tr = document.createElement('tr')
       tr.dataset.requester = r.requester
       cell(tr, r.requester)
-      cell(tr, r.request ? '1' : '0', null, 'request')
+      cell(tr, r.request == null ? UNJUDGED : r.request ? '1' : '0', null, 'request')
       cell(tr, r.eligible === null ? UNJUDGED : r.eligible ? 'はい' : 'いいえ',
         stale ? 'stale' : r.eligible === null ? 'unknown' : 'known', 'eligible')
       table.tBodies[0].append(tr)

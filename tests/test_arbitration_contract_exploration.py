@@ -14,6 +14,11 @@ def row(rows, cid):
 
 
 class ArbitrationExplorationTest(unittest.TestCase):
+    def test_missing_context_is_rejected(self):
+        for snapshot, profile in ((None, 'P'), ('S', None), ('', 'P')):
+            with self.assertRaises(ValueError):
+                explore(snapshot, profile)
+
     def test_all_spec_dimensions_listed_unexplored(self):
         rows = explore(S, P)
         self.assertEqual([r["id"] for r in rows], list(IDS))

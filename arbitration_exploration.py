@@ -40,6 +40,8 @@ def explore(snapshot_id, profile, entries=None, obligations=None):
     obligations: {candidateId: [obligation IDs]} from 09. Unmapped candidates
       are reported with obligationRefs=[] and obligationStatus="unmapped".
     """
+    if not isinstance(snapshot_id, str) or not snapshot_id.strip() or not isinstance(profile, str) or not profile.strip():
+        raise ValueError("Snapshot and profile are required")
     entries, obligations = entries or {}, obligations or {}
     for table in (entries, obligations):
         if set(table) - set(IDS):
