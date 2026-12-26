@@ -9,7 +9,10 @@
   {"old_path": "performance_summary.py", "new_path": "src/sael/analysis/performance_summary.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "analysis_budget.py", "new_path": "src/sael/analysis/analysis_budget.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "analysis_pass.py", "new_path": "src/sael/analysis/analysis_pass.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
-  {"old_path": "analysis_artifact.py", "new_path": "src/sael/analysis/analysis_artifact.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
+  {"old_path": "analysis_artifact.py", "new_path": "src/sael/analysis/analysis_artifact.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "project_sessions.py", "new_path": "src/sael/project/project_sessions.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
+  {"old_path": "project_write_lock.py", "new_path": "src/sael/project/project_write_lock.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
+  {"old_path": "project_rule_scope.py", "new_path": "src/sael/project/project_rule_scope.py", "old_path_now": "compat-wrapper", "subpackage": "project"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
