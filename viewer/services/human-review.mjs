@@ -23,7 +23,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<p>一覧内の上下キーで対象を移動できます。</p><div data-list></div><button data-prev>前のページ</button> <button data-next>次のページ</button></section>'+
     '<section><nav aria-label="レビュー対象の移動"><button data-item-prev>前の対象</button> <button data-item-next>次の対象</button></nav>'+
     '<details><summary>対象の詳細</summary><pre data-detail style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details><div data-evidence></div>'+
-    '<section aria-label="根拠原文の比較"><pre data-excerpt style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></section>'+
+    '<section aria-label="根拠原文の比較"><nav><button data-excerpt-prev disabled>前の原文範囲</button> <span data-excerpt-position></span> <button data-excerpt-next disabled>次の原文範囲</button></nav><pre data-excerpt style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></section>'+
     '<label>担当者 <input data-actor></label>'+
     '<label>判断 <select data-decision><option>APPROVE</option><option>REJECT</option><option>REQUEST_REANALYSIS</option>'+
     '<option>REQUEST_SPEC_CHANGE</option><option>REQUEST_EVIDENCE</option><option>REOPEN</option></select></label>'+
@@ -44,21 +44,31 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   let excerptController=null
   let queuePage=null
   let bulkToken=null,bulkSeq=0
-  async function showExcerpt(ref){
+  let currentExcerpt=null
+  async function showExcerpt(ref,first=null){
     excerptController?.abort();excerptController=new AbortController();const signal=excerptController.signal
     const preview=$('[data-excerpt]');preview.textContent='取得中…'
+    $('[data-excerpt-prev]').disabled=$('[data-excerpt-next]').disabled=true
+    $('[data-excerpt-position]').textContent=''
     try{
       const detail=await resolveEvidence?.(ref)
       if(signal.aborted)return
       if(!detail?.span||!detail.hash){preview.textContent='原文範囲を解決できません。';return}
-      const s=detail.span,end=Math.min(s.endLine,s.startLine+7)
-      const path=[detail.artifact,detail.hash,s.startLine,s.startColumn,end,end===s.endLine?s.endColumn:1].join('/')
+      const s=detail.span,start=Math.max(s.startLine,Math.min(s.endLine,first??s.startLine)),end=Math.min(s.endLine,start+7)
+      const path=[detail.artifact,detail.hash,start,start===s.startLine?s.startColumn:1,end,end===s.endLine?s.endColumn:1].join('/')
       const response=await request('/api/range/'+path,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw Error('原文を取得できません。')
       const data=await response.json()
-      if(!signal.aborted)preview.textContent=ref+' · L'+s.startLine+'\n'+(end<s.endLine?'先頭8行まで\n':'')+data.text
+      if(!signal.aborted){
+        currentExcerpt={ref,start,span:s}
+        preview.textContent=ref+' · L'+start+'\n'+data.text
+        $('[data-excerpt-position]').textContent='L'+start+'–'+end+' / L'+s.startLine+'–'+s.endLine
+        $('[data-excerpt-prev]').disabled=start===s.startLine;$('[data-excerpt-next]').disabled=end===s.endLine
+      }
     }catch(error){if(!signal.aborted)preview.textContent=error.message}
   }
+  $('[data-excerpt-prev]').onclick=()=>{if(currentExcerpt)showExcerpt(currentExcerpt.ref,Math.max(currentExcerpt.span.startLine,currentExcerpt.start-7))}
+  $('[data-excerpt-next]').onclick=()=>{if(currentExcerpt)showExcerpt(currentExcerpt.ref,currentExcerpt.start+7)}
   function evidenceLinks(container,refs,compare=false){
     container.replaceChildren()
     for(const ref of new Set(refs||[])){
