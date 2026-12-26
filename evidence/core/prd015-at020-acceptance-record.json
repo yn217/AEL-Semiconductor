@@ -4,7 +4,11 @@
   "acceptance": "AT-020",
   "status": "partial",
   "baseCommit": "0fe100a00d1c48f538300c1bbf6c842d1d08c8d2",
-  "recordCommitNote": "This record is added on top of baseCommit; the record commit hash is the git log entry that adds this file.",
+  "testRunCommit": "a3211afec47d60f2a4297b73ebb0adf460963d8f",
+  "testRunUncommitted": [
+    "tests/test_provider_example.py (stale TaskRequest fixtures for propose_checkpoint_links and review_change_impact fixed; fail-closed test added)"
+  ],
+  "recordCommitNote": "This record is added in the commit that changes it; testRunCommit is the HEAD the tests ran against before that commit.",
   "environment": {
     "platform": "Windows-10-10.0.19045-SP0 (Windows 10 Home)",
     "python": "3.10.9",
@@ -16,14 +20,18 @@
     "Default server and new project send no RTL or spec text to a remote provider.",
     "A remote route needs the server key (--allow-external-send) and the task key (externalAllowed) and an approved AI work policy.",
     "Planning sends nothing; execute is refused with 403 when either key is revoked after planning.",
-    "Loopback bind, Host/Origin checks and refusal of provider redirects remain in force."
+    "Loopback bind, Host/Origin checks and refusal of provider redirects remain in force.",
+    "Markdown script and external images in the viewer do not run or send data (AT-020); requires a real browser run."
   ],
   "reproduction": [
     "python -m unittest discover -s tests -p test_external_send_default_off.py",
+    "python -m unittest discover -s tests -p test_external_send_impact_gate.py",
+    "python -m unittest discover -s tests -p test_ai_policy_gate.py",
     "python -m unittest discover -s tests -p test_security_boundary.py",
     "python -m unittest discover -s tests -p test_security_confidentiality.py",
     "python -m unittest discover -s tests -p test_provider_redirect.py",
     "python -m unittest discover -s tests -p test_providers.py",
+    "python -m unittest discover -s tests -p test_provider_example.py",
     "python -m unittest discover -s tests -p test_source_preview.py",
     "python -m unittest discover -s tests -p test_init.py",
     "python -m unittest discover -s tests -p test_browse_http.py"
@@ -54,19 +62,22 @@
   "closingCondition2": {
     "results": [
       {"test": "test_external_send_default_off.py", "ran": 17, "result": "OK"},
+      {"test": "test_external_send_impact_gate.py", "ran": 1, "result": "OK"},
+      {"test": "test_ai_policy_gate.py", "ran": 13, "result": "OK"},
       {"test": "test_security_boundary.py", "ran": 3, "result": "OK"},
-      {"test": "test_source_preview.py", "ran": 8, "result": "OK"},
-      {"test": "test_init.py", "ran": 6, "result": "OK"},
+      {"test": "test_security_confidentiality.py", "ran": 39, "result": "OK"},
       {"test": "test_provider_redirect.py", "ran": 1, "result": "OK"},
       {"test": "test_providers.py", "ran": 25, "result": "OK"},
-      {"test": "test_security_confidentiality.py", "ran": 39, "result": "OK"},
-      {"test": "test_browse_http.py", "ran": 55, "result": "1 error", "error": "test_rtl_summary_and_authenticated_range_page: RtlTaskPlan in contracts/api/openapi.json does not allow the requestBudget field the server returns. A contract change needs contract review; not changed here."}
+      {"test": "test_provider_example.py", "ran": 5, "result": "OK"},
+      {"test": "test_source_preview.py", "ran": 8, "result": "OK"},
+      {"test": "test_init.py", "ran": 6, "result": "OK"},
+      {"test": "test_browse_http.py", "ran": 55, "result": "1 error", "error": "test_rtl_summary_and_authenticated_range_page: the server response includes requestBudget, which RtlTaskPlan in contracts/api/openapi.json does not allow. A contract change needs contract review; not changed here."}
     ]
   },
   "notDone": [
     "Independent review and acceptance sign-off",
-    "Real browser check",
+    "Real browser check (AT-020 Markdown script and external image non-execution)",
     "Linux/WSL and other OS runs",
-    "RtlTaskPlan contract decision for requestBudget"
+    "RtlTaskPlan contract decision for requestBudget (test_browse_http.py error)"
   ]
 }
