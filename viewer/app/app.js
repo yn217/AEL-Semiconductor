@@ -1638,6 +1638,10 @@ const button = (id,label=id)=>'<button data-id="'+esc(id)+'">'+esc(label)+'</but
 const short = r=>r.id.replace(/^REQ-/,'')
 let current=firstRequirement, follow=true, pinned=null, raw=true, assertions=false
 const selectionContext=createSelectionContext({project:snapshot.projectId,profile:snapshot.profileId,revisionId:snapshot.snapshotId})
+window.addEventListener('sael:permission-revoked',()=>{
+  selectionContext.revoke()
+  sourcePrefetch.cancel()
+},{once:true})
 function publishSelectionContext(context){
   const output=$('selection-context')
   output.textContent=describeSelection(context)

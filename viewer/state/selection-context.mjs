@@ -1,7 +1,7 @@
 // Shared identity and request fencing for the active workspace selection.
 export function createSelectionContext(project){
   let base=Object.freeze({...project})
-  let primary=null,mode='rtl',revision=0,panes=Object.freeze({})
+  let primary=null,mode='rtl',revision=0,panes=Object.freeze({}),accessRevoked=false
   const lanes=new Map(), views=new Map(), cache=new Map(), revoked=new Set()
   const limit=32, statuses=new Set(['ok','partial','empty','unanalyzed','failed','cancelled','expired'])
   function stop(lane){
@@ -45,7 +45,7 @@ export function createSelectionContext(project){
       return value()
     },
     begin(lane,options={}){
-      if(revoked.has(options.scope??null))throw Error('Query permission revoked')
+      if(accessRevoked||revoked.has(options.scope??null))throw Error('Query permission revoked')
       stop(lane)
       const controller=new AbortController(), key=queryKey(options)
       const ticket=Object.freeze({lane,revision,key,scope:options.scope??null,signal:controller.signal,nonce:Symbol(lane)})
@@ -73,14 +73,21 @@ export function createSelectionContext(project){
     },
     revoke(scope){
       // Revoke both pending requests and previously displayed/cached data.
-      if(scope===undefined){reset();cache.clear();revision++;return value()}
+      if(scope===undefined){
+        accessRevoked=true
+        reset();cache.clear();primary=null;panes=Object.freeze({});revision++
+        return value()
+      }
       revoked.add(scope)
       for(const [lane,entry] of [...lanes])if(entry.ticket.scope===scope)stop(lane)
       for(const [key,entry] of cache)if(entry.scope===scope)cache.delete(key)
       for(const [lane,view] of views)if(view.scope===scope)views.set(lane,Object.freeze({...view,status:'expired',data:undefined}))
       return value()
     },
-    authorize(scope){revoked.delete(scope)}
+    authorize(scope){
+      if(scope===undefined)accessRevoked=false
+      else revoked.delete(scope)
+    }
   }
 }
 
