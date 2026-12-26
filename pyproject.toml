@@ -55,6 +55,7 @@ py-modules = [
   "planner_budget",
   "run_workbench",
   "evidence_workbench",
+  "negative_workbench",
   "ai_verification_generation",
   "ai_verification_generation_model",
   "analysis_budget",

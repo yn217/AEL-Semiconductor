@@ -44,11 +44,57 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<details><summary>手動 field リンク</summary><textarea data-ev-manual rows="5" style="width:100%"></textarea>'+
     '<button data-ev-add>リンク差分を確認</button></details>'+
     '<pre data-ev-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>要求なし・対象外の独立レビュー</summary>'+
+    '<p>実行台帳で状態を取得し、担当と理由を入力してください。独立確認用の出力には初回判定を含めません。</p>'+
+    '<label>否定義務 ID <input data-neg-id></label> <button data-neg-list>一覧・集計</button> '+
+    '<button data-neg-packet>独立確認用原文</button><p>操作 JSON</p>'+
+    '<div style="max-height:14rem;overflow:auto"><table><thead><tr><th>原文</th><th>観点</th><th>状態</th></tr></thead>'+
+    '<tbody data-neg-rows></tbody></table></div>'+
+    '<textarea data-neg-command rows="9" style="width:100%"></textarea> '+
+    '<button data-neg-preview>差分を確認</button> <button data-neg-save disabled>差分を保存</button>'+
+    '<pre data-neg-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
   let runDigest=null
   let evidenceRequest=null
+  let negativeRequest=null
+  async function negativeAction(operation,save=false){
+    try{
+      const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
+      if(!task||!runDigest||!actor||!reason)throw Error('実行台帳の状態取得、担当、理由が必要です')
+      const payload=save?negativeRequest:operation==='negative-packet'?{id:$('[data-neg-id]').value.trim()}:
+        operation==='negative-preview'?{command:JSON.parse($('[data-neg-command]').value)}:null
+      const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
+        'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshot:snapshot.snapshotId,task,operation:save?'negative-save':operation,
+          actor,reason,shardDigest:runDigest,payload})})
+      const body=await res.json()
+      if(!res.ok)throw Error(body.message||'否定判定を取得できません')
+      const d=body.data
+      $('[data-neg-result]').textContent=JSON.stringify(d,null,2)
+      if(d.candidates){
+        const rows=$('[data-neg-rows]');rows.replaceChildren()
+        for(const c of Object.values(d.candidates)){
+          const tr=document.createElement('tr')
+          for(const v of [c.occurrenceId,c.perspectiveId,d.entries[c.id]?.state||'PROPOSED']){
+            const td=document.createElement('td');td.textContent=v;tr.append(td)
+          }
+          tr.tabIndex=0;tr.onclick=()=>{$('[data-neg-id]').value=c.id}
+          rows.append(tr)
+        }
+      }
+      negativeRequest=!save&&operation==='negative-preview'?{...payload,previewDigest:d.previewDigest}:null
+      $('[data-neg-save]').disabled=!negativeRequest
+    }catch(e){negativeRequest=null;$('[data-neg-save]').disabled=true;$('[data-neg-result]').textContent=e.message}
+  }
+  $('[data-neg-list]').onclick=()=>negativeAction('negative-list')
+  $('[data-neg-packet]').onclick=()=>negativeAction('negative-packet')
+  $('[data-neg-preview]').onclick=()=>negativeAction('negative-preview')
+  $('[data-neg-save]').onclick=()=>{if(negativeRequest)negativeAction('negative-save',true)}
+  $('[data-neg-command]').value=JSON.stringify({kind:'propose',id:'',evidence:{},
+    negativeDecision:{scope:'LOCAL_OCCURRENCE',reasonCode:'NO_LOCAL_NORMATIVE_STATEMENT',reason:'',
+      evidenceRefs:[],searchedOccurrenceRefs:[],unresolvedReferenceRefs:[],applicabilityRuleRef:null}},null,2)
   async function evidenceAction(operation,review=null,save=false,manual=null){
     try{
       const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
@@ -140,6 +186,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   async function load(){
     runDigest=null;$('[data-run-apply]').disabled=true
     evidenceRequest=null;$('[data-ev-save]').disabled=true
+    negativeRequest=null;$('[data-neg-save]').disabled=true
     active?.abort();const controller=active=new AbortController()
     const params=new URLSearchParams({snapshot:snapshot.snapshotId,offset:String(offset),limit:'50'})
     if(task)params.set('task',task)

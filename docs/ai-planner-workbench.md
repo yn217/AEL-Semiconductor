@@ -99,3 +99,23 @@ ai-structured-output-candidate.schema.json。参照はローカルに限定す�
 start、end、role を指定してプレビューする。位置は occurrence 内の半開区間。
 意味判定はリンク選択後に担当・理由とともに差分を確認して保存する。
 引用一致、位置検査、意味支持、原文側の未対応・部分対応を別表示する。
+
+## SEC-015 否定判定レビュー
+
+実行台帳で状態を取得し、「要求なし・対象外の独立レビュー」から一覧と集計を開く。
+構造受理された NO_REQUIREMENT / NOT_APPLICABLE は承認待ちとして扱う。
+操作 JSON の command は kind=propose、id、evidence、negativeDecision を指定する。
+evidence は ID をキーとし、occurrenceId、locatorRef、quote を持つ。
+negativeDecision は scope、reasonCode、reason、evidenceRefs、searchedOccurrenceRefs、
+unresolvedReferenceRefs、applicabilityRuleRef を持つ。
+局所判定では LOCAL_OCCURRENCE と対象 occurrence のみを指定する。
+未取得参照や不完全な探索は承認できない。IP 全体の不存在は横断探索証跡が必要となる。
+
+NOT_APPLICABLE は kind=rule で人間が確認した版付き規則と根拠付き facts を登録する。
+規則の appliesWhen は eq / and / or / not の AST とする。
+未確認・競合する事実を FALSE に変換しない。
+独立確認用原文を出力し、kind=independent の observation に found と evidence を記録する。
+提案者と異なる確認者の結果を必要とし、kind=decide の人間判断で承認・却下・保留する。
+kind=reopen で再開し、kind=rediscover で新たな要求候補を保存できる。
+各操作は差分確認と担当・理由の記録を経て保存する。
+返却率、否定判定率、レビュー率、承認率と未解決数の分母は別に保持する。
