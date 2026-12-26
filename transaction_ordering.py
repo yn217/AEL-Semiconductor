@@ -342,6 +342,37 @@ def _draft_anchors(contract, scope):
     return dict(sourceAnchors=matches[0]["sourceAnchors"]) if len(matches) == 1 and matches[0].get("sourceAnchors") else {}
 
 
+def compare_reports(result, report):
+    """Compare Core findings to a monitor/scoreboard report by (id, kind).
+
+    Missing or malformed reports are unknown. This is a structural comparison,
+    and never promotes a matching report to verified behavior.
+    """
+    def keys(rows):
+        if not isinstance(rows, list):
+            return None
+        found = set()
+        for row in rows:
+            if not isinstance(row, dict) or not isinstance(row.get("kind"), str) or not row["kind"]:
+                return None
+            if row["kind"] == "unknown":
+                continue
+            ident = row.get("id")
+            if ident is not None and not isinstance(ident, str):
+                return None
+            found.add((ident, row["kind"]))
+        return found
+
+    core = keys((result or {}).get("findings"))
+    other = keys(report)
+    def ordered(items):
+        return [dict(id=ident, kind=kind) for ident, kind in sorted(items, key=lambda p: (p[0] or "", p[1]))]
+    if core is None or other is None:
+        return dict(state="unknown", match=[], coreOnly=ordered(core or set()), reportOnly=[])
+    return dict(state="compared", match=ordered(core & other), coreOnly=ordered(core - other),
+                reportOnly=ordered(other - core))
+
+
 def analyze(contract, events):
     """Return per-ID timelines, outstanding counts, findings and unknowns."""
     same, diff = _draft_rule(contract, "same-id"), _draft_rule(contract, "different-id")

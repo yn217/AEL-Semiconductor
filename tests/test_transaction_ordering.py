@@ -25,6 +25,16 @@ def codes(result, status=None):
 
 
 class OrderingTest(unittest.TestCase):
+    def test_report_comparison_is_structural_and_missing_data_is_unknown(self):
+        result = dict(findings=[dict(id="A", kind="extra-response"), dict(id="B", kind="unknown")])
+        report = [dict(id="A", kind="extra-response"), dict(id="C", kind="duplicate-response")]
+        cmp = ordering.compare_reports(result, report)
+        self.assertEqual(cmp["state"], "compared")
+        self.assertEqual(cmp["match"], [dict(id="A", kind="extra-response")])
+        self.assertEqual(cmp["reportOnly"], [dict(id="C", kind="duplicate-response")])
+        self.assertEqual(ordering.compare_reports(result, None)["state"], "unknown")
+        self.assertEqual(ordering.compare_reports(result, [None])["state"], "unknown")
+
     def test_simultaneous_reset_does_not_prove_later_violations(self):
         result = analyze_ordering(contract(resetRule="flush"), [
             ev(0, "accept", "A"), ev(1, "reset"), ev(1, "resp", "A"), ev(2, "resp", "B")], True)
