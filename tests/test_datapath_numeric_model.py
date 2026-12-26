@@ -41,6 +41,13 @@ def budget(**kw):
 
 
 class DatapathNumericTest(unittest.TestCase):
+    def test_references_cannot_cross_snapshot_or_profile(self):
+        self.assertTrue(m.check_references([fmt(profileId='other'), op()]))
+        self.assertTrue(m.check_references([fmt(snapshotId='snap2'), op()]))
+        self.assertTrue(m.validate_record({'type': []}))
+        self.assertTrue(m.validate_record(fmt(anchor={'anchorKind': []})))
+        self.assertTrue(m.validate_record(fmt(scale=float('nan'))))
+
     def test_valid_records_with_optional_instance_anchor(self):
         for r in (fmt(instance='top.u0', anchor={'file': 'a.md', 'line': 3}), op(), stage(), budget()):
             self.assertEqual(m.validate_record(r, 'snap1', 'default'), [])

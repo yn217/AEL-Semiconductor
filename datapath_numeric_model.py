@@ -1,5 +1,6 @@
 """Candidate datapath/numeric types from docs/38 section 8.1 (candidate, not a formal schema)."""
 import re
+import math
 
 UNKNOWN = 'unknown'
 
@@ -38,7 +39,8 @@ def _check_field(name, value, errors):
         if not isinstance(value, list) or not value or not all(isinstance(x, str) and x for x in value):
             errors.append(f'{name}: non-empty list of strings or "unknown" required')
     elif name not in POSITIVE_INTS | NONNEG_INTS | {'signed'} | REF_LISTS:
-        if isinstance(value, bool) or not isinstance(value, (str, int, float)) or value == '':
+        if (isinstance(value, bool) or not isinstance(value, (str, int, float)) or value == ''
+                or isinstance(value, float) and not math.isfinite(value)):
             errors.append(f'{name}: non-empty scalar or "unknown" required')
 
 
@@ -50,7 +52,7 @@ def _check_anchor(anchor, errors):
     for key in ('id', 'artifact'):
         if key in anchor and not (isinstance(anchor[key], str) and ID_RE.match(anchor[key])):
             errors.append(f'anchor.{key}: invalid ID')
-    if 'anchorKind' in anchor and anchor['anchorKind'] not in ANCHOR_KINDS:
+    if 'anchorKind' in anchor and (not isinstance(anchor['anchorKind'], str) or anchor['anchorKind'] not in ANCHOR_KINDS):
         errors.append(f'anchor.anchorKind: one of {sorted(ANCHOR_KINDS)} required')
     locator = anchor.get('locator')
     if 'locator' in anchor and not isinstance(locator, dict):
@@ -65,7 +67,7 @@ def validate_record(record, expected_snapshot=None, expected_profile=None):
     if not isinstance(record, dict):
         return ['record must be an object']
     kind = record.get('type')
-    if kind not in FIELDS:
+    if not isinstance(kind, str) or kind not in FIELDS:
         return [f'type: one of {sorted(FIELDS)} required']
     errors = []
     allowed = set(COMMON) | set(FIELDS[kind]) | {'instance', 'anchor'}
@@ -105,12 +107,19 @@ def unresolved_fields(record):
 
 def check_references(records):
     """Report refs to non-existent records inside one snapshot/profile set."""
-    ids = {r.get('id') for r in records if isinstance(r, dict)}
+    def key(record):
+        values = tuple(record.get(k) for k in ('snapshotId', 'profileId', 'id'))
+        return values if all(isinstance(v, str) for v in values) else None
+
+    ids = {key(r) for r in records if isinstance(r, dict) and key(r) is not None}
     errors = []
     for r in records:
+        if not isinstance(r, dict):
+            continue
         for name in REF_LISTS | {'resultRef'}:
             v = r.get(name)
             for ref in ([v] if isinstance(v, str) else v if isinstance(v, list) else []):
-                if ref != UNKNOWN and ref not in ids:
+                target = (r.get('snapshotId'), r.get('profileId'), ref)
+                if ref != UNKNOWN and (not all(isinstance(x, str) for x in target) or target not in ids):
                     errors.append(f'{r.get("id")}.{name}: unresolved reference {ref}')
     return errors
