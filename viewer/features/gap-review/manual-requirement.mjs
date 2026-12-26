@@ -1,6 +1,7 @@
 import {request as fetch} from '../../services/connection.mjs'
 import {createRangeReader} from '../../services/range-reader.mjs'
 import {createDraftHistory} from './draft-history.mjs'
+import {draftRecovery} from './session-draft.mjs'
 
 export function setupFirstRequirement(snapshot,store){
   const panel=document.createElement('form')
@@ -79,6 +80,26 @@ export async function openManualRequirement(snapshot,file,range){
     return row
   }
   let history=null, initial=null, saving=false, saved=false, restoring=false
+  const recovery=draftRecovery({
+    getItem:key=>window.sessionStorage.getItem(key),
+    setItem:(key,value)=>window.sessionStorage.setItem(key,value),
+    removeItem:key=>window.sessionStorage.removeItem(key)
+  },{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,artifactId:file.id,contentHash:file.hash,range})
+  const recoveryStatus=document.createElement('small')
+  recoveryStatus.setAttribute('role','status')
+  form.prepend(recoveryStatus)
+  let timer=null, awaitingRecovery=false
+  function flush(){
+    clearTimeout(timer);timer=null
+    if(awaitingRecovery||saved||restoring||!initial)return
+    const value=capture()
+    if(JSON.stringify(value)===JSON.stringify(initial)){recovery.clear();recoveryStatus.textContent='';return}
+    recoveryStatus.textContent=recovery.write(value)?'このタブに復元用草案を保存しました。':'タブ内の草案保存に失敗しました。'
+  }
+  function scheduleRecovery(){
+    if(!history||restoring||awaitingRecovery||saved)return
+    clearTimeout(timer);timer=setTimeout(flush,300)
+  }
   function capture(){
     const f=form.elements
     return {fields:Object.fromEntries(['id','title','statement','scope','parent','condition','reason']
@@ -91,7 +112,7 @@ export async function openManualRequirement(snapshot,file,range){
     find('[data-redo]').disabled=!history?.canRedo||saving
   }
   function checkpoint(){
-    if(history&&!restoring){history.record(capture());updateHistory()}
+    if(history&&!restoring){history.record(capture());updateHistory();scheduleRecovery()}
   }
   function restore(value){
     restoring=true
@@ -110,6 +131,22 @@ export async function openManualRequirement(snapshot,file,range){
   initial=capture()
   history=createDraftHistory(initial)
   updateHistory()
+  const recovered=recovery.read()
+  let recoveryBanner=null
+  if(recovered){
+    awaitingRecovery=true
+    recoveryBanner=document.createElement('section')
+    recoveryBanner.innerHTML='<p>このタブに同じ原文の未保存草案があります。</p>'+
+      '<button type="button" data-restore>草案を復元</button> <button type="button" data-discard>草案を破棄</button>'
+    dialog.insertBefore(recoveryBanner,form);form.inert=true
+    function decide(restoreDraft){
+      awaitingRecovery=false;form.inert=false;recoveryBanner.remove()
+      if(restoreDraft){restore(recovered);checkpoint();recoveryStatus.textContent='草案を復元しました。'}
+      else recovery.clear()
+    }
+    recoveryBanner.querySelector('[data-restore]').onclick=()=>decide(true)
+    recoveryBanner.querySelector('[data-discard]').onclick=()=>decide(false)
+  }
   find('[data-undo]').onclick=()=>{checkpoint();restore(history.undo())}
   find('[data-redo]').onclick=()=>restore(history.redo())
   find('[data-add]').onclick=addRow
@@ -123,7 +160,7 @@ export async function openManualRequirement(snapshot,file,range){
   }
   form.addEventListener('change',checkpoint)
   form.addEventListener('input',event=>{
-    if(event.target!==find('[data-confirm]'))invalidate()
+    if(event.target!==find('[data-confirm]')){invalidate();scheduleRecovery()}
     else find('[data-save]').disabled=!ready||!event.target.checked
   })
   const list=s=>s.split(',').map(v=>v.trim()).filter(Boolean)
@@ -164,7 +201,7 @@ export async function openManualRequirement(snapshot,file,range){
         body:JSON.stringify(payload())})
       if(!response.ok)throw Error(response.status===409?'版が変わりました。画面を再読み込みしてください。':'保存できませんでした。入力を確認してください。')
       find('[data-status]').textContent='草案を保存しました。新版を開いてください。'
-      ready=false; saved=true
+      ready=false; saved=true;clearTimeout(timer);recovery.clear()
       window.dispatchEvent(new Event('sael:draft-saved'))
     }catch(error){find('[data-status]').textContent=error.message;invalidate()}
     finally{saving=false;form.inert=false;updateHistory()}
@@ -173,12 +210,16 @@ export async function openManualRequirement(snapshot,file,range){
   const beforeUnload=event=>{if(changed()||saving){event.preventDefault();event.returnValue=''}}
   function close(){
     if(saving)return
+    if(awaitingRecovery){dialog.close();return}
     if(changed()&&!window.confirm('未保存の入力を破棄して閉じますか？'))return
+    clearTimeout(timer);recovery.clear()
     dialog.close()
   }
   find('[data-close]').onclick=close
   dialog.addEventListener('cancel',event=>{event.preventDefault();close()})
   window.addEventListener('beforeunload',beforeUnload)
-  dialog.onclose=()=>{window.removeEventListener('beforeunload',beforeUnload);controller.abort();dialog.remove()}
+  window.addEventListener('pagehide',flush)
+  dialog.onclose=()=>{clearTimeout(timer);window.removeEventListener('pagehide',flush);
+    window.removeEventListener('beforeunload',beforeUnload);controller.abort();dialog.remove()}
   dialog.showModal()
 }
