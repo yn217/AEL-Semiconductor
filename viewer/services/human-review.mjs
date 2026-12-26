@@ -9,7 +9,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<button data-load>取得</button><p role="status" data-status></p>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section style="max-height:50vh;overflow:auto">'+
     '<p>一覧内の上下キーで対象を移動できます。</p><div data-list></div><button data-prev>前のページ</button> <button data-next>次のページ</button></section>'+
-    '<section><pre data-detail style="white-space:pre-wrap"></pre><div data-evidence></div><label>担当者 <input data-actor></label>'+
+    '<section><nav aria-label="レビュー対象の移動"><button data-item-prev>前の対象</button> <button data-item-next>次の対象</button></nav>'+
+    '<pre data-detail style="white-space:pre-wrap"></pre><div data-evidence></div><label>担当者 <input data-actor></label>'+
     '<label>判断 <select data-decision><option>APPROVE</option><option>REJECT</option><option>REQUEST_REANALYSIS</option>'+
     '<option>REQUEST_SPEC_CHANGE</option><option>REQUEST_EVIDENCE</option><option>REOPEN</option></select></label>'+
     '<label>理由 <textarea data-reason></textarea></label><button data-preview>判断を確認</button> '+
@@ -22,7 +23,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<button data-gate-read>根拠を確認</button><pre data-gate-detail></pre></section>'
   document.body.append(d)
   const $=s=>d.querySelector(s), status=$('[data-status]'), sc=$('[data-scope]'), metric=$('[data-metric]')
-  let offset=0,next=null,chosen,chosenKey,token,seq=0,previewSeq=0,metricSeq=0
+  let offset=0,next=null,chosen,chosenKey,token,seq=0,previewSeq=0,metricSeq=0,itemIndex=-1
   const drafts=new Map()
   const selected=new Map()
   let bulkToken=null,bulkSeq=0
@@ -61,6 +62,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   }
   function selectRow(row,button){
     remember();chosen=row;chosenKey=metric.value+'|'+row.target;clear()
+    itemIndex=[...$('[data-list]').querySelectorAll('button')].indexOf(button)
+    updateNavigation()
     const draft=drafts.get(chosenKey)
     $('[data-reason]').value=draft?.reason||''
     $('[data-decision]').value=draft?.decision||'APPROVE'
@@ -68,6 +71,21 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     evidenceLinks($('[data-evidence]'),row.refs)
     for(const b of $('[data-list]').querySelectorAll('button'))b.setAttribute('aria-current',String(b===button))
   }
+  function updateNavigation(){
+    const count=$('[data-list]').querySelectorAll('button').length
+    $('[data-item-prev]').disabled=itemIndex<0||(itemIndex===0&&offset===0)
+    $('[data-item-next]').disabled=itemIndex<0||(itemIndex===count-1&&next==null)
+  }
+  async function moveItem(delta){
+    const buttons=[...$('[data-list]').querySelectorAll('button')]
+    if(itemIndex<0)return
+    const target=buttons[itemIndex+delta]
+    if(target){target.click();target.focus();return}
+    if(delta>0&&next!=null){offset=next;await load('first')}
+    else if(delta<0&&offset>0){offset=Math.max(0,offset-50);await load('last')}
+  }
+  $('[data-item-prev]').onclick=()=>moveItem(-1)
+  $('[data-item-next]').onclick=()=>moveItem(1)
   async function metrics(){
     const id=++metricSeq;clear();metric.replaceChildren()
     if(!sc.value)return
@@ -75,8 +93,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     if(id!==metricSeq)return
     for(const c of data.cards)for(const s of c.snapshots)if(s.status==='PUBLISHED')opt(metric,s.snapshotId,c.family+' '+s.axis)
   }
-  async function load(){
-    const id=++seq;remember();clear();selected.clear();chosen=null;chosenKey=null;$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
+  async function load(selectEdge){
+    const id=++seq;remember();clear();selected.clear();chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
     status.textContent='取得中…'
     try{
       if(!sc.options.length){
@@ -95,6 +113,9 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
           const buttons=[...$('[data-list]').querySelectorAll('button')],i=buttons.indexOf(b)
           const adjacent=buttons[i+(e.key==='ArrowDown'?1:-1)]
           if(adjacent){e.preventDefault();adjacent.focus();adjacent.click()}
+          else if((e.key==='ArrowDown'&&next!=null)||(e.key==='ArrowUp'&&offset>0)){
+            e.preventDefault();moveItem(e.key==='ArrowDown'?1:-1)
+          }
         }
         const box=document.createElement('input');box.type='checkbox';box.setAttribute('aria-label',row.target+' を一括選択')
         box.onchange=()=>{clearBulk();if(box.checked)selected.set(row.target,{target:row.target,version:row.version})
@@ -102,6 +123,12 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
         const line=document.createElement('div');line.append(box,b);$('[data-list]').append(line)
       }
       next=data.nextOffset;$('[data-next]').disabled=next==null;$('[data-prev]').disabled=!offset
+      updateNavigation()
+      if(selectEdge){
+        const buttons=[...$('[data-list]').querySelectorAll('button')]
+        const b=selectEdge==='first'?buttons[0]:buttons.at(-1)
+        if(b){b.click();b.focus()}
+      }
       status.textContent='Policy '+data.policy+(data.fresh?'':' · STALE')
     }catch(e){if(id===seq)status.textContent=e.message}
   }
@@ -114,8 +141,9 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       token={...payload,previewDigest:r.previewDigest}
       status.textContent='記録予定 '+r.state;$('[data-commit]').disabled=false}catch(e){if(ticket===previewSeq)status.textContent=e.message}
   }
-  $('[data-commit]').onclick=async()=>{if(!token)return;const p=token;clear()
-    try{await post('commit',p);if(chosenKey)drafts.delete(chosenKey);chosenKey=null;await load()}catch(e){status.textContent=e.message}}
+  $('[data-commit]').onclick=async()=>{if(!token)return;const p=token,key=chosenKey;clear();d.inert=true
+    try{await post('commit',p);drafts.delete(key);chosenKey=null;await load()}catch(e){status.textContent=e.message}
+    finally{d.inert=false}}
   $('[data-bulk-preview]').onclick=async()=>{
     clearBulk();if(selected.size<2){status.textContent='同等対象を 2 件以上選択してください。';return}
     const ticket=bulkSeq,p={metric:metric.value,members:[...selected.values()],actor:$('[data-actor]').value,
