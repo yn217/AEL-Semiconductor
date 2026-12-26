@@ -340,6 +340,15 @@ def record_review(baseline, current, run_id, *, expected_digest, expected_versio
         raise ValueError("Invalid decision")
     if input_change_basis is None:
         input_change_basis = {}
+    if (type(dependency_complete) is not bool or not isinstance(basis, (dict, type(None)))
+            or isinstance(basis, dict) and (set(basis) - set(BASIS_FIELDS) or any(
+                not isinstance(v, str) or len(v) > 4000 or "\0" in v for v in basis.values()))
+            or not isinstance(input_change_basis, dict) or set(input_change_basis) - set(result["changedInputs"])
+            or any(not isinstance(v, str) or len(v) > 4000 or "\0" in v for v in input_change_basis.values())
+            or any(v is not None and (not isinstance(v, list) or len(v) > 200 or any(
+                not isinstance(item, str) or len(item) > 4000 or "\0" in item for item in v)
+                ) for v in (unresolved_scope, frontier))):
+        raise ValueError("Invalid review evidence fields")
     if decision == "approved" and (not _valid_basis(basis) or dependency_complete is not True
                                    or not _valid_change_basis(input_change_basis, result["changedInputs"])
                                    or unresolved_scope != [] or frontier != []):
