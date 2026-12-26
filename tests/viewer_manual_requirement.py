@@ -25,11 +25,18 @@ def main():
             try:
                 page = browser.new_page(viewport={"width": 1440, "height": 900})
                 page.on("pageerror", lambda error: print("PAGE ERROR", ascii(str(error))[:300]))
+                page.on("console", lambda message: print("CONSOLE ERROR", ascii(message.text)[:500])
+                        if message.type == 'error' else None)
                 page.on("response", lambda response: print("HTTP ERROR", response.status, response.url)
                         if response.status >= 400 else None)
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 try:
-                    page.locator("#jump").select_option("REQ-FIFO-002", timeout=30000)
+                    try:
+                        page.locator('#jump option[value="REQ-FIFO-002"]').wait_for(state='attached', timeout=20000)
+                    except Exception:
+                        page.reload()
+                        page.locator('#jump option[value="REQ-FIFO-002"]').wait_for(state='attached', timeout=30000)
+                    page.locator("#jump").select_option("REQ-FIFO-002")
                 except Exception:
                     print("BOOT", ascii(page.locator("#status").inner_text())[:300],
                           ascii(page.locator("#notice").inner_text())[:300],
@@ -45,10 +52,6 @@ def main():
                 if os.environ.get("SAEL_UI_EVIDENCE"):
                     evidence = Path(os.environ["SAEL_UI_EVIDENCE"])
                     evidence.mkdir(parents=True, exist_ok=True)
-                    page.screenshot(path=evidence / "manual-dark.png")
-                    page.locator("#theme").click()
-                    page.screenshot(path=evidence / "manual-light.png")
-                    page.locator("#theme").click()
                 page.locator("#workspace details[data-command-menu] summary").first.click()
                 row.evaluate("""row => {
                   const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT);
@@ -62,6 +65,17 @@ def main():
                 page.locator("#manual-requirement").click()
                 dialog = page.locator("#manual-requirement-dialog")
                 expect(dialog).to_be_visible()
+                dialog.locator('[data-existing] summary').click()
+                dialog.locator('[data-existing-query]').fill('REQ-FIFO-002')
+                expect(dialog.locator('[data-existing-select] option[value="REQ-FIFO-002"]')).to_be_attached()
+                dialog.locator('[data-existing-select]').select_option('REQ-FIFO-002')
+                expect(dialog.locator('[data-existing-comparison]')).to_contain_text('REQ-FIFO-002')
+                if os.environ.get("SAEL_UI_EVIDENCE"):
+                    page.screenshot(path=evidence / "requirement-compare-dark.png")
+                    page.locator("#theme").evaluate("button => button.click()")
+                    page.screenshot(path=evidence / "requirement-compare-light.png")
+                    page.locator("#theme").evaluate("button => button.click()")
+                dialog.locator('[data-existing] summary').click()
                 dialog.locator('[name="id"]').fill("REQ-MANUAL-TEST")
                 dialog.locator('[name="title"]').fill("Manual draft")
                 dialog.locator('[name="title"]').press("Tab")

@@ -6417,7 +6417,7 @@ if(snapshot.session){
     manual.disabled=true
     try{
       const {openManualRequirement}=await import('../features/gap-review/manual-requirement.mjs')
-      await openManualRequirement(snapshot,db.get(selection.art),selection.range)
+      await openManualRequirement(snapshot,db.get(selection.art),selection.range,db)
       $('notice').textContent=''
     }catch(error){$('notice').textContent=error.message}
     finally{manual.disabled=false}

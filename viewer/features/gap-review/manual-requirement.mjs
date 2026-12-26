@@ -15,13 +15,13 @@ export function setupFirstRequirement(snapshot,store){
     if(file.profiles?.includes(snapshot.profileId))select.add(new Option(file.path,file.id))
   panel.onsubmit=async event=>{
     event.preventDefault()
-    try{await openManualRequirement(snapshot,store.get(select.value),panel.elements.range.value)}
+    try{await openManualRequirement(snapshot,store.get(select.value),panel.elements.range.value,store)}
     catch(error){panel.querySelector('[role=alert]').textContent=error.message}
   }
   window.addEventListener('sael:draft-saved',()=>location.reload(),{once:true})
 }
 
-export async function openManualRequirement(snapshot,file,range){
+export async function openManualRequirement(snapshot,file,range,store){
   const match=/^(\d+):(\d+)-(\d+):(\d+)$/.exec(range)
   if(!match||file?.artifactKind!=='spec')throw Error('仕様原文の範囲を選択してください。')
   const [startLine,startColumn,endLine,endColumn]=match.slice(1).map(Number)
@@ -35,7 +35,11 @@ export async function openManualRequirement(snapshot,file,range){
     <header><strong>仕様から要求を草案登録</strong><span><button type="button" data-undo>元に戻す</button>
       <button type="button" data-redo>やり直す</button><button type="button" data-close>閉じる</button></span></header>
     <small data-location></small><pre data-quote></pre>
-    <label>要求 ID <input name="id" required pattern="[A-Z][A-Z0-9_-]*" placeholder="REQ-"></label>
+    <details data-existing><summary>既存要求を検索・比較</summary>
+      <label>ID・名称の語頭 <input type="search" data-existing-query maxlength="100"></label>
+      <label>比較対象 <select data-existing-select></select></label>
+      <p data-existing-status role="status"></p><section data-existing-comparison></section></details>
+    <label>要求 ID <input name="id" required pattern="[A-Z](?:[A-Z0-9_]|-)*" placeholder="REQ-"></label>
     <label>名称 <input name="title" required></label>
     <label>要求文 <textarea name="statement" required></textarea></label>
     <label>分類 <select name="scope"><option value="leaf">leaf</option><option value="composite">composite</option><option value="informative">informative</option></select></label>
@@ -58,6 +62,36 @@ export async function openManualRequirement(snapshot,file,range){
   find('[data-location]').textContent=file.path+' · '+range+' · '+file.hash.slice(0,12)
   find('[data-quote]').textContent=quote
   form.elements.statement.value=quote
+  if(store){
+    let ticket=0, timer=null
+    const query=find('[data-existing-query]'), select=find('[data-existing-select]')
+    const status=find('[data-existing-status]'), comparison=find('[data-existing-comparison]')
+    async function search(){
+      const current=++ticket
+      select.replaceChildren();comparison.replaceChildren();status.textContent='検索中…'
+      const results=await store.searchDestinations(['Requirement'],query.value,
+        r=>r.lifecycle!=='deprecated'&&r.applicability?.profiles?.includes(snapshot.profileId),
+        ()=>current===ticket&&!controller.signal.aborted,100)
+      if(current!==ticket||controller.signal.aborted)return
+      select.add(new Option('比較対象を選択',''))
+      for(const r of results)select.add(new Option(r.id+' · '+r.title,r.id))
+      status.textContent=results.length+' 件'+(results.length===100?' · 語頭を絞ってください。':'')
+    }
+    function compare(){
+      comparison.replaceChildren()
+      const r=store.get(select.value)
+      if(r?.kind!=='Requirement')return
+      for(const [label,value] of [['既存要求',r.id+' · '+r.title],['本文',r.statement],
+        ['適用条件',r.applicability?.condition],['受入条件',(r.acceptance||[]).map(a=>[a.id,a.condition,a.expected].filter(Boolean).join(' · ')).join('\n')]]){
+        const heading=document.createElement('strong'), content=document.createElement('pre')
+        heading.textContent=label;content.textContent=value||'未記録';comparison.append(heading,content)
+      }
+    }
+    query.oninput=()=>{++ticket;clearTimeout(timer);timer=setTimeout(search,200)}
+    select.onchange=compare
+    find('[data-existing]').ontoggle=event=>{if(event.target.open&&!select.options.length)search()}
+    controller.signal.addEventListener('abort',()=>{++ticket;clearTimeout(timer)},{once:true})
+  }else find('[data-existing]').hidden=true
   let serial=0, ready=false
   function invalidate(){
     ready=false

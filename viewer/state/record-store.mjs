@@ -35,6 +35,7 @@ export class RecordStore extends Map {
       record.kind==='VerificationPattern'?
         [[this.destinationCatalog,'VerificationPattern'],
           ...(record.requirements||[]).map(id=>[this.patternCatalog,id])]:
+        record.kind==='Requirement'?[[this.destinationCatalog,'Requirement']]:
         record.kind==='Artifact'?[[this.destinationCatalog,record.artifactKind]]:[]
     for(const [catalog,key] of keys){
       if(remove){
@@ -58,7 +59,7 @@ export class RecordStore extends Map {
     return this
   }
   destinationKind(record){
-    return record?.kind==='VerificationPattern'?'VerificationPattern':
+    return ['VerificationPattern','Requirement'].includes(record?.kind)?record.kind:
       record?.kind==='Artifact'?record.artifactKind:null
   }
   invalidateDestinations(...records){
