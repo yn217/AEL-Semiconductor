@@ -29,6 +29,25 @@ def check(raw=None):
 
 
 class JudgmentTests(unittest.TestCase):
+    def test_compare_scope_and_claim_fields(self):
+        a = check()
+        raw = json.loads(answer())
+        raw["claims"][0]["statement"] = "Write allowed"
+        b = check(json.dumps(raw, ensure_ascii=False))
+        diff = aj.compare(a, b)
+        self.assertEqual(diff["claimDifferences"][0]["fields"]["statement"]["b"], "Write allowed")
+        raw["inputManifestDigest"] = "other"
+        other = aj.compare(a, check(json.dumps(raw, ensure_ascii=False)))
+        self.assertFalse(other["comparable"])
+        self.assertIsNone(other["conclusionsAgree"])
+
+    def test_duplicate_or_malformed_claim_is_invalid(self):
+        raw = json.loads(answer())
+        raw["claims"].append(copy.deepcopy(raw["claims"][0]))
+        self.assertNotEqual(check(json.dumps(raw))["validationState"], "VALIDATED")
+        raw["claims"] = [dict(raw["claims"][0], anchors=[{"anchorId": []}])]
+        self.assertEqual(check(json.dumps(raw))["validationState"], "INVALID")
+
     def test_valid_answer_separates_layers(self):
         r = check()
         self.assertEqual(r["validationState"], "VALIDATED")

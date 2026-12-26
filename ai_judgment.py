@@ -57,6 +57,7 @@ def validate(raw, expected, sources):
         result["displayConfidence"] = {"value": data["confidence"], "label": "self-reported, not a probability"}
     stale = [k for k in SCOPE_FIELDS if data[k] != expected.get(k)]
     claim_errors = 0
+    seen_ids = set()
     for i, claim in enumerate(data["claims"]):
         where = f"claims/{i}"
         missing = [k for k in CLAIM_REQUIRED if not isinstance(claim, dict) or k not in claim]
@@ -64,6 +65,14 @@ def validate(raw, expected, sources):
             _error(errors, "BAD_CLAIM", where)
             claim_errors += 1
             continue
+        if (not isinstance(claim["stableId"], str) or not claim["stableId"] or
+            claim["stableId"] in seen_ids or not isinstance(claim["anchors"], list) or
+            any(not isinstance(anchor, dict) or not isinstance(anchor.get("anchorId"), str)
+                or not isinstance(anchor.get("quote"), str) for anchor in claim["anchors"])):
+            _error(errors, "BAD_CLAIM_ID_OR_ANCHORS", where)
+            claim_errors += 1
+            continue
+        seen_ids.add(claim["stableId"])
         anchors = claim["anchors"]
         found = [a.get("anchorId") in sources for a in anchors if isinstance(a, dict)]
         quote = [isinstance(a, dict) and a.get("anchorId") in sources and bool(a.get("quote"))
@@ -126,13 +135,29 @@ def compare(a, b):
     """Claim-level comparison of two answers. Agreement never confirms correctness and
     there is no majority decision; independence is UNKNOWN unless the inputs prove it."""
     ja, jb = a["judgment"], b["judgment"]
+    scope_fields = ("snapshotId", "profileId", "instanceId", "inputManifestDigest", "targetIds")
+    scope_diff = [k for k in scope_fields if ja.get(k) != jb.get(k)]
+    if scope_diff:
+        return {"comparable": False, "scopeDifferences": scope_diff, "conclusionsAgree": None,
+                "onlyA": [], "onlyB": [], "claimDifferences": [], "independence": "UNKNOWN",
+                "confirmed": False, "autoApproved": False}
+    ca = {c["stableId"]: c for c in ja["claims"]}
+    cb = {c["stableId"]: c for c in jb["claims"]}
+    fields = ("field", "statement", "classification", "anchors", "counterevidence", "conditions")
+    differences = []
+    for cid in sorted(ca.keys() & cb.keys()):
+        changed = {k: {"a": ca[cid].get(k), "b": cb[cid].get(k)}
+                   for k in fields if ca[cid].get(k) != cb[cid].get(k)}
+        if changed:
+            differences.append({"stableId": cid, "fields": changed})
     ids_a = {c["stableId"] for c in ja["claims"]}
     ids_b = {c["stableId"] for c in jb["claims"]}
     independence = "UNKNOWN"
     if ja["passId"] == jb["passId"] or ja.get("adapter") == jb.get("adapter") and ja.get("model") == jb.get("model") \
             and ja.get("adapter") is not None:
         independence = "NOT_INDEPENDENT_SAME_SOURCE"
-    return {"conclusionsAgree": ja["conclusion"] == jb["conclusion"], "onlyA": sorted(ids_a - ids_b),
+    return {"comparable": True, "scopeDifferences": [], "claimDifferences": differences,
+            "conclusionsAgree": ja["conclusion"] == jb["conclusion"], "onlyA": sorted(ids_a - ids_b),
             "onlyB": sorted(ids_b - ids_a), "independence": independence,
             "confirmed": False, "autoApproved": False}
 
