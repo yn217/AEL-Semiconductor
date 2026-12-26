@@ -112,16 +112,21 @@ export function evaluateTarget(name,trials,{required=30}={}){
 }
 
 // Prefetch: foreground wins, generation change cancels, byte budget bounds queue.
-export function createPrefetchQueue({byteBudget}){
+export function createPrefetchQueue({byteBudget,maxJobs=1024}){
+  if(!Number.isSafeInteger(byteBudget)||byteBudget<0)throw new RangeError('Invalid byte budget')
+  if(!Number.isSafeInteger(maxJobs)||maxJobs<1)throw new RangeError('Invalid job limit')
   let generation=0,used=0,queue=[]
   return {
     enqueue(job){
-      if(job.generation!==generation||used+job.bytes>byteBudget)return false
-      used+=job.bytes;queue.push(job);return true
+      if(!job||queue.length>=maxJobs||job.generation!==generation||!Number.isSafeInteger(job.bytes)||job.bytes<0||job.bytes>byteBudget-used)return false
+      used+=job.bytes;queue.push({...job});return true
     },
     bumpGeneration(){generation++;queue=[];used=0;return generation},
-    next({foregroundBusy}){return foregroundBusy?null:queue.shift()??null},
-    get generation(){return generation},get queued(){return queue.length}
+    next({foregroundBusy=false}={}){
+      if(foregroundBusy||!queue.length)return null
+      const job=queue.shift();used-=job.bytes;return job
+    },
+    get generation(){return generation},get queued(){return queue.length},get queuedBytes(){return used}
   }
 }
 
