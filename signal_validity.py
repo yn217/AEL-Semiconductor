@@ -150,6 +150,10 @@ def locate_valid_predicate(contract, root):
 
 def _bits(value, ranges):
     """Pick compared bits (MSB-first) from a full-width MSB-first 01xz string."""
+    if (not isinstance(value, str) or not value or set(value.lower()) - set("01xz")
+            or any(m >= len(value) or l < 0 or m < l for m, l in ranges)):
+        return None
+    value = value.lower()
     w = len(value)
     return "".join(value[w - 1 - b] for m, l in ranges for b in range(m, l - 1, -1))
 
@@ -164,7 +168,7 @@ def classify(bits):
 def _eval_predicate(pred, signals):
     """Return 'true'/'false'/'unknown'; X/Z or missing never collapses to false."""
     v = signals.get(pred["signal"])
-    if v is None or set(v) - set("01"):
+    if not isinstance(v, str) or len(v) != len(pred["equals"]) or set(v) - set("01"):
         return "unknown"
     return "true" if v == pred["equals"] else "false"
 
@@ -207,7 +211,9 @@ def evaluate(contract, obligation, sample, scope_digest, prior=None):
         before = None if prior is None else prior.get(contract.observableRef)
         if before is None:
             return out("unknown", "prior observation missing")
-        pre = _bits(before.lower(), contract.bitRanges)
+        pre = _bits(before, contract.bitRanges)
+        if pre is None:
+            return out("unknown", "prior observation incomplete")
         if classify(pre) != "known" or observation != "known":
             if obligation.expectation.get("compare") == "case_equality":
                 return out("pass" if pre == comp else "fail", "case equality")

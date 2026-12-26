@@ -32,13 +32,15 @@ def _source_bit(seg, j):
 
 def check(segments, widths, target_ids=None):
     """Return findings [{kind, certainty, segment, endpoint, detail}]. Never fills holes."""
+    from collections import defaultdict
+    segments = list(segments)
     findings = []
 
     def add(kind, certainty, seg, endpoint, detail=""):
         findings.append({"kind": kind, "certainty": certainty, "segment": seg,
                          "endpoint": endpoint, "detail": detail})
 
-    driven, used = {}, {}
+    driven, used = defaultdict(list), defaultdict(list)
     for i, seg in enumerate(segments):
         length = seg.get("length")
         if type(length) is not int or length <= 0:
@@ -65,14 +67,29 @@ def check(segments, widths, target_ids=None):
                 ok = False
         if not ok:
             continue
-        for j in range(length):
-            key = (seg["targetEndpointId"], seg["targetLsbOffset"] + j)
-            if key in driven:
-                add("overlapping_target", "definite", i, key[0], "bit %d" % key[1])
-            driven.setdefault(key, i)
-            sb = _source_bit(seg, j)
-            if sb is not None:
-                used.setdefault((seg["sourceEndpointId"], sb), i)
+        start = seg["targetLsbOffset"]
+        driven[seg["targetEndpointId"]].append((start, start + length, i))
+        if seg.get("constant") is None:
+            start = seg["sourceLsbOffset"]
+            used[seg["sourceEndpointId"]].append((start, start + length, i))
+
+    def gaps(intervals, width, target=None):
+        cursor = 0
+        missing = []
+        for lo, hi, index in sorted(intervals):
+            if lo > cursor:
+                missing.append((cursor, lo))
+            elif lo < cursor and target is not None:
+                add("overlapping_target", "definite", index, target, "bit %d" % lo)
+            cursor = max(cursor, hi)
+        if cursor < width:
+            missing.append((cursor, width))
+        return missing
+
+    def describe(intervals):
+        if sum(hi - lo for lo, hi in intervals) <= 64:
+            return str([bit for lo, hi in intervals for bit in range(lo, hi)])
+        return str([(lo, hi - 1) for lo, hi in intervals[:64]]) + " (inclusive ranges)"
     targets = (target_ids if target_ids is not None else
                sorted({s["targetEndpointId"] for s in segments}))
     for target in targets:
@@ -80,17 +97,17 @@ def check(segments, widths, target_ids=None):
         if type(width) is not int:
             add("unknown_width", "unknown", None, target, "target width unresolved")
             continue
-        holes = [b for b in range(width) if (target, b) not in driven]
+        holes = gaps(driven[target], width, target)
         if holes:
-            add("target_hole", "definite", None, target, "bits %s" % holes)
+            add("target_hole", "definite", None, target, "bits %s" % describe(holes))
     sources = {s["sourceEndpointId"] for s in segments if s.get("constant") is None}
     for src in sorted(sources):
         width = widths.get(src)
         if type(width) is int:
-            dropped = [b for b in range(width) if (src, b) not in used]
+            dropped = gaps(used[src], width)
             if dropped:
                 add("source_unused", "candidate", None, src,
-                    "bits %s (truncation if intentional)" % dropped)
+                    "bits %s (truncation if intentional)" % describe(dropped))
     return findings
 
 

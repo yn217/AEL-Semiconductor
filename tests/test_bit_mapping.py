@@ -14,6 +14,13 @@ def segs_from_map(mapping, src="a", dst="b"):
 
 
 class BitMappingTests(unittest.TestCase):
+    def test_large_width_uses_intervals(self):
+        width = 10**9
+        segments = [bm.segment("a", "b", 0, 0, width - 1)]
+        findings = bm.check(segments, {"a": width, "b": width})
+        self.assertEqual({f["kind"] for f in findings}, {"target_hole", "source_unused"})
+        self.assertTrue(all(len(f["detail"]) < 100 for f in findings))
+
     def test_contract_vectors(self):
         with open(VECTORS, encoding="utf-8") as f:
             vectors = json.load(f)["vectors"]

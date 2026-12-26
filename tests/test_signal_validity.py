@@ -47,6 +47,10 @@ class SignalValidity(unittest.TestCase):
         self.assertEqual((r["observation"], r["status"]), ("missing", "unknown"))
         r = run("value", {"rd_data": "10100101"})
         self.assertEqual((r["validity"], r["status"]), ("unknown", "unknown"))
+        self.assertEqual(run("value", {"rd_valid": "1", "rd_data": "1"})["status"], "unknown")
+        self.assertEqual(run("value", {"rd_valid": "10", "rd_data": "10100101"})["validity"], "unknown")
+        self.assertEqual(run("hold", {"rd_valid": "0", "rd_en": "0", "rd_data": "00001111"},
+                             {"rd_data": "1"})["status"], "unknown")
 
     def test_xz(self):
         r = run("value", {"rd_valid": "1", "rd_data": "1010x1z1"})
