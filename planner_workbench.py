@@ -127,7 +127,7 @@ def obligations(scope, metadata, manifest, common_library, packs):
 
 
 def make_plan(scope, metadata, manifest, packs, library, *, policy=None, model=None,
-              completed=None, shard_size=64, diagnostics=(), passes=None, budget_config=None):
+              completed=None, shard_size=64, diagnostics=(), passes=None, budget_config=None, requeue_keys=()):
     if type(shard_size) is not int or not 1 <= shard_size <= 500:
         raise ValueError('invalid shard size')
     if passes and (not isinstance(passes, list) or any(not isinstance(p, dict) or
@@ -169,12 +169,14 @@ def make_plan(scope, metadata, manifest, packs, library, *, policy=None, model=N
     fingerprint = planner.digest([scope['coverageScopeId'], scope['generation'], scope['snapshotId'],
         scope['profileId'], scope['decompositionDigest'], common.library_digest(library),
         planner.digest(packs), manifest, policy, model, passes, budget_config, shard_size,
-        fingerprint_hash.hexdigest(), list(diagnostics),
+        fingerprint_hash.hexdigest(), list(diagnostics), sorted(requeue_keys),
         planner.PLANNER_VERSION])
     meta = dict(planId='PLAN-' + fingerprint[:16], fingerprint=fingerprint, scopeId=scope['coverageScopeId'],
                 snapshotId=scope['snapshotId'], profileId=scope['profileId'], projectId=scope['projectId'],
                 generation=scope['generation'], decompositionDigest=scope['decompositionDigest'],
                 expected=count, expectedAssignments=assignment_count, obligationSetDigest=obligation_digest,
+                requeueDigest=planner.digest(sorted(requeue_keys)),
+                commonLibraryDigest=common.library_digest(library),
                 shardCount=-(-len(seen) // shard_size),
                 passes=passes or [planner.DEFAULT_PASS],
                 diagnostics=list(diagnostics), plannerVersion=planner.PLANNER_VERSION,
@@ -296,12 +298,15 @@ def completed_results(scope, metadata, library, packs, manifest, common_path=Non
         db = readonly(common_path)
         try:
             digest = common.library_digest(library)
+            from perspective_workbench import pending_requeues
+            queued = pending_requeues(db, scope, digest)
             rows = db.execute('SELECT occurrence,perspective,revision,body FROM results '
                 'WHERE scope=? AND generation=? AND library=?',
                 (scope['coverageScopeId'], scope['generation'], digest))
             for oid, pid, revision, body in rows:
                 if oid in metadata and json.loads(body).get('inputDigest') == metadata[oid]['digest']:
                     completed.add((oid, pid, revision))
+            completed.difference_update(queued)
         finally:
             db.close()
     if manifest and ip_path and Path(ip_path).is_file():
@@ -337,6 +342,24 @@ def workbench_page(root, snapshot, profile, offset=0, limit=50, task_id=None, st
             try:
                 _, scope = current_scope(root, snapshot, profile, meta['scopeId'])
                 stale = scope['generation'] != meta['generation'] or scope['decompositionDigest'] != meta['decompositionDigest']
+                from perspective_workbench import pending_requeues
+                media_path = security_confidentiality.check_relative_path(root, '.sael/coverage/perspectives.sqlite3')
+                queued = set()
+                if media_path.exists():
+                    qdb = readonly(media_path)
+                    try:
+                        selected = qdb.execute('SELECT digest FROM selections WHERE scope=? AND generation=?',
+                                               (scope['coverageScopeId'], scope['generation'])).fetchone()
+                        library_digest = selected[0] if selected else common.library_digest(common.common_library())
+                        if meta.get('commonLibraryDigest', library_digest) != library_digest:
+                            stale = True
+                        queued = pending_requeues(qdb, scope, library_digest)
+                    finally:
+                        qdb.close()
+                if queued and meta.get('requeueDigest') != planner.digest(sorted(queued)):
+                    stale = True
+                elif meta.get('requeueDigest') and meta['requeueDigest'] != planner.digest(sorted(queued)):
+                    stale = True
             except KeyError:
                 stale = True
         where, args = (' WHERE status=?', (status,)) if status else ('', ())
@@ -591,6 +614,14 @@ def main():
                 db.close()
         common.validate_library(library)
         completed = completed_results(scope, metadata, library, packs, manifest, args.common_results, args.ip_results)
+        requeue_keys = set()
+        if args.common_results and args.common_results.is_file():
+            from perspective_workbench import pending_requeues
+            db = readonly(args.common_results)
+            try:
+                requeue_keys = pending_requeues(db, scope, common.library_digest(library))
+            finally:
+                db.close()
         if args.budget_policy_db:
             if any((args.budget_profile, args.quality_limits, args.reserves, args.correction)) or args.budget_policy_revision != 1:
                 raise ValueError('policy database cannot be combined with budget overrides')
@@ -607,7 +638,7 @@ def main():
                                              read_json(args.reserves), read_json(args.correction), args.budget_policy_revision)
         meta, shards = make_plan(scope, metadata, manifest, packs, library, policy=read_json(args.policy),
             model=read_json(args.model), passes=read_json(args.passes), completed=completed,
-            shard_size=args.shard_size, diagnostics=diagnostics, budget_config=config)
+            shard_size=args.shard_size, diagnostics=diagnostics, budget_config=config, requeue_keys=requeue_keys)
         if args.write:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             meta['stored'] = persist(args.output, meta, shards)

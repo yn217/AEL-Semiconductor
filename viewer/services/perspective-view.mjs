@@ -41,6 +41,7 @@ export function setupPerspectiveView(button,{request,snapshot}){
     }
     $('[data-status]').textContent='取得中…'
     $('thead').replaceChildren();$('tbody').replaceChildren()
+    $('[data-detail]').textContent='セルを選択すると質問と証跡を表示します。'
     $('[data-prev]').disabled=!offset;$('[data-next]').disabled=true
     try{
       const response=await request('/api/v1/perspective-workbench?'+params,{
@@ -93,8 +94,8 @@ export function setupPerspectiveView(button,{request,snapshot}){
         }
         const cell=rows.get(item.occurrenceId).get(item.perspectiveId)
         const action=document.createElement('button')
-        action.textContent=item.result?($('[data-mode]').value==='review'?item.result.reviewState:
-          item.result.disposition)+' · '+item.result.reviewState:'未処理'
+        action.textContent=(item.result?($('[data-mode]').value==='review'?item.result.reviewState:
+          item.result.disposition)+' · '+item.result.reviewState:'未処理')+(item.queued?' · 再投入待ち':'')
         action.onclick=()=>{
           const detail=$('[data-detail]');detail.replaceChildren()
           for(const [title,value] of [
@@ -114,6 +115,26 @@ export function setupPerspectiveView(button,{request,snapshot}){
             dialog.close();target.click()
           }
           detail.append(jump)
+          const form=document.createElement('form')
+          const actor=document.createElement('input'), reason=document.createElement('input')
+          actor.placeholder='確認者';actor.required=true;actor.maxLength=500
+          reason.placeholder='再投入理由';reason.required=true;reason.maxLength=500
+          const submit=document.createElement('button'), status=document.createElement('span')
+          submit.type='submit';submit.textContent=item.queued?'再投入待ち':'再投入を登録';submit.disabled=item.queued
+          form.append(actor,reason,submit,status);detail.append(form)
+          form.onsubmit=async event=>{
+            event.preventDefault();submit.disabled=true
+            try{
+              const response=await request('/api/v1/perspective-requeue',{method:'POST',
+                headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+                body:JSON.stringify({snapshot:snapshot.snapshotId,scope,generation:data.generation,
+                  occurrence:item.occurrenceId,perspective:item.perspectiveId,actor:actor.value.trim(),reason:reason.value.trim()})})
+              const body=await response.json()
+              if(!response.ok)throw Error(body.message||'登録できません')
+              status.textContent='再投入待ちを登録しました。AIタスク計画の再生成時に反映されます。'
+              item.queued=true;submit.textContent='再投入待ち'
+            }catch(error){status.textContent=error.message;submit.disabled=false}
+          }
         }
         cell.append(action)
       }

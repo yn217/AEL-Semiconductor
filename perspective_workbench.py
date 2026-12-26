@@ -22,7 +22,75 @@ CREATE TABLE IF NOT EXISTS results (
 CREATE TABLE IF NOT EXISTS summaries (
  scope TEXT NOT NULL, generation INTEGER NOT NULL, library TEXT NOT NULL, body TEXT NOT NULL,
  PRIMARY KEY(scope,generation,library));
+CREATE TABLE IF NOT EXISTS requeue_requests (
+ id TEXT PRIMARY KEY, scope TEXT NOT NULL, generation INTEGER NOT NULL, library TEXT NOT NULL,
+ occurrence TEXT NOT NULL, perspective TEXT NOT NULL, revision INTEGER NOT NULL,
+ after_attempt INTEGER NOT NULL, actor TEXT NOT NULL, reason TEXT NOT NULL, created REAL NOT NULL);
+CREATE INDEX IF NOT EXISTS requeue_scope ON requeue_requests(scope,generation,library,occurrence,perspective,revision);
 """
+
+
+def pending_requeues(db, scope, library_digest):
+    """Return requests still awaiting a newer result attempt."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='requeue_requests'").fetchone():
+        return set()
+    rows = db.execute('''SELECT DISTINCT q.occurrence,q.perspective,q.revision FROM requeue_requests q
+        WHERE q.scope=? AND q.generation=? AND q.library=? AND NOT EXISTS
+        (SELECT 1 FROM results r WHERE r.scope=q.scope AND r.generation=q.generation AND r.library=q.library
+         AND r.occurrence=q.occurrence AND r.perspective=q.perspective AND r.revision=q.revision
+         AND r.attempt>q.after_attempt)''',
+        (scope['coverageScopeId'], scope['generation'], library_digest))
+    return set(rows)
+
+
+def request_requeue(root, snapshot, profile, scope_id, generation, occurrence, perspective, actor, reason):
+    import security_confidentiality
+    import readonly_scope_cache
+    import time
+    import uuid
+    if not all(isinstance(s, str) and s.strip() and len(s) <= 500 for s in
+               (scope_id, occurrence, perspective, actor, reason)):
+        raise ValueError('scope, occurrence, perspective, actor and reason required')
+    _, scope = readonly_scope_cache.current_scope(root, snapshot, profile, scope_id)
+    if type(generation) is not int or scope['generation'] != generation:
+        raise ValueError('scope generation changed')
+    if not any(e['occurrenceId'] == occurrence for e in primary(scope)):
+        raise ValueError('occurrence outside scope')
+    path = security_confidentiality.check_relative_path(root, '.sael/coverage/perspectives.sqlite3')
+    for suffix in ('-wal', '-shm'):
+        security_confidentiality.check_relative_path(root, '.sael/coverage/perspectives.sqlite3' + suffix)
+    db = sqlite3.connect(path, timeout=30, isolation_level=None)
+    try:
+        db.executescript(SCHEMA)
+        db.execute('BEGIN IMMEDIATE')
+        _, current = readonly_scope_cache.current_scope(root, snapshot, profile, scope_id)
+        if (current['generation'], current['storeVersion']) != (scope['generation'], scope['storeVersion']):
+            raise ValueError('scope changed; reload')
+        key = (scope_id, scope['generation'])
+        row = db.execute('SELECT body FROM selections JOIN libraries USING(scope,generation,digest) '
+                         'WHERE scope=? AND generation=?', key).fetchone()
+        library = json.loads(row[0]) if row else model.common_library()
+        p = next((p for p in model.active_perspectives(library) if p['perspectiveId'] == perspective), None)
+        if not p:
+            raise ValueError('unknown active perspective')
+        digest, revision = model.library_digest(library), p['revision']
+        if (occurrence, perspective, revision) in pending_requeues(db, scope, digest):
+            db.execute('COMMIT')
+            return dict(status='ALREADY_QUEUED')
+        attempt = db.execute('SELECT COALESCE(MAX(attempt),0) FROM results WHERE scope=? AND generation=? '
+                             'AND library=? AND occurrence=? AND perspective=? AND revision=?',
+                             (*key, digest, occurrence, perspective, revision)).fetchone()[0]
+        request_id = 'RQ-' + uuid.uuid4().hex
+        db.execute('INSERT INTO requeue_requests VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                   (request_id, *key, digest, occurrence, perspective, revision, attempt, actor, reason, time.time()))
+        db.execute('COMMIT')
+        return dict(status='QUEUED', requestId=request_id, afterAttempt=attempt)
+    except Exception:
+        if db.in_transaction:
+            db.execute('ROLLBACK')
+        raise
+    finally:
+        db.close()
 
 
 def primary(scope):
@@ -165,7 +233,11 @@ def page(db, scope, offset=0, limit=50, perspective=None, chapter=None, ip=None,
             result = json.loads(body)
         rows.append(dict(occurrenceId=e['occurrenceId'], sourceId=e['sourceId'], locator=e.get('locator'),
                          perspectiveId=p['perspectiveId'], question=p['question'], result=result))
-    return dict(items=rows, total=total, nextOffset=offset + limit if offset + limit < total else None,
+    queued = pending_requeues(db, scope, digest) if db is not None else set()
+    for item in rows:
+        p = next(p for p in perspectives if p['perspectiveId'] == item['perspectiveId'])
+        item['queued'] = (item['occurrenceId'], p['perspectiveId'], p['revision']) in queued
+    return dict(items=rows, generation=scope['generation'], total=total, nextOffset=offset + limit if offset + limit < total else None,
                 overallExpected=model.expected_count(len(all_occurrences), library), filteredExpected=filtered_expected,
                 facets=facets,
                 expected=model.expected_count(len(occurrences), library), libraryDigest=digest, summary=summary,
