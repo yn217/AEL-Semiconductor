@@ -1,6 +1,6 @@
 const labels={not_assessed:'未評価',candidate:'候補',applicable:'適用',NA:'承認済み対象外',conflict:'競合'}
 
-export function setupVerificationPlan(button,{request,snapshot,openRequirement}){
+export function setupVerificationPlan(button,{request,snapshot,openRequirement,openPattern}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview verification-plan'
   dialog.setAttribute('aria-label','検証計画の観点一覧')
@@ -58,6 +58,24 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement})
               const p=document.createElement('p')
               p.textContent=ob.id+' · '+ob.applicability+' · '+(ob.reviewed?'承認確認済み':'要確認')+' · '+ob.reason
               detail.append(p)
+              const links=ob.patternLinks
+              if(links){
+                const note=document.createElement('p')
+                note.textContent='明示パタン参照 '+links.count+' 件（網羅性・実行合格は未判定）'
+                detail.append(note)
+                for(const pattern of links.patterns){
+                  const jump=document.createElement('button')
+                  jump.textContent=pattern.id+' · '+pattern.checkpointCount+' checkpoint'
+                  jump.disabled=!openPattern
+                  jump.onclick=()=>{dialog.close();openPattern(row.requirementId,pattern.id)}
+                  detail.append(jump)
+                }
+                if(links.count>links.patterns.length){
+                  const more=document.createElement('p')
+                  more.textContent='残り '+(links.count-links.patterns.length)+' 件はパタン一覧で確認してください。'
+                  detail.append(more)
+                }
+              }
             }
             showAssessment(detail,{request,snapshot,row,cell,signal:detailController.signal,
               onSaved:()=>page(cursor)})

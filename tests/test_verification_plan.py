@@ -11,6 +11,17 @@ from api_read import View
 
 
 class PlanTests(unittest.TestCase):
+    def test_pattern_links_are_explicit_profile_scoped_and_bounded(self):
+        patterns = [dict(id="P%02d" % i, profiles=["p"], lifecycle="draft",
+                         expected=[dict(obligationRefs=["O", "O"]), dict(obligationRefs=["O"])])
+                    for i in range(21)]
+        patterns.append(dict(id="OTHER", profiles=["q"], expected=[dict(obligationRefs=["O"])]))
+        links = verification_plan.pattern_links(SimpleNamespace(profile="p", by_kind={"VerificationPattern": patterns}))
+        self.assertEqual(links["O"]["count"], 21)
+        self.assertEqual(len(links["O"]["patterns"]), 20)
+        self.assertEqual(links["O"]["patterns"][0]["checkpointCount"], 2)
+        self.assertNotIn("missing", links)
+
     def test_only_reviewed_current_obligations_resolve_a_cell(self):
         req = dict(id="REQ-A", verificationScope="leaf", lifecycle="approved",
                    applicability=dict(profiles=["p"]), acceptance=[dict(id="AC-A")])

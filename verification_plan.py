@@ -10,7 +10,27 @@ from model_loader import approved_na
 VIEWPOINT_ORDER = tuple("FUNC BND CONC RES BP SEQ FSM RST ARB ERR CFG CDC RDC CLK PWR PERF END".split())
 
 
+def pattern_links(model):
+    """Index explicit checkpoint references only; a link does not prove coverage."""
+    links = {}
+    for pattern in model.by_kind.get("VerificationPattern", []):
+        if model.profile not in pattern.get("profiles", []) or pattern.get("lifecycle") == "deprecated":
+            continue
+        refs = {}
+        for checkpoint in pattern.get("expected", []):
+            for oid in set(checkpoint.get("obligationRefs", [])):
+                refs[oid] = refs.get(oid, 0) + 1
+        for oid, count in refs.items():
+            entry = links.setdefault(oid, dict(count=0, patterns=[]))
+            entry["count"] += 1
+            if len(entry["patterns"]) < 20:
+                entry["patterns"].append(dict(id=pattern["id"], lifecycle=pattern.get("lifecycle"),
+                                              checkpointCount=count))
+    return links
+
+
 def build(model):
+    linked = pattern_links(model)
     obligations = defaultdict(list)
     for ob in model.by_kind["VerificationObligation"]:
         if (ob["profileId"] == model.profile and ob.get("lifecycle") != "deprecated"
@@ -36,7 +56,8 @@ def build(model):
             confirmed = reviewed and (state == "applicable" or
                 (state == "NA" and bool(ob.get("reason", "").strip()) and approved_na(model, ob)))
             evidence.append(dict(id=ob["id"], applicability=state, reason=ob.get("reason", ""),
-                                 reviewed=bool(confirmed)))
+                                 reviewed=bool(confirmed),
+                                 patternLinks=linked.get(ob["id"], dict(count=0, patterns=[]))))
         states = {e["applicability"] for e in evidence if e["applicability"] != "undecided"}
         if not states:
             state = "not_assessed"

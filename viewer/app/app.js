@@ -2083,7 +2083,13 @@ planButton.textContent='検証計画'
 $('verification-commands').append(planButton)
 bindLazyButton(planButton,async()=>{
   const {setupVerificationPlan}=await import('../features/verification-plan/verification-plan.mjs')
-  setupVerificationPlan(planButton,{request:fetch,snapshot,openRequirement:async id=>{
+  setupVerificationPlan(planButton,{request:fetch,snapshot,openPattern:async(req,id)=>{
+    try{
+      if(snapshot.windowed&&!loaded.has(req))await fetchWindow(req,new AbortController().signal)
+      await openCatalogItem(req)
+      await selectCatalogPattern(id,req)
+    }catch(error){$('notice').textContent=error.message}
+  },openRequirement:async id=>{
     try{
       if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,new AbortController().signal)
       await openCatalogItem(id)
@@ -5495,7 +5501,7 @@ $('left-pattern').onclick=()=>{
   }
   render()
 }
-setupPatternCatalog($('pattern-catalog-open'),{snapshot,owner:()=>current?.id,select:async(id,owner)=>{
+async function selectCatalogPattern(id,owner){
   if(current?.id!==owner)return false
   cancelNavigation()
   const controller=new AbortController(), intent=navigation
@@ -5525,7 +5531,8 @@ setupPatternCatalog($('pattern-catalog-open'),{snapshot,owner:()=>current?.id,se
     pane.scrollTop+=card.getBoundingClientRect().top-pane.getBoundingClientRect().top
   })
   return true
-}})
+}
+setupPatternCatalog($('pattern-catalog-open'),{snapshot,owner:()=>current?.id,select:selectCatalogPattern})
 $('compare-preset').onchange=async e=>{
   const preset=comparePresets[e.target.value]
   if(!preset)return
