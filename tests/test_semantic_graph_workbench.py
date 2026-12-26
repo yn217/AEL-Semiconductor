@@ -59,3 +59,17 @@ class SemanticGraphWorkbenchTest(unittest.TestCase):
             self.assertTrue(frontier['summary']['truncated'])
             page = call('graph-exploration-page', dict(policy=dict(maxSteps=1), kind='frontier', limit=1))
             self.assertEqual(len(page['result']['frontier']), 1)
+            old_binding = workbench.references.scope_binding(scope)
+            scope['generation'] = 2
+            db = sqlite3.connect(directory / 'identity.sqlite3')
+            db.execute("UPDATE occurrences SET content_hash='new',text='Changed source'")
+            db.commit()
+            db.close()
+            self.assertTrue(any(b['binding'] == old_binding for b in call('graph-bindings', {})['bindings']))
+            preview = call('graph-rebase-preview', dict(sourceBinding=old_binding))
+            self.assertEqual(preview['staleEdges'], 2)
+            call('graph-rebase', dict(sourceBinding=old_binding, previewDigest=preview['previewDigest']))
+            page = call('graph-page', {})
+            self.assertTrue(all(e['reviewState'] == 'STALE' for e in page['edges']))
+            with self.assertRaises(ValueError):
+                call('graph-review-preview', dict(expectedDigest=page['digest'], edgeId='write', decision='CONFIRMED'))

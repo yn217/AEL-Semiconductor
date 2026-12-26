@@ -146,6 +146,29 @@ def atom_candidates(root, scope, run_id):
         store.db.close()
 
 
+def rebase(root, scope, previous):
+    """Retain old evidence and invalidate edges whose bound source no longer matches."""
+    members = {e.get('occurrenceId') for e in scope['entries']}
+    identity = wb.readonly(check_relative_path(root, '.sael/coverage/identity.sqlite3'))
+    try:
+        valid = set()
+        for eid, ev in previous['evidence'].items():
+            oid = ev['occurrenceId']
+            row = identity.execute('SELECT content_hash,text FROM occurrences WHERE occurrence_id=?', (oid,)).fetchone() \
+                if oid in members else None
+            if row and row[0] == ev['contentHash'] and row[1] is not None and \
+                    row[1][ev['start']:ev['start'] + len(ev['quote'])] == ev['quote']:
+                valid.add(eid)
+        edges = []
+        for edge in previous['graph']['edges']:
+            state = 'PROPOSED' if set(edge['evidenceRefs']) <= valid else 'STALE'
+            edges.append(dict(edge, previousReviewState=edge['reviewState'], reviewState=state, sourceStale=state == 'STALE'))
+        return dict(graph=dict(previous['graph'], edges=edges), evidence=previous['evidence'],
+                    binding=references.scope_binding(scope))
+    finally:
+        identity.close()
+
+
 def _prepare(root, scope, payload):
     if not isinstance(payload, dict) or not isinstance(payload.get('evidence'), list):
         raise ValueError('graph evidence required')
@@ -191,7 +214,8 @@ def action(root, scope, operation, actor, reason, payload):
     if operation in ('graph-preview', 'graph-save'):
         spec = payload.get('graph') if operation == 'graph-save' else payload
         prepared = _prepare(root, scope, spec)
-    elif operation not in ('graph-page', 'graph-history', 'graph-explore', 'graph-exploration-page', 'graph-review-preview', 'graph-review'):
+    elif operation not in ('graph-page', 'graph-history', 'graph-bindings', 'graph-rebase-preview', 'graph-rebase',
+                           'graph-explore', 'graph-exploration-page', 'graph-review-preview', 'graph-review'):
         raise ValueError('unknown graph operation')
     db = sqlite3.connect(path, timeout=30, isolation_level=None)
     try:
@@ -204,11 +228,33 @@ def action(root, scope, operation, actor, reason, payload):
             CREATE INDEX IF NOT EXISTS graph_edges_dst ON graph_edges(binding,version,dst,ordinal);
             CREATE TABLE IF NOT EXISTS graph_items(binding TEXT, version INTEGER, kind TEXT, id TEXT, body TEXT,
                 PRIMARY KEY(binding,version,kind,id));
+            CREATE TABLE IF NOT EXISTS graph_bindings(binding TEXT PRIMARY KEY, scope TEXT, snapshot TEXT, profile TEXT);
         ''')
         row = db.execute('SELECT version,digest FROM versions WHERE binding=? ORDER BY version DESC LIMIT 1',
                          (binding,)).fetchone()
         version = row[0] if row else 0
-        if operation in ('graph-preview', 'graph-save'):
+        if operation == 'graph-bindings':
+            rows = db.execute('SELECT binding,snapshot FROM graph_bindings WHERE scope=? AND profile=? '
+                'ORDER BY snapshot LIMIT 100', (scope['coverageScopeId'], scope['profileId'])).fetchall()
+            return dict(bindings=[dict(binding=b, snapshot=s) for b, s in rows])
+        if operation in ('graph-rebase-preview', 'graph-rebase'):
+            source = payload.get('sourceBinding')
+            authorized = db.execute('SELECT 1 FROM graph_bindings WHERE binding=? AND scope=? AND profile=?',
+                (source, scope['coverageScopeId'], scope['profileId'])).fetchone()
+            if not authorized or source == binding:
+                raise ValueError('previous graph binding unavailable')
+            old = db.execute('SELECT digest,body FROM versions WHERE binding=? ORDER BY version DESC LIMIT 1',
+                             (source,)).fetchone()
+            previous = json.loads(old[1])
+            if planner.digest(previous) != old[0]:
+                raise ValueError('previous graph digest mismatch')
+            updated = rebase(root, scope, previous)
+            token = planner.digest([source, old[0], updated, version, actor, reason])
+            if operation == 'graph-rebase-preview':
+                return dict(previewDigest=token, staleEdges=sum(e['reviewState'] == 'STALE' for e in updated['graph']['edges']))
+            if payload.get('previewDigest') != token:
+                raise ValueError('graph rebase preview changed')
+        elif operation in ('graph-preview', 'graph-save'):
             token = planner.digest([prepared, version, row[1] if row else None, actor, reason])
             if operation == 'graph-preview':
                 return dict(previewDigest=token, version=version, nodes=len(prepared['graph']['nodes']),
@@ -271,6 +317,8 @@ def action(root, scope, operation, actor, reason, payload):
                 raise ValueError('invalid graph review')
             if decision == 'CONFIRMED' and edge['origin'] not in ('EXPLICIT', 'DERIVED'):
                 raise ValueError('inferred edge cannot be confirmed as specification')
+            if decision == 'CONFIRMED' and (edge['reviewState'] == 'STALE' or edge.get('sourceStale')):
+                raise ValueError('stale edge requires new source evidence')
             edge['reviewState'] = decision
             updated = current
             token = planner.digest([row[1], updated, actor, reason])
@@ -283,9 +331,16 @@ def action(root, scope, operation, actor, reason, payload):
             latest = db.execute('SELECT MAX(version) FROM versions WHERE binding=?', (binding,)).fetchone()[0] or 0
             if latest != version:
                 raise ValueError('graph changed concurrently')
+            if operation == 'graph-rebase':
+                latest_source = db.execute('SELECT digest FROM versions WHERE binding=? ORDER BY version DESC LIMIT 1',
+                                           (source,)).fetchone()
+                if not latest_source or latest_source[0] != old[0]:
+                    raise ValueError('source graph changed concurrently')
             digest = planner.digest(updated)
             db.execute('INSERT INTO versions VALUES (?,?,?,?,?,?)',
                        (binding, version + 1, digest, json.dumps(updated, ensure_ascii=False), actor, reason))
+            db.execute('INSERT OR IGNORE INTO graph_bindings VALUES (?,?,?,?)',
+                       (binding, scope['coverageScopeId'], scope['snapshotId'], scope['profileId']))
             for ordinal, edge in enumerate(updated['graph']['edges']):
                 db.execute('INSERT INTO graph_edges VALUES (?,?,?,?,?,?)', (binding, version + 1, ordinal,
                     edge['fromNodeId'], edge['toNodeId'], json.dumps(edge, ensure_ascii=False)))

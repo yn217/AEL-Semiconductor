@@ -125,7 +125,7 @@ def index(graph):
 
 
 def _live(e):
-    return e["reviewState"] not in ("REJECTED", "STALE")
+    return e["reviewState"] not in ("REJECTED", "STALE") and not e.get('sourceStale', False)
 
 
 def obligations(graph, scopes, revision, exclusions=None):
