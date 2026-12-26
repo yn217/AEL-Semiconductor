@@ -117,6 +117,8 @@ def _check_reset(b, p, c):
     pr, cr = p.get("resetRefs"), c.get("resetRefs")
     if pr and cr and set(pr) != set(cr):
         return _finding(b, "reset", MISMATCH, "reset_differs")
+    if bool(pr) != bool(cr):
+        return _finding(b, "reset", UNKNOWN, "reset_reference_unknown")
     pa, ca = p.get("resetActiveLow"), c.get("resetActiveLow")
     if pa is not None and ca is not None and pa != ca:
         return _finding(b, "reset", MISMATCH, "reset_polarity_differs")
@@ -131,10 +133,12 @@ def _check_reset(b, p, c):
 
 
 def _check_dependency(b, p, c):
-    resolved = set(p.get("resolvedRefs") or ()) | set(c.get("resolvedRefs") or ())
-    unresolved = sorted({x for e in (p, c) for x in e.get("dependencyRefs") or ()} - resolved)
+    unresolved = sorted({x for e in (p, c) for x in
+                         set(e.get("dependencyRefs") or ()) - set(e.get("resolvedRefs") or ())})
     if unresolved:
         return _finding(b, "dependency", UNKNOWN, "dependency_unresolved", unresolved=unresolved)
+    if any(e.get("dependencyRefs") is None for e in (p, c)):
+        return _finding(b, "dependency", UNKNOWN, "dependency_inventory_unknown")
     return _finding(b, "dependency", OK, "dependencies_resolved")
 
 

@@ -184,8 +184,23 @@ class ResetDependencyTest(BindingTest):
     def test_unresolved_dependency_not_ok(self):
         r = self.ev(c=ep("c", "in", dependencyRefs=["ip_rel_9"]))
         self.assertEqual(check(r, "dependency")["status"], "unknown")
-        r = self.ev(c=ep("c", "in", dependencyRefs=["ip_rel_9"], resolvedRefs=["ip_rel_9"]))
+        r = self.ev(p=ep("p", "out", dependencyRefs=[]),
+                    c=ep("c", "in", dependencyRefs=["ip_rel_9"], resolvedRefs=["ip_rel_9"]))
         self.assertEqual(check(r, "dependency")["status"], "ok")
+
+    def test_dependency_inventory_is_endpoint_scoped(self):
+        self.assertEqual(check(self.ev(), "dependency")["status"], "unknown")
+        p = ep("p", "out", dependencyRefs=["IP-A"], resolvedRefs=[])
+        c = ep("c", "in", dependencyRefs=[], resolvedRefs=["IP-A"])
+        self.assertEqual(check(self.ev(p=p, c=c), "dependency")["status"], "unknown")
+        p["resolvedRefs"] = ["IP-A"]
+        self.assertEqual(check(self.ev(p=p, c=c), "dependency")["status"], "ok")
+
+    def test_one_sided_reset_reference_is_unknown(self):
+        common = dict(resetPolarity="active_low", resetKind="sync")
+        p = ep("p", "out", resetRefs=["rst_a"], **common)
+        c = ep("c", "in", **common)
+        self.assertEqual(check(self.ev(p=p, c=c), "reset")["status"], "unknown")
 
     def test_two_ip_synthetic_ok_and_ng_pairs(self):
         good = {"resetRefs": ["rst_n"], "resetActiveLow": True}
