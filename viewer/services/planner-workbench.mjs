@@ -79,6 +79,12 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<option>DISMISS</option><option>NEEDS_CONTEXT</option></select> '+
     '<button data-cmp-review-preview>レビュー確認</button> <button data-cmp-review-save disabled>レビュー保存</button>'+
     '<pre data-cmp-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>抽出漏れレビュー</summary>'+
+    '<p>実行台帳の状態を取得し、担当と理由を入力してください。盲検入力の外部環境は未検証です。</p>'+
+    '<select data-gap-op><option value="gap-create">レビュー計画作成</option><option value="gap-page">義務一覧</option>'+
+    '<option value="gap-input">レビュー入力生成</option><option value="gap-submit">レビュー結果登録</option>'+
+    '<option value="gap-transition">指摘状態変更</option></select> <button data-gap-run>実行</button>'+
+    '<textarea data-gap-payload rows="8" style="width:100%"></textarea><pre data-gap-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -87,6 +93,20 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   let negativeRequest=null
   let passDigest=null
   let cmpRequest=null,cmpOffset=0,cmpTotal=0
+  $('[data-gap-payload]').value=JSON.stringify({policy:{policyVersion:'1',modes:['BLIND_REVIEW','REVERSE_REVIEW'],
+    perspectives:['REV-001','REV-002','REV-004']}},null,2)
+  $('[data-gap-run]').onclick=async()=>{
+    try{
+      const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
+      if(!task||!runDigest||!actor||!reason)throw Error('実行台帳の状態取得、担当、理由が必要です')
+      const operation=$('[data-gap-op]').value,payload=JSON.parse($('[data-gap-payload]').value)
+      const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
+        'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({
+        snapshot:snapshot.snapshotId,task,operation,actor,reason,shardDigest:runDigest,payload})})
+      const body=await res.json();if(!res.ok)throw Error(body.message||'レビュー操作に失敗しました')
+      $('[data-gap-result]').textContent=JSON.stringify(body.data,null,2)
+    }catch(e){$('[data-gap-result]').textContent=e.message}
+  }
   async function cmpAction(operation){
     try{
       const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()

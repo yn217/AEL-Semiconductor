@@ -1,10 +1,40 @@
 import sqlite3
 import unittest
+import tempfile
+from pathlib import Path
 
 import review_workbench as rw
 
 
 class ReviewWorkbenchTest(unittest.TestCase):
+    def test_real_source_is_bound_to_review_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / '.sael' / 'coverage'
+            folder.mkdir(parents=True)
+            identity = sqlite3.connect(folder / 'identity.sqlite3')
+            identity.execute('CREATE TABLE occurrences(occurrence_id TEXT,content_hash TEXT,text TEXT)')
+            identity.execute('INSERT INTO occurrences VALUES (?,?,?)', ('O', 'hash', 'reset rule'))
+            identity.commit()
+            identity.close()
+            db = sqlite3.connect(':memory:', isolation_level=None)
+            db.execute('CREATE TABLE results(task_id TEXT,key TEXT,digest TEXT,payload TEXT)')
+            shard = {'plan': {'scopeDigest': 's', 'snapshotId': 'v', 'profileId': 'p',
+                'expected': [{'occurrenceId': 'O', 'perspectiveId': 'P', 'revision': 1}]},
+                'occurrenceRefs': {'O': {'digest': 'hash', 'status': 'available'}}}
+            plan = rw.action(tmp, shard, db, 'gap-create', 'author', 'test', {'policy': {
+                'policyVersion': '1', 'modes': ['BLIND_REVIEW'], 'perspectives': ['REV-004']}})
+            page = rw.action(tmp, shard, db, 'gap-page', 'author', 'test', {'planId': plan['id']})
+            ob = page['obligations'][0]
+            args = {'planId': plan['id'], 'obligationId': ob['reviewObligationId']}
+            pkg = rw.action(tmp, shard, db, 'gap-input', 'author', 'test', args)
+            self.assertEqual(pkg['source']['text'], 'reset rule')
+            result = {'reviewObligationId': ob['reviewObligationId'], 'mode': ob['mode'],
+                'occurrenceId': 'O', 'reviewPerspectiveId': 'REV-004', 'inputDigest': pkg['inputDigest'],
+                'result': 'NO_FINDING', 'findings': [], 'checkedTargets': ['reset'], 'method': 'manual',
+                'evidenceRefs': [pkg['source']['locatorRef']], 'limitations': 'local'}
+            self.assertEqual(rw.action(tmp, shard, db, 'gap-submit', 'reviewer', 'test',
+                                       dict(args, result=result))['status'], 'SAVED')
+
     def test_blind_review_and_conflicting_replay(self):
         db = sqlite3.connect(':memory:', isolation_level=None)
         db.execute('CREATE TABLE results(task_id TEXT,key TEXT,digest TEXT)')

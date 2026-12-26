@@ -53,9 +53,99 @@ def prepare_input(db, plan_id, obligation_id, source, requirements=(), context=(
     if not review.check_blind_isolation(package):
         raise ValueError('blind input contains prior results')
     package['isolation'] = 'UNVERIFIED' if ob['mode'] == 'BLIND_REVIEW' else 'NOT_APPLICABLE'
-    db.execute('INSERT OR REPLACE INTO gap_review_inputs VALUES (?,?,?)',
+    existing = db.execute('SELECT body FROM gap_review_inputs WHERE id=?', (obligation_id,)).fetchone()
+    if existing and json.loads(existing[0])['inputDigest'] != package['inputDigest']:
+        raise ValueError('review input already fixed')
+    db.execute('INSERT OR IGNORE INTO gap_review_inputs VALUES (?,?,?)',
                (obligation_id, plan_id, json.dumps(package, ensure_ascii=False)))
     return package
+
+
+def action(root, shard, db, operation, actor, reason, payload):
+    import planner_workbench as wb
+    import run_workbench as runs
+    from security_confidentiality import check_relative_path
+
+    if not isinstance(payload, dict):
+        raise ValueError('review parameters required')
+    if operation == 'gap-create':
+        plan = create_plan(db, shard, payload['policy'], actor)
+        return dict(id=plan['id'], expected=len(plan['obligations']))
+    row = db.execute('SELECT body FROM gap_review_plans WHERE id=?', (payload.get('planId'),)).fetchone()
+    if not row:
+        raise ValueError('review plan unavailable')
+    plan = json.loads(row[0])
+    current = planner.digest([list(r) for r in db.execute('SELECT task_id,key,digest FROM results ORDER BY task_id,key')])
+    stale = plan['basis']['scopeDigest'] != shard['plan']['scopeDigest'] or plan['basis']['resultsDigest'] != current
+    if operation == 'gap-page':
+        offset, limit = payload.get('offset', 0), payload.get('limit', 50)
+        if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
+            raise ValueError('invalid page')
+        statuses = {r[0]: json.loads(r[1])['result'] for r in db.execute('SELECT id,body FROM gap_review_results')}
+        return dict(id=plan['id'], stale=stale, total=len(plan['obligations']),
+                    obligations=[dict(o, state=statuses.get(o['reviewObligationId'], 'UNPROCESSED'))
+                                 for o in plan['obligations'][offset:offset + limit]],
+                    findings=[dict(id=r[0], obligationId=r[1], **json.loads(r[2])) for r in db.execute(
+                        'SELECT id,obligation_id,body FROM gap_review_findings ORDER BY id LIMIT 100')])
+    if stale:
+        raise ValueError('review plan is stale')
+    if operation == 'gap-transition':
+        return transition(db, payload['findingId'], payload['state'], actor, reason)
+    ident = payload.get('obligationId')
+    ob = next((o for o in plan['obligations'] if o['reviewObligationId'] == ident), None)
+    if not ob:
+        raise ValueError('review obligation unavailable')
+    ref = shard['occurrenceRefs'].get(ob['occurrenceId']) or {}
+    path = check_relative_path(root, '.sael/coverage/identity.sqlite3')
+    for suffix in ('-wal', '-shm'):
+        check_relative_path(root, '.sael/coverage/identity.sqlite3' + suffix)
+    identity = wb.readonly(path)
+    try:
+        source = identity.execute('SELECT text FROM occurrences WHERE occurrence_id=? AND content_hash=?',
+                                  (ob['occurrenceId'], ref.get('digest'))).fetchone()
+    finally:
+        identity.close()
+    if not source or source[0] is None or ref.get('status') != 'available':
+        raise ValueError('source unavailable')
+    locator = runs.locator_ref(ob['occurrenceId'], ref)
+    source_data = dict(occurrenceId=ob['occurrenceId'], digest=ref['digest'], text=source[0], locatorRef=locator,
+                       extractionPerspectiveId=ob['extractionPerspectiveId'],
+                       extractionPerspectiveRevision=ob['extractionPerspectiveRevision'])
+    if operation == 'gap-input':
+        requirements = []
+        for result in db.execute('SELECT payload FROM results'):
+            record = json.loads(result[0]).get('outputRecord') or {}
+            if record.get('occurrenceId') == ob['occurrenceId'] and record.get('perspectiveId') == ob['extractionPerspectiveId']:
+                requirements.extend(record.get('requirements', []))
+        context = []
+        for target in ref.get('requires', []):
+            related = shard['occurrenceRefs'].get(target['occurrenceId']) or {}
+            if related.get('status') != 'available':
+                if target.get('required'):
+                    raise ValueError('required review context unavailable')
+                continue
+            identity = wb.readonly(path)
+            try:
+                row = identity.execute('SELECT text FROM occurrences WHERE occurrence_id=? AND content_hash=?',
+                                       (target['occurrenceId'], related.get('digest'))).fetchone()
+            finally:
+                identity.close()
+            if not row or row[0] is None:
+                if target.get('required'):
+                    raise ValueError('required review context unavailable')
+                continue
+            context.append(dict(occurrenceId=target['occurrenceId'], digest=related['digest'], text=row[0]))
+        return prepare_input(db, plan['id'], ident, source_data, requirements=requirements, context=context)
+    if operation == 'gap-submit':
+        row = db.execute('SELECT body FROM gap_review_inputs WHERE id=? AND plan_id=?', (ident, plan['id'])).fetchone()
+        if not row:
+            raise ValueError('review input unavailable')
+        package = json.loads(row[0])
+        if package['source'] != source_data:
+            raise ValueError('source changed')
+        result = payload['result']
+        return dict(status=record_result(db, ob, package, result, {locator}))
+    raise ValueError('unknown review operation')
 
 
 def record_result(db, obligation, package, result, evidence_ids):
