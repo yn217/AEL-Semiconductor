@@ -44,6 +44,14 @@ def rules(diags):
 
 
 class FsmContractTest(unittest.TestCase):
+    def test_wide_encoding_check_uses_value_bit_length(self):
+        records = good()
+        records[1]['encoding']['width'] = 10**9
+        records[2]['encoding']['width'] = 10**9
+        summary, diags = check_fsm_candidates(records)
+        self.assertEqual(diags, [])
+        self.assertEqual(summary['FSM-A']['initialState'], 'S-IDLE')
+
     def test_valid_records_leave_unknowns_unresolved(self):
         summary, diags = check_fsm_candidates(good())
         self.assertEqual(diags, [])

@@ -499,7 +499,7 @@ def check_fsm_records(records):
             if enc["status"] != "defined":
                 continue
             value, width = int(enc["value"]), enc["width"]
-            if value >= 1 << width:
+            if value.bit_length() > width:
                 emit("FSM-ENC", state["id"], "Encoding does not fit its width")
             if fsm["stateType"] == "onehot" and bin(value).count("1") != 1:
                 emit("FSM-ENC", state["id"], "One-hot encoding must have exactly one bit set")
