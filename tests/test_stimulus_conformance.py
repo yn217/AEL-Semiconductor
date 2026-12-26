@@ -30,6 +30,20 @@ class StimulusConformanceTest(unittest.TestCase):
         self.assertEqual(evaluate(case("accept", None))["status"], "unknown")
         self.assertEqual(evaluate(case("accept", "rejected"))["status"], "mismatch")
         self.assertEqual(evaluate(case("accept", "timeout"))["status"], "unknown")
+        self.assertEqual(evaluate(case("present", "rejected"))["status"], "matched")
+
+    def test_explicit_dependency_order_is_checked(self):
+        c = case("present", None)
+        first = dict(c['plan'][0], id='A', edge=2)
+        second = dict(c['plan'][0], id='B', edge=1, dependsOn=['A'])
+        c['plan'] = [first, second]
+        c['observations'].append(dict(c['observations'][0], edge=2))
+        self.assertEqual(evaluate(c)['status'], 'mismatch')
+        first['edge'], second['edge'] = 1, 2
+        self.assertEqual(evaluate(c)['status'], 'matched')
+        second['domain'] = 'other'
+        c['observations'].append(dict(c['observations'][0], edge=2, domain='other'))
+        self.assertEqual(evaluate(c)['status'], 'unknown')
 
     def test_out_of_order_stimulus_is_not_matched(self):
         self.assertEqual(evaluate(case("present", None, obs_edge=2))["status"], "unknown")
