@@ -1,0 +1,81 @@
+// Navigation uses existing viewer commands. Opening a workspace never records a decision.
+export const workflows=[
+  {id:'WF01',name:'仕様作成',scenarios:[1,2],next:['WF02','WF03']},
+  {id:'WF02',name:'仕様レビュー',scenarios:[3,17],next:['WF01','WF03','WF04']},
+  {id:'WF03',name:'仕様漏れ探索',scenarios:[3,4,5],next:['WF01','WF02','WF04','WF05']},
+  {id:'WF04',name:'RTL確認',scenarios:[6,7,8],next:['WF01','WF03','WF05','WF08']},
+  {id:'WF05',name:'検証計画',scenarios:[9,10],next:['WF03','WF06']},
+  {id:'WF06',name:'検証実装確認',scenarios:[11,12],next:['WF05','WF07']},
+  {id:'WF07',name:'検証結果分析',scenarios:[13,14],next:['WF01','WF04','WF05','WF06','WF08']},
+  {id:'WF08',name:'受入・変更レビュー',scenarios:[15,16,18,19,20],next:[]}
+]
+export const scenarios=[
+  ['新規IPの仕様書を作成する','上位仕様と制約を確認し、要求の draft と未決事項を残す。',[['仕様原文','index-preview-open']]],
+  ['既存IPの仕様書とRTLを取り込む','原本を登録し、仕様と RTL の版を確認する。',[['プロジェクト','project-open'],['仕様とRTL','mode-spec']]],
+  ['仕様の未定義条件を発見する','未定義と到達不能を分けて原文を確認する。',[['決定表','decision-preview-open'],['原文マップ','source-map-open']]],
+  ['同時動作の仕様漏れを発見する','同時動作と例外の根拠を確認する。',[['動作組合せ','interaction-preview-open']]],
+  ['複数サイクル動作の矛盾を発見する','順序と観測時点を確認する。',[['動作組合せ','interaction-preview-open']]],
+  ['仕様に対応するRTLを確認する','要求から関連 RTL の範囲と根拠を確認する。',[['仕様とRTL','mode-spec']]],
+  ['RTLから仕様を逆引きする','選択した RTL の関連要求を確認する。',[['仕様とRTL','mode-spec']]],
+  ['RTLの実装漏れを発見する','未リンクと意味的不一致を分ける。',[['仕様とRTL','mode-spec'],['原子要求レビュー','atomic-review-open']]],
+  ['仕様から検証項目を抽出する','仕様に基づく検証義務と期待値を確認する。',[['検証パタン','mode-verification']]],
+  ['検証パタンの抜け漏れを確認する','未検証の義務を確認する。',[['網羅性','coverage-dashboard-open'],['検証パタン','mode-verification']]],
+  ['検証パタンとUVMを照合する','刺激、観測、判定を確認する。',[['検証パタン','mode-verification']]],
+  ['SVA・Checkerの不足を確認する','Checker と期待する判定を確認する。',[['SVA を比較','right-sva']]],
+  ['シミュレーションFAILを解析する','実測と期待値、実行版を確認する。',[['検証結果','mode-results']]],
+  ['カバレッジ不足の原因を確認する','不足の軸と残件を確認する。',[['網羅性','coverage-dashboard-open']]],
+  ['仕様変更の影響を調査する','変更範囲と失効する証跡を確認する。',[['版の比較','diff-open']]],
+  ['RTL変更による再検証対象を抽出する','影響する要求と検証対象を確認する。',[['版の比較','diff-open']]],
+  ['AIに判断させ、その根拠を確認する','AI 候補の根拠を確認し、人間判断を分離する。',[['AI判断','ai-open'],['AIタスク計画','ai-planner-open']]],
+  ['IPの検証完了・受入を判断する','Gate と未完了事項を確認する。',[['網羅性','coverage-dashboard-open'],['人間レビュー','human-review-open']]],
+  ['複数IP間の仕様整合性を確認する','IP 別の観点と関連仕様を確認する。',[['IP別観点','ip-perspective-open']]],
+  ['中断した作業を再開する','保存済みの選択と版を照合して再開する。',[['前回の続き','resume-work']]]
+].map(([name,goal,actions],i)=>({id:'SC-'+String(i+1).padStart(2,'0'),number:i+1,name,goal,actions}))
+
+export function setupWorkflowNavigator(button){
+  const d=document.createElement('dialog');d.className='decision-preview'
+  d.style.cssText='width:min(900px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
+  d.setAttribute('aria-label','作業ナビゲーション')
+  d.innerHTML='<header><strong>作業ナビゲーション</strong> <button data-close>閉じる</button></header>'+
+    '<p>工程は任意の順序で開始できます。操作は既存の比較画面を開きます。</p>'+
+    '<label>工程 <select data-workflow></select></label> <label>作業 <select data-scenario></select></label>'+
+    '<section data-description></section><section data-actions></section><nav data-next></nav>'
+  document.body.append(d)
+  const $=s=>d.querySelector(s), wf=$('[data-workflow]'), sc=$('[data-scenario]')
+  function option(select,id,label){const o=document.createElement('option');o.value=id;o.textContent=label;select.append(o)}
+  option(wf,'all','全工程')
+  workflows.forEach(w=>option(wf,w.id,w.id+' '+w.name))
+  function selectScenario(number){
+    sc.replaceChildren()
+    const w=workflows.find(x=>x.id===wf.value)
+    for(const s of scenarios.filter(s=>!w||w.scenarios.includes(s.number)))option(sc,s.number,s.id+' '+s.name)
+    if(number&&[...sc.options].some(o=>o.value===String(number)))sc.value=String(number)
+    render()
+  }
+  function render(){
+    const s=scenarios.find(x=>x.number===Number(sc.value))
+    const desc=$('[data-description]'), actions=$('[data-actions]'), next=$('[data-next]')
+    desc.replaceChildren();actions.replaceChildren();next.replaceChildren()
+    if(!s)return
+    const p=document.createElement('p');p.textContent=s.goal;desc.append(p)
+    for(const [label,id] of s.actions){
+      const target=id==='resume-work'?document.querySelector('[data-resume]'):
+        id==='right-sva'?document.getElementById('right-kind'):document.getElementById(id), b=document.createElement('button')
+      b.textContent=label;b.disabled=!target||target.disabled||target.hidden
+      if(b.disabled)b.title='現在の対象では利用できません'
+      b.onclick=()=>{d.close()
+        if(id==='right-sva'){target.value='sva';target.dispatchEvent(new Event('change',{bubbles:true}))}
+        else target.click()
+      }
+      actions.append(b,document.createTextNode(' '))
+    }
+    const w=workflows.find(x=>x.id===wf.value)
+    for(const id of w?.next||[]){
+      const n=workflows.find(x=>x.id===id), b=document.createElement('button')
+      b.textContent=n.name;b.onclick=()=>{wf.value=id;selectScenario()};next.append(b)
+    }
+  }
+  wf.onchange=()=>selectScenario();sc.onchange=render
+  $('[data-close]').onclick=()=>d.close()
+  button.onclick=()=>{selectScenario();d.showModal()}
+}

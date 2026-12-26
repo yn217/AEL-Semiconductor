@@ -63,5 +63,4 @@ export function setupSourceMap(button,{request,snapshot}){
   $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-50);load()}
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
   button.onclick=()=>{d.showModal();load()}
-  button.onclick()
 }

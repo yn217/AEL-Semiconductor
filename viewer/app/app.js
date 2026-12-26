@@ -1686,6 +1686,10 @@ const workModes=setupWorkModes($('work-mode'),$('work-area'),kind=>{
   selectRightKind(view?.kind||kind,true)
   if(view&&!$('verification').hidden)$('verification').scrollTop=view.scroll
 })
+bindLazyButton($('workflow-navigator-open'),async()=>{
+  const {setupWorkflowNavigator}=await import('../components/workflow-navigator.mjs')
+  setupWorkflowNavigator($('workflow-navigator-open'))
+},error=>{$('notice').textContent=error.message})
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId},{
   positions(){
     const result={}
@@ -2081,24 +2085,30 @@ perspectiveButton.textContent='抽出観点'
 coverageButton.before(perspectiveButton)
 const ipPerspectiveButton=document.createElement('button')
 ipPerspectiveButton.textContent='IP別観点'
+ipPerspectiveButton.id='ip-perspective-open'
 perspectiveButton.before(ipPerspectiveButton)
 const atomicButton=document.createElement('button')
 atomicButton.textContent='原子要求レビュー'
+atomicButton.id='atomic-review-open'
 ipPerspectiveButton.before(atomicButton)
 const originButton=document.createElement('button')
 originButton.textContent='要求出自'
 atomicButton.before(originButton)
 const plannerButton=document.createElement('button')
 plannerButton.textContent='AIタスク計画'
+plannerButton.id='ai-planner-open'
 originButton.before(plannerButton)
 const dashboardButton=document.createElement('button')
 dashboardButton.textContent='網羅性ダッシュボード'
+dashboardButton.id='coverage-dashboard-open'
 plannerButton.before(dashboardButton)
 const sourceMapButton=document.createElement('button')
 sourceMapButton.textContent='原文 Coverage Map'
+sourceMapButton.id='source-map-open'
 dashboardButton.before(sourceMapButton)
 const humanReviewButton=document.createElement('button')
 humanReviewButton.textContent='人間レビュー'
+humanReviewButton.id='human-review-open'
 sourceMapButton.before(humanReviewButton)
 bindLazyButton(humanReviewButton,async()=>{
   const {setupHumanReview}=await import('../services/human-review.mjs')

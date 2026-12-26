@@ -110,5 +110,4 @@ export function setupCoverageDashboard(button,{request,snapshot}){
   $('[data-refresh]').onclick=load
   scope.onchange=()=>{history=[];state={mode:'overview'};load()}
   button.onclick=()=>{dialog.showModal();load()}
-  button.onclick()
 }

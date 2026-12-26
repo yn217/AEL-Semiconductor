@@ -74,5 +74,5 @@ export function setupHumanReview(button,{request,snapshot}){
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
   $('[data-close]').onclick=()=>d.close()
   d.addEventListener('close',()=>{seq++;clear()})
-  button.onclick=()=>{d.showModal();load()};button.onclick()
+  button.onclick=()=>{d.showModal();load()}
 }
