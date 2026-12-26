@@ -10,6 +10,26 @@ from task_dispatch_budget import TaskDispatchBudget
 
 
 class TaskDispatchBudgetTests(unittest.TestCase):
+    def test_output_reservations_and_unknown_history(self):
+        from task_dispatch_budget import TaskBudgetExhausted
+        task = SimpleNamespace(task_id="TASK-1", snapshot_id="SNAP-1", profile_id="default")
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "budget.sqlite"
+            budget = TaskDispatchBudget(path, None, 100)
+            budget.reserve(task, 2, 60)
+            with self.assertRaises(TaskBudgetExhausted):
+                budget.reserve(task, 1, 50)
+            self.assertEqual(budget.status(task)["reserved"], 2)
+            self.assertEqual(budget.status(task)["outputTokens"]["remaining"], 40)
+            with self.assertRaises(TaskBudgetExhausted):
+                TaskDispatchBudget(path, None, 30).reserve(task, 1, 1)
+            with self.assertRaises(TaskBudgetExhausted):
+                TaskDispatchBudget(path, None, 200).reserve(task, 1, 1)
+            other = SimpleNamespace(task_id="TASK-2", snapshot_id="SNAP-1", profile_id="default")
+            TaskDispatchBudget(path, None).reserve(other)
+            with self.assertRaises(TaskBudgetExhausted):
+                budget.reserve(other, 1, 1)
+
     def test_schedulers_drain_started_work_without_submitting_entire_plan(self):
         from serve import bounded_assignments, provider_ordered_batches, stop_on_task_budget
         from task_dispatch_budget import TaskBudgetExhausted

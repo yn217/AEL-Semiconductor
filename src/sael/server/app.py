@@ -745,7 +745,9 @@ class SnapshotTaskAdapter:
         if self._budget is not None:
             task = args[0] if args else kwargs["task"]
             # Reserve the maximum number of HTTP attempts, including retries.
-            self._budget.reserve(task, 1 + getattr(self._adapter, "max_retries", 0))
+            attempts = 1 + getattr(self._adapter, "max_retries", 0)
+            tokens = getattr(self._adapter, "max_output_tokens", None)
+            self._budget.reserve(task, attempts, tokens * attempts if type(tokens) is int and tokens > 0 else None)
         return self._adapter.generate(*args, **kwargs)
 
 
@@ -816,8 +818,10 @@ class State:
         import os
         from task_dispatch_budget import TaskDispatchBudget
         request_limit = os.environ.get("SAEL_MAX_TASK_REQUESTS")
+        output_limit = os.environ.get("SAEL_MAX_TASK_OUTPUT_TOKENS")
         self.task_dispatch_budget = TaskDispatchBudget(
-            self.task_cache, int(request_limit) if request_limit is not None else None)
+            self.task_cache, int(request_limit) if request_limit is not None else None,
+            int(output_limit) if output_limit is not None else None)
         with closing(connect_cache(self.task_cache)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS rtl_jobs (job_id TEXT PRIMARY KEY, updated REAL NOT NULL, payload TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS rtl_job_plans (job_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
@@ -1963,7 +1967,7 @@ class State:
             if budget_stopped.is_set():
                 failed = [ref for index, assignment in enumerate(plan.assignments) if index not in results
                           for ref in assignment.slices]
-                diagnostics.append("provider request budget exhausted; create a new task to continue")
+                diagnostics.append("provider dispatch budget exhausted or unknown; create a new task to continue")
             reports = [results[i] for i in sorted(results)]
             data = {"taskId": task.task_id, "snapshotId": task.snapshot_id, "profileId": task.profile_id,
                 "baselineSnapshotId": json.loads(task.preamble)["baselineSnapshotId"],
@@ -2069,7 +2073,7 @@ class State:
                     proposals.extend(result["proposals"][:200-len(proposals)]); unresolved.extend(result["unresolved"])
                 except TaskBudgetExhausted:
                     failed.extend(ref for item in plan.assignments[index:] for ref in item.slices)
-                    diagnostics.append("provider request budget exhausted; create a new task to continue")
+                    diagnostics.append("provider dispatch budget exhausted or unknown; create a new task to continue")
                     break
                 except Exception as exc:
                     failed.extend(assignment.slices); diagnostics.append(f"checkpoint assignment {index + 1} failed validation or transport: {type(exc).__name__}: {exc}")
@@ -2201,7 +2205,7 @@ class State:
             if budget_stopped.is_set():
                 failed = [ref for index, assignment in enumerate(plan.assignments) if index not in results
                           for ref in assignment.slices]
-                diagnostics.append("provider request budget exhausted; create a new task to continue")
+                diagnostics.append("provider dispatch budget exhausted or unknown; create a new task to continue")
             reviews = [results[k] for k in sorted(results)]
             if failed or plan.unprocessed: verdict = "insufficient"
             elif any(item["verdict"] == "contradicted" for item in reviews): verdict = "contradicted"
@@ -2331,7 +2335,7 @@ class State:
                         current = self.task_jobs.get(job_id)
                         if current: current.update(data=partial, message="途中候補を確認できます")
             if budget_stopped.is_set():
-                diagnostics.append("provider request budget exhausted; create a new task to continue")
+                diagnostics.append("provider dispatch budget exhausted or unknown; create a new task to continue")
             remaining_refs = tuple(chain(plan.unprocessed,
                 (ref for index, assignment in enumerate(plan.assignments) if index not in finished
                  for ref in partial_refs.get(index, assignment.slices))))
@@ -2578,7 +2582,7 @@ class State:
                 canceled = True
             if budget_stopped.is_set():
                 canceled = True
-                diagnostics.append("provider request budget exhausted; create a new task to continue")
+                diagnostics.append("provider dispatch budget exhausted or unknown; create a new task to continue")
             with self.task_lock:
                 current = self.task_jobs.get(job_id)
                 if current and current.get("_cancelRequested") and len(state["finished"]) < len(plan.assignments):
@@ -3017,7 +3021,7 @@ class State:
                 stale = self.task_jobs[job_id].get("_staleRequested", False)
             if canceled:
                 if budget_stopped.is_set():
-                    diagnostics.append("provider request budget exhausted; create a new task to continue")
+                    diagnostics.append("provider dispatch budget exhausted or unknown; create a new task to continue")
                 # Failed assignments are already represented by failed, including
                 # truncated ranges. Only append the untouched suffix once.
                 remaining = tuple(dict.fromkeys(chain(plan.unprocessed, failed_ranges(),

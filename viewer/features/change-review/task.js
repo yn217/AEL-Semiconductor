@@ -105,6 +105,11 @@ export function setupTaskRunner(snapshot, getCurrent, reviewCandidate){
         ' · 残り '+(budget.remaining===null?'上限なし':budget.remaining.toLocaleString())+
         ' · 割当 '+budget.plannedAssignments.toLocaleString()+
         ' · 最大予約数 '+(budget.maximumReservations===null?'未確定':budget.maximumReservations.toLocaleString())
+      if(budget.outputTokens){
+        const t=budget.outputTokens
+        note.textContent+=' · 出力トークン予約 '+t.reserved.toLocaleString()+'/'+t.limit.toLocaleString()+
+          (t.unknown?'（過去の予約量不明）':'')
+      }
       if(budget.remaining!==null&&budget.maximumReservations!==null&&budget.maximumReservations>budget.remaining){
         note.textContent+=' · 上限に達すると未処理割当を保持して停止します'
       }
