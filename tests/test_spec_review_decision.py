@@ -72,6 +72,11 @@ class Decision(unittest.TestCase):
         self.assertEqual((g["denominator"], g["counts"]["unprocessed"], g["counts"]["pending"]), (3, 1, 1))
         self.assertTrue(g["provisionalDenominator"])
         self.assertFalse(g["complete"])
+        rejected = d.decide(o2, "reject", expected_version=0, current_digest="D1", reason="wrong")
+        self.assertFalse(d.aggregate([o1["id"], o2["id"]], [o1, rejected])["complete"])
+        self.assertFalse(d.aggregate([], [])["complete"])
+        with self.assertRaises(d.DecisionError):
+            d.aggregate([o1["id"]], [o1, o1])
 
     def test_queue_order_no_drop_and_next(self):
         q = [ob(target="A", priority="P3"), ob(target="B", priority="P0")]

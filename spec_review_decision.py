@@ -92,7 +92,12 @@ def invalidate_on_change(obligations, changed_digests):
 
 def aggregate(expected_ids, obligations, *, source_fully_analyzed=True, ai_finding_count=0):
     """Counts come from the expected set, never from AI finding counts; unprocessed targets stay visible."""
-    by_id = {o["id"]: o for o in obligations}
+    expected_ids = set(expected_ids)
+    by_id = {}
+    for o in obligations:
+        if o["id"] in by_id:
+            raise DecisionError("duplicate_obligation", o["id"])
+        by_id[o["id"]] = o
     counts = {s: 0 for s in STATES}
     counts["unprocessed"] = 0
     for i in expected_ids:
@@ -103,8 +108,7 @@ def aggregate(expected_ids, obligations, *, source_fully_analyzed=True, ai_findi
             counts[o["state"]] += 1
     return {"denominator": len(expected_ids), "provisionalDenominator": not source_fully_analyzed,
             "counts": counts, "aiFindingCount": ai_finding_count,
-            "complete": source_fully_analyzed and counts["unprocessed"] == 0 and counts["pending"] == 0
-            and counts["on_hold"] == 0}
+            "complete": bool(expected_ids) and source_fully_analyzed and counts["approved"] == len(expected_ids)}
 
 
 def queue_order(obligations, mode="source"):
