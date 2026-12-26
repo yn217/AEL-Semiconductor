@@ -28,6 +28,17 @@ def check_requirement(page):
     check_exact_write_accept(page)
 
 
+def check_spec_requirement_click(page):
+    click_command(page, "#source")
+    page.locator("#spec [data-id=REQ-FIFO-003]").click()
+    expect(page.locator("#jump")).to_have_value("REQ-FIFO-003")
+    expect(page.locator("#status")).to_contain_text("REQ-FIFO-003")
+    page.locator('#links button[data-id="ANC-RTL-WR-ACCEPT"]').click()
+    expect(page.locator("#rtl mark")).to_have_text(
+        ["assign wr_accept = rst_n && wr_en && !full;"])
+    expect(page.locator("#jump")).to_have_value("REQ-FIFO-003")
+
+
 def check_exact_write_accept(page):
     page.locator("#jump").select_option("REQ-FIFO-003-A")
     page.locator("#links button[data-id='ANC-RTL-WR-ACCEPT']").click()
@@ -214,7 +225,7 @@ def check_verification(page):
     assert spec.evaluate("e => e.scrollTop") == scroll
 
 
-CHECKS = {"AT-001": check_requirement, "AT-002": check_reverse_pointer, "AT-003": check_multiple_links,
+CHECKS = {"AT-001": check_spec_requirement_click, "AT-002": check_reverse_pointer, "AT-003": check_multiple_links,
           "AT-004": check_verification, "AT-005": check_checkpoint, "AT-006": check_follow}
 
 
