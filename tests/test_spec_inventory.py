@@ -2,6 +2,7 @@ from pathlib import Path
 import json
 import hashlib
 import shutil
+import time
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -65,6 +66,26 @@ def para(text):
 
 
 class InventoryTests(unittest.TestCase):
+    def test_inventory_job_cancel_and_scope(self):
+        entered = Event()
+        def run_until_cancel(root, *, cancel_event, profile_id):
+            entered.set()
+            cancel_event.wait(3)
+            return dict(summary={}, inventoryId="INV")
+        jobs = inv.InventoryJobs()
+        with patch.object(inv, "run", side_effect=run_until_cancel):
+            jid = jobs.start(self.root, "snap", "default")
+            self.assertTrue(entered.wait(2))
+            with self.assertRaises(ValueError):
+                jobs.start(self.root, "snap", "default")
+            with self.assertRaises(KeyError):
+                jobs.status(jid, self.root, "other")
+            self.assertTrue(jobs.status(jid, self.root, "snap", cancel=True)["cancelRequested"])
+            deadline = time.monotonic() + 3
+            while jobs.status(jid, self.root, "snap")["state"] == "RUNNING" and time.monotonic() < deadline:
+                time.sleep(.01)
+            self.assertEqual(jobs.status(jid, self.root, "snap")["state"], "CANCELLED")
+
     def test_inventory_view_pages_and_missing_ledger(self):
         self.assertFalse(inv.inventory_page(self.root)["available"])
         (self.root / "specs" / "view.md").write_text("line\n" * 600, encoding="utf8")

@@ -4,12 +4,14 @@ export function setupInventoryLedger(button,{request,snapshot}){
   dialog.setAttribute('aria-label','仕様書取り込み台帳')
   dialog.innerHTML='<header><strong>仕様書取り込み台帳</strong><button data-close>閉じる</button></header>'+
     '<p>取り込み結果は原文の抽出状態を示します。要求の意味的網羅性は未判定です。</p>'+
+    '<nav><button data-start>取り込み・再開</button><button data-cancel disabled>取消</button>'+
+    '<span role="status" data-job></span></nav>'+
     '<p role="status" data-status></p><div class="decision-scroll"><table><thead><tr>'+
     '<th>文書・単位</th><th>版・形式</th><th>状態</th><th>診断・未処理範囲</th></tr></thead><tbody></tbody></table></div>'+
     '<nav><button data-root>文書一覧</button><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'
   document.body.append(dialog)
   const $=selector=>dialog.querySelector(selector)
-  let documentId=null,offset=0,next=null,active=null
+  let documentId=null,offset=0,next=null,active=null,jobId=null,jobRequest=null,timer=null
   const cell=(row,text)=>{
     const td=document.createElement('td')
     td.textContent=text??'—';row.append(td);return td
@@ -56,10 +58,46 @@ export function setupInventoryLedger(button,{request,snapshot}){
       $('[data-next]').disabled=next==null
     }catch(error){if(!controller.signal.aborted)$('[data-status]').textContent=error.message}
   }
+  async function jobAction(action){
+    jobRequest?.abort()
+    const controller=jobRequest=new AbortController()
+    clearTimeout(timer)
+    try{
+      let response
+      if(action==='start'||action==='cancel'){
+        response=await request('/api/v1/specification-inventory',{method:'POST',signal:controller.signal,
+          headers:{'Content-Type':'application/json','X-SAEL-Confirm':'yes','X-SAEL-Session':snapshot.session||''},
+          body:JSON.stringify({snapshot:snapshot.snapshotId,action,...(action==='cancel'?{jobId}:{})})})
+      }else{
+        const params=new URLSearchParams({snapshot:snapshot.snapshotId})
+        if(jobId)params.set('job',jobId)
+        response=await request('/api/v1/specification-inventory-job?'+params,{
+          signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      }
+      const result=await response.json()
+      if(!response.ok)throw Error(result.message||'取り込み状態を取得できません')
+      if(controller.signal.aborted)return
+      const job=result.data
+      jobId=job?.jobId||null
+      const running=job?.state==='RUNNING'
+      $('[data-start]').disabled=running
+      $('[data-cancel]').disabled=!running||job.cancelRequested
+      $('[data-job]').textContent=job?(job.state+(job.cancelRequested?' · 取消待ち':'')+(job.error?' · '+job.error:'')):''
+      if(running)timer=setTimeout(()=>jobAction('poll'),1000)
+      else if(job){jobId=null;load()}
+    }catch(error){
+      if(!controller.signal.aborted){
+        $('[data-job]').textContent=error.message
+        $('[data-start]').disabled=false
+      }
+    }
+  }
+  $('[data-start]').onclick=()=>{jobId=null;$('[data-start]').disabled=true;jobAction('start')}
+  $('[data-cancel]').onclick=()=>{$('[data-cancel]').disabled=true;jobAction('cancel')}
   $('[data-close]').onclick=()=>dialog.close()
   $('[data-root]').onclick=()=>{documentId=null;offset=0;load()}
   $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-100);load()}
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
-  dialog.onclose=()=>active?.abort()
-  button.onclick=()=>{documentId=null;offset=0;dialog.showModal();load()}
+  dialog.onclose=()=>{active?.abort();jobRequest?.abort();clearTimeout(timer)}
+  button.onclick=()=>{documentId=null;offset=0;jobId=null;dialog.showModal();load();jobAction('poll')}
 }

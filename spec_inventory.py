@@ -4,13 +4,15 @@ Text-extraction progress only; never evidence of semantic requirement coverage.
 Source files are opened read-only. No AI or network access is used.
 """
 import argparse
-from collections import Counter
+from collections import Counter, OrderedDict
 import hashlib
 import json
 from datetime import datetime, timezone
 import os
 from pathlib import Path
 import time
+import threading
+import uuid
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -293,6 +295,17 @@ def resolve_references(references, docs):
 
 def run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=False,
         cancel_event=None, max_units=None, project_id=None, profile_id="default", references=(), now=None):
+    if dry_run:
+        return _run(root, spec_roots, files, ledger_dir, dry_run=True, cancel_event=cancel_event,
+                    max_units=max_units, project_id=project_id, profile_id=profile_id, references=references, now=now)
+    from project_write_lock import project_lock
+    with project_lock(root, "inventory.lock"):
+        return _run(root, spec_roots, files, ledger_dir, cancel_event=cancel_event, max_units=max_units,
+                    project_id=project_id, profile_id=profile_id, references=references, now=now)
+
+
+def _run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=False,
+        cancel_event=None, max_units=None, project_id=None, profile_id="default", references=(), now=None):
     """Inventory + import. dry_run never writes. max_units simulates a bounded/interrupted run."""
     root = Path(root).resolve()
     ledger_dir = Path(ledger_dir) if ledger_dir else root / ".sael" / "inventory"
@@ -441,6 +454,61 @@ def inventory_page(root, document_id=None, offset=0, limit=100):
     return dict(available=True, inventoryId=manifest["inventoryId"], snapshotId=manifest["snapshotId"],
                 summary=manifest["summary"], documents=page, units=units, total=len(items),
                 offset=offset, nextOffset=offset + limit if offset + limit < len(items) else None)
+
+
+class InventoryJobs:
+    """Bounded local jobs. The inventory ledger remains the resumable source of truth."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.jobs = OrderedDict()
+
+    def start(self, root, snapshot, profile):
+        root = str(Path(root).resolve())
+        with self.lock:
+            for job in self.jobs.values():
+                if job["root"] == root and job["state"] == "RUNNING":
+                    raise ValueError("inventory job already running")
+            while len(self.jobs) >= 32:
+                old = next((k for k, j in self.jobs.items() if j["state"] != "RUNNING"), None)
+                if old is None:
+                    raise ValueError("inventory job queue is full")
+                del self.jobs[old]
+            jid = "INVJOB-" + uuid.uuid4().hex.upper()
+            job = dict(root=root, snapshot=snapshot, state="RUNNING", cancel=threading.Event())
+            self.jobs[jid] = job
+
+        def work():
+            try:
+                result = run(root, cancel_event=job["cancel"], profile_id=profile)
+                state = "CANCELLED" if job["cancel"].is_set() else "COMPLETED"
+                with self.lock:
+                    job.update(state=state, summary=result["summary"], inventoryId=result["inventoryId"])
+            except Exception as exc:
+                with self.lock:
+                    job.update(state="FAILED", error=type(exc).__name__)
+
+        threading.Thread(target=work, name="sael-inventory", daemon=True).start()
+        return jid
+
+    def status(self, jid, root, snapshot, cancel=False):
+        with self.lock:
+            job = self.jobs.get(jid)
+            if not job or job["root"] != str(Path(root).resolve()) or job["snapshot"] != snapshot:
+                raise KeyError("unknown inventory job")
+            if cancel and job["state"] == "RUNNING":
+                job["cancel"].set()
+            return dict(jobId=jid, state=job["state"], cancelRequested=job["cancel"].is_set(),
+                        summary=job.get("summary"), error=job.get("error"), inventoryId=job.get("inventoryId"))
+
+    def active(self, root, snapshot):
+        root = str(Path(root).resolve())
+        with self.lock:
+            return next((jid for jid, job in self.jobs.items()
+                         if job["root"] == root and job["snapshot"] == snapshot
+                         and job["state"] == "RUNNING"), None)
+
+
+INVENTORY_JOBS = InventoryJobs()
 
 
 def main():

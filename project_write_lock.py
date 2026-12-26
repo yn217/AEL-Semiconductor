@@ -11,9 +11,17 @@ class WriteBusy(Changed):
 
 @contextmanager
 def publication_lock(project):
+    with project_lock(project, "publication.lock"):
+        yield
+
+
+@contextmanager
+def project_lock(project, name):
     # Keep the lock file stable. Unlinking it could split concurrent locks
     # across different inodes. The OS releases the lock on process exit.
-    path = cache_dir(project) / "publication.lock"
+    if name not in ("publication.lock", "inventory.lock"):
+        raise ValueError("unknown project lock")
+    path = cache_dir(project) / name
     with path.open("a+b") as stream:
         stream.seek(0)
         if os.name == "nt":
