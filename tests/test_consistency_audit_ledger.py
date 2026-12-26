@@ -11,7 +11,8 @@ VEC = json.loads((ROOT / "tests/contracts/continuous-consistency-audit-vectors.j
 
 
 def resp(key, result="pass", **kw):
-    return dict(key=key, planDigest="p1", attempt=1, inputDigest="d", result=result, **kw)
+    return dict(dict(key=key, planDigest="p1", attempt=1, inputDigest="d", result=result,
+                     fresh=True, evidence=True, review=True), **kw)
 
 
 def plan(n):
@@ -33,12 +34,20 @@ class LedgerTest(unittest.TestCase):
         self.assertEqual(out["pendingKeys"], ["K51", "K52"])
         self.assertEqual(out["requeue"], ["K51", "K52"])
         self.assertEqual(out["rawFailures"], 1)
+        self.assertEqual(out["confirmedViolationKeys"], ["K03"])
         self.assertEqual((out["completion"], out["conformance"]), ("partial", "nonconforming"))
         self.assertEqual(out["rejected"], [("K01", "AUD-E08 duplicate_key")])
 
     def test_all_52_pass_is_complete(self):
         out = ledger.aggregate(plan(52), [resp(f"K{i:02d}") for i in range(1, 53)])
         self.assertEqual((out["completion"], out["conformance"]), ("complete", "scoped_conformant"))
+
+    def test_response_without_evidence_cannot_close_target(self):
+        response = resp("K01")
+        del response["evidence"]
+        out = ledger.aggregate(plan(1), [response])
+        self.assertEqual((out["completion"], out["pendingKeys"]), ("partial", ["K01"]))
+        self.assertEqual(out["confirmedViolationKeys"], [])
 
     def test_stale_wrong_plan_unknown_key_rejected(self):
         bad = [dict(resp("K01"), attempt=0), dict(resp("K01"), planDigest="x"),

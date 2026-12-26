@@ -39,7 +39,7 @@ def gate(inp):
         if it["key"] not in seen:
             seen.add(it["key"])
             items.append(it)
-    pending, raw, violations, waived, closed_na = [], 0, 0, 0, 0
+    pending, raw, violations, waived, closed_na = [], 0, [], [], 0
     for it in items:
         res = it.get("result")
         if not it.get("fresh") or not it.get("evidence") or not it.get("review"):
@@ -49,9 +49,9 @@ def gate(inp):
         elif res == "fail":
             raw += 1
             if it.get("waiver") == "current_approved":
-                waived += 1
+                waived.append(it["key"])
             else:
-                violations += 1
+                violations.append(it["key"])
         elif res == "na" and it.get("naApproved") is True:
             closed_na += 1
         else:
@@ -77,7 +77,7 @@ def gate(inp):
     else:
         conformance = "scoped_conformant"
     return dict(completion="partial" if pending_state else "complete", conformance=conformance,
-                pendingKeys=pending, rawFailures=raw)
+                pendingKeys=pending, rawFailures=raw, confirmedViolationKeys=violations, waivedFailureKeys=waived)
 
 
 def aggregate(plan, responses):
@@ -85,8 +85,8 @@ def aggregate(plan, responses):
     items = []
     for key in plan["items"]:
         r = adopted.get(key, {})
-        items.append(dict(r, key=key, result=r.get("result", "not_run"), fresh=r.get("fresh", True),
-                          evidence=r.get("evidence", True), review=r.get("review", True)))
+        items.append(dict(r, key=key, result=r.get("result", "not_run"), fresh=r.get("fresh") is True,
+                          evidence=r.get("evidence") is True, review=r.get("review") is True))
     out = gate(dict(inventory="closed", knownTotal=len(items), emptyApproved=False, items=items))
     out.update(knownTotal=len(items), processed=len(adopted), requeue=out["pendingKeys"], rejected=rejected)
     return out
