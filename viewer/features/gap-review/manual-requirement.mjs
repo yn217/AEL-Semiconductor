@@ -1,5 +1,6 @@
 import {request as fetch} from '../../services/connection.mjs'
 import {createRangeReader} from '../../services/range-reader.mjs'
+import {createDraftHistory} from './draft-history.mjs'
 
 export function setupFirstRequirement(snapshot,store){
   const panel=document.createElement('form')
@@ -30,7 +31,8 @@ export async function openManualRequirement(snapshot,file,range){
   const dialog=document.createElement('dialog')
   dialog.id='manual-requirement-dialog'
   dialog.innerHTML=`<form>
-    <header><strong>仕様から要求を草案登録</strong><button type="button" data-close>閉じる</button></header>
+    <header><strong>仕様から要求を草案登録</strong><span><button type="button" data-undo>元に戻す</button>
+      <button type="button" data-redo>やり直す</button><button type="button" data-close>閉じる</button></span></header>
     <small data-location></small><pre data-quote></pre>
     <label>要求 ID <input name="id" required pattern="[A-Z][A-Z0-9_-]*" placeholder="REQ-"></label>
     <label>名称 <input name="title" required></label>
@@ -70,17 +72,56 @@ export async function openManualRequirement(snapshot,file,range){
       '<label>例外（カンマ区切り） <input data-exceptions></label>'+
       '<button type="button" data-remove>削除</button>'
     row.querySelector('[data-id]').value='AC-'+(++serial)
-    row.querySelector('[data-remove]').onclick=()=>{row.remove();invalidate()}
+    row.querySelector('[data-remove]').onclick=()=>{row.remove();invalidate();checkpoint()}
     find('[data-rows]').append(row)
     invalidate()
+    checkpoint()
+    return row
+  }
+  let history=null, initial=null, saving=false, saved=false, restoring=false
+  function capture(){
+    const f=form.elements
+    return {fields:Object.fromEntries(['id','title','statement','scope','parent','condition','reason']
+      .map(k=>[k,f[k].value])),rows:Array.from(dialog.querySelectorAll('[data-row]'),row=>
+      Object.fromEntries(['id','condition','expected','timing','observables','exceptions']
+        .map(k=>[k,row.querySelector('[data-'+k+']').value])))}
+  }
+  function updateHistory(){
+    find('[data-undo]').disabled=!history?.canUndo||saving
+    find('[data-redo]').disabled=!history?.canRedo||saving
+  }
+  function checkpoint(){
+    if(history&&!restoring){history.record(capture());updateHistory()}
+  }
+  function restore(value){
+    restoring=true
+    for(const [key,v] of Object.entries(value.fields))form.elements[key].value=v
+    find('[data-rows]').replaceChildren()
+    for(const data of value.rows){
+      const row=addRow()
+      for(const [key,v] of Object.entries(data))row.querySelector('[data-'+key+']').value=v
+    }
+    syncScope()
+    restoring=false
+    invalidate()
+    updateHistory()
   }
   addRow()
+  initial=capture()
+  history=createDraftHistory(initial)
+  updateHistory()
+  find('[data-undo]').onclick=()=>{checkpoint();restore(history.undo())}
+  find('[data-redo]').onclick=()=>restore(history.redo())
   find('[data-add]').onclick=addRow
-  form.elements.scope.onchange=()=>{
+  function syncScope(){
     find('[data-acceptance]').hidden=form.elements.scope.value==='informative'
     find('[data-acceptance]').disabled=form.elements.scope.value==='informative'
+  }
+  form.elements.scope.onchange=()=>{
+    syncScope()
     invalidate()
   }
+  form.addEventListener('change',checkpoint)
   form.addEventListener('input',event=>{
     if(event.target!==find('[data-confirm]'))invalidate()
     else find('[data-save]').disabled=!ready||!event.target.checked
@@ -112,7 +153,10 @@ export async function openManualRequirement(snapshot,file,range){
   }
   form.onsubmit=async event=>{
     event.preventDefault()
-    if(!ready||!find('[data-confirm]').checked)return
+    if(saving||!ready||!find('[data-confirm]').checked)return
+    saving=true
+    form.inert=true
+    updateHistory()
     find('[data-save]').disabled=true
     try{
       const response=await fetch('/api/v1/manual-requirements',{method:'POST',
@@ -120,11 +164,21 @@ export async function openManualRequirement(snapshot,file,range){
         body:JSON.stringify(payload())})
       if(!response.ok)throw Error(response.status===409?'版が変わりました。画面を再読み込みしてください。':'保存できませんでした。入力を確認してください。')
       find('[data-status]').textContent='草案を保存しました。新版を開いてください。'
-      ready=false
+      ready=false; saved=true
       window.dispatchEvent(new Event('sael:draft-saved'))
     }catch(error){find('[data-status]').textContent=error.message;invalidate()}
+    finally{saving=false;form.inert=false;updateHistory()}
   }
-  find('[data-close]').onclick=()=>dialog.close()
-  dialog.onclose=()=>{controller.abort();dialog.remove()}
+  const changed=()=>!saved&&JSON.stringify(capture())!==JSON.stringify(initial)
+  const beforeUnload=event=>{if(changed()||saving){event.preventDefault();event.returnValue=''}}
+  function close(){
+    if(saving)return
+    if(changed()&&!window.confirm('未保存の入力を破棄して閉じますか？'))return
+    dialog.close()
+  }
+  find('[data-close]').onclick=close
+  dialog.addEventListener('cancel',event=>{event.preventDefault();close()})
+  window.addEventListener('beforeunload',beforeUnload)
+  dialog.onclose=()=>{window.removeEventListener('beforeunload',beforeUnload);controller.abort();dialog.remove()}
   dialog.showModal()
 }
