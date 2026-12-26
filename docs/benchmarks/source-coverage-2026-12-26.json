@@ -1,0 +1,11 @@
+{
+  "command": "python -B tests/benchmark_source_coverage.py",
+  "platform": "Windows-10-10.0.19045-SP0",
+  "python": "3.10.9",
+  "measurement": "Synthetic PDF-page scopes, isolated child processes. First display measures data-layer loading and filtering; browser rendering is excluded.",
+  "results": [
+    {"pages":500,"elements":5000,"saveSeconds":0.6927,"aggregateSeconds":0.204,"firstDisplaySeconds":0.4624,"filterSeconds":0.2783,"reaggregateFromStoreSeconds":0.3669,"processingPercent":97.84,"failedMatched":52,"storeConsistent":true,"denominatorState":"PROVISIONAL","peakRssBytes":55119872},
+    {"pages":1000,"elements":10000,"saveSeconds":0.9539,"aggregateSeconds":0.341,"firstDisplaySeconds":1.1157,"filterSeconds":0.5915,"reaggregateFromStoreSeconds":0.7751,"processingPercent":97.85,"failedMatched":104,"storeConsistent":true,"denominatorState":"PROVISIONAL","peakRssBytes":80572416},
+    {"pages":2000,"elements":20000,"saveSeconds":2.2306,"aggregateSeconds":0.7943,"firstDisplaySeconds":2.5717,"filterSeconds":0.8971,"reaggregateFromStoreSeconds":1.7425,"processingPercent":97.86,"failedMatched":207,"storeConsistent":true,"denominatorState":"PROVISIONAL","peakRssBytes":130367488}
+  ]
+}

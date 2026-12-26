@@ -5,7 +5,7 @@ export function setupSourceCoverage(button,{request,snapshot}){
   dialog.innerHTML='<header><strong>原文カバレッジ</strong><button data-close>閉じる</button></header>'+
     '<p>原文の処理・判断・レビューを別々に集計します。意味的網羅性は未判定です。</p>'+
     '<label>対象範囲 <select data-scope></select></label><p role="status" data-status></p>'+
-    '<div class="decision-scroll"><table><thead><tr><th>原文ID</th><th>未処理区分</th><th>詳細</th></tr></thead><tbody></tbody></table></div>'+
+    '<div class="decision-scroll"><table><thead><tr><th>原文ID</th><th>未処理区分</th><th>詳細</th><th>原文</th></tr></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
@@ -48,6 +48,16 @@ export function setupSourceCoverage(button,{request,snapshot}){
         for(const value of [item.ref,item.category,[...(item.reasons||[]),item.expected==null?'':item.observed+'/'+item.expected].filter(Boolean).join(' · ')]){
           const td=document.createElement('td');td.textContent=value||'—';row.append(td)
         }
+        const cell=document.createElement('td'), jump=document.createElement('button')
+        jump.textContent='原文マップへ'
+        jump.onclick=()=>{
+          const target=document.getElementById('source-map-open')
+          if(!target)return
+          target.dataset.mapScope=scope
+          target.dataset.mapReference=item.ref
+          dialog.close();target.click()
+        }
+        cell.append(jump);row.append(cell)
         $('tbody').append(row)
       }
       $('[data-page]').textContent=data.total?String(offset+1)+'–'+Math.min(offset+100,data.total):'0 件'

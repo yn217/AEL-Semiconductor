@@ -1,0 +1,79 @@
+"""Opt-in browser check for coverage detail to original source navigation."""
+import os
+from pathlib import Path
+import shutil
+import tempfile
+import unittest
+
+import benchmark_million_candidates as bench
+from document_structure import decompose
+from spec_inventory import inspect
+from source_coverage_build import build, identity_map
+from source_coverage_store import SourceCoverageStore
+from source_identity import SourceLedger, manifest_digest
+from source_identity_import import structure_elements
+
+
+@unittest.skipUnless(os.environ.get("SAEL_BROWSER_TEST") == "1", "opt-in browser test")
+class CoverageBrowserTest(unittest.TestCase):
+    def test_pending_to_original(self):
+        from playwright.sync_api import sync_playwright
+        with tempfile.TemporaryDirectory() as tmp:
+            project = Path(tmp) / "project"
+            shutil.copytree(bench.ROOT / "examples/sync_fifo", project,
+                            ignore=shutil.ignore_patterns(".sael-cache", ".sael-workbench", "__pycache__"))
+            server, model = bench.build(project, tmp)
+            try:
+                doc = inspect(project, "specs/fifo.md")
+                manifest = decompose(project / doc["relativePath"], document_id=doc["documentId"],
+                                     revision_id=doc["revisionId"], expected_hash=doc["sha256"])
+                db = project / ".sael/coverage"
+                db.mkdir(parents=True, exist_ok=True)
+                ledger = SourceLedger(db / "identity.sqlite3")
+                try:
+                    elements = structure_elements(manifest)
+                    revision = (doc["revisionId"], manifest_digest(elements))
+                    ledger.commit(ledger.preview(doc["documentId"], revision, elements, doc["sha256"]),
+                                  elements, doc["sha256"])
+                    ids = identity_map(ledger.db, doc, manifest)
+                    scope = build(dict(documents=[doc]), {doc["documentId"]: manifest}, {doc["documentId"]: ids},
+                                  scope_id="COV-BROWSER", project=model.config["projectId"],
+                                  snapshot=model.snapshot_id, profile=model.profile)
+                finally:
+                    ledger.close()
+                store = SourceCoverageStore(db / "source.sqlite3")
+                try:
+                    store.save_scope(scope, "test", "fixture")
+                finally:
+                    store.close()
+                with sync_playwright() as pw:
+                    browser = pw.chromium.launch(channel="msedge", headless=True)
+                    try:
+                        page = browser.new_page(viewport={"width": 1600, "height": 1000})
+                        page.goto(f"http://127.0.0.1:{server.server_port}/")
+                        page.locator("#source-coverage-open").wait_for(state="attached")
+                        page.get_by_text("仕様漏れ探索", exact=True).click()
+                        page.locator("#source-coverage-open").click()
+                        coverage = page.get_by_role("dialog", name="原文カバレッジ")
+                        coverage.get_by_text("処理 0/", exact=False).wait_for()
+                        coverage.get_by_role("button", name="原文マップへ").first.click()
+                        source = page.get_by_role("dialog", name="原文 Coverage Map")
+                        source.locator("[data-original] div").first.wait_for()
+                        self.assertTrue(source.locator("[data-original]").inner_text())
+                        if os.environ.get("SAEL_SCREENSHOT_DIR"):
+                            out = Path(os.environ["SAEL_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(out / "coverage-original-dark.jpg"), type="jpeg", quality=80)
+                            source.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.locator("#source-coverage-open").click()
+                            coverage.get_by_role("button", name="原文マップへ").first.click()
+                            source.locator("[data-original] div").first.wait_for()
+                            page.screenshot(path=str(out / "coverage-original-light.jpg"), type="jpeg", quality=80)
+                    finally:
+                        browser.close()
+            finally:
+                server.shutdown()
+                server.server_close()

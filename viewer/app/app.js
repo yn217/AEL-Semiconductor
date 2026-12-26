@@ -2149,6 +2149,7 @@ const ingestButton=document.createElement('button')
 ingestButton.textContent='仕様書取り込み台帳'
 inventoryButton.before(ingestButton)
 const coverageButton=document.createElement('button')
+coverageButton.id='source-coverage-open'
 coverageButton.textContent='原文カバレッジ'
 ingestButton.before(coverageButton)
 const sourceIdentityButton=document.createElement('button')
