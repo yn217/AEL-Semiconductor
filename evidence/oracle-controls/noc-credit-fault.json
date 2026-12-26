@@ -1,0 +1,61 @@
+{
+  "scope": "python_oracle_controls",
+  "fault": {
+    "no_credit_gate": {
+      "seed": 2,
+      "firstFailure": [
+        45,
+        "REQ-NOC-002",
+        "send offered without pre-edge credit"
+      ]
+    },
+    "owner_ignores_credit": {
+      "seed": 2,
+      "firstFailure": [
+        21,
+        "REQ-NOC-002",
+        "send offered without pre-edge credit"
+      ]
+    },
+    "pending_switch": {
+      "seed": 3,
+      "firstFailure": [
+        6,
+        "REQ-NOC-003/006",
+        "output not held while stalled"
+      ]
+    },
+    "owner_leaks": {
+      "seed": 1,
+      "firstFailure": [
+        8,
+        "REQ-NOC-004",
+        "flit from a non-owner source while a packet is locked"
+      ]
+    },
+    "rr_stuck": {
+      "seed": 1,
+      "firstFailure": [
+        11,
+        "REQ-NOC-003",
+        "not the round-robin choice among credited heads"
+      ]
+    },
+    "release_on_tail_valid": {
+      "seed": 1,
+      "firstFailure": [
+        9,
+        "REQ-NOC-003/006",
+        "output not held while stalled"
+      ]
+    },
+    "return_vc_swap": {
+      "seed": 1,
+      "firstFailure": [
+        6,
+        "REQ-NOC-002",
+        "credit_violation does not match the ledger on VC0"
+      ]
+    }
+  }
+}

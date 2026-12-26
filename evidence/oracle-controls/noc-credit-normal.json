@@ -1,0 +1,9 @@
+{
+  "scope": "python_oracle_controls",
+  "normal": {
+    "seeds": 20,
+    "accepted": 706,
+    "failures": [],
+    "environmentViolations": []
+  }
+}

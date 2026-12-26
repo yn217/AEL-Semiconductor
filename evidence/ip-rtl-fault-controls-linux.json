@@ -1,0 +1,30 @@
+{
+  "baseline": "fefc119",
+  "environment": {
+    "os": "Ubuntu 20.04 WSL",
+    "python": "3.12.15",
+    "verilator": "PyPI verilator 5.48.0",
+    "compiler": "GCC 10.5.0, -std=c++2a -fcoroutines, pthread linkage"
+  },
+  "results": [
+    {
+      "issue": 206,
+      "test": "test_axi_write_arbiter_rtl.py -k test_faults_are_detected",
+      "faultControls": 5,
+      "result": "passed"
+    },
+    {
+      "issue": 210,
+      "test": "test_noc_credit_rtl.py -k test_faults_are_detected",
+      "faultControls": 8,
+      "result": "passed"
+    },
+    {
+      "issue": 204,
+      "test": "test_l2_mshr_rtl.py -k test_faults_are_detected",
+      "faultControls": 7,
+      "result": "passed"
+    }
+  ],
+  "scope": "Each injected RTL mutation was rejected by the smoke bench with the expected diagnostic. Independent SVA execution and Workbench acceptance were not run in these checks."
+}

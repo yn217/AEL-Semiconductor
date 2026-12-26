@@ -1,0 +1,127 @@
+{
+  "scope": "python_oracle_controls",
+  "fault": {
+    "bank_match": {
+      "cycle": [
+        "merge_when_full",
+        4
+      ],
+      "checkpoint": "req_ready",
+      "requirementRefs": [
+        "REQ-MSHR-001",
+        "REQ-MSHR-002",
+        "REQ-MSHR-003"
+      ],
+      "expected": true,
+      "actual": false,
+      "status": "fail",
+      "environmentViolation": false
+    },
+    "merge_respond": {
+      "cycle": [
+        "respond_rerequest",
+        3
+      ],
+      "checkpoint": "req_ready",
+      "requirementRefs": [
+        "REQ-MSHR-001",
+        "REQ-MSHR-002",
+        "REQ-MSHR-003"
+      ],
+      "expected": false,
+      "actual": true,
+      "status": "fail",
+      "environmentViolation": false
+    },
+    "waiter_full_alloc": {
+      "cycle": [
+        "waiter_exhaustion",
+        2
+      ],
+      "checkpoint": "req_ready",
+      "requirementRefs": [
+        "REQ-MSHR-001",
+        "REQ-MSHR-002",
+        "REQ-MSHR-003"
+      ],
+      "expected": false,
+      "actual": true,
+      "status": "fail",
+      "environmentViolation": false
+    },
+    "merge_lost": {
+      "cycle": [
+        "refill_response_paths",
+        8
+      ],
+      "checkpoint": "req_ready",
+      "requirementRefs": [
+        "REQ-MSHR-001",
+        "REQ-MSHR-002",
+        "REQ-MSHR-003"
+      ],
+      "expected": false,
+      "actual": true,
+      "status": "fail",
+      "environmentViolation": false
+    },
+    "resend": {
+      "cycle": [
+        "capacity_and_same_bank",
+        2
+      ],
+      "checkpoint": "mem_cmd_once",
+      "requirementRefs": [
+        "REQ-MSHR-004"
+      ],
+      "expected": true,
+      "actual": false,
+      "status": "fail",
+      "environmentViolation": false
+    },
+    "violation_unflagged": {
+      "cycle": [
+        "command_and_unknown_refill",
+        3
+      ],
+      "checkpoint": "refill_violation",
+      "requirementRefs": [
+        "REQ-MSHR-004"
+      ],
+      "expected": true,
+      "actual": false,
+      "status": "fail",
+      "environmentViolation": true
+    },
+    "early_free": {
+      "cycle": [
+        "refill_response_paths",
+        8
+      ],
+      "checkpoint": "req_ready",
+      "requirementRefs": [
+        "REQ-MSHR-001",
+        "REQ-MSHR-002",
+        "REQ-MSHR-003"
+      ],
+      "expected": false,
+      "actual": true,
+      "status": "fail",
+      "environmentViolation": false
+    },
+    "wrong_id": {
+      "cycle": [
+        "refill_response_paths",
+        5
+      ],
+      "checkpoint": "resp_fifo",
+      "requirementRefs": [
+        "REQ-MSHR-005"
+      ],
+      "expected": true,
+      "actual": false,
+      "status": "fail",
+      "environmentViolation": false
+    }
+  }
+}

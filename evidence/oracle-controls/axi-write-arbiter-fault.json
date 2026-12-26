@@ -1,0 +1,248 @@
+{
+  "scope": "python_oracle_controls",
+  "fault": {
+    "dual AW accept": {
+      "checkpointId": "aw-grant-round-robin",
+      "requirementRefs": [
+        "REQ-AWA-001"
+      ],
+      "cycle": 1,
+      "expected": [
+        1,
+        0
+      ],
+      "actual": [
+        1,
+        1
+      ],
+      "status": "fail"
+    },
+    "round robin not updated": {
+      "checkpointId": "aw-grant-round-robin",
+      "requirementRefs": [
+        "REQ-AWA-001"
+      ],
+      "cycle": 10,
+      "expected": [
+        0,
+        1
+      ],
+      "actual": [
+        1,
+        0
+      ],
+      "status": "fail"
+    },
+    "AW payload from wrong initiator": {
+      "checkpointId": "aw-held-to-target",
+      "requirementRefs": [
+        "REQ-AWA-002"
+      ],
+      "cycle": 3,
+      "expected": {
+        "m_awvalid": 1,
+        "m_aw": {
+          "id": 1,
+          "addr": 256,
+          "len": 1
+        },
+        "s_awready": [
+          0,
+          0
+        ]
+      },
+      "actual": {
+        "m_awvalid": 1,
+        "m_aw": {
+          "id": 2,
+          "addr": 512,
+          "len": 0
+        },
+        "s_awready": [
+          0,
+          0
+        ]
+      },
+      "status": "fail"
+    },
+    "payload switched during AW stall": {
+      "checkpointId": "aw-held-to-target",
+      "requirementRefs": [
+        "REQ-AWA-002"
+      ],
+      "cycle": 2,
+      "expected": {
+        "m_awvalid": 1,
+        "m_aw": {
+          "id": 1,
+          "addr": 256,
+          "len": 1
+        },
+        "s_awready": [
+          0,
+          0
+        ]
+      },
+      "actual": {
+        "m_awvalid": 1,
+        "m_aw": {
+          "id": 2,
+          "addr": 512,
+          "len": 0
+        },
+        "s_awready": [
+          0,
+          0
+        ]
+      },
+      "status": "fail"
+    },
+    "early W accepted": {
+      "checkpointId": "no-w-before-target-aw",
+      "requirementRefs": [
+        "REQ-AWA-003"
+      ],
+      "cycle": 2,
+      "expected": {
+        "s_wready": [
+          0,
+          0
+        ],
+        "m_wvalid": 0
+      },
+      "actual": {
+        "s_wready": [
+          1,
+          0
+        ],
+        "m_wvalid": 0
+      },
+      "status": "fail"
+    },
+    "W ready to non-owner": {
+      "checkpointId": "w-ready-owner-only",
+      "requirementRefs": [
+        "REQ-AWA-003"
+      ],
+      "cycle": 5,
+      "expected": [
+        1,
+        0
+      ],
+      "actual": [
+        1,
+        1
+      ],
+      "status": "fail"
+    },
+    "released on WLAST presented": {
+      "checkpointId": "w-ready-owner-only",
+      "requirementRefs": [
+        "REQ-AWA-003"
+      ],
+      "cycle": 6,
+      "expected": [
+        0,
+        0
+      ],
+      "actual": [
+        1,
+        0
+      ],
+      "status": "fail"
+    },
+    "B routed to wrong initiator": {
+      "checkpointId": "b-routed-to-owner",
+      "requirementRefs": [
+        "REQ-AWA-005"
+      ],
+      "cycle": 8,
+      "expected": {
+        "s_bvalid": [
+          1,
+          0
+        ],
+        "m_bready": 0
+      },
+      "actual": {
+        "s_bvalid": [
+          0,
+          1
+        ],
+        "m_bready": 0
+      },
+      "status": "fail"
+    },
+    "next AW accepted during B stall": {
+      "checkpointId": "next-aw-refused-until-b",
+      "requirementRefs": [
+        "REQ-AWA-005",
+        "REQ-AWA-001"
+      ],
+      "cycle": 8,
+      "expected": {
+        "s_awready": [
+          0,
+          0
+        ],
+        "s_wready": [
+          0,
+          0
+        ]
+      },
+      "actual": {
+        "s_awready": [
+          0,
+          1
+        ],
+        "s_wready": [
+          0,
+          0
+        ]
+      },
+      "status": "fail"
+    },
+    "handshake during reset": {
+      "checkpointId": "reset-handshakes-held-off",
+      "requirementRefs": [
+        "REQ-AWA-007"
+      ],
+      "cycle": 15,
+      "expected": {
+        "s_awready": [
+          0,
+          0
+        ],
+        "m_awvalid": 0,
+        "s_wready": [
+          0,
+          0
+        ],
+        "m_wvalid": 0,
+        "s_bvalid": [
+          0,
+          0
+        ],
+        "m_bready": 0
+      },
+      "actual": {
+        "s_awready": [
+          0,
+          0
+        ],
+        "m_awvalid": 1,
+        "s_wready": [
+          0,
+          0
+        ],
+        "m_wvalid": 0,
+        "s_bvalid": [
+          0,
+          0
+        ],
+        "m_bready": 0
+      },
+      "status": "fail"
+    }
+  }
+}

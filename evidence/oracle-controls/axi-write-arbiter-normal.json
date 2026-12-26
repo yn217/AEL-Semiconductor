@@ -1,0 +1,8 @@
+{
+  "scope": "python_oracle_controls",
+  "normal": {
+    "checks": 37,
+    "failures": [],
+    "environmentViolations": []
+  }
+}
