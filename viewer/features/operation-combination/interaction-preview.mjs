@@ -1080,7 +1080,8 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           else panel.append(node('p',ref+' · 根拠未解決'))
           if(a&&!el('draft-view').checked)panel.append(action(ref+' · 修正案を編集',()=>editDraft(id,e.id,ref,data.previewDigest)))
           for(const link of data.relatedLinks[ref]?.items||[]){
-            panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+link.reviewState,
+            const via=link.patternId?' · 検証パタン '+link.patternId+' ('+link.patternReviewState+')':''
+            panel.append(action(link.requirementId+' · '+link.artifactKind+' · '+link.reviewState+via,
               ()=>jump(link.artifact,link.span,[link.requirementId])))
           }
         }
