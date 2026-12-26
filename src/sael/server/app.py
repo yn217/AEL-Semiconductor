@@ -1,5 +1,6 @@
 """Loopback-only SAEL workbench. Run with python serve.py."""
 import json
+import os
 import hashlib
 import gzip
 import zlib
@@ -732,10 +733,11 @@ class RestoredJobStore(OrderedDict):
 
 class SnapshotTaskAdapter:
     """Recheck the published snapshot immediately before provider dispatch."""
-    def __init__(self, adapter, check, budget=None):
+    def __init__(self, adapter, check, budget=None, ai_policy=None):
         self._adapter = adapter
         self._check = check
         self._budget = budget
+        self.ai_policy = ai_policy if ai_policy is not None else getattr(adapter, 'ai_policy', None)
 
     def __getattr__(self, name):
         return getattr(self._adapter, name)
@@ -791,6 +793,7 @@ class State:
         self.suppressed_signature = None
         self.task_providers = tuple(getattr(server, "task_providers", ()))
         self.task_adapters = dict(getattr(server, "task_adapters", {}))
+        self.ai_work_policy = getattr(server, "ai_work_policy", None)
         # Injected local adapters may wrap non-thread-safe in-process models.
         # Remote HTTP adapters are stateless and can use the bounded worker pool.
         self.local_adapter_locks = {spec.provider_id: threading.Lock()
@@ -1878,9 +1881,14 @@ class State:
                 raise Changed("snapshot changed; no further provider calls are permitted")
 
     def _snapshot_task_adapter(self, provider_id, snapshot_id):
-        return SnapshotTaskAdapter(self.task_adapters[provider_id],
+        import providers
+        adapter = self.task_adapters[provider_id]
+        if self.ai_work_policy is not None and isinstance(adapter, providers.ResponsesAdapter):
+            adapter = replace(adapter, ai_policy=self.ai_work_policy,
+                              ai_policy_external_send_enabled=self.external_send_enabled)
+        return SnapshotTaskAdapter(adapter,
                                    lambda: self._require_current_task_snapshot(snapshot_id),
-                                   self.task_dispatch_budget)
+                                   self.task_dispatch_budget, self.ai_work_policy)
 
     def _check_resume_providers(self, assignments, task):
         specs = {spec.provider_id: spec for spec in self.task_providers}
@@ -6873,7 +6881,9 @@ class WorkbenchHTTPServer(ThreadingHTTPServer):
 
 
 def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters=None,
-        external_send_enabled=False,provider_config=None,open_browser=False,project_roots=()):
+        external_send_enabled=False,provider_config=None,open_browser=False,project_roots=(),ai_work_policy=None):
+    if ai_work_policy is None and os.environ.get('SAEL_AI_WORK_POLICY'):
+        ai_work_policy = json.loads(Path(os.environ['SAEL_AI_WORK_POLICY']).read_text(encoding='utf-8'))
     if provider_config is not None:
         import providers
         configured_specs, configured_adapters = providers.load_provider_config(provider_config)
@@ -6883,6 +6893,7 @@ def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters
         server.project, server.profile = Path(project).resolve(), profile
         server.task_providers = tuple(task_providers)
         server.task_adapters = dict(task_adapters or {})
+        server.ai_work_policy = ai_work_policy
         server.external_send_enabled = bool(external_send_enabled)
         server.state = State(server)
         from project_sessions import ProjectSessions

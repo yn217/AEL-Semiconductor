@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ai_policy_gate import gated_dispatch
+from ai_policy_gate import gated_dispatch, policy_digest
 
 
 class FakeProvider:
@@ -20,6 +20,7 @@ def policy(**over):
                 requiredObligationIds=["R1"],
                 obligations=[dict(id="R1", applicability="applies")])
     base.update(over)
+    base['policyDigest'] = policy_digest(base)
     return base
 
 
@@ -32,6 +33,18 @@ def run(pol, provider=None, sensitivity="internal", send=False):
 
 
 class PolicyGateTest(unittest.TestCase):
+    def test_policy_changed_after_approval_is_blocked(self):
+        p = policy()
+        p['allowExternalSend'] = True
+        out, provider = run(p)
+        self.assertEqual((out['status'], provider.calls), ('unapproved', 0))
+
+    def test_malformed_and_duplicate_obligations_do_not_dispatch(self):
+        for p in (policy(forbidden=['bad']), policy(obligations=[dict(id='R1'), dict(id='R1')]),
+                  policy(requiredObligationIds=['R1', 'R1'])):
+            result, provider = run(p)
+            self.assertEqual((result['status'], provider.calls), ('incomplete', 0))
+
     def test_control_ready_dispatches_once(self):
         out, p = run(policy())
         self.assertEqual((out["status"], out["dispatched"], p.calls), ("ready", True, 1))
@@ -145,9 +158,20 @@ class RouterIntegrationTest(unittest.TestCase):
                     self.assertIs(self.call(fn, policy(), p), sentinel)
                 self.assertEqual(p.calls, 1)
 
-    def test_default_without_policy_argument_keeps_existing_behavior(self):
+    def test_default_without_policy_blocks_before_materialization(self):
         from unittest.mock import patch
         p = FakeProvider()
+        p.generate = lambda task, mat: {}
+        with patch.object(self.tr.TaskRouter, "materialize", return_value="mat") as materialize:
+            with self.assertRaises(self.tr.PolicyNotReady) as cm:
+                self.call(self.tr.execute_assignment, self.tr.NO_GATE, p)
+            self.assertEqual(cm.exception.verdict["status"], "no_policy")
+            materialize.assert_not_called()
+
+    def test_configured_adapter_policy_is_used_when_argument_omitted(self):
+        from unittest.mock import patch
+        p = FakeProvider()
+        p.ai_policy = policy()
         p.generate = lambda task, mat: {}
         with patch.object(self.tr.TaskRouter, "materialize", return_value="mat"), \
              patch.object(self.tr, "validate_rtl_response", return_value="v"):

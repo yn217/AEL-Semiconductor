@@ -342,12 +342,12 @@ class ResponsesAdapter:
                                           "diagnostics": list(diagnostics), "usage": extra.pop("usage", None),
                                           **{k: v for k, v in extra.items() if v is not None}})
 
-        if self.ai_policy is not NO_GATE:
-            verdict = evaluate_policy(
-                self.ai_policy, provider_id=self.provider_id, is_local=self.is_local,
-                sensitivity=next(iter(SENSITIVITY)), external_send_enabled=self.ai_policy_external_send_enabled)
-            if verdict["status"] != READY:
-                return done("blocked", ["AI work policy is " + verdict["status"], *verdict["diagnostics"]])
+        verdict = evaluate_policy(
+            None if self.ai_policy is NO_GATE else self.ai_policy,
+            provider_id=self.provider_id, is_local=self.is_local,
+            sensitivity=next(iter(SENSITIVITY)), external_send_enabled=self.ai_policy_external_send_enabled)
+        if verdict["status"] != READY:
+            return done("blocked", ["AI work policy is " + verdict["status"], *verdict["diagnostics"]])
         key = os.environ.get(self.api_key_env)
         if not key:
             return done("blocked", ["provider credentials are not configured"])
