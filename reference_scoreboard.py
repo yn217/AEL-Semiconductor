@@ -108,10 +108,11 @@ class Scoreboard:
         self.policy = dict(policy)
         self.epoch = 0
         self._seq = 0
-        self._pending = []
-        self._done = []  # matched expected records, kept to recognise duplicates
-        self._dut_fields = []
-        self._unclaimed = []
+        self._pending = {}  # acceptOrder -> expectation, in acceptance order
+        self._by_key = {}  # (key, epoch) -> acceptOrder -> expectation
+        self._done = set()
+        self._dut_fields = {}  # retain objects so Python cannot reuse their ids
+        self._unclaimed = {}
         self.results = []
 
     def accept(self, key, fields, origin, time=0, source_refs=(), profile_id=None):
@@ -122,25 +123,34 @@ class Scoreboard:
         """
         if origin not in ORIGINS:
             raise ValueError("expected values must come from the spec or approved input, not %r" % (origin,))
-        if any(fields is f for f in self._dut_fields):
+        if id(fields) in self._dut_fields:
             raise ValueError("expected fields are the DUT response object")
-        if any(k == key and e == self.epoch and f == dict(fields) for k, e, f in self._unclaimed):
+        if dict(fields) in self._unclaimed.get((key, self.epoch), ()):
             raise ValueError("expected fields copy an unclaimed DUT response")
         self._seq += 1
         exp = dict(key=key, epoch=self.epoch, acceptOrder=self._seq, expectedFields=dict(fields),
                    sourceRefs=list(source_refs), acceptTime=time, profileId=profile_id)
-        self._pending.append(exp)
+        self._pending[self._seq] = exp
+        self._by_key.setdefault((key, self.epoch), {})[self._seq] = exp
         return exp
+
+    def _remove_pending(self, exp):
+        order = exp["acceptOrder"]
+        self._pending.pop(order)
+        bucket = self._by_key[(exp["key"], exp["epoch"])]
+        bucket.pop(order)
+        if not bucket:
+            del self._by_key[(exp["key"], exp["epoch"])]
 
     def reset(self, time=0):
         """Advance epoch. Pending old-epoch expectations are flushed, retained, or left unknown per resetRule."""
         rule = self.policy.get("resetRule")
         self.epoch += 1
-        for exp in list(self._pending):
+        for exp in list(self._pending.values()):
             if exp["epoch"] == self.epoch:
                 continue
             if rule == "flush":
-                self._pending.remove(exp)
+                self._remove_pending(exp)
                 self._emit("flushed", exp, None, [], dict(time=time))
             elif rule != "retain":
                 exp["resetUnknown"] = True
@@ -155,15 +165,15 @@ class Scoreboard:
         actual = dict(key=key, fields=dict(fields), ref=ref)
         epoch = self.epoch if epoch is None else epoch
         ev = dict(time=time)
-        self._dut_fields.append(fields)
-        same = [e for e in self._pending if e["key"] == key and e["epoch"] == epoch]
+        self._dut_fields[id(fields)] = fields
+        same = list(self._by_key.get((key, epoch), {}).values())
         if not same:
-            self._unclaimed.append((key, epoch, dict(fields)))
+            self._unclaimed.setdefault((key, epoch), []).append(dict(fields))
         if profile_id is not None and any(e["profileId"] is not None and e["profileId"] != profile_id for e in same):
             return self._emit("unknown", same[0], actual,
                               [dict(field=None, status="unknown", detail="expectation recorded for a different profile")], ev)
         if not same:
-            if any(d["key"] == key and d["epoch"] == epoch for d in self._done):
+            if (key, epoch) in self._done:
                 return self._emit("duplicate", None, actual, [], ev)
             if epoch < self.epoch and self.policy.get("resetRule") == "flush":
                 return self._emit("stale_epoch", None, actual, [], ev)
@@ -175,16 +185,16 @@ class Scoreboard:
         if chosen is None:
             return self._emit(cls[0], same[0], actual, cls[1], ev)
         if cls[0] == "order_violation":
-            self._pending.remove(chosen)
-            self._done.append(chosen)
+            self._remove_pending(chosen)
+            self._done.add((chosen["key"], chosen["epoch"]))
             return self._emit("order_violation", chosen, actual, [], ev)
         overall, mism = compare_fields(self.policy, chosen["expectedFields"], fields)
         res = dict(ok="match", mismatch="value_mismatch", unknown="unknown")[overall]
         order = self._cross_id_order(chosen)
         if res == "match" and order != "ok":
             res = order
-        self._pending.remove(chosen)
-        self._done.append(chosen)
+        self._remove_pending(chosen)
+        self._done.add((chosen["key"], chosen["epoch"]))
         return self._emit(res, chosen, actual, mism, ev)
 
     def _choose(self, cands, fields):
@@ -205,11 +215,17 @@ class Scoreboard:
         return None, ("unknown", [dict(field=None, status="unknown", detail="same-ID ordering rule not stated")])
 
     def _cross_id_order(self, chosen):
-        earlier = [e for e in self._pending if e is not chosen and e["key"] != chosen["key"] and e["acceptOrder"] < chosen["acceptOrder"]]
-        if not earlier:
-            return "ok"
         cross = (self.policy.get("orderingRule") or {}).get("crossId")
         if cross == "free":
+            return "ok"
+        earlier = False
+        for order, exp in self._pending.items():
+            if order >= chosen["acceptOrder"]:
+                break
+            if exp["key"] != chosen["key"]:
+                earlier = True
+                break
+        if not earlier:
             return "ok"
         if cross == "ordered":
             return "order_violation"
@@ -219,7 +235,7 @@ class Scoreboard:
         """Classify remaining expectations. Missing is confirmed only after timeout; at end without it, a candidate only."""
         timeout = (self.policy.get("timeoutRule") or {}).get("deadline")
         out = []
-        for exp in self._pending:
+        for exp in self._pending.values():
             elapsed = timeout is not None and now - exp["acceptTime"] >= timeout
             if elapsed:
                 status = "missing"

@@ -66,7 +66,7 @@ export function setupFormalVerification(button,{request,snapshot,currentSnapshot
     const controller=active=new AbortController(),asked=currentSnapshot()
     status.textContent='取得中…';dialog.dataset.fvStale='true'
     try{
-      const response=await request(`/api/formal-verification/${asked}`,{signal:controller.signal})
+      const response=await request(`/api/formal-verification/${asked}`,{signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
       const data=await response.json()
       if(controller.signal.aborted||asked!==currentSnapshot())return

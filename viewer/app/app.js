@@ -2310,6 +2310,20 @@ bindLazyButton(referenceScoreboardButton,async()=>{
   const {setupReferenceScoreboard}=await import('../features/verification-plan/reference-scoreboard.mjs')
   setupReferenceScoreboard(referenceScoreboardButton,{request:fetch,snapshot})
 })
+const formalVerificationButton=document.createElement('button')
+formalVerificationButton.textContent='形式検証'
+referenceScoreboardButton.after(formalVerificationButton)
+bindLazyButton(formalVerificationButton,async()=>{
+  const {setupFormalVerification}=await import('../features/verification-plan/formal-verification.mjs')
+  setupFormalVerification(formalVerificationButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
+const regressionManagementButton=document.createElement('button')
+regressionManagementButton.textContent='回帰管理'
+formalVerificationButton.after(regressionManagementButton)
+bindLazyButton(regressionManagementButton,async()=>{
+  const {setupRegressionManagement}=await import('../features/verification-plan/regression-management.mjs')
+  setupRegressionManagement(regressionManagementButton,{snapshot})
+},error=>{$('notice').textContent=error.message})
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('../features/decision-table/decision-preview.mjs')

@@ -22,6 +22,16 @@ def cls(s):
 
 
 class Scoreboard(unittest.TestCase):
+    def test_indexed_out_of_order_responses_and_duplicate(self):
+        s = board()
+        for i in range(2000):
+            s.accept(str(i), {"d": i}, "spec")
+        for i in reversed(range(2000)):
+            s.respond(str(i), {"d": i})
+        self.assertEqual(cls(s), ["match"] * 2000)
+        self.assertEqual(s.respond("42", {"d": 42})["classification"], "duplicate")
+        self.assertEqual(s.finish(1), [])
+
     def test_match(self):
         s = board()
         s.accept("A", {"d": 1}, "spec")
