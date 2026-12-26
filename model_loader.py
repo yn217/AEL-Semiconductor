@@ -451,7 +451,8 @@ def check_dft_records(records, profile, snapshot, known_ids=(), anchor_ids=None,
             if isinstance(value, dict):
                 undetermined.append(dict(id=rid, field=name, status=value["status"]))
     known = set(known_ids)
-    modes = {i for i, r in by_id.items() if r["kind"] == "TestMode"}
+    modes = {i for i, r in by_id.items() if r["kind"] == "TestMode"
+             and r["profileId"] == profile and r["baseSnapshotId"] == snapshot}
     paths, cyclic = set(), set()
     if instances is not None:
         cyclic = _instance_cycles(instances)
@@ -469,6 +470,10 @@ def check_dft_records(records, profile, snapshot, known_ids=(), anchor_ids=None,
             findings.append(dict(code="UNRESOLVED_INSTANCE", id=rid, path=list(record["instancePath"])))
         if record["kind"] == "ScanChain" and isinstance(record["modeRef"], str) and record["modeRef"] not in modes:
             findings.append(dict(code="UNRESOLVED_REF", id=rid, field="modeRef", ref=record["modeRef"]))
+        elif record["kind"] == "ScanChain" and isinstance(record["modeRef"], str):
+            mode = by_id[record["modeRef"]]
+            if (mode["componentRef"], mode["instancePath"]) != (record["componentRef"], record["instancePath"]):
+                findings.append(dict(code="REF_INSTANCE_MISMATCH", id=rid, field="modeRef", ref=record["modeRef"]))
         if record["kind"] == "ScanChain" and isinstance(record["clockDomainRef"], str) and record["clockDomainRef"] not in known:
             findings.append(dict(code="UNRESOLVED_REF", id=rid, field="clockDomainRef", ref=record["clockDomainRef"]))
     return dict(findings=findings, undetermined=undetermined)

@@ -27,6 +27,12 @@ def codes(result):
 
 
 class DftContract(unittest.TestCase):
+    def test_chain_mode_cannot_cross_profile_snapshot_or_instance(self):
+        for other in (dict(MODE, profileId="P2"), dict(MODE, baseSnapshotId="SNAP2")):
+            self.assertIn("UNRESOLVED_REF", codes(run(other, CHAIN)))
+        result = run(dict(MODE, instancePath=["other"]), CHAIN)
+        self.assertIn("REF_INSTANCE_MISMATCH", codes(result))
+
     def test_valid_records_have_no_findings(self):
         result = run(MODE, CHAIN, MEM)
         self.assertEqual(result, dict(findings=[], undetermined=[]))
