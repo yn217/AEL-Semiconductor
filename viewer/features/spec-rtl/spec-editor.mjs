@@ -17,6 +17,37 @@ const selectionSources = {chapter:'navigator',table_cell:'gutter'}
 const validSpan = span => !!span && Number.isInteger(span.start) && Number.isInteger(span.end) &&
   span.start >= 0 && span.end > span.start
 
+// Preserve gaps and whitespace in the canonical UTF-8 source. Invalid mappings remain read-only.
+export function mapSourceElements(sourceText, elements){
+  if(typeof sourceText!=='string')return {elements,segments:null}
+  const bytes=new TextEncoder().encode(sourceText), decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
+  const mapped=elements.map(e=>({...e,sourceMap:{...e.sourceMap}})), segments=[]
+  const ordered=mapped.filter(e=>e.sourceMap.resolved===true&&validSpan(e.sourceMap.byteSpan))
+    .sort((a,b)=>a.sourceMap.byteSpan.start-b.sourceMap.byteSpan.start)
+  let group=[], groupEnd=-1
+  const finish=()=>{if(group.length>1)for(const e of group)e.sourceMap.resolved=false}
+  for(const e of ordered){
+    const s=e.sourceMap.byteSpan
+    if(s.start>=groupEnd){finish();group=[];groupEnd=-1}
+    group.push(e);groupEnd=Math.max(groupEnd,s.end)
+  }
+  finish()
+  let end=0
+  for(const e of ordered){
+    if(!e.sourceMap.resolved)continue
+    const s=e.sourceMap.byteSpan
+    try{
+      if(s.start<end||s.end>bytes.length)throw Error('range')
+      const text=decoder.decode(bytes.slice(s.start,s.end))
+      const gap=decoder.decode(bytes.slice(end,s.start))
+      if(gap)segments.push({text:gap})
+      segments.push({text,element:e});end=s.end
+    }catch{e.sourceMap.resolved=false}
+  }
+  segments.push({text:decoder.decode(bytes.slice(end))})
+  return {elements:mapped,segments}
+}
+
 // An element is editable only when its display position maps back to a canonical byte span.
 export function elementEditability(element, shell){
   if(shell?.readOnly !== false) return {editable:false, reason:'read_only'}
@@ -53,14 +84,18 @@ function renderPanes(doc, root, model, input, handlers){
   panes.dataset.panes = ''
   const left = doc.createElement('div')
   left.dataset.pane = 'left'
-  for(const element of input.elements ?? []){
-    const row = doc.createElement('div')
+  const mapped=mapSourceElements(input.sourceText,input.elements??[])
+  if(left.style)left.style.whiteSpace='pre-wrap'
+  for(const segment of mapped.segments??mapped.elements.map(element=>({element,text:element.text}))){
+    const element=segment.element
+    if(!element){const gap=doc.createElement('span');gap.textContent=segment.text;left.append(gap);continue}
+    const row = doc.createElement(mapped.segments?'span':'div')
     row.dataset.elementId = String(element.id)
     row.dataset.kind = element.kind ?? 'text'
     const verdict = elementEditability(element, model)
     row.dataset.editable = String(verdict.editable)
     if(verdict.reason) row.dataset.reason = verdict.reason
-    row.textContent = element.text ?? ''
+    row.textContent = segment.text ?? ''
     if(element.kind === 'table_cell' && handlers.select){
       row.addEventListener('click', () => handlers.select('table_cell', 'gutter', element.id))
     }
@@ -119,6 +154,7 @@ export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
     button.dataset.tab = tab.id
     button.setAttribute('aria-selected', String(tab.id === model.tab))
     button.textContent = tab.label
+    button.addEventListener?.('click',()=>handlers.tab?.(tab.id))
     header.append(button)
   }
   const status = (name, text) => {
@@ -149,11 +185,13 @@ export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
 }
 
 // Mounts the shell as a CompareWorkspace viewer and wires toolbar and selection to a real editor.
-export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, onSelect, newOp, currentDigest, baseText, currentText}){
+export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, tab = 'source', rightKind = 'rtl', rightText, impact, check, onSelect, newOp, currentDigest, baseText, currentText, sourceText, views}){
   let right = rightKind, diff = null, merge = null, lastSelection = null, lastError = null
+  const currentElements=()=>mapSourceElements(sourceText,views?.[tab]??elements).elements
   const draw = () => renderSpecEditorShell(doc, host, {
-    tab, snapshotId, rightKind: right, rightText, elements, diff, threeWay: merge, draftState: editor.state
-  }, {select, action})
+    tab, snapshotId, rightKind: right, rightText, elements:currentElements(),
+    sourceText:tab==='source'?sourceText:undefined, diff, threeWay: merge, draftState: editor.state
+  }, {select, action, tab:id=>{tab=id;lastSelection=null;draw()}})
   function select(kind, source, id){
     const r = acceptSelection(kind, source, id)
     if(r.accepted){ lastSelection = r.selection; onSelect?.(r.selection) }
@@ -162,7 +200,7 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
   function action(id){
     lastError = null
     try {
-      const sel = elements.find(e => lastSelection && String(e.id) === lastSelection.id)
+      const sel = currentElements().find(e => lastSelection && String(e.id) === lastSelection.id)
       if(id === 'undo') editor.undo()
       else if(id === 'redo') editor.redo()
       else if(id === 'diff'){
@@ -177,9 +215,19 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
       else if(id === 'add' || id === 'delete'){
         if(!sel || !elementEditability(sel, {readOnly: false}).editable) throw Error('編集可能な要素を選択してください')
         const span = sel.sourceMap.byteSpan
-        const op = id === 'delete' ? {id: 'op' + (editor.draft.revision + 1), kind: 'delete_span', range: span} : newOp?.(sel)
+        const op = id === 'delete' ? {kind: 'delete_span'} : newOp?.(sel)
         if(!op) throw Error('追加内容が未指定です')
-        editor.apply(op)
+        const oldDigest = sel.sourceMap.expectedOldDigest ?? sel.sourceMap.digest ?? op.expectedOldDigest
+        if(typeof oldDigest !== 'string' || !/^[a-f0-9]{64}$/.test(oldDigest)) throw Error('原文範囲のdigestが必要です')
+        const anchor = sel.sourceMap.anchorRef ?? sel.anchorRef
+        if(typeof anchor !== 'string' || !anchor) throw Error('原文アンカーが必要です')
+        if(op.range && !((op.range.start === span.start && op.range.end === span.end) ||
+          (op.kind === 'insert_before' && op.range.start === span.start && op.range.end === span.start) ||
+          (op.kind === 'insert_after' && op.range.start === span.end && op.range.end === span.end)))
+          throw Error('選択した原文範囲と編集範囲が一致しません')
+        editor.apply({...op, id:'draft:op-' + (editor.draft.revision + 1), range:span,
+          targetAnchorRef:anchor, expectedOldDigest:oldDigest,
+          affectedEntityRefs:Array.isArray(sel.affectedEntityRefs)?sel.affectedEntityRefs:[]})
       }
     } catch(e){ lastError = e.message }
     draw()
@@ -230,7 +278,10 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
     compositionEnd(){
       const group=composing;composing=null
       if(!group?.length)return
-      push({...group[group.length-1],id:group[0].id,range:group[0].range,children:group})
+      const first=group[0]
+      if(group.some(o=>o.range?.start!==first.range?.start||o.range?.end!==first.range?.end||o.targetAnchorRef!==first.targetAnchorRef))
+        throw Error('IMEの原文範囲を確定できません')
+      push({...group[group.length-1],id:first.id,range:first.range})
     },
     undo(){
       if(composing||!ops.length||!['editing','dirty','review_ready'].includes(state))return false
@@ -241,7 +292,7 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
       ops.push(redo.pop());revision++;if(state==='review_ready')go('dirty');return true
     },
     save(){saved=JSON.stringify(ops);return {draftId,canonicalChanged:false}},
-    get isUnsaved(){return ops.length>0&&JSON.stringify(ops)!==saved},
+    get isUnsaved(){return JSON.stringify(ops)!==(saved??'[]')},
     close(choice){
       if(!this.isUnsaved)return {closed:true,kept:ops.length}
       if(choice==='save'){this.save();return {closed:true,kept:ops.length}}

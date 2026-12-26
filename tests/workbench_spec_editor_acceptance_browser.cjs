@@ -28,7 +28,7 @@ const doc={createElement:t=>new El(t)}
   const mountDiff=currentDigest=>{
     const editor=m.createSpecEditor({draftId:'d',artifactId:'a',baseSnapshotId:'S1',baseDigest:'old'});editor.startEdit()
     const host=new El('div')
-    const els=[{id:'c1',kind:'table_cell',text:'旧文',sourceMap:{resolved:true,byteSpan:{start:0,end:3}}}]
+    const els=[{id:'c1',kind:'table_cell',text:'旧文',sourceMap:{resolved:true,byteSpan:{start:0,end:3},anchorRef:'A1',digest:'a'.repeat(64)}}]
     const v=m.mountSpecEditor(doc,host,{editor,elements:els,snapshotId:'S1',currentDigest,baseText:'旧版',currentText:'現行',
       impact:{requirements:['REQ-1'],anchors:['A-1'],patterns:['PAT-1']},
       newOp:()=>({id:'n1',kind:'replace_span',range:{start:0,end:3},replacement:'候補'})})

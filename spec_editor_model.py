@@ -50,7 +50,7 @@ def check_operation(op, path="operation"):
         return out
     if not is_draft_id(op["id"]):
         out.append(_diag("operation_id_namespace", f"{path}.id", f"operation id must start with {DRAFT_PREFIX}"))
-    if op["kind"] not in KINDS:
+    if not isinstance(op["kind"], str) or op["kind"] not in KINDS:
         out.append(_diag("unknown_kind", f"{path}.kind", "kind not defined"))
         return out
     if not isinstance(op["targetAnchorRef"], str) or not op["targetAnchorRef"]:
@@ -82,7 +82,12 @@ def check_overlaps(operations):
                    and not check_range(op["range"], ""))
     out = []
     reach_end, reach_idx = None, None
+    insert_points = set()
     for s, e, i in spans:
+        if s == e:
+            if s in insert_points:
+                out.append(_diag("range_overlap", f"operations[{i}].range", "duplicate insertion point"))
+            insert_points.add(s)
         if reach_end is not None and s < reach_end:
             out.append(_diag("range_overlap", f"operations[{i}].range", f"overlaps operations[{reach_idx}]"))
         if reach_end is None or e > reach_end:
@@ -107,7 +112,7 @@ def check_draft(draft):
         out.append(_diag("base_digest", "draft.baseDigest", "sha256 hex required"))
     if not _is_int(draft["revision"]) or draft["revision"] < 0:
         out.append(_diag("revision", "draft.revision", "non-negative integer required"))
-    if draft["status"] not in STATUSES:
+    if not isinstance(draft["status"], str) or draft["status"] not in STATUSES:
         out.append(_diag("unknown_status", "draft.status", "status not defined"))
     if not isinstance(draft["diagnostics"], list):
         out.append(_diag("diagnostics_shape", "draft.diagnostics", "list required"))
@@ -118,9 +123,10 @@ def check_draft(draft):
     for i, op in enumerate(ops):
         out += check_operation(op, f"operations[{i}]")
         oid = op.get("id") if isinstance(op, dict) else None
-        if oid in ids:
+        if isinstance(oid, str) and oid in ids:
             out.append(_diag("duplicate_operation_id", f"operations[{i}].id", "duplicate id"))
-        ids.add(oid)
+        if isinstance(oid, str):
+            ids.add(oid)
     out += check_overlaps(ops)
     return out
 
@@ -131,7 +137,7 @@ def check_base_version(draft, current_snapshot_id, current_digest):
     Missing or malformed current values are unknown, not match. profile is not part of
     the EditorDraft contract, so it is not compared here.
     """
-    if check_draft(draft) and not (isinstance(draft, dict) and "baseSnapshotId" in draft and "baseDigest" in draft):
+    if check_draft(draft):
         return {"state": "unknown", "reasons": ["draft_unusable"]}
     if not is_approved_id(current_snapshot_id) or not (isinstance(current_digest, str) and _DIGEST.match(current_digest)):
         return {"state": "unknown", "reasons": ["current_version_unavailable"]}
