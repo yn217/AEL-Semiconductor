@@ -70,6 +70,18 @@ class AddrD02(unittest.TestCase):
 
 
 class AddrD03(unittest.TestCase):
+    def test_word_access_crossing_matches_byte_set_oracle(self):
+        spec = dict(unit='word', wordBytes=4, addressBits=4, regions=[
+            dict(id='A', base=0, size=2, permissions=['read']),
+            dict(id='B', base=2, size=2, permissions=['read'])])
+        analysis = A.analyze_space(spec)
+        for address, length in ((1, 4), (1, 5), (2, 4)):
+            covered = set(range(address * 4, address * 4 + length))
+            owners = [name for name, data in [('A', set(range(8))), ('B', set(range(8, 16)))] if covered & data]
+            expected = 'crossing' if len(owners) > 1 else 'hit'
+            self.assertEqual(A.check_access(analysis, dict(address=address, lengthBytes=length,
+                                                          operation='read'))['result'], expected)
+
     regs = [reg("a", 0x1000, 0x100), reg("b", 0x1100, 0x100)]
 
     def test_two_byte_access_at_0x10ff_crosses_into_next_region(self):
