@@ -6789,7 +6789,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Identifier name and declaration span, or null.",
+            "description": "Identifier name and declaration span, or null. For SystemVerilog macros, span is the definition and expansionSpan is the call site; a macro-unresolved result has no span and gives the call site with a reason.",
             "content": {
               "application/json": {
                 "schema": {
@@ -6801,12 +6801,56 @@
                     {
                       "type": "object",
                       "required": [
+                        "kind",
+                        "name",
+                        "reason",
+                        "expansionSpan"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "macro-unresolved"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        },
+                        "expansionSpan": {
+                          "type": "object",
+                          "required": ["startLine", "startColumn", "endLine", "endColumn"],
+                          "properties": {
+                            "startLine": {"type": "integer", "minimum": 1},
+                            "startColumn": {"type": "integer", "minimum": 1},
+                            "endLine": {"type": "integer", "minimum": 1},
+                            "endColumn": {"type": "integer", "minimum": 1}
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "required": [
                         "name",
                         "span"
                       ],
                       "properties": {
                         "name": {
                           "type": "string"
+                        },
+                        "kind": {
+                          "enum": ["macro-expanded-source", "macro-source-candidate"]
+                        },
+                        "expansionSpan": {
+                          "type": "object",
+                          "required": ["startLine", "startColumn", "endLine", "endColumn"],
+                          "properties": {
+                            "startLine": {"type": "integer", "minimum": 1},
+                            "startColumn": {"type": "integer", "minimum": 1},
+                            "endLine": {"type": "integer", "minimum": 1},
+                            "endColumn": {"type": "integer", "minimum": 1}
+                          }
                         },
                         "span": {
                           "type": "object",
