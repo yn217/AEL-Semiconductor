@@ -166,6 +166,14 @@ class ObligationMappingTest(unittest.TestCase):
         m["definitionDigest"] = "other"
         self.assertEqual(run([link("L1", "OB", "B1")], [m])["OB"]["bins"][0]["observation"], "unmeasured")
 
+    def test_conflicting_scopes_and_stale_review(self):
+        first = dict(meas("B1", 2), runId="R1", instanceRef="I")
+        second = dict(meas("B1", 3), runId="R2", instanceRef="I")
+        links = [link("L1", "OB", "B1")]
+        self.assertEqual(run(links, [first, second])["OB"]["stimulusObserved"], "unknown")
+        reviews = {"L1": dict(decision="approved", definitionDigest="old")}
+        self.assertEqual(run(links, [first], reviews)["OB"]["bins"][0]["linkState"], "stale")
+
     def test_partial_hit_unknown_and_all_zero(self):
         r = run([link("L1", "OB", "B1"), link("L2", "OB", "B2")], [meas("B1", 3), meas("B2", 0)])["OB"]
         self.assertEqual(r["stimulusObserved"], "unknown")

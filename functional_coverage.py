@@ -161,14 +161,24 @@ def link_state(link, review, *, profile, definition_digest):
         return "unapproved"
     if link.get("profileId") != profile or link.get("definitionDigest") != definition_digest:
         return "stale"
+    if (review.get("profileId", profile) != profile
+            or review.get("definitionDigest", definition_digest) != definition_digest
+            or review.get("linkId", link["id"]) != link["id"]):
+        return "stale"
     return "approved"
 
 
 def map_obligations(links, bins, measurements, reviews, *, profile, definition_digest):
     """Per-obligation result. 'stimulusObserved' is never a verification verdict."""
     bins_by_id = {b["id"]: b for b in bins}
-    meas = {m["binRef"]: m for m in measurements
-            if m.get("definitionDigest", definition_digest) == definition_digest}
+    eligible = [m for m in measurements if m.get("definitionDigest") == definition_digest
+                and m.get("profileId", m.get("profile", profile)) == profile]
+    scopes = {(m.get("runId"), m.get("instanceRef")) for m in eligible}
+    by_bin = {}
+    for m in eligible:
+        by_bin.setdefault(m["binRef"], []).append(m)
+    # A caller must select a single run and instance before mapping evidence.
+    meas = {key: values[0] for key, values in by_bin.items() if len(values) == 1} if len(scopes) <= 1 else {}
     out = {}
     for link in links:
         state = link_state(link, reviews.get(link["id"]), profile=profile,
