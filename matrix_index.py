@@ -228,6 +228,9 @@ class MatrixIndex:
                 counts[kind] = counts.get(kind, 0) + 1
         if not approved_na and not counts.get("rtl") and "implemented_by" in req["requiredRelations"]:
             flag("RTL 不足")
+            if any(t["relation"] == "implemented_by" and t.get("reviewState") != "approved"
+                   and entities.get(t["to"]["id"], {}).get("artifactKind") == "rtl" for t in related.values()):
+                flag("RTL 候補のみ")
         if (not approved_na and "verified_by" in req["requiredRelations"]
                 and not any(t["relation"] == "verified_by" and approved_link(t, entities) for t in direct)):
             flag("パターン候補のみ" if candidate_pattern_link(direct) else "パターン未リンク")

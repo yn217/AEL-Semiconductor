@@ -98,7 +98,11 @@ function inspect(records, profile) {
           }
           details.push(trace.id + ' → ' + trace.to.id + '　' + (current ? trace.reviewState||'候補' : '範囲未解決'))
         }
-        if (!approvedNA && !counts.has('rtl') && req.requiredRelations.includes('implemented_by')) flags.add('RTL 不足')
+        if (!approvedNA && !counts.has('rtl') && req.requiredRelations.includes('implemented_by')) {
+          flags.add('RTL 不足')
+          if ([...related].some(t => t.relation === 'implemented_by' && t.reviewState !== 'approved' &&
+            entities.get(t.to.id)?.artifactKind === 'rtl')) flags.add('RTL 候補のみ')
+        }
         if (!approvedNA && req.requiredRelations.includes('verified_by') && !direct.some(t => approved(t) && t.relation === 'verified_by'))
           flags.add(candidatePatternLink(direct) ? 'パターン候補のみ' : 'パターン未リンク')
         const text = [req.id, req.title, req.statement, ac.id, ac.expected, ob?.id, ob?.condition,

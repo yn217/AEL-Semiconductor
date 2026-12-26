@@ -179,7 +179,7 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   add(tools, 'small', '検索・絞り込みは表の行にのみ適用します。')
   const filter = add(tools, 'select')
   filter.setAttribute('aria-label', '状態で絞り込み')
-  for (const label of ['すべて','適用未決','対象外の申請','対象外・承認済み','義務未登録','RTL 不足','パターン未リンク','パターン候補のみ',
+  for (const label of ['すべて','適用未決','対象外の申請','対象外・承認済み','義務未登録','RTL 不足','RTL 候補のみ','パターン未リンク','パターン候補のみ',
     '期待未登録','観測未リンク','範囲未解決','未実施','証跡不足','FAIL 記録','DEMO']) {
     add(filter, 'option', label)
   }

@@ -95,6 +95,20 @@ class MatrixIndexTest(unittest.TestCase):
         self.assertFalse(row['counts'].get('rtl'))
         self.assertIn('範囲未解決', row['flags'])
 
+    def test_candidate_rtl_link_is_shown_apart_from_missing_rtl(self):
+        profile, records = fixture(1, 1)
+        trace = next(r for r in records if r['kind'] == 'Trace')
+        flags = lambda: MatrixIndex(records, profile).page(size=1)['items'][0]['flags']
+        trace['reviewState'] = 'proposed'
+        self.assertIn('RTL 不足', flags())
+        self.assertIn('RTL 候補のみ', flags())
+        trace['reviewState'] = 'approved'
+        self.assertNotIn('RTL 不足', flags())
+        self.assertNotIn('RTL 候補のみ', flags())
+        records.remove(trace)
+        self.assertIn('RTL 不足', flags())
+        self.assertNotIn('RTL 候補のみ', flags())
+
     def test_approved_but_unresolved_verification_links_do_not_cover(self):
         profile, records = fixture(1, 0)
         req = next(r for r in records if r['kind'] == 'Requirement')
