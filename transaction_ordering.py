@@ -5,6 +5,7 @@ Judgements are structural over a supplied event list. Findings are 'violation',
 guessed. This does not establish behavioral correctness of an RTL or a testbench.
 """
 import re
+from itertools import groupby
 
 _RANK ={"reset": 0, "accept": 1, "complete": 2}
 _RELATIONS = {"in_order", "free"}
@@ -64,8 +65,12 @@ def analyze_ordering(contract, events, observation_complete=False):
     findings, instances, samples = [], [], []
     outstanding, limbo, unresolved_retry = [], [], set()
     epoch = accept_seq = 0
+    ambiguous_boundary = False
 
     def find(code, status, **extra):
+        if ambiguous_boundary and status in ("legal", "violation"):
+            status = "unknown"
+            extra["reason"] = "state after simultaneous reset is not specified"
         findings.append(dict(code=code, status=status, **extra))
 
     def rule_status(rule, violating):
@@ -75,10 +80,10 @@ def analyze_ordering(contract, events, observation_complete=False):
             return "unknown"
         return "violation" if rule["relation"] == "in_order" else "legal"
 
-    times = sorted({t for t, _, _, _ in seq})
-    for time in times:
-        step = [(k, e) for t, k, _, e in seq if t == time]
+    for time, group in groupby(seq, key=lambda row: row[0]):
+        step = [(k, e) for _, k, _, e in group]
         if any(k == 0 for k, _ in step) and any(k != 0 for k, _ in step):
+            ambiguous_boundary = True
             find("simultaneous_reset_boundary", "unknown", time=time)
         accept_first = None
         for rank, e in step:
@@ -135,6 +140,7 @@ def analyze_ordering(contract, events, observation_complete=False):
         elif inst["status"] == "reset_unspecified":
             find("reset_rule_unspecified", "unknown", transactionKey=inst["transactionKey"])
     return dict(instances=instances, findings=findings, outstanding=samples, behaviorVerified=False,
+                stateUncertain=ambiguous_boundary,
                 snapshotId=contract.get("snapshotId"), profileId=contract.get("profileId"))
 
 

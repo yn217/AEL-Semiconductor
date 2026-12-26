@@ -25,6 +25,13 @@ def codes(result, status=None):
 
 
 class OrderingTest(unittest.TestCase):
+    def test_simultaneous_reset_does_not_prove_later_violations(self):
+        result = analyze_ordering(contract(resetRule="flush"), [
+            ev(0, "accept", "A"), ev(1, "reset"), ev(1, "resp", "A"), ev(2, "resp", "B")], True)
+        self.assertTrue(result["stateUncertain"])
+        self.assertEqual(codes(result, "violation"), [])
+        self.assertIn("simultaneous_reset_boundary", codes(result, "unknown"))
+
     def test_conflicting_rule_declarations_are_not_ranked(self):
         rules = [dict(scope="same_id", relation="in_order"), dict(scope="same_id", relation="free")]
         result = analyze_ordering(contract(orderingRules=rules), self.same_id_events(), True)
