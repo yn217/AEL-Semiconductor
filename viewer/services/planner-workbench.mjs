@@ -91,6 +91,10 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section><h4>原文・関連文脈</h4><pre data-gap-source></pre></section>'+
     '<section><h4>対応する要求・レビュー入力</h4><pre data-gap-compare></pre></section></div>'+
     '<h4>指摘</h4><div data-gap-findings></div><pre data-gap-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>章間参照の棚卸し</summary>'+
+    '<p>選択タスクの shard を対象に参照候補を抽出します。意味確認は未完了です。</p>'+
+    '<button data-ref-preview>候補を確認</button> <button data-ref-save disabled>棚卸しを保存</button>'+
+    '<pre data-ref-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -99,6 +103,22 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   let negativeRequest=null
   let passDigest=null
   let cmpRequest=null,cmpOffset=0,cmpTotal=0
+  let referenceDigest=null
+  async function referenceAction(save){
+    try{
+      const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
+      if(!task||!runDigest||!actor||!reason)throw Error('実行台帳の状態取得、担当、理由が必要です')
+      const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
+        'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({
+        snapshot:snapshot.snapshotId,task,operation:save?'reference-save':'reference-preview',actor,reason,
+        shardDigest:runDigest,payload:save?{previewDigest:referenceDigest}:null})})
+      const body=await res.json();if(!res.ok)throw Error(body.message||'参照を取得できません')
+      referenceDigest=save?null:body.data.previewDigest;$('[data-ref-save]').disabled=!referenceDigest
+      $('[data-ref-result]').textContent=JSON.stringify(body.data,null,2)
+    }catch(e){referenceDigest=null;$('[data-ref-save]').disabled=true;$('[data-ref-result]').textContent=e.message}
+  }
+  $('[data-ref-preview]').onclick=()=>referenceAction(false)
+  $('[data-ref-save]').onclick=()=>referenceAction(true)
   $('[data-gap-payload]').value=JSON.stringify({policy:{policyVersion:'1',modes:['BLIND_REVIEW','REVERSE_REVIEW'],
     perspectives:['REV-001','REV-002','REV-004']}},null,2)
   let gapPlan=null,gapOffset=0,gapTotal=0

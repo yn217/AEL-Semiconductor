@@ -175,6 +175,7 @@ py-modules = [
   "perspective_workbench",
   "extraction_review",
   "review_workbench",
+  "reference_workbench",
   "failure_analysis",
   "failure_analysis_model",
   "finding_ledger",
