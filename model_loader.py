@@ -902,7 +902,7 @@ def load_address_space_candidates(records, snapshot, profile):
                     continue
                 if rec["unit"] != "byte":
                     finding("bounds-unknown", ref, "word-unit span cannot be bounded without a word width")
-                elif int(region["base"]) + int(region["size"]) > 1 << rec["addressBits"]:
+                elif (int(region["base"]) + int(region["size"]) - 1).bit_length() > rec["addressBits"]:
                     finding("out-of-range", ref, "base+size exceeds 2^%d" % rec["addressBits"])
         elif kind == "Region":
             for field in ("aliasRef", "translationRef"):
