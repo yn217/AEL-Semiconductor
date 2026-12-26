@@ -113,15 +113,27 @@ def page(db, scope, offset=0, limit=50, perspective=None):
     occurrences = primary(scope)
     total = len(occurrences) * len(perspectives)
     rows = []
+    latest = {}
+    if db is not None and offset < total:
+        width = len(perspectives)
+        selected = occurrences[offset // width:min(len(occurrences), (offset + limit - 1) // width + 1)]
+        ids = [e['occurrenceId'] for e in selected]
+        marks = ','.join('?' for _ in ids)
+        query = ('''SELECT r.occurrence,r.perspective,r.revision,r.body FROM results r JOIN
+            (SELECT occurrence,perspective,revision,MAX(attempt) AS attempt FROM results
+             WHERE scope=? AND generation=? AND library=? AND occurrence IN (''' + marks +
+            ''') GROUP BY occurrence,perspective,revision) latest
+            USING(occurrence,perspective,revision,attempt)
+            WHERE r.scope=? AND r.generation=? AND r.library=?''')
+        for occ, pid, revision, body in db.execute(query, (*key, digest, *ids, *key, digest)):
+            latest[(occ, pid, revision)] = body
     for i in range(offset, min(offset + limit, total)):
         e = occurrences[i // len(perspectives)]
         p = perspectives[i % len(perspectives)]
         result = None
-        if db is not None:
-            row = db.execute('SELECT body FROM results WHERE scope=? AND generation=? AND library=? '
-                             'AND occurrence=? AND perspective=? AND revision=? ORDER BY attempt DESC LIMIT 1',
-                             (*key, digest, e['occurrenceId'], p['perspectiveId'], p['revision'])).fetchone()
-            result = json.loads(row[0]) if row else None
+        body = latest.get((e['occurrenceId'], p['perspectiveId'], p['revision']))
+        if body:
+            result = json.loads(body)
         rows.append(dict(occurrenceId=e['occurrenceId'], sourceId=e['sourceId'], locator=e.get('locator'),
                          perspectiveId=p['perspectiveId'], question=p['question'], result=result))
     return dict(items=rows, total=total, nextOffset=offset + limit if offset + limit < total else None,
@@ -140,24 +152,18 @@ def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=50, p
         paths.append(path)
     if not paths[0].exists():
         return dict(available=False, scopes=[])
-    store = SourceCoverageStore(paths[0], readonly=True)
+    import readonly_scope_cache
+    scopes, scope = readonly_scope_cache.current_scope(root, snapshot, profile, scope_id)
     db = None
     try:
-        scopes = store.list_scopes(snapshot, profile)
         if scope_id is None:
             return dict(available=True, scopes=scopes)
-        if not any(s['scopeId'] == scope_id for s in scopes):
-            raise KeyError('scope unavailable')
-        scope = store.load_scope(scope_id)
-        if scope['snapshotId'] != snapshot or scope['profileId'] != profile:
-            raise KeyError('scope changed')
         if paths[1].exists():
             db = sqlite3.connect(paths[1].resolve().as_uri() + '?mode=ro', uri=True)
         return dict(available=True, scopes=scopes, **page(db, scope, offset, limit, perspective))
     finally:
         if db:
             db.close()
-        store.close()
 
 
 def main():
