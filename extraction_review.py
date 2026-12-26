@@ -131,6 +131,9 @@ def validate_result(result, obligations_by_id, input_digests, source_evidence_id
         for field in ('checkedTargets', 'method', 'evidenceRefs', 'limitations'):
             if not result.get(field):
                 errors.append('NO_FINDING lacks ' + field)
+        refs = result.get('evidenceRefs')
+        if not isinstance(refs, list) or any(ref not in source_evidence_ids for ref in refs):
+            errors.append('NO_FINDING without resolvable evidence')
     if kind == 'NOT_APPLICABLE' and not str(result.get('reason', '')).strip():
         errors.append('NOT_APPLICABLE lacks reason')
     if kind in ('PARTIAL', 'UNCERTAIN') and not (
@@ -169,7 +172,12 @@ def tally(obligations, results, errors_by_id):
 
 
 def classify_finding(finding):
-    return 'SOURCE_UNDEFINED' if finding['kind'] in SOURCE_UNDEFINED else 'EXTRACTION_MISS'
+    kind = finding['kind']
+    if kind in SOURCE_UNDEFINED:
+        return 'SOURCE_UNDEFINED'
+    if kind.startswith('MISSING_') or kind == 'NEGATIVE_DECISION_REFUTED':
+        return 'EXTRACTION_MISS'
+    return 'REVIEW_REQUIRED'
 
 
 class Ledger:
