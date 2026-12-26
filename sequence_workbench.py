@@ -13,6 +13,15 @@ from security_confidentiality import check_relative_path
 GENERATOR = 'SEC022-bounded-1'
 
 
+def validate_time_condition(condition, events):
+    if not isinstance(condition, dict) or set(condition) - {'kind', 'offset', 'sameTransaction', 'sameSample'} or \
+            not isinstance(condition.get('kind'), str) or condition['kind'] not in events or type(condition.get('offset')) is not int or \
+            abs(condition['offset']) > 10**12 or any(
+                k in condition and type(condition[k]) is not bool for k in ('sameTransaction', 'sameSample')) or \
+            (condition.get('sameSample') and condition['offset'] != 0):
+        raise ValueError('invalid temporal condition')
+
+
 def prepare(root, scope, spec):
     if not isinstance(spec, dict):
         raise ValueError('invalid sequence specification')
@@ -61,9 +70,7 @@ def prepare(root, scope, spec):
             raise ValueError('invalid observation rule')
         rule_ids.add(rid)
         for condition in rule.get('when', []):
-            if set(condition) - {'kind', 'offset', 'sameTransaction', 'sameSample'} or condition.get('kind') not in events or \
-                    type(condition.get('offset')) is not int or abs(condition['offset']) > 10**12:
-                raise ValueError('invalid temporal condition')
+            validate_time_condition(condition, events)
     constraints = spec.get('orderingConstraints', [])
     if not isinstance(constraints, list) or len(constraints) > 64:
         raise ValueError('invalid ordering constraints')
@@ -75,7 +82,8 @@ def prepare(root, scope, spec):
                 constraint.get('firstKind') not in events or constraint.get('secondKind') not in events or \
                 constraint.get('relation') not in ('BEFORE', 'SAME_CYCLE', 'AFTER') or \
                 constraint.get('role') not in ('STIMULUS', 'RESPONSE') or constraint.get('origin') not in ('EXPLICIT', 'INFERRED') or \
-                (constraint.get('firstKind') == constraint.get('secondKind') and constraint.get('pairing') != 'OCCURRENCE_ORDER'):
+                (constraint.get('firstKind') == constraint.get('secondKind') and constraint.get('pairing') != 'OCCURRENCE_ORDER') or \
+                ('sameTransaction' in constraint and type(constraint['sameTransaction']) is not bool):
             raise ValueError('invalid ordering constraint')
         constraint_ids.add(cid)
     policy = spec.get('policy') or {}

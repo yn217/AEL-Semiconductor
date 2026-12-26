@@ -8,6 +8,14 @@ import sequence_workbench as workbench
 
 
 class SequenceWorkbenchTest(unittest.TestCase):
+    def test_same_sample_and_offset_cannot_disagree(self):
+        events = {'reset': {}}
+        workbench.validate_time_condition(dict(kind='reset', offset=0, sameSample=True), events)
+        for condition in (dict(kind='reset', offset=1, sameSample=True),
+                          dict(kind='reset', offset=0, sameTransaction='yes')):
+            with self.assertRaises(ValueError):
+                workbench.validate_time_condition(condition, events)
+
     def test_state_paths_and_cross_domain_order_remain_unproven(self):
         events = {'a': dict(clockDomain='A'), 'b': dict(clockDomain='B')}
         path = plan.Plan(events, dict(mode='STATE_PATH', states=['idle', 'busy'], initialState='idle', length=2,

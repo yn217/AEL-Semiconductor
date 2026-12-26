@@ -33,6 +33,14 @@ class SequenceExplorationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             interval_boundaries(4, 2)
 
+    def test_large_interval_uses_bounded_representatives(self):
+        rows = interval_boundaries(10**11, 10**12)
+        offsets = [r["offset"] for r in rows]
+        self.assertLessEqual(len(offsets), 7)
+        self.assertIn(10**11 - 1, offsets)
+        self.assertIn(10**12 + 1, offsets)
+        self.assertTrue(all(r["representativeOnly"] for r in rows))
+
     def test_lazy_enumeration_resumes_and_is_bounded(self):
         self.assertEqual(sequence_count(list("abcdefgh"), 8), 16777216)
         first, f1 = lazy_sequences(["a", "b"], 3, 0, 5)

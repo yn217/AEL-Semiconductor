@@ -5,6 +5,7 @@ or general knowledge: expectations stay null/"UNDEFINED_CANDIDATE" until a sourc
 anchor is given, and bounded enumeration is never reported as exhaustive proof.
 """
 import re
+from sequence_plan import boundary_offsets
 
 POSITIONS = ("before", "same", "after")
 ID = re.compile(r"[A-Za-z0-9_.-]{1,128}\Z")
@@ -38,10 +39,13 @@ def interval_boundaries(low, high, inclusive=None):
     Offsets outside [low, high] are out-of-range candidates, not claims of feasibility.
     inclusive=None means the bound semantics are unconfirmed: edge offsets need review.
     """
-    if not (isinstance(low, int) and isinstance(high, int)) or low < 0 or high < low:
+    if type(low) is not int or type(high) is not int or low < 0 or high < low or high > 10**12:
         raise ValueError("Invalid interval")
+    if inclusive is not None and type(inclusive) is not bool:
+        raise ValueError("Invalid inclusion")
     rows = []
-    for d in range(0, high + 2):
+    offsets = range(0, high + 2) if high <= 4096 else boundary_offsets(low, high)
+    for d in offsets:
         edge = d in (low, high)
         rows.append(dict(id="INTERVAL_BOUNDARY:%d..%d@%d" % (low, high, d), offset=d,
                          role="inside" if low <= d <= high else "outside", edge=edge,
@@ -59,9 +63,12 @@ def lazy_sequences(kinds, length, cursor=0, limit=100):
     frontier.nextCursor is None only when every sequence within the bound was produced.
     """
     kinds = _ids(kinds, "event kind")
-    if length < 1 or limit < 1 or cursor < 0:
+    if type(length) is not int or not 1 <= length <= 128 or type(limit) is not int or not 1 <= limit <= 1000 \
+            or type(cursor) is not int or cursor < 0 or not kinds:
         raise ValueError("Invalid bound")
     total = len(kinds) ** length
+    if cursor > total:
+        raise ValueError("Cursor outside bound")
     end = min(total, cursor + limit)
     chunk = []
     for index in range(cursor, end):
