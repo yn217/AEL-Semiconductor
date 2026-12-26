@@ -5748,7 +5748,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/impacts/plan", "/api/v1/tasks/impacts/execute",
                              "/api/v1/tasks/requirements/plan", "/api/v1/tasks/requirements/plan-jobs", "/api/v1/tasks/requirements/execute",
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
-                             "/api/v1/tasks/reviews/execute") and not re.fullmatch(
+                             "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review") and not re.fullmatch(
                                  r"(?:/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
@@ -5762,6 +5762,35 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/rtl-semantic-review":
+                import getpass
+                import rtl_semantic_store as semantic
+                operation = body.get("operation")
+                if operation == "read":
+                    if set(body) != {"operation", "snapshotId", "profileId", "traceId", "instance"}:
+                        return self.error(400, "Invalid semantic review request")
+                    model = self.state.versions[0] if self.state.versions else None
+                    if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
+                        return self.error(409, "Snapshot changed")
+                    result = semantic.read(model, body["traceId"], body["instance"])
+                elif operation == "write" and set(body) == {"operation", "judgment"}:
+                    with self.state.lock, publication_lock(self.state.project):
+                        model = model_loader.load(self.state.project, self.state.profile,
+                            previous=self.state.versions[0] if self.state.versions else None, verify=True)
+                        if model.fatal:
+                            return self.error(422, "Invalid project")
+                        if not self.state.versions or model.snapshot_id != self.state.versions[0].snapshot_id:
+                            self.state.publish(model)
+                            return self.error(409, "Snapshot changed")
+                        try:
+                            result = semantic.write(model, body["judgment"], getpass.getuser())
+                        except ValueError as exc:
+                            if "conflict" in str(exc) or "changed" in str(exc):
+                                return self.error(409, str(exc))
+                            raise
+                else:
+                    return self.error(400, "Invalid semantic review operation")
+                return self.send(encode(dict(data=result)))
             if self.path == "/api/v1/workflow-progress":
                 import workflow_progress
                 versions = self.state.versions

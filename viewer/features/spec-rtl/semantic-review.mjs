@@ -1,0 +1,176 @@
+export function setupSemanticReview(button,{request,snapshot,getRequirement}){
+  const dialog=document.createElement('dialog')
+  dialog.className='decision-preview'
+  dialog.setAttribute('aria-label','RTL 意味レビュー')
+  dialog.style.cssText='width:min(1050px,94vw);max-height:90vh;overflow:auto'
+  dialog.innerHTML=`<header><strong>RTL 意味レビュー</strong><button data-close>閉じる</button></header>
+    <p>関連付け承認と意味判断は独立しています。instance は入力した宣言範囲です。</p>
+    <form data-search><label>Trace・要求検索 <input data-query maxlength="128"></label><button>検索</button></form>
+    <div data-results></div><nav><button data-prev>前へ</button> <small data-count></small> <button data-next>次へ</button></nav>
+    <form data-open><label>Trace ID <input data-trace required></label>
+      <label>instance path <input data-instance required placeholder="top.u_fifo"></label><button>比較を開く</button></form>
+    <p data-status role="status"></p>
+    <div data-compare hidden style="display:none">
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem">
+        <section><h3>要求</h3><div data-spec></div></section>
+        <section><h3>RTL 根拠</h3><div data-rtl></div></section>
+      </div>
+      <form data-judge><label>判断項目 <select data-aspect></select></label>
+        <label>意味判断 <select data-state><option>UNKNOWN</option><option>PARTIAL</option>
+          <option>MISMATCH</option><option>MATCH</option></select></label>
+        <label>根拠・理由 <textarea data-reason required maxlength="2000"></textarea></label>
+        <label><input type="checkbox" data-confirm> 対象版と根拠を確認した</label>
+        <button data-save disabled>人間判断を記録</button>
+      </form>
+    </div>`
+  document.body.append(dialog)
+  const $=name=>dialog.querySelector('[data-'+name+']')
+  let current=null, offset=0, total=0, ticket=0, searchTicket=0, key=null, busy=false
+  const drafts=new Map()
+  function draftId(aspect){
+    const c=current?.context
+    return c?[c.snapshotId,c.profileId,c.traceId,c.instance,aspect].join('|'):null
+  }
+  function remember(){
+    const aspect=$('aspect').value,id=draftId(aspect)
+    if(!id)return
+    const base=current.judgments[aspect],state=$('state').value,reason=$('reason').value
+    if(state===base.state&&reason===(base.freshness==='CURRENT'?base.reason:''))drafts.delete(id)
+    else drafts.set(id,{state,reason})
+  }
+  function close(){
+    if(busy)return false
+    if(drafts.size&&!window.confirm('未記録の判断入力を破棄して閉じますか？'))return false
+    drafts.clear();dialog.close();return true
+  }
+  const labels={scope:'適用範囲',guard:'条件',effect:'効果',exception:'例外',priority:'優先',
+    timing:'時間・観測',width:'幅・符号',clock_reset:'クロック・リセット'}
+  function message(text){$('status').textContent=text}
+  function clear(){
+    current=null;key=null;$('compare').hidden=true;$('compare').style.display='none'
+    $('confirm').checked=false;$('save').disabled=true
+  }
+  async function post(body){
+    const r=await request('/api/v1/rtl-semantic-review',{method:'POST',
+      headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session,'X-SAEL-Confirm':'yes'},
+      body:JSON.stringify(body)})
+    const data=await r.json()
+    if(!r.ok)throw Error(data.message||'操作を完了できません。')
+    return data.data
+  }
+  async function search(start=0){
+    const id=++searchTicket
+    offset=start;$('results').textContent='取得中…'
+    try{
+      const params=new URLSearchParams({q:$('query').value.trim(),state:'all',relation:'implemented_by',
+        start:String(start),size:'20'})
+      const r=await request('/api/browse/'+snapshot.snapshotId+'/review-traces?'+params)
+      if(!r.ok)throw Error('Trace一覧を取得できません。')
+      const page=await r.json()
+      if(id!==searchTicket)return
+      total=page.total;$('results').replaceChildren()
+      for(const row of page.items){
+        const b=document.createElement('button');b.textContent=row.id+' · '+row.from.id+' → '+row.to.id
+        b.onclick=()=>{$('trace').value=row.id;clear();ticket++;$('instance').focus()}
+        $('results').append(b)
+      }
+      $('count').textContent=total?`${start+1}–${Math.min(start+20,total)} / ${total}`:'0'
+      $('prev').disabled=!start;$('next').disabled=start+20>=total
+    }catch(e){if(id===searchTicket){$('results').textContent='';message(e.message)}}
+  }
+  function sourceButton(parent,anchor,label){
+    const b=document.createElement('button');b.textContent=label
+    b.onclick=()=>{if(close())window.dispatchEvent(new CustomEvent('sael:source-jump',
+      {detail:{artifact:anchor.artifactId,span:anchor.span,search:true}}))}
+    parent.append(b)
+  }
+  function excerpts(parent,anchors){
+    if(!anchors.length)return
+    const preview=document.createElement('pre')
+    preview.style.cssText='white-space:pre-wrap;max-height:260px;overflow:auto'
+    let serial=0
+    async function show(a){
+      const id=++serial,loadedTicket=ticket
+      preview.textContent='取得中…'
+      const s=a.span
+      const endLine=Math.min(s.endLine,s.startLine+7)
+      const endColumn=endLine===s.endLine?s.endColumn:1
+      try{
+        const path=[a.artifactId,a.hash,s.startLine,s.startColumn,endLine,endColumn].join('/')
+        const r=await request('/api/range/'+path)
+        if(!r.ok)throw Error('原文範囲を取得できません。')
+        const data=await r.json()
+        if(id===serial&&loadedTicket===ticket)
+          preview.textContent=(endLine<s.endLine?'先頭8行までの抜粋\n':'')+data.text
+      }catch(e){if(id===serial&&loadedTicket===ticket)preview.textContent=e.message}
+    }
+    for(const a of anchors){
+      const b=document.createElement('button');b.type='button'
+      b.textContent='L'+a.span.startLine+'–'+a.span.endLine+' を比較'
+      b.onclick=()=>show(a);parent.append(b)
+    }
+    parent.append(preview);show(anchors[0])
+  }
+  function showAspect(){
+    if(!current)return
+    const j=current.judgments[$('aspect').value]
+    const draft=drafts.get(draftId($('aspect').value))
+    $('state').value=draft?.state||j.state;$('reason').value=draft?.reason??(j.freshness==='CURRENT'?j.reason:'')
+    $('confirm').checked=false;key=null;updateSave()
+    message('関連 '+current.context.linkState+' · '+$('aspect').value+' · '+j.freshness+' · 版 '+j.version+
+      ' · 形式検査と実行結果は別に確認してください。')
+  }
+  function updateSave(){
+    $('save').disabled=busy||!current||current.context.linkState!=='LINKED'||!$('confirm').checked||!$('reason').value.trim()
+  }
+  async function load(){
+    const id=++ticket;clear()
+    const traceId=$('trace').value.trim(),instance=$('instance').value.trim()
+    message('比較を取得中…')
+    try{
+      const result=await post({operation:'read',snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,traceId,instance})
+      if(id!==ticket)return
+      current=result
+      const ctx=result.context
+      $('spec').replaceChildren();$('rtl').replaceChildren()
+      const p=document.createElement('p');p.textContent=ctx.requirement.id+' · '+ctx.requirement.title+'\n'+ctx.requirement.statement
+      $('spec').append(p)
+      for(const a of ctx.requirement.anchors)sourceButton($('spec'),a,a.id)
+      excerpts($('spec'),ctx.requirement.anchors)
+      const r=document.createElement('p');r.textContent=ctx.rtl.path+' · '+ctx.rtl.hash.slice(0,12)+' · '+ctx.instance+' (宣言)'
+      $('rtl').append(r)
+      for(const a of ctx.rtl.anchors)sourceButton($('rtl'),{...a,artifactId:ctx.rtl.artifactId},
+        'L'+a.span.startLine+'–'+a.span.endLine+' · '+a.id)
+      excerpts($('rtl'),ctx.rtl.anchors.map(a=>({...a,artifactId:ctx.rtl.artifactId,hash:ctx.rtl.hash})))
+      $('aspect').replaceChildren(...ctx.aspects.map(a=>new Option(labels[a]||a,a)))
+      $('compare').hidden=false;$('compare').style.display='block';showAspect()
+    }catch(e){if(id===ticket)message(e.message)}
+  }
+  $('search').onsubmit=e=>{e.preventDefault();search()}
+  $('prev').onclick=()=>search(Math.max(0,offset-20))
+  $('next').onclick=()=>{if(offset+20<total)search(offset+20)}
+  $('open').onsubmit=e=>{e.preventDefault();load()}
+  for(const name of ['trace','instance'])$(name).oninput=()=>{ticket++;clear()}
+  $('aspect').onchange=showAspect
+  $('judge').oninput=e=>{
+    if(e.target!==$('confirm')&&e.target!==$('aspect')){$('confirm').checked=false;key=null;remember()}
+    updateSave()
+  }
+  $('judge').onsubmit=async e=>{
+    e.preventDefault();if($('save').disabled||busy)return
+    const ctx=current.context,aspect=$('aspect').value
+    const judgment={snapshotId:ctx.snapshotId,profileId:ctx.profileId,traceId:ctx.traceId,instance:ctx.instance,
+      traceDigest:ctx.traceDigest,aspect,state:$('state').value,reason:$('reason').value,
+      version:current.judgments[aspect].version,key:key||crypto.randomUUID()}
+    key=judgment.key;busy=true;dialog.inert=true;updateSave()
+    try{await post({operation:'write',judgment});drafts.delete(draftId(aspect));await load();message('判断を記録しました。')}
+    catch(error){message(error.message+' · 必要なら比較を開き直してください。')}
+    finally{busy=false;dialog.inert=false;updateSave()}
+  }
+  $('close').onclick=close
+  dialog.addEventListener('cancel',e=>{e.preventDefault();close()})
+  dialog.addEventListener('close',()=>{ticket++;searchTicket++;clear()})
+  button.onclick=()=>{
+    $('query').value=getRequirement()||'';dialog.showModal();search()
+  }
+}

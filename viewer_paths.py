@@ -3,6 +3,7 @@
 MOVED = {
     "draft-history.mjs": "features/gap-review/draft-history.mjs",
     "session-draft.mjs": "features/gap-review/session-draft.mjs",
+    "semantic-review.mjs": "features/spec-rtl/semantic-review.mjs",
     "coverage-dashboard-view.mjs": "services/coverage-dashboard.mjs",
     "source-map-view.mjs": "services/source-map.mjs",
     "human-review-view.mjs": "services/human-review.mjs",

@@ -724,6 +724,14 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
   failureButton.textContent='FAIL原因解析'
   failureButton.id='failure-analysis-open'
   diagnosticsButton.before(failureButton)
+  const semanticButton=document.createElement('button')
+  semanticButton.textContent='RTL 意味レビュー'
+  semanticButton.id='rtl-semantic-review-open'
+  diagnosticsButton.before(semanticButton)
+  bindLazyButton(semanticButton,async()=>{
+    const {setupSemanticReview}=await import('../features/spec-rtl/semantic-review.mjs')
+    setupSemanticReview(semanticButton,{request:fetch,snapshot,getRequirement:()=>current?.id})
+  },error=>{$('notice').textContent=error.message})
   bindLazyButton(failureButton,async()=>{
     const {setupFailureAnalysis}=await import('../features/contracts/failure-analysis.mjs')
     setupFailureAnalysis(failureButton,{request:fetch,snapshot,profileId:snapshot.profileId,waveFiles:files,
