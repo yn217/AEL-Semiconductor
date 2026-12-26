@@ -27,3 +27,9 @@
 GUI-028〜030 の確認には `python -B tools/gui_quality_report.py report <manifest.json>` を
 利用できる。静的な操作一覧は `inventory` で取得できる。静的一覧は動的操作と
 ショートカットを網羅していない。人間の評価、実行証跡、移行の承認は別途必要。
+
+GUI Gate の評価には manifest の `guiGateBaseline`、`guiGatePolicy`、
+`humanGateReviews` を使用する。Policy は G0〜G8 のそれぞれに `dependsOn` と
+`obligationIds` を明示する。基準 commit・仕様版・fixture digest が一致する証跡だけを
+使用し、G7 は人間評価、G8 は実装者と異なるレビュアーの記録を要求する。
+評価結果は提出された証跡に基づく。本人確認と証跡の独立検証は別途必要となる。

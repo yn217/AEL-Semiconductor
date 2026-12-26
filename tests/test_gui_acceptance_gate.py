@@ -21,6 +21,25 @@ def run(ids, result="PASS", rev="r1", **extra):
 
 
 class GateTest(unittest.TestCase):
+    def test_gui_gate_dependencies_and_human_evidence(self):
+        baseline = dict(commitSha="a"*40, specRevision="r1", fixtureDigest="b"*64,
+                        implementationAuthorIds=["author"])
+        specs = {g: dict(dependsOn=[] if i == 0 else ["G%d" % (i-1)], obligationIds=["O1"])
+                 for i, g in enumerate(gate.GUI_GATES)}
+        manifests = [run(["O1"], **baseline)]
+        report = gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline)
+        self.assertIn("HUMAN_EVALUATION_REQUIRED", report["gates"]["G7"]["reasons"])
+        self.assertIn("DEPENDENCY_BLOCKED", report["gates"]["G8"]["reasons"])
+        human = dict(provenance="human_approval", reviewerType="human", result="approved",
+                     reviewerId="reviewer", **{k: baseline[k] for k in ("commitSha", "specRevision", "fixtureDigest")})
+        reviews = [dict(human, gateId=g) for g in ("G7", "G8")]
+        self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews)["status"], "PASS")
+        reviews[1]["reviewerId"] = "author"
+        self.assertEqual(gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews)["status"], "BLOCKED")
+        specs["G0"]["dependsOn"] = ["G8"]
+        with self.assertRaisesRegex(ValueError, "CYCLE"):
+            gate.evaluate_gui_gates([ob("O1")], manifests, [], specs, baseline, reviews)
+
     def test_coverage_indexes_run_members_once(self):
         obs = [ob("O%d" % i) for i in range(100)]
         runs = [run([o["obligationId"] for o in obs]), run(["O2"], rev="old")]

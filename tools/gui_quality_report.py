@@ -60,8 +60,20 @@ def report(data):
     tasks = data.get("tasks", [])
     task_errors = [dict(id=t.get("id"), errors=usability.validate_task(t)) for t in tasks]
     task_errors = [x for x in task_errors if x["errors"]]
-    return dict(status="BLOCKED" if problems or task_errors or not cov["closable"] else "REQUIRES_EVIDENCE_REVIEW",
+    gui_gates = None
+    if "guiGatePolicy" in data:
+        try:
+            baseline = data["guiGateBaseline"]
+            if baseline.get("commitSha") != data.get("commitSha"):
+                raise ValueError("GUI gate baseline commit mismatch")
+            gui_gates = gate.evaluate_gui_gates(obligations, runs, data.get("approvals", []),
+                data["guiGatePolicy"], baseline, data.get("humanGateReviews", []))
+        except (KeyError, TypeError, ValueError) as exc:
+            problems.append("GUI gates: " + str(exc))
+    return dict(status="BLOCKED" if problems or task_errors or not cov["closable"] or
+                (gui_gates is not None and gui_gates["status"] != "PASS") else "REQUIRES_EVIDENCE_REVIEW",
                 problems=problems, migration=migration_result, coverage=cov, criticalBlockers=gate.gate_blockers(obligations, cov),
+                guiGates=gui_gates,
                 usability=usability.aggregate(tasks, data.get("attempts", [])) if tasks and not task_errors else None,
                 taskErrors=task_errors,
                 note="Evidence digests and human approval identities require independent verification.")

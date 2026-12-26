@@ -115,6 +115,64 @@ def gate_blockers(obligations, cov):
                   and cov["results"].get(o["obligationId"]) in BLOCKING | {"WAIVED", "NOT_APPLICABLE_CANDIDATE"})
 
 
+GUI_GATES = tuple("G%d" % n for n in range(9))
+
+
+def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_reviews=()):
+    """Evaluate an explicit GUI gate policy against current manifests and human evidence.
+
+    Gate definitions and their obligation sets must be supplied by the caller.
+    No test execution, human review or product acceptance is inferred.
+    """
+    from completion_gate import topological_order
+    from release_gate import identified_human_approval, independent_reviewer
+    if set(specs) != set(GUI_GATES):
+        raise ValueError("all GUI gate definitions are required")
+    deps = {}
+    for gid, spec in specs.items():
+        deps[gid] = spec.get("dependsOn")
+        if not isinstance(deps[gid], list) or not set(deps[gid]) <= set(GUI_GATES):
+            raise ValueError("invalid gate dependencies: " + gid)
+    order = topological_order(deps, set(GUI_GATES))
+    by_id = {o["obligationId"]: o for o in obligations}
+    if len(by_id) != len(obligations):
+        raise ValueError("duplicate obligation ID")
+    binding = ("commitSha", "specRevision", "fixtureDigest")
+    if any(not baseline.get(k) for k in binding):
+        raise ValueError("complete GUI baseline required")
+    current_runs = [r for r in runs if all(r.get(k) == baseline[k] for k in binding)]
+    current_approvals = [a for a in approvals if all(a.get(k) == baseline[k] for k in binding)
+                         and identified_human_approval(a) and a.get("approver")]
+    cov = coverage(obligations, current_runs, current_approvals)
+    remaining = set(cov["remaining"])
+    results = {}
+    for gid in order:
+        ids = specs[gid].get("obligationIds")
+        reasons = []
+        if not isinstance(ids, list) or not ids or len(set(ids)) != len(ids):
+            reasons.append("EXPECTED_SET_UNKNOWN")
+            ids = []
+        missing = [i for i in ids if i not in by_id or i in remaining]
+        if missing:
+            reasons.append("OBLIGATIONS_REMAIN")
+        if any(by_id[i]["specRevision"] != baseline["specRevision"] for i in ids if i in by_id):
+            reasons.append("SPEC_REVISION_MISMATCH")
+        if gid in ("G7", "G8"):
+            reviews = [r for r in human_reviews if r.get("gateId") == gid and
+                       all(r.get(k) == baseline[k] for k in binding)]
+            valid = any(independent_reviewer(r, baseline) if gid == "G8" else
+                        identified_human_approval(r) for r in reviews)
+            if not valid:
+                reasons.append("INDEPENDENT_REVIEW_REQUIRED" if gid == "G8" else "HUMAN_EVALUATION_REQUIRED")
+        blocked = [d for d in deps[gid] if results[d]["status"] != "PASS"]
+        if blocked:
+            reasons.append("DEPENDENCY_BLOCKED")
+        results[gid] = dict(status="BLOCKED" if reasons else "PASS", reasons=reasons,
+                            remaining=missing, blockedBy=blocked)
+    return dict(gates=results, status="PASS" if all(r["status"] == "PASS" for r in results.values())
+                else "BLOCKED")
+
+
 def detect_test_relaxation(before, after):
     """Compare {test: {"skip": bool, "expectedFailure": bool}}; report removed or newly weakened tests."""
     issues = [f"removed {t}" for t in sorted(set(before) - set(after))]
