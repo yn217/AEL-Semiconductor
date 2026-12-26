@@ -2129,7 +2129,17 @@ humanReviewButton.id='human-review-open'
 sourceMapButton.before(humanReviewButton)
 bindLazyButton(humanReviewButton,async()=>{
   const {setupHumanReview}=await import('../services/human-review.mjs')
-  setupHumanReview(humanReviewButton,{request:fetch,snapshot})
+  setupHumanReview(humanReviewButton,{request:fetch,snapshot,resolveEvidence:async ref=>{
+    let anchor=db.get(ref)
+    if(!anchor&&snapshot.lazyAnchors&&/^[A-Z][A-Z0-9_-]*$/.test(ref)){
+      const response=await fetch('/api/browse/'+snapshot.snapshotId+'/anchor/'+encodeURIComponent(ref))
+      if(response.ok){anchor=await response.json();db.set(ref,anchor)}
+    }
+    if(anchor?.kind==='Anchor'&&anchor.valid&&anchor.snapshot?.span)
+      return {artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[ref]}
+    const file=files.find(f=>f.id===ref||f.path===ref)
+    return file?{artifact:file.id,search:true}:null
+  },jumpEvidence:detail=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail}))})
 },error=>{$('notice').textContent=error.message})
 bindLazyButton(sourceMapButton,async()=>{
   const {setupSourceMap}=await import('../services/source-map.mjs')

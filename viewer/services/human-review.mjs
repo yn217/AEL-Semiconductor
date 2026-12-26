@@ -1,5 +1,5 @@
 import {statusBadge} from '../components/status-badge.mjs'
-export function setupHumanReview(button,{request,snapshot}){
+export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEvidence}){
   const d=document.createElement('dialog');d.className='decision-preview'
   d.style.cssText='width:min(1000px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
   d.setAttribute('aria-label','人間レビュー')
@@ -9,13 +9,13 @@ export function setupHumanReview(button,{request,snapshot}){
     '<button data-load>取得</button><p role="status" data-status></p>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section style="max-height:50vh;overflow:auto">'+
     '<p>一覧内の上下キーで対象を移動できます。</p><div data-list></div><button data-prev>前のページ</button> <button data-next>次のページ</button></section>'+
-    '<section><pre data-detail style="white-space:pre-wrap"></pre><label>担当者 <input data-actor></label>'+
+    '<section><pre data-detail style="white-space:pre-wrap"></pre><div data-evidence></div><label>担当者 <input data-actor></label>'+
     '<label>判断 <select data-decision><option>APPROVE</option><option>REJECT</option><option>REQUEST_REANALYSIS</option>'+
     '<option>REQUEST_SPEC_CHANGE</option><option>REQUEST_EVIDENCE</option><option>REOPEN</option></select></label>'+
     '<label>理由 <textarea data-reason></textarea></label><button data-preview>判断を確認</button> '+
     '<button data-commit disabled>記録</button></section></div>'+
     '<section><h3>一括承認</h3><p>分類と根拠が登録された同等対象のみ確認できます。担当者と理由は上の欄を使用します。</p>'+
-    '<button data-bulk-preview>選択対象を確認</button><pre data-bulk-detail style="white-space:pre-wrap"></pre>'+
+    '<button data-bulk-preview>選択対象を確認</button><pre data-bulk-detail style="white-space:pre-wrap"></pre><div data-bulk-evidence></div>'+
     '<label><input type="checkbox" data-bulk-confirm> 表示された全対象と共通根拠を確認した</label> '+
     '<button data-bulk-commit disabled>一括記録</button></section>'+
     '<section><h3>Gate 根拠</h3><label>Gate ID <input data-gate placeholder="GATE-014"></label> '+
@@ -26,6 +26,20 @@ export function setupHumanReview(button,{request,snapshot}){
   const drafts=new Map()
   const selected=new Map()
   let bulkToken=null,bulkSeq=0
+  function evidenceLinks(container,refs){
+    container.replaceChildren()
+    for(const ref of new Set(refs||[])){
+      if(typeof ref!=='string')continue
+      const b=document.createElement('button')
+      b.textContent='根拠 '+ref
+      b.onclick=async()=>{b.disabled=true
+        try{const detail=await resolveEvidence?.(ref)
+          if(!detail){b.title='現在のスナップショットで原文を解決できません';status.textContent=b.title;return}
+          if(d.open){d.close();jumpEvidence?.(detail)}
+        }catch(e){status.textContent=e.message}finally{b.disabled=false}}
+      container.append(b)
+    }
+  }
   const opt=(s,id,label)=>{const o=document.createElement('option');o.value=id;o.textContent=label;s.append(o)}
   async function get(mode,params){
     const q=new URLSearchParams({snapshot:snapshot.snapshotId,mode,...params})
@@ -40,7 +54,7 @@ export function setupHumanReview(button,{request,snapshot}){
     return (await r.json()).data
   }
   function clearBulk(){bulkSeq++;bulkToken=null;$('[data-bulk-commit]').disabled=true
-    $('[data-bulk-confirm]').checked=false;$('[data-bulk-detail]').textContent=''}
+    $('[data-bulk-confirm]').checked=false;$('[data-bulk-detail]').textContent='';$('[data-bulk-evidence]').replaceChildren()}
   function clear(){previewSeq++;token=null;$('[data-commit]').disabled=true;clearBulk()}
   function remember(){
     if(chosenKey)drafts.set(chosenKey,{decision:$('[data-decision]').value,reason:$('[data-reason]').value})
@@ -51,6 +65,7 @@ export function setupHumanReview(button,{request,snapshot}){
     $('[data-reason]').value=draft?.reason||''
     $('[data-decision]').value=draft?.decision||'APPROVE'
     $('[data-detail]').textContent=JSON.stringify(row,null,2)
+    evidenceLinks($('[data-evidence]'),row.refs)
     for(const b of $('[data-list]').querySelectorAll('button'))b.setAttribute('aria-current',String(b===button))
   }
   async function metrics(){
@@ -61,7 +76,7 @@ export function setupHumanReview(button,{request,snapshot}){
     for(const c of data.cards)for(const s of c.snapshots)if(s.status==='PUBLISHED')opt(metric,s.snapshotId,c.family+' '+s.axis)
   }
   async function load(){
-    const id=++seq;remember();clear();selected.clear();chosen=null;chosenKey=null;$('[data-detail]').textContent='';$('[data-list]').replaceChildren()
+    const id=++seq;remember();clear();selected.clear();chosen=null;chosenKey=null;$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
     status.textContent='取得中…'
     try{
       if(!sc.options.length){
@@ -108,6 +123,7 @@ export function setupHumanReview(button,{request,snapshot}){
     try{const r=await post('bulk-preview',p);if(ticket!==bulkSeq)return
       bulkToken={...p,previewDigest:r.previewDigest};$('[data-bulk-detail]').textContent=JSON.stringify(
         {targets:r.targets,classification:r.classification,evidence:r.evidence},null,2)
+      evidenceLinks($('[data-bulk-evidence]'),Object.values(r.evidence).flat())
     }catch(e){if(ticket===bulkSeq)status.textContent=e.message}
   }
   $('[data-bulk-confirm]').onchange=()=>{$('[data-bulk-commit]').disabled=!bulkToken||!$('[data-bulk-confirm]').checked}

@@ -20,8 +20,10 @@ Configure the local `.sael/human-review-policy.json` outside version control. Ex
 
 An unknown author blocks approval. Actor names are locally asserted and are not authenticated
 identities. Protect the project directory and policy with OS permissions. Multi-user identity
-verification and evidence navigation remain
-unimplemented. The policy is never created automatically.
+verification remains unimplemented. The policy is never created automatically.
+
+Review evidence links open resolvable source anchors or artifacts in the current snapshot.
+Unresolved references remain visible and report the resolution failure.
 
 Bulk approval is opt-in. The local policy may contain `bulkTargets` keyed by scope binding,
 published metric ID and member ID. Each member must include every `human_review.GROUP_KEY`
