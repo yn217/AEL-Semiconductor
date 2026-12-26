@@ -761,10 +761,11 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
         out["reason"] = "not_connected" if row.get("state") == "unconnected" else "connection_unresolved"
         return out
     formal = row.get("formalWidth")
-    node = expression_ir(row["actualText"], signal_widths, formal)
+    is_output = direction == "output"
+    node = expression_ir(row["actualText"], signal_widths, None if is_output else formal)
     if node["kind"] == "signal" and node.get("width") is None and isinstance(row.get("actualWidth"), int):
         node["width"] = row["actualWidth"]
-        node = _extend(node, formal)
+        node = _extend(node, None if is_output else formal)
     casts = []
     pieces = _pieces(node, casts)
     ranges = signal_ranges or {}
@@ -810,6 +811,32 @@ def connection_ir(row, signal_ranges=None, signal_widths=None):
     else:
         out["reason"] = "dynamic_select" if any(p["selection"] == "dynamic" for p in pieces) else "width_unknown"
         out["certainty"] = "conservative" if out["reason"] == "dynamic_select" else "unknown"
+    if is_output:
+        # The formal drives the actual lvalue. Reverse the endpoint orientation
+        # and clip mappings to the formal width before reporting them.
+        actuals = out["sourceEndpoints"]
+        out["sourceEndpoints"] = [dict(endpointId="port", portOrSignalRef=port, selection="whole")]
+        out["targetEndpoints"] = actuals
+        if out["bitMapping"] is not None:
+            mapped = []
+            for segment in out["bitMapping"]:
+                start = segment["targetLsbOffset"]
+                length = min(segment["length"], max(0, formal - start)) if type(formal) is int else 0
+                if length:
+                    mapped.append(dict(sourceEndpointId="port", targetEndpointId=segment["sourceEndpointId"],
+                                       sourceLsbOffset=start, targetLsbOffset=segment["sourceLsbOffset"],
+                                       length=length, order=segment["order"]))
+            out["bitMapping"] = mapped if type(formal) is int else None
+        actual = row.get("actualWidth")
+        if type(formal) is int and type(actual) is int and formal != actual:
+            kind = "truncate" if formal > actual else row.get("conversion")
+            if kind not in ("truncate", "sign_extend", "zero_extend"):
+                kind = "unknown"
+            out["conversion"] = [dict(kind=kind, fromWidth=formal, toWidth=actual)]
+            if kind == "unknown":
+                out["certainty"] = "unknown"
+        if any(p["selection"] == "constant" for p in pieces) or type(formal) is not int:
+            out["certainty"] = "unknown"
     return out
 
 

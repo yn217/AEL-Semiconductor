@@ -850,6 +850,15 @@ class ConnectionIRTests(unittest.TestCase):
     W = {"a": 4, "b": 8}
     R = {"b": (7, 0), "a": (3, 0)}
 
+    def test_output_drives_actual_lvalues_and_uses_formal_width(self):
+        ir = ed.connection_ir(crow("{a, b[3:0]}", direction="output", formalWidth=6,
+                                   actualWidth=8, conversion="zero_extend"), self.R, self.W)
+        self.assertEqual(ir["sourceEndpoints"][0]["portOrSignalRef"], "p")
+        self.assertEqual({x["portOrSignalRef"] for x in ir["targetEndpoints"]}, {"a", "b"})
+        self.assertEqual(sorted((x["sourceLsbOffset"], x["length"]) for x in ir["bitMapping"]),
+                         [(0, 4), (4, 2)])
+        self.assertEqual(ir["conversion"], [dict(kind="zero_extend", fromWidth=6, toWidth=8)])
+
     def test_concat_part_select_and_extension_map_to_bit_segments(self):
         ir = ed.connection_ir(crow("{a, b[3:0], 2'b01}", formalWidth=16, conversion="zero_extend"), self.R, self.W)
         self.assertEqual(ir["certainty"], "exact")
