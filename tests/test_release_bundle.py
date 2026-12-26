@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import socket
@@ -16,6 +17,14 @@ import release_bundle
 
 
 class ReleaseBundleTest(unittest.TestCase):
+    def test_wheel_lists_runtime_flat_modules(self):
+        config = (release_bundle.ROOT / 'pyproject.toml').read_text(encoding='utf8')
+        module_list = config.split('py-modules = [', 1)[1].split(']', 1)[0]
+        declared = set(re.findall(r'"([^"]+)"', module_list))
+        runtime = {p.stem for p in release_bundle.runtime_sources() if p.parent == release_bundle.ROOT}
+        # The two compatibility launchers are replaced by package entry points.
+        self.assertEqual(runtime - declared - {'sael', 'serve'}, set())
+
     def test_source_files_exclude_untracked_project_data(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
