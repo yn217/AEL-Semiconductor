@@ -18,6 +18,13 @@ def by(cells):
 
 
 class MemoryExplorationTests(unittest.TestCase):
+    def test_unpinned_ledger_and_malformed_absence_do_not_confirm_coverage(self):
+        unpinned = dict(MEM, snapshot=None, profile=None)
+        cells = by(explore_memory(unpinned, [dict(category='write_write')]))
+        self.assertEqual(cells['write_write']['status'], 'unexplored')
+        with self.assertRaises(ValueError):
+            explore_memory(dict(MEM, absentFeatures={'ecc': 'A-NOECC'}))
+
     def test_all_categories_registered_and_mapped_to_obligations(self):
         cells = by(explore_memory(MEM))
         self.assertEqual(set(cells), set(CATEGORIES))

@@ -46,6 +46,10 @@ def explore_memory(memory, ledger=None):
     if ledger is not None and any(e.get('category') not in CATEGORIES for e in ledger):
         raise ValueError('Ledger entry has an unknown category')
     snapshot, profile = memory.get('snapshot'), memory.get('profile')
+    absent = memory.get('absentFeatures', {})
+    if not isinstance(absent, dict) or any(not isinstance(v, list) or not all(isinstance(a, str) and a for a in v)
+                                          for v in absent.values()):
+        raise ValueError('absentFeatures must map features to anchor lists')
     count = memory.get('bankCount')
     obligations = memory_obligations(memory if 'bankCount' not in memory or (type(count) is int and count >= 1)
                                      else {k: v for k, v in memory.items() if k != 'bankCount'})
@@ -53,7 +57,6 @@ def explore_memory(memory, ledger=None):
     ports = memory.get('ports', [])
     reads = [p for p in ports if 'r' in p['kind']]
     writes = [p for p in ports if 'w' in p['kind']]
-    absent = memory.get('absentFeatures', {})
 
     def gate(category, applicable, feature=None, why=''):
         """applicable: True / False (structurally impossible) / None (spec silent)."""
@@ -90,11 +93,13 @@ def explore_memory(memory, ledger=None):
         if cell['status'] != 'unexplored':
             continue
         entries = [e for e in (ledger or []) if e.get('category') == cell['category']]
-        if any(e.get('snapshot') == snapshot and e.get('profile') == profile for e in entries):
+        if snapshot and profile and any(e.get('snapshot') == snapshot and e.get('profile') == profile for e in entries):
             cell['status'] = 'explored'
-        elif entries:
+        elif entries and snapshot and profile:
             cell['status'] = 'stale'
             cell['reason'] = 'evidence belongs to another snapshot or profile'
+        elif entries:
+            cell['reason'] = 'snapshot/profile identity required to match evidence'
     return cells
 
 
