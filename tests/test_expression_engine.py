@@ -31,6 +31,11 @@ def codes(result):
 
 
 class ExpressionEngineScopeTests(unittest.TestCase):
+    def test_malformed_ast_returns_parse_error(self):
+        for tree in (None, {'kind': 'and', 'left': None}, {'kind': 'call', 'name': 'min', 'args': None}):
+            result = analyze(tree)
+            self.assertEqual((result['status'], result['stage'], codes(result)), ('error', 'parse', ['INVALID_AST']))
+
     def test_parser_budget_precedes_extension_detection(self):
         result = engine.evaluate_spec_expression('a + ' * 2000 + 'a[0]')
         self.assertEqual((result['status'], codes(result)), ('limit', ['AST_LIMIT']))

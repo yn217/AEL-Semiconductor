@@ -17,7 +17,7 @@ import re
 from fractions import Fraction
 
 import expr_eval
-from spec_expression import parse_condition
+from spec_expression import parse_condition, OPS
 
 _Stop, MAX_DEPTH, MAX_NODES, MAX_WIDTH = expr_eval._Stop, expr_eval.MAX_DEPTH, expr_eval.MAX_NODES, expr_eval.MAX_WIDTH
 GRAMMAR = 'sael-expr-v1'
@@ -116,6 +116,23 @@ def _fail(status, code, message, stage):
     return dict(status=status, stage=stage, diagnostics=[dict(code=code, message=message)], dependencies=[])
 
 
+def _node_shape_ok(item):
+    if not isinstance(item, dict) or not isinstance(item.get('kind'), str):
+        return False
+    kind = item['kind']
+    if 'args' in item and not isinstance(item['args'], list):
+        return False
+    if kind in ('literal', 'ref'):
+        return isinstance(item.get('text'), str)
+    if kind in ('group', 'not', 'bit_not'):
+        return isinstance(item.get('operand'), dict)
+    if kind == 'call':
+        return isinstance(item.get('name'), str) and isinstance(item.get('args'), list)
+    if kind in {value[1] for value in OPS.values()}:
+        return all(isinstance(item.get(side), dict) for side in ('left', 'right'))
+    return kind == 'unknown'
+
+
 def _require_bool(type_, op):
     if type_ is not None and type_[0] != 'Bool':
         raise _Stop('error', 'NOT_BOOL', f'{op} needs Bool operands, got {type_[0]}')
@@ -178,6 +195,8 @@ def analyze(source, bindings=None, scope=None):
         tree = source
     count = 0
     for item, depth in _walk(tree):
+        if not _node_shape_ok(item):
+            return _fail('error', 'INVALID_AST', 'invalid expression node shape', 'parse')
         count += 1
         if depth + 1 > MAX_DEPTH or count > MAX_NODES:
             return _fail('limit', 'AST_LIMIT', 'expression exceeds the depth or node limit', 'parse')
