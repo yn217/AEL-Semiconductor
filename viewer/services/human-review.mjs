@@ -1,4 +1,5 @@
 import {statusBadge} from '../components/status-badge.mjs'
+import {renderReviewEvidenceChecklist} from './review-evidence-checklist.mjs'
 
 // Preserve the page's target order across decisions. A following page must be
 // captured before committing at the boundary, while the policy is unchanged.
@@ -29,6 +30,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<p>一覧内の上下キーで対象を移動できます。</p><div data-list></div><button data-prev>前のページ</button> <button data-next>次のページ</button></section>'+
     '<section><nav aria-label="レビュー対象の移動"><button data-item-prev>前の対象</button> <button data-item-next>次の対象</button></nav>'+
     '<details><summary>対象の詳細</summary><pre data-detail style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details><div data-evidence></div>'+
+    '<details><summary>根拠の手動確認</summary><div data-review-checklist></div></details>'+
     '<section aria-label="根拠原文の比較"><nav><button data-excerpt-prev disabled>前の原文範囲</button> <span data-excerpt-position></span> <button data-excerpt-next disabled>次の原文範囲</button></nav><pre data-excerpt style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></section>'+
     '<label>担当者 <input data-actor></label>'+
     '<label>判断 <select data-decision><option>APPROVE</option><option>REJECT</option><option>REQUEST_REANALYSIS</option>'+
@@ -76,6 +78,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
         preview.textContent=ref+' · L'+start+'\n'+data.text
         $('[data-excerpt-position]').textContent='L'+start+'–'+end+' / L'+s.startLine+'–'+s.endLine
         $('[data-excerpt-prev]').disabled=start===s.startLine;$('[data-excerpt-next]').disabled=end===s.endLine
+        return true
       }
     }catch(error){if(!signal.aborted)preview.textContent=error.message}
   }
@@ -141,6 +144,11 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     $('[data-decision]').value=draft?.decision||'APPROVE'
     $('[data-detail]').textContent=JSON.stringify(row,null,2)
     evidenceLinks($('[data-evidence]'),row.refs,true)
+    renderReviewEvidenceChecklist($('[data-review-checklist]'),row,async ref=>{
+      if(chosen!==row)return false
+      $('[data-evidence]').dataset.selectedRef=ref
+      return await showExcerpt(ref)===true
+    })
     for(const b of $('[data-list]').querySelectorAll('button'))b.setAttribute('aria-current',String(b===button))
   }
   function updateNavigation(){
@@ -168,6 +176,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   async function load(selectEdge,supplied=null){
     const id=++seq;remember();clear();clearExcerpt();selected.clear();chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
     queuePage=null
+    $('[data-review-checklist]').replaceChildren()
     status.textContent='取得中…'
     try{
       if(!sc.options.length){

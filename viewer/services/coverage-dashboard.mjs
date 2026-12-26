@@ -121,7 +121,7 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         if(!scope.options.length){status.textContent='対象範囲がありません。原文カバレッジで範囲を作成してください。';return}
       }
       if(state.mode==='resolution'){
-        const {mountCoverageResolution}=await import('./coverage-resolution.mjs')
+        const {mountCoverageResolution}=await import('../features/coverage/coverage-resolution.mjs')
         if(id!==generation)return
         async function transport(operation,payload,signal){
           const response=await request('/api/v1/coverage-resolution',{method:'POST',signal,

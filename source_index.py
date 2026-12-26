@@ -985,7 +985,7 @@ class Source:
 
     def _sv_context(self, first):
         """Return display lexer state before a source line, using sparse checkpoints."""
-        from sv_lex_context import COMMENT_ONLY_BLOCK, NON_COMMENT_LINE, STATE_CHANGE, scan_line
+        from sv_lex_context import COMMENT_ONLY_BLOCK, NON_COMMENT_LINE, scan_line, state_change_offset
         if not 1 <= first <= self.lines:
             raise ValueError("Invalid source line")
         with self._cache_lock:
@@ -1004,7 +1004,7 @@ class Source:
                         offset = stream.tell()
                         raw = stream.read(size)
                         comments_only = COMMENT_ONLY_BLOCK.fullmatch(raw)
-                        neutral = not STATE_CHANGE.search(raw)
+                        neutral = state_change_offset(raw) < 0
                         if neutral or comments_only:
                             blocks = 1
                             # Read a bounded look-ahead. Advance only over complete
@@ -1013,14 +1013,18 @@ class Source:
                                        bisect_right(self.offsets, self.offsets[block] + LIMIT) - 1)
                             if stop > block + 1:
                                 extra = stream.read(self.offsets[stop] - self.offsets[block + 1])
-                                unsafe = (NON_COMMENT_LINE if comments_only else STATE_CHANGE).search(extra)
-                                end = unsafe.start() if unsafe else len(extra)
+                                if comments_only:
+                                    unsafe = NON_COMMENT_LINE.search(extra)
+                                    unsafe_at = unsafe.start() if unsafe else -1
+                                else:
+                                    unsafe_at = state_change_offset(extra)
+                                end = unsafe_at if unsafe_at >= 0 else len(extra)
                                 blocks += extra.count(b"\n", 0, end) // STRIDE
                                 stream.seek(self.offsets[block + blocks])
                                 # Avoid repeatedly reading large windows in code with
                                 # frequent strings or block comments.
                                 lookahead_blocks = (min(SV_CONTEXT_LOOKAHEAD_BLOCKS, lookahead_blocks * 2)
-                                                    if not unsafe else max(2, min(lookahead_blocks // 2, blocks + 1)))
+                                                    if unsafe_at < 0 else max(2, min(lookahead_blocks // 2, blocks + 1)))
                             line += blocks * STRIDE
                             with self._cache_lock:
                                 self._sv_states[line] = state
