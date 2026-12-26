@@ -15,20 +15,52 @@ REVIEW_AXES = ("otherChapter", "exception", "priority", "scope", "type", "timing
                "reachability", "assumptions", "formalization", "verification")
 
 
-def search_manifest(root, binding, scope, run):
-    db = readonly(check_relative_path(root, ".sael/coverage/semantic-graph.sqlite3"))
-    try:
-        row = db.execute("SELECT summary FROM explorations WHERE id=?", (run,)).fetchone()
+def graph_run_summary(db, binding, run):
+    """Validate the entire continuation chain before accepting a graph result."""
+    current, seen, first = run, set(), None
+    while current:
+        if current in seen or len(seen) >= 10000:
+            raise ValueError("invalid graph exploration chain")
+        seen.add(current)
+        row = db.execute("SELECT summary FROM explorations WHERE id=?", (current,)).fetchone()
         if not row:
             raise ValueError("search run unavailable")
         summary = json.loads(row[0])
-        if summary["patternRevision"] != PATTERN_REVISION or run != planner.digest(
-                [binding, summary["graphDigest"], PATTERN_REVISION, summary["policy"]]):
-            raise ValueError("search run scope mismatch")
+        if summary.get("patternRevision") != PATTERN_REVISION or summary.get("binding", binding) != binding:
+            raise ValueError("graph exploration scope or version mismatch")
+        if first is None:
+            first = summary
+        elif any(summary[k] != first[k] for k in ("graphDigest", "patternRevision", "policy")):
+            raise ValueError("graph exploration chain changed")
+        parent = summary.get("parentRunId")
+        if not parent:
+            if current != planner.digest([binding, summary["graphDigest"], PATTERN_REVISION, summary["policy"]]):
+                raise ValueError("graph exploration scope or version mismatch")
+            break
+        row = db.execute("SELECT summary FROM explorations WHERE id=?", (parent,)).fetchone()
+        if not row:
+            raise ValueError("graph exploration parent unavailable")
+        cursor = json.loads(row[0]).get("cursor")
+        if not cursor or current != planner.digest([parent, cursor, summary["policy"]]):
+            raise ValueError("graph exploration continuation mismatch")
+        current = parent
+    if first is None:
+        raise ValueError("search run unavailable")
+    return first
+
+
+def search_manifest(root, binding, scope, run):
+    db = readonly(check_relative_path(root, ".sael/coverage/semantic-graph.sqlite3"))
+    try:
+        summary = graph_run_summary(db, binding, run)
         version = db.execute("SELECT version FROM versions WHERE binding=? AND digest=?",
                              (binding, summary["graphDigest"])).fetchone()
         if not version:
             raise ValueError("search graph unavailable")
+        latest = db.execute("SELECT digest FROM versions WHERE binding=? ORDER BY version DESC LIMIT 1",
+                            (binding,)).fetchone()
+        if not latest or latest[0] != summary["graphDigest"]:
+            raise ValueError("search graph changed; repeat exploration")
         graph, _ = load_version(db, binding, version[0])
         expected = {e["occurrenceId"] for e in scope["entries"]
                     if e.get("processingRole") == "PRIMARY" and e.get("occurrenceId")}
@@ -52,13 +84,7 @@ def upstream(root, binding, pointer):
     try:
         if kind == "graph":
             run = pointer.get("runId")
-            row = db.execute("SELECT summary FROM explorations WHERE id=?", (run,)).fetchone()
-            if not row:
-                raise ValueError("graph exploration unavailable")
-            summary = json.loads(row[0])
-            expected = planner.digest([binding, summary["graphDigest"], summary["patternRevision"], summary["policy"]])
-            if expected != run or summary["patternRevision"] != PATTERN_REVISION:
-                raise ValueError("graph exploration scope or version mismatch")
+            summary = graph_run_summary(db, binding, run)
             ordinal = pointer.get("index")
             row = db.execute("SELECT body FROM exploration_rows WHERE id=? AND kind='findings' AND ordinal=?",
                              (run, ordinal)).fetchone()

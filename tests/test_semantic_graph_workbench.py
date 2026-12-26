@@ -67,6 +67,21 @@ class SemanticGraphWorkbenchTest(unittest.TestCase):
             saved_page = call('graph-exploration-page', dict(runId=resumed['summary']['runId']))
             self.assertEqual(saved_page['summary']['runId'], resumed['summary']['runId'])
             self.assertNotEqual(first['result']['findings'], resumed['result']['findings'])
+            import finding_workbench as findings
+            graph_db = sqlite3.connect(directory / 'semantic-graph.sqlite3')
+            binding = workbench.references.scope_binding(scope)
+            self.assertEqual(findings.graph_run_summary(graph_db, binding, resumed['summary']['runId'])['parentRunId'],
+                             first['summary']['runId'])
+            with self.assertRaises(ValueError):
+                findings.graph_run_summary(graph_db, 'wrong-binding', resumed['summary']['runId'])
+            graph_db.close()
+            manifest = findings.search_manifest(root, binding, scope, first['summary']['runId'])
+            self.assertTrue(manifest['truncated'])
+            scan = dict(expectedDigest=call('graph-page', {})['digest'], occurrenceId='o', state='PARTIAL')
+            token = call('graph-scan-preview', scan)['previewDigest']
+            call('graph-scan-review', dict(scan, previewDigest=token))
+            with self.assertRaises(ValueError):
+                findings.search_manifest(root, binding, scope, first['summary']['runId'])
             frontier = call('graph-explore', dict(policy=dict(maxSteps=1)))
             self.assertTrue(frontier['summary']['truncated'])
             page = call('graph-exploration-page', dict(policy=dict(maxSteps=1), kind='frontier', limit=1))
