@@ -678,6 +678,53 @@ class CoverageBrowserTest(unittest.TestCase):
                             planner.locator("[data-ref-rows] tr").first.click()
                             planner.locator("[data-ref-source]").filter(has_text="第 3 章").wait_for()
                             page.screenshot(path=str(out / "references-second.jpg"), type="jpeg", quality=80)
+                        if os.environ.get("SAEL_GRAPH_SCREENSHOT_DIR"):
+                            import semantic_graph_workbench as graph_workbench
+                            from semantic_graph import UNKNOWN_FIELDS
+                            identity = sqlite3.connect(db / "identity.sqlite3")
+                            source_oid, source_text = identity.execute(
+                                "SELECT occurrence_id,text FROM occurrences WHERE kind='PARAGRAPH' "
+                                "AND length(text) BETWEEN 10 AND 300 LIMIT 1").fetchone()
+                            identity.close()
+                            unknown = {k: "fixture unspecified" for k in UNKNOWN_FIELDS}
+                            nodes = [dict(id=i, name=i, kind=k, scopeId=scope["coverageScopeId"],
+                                          unknownReasons=unknown) for i,k in
+                                     [("write","Event"),("read","Event"),("occupancy","Resource")]]
+                            edges = [dict(edgeId=i, fromNodeId=i, toNodeId="occupancy", kind="UPDATES",
+                                origin="EXPLICIT", evidenceRefs=["E"], sourceOccurrenceRefs=[source_oid])
+                                for i in ("write","read")]
+                            spec = dict(nodes=nodes, edges=edges, evidence=[dict(id="E", occurrenceId=source_oid,
+                                        start=0, quote=source_text)])
+                            graph_call = lambda op, payload: graph_workbench.action(
+                                project, scope, op, "fixture", "source checked", payload)
+                            token = graph_call("graph-preview", spec)["previewDigest"]
+                            graph_call("graph-save", dict(graph=spec, previewDigest=token))
+                            out = Path(os.environ["SAEL_GRAPH_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            planner.get_by_text("意味グラフ・資源探索", exact=True).click()
+                            planner.locator("[data-explore-max-findings]").fill("1")
+                            planner.locator("[data-graph-explore]").click()
+                            planner.locator("[data-explore-status]").filter(has_text="未探索").wait_for()
+                            self.assertTrue(planner.locator("[data-graph-resume]").is_enabled())
+                            page.screenshot(path=str(out / "graph-first.jpg"), type="jpeg", quality=80)
+                            planner.locator("[data-graph-resume]").click()
+                            planner.locator("[data-explore-status]").filter(has_text="探索区間終了").wait_for()
+                            planner.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.locator("#ai-planner-open").click()
+                            planner.locator("tbody tr").filter(has_text="PLANNED").first.click()
+                            if not planner.locator("[data-run-load]").is_visible():
+                                planner.get_by_text("永続実行台帳・再開", exact=True).click()
+                            planner.locator("[data-run-load]").click()
+                            planner.locator("[data-run-summary]").filter(has_text="PARTIAL").wait_for()
+                            if not planner.locator("[data-graph-explore]").is_visible():
+                                planner.get_by_text("意味グラフ・資源探索", exact=True).click()
+                            planner.locator("[data-explore-max-findings]").fill("1")
+                            planner.locator("[data-graph-explore]").click()
+                            planner.locator("[data-explore-status]").filter(has_text="未探索").wait_for()
+                            page.screenshot(path=str(out / "graph-second.jpg"), type="jpeg", quality=80)
                     finally:
                         browser.close()
             finally:

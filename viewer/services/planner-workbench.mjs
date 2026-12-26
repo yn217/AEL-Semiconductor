@@ -120,7 +120,9 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<button data-graph-history>版履歴</button> <input data-graph-version type="number" min="1" placeholder="版"> '+
     '<button data-graph-bindings>過去の仕様範囲</button> <input data-graph-binding placeholder="旧 binding"> '+
     '<button data-rebase-preview>再照合プレビュー</button> <button data-rebase-save disabled>再照合保存</button> '+
-    '<span data-graph-count></span> <button data-graph-explore>探索</button> '+
+    '<span data-graph-count></span> <label>指摘上限 <input data-explore-max-findings type="number" min="1" max="1000" value="100" style="width:6rem"></label> '+
+    '<label>処理上限 <input data-explore-max-steps type="number" min="1" max="1000000" value="100000" style="width:8rem"></label> '+
+    '<button data-graph-explore>探索</button> <button data-graph-resume disabled>探索を再開</button> <span data-explore-status></span> '+
     '<select data-explore-kind><option>findings</option><option>obligations</option><option>frontier</option><option>unparsedSources</option></select> '+
     '<button data-explore-prev>探索結果 前へ</button> <button data-explore-next>探索結果 次へ</button> '+
     '<input data-scan-id placeholder="原文 occurrence ID"> <select data-scan-state><option>REVIEWED</option><option>NO_RELATION</option><option>PARTIAL</option></select> '+
@@ -290,7 +292,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   let passDigest=null
   let cmpRequest=null,cmpOffset=0,cmpTotal=0
   let referenceDigest=null
-  let graphPreview=null, graphSpec=null, graphDigest=null, graphEdge=null, graphReview=null, graphOffset=0, exploreOffset=0, rebase=null, scanReview=null
+  let graphPreview=null, graphSpec=null, graphDigest=null, graphEdge=null, graphReview=null, graphOffset=0, exploreOffset=0, exploreRun=null, rebase=null, scanReview=null
   async function graphRequest(operation,payload){
     const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
     if(!task||!runDigest||!actor||!reason)throw Error('実行台帳の状態取得、担当、理由が必要です')
@@ -854,9 +856,19 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   })
   graphRun('[data-graph-prev]',()=>{graphOffset=Math.max(0,graphOffset-50);return graphPage()})
   graphRun('[data-graph-next]',()=>{graphOffset+=50;return graphPage()})
-  graphRun('[data-graph-explore]',()=>{exploreOffset=0;return graphRequest('graph-explore',{})})
+  async function exploreRunAction(resume){
+    const r=await graphRequest(resume?'graph-explore-resume':'graph-explore',resume?{runId:exploreRun}:
+      {policy:{maxFindings:Number($('[data-explore-max-findings]').value),maxSteps:Number($('[data-explore-max-steps]').value)}})
+    exploreOffset=0;exploreRun=r.summary.runId
+    $('[data-graph-resume]').disabled=!r.summary.cursor||Boolean(r.summary.cursor.reason)
+    $('[data-explore-status]').textContent=r.summary.cursor?
+      '未探索 · '+r.summary.cursor.phase+' / '+r.summary.cursor.index+(r.summary.cursor.reason?' · '+r.summary.cursor.reason:''):'探索区間終了'
+    return r
+  }
+  graphRun('[data-graph-explore]',()=>exploreRunAction(false))
+  graphRun('[data-graph-resume]',()=>exploreRunAction(true))
   function explorePage(delta){exploreOffset=Math.max(0,exploreOffset+delta)
-    return graphRequest('graph-exploration-page',{kind:$('[data-explore-kind]').value,offset:exploreOffset,limit:50})}
+    return graphRequest('graph-exploration-page',{runId:exploreRun,kind:$('[data-explore-kind]').value,offset:exploreOffset,limit:50})}
   graphRun('[data-explore-prev]',()=>explorePage(-50))
   graphRun('[data-explore-next]',()=>explorePage(50))
   $('[data-explore-kind]').onchange=()=>{exploreOffset=0}

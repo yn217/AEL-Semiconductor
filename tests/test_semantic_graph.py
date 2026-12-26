@@ -123,6 +123,21 @@ class PatternTest(unittest.TestCase):
         self.assertFalse(r['complete'] is None)
         self.assertTrue(r['frontier'])
 
+    def test_resume_preserves_findings_and_obligations(self):
+        g = sg.build(FIFO_NODES, FIFO_EDGES)
+        obligations = sg.obligations(g, {'S1'}, 'r1')
+        full = sg.run_patterns(g, obligations, dict(maxFindings=1000, maxSteps=100000))
+        cursor, findings = None, []
+        for _ in range(100):
+            batch = sg.run_patterns(g, obligations, dict(maxFindings=1, maxSteps=100000), cursor)
+            findings.extend(batch['findings'])
+            cursor = batch['cursor']
+            if cursor is None:
+                break
+        self.assertIsNone(cursor)
+        self.assertEqual(findings, full['findings'])
+        self.assertEqual(batch['obligations'], full['obligations'])
+
     def test_step_budget_cut_leaves_cycle_obligations_open(self):
         g = sg.build(FIFO_NODES, FIFO_EDGES)
         r = run(g, {'maxSteps': 1})

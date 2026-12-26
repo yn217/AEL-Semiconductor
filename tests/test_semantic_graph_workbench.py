@@ -60,6 +60,13 @@ class SemanticGraphWorkbenchTest(unittest.TestCase):
             self.assertEqual(call('graph-explore', {})['summary']['unparsedSourceCount'], 0)
             result = call('graph-explore', {})['result']
             self.assertTrue(any(f['patternId'] == 'PAT-001' for f in result['findings']))
+            first = call('graph-explore', dict(policy=dict(maxFindings=1)))
+            self.assertTrue(first['summary']['cursor'])
+            resumed = call('graph-explore-resume', dict(runId=first['summary']['runId']))
+            self.assertEqual(resumed['summary']['parentRunId'], first['summary']['runId'])
+            saved_page = call('graph-exploration-page', dict(runId=resumed['summary']['runId']))
+            self.assertEqual(saved_page['summary']['runId'], resumed['summary']['runId'])
+            self.assertNotEqual(first['result']['findings'], resumed['result']['findings'])
             frontier = call('graph-explore', dict(policy=dict(maxSteps=1)))
             self.assertTrue(frontier['summary']['truncated'])
             page = call('graph-exploration-page', dict(policy=dict(maxSteps=1), kind='frontier', limit=1))

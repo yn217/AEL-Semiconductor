@@ -194,16 +194,34 @@ def _cycles(graph, idx, budget):
     return sccs, False
 
 
-def run_patterns(graph, obligation_rows, policy):
+def run_patterns(graph, obligation_rows, policy, cursor=None):
     """policy: {maxFindings, maxSteps}. -> findings, obligations (returned/open), frontier, truncated, policyDigest.
     A truncated run never reports success: unreturned obligations stay open and are listed in frontier."""
     max_f, max_steps = policy.get("maxFindings", 100), policy.get("maxSteps", 100000)
     idx = index(graph)
     findings, returned, state = [], set(), {"truncated": False}
+    cursor = cursor or dict(phase='obligations', index=0, offset=0)
+    if cursor.get('phase') not in ('obligations', 'cycles') or type(cursor.get('index')) is not int or \
+            type(cursor.get('offset')) is not int or cursor['index'] < 0 or cursor['offset'] < 0:
+        raise ValueError('invalid exploration cursor')
+    position = dict(phase=cursor['phase'], index=0, offset=0)
+    next_cursor = None
+    for i, ob in enumerate(obligation_rows):
+        if ob['status'] == 'open' and ob['patternId'] != 'PAT-013' and (
+                cursor['phase'] == 'cycles' or i < cursor['index']):
+            returned.add(ob['id'])
 
     def add(pat, node_ids, edges, **kw):
+        nonlocal next_cursor
+        ordinal = position['offset']
+        position['offset'] += 1
+        if position.get('skip', 0) > ordinal:
+            return
+        if state['truncated']:
+            return
         if len(findings) >= max_f:
             state["truncated"] = True
+            next_cursor = dict(phase=position['phase'], index=position['index'], offset=ordinal)
             return
         findings.append(dict(patternId=pat, nodeIds=node_ids, edgeIds=sorted(e["edgeId"] for e in edges),
                              conditions={e["edgeId"]: e.get("condition") for e in edges},
@@ -211,17 +229,24 @@ def run_patterns(graph, obligation_rows, policy):
                              status="CANDIDATE", **kw))
 
     steps = 0
-    for o in obligation_rows:
+    for i, o in enumerate(obligation_rows):
+        if cursor['phase'] == 'cycles' or i < cursor['index']:
+            continue
         if o["status"] != "open" or o["patternId"] == "PAT-013":
             continue
         if state["truncated"]:
             break
+        position.update(phase='obligations', index=i, offset=0,
+                        skip=cursor['offset'] if i == cursor['index'] else 0)
         nid, pat = o["nodeId"], o["patternId"]
         into = [e for e in idx["rev"].get(nid, ()) if _live(e)]
         out = [e for e in idx["fwd"].get(nid, ()) if _live(e)]
         steps += 1 + len(into) + len(out)
         if steps > max_steps:
             state['truncated'] = True
+            next_cursor = dict(phase='obligations', index=i, offset=0)
+            if 1 + len(into) + len(out) > max_steps:
+                next_cursor['reason'] = 'OBLIGATION_STEP_BUDGET'
             break
         if pat == "PAT-001":
             ups = [e for e in into if e["kind"] in UPDATE_EDGES]
@@ -311,17 +336,24 @@ def run_patterns(graph, obligation_rows, policy):
                 add(pat, [nid], [], reason='expected common constraint absent')
         if not state["truncated"]:
             returned.add(o["id"])
-    sccs, cut = _cycles(graph, idx, max(0, max_steps - steps))
-    if cut:
-        state["truncated"] = True
-    else:
-        for comp in sccs:
-            add("PAT-013", comp, [e for c in comp for e in idx["fwd"].get(c, ()) if e["toNodeId"] in comp and _live(e)])
-        if not state["truncated"]:
-            returned.update(o["id"] for o in obligation_rows if o["status"] == "open" and o["patternId"] == "PAT-013")
+    if not state['truncated']:
+        sccs, cut = _cycles(graph, idx, max_steps)
+        if cut:
+            state['truncated'] = True
+            next_cursor = dict(phase='cycles', index=0, offset=0, reason='CYCLE_STEP_BUDGET')
+        else:
+            for i, comp in enumerate(sccs):
+                if cursor['phase'] == 'cycles' and i < cursor['index']:
+                    continue
+                position.update(phase='cycles', index=i, offset=0, skip=0)
+                add("PAT-013", comp, [e for c in comp for e in idx["fwd"].get(c, ()) if e["toNodeId"] in comp and _live(e)])
+                if state['truncated']:
+                    break
+            if not state['truncated']:
+                returned.update(o["id"] for o in obligation_rows if o["status"] == "open" and o["patternId"] == "PAT-013")
     rows = [dict(o, status="returned") if o["id"] in returned else o for o in obligation_rows]
     frontier = [o["id"] for o in rows if o["status"] == "open"]
-    return dict(findings=findings, obligations=rows, frontier=frontier, truncated=state["truncated"],
+    return dict(findings=findings, obligations=rows, frontier=frontier, truncated=state["truncated"], cursor=next_cursor,
                 complete=False if (state["truncated"] or frontier or graph["errors"]) else None,
                 policyDigest=repr(sorted(policy.items())))
 

@@ -8,7 +8,7 @@ import reference_workbench as references
 import semantic_graph as graph
 from security_confidentiality import check_relative_path
 
-PATTERN_REVISION = 'SEC020-candidate-2'
+PATTERN_REVISION = 'SEC020-candidate-3'
 
 
 def load_version(db, binding, version):
@@ -121,7 +121,7 @@ def edge_at(db, binding, base, version, ordinal):
     return json.loads(row[0])
 
 
-def exploration(db, binding, graph_digest, version, scope, payload, actor, reason, create):
+def exploration(db, binding, graph_digest, version, scope, payload, actor, reason, create, resume=False):
     policy = payload.get('policy') or {}
     if not isinstance(policy, dict) or set(policy) - {'maxFindings', 'maxSteps'} or any(
             type(policy.get(k, d)) is not int or not 1 <= policy.get(k, d) <= cap
@@ -134,20 +134,39 @@ def exploration(db, binding, graph_digest, version, scope, payload, actor, reaso
         CREATE TABLE IF NOT EXISTS exploration_rows(id TEXT, kind TEXT, ordinal INTEGER, body TEXT,
             PRIMARY KEY(id,kind,ordinal));
     ''')
+    parent, cursor = None, None
+    if resume or (not create and payload.get('runId')):
+        parent = payload.get('runId')
+        previous = db.execute('SELECT summary FROM explorations WHERE id=?', (parent,)).fetchone()
+        if not previous:
+            raise ValueError('exploration unavailable')
+        previous = json.loads(previous[0])
+        if previous.get('graphDigest') != graph_digest or previous.get('patternRevision') != PATTERN_REVISION or \
+                previous.get('binding', binding) != binding:
+            raise ValueError('exploration is stale')
+        if resume:
+            cursor = previous.get('cursor')
+            if not cursor:
+                raise ValueError('exploration has no continuation')
+            policy = previous['policy']
+            run_id = planner.digest([parent, cursor, policy])
+        else:
+            run_id = parent
+            parent = None
     row = db.execute('SELECT summary FROM explorations WHERE id=?', (run_id,)).fetchone()
     if not row and create:
         current, digest = load_version(db, binding, version)
         if digest != graph_digest:
             raise ValueError('graph digest mismatch')
         g = current['graph']
-        result = graph.run_patterns(g, graph.obligations(g, [scope['coverageScopeId']], str(version)), policy)
+        result = graph.run_patterns(g, graph.obligations(g, [scope['coverageScopeId']], str(version)), policy, cursor)
         expected = {e.get('occurrenceId') for e in scope['entries'] if e.get('processingRole') == 'PRIMARY' and e.get('occurrenceId')}
         reviewed = {oid for oid, scan in current.get('scanReviews', {}).items() if scan['state'] in ('REVIEWED', 'NO_RELATION')}
         unparsed = sorted(expected - reviewed)
         rates = graph.rates(g, result['obligations'], expected, reviewed)
         rates.pop('unparsedSources')
-        summary = dict(runId=run_id, graphDigest=graph_digest, patternRevision=PATTERN_REVISION, policy=policy,
-            truncated=result['truncated'], complete=result['complete'],
+        summary = dict(runId=run_id, binding=binding, graphDigest=graph_digest, patternRevision=PATTERN_REVISION, policy=policy,
+            truncated=result['truncated'], complete=result['complete'], cursor=result['cursor'], parentRunId=parent,
             rates=rates, unparsedSourceCount=len(unparsed),
             counts={**{k: len(result[k]) for k in ('findings', 'obligations', 'frontier')}, 'unparsedSources': len(unparsed)})
         db.execute('BEGIN IMMEDIATE')
@@ -330,7 +349,7 @@ def action(root, scope, operation, actor, reason, payload):
         spec = payload.get('graph') if operation == 'graph-save' else payload
         prepared = _prepare(root, scope, spec)
     elif operation not in ('graph-page', 'graph-history', 'graph-bindings', 'graph-rebase-preview', 'graph-rebase',
-                           'graph-explore', 'graph-exploration-page', 'graph-scan-preview', 'graph-scan-review',
+                           'graph-explore', 'graph-explore-resume', 'graph-exploration-page', 'graph-scan-preview', 'graph-scan-review',
                            'graph-review-preview', 'graph-review'):
         raise ValueError('unknown graph operation')
     db = sqlite3.connect(path, timeout=30, isolation_level=None)
@@ -394,9 +413,9 @@ def action(root, scope, operation, actor, reason, payload):
                 rows = db.execute('SELECT version,digest,actor,reason FROM versions WHERE binding=? '
                     'ORDER BY version DESC LIMIT ? OFFSET ?', (binding, limit, offset)).fetchall()
                 return dict(total=version, versions=[dict(version=v, digest=d, actor=a, reason=r) for v, d, a, r in rows])
-            if operation in ('graph-explore', 'graph-exploration-page'):
+            if operation in ('graph-explore', 'graph-explore-resume', 'graph-exploration-page'):
                 return exploration(db, binding, row[1], version, scope, payload, actor, reason,
-                                   create=operation == 'graph-explore')
+                                   create=operation != 'graph-exploration-page', resume=operation == 'graph-explore-resume')
             if operation in ('graph-scan-preview', 'graph-scan-review', 'graph-review-preview', 'graph-review'):
                 return review_delta(db, root, scope, binding, version, row[1], operation, payload, actor, reason)
             if operation == 'graph-page':

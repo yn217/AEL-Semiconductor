@@ -197,7 +197,7 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
         _, scope = current_scope(root, snapshot, profile, shard['plan']['scopeId'])
         return combination_workbench.action(root, scope, operation, actor, reason, payload or {})
     if operation in ('graph-from-atoms', 'graph-preview', 'graph-save', 'graph-page', 'graph-history', 'graph-bindings',
-                     'graph-rebase-preview', 'graph-rebase', 'graph-explore', 'graph-exploration-page',
+                     'graph-rebase-preview', 'graph-rebase', 'graph-explore', 'graph-explore-resume', 'graph-exploration-page',
                      'graph-scan-preview', 'graph-scan-review',
                      'graph-review-preview', 'graph-review'):
         import semantic_graph_workbench
