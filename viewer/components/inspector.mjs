@@ -138,14 +138,15 @@ export function setupInspector(toggle,workspace,{file,openAnchor,openAll,checkSo
   return {update(requirement,impact,jump,scope){
     const next=jump?.artifact?jump.id:null
     const identity=JSON.stringify([scope,requirement.id])
-    if(owner!==identity){
+    const scopeChanged=owner!==identity
+    if(scopeChanged){
       sourceRequest?.abort();sourceRequest=null;sourceCheck=null;sourceError=''
       if(diffDialog.open)diffDialog.close()
       diffDialog.replaceChildren()
       owner=identity;page=0;selected=null
     }
     if(next)selected=next
-    const changed=context?.requirement!==requirement||context?.impact!==impact||context?.selected!==selected
+    const changed=scopeChanged||context?.requirement!==requirement||context?.impact!==impact||context?.selected!==selected
     context={requirement,impact,selected}
     if(changed)render()
   }}
