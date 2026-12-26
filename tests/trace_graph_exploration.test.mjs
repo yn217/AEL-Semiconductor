@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {exploreTraceGraph,highlightIndirect,tableView} from '../viewer/features/trace-graph/trace-graph.mjs'
+import {exploreTraceGraph,prepareTraceGraph,highlightIndirect,tableView} from '../viewer/features/trace-graph/trace-graph.mjs'
 
 const n=(entityRef,kind,label=entityRef)=>({entityRef,kind,label,quality:'ok'})
 const e=(traceId,from,to,extra={})=>({traceId,from,to,relation:'implemented_by',role:'r',reviewState:'approved',resolutionState:'resolved',direct:true,...extra})
@@ -7,6 +7,17 @@ const graph={snapshotId:'S1',profileId:'P1',
   nodes:[n('REQ','requirement'),n('RTL1','rtl'),n('VP','verification'),n('EV','evidence'),n('CHK','verification')],
   edges:[e('T1','REQ','RTL1'),e('T2','RTL1','REQ'),e('T3','REQ','VP'),e('T4','VP','EV',{direct:false}),e('T5','REQ','REQ')]}
 const q=(x={})=>({snapshotId:'S1',profileId:'P1',rootRefs:['REQ'],direction:'both',...x})
+
+{
+  const source=structuredClone(graph), prepared=prepareTraceGraph(source)
+  const expected=exploreTraceGraph(source,q({maxDepth:2}))
+  source.edges.length=0
+  const result=exploreTraceGraph(prepared,q({maxDepth:2}))
+  assert.deepEqual(result,expected)
+  result.edges[0].relation='changed'
+  assert.deepEqual(exploreTraceGraph(prepared,q({maxDepth:2})),expected)
+  assert.equal(exploreTraceGraph(prepared,q({snapshotId:'old'})).state,'stale')
+}
 
 let r=exploreTraceGraph(graph,q())
 assert.deepEqual(r.edges.map(x=>x.traceId),['T1','T2','T3','T5'])

@@ -18,6 +18,24 @@ function fail(state,reason){return {state,reason,nodes:[],edges:[],remaining:{no
 
 // graph: {snapshotId,profileId,nodes:[GraphNode],edges:[GraphEdge]}
 // query: TraceGraphQuery (docs/71 §6.1); maxDepth/nodeBudget default to the proposed values.
+const preparedGraphs=new WeakMap()
+function buildIndex(graph){
+  const known=new Map(),out=new Map(),incoming=new Map()
+  for(const n of graph.nodes||[]){const k=nodeKey(n);if(k!==null&&!known.has(k))known.set(k,n)}
+  const add=(map,k,e)=>{if(!map.has(k))map.set(k,[]);map.get(k).push(e)}
+  for(const e of [...(graph.edges||[])].sort((a,b)=>byText(String(a.traceId),String(b.traceId)))){
+    const f=nodeKey(e.from),t=nodeKey(e.to)
+    if(f!==null&&t!==null){add(out,f,e);add(incoming,t,e)}
+  }
+  return {known,out,incoming}
+}
+// Explicit immutable snapshot boundary. Rebuild when the source graph changes.
+export function prepareTraceGraph(graph){
+  const snapshot=structuredClone(graph)
+  const handle=Object.freeze({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
+  preparedGraphs.set(handle,buildIndex(snapshot))
+  return handle
+}
 export function exploreTraceGraph(graph,query){
   if(!graph||!query)return fail('error','missing_input')
   if(query.snapshotId!==undefined&&query.snapshotId!==graph.snapshotId)return fail('stale','snapshot_mismatch')
@@ -30,19 +48,18 @@ export function exploreTraceGraph(graph,query){
   const roots=(query.rootRefs||[]).map(nodeKey)
   if(!roots.length||roots.includes(null))return fail('error','root_required')
 
-  const known=new Map()
-  for(const n of graph.nodes||[]){const k=nodeKey(n);if(k!==null&&!known.has(k))known.set(k,n)}
+  const {known,out,incoming}=preparedGraphs.get(graph)||buildIndex(graph)
   const kinds=query.relationKinds?new Set(query.relationKinds):null
   const states=query.reviewStates?new Set(query.reviewStates):null
   const adjacent=new Map()
-  const add=(k,e)=>{if(!adjacent.has(k))adjacent.set(k,[]);adjacent.get(k).push(e)}
-  for(const e of [...(graph.edges||[])].sort((a,b)=>byText(String(a.traceId),String(b.traceId)))){
-    if(kinds&&!kinds.has(e.relation))continue
-    if(states&&!states.has(e.reviewState))continue
-    const f=nodeKey(e.from),t=nodeKey(e.to)
-    if(f===null||t===null)continue
-    if(query.direction!=='in')add(f,e)
-    if(query.direction!=='out')add(t,e)
+  const neighbors=k=>{
+    if(!adjacent.has(k)){
+      const edges=[...(query.direction==='in'?[]:out.get(k)||[]),
+        ...(query.direction==='out'?[]:incoming.get(k)||[])]
+      edges.sort((a,b)=>byText(String(a.traceId),String(b.traceId)))
+      adjacent.set(k,edges.filter(e=>(!kinds||kinds.has(e.relation))&&(!states||states.has(e.reviewState))))
+    }
+    return adjacent.get(k)
   }
 
   const visited=new Set(),edges=new Map(),order=[]
@@ -53,7 +70,7 @@ export function exploreTraceGraph(graph,query){
   let scanned=0,edgeLimited=false,depthLimited=false
   for(let depth=0;depth<maxDepth&&frontier.length;depth++){
     const next=[]
-    for(const k of frontier)for(const e of adjacent.get(k)||[]){
+    for(const k of frontier)for(const e of neighbors(k)){
       if(edges.has(e.traceId))continue
       if(scanned>=edgeBudget){edgeLimited=true;omittedEdges.add(e.traceId);continue}
       scanned++
@@ -65,7 +82,7 @@ export function exploreTraceGraph(graph,query){
     }
     frontier=next
   }
-  for(const k of frontier){if((adjacent.get(k)||[]).some(e=>!edges.has(e.traceId))){depthLimited=true;break}}
+  for(const k of frontier){if(neighbors(k).some(e=>!edges.has(e.traceId))){depthLimited=true;break}}
   for(const k of [...omittedNodes])if(visited.has(k))omittedNodes.delete(k)
   for(const id of [...omittedEdges])if(edges.has(id))omittedEdges.delete(id)
 
@@ -75,10 +92,11 @@ export function exploreTraceGraph(graph,query){
   })
   const partial=omittedNodes.size>0||omittedEdges.size>0
   const stopReasons=[...(omittedNodes.size?['node_budget']:[]),...(edgeLimited?['edge_budget']:[])]
-  return {state:partial?'partial':'ready',nodes:layoutLanes(nodes),
+  const result={state:partial?'partial':'ready',nodes:layoutLanes(nodes),
     edges:[...edges.values()].sort((a,b)=>byText(String(a.traceId),String(b.traceId))),
     partial,remaining:{nodes:omittedNodes.size,edges:omittedEdges.size},nodeBudget:budget,maxDepth,
     edgeBudget:edgeBudget===Infinity?null:edgeBudget,scannedEdges:scanned,stopReasons,depthLimited}
+  return preparedGraphs.has(graph)?structuredClone(result):result
 }
 
 export function layoutLanes(nodes){
