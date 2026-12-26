@@ -5,11 +5,31 @@ import unittest
 
 from jsonschema import Draft202012Validator
 import combination_read_api as api
+import canonical_combination_read as canonical
+import model_loader
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class CanonicalCombinationReadTest(unittest.TestCase):
+    def test_decision_expectation_anchors_must_resolve_as_anchors(self):
+        cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
+        table = next(c["record"] for c in cases if c["valid"] and c["record"]["kind"] == "DecisionTable")
+        table["lifecycle"] = "approved"
+        rule = table["rules"][0]
+        expectation = next(iter(rule["expectations"].values()))
+        expectation["sourceAnchorRefs"] = ["REQ-NOT-ANCHOR"]
+        refs = []
+        loader = SimpleNamespace(profiles={"default": {}}, ref=lambda rid, aid, kind: refs.append((aid, kind)),
+                                 report=lambda *args, **kwargs: None)
+        model_loader.Model.check_decision_table(loader, table)
+        self.assertIn(("REQ-NOT-ANCHOR", "Anchor"), refs)
+        resolved = set(ref for ref, kind in refs if kind == "Anchor") - {"REQ-NOT-ANCHOR"}
+        model = SimpleNamespace(by_kind={"DecisionTable": [table]}, profile="default",
+                                reviews={table["id"]: {"decision": "approved"}}, resolved=resolved)
+        _, preview, _ = canonical.table(model, table["id"])
+        self.assertNotIn(rule["id"], preview.verified)
+
     def test_canonical_records_and_openapi_responses(self):
         cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
         kinds = ("DecisionTable", "OperationDefinition", "InteractionCase")

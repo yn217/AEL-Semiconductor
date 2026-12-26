@@ -18,7 +18,10 @@ def table(model, table_id):
     review = model.reviews.get(table_id, {})
     approved = record["lifecycle"] == "approved" and review.get("decision") == "approved"
     verified = [r["id"] for r in record["rules"] if approved and r["sourceAnchorRefs"]
-                and all(a in model.resolved for a in r["sourceAnchorRefs"] + r["priorityAnchorRefs"])]
+                and all(v["sourceAnchorRefs"] for v in r["expectations"].values())
+                and all(a in model.resolved for a in
+                        r["sourceAnchorRefs"] + r["priorityAnchorRefs"] +
+                        [a for v in r["expectations"].values() for a in v["sourceAnchorRefs"]])]
     return record, DecisionTablePreview(record, verified_rule_ids=verified), digest([record, verified, review])
 
 

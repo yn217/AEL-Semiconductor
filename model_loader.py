@@ -2309,6 +2309,8 @@ class Model:
         anchors += [a for axis in r["axes"] for p in axis["partitions"] for a in p["sourceAnchorRefs"]]
         anchors += [a for rule in r["rules"] for key in ("sourceAnchorRefs", "priorityAnchorRefs")
                     for a in rule[key]]
+        anchors += [a for rule in r["rules"] for expectation in rule["expectations"].values()
+                    for a in expectation["sourceAnchorRefs"]]
         for aid in dict.fromkeys(anchors):
             self.ref(rid, aid, "Anchor")
         for label, items in (("axis", r["axes"]), ("output", r["outputs"]), ("rule", r["rules"]),
