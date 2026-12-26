@@ -995,6 +995,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       panel.replaceChildren(node('strong','仕様修正案の下書き'),form)
     }catch(error){if(!signal.aborted)panel.replaceChildren(node('p',error.message))}
   }
+  let timelineZoom=56
   async function detail(id,start=0,focusStep=null){
     const signal=begin();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
@@ -1086,12 +1087,23 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       let wavePage=0
       function showWaves(){
         const lanes=matchingWaves,pageSize=24
+        const scrollLeft=waveScroll.scrollLeft
         waveControls.replaceChildren();waveScroll.replaceChildren()
         if(!lanes.length){waveScroll.append(node('p','二値の記録はありません。'));return}
         const prev=action('前の波形',()=>{wavePage--;showWaves()})
         const next=action('次の波形',()=>{wavePage++;showWaves()})
         prev.disabled=wavePage===0;next.disabled=(wavePage+1)*pageSize>=lanes.length
         waveControls.append(prev,node('small',(wavePage*pageSize+1)+'–'+Math.min((wavePage+1)*pageSize,lanes.length)+' / '+lanes.length),next)
+        for(const [label,delta] of [['縮小',-14],['拡大',14]]){
+          const zoom=action(label,()=>{
+            const before=timelineZoom,position=waveScroll.scrollLeft
+            timelineZoom=Math.max(42,Math.min(168,timelineZoom+delta));showWaves()
+            waveScroll.scrollLeft=Math.max(0,position*timelineZoom/before)
+          })
+          zoom.disabled=delta<0?timelineZoom<=42:timelineZoom>=168
+          waveControls.append(zoom)
+        }
+        waveControls.append(node('small',Math.round(timelineZoom/56*100)+'%'))
         const ns='http://www.w3.org/2000/svg'
         function shape(tag,attrs,text){
           const el=document.createElementNS(ns,tag)
@@ -1103,7 +1115,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         let xCursor=180
         for(let i=0;i<grid.steps.length;i++){
           if(grid.gaps.has(i))xCursor+=40
-          positions.push(xCursor);xCursor+=56
+          positions.push(xCursor);xCursor+=timelineZoom
         }
         const width=xCursor,visible=lanes.slice(wavePage*pageSize,(wavePage+1)*pageSize)
         const svg=shape('svg',{width,height:28+visible.length*34,role:'group','aria-label':'二値の候補波形'})
@@ -1125,7 +1137,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           for(const point of lane.points){
             const x=positions[point.index],y=point.level?high:low
             const group=shape('g',{})
-            group.append(shape('path',{d:'M'+(x+5)+' '+y+' H'+(x+51),class:'wave-sample'}))
+            group.append(shape('path',{d:'M'+(x+5)+' '+y+' H'+(x+timelineZoom-5),class:'wave-sample'}))
             if(point.expectation){
               group.setAttribute('tabindex','0');group.setAttribute('role','button')
               group.dataset.expectation=point.expectation.id
@@ -1137,12 +1149,13 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
               group.addEventListener('keydown',event=>{
                 if(event.key==='Enter'||event.key===' '){event.preventDefault();select()}
               })
-              group.append(shape('rect',{x:x+3,y:top,width:50,height:32,class:'wave-hit'}))
+              group.append(shape('rect',{x:x+3,y:top,width:timelineZoom-6,height:32,class:'wave-hit'}))
             }
             svg.append(group)
           }
         }
         waveScroll.append(svg)
+        waveScroll.scrollLeft=scrollLeft
         timingFocus(waveScroll,[...svg.querySelectorAll('[data-expectation]')],el=>({
           row:Number(el.dataset.row),col:Number(el.dataset.col)}),selectedExpectation)
       }
