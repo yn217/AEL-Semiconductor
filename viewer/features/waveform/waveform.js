@@ -163,7 +163,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     updateWindowControls();loadWave()
   }
   function reset(){
-    stopPolling();chosen.clear();slices.clear();wave=null;rawWave=null;current=null;cursor=null;offset=0;search=''
+    stopPolling();chosen.clear();slices.clear();wave=null;rawWave=null;current=null;cursor=null;pendingCursor=null;offset=0;search=''
     $('search').value='';$('start').value='0';$('end').value='0';delete $('end').dataset.edited
     $('links').replaceChildren();$('chosen').replaceChildren();draw()
     updateWindowControls()
@@ -323,7 +323,11 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     mark.hidden=!cursorGeometry||cursor===null
     if(!mark.hidden)mark.style.transform='translateX('+cursorGeometry.px(cursor)+'px)'
   }
-  button.onclick=()=>{
+  function open(fileId){
+    if(fileId!==undefined){
+      if(!artifacts.some(f=>f.id===fileId))return false
+      select.value=fileId
+    }
     panel.show();$('context').textContent=requirement()||'';reset()
     const box=$('requirement-context'), context=requirementContext()
     box.replaceChildren()
@@ -337,7 +341,9 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       box.append(jump)
     }else box.append(node('p','有効な仕様原文の範囲が取得されていません。'))
     box.append(node('small','選択中の要求は波形との対応や検証結果を保証しません。'))
+    return true
   }
+  button.onclick=()=>open()
   $('close').onclick=()=>panel.close()
   const resize=createWaveResizeScheduler(
     ()=>panel.open?[canvas.parentElement.parentElement.clientWidth,window.devicePixelRatio||1]:null,
@@ -378,4 +384,5 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   $('retry').onclick=()=>request({retry:'1'},'signals')
   new ResizeObserver(()=>{if(panel.open)resize.notify()}).observe(canvas.parentElement.parentElement)
   window.addEventListener('resize',()=>{if(panel.open)resize.notify()})
+  return {openFile:fileId=>open(fileId)}
 }

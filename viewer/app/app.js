@@ -726,7 +726,11 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
   diagnosticsButton.before(failureButton)
   bindLazyButton(failureButton,async()=>{
     const {setupFailureAnalysis}=await import('../features/contracts/failure-analysis.mjs')
-    setupFailureAnalysis(failureButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+    setupFailureAnalysis(failureButton,{request:fetch,snapshot,profileId:snapshot.profileId,waveFiles:files,
+      openWave:async id=>{
+        const viewer=await ensureWaveform()
+        if(!viewer?.openFile(id))throw Error('登録されたVCDを開けません。')
+      }})
   },error=>{$('notice').textContent=error.message})
   bindLazyButton(chipletButton,async()=>{
     const {setupChipletContract}=await import('../features/contracts/chiplet-contract.mjs')
@@ -5815,9 +5819,9 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
     jumpToSource:(anchor,id)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
       artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[id]}}))},button)
   },'timing-chart-open')
-  evidenceFeature('波形 VCD',async button=>{
+  const ensureWaveform=evidenceFeature('波形 VCD',async button=>{
   const {setupWaveform}=await import('../features/waveform/waveform.js')
-  setupWaveform(files,snapshot,{requirement:()=>current?.id,searchRtl:term=>sourceSearch.open('rtl',term),
+  return setupWaveform(files,snapshot,{requirement:()=>current?.id,searchRtl:term=>sourceSearch.open('rtl',term),
     requirementContext:()=>current?.kind==='Requirement'?{id:current.id,title:current.title,
       statement:current.statement,anchor:spec(current)[0]||null}:null},button)
   },'waveform-open')

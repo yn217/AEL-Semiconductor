@@ -22,7 +22,8 @@ export function pageWindow(items,offset=0,size=100){
     previous:start?Math.max(0,start-size):null,next:start+size<items.length?start+size:null}
 }
 
-export function setupFailureAnalysis(button,{request,snapshot,profileId}){
+export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFiles=[],openWave}){
+  const waveIds=new Set(waveFiles.filter(f=>/\.vcd$/i.test(f.path||'')).map(f=>f.id))
   const dialog=document.createElement('dialog')
   dialog.id='failure-analysis-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','FAIL原因解析')
   dialog.innerHTML='<header><strong>FAIL原因解析 (手動登録の閲覧)</strong><button data-close>閉じる</button></header>'+
@@ -32,7 +33,8 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId}){
     '<section data-fa-col="reported"><h4>報告されたFAIL</h4></section>'+
     '<section data-fa-col="candidates"><h4>原因候補</h4></section></div>'+
     '<div data-fa-prior></div><div data-fa-ranges></div><div data-fa-excluded></div><p data-fa-selected></p>'+
-    '<section aria-label="選択対象の根拠"><h4>選択対象の詳細</h4><pre data-fa-detail style="white-space:pre-wrap"></pre></section>'
+    '<section aria-label="選択対象の根拠"><h4>選択対象の詳細</h4><pre data-fa-detail style="white-space:pre-wrap"></pre>'+
+    '<div data-fa-wave-links></div></section>'
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
   const status=q('[data-fa-status]')
@@ -46,13 +48,25 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId}){
     }
     for(const s of ['[data-fa-prior]','[data-fa-ranges]','[data-fa-excluded]'])q(s).replaceChildren()
     q('[data-fa-selected]').textContent='';q('[data-fa-detail]').textContent=''
+    q('[data-fa-wave-links]').replaceChildren()
   }
   const add=(parent,tag,label,data,select,detail)=>{
     const el=document.createElement(tag);el.textContent=label
     for(const [k,v] of Object.entries(data))el.dataset[k]=v
     if(select)el.addEventListener('click',()=>{
       dialog.dataset.faSelected=select;q('[data-fa-selected]').textContent=select
-      q('[data-fa-detail]').textContent=JSON.stringify((typeof detail==='function'?detail():detail)??{},null,2)
+      const resolved=typeof detail==='function'?detail():detail
+      q('[data-fa-detail]').textContent=JSON.stringify(resolved??{},null,2)
+      const links=q('[data-fa-wave-links]');links.replaceChildren()
+      for(const ref of resolved?.waves||[]){
+        if(!openWave||!waveIds.has(ref))continue
+        const link=document.createElement('button');link.textContent='登録VCDを開く · '+ref
+        link.onclick=async()=>{
+          dialog.close()
+          try{await openWave(ref)}catch(error){dialog.showModal();status.textContent=error.message}
+        }
+        links.append(link)
+      }
       record({select})
     })
     parent.append(el);return el
