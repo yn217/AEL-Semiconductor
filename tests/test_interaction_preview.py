@@ -338,6 +338,7 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual(got[('sample', 'wr_accept')], '0')
         self.assertEqual(got[('sample', 'rd_accept')], '1')
         self.assertEqual(got[('post', 'occupancy')], str(depth - 1))
+        self.assertEqual(got[('post', 'write pointer')], '保持')
         self.assertEqual(len(same['steps']), 1)  # simultaneous: one edge, both requests
         self.assertEqual({o['stepRef'] for o in same['occurrences']}, {'S0'})
         ordered = interaction_page(self.model, case_id='OPC-FIFO-02')['case']
@@ -363,6 +364,40 @@ class InteractionPreviewTest(unittest.TestCase):
             self.model, pair=('same_edge', 'READ', 'WRITE'), size=100)['cases']})
         self.assertNotIn('OPC-FIFO-01', {c['id'] for c in before['cases']})
         self.assertTrue(counts[('READ', 'WRITE')])
+
+    def test_ordered_case_matches_the_docs34_timing_table(self):
+        """docs/34 section 6 OPC-FIFO-02 timing table, checked against the fixture and a mutated copy."""
+        table = {
+            'S0': dict(stimuli={'wr_en': '1', 'rd_en': '1'},
+                       values={('pre', 'occupancy'): '8', ('sample', 'wr_accept'): '0', ('sample', 'rd_accept'): '1',
+                               ('post', 'occupancy'): '7', ('post', 'rd_valid'): '1'}),
+            'S1': dict(stimuli={'wr_en': '1', 'rd_en': '0'},
+                       values={('pre', 'occupancy'): '7', ('sample', 'wr_accept'): '1', ('sample', 'rd_accept'): '0',
+                               ('post', 'occupancy'): '8', ('post', 'rd_valid'): '0'}),
+        }
+
+        def mismatches(case):
+            steps = {s['id']: s for s in case['steps']}
+            got = {}
+            for e in case['expectations']:
+                got.setdefault(e['stepRef'], {})[(e['phase'], e['observable'])] = e['value']
+            found = []
+            for step_id, spec in table.items():
+                for name, value in spec['stimuli'].items():
+                    if steps[step_id]['stimuli'].get(name) != value:
+                        found.append((step_id, name))
+                for key, value in spec['values'].items():
+                    if got.get(step_id, {}).get(key) != value:
+                        found.append((step_id, key))
+            return found
+
+        data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
+        case = next(c for c in data['cases'] if c['id'] == 'OPC-FIFO-02')
+        self.assertEqual(mismatches(case), [])
+        broken = json.loads(json.dumps(case))
+        next(e for e in broken['expectations'] if e['id'] == 'E5')['value'] = '1'
+        broken['steps'][0]['stimuli']['wr_en'] = '0'
+        self.assertEqual(mismatches(broken), [('S0', 'wr_en'), ('S0', ('sample', 'wr_accept'))])
 
     def test_same_operation_in_different_transactions_keeps_distinct_and_directional_pairs(self):
         """OPC-AT-05 / OPC-D02: WRITE x WRITE is not collapsed, and before keeps its direction."""
