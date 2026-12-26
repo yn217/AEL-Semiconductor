@@ -10,6 +10,26 @@ from gap_review import GapConflict
 from source_completeness import anchor_basis
 
 
+def authorize_local(root, actor, action):
+    """Check local reviewer grants. Actor names are supplied by the local operator."""
+    from human_review_store import policy
+    try:
+        config, _ = policy(root)
+        roles = config["actors"].get(actor)
+        rule = config["families"].get("GAP", {})
+        allowed_roles = rule.get("roles", [])
+        actions = rule.get("actions", [])
+        allowed = (isinstance(actor, str) and not actor.upper().startswith("AI")
+                   and isinstance(roles, list) and isinstance(allowed_roles, list)
+                   and isinstance(actions, list) and bool(set(roles) & set(allowed_roles))
+                   and action in actions)
+    except (ValueError, OSError, TypeError, AttributeError):
+        allowed = False
+    if not allowed:
+        raise PermissionError("Local GAP reviewer permission required")
+    return True
+
+
 def approve(journal: GapJournal, model, record, digest, action, *, actor_id, limited_scope_acknowledged,
             authorize, references, snapshot_id, rechecks):
     """Return (state, applied). Raises GapConflict (409), PermissionError (403) or ValueError (422).

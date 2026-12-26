@@ -1962,7 +1962,7 @@ class Model:
         while pending:
             key = pending.pop()
             obj = self.records.get(key, {})
-            deps = list(obj.get("sourceAnchors", []))
+            deps = list(obj.get("sourceAnchors", [])) + list(obj.get("sourceAnchorRefs", []))
             if obj.get("kind") == "Trace":
                 deps.extend(ref["anchorId"] for ref in obj["anchors"])
                 deps.extend(obj[side]["id"] for side in ("from", "to"))
@@ -2209,6 +2209,9 @@ class Model:
             if r["kind"] in ("DomainDefinition", "ResourceDefinition", "OperationDefinition", "InteractionCase"):
                 from combination_record_validation import check_record
                 check_record(self, r)
+            if r["kind"] in ("GapRecord", "GapAction"):
+                from gap_record import check_canonical
+                check_canonical(self, r)
             if r.get("authority") == "source_document" and not r["sourceAnchors"]:
                 self.report("ANC-001", rid, "Missing source anchor", partial=True)
         done = set()

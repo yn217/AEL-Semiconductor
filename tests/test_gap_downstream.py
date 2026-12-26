@@ -107,6 +107,7 @@ class ThroughTheView(unittest.TestCase):
     def test_a_risk_accepted_gap_still_shows_missing_rtl_and_verification_and_no_pass(self):
         from tempfile import TemporaryDirectory
         from unittest.mock import patch
+        from gap_policy_fixture import install_gap_policy
         with TemporaryDirectory() as tmp:
             gap = dict(id='GAP-1234567890ABCDEF', code='unresolved_basis', caseRefs=['C'], expectationRefs=['E'],
                        sourceAnchorRefs=['A1'], snapshotId='S', profileId='P')
@@ -114,6 +115,7 @@ class ThroughTheView(unittest.TestCase):
                        'SPEC': dict(kind='Artifact', artifactKind='spec', profiles=['P'])}
             m = SimpleNamespace(root=Path(tmp).resolve(), snapshot_id='S', profile='P', resolved={'A1'}, records=records,
                                 reviews={}, anchor_spans={'A1': dict(startLine=1, startColumn=1, endLine=1, endColumn=2)})
+            install_gap_policy(m.root)
             with patch.object(gap_workbench, 'gap_candidates', side_effect=lambda _: [gap]):
                 view = gap_workbench.view(m, gap['id'])
                 body = lambda v, **kw: dict(id='GA-' + kw.pop('n') * 32, gapId=gap['id'], expectedRevision=v['state']['revision'],

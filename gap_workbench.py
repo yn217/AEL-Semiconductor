@@ -340,6 +340,8 @@ def submit(model, body):
         raise ValueError('Invalid review fields')
     if (body['snapshotId'], body['profileId']) != (model.snapshot_id, model.profile):
         raise GapConflict('Snapshot or profile changed')
+    from gap_approval import authorize_local
+    authorize_local(model.root, body['actorId'], body['action'])
     journal = _journal(model.root)
     if body['action'] in ('recheck', 'resolve') or (body['action'] == 'reopen' and 'expectedCurrentDigest' in body):
         if not journal.path.exists():

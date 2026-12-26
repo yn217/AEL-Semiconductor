@@ -88,3 +88,39 @@ def operation_ref(records, ref):
     if record.get("kind") != "OperationDefinition":
         raise ValueError("unresolved_operation")
     return record
+
+
+def check_canonical(model, record):
+    """Check typed links in canonical records without applying a review action."""
+    from model_loader import digest
+    rid = record["id"]
+    for anchor in record["sourceAnchorRefs"]:
+        model.ref(rid, anchor, "Anchor")
+    if record["profileId"] not in model.profiles:
+        model.report("REF-001", rid, "Unknown gap profile")
+    if record["kind"] == "GapRecord":
+        for ref in record["requirementRefs"]:
+            model.ref(rid, ref, "Requirement")
+        for ref in record["searchScope"]["artifactRefs"]:
+            model.ref(rid, ref, "Artifact")
+        for target in record["targets"]:
+            if target["kind"] == "decision_cell":
+                table = model.ref(rid, target["tableRef"], "DecisionTable")
+                if table:
+                    axes = {a["id"]: {p["id"] for p in a["partitions"]} for a in table["axes"]}
+                    if (target["outputId"] not in {o["id"] for o in table["outputs"]}
+                            or any(a not in axes or p not in axes[a] for a, p in target["selections"].items())):
+                        model.report("REF-001", rid, "Unknown decision cell")
+            else:
+                case = model.ref(rid, target["caseRef"], "InteractionCase")
+                if case and target["expectationId"] not in {e["id"] for e in case["expectations"]}:
+                    model.report("REF-001", rid, "Unknown interaction expectation")
+    else:
+        gap = model.ref(rid, record["gapRef"], "GapRecord")
+        if gap and (gap["revision"] != record["gapRevision"] or digest(gap) != record["gapDigest"]
+                    or gap["profileId"] != record["profileId"]):
+            model.report("REF-001", rid, "Gap revision, digest or profile changed")
+        if record["previousActionId"]:
+            prev = model.ref(rid, record["previousActionId"], "GapAction")
+            if prev and (prev["gapRef"] != record["gapRef"] or prev["id"] == rid):
+                model.report("REV-002", rid, "Gap action history conflict")

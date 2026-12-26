@@ -309,9 +309,9 @@
    "legacy_path": "schemas/record.schema.json",
    "area": "schemas",
    "status": "official",
-   "sha256": "426f74b840012b6390b880c65d31339b3e484c196ad1a9462c50d21f75e8515d",
+   "sha256": "1a37527294388c6955d54abda8d5f579ed57301ad3a4fc39d1bc41c6be68dde3",
    "move_sha256": "5342020f3f84b1c309878a03122d29171ef573b0012aa35113ac83ef53bb96d9",
-   "amendment": "Issue 118: promote OperationDefinition, InteractionCase and their domain/resource references to record v1"
+   "amendment": "Issue 118: promote OperationDefinition, InteractionCase and their domain/resource references to record v1; Issue 119: promote GapRecord and GapAction"
   },
   {
    "path": "contracts/schemas/reference-scoreboard-candidate.schema.json",

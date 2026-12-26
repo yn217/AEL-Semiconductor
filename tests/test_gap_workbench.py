@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gap_workbench
 import gap_drafts
+from gap_policy_fixture import install_gap_policy
 from gap_review import GapConflict
 
 
@@ -19,6 +20,7 @@ class GapWorkbenchTest(unittest.TestCase):
             resolved={'A'}, records={'A': {'kind': 'Anchor', 'artifact': 'SPEC'},
                                      'SPEC': dict(kind='Artifact', artifactKind='spec', profiles=['P'])},
             anchor_spans={'A': dict(startLine=1, startColumn=1, endLine=1, endColumn=2)})
+        install_gap_policy(self.model.root)
         self.gap = dict(id='GAP-1234567890ABCDEF', code='unresolved_basis', caseRefs=['C'],
             expectationRefs=['E'], sourceAnchorRefs=['A'], snapshotId='S', profileId='P')
         p = patch.object(gap_workbench, 'gap_candidates', side_effect=lambda _: [self.gap])

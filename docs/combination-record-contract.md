@@ -44,3 +44,27 @@ Occurrence は InteractionCase 内の局所型とし、独立した record ID �
 資源ラベルと座標を loader で検査する。
 構造検査は動作の正しさや承認を確定しない。その他の候補型は引き続き個別に扱う。
 契約変更前の移設時ハッシュは contracts/LEDGER.json の move_sha256 に保持する。
+
+GapRecord と GapAction も record v1 に追加した。GapApprovalEntry は
+gap-record.schema.json と journal の履歴形式を使用する。GapAction の
+対象は GapRecord に限定し、revision・digest・profile を照合する。
+承認は既存の gap_approval と journal の権限・版照合を経て記録する。
+
+Gap Workbench の操作権限はローカルの `.sael/human-review-policy.json`
+の `actors` と `families.GAP` で指定する。設定例を示す。
+
+```json
+{
+  "revision": "1",
+  "actors": {"reviewer": ["gap-reviewer"]},
+  "families": {
+    "GAP": {
+      "roles": ["gap-reviewer"],
+      "actions": ["confirm", "reject", "request_input", "recheck", "resolve"]
+    }
+  }
+}
+```
+
+設定や権限がない操作は拒否する。actorId はローカル操作時の申告名であり、
+認証済みの本人識別を提供するものではない。

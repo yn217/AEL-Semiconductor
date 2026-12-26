@@ -3,6 +3,8 @@
   "$id": "urn:sael:record:v1",
   "title": "SAEL MVP record v1",
   "oneOf": [
+    {"$ref": "#/$defs/gap"},
+    {"$ref": "#/$defs/gapAction"},
     {"$ref": "#/$defs/domain"},
     {"$ref": "#/$defs/resource"},
     {"$ref": "#/$defs/operation"},
@@ -42,6 +44,350 @@
     }
   ],
   "$defs": {
+    "gap": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "kind": {
+          "const": "GapRecord"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "lifecycle": {
+          "enum": [
+            "draft",
+            "reviewed",
+            "approved",
+            "deprecated"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileId": {
+          "$ref": "#/$defs/profile"
+        },
+        "baseSnapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceAnchorRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "gapKind": {
+          "enum": [
+            "missing_expected",
+            "ambiguous_condition",
+            "conflicting_rules",
+            "missing_priority",
+            "missing_side_effect",
+            "missing_timing",
+            "missing_recovery",
+            "missing_plan",
+            "missing_implementation_link",
+            "missing_evidence",
+            "incomplete_search"
+          ]
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/target"
+          },
+          "minItems": 1
+        },
+        "requirementRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "searchScope": {
+          "type": "object",
+          "properties": {
+            "artifactRefs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 0,
+              "uniqueItems": true
+            },
+            "inspectedUnitRefs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 0,
+              "uniqueItems": true
+            },
+            "missingUnitRefs": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/id"
+              },
+              "minItems": 0,
+              "uniqueItems": true
+            },
+            "queryText": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "artifactRefs",
+            "inspectedUnitRefs",
+            "missingUnitRefs",
+            "queryText"
+          ],
+          "additionalProperties": false
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "assumptions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "minItems": 0
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "id",
+        "title",
+        "revision",
+        "lifecycle",
+        "owner",
+        "profileId",
+        "baseSnapshotId",
+        "sourceAnchorRefs",
+        "gapKind",
+        "targets",
+        "requirementRefs",
+        "searchScope",
+        "reason",
+        "assumptions"
+      ],
+      "additionalProperties": false
+    },
+    "target": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "decision_cell"
+            },
+            "tableRef": {
+              "$ref": "#/$defs/id"
+            },
+            "selections": {
+              "type": "object",
+              "propertyNames": {
+                "$ref": "#/$defs/id"
+              },
+              "additionalProperties": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "outputId": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "kind",
+            "tableRef",
+            "selections",
+            "outputId"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "interaction_expectation"
+            },
+            "caseRef": {
+              "$ref": "#/$defs/id"
+            },
+            "expectationId": {
+              "$ref": "#/$defs/id"
+            }
+          },
+          "required": [
+            "kind",
+            "caseRef",
+            "expectationId"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "gapAction": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "kind": {
+          "const": "GapAction"
+        },
+        "id": {
+          "$ref": "#/$defs/id"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "lifecycle": {
+          "enum": [
+            "draft",
+            "reviewed",
+            "approved",
+            "deprecated"
+          ]
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profileId": {
+          "$ref": "#/$defs/profile"
+        },
+        "baseSnapshotId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceAnchorRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "gapRef": {
+          "$ref": "#/$defs/id"
+        },
+        "gapRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "gapDigest": {
+          "$ref": "#/$defs/hash"
+        },
+        "previousActionId": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "action": {
+          "enum": [
+            "confirm",
+            "reject",
+            "request_input",
+            "draft_ready",
+            "awaiting_change",
+            "recheck",
+            "resolve",
+            "accept_risk",
+            "reopen"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1
+        },
+        "relatedRefs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "minItems": 0,
+          "uniqueItems": true
+        },
+        "recheckSnapshotId": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "evaluationDigest": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/hash"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "kind",
+        "id",
+        "title",
+        "revision",
+        "lifecycle",
+        "owner",
+        "profileId",
+        "baseSnapshotId",
+        "sourceAnchorRefs",
+        "gapRef",
+        "gapRevision",
+        "gapDigest",
+        "previousActionId",
+        "action",
+        "reason",
+        "relatedRefs",
+        "recheckSnapshotId",
+        "evaluationDigest"
+      ],
+      "additionalProperties": false
+    },
     "domain": {
       "type": "object",
       "properties": {
