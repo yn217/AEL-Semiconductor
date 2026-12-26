@@ -19,7 +19,11 @@ WARNINGS = ('SEMANTIC_COVERAGE_NOT_PROVEN',)
 
 
 def _digest(value):
-    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+    digest = hashlib.sha256()
+    encoder = json.JSONEncoder(sort_keys=True, separators=(',', ':'))
+    for chunk in encoder.iterencode(value):
+        digest.update(chunk.encode())
+    return digest.hexdigest()
 
 
 def _str(value):
@@ -137,7 +141,7 @@ def aggregate(scope, *, view=None):
     unresolved = sorted(d['sourceId'] for d in documents if d.get('unresolvedReferences'))
     observed = Counter(r['unitRef'] for r in rows)
     covered_docs = {u['sourceId'] for u in units}
-    decomposed_all = bool(documents) and all(
+    decomposed_all = bool(documents) and not scope.get('denominatorIssues') and all(
         u['decomposition'] == 'COMPLETE' and type(u.get('elementCount')) is int
         and u['elementCount'] == observed[u['unitRef']] for u in units
     ) and all(d['sourceId'] in covered_docs or d.get('expectedUnitCount') == 0 for d in documents)
