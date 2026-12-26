@@ -25,7 +25,7 @@ export function setupHumanReview(button,{request,snapshot}){
   }
   async function post(operation,payload){
     const r=await request('/api/v1/human-review-action',{method:'POST',headers:{'Content-Type':'application/json',
-      'X-SAEL-Session':snapshot.session||''},body:JSON.stringify({snapshot:snapshot.snapshotId,scope:sc.value,operation,payload})})
+      'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({snapshot:snapshot.snapshotId,scope:sc.value,operation,payload})})
     if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'操作を完了できません ('+r.status+')')}
     return (await r.json()).data
   }

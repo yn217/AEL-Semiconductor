@@ -122,6 +122,19 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
+    if operation.startswith('exchange-'):
+        import ai_session_exchange as exchange
+        if operation == 'exchange-profiles':
+            return dict(profiles=exchange.profiles())
+        pkg = package(root, snapshot, profile, task_id)
+        if operation == 'exchange-export':
+            return exchange.export(root, pkg)
+        if operation in ('exchange-preview', 'exchange-submit'):
+            p = exchange.read_result(root, (payload or {}).get('packageDigest'), pkg)
+            return structured_output(root, snapshot, profile, task_id,
+                'preview-contract' if operation == 'exchange-preview' else 'submit-contract',
+                actor, reason, dg, shard, p)
+        raise ValueError('unknown exchange operation')
     if operation.startswith('retry-'):
         import retry_workbench
         from origin_workbench import current_scope

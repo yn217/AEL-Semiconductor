@@ -29,6 +29,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<option value="pause">停止要求</option><option value="resume">再開待ちに戻す</option>'+
     '<option value="recover">期限切れ lease 復旧</option>'+
     '<option value="preview-contract">構造化 JSONL プレビュー</option><option value="submit-contract">構造化 JSONL 検査・登録</option>'+
+    '<option value="exchange-profiles">AI 接続能力一覧</option><option value="exchange-export">手動交換ファイル出力</option>'+
+    '<option value="exchange-preview">交換結果プレビュー</option><option value="exchange-submit">交換結果を検査・登録</option>'+
     '<option value="resolve-output">意味的診断のレビュー</option></select> '+
     '<button data-run-apply disabled>操作を実行</button>'+
     '<label>結果 JSON <textarea data-run-payload rows="6" style="width:100%"></textarea></label></details>')
