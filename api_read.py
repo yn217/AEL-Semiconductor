@@ -468,16 +468,19 @@ class View:
                     self.plan_projection = verification_plan.build(m)
                     self.assessment_projection = plan_assessments.ProjectionCache(m, self.plan_projection["keys"])
                 plan = self.plan_projection
-            page(plan["rows"])
-            rows = verification_plan.page(plan, offset, limit)
+            scope = p.get("filter", "all")
+            require(scope in ("all", "unplanned"), 400, "Invalid verification plan filter")
+            selected_rows = plan["unplannedRows"] if scope == "unplanned" else plan["rows"]
+            page(selected_rows)
+            rows = verification_plan.page(plan, offset, limit, selected_rows)
             visible_pairs = {(row["requirementId"], row["acceptanceId"]) for row in rows}
             counts, assessments = self.assessment_projection.page(visible_pairs)
             for row in rows:
                 for cell in row["cells"]:
                     cell["assessmentState"] = assessments.get(
                         (row["requirementId"], row["acceptanceId"], cell["viewpoint"]), "not_assessed")
-            data = dict({k: v for k, v in plan.items() if k not in ("rows", "cells", "keys")},
-                        rows=rows, assessmentCounts=counts)
+            data = dict({k: v for k, v in plan.items() if k not in ("rows", "cells", "keys", "unplannedRows")},
+                        rows=rows, assessmentCounts=counts, filteredTotal=len(selected_rows), filter=scope)
         elif route == "plan-assessment":
             import plan_assessments
             require(all(p.get(k) for k in ("requirement", "acceptance", "viewpoint")))

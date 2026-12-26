@@ -73,12 +73,17 @@ def build(model):
     for req in requirements:
         for ac in req["acceptance"]:
             rows.append((req["id"], ac["id"]))
+    unplanned = defaultdict(int)
+    for key, cell in cells.items():
+        unplanned[key[:2]] += sum(ob["applicability"] == "applicable" and not ob["patternLinks"]["count"]
+                                  for ob in cell["obligations"])
     return dict(viewpoints=list(VIEWPOINT_ORDER), counts=counts, total=len(rows), keys=keys,
-                denominator=len(rows) * len(VIEWPOINT_ORDER), rows=rows, cells=cells)
+                denominator=len(rows) * len(VIEWPOINT_ORDER), rows=rows, cells=cells,
+                unplannedRows=[key for key in rows if unplanned[key]], unplannedCount=sum(unplanned.values()))
 
 
-def page(plan, offset, limit):
+def page(plan, offset, limit, rows=None):
     """Expand the 17 columns only for the requested acceptance window."""
     return [dict(requirementId=req, acceptanceId=ac, cells=[
         dict(plan["cells"].get((req, ac, vp), dict(viewpoint=vp, state="not_assessed", obligations=[])))
-        for vp in VIEWPOINT_ORDER]) for req, ac in plan["rows"][offset:offset + limit]]
+        for vp in VIEWPOINT_ORDER]) for req, ac in (plan["rows"] if rows is None else rows)[offset:offset + limit]]

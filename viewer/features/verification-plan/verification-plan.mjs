@@ -6,6 +6,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
   dialog.setAttribute('aria-label','検証計画の観点一覧')
   dialog.innerHTML='<header><strong>検証計画 · 観点適用一覧</strong><button data-close>閉じる</button></header>'+
     '<p>leaf 要求の受入条件と17観点の独立判定台帳を表示します。セルを選ぶと根拠と判定を確認できます。検証実行の合格は示しません。</p>'+
+    '<label>表示範囲 <select data-filter><option value="all">全受入条件</option><option value="unplanned">パタン未参照の適用義務</option></select></label>'+
     '<p role="status"></p><div class="decision-scroll"><table><thead></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
     '<section data-detail aria-label="選択した観点"></section>'
@@ -22,6 +23,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
     $('[data-page]').textContent=(history.length+1)+' ページ'
     $('[role=status]').textContent='検証計画を取得中…'
     const query=new URLSearchParams({profile:snapshot.profileId,snapshot:snapshot.snapshotId,limit:'25'})
+    if($('[data-filter]').value!=='all')query.set('filter',$('[data-filter]').value)
     if(token)query.set('cursor',token)
     try{
       const response=await request('/api/v1/verification-plan?'+query,{
@@ -31,7 +33,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
       if(active.signal.aborted)return
       if(result.snapshotId!==snapshot.snapshotId)throw Error('版が変わりました。再読み込みしてください。')
       const data=result.data
-      $('[role=status]').textContent='受入条件 '+data.total+' · 分母 '+data.denominator+' 観点セル · '+
+      $('[role=status]').textContent='受入条件 '+data.filteredTotal+' / '+data.total+' · パタン未参照適用義務 '+data.unplannedCount+' · 分母 '+data.denominator+' 観点セル · '+
         Object.entries(data.assessmentCounts).map(([key,n])=>(labels[key]||key)+' '+n).join(' / ')
       const header=document.createElement('tr')
       for(const name of ['要求 / 受入条件',...data.viewpoints]){
@@ -88,6 +90,7 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
     }catch(error){if(!active.signal.aborted)$('[role=status]').textContent=error.message}
   }
   $('[data-close]').onclick=()=>dialog.close()
+  $('[data-filter]').onchange=()=>{history=[];page(null)}
   dialog.onclose=()=>{controller?.abort();detailController?.abort()}
   $('[data-prev]').onclick=()=>{if(history.length)page(history.pop())}
   $('[data-next]').onclick=()=>{if(following){history.push(cursor);page(following)}}
