@@ -44,10 +44,13 @@ def check_clock_reset_switch(test_mode, functional_mode):
     findings, unknowns, switches = [], [], []
     for key, code in (("clockRefs", "CLOCK"), ("resetRules", "RESET")):
         test, func = test_mode.get(key), functional_mode.get(key)
-        if test is None or func is None:
+        valid = lambda v: (isinstance(v, str) and bool(v)) or (isinstance(v, list) and all(isinstance(x, str) and x for x in v))
+        if not valid(test) or not valid(func):
             unknowns.append(dict(code=f"{code}_UNDEFINED", key=key))   # undefined is not "same" and not empty
-        elif set(test) != set(func):
-            switches.append(dict(code=f"{code}_SWITCH", key=key, functional=list(func), test=list(test)))
+        else:
+            test, func = [test] if isinstance(test, str) else test, [func] if isinstance(func, str) else func
+            if set(test) != set(func):
+                switches.append(dict(code=f"{code}_SWITCH", key=key, functional=list(func), test=list(test)))
     if any(s["key"] == "clockRefs" for s in switches) and test_mode.get("resetRules") == []:
         findings.append(dict(code="CLOCK_SWITCH_WITHOUT_RESET_RULE"))
     return dict(status=_verdict(findings, unknowns), findings=findings, unknowns=unknowns, switches=switches)
@@ -59,7 +62,7 @@ def scan_phase(scan_enable, capture_pulse=None):
     if se is None:
         return UNKNOWN
     if se:
-        return "shift"
+        return UNKNOWN if pulse is True else "shift"
     if pulse is None:
         return UNKNOWN
     return "capture" if pulse else "idle"

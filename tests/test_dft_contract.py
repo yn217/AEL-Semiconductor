@@ -8,6 +8,14 @@ import dft_contract as d
 
 
 class DftAnalysis(unittest.TestCase):
+    def test_unknown_clock_markers_and_simultaneous_scan_capture(self):
+        result = d.check_clock_reset_switch(dict(clockRefs={"status": "unknown"}, resetRules=[]),
+                                            dict(clockRefs=["clk"], resetRules=[]))
+        self.assertEqual(result["status"], "unknown")
+        self.assertEqual(d.scan_phase(True, True), "unknown")
+        self.assertEqual(d.check_clock_reset_switch(dict(clockRefs="clk", resetRules="rst"),
+                                                   dict(clockRefs=["clk"], resetRules=["rst"]))["switches"], [])
+
     def test_mode_exclusion(self):
         f = dict(id="F", kind="functional", active=True)
         self.assertEqual(d.check_mode_exclusion([f, dict(id="T", kind="test", active=False)])["status"], "ok")
