@@ -33,7 +33,11 @@ class CatalogTests(unittest.TestCase):
         self.assertEqual(res[0]["diagnostics"][0]["code"], "CAT-004")
 
     def test_immutable(self):
-        c = T.Catalog([fifo("1.0")])
+        release = fifo("1.0")
+        c = T.Catalog([release])
+        release["parameters"][0]["domain"][1] = 1
+        c.get("sync_fifo", "1.0")["parameters"][0]["domain"][1] = 2
+        self.assertEqual(c.get("sync_fifo", "1.0")["parameters"][0]["domain"][1], 64)
         with self.assertRaises(ValueError):
             c.add(fifo("1.0", 4))
 

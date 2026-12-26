@@ -3,6 +3,8 @@
 Pure functions over plain dicts. Nothing is installed or replaced; results are
 compatible / incompatible / unknown / conditional and never mean verification PASS.
 """
+from copy import deepcopy
+
 COMPATIBLE, INCOMPATIBLE, UNKNOWN, CONDITIONAL = "compatible", "incompatible", "unknown", "conditional"
 
 
@@ -28,10 +30,10 @@ class Catalog:
         key = _ref(release)
         if key in self._r:
             raise ValueError("release already registered: %s@%s" % key)
-        self._r[key] = release
+        self._r[key] = deepcopy(release)
 
     def get(self, template_id, version):
-        return self._r.get((template_id, version))
+        return deepcopy(self._r.get((template_id, version)))
 
     def versions(self, template_id):
         return sorted(v for t, v in self._r if t == template_id)
