@@ -47,12 +47,12 @@ class IndexMigration(unittest.TestCase):
             self.assertEqual(db.execute("SELECT entity_id,kind FROM comb_record").fetchall(), [("OP", "OperationDefinition")])
             self.assertEqual(db.execute("SELECT count(*) FROM record").fetchone(), (2,))
 
-    def test_old_m2_rows_not_copied_and_old_not_labelled_new(self):
+    def test_old_m2_rows_rebuilt_and_old_not_labelled_new(self):
         build(self.src, True)
         self.assertEqual(im.classify(self.src), "m2_old")
         im.migrate_index(self.src, self.stage)
         with closing(sqlite3.connect(self.stage)) as db:
-            self.assertEqual(db.execute("SELECT count(*) FROM comb_operation").fetchone(), (0,))
+            self.assertEqual(db.execute("SELECT count(*) FROM comb_operation").fetchone(), (1,))
         self.assertEqual(im.classify(self.stage), "m2_typed")
         self.assertNotEqual(im.classify(self.src), "m2_typed")
 

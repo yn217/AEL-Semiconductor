@@ -35,6 +35,8 @@ def parse(argv):
     index = commands.add_parser("index")
     index.add_argument("--full", action="store_true")
     index.add_argument("--dry-run", action="store_true")
+    index.add_argument("--combination-db", metavar="RELATIVE-PATH",
+                       help="build a new local derived snapshot index; never overwrite an existing file")
     recover = commands.add_parser("cache-recover", help="inspect the generated offset index; stop Workbench before applying")
     recover.add_argument("--apply", action="store_true", help="quarantine a corrupt offset index")
     evaluate = commands.add_parser("eval-condition", help="evaluate a conservative condition; value/unknown/unsupported/error/limit stay distinct (reads no project: --project and --profile are ignored)")
@@ -262,6 +264,8 @@ def inspect(m, entity, field, depth, limit):
 
 
 def execute(args):
+    if args.command == "index" and args.dry_run and args.combination_db:
+        raise ValueError("--dry-run cannot write --combination-db")
     if args.command == "init":
         from project_init import initialize
         return initialize(args), 0
@@ -390,6 +394,9 @@ def execute(args):
     if args.command == "index":
         result.update(records=len(m.records), files=len(m.sources), anchors=len(m.resolved),
                       links=len(m.valid_traces))
+        if args.combination_db:
+            from combination_index_cli import build
+            result["derivedIndex"] = build(m, args.combination_db)
     elif args.command == "check":
         return result, int(result["summary"]["blocking"] > 0 or (args.strict and not m.complete))
     elif args.command == "inspect":

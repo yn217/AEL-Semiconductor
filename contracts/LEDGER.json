@@ -3,11 +3,19 @@
  "moved_from_commit": "b18a2ecafe9e5539804d40043c2e00bb5ad332ad",
  "note": "DIR-05: schemas/, api/, db/ の直下ファイルを contracts/<area>/ へ内容不変で移設した。sha256 は移設前コミットの blob の値で、現在のファイルと一致しなければならない。status は正式契約(official)と candidate の区別で、ファイル名の 'candidate' で決める（既存の命名規則。ディレクトリでは分けない）。docs/ の仕様正本は変更していないため、docs 内の旧パスへの相対リンクは legacy_path から本台帳で新パスへ解決する。",
  "summary": {
-  "files": 73,
-  "official": 7,
+  "files": 74,
+  "official": 8,
   "candidate": 66
  },
  "entries": [
+  {
+   "path": "contracts/db/combination-index-v2.sql",
+   "legacy_path": "db/combination-index-v2.sql",
+   "area": "db",
+   "status": "official",
+   "sha256": "57d244caa4e27d5f3ace4481e2bd522a2670dcbdd85076bf7bb1a01facd46697",
+   "origin": "post-move"
+  },
   {
    "path": "contracts/schemas/ai-structured-stream-candidate.schema.json",
    "legacy_path": "schemas/ai-structured-stream-candidate.schema.json",

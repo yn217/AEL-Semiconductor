@@ -8,6 +8,7 @@ import sqlite3
 from pathlib import Path
 
 DDL_PATH = Path(__file__).resolve().parent / "contracts" / "db" / "index-v1.sql"
+M2_DDL_PATH = DDL_PATH.with_name("combination-index-v2.sql")
 USER_VERSION = 1
 TABLES = ("snapshot", "record", "artifact", "anchor", "anchor_span", "trace", "trace_anchor",
           "pattern_checkpoint", "obligation", "checkpoint_obligation", "evidence_result", "diagnostic")
@@ -50,10 +51,14 @@ def _insert(db, table, rows):
                    [row[c] for c in cols])
 
 
-def _write(path, snapshot, tables, cancel):
+def _write(path, snapshot, tables, cancel, force_m2=False):
     db = sqlite3.connect(path, isolation_level=None)
     try:
         db.executescript(DDL_PATH.read_text(encoding="utf8"))
+        from combination_index import KINDS, populate
+        m2 = force_m2 or any(r["kind"] in KINDS for r in tables.get("record", ()))
+        if m2:
+            db.executescript(M2_DDL_PATH.read_text(encoding="utf8"))
         if db.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
             raise IndexBuildError("foreign_keys could not be enabled")
         db.execute("BEGIN")
@@ -66,6 +71,11 @@ def _write(path, snapshot, tables, cancel):
         for r in tables.get("search_fts", []):
             db.execute("INSERT INTO search_fts(snapshot_id,entity_id,title,body,identifiers) VALUES(?,?,?,?,?)",
                        (sid, r["entity_id"], r["title"], r.get("body", ""), r.get("identifiers", "")))
+        if m2:
+            try:
+                populate(db, sid, cancel)
+            except InterruptedError:
+                raise IndexBuildError("canceled") from None
         bad = db.execute("PRAGMA foreign_key_check").fetchall()
         if bad:
             raise IndexBuildError(f"foreign_key_check failed: {bad[:5]}")
@@ -73,7 +83,7 @@ def _write(path, snapshot, tables, cancel):
         db.execute("COMMIT")
         if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise IndexBuildError("integrity_check failed")
-        db.execute(f"PRAGMA user_version = {USER_VERSION}")
+        db.execute(f"PRAGMA user_version = {2 if m2 else USER_VERSION}")
     finally:
         db.close()
     fd = os.open(path, os.O_RDWR)
@@ -83,7 +93,7 @@ def _write(path, snapshot, tables, cancel):
         os.close(fd)
 
 
-def build_index(db_path, snapshot, tables, cancel=None, before_publish=None):
+def build_index(db_path, snapshot, tables, cancel=None, before_publish=None, *, force_m2=False):
     """Write a complete DB beside db_path and os.replace it in. On any failure the old DB stays."""
     db_path = Path(db_path)
     lock = db_path.with_name(db_path.name + ".lock")
@@ -97,7 +107,7 @@ def build_index(db_path, snapshot, tables, cancel=None, before_publish=None):
         if staging.exists():
             staging.unlink()
         try:
-            _write(staging, snapshot, tables, cancel)
+            _write(staging, snapshot, tables, cancel, force_m2)
             if before_publish:
                 before_publish()
             if cancel and cancel():

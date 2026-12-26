@@ -4,14 +4,16 @@ The source DB is opened read-only and is never modified. The result is an
 unpublished stage file; cancel/failure removes only the stage this call made.
 """
 import hashlib
+import json
 import sqlite3
 from contextlib import closing
+from functools import lru_cache
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 V1 = ROOT / "contracts/db/index-v1.sql"
 OLD_M2 = ROOT / "contracts/db/combination-index-candidate.sql"
-TYPED = ROOT / "contracts/db/combination-index-typed-candidate.sql"
+TYPED = ROOT / "contracts/db/combination-index-v2.sql"
 COMB_KINDS = ("DecisionTable", "OperationDefinition", "InteractionCase", "ExplorationPlan",
               "GapRecord", "GapAction", "DomainDefinition", "ResourceDefinition",
               "ObservableDefinition", "CaseAssessment")
@@ -29,7 +31,11 @@ class Cancelled(MigrationRejected):
 
 
 def _sha(path):
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    h = hashlib.sha256()
+    with Path(path).open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 
 def _open(path, ro=False):
@@ -45,6 +51,7 @@ def _signature(db):
     return (db.execute("PRAGMA user_version").fetchone()[0], rows)
 
 
+@lru_cache(maxsize=4)
 def _expected(*ddl):
     with closing(sqlite3.connect(":memory:")) as db:
         for d in ddl:
@@ -69,13 +76,39 @@ def _v1_tables():
         return {n: [c[1] for c in db.execute(f"PRAGMA table_info({n})")] for n in names}
 
 
-def _v1_rows(db):
-    out = {}
+def _copy_v1(src, dst, cancel, interrupt):
+    fingerprints = {}
     for table, cols in _v1_tables().items():
         names = ",".join(cols)
         order = ",".join(str(i + 1) for i in range(len(cols)))
-        out[table] = db.execute(f"SELECT {names} FROM {table} ORDER BY {order}").fetchall()
-    return out
+        cursor = src.execute(f"SELECT {names} FROM {table} ORDER BY {order}")
+        insert = f"INSERT INTO {table}({names}) VALUES({','.join('?' * len(cols))})"
+        h = hashlib.sha256()
+        while rows := cursor.fetchmany(1000):
+            if cancel():
+                raise Cancelled()
+            dst.executemany(insert, rows)
+            for row in rows:
+                raw = repr(row).encode("utf8")
+                h.update(len(raw).to_bytes(8, "big"))
+                h.update(raw)
+        fingerprints[table] = h.hexdigest()
+        if interrupt == table:
+            raise MigrationRejected("injected_stop")
+    return fingerprints
+
+
+def _fingerprints(db):
+    result = {}
+    for table, cols in _v1_tables().items():
+        order = ",".join(str(i + 1) for i in range(len(cols)))
+        h = hashlib.sha256()
+        for row in db.execute(f"SELECT {','.join(cols)} FROM {table} ORDER BY {order}"):
+            raw = repr(row).encode("utf8")
+            h.update(len(raw).to_bytes(8, "big"))
+            h.update(raw)
+        result[table] = h.hexdigest()
+    return result
 
 
 def _check(db):
@@ -93,6 +126,27 @@ def _rolled_back(live):
     return Path(str(live) + ".rolledback")
 
 
+def _receipt(path):
+    return Path(str(path) + ".migration.json")
+
+
+def _offline(path):
+    for suffix in ("-wal", "-journal"):
+        sidecar = Path(str(path) + suffix)
+        if sidecar.exists() and sidecar.stat().st_size:
+            raise MigrationRejected("database_not_offline")
+
+
+def _read_receipt(path):
+    try:
+        data = json.loads(_receipt(path).read_text(encoding="utf8"))
+        if set(data) != {"sourceSha256", "stageSha256"}:
+            raise ValueError()
+        return data
+    except (OSError, ValueError, TypeError):
+        raise MigrationRejected("migration_receipt_required") from None
+
+
 def activate(live, stage):
     """Switch `live` (v1/old M2) to a verified typed `stage`; the old file is kept as <live>.prev."""
     live, stage = Path(live), Path(stage)
@@ -102,15 +156,27 @@ def activate(live, stage):
         raise MigrationRejected("stage_not_typed")
     if classify(live) not in ("v1", "m2_old"):
         raise MigrationRejected("live_not_old")
+    _offline(live)
+    _offline(stage)
     with closing(_open(stage, True)) as db:
         _check(db)
     prev = _prev(live)
     if prev.exists():
         raise MigrationRejected("prev_exists")
+    if _receipt(live).exists():
+        raise MigrationRejected("receipt_exists")
+    receipt = _read_receipt(stage)
+    if receipt != dict(sourceSha256=_sha(live), stageSha256=_sha(stage)):
+        raise MigrationRejected("migration_basis_changed")
     import os
     os.replace(live, prev)
     try:
         os.replace(stage, live)
+        try:
+            os.replace(_receipt(stage), _receipt(live))
+        except BaseException:
+            os.replace(live, stage)
+            raise
     except BaseException:
         os.replace(prev, live)
         raise
@@ -130,9 +196,21 @@ def rollback(live):
         raise MigrationRejected("prev_not_old")
     if not live.exists() or classify(live) != "m2_typed":
         raise MigrationRejected("live_not_typed")
+    _offline(live)
+    _offline(prev)
+    receipt = _read_receipt(live)
+    if receipt != dict(sourceSha256=_sha(prev), stageSha256=_sha(live)):
+        raise MigrationRejected("migration_basis_changed")
+    if _receipt(kept).exists():
+        raise MigrationRejected("receipt_exists")
     os.replace(live, kept)
     try:
         os.replace(prev, live)
+        try:
+            os.replace(_receipt(live), _receipt(kept))
+        except BaseException:
+            os.replace(live, prev)
+            raise
     except BaseException:
         os.replace(kept, live)
         raise
@@ -142,54 +220,60 @@ def rollback(live):
 def migrate_index(source, stage, cancel=None, _interrupt_after=None):
     """Build a typed-M2 stage from `source` (v1 or old M2 candidate). Returns stage path.
 
-    Old M2 comb_* rows are not copied (they must be rebuilt); only v1 tables and
-    comb_record (derived from v1 record rows) are carried over. A source already
-    typed, or of unknown layout, is rejected.
+    Old M2 comb_* rows are rebuilt from v1 records. A source already typed,
+    or of unknown layout, is rejected.
     """
     source, stage = Path(source), Path(stage)
-    if stage.exists():
+    if stage.exists() or _receipt(stage).exists():
         raise MigrationRejected("destination_exists")
+    _offline(source)
     variant = classify(source)
     if variant == "m2_typed":
         raise MigrationRejected("already_typed")
     if variant not in ("v1", "m2_old"):
         raise MigrationRejected("unknown_variant")
     before = _sha(source)
-    with closing(_open(source, True)) as src:
-        _check(src)
-        original = _v1_rows(src)
     cancel = cancel or (lambda: False)
     try:
-        with closing(_open(stage)) as dst:
+        stage.open("xb").close()
+    except FileExistsError:
+        raise MigrationRejected("destination_exists") from None
+    receipt_created = False
+    try:
+        with closing(_open(source, True)) as src, closing(_open(stage)) as dst:
+            src.execute("BEGIN")
+            _check(src)
             dst.executescript(V1.read_text(encoding="utf-8"))
             dst.executescript(TYPED.read_text(encoding="utf-8"))
             dst.execute("BEGIN IMMEDIATE")
             dst.execute("PRAGMA defer_foreign_keys=ON")
-            for table, cols in _v1_tables().items():
-                if cancel():
-                    raise Cancelled()
-                dst.executemany(f"INSERT INTO {table}({','.join(cols)}) VALUES({','.join('?' * len(cols))})",
-                                original[table])
-                if _interrupt_after == table:
-                    raise MigrationRejected("injected_stop")
-            marks = ",".join("?" for _ in COMB_KINDS)
-            dst.execute(f"""INSERT INTO comb_record(snapshot_id,entity_id,kind,revision,content_digest,json)
-                SELECT snapshot_id,entity_id,kind,revision,content_digest,json FROM record
-                WHERE kind IN ({marks})""", COMB_KINDS)
+            original = _copy_v1(src, dst, cancel, _interrupt_after)
+            from combination_index import populate
+            for (sid,) in dst.execute("SELECT snapshot_id FROM snapshot").fetchall():
+                try:
+                    populate(dst, sid, cancel)
+                except InterruptedError:
+                    raise Cancelled() from None
             if cancel():
                 raise Cancelled()
             _check(dst)
-            if _v1_rows(dst) != original:
+            if _fingerprints(dst) != original:
                 raise MigrationRejected("row_mismatch")
             dst.commit()
         with closing(_open(stage, True)) as dst:
             _check(dst)
         if classify(stage) != "m2_typed":
             raise MigrationRejected("postcheck")
+        if _sha(source) != before:
+            raise MigrationRejected("source_changed")
+        _offline(source)
+        with _receipt(stage).open("x", encoding="utf8") as stream:
+            receipt_created = True
+            json.dump(dict(sourceSha256=before, stageSha256=_sha(stage)), stream, sort_keys=True)
     except BaseException:
         for suffix in ("", "-journal", "-wal", "-shm"):
             Path(str(stage) + suffix).unlink(missing_ok=True)
+        if receipt_created:
+            _receipt(stage).unlink(missing_ok=True)
         raise
-    if _sha(source) != before:
-        raise MigrationRejected("source_changed")
     return stage
