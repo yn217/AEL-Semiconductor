@@ -1,0 +1,10 @@
+{
+  "command": "python -B tests/benchmark_perspective_browser.py",
+  "platform": "Windows-10-10.0.19045-SP0, Python 3.10.9, headless Edge",
+  "method": "Each size uses an isolated Python process and live Workbench server. Synthetic scopes contain 5 elements per page, all pending. Browser startup is excluded. Timings include Playwright navigation. RSS excludes browser processes.",
+  "results": [
+    {"pages":500,"elements":2500,"obligations":75000,"saveSeconds":0.2344,"firstSeconds":0.4627,"nextSeconds":0.5832,"filterSeconds":0.2155,"pythonPeakRssBytes":73011200},
+    {"pages":1000,"elements":5000,"obligations":150000,"saveSeconds":0.7612,"firstSeconds":0.4768,"nextSeconds":0.2811,"filterSeconds":0.1362,"pythonPeakRssBytes":79187968},
+    {"pages":2000,"elements":10000,"obligations":300000,"saveSeconds":0.6748,"firstSeconds":0.4792,"nextSeconds":0.237,"filterSeconds":0.1293,"pythonPeakRssBytes":92962816}
+  ]
+}

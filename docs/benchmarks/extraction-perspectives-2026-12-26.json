@@ -1,0 +1,10 @@
+{
+  "command": "python -B tests/benchmark_extraction_perspectives.py",
+  "platform": "Windows-10-10.0.19045-SP0, Python 3.10.9",
+  "method": "Isolated synthetic processes, 5 elements per page and 30 perspectives. uiResponseS measures page generation and HTML rendering, excluding browser rendering.",
+  "results": [
+    {"pages":500,"elements":2500,"obligations":75000,"results":74750,"unprocessed":250,"filteredExpected":960,"matched":256,"htmlBytes":2255,"fixtureS":0.01,"resultRowsS":0.604,"checkS":0.861,"summarizeS":0.179,"filteredS":0.157,"uiResponseS":0.0118,"peakRssMiB":105.6,"consistent":true},
+    {"pages":1000,"elements":5000,"obligations":150000,"results":149500,"unprocessed":500,"filteredExpected":960,"matched":256,"htmlBytes":2257,"fixtureS":0.013,"resultRowsS":1.355,"checkS":2.992,"summarizeS":0.555,"filteredS":0.377,"uiResponseS":0.0106,"peakRssMiB":187.1,"consistent":true},
+    {"pages":2000,"elements":10000,"obligations":300000,"results":299000,"unprocessed":1000,"filteredExpected":960,"matched":256,"htmlBytes":2258,"fixtureS":0.055,"resultRowsS":3.746,"checkS":5.78,"summarizeS":0.965,"filteredS":0.857,"uiResponseS":0.0112,"peakRssMiB":348.2,"consistent":true}
+  ]
+}
