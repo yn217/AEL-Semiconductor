@@ -104,6 +104,8 @@ def apply_decision(o, d, *, actor_roles, idempotency_key, expected_version, now=
         raise ReviewError('A human identity is required')
     if o.stale and kind != 'REOPEN':
         raise ReviewError('Obligation is STALE; reopen or re-review')
+    if o.state == 'APPROVED' and kind != 'REOPEN':
+        raise ReviewError('Approved obligations must be reopened before changing the decision')
     if kind == 'REOPEN':
         if o.state not in TERMINAL and not o.stale:
             raise ReviewError('Only decided or stale obligations can be reopened')
@@ -128,7 +130,10 @@ def apply_decision(o, d, *, actor_roles, idempotency_key, expected_version, now=
             raise ReviewError('Required evidence is missing: ' + ', '.join(o.missing_evidence))
     record = dict(d, targetRevision=o.target_revision, policyRevision=o.policy_revision,
                   evidenceDigest=_digest(o.evidence_present), at=now, key=idempotency_key)
-    decisions = o.decisions + (record,)
+    prior = o.decisions
+    if kind != 'APPROVE':
+        prior = tuple(dict(x, revoked=True) if x['decision'] == 'APPROVE' else x for x in prior)
+    decisions = prior + (record,)
     if kind == 'REOPEN':
         decisions = tuple(dict(x, revoked=True) if x['decision'] == 'APPROVE' else x for x in o.decisions) + (record,)
         state = 'REOPENED'

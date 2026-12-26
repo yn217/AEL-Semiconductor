@@ -78,6 +78,18 @@ class HumanReviewTest(unittest.TestCase):
         o, _ = approve(o, 'carol', 'c')
         self.assertEqual(o.state, 'APPROVED')
 
+    def test_rejection_resets_partial_approval(self):
+        o, _ = approve(ob(expected_decisions=2), 'bob', 'a')
+        o, _ = hr.apply_decision(o, dict(decision='REJECT', actor='carol', reason='incorrect'),
+                                 actor_roles=('DOMAIN_OWNER',), idempotency_key='r', expected_version=o.version)
+        o, _ = approve(o, 'dave', 'b')
+        self.assertEqual(o.state, 'DECISION_PROPOSED')
+        o, _ = approve(o, 'erin', 'c')
+        self.assertEqual(o.state, 'APPROVED')
+        with self.assertRaises(hr.ReviewError):
+            hr.apply_decision(o, dict(decision='REJECT', actor='carol', reason='incorrect'),
+                              actor_roles=('DOMAIN_OWNER',), idempotency_key='r2', expected_version=o.version)
+
     def test_stale_and_reopen_keep_history(self):
         o, _ = approve(ob())
         s = hr.mark_revision(o, 'R2')
