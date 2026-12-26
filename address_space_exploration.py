@@ -42,6 +42,7 @@ def _validate(space):
     _need(isinstance(space, dict), 'Address space must be an object')
     bits = space.get('addressBits')
     _need(_int(bits) and bits >= 1, 'addressBits must be a positive integer')
+    _need(bits <= 4096, 'addressBits exceeds the 4096-bit exploration budget')
     _need(space.get('unit', 'byte') == 'byte', 'Only byte-normalised regions are supported (unit must be byte)')
     regions = space.get('regions')
     _need(isinstance(regions, list) and regions, 'regions must be a non-empty list')
@@ -100,7 +101,9 @@ def explore(space):
 
         # alignment
         for width in sorted(set(space.get('accessWidths', []))):
-            for label, address in (('aligned', r['base'] - r['base'] % width), ('misaligned', r['base'] + 1)):
+            aligned = r['base'] + (-r['base'] % width)
+            misaligned = r['base'] if r['base'] % width else r['base'] + 1
+            for label, address in (('aligned', aligned), ('misaligned', misaligned)):
                 scope = dict(region=r['id'], width=width, alignment=label, address=address)
                 if not (r['base'] <= address and address + width <= end):
                     skipped.append(_skipped('alignment', scope, 'access of %d bytes does not fit in the region' % width))
@@ -146,8 +149,12 @@ def explore(space):
                 explicit = a.get('aliasRef') == b['id'] or b.get('aliasRef') == a['id']
                 anchors = set(a.get('sourceAnchors') or []) | set(b.get('sourceAnchors') or [])
                 if explicit:
-                    out.append(_item('addr_alias', scope, 'explicit alias: both addresses reach the same target', anchors,
-                                     'same_target'))
+                    same_target = (bool(a.get('targetRef')) and a.get('targetRef') == b.get('targetRef')
+                                   and bool(a.get('sourceAnchors')) and bool(b.get('sourceAnchors'))
+                                   and _int(a.get('priority')) and _int(b.get('priority'))
+                                   and a['priority'] != b['priority'])
+                    out.append(_item('addr_alias', scope, 'alias target and decode priority require evidence', anchors,
+                                     'same_target' if same_target else None, unknown=not same_target))
                 else:
                     out.append(_item('addr_overlap_undefined', scope, 'regions overlap without a stated alias or decode priority',
                                      anchors, unknown=True))
@@ -156,7 +163,7 @@ def explore(space):
         r = next(x for x in regions if x['id'] == t['regionRef'])
         for label, address in (('base', r['base']), ('end-1', r['base'] + r['size'] - 1)):
             scope = dict(translation=t['id'], region=r['id'], probe=label, address=address)
-            known = _int(t.get('offset')) and t.get('mode') and t.get('sourceAnchors')
+            known = (_int(t.get('offset')) and address + t['offset'] >= 0 and t.get('mode') and t.get('sourceAnchors'))
             out.append(_item('addr_remap', scope, t['kind'] + ' translation', t.get('sourceAnchors'),
                              address + t['offset'] if known else None, unknown=not known))
 

@@ -21,6 +21,13 @@ def find(result, kind, **scope):
 
 
 class ExploreTests(unittest.TestCase):
+    def test_alignment_probes_are_inside_region_and_correctly_classified(self):
+        s = dict(addressBits=8, unit='byte', accessWidths=[4], regions=[
+            dict(id='A', base=3, size=10, targetRef='T', sourceAnchors=['S'])])
+        result = explore(s)
+        self.assertEqual(find(result, 'addr_alignment', alignment='aligned')[0]['scope']['address'], 4)
+        self.assertEqual(find(result, 'addr_alignment', alignment='misaligned')[0]['scope']['address'], 3)
+
     def test_boundaries_of_adjacent_regions(self):
         r = explore(SPACE)
         self.assertEqual(find(r, 'addr_boundary', region='A', probe='end')[0]['expected'], 'B')
