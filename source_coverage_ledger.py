@@ -128,8 +128,8 @@ def current_view(scope):
     return dict(rows=[v[1] for k, v in sorted(rows.items())], contextOnly=sorted(context), containers=sorted(containers))
 
 
-def aggregate(scope):
-    view = current_view(scope)
+def aggregate(scope, *, view=None):
+    view = current_view(scope) if view is None else view
     rows, units, documents = view['rows'], scope.get('units', []), scope.get('documents', [])
     digest = _digest(dict(id=scope['coverageScopeId'], project=scope['projectId'], snapshot=scope['snapshotId'], profile=scope['profileId'],
                           inventory=scope['inventoryDigest'], decomposition=scope['decompositionDigest'],
@@ -184,10 +184,9 @@ def aggregate(scope):
     return out
 
 
-def find_unprocessed(scope):
+def find_unprocessed(scope, *, view=None):
     """Differences between the expected set and what is validly processed, classified; re-queue candidates included."""
-    validate_scope(scope)
-    view = current_view(scope)
+    view = current_view(scope) if view is None else view
     items = []
     for d in scope.get('documents', []):
         if d['registration'] != 'REGISTERED':
@@ -235,8 +234,10 @@ def axis_counts(scope):
 
 def filter_items(scope, categories, offset=0, limit=100):
     """Filtered detail page; the overall denominator is returned unchanged next to the in-filter count."""
-    agg = aggregate(scope)
-    items = [i for i in find_unprocessed(scope)['items'] if i['category'] in set(categories)]
+    view = current_view(scope)
+    agg = aggregate(scope, view=view)
+    category_set = set(categories)
+    items = [i for i in find_unprocessed(scope, view=view)['items'] if i['category'] in category_set]
     return dict(matched=len(items), page=items[offset:offset + limit], offset=offset, limit=limit,
                 overall=dict(denominator=agg['sourceProcessing']['denominator'], scopeDigest=agg['scope']['scopeDigest']))
 
