@@ -1,5 +1,11 @@
 const labels={not_assessed:'未評価',candidate:'候補',applicable:'適用',NA:'承認済み対象外',conflict:'競合'}
 
+// Ordinals are decimal strings because the Cartesian space may exceed Number's precision.
+export function validPartitionOrdinal(value,total){
+  return typeof value==='string'&&typeof total==='string'&&/^(0|[1-9][0-9]{0,255})$/.test(value)&&
+    /^(0|[1-9][0-9]*)$/.test(total)&&BigInt(value)<BigInt(total)
+}
+
 export function setupVerificationPlan(button,{request,snapshot,openRequirement,openPattern}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview verification-plan'
@@ -188,6 +194,8 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
     '<button type="submit">分割を確認</button></form><div data-result role="status"></div>'+
     '<h4>保存済み候補（最新100件）</h4><div data-saved></div>'+
     '<h4>承認済み区間の組合せ</h4><button type="button" data-explore>選択した軸を展開</button>'+
+    '<form data-seek><label>開始序数（0始まり） <input data-ordinal type="text" inputmode="numeric" required></label>'+
+    '<button data-seek-submit disabled>指定位置へ</button><span data-seek-message role="status"></span></form>'+
     '<div data-space role="status"></div><button type="button" data-back disabled>前へ</button>'+
     '<button type="button" data-forward disabled>次へ</button>'+
     '<h4>列挙台帳</h4><label>累積予算 <input data-budget type="text" value="1000"></label>'+
@@ -197,11 +205,13 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
     '<button type="button" data-queue-next disabled>登録一覧の次へ</button><div data-queue-list role="status"></div>'
   parent.append(details)
   const q=s=>details.querySelector(s), cuts=q('[data-cuts]'), result=q('[data-result]')
-  let spaceHistory=[], spaceNext=null, spaceSelection=[], spaceTicket=0, frontier=null, frontierTicket=0
+  let spaceHistory=[], spaceNext=null, spaceTotal=null, spaceSelection=[], spaceTicket=0, frontier=null, frontierTicket=0
   let queueNext=null, queueTicket=0
   function clearSpace(){
-    spaceTicket++;spaceHistory=[];spaceNext=null;spaceSelection=[]
+    spaceTicket++;spaceHistory=[];spaceNext=null;spaceTotal=null;spaceSelection=[]
     q('[data-back]').disabled=true;q('[data-forward]').disabled=true;q('[data-space]').replaceChildren()
+    delete q('[data-space]').dataset.start
+    q('[data-seek-submit]').disabled=true;q('[data-seek-message]').textContent=''
     frontierTicket++;frontier=null;q('[data-advance]').disabled=true;q('[data-frontier]').textContent=''
     queueTicket++;queueNext=null;q('[data-queue]').disabled=true;q('[data-queue-next]').disabled=true
     q('[data-queue-list]').replaceChildren()
@@ -273,6 +283,7 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
       if(!response.ok)throw Error(payload.message||'展開できません')
       if(signal.aborted||ticket!==spaceTicket)return
       const data=payload.data
+      spaceTotal=data.total;q('[data-seek-submit]').disabled=false
       target.dataset.start=data.start
       target.textContent='全 '+data.total+' 区間組合せ · 開始 '+data.start+' · 期待値は未評価'
       const list=document.createElement('ol')
@@ -296,6 +307,14 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
     if(spaceNext){const start=spaceNext;spaceHistory.push(q('[data-space]').dataset.start||'0');explore(start)}
   }
   q('[data-back]').onclick=()=>{if(spaceHistory.length)explore(spaceHistory.pop())}
+  q('[data-seek]').onsubmit=event=>{
+    event.preventDefault()
+    const start=q('[data-ordinal]').value.trim(), message=q('[data-seek-message]')
+    if(!validPartitionOrdinal(start,spaceTotal)){message.textContent='範囲内の整数序数を入力してください。';return}
+    message.textContent=''
+    const current=q('[data-space]').dataset.start
+    if(start!==current){if(current!==undefined)spaceHistory.push(current);explore(start)}
+  }
   async function updateFrontier(action){
     const selected=[...q('[data-saved]').querySelectorAll('input[type=checkbox]:checked')].map(n=>n.value)
     const target=q('[data-frontier]'), ticket=++frontierTicket

@@ -33,7 +33,8 @@ from workbench_scale import summarize
 AXES = 3
 BOUNDARIES = 50  # 2 cuts each + domain ends -> 101 intervals per axis; 101**3 = 1,030,301
 PAGE = 50
-FINGERPRINTED = ("tests/benchmark_million_candidates.py", "partition_space.py", "exploration_plan.py", "serve.py")
+FINGERPRINTED = ("tests/benchmark_million_candidates.py", "partition_space.py", "exploration_plan.py", "serve.py",
+                 "viewer/features/verification-plan/verification-plan.mjs", "viewer/styles/style.css")
 REPRODUCE = "python -B tests/benchmark_million_candidates.py --channel msedge --report <new-output.json>"
 
 
@@ -126,7 +127,7 @@ def measure_pages(call, starts, check):
     return first, times
 
 
-def browser_run(server, model, key, channel, steps):
+def browser_run(server, model, key, channel, steps, total, seed, screenshots=None):
     from playwright.sync_api import sync_playwright
     base = f"http://127.0.0.1:{server.server_port}"
     with sync_playwright() as pw:
@@ -174,14 +175,46 @@ def browser_run(server, model, key, channel, steps):
                     "([sel, start]) => document.querySelector(sel).dataset.start===start",
                     arg=["dialog.verification-plan [data-space]", str(expected)], timeout=60000)
                 back.append((perf_counter() - t) * 1000)
+            # Seek near the end and to seeded random ordinals without walking prior pages.
+            seeks = []
+            for start in pick_starts(total, 12, seed)[1:]:
+                dialog.locator('[data-ordinal]').fill(start)
+                t = perf_counter()
+                dialog.locator('[data-seek-submit]').click()
+                page.wait_for_function(
+                    "([sel, start]) => {const s=document.querySelector(sel); return s && s.dataset.start===start && s.querySelector('li')?.textContent.startsWith(start+' · ')}",
+                    arg=["dialog.verification-plan [data-space]", start], timeout=60000)
+                seeks.append((perf_counter() - t) * 1000)
             after = cdp.send("Runtime.getHeapUsage")
             dom = cdp.send("Memory.getDOMCounters")
+            if screenshots:
+                screenshots.mkdir(parents=True, exist_ok=True)
+                dialog.locator('[data-seek]').evaluate("el => el.scrollIntoView({block:'start'})")
+                page.screenshot(path=str(screenshots / 'partition-seek-dark.jpg'), type='jpeg', quality=80)
+                dialog.locator('[data-close]').click()
+                page.get_by_text('表示', exact=True).click()
+                page.locator('#theme').click()
+                page.locator('details.command-menu > summary').filter(has_text='検証設計').click()
+                page.get_by_role('button', name='検証計画', exact=True).click()
+                dialog.locator(f'button[aria-label^="{label}"]').first.click(timeout=60000)
+                dialog.locator('details > summary').filter(has_text='整数条件の分割候補').click(timeout=60000)
+                dialog.locator('[data-saved] input[type=checkbox]').nth(AXES - 1).wait_for(timeout=60000)
+                boxes = dialog.locator('[data-saved] input[type=checkbox]')
+                for i in range(boxes.count()):
+                    boxes.nth(i).check()
+                dialog.locator('[data-explore]').click()
+                dialog.locator('[data-seek-submit]:enabled').wait_for(timeout=60000)
+                dialog.locator('[data-ordinal]').fill(str(total - 50))
+                dialog.locator('[data-seek-submit]').click()
+                page.wait_for_function("s => document.querySelector('dialog.verification-plan [data-space]')?.dataset.start === s", arg=str(total - 50), timeout=60000)
+                dialog.locator('[data-seek]').evaluate("el => el.scrollIntoView({block:'start'})")
+                page.screenshot(path=str(screenshots / 'partition-seek-light.jpg'), type='jpeg', quality=80)
             if errors:
                 raise RuntimeError("Browser errors: " + "; ".join(errors[:5]))
             return dict(browser=browser.version, channel=channel, heading=heading, rowsPerPage=rows,
                         pagesVisited=steps, firstExpandMs=first, forwardPages=stats(repeats),
-                        backPages=stats(back), jsHeapBefore=before, jsHeapAfter=after, domCounters=dom,
-                        rawMs=dict(forward=repeats, back=back))
+                        backPages=stats(back), arbitrarySeeks=stats(seeks), jsHeapBefore=before,
+                        jsHeapAfter=after, domCounters=dom, rawMs=dict(forward=repeats, back=back, seeks=seeks))
         finally:
             browser.close()
 
@@ -194,6 +227,7 @@ def main():
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--seed", type=int, default=198)
     parser.add_argument("--report", type=Path)
+    parser.add_argument("--screenshots", type=Path, help="Save actual browser views in both themes")
     args = parser.parse_args()
     if args.samples < 3 or args.browser_pages < 3:
         parser.error("samples and browser-pages must be at least 3")
@@ -239,7 +273,7 @@ def main():
             tail = partition_space.page(model, dict(body, start=str(total - 10), limit=50))
             if tail["next"] is not None or len(tail["rows"]) != 10:
                 raise RuntimeError("Last page boundary is wrong")
-            browser = None if args.no_browser else browser_run(server, model, key, args.channel, args.browser_pages)
+            browser = None if args.no_browser else browser_run(server, model, key, args.channel, args.browser_pages, total, args.seed, args.screenshots)
             if browser and f"全 {total} " not in browser["heading"]:
                 raise RuntimeError("Browser total does not match Core: " + browser["heading"])
             report = dict(
@@ -249,13 +283,16 @@ def main():
                 snapshotId=model.snapshot_id, core=core, http=http, browser=browser,
                 correctness="Each page's ordinals were checked against the requested start; total checked across layers",
                 limits=["Candidates are enumerated as intervals; none is evaluated, executed or approved.",
-                        "Browser walks forward from ordinal 0 only; arbitrary-ordinal seeks use Core/HTTP.",
+                        "Browser seeks are seeded; only the selected pages are rendered.",
                         "Synthetic sync_fifo fixture with benchmark approvals; not a real SoC.",
                         "Only the local OS was measured; other OS, hardware and the 8core/32GB reference are not run."])
             text = json.dumps(report, indent=2, ensure_ascii=False)
             if args.report:
                 args.report.write_text(text + "\n", encoding="utf8")
-            print(text)
+            if args.report:
+                print(f"Report written to {args.report}")
+            else:
+                sys.stdout.buffer.write((text + "\n").encode("utf-8"))
         finally:
             server.shutdown()
             server.server_close()
