@@ -1,0 +1,37 @@
+import unittest
+import sqlite3
+
+import ip_perspective_packs as packs
+from ip_perspective_view import build_page
+from ip_perspective_import import SCHEMA, import_results
+
+
+class IpPerspectiveViewTest(unittest.TestCase):
+    def test_confirmed_scope_and_unassigned(self):
+        scope = dict(coverageScopeId='C', snapshotId='S', profileId='P', decompositionDigest='D',
+                     entries=[dict(occurrenceId='O1', processingRole='PRIMARY', locator={'page': 1}),
+                              dict(occurrenceId='O2', processingRole='PRIMARY')])
+        manifest = dict(coverageScopeId='C', snapshotId='S', profileId='P', decompositionDigest='D', scopes=[
+            dict(scopeId='fifo', status='confirmed', confirmedBy='reviewer', ipKinds=['fifo'],
+                 profiles=['sync'], occurrences=['O1'])])
+        result = build_page(scope, manifest, packs.load_packs(), ip_scope='fifo', offset=30, limit=5)
+        self.assertEqual(result['unassigned'], ['O2'])
+        self.assertTrue(all(r['packId'] == 'IP-FIFO' for r in result['items']))
+        self.assertEqual(result['items'][0]['locator'], {'page': 1})
+        self.assertEqual(result['total'], 37)
+        with self.assertRaises(ValueError):
+            build_page(scope, dict(manifest, snapshotId='other'), packs.load_packs())
+        scope['generation'] = 1
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.executescript(SCHEMA)
+        row = result['items'][0]
+        evidence = dict(scopeId='fifo', occurrenceId='O1', packId=row['packId'], packRevision=row['revision'],
+                        perspectiveId=row['perspectiveId'], inputDigest='hash', processingState='COMPLETE',
+                        disposition='NO_REQUIREMENT', reason='No explicit rule', reviewState='PENDING')
+        registry = packs.load_packs()
+        summary = import_results(db, scope, manifest, registry, [evidence], dict(O1=dict(hash='hash', text='FIFO')))
+        self.assertEqual(summary['processed'], 1)
+        page = build_page(scope, manifest, registry, ip_scope='fifo', offset=30, limit=1, db=db)
+        self.assertEqual(page['items'][0]['result']['disposition'], 'NO_REQUIREMENT')
+        self.assertEqual(page['summary']['unapproved'], 1)

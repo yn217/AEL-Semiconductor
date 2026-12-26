@@ -216,6 +216,8 @@ py-modules = [
   "interval_index",
   "ip_compat",
   "ip_perspective_packs",
+  "ip_perspective_view",
+  "ip_perspective_import",
   "judgment_axes",
   "link_reconciliation",
   "m2_trace_map",

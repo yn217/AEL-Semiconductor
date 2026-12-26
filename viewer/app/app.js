@@ -2079,6 +2079,13 @@ ingestButton.before(coverageButton)
 const perspectiveButton=document.createElement('button')
 perspectiveButton.textContent='抽出観点'
 coverageButton.before(perspectiveButton)
+const ipPerspectiveButton=document.createElement('button')
+ipPerspectiveButton.textContent='IP別観点'
+perspectiveButton.before(ipPerspectiveButton)
+bindLazyButton(ipPerspectiveButton,async()=>{
+  const {setupIpPerspectiveView}=await import('../services/ip-perspective-view.mjs')
+  setupIpPerspectiveView(ipPerspectiveButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 bindLazyButton(perspectiveButton,async()=>{
   const {setupPerspectiveView}=await import('../services/perspective-view.mjs')
   setupPerspectiveView(perspectiveButton,{request:fetch,snapshot})

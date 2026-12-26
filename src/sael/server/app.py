@@ -3265,6 +3265,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
+        if static_path == "/api/v1/ip-perspective-workbench":
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=5)
+            params = dict(pairs)
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "ipScope", "offset", "limit"}:
+                return self.error(400, "Invalid IP perspective query")
+            if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
+                return self.error(409, "Reload the snapshot")
+            import ip_perspective_view
+            try:
+                data = ip_perspective_view.workbench_page(self.state.project, params["snapshot"],
+                    self.state.versions[0].profile, params.get("scope"), params.get("ipScope"),
+                    int(params.get("offset", "0")), int(params.get("limit", "50")))
+            except KeyError:
+                return self.error(404, "IP scope unavailable")
+            except ValueError:
+                return self.error(400, "Invalid IP scope manifest or query")
+            return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/perspective-workbench":
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=5)
             params = dict(pairs)
