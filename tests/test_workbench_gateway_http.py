@@ -7,12 +7,32 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import serve
 
 
 class GatewayHttpTest(unittest.TestCase):
+    def test_status_requires_session_on_protected_route(self):
+        with serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
+            server.daemon_threads = True
+            server.state = SimpleNamespace(token="test-token", versions=[SimpleNamespace(snapshot_id="snap")],
+                poll=lambda: None, instance_id="instance", busy=False, problem=None,
+                index_job_id=None, index_state="idle", index_jobs={})
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            url = f"http://127.0.0.1:{server.server_port}/api/v1/status"
+            try:
+                with self.assertRaises(HTTPError) as denied:
+                    urlopen(url)
+                self.assertEqual(denied.exception.code, 401)
+                with urlopen(Request(url, headers={"X-SAEL-Session": "test-token"})) as response:
+                    self.assertEqual(json.load(response)["snapshotId"], "snap")
+            finally:
+                server.shutdown()
+                thread.join(timeout=3)
+
     def test_scoped_read_routes_and_csv_stream(self):
         with tempfile.TemporaryDirectory() as root, serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server:
             server.daemon_threads = True

@@ -1,7 +1,7 @@
 import {request as fetch} from '../../services/connection.mjs'
 import {nextBatchedGlobalSourcePage} from './global-source-search.mjs'
 import {createCandidateCompare} from './candidate-compare.mjs'
-import {rightSearchPane,usesRtlFilePicker} from './source-search-target.mjs'
+import {rightSearchPane,usesRtlFilePicker,sourceSearchShortcut} from './source-search-target.mjs'
 
 export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=>getFiles().find(file=>file.id===id)){
   const dialog=document.createElement('dialog')
@@ -194,6 +194,10 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   // against the same snapshot when the user returns to the search.
   const savedSearches=new Map(), restoreButton=dialog.querySelector('[data-restore]')
   let searchScope=null, searchReady=false
+  let interaction=0
+  // A restored search may finish after the user has already moved or scrolled.
+  for(const type of ['pointerdown','keydown','wheel','focusin'])
+    dialog.addEventListener(type,()=>interaction++,{passive:true})
   function scopeKey(global=false){
     return JSON.stringify([dialog.dataset.snapshot,global?'global':pane,global?'':file?.id,global?'':file?.hash])
   }
@@ -216,8 +220,11 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     term=input.value=saved.term
     history=structuredClone(saved.history)
     if(!globalMode&&usesRtlFilePicker(pane,file,document.getElementById('right-kind').value)){filter.value=saved.filter;fillRtlFiles()}
-    await (globalMode?scanGlobal:scan)(structuredClone(saved.start))
-    if(!dialog.open||controller?.signal.aborted)return
+    const started=interaction
+    const pending=(globalMode?scanGlobal:scan)(structuredClone(saved.start))
+    const restoringController=controller
+    await pending
+    if(!dialog.open||controller!==restoringController||restoringController?.signal.aborted||interaction!==started)return
     const target=results.querySelectorAll('button')[saved.focus]
     target?.focus({preventScroll:true})
     dialog.scrollTop=saved.scroll
@@ -639,11 +646,12 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   next.onclick=()=>{if(cursor){history.push(pageStart);(globalMode?scanGlobal:scan)(cursor)}}
   prev.onclick=()=>{if(history.length)(globalMode?scanGlobal:scan)(history.pop())}
   document.addEventListener('keydown',e=>{
-    if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='f'&&!document.querySelector('dialog:modal')&&
+    const shortcut=sourceSearchShortcut(e)
+    if(shortcut==='global'&&!document.querySelector('dialog:modal')&&
       !e.target.closest('dialog[open]')){
       e.preventDefault();openGlobal();return
     }
-    if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='f'&&!dialog.open){
+    if(shortcut==='pane'&&!dialog.open){
       if(e.target.closest('dialog[open]')||document.querySelector('dialog:modal'))return
       const target=e.target.closest('#spec,#rtl,#verification')?.id||pane
       if(getFile(target)){e.preventDefault();open(target)}

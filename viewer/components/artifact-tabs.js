@@ -29,26 +29,33 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
     const next=JSON.stringify([active,[...tabs].map(([id,t])=>[id,t.archiveState])])
     if(next===signature)return
     signature=next
+    const focusKey=bar.contains(document.activeElement)?document.activeElement?.dataset.focusKey:null
     bar.replaceChildren()
-    function button(label,action,selected=false,isTab=false){
+    function button(label,action,selected=false,isTab=false,key=null){
       const b=document.createElement('button')
       b.type='button'
       if(isTab){b.dataset.tabRole='tab';b.setAttribute('aria-selected',String(selected))}
+      if(key!==null)b.dataset.focusKey=key
       b.textContent=label;b.classList.toggle('on',selected)
       b.onclick=action;bar.append(b);return b
     }
-    button('追従表示',()=>select(null),active===null,true)
+    button('追従表示',()=>select(null),active===null,true,'follow')
     for(const [id,t] of tabs){
-      const b=button('📌 '+t.file.path+(t.old?' · 旧版':'')+(t.archiveState==='pending'?' · 保存中':''),()=>select(id),active===id,true)
+      const b=button('📌 '+t.file.path+(t.old?' · 旧版':'')+(t.archiveState==='pending'?' · 保存中':''),()=>select(id),active===id,true,'tab:'+id)
       b.title=t.file.path+' · '+snapshot.profileId
-      const close=button('×',()=>closeTab(id))
+      const close=button('×',()=>closeTab(id),false,false,'close:'+id)
       close.setAttribute('aria-label',t.file.path+' を閉じる')
     }
     const selected=tabs.get(active), current=selected&&byId.get(selected.file.id)
-    if(selected?.old&&current)button('現行版を開く',()=>open(current))
-    if(selected?.archiveState==='failed')button('旧版保存を再試行',()=>archive(selected))
-    button('＋ ファイル',()=>{pickerKinds=null;input.value='';filter();dialog.showModal();input.focus()})
+    if(selected?.old&&current)button('現行版を開く',()=>open(current),false,false,'current')
+    if(selected?.archiveState==='failed')button('旧版保存を再試行',()=>archive(selected),false,false,'retry:'+active)
+    button('＋ ファイル',()=>{pickerKinds=null;input.value='';filter();dialog.showModal();input.focus()},false,false,'open')
     applyTablist(bar,left?'左ペインのファイルタブ':'比較ファイルのタブ',document.getElementById(left?'spec':paneFor(tabs.get(active)||{kind:'rtl'})))
+    if(focusKey){
+      const replacement=[...bar.querySelectorAll('[data-focus-key]')].find(b=>b.dataset.focusKey===focusKey)||
+        bar.querySelector('[data-tab-role="tab"][aria-selected="true"]')
+      replacement?.focus({preventScroll:true})
+    }
   }
   function capture(){
     if(!active)return
@@ -95,6 +102,8 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
     },()=>{t.archiveState='failed'}).then(()=>paint())
   }
   let ticket=0, timer, previewTimer, previewButton
+  let interaction=0,pendingPageFocus=null
+  for(const type of ['pointerdown','keydown','focusin'])dialog.addEventListener(type,()=>interaction++,{passive:true})
   function cancelPreview(button){
     if(button&&button!==previewButton)return
     clearTimeout(previewTimer);previewButton=null
@@ -108,8 +117,9 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
       previewButton=null
     },120)
   }
-  function filter(offset=0){
+  function filter(offset=0,focusDirection=0){
     const current=++ticket
+    pendingPageFocus=focusDirection?{ticket:current,interaction,direction:focusDirection}:null
     results.textContent='検索中…'
     searchWorker.postMessage({type:'file-search',side,ticket:current,term:input.value,offset,kinds:pickerKinds})
   }
@@ -133,11 +143,20 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
     const nav=document.createElement('nav')
     function pageButton(label,start){
       const b=document.createElement('button');b.type='button';b.textContent=label
-      b.onclick=()=>filter(start);nav.append(b)
+      const direction=start<offset?-1:1
+      b.dataset.pageDirection=String(direction)
+      b.onclick=()=>filter(start,direction);nav.append(b)
     }
     if(offset>0)pageButton('前へ',Math.max(0,offset-100))
     if(offset+100<data.total)pageButton('次へ',offset+100)
     if(nav.childElementCount)results.append(nav)
+    if(pendingPageFocus?.ticket===ticket&&pendingPageFocus.interaction===interaction){
+      const direction=pendingPageFocus.direction
+      const target=nav.querySelector('[data-page-direction="'+direction+'"]')||
+        (direction>0?results.querySelector('button'):Array.from(results.querySelectorAll('button')).filter(b=>!b.dataset.pageDirection).at(-1))
+      target?.focus()
+    }
+    pendingPageFocus=null
   })
   function cancelSearch(){
     cancelPreview()

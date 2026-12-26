@@ -1,5 +1,5 @@
 // A Markdown table contributes one Tab stop. Arrow keys move within it.
-export function cellDestination(lengths,row,column,key,control=false){
+export function cellDestination(lengths,row,column,key,control=false,pageRows=1){
   if(!lengths[row]||column<0||column>=lengths[row])return null
   let r=row,c=column
   if(key==='ArrowLeft')c=Math.max(0,c-1)
@@ -9,8 +9,30 @@ export function cellDestination(lengths,row,column,key,control=false){
     if(next>=0&&next<lengths.length){r=next;c=Math.min(c,lengths[r]-1)}
   }else if(key==='Home'){r=control?0:r;c=0}
   else if(key==='End'){r=control?lengths.length-1:r;c=lengths[r]-1}
+  else if((key==='PageUp'||key==='PageDown')&&!control){
+    const distance=Math.max(1,Math.floor(Number.isFinite(pageRows)?pageRows:1))
+    r=Math.max(0,Math.min(lengths.length-1,row+(key==='PageUp'?-distance:distance)))
+    c=Math.min(column,lengths[r]-1)
+  }
   else return null
   return {row:r,column:c}
+}
+
+// Binary search actual row positions, including wrapped cells, without measuring every row.
+export function pageRowDistance(count,row,direction,height,topAt){
+  if(!Number.isFinite(height)||height<=0||!Number.isFinite(topAt(row)))return 1
+  const target=topAt(row)+direction*height*0.85
+  const first=direction>0?row+1:0, last=direction>0?count-1:row-1
+  if(first>last)return 1
+  let lo=first, hi=last+1
+  while(lo<hi){
+    const mid=Math.floor((lo+hi)/2)
+    if(topAt(mid)<target)lo=mid+1
+    else hi=mid
+  }
+  const after=Math.min(last,Math.max(first,lo)), before=Math.min(last,Math.max(first,lo-1))
+  const best=Math.abs(topAt(before)-target)<Math.abs(topAt(after)-target)?before:after
+  return Math.max(1,Math.abs(best-row))
 }
 
 const panes=new WeakMap()
@@ -27,10 +49,16 @@ export function syncMarkdownCellTabStops(pane){
     })
     pane.addEventListener('keydown',event=>{
       if(event.altKey||event.metaKey||event.shiftKey)return
+      if(event.isComposing||event.keyCode===229)return
       const position=state.cells.get(event.target)
       if(!position)return
       const {group,row,column}=position
-      const next=cellDestination(group.lengths,row,column,event.key,event.ctrlKey)
+      let distance=1
+      if(!event.ctrlKey&&(event.key==='PageUp'||event.key==='PageDown')){
+        distance=pageRowDistance(group.rows.length,row,event.key==='PageUp'?-1:1,pane.clientHeight,
+          i=>group.rows[i][0].getBoundingClientRect().top)
+      }
+      const next=cellDestination(group.lengths,row,column,event.key,event.ctrlKey,distance)
       if(!next)return
       event.preventDefault();event.stopPropagation()
       group.rows[next.row][next.column].focus()

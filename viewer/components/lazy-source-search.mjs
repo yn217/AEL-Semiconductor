@@ -1,5 +1,5 @@
 import {createLazyFeature} from '../services/lazy-action.mjs'
-import {rightSearchPane} from '../features/spec-rtl/source-search-target.mjs'
+import {rightSearchPane,sourceSearchShortcut} from '../features/spec-rtl/source-search-target.mjs'
 
 // Preserve keyboard and button entry points while deferring the search UI and
 // its dependencies until a search is requested.
@@ -28,9 +28,9 @@ export function createLazySourceSearch(getFile,getFiles,worker,getArtifact){
     if(target&&getFile(target))pane=target
   }
   function onKey(event){
-    if(!(event.ctrlKey||event.metaKey)||event.key.toLowerCase()!=='f'||
-        event.target.closest?.('dialog[open]')||document.querySelector('dialog:modal'))return
-    if(event.shiftKey){
+    const shortcut=sourceSearchShortcut(event)
+    if(!shortcut||event.target.closest?.('dialog[open]')||document.querySelector('dialog:modal'))return
+    if(shortcut==='global'){
       event.preventDefault();event.stopImmediatePropagation()
       request(search=>search.openGlobal());return
     }

@@ -3529,7 +3529,7 @@ class Handler(BaseHTTPRequestHandler):
             self.state.poll()
             model = self.state.versions[0]
             return self.send(model.payload, compressed_data=model.payload_gzip)
-        if self.path == "/api/status":
+        if self.path in {"/api/status", "/api/v1/status"}:
             self.state.poll()
             latest = self.state.versions
             return self.send(encode(dict(snapshotId=latest[0].snapshot_id if latest else None,

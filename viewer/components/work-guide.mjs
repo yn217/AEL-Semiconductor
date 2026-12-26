@@ -45,26 +45,41 @@ export function resumePanes(value){
 
 // Keep the active view in tab-local storage. The shared value is an explicit
 // resume offer only; another tab's scroll must never replace this tab's view.
-export function workSession(raw,context){
+export function inspectWorkSession(raw,context){
+  if(raw==null||raw==='')return {state:'empty',session:null}
   let entry
-  try{entry=typeof raw==='string'?JSON.parse(raw):raw}catch{entry={query:raw}}
-  if(!entry||typeof entry!=='object'||(entry.schemaVersion!=null&&entry.schemaVersion!==1))return null
+  try{entry=typeof raw==='string'?JSON.parse(raw):raw}catch{
+    if(typeof raw==='string'&&raw.startsWith('#'))entry={query:raw}
+    else return {state:'invalid',session:null}
+  }
+  if(!entry||typeof entry!=='object'||Array.isArray(entry))return {state:'invalid',session:null}
+  if(entry.schemaVersion!=null&&![1,2].includes(entry.schemaVersion))return {state:'unsupported',session:null}
+  if(entry.schemaVersion===2&&(!entry.instance||entry.instance!==context.instance))
+    return {state:'different-instance',session:null}
+  if(typeof entry.query!=='string'||entry.query.length>2048)return {state:'invalid',session:null}
+  const keys=new URLSearchParams(entry.query.replace(/^#/,''))
+  if(keys.get('project')!==context.project||keys.get('profile')!==context.profile||keys.get('rev')!==context.revision)
+    return {state:'different-context',session:null}
   const query=resumeQuery(entry.query,context.project,context.profile,context.revision)
-  if(!query)return null
-  return {schemaVersion:1,sessionId:typeof entry.sessionId==='string'?entry.sessionId:null,
-    query,panes:resumePanes(entry.panes)}
+  if(!query)return {state:'invalid',session:null}
+  return {state:'ready',session:{schemaVersion:entry.schemaVersion||1,sessionId:typeof entry.sessionId==='string'?entry.sessionId:null,
+    query,panes:resumePanes(entry.panes)}}
 }
+
+export function workSession(raw,context){return inspectWorkSession(raw,context).session}
 
 export function createWorkSessionStorage(shared,tab,key,context,sessionId){
   let lastQuery=null
   function read(storage,storageKey){try{return workSession(storage.getItem(storageKey),context)}catch{return null}}
   return {
     latest(){return read(shared,key)},
+    inspectLatest(){try{return inspectWorkSession(shared.getItem(key),context)}catch{return {state:'unavailable',session:null}}},
     current(){return read(tab,key+'.tab')},
     write(query,panes){
       const safe=resumeQuery(query,context.project,context.profile,context.revision)
       if(!safe)return false
-      const entry={schemaVersion:1,sessionId,query:safe,panes:resumePanes(panes)}
+      const entry={schemaVersion:context.instance?2:1,...(context.instance?{instance:context.instance}:{}),
+        sessionId,query:safe,panes:resumePanes(panes)}
       const raw=JSON.stringify(entry)
       try{tab.setItem(key+'.tab',raw)}catch{}
       const previous=read(shared,key)
@@ -87,9 +102,21 @@ export function setupWorkGuide(context,actions){
   const sessionId=globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random()}`
   const storage=name=>({getItem:k=>globalThis[name].getItem(k),setItem:(k,v)=>globalThis[name].setItem(k,v)})
   const sessions=createWorkSessionStorage(storage('localStorage'),storage('sessionStorage'),key,context,sessionId)
+  const resumeNotice=document.createElement('small')
+  resumeNotice.setAttribute('role','status');resumeNotice.hidden=true
+  resume.after(resumeNotice)
+  function showResumeStatus(state){
+    const messages={invalid:'前回の作業情報が壊れているため復元できません。新しい作業を開始できます。',
+      unsupported:'前回の作業情報は未対応の形式です。新しい作業を開始できます。',
+      'different-instance':'前回の Core は終了しています。現在の版から作業を開始してください。',
+      'different-context':'前回の作業情報は別のプロジェクト、プロファイル、または版のため復元できません。',
+      unavailable:'前回の作業情報を読み込めません。ブラウザの保存設定を確認してください。'}
+    resumeNotice.textContent=messages[state]||'';resumeNotice.hidden=!messages[state]
+  }
   let started=false, leaving=false, saved=null, savedPanes={}, pending={}, lastQuery=null, timer=0
   try{
-    const entry=sessions.latest(), current=sessions.current()
+    const result=sessions.inspectLatest(), entry=result.session, current=sessions.current()
+    showResumeStatus(result.state)
     saved=entry?.query||null
     savedPanes=entry?.panes||{}
     if(current?.query===location.hash)pending=current.panes
@@ -104,7 +131,8 @@ export function setupWorkGuide(context,actions){
   resume.hidden=!saved||deepLink
   globalThis.addEventListener?.('storage',event=>{
     if(event.key!==key||deepLink||started)return
-    const entry=sessions.latest()
+    const result=sessions.inspectLatest(), entry=result.session
+    showResumeStatus(result.state)
     saved=entry?.query||null;savedPanes=entry?.panes||{}
     resume.hidden=!saved
   })
@@ -113,10 +141,10 @@ export function setupWorkGuide(context,actions){
     leaving=true
     history.replaceState(null,'',saved);location.reload()
   }}
-  pick.onclick=()=>{actions.pick();started=true}
-  next.onclick=()=>{started=true;actions.next()}
+  pick.onclick=()=>{actions.pick();started=true;showResumeStatus('ready')}
+  next.onclick=()=>{started=true;showResumeStatus('ready');actions.next()}
   return {
-    start(){started=true},
+    start(){started=true;showResumeStatus('ready')},
     leaving(){return leaving},
     discard(){pending={}},
     save(query){

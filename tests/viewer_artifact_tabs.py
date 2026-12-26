@@ -43,6 +43,11 @@ if __name__ == "__main__":
             expect(page.locator("#verification .row").first).to_be_attached()
             bar.locator("button.on").count()
             expect(bar.locator("button.on")).to_contain_text("📌")
+            # Selecting a tab repaints the bar. Keyboard focus must survive that repaint.
+            bar.get_by_role("tab", selected=True).focus()
+            page.keyboard.press("ArrowLeft")
+            expect(bar.get_by_role("tab", selected=True)).to_be_focused()
+            expect(page.locator("#rtl")).to_be_visible()
             bar.locator("button").filter(has_text="📌").first.click()
             expect(page.locator("#rtl")).to_be_visible()
             if os.environ.get("SAEL_UI_EVIDENCE"):

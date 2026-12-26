@@ -1,7 +1,7 @@
 import {request as fetch} from '../../services/connection.mjs'
 import {createRangeReader} from '../../services/range-reader.mjs'
 import {createDraftHistory} from './draft-history.mjs'
-import {draftRecovery,submissionRecovery,submissionFingerprint,checkSubmission} from './session-draft.mjs'
+import {draftRecovery,previousDrafts,submissionRecovery,submissionFingerprint,checkSubmission} from './session-draft.mjs'
 
 export function setupFirstRequirement(snapshot,store){
   const panel=document.createElement('form')
@@ -83,26 +83,31 @@ export async function openManualRequirement(snapshot,file,range){
   }
   let history=null, initial=null, saving=false, saved=false, restoring=false
   const storage={
+    get length(){return window.sessionStorage.length},key:i=>window.sessionStorage.key(i),
     getItem:key=>window.sessionStorage.getItem(key),
     setItem:(key,value)=>window.sessionStorage.setItem(key,value),
     removeItem:key=>window.sessionStorage.removeItem(key)
   }
-  const identity={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,artifactId:file.id,contentHash:file.hash,range}
+  const identity={projectId:snapshot.projectId,snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+    artifactId:file.id,contentHash:file.hash,range}
   const recovery=draftRecovery(storage,identity), submission=submissionRecovery(storage,identity)
   let pendingSubmission=submission.read(), reviseSubmission=false
   const checkButton=find('[data-check-submission]')
   const resetButton=find('[data-reset-submission]')
   checkButton.hidden=!pendingSubmission
   const recoveryStatus=document.createElement('small')
+  recoveryStatus.dataset.recoveryStatus=''
   recoveryStatus.setAttribute('role','status')
   form.prepend(recoveryStatus)
   let timer=null, awaitingRecovery=false, composing=false
   function flush(){
     clearTimeout(timer);timer=null
-    if(awaitingRecovery||saved||restoring||composing||!initial)return
+    if(awaitingRecovery||saved||restoring||composing||!initial)return false
     const value=capture()
-    if(JSON.stringify(value)===JSON.stringify(initial)){recovery.clear();recoveryStatus.textContent='';return}
-    recoveryStatus.textContent=recovery.write(value)?'このタブに復元用草案を保存しました。':'タブ内の草案保存に失敗しました。'
+    if(JSON.stringify(value)===JSON.stringify(initial)){recovery.clear();recoveryStatus.textContent='';return true}
+    const ok=recovery.write(value)
+    recoveryStatus.textContent=ok?'このタブに復元用草案を保存しました。':'タブ内の草案保存に失敗しました。'
+    return ok
   }
   function scheduleRecovery(){
     if(!history||restoring||awaitingRecovery||saved||composing)return
@@ -140,6 +145,7 @@ export async function openManualRequirement(snapshot,file,range){
   history=createDraftHistory(initial)
   updateHistory()
   const recovered=recovery.read()
+  const older=recovered?[]:previousDrafts(storage,identity)
   let recoveryBanner=null
   if(recovered){
     awaitingRecovery=true
@@ -154,6 +160,23 @@ export async function openManualRequirement(snapshot,file,range){
     }
     recoveryBanner.querySelector('[data-restore]').onclick=()=>decide(true)
     recoveryBanner.querySelector('[data-discard]').onclick=()=>decide(false)
+  }else if(older.length){
+    awaitingRecovery=true;form.inert=true
+    recoveryBanner=document.createElement('section')
+    recoveryBanner.innerHTML='<p>同じ原文を参照する旧版の草案があります。内容を確認してから現在の入力にコピーできます。</p>'+
+      '<label>旧版 <select data-version></select></label><pre data-old-preview></pre>'+
+      '<button type="button" data-copy>現在の入力にコピー</button> <button type="button" data-dismiss>閉じる</button>'
+    const select=recoveryBanner.querySelector('[data-version]'), preview=recoveryBanner.querySelector('[data-old-preview]')
+    for(const [i,draft] of older.entries())select.add(new Option(draft.snapshotId.slice(0,16),String(i)))
+    const show=()=>{preview.textContent=JSON.stringify(older[Number(select.value)].value,null,2)}
+    select.onchange=show;show()
+    function dismiss(){awaitingRecovery=false;form.inert=false;recoveryBanner.remove()}
+    recoveryBanner.querySelector('[data-copy]').onclick=()=>{
+      const value=older[Number(select.value)].value;dismiss();restore(value);checkpoint()
+      recoveryStatus.textContent='旧版の草案を入力にコピーしました。現在の版で再確認してください。'
+    }
+    recoveryBanner.querySelector('[data-dismiss]').onclick=dismiss
+    dialog.insertBefore(recoveryBanner,form)
   }
   find('[data-undo]').onclick=()=>{checkpoint();restore(history.undo())}
   find('[data-redo]').onclick=()=>restore(history.redo())
@@ -290,10 +313,34 @@ export async function openManualRequirement(snapshot,file,range){
   }
   const changed=()=>!saved&&JSON.stringify(capture())!==JSON.stringify(initial)
   const beforeUnload=event=>{if(changed()||saving){event.preventDefault();event.returnValue=''}}
+  const closePanel=document.createElement('section')
+  closePanel.hidden=true;closePanel.setAttribute('aria-label','草案を閉じる方法')
+  closePanel.innerHTML='<p>未保存の入力があります。このタブに保持するか、破棄してください。</p>'+
+    '<button type="button" data-keep>このタブに保持して閉じる</button> '+
+    '<button type="button" data-discard>入力を破棄して閉じる</button> '+
+    '<button type="button" data-return>入力に戻る</button><p role="status"></p>'
+  dialog.insertBefore(closePanel,form)
+  function returnToForm(){
+    closePanel.hidden=true;form.inert=false;find('[data-close]').focus()
+  }
+  closePanel.querySelector('[data-return]').onclick=returnToForm
+  closePanel.querySelector('[data-keep]').onclick=()=>{
+    if(!flush()){
+      closePanel.querySelector('[role=status]').textContent='草案を保持できません。入力に戻ってください。';return
+    }
+    dialog.close()
+  }
+  closePanel.querySelector('[data-discard]').onclick=()=>{
+    clearTimeout(timer);recovery.clear();dialog.close()
+  }
   function close(){
     if(saving)return
+    if(!closePanel.hidden){returnToForm();return}
     if(awaitingRecovery){dialog.close();return}
-    if(changed()&&!window.confirm('未保存の入力を破棄して閉じますか？'))return
+    if(changed()){
+      closePanel.hidden=false;form.inert=true
+      closePanel.querySelector('[data-keep]').focus();return
+    }
     clearTimeout(timer);recovery.clear()
     dialog.close()
   }

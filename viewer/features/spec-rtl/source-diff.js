@@ -462,8 +462,16 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       const rows=document.createDocumentFragment()
       for(const item of data.items){
         const detail=item.obligationId?'profile '+item.profileId+' · パタン '+(item.patternIds.join(', ')||'未特定')+
-          ' · '+item.checkpoints.join(', ')+' · 変更元 '+item.reasons.join(', '):'未解決 · '+item.reason
-        rows.append(cell(item.obligationId||item.unresolvedId,detail,item.obligationId?'equal':'removed'))
+          ' · '+item.checkpoints.join(', ')+' · 変更元 '+item.reasons.join(', ')+(item.detailsTruncated?' …':''):'未解決 · '+item.reason
+        const explanation=cell(item.obligationId||item.unresolvedId,detail,item.obligationId?'equal':'removed')
+        if(item.requirementId)for(const target of item.targets||[]){
+          const button=document.createElement('button');button.type='button'
+          button.textContent=target.patternId+' / '+target.checkpointId
+          button.onclick=()=>{dialog.close();openImpactCheckpoint({...target,requirementId:item.requirementId})}
+          explanation.append(button)
+        }
+        if(item.targetCount>item.targets?.length){const more=document.createElement('small');more.textContent='関連先 '+item.targetCount+' 件';explanation.append(more)}
+        rows.append(explanation)
       }
       el('columns').innerHTML='<strong>検証義務</strong><strong>パタン・根拠</strong>'
       el('rows').replaceChildren(rows);el('rows').scrollTop=0

@@ -273,18 +273,26 @@ def retest_preview(rows, current):
                 unresolved.add((key, "missing:" + oid))
                 continue
             entry = obligations.setdefault(oid, dict(obligationId=oid, profileId=current.profile,
-                patternIds=set(), reasons=set(), checkpoints=set()))
+                patternIds=set(), reasons=set(), checkpoints=set(), targets=set()))
             entry["reasons"].add(row["root"])
             if kind == "VerificationPattern":
                 entry["patternIds"].add(key)
                 entry["checkpoints"].add(key + ":" + checkpoint)
+                entry["targets"].add((key, checkpoint))
     result = []
     for key in sorted(obligations):
         entry = obligations[key]
         if not entry["patternIds"]:
             unresolved.add((key, "pattern_not_identified"))
-        result.append(dict(obligationId=key, profileId=current.profile,
-                           **{k: sorted(entry[k]) for k in ("patternIds", "reasons", "checkpoints")}))
+        targets = sorted(entry["targets"])
+        row = dict(obligationId=key, profileId=current.profile,
+                           requirementId=current.records[key].get("requirementId"),
+                           targets=[dict(patternId=p, checkpointId=c) for p, c in targets[:20]],
+                           targetCount=len(targets),
+                           **{k: sorted(entry[k])[:20] for k in ("patternIds", "reasons", "checkpoints")})
+        if any(len(entry[k]) > 20 for k in ("patternIds", "reasons", "checkpoints")):
+            row["detailsTruncated"] = True
+        result.append(row)
     result.extend(dict(unresolvedId=k, reason=r, profileId=current.profile) for k, r in sorted(unresolved))
     return result
 

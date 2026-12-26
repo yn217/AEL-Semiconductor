@@ -18,7 +18,8 @@ export function applyTablist(bar, label, panel) {
   bar.setAttribute('role', 'tablist')
   bar.setAttribute('aria-label', label)
   const tabs = [...bar.querySelectorAll('[data-tab-role="tab"]')]
-  const selected = tabs.find(t => t.getAttribute('aria-selected') === 'true') || tabs[0]
+  const enabled = tabs.filter(t=>!t.disabled&&!t.hidden&&t.getAttribute('aria-disabled')!=='true')
+  const selected = enabled.find(t => t.getAttribute('aria-selected') === 'true') || enabled[0]
   for (const tab of tabs) {
     tab.setAttribute('role', 'tab')
     tab.tabIndex = tab === selected ? 0 : -1
@@ -30,12 +31,13 @@ export function applyTablist(bar, label, panel) {
     panel.setAttribute('aria-labelledby', selected.id)
   }
   bar.onkeydown = event => {
-    const index = tabs.indexOf(document.activeElement)
-    const target = tabKeyTarget(event.key, index, tabs.length)
+    if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.ctrlKey||event.metaKey||event.shiftKey)return
+    const index = enabled.indexOf(document.activeElement)
+    const target = tabKeyTarget(event.key, index, enabled.length)
     if (target === null) return
     event.preventDefault()
-    tabs[target].focus()
-    tabs[target].click()
+    enabled[target].focus()
+    enabled[target].click()
   }
   return tabs
 }

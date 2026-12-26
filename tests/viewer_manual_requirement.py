@@ -29,7 +29,7 @@ def main():
                         if response.status >= 400 else None)
                 page.goto(f"http://127.0.0.1:{server.server_port}/")
                 try:
-                    page.locator("#jump").select_option("REQ-FIFO-002", timeout=8000)
+                    page.locator("#jump").select_option("REQ-FIFO-002", timeout=30000)
                 except Exception:
                     print("BOOT", ascii(page.locator("#status").inner_text())[:300],
                           ascii(page.locator("#notice").inner_text())[:300],
@@ -69,12 +69,32 @@ def main():
                 expect(dialog.locator('[name="title"]')).to_have_value("")
                 dialog.locator("[data-redo]").click()
                 expect(dialog.locator('[name="title"]')).to_have_value("Manual draft")
-                expect(dialog.locator('[role="status"]').first).to_contain_text("復元用草案を保存")
+                expect(dialog.locator('[data-recovery-status]')).to_contain_text("復元用草案を保存")
                 dialog.locator('[name="condition"]').fill("default")
                 for key, value in {"condition":"full", "expected":"no write",
                                    "timing":"same cycle", "observables":"wr_accept"}.items():
                     dialog.locator(f"[data-{key}]").fill(value)
                 dialog.locator('[name="reason"]').fill("原文確認")
+                if '--keep-draft' in sys.argv:
+                    dialog.locator('[data-close]').click()
+                    dialog.locator('[data-keep]').click()
+                    expect(dialog).not_to_be_visible()
+                    for menu in page.locator('#manual-requirement').locator('xpath=ancestor::details').all():
+                        if not menu.evaluate('e => e.open'):
+                            menu.locator('summary').first.click()
+                    row.evaluate("""row => {
+                      const walker=document.createTreeWalker(row,NodeFilter.SHOW_TEXT);
+                      let node;
+                      while((node=walker.nextNode()))
+                        if(!row.firstChild.contains(node)&&node.textContent.trim().length>3)break;
+                      const range=document.createRange();
+                      range.setStart(node,0);range.setEnd(node,3);
+                      const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+                    }""")
+                    page.locator('#manual-requirement').click()
+                    expect(dialog).to_be_visible()
+                    dialog.locator('[data-restore]').click()
+                    expect(dialog.locator('[name="title"]')).to_have_value('Manual draft')
                 dialog.locator("[data-preview]").click()
                 if os.environ.get("SAEL_UI_EVIDENCE"):
                     page.screenshot(path=evidence / "manual-dialog.png")

@@ -20,3 +20,24 @@ setWritable(true)
 await request('/save',{method:'POST'})
 assert.equal(calls.length,3)
 console.log('Connection write guard OK')
+
+// An expired session invalidates pending reads and cannot be reopened by a status poll.
+let finishRead,readSignal
+globalThis.fetch=(url,options)=>{
+  if(url==='/slow'){
+    readSignal=options.signal
+    return new Promise(resolve=>{finishRead=resolve})
+  }
+  return Promise.resolve({status:url==='/expired'?401:403})
+}
+assert.equal((await request('/forbidden')).status,403)
+const slow=request('/slow')
+const expired=request('/expired')
+await assert.rejects(expired,{name:'AbortError'})
+assert.equal(readSignal.aborted,true)
+finishRead({status:200})
+await assert.rejects(slow,{name:'AbortError'})
+setWritable(true)
+await assert.rejects(request('/source'),{name:'AbortError'})
+await assert.rejects(request('/save',{method:'POST'}),{name:'AbortError'})
+console.log('Permission revocation fence OK')

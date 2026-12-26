@@ -28,8 +28,9 @@ class RetestPreviewTest(unittest.TestCase):
                 dict(id="P", kind="VerificationPattern", change="review_candidate", root="R1"),
                 dict(id="OLD", kind="VerificationPattern", change="removed", root="OLD")]
         result = retest_preview(rows, model)
-        self.assertEqual(result[0], dict(obligationId="O1", profileId="D16", patternIds=["P"],
-                                         reasons=["R1"], checkpoints=["P:C1"]))
+        self.assertEqual(result[0], dict(obligationId="O1", profileId="D16", requirementId="R1", patternIds=["P"],
+                                         reasons=["R1"], checkpoints=["P:C1"],
+                                         targets=[dict(patternId="P", checkpointId="C1")], targetCount=1))
         self.assertNotIn("O2", str(result))
         self.assertIn(dict(unresolvedId="OLD", reason="removed", profileId="D16"), result)
         self.assertIn(dict(unresolvedId="P", reason="unmapped:C3", profileId="D16"), result)

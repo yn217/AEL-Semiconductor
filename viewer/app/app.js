@@ -59,6 +59,18 @@ import {keepSelectionVisible} from '../state/keep-selection.mjs'
 import {dirtyRowRuns,restoreSourceJump,validSourceJumpSpan,changedHighlightRows,rtlPreviewMode,preferRtlEndpoint,comparisonSourceFile,verificationPreviewMode,candidatePreviewOwner,createSvContextCache,createDetachedWindowCache,slidingSourceFirst,renderSourceMetadataFailure,withPrimaryRange,includePrimaryPaint,createDefaultArtifactLookup,initialRequirement} from '../features/spec-rtl/source-window.mjs'
 window.dispatchEvent(new Event('sael:modules-ready'))
 const $ = id => document.getElementById(id)
+window.addEventListener('sael:permission-revoked',()=>{
+  const panel=document.createElement('main');panel.className='permission-revoked'
+  const heading=document.createElement('h1');heading.textContent='アクセス権限が失効しました'
+  const message=document.createElement('p');message.textContent='表示中の内容を閉じました。再読み込みして接続を確認してください。'
+  const reload=document.createElement('button');reload.textContent='再読み込み';reload.onclick=()=>location.reload()
+  panel.setAttribute('role','alert');panel.append(heading,message,reload)
+  document.body.replaceChildren(panel)
+  // Late feature callbacks must not reinsert project content into the document.
+  new MutationObserver(()=>{for(const child of [...document.body.childNodes])if(child!==panel)child.remove()})
+    .observe(document.body,{childList:true})
+  reload.focus()
+},{once:true})
 $('aux-toggle').addEventListener('click',()=>{
   const expanded=$('workspace').classList.toggle('aux-expanded')
   $('aux-toggle').setAttribute('aria-pressed',String(expanded))
@@ -1718,7 +1730,7 @@ bindLazyButton($('workflow-navigator-open'),async()=>{
     selectRightKind(kind)
   }})
 },error=>{$('notice').textContent=error.message})
-const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId},{
+const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId,instance:snapshot.instanceId},{
   positions(){
     const result={}
     for(const id of ['spec','rtl','verification']){
@@ -5957,7 +5969,8 @@ if(snapshot.session){
     const controller=new AbortController()
     const timeout=setTimeout(()=>controller.abort(),10000)
     try{
-      const response=await fetch('/api/status',{cache:'no-store',signal:controller.signal})
+      const response=await fetch('/api/v1/status',{cache:'no-store',signal:controller.signal,
+        headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw Error('status')
       const status=await response.json()
       const changed=status.snapshotId!==snapshot.snapshotId
@@ -5968,6 +5981,7 @@ if(snapshot.session){
         '索引をキャンセル'+(status.indexProgress?' · '+indexProgressText(status.indexProgress):'')):
         indexState==='canceled'?'索引を再試行（現行版を保持）':status.problem?'更新失敗・再読込':changed?'新版を開く':'索引更新中'
     }catch{
+      if(document.querySelector('.permission-revoked'))return
       connectionState('offline')
       $('fresh').hidden=false;$('fresh').textContent='再接続'
     }
