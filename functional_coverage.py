@@ -13,6 +13,8 @@ combinations are plan-gap candidates, not confirmed gaps. Insufficient grounds
 yield "unknown".
 """
 
+from bisect import bisect_left
+
 KINDS = {"normal", "ignore", "illegal"}
 
 
@@ -279,6 +281,17 @@ class CoverageView:
         for b in bins:
             if self._group(b["parentRef"]) is None:
                 raise CoverageError("bin %s has unknown parent" % b["id"])
+        self.crosses = {ref for d in definitions for ref in d.get("crossRefs", [])}
+        self.by_parent = {}
+        for b in bins:
+            self.by_parent.setdefault(b["parentRef"], []).append(b)
+        self.cross_rows = {}
+        for cross in self.crosses:
+            cells = self.by_parent.get(cross, [])
+            if any(not isinstance(b.get("coord"), (list, tuple)) or len(b["coord"]) != 2
+                   or any(not _is_count(v) or v < 0 for v in b["coord"]) for b in cells):
+                raise CoverageError("cross bin without valid 2-D coord")
+            self.cross_rows[cross] = sorted(cells, key=lambda b: (b["coord"][0], b["coord"][1], b["id"]))
         self.run_id = _select_run(measurements, run_id)
         self.rejected, self.meas = [], {}
         for m in measurements:
@@ -286,7 +299,9 @@ class CoverageView:
                 continue
             b = self.bins.get(m["binRef"])
             group = self._group(b["parentRef"]) if b else None
-            if group is None:
+            if m.get("profileId", m.get("profile", profile)) != profile:
+                self.rejected.append(dict(binRef=m["binRef"], reason="profile_mismatch"))
+            elif group is None:
                 self.rejected.append(dict(binRef=m["binRef"], reason="undefined_bin"))
             elif m.get("definitionDigest") != group.get("digest"):
                 self.rejected.append(dict(binRef=m["binRef"], reason="definition_digest_mismatch"))
@@ -317,6 +332,8 @@ class CoverageView:
     def _row(self, b, instance):
         m = self.meas.get((b["id"], instance))
         hit = m.get("hitCount") if m and m.get("status") == "measured" else None
+        if not _is_count(hit) or hit < 0:
+            hit = None
         return dict(binId=b["id"], parentRef=b["parentRef"], kind=b["kind"], rangeSpec=b.get("rangeSpec"),
                     atLeast=b.get("atLeast", 1), weight=b.get("weight"), instanceRef=instance,
                     hitCount=hit, state=_bin_state(b, m), runId=self.run_id if m else None)
@@ -353,12 +370,12 @@ class CoverageView:
         """Sparse window: only bins that exist in the cross definition get cells."""
         if not (1 <= row_size <= MAX_WINDOW and 1 <= col_size <= MAX_WINDOW and row_start >= 0 and col_start >= 0):
             raise CoverageError("invalid window")
-        if self._group(cross_id) is None:
+        if cross_id not in self.crosses:
             raise CoverageError("unknown cross")
-        cells = [b for b in self.bins.values() if b["parentRef"] == cross_id]
-        if any(len(b.get("coord", ())) != 2 for b in cells):
-            raise CoverageError("cross bin without 2-D coord")
-        out = [dict(row=b["coord"][0], col=b["coord"][1], **self._row(b, instance)) for b in cells
+        cells = self.cross_rows[cross_id]
+        lo = bisect_left(cells, row_start, key=lambda b: b["coord"][0])
+        hi = bisect_left(cells, row_start + row_size, key=lambda b: b["coord"][0])
+        out = [dict(row=b["coord"][0], col=b["coord"][1], **self._row(b, instance)) for b in cells[lo:hi]
                if row_start <= b["coord"][0] < row_start + row_size and col_start <= b["coord"][1] < col_start + col_size]
         return dict(crossId=cross_id, instanceRef=instance, cells=sorted(out, key=lambda c: (c["row"], c["col"])),
                     totalCells=len(cells), rowStart=row_start, colStart=col_start,

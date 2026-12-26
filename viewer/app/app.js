@@ -5988,7 +5988,8 @@ function evidenceFeature(label,initialize,id){
 }
 evidenceFeature('検証表',async button=>{
   const {setupMatrix}=await import('../features/trace-graph/matrix.js')
-  setupMatrix(worker,compareMatrixRow,snapshot.profileId,snapshot.snapshotId,button)
+  setupMatrix(worker,compareMatrixRow,snapshot.profileId,snapshot.snapshotId,button,
+    files.filter(f=>f.artifactKind==='coverage').map(f=>f.id))
 },'matrix-open')
 
 const sourceSearch=createLazySourceSearch(id=>{

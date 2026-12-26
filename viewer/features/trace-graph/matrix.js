@@ -37,7 +37,7 @@ function rowElement(body, row, compare) {
   add(tr, 'td', gaps.join('・') || (ob?.naApproved ? '—' : '承認未確認'), 'mx-gaps')
 }
 
-export function setupMatrix(worker, choose, profile = 'default', snapshotId, trigger=null) {
+export function setupMatrix(worker, choose, profile = 'default', snapshotId, trigger=null, coverageArtifacts=[]) {
   const css = add(document.head, 'link')
   css.rel = 'stylesheet'
   css.href = '/styles/matrix.css'
@@ -53,7 +53,7 @@ export function setupMatrix(worker, choose, profile = 'default', snapshotId, tri
       build(dialog, worker, profile, snapshotId, (req, row) => {
         dialog.close()
         choose(req, row)
-      })
+      }, coverageArtifacts)
       initialized = true
     }
     dialog.showModal()
@@ -73,7 +73,7 @@ export function coverageLines({counts, rates, gaps}) {
   return lines
 }
 
-async function loadCoverage(container, profile, snapshotId) {
+async function loadCoverage(container, profile, snapshotId, coverageArtifacts) {
   container.replaceChildren()
   container.setAttribute('aria-busy', 'true')
   add(container, 'small', '承認・証跡の充足率を集計中…')
@@ -88,18 +88,18 @@ async function loadCoverage(container, profile, snapshotId) {
     add(container,'button','Coverage画面').onclick=async()=>(await import('../coverage/coverage-dashboard.mjs')).openCoverageDashboard(snapshotId)
     const n=data.summary.functionalCoverage?.measurements||0
     const measured=add(container,'button',n?'実測 Coverage · '+n+' 件':'実測 Coverage · 未測定')
-    measured.disabled=!n
-    measured.onclick=()=>openFunctionalCoverage(snapshotId)
+    measured.disabled=!n&&!coverageArtifacts.length
+    measured.onclick=()=>openFunctionalCoverage(snapshotId,profile,coverageArtifacts)
   } catch {
     container.replaceChildren()
     add(container, 'small', '承認・証跡の充足率を取得できません。')
-    add(container, 'button', '再試行').onclick = () => loadCoverage(container, profile, snapshotId)
+    add(container, 'button', '再試行').onclick = () => loadCoverage(container, profile, snapshotId, coverageArtifacts)
   } finally {
     container.setAttribute('aria-busy', 'false')
   }
 }
 
-function openFunctionalCoverage(snapshotId){
+function openFunctionalCoverage(snapshotId,profile,coverageArtifacts=[]){
   const dialog=document.createElement('dialog')
   dialog.setAttribute('aria-label','実測機能カバレッジ')
   dialog.innerHTML=`<header><strong>実測機能カバレッジ</strong><button data-close>閉じる</button></header>
@@ -107,6 +107,13 @@ function openFunctionalCoverage(snapshotId){
     <nav><button data-prev>前へ</button><button data-next>次へ</button></nav><p role="status"></p>`
   document.body.append(dialog)
   const find=s=>dialog.querySelector(s)
+  function showArtifact(id){
+    import('../coverage/functional-coverage.mjs').then(m=>m.renderFunctionalCoverage(
+      find('[data-detail-view]'),{snapshotId,profileId:profile,artifactId:id,fetchJson:m.defaultFetch(snapshotId)}))
+      .catch(error=>find('[role=status]').textContent=error.message)
+  }
+  const sources=find('[data-detail-host]')
+  for(const id of coverageArtifacts)add(sources,'button','定義詳細 · '+id).onclick=()=>showArtifact(id)
   let start=0, controller=null
   async function load(offset){
     controller?.abort();controller=new AbortController()
@@ -128,10 +135,10 @@ function openFunctionalCoverage(snapshotId){
       }
       const detail=find('[data-detail-host]')
       detail.replaceChildren()
+      for(const id of coverageArtifacts)add(detail,'button','定義詳細 · '+id).onclick=()=>showArtifact(id)
       for(const id of [...new Set(data.items.map(i=>i.artifactId))]){
         add(detail,'button','bin 詳細 · '+id).onclick=async()=>{
-          const m=await import('../coverage/functional-coverage.mjs')
-          m.renderFunctionalCoverage(find('[data-detail-view]'),{snapshotId,artifactId:id,fetchJson:m.defaultFetch(snapshotId)})
+          showArtifact(id)
         }
       }
       find('[role=status]').textContent=(data.total?start+1:0)+'–'+Math.min(start+100,data.total)+' / '+data.total
@@ -146,7 +153,7 @@ function openFunctionalCoverage(snapshotId){
   dialog.showModal();load(0)
 }
 
-function build(dialog, worker, profile, snapshotId, compare) {
+function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) {
   const top = add(dialog, 'div', undefined, 'mx-bar')
   add(top, 'strong', '検証マトリクス')
   const subtitle=add(top,'small',profile+'　/　集計中…')
@@ -244,5 +251,5 @@ function build(dialog, worker, profile, snapshotId, compare) {
   prev.onclick=()=>render(start-size)
   next.onclick=()=>render(start+size)
   render(0,'initial')
-  loadCoverage(coverage, profile, snapshotId)
+  loadCoverage(coverage, profile, snapshotId, coverageArtifacts)
 }

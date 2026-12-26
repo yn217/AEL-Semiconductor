@@ -106,8 +106,11 @@ export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,f
   }
 
   async function showTable(group,instance){
+    let offset=0
+    async function page(start){
     try{
-      const {table:t}=await call({op:'bins',group,instance,size:100})
+      const {table:t}=await call({op:'bins',group,instance,start,size:100})
+      offset=t.start
       table.replaceChildren()
       add(table,'strong',`bin 表 ${group}/${instance}（${t.total} 件）`)
       const tbl=add(table,'table'),body=add(tbl,'tbody')
@@ -116,8 +119,14 @@ export function renderFunctionalCoverage(host,{snapshotId,profileId,artifactId,f
         add(tr,'td',r.binId);add(tr,'td',r.kind);add(tr,'td',r.rangeSpec??'未定義')
         add(tr,'td',r.hitCount===null?'—':String(r.hitCount));add(tr,'td',stateLabel(r.state))
         tr.tabIndex=0;tr.onclick=()=>showDetail(r.binId,instance)
+        tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showDetail(r.binId,instance)}}
       }
+      const nav=add(table,'nav')
+      const prev=add(nav,'button','前へ');prev.disabled=offset===0;prev.onclick=()=>page(Math.max(0,offset-100))
+      const next=add(nav,'button','次へ');next.disabled=offset+100>=t.total;next.onclick=()=>page(offset+100)
     }catch(error){fail(error)}
+    }
+    await page(0)
   }
 
   async function showMatrix(cross,instance){

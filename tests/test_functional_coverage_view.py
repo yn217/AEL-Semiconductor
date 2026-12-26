@@ -70,6 +70,15 @@ class T(unittest.TestCase):
                 v.cross_matrix("X", "u0", **kw)
         with self.assertRaises(CoverageError):
             v.cross_matrix("NOPE", "u0")
+        with self.assertRaises(CoverageError):
+            v.cross_matrix("CP", "u0")
+
+    def test_other_profile_not_displayed(self):
+        other = dict(runId="R1", definitionDigest=D, instanceRef="u1", binRef="B0",
+                     hitCount=3, status="measured", profileId="other")
+        v = view([1] * 6, extra=[other])
+        self.assertEqual(v.rejected, [dict(binRef="B0", reason="profile_mismatch")])
+        self.assertEqual(v.cell_detail("B0", "u1")["state"], "not_collected")
 
     def test_cell_detail_and_missing_source(self):
         v = view([1] * 6)
