@@ -6,11 +6,21 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import defect_history as dh
 
 CUR = dict(snapshotId="S2", profileId="P", ipReleaseRef="fifo@2", instanceRef="top.f")
-FAIL = dict(runId="R1", status="fail", **CUR)
-PASS = dict(FAIL, runId="R2", status="pass")
+FAIL = dict(runId="R1", status="fail", manifestRef="M1", logRef="L1", **CUR)
+PASS = dict(FAIL, runId="R2", status="pass", manifestRef="M2", logRef="L2")
 
 
 class DefectHistoryTest(unittest.TestCase):
+    def test_before_and_after_pin_distinct_versions_and_logs(self):
+        old = dict(CUR, snapshotId="S1", ipReleaseRef="fifo@1")
+        failure = dict(FAIL, **old)
+        r = dh.link_regression("D1", failure, PASS, CUR, "rtl_fix", ["EV"], baseline=old)
+        self.assertEqual(r["state"], "reproduced_and_fixed")
+        self.assertEqual((r["before"]["logRef"], r["after"]["logRef"]), ("L1", "L2"))
+        self.assertEqual(dh.link_regression("D1", failure, dict(PASS, logRef="L1"), CUR,
+                                            "rtl_fix", ["EV"], baseline=old)["state"], "unjudged")
+        self.assertEqual(dh.link_regression("D1", dict(failure, logRef=None), PASS, CUR,
+                                            "rtl_fix", ["EV"], baseline=old)["state"], "unjudged")
     def test_fail_then_pass_separate_runs(self):
         r = dh.link_regression("D1", FAIL, PASS, CUR, "rtl_fix", ["EV-1"], "python run.py")
         self.assertEqual(r["state"], "reproduced_and_fixed")
@@ -27,8 +37,8 @@ class DefectHistoryTest(unittest.TestCase):
         self.assertEqual(dh.link_regression("D", FAIL, PASS, CUR, "k")["state"], "unjudged")
 
     def test_abnormal_outcomes(self):
-        self.assertEqual(dh.link_regression("D", dict(PASS, runId="R0"), PASS, CUR, "k", ["E"])["state"], "not_reproduced")
-        self.assertEqual(dh.link_regression("D", FAIL, dict(FAIL, runId="R3"), CUR, "k", ["E"])["state"], "fix_not_confirmed")
+        self.assertEqual(dh.link_regression("D", dict(PASS, runId="R0", logRef="L0"), PASS, CUR, "k", ["E"])["state"], "not_reproduced")
+        self.assertEqual(dh.link_regression("D", FAIL, dict(FAIL, runId="R3", logRef="L3"), CUR, "k", ["E"])["state"], "fix_not_confirmed")
         self.assertEqual(dh.judge_run(dict(PASS, provenance="synthetic"), CUR)["result"], "unjudged")
 
     def test_occurrence_synthetic_not_verified(self):

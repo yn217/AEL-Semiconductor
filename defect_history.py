@@ -24,6 +24,8 @@ def judge_run(run, current):
     """pass/fail only when executed, finished, non-synthetic and for the current version; else unjudged/stale."""
     if not run:
         return dict(result=UNJUDGED, reason="run_missing")
+    if not run.get("runId"):
+        return dict(result=UNJUDGED, reason="run_identity_missing")
     status = run.get("status")
     if status not in ("pass", "fail"):
         return dict(result=UNJUDGED, reason="status_" + str(status or "not_run"))
@@ -35,15 +37,22 @@ def judge_run(run, current):
     return dict(result=status, reason="executed")
 
 
-def link_regression(defect_ref, fail_run, pass_run, current, kind, basis_refs=(), command=None):
+def link_regression(defect_ref, fail_run, pass_run, current, kind, basis_refs=(), command=None, *, baseline=None):
     """Link a defect to a before-fix FAIL run and an after-fix PASS run kept as separate records.
     A missing basis or a shared run leaves the link unjudged."""
-    before, after = judge_run(fail_run, current), judge_run(pass_run, current)
+    before_scope = current if baseline is None else baseline
+    before, after = judge_run(fail_run, before_scope), judge_run(pass_run, current)
     fid, pid = (fail_run or {}).get("runId"), (pass_run or {}).get("runId")
-    if fid and fid == pid:
+    if baseline is not None and any(baseline.get(k) != current.get(k) for k in ("profileId", "instanceRef")):
+        state, reason = UNJUDGED, "baseline_scope_mismatch"
+    elif fid and fid == pid:
         state, reason = UNJUDGED, "same_run_for_before_and_after"
     elif not basis_refs:
         state, reason = UNJUDGED, "basis_missing"
+    elif not all((r or {}).get(k) for r in (fail_run, pass_run) for k in ("manifestRef", "logRef")):
+        state, reason = UNJUDGED, "run_evidence_missing"
+    elif fail_run["logRef"] == pass_run["logRef"]:
+        state, reason = UNJUDGED, "same_log_for_before_and_after"
     elif before["result"] == "fail" and after["result"] == "pass":
         state, reason = "reproduced_and_fixed", "fail_then_pass"
     elif UNJUDGED in (before["result"], after["result"]):
@@ -55,7 +64,11 @@ def link_regression(defect_ref, fail_run, pass_run, current, kind, basis_refs=()
     else:
         state, reason = "fix_not_confirmed", "post_fix_run_failed"
     return dict(defectRef=defect_ref, kind=kind, basisRefs=list(basis_refs), command=command, state=state,
-                reason=reason, before=dict(before, runRef=fid), after=dict(after, runRef=pid),
+                reason=reason, before=dict(before, runRef=fid, version=dict(before_scope),
+                                          manifestRef=(fail_run or {}).get("manifestRef"),
+                                          logRef=(fail_run or {}).get("logRef")),
+                after=dict(after, runRef=pid, version=dict(current),
+                           manifestRef=(pass_run or {}).get("manifestRef"), logRef=(pass_run or {}).get("logRef")),
                 reviewState="candidate", independentlyAccepted=False)
 
 
