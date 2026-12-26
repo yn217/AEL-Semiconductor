@@ -233,12 +233,12 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
       push({...group[group.length-1],id:group[0].id,range:group[0].range,children:group})
     },
     undo(){
-      if(composing||!ops.length)return false
-      redo.push(ops.pop());revision++;return true
+      if(composing||!ops.length||!['editing','dirty','review_ready'].includes(state))return false
+      redo.push(ops.pop());revision++;if(state==='review_ready')go('dirty');return true
     },
     redo(){
-      if(composing||!redo.length)return false
-      ops.push(redo.pop());revision++;return true
+      if(composing||!redo.length||!['editing','dirty','review_ready'].includes(state))return false
+      ops.push(redo.pop());revision++;if(state==='review_ready')go('dirty');return true
     },
     save(){saved=JSON.stringify(ops);return {draftId,canonicalChanged:false}},
     get isUnsaved(){return ops.length>0&&JSON.stringify(ops)!==saved},
@@ -253,7 +253,8 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
     async validate(check){
       if(composing)throw Error('IME確定前は検査できません')
       go('validating')
-      const r=await check(this.draft)
+      let r
+      try{r=await check(this.draft)}catch(e){go('dirty');throw e}
       if(r.status===409){diagnostics=[];go('conflict');return state}
       diagnostics=r.diagnostics??[]
       go(r.ok&&!diagnostics.length?'review_ready':'dirty')
@@ -263,6 +264,7 @@ export function createSpecEditor({draftId,artifactId,baseSnapshotId,baseDigest})
       if(state!=='review_ready')throw Error('検査済みではありません')
       const r=await send(this.draft)
       if(r.status===409){go('conflict');return state}
+      if(r.ok===false||r.status>=400)throw Error('レビュー依頼の保存に失敗しました')
       go('submitted');return state
     }
   }

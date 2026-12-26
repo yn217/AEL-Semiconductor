@@ -16,6 +16,14 @@ test('validation failure returns to dirty; 409 gives conflict',async()=>{
   assert.equal(await e.validate(async()=>({status:409})),'conflict')
   assert.throws(()=>e.apply(op('2',5,6)))
 })
+
+test('edits and failed requests cannot retain review readiness',async()=>{
+  const e=mk();e.startEdit();e.apply(op('1',0,1))
+  await assert.rejects(e.validate(async()=>{throw Error('offline')}));assert.equal(e.state,'dirty')
+  await e.validate(async()=>({ok:true}));assert.ok(e.undo());assert.equal(e.state,'dirty')
+  assert.ok(e.redo());await e.validate(async()=>({ok:true}))
+  await assert.rejects(e.submit(async()=>({status:500})));assert.equal(e.state,'review_ready')
+})
 test('discard and unreachable transitions',()=>{
   const e=mk();assert.throws(()=>e.discard());e.startEdit();e.apply(op('1',0,1));e.discard()
   assert.equal(e.state,'discarded');assert.equal(e.draft.operations.length,0)
