@@ -3,6 +3,26 @@ import {createRelatedStepQueue} from '../viewer/state/related-step-queue.mjs'
 
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
 {
+  let revision=1,release,canceled=0
+  const seen=[]
+  const queue=createRelatedStepQueue({
+    context:()=>['A',revision].join('|'),
+    cancel:()=>{canceled++;release(false)},
+    move:async step=>{
+      seen.push(step)
+      if(seen.length===1)return new Promise(resolve=>{release=resolve})
+      return true
+    }
+  })
+  queue.enqueue(1);queue.enqueue(1)
+  // The selection changed A → B → A while the first request was pending.
+  revision=3
+  queue.enqueue(-1)
+  await flush()
+  assert.equal(canceled,1)
+  assert.deepEqual(seen,[1,-1])
+}
+{
   let release
   const seen=[]
   const queue=createRelatedStepQueue({

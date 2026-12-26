@@ -1147,6 +1147,7 @@ function cancelNavigation(){
   cancelEvidencePatternPage()
   selectionLookup.cancel()
   sourcePrefetch.cancel()
+  relatedNavigation?.abort()
   navigation++
   pendingWindow?.abort()
   pendingWindow=null
@@ -5448,7 +5449,7 @@ async function navigateVerification(step){
   }catch(error){throw error}
 }
 const relatedSteps=createRelatedStepQueue({
-  context:()=>[current.id,pinned?.id||'',rightKind].join('|'),
+  context:()=>[navigation,selectionContext.value().revision,current.id,pinned?.id||'',rightKind].join('|'),
   cancel:()=>relatedNavigation?.abort(),
   move:step=>{
     $('related-stepper').querySelector('small').textContent='F8 / Shift+F8'
