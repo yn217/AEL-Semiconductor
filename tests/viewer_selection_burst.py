@@ -1,4 +1,4 @@
-"""AT-007: a burst of selections must not paint an obsolete source response."""
+"""AT-007: a burst of selections must not paint an obsolete source response, and the viewer must settle."""
 import asyncio
 import shutil
 import tempfile
@@ -20,14 +20,13 @@ async def exercise(server):
             page.on("pageerror", lambda error: errors.append(str(error)))
             await page.add_init_script("""(() => {
               const original=window.fetch.bind(window)
-              window.__sourceOrder=[];window.__sourceSequence=0
-              const releaseFirst=new Promise(resolve=>{window.__releaseFirstSource=resolve})
+              window.__sourceOrder=[];window.__sourceSequence=0;window.__held=[]
               window.fetch=async (input,options={})=>{
                 if(!window.__raceEnabled||!String(input).includes('/api/lines/'))return original(input,options)
                 const sequence=++window.__sourceSequence
                 // Simulate a transport that cannot abort an already received response.
                 const response=await original(input,{...options,signal:undefined})
-                if(sequence===1)await releaseFirst
+                await new Promise(release=>window.__held.push({sequence,release}))
                 window.__sourceOrder.push(sequence)
                 return response
               }
@@ -47,14 +46,31 @@ async def exercise(server):
             }""")
             await expect(page.locator("#status")).to_contain_text(final_id)
             await expect(page.locator("#spec .raw.selected").first).to_be_attached()
-            await page.wait_for_function("window.__sourceOrder.some(n=>n>1)", timeout=20000)
+            held_sequences = await page.evaluate("""async () => {
+              let last = -1, stable = 0;
+              while (stable < 10) {
+                await new Promise(r => setTimeout(r, 100));
+                const n = window.__held.length;
+                stable = n === last ? stable + 1 : 0;
+                last = n;
+              }
+              return window.__held.map(item => item.sequence);
+            }""")
+            latest_sequence = await page.evaluate("window.__sourceSequence")
+            assert len(held_sequences) > 1, f"burst did not hold several responses: {held_sequences}"
+            assert max(held_sequences) == latest_sequence, (held_sequences, latest_sequence)
             selected_before = await page.locator("#spec .raw.selected").evaluate_all(
                 "rows => rows.map(row => [row.dataset.sourceLine, row.textContent])")
-            await page.evaluate("window.__releaseFirstSource()")
-            await page.wait_for_function("window.__sourceOrder.includes(1)", timeout=20000)
-            await page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
+            await page.evaluate("""() => {
+              const items = window.__held.splice(0).reverse();
+              items.forEach(item => item.release());
+            }""")
+            await page.wait_for_function("n => window.__sourceOrder.length === n", arg=len(held_sequences), timeout=20000)
+            order = await page.evaluate("window.__sourceOrder")
+            assert order == list(reversed(held_sequences)), (held_sequences, order)
             await expect(page.locator("#status")).to_contain_text(final_id)
             await expect(page.locator("#spec .raw.selected").first).to_be_attached()
+            await page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
             model = server.state.versions[0]
             requirement = model.records[final_id]
             expected_lines = set()
@@ -67,8 +83,24 @@ async def exercise(server):
                 "rows => rows.map(row => [row.dataset.sourceLine, row.textContent])")
             assert selected_after == selected_before, (selected_before, selected_after)
             assert painted_lines and set(painted_lines) <= expected_lines, (final_id, painted_lines, expected_lines)
-            order = await page.evaluate("window.__sourceOrder")
-            assert any(n > 1 for n in order[:order.index(1)]), f"reverse response order not exercised: {order}"
+            await page.evaluate("""() => {
+              window.__mutations = 0;
+              window.__mutationLog = [];
+              new MutationObserver(list => {
+                window.__mutations += list.length;
+                for (const m of list) window.__mutationLog.push(`${m.type} ${m.target.nodeName}#${m.target.id}.${m.target.className}`);
+              }).observe(document.body, {subtree: true, childList: true, attributes: true, characterData: true});
+            }""")
+            previous, settled = None, False
+            for _ in range(20):
+                await page.wait_for_timeout(500)
+                current = await page.evaluate("[window.__sourceSequence, window.__mutations, window.__held.length]")
+                if current == previous:
+                    settled = True
+                    break
+                previous = current
+            log = await page.evaluate("window.__mutationLog.slice(-12)")
+            assert settled, ("viewer did not settle after the burst", current, log)
             assert not errors, errors
         finally:
             await browser.close()
