@@ -210,6 +210,17 @@ class At03(unittest.TestCase):
 
 
 class At04(unittest.TestCase):
+    def test_monitor_comparison_preserves_missing_and_extra_findings(self):
+        result = dict(findings=[dict(id="A", kind="extra-response"),
+                                dict(id="B", kind="duplicate-response"),
+                                dict(id="C", kind="unknown")])
+        report = [dict(id="A", kind="extra-response"), dict(id="D", kind="missing-response")]
+        comparison = transaction_ordering.compare_reports(result, report)
+        self.assertEqual(comparison["match"], [dict(id="A", kind="extra-response")])
+        self.assertEqual(comparison["coreOnly"], [dict(id="B", kind="duplicate-response")])
+        self.assertEqual(comparison["reportOnly"], [dict(id="D", kind="missing-response")])
+        self.assertEqual(transaction_ordering.compare_reports(result, None)["state"], "unknown")
+
     """GUI bidirectional navigation needs source anchors on findings and a viewer entry point."""
 
     def test_rule_without_anchors_gives_finding_without_anchors(self):
