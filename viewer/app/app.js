@@ -3476,6 +3476,18 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
           ' · 旧版または未確認の FAIL 記録。現行版の失敗判定には使用しません。'
         row.append(note)
       }
+      if(item.manifest){
+        const details=document.createElement('details'), summary=document.createElement('summary')
+        summary.textContent='実行条件・入力版';details.append(summary)
+        const manifest=item.manifest, fields=document.createElement('dl')
+        for(const [name,value] of Object.entries({Profile:manifest.profileId,Seed:manifest.seed,
+          '開始':manifest.startedAt,'終了':manifest.endedAt,...manifest.inputs})){
+          const term=document.createElement('dt'), definition=document.createElement('dd')
+          term.textContent=name;definition.textContent=value??'未記録';definition.style.overflowWrap='anywhere'
+          fields.append(term,definition)
+        }
+        details.append(fields);row.append(details)
+      }
       const artifact=db.get(item.artifactId)
       if(artifact?.kind==='Artifact'&&artifact.artifactKind==='log'&&/\.(log|txt|json|jsonl|csv|out)$/i.test(artifact.path)){
         const open=document.createElement('button');open.textContent='証跡原文 · '+artifact.path

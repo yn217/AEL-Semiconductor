@@ -11,6 +11,7 @@ class CheckpointEvidence:
             if run["profileId"] != model.profile or run.get("lifecycle") == "deprecated":
                 continue
             state = getattr(model, "runs", {}).get(run["id"], "blocked")
+            manifest = {key: run.get(key) for key in ("profileId", "seed", "startedAt", "endedAt", "inputs", "commandArtifactId")}
             for result in run["results"]:
                 key = result["patternId"], result["checkpointId"]
                 command = getattr(model, "command_checks", {}).get(run["id"], "unverified")
@@ -24,7 +25,7 @@ class CheckpointEvidence:
                         warnings.append("command_unverified")
                 self.rows[key].append(dict(runId=run["runId"], recordId=run["id"],
                     freshness=state, provenance=run["provenance"], status=result["status"],
-                    commandCheck=command, warnings=warnings,
+                    commandCheck=command, warnings=warnings, manifest=manifest,
                     reason=result["reason"], artifactId=result.get("artifactId"), span=result.get("span")))
         for key, items in self.rows.items():
             items.sort(key=lambda item: (item["runId"], item["recordId"]))
