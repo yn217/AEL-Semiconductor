@@ -209,6 +209,53 @@ def eco_report(baseline, current):
                 unaffectedClaim="not_established", approval="not_applied")
 
 
+def retest_preview(rows, current):
+    """Union explicit obligation links per profile; never infer executable tests or PASS."""
+    obligations, unresolved = {}, set()
+    affected = {r["id"] for r in rows}
+    for row in rows:
+        key, kind = row["id"], row["kind"]
+        if kind not in {"VerificationPattern", "VerificationObligation"}:
+            continue
+        record = current.records.get(key)
+        if not record:
+            unresolved.add((key, "removed"))
+            continue
+        if kind == "VerificationObligation":
+            refs = [(key, "")]
+        else:
+            checkpoints = record.get("expected", ())
+            linked = {oid for cp in checkpoints for oid in cp.get("obligationRefs", ())
+                      if oid in affected or current.records.get(oid, {}).get("requirementId") in affected}
+            whole = row["change"] != "review_candidate" or not linked
+            refs = [(oid, cp["id"]) for cp in checkpoints for oid in cp.get("obligationRefs", ())
+                    if whole or oid in linked]
+            if not refs:
+                unresolved.add((key, "unmapped_pattern"))
+            for cp in record.get("expected", ()):
+                if not cp.get("obligationRefs"):
+                    unresolved.add((key, "unmapped:" + cp["id"]))
+        for oid, checkpoint in refs:
+            if current.records.get(oid, {}).get("kind") != "VerificationObligation":
+                unresolved.add((key, "missing:" + oid))
+                continue
+            entry = obligations.setdefault(oid, dict(obligationId=oid, profileId=current.profile,
+                patternIds=set(), reasons=set(), checkpoints=set()))
+            entry["reasons"].add(row["root"])
+            if kind == "VerificationPattern":
+                entry["patternIds"].add(key)
+                entry["checkpoints"].add(key + ":" + checkpoint)
+    result = []
+    for key in sorted(obligations):
+        entry = obligations[key]
+        if not entry["patternIds"]:
+            unresolved.add((key, "pattern_not_identified"))
+        result.append(dict(obligationId=key, profileId=current.profile,
+                           **{k: sorted(entry[k]) for k in ("patternIds", "reasons", "checkpoints")}))
+    result.extend(dict(unresolvedId=k, reason=r, profileId=current.profile) for k, r in sorted(unresolved))
+    return result
+
+
 def page(baseline, current, start=0, size=100):
     if type(start) is not int or type(size) is not int or not 0 <= start <= 10**9 or not 1 <= size <= 100:
         raise ValueError("Invalid impact page")

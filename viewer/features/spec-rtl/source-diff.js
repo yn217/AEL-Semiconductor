@@ -14,6 +14,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
       <button type="button" data-structure>RTL 構文を比較</button>
       <button type="button" data-sections>仕様 ID を比較</button>
       <button type="button" data-impact>直前 snapshot の変更影響</button>
+      <button type="button" data-retest>再検証範囲をプレビュー</button>
     </form>
     <form data-pattern-form>
       <label>検証パタン ID <input data-pattern required placeholder="VP-FIFO-001-01"></label>
@@ -432,19 +433,51 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     }
   }
   el('impact').onclick=()=>compareImpact()
+  async function compareRetest(offset=0,baseline=null){
+    setMode('retest');request?.abort();request=new AbortController()
+    const current=++ticket
+    el('status').textContent='再検証候補を集計中…'
+    el('prev').disabled=el('next').disabled=true
+    try{
+      const params=new URLSearchParams({snapshot:snapshot.snapshotId,start:String(offset),view:'retest'})
+      if(baseline)params.set('baseline',baseline)
+      const response=await fetch('/api/v1/change-impact?'+params,{
+        headers:{'X-SAEL-Session':snapshot.session||''},signal:request.signal})
+      const data=await response.json()
+      if(!response.ok)throw Error(response.status===409?'比較可能な snapshot がありません。':data.message)
+      if(current!==ticket)return
+      first=data.start;next=data.next;pinned=data.baselineSnapshotId
+      const rows=document.createDocumentFragment()
+      for(const item of data.items){
+        const detail=item.obligationId?'profile '+item.profileId+' · パタン '+(item.patternIds.join(', ')||'未特定')+
+          ' · '+item.checkpoints.join(', ')+' · 変更元 '+item.reasons.join(', '):'未解決 · '+item.reason
+        rows.append(cell(item.obligationId||item.unresolvedId,detail,item.obligationId?'equal':'removed'))
+      }
+      el('columns').innerHTML='<strong>検証義務</strong><strong>パタン・根拠</strong>'
+      el('rows').replaceChildren(rows);el('rows').scrollTop=0
+      el('status').textContent=pinned.slice(0,12)+' → '+data.snapshotId.slice(0,12)+' · '+data.total+
+        ' 件 · 計画候補。実行・承認は行いません。'
+      el('prev').disabled=first===0;el('next').disabled=next===null
+    }catch(error){if(current===ticket&&error.name!=='AbortError'){
+      el('rows').replaceChildren();el('status').textContent=error.message
+    }}
+  }
+  el('retest').onclick=()=>compareRetest(0,mode==='impact'||mode==='retest'?pinned:null)
   el('prev-change').onclick=()=>{if(mode==='source'&&previousChange!==null)compare(previousChange,pinned,artifact)}
   el('next-change').onclick=()=>{if(mode==='source'&&nextChange!==null)compare(nextChange,pinned,artifact)}
   el('form').onsubmit=event=>{
     event.preventDefault()
     if(select.value&&!select.disabled)compare(1,el('revision').value.trim(),select.value)
   }
-  el('prev').onclick=()=>mode==='impact'?compareImpact(Math.max(0,first-100),pinned):
+  el('prev').onclick=()=>mode==='retest'?compareRetest(Math.max(0,first-100),pinned):
+    mode==='impact'?compareImpact(Math.max(0,first-100),pinned):
     mode==='trace'?compareTrace(Math.max(0,first-100),pinned,artifact):
     mode==='pattern'?comparePattern(Math.max(0,first-100),pinned,artifact):
     mode==='structure'?compareStructure(Math.max(0,first-100),pinned,artifact):
     mode==='sections'?compareSections(Math.max(0,first-100),pinned,artifact):
     compare(Math.max(1,first-192),pinned,artifact)
-  el('next').onclick=()=>{if(next!==null){if(mode==='impact')compareImpact(next,pinned)
+  el('next').onclick=()=>{if(next!==null){if(mode==='retest')compareRetest(next,pinned)
+    else if(mode==='impact')compareImpact(next,pinned)
     else if(mode==='trace')compareTrace(next,pinned,artifact)
     else if(mode==='pattern')comparePattern(next,pinned,artifact)
     else if(mode==='structure')compareStructure(next,pinned,artifact)

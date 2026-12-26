@@ -3582,10 +3582,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid preview offset")
             return self.send(encode(dict(line=line, column=column)))
         if request_url.path == "/api/v1/change-impact":
-            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
             params = dict(pairs)
             start = params.get("start", "0")
-            if (len(params) != len(pairs) or set(params) - {"snapshot", "baseline", "start"}
+            if (len(params) != len(pairs) or set(params) - {"snapshot", "baseline", "start", "view"}
+                    or params.get("view", "impact") not in {"impact", "retest"}
                     or not params.get("snapshot") or not start.isdecimal() or len(start) > 10
                     or int(start) > 10**9):
                 return self.error(400, "Invalid change impact page")
@@ -3595,6 +3596,9 @@ class Handler(BaseHTTPRequestHandler):
             if current is None or baseline is None:
                 return self.error(409, "Two retained snapshots are required")
             rows = self.state.impact_report(baseline, current)
+            if params.get("view") == "retest":
+                import change_impact
+                rows = change_impact.retest_preview(rows, current)
             offset = int(start)
             return self.send(encode(dict(snapshotId=current.snapshot_id, baselineSnapshotId=baseline.snapshot_id,
                 profileId=current.profile, total=len(rows), start=offset, items=rows[offset:offset+100],

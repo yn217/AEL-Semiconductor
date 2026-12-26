@@ -1,0 +1,28 @@
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from change_impact import retest_preview
+
+
+class RetestPreviewTest(unittest.TestCase):
+    def test_union_scope_and_unresolved(self):
+        model = SimpleNamespace(profile="D16", records={
+            "O1": dict(kind="VerificationObligation", requirementId="R1"),
+            "O2": dict(kind="VerificationObligation", requirementId="R2"),
+            "P": dict(kind="VerificationPattern", expected=[
+                dict(id="C1", obligationRefs=["O1"]),
+                dict(id="C2", obligationRefs=["O2"]), dict(id="C3")]),
+        })
+        rows = [dict(id="R1", kind="Requirement", change="review_candidate", root="R1"),
+                dict(id="O1", kind="VerificationObligation", change="review_candidate", root="R1"),
+                dict(id="P", kind="VerificationPattern", change="review_candidate", root="R1"),
+                dict(id="OLD", kind="VerificationPattern", change="removed", root="OLD")]
+        result = retest_preview(rows, model)
+        self.assertEqual(result[0], dict(obligationId="O1", profileId="D16", patternIds=["P"],
+                                         reasons=["R1"], checkpoints=["P:C1"]))
+        self.assertNotIn("O2", str(result))
+        self.assertIn(dict(unresolvedId="OLD", reason="removed", profileId="D16"), result)
+        self.assertIn(dict(unresolvedId="P", reason="unmapped:C3", profileId="D16"), result)
