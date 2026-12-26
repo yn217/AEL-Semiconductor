@@ -5,6 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import domain_model as dm
+import clock_reset_domain as crd
 
 CLOCKS = {'A': dict(frequencyHz=100_000_000), 'B': dict(frequencyHz=100_000_000), 'C': dict(frequencyHz=100_000_000)}
 ASYNC_AB = [dict(id='R1', anchorRef='ANC-R1', a='A', b='B', relation='asynchronous')]
@@ -20,6 +21,15 @@ def cx(**kw):
 
 
 class ClockResetDomainAcceptance(unittest.TestCase):
+    def test_conflicting_modes_and_missing_stage_evidence_never_prove_safety(self):
+        clocks = [dict(clockRef=c, frequencyHz=100, modes=['func']) for c in ('A', 'B')]
+        relations = [dict(a='A', b='B', mode='func', relation='sync'),
+                     dict(a='B', b='A', mode='func', relation='async')]
+        self.assertEqual(crd.check_domain_relations(clocks, relations)[0]['relation'], 'unknown')
+        self.assertEqual(crd.check_synchronizer(dict(specStages=3, rtlStages=2))['structureMatch'], 'mismatch')
+        self.assertEqual(crd.check_synchronizer(dict(specStages=2, rtlStages=2))['safety'], 'not_proven')
+        self.assertEqual(crd.check_reset_deassert(dict(syncStages='unknown', targetClockRunning=True))['completion'], 'unknown')
+
     def test_at01_same_frequency_domains_are_distinguished_by_declaration(self):
         self.assertEqual(dm.relation(CLOCKS, ASYNC_AB, 'A', 'B')['relation'], 'asynchronous')
         self.assertEqual(dm.relation(CLOCKS, SYNC_AB, 'A', 'B')['relation'], 'synchronous')
