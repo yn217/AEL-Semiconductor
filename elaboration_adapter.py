@@ -122,7 +122,12 @@ def referenced_files(profile):
 def input_digest(profile, snapshot):
     """snapshot: {path: bytes}. A referenced file missing from the snapshot is an error, not an empty file."""
     files = {}
-    for name in referenced_files(profile):
+    required = referenced_files(profile)
+    # The runner stages the entire supplied snapshot. Include files can live outside
+    # orderedSources, so every staged byte must participate in the digest.
+    for name in sorted(set(required) | set(snapshot)):
+        if _path(name) != name:
+            raise ProfileError("snapshot paths must be canonical: " + name)
         data = snapshot.get(name)
         if not isinstance(data, (bytes, bytearray)):
             raise ProfileError("snapshot lacks referenced file: " + name)

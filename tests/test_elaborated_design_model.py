@@ -48,6 +48,14 @@ class ProfileTests(unittest.TestCase):
 
 
 class DigestTests(unittest.TestCase):
+    def test_staged_include_changes_digest_even_when_not_a_source(self):
+        p = ea.normalize_profile(PROFILE)
+        before = dict(SNAP, **{"inc/types.svh": b"typedef int t;"})
+        after = dict(before, **{"inc/types.svh": b"typedef bit t;"})
+        self.assertNotEqual(ea.input_digest(p, before), ea.input_digest(p, after))
+        with self.assertRaises(ea.ProfileError):
+            ea.input_digest(p, dict(SNAP, **{"../outside": b"bad"}))
+
     def test_same_input_same_digest(self):
         self.assertEqual(digest(), digest())
 
