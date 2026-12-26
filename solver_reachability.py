@@ -28,17 +28,35 @@ def validate_task(task):
     if not isinstance(task, dict):
         return ['task must be an object']
     problems = [f'missing {k}' for k in REQUIRED if task.get(k) in (None, '', [])]
+    for key in ('id', 'kind', 'snapshotId', 'profileId', 'modelDigest', 'adapterVersion'):
+        if key in task and (not isinstance(task[key], str) or not task[key].strip()):
+            problems.append(f'{key} must be a non-empty string')
+    refs = task.get('queryExprRef')
+    if not ((isinstance(refs, str) and refs.strip()) or
+            (isinstance(refs, list) and refs and all(isinstance(r, str) and r.strip() for r in refs))):
+        problems.append('queryExprRef must contain non-empty references')
     if task.get('kind') is not None and task['kind'] not in KINDS:
         problems.append('unknown kind')
     if not isinstance(task.get('assumptions'), list):
         problems.append('assumptions must be a list')
     else:
+        ids = set()
         for i, a in enumerate(task['assumptions']):
             if not isinstance(a, dict):
                 problems.append(f'assumption {i} must be an object')
                 continue
             problems += [f'assumption {i} missing {k}' for k in ASSUMPTION_FIELDS
                          if a.get(k) is None or (a[k] == '' or (a[k] == [] and k != 'sourceAnchorRefs'))]
+            for key in ('id', 'exprRef', 'origin', 'reviewState'):
+                if key in a and (not isinstance(a[key], str) or not a[key].strip()):
+                    problems.append(f'assumption {i} {key} must be a non-empty string')
+            if isinstance(a.get('id'), str):
+                if a['id'] in ids:
+                    problems.append(f'duplicate assumption id {a["id"]}')
+                ids.add(a['id'])
+            anchors = a.get('sourceAnchorRefs')
+            if not isinstance(anchors, list) or not all(isinstance(r, str) and r.strip() for r in anchors):
+                problems.append(f'assumption {i} sourceAnchorRefs must be a list of references')
     for key in ('timeoutMs', 'resourceLimit'):
         if key in task and (type(task[key]) is not int or task[key] <= 0):
             problems.append(f'{key} must be a positive integer')

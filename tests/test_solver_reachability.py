@@ -31,6 +31,13 @@ def run(t, **kw):
 
 
 class ContractTests(unittest.TestCase):
+    def test_malformed_references_and_duplicate_assumptions_are_errors(self):
+        for broken in (task(queryExprRef=[{}]), task(modelDigest={}),
+                       task(assumptions=[assume('approved'), assume('draft')]),
+                       task(assumptions=[dict(assume('approved'), sourceAnchorRefs='anchor')])):
+            self.assertTrue(validate_task(broken))
+            self.assertEqual(run(broken)['status'], 'error')
+
     def test_sat_result_has_all_fields_and_typed_witness(self):
         r = run(task())
         self.assertEqual((r['status'], r['taskId'], r['scope']), ('sat', 'T1', 'bounded'))
