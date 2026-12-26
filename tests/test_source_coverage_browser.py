@@ -2,6 +2,7 @@
 import os
 import json
 import re
+import sqlite3
 from pathlib import Path
 import shutil
 import tempfile
@@ -10,6 +11,8 @@ import unittest
 import benchmark_million_candidates as bench
 from document_structure import decompose
 from spec_inventory import inspect
+from atomic_workbench import prepare as prepare_atomic
+from requirement_atom_store import Store as AtomicStore
 from source_coverage_build import build, identity_map
 from source_coverage_store import SourceCoverageStore
 from source_identity import SourceLedger, manifest_digest
@@ -54,6 +57,24 @@ class CoverageBrowserTest(unittest.TestCase):
                                  ipKinds=["fifo"], profiles=["sync"],
                                  occurrences=[e["occurrenceId"] for e in scope["entries"][:-1]])])
                 (db / "ip-scopes.json").write_text(json.dumps(manifest), encoding="utf8")
+                identity = sqlite3.connect(db / "identity.sqlite3")
+                try:
+                    oid, text = identity.execute("SELECT occurrence_id,text FROM occurrences "
+                        "WHERE kind='PARAGRAPH' AND length(text) BETWEEN 10 AND 300 LIMIT 1").fetchone()
+                    spec = dict(groupId="GROUP-BROWSER", scope=dict(ip="FIFO"),
+                        sources=[dict(occurrenceId=oid, locatorRef="L", text=text, start=0)],
+                        children=[dict(draftId="ATOM-1", occurrenceId=oid, locatorRef="L", quote=text,
+                                       trigger=dict(event="write"), effect=dict(kind="update", target="pointer", value=1))])
+                    prepared, digest = prepare_atomic(spec, scope, identity)
+                    atoms = AtomicStore(db / "atoms.sqlite3")
+                    try:
+                        atoms.record_run(prepared, model.snapshot_id, "pv", "v", digest, "fixture")
+                    finally:
+                        atoms.db.close()
+                finally:
+                    identity.close()
+                self.assertEqual(server.state.signature(model), server.state.stamp,
+                                 "derived workbench files must not invalidate the project snapshot")
                 with sync_playwright() as pw:
                     browser = pw.chromium.launch(channel="msedge", headless=True)
                     try:
@@ -153,6 +174,23 @@ class CoverageBrowserTest(unittest.TestCase):
                             page.screenshot(path=str(out / "ip-perspective-light.jpg"), type="jpeg", quality=80)
                         ip.get_by_role("button", name="原文マップへ").click()
                         source.locator("[data-original] div").first.wait_for()
+                        source.locator("[data-close]").click()
+                        page.get_by_text("仕様漏れ探索", exact=True).click()
+                        page.locator("#atomic-review-open").click()
+                        atomic = page.get_by_role("dialog", name="原子要求レビュー")
+                        atomic.locator("[data-source] mark").first.wait_for()
+                        atomic.locator("[data-links] path").first.wait_for(state="attached")
+                        if os.environ.get("SAEL_ATOMIC_SCREENSHOT_DIR"):
+                            out = Path(os.environ["SAEL_ATOMIC_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(out / "atomic-dark.jpg"), type="jpeg", quality=80)
+                            atomic.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.locator("#atomic-review-open").click()
+                            atomic.locator("[data-links] path").first.wait_for(state="attached")
+                            page.screenshot(path=str(out / "atomic-light.jpg"), type="jpeg", quality=80)
                     finally:
                         browser.close()
             finally:

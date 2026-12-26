@@ -7,9 +7,10 @@ export function setupAtomicWorkbench(button,{request,snapshot}){
     '<option value="">すべて</option><option value="UNMAPPED_SOURCE">未対応原文</option>'+
     '<option value="DUPLICATE_OBLIGATION">重複</option><option value="SEMANTIC_">意味変更</option>'+
     '<option value="NO_EVIDENCE">根拠なし</option></select></label>'+
-    '<p role="status" data-status></p><div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">'+
+    '<p role="status" data-status></p><div data-canvas style="position:relative;display:grid;grid-template-columns:1fr 1fr;gap:1rem">'+
     '<section><h3>原文</h3><div data-source style="white-space:pre-wrap"></div></section>'+
-    '<section><h3>原子要求</h3><div data-drafts></div><pre data-detail></pre></section></div>'+
+    '<section><h3>原子要求</h3><div data-drafts></div><pre data-detail></pre></section>'+
+    '<svg data-links aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none"></svg></div>'+
     '<details><summary>関係義務・構造検査</summary><pre data-findings></pre></details>'+
     '<details><summary>分割・統合・条件訂正</summary><p>子義務と関係を編集し、差分を確認して新しい run を保存します。</p>'+
     '<textarea data-editor rows="12" style="width:100%"></textarea>'+
@@ -21,6 +22,23 @@ export function setupAtomicWorkbench(button,{request,snapshot}){
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let review=null,selected=null,active=null,previewDigest=null,previewText=null
+  function drawLinks(){
+    const canvas=$('[data-canvas]'), svg=$('[data-links]');svg.replaceChildren()
+    if(!dialog.open)return
+    const target=$('[data-drafts] [aria-pressed="true"]')
+    if(!target)return
+    const base=canvas.getBoundingClientRect(), end=target.getBoundingClientRect()
+    for(const mark of dialog.querySelectorAll('[data-source] mark')){
+      const start=mark.getBoundingClientRect()
+      const x1=start.right-base.left,y1=start.top+start.height/2-base.top
+      const x2=end.left-base.left,y2=end.top+end.height/2-base.top,mid=(x1+x2)/2
+      const path=document.createElementNS('http://www.w3.org/2000/svg','path')
+      path.setAttribute('d','M '+x1+' '+y1+' C '+mid+' '+y1+' '+mid+' '+y2+' '+x2+' '+y2)
+      path.setAttribute('fill','none');path.setAttribute('stroke','#38a6d8')
+      path.setAttribute('stroke-width','1.6');path.setAttribute('opacity','.8');svg.append(path)
+    }
+  }
+  new ResizeObserver(()=>requestAnimationFrame(drawLinks)).observe($('[data-canvas]'))
   function render(){
     if(!review)return
     const draft=review.drafts.find(d=>d.draftId===selected)
@@ -28,12 +46,20 @@ export function setupAtomicWorkbench(button,{request,snapshot}){
     $('[data-source]').replaceChildren()
     for(const source of review.group?.sources||[]){
       const title=document.createElement('strong');title.textContent=source.occurrenceId+' '+source.locatorRef
-      const text=document.createElement('div'), evidence=draft?.sourceEvidence?.find(e=>e.occurrenceId===source.occurrenceId)
+      const text=document.createElement('div'), evidence=(draft?.sourceEvidence||[draft]).find(e=>e?.occurrenceId===source.occurrenceId)
       const quote=evidence?.quote
       const at=quote?(Number.isInteger(evidence.startChar)?evidence.startChar-source.start:source.text.indexOf(quote)):-1
-      if(at<0)text.textContent=source.text
+      if(at<0||source.text.slice(at,at+quote.length)!==quote)text.textContent=source.text
       else{
         const mark=document.createElement('mark');mark.textContent=quote
+        const linked=review.drafts.filter(d=>(d.sourceEvidence||[d]).some(e=>
+          e.occurrenceId===source.occurrenceId&&e.quote===quote))
+        if(linked.length>1){
+          const cycle=()=>{const i=linked.findIndex(d=>d.draftId===selected)
+            selected=linked[(i+1)%linked.length].draftId;render()}
+          mark.tabIndex=0;mark.setAttribute('role','button');mark.title='関連する原子要求を切り替え'
+          mark.onclick=cycle;mark.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();cycle()}}
+        }
         text.append(source.text.slice(0,at),mark,source.text.slice(at+quote.length))
       }
       $('[data-source]').append(title,text)
@@ -44,6 +70,7 @@ export function setupAtomicWorkbench(button,{request,snapshot}){
     for(const d of review.drafts){
       if(filter&&!matching.has(d.draftId)&&!matching.has(review.groupId))continue
       const b=document.createElement('button');b.textContent=d.draftId+' · '+d.currentReview.state
+      b.setAttribute('aria-pressed',String(d.draftId===selected))
       b.onclick=()=>{selected=d.draftId;render()};$('[data-drafts]').append(b)
     }
     $('[data-findings]').textContent=JSON.stringify({findings:review.findings,relations:review.group?.relations,
@@ -51,6 +78,7 @@ export function setupAtomicWorkbench(button,{request,snapshot}){
     for(const b of dialog.querySelectorAll('[data-decision]'))
       b.disabled=!selected||!review.current||(b.dataset.decision==='APPROVED'&&review.findings.length>0)
     $('[data-preview]').disabled=!review.current
+    requestAnimationFrame(drawLinks)
   }
   async function load(run){
     active?.abort();const controller=active=new AbortController()

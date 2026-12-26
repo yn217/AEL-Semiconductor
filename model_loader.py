@@ -1159,6 +1159,11 @@ class Model:
 
     def ignored(self, path):
         rel = path.relative_to(self.root).as_posix()
+        # Workbench ledgers and manifests are derived local state. They have
+        # independent versions and must never become AEL entity inputs.
+        workbench = (Path(self.config["roots"]["sidecar"]) / "coverage").as_posix()
+        if rel == workbench or rel.startswith(workbench + "/"):
+            return True
         return any(fnmatch(rel, p) or fnmatch(rel + "/", p) for p in self.config["ignore"])
 
     def collect(self, previous=None, cancel_event=None, verify=False, progress=None):

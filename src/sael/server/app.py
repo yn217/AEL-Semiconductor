@@ -998,7 +998,7 @@ class State:
         files.update(model.missing_declared_paths)
         for position, path in enumerate(sidecar.rglob("*")):
             checkpoint(position)
-            if path.suffix.lower() in {".json", ".yaml", ".yml"}:
+            if not model.ignored(path) and path.suffix.lower() in {".json", ".yaml", ".yml"}:
                 files.add(path)
         result = {}
         for position, path in enumerate(files):
