@@ -4,7 +4,7 @@ const clone=value=>structuredClone(value)
 export function tabKey(tab){
   const base=[tab.artifactId,tab.viewKind,tab.snapshotId,tab.profileId]
   if(tab.instanceRef)base.push(tab.instanceRef)
-  return base.join('|')
+  return base.map(value=>encodeURIComponent(value)).join('|')
 }
 
 export function createWorkspace({context,panes,ratio=45}){
@@ -47,9 +47,11 @@ export function setFollow(ws,paneId,on){
 // A reveal is programmatic: it moves follow-on panes only and never records history.
 export function applyReveal(ws,paneId,tab,viewState){
   const target=pane(ws,paneId)
-  if(!target||target.followMode==='off'||target.pinned.includes(target.activeTab))return {ws,applied:false}
+  if(!target||target.followMode==='off')return {ws,applied:false}
+  const key=tabKey(tab)
+  if(target.pinned.includes(target.activeTab)&&target.activeTab!==key)return {ws,applied:false}
   if(tab.snapshotId!==ws.context.snapshotId||tab.profileId!==ws.context.profileId)return {ws,applied:false}
-  const next=clone(ws), copy=pane(next,paneId), key=tabKey(tab)
+  const next=clone(ws), copy=pane(next,paneId)
   if(!copy.tabs.some(item=>tabKey(item)===key))copy.tabs.push(tab)
   copy.activeTab=key
   copy.viewState={...copy.viewState,...viewState}
@@ -86,11 +88,13 @@ export function restore(ws){
 }
 
 export function visiblePaneIds(ws){
-  return ws.layoutMode==='maximized'?[ws.maximizedPaneId]:ws.panes.map(item=>item.id)
+  if(ws.layoutMode==='maximized')return [ws.maximizedPaneId]
+  return ws.panes.slice(0,ws.layoutMode==='three'?3:2).map(item=>item.id)
 }
 
 function snapshot(ws){
   return clone({context:ws.context,selection:ws.selection,activePaneId:ws.activePaneId,
+    layoutMode:ws.layoutMode,ratio:ws.ratio,saved:ws.saved,maximizedPaneId:ws.maximizedPaneId,
     panes:ws.panes.map(({id,tabs,activeTab,pinned,viewState,followMode})=>({id,tabs,activeTab,pinned,viewState,followMode}))})
 }
 
@@ -117,13 +121,18 @@ export function stepHistory(ws,delta,available=()=>true){
   }
   next.context=entry.context;next.selection=entry.selection;next.activePaneId=entry.activePaneId
   next.panes=entry.panes
-  if(next.layoutMode==='maximized'){next.layoutMode=ws.saved?.layoutMode||'two';next.maximizedPaneId=null;next.saved=null}
+  next.layoutMode=entry.layoutMode||'two';next.ratio=entry.ratio??next.ratio
+  next.saved=entry.saved??null;next.maximizedPaneId=entry.maximizedPaneId??null
+  next.contextEpoch++;next.pending={}
   return {ws:next}
 }
 
 export function issueToken(ws,paneId,token){
   const next=clone(ws)
-  next.pending[token]={paneId,epoch:ws.contextEpoch,context:clone(ws.context)}
+  const target=pane(ws,paneId)
+  if(!target)return ws
+  for(const [key,request] of Object.entries(next.pending))if(request.paneId===paneId)delete next.pending[key]
+  next.pending[token]={paneId,tabKey:target.activeTab,epoch:ws.contextEpoch,context:clone(ws.context)}
   return next
 }
 
@@ -133,7 +142,7 @@ export function changeContext(ws,context){
   next.context=clone(context)
   next.pending={}
   for(const target of next.panes){
-    target.tabs=target.tabs.map(tab=>tab.snapshotId===context.snapshotId&&tab.profileId===context.profileId?tab:{...tab,stale:true})
+    target.tabs=target.tabs.map(tab=>({...tab,stale:tab.snapshotId!==context.snapshotId||tab.profileId!==context.profileId}))
   }
   return next
 }
@@ -144,7 +153,9 @@ export function acceptResponse(ws,response){
   if(request.epoch!==ws.contextEpoch||response.epoch!==ws.contextEpoch)return {accepted:false,reason:'epoch-mismatch'}
   if(response.snapshotId!==ws.context.snapshotId||response.profileId!==ws.context.profileId)return {accepted:false,reason:'context-mismatch'}
   const target=pane(ws,request.paneId)
-  if(!target||!target.tabs.some(tab=>tabKey(tab)===response.tabKey))return {accepted:false,reason:'tab-mismatch'}
+  if(!target||target.activeTab!==request.tabKey||request.tabKey!==response.tabKey||
+     !target.tabs.some(tab=>tabKey(tab)===response.tabKey&&tab.snapshotId===ws.context.snapshotId&&
+       tab.profileId===ws.context.profileId))return {accepted:false,reason:'tab-mismatch'}
   return {accepted:true,paneId:request.paneId}
 }
 

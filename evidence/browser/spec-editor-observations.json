@@ -1,0 +1,126 @@
+{
+  "fixture": "examples/sync_fifo",
+  "operations": [
+    {
+      "action": "select",
+      "anchor": "ANC-SPEC-001"
+    },
+    {
+      "action": "add",
+      "draft": "Draft dirty"
+    },
+    {
+      "action": "validate"
+    },
+    {
+      "action": "undo"
+    },
+    {
+      "action": "redo"
+    },
+    {
+      "action": "close-cancel"
+    },
+    {
+      "action": "discard"
+    }
+  ],
+  "observations": [
+    {
+      "width": 1280,
+      "height": 720,
+      "theme": "light",
+      "zoom": 1.25,
+      "anchor": "ANC-SPEC-001",
+      "shellCount": 1
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "theme": "light",
+      "zoom": 1.5,
+      "anchor": "ANC-SPEC-001",
+      "shellCount": 1
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "theme": "dark",
+      "zoom": 1.25,
+      "anchor": "ANC-SPEC-001",
+      "shellCount": 1
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "theme": "dark",
+      "zoom": 1.5,
+      "anchor": "ANC-SPEC-001",
+      "shellCount": 1
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "theme": "light",
+      "zoom": 1.25,
+      "anchor": "ANC-SPEC-001",
+      "shellCount": 1
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "theme": "light",
+      "zoom": 1.5,
+      "anchor": "ANC-SPEC-001",
+      "shellCount": 1
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "theme": "dark",
+      "zoom": 1.25,
+      "anchor": "ANC-SPEC-001",
+      "shellCount": 1
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "theme": "dark",
+      "zoom": 1.5,
+      "anchor": "ANC-SPEC-001",
+      "shellCount": 1
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "theme": "light",
+      "zoom": 1.25,
+      "anchor": "ANC-SPEC-001",
+      "shellCount": 1
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "theme": "light",
+      "zoom": 1.5,
+      "anchor": "ANC-SPEC-001",
+      "shellCount": 1
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "theme": "dark",
+      "zoom": 1.25,
+      "anchor": "ANC-SPEC-001",
+      "shellCount": 1
+    },
+    {
+      "width": 2560,
+      "height": 1440,
+      "theme": "dark",
+      "zoom": 1.5,
+      "anchor": "ANC-SPEC-001",
+      "shellCount": 1
+    }
+  ]
+}

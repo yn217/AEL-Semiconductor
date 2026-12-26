@@ -49,6 +49,7 @@ class SyncSession:
         self.selection_epoch = 0
         self._emitted = set()      # correlationTokens we sent
         self._handled = set()      # messageIds already processed
+        self._choices = []
 
     def local_selection_changed(self):
         self.selection_epoch = next(self._epoch)
@@ -88,9 +89,10 @@ class SyncSession:
         ref = msg.get("artifactRef") or {}
         ext_id = (msg.get("selectionPayload") or {}).get("elementId")
         r = resolve_ids(ref, self.snapshot_id, self.profile_id, self.digest, id_map, ext_id)
+        self._choices = r["candidates"] if r["state"] == "ambiguous" else []
         out = {"state": r["state"], "candidates": r["candidates"], "fire": False, "overlay": self.overlay}
         if r["state"] == "resolved":
-            if is_echo or may_auto_follow(self.follow, msg.get("snapshotId"), msg.get("profileId"), ref,
+            if may_auto_follow(self.follow, msg.get("snapshotId"), msg.get("profileId"), ref,
                                           self.snapshot_id, self.profile_id, self.digest, self.mapping_approved):
                 self.overlay = {"target": r["candidates"][0], "cause": "programmatic"}
                 out["overlay"] = self.overlay
@@ -100,6 +102,9 @@ class SyncSession:
 
     def choose_candidate(self, candidate):
         """User picks from the ambiguous list."""
+        if candidate not in self._choices:
+            raise ValueError("candidate was not offered by the current mapping")
+        self._choices = []
         self.overlay = {"target": candidate, "cause": "user"}
         return self.overlay
 
@@ -108,7 +113,7 @@ def digest(value):
     return "sha256:" + hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def resolve_selection(message, current, elements):
+def _resolve_elements(message, current, elements):
     """Map an external selection onto registered element IDs.
 
     elements: {elementId: [paths]} registered for the pinned diagram. Equal IDs under
@@ -129,6 +134,110 @@ def resolve_selection(message, current, elements):
     if path is not None:
         return ("resolved", [path]) if path in paths else ("missing", [])
     return ("resolved", list(paths)) if len(paths) == 1 else ("ambiguous", sorted(paths))
+
+
+_TIME_UNITS = {"s": 10**12, "ms": 10**9, "us": 10**6, "ns": 10**3, "ps": 1}
+
+
+def resolve_selection(message, current, elements, mapping=None, follow=None):
+    """Resolve a pinned message. The five-argument form accepts an approved ID map.
+
+    The three-argument form is the low-level element lookup used by existing callers.
+    """
+    if mapping is None:
+        return _resolve_elements(message, current, elements)
+    manifest = elements
+    result = dict(status="unknown", autoReveal=False, candidates=[], emitted=False)
+    def stop(status):
+        return dict(result, status=status)
+    if not current.get("toolOnline", True):
+        return stop("offline")
+    if current.get("injectedFailure") in ("failed", "interrupted", "unsupported"):
+        return stop(current["injectedFailure"])
+    kind = message.get("selectionKind")
+    if check_capability(manifest, kind) != "resolved":
+        return stop("unsupported")
+    ref = message.get("artifactRef") or {}
+    if (message.get("snapshotId") != current.get("snapshotId") or
+            message.get("profileId") != current.get("profileId") or
+            ref.get("profileId") != current.get("profileId") or
+            ref.get("revisionDigest") != current.get("artifactDigest")):
+        return stop("stale")
+    if manifest.get("toolId") and ref.get("toolId") != manifest["toolId"]:
+        return stop("stale")
+    if (current.get("requestEpoch") is not None and
+            current.get("requestEpoch") != current.get("selectionEpoch")):
+        return stop("stale")
+    payload = message.get("selectionPayload") or {}
+    if kind == "time_range":
+        if "localEdge" in payload:
+            if not payload.get("domainRef") or payload["domainRef"] != current.get("activeDomain"):
+                return stop("unsupported")
+            if type(payload["localEdge"]) is not int:
+                return stop("unsupported")
+            target = dict(domainRef=payload["domainRef"], localEdge=payload["localEdge"])
+        elif "tick" in payload:
+            src, dst = _TIME_UNITS.get(payload.get("unit")), _TIME_UNITS.get(current.get("timeUnit"))
+            if not src or not dst or type(payload["tick"]) is not int:
+                return stop("unsupported")
+            tick, remainder = divmod(payload["tick"] * src, dst)
+            if remainder or ("expectedTick" in current and tick != current["expectedTick"]):
+                return stop("missing")
+            target = dict(tick=tick, unit=current["timeUnit"])
+        else:
+            return stop("unsupported")
+        candidates = [target]
+    else:
+        path = payload.get("path", payload.get("pathSegments"))
+        key = "/".join(path) if isinstance(path, list) and all(isinstance(p, str) for p in path) else path
+        key = key or payload.get("elementId")
+        value = mapping.get(key)
+        candidates = list(value) if isinstance(value, (list, tuple)) else [value] if value else []
+    if not candidates:
+        return stop("missing")
+    if len(candidates) != 1:
+        return dict(result, status="ambiguous", candidates=candidates)
+    echo = (message.get("cause") == "programmatic" or
+            message.get("correlationToken") in current.get("seenTokens", []))
+    reveal = bool(follow and current.get("mappingApproved", True) and not echo)
+    return dict(result, status="resolved", candidates=candidates, autoReveal=reveal, emitted=reveal)
+
+
+def diagram_digest(diagram):
+    return digest({k: v for k, v in diagram.items() if k != "overlay"})
+
+
+def apply_overlay(diagram, resolved):
+    """Return a separate highlight layer, preserving all original layout and wiring."""
+    import copy
+    out = copy.deepcopy(diagram)
+    ids = {item.get("id") for group in ("instances", "ports", "nets", "wires", "modules", "elements")
+           for item in diagram.get(group, []) if isinstance(item, dict)}
+    candidates = resolved.get("candidates", []) if resolved.get("status") == "resolved" else []
+    out["overlay"] = {"highlights": [x for x in candidates if isinstance(x, str) and x in ids],
+                      "unsupported": [x for x in candidates if isinstance(x, str) and x not in ids],
+                      "baseDigest": diagram_digest(diagram)}
+    return out
+
+
+def open_viewer(project_root, tool_online=True):
+    """Local viewing remains available when the optional external tool is offline."""
+    from pathlib import Path
+    path = Path(project_root) / "diagram.json"
+    diagram = {"instances": [], "wires": []}
+    if path.is_file():
+        try:
+            loaded = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                diagram = loaded
+        except (OSError, ValueError):
+            pass
+    return dict(browsable=True, toolStatus="online" if tool_online else "offline", diagram=diagram)
+
+
+def record_acceptance(case_id, executed, passed):
+    return dict(caseId=case_id, executed=bool(executed),
+                result=("pass" if passed else "fail") if executed else "not_run")
 
 
 def make_overlay(base_svg, highlights, resolved_ids):

@@ -52,7 +52,7 @@
         "actorRef": {"$ref": "#/$defs/ref"},
         "decision": {"$ref": "#/$defs/ref"},
         "reason": {"type": "string"},
-        "at": {"$ref": "#/$defs/ref"}
+        "at": {"type": "string", "format": "date-time"}
       }
     }
   }

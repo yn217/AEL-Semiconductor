@@ -1,4 +1,6 @@
 // 68章 6.1 PatternEditor layout. Only explicit fields and explicit references are used.
+import {createEditorSession,registerPatternEditorCommands,buildReviewModel,renderReview} from './pattern-editor-commands.mjs'
+import {createCommandRegistry} from '../../state/command-registry.mjs'
 const UNKNOWN='未判定'
 
 function text(value){return typeof value==='string'&&value!==''?value:null}
@@ -55,6 +57,31 @@ export function fieldJumpRequest(model,kind,id,field,target){
   return {patternId:model.header.id,kind,rowId:id,field,target}
 }
 
+// Resolve only explicit trace endpoints. An artifact-wide reference can offer
+// its registered anchors for selection, without claiming a field-level match.
+export function patternFieldTargets(records,patternId,rowId,target){
+  const byId=new Map(records.map(r=>[r.id,r])), found=new Map()
+  for(const trace of records){
+    if(trace.kind!=='Trace')continue
+    for(const side of ['from','to']){
+      const endpoint=trace[side],other=trace[side==='from'?'to':'from']
+      if(endpoint?.id!==patternId||endpoint.fieldId!==rowId||!other)continue
+      const record=byId.get(other.id)
+      const anchors=record?.kind==='Anchor'?[record]:record?.kind==='Artifact'?
+        records.filter(r=>r.kind==='Anchor'&&r.artifact===record.id):[]
+      for(const anchor of anchors){
+        const artifact=byId.get(anchor.artifact)
+        if(!anchor.valid||!artifact)continue
+        if(target==='sva'&&artifact.artifactKind!=='sva')continue
+        if(target==='source'&&artifact.artifactKind==='sva')continue
+        found.set(anchor.id,{id:anchor.id,path:artifact.path,span:anchor.snapshot?.span,
+          reviewState:trace.reviewState,scope:record.kind==='Artifact'?'artifact':'anchor'})
+      }
+    }
+  }
+  return [...found.values()]
+}
+
 // Latest-wins gate: a late response is shown only if it answers the newest request
 // and carries the requested pattern id and revision; otherwise the caller keeps the current view.
 export function createResponseGate(){
@@ -85,7 +112,7 @@ function table(headers,rows,kind,state,onSelect){
 }
 
 // Renders into root. Selecting a row never touches scroll positions of other panes.
-export function renderPatternEditor(root,model,{onJump=()=>{}}={}){
+export function renderPatternEditor(root,model,{onJump=()=>{},onSelect=()=>{}}={}){
   const state={selected:null}
   const header=el('section');header.dataset.part='header'
   const h=model.header
@@ -105,6 +132,7 @@ export function renderPatternEditor(root,model,{onJump=()=>{}}={}){
     for(const tr of root.querySelectorAll('tr[data-id]'))
       tr.setAttribute('aria-selected',String(tr.dataset.id===id&&tr.closest('table').dataset.kind===kind))
     const d=rowDetail(model,kind,id);detail.replaceChildren(el('strong',id))
+    onSelect({kind,id})
     for(const f of d.fields){
       const row=el('div',f.name+': '+(Array.isArray(f.value)?f.value.join(', '):f.value??UNKNOWN))
       for(const target of ['source','sva']){
@@ -123,4 +151,95 @@ export function renderPatternEditor(root,model,{onJump=()=>{}}={}){
   const center=el('section');center.dataset.part='tables';center.append(steps,cps)
   root.replaceChildren(header,pre,center,detail)
   return {select}
+}
+
+export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}){
+  const dialog=el('dialog');dialog.className='decision-preview';dialog.id='pattern-workbench'
+  dialog.style.cssText='width:min(1200px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
+  const head=el('header');head.append(el('strong','検証パタン作成'),el('button','閉じる'))
+  head.lastChild.onclick=()=>dialog.close()
+  const select=el('select'), status=el('p'), toolbar=el('div'), body=el('section'), edit=el('section'), review=el('section')
+  const reviewButton=el('button','レビュー'),download=el('button','Draft を出力')
+  status.setAttribute('role','status')
+  const patterns=records.filter(r=>r.kind==='VerificationPattern')
+  const obligations=Object.fromEntries(records.filter(r=>r.kind==='VerificationObligation').map(r=>[r.id,r]))
+  const traces=records.filter(r=>r.kind==='Trace')
+  for(const p of patterns){const o=el('option',p.id+' · '+p.title);o.value=p.id;select.append(o)}
+  dialog.append(head,select,reviewButton,download,status,toolbar,body,edit,review);document.body.append(dialog)
+  let session=null, registry=null, dirty=false, currentId=null
+  const commands=['pattern.row.add','pattern.row.duplicate','pattern.row.move-up','pattern.row.move-down','pattern.row.delete']
+  function external(){
+    const out=[]
+    for(const t of traces)for(const side of ['from','to']){
+      const ep=t[side]
+      if(ep?.id===currentId&&ep.fieldId)out.push(['Trace',t.id,ep.fieldId])
+    }
+    return out
+  }
+  function drawToolbar(){
+    toolbar.replaceChildren()
+    for(const id of commands){
+      const c=registry.get(id),b=el('button',c.label);b.disabled=!c.enabledPredicate({})
+      b.onclick=async()=>{const r=await registry.run(id);if(r.result?.ok===false)status.textContent=r.result.reason}
+      toolbar.append(b)
+    }
+  }
+  function selectRow(sel){
+    session.selected=sel;edit.replaceChildren();drawToolbar()
+    const row=session.draft[sel.kind==='step'?'stimulus':'expected'].find(r=>r.id===sel.id)
+    if(!row)return
+    const fields=sel.kind==='step'?['event','action','repeat']:['stimulusRef','timing','expected','observables','obligationRefs']
+    for(const field of fields){
+      const label=el('label',field+' '),input=el('input')
+      input.value=Array.isArray(row[field])?JSON.stringify(row[field]):String(row[field]??'')
+      input.onchange=()=>{
+        try{
+          let value=input.value
+          if(['observables','obligationRefs'].includes(field)){value=JSON.parse(value);if(!Array.isArray(value)||value.some(v=>typeof v!=='string'))throw Error()}
+          if(field==='repeat'){value=Number(value);if(!Number.isSafeInteger(value)||value<1)throw Error()}
+          if(field==='stimulusRef'&&!session.draft.stimulus.some(s=>s.id===value))throw Error()
+          row[field]=value;dirty=true;status.textContent='ローカル Draft を変更しました。'
+        }catch{status.textContent='入力形式または参照が無効です。';input.value=Array.isArray(row[field])?JSON.stringify(row[field]):String(row[field]??'')}
+      }
+      label.append(input);edit.append(label,el('br'))
+    }
+  }
+  function draw(){
+    review.replaceChildren();edit.replaceChildren()
+    const model=buildPatternEditorModel(session.draft,{profileId})
+    const view=renderPatternEditor(body,model,{onSelect:selectRow,onJump:r=>{
+      const links=patternFieldTargets(records,currentId,r.rowId,r.target)
+      status.replaceChildren()
+      if(!links.length){status.textContent='このフィールドの関連先または原文位置は未解決です。';return}
+      status.append(document.createTextNode('登録された原文位置を選択してください。'))
+      for(const link of links){
+        const b=el('button',link.id+' · '+(link.path||'')+' · '+link.reviewState+
+          (link.scope==='artifact'?' · ファイル関連':''))
+        b.type='button';b.onclick=()=>{dialog.close();onAnchor(link.id)};status.append(b)
+      }
+    }})
+    if(session.selected)view.select(session.selected.kind,session.selected.id)
+    drawToolbar()
+  }
+  function load(){
+    const p=patterns.find(p=>p.id===select.value)
+    if(!p){status.textContent='検証パタンが未登録です。';return}
+    currentId=p.id;dirty=false
+    session=createEditorSession(p,{revision:p.revision,origin:{sourceRefs:[]}})
+    registry=createCommandRegistry()
+    registerPatternEditorCommands(registry,session,{obligations,external:external(),onChange:()=>{dirty=true;draw()}})
+    status.textContent='原本は読み取り専用です。変更はローカル Draft に保持します。'
+    draw()
+  }
+  select.onchange=()=>{
+    if(dirty&&!window.confirm('現在のローカル Draft を破棄して切り替えますか？')){select.value=currentId;return}
+    load()
+  }
+  reviewButton.onclick=()=>{if(session)renderReview(review,buildReviewModel(session,{obligations}))}
+  download.onclick=()=>{
+    if(!session)return
+    const url=URL.createObjectURL(new Blob([JSON.stringify({expectedRevision:session.revision,pattern:session.draft},null,2)],{type:'application/json'}))
+    const a=el('a');a.href=url;a.download=currentId+'-draft.json';a.click();URL.revokeObjectURL(url)
+  }
+  button.onclick=()=>{if(!session)load();dialog.showModal()}
 }

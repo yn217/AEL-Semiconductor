@@ -42,9 +42,9 @@ def viewpoint_assessment(state, reason=None, review_valid=False):
 
 def split_range(low, high):
     """Boundary/representative values for an integer range; duplicates removed, no empty range invented."""
-    if not (isinstance(low, int) and isinstance(high, int)) or low > high:
+    if type(low) is not int or type(high) is not int or low > high:
         return None
-    return sorted({low, low + 1, high - 1, high} & set(range(low, high + 1)))
+    return sorted(v for v in {low, low + 1, high - 1, high} if low <= v <= high)
 
 
 SOURCE_CLASSES = ('normative', 'informative', 'definition', 'assumption', 'reference', 'unclassified')
@@ -266,3 +266,42 @@ def completion_gate(*, queue_counts, assessments, unreviewed_targets, source_blo
     if source_unclassified:
         reasons.append('unclassified source units')
     return {'complete': not reasons, 'label': '固定scope内完了' if not reasons else '未完了', 'reasons': reasons}
+
+
+def assessment_matrix(leaf_acceptances, profiles, assessments):
+    """Enumerate the fixed denominator before applying any assessment or exclusion."""
+    keys = {(req, acc, profile, vp) for req, acc in leaf_acceptances
+            for profile in profiles for vp in VIEWPOINTS}
+    registered = {}
+    for a in assessments:
+        key = (a['requirementId'], a['acceptanceId'], a['profileId'], a['viewpointId'])
+        if key not in keys or key in registered:
+            raise LedgerError('assessment outside scope or duplicate: ' + repr(key))
+        registered[key] = viewpoint_assessment(a.get('state'), a.get('reason'), a.get('reviewValid') is True)
+    return [{'key': list(key), 'state': registered.get(key, 'not_assessed')} for key in sorted(keys)]
+
+
+def review_matrix(target_keys, rule_ids, pass_a, pass_b, actor_a, actor_b):
+    """Keep every target/rule, including unrun checks and one-sided findings."""
+    if not actor_a or not actor_b or actor_a == actor_b:
+        raise LedgerError('independent review identities required')
+    rows = []
+    for key in sorted(set(target_keys)):
+        a, b = pass_a.get(key, {}), pass_b.get(key, {})
+        for rule in sorted(set(rule_ids)):
+            combined = review_union({rule: a.get(rule, 'not_run')}, {rule: b.get(rule, 'not_run')})[rule]
+            rows.append({'targetKey': key, 'ruleId': rule, **combined})
+    return rows
+
+
+def coverage_axes(*, inventory_total=None, inventory_processed=None, viewpoint_total=None,
+                  viewpoint_assessed=None, target_total=None, enumerated=None, generated=None,
+                  processed=None, valid=None, reviewed=None, satisfied=None):
+    """Unknown and zero denominators have no rate. No axis implies another."""
+    return {name: {'count': count, 'total': total, 'rate': None if count is None else rate(count, total)}
+            for name, count, total in (
+                ('inventory', inventory_processed, inventory_total),
+                ('viewpoints', viewpoint_assessed, viewpoint_total),
+                ('enumerated', enumerated, target_total), ('generated', generated, None),
+                ('processed', processed, target_total), ('valid', valid, None),
+                ('reviewed', reviewed, target_total), ('satisfied', satisfied, None))}

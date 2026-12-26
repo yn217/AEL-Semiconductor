@@ -30,6 +30,10 @@ def apply_operations(source, operations):
     diags += model.check_overlaps(operations)
     if diags:
         raise DraftRejected(diags)
+    try:
+        source.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise DraftRejected([dict(code="source_encoding", path="source", message="UTF-8 source required")]) from exc
     edits = []
     for i, op in enumerate(operations):
         kind, rng = op["kind"], op.get("range")
@@ -41,10 +45,17 @@ def apply_operations(source, operations):
         if rng["end"] > len(source):
             raise DraftRejected([{"code": "range_out_of_bounds", "path": f"operations[{i}].range",
                                   "message": "range exceeds source"}])
+        if any(pos < len(source) and source[pos] & 0xC0 == 0x80 for pos in (rng["start"], rng["end"])):
+            raise DraftRejected([dict(code="utf8_boundary", path=f"operations[{i}].range",
+                                      message="range splits a UTF-8 character")])
         if digest(source[rng["start"]:rng["end"]]) != op["expectedOldDigest"]:
             raise DraftRejected([{"code": "old_digest_mismatch", "path": f"operations[{i}].expectedOldDigest",
                                   "message": "span differs from the digest the draft was based on"}])
-        rep = op.get("replacement", "").encode("utf-8") if kind != "delete_span" else b""
+        try:
+            rep = op.get("replacement", "").encode("utf-8") if kind != "delete_span" else b""
+        except UnicodeEncodeError as exc:
+            raise DraftRejected([dict(code="replacement_encoding", path=f"operations[{i}].replacement",
+                                      message="replacement must be valid UTF-8")]) from exc
         if kind == "insert_before":
             edits.append((rng["start"], rng["start"], rep))
         elif kind == "insert_after":

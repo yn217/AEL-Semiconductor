@@ -145,6 +145,19 @@ def one(g, base=TBASE):
 
 
 class GateTableTest(unittest.TestCase):
+    def test_profile_scope_duplicates_and_review_digest(self):
+        base = dict(TBASE, profileRefs=["p1", "p2"])
+        wrong = tgate([member(evidence=[ev(profile="p2")])])
+        self.assertEqual(one(wrong, base)["status"], "incomplete")
+        duplicate = tgate([member(), member()])
+        self.assertEqual(one(duplicate)["status"], "incomplete")
+        g = tgate([member()])
+        old = so.evaluate(TBASE, [g])
+        changed = tgate([member(evidence=[ev(ref="E2")])])
+        new = so.evaluate(TBASE, [changed])
+        self.assertNotEqual(old["gateResultDigest"], new["gateResultDigest"])
+        self.assertEqual(so.evaluate(TBASE, [g, g])["overall"], "incomplete")
+
     def test_pass_with_ratio(self):
         r = one(tgate([member()]))
         self.assertEqual((r["status"], r["numerator"], r["denominator"]), ("pass", 1, 1))

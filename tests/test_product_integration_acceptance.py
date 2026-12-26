@@ -35,7 +35,8 @@ class Fixture(unittest.TestCase):
         self.refresh_review_scope()
 
     def assertReady(self):
-        self.assertEqual(self.run_gate(), {"decision": "ready_for_review", "blockers": []})
+        result = self.run_gate()
+        self.assertEqual((result["decision"], result["blockers"]), ("ready_for_review", []))
 
     def assertBlocked(self, *wanted):
         result = self.run_gate()

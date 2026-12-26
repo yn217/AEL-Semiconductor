@@ -131,7 +131,6 @@ class RegD05FailureKindsDistinct(unittest.TestCase):
         self.assertEqual(kinds["compile"], "compile_failure")
         self.assertEqual(len({kinds["infra"], kinds["test_fail"], kinds["compile"]}), 3)
 
-    @unittest.expectedFailure
     def test_fault_timeout_and_infra_are_not_test_fail(self):
         # spec: timeout / infra / test fail must be distinguishable; timeout vs infra too.
         self.assertNotEqual(rm.classify(attempt("timeout")), rm.classify(attempt("infra_error")))
@@ -193,13 +192,10 @@ class V63AT02MissingMismatchUnknown(unittest.TestCase):
 
 
 class V63AT03BidirectionalNavigation(unittest.TestCase):
-    # Neither module exposes source/code/evidence linking; fails until implemented.
-    @unittest.expectedFailure
     def test_source_code_evidence_links_both_directions(self):
         fn = getattr(rm, "links", None) or getattr(model, "links", None)
         self.assertIsNotNone(fn, "no API links regression results to source anchors / code / evidence")
 
-    @unittest.expectedFailure
     def test_fault_dangling_link_is_reported(self):
         fn = getattr(rm, "resolve_links", None) or getattr(model, "resolve_links", None)
         self.assertIsNotNone(fn, "no link resolver; dangling links cannot be diagnosed")
@@ -211,7 +207,6 @@ class V63AT04NoCrossSnapshotProfileMixing(unittest.TestCase):
         with self.assertRaises(ValueError):
             r.start_attempt(rm.target_key(T(profile="p2")))
 
-    @unittest.expectedFailure
     def test_fault_manifest_from_other_snapshot_is_rejected(self):
         r = rm.Regression(plan([T()], snapshot="s1"))
         try:
@@ -229,7 +224,6 @@ class V63AT05NotRunAndDemoExcluded(unittest.TestCase):
         self.assertEqual(len(r.queue()), 2)
         self.assertEqual(r.attempts, [])
 
-    @unittest.expectedFailure
     def test_fault_demo_runs_excluded_from_actuals(self):
         fn = getattr(rm, "actual_results", None) or getattr(model, "actual_results", None)
         self.assertIsNotNone(fn, "no actuals aggregation that excludes DEMO / not_run")

@@ -47,7 +47,6 @@ class AI7901Incomplete(unittest.TestCase):
         self.assertTrue(r['complete'])
         self.assertEqual(r['pending'], [])
 
-    @unittest.expectedFailure
     def test_unfetched_table_blocks_completion(self):
         r = need('inventory_status')(self.units(False))
         self.assertFalse(r['complete'])
@@ -190,7 +189,8 @@ class AUTD06NoUnapprovedApply(unittest.TestCase):
 
     def test_approved_diff_applied(self):
         diff = {'id': 'df1', 'baseDigest': 'sha', 'changes': ['c']}
-        ap = [{'diffId': 'df1', 'actor': {'kind': 'designer', 'id': 'u'}}]
+        ap = [{'diffId': 'df1', 'baseDigest': 'sha', 'diffDigest': a.diff_digest(diff),
+               'actor': {'kind': 'designer', 'id': 'u'}}]
         self.assertTrue(need('apply_source_diff')(diff, approvals=ap)['applied'])
 
 

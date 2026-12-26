@@ -5,6 +5,7 @@ base are never ordered, and no ordering rule between events is assumed. Undecida
 """
 
 EVENT_KINDS = ("request", "accept", "start", "complete", "response", "stall", "retry", "abort", "reset")
+from collections import Counter
 ORIGINS = ("expected", "observed", "solver_candidate")
 REQUIRED = ("id", "transactionRef", "instanceRef", "domainRef", "eventKind", "origin")
 OPTIONAL = ("localEdge", "phase", "absoluteTime", "artifactRef")
@@ -133,9 +134,14 @@ def read_view(snapshot_id, profile_id, records, axis, start, end):
     if not any(r["kind"] == "TimelineEvent" for r in records):
         return dict(base, status="unknown", reason="timeline records are not stated")
     valid = []
+    id_counts = Counter(r.get("id") for r in records if r["kind"] == "TimelineEvent"
+                        and not _stale(r, snapshot_id, profile_id) and _text(r.get("id")))
     for rec in (r for r in records if r["kind"] == "TimelineEvent"):
         if _stale(rec, snapshot_id, profile_id):
             base["excluded"].append(dict(id=rec.get("id"), reasons=["stale_snapshot_or_profile"]))
+            continue
+        if _text(rec.get("id")) and id_counts.get(rec["id"], 0) > 1:
+            base["excluded"].append(dict(id=rec.get("id"), reasons=["duplicate_event_id"]))
             continue
         event, notes, codes = _split_record(rec)
         if codes:
@@ -156,7 +162,22 @@ def read_view(snapshot_id, profile_id, records, axis, start, end):
     for group in lanes.values():
         low, high = min(_position(e, axis) for e in group), max(_position(e, axis) for e in group)
         if high >= start and low <= end:
-            shown += group
+            # Return visible events and at most one boundary context event per side.
+            # Preserve an active interval's start when it crosses the left boundary.
+            ordered = sorted(group, key=lambda e: (_position(e, axis), e["id"]))
+            before = [e for e in ordered if _position(e, axis) < start]
+            after = [e for e in ordered if _position(e, axis) > end]
+            visible = [e for e in ordered if start <= _position(e, axis) <= end]
+            left = before[-1:] if before else []
+            active = None
+            for e in before:
+                if e["eventKind"] in ("accept", "start"):
+                    active = e
+                elif e["eventKind"] in ("complete", "response", "abort", "reset"):
+                    active = None
+            if active and active not in left:
+                left.insert(0, active)
+            shown += left + visible + after[:1]
     shown.sort(key=lambda e: (_position(e, axis), e["id"]))
     positions = [_position(e, axis) for e in placed]
     overlaps = lambda r: r["end"] >= start and r["start"] <= end

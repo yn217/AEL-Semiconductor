@@ -79,3 +79,16 @@ test('diagram is not mutated',()=>{
   mount({edges:[dep('D1','a','b'),dep('D2','a','q')]})
   assert.equal(JSON.stringify(diagram),before)
 })
+
+test('Core endpoints match existing diagram signals without inventing edges',()=>{
+  const ep=signalRef=>({instanceRef:'u0',signalRef,range:[0,3]})
+  const diagram={nodes:[{endpoint:'u0.a'},{endpoint:'u0.b'}],
+    edges:[{id:'wire',from:ep('a'),to:ep('b')}]}
+  const {root}=mount({status:'partial',edges:[
+    dep('D1',ep('a'),ep('b'),{guardRefs:['sel']}),
+    dep('D2',ep('b'),ep('missing'))]}, {diagram})
+  assert.equal(root.getAttribute('data-state'),'partial')
+  assert.equal(root.all('data-highlight-edge')[0].getAttribute('data-highlight-edge'),'wire')
+  assert.ok(root.all('data-highlight-edge')[0].textContent.includes('選択状態は未判定'))
+  assert.ok(root.all('data-unsupported')[0].textContent.includes('u0.missing'))
+})

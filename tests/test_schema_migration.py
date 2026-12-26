@@ -139,7 +139,8 @@ class Process(Base):
 
     def test_crash_leaves_journal_and_blocks_open_until_recovered(self):
         p = sm.plan(self.root, [STEP], 2)
-        journal = {"id": "mig-x", "planDigest": "x", "state": "publishing", "newGeneration": "g0002"}
+        journal = {"id": "mig-x", "planDigest": "x", "state": "publishing", "newGeneration": "g0002",
+                   "preDigest": sm.digest(sm.manifest(sm.open_current(self.root)))}
         sm._save_journal(self.root, journal)
         with self.assertRaises(sm.RecoveryRequired):
             sm.open_current(self.root)
@@ -149,7 +150,8 @@ class Process(Base):
 
     def test_recovery_after_pointer_switch_reports_committed(self):
         self.run_migration()
-        sm._save_journal(self.root, {"id": "mig-y", "planDigest": "y", "state": "publishing", "newGeneration": "g0002"})
+        sm._save_journal(self.root, {"id": "mig-y", "planDigest": "y", "state": "publishing", "newGeneration": "g0002",
+                                     "postDigest": sm.digest(sm.manifest(sm.open_current(self.root)))})
         self.assertEqual(sm.recover(self.root), [("mig-y", "committed")])
 
     def test_dangling_reference_and_id_loss_fail_validation(self):

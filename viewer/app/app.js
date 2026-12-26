@@ -1,4 +1,5 @@
-import {applyGrid,setStatus} from '../components/accessibility.mjs'
+import {applyGrid,setStatus,installDialogFocusRestoration} from '../components/accessibility.mjs'
+import {workspaceMetadata,readWorkspaceMetadata,workspaceStorageKey,createLayoutSaver} from '../state/workspace-layout.mjs'
 import {bindLazyButton,createLazyFeature} from '../services/lazy-action.mjs'
 import {setupSourceDensity} from '../components/source-density.mjs'
 import {createAnchorResolver} from '../features/spec-rtl/anchor-resolver.mjs'
@@ -1664,6 +1665,7 @@ function previewObserved(pattern){
 const line = a=>a.snapshot.span.startLine
 const button = (id,label=id)=>'<button data-id="'+esc(id)+'">'+esc(label)+'</button>'
 const short = r=>r.id.replace(/^REQ-/,'')
+let persistWorkspace=()=>{}
 let current=firstRequirement, follow=true, pinned=null, raw=true, assertions=false
 const selectionContext=createSelectionContext({project:snapshot.projectId,profile:snapshot.profileId,revisionId:snapshot.snapshotId})
 window.addEventListener('sael:permission-revoked',()=>{
@@ -1771,6 +1773,18 @@ bindLazyButton($('workflow-navigator-open'),async()=>{
   }})
 },error=>{$('notice').textContent=error.message})
 $('workflow-navigator-open').disabled=false
+const engineeringToolsButton=document.createElement('button')
+engineeringToolsButton.type='button'
+engineeringToolsButton.textContent='工程別ツール'
+$('workflow-navigator-open').after(engineeringToolsButton)
+bindLazyButton(engineeringToolsButton,async()=>{
+  const {setupEngineeringWorkspaces}=await import('../components/engineering-workspaces.mjs')
+  setupEngineeringWorkspaces(engineeringToolsButton,{
+    getContext:()=>({project:snapshot.projectId,snapshot:snapshot.snapshotId,
+      profile:snapshot.profileId,requirement:current?.id}),
+    selectPane:kind=>selectRightKind(kind,true)
+  })
+},error=>{$('notice').textContent=error.message})
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId,instance:snapshot.instanceId},{
   positions(){
     const result={}
@@ -2323,6 +2337,113 @@ formalVerificationButton.after(regressionManagementButton)
 bindLazyButton(regressionManagementButton,async()=>{
   const {setupRegressionManagement}=await import('../features/verification-plan/regression-management.mjs')
   setupRegressionManagement(regressionManagementButton,{snapshot})
+},error=>{$('notice').textContent=error.message})
+const signoffButton=document.createElement('button')
+signoffButton.textContent='検証 Sign-off'
+regressionManagementButton.after(signoffButton)
+bindLazyButton(signoffButton,async()=>{
+  const {setupVerificationSignoff}=await import('../features/verification-plan/verification-signoff.mjs')
+  setupVerificationSignoff(signoffButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
+const patternWorkbenchButton=document.createElement('button')
+patternWorkbenchButton.textContent='検証パタン作成'
+signoffButton.after(patternWorkbenchButton)
+bindLazyButton(patternWorkbenchButton,async()=>{
+  const {setupPatternWorkbench}=await import('../features/verification-plan/pattern-editor.mjs')
+  setupPatternWorkbench(patternWorkbenchButton,{records,profileId:snapshot.profileId,onAnchor:id=>
+    window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
+},error=>{$('notice').textContent=error.message})
+const specEditorButton=document.createElement('button')
+specEditorButton.textContent='仕様書作成エディタ'
+patternWorkbenchButton.after(specEditorButton)
+const reviewCommentsButton=document.createElement('button')
+reviewCommentsButton.textContent='レビューコメント'
+specEditorButton.after(reviewCommentsButton)
+let reviewCommentsView=null
+bindLazyButton(reviewCommentsButton,async()=>{
+  const {setupReviewComments}=await import('../features/gap-review/review-comments.mjs')
+  reviewCommentsView=setupReviewComments(reviewCommentsButton,{request:fetch,snapshot,
+    getSelection:()=>{
+      const anchor=lastJump?.valid&&db.get(lastJump.id)?.kind==='Anchor'?lastJump:
+        (current?.sourceAnchors||[]).map(id=>db.get(id)).find(a=>a?.kind==='Anchor'&&a.valid)
+      return {anchorRefs:anchor?[anchor.id]:[],targetRefs:current?.id?[current.id]:[]}
+    },
+    openAnchor:(id,revision)=>{
+      if(revision!==snapshot.snapshotId){$('notice').textContent='旧版のアンカーです。';return}
+      void openAnalysisAnchor(id)
+    }})
+},error=>{$('notice').textContent=error.message})
+window.addEventListener('sael:requirement-change',()=>reviewCommentsView?.refresh())
+const aiGenerationButton=document.createElement('button')
+aiGenerationButton.id='ai-generation-toggle'
+aiGenerationButton.textContent='AI検証項目'
+reviewCommentsButton.after(aiGenerationButton)
+bindLazyButton(aiGenerationButton,async()=>{
+  const {buildRows,mountGenerationView}=await import('../features/verification-plan/ai-verification-generation.mjs')
+  const dialog=document.createElement('dialog')
+  dialog.className='decision-preview'
+  dialog.innerHTML='<header><strong>AI検証項目</strong><button data-close>閉じる</button></header>'+
+    '<p role="status"></p><div data-generation-root></div><footer><button data-prev>前へ</button><button data-next>次へ</button></footer>'
+  document.body.append(dialog)
+  let owner=null,offset=0,sequence=0
+  const status=dialog.querySelector('[role=status]'),root=dialog.querySelector('[data-generation-root]')
+  async function load(){
+    const ticket=++sequence
+    status.textContent='取得中…';root.replaceChildren()
+    try{
+      const q=new URLSearchParams({snapshot:snapshot.snapshotId,requirement:owner,offset:String(offset)})
+      const r=await fetch('/api/v1/ai-generation-view?'+q,{headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!r.ok)throw Error('検証項目を取得できません。')
+      const response=await r.json()
+      if(ticket!==sequence||!dialog.open||current?.id!==owner)return
+      if(response.snapshotId!==snapshot.snapshotId||response.profileId!==snapshot.profileId)throw Error('表示版が変更されました。')
+      const data=response.data
+      const rows=buildRows(data.targets,data.results,{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,viewpointVersion:1})
+      const view=document.createElement('div')
+      root.replaceChildren(view)
+      mountGenerationView(view,rows,{onSource:id=>{dialog.close();void openAnalysisAnchor(id)}})
+      status.textContent='要求 '+owner+' · '+data.total+' 件 · 生成実行は未接続'+
+        (data.unresolved.length?' · 未解決 '+data.unresolved.length+' 件':'')
+      dialog.querySelector('[data-prev]').disabled=offset===0
+      const next=dialog.querySelector('[data-next]')
+      next.disabled=data.nextOffset===null
+      next.onclick=()=>{if(data.nextOffset!==null){offset=data.nextOffset;void load()}}
+    }catch(error){if(ticket===sequence)status.textContent=error.message}
+  }
+  dialog.querySelector('[data-close]').onclick=()=>dialog.close()
+  dialog.querySelector('[data-prev]').onclick=()=>{offset=Math.max(0,offset-100);void load()}
+  dialog.onclose=()=>{sequence++}
+  aiGenerationButton.onclick=()=>{
+    if(!current?.id)return
+    owner=current.id;offset=0;dialog.showModal();void load()
+  }
+},error=>{$('notice').textContent=error.message})
+bindLazyButton(specEditorButton,async()=>{
+  const {createSpecEditorDetail}=await import('../features/spec-rtl/spec-editor-setup.mjs')
+  const picker=document.createElement('dialog');picker.className='decision-preview'
+  picker.innerHTML='<header><strong>仕様原文を選択</strong><button data-close>閉じる</button></header><select data-file></select><button data-open>編集を開始</button><p role="status"></p>'
+  const select=picker.querySelector('select')
+  for(const f of files.filter(f=>f.artifactKind==='spec')){
+    const o=document.createElement('option');o.value=f.id;o.textContent=f.path;select.append(o)
+  }
+  document.body.append(picker)
+  picker.querySelector('[data-close]').onclick=()=>picker.close()
+  picker.onclose=()=>picker.remove()
+  picker.querySelector('[data-open]').onclick=async()=>{
+    try{
+      const detail=await createSpecEditorDetail({snapshot,artifactId:select.value,request:fetch,edit:true})
+      const rtl=files.find(f=>f.id===mounted.get('rtl')?.art&&f.artifactKind==='rtl')
+      if(rtl){
+        try{
+          const result=await sourceRows.read('/api/lines/'+rtl.id+'/'+rtl.hash+'/1')
+          detail.rightText=rtl.path+' · 先頭範囲\n'+(result?.rows||[]).join('\n')
+        }catch{detail.rightText='RTL 原文を取得できません。'}
+      }
+      picker.close()
+      window.dispatchEvent(new CustomEvent('sael:open-spec-editor',{detail}))
+    }catch(error){picker.querySelector('[role=status]').textContent=error.message}
+  }
+  specEditorButton.onclick=()=>{if(!picker.isConnected)document.body.append(picker);picker.showModal()}
 },error=>{$('notice').textContent=error.message})
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
@@ -4730,6 +4851,7 @@ function render(jump){
     }
     emitEdges(rightKind==='rtl',[],hasEdges?visible=>traceEndpointGroups(impact,r,lookup,{...options,...visible,sourceIndex}):null,patternEdge,sourceIndex)
   }
+  persistWorkspace()
 }
 const reasonsDialog=document.createElement('dialog')
 reasonsDialog.className='reasons-dialog'
@@ -5551,12 +5673,7 @@ document.onkeydown=e=>{
   if(e.altKey&&(e.key==='ArrowLeft'||e.key==='ArrowRight')){
     e.preventDefault();moveHistory(pos+(e.key==='ArrowLeft'?-1:1));return
   }
-  if(e.key==='F8'&&rightKind==='rtl'){
-    e.preventDefault();stepRelated(e.shiftKey?-1:1);return
-  }
-  if(e.key==='F8'&&['sva','test'].includes(rightKind)){
-    e.preventDefault();stepRelated(e.shiftKey?-1:1);return
-  }
+  void paneCommands.handleKey(e)
   if((e.key==='Enter'||e.key===' ')&&e.target.matches('article[role="button"],.mapped[role="button"]')){
     e.preventDefault()
     e.target.click()
@@ -5573,6 +5690,13 @@ $('swap').onclick=()=>{swapped=!swapped;render()}
   window.saelMultiPane=mountMultiPanePanel({document,root:$('multi-pane-panel'),
     workspace:createWorkspace({context,panes:[
       {id:'L',tabs:[tab('spec')],activeTab:key('spec')},{id:'R',tabs:[tab('right')],activeTab:key('right')}]}),
+    onChange:(op,args)=>{
+      const side=(args[0]==='L')!==swapped?'spec':'right'
+      if(op==='swap'){swapped=!swapped;render()}
+      else if(op==='maximize'){maxPane=side;render()}
+      else if(op==='restore'){maxPane=null;render()}
+      else if(op==='follow'&&side==='right'&&follow!==args[1])$('follow').click()
+    },
     available:entry=>entry?.snapshotId===snapshot.snapshotId&&entry?.profileId===snapshot.profileId,
     openCurrent:()=>{$('notice').textContent='現行版 '+snapshot.snapshotId+' を表示しています'}})
 }
@@ -5590,6 +5714,19 @@ function goToSourcePane(side){
 let shortcutStorage=null
 try{shortcutStorage=localStorage}catch{}
 const paneCommands=createCommandRegistry({storage:shortcutStorage})
+installDialogFocusRestoration(document)
+for(const [id,label,binding,enabled,execute] of [
+  ['search.global','全体検索','Ctrl+Shift+F',()=>!quickOpen.open,()=>{
+    quickOpen.showModal();quickInput.focus();quickInput.select();searchQuick()
+  }],
+  ['related.next','次の関連','F8',()=>['rtl','sva','test'].includes(rightKind),()=>stepRelated(1)],
+  ['related.previous','前の関連','Shift+F8',()=>['rtl','sva','test'].includes(rightKind),()=>stepRelated(-1)],
+  ['popup.close','ポップアップを閉じる','Escape',()=>!!document.querySelector('details[open].command-menu'),()=>{
+    const menu=document.querySelector('details[open].command-menu')
+    if(menu){menu.open=false;menu.querySelector('summary')?.focus()}
+  }]
+])paneCommands.register({id,label,scope:'workbench',ariaLabel:label,defaultBinding:binding,
+  enabledPredicate:enabled,execute})
 for(const [side,label,binding] of [['spec','仕様へ','Ctrl+Alt+1'],['right','比較へ','Ctrl+Alt+2']]){
   paneCommands.register({id:'pane.'+side,label,scope:'workbench',ariaLabel:label,
     defaultBinding:binding,enabledPredicate:()=>true,execute:()=>goToSourcePane(side)})
@@ -5801,6 +5938,64 @@ $('pattern-back').onclick=()=>{artifactTabs.follow();artifactTabs.invalidate();r
 const splitKey='sael:split:'+encodeURIComponent(snapshot.projectId||'local')+':'+encodeURIComponent(snapshot.profileId||'default')
 const splitLayout=setupSplitLayout($('workspace'),document.querySelector('#workspace > input'),splitKey,$('split-orientation'))
 window.addEventListener('pagehide',splitLayout.flushSave)
+{
+  const context={projectId:snapshot.projectId,profileId:snapshot.profileId,snapshotId:snapshot.snapshotId}
+  const stored=readWorkspaceMetadata(localStorage,context)
+  const key=workspaceStorageKey(context.projectId,context.profileId)
+  const saver=createLayoutSaver({setItem:(k,v)=>localStorage.setItem(k,v)},detail=>
+    window.dispatchEvent(new CustomEvent('sael:layout-save-failed',{detail})))
+  document.documentElement.dataset.snapshotId=context.snapshotId
+  document.documentElement.dataset.workspaceState=stored.status
+  persistWorkspace=()=>{
+    const {ratio,stacked}=splitLayout.getState()
+    const panes=['spec','rtl'].map((id,i)=>({
+      artifactId:mounted.get(id)?.art||null,manual:i?!!artifactTabs.current:!!specTabs.current,
+      pinned:i?!!pinned:false,follow:i?follow:false,viewState:{scrollTop:Math.max(0,Math.round($(id).scrollTop))}
+    }))
+    const candidate={formatVersion:1,projectId:context.projectId,context,
+      paneRatios:[ratio,100-ratio],layoutMode:stacked?'stacked':'split',panes,
+      rightKind,selectionId:current?.id,navigatorState:{collapsed:$('navigator-toggle').getAttribute('aria-expanded')!=='true'}}
+    const safe=workspaceMetadata(candidate,context)
+    if(safe.status==='ok')saver.schedule(key,JSON.stringify(safe.state))
+  }
+  window.addEventListener('sael:split-settled',persistWorkspace)
+  for(const id of ['spec','rtl'])$(id).addEventListener('scroll',persistWorkspace,{passive:true})
+  window.addEventListener('pagehide',saver.flush)
+  if(stored.status==='ok'&&(!linkState.has('req')||linkState.get('req')===stored.state.selectionId)){
+    const state=stored.state
+    splitLayout.setOrientation(state.layoutMode==='stacked')
+    splitLayout.setRatio(state.paneRatios[0]);stackedView=splitLayout.isStacked()
+    setNavCollapsed(state.navigatorState.collapsed,false)
+    ;(async()=>{
+      try{
+        if(state.selectionId&&!known.has(state.selectionId)&&snapshot.windowed)await fetchWindow(state.selectionId)
+        const item=known.get(state.selectionId)||db.get(state.selectionId)
+        if(item?.kind==='Requirement'){
+          choose(item)
+          rightKind=state.rightKind;follow=state.panes[1].follow;pinned=state.panes[1].pinned?item:null
+          const [left,right]=state.panes
+          if(left.manual&&files.some(f=>f.id===left.artifactId))specTabs.openFile(left.artifactId)
+          if(right.manual&&files.some(f=>f.id===right.artifactId))artifactTabs.openFile(right.artifactId)
+          render()
+          let attempts=0
+          const restoreScroll=()=>{
+            if(current?.id!==item.id)return
+            let pending=false
+            for(const [i,id] of ['spec','rtl'].entries()){
+              const pane=state.panes[i]
+              if(pane.artifactId&&mounted.get(id)?.art!==pane.artifactId){pending=true;continue}
+              $(id).scrollTop=pane.viewState.scrollTop
+            }
+            if(pending&&++attempts<20)setTimeout(restoreScroll,100)
+          }
+          setTimeout(restoreScroll,100)
+        }
+      }catch{$('notice').textContent='保存したワークスペースを復元できませんでした。'}
+    })()
+  }else if(stored.status==='invalid'||stored.status==='unavailable'||stored.status==='foreign'){
+    $('notice').textContent='保存したワークスペースを復元できません。現行版を表示します。'
+  }
+}
 if(linkState.get('rev')===snapshot.snapshotId&&linkState.has('req')){
   splitLayout.setOrientation(linkState.get('layout')==='stacked')
 }
@@ -6517,11 +6712,30 @@ let specEditorViewer=null
 window.addEventListener('sael:open-spec-editor',async event=>{
   const {createSpecEditor,mountSpecEditor}=await import('../features/spec-rtl/spec-editor.mjs')
   const detail=event.detail||{}
-  let host=document.getElementById('spec-editor-viewer')
-  if(!host){host=document.createElement('section');host.id='spec-editor-viewer';document.getElementById('workspace').append(host)}
+  document.getElementById('spec-editor-dialog')?.remove()
+  const modal=document.createElement('dialog');modal.id='spec-editor-dialog';modal.className='decision-preview'
+  modal.style.cssText='width:min(1400px,96vw);max-width:96vw;max-height:92vh;overflow:auto'
+  const close=document.createElement('button');close.textContent='閉じる'
+  const choices=document.createElement('div');choices.hidden=true
+  const host=document.createElement('section');host.id='spec-editor-viewer'
+  modal.append(close,choices,host);document.body.append(modal)
   const editor=createSpecEditor({draftId:detail.draftId,artifactId:detail.artifactId,baseSnapshotId:snapshot.snapshotId,baseDigest:detail.baseDigest})
   if(detail.edit)editor.startEdit()
-  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,check:detail.check,newOp:detail.newOp,onSelect:detail.onSelect})
+  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,sourceText:detail.sourceText,views:detail.views,check:detail.check,newOp:detail.newOp,onSelect:detail.onSelect})
+  const finish=()=>{modal.close();modal.remove();specEditorViewer=null}
+  const requestClose=()=>{
+    if(!editor.draft.operations.length){finish();return}
+    choices.hidden=false;choices.replaceChildren()
+    for(const [label,action] of [['Draft を保存',()=>{
+      const url=URL.createObjectURL(new Blob([JSON.stringify(editor.draft,null,2)],{type:'application/json'}))
+      const a=document.createElement('a');a.href=url;a.download=detail.artifactId+'-draft.json';a.click();URL.revokeObjectURL(url);finish()
+    }],['破棄',finish],['取消',()=>{choices.hidden=true}]]){
+      const b=document.createElement('button');b.textContent=label;b.onclick=action;choices.append(b)
+    }
+  }
+  close.onclick=requestClose
+  modal.addEventListener('cancel',e=>{e.preventDefault();requestClose()})
+  modal.showModal()
 })
 window.addEventListener('sael:spec-editor-select',event=>{
   const {kind,source,id}=event.detail||{}

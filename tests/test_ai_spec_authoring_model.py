@@ -99,6 +99,25 @@ class AuthoringModelTests(unittest.TestCase):
         d['decisions'][0] = copy.deepcopy(decision('decided'))
         self.assertTrue(any('decisions[0]' in e for e in a.validate_chapter_draft(d)))
 
+    def test_harness_blocks_missing_inventory_and_wrong_versions(self):
+        drafts = [dict(draft(), id='D-' + key, chapterKey=key, requirementCandidates=[], decisions=[])
+                  for key in a.CHAPTER_TEMPLATE]
+        units = [dict(id='u1', fetched=True, digest='h', snapshotId='s', profileId='default')]
+        result = a.evaluate_harness(plan(), units, drafts, snapshot_id='s', profile_id='default')
+        self.assertEqual((result['state'], result['published']), ('awaiting_review', False))
+        units[0]['fetched'] = False
+        result = a.evaluate_harness(plan(), units, drafts, snapshot_id='other', profile_id='default')
+        self.assertEqual(result['state'], 'blocked')
+        self.assertEqual(result['inventory']['pending'], ['u1'])
+        self.assertTrue(result['diagnostics'])
+
+    def test_diff_approval_is_bound_to_content_and_base(self):
+        diff = dict(id='d', baseDigest='base', changes=['a'])
+        approval = dict(diffId='d', baseDigest='base', diffDigest=a.diff_digest(diff),
+                        actor=dict(kind='designer', id='person'))
+        self.assertTrue(a.apply_source_diff(diff, [approval])['applied'])
+        self.assertFalse(a.apply_source_diff(dict(diff, changes=['b']), [approval])['applied'])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -2,7 +2,7 @@
 export function createSelectionContext(project){
   let base=Object.freeze({...project})
   let primary=null,mode='rtl',revision=0,panes=Object.freeze({}),comparison=null,accessRevoked=false
-  const lanes=new Map(), views=new Map(), cache=new Map(), revoked=new Set()
+  const lanes=new Map(), views=new Map(), cache=new Map(), revoked=new Set(), paneGenerations=new Map()
   const limit=32, statuses=new Set(['ok','partial','empty','unanalyzed','failed','cancelled','expired'])
   function stop(lane){
     const entry=lanes.get(lane)
@@ -45,6 +45,14 @@ export function createSelectionContext(project){
     },
     pane(pane,kind,id,anchor=null){
       if(!['spec','rtl','verification'].includes(pane))return value()
+      const previous=panes[pane]
+      if((previous?.id??null)===(id??null)&&(!id||(previous.kind===kind&&
+        JSON.stringify(previous.anchor)===JSON.stringify(anchor))))return value()
+      paneGenerations.set(pane,(paneGenerations.get(pane)||0)+1)
+      // A pane can change independently of the primary selection. Fence its
+      // outstanding requests without disturbing other panes or their focus.
+      for(const [lane,entry] of [...lanes])if(entry.ticket.pane===pane)stop(lane)
+      for(const [lane,view] of views)if(view.pane===pane)views.delete(lane)
       const next={...panes}
       if(id)next[pane]=Object.freeze({kind,id,anchor:anchor&&typeof anchor==='object'?Object.freeze({...anchor}):anchor})
       else delete next[pane]
@@ -62,23 +70,27 @@ export function createSelectionContext(project){
     },
     begin(lane,options={}){
       if(accessRevoked||revoked.has(options.scope??null))throw Error('Query permission revoked')
+      const pane=options.pane??null
+      if(pane!==null&&!['spec','rtl','verification'].includes(pane))throw Error('Invalid query pane')
       stop(lane)
       const controller=new AbortController(), key=queryKey(options)
-      const ticket=Object.freeze({lane,revision,key,scope:options.scope??null,signal:controller.signal,nonce:Symbol(lane)})
+      const paneGeneration=pane===null?null:(paneGenerations.get(pane)||0)
+      const ticket=Object.freeze({lane,revision,key,pane,paneGeneration,scope:options.scope??null,signal:controller.signal,nonce:Symbol(lane)})
       lanes.set(lane,{ticket,controller})
       // Cached data is only an explicitly marked previous value while a new request runs.
       const cached=options.scope!=null?cache.get(key):undefined
-      views.set(lane,Object.freeze({key,scope:ticket.scope,status:'loading',data:cached?.data}))
+      views.set(lane,Object.freeze({key,pane,scope:ticket.scope,status:'loading',data:cached?.data}))
       return ticket
     },
-    accepts(ticket){return !!ticket&&!ticket.signal.aborted&&ticket.revision===revision&&lanes.get(ticket.lane)?.ticket===ticket},
+    accepts(ticket){return !!ticket&&!ticket.signal.aborted&&ticket.revision===revision&&
+      (ticket.pane===null||ticket.paneGeneration===(paneGenerations.get(ticket.pane)||0))&&lanes.get(ticket.lane)?.ticket===ticket},
     finish(ticket,status,data){
       if(!statuses.has(status))throw Error('Invalid query status')
       if(!this.accepts(ticket))return false
       lanes.delete(ticket.lane)
       const value=(status==='ok'||status==='partial')?data:undefined
       if(ticket.scope!=null&&(status==='ok'||status==='partial'))put(ticket.key,{scope:ticket.scope,data:value})
-      views.set(ticket.lane,Object.freeze({key:ticket.key,scope:ticket.scope,status,data:value}))
+      views.set(ticket.lane,Object.freeze({key:ticket.key,pane:ticket.pane,scope:ticket.scope,status,data:value}))
       return true
     },
     view(lane){return views.get(lane)||null},

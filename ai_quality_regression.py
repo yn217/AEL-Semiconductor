@@ -47,6 +47,37 @@ def _sum(results, key, expected):
     return {'value': sum(values), 'status': 'ok'}
 
 
+def _match_required(required, candidates):
+    """Maximum one-to-one matching, including overlapping alternative anchor sets."""
+    edges = []
+    for req in required:
+        accepted = {req['id'], *(req.get('alternatives') or [])}
+        edges.append([key for key in candidates if key[0] in accepted and key[1] == req['role']])
+    owners, matches = {}, {}
+    for start in range(len(required)):
+        queue, visited, previous = deque([start]), {start}, {}
+        free = None
+        while queue and free is None:
+            index = queue.popleft()
+            for key in edges[index]:
+                if key in previous:
+                    continue
+                previous[key] = index
+                if key not in owners:
+                    free = key
+                    break
+                owner = owners[key]
+                if owner not in visited:
+                    visited.add(owner)
+                    queue.append(owner)
+        while free is not None:
+            index = previous[free]
+            old = matches.get(index)
+            owners[free], matches[index] = index, free
+            free = old
+    return matches
+
+
 def score(gold_cases, results, known_ids=None):
     """Aggregate metrics over gold_cases. known_ids=None leaves hallucination unknown."""
     ids = [c['id'] for c in gold_cases]
@@ -95,14 +126,11 @@ def score(gold_cases, results, known_ids=None):
                 unique[k] = c
         t['unique'] += len(unique)
 
-        taken = set()
-        for req in required:
-            accepted = {req['id']} | set(req.get('alternatives') or [])
-            hit = next((k for k in unique if k not in taken and k[0] in accepted
-                        and k[1] == req['role']), None)
+        matches = _match_required(required, unique)
+        for index, req in enumerate(required):
+            hit = matches.get(index)
             if hit is None:
                 continue
-            taken.add(hit)
             t['matched'] += 1
             role_hit[req['role']] = role_hit.get(req['role'], 0) + 1
             sp, gs = _span(unique[hit]), _span(req)
@@ -160,7 +188,7 @@ def _gates(metrics, t, known, n):
     if n == 0 or known is None:
         missing_id = 'unknown'
     else:
-        missing_id = 'pass' if t['approvable_missing'] == 0 else 'fail'
+        missing_id = 'fail' if t['approvable_missing'] else 'unknown' if metrics['unprocessedCases'] else 'pass'
     if n == 0:
         canonical = 'unknown'
     elif t['canon_changed']:
@@ -222,6 +250,9 @@ def compare_baseline(base, other):
     """QA-D08: compare only runs on the same input digest."""
     if not base.get('inputDigest') or base.get('inputDigest') != other.get('inputDigest'):
         raise ValueError('inputDigest differs or missing')
+    for field in ('goldDigest', 'snapshotId', 'profileId'):
+        if (field in base or field in other) and (not base.get(field) or base.get(field) != other.get(field)):
+            raise ValueError(field + ' differs or missing')
     a, b = base.get('recall'), other.get('recall')
     numeric = type(a) in (int, float) and type(b) in (int, float)
     return dict(inputDigest=base['inputDigest'], baseModel=base.get('model'), model=other.get('model'),
@@ -258,6 +289,8 @@ def pair_fixtures(fixtures):
     """Pair each fault fixture with its normal control by controlId.
     fixtures: dicts {id, kind: 'fault'|'control', controlId?}."""
     by_id = {f['id']: f for f in fixtures}
+    if len(by_id) != len(fixtures):
+        raise ValueError('duplicate fixture id')
     pairs, unpaired = [], []
     used = set()
     for f in fixtures:
@@ -990,7 +1023,11 @@ def aggregate_mutants(verdicts, kinds):
 
 def scenario_candidate_status(scenario):
     """33シナリオは候補。独立人承認・実行の両証跡がなければ gold/実行済みと扱わない。"""
-    approved = bool(scenario.get("independentApproval"))
+    approval = scenario.get("independentApproval")
+    approved = (isinstance(approval, dict) and approval.get('decision') == 'approved'
+                and approval.get('actorType') == 'human' and bool(scenario.get('authorRef'))
+                and bool(approval.get('reviewerRef')) and approval['reviewerRef'] != scenario['authorRef']
+                and bool(scenario.get('specDigest')) and approval.get('specDigest') == scenario['specDigest'])
     executed = bool(scenario.get("runManifestRef"))
     return {"id": scenario.get("id"), "gold": "approved" if approved else "candidate",
             "executed": executed, "acceptance": "pending_independent_review"}

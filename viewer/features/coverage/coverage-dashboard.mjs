@@ -79,12 +79,16 @@ export function cellText(cell) {
   return {text: `${cell.numerator}/${cell.denominator} ${STATE[cell.state]}`, title: `${cell.percent}%`}
 }
 
-function tableRow(body, label, cells) {
+function tableRow(body, label, cells, onMetric) {
   const tr = add(body, 'tr')
   add(tr, 'th', label).scope = 'row'
   for (const [key] of COLUMNS) {
     const {text, title} = cellText(cells[key])
     const td = add(tr, 'td', text)
+    if(onMetric&&['plan','implementation','evaluated','passed'].includes(key)){
+      td.textContent=''
+      const button=add(td,'button',text);button.type='button';button.onclick=()=>onMetric(key)
+    }
     td.dataset.cell = key
     td.dataset.state = cells[key].state
     if (title) td.title = title
@@ -92,18 +96,18 @@ function tableRow(body, label, cells) {
   }
 }
 
-export function renderPlanTable(container, data) {
+export function renderPlanTable(container, data, onMetric) {
   const table = add(container, 'table')
   const head = add(add(table, 'thead'), 'tr')
   add(head, 'th', '要求 (IP: ' + (data.ip.id || '未判定') + ')')
   for (const [, label] of COLUMNS) add(head, 'th', label)
   const body = add(table, 'tbody')
-  tableRow(body, 'IP全体 (' + data.profileId + ')', data.total)
+  tableRow(body, 'IP全体 (' + data.profileId + ')', data.total, onMetric)
   for (const row of data.rows) tableRow(body, row.id || '義務なし', row)
   return table
 }
 
-export function renderDashboard(container, data, {onRun} = {}) {
+export function renderDashboard(container, data, {onRun,onMetric,openRequirement} = {}) {
   container.replaceChildren()
   const bar = add(container, 'div', undefined, 'cov-bar')
   for (const [label, value] of [['scope', data.scopeDigest.slice(0, 12)], ['IP', data.ip.id || '未判定'],
@@ -123,10 +127,20 @@ export function renderDashboard(container, data, {onRun} = {}) {
   const panel = add(container, 'div', undefined, 'cov-panel')
   panel.setAttribute('role', 'tabpanel')
   const views = {
-    plan: () => renderPlanTable(panel, data),
-    measured: () => add(panel, 'p', data.measured.state === 'measured'
-      ? `実測 ${data.measured.count} 件 (metric/instance/bin別は実測一覧で確認)`
-      : '未測定。0 hitではありません。'),
+    plan: () => renderPlanTable(panel, data,onMetric),
+    measured: () => {
+      if(data.measured.state!=='measured'){add(panel,'p','未測定。0 hitではありません。');return}
+      const table=add(panel,'table'), head=add(table,'tr')
+      for(const label of ['metric','run','要求','測定値','artifact'])add(head,'th',label)
+      for(const m of data.measured.items||[]){
+        const row=add(table,'tr');add(row,'td',m.metric);add(row,'td',m.runId)
+        const req=add(row,'td');const button=add(req,'button',m.requirementId)
+        button.onclick=()=>openRequirement?.(m.requirementId)
+        add(row,'td',m.percent==null?'—':`${m.covered}/${m.total} (${m.percent}%)`)
+        add(row,'td',m.artifactId)
+      }
+      add(panel,'p','instance/bin の詳細は登録された測定情報に含まれません。'+(data.measured.truncated?'先頭100件を表示。':''))
+    },
   }
   const buttons = {}
   function show(name) {
@@ -143,7 +157,7 @@ export function renderDashboard(container, data, {onRun} = {}) {
   show('plan')
 }
 
-export async function openCoverageDashboard(snapshotId) {
+export async function openCoverageDashboard(snapshotId,{openRequirement}={}) {
   const dialog = document.createElement('dialog')
   dialog.id = 'coverage-dashboard'
   dialog.setAttribute('aria-label', 'Coverage')
@@ -155,6 +169,52 @@ export async function openCoverageDashboard(snapshotId) {
   const content = add(dialog, 'div')
   document.body.append(dialog)
   let ticket = 0
+  let aggregate=null
+  async function drill(metric){
+    const mine=++ticket, data=aggregate
+    if(!data)return
+    status.textContent='詳細を取得中…'
+    const query=new URLSearchParams({metric,digest:data.scopeDigest,...(data.runId?{run:data.runId}:{})})
+    const fetchDetail=async kind=>{
+      const response=await fetch(`/api/browse/${snapshotId}/coverage-dashboard/${kind}?${query}`)
+      if(!response.ok)throw Error('詳細を取得できません。集計を更新してください。')
+      const result=await response.json()
+      if(result.snapshotId!==snapshotId||result.data.scopeDigest!==data.scopeDigest)throw Error('集計範囲が一致しません。')
+      return result.data
+    }
+    try{
+      const detail=await fetchDetail('members');if(mine!==ticket)return
+      content.replaceChildren()
+      add(content,'button','集計に戻る').onclick=()=>{ticket++;renderDashboard(content,data,options);status.textContent=''}
+      add(content,'strong',metric+' · '+JSON.stringify(detail.denominatorBreakdown))
+      add(content,'button','同じ範囲をCSV出力').onclick=async()=>{
+        try{
+          const result=await fetchDetail('export');if(mine!==ticket)return
+          const url=URL.createObjectURL(new Blob([result.csv],{type:'text/csv;charset=utf-8'}))
+          const a=document.createElement('a');a.href=url;a.download='coverage-'+metric+'.csv';a.click();URL.revokeObjectURL(url)
+        }catch(error){if(mine===ticket)status.textContent=error.message}
+      }
+      const pages=add(content,'section')
+      function page(offset){
+        pages.replaceChildren()
+        const table=add(pages,'table'), head=add(table,'tr')
+        for(const label of ['要求','受入','義務','状態','checkpoint'])add(head,'th',label)
+        for(const m of detail.members.slice(offset,offset+100)){
+          const row=add(table,'tr'), cell=add(row,'td'), b=add(cell,'button',m.requirementId+' · Compare')
+          b.onclick=()=>{dialog.close();openRequirement?.(m.requirementId)}
+          add(row,'td',m.acceptanceId);add(row,'td',m.obligationId||'—')
+          add(row,'td',!m.inDenominator?'除外・未決':m.met?'充足':'未達')
+          add(row,'td',m.checkpoints.map(c=>c.patternId+'/'+c.checkpointId).join(', ')||'—')
+        }
+        const prev=add(pages,'button','前へ'), next=add(pages,'button','次へ')
+        prev.disabled=offset===0;next.disabled=offset+100>=detail.members.length
+        prev.onclick=()=>page(Math.max(0,offset-100));next.onclick=()=>page(offset+100)
+      }
+      page(0)
+      status.textContent=''
+    }catch(error){if(mine===ticket){status.textContent=error.message;add(status,'button','再試行').onclick=()=>drill(metric)}}
+  }
+  const options={onRun:load,onMetric:drill,openRequirement:id=>{dialog.close();openRequirement?.(id)}}
   async function load(run) {
     const mine = ++ticket
     status.textContent = '取得中…'
@@ -165,7 +225,8 @@ export async function openCoverageDashboard(snapshotId) {
       const data = await response.json()
       if (mine !== ticket) return
       if (data.snapshotId !== snapshotId || (data.runId || '') !== (run || '')) throw Error('版またはrunが一致しません')
-      renderDashboard(content, data, {onRun: load})
+      aggregate=data
+      renderDashboard(content, data, options)
       status.textContent = ''
     } catch (error) {
       if (mine !== ticket) return

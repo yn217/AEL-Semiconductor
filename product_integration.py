@@ -23,6 +23,12 @@ def validate_evidence(evidence):
     if not isinstance(evidence, dict):
         return ["evidence is not an object"]
     problems = [f"missing {name}" for name in EVIDENCE_FIELDS if not _text(evidence.get(name))]
+    if "provenance" in evidence and evidence["provenance"] != "execution":
+        problems.append("evidence is not an execution record")
+    if evidence.get("freshness") == "stale":
+        problems.append("evidence is stale")
+    if evidence.get("synthetic") is True or evidence.get("demo") is True:
+        problems.append("synthetic or demo evidence cannot satisfy a requirement")
     if _text(evidence.get("result")) and evidence["result"] not in RESULTS:
         problems.append("result is not pass/fail")
     if evidence.get("reviewRef") is not None and not _text(evidence.get("reviewRef")):
@@ -49,7 +55,7 @@ def _result(gate, status, reason, diagnostics=()):
 def evaluate_gate(gate, evidence_by_ref, commit, fixture_digest, approvals=None):
     """Derive a gate status from evidence. Unjudgeable input returns status 'unknown', never pass.
 
-    evidence_by_ref: {evidenceRef: AcceptanceEvidence}. approvals: {approvalRef: record with approver, rationale}.
+    evidence_by_ref: {evidenceRef: AcceptanceEvidence}. approvals: {approvalRef: human approval record}.
     """
     if not isinstance(gate, dict):
         return _result({}, "unknown", "gate is not an object")
@@ -69,9 +75,12 @@ def evaluate_gate(gate, evidence_by_ref, commit, fixture_digest, approvals=None)
         return _result(gate, "unknown", "blockingReason must be a string")
     if declared == "NA" or applicability in ("NA", "not_applicable"):
         approval = (approvals or {}).get(gate.get("naApprovalRef"))
-        if declared != "NA" or not isinstance(approval, dict) or not _text(approval.get("approver")) \
-                or not _text(approval.get("rationale")):
-            return _result(gate, "unknown", "NA requires status NA, an approval with approver and a rationale")
+        binding = ("requirementId", "acceptanceId", "devTaskId", "stage")
+        if (declared != "NA" or not identified_human_approval(approval)
+                or not _text(approval.get("rationale"))
+                or approval.get("commit") != commit or approval.get("fixtureDigest") != fixture_digest
+                or any(approval.get(field) != gate.get(field) for field in binding)):
+            return _result(gate, "unknown", "NA requires current, identified human approval and rationale")
         return _result(gate, "NA", None)
     refs = gate.get("evidenceRefs")
     if not isinstance(refs, list) or not refs:
@@ -110,7 +119,7 @@ DECISIONS = ("not_ready", "ready_for_review", "unknown", "approved", "rejected")
 
 def gate_digest(gate_result):
     """Digest of the gate outcome so a changed result invalidates old decisions."""
-    payload = {"decision": gate_result.get("decision"),
+    payload = {"decision": gate_result.get("decision"), "evidenceDigest": gate_result.get("evidenceDigest"),
                "blockers": sorted((str(b.get("code")), str(b.get("target"))) for b in gate_result.get("blockers", []))}
     return hashlib.sha256(json.dumps(payload, separators=(",", ":"), ensure_ascii=False).encode("utf8")).hexdigest()
 

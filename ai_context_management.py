@@ -320,3 +320,12 @@ def cache_lookup(cache, key):
 def check_review_manifest(manifest):
     return [_find("review_leak", None, path) for key, path in _walk_keys(manifest)
             if key in REVIEW_FORBIDDEN_KEYS]
+
+
+# Scope-aware collection for indexed sources. The original manifest API above
+# remains available for callers with preselected, globally unique unit IDs.
+from ai_context_collection import (
+    collect_context as collect_scoped_context,
+    inspect_manifest as inspect_scoped_manifest,
+    dispatch_context as dispatch_scoped_context,
+)

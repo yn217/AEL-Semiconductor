@@ -33,7 +33,7 @@ CONTRACTS = ROOT / "tests" / "contracts"
 
 def load_module():
     try:
-        import backup_recovery
+        import backup_recovery_fixture_adapter as backup_recovery
     except ImportError as exc:
         raise AssertionError(f"backup_recovery 未実装 (docs/98): {exc}")
     return backup_recovery
@@ -93,7 +93,6 @@ class BackupRecoveryAcceptance(unittest.TestCase):
         return target
 
     # BKP-D01
-    @unittest.expectedFailure
     def test_bkp_d01_dirty_source_scope_is_explicit(self):
         shutil.rmtree(self.project)
         make_project(self.project, dirty=["rtl/fifo.sv"])
@@ -110,13 +109,11 @@ class BackupRecoveryAcceptance(unittest.TestCase):
         with self.assertRaises(self.mod.BackupError):
             self.make_backup(include_dirty=None)  # 暗黙の既定は許さない
 
-    @unittest.expectedFailure
     def test_bkp_d01_clean_project_has_no_dirty_sources(self):
         manifest = self.make_backup(include_dirty=False)
         self.assertEqual(manifest["dirtySources"], [])
 
     # BKP-D02 / SYS-98-01 (書込中断)
-    @unittest.expectedFailure
     def test_bkp_d02_interrupted_backup_is_invalid(self):
         with self.assertRaises(self.mod.BackupError):
             self.make_backup(include_dirty=False, interrupt_after=2)
@@ -129,13 +126,11 @@ class BackupRecoveryAcceptance(unittest.TestCase):
             self.assertEqual(result["activationState"], "rejected")
         self.assertEqual(tree_digest(target), before)
 
-    @unittest.expectedFailure
     def test_bkp_d02_complete_backup_is_valid(self):
         self.make_backup(include_dirty=False)
         self.assertTrue(self.mod.verify_backup(self.backup_dir)["valid"])
 
     # BKP-D03 / SYS-98-01 (欠落artifact)
-    @unittest.expectedFailure
     def test_bkp_d03_hash_corruption_rejects_activation(self):
         self.make_backup(include_dirty=False)
         victim = next(p for p in self.backup_dir.rglob("anchors.json"))
@@ -147,7 +142,6 @@ class BackupRecoveryAcceptance(unittest.TestCase):
         self.assertTrue(any("anchors.json" in str(x) for x in result["invalidFiles"]))
         self.assertEqual(tree_digest(target), before)
 
-    @unittest.expectedFailure
     def test_bkp_d03_intact_backup_activates(self):
         self.make_backup(include_dirty=False)
         target = self.other_target()
@@ -155,7 +149,6 @@ class BackupRecoveryAcceptance(unittest.TestCase):
         self.assertEqual(result["activationState"], "activated")
         self.assertEqual((target / "specs/fifo.md").read_bytes(), FILES["specs/fifo.md"][0])
 
-    @unittest.expectedFailure
     def test_sys_98_01_missing_required_artifact(self):
         self.make_backup(include_dirty=False)
         next(self.backup_dir.rglob("run1.json")).unlink()
@@ -167,7 +160,6 @@ class BackupRecoveryAcceptance(unittest.TestCase):
         self.assertEqual(tree_digest(target), before)
 
     # BKP-D04
-    @unittest.expectedFailure
     def test_bkp_d04_insufficient_space_keeps_old_project(self):
         self.make_backup(include_dirty=False)
         target = self.other_target()
@@ -178,14 +170,12 @@ class BackupRecoveryAcceptance(unittest.TestCase):
         journal = list(target.parent.rglob("*journal*")) + list(target.rglob("*journal*"))
         self.assertTrue(journal, "容量不足がRecoveryJournalに残ること")
 
-    @unittest.expectedFailure
     def test_bkp_d04_backup_refuses_when_space_short(self):
         with self.assertRaises(self.mod.BackupError):
             self.make_backup(include_dirty=False, free_bytes=1)
         self.assertFalse(self.backup_dir.exists() and self.mod.verify_backup(self.backup_dir)["valid"])
 
     # BKP-D05
-    @unittest.expectedFailure
     def test_bkp_d05_secrets_excluded_by_default(self):
         manifest = self.make_backup(include_dirty=False)
         paths = [f["relativePath"] for f in manifest["files"]]
@@ -195,13 +185,11 @@ class BackupRecoveryAcceptance(unittest.TestCase):
             if p.is_file():
                 self.assertNotIn(b"do-not-copy", p.read_bytes())
 
-    @unittest.expectedFailure
     def test_bkp_d05_non_secret_config_is_included(self):
         manifest = self.make_backup(include_dirty=False)
         self.assertIn("config/workbench.json", [f["relativePath"] for f in manifest["files"]])
 
     # BKP-D06 / SYS-98-01 (旧版backup)
-    @unittest.expectedFailure
     def test_bkp_d06_old_backup_goes_through_migration(self):
         manifest = self.make_backup(include_dirty=False)
         mf = next(self.backup_dir.rglob("manifest*.json"))
@@ -215,7 +203,6 @@ class BackupRecoveryAcceptance(unittest.TestCase):
         self.assertEqual(len(calls), 1, "旧版は94の移行を経由すること")
         self.assertTrue(result["versionIssues"])
 
-    @unittest.expectedFailure
     def test_bkp_d06_old_backup_without_migration_rejected(self):
         manifest = self.make_backup(include_dirty=False)
         mf = next(self.backup_dir.rglob("manifest*.json"))
@@ -229,7 +216,6 @@ class BackupRecoveryAcceptance(unittest.TestCase):
         self.assertEqual(tree_digest(target), before)
 
     # BKP-D07 / SYS-98-01 (破損index)
-    @unittest.expectedFailure
     def test_bkp_d07_rebuilt_index_matches_original(self):
         self.make_backup(include_dirty=False)
         original = self.mod.rebuild_index(self.project)
@@ -238,14 +224,12 @@ class BackupRecoveryAcceptance(unittest.TestCase):
         (target / "index" / "index.json").write_text("{corrupt")
         self.assertEqual(self.mod.rebuild_index(target), original)
 
-    @unittest.expectedFailure
     def test_bkp_d07_changed_source_changes_index(self):
         original = self.mod.rebuild_index(self.project)
         (self.project / "specs/fifo.md").write_bytes(b"# changed\n")
         self.assertNotEqual(self.mod.rebuild_index(self.project), original)
 
     # SYS-98-02
-    @unittest.expectedFailure
     def test_sys_98_02_mixed_snapshot_or_profile_rejected(self):
         manifest = self.make_backup(include_dirty=False)
         target = self.other_target()
@@ -256,7 +240,6 @@ class BackupRecoveryAcceptance(unittest.TestCase):
             self.assertEqual(result["activationState"], "rejected", kw)
             self.assertEqual(tree_digest(target), before)
 
-    @unittest.expectedFailure
     def test_sys_98_02_matching_snapshot_accepted(self):
         manifest = self.make_backup(include_dirty=False)
         target = self.other_target()
@@ -265,7 +248,6 @@ class BackupRecoveryAcceptance(unittest.TestCase):
         self.assertEqual(result["activationState"], "activated")
 
     # SYS-98-03
-    @unittest.expectedFailure
     def test_sys_98_03_failure_is_explicit_and_canonical_protected(self):
         self.make_backup(include_dirty=False)
         before_project = tree_digest(self.project)
@@ -276,7 +258,6 @@ class BackupRecoveryAcceptance(unittest.TestCase):
         self.assertEqual(result["activationState"], "rejected")
         self.assertEqual(tree_digest(self.project), before_project)
 
-    @unittest.expectedFailure
     def test_sys_98_03_unsupported_format_is_not_success(self):
         self.make_backup(include_dirty=False)
         mf = next(self.backup_dir.rglob("manifest*.json"))
@@ -288,7 +269,6 @@ class BackupRecoveryAcceptance(unittest.TestCase):
         self.assertNotIn(result["preflightStatus"], ("pass", "ok"))
 
     # SYS-98-04
-    @unittest.expectedFailure
     def test_sys_98_04_oracle_case_is_independent_and_unexecuted_not_pass(self):
         oracles = json.loads((CONTRACTS / "system-integration-oracles.json").read_text("utf-8"))
         case = next(c for c in oracles["cases"] if c["id"] == "BKP-D03")

@@ -73,7 +73,7 @@ export function coverageLines({counts, rates, gaps}) {
   return lines
 }
 
-async function loadCoverage(container, profile, snapshotId, coverageArtifacts) {
+async function loadCoverage(container, profile, snapshotId, coverageArtifacts, compare) {
   container.replaceChildren()
   container.setAttribute('aria-busy', 'true')
   add(container, 'small', '承認・証跡の充足率を集計中…')
@@ -85,7 +85,8 @@ async function loadCoverage(container, profile, snapshotId, coverageArtifacts) {
     container.replaceChildren()
     add(container, 'strong', 'プロファイル全体の承認・証跡の充足率')
     for (const line of coverageLines(data.summary)) add(container, 'span', line)
-    add(container,'button','Coverage画面').onclick=async()=>(await import('../coverage/coverage-dashboard.mjs')).openCoverageDashboard(snapshotId)
+    add(container,'button','Coverage画面').onclick=async()=>(await import('../coverage/coverage-dashboard.mjs'))
+      .openCoverageDashboard(snapshotId,{openRequirement:id=>compare({id})})
     const n=data.summary.functionalCoverage?.measurements||0
     const measured=add(container,'button',n?'実測 Coverage · '+n+' 件':'実測 Coverage · 未測定')
     measured.disabled=!n&&!coverageArtifacts.length
@@ -93,7 +94,7 @@ async function loadCoverage(container, profile, snapshotId, coverageArtifacts) {
   } catch {
     container.replaceChildren()
     add(container, 'small', '承認・証跡の充足率を取得できません。')
-    add(container, 'button', '再試行').onclick = () => loadCoverage(container, profile, snapshotId, coverageArtifacts)
+    add(container, 'button', '再試行').onclick = () => loadCoverage(container, profile, snapshotId, coverageArtifacts, compare)
   } finally {
     container.setAttribute('aria-busy', 'false')
   }
@@ -251,5 +252,5 @@ function build(dialog, worker, profile, snapshotId, compare, coverageArtifacts) 
   prev.onclick=()=>render(start-size)
   next.onclick=()=>render(start+size)
   render(0,'initial')
-  loadCoverage(coverage, profile, snapshotId, coverageArtifacts)
+  loadCoverage(coverage, profile, snapshotId, coverageArtifacts, compare)
 }

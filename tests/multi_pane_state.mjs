@@ -16,6 +16,7 @@ const rej=m.replaceActiveTab(ws,'R',t('other'))
 assert.equal(rej.error,'pinned');assert.equal(rej.ws.panes[1].tabs.length,2)
 ws=m.setRelated(ws,[{id:'req-1'}]);assert.deepEqual(ws.related,[{id:'req-1'}])
 assert.equal(m.applyReveal(ws,'R',t('other'),{scrollTop:5}).applied,false)
+assert.equal(m.applyReveal(ws,'R',t('tb'),{scrollTop:5}).ws.panes[1].viewState.scrollTop,5)
 assert.equal(m.replaceActiveTab(base(),'R',t('other')).ws.panes[1].activeTab,m.tabKey(t('other')))
 assert.equal(m.setPinned(base(),'R','nope').error,'unknown-tab')
 
@@ -86,9 +87,11 @@ assert.notEqual(m.tabKey({...t('a'),instanceRef:'i1'}),m.tabKey(t('a')))
 // out-of-order responses: only the latest token is accepted
 ws=base()
 for(let i=0;i<100;i++)ws=m.issueToken(ws,'R','t'+i)
-ws.pending=Object.fromEntries(Object.entries(ws.pending).filter(([k])=>k==='t99'))
 assert.equal(m.acceptResponse(ws,{token:'t5',epoch:0,snapshotId:'s1',profileId:'p1',tabKey:m.tabKey(t('tb'))}).accepted,false)
 assert.equal(m.acceptResponse(ws,{token:'t99',epoch:0,snapshotId:'s1',profileId:'p1',tabKey:m.tabKey(t('tb'))}).accepted,true)
+assert.notEqual(m.tabKey({...t('a|b'),viewKind:'c'}),m.tabKey({...t('a'),viewKind:'b|c'}))
+assert.equal(m.acceptResponse(m.replaceActiveTab(ws,'R',t('new')).ws,
+  {token:'t99',epoch:0,snapshotId:'s1',profileId:'p1',tabKey:m.tabKey(t('tb'))}).reason,'tab-mismatch')
 // three-pane fallback keeps hidden pane tabs, pins and viewState
 {
   let w=m.createWorkspace({context:ctx,panes:[
@@ -100,6 +103,7 @@ assert.equal(m.acceptResponse(ws,{token:'t99',epoch:0,snapshotId:'s1',profileId:
   assert.equal(wide.ws.layoutMode,'three')
   const narrow=m.applyLayout(wide.ws,m.resolveLayout(1145))
   assert.equal(narrow.ws.layoutMode,'two')
+  assert.deepEqual(m.visiblePaneIds(narrow.ws),['L','R'])
   assert.deepEqual(narrow.ws.panes,w.panes)
   const scrolled=m.scrollPane(narrow.ws,'P',77)
   const back=m.applyLayout(scrolled,m.resolveLayout(2066)).ws

@@ -1,5 +1,19 @@
 import assert from 'node:assert/strict'
 import * as L from '../viewer/state/workspace-layout.mjs'
+{
+  const context={projectId:'P1',profileId:'default',snapshotId:'abc123'}
+  const input={formatVersion:1,projectId:'P1',context,paneRatios:[30,70],
+    panes:[{artifactId:'SPEC-1',viewState:{scrollTop:12},sourceText:'secret'},{artifactId:'RTL-1'}],
+    selectionId:'REQ-1',layoutMode:'stacked'}
+  const result=L.workspaceMetadata(input,context)
+  assert.equal(result.status,'ok')
+  assert.equal(JSON.stringify(result.state).includes('secret'),false)
+  assert.equal(L.workspaceMetadata(input,{...context,projectId:'P2'}).status,'foreign')
+  assert.equal(L.workspaceMetadata(input,{...context,snapshotId:'old'}).status,'unavailable')
+  assert.equal(L.workspaceMetadata({...input,paneRatios:[90,70]},context).status,'invalid')
+  const storage={getItem:()=>JSON.stringify(result.state)}
+  assert.equal(L.readWorkspaceMetadata(storage,context).state.paneRatios[0],30)
+}
 const D=L.DIMENSIONS
 assert.equal(L.chromeHeight(),236)
 assert.deepEqual([D.app,D.context,D.compareToolbar,D.paneTabs,D.location,D.trace,D.status],[44,36,36,34,28,32,26])

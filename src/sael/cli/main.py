@@ -51,6 +51,11 @@ def parse(argv):
     check.add_argument("--baseline", type=Path, help="one validated Waiver record")
     gate = commands.add_parser("gate-check", help="run the check on an isolated AI edit candidate (advisory; never applies it)")
     gate.add_argument("manifest", type=Path)
+    release = commands.add_parser("release-assess", help="assess a local release scope and evidence; never approves")
+    release.add_argument("manifest", help="project-relative release manifest")
+    release.add_argument("--reviews", help="project-relative cross-review directory")
+    release.add_argument("--history", help="project-relative decision history file")
+    release.add_argument("--record", action="store_true", help="append the current Core decision to history")
     inspect = commands.add_parser("inspect")
     inspect.add_argument("entity")
     inspect.add_argument("--field")
@@ -310,6 +315,10 @@ def execute(args):
     result = report(m, getattr(args, "rule", None))
     if m.fatal:
         return result, 2
+    if args.command == "release-assess":
+        import product_release_workflow
+        assessment = product_release_workflow.assess(m, args.manifest, args.reviews, args.history, args.record)
+        return assessment, 0 if assessment["decision"]["decision"] == "ready_for_review" else 1
     if args.command == "import-spec":
         import spec_import
         data = (spec_import.apply(m, args.file, m.snapshot_id, args.apply) if args.apply

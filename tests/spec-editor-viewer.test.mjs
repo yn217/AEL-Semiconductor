@@ -1,14 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createSpecEditor,mountSpecEditor} from '../viewer/features/spec-rtl/spec-editor.mjs'
+import {createSpecEditor,mountSpecEditor,mapSourceElements} from '../viewer/features/spec-rtl/spec-editor.mjs'
 
 class El{constructor(t){this.tag=t;this.children=[];this.dataset={};this.attrs={};this.textContent='';this.handlers={}}
   addEventListener(n,f){this.handlers[n]=f} click(){this.handlers.click?.()}
   append(...c){this.children.push(...c)} replaceChildren(...c){this.children=c} setAttribute(k,v){this.attrs[k]=v}
   all(){return this.children.flatMap(c=>[c,...c.all()])}}
 const doc={createElement:t=>new El(t)}
+
+test('UTF-8 source mapping preserves gaps and rejects split characters',()=>{
+  const mapped=mapSourceElements('日本 A',[{id:'ok',sourceMap:{resolved:true,byteSpan:{start:3,end:6}}},
+    {id:'bad',sourceMap:{resolved:true,byteSpan:{start:1,end:3}}}])
+  assert.equal(mapped.elements[1].sourceMap.resolved,false)
+  assert.equal(mapped.segments.map(s=>s.text).join(''),'日本 A')
+  assert.equal(mapped.segments.find(s=>s.element)?.text,'本')
+})
 const els=[
-  {id:'c1',kind:'table_cell',text:'a1',sourceMap:{resolved:true,byteSpan:{start:0,end:2}}},
+  {id:'c1',kind:'table_cell',text:'a1',sourceMap:{resolved:true,byteSpan:{start:0,end:2},anchorRef:'A1',digest:'a'.repeat(64)}},
   {id:'c2',kind:'table_cell',text:'a2',sourceMap:{resolved:false,byteSpan:{start:3,end:5}}},
   {id:'c3',kind:'table_cell',text:'a3',sourceMap:{resolved:true,byteSpan:{start:5,end:5}}}
 ]

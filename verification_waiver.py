@@ -58,7 +58,22 @@ def evaluate(scope, risk, subject, now, *, approved=False, assumptions_confirmed
         return {"state": "valid", "effect": "exclude_from_denominator"}
     if category == "unreachable" and not assumptions_confirmed:
         return {"state": "unknown", "effect": "none"}
-    return {"state": "valid", "effect": "risk_accepted"}
+    return {"state": "valid", "effect": "risk_accepted" if category == "known_defect" else "none"}
+
+
+def canonical_diagnostic_waiver_valid(waiver, target_digest, profile, now, review):
+    """Validate a canonical diagnostic waiver against its current, resolved review."""
+    if not isinstance(review, dict) or review.get("decision") != "approved":
+        return False
+    if waiver.get("lifecycle") == "deprecated" or waiver.get("profileId") != profile:
+        return False
+    risk = (waiver.get("extensions") or {}).get("risk") or {}
+    # A risk acceptance or tool limitation cannot suppress a diagnostic as an applicability waiver.
+    if not isinstance(risk, dict) or risk.get("category") not in (None, "not_applicable"):
+        return False
+    start, end = parse_utc(waiver.get("reviewedAt")), parse_utc(waiver.get("expiresAt"))
+    return bool(target_digest and waiver.get("targetDigest") == target_digest and now.tzinfo is not None
+                and start and end and start <= now.astimezone(timezone.utc) < end)
 
 
 CATEGORIES = ("not_applicable", "unreachable", "known_defect", "tool_limitation")
@@ -86,6 +101,8 @@ def check_waiver(waiver, target, now, approvals=()):
     """state: valid | invalid | expired | unknown. `now` must be tz-aware (fixed reference time)."""
     if not isinstance(waiver, dict):
         return _result({}, "unknown", ["waiver_not_object"])
+    if not isinstance(target, dict):
+        return _result(waiver, "unknown", ["target_unavailable"])
     missing = [k for k in REQUIRED if waiver.get(k) in (None, "")]
     if missing:
         state = "unknown" if missing == ["expiresAt"] else "invalid"
@@ -110,6 +127,8 @@ def check_waiver(waiver, target, now, approvals=()):
         reapproval = True
     if waiver.get("instanceRef") is not None and waiver["instanceRef"] not in target.get("instances", ()):
         reasons.append("instance_missing")
+    if waiver.get("metricKind") is not None and waiver["metricKind"] != target.get("metricKind"):
+        reasons.append("metric_mismatch")
     refs = waiver.get("evidenceRefs")
     if refs is not None and not set(refs) <= set(target.get("evidenceIds", ())):
         reasons.append("evidence_lost")
@@ -131,6 +150,13 @@ def check_waiver(waiver, target, now, approvals=()):
             gaps.append("unreachable_assumption_missing")
         if not waiver.get("evidenceRefs"):
             gaps.append("unreachable_evidence_missing")
+        proof = target.get("reachabilityProof") or {}
+        if not isinstance(proof, dict) or not (proof.get("status") == "unreachable" and proof.get("complete") is True
+                and proof.get("targetId") == waiver["targetId"] and proof.get("ruleId") == waiver["ruleId"]
+                and proof.get("profileId") == waiver["profileId"] and proof.get("targetDigest") == waiver["targetDigest"]
+                and proof.get("assumptionDigest") == waiver.get("assumptionDigest")
+                and proof.get("evidenceRef") in (waiver.get("evidenceRefs") or [])):
+            gaps.append("unreachable_proof_scope_unverified")
         if gaps:
             return _result(waiver, "unknown", gaps)
     if now.astimezone(timezone.utc) >= expires:
@@ -142,15 +168,17 @@ def apply_waivers(items, checked):
     """items: [{id, status}]; checked: [(waiver, check_waiver result)]."""
     by_target = {}
     for waiver, res in checked:
-        by_target.setdefault(waiver["targetId"], []).append(res)
+        by_target.setdefault(waiver["targetId"], []).append((waiver, res))
     rows, excluded = [], 0
     for item in items:
         row = {"id": item["id"], "status": item["status"], "excluded": False,
                "riskAccepted": False, "waiverStates": []}
-        for res in by_target.get(item["id"], ()):
+        for waiver, res in by_target.get(item["id"], ()):
             row["waiverStates"].append({"waiverId": res["waiverId"], "category": res["category"],
                                         "state": res["state"], "reasons": res["reasons"]})
             if res["state"] != "valid":
+                continue
+            if any(waiver.get(key) is not None and waiver[key] != item.get(key) for key in ("instanceRef", "metricKind")):
                 continue
             if res["category"] == "not_applicable":
                 row["excluded"] = True
