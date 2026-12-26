@@ -1,6 +1,6 @@
 // FSM GUI/integration (docs/41 9.4): reads the snapshot-pinned /api/fsm/{snapshot} and reuses the
 // docs/73 editor view-model. Facts the API does not state are shown as 未判定, never as a value.
-import {edgeViews, stateViews, selectionSync, diagnosticsView, applyLayout, semanticDigest} from '../operation-combination/fsm-editor.mjs'
+import {edgeViews, stateViews, selectionSync, diagnosticsView, applyLayout, semanticDigest, graphPositions, graphEdges, semanticEdit, requestDelete, tableRow} from '../operation-combination/fsm-editor.mjs'
 
 const text = v => v == null || v === 'unknown' ? '未判定' : String(v)
 const STATE_TEXT = {ok: '問題なし', issue: '要確認', unknown: '未判定'}
@@ -34,6 +34,58 @@ export function moveState(layout, id, dx) {
 
 export {selectionSync, STATE_TEXT}
 
+function diagram(fsm, layout, selected, onSelect, onLayout) {
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg')
+  svg.setAttribute('viewBox','0 0 900 420');svg.setAttribute('aria-label','状態遷移図')
+  svg.style.cssText='width:100%;height:min(48vh,480px);border:1px solid #8795a5;touch-action:none;user-select:none'
+  const make=(tag,attrs={},text)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(text!=null)el.textContent=text;return el}
+  let positions=graphPositions(fsm,layout), vp={...layout.viewport}, drag=null
+  const draw=()=>{
+    svg.replaceChildren()
+    const defs=make('defs'),marker=make('marker',{id:'fsm-arrow',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'})
+    marker.append(make('path',{d:'M 0 0 L 10 5 L 0 10 z',fill:'currentColor'}));defs.append(marker);svg.append(defs)
+    const group=make('g',{transform:`translate(${vp.x} ${vp.y}) scale(${vp.zoom})`});svg.append(group)
+    for(const e of graphEdges(fsm,positions)){
+      const g=make('g',{'data-edge':e.id,tabindex:0,role:'button','aria-label':e.label})
+      g.append(make('path',{d:e.path,fill:'none',stroke:selected===e.id?'#2583d9':'currentColor','stroke-width':selected===e.id?3:1.5,'marker-end':'url(#fsm-arrow)'}))
+      g.append(make('path',{d:e.path,fill:'none',stroke:'transparent','stroke-width':14}))
+      g.append(make('text',{x:e.labelX,y:e.labelY,'text-anchor':'middle',fill:'currentColor','font-size':12},e.label+(e.ordinal?' #'+e.ordinal:'')))
+      g.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();onSelect({kind:'edge',id:e.id})}}
+      group.append(g)
+    }
+    for(const s of stateViews(fsm)){
+      const p=positions[s.id],g=make('g',{'data-state':s.id,tabindex:0,role:'button','aria-label':s.label})
+      g.append(make('rect',{x:p.x-38,y:p.y-25,width:76,height:50,rx:12,fill:selected===s.id?'#bddcff':'var(--fsm-node-bg, #dce9f4)',stroke:'#42617b','stroke-width':s.initial?3:1.5}))
+      g.append(make('text',{x:p.x,y:p.y+4,'text-anchor':'middle',fill:'#172b3d','font-size':13},s.label))
+      g.onkeydown=ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();onSelect({kind:'state',id:s.id})}}
+      group.append(g)
+    }
+  }
+  const point=e=>{const p=svg.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(svg.getScreenCTM().inverse())}
+  svg.onpointerdown=e=>{
+    const state=e.target.closest('[data-state]')?.getAttribute('data-state'),edge=e.target.closest('[data-edge]')?.getAttribute('data-edge')
+    const p=point(e);drag={state,edge,x:p.x,y:p.y,original:state?{...positions[state]}:{...vp},moved:false};svg.setPointerCapture(e.pointerId)
+  }
+  svg.onpointermove=e=>{
+    if(!drag||drag.edge)return
+    const p=point(e),dx=p.x-drag.x,dy=p.y-drag.y
+    if(Math.abs(dx)+Math.abs(dy)>2)drag.moved=true
+    if(!drag.moved)return
+    if(drag.state)positions[drag.state]={x:drag.original.x+dx/vp.zoom,y:drag.original.y+dy/vp.zoom}
+    else vp={...drag.original,x:drag.original.x+dx,y:drag.original.y+dy}
+    draw()
+  }
+  const finish=()=>{
+    if(!drag)return
+    const d=drag;drag=null
+    if(d.moved){onLayout({...layout,layoutRevision:(layout.layoutRevision||0)+1,nodePositions:positions,viewport:vp});return}
+    if(d.state)onSelect({kind:'state',id:d.state})
+    else if(d.edge)onSelect({kind:'edge',id:d.edge})
+  }
+  svg.onpointerup=finish;svg.onpointercancel=()=>{drag=null;positions=graphPositions(fsm,layout);vp={...layout.viewport};draw()}
+  draw();return svg
+}
+
 export function setupFsmContract(button, {request, snapshot, currentSnapshot = () => snapshot.snapshotId}) {
   const dialog = document.createElement('dialog')
   dialog.id = 'fsm-view'
@@ -44,24 +96,49 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
   document.body.append(dialog)
   const $ = s => dialog.querySelector(s)
   let result = null, active = null, selected = null
-  const layouts = new Map()
+  const layouts = new Map(), drafts=new Map(), modes=new Map()
+  const layoutKey=id=>`sael:fsm-layout:${snapshot.snapshotId}:${snapshot.profileId}:${id}`
+  const saveLayout=(id,layout)=>{layouts.set(id,layout);try{localStorage.setItem(layoutKey(id),JSON.stringify(layout))}catch{};render()}
   const cell = (tr, value, attrs = {}) => { const td = document.createElement('td'); td.textContent = value; Object.assign(td.dataset, attrs); tr.append(td); return td }
   const render = () => {
     const body = $('[data-fsm-body]')
     body.replaceChildren()
     dialog.dataset.fsmVersion = result ? result.snapshotId : ''
     if (!result || result.status !== 'ok') return
-    for (const entry of result.fsms) {
+    for (const original of result.fsms) {
+      const entry={...original,fsm:drafts.get(original.id)||original.fsm}
+      if(!layouts.has(entry.id)){
+        try{const saved=JSON.parse(localStorage.getItem(layoutKey(entry.id))||'null');if(saved?.fsmRef===entry.id&&saved.nodePositions&&saved.viewport&&Number.isFinite(saved.viewport.zoom)&&saved.viewport.zoom>0)layouts.set(entry.id,saved)}catch{}
+      }
       const layout = layouts.get(entry.id) || {fsmRef: entry.id, layoutRevision: 0, nodePositions: {}, edgeRoutes: {}, viewport: {x: 0, y: 0, zoom: 1}}
       const view = fsmView(entry, layout)
       const section = document.createElement('section')
       section.dataset.fsmId = entry.id
       section.dataset.fsmDigest = view.digest || ''
       if (view.status !== 'ok') { section.textContent = entry.id + ': ' + view.reason; body.append(section); continue }
+      const title=document.createElement('h3');title.textContent=entry.id;section.append(title)
+      const toolbar=document.createElement('div'),mode=modes.get(entry.id)||'diagram'
+      const buttonFor=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;toolbar.append(b);return b}
+      for(const [key,label] of [['diagram','遷移図'],['table','遷移表'],['source','原文比較']])
+        buttonFor(label,()=>{modes.set(entry.id,key);render()}).setAttribute('aria-pressed',String(mode===key))
+      const update=op=>saveLayout(entry.id,applyLayout({...layout,nodePositions:graphPositions(entry.fsm,layout)},op))
+      buttonFor('拡大',()=>update({type:'zoom',zoom:layout.viewport.zoom*1.25}))
+      buttonFor('縮小',()=>update({type:'zoom',zoom:layout.viewport.zoom/1.25}))
+      buttonFor('整列',()=>saveLayout(entry.id,{...layout,nodePositions:graphPositions(entry.fsm,{}),layoutRevision:(layout.layoutRevision||0)+1}))
+      const draftButton=buttonFor(drafts.has(entry.id)?'draftを破棄':'draft編集',()=>{
+        if(drafts.has(entry.id))drafts.delete(entry.id);else drafts.set(entry.id,structuredClone(entry.fsm));render()
+      })
+      section.append(toolbar)
+      const selectItem=selection=>{
+        selected=selection.id;render()
+        dialog.dispatchEvent(new CustomEvent('sael:fsm-select',{detail:selectionSync(entry.fsm,selection).event?.detail}))
+      }
+      if(mode==='diagram')section.append(diagram(entry.fsm,layout,selected,selectItem,l=>saveLayout(entry.id,l)))
       const states = document.createElement('table')
       for (const s of view.states) {
         const tr = document.createElement('tr')
         tr.dataset.fsmState = s.id
+        tr.onclick=()=>selectItem({kind:'state',id:s.id})
         cell(tr, s.id); cell(tr, s.label); cell(tr, s.initial ? '初期' : '初期状態 未判定'); cell(tr, s.x == null ? '' : 'x=' + s.x)
         const move = document.createElement('button')
         move.dataset.fsmMove = s.id; move.textContent = '→'
@@ -75,7 +152,7 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
         tr.dataset.fsmEdge = e.id
         tr.setAttribute('aria-selected', String(selected === e.id))
         cell(tr, e.id); cell(tr, e.from + '→' + e.to); cell(tr, e.guardText); cell(tr, '優先順位: ' + e.priorityText)
-        tr.onclick = () => { selected = e.id; render(); dialog.dispatchEvent(new CustomEvent('sael:fsm-select', {detail: selectionSync(entry.fsm, {kind: 'edge', id: e.id}).event.detail})) }
+        tr.onclick = () => selectItem({kind:'edge',id:e.id})
         edges.append(tr)
       }
       const diag = document.createElement('ul')
@@ -85,7 +162,41 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
         li.textContent = d.kind + ': ' + STATE_TEXT[d.state] + (d.refs.length ? ' (' + d.refs.join(', ') + ')' : '')
         diag.append(li)
       }
-      section.append(states, edges, diag)
+      if(mode!=='source')section.append(states,edges)
+      else {
+        const picker=document.createElement('select'),placeholder=document.createElement('option')
+        placeholder.textContent='状態・遷移を選択';placeholder.value='';picker.append(placeholder)
+        const choices=[...entry.fsm.states.map(s=>({kind:'state',id:s.id})),...entry.fsm.transitions.map(t=>({kind:'edge',id:t.id}))]
+        choices.forEach((s,i)=>{const option=document.createElement('option');option.value=String(i);option.textContent=s.kind+' '+s.id;picker.append(option)})
+        picker.onchange=()=>{if(picker.value!=='')selectItem(choices[Number(picker.value)])};section.append(picker)
+      }
+      const selection=entry.fsm.transitions.some(t=>t.id===selected)?{kind:'edge',id:selected}:{kind:'state',id:selected}
+      const detail=tableRow(entry.fsm,selection)
+      if(detail){
+        const panel=document.createElement('section'),pre=document.createElement('pre');pre.textContent=JSON.stringify(detail,null,2);panel.append(pre)
+        for(const anchor of detail.anchors){const link=document.createElement('button');link.textContent='原文 '+anchor
+          link.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id:anchor}}))};panel.append(link)}
+        if(drafts.has(entry.id)){
+          if(detail.kind==='edge'){
+            const input=document.createElement('textarea');input.value=detail.guard??'';panel.append(input)
+            const save=document.createElement('button');save.textContent='guardをdraftに反映';save.onclick=()=>{
+              const edited=semanticEdit('draft',entry.fsm,{id:detail.id,patch:{guard:input.value}})
+              if(edited.ok){drafts.set(entry.id,edited.fsm);render()}}
+            panel.append(save)
+          }
+          const del=document.createElement('button');del.textContent='削除影響を確認';del.onclick=()=>{
+            const impact=requestDelete('draft',entry.fsm,selection)
+            if(!impact.ok||!window.confirm('影響: '+JSON.stringify(impact.impact)))return
+            const f=structuredClone(entry.fsm)
+            if(selection.kind==='edge')f.transitions=f.transitions.filter(t=>t.id!==selection.id)
+            else{f.states=f.states.filter(s=>s.id!==selection.id);f.transitions=f.transitions.filter(t=>t.from!==selection.id&&t.to!==selection.id)}
+            drafts.set(entry.id,f);selected=null;render()
+          };panel.append(del)
+        }
+        section.append(panel)
+      }else if(mode==='source')section.append(document.createTextNode('状態または遷移を選択してください。'))
+      if(!drafts.has(entry.id))section.append(diag)
+      else{const note=document.createElement('p');note.textContent='draft · 診断は再検査まで未判定';section.append(note)}
       body.append(section)
     }
     if (result.excluded) { const p = document.createElement('p'); p.dataset.fsmExcluded = result.excluded; p.textContent = '別profile/版の記録 ' + result.excluded + ' 件を除外'; body.append(p) }
@@ -101,7 +212,7 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
       if (!response.ok) throw new Error(response.status === 409 ? 'スナップショットを再読込してください' : '取得できません')
       const data = await response.json()
       if (controller.signal.aborted || asked !== currentSnapshot()) return
-      const verdict = acceptResponse(data, asked)
+      const verdict = acceptResponse(data, asked, snapshot.profileId)
       if (!verdict.ok) throw new Error('版が一致しない応答を破棄しました (' + verdict.reason + ')')
       result = data
       dialog.dataset.fsmStale = 'false'

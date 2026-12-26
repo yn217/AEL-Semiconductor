@@ -140,8 +140,12 @@ def _fsm_entry(fsm, by_id):
         t = by_id.get(tid)
         if t and t.get('kind') == 'Transition':
             guard = t.get('guardRef')
+            actions = t.get('actions')
+            timing = _defined(t.get('timing'), 'kind')
             moves.append({'id': tid, 'from': t.get('fromRef'), 'to': t.get('toRef'),
                           'guard': guard if isinstance(guard, str) else None,
+                          'action': ', '.join(actions) if isinstance(actions, list) and actions else None,
+                          'timing': timing,
                           'priority': _defined(t.get('priority'), 'value'), 'evidenceRefs': t.get('sourceAnchors')})
     model = normalize_fsm(dict(id=fsm['id'], states=states, transitions=moves))
     diags = diagnostics(model)
