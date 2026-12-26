@@ -101,6 +101,11 @@ def score(gold, run, alignment):
             raise ValueError("overlapping alignment groups")
         if not group.get("evidence"):
             raise ValueError("alignment evidence required")
+        fv = group.get("fieldVerdicts", {})
+        if (not isinstance(fv, dict) or any(v not in ("CORRECT", "INCORRECT", "UNKNOWN") for v in fv.values())
+                or verdict == "FULL" and any(v != "CORRECT" for v in fv.values())
+                or verdict == "NO" and any(v == "CORRECT" for v in fv.values())):
+            raise ValueError("inconsistent field verdicts")
         used_g.update(ga); used_p.update(pa)
         if verdict == "FULL":
             matched_g.update(ga); matched_p.update(pa)
@@ -147,9 +152,6 @@ def score(gold, run, alignment):
         metrics[mid(n)] = ratio(len(correct), len(expected), len(unknown), mode)
     for n in (23, 24, 25, 30):
         name = SPECIAL[n]
-        if n == 30:
-            metrics[mid(n)] = ratio(0, 0, reason="EVIDENCE_SET_UNAVAILABLE")
-            continue
         if n == 25:
             metrics[mid(n)] = ratio(len(duplicates), len(ps))
             continue

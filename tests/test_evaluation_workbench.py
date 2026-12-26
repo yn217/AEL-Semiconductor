@@ -53,6 +53,18 @@ class EvaluationWorkbenchTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 call("eval-score", alignmentId=aid)
 
+    def test_structural_denominator_and_conflicting_verdict(self):
+        gold = dict(atoms=[dict(id="g", features={"action": "hold"})],
+                    obligations={"structural": [{"id": "o1"}, {"id": "o2"}, {"id": "o3"}]})
+        run = dict(predictions=[dict(id="p", features={"action": "hold"}, evidence=["e"])])
+        group = dict(goldIds=["g"], predictionIds=["p"], verdict="FULL", evidence=["e"])
+        result = ev.score(gold, run, dict(groups=[group], judgments={"structural": {"o1": "YES", "o2": "NO"}}))
+        metric = result["metrics"]["EVAL-030"]
+        self.assertEqual((metric["numerator"], metric["denominator"], metric["unresolvedCount"]), (1, 3, 1))
+        group["fieldVerdicts"] = {"action": "INCORRECT"}
+        with self.assertRaises(ValueError):
+            ev.score(gold, run, dict(groups=[group]))
+
 
 if __name__ == "__main__":
     unittest.main()
