@@ -10,10 +10,11 @@ export function setupSourceMap(button,{request,snapshot}){
     '<p role="status" data-status></p><div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(180px,1fr);gap:1rem">'+
     '<section><div style="max-height:52vh;overflow:auto"><table><thead><tr><th>要素</th><th>位置</th><th>状態</th></tr></thead>'+
     '<tbody data-rows></tbody></table></div><nav><button data-prev>前へ</button> <button data-next>次へ</button></nav></section>'+
-    '<section><h3>選択要素</h3><pre data-detail style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></section></div>'
+    '<section><h3>選択要素</h3><pre data-detail style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>'+
+    '<h3>原文</h3><div data-original style="max-height:30vh;overflow:auto;white-space:pre-wrap"></div></section></div>'
   document.body.append(d)
   const $=s=>d.querySelector(s), sc=$('[data-scope]'), src=$('[data-source]'), layer=$('[data-layer]'), status=$('[data-status]')
-  let token='',offset=0,next=null,serial=0,abort
+  let token='',offset=0,next=null,serial=0,abort,selectionSerial=0
   const node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);return e}
   function options(select,values){select.replaceChildren();for(const [id,name] of values){const o=node('option',name);o.value=id;select.append(o)}}
   async function read(params,signal){
@@ -26,7 +27,7 @@ export function setupSourceMap(button,{request,snapshot}){
   }
   async function load(reset=false){
     if(reset){token='';offset=0}
-    const id=++serial;abort?.abort();abort=new AbortController()
+    const id=++serial;selectionSerial++;$('[data-original]').replaceChildren();abort?.abort();abort=new AbortController()
     status.textContent='取得中…'
     try{
       if(!sc.options.length){
@@ -46,8 +47,23 @@ export function setupSourceMap(button,{request,snapshot}){
       const rows=$('[data-rows]');rows.replaceChildren()
       for(const r of data.items){
         const tr=node('tr'),c=node('td'),b=node('button',r.id);b.type='button'
-        b.onclick=()=>{$('[data-detail]').textContent=JSON.stringify(r,null,2)}
-        c.append(b);tr.append(c,node('td',r.position||'位置未確定'),node('td',r.layers[layer.value]||'UNKNOWN'));rows.append(tr)
+        b.onclick=async()=>{
+          const selected=++selectionSerial, original=$('[data-original]')
+          $('[data-detail]').textContent=JSON.stringify(r,null,2);original.textContent='取得中…'
+          try{
+            const data=await read({scope:sc.value,map:token,entry:r.id},abort.signal)
+            if(selected!==selectionSerial)return
+            original.replaceChildren()
+            if(!data.available){original.textContent='原文表示を利用できません。位置情報を確認してください。';return}
+            for(const [i,line] of data.lines.entries()){
+              const number=data.firstLine+i, row=node('div',number+'  '+line)
+              if(number>=data.locator.startLine&&number<=data.locator.endLine)row.style.background='var(--bar)'
+              original.append(row)
+            }
+            if(data.truncated)original.append(node('p','表示範囲の続きがあります。'))
+          }catch(e){if(selected===selectionSerial&&e.name!=='AbortError')original.textContent=e.message}
+        }
+        c.append(b);tr.append(c,node('td',r.position||(r.locator?.startLine?'L'+r.locator.startLine:r.locator?.page?'p.'+r.locator.page:'位置未確定')),node('td',r.layers[layer.value]||'UNKNOWN'));rows.append(tr)
       }
       next=data.nextOffset;$('[data-prev]').disabled=offset===0;$('[data-next]').disabled=next==null
       $('[data-detail]').textContent=''

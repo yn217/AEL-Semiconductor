@@ -6,6 +6,7 @@ import ai_task_planner as planner
 import source_coverage_ledger as ledger
 from reference_workbench import scope_binding
 from source_coverage_map import TARGET_TYPES
+from security_confidentiality import check_relative_path
 
 LAYERS = ("構造解析", "観点処理", "要求抽出", "根拠対応", "否定判定", "独立Pass",
           "人間承認", "参照解決", "仕様漏れ候補", "矛盾候補", "変更・STALE", "RTL・検証")
@@ -19,7 +20,7 @@ def index(scope):
     with _lock:
         if token in _cache:
             _cache.move_to_end(token)
-            return token, _cache[token]
+            return token, _cache[token][0]
     view = ledger.current_view(scope)
     units = {u["unitRef"]: u for u in scope["units"]}
     entries = {e["entryId"]: e for e in scope["entries"]}
@@ -34,13 +35,53 @@ def index(scope):
                   "L07": r["review"], "L11": "STALE" if r["state"] == "STALE" else "UNKNOWN"}
         rows.append(dict(id=r["entryId"], sourceId=r["sourceId"], unitRef=r["unitRef"],
                          targetType=kind if kind in TARGET_TYPES else None,
-                         position=e.get("sourcePosition"), state=r["state"], disposition=r["disposition"],
+                         position=e.get("sourcePosition"), locator=e.get("locator"), state=r["state"], disposition=r["disposition"],
                          review=r["review"], reasons=r["reasons"], requirements=r["requirementRefs"], layers=layers))
+    covered_docs = {u["sourceId"] for u in scope["units"]}
+    for u in scope["units"]:
+        if u.get("decomposition") != "COMPLETE":
+            rows.append(dict(id="unit:"+u["unitRef"], sourceId=u["sourceId"], unitRef=u["unitRef"],
+                             targetType=None, locator=None, position=None, state="UNPARSED",
+                             disposition="UNKNOWN", review="PENDING", reasons=["UNIT_NOT_DECOMPOSED"],
+                             requirements=[], layers={"L01":u.get("decomposition","UNKNOWN"), "L02":"UNPARSED"}))
+    for d in scope["documents"]:
+        if d["sourceId"] not in covered_docs and d.get("expectedUnitCount") != 0:
+            rows.append(dict(id="document:"+d["sourceId"], sourceId=d["sourceId"], unitRef=None,
+                             targetType="DOCUMENT", locator=None, position=None, state="UNPARSED",
+                             disposition="UNKNOWN", review="PENDING", reasons=["UNIT_SET_UNKNOWN"],
+                             requirements=[], layers={"L01":"UNKNOWN","L02":"UNPARSED"}))
     with _lock:
-        _cache[token] = rows
+        _cache[token] = (rows, {r["id"]: r for r in rows})
         while len(_cache) > 2:
             _cache.popitem(last=False)
     return token, rows
+
+
+def original_window(root, scope, token, entry_id):
+    current, _ = index(scope)
+    if current != token: raise ValueError("map snapshot changed")
+    with _lock:
+        cached = _cache.get(current)
+        row = cached[1].get(entry_id) if cached else None
+    if not row: raise KeyError("map element unavailable")
+    locator = row.get("locator") or {}
+    if locator.get("kind") != "markdown":
+        return dict(available=False, locator=locator, reason="SOURCE_VIEW_UNAVAILABLE")
+    doc = next((d for d in scope["documents"] if d["sourceId"] == row["sourceId"]), None)
+    if not doc or not doc.get("sha256") or not doc.get("relativePath"):
+        raise ValueError("source revision unavailable")
+    first, last = locator.get("startLine"), locator.get("endLine")
+    if type(first) is not int or type(last) is not int or first < 1 or last < first:
+        raise ValueError("invalid source locator")
+    path = check_relative_path(root, doc["relativePath"])
+    import source_index
+    source = source_index.open_source(path)
+    if source.hash != doc["sha256"] or first > source.lines:
+        raise ValueError("source revision changed")
+    start = max(1, first - 3)
+    size = min(source_index.PAGE, last - start + 4)
+    lines = source.read(start, size)
+    return dict(available=True, locator=locator, firstLine=start, lines=lines, truncated=last >= start+len(lines))
 
 
 def page(scope, token=None, source=None, layer="L02", state=None, offset=0, limit=50):
