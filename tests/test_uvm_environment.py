@@ -172,7 +172,7 @@ SNAP, PROF, VRUN = "s" * 64, "p1", "run1"
 
 
 def manifest(**over):
-    base = dict(runId=VRUN, snapshotId=SNAP, profileId=PROF, connectionsObserved=True,
+    base = dict(runId=VRUN, snapshotId=SNAP, profileId=PROF, connectionsObserved=True, connectionsComplete=True,
                 components=[
                     dict(path="uvm_test_top.env", declaredClass="env_pkg.env_env", actualClass="env_pkg.env_env"),
                     dict(path="uvm_test_top.env.agt_a", declaredClass="env_pkg.env_agent", actualClass="env_pkg.env_agent", activeMode="active"),
@@ -187,6 +187,13 @@ def manifest(**over):
 
 
 class UvmEnvironmentViewTests(unittest.TestCase):
+    def test_demo_and_incomplete_connection_evidence_are_not_runtime_facts(self):
+        for flag in (dict(demo=True), dict(status="not_run")):
+            with self.assertRaisesRegex(ValueError, "not execution evidence"):
+                self.runtime(**flag)
+        rt = self.runtime(connectionsComplete=False)
+        self.assertEqual(env.component_detail(self.static, rt, "uvm_test_top.env.lone")["connectionState"], env.UNKNOWN)
+
     @classmethod
     def setUpClass(cls):
         result = uvm.inspect(open_source(ROOT / "tests/fixtures/uvm_env_view_example.sv"))

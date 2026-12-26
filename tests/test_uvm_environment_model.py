@@ -31,6 +31,14 @@ def mutated(fn):
 
 
 class UvmEnvironmentModelTest(unittest.TestCase):
+    def test_runtime_identity_and_evidence_quality(self):
+        self.assertTrue(mutated(lambda d: d['runtimeComponents'][1].update(pathSegments=['env', 'a0'])))
+        self.assertEqual(mutated(lambda d: d['runtimeComponents'][1].update(pathSegments=['env', 'a0'], runId='run2')), [])
+        self.assertTrue(mutated(lambda d: d['constructionCandidates'][0].update(quality='observed')))
+        self.assertTrue(mutated(lambda d: d['runtimeComponents'][0].update(quality='static')))
+        self.assertTrue(mutated(lambda d: d['tlmConnections'][0].update(quality='observed')))
+        self.assertEqual(mutated(lambda d: d['tlmConnections'][0].update(quality='observed', observedRunRef='run1')), [])
+
     def test_valid_document_with_two_instances_of_one_class(self):
         self.assertEqual(check(DOC), [])
         self.assertEqual(check({}), [])

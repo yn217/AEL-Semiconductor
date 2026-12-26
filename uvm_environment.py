@@ -220,7 +220,8 @@ def analyze(inventory, source_text, manifest=None, run_id=None, required_monitor
         if g["fieldName"] is None:
             candidates["config"].append(dict(span=g["span"], fieldName=None, setSpans=[], status="unknown"))
             continue
-        matching = [s for s in sets if s["fieldName"] == g["fieldName"]]
+        matching = [s for s in sets if s["fieldName"] == g["fieldName"]
+                    and (not s["valueType"] or not g["valueType"] or s["valueType"] == g["valueType"])]
         dynamic = [s for s in sets if s["fieldName"] is None]
         status = "unknown" if dynamic or not matching else "unique" if len(matching) == 1 else "candidates"
         candidates["config"].append(dict(span=g["span"], fieldName=g["fieldName"],
@@ -270,8 +271,11 @@ def analyze(inventory, source_text, manifest=None, run_id=None, required_monitor
                                     reason="no manifest observation for this run"))
         elif mon not in observed:
             diagnostics.append(dict(kind="required_monitor_unobserved", monitor=mon, status="error", runId=manifest["runId"]))
-        static_hit = any(mon in (c["fromExpr"] + " " + c["toExpr"]) for c in connects)
-        manifest_hit = any(mon in (str(c.get("from", "")) + " " + str(c.get("to", ""))) for c in m_connections)
+        def endpoint_has_monitor(endpoint):
+            return isinstance(endpoint, str) and (endpoint == mon or endpoint.startswith(mon + ".")
+                                                 or ("." + mon + ".") in ("." + endpoint + "."))
+        static_hit = any(endpoint_has_monitor(c[k]) for c in connects for k in ("fromExpr", "toExpr"))
+        manifest_hit = any(endpoint_has_monitor(c.get(k)) for c in m_connections for k in ("from", "to"))
         if manifest_hit or static_hit:
             continue
         complete = manifest_used and manifest.get("connectionsComplete") is True
@@ -401,6 +405,8 @@ def _run_facts(run, profile):
                            expected=profile, actual=run.get("profile"))]
     if not run.get("runId"):
         return None, [dict(code="run_without_id")]
+    if run.get("status") == "not_run" or run.get("demo") is True:
+        return None, [dict(code="run_not_executed", runId=run["runId"])]
     return run, []
 
 
@@ -490,8 +496,15 @@ def link_pattern(pattern, checkpoints):
     need = pattern.get("requiredCheckpoints") or []
     if not need:
         return _unknown("pattern lists no checkpoints" + ("; sequence name match ignored" if pattern.get("sequenceName") else ""))
-    by = {c["checkpoint"]: c for c in checkpoints}
-    states = {n: by.get(n, _unknown("checkpoint absent"))["status"] for n in need}
+    by = {}
+    for c in checkpoints:
+        by.setdefault(c["checkpoint"], []).append(c)
+    states = {}
+    for n in need:
+        matches = by.get(n, [])
+        if pattern.get("component"):
+            matches = [c for c in matches if c.get("component") == pattern["component"]]
+        states[n] = matches[0]["status"] if len(matches) == 1 else "unknown"
     if all(s == "observed" for s in states.values()):
         return dict(status="observed", checkpoints=states)
     return dict(status="unverified" if any(s != "unknown" for s in states.values()) else "unknown", checkpoints=states)
@@ -571,6 +584,8 @@ def build_runtime(static, manifest, run_id, snapshot_id, profile_id):
         raise ValueError("run selection required for runtime information")
     if not isinstance(manifest, dict):
         raise ValueError("run manifest required")
+    if manifest.get("status") == "not_run" or manifest.get("demo") is True:
+        raise ValueError("manifest is not execution evidence")
     for key, want in (("runId", run_id), ("snapshotId", snapshot_id), ("profileId", profile_id)):
         if manifest.get(key) != want:
             raise ValueError("manifest %s does not match selection" % key)
@@ -597,6 +612,7 @@ def build_runtime(static, manifest, run_id, snapshot_id, profile_id):
             connections.append(dict(fromPort=src or UNKNOWN, toPort=dst or UNKNOWN, status="unresolved", candidates=cands))
     return dict(runId=run_id, snapshotId=snapshot_id, profileId=profile_id, components=components,
                 connections=connections, connectionsObserved=observed,
+                connectionsComplete=observed and manifest.get("connectionsComplete") is True,
                 checkpoints=[dict(c) for c in manifest.get("checkpoints", []) if c.get("path") in seen])
 
 
@@ -612,9 +628,11 @@ def component_detail(static, runtime, path):
     if mine:
         link = "observed" if all(c["status"] == "observed" for c in mine) else "unresolved"
     else:
-        link = "missing" if runtime["connectionsObserved"] else UNKNOWN
+        link = "missing" if runtime.get("connectionsComplete") else UNKNOWN
     return dict(path=path, declaredClass=comp["declaredClass"], actualClass=comp["actualClass"],
                 overridden=comp["overridden"], activeMode=comp["activeMode"],
                 phases=cls["phases"] if cls else [], connections=mine, connectionState=link,
                 checkpoints=[c for c in runtime["checkpoints"] if c["path"] == path],
-                source=cls["span"] if cls else None)
+                source=cls["span"] if cls else None,
+                actualSource=static["classes"].get(comp["actualClass"], {}).get("span"),
+                actualPhases=static["classes"].get(comp["actualClass"], {}).get("phases", []))

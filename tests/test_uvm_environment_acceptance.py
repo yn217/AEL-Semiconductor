@@ -128,6 +128,17 @@ class UvmDetailAcceptance(unittest.TestCase):
         self.assertEqual(diags(unobs, "required_monitor_unobserved")[0]["status"], "error")
         self.assertEqual(diags(unobs, "monitor_unconnected"), [])
 
+    def test_monitor_name_is_a_path_segment_not_a_substring(self):
+        text = FIXTURE.replace("m.ap.connect(s.imp);", "m10.ap.connect(s.imp);")
+        result = run(text, required_monitors=["m"])
+        self.assertEqual(diags(result, "monitor_connection_unknown")[0]["monitor"], "m")
+
+    def test_config_type_mismatch_is_not_a_candidate(self):
+        text = FIXTURE.replace('uvm_config_db#(int)::get(this, "", "mode", mode)',
+                               'uvm_config_db#(string)::get(this, "", "mode", mode)')
+        candidate = next(c for c in run(text)["candidates"]["config"] if c["fieldName"] == "mode")
+        self.assertEqual((candidate["status"], candidate["setSpans"]), ("unknown", []))
+
     def test_d05_checker_comparison_and_sequence_stimulus_linked_separately(self):
         r = run()
         self.assertEqual([s["span"]["startLine"] for s in r["spans"]["connect"]], [CONNECT_LINE])
@@ -174,10 +185,22 @@ class UvmAcceptance(unittest.TestCase):
                    manifest=manifest(observedMonitors=["m"], reachedCheckers=[]), run_id="r1")
         self.assertEqual({d["kind"]: d["status"] for d in seen["diagnostics"]}, {"checker_not_reached": "error"})
 
-    @unittest.expectedFailure
     def test_at03_bidirectional_navigation(self):
-        r = run()
-        self.assertIn("navigation", r, "no source/code/evidence bidirectional links are produced")
+        import uvm_environment_view as view
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "env.sv"
+            p.write_text(FIXTURE, encoding="utf8")
+            items = uvm.inspect(open_source(p))["items"]
+        mf = dict(runId="r1", snapshotId="s1", profileId="p1",
+                  components=[dict(path="top.env.d0", declaredClass="p.drv", actualClass="p.drv2")],
+                  checkpoints=[dict(path="top.env.d0", checkpointId="CP1", specAnchor="REQ1", evidenceRef="EV1",
+                                    sourceSpan=dict(startLine=27, endLine=27))])
+        nav = view.read_view("s1", "p1", "ART", items, "r1", mf)["runtime"]["navigation"]["byRef"]
+        for ref in ("component:top.env.d0", "class:p.drv", "class:p.drv2", "checkpoint:CP1", "REQ1", "EV1", "code:CP1"):
+            self.assertIn(ref, nav)
+            for edge in nav[ref]:
+                self.assertIn(edge, nav[edge["fromRef"]])
+                self.assertIn(edge, nav[edge["toRef"]])
 
     def test_at04_different_snapshot_or_profile_not_mixed(self):
         m = manifest("r1", snapshotId="s2", profile="p2", components=[dict(path="a", declaredClass="drv")])

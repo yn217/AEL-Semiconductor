@@ -32,6 +32,19 @@ def check(doc):
                 problems.append(f"{key} {item['id']}: declaredClassRef {item['declaredClassRef']!r} is not a static class")
             if item.get('actualClassRef') not in (None, *classes):
                 problems.append(f"{key} {item['id']}: actualClassRef is not a static class")
+            if key == 'constructionCandidates' and item['quality'] == 'observed':
+                problems.append(f"{key} {item['id']}: static construction cannot be observed runtime evidence")
+            if key == 'runtimeComponents' and item['quality'] == 'static':
+                problems.append(f"{key} {item['id']}: static candidate cannot be a runtime component")
+    paths = set()
+    for item in doc.get('runtimeComponents', ()):
+        key = (item['runId'], tuple(item['pathSegments']))
+        if key in paths:
+            problems.append(f"runtimeComponents {item['id']}: duplicate path in run {item['runId']!r}")
+        paths.add(key)
+    for item in doc.get('tlmConnections', ()):
+        if item['quality'] == 'observed' and not item.get('observedRunRef'):
+            problems.append(f"tlmConnections {item['connectAnchor']}: observed connection requires observedRunRef")
     return problems
 
 
