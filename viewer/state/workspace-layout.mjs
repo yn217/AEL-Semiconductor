@@ -77,6 +77,40 @@ export function switchSinglePane(state,target){
 
 export const LAYOUT_SAVE_DEBOUNCE_MS=300
 
+const identifier=v=>typeof v==='string'&&/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,199}$/.test(v)
+const nonnegative=v=>Number.isSafeInteger(v)&&v>=0
+export const workspaceStorageKey=(project,profile)=>
+  'sael:workspace:v1:'+encodeURIComponent(project)+':'+encodeURIComponent(profile)
+
+// Persist only navigation metadata. Source text and arbitrary settings are never included.
+export function workspaceMetadata(input,context){
+  if(!input||input.formatVersion!==1||!context||!identifier(context.projectId)||
+    !identifier(context.profileId)||!identifier(context.snapshotId))return {status:'invalid'}
+  if(input.projectId!==context.projectId||input.context?.profileId!==context.profileId)return {status:'foreign'}
+  if(input.context?.snapshotId!==context.snapshotId)return {status:'unavailable'}
+  const ratios=input.paneRatios
+  if(!Array.isArray(ratios)||ratios.length!==2||ratios.some(v=>!finite(v)||v<=0||v>=100)||
+    Math.abs(ratios[0]+ratios[1]-100)>0.01)return {status:'invalid'}
+  if(!Array.isArray(input.panes)||input.panes.length!==2)return {status:'invalid'}
+  const panes=input.panes.map((p,i)=>({id:i?'right':'left',
+    artifactId:identifier(p?.artifactId)?p.artifactId:null,
+    pinned:p?.pinned===true,follow:p?.follow===true,manual:p?.manual===true,
+    viewState:{scrollTop:nonnegative(p?.viewState?.scrollTop)?p.viewState.scrollTop:0}}))
+  return {status:'ok',state:{formatVersion:1,projectId:context.projectId,
+    context:{snapshotId:context.snapshotId,profileId:context.profileId},paneRatios:[...ratios],panes,
+    layoutMode:input.layoutMode==='stacked'?'stacked':'split',
+    rightKind:['rtl','pattern','sva','test','evidence','impact'].includes(input.rightKind)?input.rightKind:'rtl',
+    selectionId:identifier(input.selectionId)?input.selectionId:null,
+    navigatorState:{collapsed:input.navigatorState?.collapsed===true}}}
+}
+
+export function readWorkspaceMetadata(storage,context){
+  try{
+    const raw=storage.getItem(workspaceStorageKey(context.projectId,context.profileId))
+    return raw===null?{status:'missing'}:workspaceMetadata(JSON.parse(raw),context)
+  }catch{return {status:'invalid'}}
+}
+
 // Writes pending layout values; a failed write keeps the stored value untouched and reports it.
 export function createLayoutSaver(storage,onFailure,delay=LAYOUT_SAVE_DEBOUNCE_MS){
   const pending=new Map()
