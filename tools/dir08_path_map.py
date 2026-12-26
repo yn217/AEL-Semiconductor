@@ -31,8 +31,9 @@ def move_map():
         moves["viewer/" + old] = ("viewer/" + new, "DIR-04")
     for e in _load("contracts/LEDGER.json")["entries"]:
         moves[e["legacy_path"]] = (e["path"], "DIR-05")
-    for e in _load("inventory/dir06-test-moves.json")["entries"]:
-        moves["tests/" + e["old_path"]] = ("tests/" + e["new_path"], "DIR-06")
+    for ledger in ("inventory/dir06-test-moves.json", "inventory/dir06-followup-moves.json"):
+        for e in _load(ledger)["entries"]:
+            moves["tests/" + e["old_path"]] = ("tests/" + e["new_path"], "DIR-06")
     return moves
 
 

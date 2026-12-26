@@ -69,6 +69,8 @@ STAGES = [
     ("browser-e2e", "browser", [PY, "tests/browser_three_pane.py"], need_browser),
     ("ledger-dir", "ledger", unittest_file("test_dir_inventory.py"), None),
     ("ledger-path-map", "ledger", unittest_file("test_dir08_path_map.py"), None),
+    ("ledger-dir06-followup", "ledger", [PY, "-m", "tools.dir06_followup_check"], None),
+    ("unit-dir06-followup", "unit", [PY, "-m", "unittest", "discover", "-s", "tests/unit"], None),
     ("ledger-management", "ledger", [PY, "tools/build_progress_ledger.py", "--check"], None),
 ]
 
