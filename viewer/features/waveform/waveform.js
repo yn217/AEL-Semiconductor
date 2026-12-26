@@ -1,5 +1,5 @@
 import {request as fetch} from '../../services/connection.mjs'
-import {valueAt,signalEvents} from './waveform-values.mjs'
+import {createWaveCursorReader,signalEvents} from './waveform-values.mjs'
 import {moveWindow,zoomWindow,waveTickAt} from './wave-window.mjs'
 import {formatWaveValue} from './wave-radix.mjs'
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
@@ -43,6 +43,9 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const canvas=panel.querySelector('canvas'), ctx=canvas.getContext('2d')
   let cursorGeometry=null
   const renderSignal=createWaveRenderCache()
+  const cursorValue=createWaveCursorReader(), formattedValues=new WeakMap()
+  const cursorTick=document.createElement('span'), cursorValues=document.createElement('span')
+  let cursorSummary=null, cursorWave=null
   const select=$('file'), chosen=new Map()
   const headers={'X-SAEL-Session':snapshot.session||''}
   let generation=0, current=null, wave=null, rawWave=null, offset=0, search='', cursor=null, pendingSignalId=null, pendingSignalName=null
@@ -203,7 +206,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       }
       chips.append(row)
     }
-    if(!chosen.size){draw();$('links').replaceChildren();return}
+    if(!chosen.size){pendingCursor=null;draw();$('links').replaceChildren();return}
     const start=$('start').value,end=$('end').value
     if(!/^\d{1,19}$/.test(start)||!/^\d{1,19}$/.test(end)||BigInt(start)>BigInt(end)){
       $('status').textContent='有効な tick 区間を指定してください。';return
@@ -221,7 +224,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   }
   function applyWindow(range){
     $('start').value=String(range[0]);$('end').value=String(range[1]);$('end').dataset.edited='yes'
-    updateWindowControls();loadWave()
+    updateWindowControls();loadWave(true)
   }
   function reset(initial=null){
     stopPolling();chosen.clear();slices.clear();wave=null;rawWave=null;current=null;cursor=null;pendingCursor=null;offset=0;search=''
@@ -235,6 +238,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     else $('status').textContent='プロファイルに登録済みの VCD がありません。'
   }
   function draw(){
+    $('cursor').setAttribute('aria-live','polite')
     canvas.onclick=null
     canvas.onpointerdown=canvas.onpointermove=canvas.onpointerup=canvas.onpointercancel=null
     cursorGeometry=null
@@ -336,6 +340,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       if(e.button!==0)return
       left=canvas.getBoundingClientRect().left
       if(e.clientX-left<label)return
+      $('cursor').setAttribute('aria-live','off')
       pointer=e.pointerId;canvas.setPointerCapture(pointer);selectAt(e.clientX)
     }
     canvas.onpointermove=e=>{
@@ -352,8 +357,11 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     canvas.onpointerup=e=>{
       if(e.pointerId!==pointer)return
       selectAt(e.clientX);pointer=null;pending=null
+      $('cursor').setAttribute('aria-live','polite')
     }
-    canvas.onpointercancel=()=>{pointer=null;pending=null}
+    canvas.onpointercancel=()=>{
+      pointer=null;pending=null;$('cursor').setAttribute('aria-live','polite')
+    }
     const links=$('links');links.replaceChildren()
     for(const signal of wave.signals){
       const name=signal.name.split('.').pop().replace(/\[.*$/, '')
@@ -394,8 +402,26 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     $('add-marker').disabled=false
     $('add-expected').disabled=!chosen.size
     $('tick').value=String(tick)
-    $('cursor').textContent='tick '+tick+' · '+wave.signals.map(s=>
-      s.name+'='+formatWaveValue(valueAt(s,tick),s.width,$('radix').value)).join(' · ')
+    const status=$('cursor'), radix=$('radix').value
+    let changed=cursorWave!==wave
+    cursorWave=wave
+    for(const signal of wave.signals){
+      const value=cursorValue(signal,tick)
+      let formatted=formattedValues.get(signal)
+      if(!formatted||formatted.value!==value||formatted.radix!==radix){
+        formatted={value,radix,label:signal.name+'='+formatWaveValue(value,signal.width,radix)}
+        formattedValues.set(signal,formatted);changed=true
+      }
+    }
+    const attached=cursorTick.parentNode===status&&cursorValues.parentNode===status
+    if(!attached)status.replaceChildren(cursorTick,cursorValues)
+    const tickText='tick '+tick
+    if(cursorTick.textContent!==tickText)cursorTick.textContent=tickText
+    if(changed||!attached||cursorSummary===null){
+      const text=' · '+wave.signals.map(signal=>formattedValues.get(signal).label).join(' · ')
+      if(text!==cursorSummary||!attached)cursorValues.textContent=text
+      cursorSummary=text
+    }
     updateCursorControls()
     paintCursor()
   }
@@ -438,7 +464,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   },200)}
   $('start').oninput=updateWindowControls
   $('end').oninput=()=>{$('end').dataset.edited='yes';updateWindowControls()}
-  $('window').onsubmit=e=>{e.preventDefault();loadWave()}
+  $('window').onsubmit=e=>{e.preventDefault();loadWave(true)}
   $('radix').onchange=draw
   $('wave-table').ontoggle=draw
   $('cursor-form').onsubmit=e=>{

@@ -70,6 +70,25 @@
   {"old_path": "source_evidence_links.py", "new_path": "src/sael/source/source_evidence_links.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
   {"old_path": "source_identity_view.py", "new_path": "src/sael/source/source_identity_view.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
   {"old_path": "source_archive.py", "new_path": "src/sael/source/source_archive.py", "old_path_now": "compat-wrapper", "subpackage": "source"}
+,
+  {"old_path": "source_diff.py", "new_path": "src/sael/source/source_diff.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "source_preview.py", "new_path": "src/sael/source/source_preview.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "source_inventory.py", "new_path": "src/sael/source/source_inventory.py", "old_path_now": "compat-wrapper", "subpackage": "source"}
+,
+  {"old_path": "coverage_adapter.py", "new_path": "src/sael/verification/coverage_adapter.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "coverage_dashboard_model.py", "new_path": "src/sael/verification/coverage_dashboard_model.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "coverage_delta.py", "new_path": "src/sael/verification/coverage_delta.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "coverage_drilldown.py", "new_path": "src/sael/verification/coverage_drilldown.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "coverage_metrics.py", "new_path": "src/sael/verification/coverage_metrics.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "coverage_resolution.py", "new_path": "src/sael/verification/coverage_resolution.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "coverage_set_model.py", "new_path": "src/sael/verification/coverage_set_model.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "formal_check_coverage.py", "new_path": "src/sael/verification/formal_check_coverage.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "formal_query_model.py", "new_path": "src/sael/verification/formal_query_model.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "formal_report.py", "new_path": "src/sael/verification/formal_report.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "formal_translation_audit.py", "new_path": "src/sael/verification/formal_translation_audit.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "formal_verification_model.py", "new_path": "src/sael/verification/formal_verification_model.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "formal_verification_view.py", "new_path": "src/sael/verification/formal_verification_view.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "formal_workbench_gateway.py", "new_path": "src/sael/verification/formal_workbench_gateway.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }

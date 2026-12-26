@@ -1,6 +1,7 @@
 """Viewer source layout. Public URLs: every file under its new path, plus legacy flat URLs."""
 # legacy flat file name -> new path under viewer/ (the move ledger for DIR-04)
 MOVED = {
+    "review-draft-history.mjs": "services/review-draft-history.mjs",
     "review-evidence-checklist.mjs": "services/review-evidence-checklist.mjs",
     "result-evidence-audit.mjs": "features/verification-plan/result-evidence-audit.mjs",
     "external-integration.mjs": "features/external-integration.mjs",

@@ -11,6 +11,36 @@ export function valueAt(signal,tick) {
   return lo?changes[lo-1][1]:signal.initial
 }
 
+// Cursor motion usually stays within the same sparse transition interval.
+// Cache that interval per immutable response signal; jumps still use binary
+// search and never walk transitions from the beginning of a trace.
+export function createWaveCursorReader(){
+  const intervals=new WeakMap()
+  return (signal,tick)=>{
+    const cached=intervals.get(signal)
+    if(cached&&(cached.from===null||tick>=cached.from)&&(cached.until===null||tick<cached.until))
+      return cached.value
+    const cutoff=signal.validBefore==null?null:BigInt(signal.validBefore)
+    if(cutoff!==null&&tick>=cutoff){
+      intervals.set(signal,{from:cutoff,until:null,value:null})
+      return null
+    }
+    const changes=signal.changes
+    let lo=0,hi=changes.length
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2)
+      if(BigInt(changes[mid][0])<=tick)lo=mid+1
+      else hi=mid
+    }
+    const from=lo?BigInt(changes[lo-1][0]):null
+    let until=lo<changes.length?BigInt(changes[lo][0]):null
+    if(cutoff!==null&&(until===null||cutoff<until))until=cutoff
+    const value=lo?changes[lo-1][1]:signal.initial
+    intervals.set(signal,{from,until,value})
+    return value
+  }
+}
+
 // Stop drawing at the first omitted event, including when multiple changes
 // share the same tick. The remainder of the window is unknown.
 export function signalEvents(signal,start,end){

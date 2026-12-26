@@ -103,7 +103,7 @@ class AggregateTests(unittest.TestCase):
     def test_empty_or_unreasoned_results_are_not_complete_dispositions(self):
         entries = [entry('E1', disp='EXTRACTED', requirementRefs=[]), entry('E2', disp='NO_REQUIREMENT'),
                    entry('E3', disp='NOT_APPLICABLE', reason='hdr', sourcePosition='p1', review='APPROVED')]
-        s = scope([unit('P1')], entries)
+        s = scope([unit('P1', count=3)], entries)
         got = aggregate(s)
         self.assertEqual((got['sourceDisposition']['UNKNOWN'], got['sourceDisposition']['NOT_APPLICABLE']), (2, 1))
         cats = {i['ref']: i['category'] for i in find_unprocessed(s)['items']}
@@ -113,7 +113,7 @@ class AggregateTests(unittest.TestCase):
         entries = [entry('E1', disp='NO_REQUIREMENT', reason='r', sourcePosition='p'), entry('E2', disp='UNCERTAIN'),
                    entry('E3', disp='CONFLICT'),
                    entry('E4', inputDigest='new', resultInputDigest='old', review='APPROVED')]
-        s = scope([unit('P1')], entries)
+        s = scope([unit('P1', count=4)], entries)
         got = aggregate(s)
         self.assertEqual(got['sourceProcessing']['byState']['STALE'], 1)
         self.assertEqual(got['sourceReview']['numerator'], 0)
@@ -125,7 +125,7 @@ class AggregateTests(unittest.TestCase):
                    entry('E2', contextDigest='fn-new', resultContextDigest='fn-old', review='APPROVED'),
                    entry('E3', contextDigest='fn-1', resultContextDigest='fn-1', review='APPROVED'),
                    entry('E4', revisionId='REV-A', currentRevisionId='REV-A')]
-        s = scope([unit('P1')], entries)
+        s = scope([unit('P1', count=4)], entries)
         got = aggregate(s)
         self.assertEqual(got['details']['byState']['STALE'], ['E1', 'E2'])
         self.assertEqual(got['details']['byState']['COMPLETE'], ['E3', 'E4'])
