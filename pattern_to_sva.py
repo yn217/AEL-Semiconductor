@@ -83,6 +83,10 @@ def convert(pattern, bindings):
         if not isinstance(pre, list) or any(p not in known_pre for p in pre):
             reject(unsupported, "preconditionRefs do not resolve in the pattern")
             continue
+        required_pre = set(cp.get('preconditionRefs', known_pre))
+        if not required_pre <= set(pre):
+            reject(needs_input, "precondition binding is incomplete")
+            continue
         seen.add(label)
         if b.get("resetSignal"):
             ante = f"{b['resetSignal']} && {ante}"

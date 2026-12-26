@@ -12,6 +12,7 @@ import sva_assertion as timing
 
 PATTERN = json.loads((ROOT / "examples/sync_fifo/.sael/patterns/VP-FIFO-003-03.json").read_text(encoding="utf8"))
 BIND = {"clock": "clk", "resetSignal": "rst_n", "offset": 0, "inputsStable": True,
+        "preconditionRefs": ["PRE-01"],
         "antecedent": [{"signal": "full", "value": 1}, {"signal": "wr_en", "value": 1},
                        {"signal": "rd_en", "value": 1}],
         "sourceAnchorRefs": ["A-FIFO-003"]}
@@ -20,6 +21,11 @@ B4 = dict(BIND, result=[{"signal": "rd_accept", "value": 1}])
 
 
 class PatternToSvaTests(unittest.TestCase):
+    def test_missing_precondition_binding_is_not_a_draft(self):
+        r = conv.convert(PATTERN, {"CP-01": dict(B1, preconditionRefs=[])})
+        self.assertEqual(r['artifacts'], [])
+        self.assertIn('precondition', r['needsInput'][0]['reason'])
+
     def test_normal_conversion_keeps_ids_and_marks_gaps(self):
         r = conv.convert(PATTERN, {"CP-01": B1, "CP-04": B4})
         self.assertEqual(r["status"], "partial")
@@ -79,7 +85,8 @@ class PatternToSvaTests(unittest.TestCase):
         s1, s4 = (a["sourceMap"] for a in r["artifacts"])
         self.assertEqual(s1["observationRefs"], ["wr_accept"])
         self.assertEqual(s4["observationRefs"], ["wr_accept", "rd_accept"])
-        self.assertEqual((s1["checkpointPreconditionRefs"], s1["preconditionsMappedPerCheckpoint"]), ([], False))
+        self.assertEqual((s1["checkpointPreconditionRefs"], s1["preconditionsMappedPerCheckpoint"]),
+                         (["PRE-01"], True))
         self.assertEqual((s4["checkpointPreconditionRefs"], s4["preconditionsMappedPerCheckpoint"]),
                          (["PRE-01"], True))
 

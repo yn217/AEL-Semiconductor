@@ -108,6 +108,9 @@ def convert(pattern, bindings):
         if bad_pre:
             reject(unsupported, "preconditionRefs do not resolve: " + ",".join(map(str, bad_pre)))
             continue
+        if not set(cp.get('preconditionRefs', pre_ids)) <= set(pre):
+            reject(needs_input, "precondition binding is incomplete")
+            continue
         if not obs or not all(_ident(o) for o in obs):
             reject(unsupported, "observables missing or not identifiers")
             continue

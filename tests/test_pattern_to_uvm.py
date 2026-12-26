@@ -12,7 +12,7 @@ PATTERN = json.loads((ROOT / "examples/sync_fifo/.sael/patterns/VP-FIFO-003-03.j
 B = {"itemType": "fifo_item", "vifType": "fifo_if",
      "stimulus": {"ST-01": {"assignments": [{"signal": "wr_en", "value": 1}, {"signal": "rd_en", "value": 1}]}},
      "checkpoints": {"CP-01": {"preconditionRefs": ["PRE-01"], "sourceAnchorRefs": ["A-FIFO-003"]},
-                     "CP-04": {}}}
+                     "CP-04": {"preconditionRefs": ["PRE-01"]}}}
 
 
 def roles(r):
@@ -20,6 +20,13 @@ def roles(r):
 
 
 class PatternToUvmTests(unittest.TestCase):
+    def test_missing_precondition_binding_is_explicit(self):
+        b = copy.deepcopy(B)
+        b['checkpoints']['CP-01']['preconditionRefs'] = []
+        r = uvm.convert(PATTERN, b)
+        self.assertNotIn('mon_CP_01', roles(r))
+        self.assertTrue(any(x.get('checkpointRef') == 'CP-01' for x in r['needsInput']))
+
     def test_normal_conversion_keeps_ids_and_marks_gaps(self):
         r = uvm.convert(PATTERN, B)
         a = roles(r)
