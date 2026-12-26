@@ -67,8 +67,27 @@ def build(inventory, structures, identities, *, scope_id, project, snapshot, pro
             issues.append(dict(documentId=did, reason='UNIT_SET_UNKNOWN'))
         grouped = {str(u): [] for u in expected}
         unknown = set()
+        chapters = {}
         if valid:
             from spec_inventory import MD_BLOCK_LINES
+            by_local = {e['localId']: e for e in structure.get('elements', [])}
+            def chapter_for(local):
+                trail, seen = [], set()
+                while local and local not in chapters and local not in seen:
+                    seen.add(local)
+                    item = by_local.get(local)
+                    if not item:
+                        break
+                    if item['kind'] == 'SECTION':
+                        ident = identities.get(did, {}).get(local, {})
+                        chapters[local] = ident.get('sourceId') or did + ':' + local
+                        break
+                    trail.append(local)
+                    local = item.get('parentLocalId')
+                chapter = chapters.get(local)
+                for key in trail:
+                    chapters[key] = chapter
+                return chapter
             for e in structure.get('elements', []):
                 if e['kind'] in CONTAINERS or (e['kind'] == 'SECTION' and not e.get('text')):
                     continue
@@ -103,8 +122,11 @@ def build(inventory, structures, identities, *, scope_id, project, snapshot, pro
                 'md': 'markdown-range'}.get(fmt, 'unknown'), decomposition='COMPLETE' if complete else 'PARTIAL',
                 elementCount=len(rows) if complete else None))
             for e, ident in rows:
+                chapter = chapter_for(e['localId'])
                 entries.append(dict(entryId=ident['occurrenceId'], sourceId=did, unitRef=ref,
                     elementId=ident['sourceId'], occurrenceId=ident['occurrenceId'], locator=e['locator'],
+                    **({'chapter': chapter} if chapter else {}),
+                    **({'ip': doc['ipId']} if doc.get('ipId') else {}),
                     processingRole='PRIMARY', processingState='PENDING', disposition='UNKNOWN', reviewState='PENDING'))
     scope = dict(coverageScopeId=scope_id, projectId=project, snapshotId=snapshot, profileId=profile,
                  inventoryDigest=ledger._digest([docs, inventory.get('discovery', []),

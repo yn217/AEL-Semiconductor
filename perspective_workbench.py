@@ -90,7 +90,7 @@ def summarize(db, key, digest, occurrences, library):
                 requirementCount=len(requirements), perPerspective=counts)
 
 
-def page(db, scope, offset=0, limit=50, perspective=None):
+def page(db, scope, offset=0, limit=50, perspective=None, chapter=None, ip=None, state=None):
     if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
         raise ValueError('invalid page')
     key = (scope['coverageScopeId'], scope['generation'])
@@ -112,14 +112,41 @@ def page(db, scope, offset=0, limit=50, perspective=None):
                          (*key, digest)).fetchone()
         if row:
             summary = json.loads(row[0])
-    occurrences = primary(scope)
-    total = len(occurrences) * len(perspectives)
+    all_occurrences = primary(scope)
+    occurrences = [e for e in all_occurrences if (not chapter or e.get('chapter') == chapter)
+                   and (not ip or e.get('ip') == ip)]
+    facets = dict(chapters=sorted({e['chapter'] for e in all_occurrences if e.get('chapter')}),
+                  ips=sorted({e['ip'] for e in all_occurrences if e.get('ip')}))
+    review_states = {'REVIEW_' + s for s in model.REVIEW_STATES}
+    if state and state not in set(model.STATES) | review_states:
+        raise ValueError('unknown state')
+    width = len(perspectives)
+    filtered_expected = len(occurrences) * width
+    indices = None
+    if state:
+        # Missing obligations are implicit. Read only the latest recorded attempts.
+        positions = {e['occurrenceId']: i for i, e in enumerate(occurrences)}
+        columns = {p['perspectiveId']: (i, p['revision']) for i, p in enumerate(perspectives)}
+        recorded = {}
+        if db is not None:
+            query = '''SELECT r.occurrence,r.perspective,r.revision,r.body FROM results r JOIN
+                (SELECT occurrence,perspective,revision,MAX(attempt) AS attempt FROM results
+                 WHERE scope=? AND generation=? AND library=? GROUP BY occurrence,perspective,revision) latest
+                USING(occurrence,perspective,revision,attempt)
+                WHERE r.scope=? AND r.generation=? AND r.library=?'''
+            for oid, pid, revision, body in db.execute(query, (*key, digest, *key, digest)):
+                if oid in positions and pid in columns and columns[pid][1] == revision:
+                    result = json.loads(body)
+                    recorded[positions[oid] * width + columns[pid][0]] = (
+                        'REVIEW_' + result['reviewState'] if state in review_states else result['disposition'])
+        indices = [i for i in range(filtered_expected) if recorded.get(i, 'UNPROCESSED') == state]
+    total = len(indices) if indices is not None else filtered_expected
+    visible = (indices[offset:offset+limit] if indices is not None else
+               range(offset, min(offset+limit, total)))
     rows = []
     latest = {}
-    if db is not None and offset < total:
-        width = len(perspectives)
-        selected = occurrences[offset // width:min(len(occurrences), (offset + limit - 1) // width + 1)]
-        ids = [e['occurrenceId'] for e in selected]
+    if db is not None and visible:
+        ids = sorted({occurrences[i // width]['occurrenceId'] for i in visible})
         marks = ','.join('?' for _ in ids)
         query = ('''SELECT r.occurrence,r.perspective,r.revision,r.body FROM results r JOIN
             (SELECT occurrence,perspective,revision,MAX(attempt) AS attempt FROM results
@@ -129,7 +156,7 @@ def page(db, scope, offset=0, limit=50, perspective=None):
             WHERE r.scope=? AND r.generation=? AND r.library=?''')
         for occ, pid, revision, body in db.execute(query, (*key, digest, *ids, *key, digest)):
             latest[(occ, pid, revision)] = body
-    for i in range(offset, min(offset + limit, total)):
+    for i in visible:
         e = occurrences[i // len(perspectives)]
         p = perspectives[i % len(perspectives)]
         result = None
@@ -139,12 +166,15 @@ def page(db, scope, offset=0, limit=50, perspective=None):
         rows.append(dict(occurrenceId=e['occurrenceId'], sourceId=e['sourceId'], locator=e.get('locator'),
                          perspectiveId=p['perspectiveId'], question=p['question'], result=result))
     return dict(items=rows, total=total, nextOffset=offset + limit if offset + limit < total else None,
+                overallExpected=model.expected_count(len(all_occurrences), library), filteredExpected=filtered_expected,
+                facets=facets,
                 expected=model.expected_count(len(occurrences), library), libraryDigest=digest, summary=summary,
                 perspectives=[dict(id=p['perspectiveId'], name=p['name']) for p in model.active_perspectives(library)],
                 provisional=scope.get('denominatorState') != 'FIXED' or bool(scope.get('denominatorIssues')))
 
 
-def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=50, perspective=None):
+def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=50, perspective=None,
+                   chapter=None, ip=None, state=None):
     import security_confidentiality
     paths = []
     for name in ('.sael/coverage/source.sqlite3', '.sael/coverage/perspectives.sqlite3'):
@@ -162,7 +192,7 @@ def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=50, p
             return dict(available=True, scopes=scopes)
         if paths[1].exists():
             db = sqlite3.connect(paths[1].resolve().as_uri() + '?mode=ro', uri=True)
-        return dict(available=True, scopes=scopes, **page(db, scope, offset, limit, perspective))
+        return dict(available=True, scopes=scopes, **page(db, scope, offset, limit, perspective, chapter, ip, state))
     finally:
         if db:
             db.close()

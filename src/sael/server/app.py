@@ -3351,9 +3351,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid IP scope manifest or query")
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/perspective-workbench":
-            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=5)
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=8)
             params = dict(pairs)
-            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "offset", "limit", "perspective"}:
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "offset", "limit", "perspective", "chapter", "ip", "state"}:
                 return self.error(400, "Invalid perspective query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
@@ -3361,7 +3361,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 data = perspective_workbench.workbench_page(self.state.project, params["snapshot"],
                     self.state.versions[0].profile, params.get("scope"), int(params.get("offset", "0")),
-                    int(params.get("limit", "50")), params.get("perspective"))
+                    int(params.get("limit", "50")), params.get("perspective"), params.get("chapter"),
+                    params.get("ip"), params.get("state"))
             except KeyError:
                 return self.error(404, "Perspective scope unavailable")
             except ValueError:

@@ -5,19 +5,40 @@ export function setupPerspectiveView(button,{request,snapshot}){
   dialog.innerHTML='<header><strong>原文×抽出観点</strong><button data-close>閉じる</button></header>'+
     '<p>処理義務を表示します。処理済みでも要求抽出の完全性は保証されません。</p>'+
     '<label>対象範囲 <select data-scope></select></label> '+
-    '<label>観点 <select data-perspective><option value="">すべて</option></select></label>'+
+    '<label>観点 <select data-perspective><option value="">すべて</option></select></label> '+
+    '<label>章 <select data-chapter><option value="">すべて</option></select></label> '+
+    '<label>IP <select data-ip><option value="">すべて</option></select></label> '+
+    '<label>表示 <select data-mode><option value="processing">処理</option><option value="review">レビュー</option></select></label> '+
+    '<label>状態 <select data-state></select></label>'+
     '<p role="status" data-status></p><div data-summary aria-label="観点別の残件"></div><div class="decision-scroll"><table><thead></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
     '<section data-detail tabindex="0" aria-label="選択した処理義務"><p>セルを選択すると質問と証跡を表示します。</p></section>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let scope=null,offset=0,next=null,active=null
+  function options(select,values,all=true){
+    const selected=select.value;select.replaceChildren()
+    if(all)select.append(new Option('すべて',''))
+    for(const [id,label] of values)select.append(new Option(label,id))
+    select.value=[...select.options].some(o=>o.value===selected)?selected:''
+  }
+  function stateOptions(){
+    const values=$('[data-mode]').value==='review'
+      ?['PENDING','APPROVED','REJECTED'].map(s=>['REVIEW_'+s,s])
+      :['UNPROCESSED','EXTRACTED','NO_REQUIREMENT','NOT_APPLICABLE','UNCERTAIN','CONFLICT'].map(s=>[s,s])
+    options($('[data-state]'),values)
+  }
+  stateOptions()
   async function load(){
     active?.abort()
     const controller=active=new AbortController()
     const params=new URLSearchParams({snapshot:snapshot.snapshotId,offset:String(offset),limit:'60'})
     if(scope)params.set('scope',scope)
     if($('[data-perspective]').value)params.set('perspective',$('[data-perspective]').value)
+    for(const key of ['chapter','ip','state']){
+      const value=$('[data-'+key+']').value
+      if(value)params.set(key,value)
+    }
     $('[data-status]').textContent='取得中…'
     $('thead').replaceChildren();$('tbody').replaceChildren()
     $('[data-prev]').disabled=!offset;$('[data-next]').disabled=true
@@ -43,6 +64,8 @@ export function setupPerspectiveView(button,{request,snapshot}){
       filter.replaceChildren(new Option('すべて',''))
       for(const p of data.perspectives)filter.append(new Option(p.id+' '+p.name,p.id))
       filter.value=chosen
+      options($('[data-chapter]'),data.facets.chapters.map(x=>[x,x]))
+      options($('[data-ip]'),data.facets.ips.map(x=>[x,x]))
       const overview=$('[data-summary]');overview.replaceChildren()
       for(const p of data.perspectives){
         const counts=data.summary?.perPerspective?.[p.id]
@@ -70,7 +93,8 @@ export function setupPerspectiveView(button,{request,snapshot}){
         }
         const cell=rows.get(item.occurrenceId).get(item.perspectiveId)
         const action=document.createElement('button')
-        action.textContent=item.result?item.result.disposition+' · '+item.result.reviewState:'未処理'
+        action.textContent=item.result?($('[data-mode]').value==='review'?item.result.reviewState:
+          item.result.disposition)+' · '+item.result.reviewState:'未処理'
         action.onclick=()=>{
           const detail=$('[data-detail]');detail.replaceChildren()
           for(const [title,value] of [
@@ -94,15 +118,24 @@ export function setupPerspectiveView(button,{request,snapshot}){
         cell.append(action)
       }
       next=data.nextOffset
-      $('[data-status]').textContent='期待義務 '+data.expected+' · 表示対象 '+data.total+
+      $('[data-status]').textContent='全体分母 '+data.overallExpected+' · 絞り込み分母 '+data.filteredExpected+
+        ' · 状態該当 '+data.total+
         (data.summary?' · 処理 '+data.summary.processed+' · 承認 '+data.summary.approved:' · 結果未登録')+
         (data.provisional?' · 分母暫定':'')+' · ライブラリ '+data.libraryDigest.slice(0,12)
       $('[data-page]').textContent=data.total?(offset+1)+'–'+Math.min(offset+60,data.total):'0 件'
       $('[data-next]').disabled=next==null
     }catch(error){if(!controller.signal.aborted)$('[data-status]').textContent=error.message}
   }
-  $('[data-scope]').onchange=()=>{scope=$('[data-scope]').value;offset=0;$('[data-perspective]').value='';load()}
+  $('[data-scope]').onchange=()=>{
+    scope=$('[data-scope]').value;offset=0
+    for(const key of ['perspective','chapter','ip','state'])$('[data-'+key+']').value=''
+    load()
+  }
   $('[data-perspective]').onchange=()=>{offset=0;load()}
+  for(const key of ['chapter','ip','state'])$('[data-'+key+']').onchange=()=>{offset=0;load()}
+  $('[data-mode]').onchange=()=>{
+    $('[data-state]').value='';stateOptions();offset=0;load()
+  }
   $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-60);load()}
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
   $('[data-close]').onclick=()=>dialog.close()
