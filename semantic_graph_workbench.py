@@ -32,11 +32,15 @@ def exploration(db, binding, graph_digest, version, scope, payload, actor, reaso
             raise ValueError('graph digest mismatch')
         g = current['graph']
         result = graph.run_patterns(g, graph.obligations(g, [scope['coverageScopeId']], str(version)), policy)
-        expected = [e.get('occurrenceId') for e in scope['entries'] if e.get('processingRole') == 'PRIMARY']
+        expected = {e.get('occurrenceId') for e in scope['entries'] if e.get('processingRole') == 'PRIMARY' and e.get('occurrenceId')}
+        reviewed = {oid for oid, scan in current.get('scanReviews', {}).items() if scan['state'] in ('REVIEWED', 'NO_RELATION')}
+        unparsed = sorted(expected - reviewed)
+        rates = graph.rates(g, result['obligations'], expected, reviewed)
+        rates.pop('unparsedSources')
         summary = dict(runId=run_id, graphDigest=graph_digest, patternRevision=PATTERN_REVISION, policy=policy,
             truncated=result['truncated'], complete=result['complete'],
-            rates=graph.rates(g, result['obligations'], expected, []),
-            counts={k: len(result[k]) for k in ('findings', 'obligations', 'frontier')})
+            rates=rates, unparsedSourceCount=len(unparsed),
+            counts={**{k: len(result[k]) for k in ('findings', 'obligations', 'frontier')}, 'unparsedSources': len(unparsed)})
         db.execute('BEGIN IMMEDIATE')
         try:
             inserted = db.execute('INSERT OR IGNORE INTO explorations VALUES (?,?,?,?)',
@@ -45,6 +49,8 @@ def exploration(db, binding, graph_digest, version, scope, payload, actor, reaso
                 for kind in ('findings', 'obligations', 'frontier'):
                     db.executemany('INSERT INTO exploration_rows VALUES (?,?,?,?)',
                         ((run_id, kind, i, json.dumps(item, ensure_ascii=False)) for i, item in enumerate(result[kind])))
+                db.executemany('INSERT INTO exploration_rows VALUES (?,?,?,?)',
+                    ((run_id, 'unparsedSources', i, json.dumps(item)) for i, item in enumerate(unparsed)))
             db.commit()
         except BaseException:
             db.rollback()
@@ -53,7 +59,7 @@ def exploration(db, binding, graph_digest, version, scope, payload, actor, reaso
     if not row:
         raise ValueError('exploration unavailable for current graph and policy')
     kind, offset, limit = payload.get('kind', 'findings'), payload.get('offset', 0), payload.get('limit', 50)
-    if kind not in ('findings', 'obligations', 'frontier') or type(offset) is not int or offset < 0 or \
+    if kind not in ('findings', 'obligations', 'frontier', 'unparsedSources') or type(offset) is not int or offset < 0 or \
             type(limit) is not int or not 1 <= limit <= 200:
         raise ValueError('invalid exploration page')
     summary = json.loads(row[0])
@@ -163,7 +169,7 @@ def rebase(root, scope, previous):
         for edge in previous['graph']['edges']:
             state = 'PROPOSED' if set(edge['evidenceRefs']) <= valid else 'STALE'
             edges.append(dict(edge, previousReviewState=edge['reviewState'], reviewState=state, sourceStale=state == 'STALE'))
-        return dict(graph=dict(previous['graph'], edges=edges), evidence=previous['evidence'],
+        return dict(graph=dict(previous['graph'], edges=edges), evidence=previous['evidence'], scanReviews={},
                     binding=references.scope_binding(scope))
     finally:
         identity.close()
@@ -199,7 +205,7 @@ def _prepare(root, scope, payload):
     built = graph.build(nodes, edges)
     if built['errors']:
         raise ValueError('invalid graph: ' + planner.canonical(built['errors'][:5]))
-    return dict(graph=built, evidence=evidence, binding=references.scope_binding(scope))
+    return dict(graph=built, evidence=evidence, scanReviews={}, binding=references.scope_binding(scope))
 
 
 def action(root, scope, operation, actor, reason, payload):
@@ -215,7 +221,8 @@ def action(root, scope, operation, actor, reason, payload):
         spec = payload.get('graph') if operation == 'graph-save' else payload
         prepared = _prepare(root, scope, spec)
     elif operation not in ('graph-page', 'graph-history', 'graph-bindings', 'graph-rebase-preview', 'graph-rebase',
-                           'graph-explore', 'graph-exploration-page', 'graph-review-preview', 'graph-review'):
+                           'graph-explore', 'graph-exploration-page', 'graph-scan-preview', 'graph-scan-review',
+                           'graph-review-preview', 'graph-review'):
         raise ValueError('unknown graph operation')
     db = sqlite3.connect(path, timeout=30, isolation_level=None)
     try:
@@ -311,21 +318,46 @@ def action(root, scope, operation, actor, reason, payload):
             g = current['graph']
             if payload.get('expectedDigest') != row[1]:
                 raise ValueError('graph changed')
-            edge = next((e for e in g['edges'] if e['edgeId'] == payload.get('edgeId')), None)
-            decision = payload.get('decision')
-            if not edge or decision not in ('CONFIRMED', 'REJECTED', 'AMBIGUOUS'):
-                raise ValueError('invalid graph review')
-            if decision == 'CONFIRMED' and edge['origin'] not in ('EXPLICIT', 'DERIVED'):
-                raise ValueError('inferred edge cannot be confirmed as specification')
-            if decision == 'CONFIRMED' and (edge['reviewState'] == 'STALE' or edge.get('sourceStale')):
-                raise ValueError('stale edge requires new source evidence')
-            edge['reviewState'] = decision
-            updated = current
-            token = planner.digest([row[1], updated, actor, reason])
-            if operation == 'graph-review-preview':
-                return dict(previewDigest=token, edge=edge, version=version)
-            if payload.get('previewDigest') != token:
-                raise ValueError('graph review preview changed')
+            if operation in ('graph-scan-preview', 'graph-scan-review'):
+                oid, state = payload.get('occurrenceId'), payload.get('state')
+                if oid not in {e.get('occurrenceId') for e in scope['entries']} or state not in ('REVIEWED', 'NO_RELATION', 'PARTIAL'):
+                    raise ValueError('invalid source scan')
+                identity = wb.readonly(check_relative_path(root, '.sael/coverage/identity.sqlite3'))
+                try:
+                    source = identity.execute('SELECT content_hash,text,locator FROM occurrences WHERE occurrence_id=?', (oid,)).fetchone()
+                finally:
+                    identity.close()
+                if not source or source[1] is None:
+                    raise ValueError('source unavailable')
+                linked = [e['edgeId'] for e in g['edges'] if oid in e['sourceOccurrenceRefs'] and
+                          e['reviewState'] not in ('REJECTED', 'STALE') and not e.get('sourceStale')]
+                if (state == 'NO_RELATION' and linked) or (state == 'REVIEWED' and not linked):
+                    raise ValueError('source scan conflicts with graph edges')
+                current.setdefault('scanReviews', {})[oid] = dict(state=state, contentHash=source[0], actor=actor, reason=reason)
+                updated = current
+                token = planner.digest([row[1], updated, actor, reason])
+                if operation == 'graph-scan-preview':
+                    return dict(previewDigest=token, text=source[1], locator=json.loads(source[2]), edgeIds=linked, version=version)
+                if payload.get('previewDigest') != token:
+                    raise ValueError('source scan preview changed')
+            else:
+                edge = next((e for e in g['edges'] if e['edgeId'] == payload.get('edgeId')), None)
+                decision = payload.get('decision')
+                if not edge or decision not in ('CONFIRMED', 'REJECTED', 'AMBIGUOUS'):
+                    raise ValueError('invalid graph review')
+                if decision == 'CONFIRMED' and edge['origin'] not in ('EXPLICIT', 'DERIVED'):
+                    raise ValueError('inferred edge cannot be confirmed as specification')
+                if decision == 'CONFIRMED' and (edge['reviewState'] == 'STALE' or edge.get('sourceStale')):
+                    raise ValueError('stale edge requires new source evidence')
+                edge['reviewState'] = decision
+                for oid in edge['sourceOccurrenceRefs']:
+                    current.get('scanReviews', {}).pop(oid, None)
+                updated = current
+                token = planner.digest([row[1], updated, actor, reason])
+                if operation == 'graph-review-preview':
+                    return dict(previewDigest=token, edge=edge, version=version)
+                if payload.get('previewDigest') != token:
+                    raise ValueError('graph review preview changed')
         db.execute('BEGIN IMMEDIATE')
         try:
             latest = db.execute('SELECT MAX(version) FROM versions WHERE binding=?', (binding,)).fetchone()[0] or 0

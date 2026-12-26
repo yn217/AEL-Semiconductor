@@ -33,7 +33,8 @@ class SemanticGraphWorkbenchTest(unittest.TestCase):
             db.commit()
             db.close()
             scope = dict(coverageScopeId='s', snapshotId='snap', profileId='p', generation=1,
-                         documents=[dict(sourceId='d', revisionId='v', sha256='h')], entries=[dict(occurrenceId='o')])
+                         documents=[dict(sourceId='d', revisionId='v', sha256='h')],
+                         entries=[dict(occurrenceId='o', processingRole='PRIMARY')])
             unknown = {k: 'unspecified' for k in workbench.graph.UNKNOWN_FIELDS}
             nodes = [dict(id=i, kind=k, name=i, scopeId='s', unknownReasons=unknown)
                      for i, k in [('write', 'Event'), ('read', 'Event'), ('occ', 'Resource')]]
@@ -53,6 +54,10 @@ class SemanticGraphWorkbenchTest(unittest.TestCase):
             self.assertEqual(old['edges'][0]['reviewState'], 'PROPOSED')
             self.assertEqual(old['latestVersion'], 2)
             self.assertEqual(call('graph-history', {})['total'], 2)
+            scan = dict(expectedDigest=page['digest'], occurrenceId='o', state='REVIEWED')
+            token = call('graph-scan-preview', scan)['previewDigest']
+            call('graph-scan-review', dict(scan, previewDigest=token))
+            self.assertEqual(call('graph-explore', {})['summary']['unparsedSourceCount'], 0)
             result = call('graph-explore', {})['result']
             self.assertTrue(any(f['patternId'] == 'PAT-001' for f in result['findings']))
             frontier = call('graph-explore', dict(policy=dict(maxSteps=1)))

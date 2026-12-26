@@ -108,8 +108,10 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<button data-graph-bindings>過去の仕様範囲</button> <input data-graph-binding placeholder="旧 binding"> '+
     '<button data-rebase-preview>再照合プレビュー</button> <button data-rebase-save disabled>再照合保存</button> '+
     '<span data-graph-count></span> <button data-graph-explore>探索</button> '+
-    '<select data-explore-kind><option>findings</option><option>obligations</option><option>frontier</option></select> '+
+    '<select data-explore-kind><option>findings</option><option>obligations</option><option>frontier</option><option>unparsedSources</option></select> '+
     '<button data-explore-prev>探索結果 前へ</button> <button data-explore-next>探索結果 次へ</button> '+
+    '<input data-scan-id placeholder="原文 occurrence ID"> <select data-scan-state><option>REVIEWED</option><option>NO_RELATION</option><option>PARTIAL</option></select> '+
+    '<button data-scan-preview>原文確認</button> <button data-scan-save disabled>確認結果を保存</button> '+
     '<input data-graph-node placeholder="資源・ノード ID">'+
     '<div style="max-height:16rem;overflow:auto"><table><thead><tr><th>辺</th><th>起点</th><th>関係</th><th>対象</th><th>状態</th></tr></thead>'+
     '<tbody data-graph-rows></tbody></table></div><select data-graph-decision><option>CONFIRMED</option><option>REJECTED</option><option>AMBIGUOUS</option></select> '+
@@ -123,7 +125,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   let passDigest=null
   let cmpRequest=null,cmpOffset=0,cmpTotal=0
   let referenceDigest=null
-  let graphPreview=null, graphSpec=null, graphDigest=null, graphEdge=null, graphReview=null, graphOffset=0, exploreOffset=0, rebase=null
+  let graphPreview=null, graphSpec=null, graphDigest=null, graphEdge=null, graphReview=null, graphOffset=0, exploreOffset=0, rebase=null, scanReview=null
   async function graphRequest(operation,payload){
     const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
     if(!task||!runDigest||!actor||!reason)throw Error('実行台帳の状態取得、担当、理由が必要です')
@@ -165,6 +167,15 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   }
   graphRun('[data-graph-page]',()=>{graphOffset=0;return graphPage()})
   graphRun('[data-graph-history]',()=>graphRequest('graph-history',{}))
+  graphRun('[data-scan-preview]',async()=>{
+    const p={expectedDigest:graphDigest,occurrenceId:$('[data-scan-id]').value.trim(),state:$('[data-scan-state]').value}
+    const r=await graphRequest('graph-scan-preview',p);scanReview={...p,previewDigest:r.previewDigest}
+    $('[data-scan-save]').disabled=false;return r
+  })
+  graphRun('[data-scan-save]',async()=>{
+    const r=await graphRequest('graph-scan-review',scanReview);scanReview=null;graphDigest=r.digest
+    $('[data-scan-save]').disabled=true;return r
+  })
   graphRun('[data-graph-bindings]',()=>graphRequest('graph-bindings',{}))
   graphRun('[data-rebase-preview]',async()=>{
     const sourceBinding=$('[data-graph-binding]').value.trim()

@@ -124,6 +124,7 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
         raise ValueError('planner task is blocked or superseded')
     if operation in ('graph-from-atoms', 'graph-preview', 'graph-save', 'graph-page', 'graph-history', 'graph-bindings',
                      'graph-rebase-preview', 'graph-rebase', 'graph-explore', 'graph-exploration-page',
+                     'graph-scan-preview', 'graph-scan-review',
                      'graph-review-preview', 'graph-review'):
         import semantic_graph_workbench
         from origin_workbench import current_scope
