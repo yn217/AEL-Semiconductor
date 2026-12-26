@@ -1,0 +1,314 @@
+"""Source-bound SEC-023 formal checks, independent review and resumable evidence."""
+import json
+import sqlite3
+
+import ai_task_planner as planner
+from combination_workbench import bound_evidence
+from reference_workbench import scope_binding
+from security_confidentiality import check_relative_path
+from formal_solver import solve, type_key, digest
+from formal_obligations import KINDS, query, conjunction, replay, replay_trace
+
+VERSION = "SEC023-z3-1"
+
+
+def prepare(root, scope, spec):
+    if not isinstance(spec, dict):
+        raise ValueError("formal model required")
+    evidence = bound_evidence(root, scope, spec.get("evidence", []))
+    def refs(item):
+        r = item.get("evidenceRefs")
+        if not isinstance(r, list) or not r or any(x not in evidence for x in r):
+            raise ValueError("source evidence required")
+    types = spec.get("types")
+    if not isinstance(types, dict) or not 1 <= len(types) <= 2048:
+        raise ValueError("invalid typed symbols")
+    for n, t in types.items():
+        if not isinstance(n, str) or not n or n.startswith("next."):
+            raise ValueError("invalid symbol")
+        type_key(t)
+    assumptions = spec.get("assumptions", [])
+    if not isinstance(assumptions, list) or len(assumptions) > 256:
+        raise ValueError("invalid assumptions")
+    ids = set()
+    for a in assumptions:
+        refs(a)
+        if a.get("id") in ids or not a.get("id") or a.get("origin") not in ("EXPLICIT", "ASSUMPTION", "ENVIRONMENT", "RTL"):
+            raise ValueError("invalid assumption")
+        ids.add(a["id"])
+        if not isinstance(a.get("expression"), dict):
+            raise ValueError("assumption expression required")
+    obligations = spec.get("obligations")
+    if not isinstance(obligations, list) or not 1 <= len(obligations) <= 5000:
+        raise ValueError("invalid obligations")
+    ids = set()
+    for o in obligations:
+        refs(o)
+        if not o.get("id") or o["id"] in ids or o.get("kind") not in KINDS:
+            raise ValueError("invalid obligation")
+        ids.add(o["id"])
+        if o.get("origin") not in ("EXPLICIT", "DERIVED", "ASSUMPTION"):
+            raise ValueError("explicit origin required")
+        if o.get("mode", "STATIC") not in ("STATIC", "BMC"):
+            raise ValueError("invalid mode")
+        if o.get("mode") == "BMC":
+            if type(o.get("bound")) is not int or not 0 <= o["bound"] <= 64 or not o.get("state") or \
+                    any(n not in types for n in o["state"]) or not all(k in o for k in ("initial", "transition", "bad", "clockDomain")):
+                raise ValueError("bounded model and clock domain required")
+            if not isinstance(o.get("clockDomain"), str) or not o["clockDomain"] or o.get("crossDomain"):
+                raise ValueError("CDC scheduler unsupported")
+        elif o["kind"] == "REPLAY":
+            if not isinstance(o.get("expression"), dict) or not isinstance(o.get("witness"), dict):
+                raise ValueError("replay expression and witness required")
+        elif o["kind"] != "REPLAY":
+            query(o["kind"], o.get("terms"))
+    timeout = spec.get("timeoutMs", 1000)
+    if type(timeout) is not int or not 1 <= timeout <= 30000:
+        raise ValueError("invalid timeout")
+    if spec.get("approximation") not in ("EXACT", "OVER", "UNDER", "UNKNOWN"):
+        raise ValueError("model approximation required")
+    return dict(spec, evidence=evidence, generator=VERSION)
+
+
+def execute(spec, obligation):
+    assumptions = [a["expression"] for a in spec.get("assumptions", [])]
+    base = dict(types=spec["types"], assumptions=assumptions, timeoutMs=spec.get("timeoutMs", 1000))
+    # Inconsistent assumptions invalidate derived conclusions.
+    consistent = solve(dict(base, kind="static", query=conjunction([])))
+    if consistent["result"] != "SAT":
+        return dict(result="BLOCKED", reason="assumptions not established satisfiable", consistency=consistent)
+    o = obligation
+    if o["kind"] == "REPLAY":
+        check = replay(o["expression"], spec["types"], o.get("witness", {}))
+        return dict(result="REPLAY", replay=check, interpretation="independent scalar evaluation")
+    if o.get("mode") == "BMC":
+        initial = solve(dict(base, kind="static", query=o["initial"]))
+        if initial["result"] != "SAT":
+            return dict(result="BLOCKED", reason="initial condition not satisfiable", initial=initial)
+        request = dict(base, kind="bmc", **{k: o[k] for k in ("bound", "state", "initial", "transition", "bad")})
+        result = solve(request)
+        if result["result"] == "SAT":
+            result["replay"] = replay_trace(request, result["witness"])
+        result["interpretation"] = ("MODEL_COUNTEREXAMPLE" if result["result"] == "SAT" else
+                                    "NO_COUNTEREXAMPLE_WITHIN_BOUND" if result["result"] == "UNSAT" else "UNDECIDED")
+    else:
+        expression = query(o["kind"], o["terms"])
+        if o["kind"] == "IMPLICATION":
+            pre = solve(dict(base, kind="static", query=o["terms"]["a"]))
+            if pre["result"] != "SAT":
+                return dict(result="BLOCKED", reason="antecedent not established; vacuity candidate", precondition=pre)
+        if o["kind"] == "EFFECT_CONFLICT":
+            overlap = conjunction([o["terms"]["a"], o["terms"]["b"]])
+            pre = solve(dict(base, kind="static", query=overlap))
+            if pre["result"] != "SAT":
+                return dict(result="BLOCKED", reason="overlap not established", precondition=pre)
+        result = solve(dict(base, kind="static", query=expression))
+        if result["result"] == "SAT":
+            result["replay"] = replay(expression, spec["types"], result["witness"])
+        result["interpretation"] = interpretation(o["kind"], result["result"])
+    result["approximation"] = spec["approximation"]
+    result["modelReview"] = "APPROVED_MAPPING"
+    result["certificate"] = "NOT_AVAILABLE"
+    return result
+
+
+def interpretation(kind, status):
+    if status not in ("SAT", "UNSAT"):
+        return "UNDECIDED"
+    if kind in ("SAT", "INITIAL", "STATE_REACH", "TRANSITION_REACH", "SEQUENCE", "ASSUMPTIONS", "VACUITY"):
+        return "MODEL_SATISFIABLE" if status == "SAT" else "MODEL_UNSATISFIABLE"
+    if kind in ("OVERLAP", "EXCLUSION", "PRIORITY"):
+        return "OVERLAP_CANDIDATE" if status == "SAT" else "NO_OVERLAP_IN_MODEL"
+    return "DIFFERENCE_OR_GAP_CANDIDATE" if status == "SAT" else "NO_DIFFERENCE_IN_MODEL"
+
+
+def execute_static_batch(spec, obligations):
+    """Share background constraints and check preconditions before interpreting results."""
+    base = dict(types=spec["types"], assumptions=[a["expression"] for a in spec.get("assumptions", [])],
+                timeoutMs=spec.get("timeoutMs", 1000), kind="batch")
+    queries = [conjunction([])]
+    positions = []
+    for o in obligations:
+        if o["kind"] == "REPLAY" or o.get("mode") == "BMC":
+            positions.append(None)
+            continue
+        pre = None
+        if o["kind"] == "IMPLICATION":
+            pre = o["terms"]["a"]
+        elif o["kind"] == "EFFECT_CONFLICT":
+            pre = conjunction([o["terms"]["a"], o["terms"]["b"]])
+        p = len(queries) if pre is not None else None
+        if pre is not None:
+            queries.append(pre)
+        positions.append((p, len(queries)))
+        queries.append(query(o["kind"], o["terms"]))
+    batch = solve(dict(base, queries=queries))
+    if batch.get("result") != "BATCH":
+        return [dict(result="BLOCKED", reason="solver batch unavailable", diagnostic=batch) for _ in obligations]
+    results = batch["items"]
+    out = []
+    for o, pos in zip(obligations, positions):
+        if pos is None:
+            out.append(execute(spec, o))
+            continue
+        pre, idx = pos
+        if results[0]["result"] != "SAT":
+            out.append(dict(result="BLOCKED", reason="assumptions not established satisfiable", consistency=results[0]))
+            continue
+        if pre is not None and results[pre]["result"] != "SAT":
+            out.append(dict(result="BLOCKED", reason="antecedent or overlap not established", precondition=results[pre]))
+            continue
+        r = results[idx]
+        if r["result"] == "SAT":
+            r["replay"] = replay(queries[idx], spec["types"], r["witness"])
+        r.update(interpretation=interpretation(o["kind"], r["result"]), approximation=spec["approximation"],
+                 modelReview="APPROVED_MAPPING", certificate="NOT_AVAILABLE")
+        out.append(r)
+    return out
+
+
+def action(root, scope, operation, actor, reason, payload):
+    binding = scope_binding(scope)
+    rel = ".sael/coverage/formal.sqlite3"
+    path = check_relative_path(root, rel)
+    for suffix in ("-wal", "-shm", "-journal"):
+        check_relative_path(root, rel + suffix)
+    db = sqlite3.connect(path, timeout=30, isolation_level=None)
+    try:
+        db.executescript("""
+          CREATE TABLE IF NOT EXISTS models(binding TEXT,digest TEXT,body TEXT,author TEXT,reason TEXT,PRIMARY KEY(binding,digest));
+          CREATE TABLE IF NOT EXISTS approvals(binding TEXT,digest TEXT,reviewer TEXT,reason TEXT,PRIMARY KEY(binding,digest));
+          CREATE TABLE IF NOT EXISTS results(binding TEXT,model TEXT,ordinal INTEGER,cachekey TEXT,body TEXT,PRIMARY KEY(binding,model,ordinal));
+          CREATE INDEX IF NOT EXISTS formal_cache ON results(binding,model,cachekey);
+          CREATE TABLE IF NOT EXISTS attempts(binding TEXT,model TEXT,ordinal INTEGER,attempt INTEGER,body TEXT,
+            PRIMARY KEY(binding,model,ordinal,attempt));
+          CREATE TABLE IF NOT EXISTS diagnostics(binding TEXT,model TEXT,ordinal INTEGER,body TEXT,
+            PRIMARY KEY(binding,model,ordinal));
+        """)
+        if operation == "formal-evidence-preview":
+            return dict(evidence=bound_evidence(root, scope, payload.get("evidence", [])))
+        if operation in ("formal-preview", "formal-save"):
+            spec = prepare(root, scope, payload.get("spec") if operation == "formal-save" else payload)
+            dg = digest(spec)
+            token = digest([binding, dg, actor, reason])
+            if operation == "formal-preview":
+                return dict(previewDigest=token, modelDigest=dg, obligations=len(spec["obligations"]))
+            if payload.get("previewDigest") != token:
+                raise ValueError("formal model preview changed")
+            db.execute("INSERT OR IGNORE INTO models VALUES (?,?,?,?,?)", (binding, dg, json.dumps(spec), actor, reason))
+            return dict(modelDigest=dg)
+        dg = payload.get("modelDigest")
+        row = db.execute("SELECT body,author FROM models WHERE binding=? AND digest=?", (binding, dg)).fetchone()
+        if not row:
+            raise ValueError("formal model unavailable or stale")
+        spec = json.loads(row[0])
+        if digest(spec) != dg:
+            raise ValueError("formal model digest mismatch")
+        if operation in ("formal-approve-preview", "formal-approve"):
+            if actor == row[1]:
+                raise ValueError("independent reviewer required")
+            token = digest([binding, dg, actor, reason, "APPROVE"])
+            if operation == "formal-approve-preview":
+                return dict(previewDigest=token, approximation=spec["approximation"], obligations=len(spec["obligations"]))
+            if payload.get("previewDigest") != token:
+                raise ValueError("formal approval preview changed")
+            db.execute("INSERT OR IGNORE INTO approvals VALUES (?,?,?,?)", (binding, dg, actor, reason))
+            return dict(approved=True)
+        if not db.execute("SELECT 1 FROM approvals WHERE binding=? AND digest=?", (binding, dg)).fetchone():
+            raise ValueError("formal model approval required")
+        if operation == "formal-run":
+            size = payload.get("size", 1)
+            if type(size) is not int or not 1 <= size <= 4:
+                raise ValueError("invalid chunk size")
+            # Serialize writers to prevent duplicate work after interruption.
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                done = db.execute("SELECT COUNT(*) FROM results WHERE binding=? AND model=?", (binding, dg)).fetchone()[0]
+                pending, keys, fresh, freshkeys = [], [], [], []
+                from importlib.metadata import version, PackageNotFoundError
+                try:
+                    solver_version = version("z3-solver")
+                except PackageNotFoundError:
+                    solver_version = "unavailable"
+                for o in spec["obligations"][done:done+size]:
+                    semantic = {k: v for k, v in o.items() if k not in ("id", "evidenceRefs", "origin")}
+                    key = digest([VERSION, solver_version, dg, semantic])
+                    cached = db.execute("SELECT body FROM results WHERE binding=? AND model=? AND cachekey=? LIMIT 1",
+                                        (binding, dg, key)).fetchone()
+                    old = json.loads(cached[0]) if cached else None
+                    if old and old.get("result") not in ("SAT", "UNSAT"):
+                        old = None
+                    keys.append(key)
+                    pending.append(old)
+                    if old is None and key not in freshkeys:
+                        fresh.append(o)
+                        freshkeys.append(key)
+                computed = dict(zip(freshkeys, execute_static_batch(spec, fresh))) if fresh else {}
+                for j, (key, result) in enumerate(zip(keys, pending)):
+                    i = done + j
+                    result = result if result is not None else computed[key]
+                    db.execute("INSERT INTO results VALUES (?,?,?,?,?)",
+                               (binding, dg, i, key, json.dumps(result)))
+                db.commit()
+            except BaseException:
+                db.rollback()
+                raise
+        elif operation == "formal-retry":
+            i = payload.get("index")
+            if type(i) is not int or not 0 <= i < len(spec["obligations"]):
+                raise ValueError("invalid obligation index")
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                row = db.execute("SELECT body FROM results WHERE binding=? AND model=? AND ordinal=?", (binding, dg, i)).fetchone()
+                if not row or json.loads(row[0]).get("result") in ("SAT", "UNSAT"):
+                    raise ValueError("only undecided results can be retried")
+                attempt = db.execute("SELECT COUNT(*) FROM attempts WHERE binding=? AND model=? AND ordinal=?", (binding, dg, i)).fetchone()[0]
+                db.execute("INSERT INTO attempts VALUES (?,?,?,?,?)", (binding, dg, i, attempt, row[0]))
+                result = execute_static_batch(spec, [spec["obligations"][i]])[0]
+                db.execute("UPDATE results SET body=? WHERE binding=? AND model=? AND ordinal=?",
+                           (json.dumps(result), binding, dg, i))
+                db.commit()
+            except BaseException:
+                db.rollback()
+                raise
+        elif operation == "formal-detail":
+            i = payload.get("index")
+            if type(i) is not int or not 0 <= i < len(spec["obligations"]):
+                raise ValueError("invalid obligation index")
+            r = db.execute("SELECT body FROM results WHERE binding=? AND model=? AND ordinal=?", (binding, dg, i)).fetchone()
+            o = spec["obligations"][i]
+            d = db.execute("SELECT body FROM diagnostics WHERE binding=? AND model=? AND ordinal=?", (binding, dg, i)).fetchone()
+            return dict(obligation=o, result=json.loads(r[0]) if r else None,
+                        evidence={k: spec["evidence"][k] for k in o["evidenceRefs"]},
+                        diagnostics=json.loads(d[0]) if d else None)
+        elif operation == "formal-diagnose":
+            i = payload.get("index")
+            if type(i) is not int or not 0 <= i < len(spec["obligations"]):
+                raise ValueError("invalid obligation index")
+            o = spec["obligations"][i]
+            if o.get("mode") == "BMC" or o["kind"] == "REPLAY":
+                raise ValueError("diagnosis supports static queries only")
+            if not db.execute("SELECT 1 FROM results WHERE binding=? AND model=? AND ordinal=?", (binding, dg, i)).fetchone():
+                raise ValueError("run the obligation first")
+            result = solve(dict(kind="diagnose", types=spec["types"],
+                assumptions=[a["expression"] for a in spec.get("assumptions", [])],
+                query=query(o["kind"], o["terms"]), timeoutMs=spec.get("timeoutMs", 1000)))
+            result["assumptionIds"] = [a["id"] for a in spec.get("assumptions", [])]
+            db.execute("INSERT OR REPLACE INTO diagnostics VALUES (?,?,?,?)", (binding, dg, i, json.dumps(result)))
+        elif operation != "formal-page":
+            raise ValueError("unknown formal operation")
+        offset = payload.get("offset", 0)
+        if type(offset) is not int or not 0 <= offset <= len(spec["obligations"]):
+            raise ValueError("invalid offset")
+        rows = db.execute("SELECT ordinal,body FROM results WHERE binding=? AND model=? AND ordinal>=? AND ordinal<? ORDER BY ordinal",
+                          (binding, dg, offset, offset+50)).fetchall()
+        results = {i: json.loads(b) for i, b in rows}
+        count = db.execute("SELECT COUNT(*) FROM results WHERE binding=? AND model=?", (binding, dg)).fetchone()[0]
+        items = []
+        for i in range(offset, min(offset+50, len(spec["obligations"]))):
+            o, r = spec["obligations"][i], results.get(i, {})
+            items.append(dict(index=i, id=o["id"], kind=o["kind"], result=r.get("result", "NOT_RUN"),
+                              interpretation=r.get("interpretation"), replay=r.get("replay") if isinstance(r.get("replay"), str) else None))
+        return dict(items=items, completed=count, total=len(spec["obligations"]), offset=offset)
+    finally:
+        db.close()

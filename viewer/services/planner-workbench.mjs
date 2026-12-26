@@ -146,6 +146,18 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<div style="max-height:22rem;overflow:auto"><table><thead><tr><th>番号</th><th>観測</th></tr></thead><tbody data-seq-rows></tbody></table></div>'+
     '<section style="min-width:0"><div data-seq-wave style="overflow:auto"></div><div data-seq-observations></div></section></div>'+
     '<pre data-seq-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>形式検査・反例</summary>'+
+    '<p>型付きモデルの原文対応を独立レビューしてから実行します。有限結果は指定境界内に限ります。</p>'+
+    '<textarea data-fm-spec rows="8" style="width:100%" placeholder="types / evidence / assumptions / obligations / approximation"></textarea>'+
+    '<button data-fm-evidence>原文根拠 ID を解決</button> <button data-fm-preview>モデル確認</button> <button data-fm-save disabled>保存</button> '+
+    '<input data-fm-digest placeholder="モデル digest" style="width:22rem"> '+
+    '<button data-fm-review>独立承認確認</button> <button data-fm-approve disabled>承認</button> '+
+    '<button data-fm-run>次の検査を実行</button> <button data-fm-page>一覧</button> '+
+    '<input data-fm-offset type="number" min="0" value="0" style="width:5rem"> '+
+    '<p data-fm-status role="status"></p><div style="max-height:18rem;overflow:auto"><table><thead><tr><th>義務</th><th>結果</th><th>解釈</th></tr></thead><tbody data-fm-rows></tbody></table></div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem"><section><h4>原文根拠・形式モデル</h4><pre data-fm-source></pre></section>'+
+    '<section><h4>Solver 証跡・反例</h4><button data-fm-retry disabled>未決着を再実行</button> '+
+    '<button data-fm-diagnose disabled>仮定感度を検査</button><div data-fm-trace style="overflow:auto"></div><pre data-fm-result></pre></section></div></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -165,6 +177,76 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const body=await res.json();if(!res.ok)throw Error(body.message||'グラフ処理に失敗しました')
     return body.data
   }
+  let fmSpec=null,fmPreview=null,fmApproval=null,fmIndex=null
+  const fmDigest=()=> $('[data-fm-digest]').value.trim()
+  function fmRun(selector,fn){$(selector).onclick=async()=>{try{await fn()}catch(e){$('[data-fm-status]').textContent=e.message}}}
+  function fmPageRender(r){
+    $('[data-fm-status]').textContent=`実行 ${r.completed} / ${r.total}`
+    const body=$('[data-fm-rows]');body.replaceChildren()
+    for(const o of r.items){
+      const tr=document.createElement('tr')
+      for(const v of [o.id,o.result,o.interpretation||'未判定']){
+        const td=document.createElement('td');td.textContent=v;tr.append(td)
+      }
+      tr.tabIndex=0
+      const select=async()=>{try{
+        const d=await graphRequest('formal-detail',{modelDigest:fmDigest(),index:o.index})
+        fmIndex=o.index;$('[data-fm-retry]').disabled=!d.result||['SAT','UNSAT'].includes(d.result.result)
+        $('[data-fm-diagnose]').disabled=!d.result||d.obligation.mode==='BMC'||d.obligation.kind==='REPLAY'
+        const refs=d.obligation.evidenceRefs||[]
+        $('[data-fm-source]').textContent=JSON.stringify({obligation:d.obligation,evidence:refs.map(k=>d.evidence[k])},null,2)
+        const result=d.result||{};const witness=result.witness
+        $('[data-fm-result]').textContent=JSON.stringify({result:{...result,smtlib:result.smtlib?'SMT-LIB available below':undefined},diagnostics:d.diagnostics},null,2)
+        const trace=$('[data-fm-trace]');trace.replaceChildren()
+        if(Array.isArray(witness)&&witness.length){
+          const table=document.createElement('table')
+          for(let i=0;i<witness.length;i++){
+            const row=table.insertRow();row.insertCell().textContent='T'+i
+            row.insertCell().textContent=JSON.stringify(witness[i])
+          }
+          trace.append(table)
+        }
+        if(result.smtlib){const details=document.createElement('details'),title=document.createElement('summary'),pre=document.createElement('pre')
+          title.textContent='SMT-LIB';pre.textContent=result.smtlib;details.append(title,pre);trace.append(details)}
+      }catch(e){$('[data-fm-status]').textContent=e.message}}
+      tr.onclick=select;tr.onkeydown=e=>{if(e.key==='Enter')select()};body.append(tr)
+    }
+  }
+  fmRun('[data-fm-preview]',async()=>{
+    fmSpec=JSON.parse($('[data-fm-spec]').value)
+    const r=await graphRequest('formal-preview',fmSpec);fmPreview=r.previewDigest
+    $('[data-fm-save]').disabled=false;$('[data-fm-status]').textContent=JSON.stringify(r)
+  })
+  fmRun('[data-fm-evidence]',async()=>{
+    const spec=JSON.parse($('[data-fm-spec]').value)
+    const r=await graphRequest('formal-evidence-preview',{evidence:spec.evidence})
+    $('[data-fm-source]').textContent=JSON.stringify(r.evidence,null,2)
+    $('[data-fm-status]').textContent='原文根拠 ID を表示しました'
+  })
+  fmRun('[data-fm-save]',async()=>{
+    const r=await graphRequest('formal-save',{spec:fmSpec,previewDigest:fmPreview})
+    $('[data-fm-digest]').value=r.modelDigest;$('[data-fm-save]').disabled=true
+  })
+  fmRun('[data-fm-review]',async()=>{
+    const r=await graphRequest('formal-approve-preview',{modelDigest:fmDigest()})
+    fmApproval=r.previewDigest;$('[data-fm-approve]').disabled=false;$('[data-fm-status]').textContent=JSON.stringify(r)
+  })
+  fmRun('[data-fm-approve]',async()=>{
+    await graphRequest('formal-approve',{modelDigest:fmDigest(),previewDigest:fmApproval})
+    $('[data-fm-approve]').disabled=true;$('[data-fm-status]').textContent='承認を記録しました'
+  })
+  const fmOffset=()=>Number($('[data-fm-offset]').value)
+  fmRun('[data-fm-run]',async()=>fmPageRender(await graphRequest('formal-run',{modelDigest:fmDigest(),offset:fmOffset()})))
+  fmRun('[data-fm-page]',async()=>fmPageRender(await graphRequest('formal-page',{modelDigest:fmDigest(),offset:fmOffset()})))
+  fmRun('[data-fm-retry]',async()=>{
+    const r=await graphRequest('formal-retry',{modelDigest:fmDigest(),index:fmIndex})
+    $('[data-fm-retry]').disabled=true;fmPageRender(r)
+  })
+  fmRun('[data-fm-diagnose]',async()=>{
+    await graphRequest('formal-diagnose',{modelDigest:fmDigest(),index:fmIndex})
+    const d=await graphRequest('formal-detail',{modelDigest:fmDigest(),index:fmIndex})
+    $('[data-fm-result]').textContent=JSON.stringify(d.diagnostics,null,2)
+  })
   let seqSpec=null,seqToken=null,seqApproval=null,seqSelected=null,seqRequest=0
   const seqDigest=()=> $('[data-seq-digest]').value.trim()
   function seqRun(selector,fn){$(selector).onclick=async()=>{try{

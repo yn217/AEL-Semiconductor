@@ -12,6 +12,7 @@ dependencies = [
   "PyYAML==6.0.3",
   "pyslang==11.0.0",
   "pypdf==6.9.2",
+  "z3-solver==4.13.4.0",
 ]
 
 [project.scripts]
@@ -54,6 +55,8 @@ py-modules = [
   "planner_workbench",
   "planner_budget",
   "run_workbench",
+  "formal_solver", "formal_obligations", "formal_workbench",
+  "semantic_graph_workbench", "combination_workbench", "sequence_plan", "sequence_workbench",
   "evidence_workbench",
   "negative_workbench",
   "pass_workbench",
