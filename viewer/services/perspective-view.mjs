@@ -8,7 +8,7 @@ export function setupPerspectiveView(button,{request,snapshot}){
     '<label>観点 <select data-perspective><option value="">すべて</option></select></label>'+
     '<p role="status" data-status></p><div data-summary aria-label="観点別の残件"></div><div class="decision-scroll"><table><thead></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
-    '<pre data-detail tabindex="0">セルを選択すると質問と証跡を表示します。</pre>'
+    '<section data-detail tabindex="0" aria-label="選択した処理義務"><p>セルを選択すると質問と証跡を表示します。</p></section>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let scope=null,offset=0,next=null,active=null
@@ -71,9 +71,26 @@ export function setupPerspectiveView(button,{request,snapshot}){
         const cell=rows.get(item.occurrenceId).get(item.perspectiveId)
         const action=document.createElement('button')
         action.textContent=item.result?item.result.disposition+' · '+item.result.reviewState:'未処理'
-        action.onclick=()=>{$('[data-detail]').textContent=[item.occurrenceId,item.sourceId,item.question,
-          '原文位置 '+JSON.stringify(item.locator??null),
-          item.result?JSON.stringify(item.result,null,2):'処理結果未登録'].join('\n')}
+        action.onclick=()=>{
+          const detail=$('[data-detail]');detail.replaceChildren()
+          for(const [title,value] of [
+            ['原文',item.sourceId+' · '+item.occurrenceId+'\n'+JSON.stringify(item.locator??null)],
+            ['質問',item.question],
+            ['回答',item.result?JSON.stringify(item.result,null,2):'処理結果未登録'],
+            ['根拠',item.result?.sourceEvidence?.length?JSON.stringify(item.result.sourceEvidence,null,2):'根拠未登録']
+          ]){
+            const heading=document.createElement('h3'), body=document.createElement('pre')
+            heading.textContent=title;body.textContent=value;detail.append(heading,body)
+          }
+          const jump=document.createElement('button');jump.textContent='原文マップへ'
+          jump.onclick=()=>{
+            const target=document.getElementById('source-map-open')
+            if(!target)return
+            target.dataset.mapScope=scope;target.dataset.mapReference=item.occurrenceId
+            dialog.close();target.click()
+          }
+          detail.append(jump)
+        }
         cell.append(action)
       }
       next=data.nextOffset

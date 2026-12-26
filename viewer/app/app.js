@@ -2157,6 +2157,7 @@ sourceIdentityButton.id='source-identity-open'
 sourceIdentityButton.textContent='原文版間対応'
 $('diff-open').after(sourceIdentityButton)
 const perspectiveButton=document.createElement('button')
+perspectiveButton.id='source-perspective-open'
 perspectiveButton.textContent='抽出観点'
 coverageButton.before(perspectiveButton)
 const ipPerspectiveButton=document.createElement('button')
