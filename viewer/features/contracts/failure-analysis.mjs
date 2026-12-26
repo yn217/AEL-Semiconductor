@@ -36,6 +36,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId}){
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s)
   const status=q('[data-fa-status]')
+  let activeRequest=null, generation=0
   const log=[];dialog.dataset.faLog='[]'
   const record=e=>{log.push(e);dialog.dataset.faLog=JSON.stringify(log)}
   const clear=()=>{
@@ -94,6 +95,8 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId}){
     paged(q('[data-fa-excluded]'),cols.excluded,(list,e,i)=>add(list,'p',`除外 ${e.id||e.checkpointRef||i}`,{faExcluded:e.id||e.checkpointRef||String(i)}))
   }
   async function load(){
+    activeRequest?.abort()
+    const controller=activeRequest=new AbortController(),ticket=++generation
     clear()
     const query=new URLSearchParams({snapshot:snapshot.snapshotId,profile:profileId})
     const tp=q('[data-fa-target-profile]').value.trim(),ts=q('[data-fa-target-snapshot]').value.trim()
@@ -101,9 +104,11 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId}){
     if(ts)query.set('targetSnapshot',ts)
     status.textContent='取得中…'
     try{
-      const response=await request('/api/v1/failure-analysis?'+query)
+      const response=await request('/api/v1/failure-analysis?'+query,{signal:controller.signal})
+      if(ticket!==generation||controller.signal.aborted)return
       if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
       const payload=await response.json()
+      if(ticket!==generation||controller.signal.aborted)return
       if(payload.snapshotId!==snapshot.snapshotId||payload.profileId!==profileId)throw new Error('版またはprofileが一致しません')
       const data=payload.data
       status.dataset.faStatus=data.status
@@ -112,11 +117,13 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId}){
       draw(data)
       record({load:'ok',failures:data.reportedFailures.length})
     }catch(error){
+      if(ticket!==generation||controller.signal.aborted)return
       status.textContent=error.message;record({error:error.message})
     }
   }
   q('[data-fa-load]').addEventListener('click',load)
   q('[data-close]').addEventListener('click',()=>dialog.close())
+  dialog.addEventListener('close',()=>{generation++;activeRequest?.abort();activeRequest=null})
   button.addEventListener('click',()=>dialog.showModal?.())
   return {load}
 }
