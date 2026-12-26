@@ -95,7 +95,7 @@ def read_page(root, scope, sid, offset=0, limit=50):
         db.close()
 
 
-def decide(root, scope, sid, target, actor, decision, reason, version, key, preview=None, commit=False):
+def decide(root, scope, sid, target, actor, decision, reason, version, key, preview=None, commit=False, *, _db=None):
     if not isinstance(key, str) or not key or not isinstance(reason, str) or not reason.strip():
         raise ValueError("reason and idempotency key required")
     pol, pd = policy(root)
@@ -113,9 +113,9 @@ def decide(root, scope, sid, target, actor, decision, reason, version, key, prev
     if not row: raise ValueError("review target unavailable")
     flags = dict(zip(("processed", "defined", "approved", "reachable", "passed", "decided", "executed"), row[1:]))
     base = obligation(scope, sid, target, json.loads(row[0]), flags, pol, pd, snap["family"])
-    db = store(root)
+    db = _db if _db is not None else store(root)
     try:
-        db.execute("BEGIN IMMEDIATE")
+        if _db is None: db.execute("BEGIN IMMEDIATE")
         history = db.execute("SELECT version,body FROM decisions WHERE binding=? AND metric=? AND member=? ORDER BY version",
                              (scope_binding(scope), sid, base.id)).fetchall()
         current = replay(base, history)
@@ -123,7 +123,7 @@ def decide(root, scope, sid, target, actor, decision, reason, version, key, prev
         existing = db.execute("SELECT body FROM decisions WHERE key=?", (key,)).fetchone()
         if existing:
             if json.loads(existing[0]).get("preview") != token: raise ValueError("idempotency key reused")
-            db.commit()
+            if _db is None: db.commit()
             return dict(applied=False, version=current.version, state=current.state)
         if commit and preview != token: raise ValueError("preview changed")
         if decision == "APPROVE" and not base.author:
@@ -131,13 +131,80 @@ def decide(root, scope, sid, target, actor, decision, reason, version, key, prev
         updated, _ = review.apply_decision(current, dict(decision=decision, actor=actor, reason=reason),
             actor_roles=roles, idempotency_key=key, expected_version=version, now=time.time())
         if not commit:
-            db.rollback()
+            if _db is None: db.rollback()
             return dict(previewDigest=token, state=updated.state, version=updated.version)
         body = dict(key=key, preview=token, record=updated.decisions[-1], state=updated.state)
         db.execute("INSERT INTO decisions VALUES (?,?,?,?,?,?,?)",
                    (scope_binding(scope), sid, base.id, updated.version, key, json.dumps(body), time.time()))
-        db.commit()
+        if _db is None: db.commit()
         return dict(applied=True, version=updated.version, state=updated.state)
+    except BaseException:
+        if _db is None: db.rollback()
+        raise
+    finally:
+        if _db is None: db.close()
+
+
+def bulk_approve(root, scope, sid, members, actor, reason, key, preview=None, commit=False,
+                 confirmed_targets=(), common_confirmed=False):
+    """Approve only explicitly classified, equivalent members in one local transaction."""
+    if not isinstance(members, list) or not 2 <= len(members) <= 100:
+        raise ValueError("select between 2 and 100 targets")
+    if any(not isinstance(m, dict) or set(m) != {"target", "version"} or
+           not isinstance(m["target"], str) or type(m["version"]) is not int for m in members):
+        raise ValueError("invalid bulk targets")
+    members = sorted(members, key=lambda m: m["target"])
+    ids = [m["target"] for m in members]
+    if len(set(ids)) != len(ids) or not isinstance(key, str) or not key:
+        raise ValueError("unique targets and request key required")
+    pol, pd = policy(root)
+    binding = scope_binding(scope)
+    snap, fresh = dashboard.selected(root, scope, sid)
+    rule = pol["families"].get(snap["family"], {})
+    if not fresh or snap["status"] != "PUBLISHED":
+        raise ValueError("metric is stale or unpublished")
+    classifications = pol.get("bulkTargets", {}).get(binding, {}).get(sid, {})
+    attrs = []
+    for target in ids:
+        a = classifications.get(target)
+        if not isinstance(a, dict) or a.get("equivalence") != "proven" or not a.get("evidenceRefs"):
+            raise ValueError("bulk equivalence evidence unavailable: " + target)
+        if a.get("severity") not in ("P2", "P3") or any(a.get(k) for k in review.BULK_BLOCKERS):
+            raise ValueError("bulk target blocked: " + target)
+        if any(k not in a for k in review.GROUP_KEY):
+            raise ValueError("incomplete bulk classification: " + target)
+        if (a["scope"] != binding or a["targetRevision"] != sid or a["reviewKind"] != rule.get("kind") or
+            a["policyRevision"] != pol["revision"] or not isinstance(a["evidenceRefs"], list)):
+            raise ValueError("bulk classification revision mismatch: " + target)
+        attrs.append([a[k] for k in review.GROUP_KEY])
+    if any(a != attrs[0] for a in attrs[1:]):
+        raise ValueError("bulk targets are not equivalent")
+    token = digest([binding, sid, pd, members, actor, reason, key, attrs[0],
+                    [classifications[t]["evidenceRefs"] for t in ids]])
+    if commit and (preview != token or not common_confirmed or set(confirmed_targets) != set(ids)):
+        raise ValueError("bulk preview and explicit confirmation required")
+    db = store(root)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        results = []
+        for member in members:
+            target = member["target"]
+            item_key = digest(["bulk", key, target])
+            args = (root, scope, sid, target, actor, "APPROVE", reason, member["version"], item_key)
+            p = decide(*args, _db=db)
+            if commit:
+                results.append(decide(*args, preview=p.get("previewDigest"), commit=True, _db=db))
+            else:
+                results.append(p)
+        if policy(root)[1] != pd:
+            raise ValueError("bulk policy changed")
+        if commit:
+            db.commit()
+        else:
+            db.rollback()
+        return dict(previewDigest=token, targets=ids, results=results, applied=commit,
+                    evidence={t: classifications[t]["evidenceRefs"] for t in ids},
+                    classification=dict(zip(review.GROUP_KEY, attrs[0])))
     except BaseException:
         db.rollback()
         raise

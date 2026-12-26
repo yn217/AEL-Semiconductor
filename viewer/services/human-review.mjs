@@ -13,11 +13,17 @@ export function setupHumanReview(button,{request,snapshot}){
     '<label>判断 <select data-decision><option>APPROVE</option><option>REJECT</option><option>REQUEST_REANALYSIS</option>'+
     '<option>REQUEST_SPEC_CHANGE</option><option>REQUEST_EVIDENCE</option><option>REOPEN</option></select></label>'+
     '<label>理由 <textarea data-reason></textarea></label><button data-preview>判断を確認</button> '+
-    '<button data-commit disabled>記録</button></section></div>'
+    '<button data-commit disabled>記録</button></section></div>'+
+    '<section><h3>一括承認</h3><p>分類と根拠が登録された同等対象のみ確認できます。担当者と理由は上の欄を使用します。</p>'+
+    '<button data-bulk-preview>選択対象を確認</button><pre data-bulk-detail style="white-space:pre-wrap"></pre>'+
+    '<label><input type="checkbox" data-bulk-confirm> 表示された全対象と共通根拠を確認した</label> '+
+    '<button data-bulk-commit disabled>一括記録</button></section>'
   document.body.append(d)
   const $=s=>d.querySelector(s), status=$('[data-status]'), sc=$('[data-scope]'), metric=$('[data-metric]')
   let offset=0,next=null,chosen,chosenKey,token,seq=0,previewSeq=0,metricSeq=0
   const drafts=new Map()
+  const selected=new Map()
+  let bulkToken=null,bulkSeq=0
   const opt=(s,id,label)=>{const o=document.createElement('option');o.value=id;o.textContent=label;s.append(o)}
   async function get(mode,params){
     const q=new URLSearchParams({snapshot:snapshot.snapshotId,mode,...params})
@@ -31,7 +37,9 @@ export function setupHumanReview(button,{request,snapshot}){
     if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'操作を完了できません ('+r.status+')')}
     return (await r.json()).data
   }
-  function clear(){previewSeq++;token=null;$('[data-commit]').disabled=true}
+  function clearBulk(){bulkSeq++;bulkToken=null;$('[data-bulk-commit]').disabled=true
+    $('[data-bulk-confirm]').checked=false;$('[data-bulk-detail]').textContent=''}
+  function clear(){previewSeq++;token=null;$('[data-commit]').disabled=true;clearBulk()}
   function remember(){
     if(chosenKey)drafts.set(chosenKey,{decision:$('[data-decision]').value,reason:$('[data-reason]').value})
   }
@@ -51,7 +59,7 @@ export function setupHumanReview(button,{request,snapshot}){
     for(const c of data.cards)for(const s of c.snapshots)if(s.status==='PUBLISHED')opt(metric,s.snapshotId,c.family+' '+s.axis)
   }
   async function load(){
-    const id=++seq;remember();clear();chosen=null;chosenKey=null;$('[data-detail]').textContent='';$('[data-list]').replaceChildren()
+    const id=++seq;remember();clear();selected.clear();chosen=null;chosenKey=null;$('[data-detail]').textContent='';$('[data-list]').replaceChildren()
     status.textContent='取得中…'
     try{
       if(!sc.options.length){
@@ -71,7 +79,10 @@ export function setupHumanReview(button,{request,snapshot}){
           const adjacent=buttons[i+(e.key==='ArrowDown'?1:-1)]
           if(adjacent){e.preventDefault();adjacent.focus();adjacent.click()}
         }
-        $('[data-list]').append(b)
+        const box=document.createElement('input');box.type='checkbox';box.setAttribute('aria-label',row.target+' を一括選択')
+        box.onchange=()=>{clearBulk();if(box.checked)selected.set(row.target,{target:row.target,version:row.version})
+          else selected.delete(row.target)}
+        const line=document.createElement('div');line.append(box,b);$('[data-list]').append(line)
       }
       next=data.nextOffset;$('[data-next]').disabled=next==null;$('[data-prev]').disabled=!offset
       status.textContent='Policy '+data.policy+(data.fresh?'':' · STALE')
@@ -88,6 +99,21 @@ export function setupHumanReview(button,{request,snapshot}){
   }
   $('[data-commit]').onclick=async()=>{if(!token)return;const p=token;clear()
     try{await post('commit',p);if(chosenKey)drafts.delete(chosenKey);chosenKey=null;await load()}catch(e){status.textContent=e.message}}
+  $('[data-bulk-preview]').onclick=async()=>{
+    clearBulk();if(selected.size<2){status.textContent='同等対象を 2 件以上選択してください。';return}
+    const ticket=bulkSeq,p={metric:metric.value,members:[...selected.values()],actor:$('[data-actor]').value,
+      reason:$('[data-reason]').value,key:crypto.randomUUID()}
+    try{const r=await post('bulk-preview',p);if(ticket!==bulkSeq)return
+      bulkToken={...p,previewDigest:r.previewDigest};$('[data-bulk-detail]').textContent=JSON.stringify(
+        {targets:r.targets,classification:r.classification,evidence:r.evidence},null,2)
+    }catch(e){if(ticket===bulkSeq)status.textContent=e.message}
+  }
+  $('[data-bulk-confirm]').onchange=()=>{$('[data-bulk-commit]').disabled=!bulkToken||!$('[data-bulk-confirm]').checked}
+  $('[data-bulk-commit]').onclick=async()=>{
+    if(!bulkToken||!$('[data-bulk-confirm]').checked)return
+    const p={...bulkToken,commonConfirmed:true,confirmedTargets:bulkToken.members.map(m=>m.target)};clearBulk()
+    try{await post('bulk-commit',p);await load()}catch(e){status.textContent=e.message}
+  }
   for(const s of ['[data-actor]','[data-reason]','[data-decision]'])$(s).oninput=()=>{clear();remember()}
   sc.onchange=async()=>{offset=0;try{await metrics();load()}catch(e){status.textContent=e.message}}
   metric.onchange=()=>{offset=0;load()}

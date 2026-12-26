@@ -5776,6 +5776,11 @@ class Handler(BaseHTTPRequestHandler):
                         result = human_review_store.decide(self.state.project, scope, p["metric"], p["target"],
                             p["actor"], p["decision"], p["reason"], p["version"], p["key"],
                             p.get("previewDigest"), body["operation"] == "commit")
+                    elif body["operation"] in ("bulk-preview", "bulk-commit"):
+                        result = human_review_store.bulk_approve(self.state.project, scope, p["metric"], p["members"],
+                            p["actor"], p["reason"], p["key"], p.get("previewDigest"),
+                            body["operation"] == "bulk-commit", p.get("confirmedTargets", ()),
+                            p.get("commonConfirmed") is True)
                     else:
                         return self.error(400, "Unknown human review operation")
                 except (KeyError, ValueError, OSError) as exc:
