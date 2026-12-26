@@ -7,6 +7,7 @@ from copy import deepcopy
 from hashlib import sha256
 import json
 import multiprocessing
+import queue as queue_module
 import time
 
 import bounded_solver
@@ -338,10 +339,16 @@ class ReachabilityCache(SolverCache):
                  and (profile_id is None or k[1] == profile_id)]
         for key in stale:
             del self._items[key]
+        for key in list(self.partials):
+            if (snapshot_id is None or key[0] == snapshot_id) and (profile_id is None or key[1] == profile_id):
+                del self.partials[key]
         return len(stale)
 
     def save_partial(self, task, partial):
-        self.partials[cache_key(task)] = deepcopy(partial)
+        key = cache_key(task)
+        if key not in self.partials and len(self.partials) >= self.max_entries:
+            self.partials.pop(next(iter(self.partials)))
+        self.partials[key] = deepcopy(partial)
 
 
 def exclusion_candidate(model, result):
@@ -355,11 +362,19 @@ def exclusion_candidate(model, result):
 
 
 def _worker(kind, payload, queue):
-    queue.put((bounded_solver.reach if kind == 'reach' else bounded_solver.solve)(payload))
+    try:
+        result = (bounded_solver.reach if kind == 'reach' else bounded_solver.solve)(payload)
+    except (ValueError, TypeError, KeyError, OverflowError) as exc:
+        result = dict(taskId=payload.get('id'), status='error', scope='bounded', witness=None,
+                      solverVersion=SOLVER_VERSION, inputDigest=_digest(payload),
+                      diagnostics=[dict(code='WORKER_INPUT_ERROR', detail=str(exc))])
+    queue.put(result)
 
 
 def run_cancellable(kind, payload, cancel=None, hard_timeout_s=30.0, cache=None):
     """Run in a separate process; cancel() -> True (or the hard timeout) terminates it and stores a partial record."""
+    if kind not in ('solve', 'reach'):
+        raise ValueError('kind must be solve or reach')
     context = multiprocessing.get_context('spawn')
     queue = context.Queue()
     proc = context.Process(target=_worker, args=(kind, payload, queue), daemon=True)
@@ -370,7 +385,7 @@ def run_cancellable(kind, payload, cancel=None, hard_timeout_s=30.0, cache=None)
         try:
             result = queue.get(timeout=0.05)
             break
-        except Exception:
+        except queue_module.Empty:
             pass
         if cancel is not None and cancel():
             reason = 'canceled'
@@ -383,6 +398,8 @@ def run_cancellable(kind, payload, cancel=None, hard_timeout_s=30.0, cache=None)
     if proc.is_alive():
         proc.terminate()
     proc.join(5)
+    queue.close()
+    queue.join_thread()
     elapsed = int((time.monotonic() - started) * 1000)
     if result is not None:
         return validate_witness(payload, result) if result.get('status') == 'sat' else result

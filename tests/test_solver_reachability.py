@@ -31,6 +31,17 @@ def run(t, **kw):
 
 
 class ContractTests(unittest.TestCase):
+    def test_worker_input_error_and_partial_invalidation(self):
+        result = sr.run_cancellable('solve', dict(id='bad', kind='invalid'))
+        self.assertEqual((result['status'], result['diagnostics'][0]['code']), ('error', 'WORKER_INPUT_ERROR'))
+        with self.assertRaises(ValueError):
+            sr.run_cancellable('other', {})
+        cache = sr.ReachabilityCache(max_entries=1)
+        t = dict(bs_task('gap', ['x < 3']), snapshotId='S', profileId='P')
+        cache.save_partial(t, dict(status='canceled'))
+        cache.invalidate(snapshot_id='S')
+        self.assertEqual(cache.partials, {})
+
     def test_overlap_witness_requires_any_pair_not_all_rules(self):
         r = run_task(task('overlap', refs=('q1', 'q1b', 'q2')),
                      dict(EXPRS, q1b='x == 1'), dict(m=MODEL))
