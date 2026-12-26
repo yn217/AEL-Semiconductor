@@ -10,7 +10,8 @@ const time=value=>{
   return Date.parse(value)
 }
 
-export function waiverStatus(waiver,{profileId,now,digests}){
+export function waiverStatus(waiver,{profileId,now,digests,evaluations}){
+  if(evaluations)return evaluations[waiver?.id]||'unknown'
   if(waiver?.lifecycle!=='approved')return 'unapproved'
   if(!profileId||waiver.profileId!==profileId)return 'profile_mismatch'
   const at=time(now),expires=time(waiver.expiresAt)
@@ -131,7 +132,8 @@ export function setupVerificationWaivers(button,{request,snapshot,currentSnapsho
       if(controller.signal.aborted||asked!==currentSnapshot())return
       if(!acceptWaiverResponse(data,asked,snapshot.profileId).ok)throw new Error('版またはprofileが一致しない応答を破棄しました')
       dialog.dataset.wvVersion=data.snapshotId;dialog.dataset.wvStale='false'
-      const result=evaluateWaivers(data.waivers,data.shortfalls,{profileId:data.profileId,now:data.now,digests:data.digests})
+      if(!data.evaluations)throw new Error('除外判定の取得結果がありません')
+      const result=evaluateWaivers(data.waivers,data.shortfalls,{profileId:data.profileId,now:data.now,digests:data.digests,evaluations:data.evaluations})
       renderWaivers(body,result,{onReview:async(id,action)=>{
         const req=reviewRequest(data,id,action,{session:snapshot.session||'',reason:reason.value})
         if(!req){status.textContent=action==='propose'?'提案は既存Reviewに該当する操作がないため未対応です':'理由を入力してください';return}
