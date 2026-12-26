@@ -49,6 +49,10 @@ def codes(result):
 
 
 class AddressSpaceModel(unittest.TestCase):
+    def test_large_declared_width_does_not_allocate_address_space(self):
+        out = load([space(['REG-1'], bits=10**9), region('REG-1', '0', '1')])
+        self.assertEqual(out['findings'], [])
+
     def test_all_four_types_load(self):
         r1, r2 = region("REG-1", "4096", "256"), region("REG-2", "4352", "256")
         out = load([space(["REG-1", "REG-2"]), r1, r2, translation(), access()])
