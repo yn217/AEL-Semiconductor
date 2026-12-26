@@ -31,6 +31,9 @@ class FreshnessTest(unittest.TestCase):
     def test_late_answer(self):
         self.assertEqual(classify_late_answer('S1', 'S2'), 'stale')
         self.assertEqual(classify_late_answer('S2', 'S2'), 'current')
+        self.assertEqual(classify_late_answer(None, None), 'unknown')
+        self.assertEqual(judgment_freshness(J, {'spec': None, 'rtl': 'b', 'pattern': 'c'})['state'], 'unknown')
+        self.assertEqual(judgment_freshness({'id': 'J', 'dependencies': {'spec': None}}, {'spec': 'x'})['state'], 'unknown')
 
 
 if __name__ == '__main__':

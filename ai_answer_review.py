@@ -8,11 +8,12 @@ _SCOPE = ('snapshotId', 'profileId', 'requirementId')
 
 def freshness(record, current_digests):
     """Return fresh/stale/unknown for a saved answer against current dependency digests."""
+    from ai_judgment_freshness import judgment_freshness
     saved = record.get('dependencies')
     if not isinstance(saved, dict) or not saved:
         return dict(state='unknown', changed=[], missing=[], reason='dependencies not recorded')
-    changed = sorted(k for k, v in saved.items() if k in current_digests and current_digests[k] != v)
-    missing = sorted(k for k in saved if k not in current_digests)
+    result = judgment_freshness(record, current_digests)
+    changed, missing = result['changed'], result['missing']
     if changed:
         return dict(state='stale', changed=changed, missing=missing, reason='dependency changed')
     if missing:

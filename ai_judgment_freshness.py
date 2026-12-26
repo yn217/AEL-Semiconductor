@@ -13,8 +13,9 @@ def judgment_freshness(judgment, current):
     change was already proven. Layout-only state is not an input.
     """
     deps = judgment.get('dependencies') or {}
-    changed = sorted(k for k, d in deps.items() if k in current and current[k] != d)
-    missing = sorted(k for k, d in deps.items() if (not d or k not in current) and k not in changed)
+    known = lambda value: isinstance(value, str) and bool(value.strip())
+    changed = sorted(k for k, d in deps.items() if known(d) and known(current.get(k)) and current[k] != d)
+    missing = sorted(k for k, d in deps.items() if not known(d) or not known(current.get(k)))
     if not deps:
         state = 'unknown'
     elif changed:
@@ -38,4 +39,6 @@ def reask_candidate(judgment, current):
 
 def classify_late_answer(answer_snapshot, current_snapshot):
     """Late answers stay with their own snapshot and never join current ones."""
+    if not all(isinstance(s, str) and s.strip() for s in (answer_snapshot, current_snapshot)):
+        return 'unknown'
     return 'current' if answer_snapshot == current_snapshot else 'stale'
