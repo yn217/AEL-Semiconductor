@@ -76,6 +76,20 @@ class CheckTest(unittest.TestCase):
 
 
 class FileVersionTest(unittest.TestCase):
+    def test_pinned_inputs_detect_change_and_manifest_tampering(self):
+        import task_router
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / 'target.py').write_text('old', encoding='utf8')
+            (root / 'spec.md').write_text('rule', encoding='utf8')
+            manifest = task_router.prepare_change_scope(root, 'base1', ['target.py'],
+                                                        evidence_paths=['spec.md'], non_targets=['other'])
+            self.assertEqual(cs.verify_inputs(manifest, root, 'base1')['status'], 'verified')
+            (root / 'spec.md').write_text('changed', encoding='utf8')
+            self.assertEqual(cs.verify_inputs(manifest, root, 'base1')['status'], 'stale')
+            self.assertEqual(cs.verify_inputs(dict(manifest, nonTargets=[]), root, 'base1')['status'], 'invalid')
+            self.assertEqual(cs.verify_inputs(manifest, root, 'base2')['status'], 'stale')
+
     def test_version_and_rejections(self):
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "a.py").write_text("x")

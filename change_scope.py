@@ -127,3 +127,26 @@ def check_changes(manifest, current_base, changes):
     else:
         status = "in_scope"
     return {"status": status, "violations": violations, "unknown": unknown}
+
+
+def verify_inputs(manifest, root, current_base):
+    """Recheck the pinned contract and only its declared target/evidence files."""
+    if not isinstance(manifest, dict) or manifest.get('status') != 'contract_ready':
+        return dict(status='invalid', problems=['manifest_missing'])
+    rebuilt = build_manifest(manifest.get('baseCommit'), manifest.get('targets', ()),
+                             required_evidence=manifest.get('requiredEvidence', ()),
+                             non_targets=manifest.get('nonTargets', ()))
+    if rebuilt['status'] != 'contract_ready' or rebuilt['contractDigest'] != manifest.get('contractDigest'):
+        return dict(status='invalid', problems=['contract_digest_or_scope_invalid'])
+    if current_base != rebuilt['baseCommit']:
+        return dict(status='stale', problems=['base_changed'])
+    problems = []
+    for item in rebuilt['targets'] + rebuilt['requiredEvidence']:
+        try:
+            actual = file_version(root, item['path'])
+        except (ValueError, OSError):
+            problems.append(dict(path=item['path'], reason='input_unavailable'))
+            continue
+        if actual != item['version']:
+            problems.append(dict(path=item['path'], reason='version_changed'))
+    return dict(status='stale' if problems else 'verified', problems=problems)

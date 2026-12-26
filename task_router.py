@@ -3789,8 +3789,26 @@ def execute_assignment(model, task, plan, assignment, read_range, adapter: Provi
     return validate_rtl_response(model, task, plan, assignment, materialized, response)
 
 
-def check_generated_edit(project, changes, *, allowed_paths, base_tree_digest, timeout=120):
+def prepare_change_scope(project, base_commit, target_paths, *, evidence_paths=(), non_targets=()):
+    """Pin only explicitly requested files before editing."""
+    import change_scope
+    targets = [dict(path=p, version=change_scope.file_version(project, p)) for p in target_paths]
+    evidence = [dict(path=p, version=change_scope.file_version(project, p)) for p in evidence_paths]
+    return change_scope.build_manifest(base_commit, targets, required_evidence=evidence, non_targets=non_targets)
+
+
+def check_generated_edit(project, changes, *, allowed_paths, base_tree_digest, timeout=120,
+                         scope_manifest=None, current_base=None):
     """Check a draft against caller-owned scope. Never apply or approve it."""
     import ai_change_gate
+    if scope_manifest is not None:
+        import change_scope
+        check = change_scope.verify_inputs(scope_manifest, project, current_base)
+        if check['status'] != 'verified':
+            return dict(status=check['status'], scopeCheck=check, eligible=False, sourceModified=False)
+        targets = {t['path'] for t in scope_manifest['targets']}
+        if any(p not in targets for p in allowed_paths):
+            return dict(status='blocked', reason='allowed path outside pinned targets', eligible=False,
+                        sourceModified=False)
     return ai_change_gate.gate_candidate(project, dict(changes=changes, allowedPaths=allowed_paths,
                                                       baseTreeDigest=base_tree_digest), timeout=timeout)
