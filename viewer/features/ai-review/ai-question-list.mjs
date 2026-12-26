@@ -8,10 +8,11 @@ export function questionRows(items){
     version:Number.isInteger(q?.version)?q.version:null,
     state:STATES[q?.state]||'未知の状態',
     requirementId:String(q?.requirementId??''),
+    snapshotId:String(q?.snapshotId??''),profileId:String(q?.profileId??''),
     question:String(q?.question??''),
     targetRefs:Array.isArray(q?.targetRefs)?q.targetRefs.map(String):[],
-    answer:q?.designerAnswer?{author:String(q.designerAnswer.author??''),text:String(q.designerAnswer.text??'')}:null,
-    reevaluation:q?.reevaluation?{verdict:VERDICTS[q.reevaluation.verdict]||'未判定',model:'自己申告 '+String(q.reevaluation.modelId??'不明')}:null,
+    answer:q?.designerAnswer?{author:String(q.designerAnswer.author??''),text:String(q.designerAnswer.text??''),version:q.designerAnswer.version}:null,
+    reevaluation:q?.reevaluation?{verdict:VERDICTS[q.reevaluation.verdict]||'未判定',model:'自己申告 '+String(q.reevaluation.modelId??'不明'),answerVersion:q.reevaluation.answerVersion}:null,
     stale:q?.stale===true
   }))
 }
@@ -24,9 +25,11 @@ export function renderQuestionList(doc,items){
   for(const r of rows){
     const card=make('article')
     card.append(make('strong',r.requirementId+' · '+r.state+' · 版 '+(r.version??'不明')),make('p',r.question))
+    if(r.questionId)card.append(make('small',r.questionId+' · snapshot '+(r.snapshotId||'不明')+' · profile '+(r.profileId||'不明')))
     if(r.targetRefs.length)card.append(make('small','対象 · '+r.targetRefs.join(', ')))
-    if(r.answer)card.append(make('p','設計者回答（'+r.answer.author+'）· '+r.answer.text))
-    if(r.reevaluation)card.append(make('small','再評価 · '+r.reevaluation.verdict+' · '+r.reevaluation.model))
+    if(r.answer)card.append(make('p','設計者回答（'+r.answer.author+'）· '+r.answer.text+(r.answer.version?' · 版 '+r.answer.version:'')))
+    if(r.reevaluation)card.append(make('small','再評価 · '+r.reevaluation.verdict+' · '+r.reevaluation.model+
+      (r.reevaluation.answerVersion?' · 回答版 '+r.reevaluation.answerVersion:'')))
     if(r.stale)card.append(make('small','入力版またはプロファイルが現在と異なります'))
     root.append(card)
   }

@@ -61,7 +61,7 @@ class QuestionLedger:
         if not all(isinstance(v, str) and 0 < len(v.strip()) <= limit for v, limit in ((author, 128), (text, 4000))):
             raise ValueError('Invalid designer answer')
         return self._append(question_id, expected_version, 'awaiting_reevaluation',
-                            designerAnswer=dict(author=author, text=text))
+                            designerAnswer=dict(author=author, text=text, version=expected_version + 1))
 
     def reevaluate(self, model, question_id, expected_version, ai_answer):
         last = self._latest(question_id)
@@ -74,7 +74,8 @@ class QuestionLedger:
         preview = preview_answer(model, ai_answer)
         return self._append(question_id, expected_version, 'reevaluated',
                             reevaluation=dict(inputDigest=preview['inputDigest'], verdict=preview['verdict'],
-                                              modelId=preview['modelId']))
+                                              modelId=preview['modelId'],
+                                              answerVersion=last['designerAnswer']['version']))
 
     def history(self, question_id):
         self._latest(question_id)

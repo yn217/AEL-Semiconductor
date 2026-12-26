@@ -38,6 +38,8 @@ class QuestionLedgerTests(unittest.TestCase):
         self.assertEqual((q['version'], q['state']), (4, 'awaiting_reevaluation'))
         q = led.reevaluate(self.model, q['questionId'], 4, self.ai)
         self.assertEqual((q['version'], q['state']), (5, 'reevaluated'))
+        self.assertEqual(q['designerAnswer']['version'], 4)
+        self.assertEqual(q['reevaluation']['answerVersion'], 4)
         self.assertEqual(len(led.history(q['questionId'])), 5)
         view = led.view(self.model)[0]
         self.assertEqual((view['approval'], view['executionEvidence'], view['stale']), ('none', 'none', False))

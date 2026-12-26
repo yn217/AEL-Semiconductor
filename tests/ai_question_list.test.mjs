@@ -19,6 +19,9 @@ const root=renderQuestionList(doc,items)
 const t=tags(root)
 for(const bad of ['input','textarea','form','button','select','a'])assert.ok(!t.has(bad),bad)
 const out=texts(root)
+const versioned=texts(renderQuestionList(doc,[{...items[2],snapshotId:'S1',profileId:'P1',
+  designerAnswer:{author:'yn',text:'非同期',version:2},reevaluation:{verdict:'supported',modelId:'m1',answerVersion:2}}]))
+for(const s of ['QA-3 · snapshot S1 · profile P1','版 2','回答版 2'])assert.ok(versioned.includes(s),s)
 for(const s of ['回答待ち · 版 1','保留 · 版 2','回答後の再評価待ち · 版 2','再評価済み · 版 3','設計者回答（yn）· 非同期',
   '再評価 · 現入力で支持 · 自己申告 m1','入力版またはプロファイルが現在と異なります'])assert.ok(out.includes(s),s)
 assert.ok(!/承認済|PASS/.test(out))
