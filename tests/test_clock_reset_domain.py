@@ -11,6 +11,14 @@ def codes(result):
 
 
 class RelationTests(unittest.TestCase):
+    def test_conflicting_same_mode_relations_are_unknown(self):
+        clocks = [dict(clockRef=x, modes=['func']) for x in ('A', 'B')]
+        relations = [dict(a='A', b='B', mode='func', relation='sync'),
+                     dict(a='B', b='A', mode='func', relation='async')]
+        result = crd.check_domain_relations(clocks, relations)[0]
+        self.assertEqual(result['relation'], 'unknown')
+        self.assertIn('relation_conflict', codes(result))
+
     def test_same_frequency_is_not_sync(self):
         clocks = [{"clockRef": "A", "frequencyHz": 100, "modes": ["m1"]},
                   {"clockRef": "B", "frequencyHz": 100, "modes": ["m1"]}]
@@ -28,6 +36,11 @@ class RelationTests(unittest.TestCase):
 
 
 class CrossingTests(unittest.TestCase):
+    def test_invalid_reset_stages_and_pulse_width_remain_unknown(self):
+        for value in ('unknown', 0, True, -1):
+            self.assertEqual(crd.check_reset_deassert(dict(syncStages=value, targetClockRunning=True))['completion'], 'unknown')
+            self.assertEqual(crd.check_pulse(dict(transferKind='pulse', pulseMinWidth=value))['guarantee'], 'unknown')
+
     def test_stage_mismatch_and_no_safety_claim(self):
         r = crd.check_synchronizer({"specStages": 3, "rtlStages": 2})
         self.assertEqual(r["structureMatch"], "mismatch")

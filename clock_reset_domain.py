@@ -4,6 +4,8 @@ Every verdict is "unknown" when the input lacks evidence. Nothing here proves
 CDC safety; structure/spec comparison is reported separately from safety.
 Inputs are draft shapes, not a formal schema.
 """
+import math
+
 UNKNOWN = "unknown"
 KINDS = ("level", "pulse", "multibit", "gray", "handshake", "async_fifo")
 EVIDENCE_CATEGORIES = ("cdc", "rdc", "sta")
@@ -24,18 +26,23 @@ def check_domain_relations(clocks, relations):
             refs.setdefault(mode, {})[c["clockRef"]] = c
     declared = {}
     for r in relations:
-        declared[(r.get("mode"), frozenset((r["a"], r["b"])))] = r["relation"]
+        key = (r.get("mode"), frozenset((r["a"], r["b"])))
+        declared.setdefault(key, set()).add(r.get("relation", UNKNOWN))
     out = []
     for mode, by_ref in refs.items():
         names = sorted(by_ref)
         for i, a in enumerate(names):
             for b in names[i + 1:]:
-                rel = declared.get((mode, frozenset((a, b))), UNKNOWN)
+                values = declared.get((mode, frozenset((a, b))), set())
+                rel = next(iter(values)) if len(values) == 1 else UNKNOWN
                 if rel not in ("sync", "async"):
                     rel = UNKNOWN
                 fa, fb = by_ref[a].get("frequencyHz"), by_ref[b].get("frequencyHz")
+                known_frequency = type(fa) in (int, float) and fa > 0 and (type(fa) is int or math.isfinite(fa))
                 item = {"mode": mode, "a": a, "b": b, "relation": rel,
-                        "sameFrequency": fa is not None and fa == fb, "diagnostics": []}
+                        "sameFrequency": known_frequency and fa == fb, "diagnostics": []}
+                if len(values) > 1:
+                    item["diagnostics"].append(_diag("relation_conflict", "conflicting relations in the same mode"))
                 if item["sameFrequency"] and rel == UNKNOWN:
                     item["diagnostics"].append(_diag(
                         "same_frequency_not_sync",
@@ -112,7 +119,8 @@ def check_coherence(crossing):
     if width == 1:
         return {"coherence": "single_bit", "diagnostics": []}
     if kind in COHERENT_KINDS:
-        return {"coherence": "coherent", "diagnostics": []}
+        return {"coherence": "coherent", "basis": classify_crossing_detail(crossing)["basis"],
+                "safety": "not_proven", "diagnostics": []}
     if kind in ("multibit", "level", "pulse"):
         return {"coherence": "independent_bits", "diagnostics": [_diag(
             "multibit_independent_sync", "multi-bit bus synchronized per bit; coherence not guaranteed")]}
@@ -123,7 +131,11 @@ def check_pulse(crossing):
     """Pulse transfer guarantee needs a specified minimum width."""
     if classify_crossing(crossing) != "pulse":
         return {"guarantee": "not_applicable", "diagnostics": []}
-    if crossing.get("pulseMinWidth") is None:
+    width = crossing.get("pulseMinWidth")
+    valid_width = ((type(width) is int and width > 0) or
+                   (type(width) is float and math.isfinite(width) and width > 0) or
+                   (isinstance(width, str) and bool(width.strip()) and width != UNKNOWN))
+    if not valid_width:
         return {"guarantee": UNKNOWN, "diagnostics": [_diag(
             "pulse_width_undefined", "pulse minimum width undefined; no transfer guarantee")]}
     return {"guarantee": "spec_defined", "diagnostics": []}
@@ -133,7 +145,7 @@ def check_reset_deassert(reset):
     """Deassertion completion depends on the target clock's edges; never inferred."""
     stages = reset.get("syncStages")
     running = reset.get("targetClockRunning")
-    if stages is None:
+    if type(stages) is not int or stages < 1:
         return {"completion": UNKNOWN, "diagnostics": [_diag("sync_stages_unknown", "reset sync stages missing")]}
     if running is True:
         return {"completion": "after_%d_target_edges" % stages, "diagnostics": []}
