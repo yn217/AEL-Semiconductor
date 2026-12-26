@@ -271,9 +271,11 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
     }catch(error){if(!signal.aborted)target.textContent=error.message}
   }
   details.ontoggle=()=>{if(details.open)saved()}
-  async function explore(start){
+  async function explore(start,mode='initial'){
     const ticket=++spaceTicket, target=q('[data-space]')
-    target.textContent='組合せを取得中…'
+    const current=target.dataset.start
+    q('[data-seek-message]').textContent='組合せを取得中…'
+    q('[data-seek-submit]').disabled=true
     q('[data-back]').disabled=true;q('[data-forward]').disabled=true
     try{
       const response=await request('/api/v1/partition-explore',{method:'POST',signal,
@@ -283,7 +285,10 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
       if(!response.ok)throw Error(payload.message||'展開できません')
       if(signal.aborted||ticket!==spaceTicket)return
       const data=payload.data
+      if(mode==='push'&&current!==undefined&&current!==data.start)spaceHistory.push(current)
+      if(mode==='back')spaceHistory.pop()
       spaceTotal=data.total;q('[data-seek-submit]').disabled=false
+      q('[data-seek-message]').textContent=''
       target.dataset.start=data.start
       target.textContent='全 '+data.total+' 区間組合せ · 開始 '+data.start+' · 期待値は未評価'
       const list=document.createElement('ol')
@@ -295,7 +300,14 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
       }
       target.append(list);spaceNext=data.next
       q('[data-back]').disabled=!spaceHistory.length;q('[data-forward]').disabled=!spaceNext
-    }catch(error){if(!signal.aborted&&ticket===spaceTicket)target.textContent=error.message}
+    }catch(error){
+      if(!signal.aborted&&ticket===spaceTicket){
+        q('[data-seek-message]').textContent=error.message
+        q('[data-seek-submit]').disabled=spaceTotal===null
+        q('[data-back]').disabled=!spaceHistory.length
+        q('[data-forward]').disabled=!spaceNext
+      }
+    }
   }
   q('[data-explore]').onclick=()=>{
     const selected=[...q('[data-saved]').querySelectorAll('input[type=checkbox]:checked')].map(n=>n.value)
@@ -304,16 +316,16 @@ function addPartitionPreview(parent,{request,snapshot,key,signal,anchors}){
     explore('0')
   }
   q('[data-forward]').onclick=()=>{
-    if(spaceNext){const start=spaceNext;spaceHistory.push(q('[data-space]').dataset.start||'0');explore(start)}
+    if(spaceNext)explore(spaceNext,'push')
   }
-  q('[data-back]').onclick=()=>{if(spaceHistory.length)explore(spaceHistory.pop())}
+  q('[data-back]').onclick=()=>{if(spaceHistory.length)explore(spaceHistory[spaceHistory.length-1],'back')}
   q('[data-seek]').onsubmit=event=>{
     event.preventDefault()
     const start=q('[data-ordinal]').value.trim(), message=q('[data-seek-message]')
     if(!validPartitionOrdinal(start,spaceTotal)){message.textContent='範囲内の整数序数を入力してください。';return}
     message.textContent=''
     const current=q('[data-space]').dataset.start
-    if(start!==current){if(current!==undefined)spaceHistory.push(current);explore(start)}
+    if(start!==current)explore(start,'push')
   }
   async function updateFrontier(action){
     const selected=[...q('[data-saved]').querySelectorAll('input[type=checkbox]:checked')].map(n=>n.value)
