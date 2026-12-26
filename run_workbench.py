@@ -122,6 +122,12 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
+    if operation in ('finding-source', 'finding-page', 'finding-detail', 'finding-preview', 'finding-apply',
+                     'finding-prior', 'finding-stats', 'finding-similar'):
+        import finding_workbench
+        from origin_workbench import current_scope
+        _, scope = current_scope(root, snapshot, profile, shard['plan']['scopeId'])
+        return finding_workbench.action(root, scope, operation, actor, reason, payload or {})
     if operation in ('formal-evidence-preview', 'formal-preview', 'formal-save', 'formal-approve-preview', 'formal-approve',
                      'formal-run', 'formal-page', 'formal-detail', 'formal-retry', 'formal-diagnose'):
         import formal_workbench

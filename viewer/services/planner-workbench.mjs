@@ -158,6 +158,18 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem"><section><h4>原文根拠・形式モデル</h4><pre data-fm-source></pre></section>'+
     '<section><h4>Solver 証跡・反例</h4><button data-fm-retry disabled>未決着を再実行</button> '+
     '<button data-fm-diagnose disabled>仮定感度を検査</button><div data-fm-trace style="overflow:auto"></div><pre data-fm-result></pre></section></div></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>仕様指摘・反証レビュー</summary>'+
+    '<p>検出結果を参照して候補を登録します。原因確定、修正検証、閉鎖には独立レビューが必要です。</p>'+
+    '<button data-fnd-page>指摘一覧</button> <button data-fnd-prior>旧版一覧</button> <button data-fnd-stats>集計</button> '+
+    '<input data-fnd-offset type="number" min="0" value="0" style="width:5rem"> '+
+    '<input data-fnd-id placeholder="Finding ID"> <button data-fnd-detail>詳細・履歴</button> <button data-fnd-similar>重複候補</button>'+
+    '<div style="max-height:18rem;overflow:auto"><table><thead><tr><th>ID</th><th>状態</th><th>対象</th><th>原因</th></tr></thead><tbody data-fnd-rows></tbody></table></div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem"><section><h4>検出根拠・反証・修正履歴</h4>'+
+    '<button data-fnd-history-next disabled>次の履歴</button><pre data-fnd-detail-view></pre></section>'+
+    '<section><h4>操作プレビュー</h4><p>action、findingId、expectedRevisions を指定してください。新規は revision 0 です。</p>'+
+    '<textarea data-fnd-command rows="12" style="width:100%" placeholder="JSON command"></textarea> '+
+    '<button data-fnd-source>検出元を確認</button> <button data-fnd-preview>変更確認</button> <button data-fnd-apply disabled>適用</button>'+
+    '<pre data-fnd-result></pre></section></div></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -177,6 +189,38 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const body=await res.json();if(!res.ok)throw Error(body.message||'グラフ処理に失敗しました')
     return body.data
   }
+  let fndCommand=null,fndToken=null,fndHistoryNext=null
+  function fndRun(selector,fn){$(selector).onclick=async()=>{try{await fn()}catch(e){$('[data-fnd-result]').textContent=e.message}}}
+  const fndShow=r=>$('[data-fnd-result]').textContent=JSON.stringify(r,null,2)
+  async function fndDetail(id,after=0){
+    const r=await graphRequest('finding-detail',{findingId:id,after})
+    fndHistoryNext=r.historyNext;$('[data-fnd-history-next]').disabled=fndHistoryNext===null
+    $('[data-fnd-id]').value=id;$('[data-fnd-detail-view]').textContent=JSON.stringify(r,null,2)
+  }
+  fndRun('[data-fnd-page]',async()=>{
+    const r=await graphRequest('finding-page',{offset:Number($('[data-fnd-offset]').value)})
+    const body=$('[data-fnd-rows]');body.replaceChildren()
+    for(const f of r.items){const tr=document.createElement('tr')
+      for(const v of [f.id,f.status,f.target,f.rootCause||'未確定']){const td=document.createElement('td');td.textContent=v;tr.append(td)}
+      tr.onclick=()=>fndDetail(f.id).catch(e=>fndShow(e.message));body.append(tr)
+    }fndShow({total:r.total})
+  })
+  fndRun('[data-fnd-prior]',async()=>fndShow(await graphRequest('finding-prior',{})))
+  fndRun('[data-fnd-stats]',async()=>fndShow(await graphRequest('finding-stats',{})))
+  fndRun('[data-fnd-similar]',async()=>fndShow(await graphRequest('finding-similar',{findingId:$('[data-fnd-id]').value.trim()})))
+  fndRun('[data-fnd-detail]',async()=>fndDetail($('[data-fnd-id]').value.trim()))
+  fndRun('[data-fnd-history-next]',async()=>fndDetail($('[data-fnd-id]').value.trim(),fndHistoryNext))
+  fndRun('[data-fnd-source]',async()=>fndShow(await graphRequest('finding-source',JSON.parse($('[data-fnd-command]').value))))
+  fndRun('[data-fnd-preview]',async()=>{
+    fndCommand=JSON.parse($('[data-fnd-command]').value)
+    const r=await graphRequest('finding-preview',{command:fndCommand});fndToken=r.previewDigest
+    $('[data-fnd-apply]').disabled=false;fndShow(r)
+  })
+  fndRun('[data-fnd-apply]',async()=>{
+    fndShow(await graphRequest('finding-apply',{command:fndCommand,previewDigest:fndToken}))
+    $('[data-fnd-apply]').disabled=true
+  })
+  $('[data-fnd-command]').oninput=()=>{$('[data-fnd-apply]').disabled=true}
   let fmSpec=null,fmPreview=null,fmApproval=null,fmIndex=null
   const fmDigest=()=> $('[data-fm-digest]').value.trim()
   function fmRun(selector,fn){$(selector).onclick=async()=>{try{await fn()}catch(e){$('[data-fm-status]').textContent=e.message}}}
