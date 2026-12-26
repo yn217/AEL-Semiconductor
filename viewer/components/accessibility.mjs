@@ -59,6 +59,29 @@ export function returnFocus(opener, closedContainer, doc = document) {
   return true
 }
 
+// Native dialogs restore focus in most browsers. This also covers dialogs opened
+// from a transient menu, without moving focus away from a user who already moved it.
+export function installDialogFocusRestoration(doc = document) {
+  const openers = new WeakMap()
+  const focus = event => {
+    const dialog = event.target?.closest?.('dialog[open]')
+    const previous = event.relatedTarget
+    if (dialog && previous && !dialog.contains(previous)) openers.set(dialog, previous)
+  }
+  const close = event => {
+    const dialog = event.target, opener = openers.get(dialog)
+    if (!opener) return
+    openers.delete(dialog)
+    queueMicrotask(() => returnFocus(opener, dialog, doc))
+  }
+  doc.addEventListener('focusin', focus, true)
+  doc.addEventListener('close', close, true)
+  return () => {
+    doc.removeEventListener('focusin', focus, true)
+    doc.removeEventListener('close', close, true)
+  }
+}
+
 // Announce a status only when it settles and changes. While loading, aria-busy suppresses live announcements.
 export function setStatus(region, text, { loading = false } = {}) {
   if (loading) {
@@ -71,22 +94,22 @@ export function setStatus(region, text, { loading = false } = {}) {
   return true
 }
 
-export function applyGrid(table, { label, rowCount }) {
+export function applyGrid(table, { label, rowCount, startRow = 1, columnCount }) {
   table.setAttribute('role', 'grid')
   if (label) table.setAttribute('aria-label', label)
   if (Number.isInteger(rowCount) && rowCount >= 0) table.setAttribute('aria-rowcount', String(rowCount + 1))
   const headers = table.querySelectorAll('thead th')
-  table.setAttribute('aria-colcount', String(headers.length))
+  table.setAttribute('aria-colcount', String(Number.isInteger(columnCount) && columnCount >= 0 ? columnCount : headers.length))
   const rows = [...table.querySelectorAll('tr')]
   rows.forEach((row, i) => {
     row.setAttribute('role', 'row')
-    row.setAttribute('aria-rowindex', String(i + 1))
+    row.setAttribute('aria-rowindex', String(row.parentElement?.tagName === 'THEAD' ? i + 1 : i + Math.max(1, startRow)))
     ;[...row.children].forEach((cell, j) => {
       cell.setAttribute('role', cell.tagName === 'TH' ? 'columnheader' : 'gridcell')
       cell.setAttribute('aria-colindex', String(j + 1))
     })
     if (row.parentElement?.tagName === 'TBODY') {
-      row.setAttribute('aria-selected', String(row.classList.contains('selected')))
+      if (!row.hasAttribute('aria-selected')) row.setAttribute('aria-selected', String(row.classList.contains('selected')))
     }
   })
 }
@@ -128,8 +151,8 @@ export function buildSignalTable(signals, formatValue, limit = 20) {
 
 // docs/23 §2 design tokens and docs/78 §6.3 visibility rules.
 export const TOKENS={
-  light:{'surface.canvas':'#FFFFFF','surface.chrome':'#F4F6F8','surface.raised':'#EDF1F5','text.primary':'#202833','text.secondary':'#526170','line.border':'#D4DAE1','accent.trace':'#245C9C','status.pass':'#237649','status.warning':'#8D5800','status.fail':'#B32637','status.unknown':'#586474'},
-  dark:{'surface.canvas':'#1C2027','surface.chrome':'#161A20','surface.raised':'#262C35','text.primary':'#E4E8ED','text.secondary':'#A9B4C3','line.border':'#39414C','accent.trace':'#80B5FF','status.pass':'#70C994','status.warning':'#E6B65B','status.fail':'#F18D98','status.unknown':'#A9B4C3'}
+  light:{'surface.canvas':'#FFFFFF','surface.chrome':'#F4F6F8','surface.raised':'#EDF1F5','text.primary':'#202833','text.secondary':'#526170','line.border':'#D4DAE1','line.control':'#687789','accent.trace':'#245C9C','status.pass':'#237649','status.warning':'#8D5800','status.fail':'#B32637','status.unknown':'#586474'},
+  dark:{'surface.canvas':'#1C2027','surface.chrome':'#161A20','surface.raised':'#262C35','text.primary':'#E4E8ED','text.secondary':'#A9B4C3','line.border':'#39414C','line.control':'#8292A5','accent.trace':'#80B5FF','status.pass':'#70C994','status.warning':'#E6B65B','status.fail':'#F18D98','status.unknown':'#A9B4C3'}
 }
 export const TEXT_RATIO=4.5, NON_TEXT_RATIO=3
 
@@ -181,7 +204,7 @@ export function measureTokens(tokens=TOKENS){
     for(const fg of ['text.primary','text.secondary','accent.trace','status.pass','status.warning','status.fail','status.unknown'])
       for(const bg of ['surface.canvas','surface.chrome','surface.raised'])
         rows.push({theme,fg,bg,kind:'text',target:TEXT_RATIO,ratio:contrastRatio(t[fg],t[bg])})
-    for(const fg of ['accent.trace','line.border'])
+    for(const fg of ['accent.trace','line.border','line.control'])
       rows.push({theme,fg,bg:'surface.canvas',kind:'non-text',target:NON_TEXT_RATIO,ratio:contrastRatio(t[fg],t['surface.canvas'])})
   }
   return rows.map(r=>({...r,pass:r.ratio!==null&&r.ratio>=r.target}))

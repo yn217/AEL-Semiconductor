@@ -247,22 +247,33 @@ class GuiBrowser(unittest.TestCase):
             self.assertTrue(page.locator("[data-trace-toggle]").is_disabled())
         self.run_page(short, 1280, 500)
 
-    # docs/77 6.2 restore of WorkspaceState is not part of 6.1 and is not implemented.
-    @unittest.expectedFailure
     def test_gui01_browser_restart_restores_pane_ratio(self):
         def fn(page, ctx, url):
-            page.evaluate("""() => localStorage.setItem('sael:workspace:'+(window.snapshot&&snapshot.projectId||''),
-              JSON.stringify({formatVersion:1,paneRatios:[30,70]}))""")
+            divider = page.locator("#workspace > input")
+            divider.focus()
+            divider.press("ArrowRight")
+            wanted = divider.get_attribute("aria-valuenow")
+            page.wait_for_function("""() => Object.keys(localStorage).some(
+              k => k.startsWith('sael:workspace:v1:'))""")
             page.reload()
-            self.assertIsNotNone(page.locator("[data-workspace-state]").count() or None,
-                                 "viewer does not expose/restore WorkspaceState")
-        self.run_page(fn)
+            page.wait_for_function("""v => document.querySelector('#workspace > input')
+              .getAttribute('aria-valuenow') === v""", arg=wanted)
+            self.assertEqual(page.locator("html").get_attribute("data-workspace-state"), "ok")
+        self.run_page(fn, 1920, 1080)
 
-    @unittest.expectedFailure
     def test_gui02_stale_response_not_displayed(self):
         def fn(page, ctx, url):
-            self.assertGreater(page.locator("[data-snapshot-id]").count(), 0,
-                               "no snapshot-bound DOM to verify stale/late response handling")
+            result = page.evaluate("""async () => {
+              const {createSelectionContext} = await import('/state/selection-context.mjs');
+              const ctx = createSelectionContext({project:'p', revisionId:'s1', profile:'d'});
+              ctx.select('Requirement','old');
+              const ticket = ctx.begin('source');
+              ctx.select('Requirement','new');
+              return {accepted:ctx.finish(ticket,'ok','old source'), view:ctx.view('source')};
+            }""")
+            self.assertFalse(result["accepted"])
+            self.assertIsNone(result["view"])
+            self.assertTrue(page.locator("html").get_attribute("data-snapshot-id"))
         self.run_page(fn)
 
     def test_gui03_bidirectional_jump_and_history(self):

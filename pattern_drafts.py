@@ -16,6 +16,7 @@ def create_from_case(pattern, revision, case_id, expectation_id, source_refs):
     if not isinstance(source_refs, list) or not source_refs or not all(isinstance(r, str) and r for r in source_refs):
         raise PatternDraftError("source references are required")
     return dict(patternId=pattern["id"], expectedRevision=revision, pattern=copy.deepcopy(pattern),
+                issued=[r["id"] for k in _PREFIX for r in pattern[k]],
                 origin=dict(caseId=case_id, expectationId=expectation_id, sourceRefs=list(source_refs)))
 
 
@@ -41,12 +42,14 @@ def _find(rows, row_id):
 
 def _issue_id(draft, kind):
     prefix = _PREFIX[kind]
-    used = {r["id"] for k in _PREFIX for r in draft["pattern"][k]}
+    used = set(draft["issued"])
     nums = [int(m.group(1)) for i in used if (m := re.fullmatch(prefix + r"-(\d+)", i))]
     n = max(nums, default=0) + 1
     while f"{prefix}-{n:02d}" in used:
         n += 1
-    return f"{prefix}-{n:02d}"
+    result = f"{prefix}-{n:02d}"
+    draft["issued"].append(result)
+    return result
 
 
 def references(draft, kind, row_id, external=()):

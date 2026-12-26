@@ -50,7 +50,9 @@ const key=(k,o={})=>({key:k,preventDefault(){this.prevented=true},target:{tagNam
   assert.equal((await r.handleKey(key('F8',{shiftKey:true}))).id,'related.previous')
   assert.equal((await r.handleKey(key('F8'))).id,'related.next')
   assert.equal((await r.handleKey(key('Escape'))).id,'popup.close')
-  assert.equal((await r.handleKey(key('Tab',{shiftKey:true}))).id,'focus.previous')
+  const tab=key('Tab',{shiftKey:true})
+  assert.equal((await r.handleKey(tab)).reason,'native-focus')
+  assert.ok(!tab.prevented)
   assert.deepEqual(calls.slice(0,2),['search.global','search.global'])
   assert.deepEqual(r.defaultConflicts(),[])
 }
@@ -112,5 +114,14 @@ const key=(k,o={})=>({key:k,preventDefault(){this.prevented=true},target:{tagNam
   const e=key('F2');assert.deepEqual(await r.handleKey(e),{handled:false,reason:'ambiguous',ids:['x','y']})
   assert.ok(!e.prevented)
   assert.equal(bindingOf({key:'a',ctrlKey:true}),'Ctrl+A')
+}
+{ // Native browser and already handled keys must not be intercepted.
+  const r=build()
+  const e=key('l',{ctrlKey:true})
+  assert.equal(r.setBinding('search.global','Ctrl+L').reason,'reserved')
+  assert.equal((await r.handleKey(e)).handled,false);assert.ok(!e.prevented)
+  const handled=key('F8',{defaultPrevented:true})
+  assert.equal((await r.handleKey(handled)).reason,'already-handled')
+  assert.equal(r.setBinding('related.next','Tab').reason,'reserved')
 }
 console.log('command registry ok')

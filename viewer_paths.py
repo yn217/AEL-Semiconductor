@@ -155,6 +155,7 @@ MOVED = {
     "span-index.js": "rendering/span-index.js",
     "span-wire.mjs": "rendering/span-wire.mjs",
     "spec-editor.mjs": "features/spec-rtl/spec-editor.mjs",
+    "spec-editor-setup.mjs": "features/spec-rtl/spec-editor-setup.mjs",
     "spec-files.mjs": "features/spec-rtl/spec-files.mjs",
     "split-layout.mjs": "components/split-layout.mjs",
     "style.css": "styles/style.css",
@@ -203,6 +204,7 @@ MOVED = {
     "uvm-environment.mjs": "features/contracts/uvm-environment.mjs",
     "pattern-editor-commands.mjs": "features/verification-plan/pattern-editor-commands.mjs",
     "code-viewer.mjs": "features/spec-rtl/code-viewer.mjs",
+    "code-viewer.css": "features/spec-rtl/code-viewer.css",
     "trace-graph-view.mjs": "features/trace-graph/trace-graph-view.mjs",
     "signal-dataflow-view.mjs": "features/waveform/signal-dataflow-view.mjs",
 }

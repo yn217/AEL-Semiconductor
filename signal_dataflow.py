@@ -120,11 +120,13 @@ class PathEdge:
     certainty: str
     boundary: str | None
     sourceSpans: tuple
+    bitMapping: tuple = ()
 
 
 def parse_edge(obj):
     """Unknown certainty is accepted as-is; it is never upgraded to exact."""
-    _exact(obj, EDGE_FIELDS, "PathEdge")
+    _exact({k: v for k, v in obj.items() if k != "bitMapping"} if isinstance(obj, dict) else obj,
+           EDGE_FIELDS, "PathEdge")
     if obj["kind"] not in EDGE_KINDS:
         raise ContractError(f"kind must be one of {EDGE_KINDS}")
     if obj["certainty"] not in CERTAINTIES:
@@ -140,8 +142,22 @@ def parse_edge(obj):
     from_ep, to_ep = parse_endpoint(obj["fromEndpoint"]), parse_endpoint(obj["toEndpoint"])
     if "dynamic" in (from_ep.selection.kind, to_ep.selection.kind) and obj["certainty"] == "exact":
         raise ContractError("dynamic selection cannot be certainty=exact")
+    mapping = obj.get("bitMapping", [])
+    if not isinstance(mapping, list):
+        raise ContractError("bitMapping must be a list")
+    for segment in mapping:
+        _exact(segment, ("sourceLsbOffset", "targetLsbOffset", "length", "order"), "bitMapping segment")
+        _int(segment["sourceLsbOffset"], "sourceLsbOffset", 0)
+        _int(segment["targetLsbOffset"], "targetLsbOffset", 0)
+        _int(segment["length"], "length", 1)
+        if segment["order"] not in ("forward", "reverse"):
+            raise ContractError("bitMapping order must be forward or reverse")
+        for ep, offset in ((from_ep, segment["sourceLsbOffset"]), (to_ep, segment["targetLsbOffset"])):
+            sel = ep.selection
+            if sel.kind == "packed_slice" and offset + segment["length"] > abs(sel.msb - sel.lsb) + 1:
+                raise ContractError("bitMapping exceeds endpoint selection")
     return PathEdge(_text(obj["dependencyRef"], "dependencyRef"), from_ep, to_ep, obj["kind"], tuple(guards),
-                    obj["certainty"], boundary, tuple(dict(s) for s in spans))
+                    obj["certainty"], boundary, tuple(dict(s) for s in spans), tuple(dict(s) for s in mapping))
 
 
 @dataclass(frozen=True)
@@ -214,24 +230,30 @@ def _map_slice(edge, selected, direction):
         if here[1] - here[0] != there[1] - there[0]:
             # docs/75 gives no rule for mapping different widths without bitMapping: undecided, not guessed.
             return [there], _worse(certainty, "unknown")
-        shift = there[0] - here[0]
         part = _overlap(selected, here)
+        if bool(src.get("reversed")) != bool(dst.get("reversed")):
+            return [(there[0] + here[1] - part[1], there[0] + here[1] - part[0])], certainty
+        shift = there[0] - here[0]
         return [(part[0] + shift, part[1] + shift)], certainty
     if there is None:
         return [None], _worse(certainty, "conservative")
     out = []
+    offsets = (here[1] - selected[1], here[1] - selected[0]) if src.get("reversed") else \
+        (selected[0] - here[0], selected[1] - here[0])
     for seg in segments:
         s_off, t_off = (seg["sourceLsbOffset"], seg["targetLsbOffset"]) if direction == "down" else \
             (seg["targetLsbOffset"], seg["sourceLsbOffset"])
         length = seg["length"]
-        mine = (here[0] + s_off, here[0] + s_off + length - 1)
-        part = _overlap(selected, mine)
+        mine = (s_off, s_off + length - 1)
+        part = _overlap(offsets, mine)
         if not part:
             continue
         a, b = part[0] - mine[0], part[1] - mine[0]
         if seg.get("order") == "reverse":
             a, b = length - 1 - b, length - 1 - a
-        out.append((there[0] + t_off + a, there[0] + t_off + b))
+        lo, hi = t_off + a, t_off + b
+        out.append((there[1] - hi, there[1] - lo) if dst.get("reversed") else
+                   (there[0] + lo, there[0] + hi))
     return (out, certainty) if out else None
 
 
@@ -244,6 +266,90 @@ def build_index(edges):
     return index
 
 
+def build_snapshot_index(snapshot):
+    """Adapt the 89/92 reverse indexes without inferring instance ownership or wiring.
+
+    The returned index is reusable for all queries against this immutable snapshot.
+    Unresolvable references are reported separately.
+    """
+    nodes = snapshot.get("nodes", {})
+    indexes = snapshot.get("indexes", {})
+    if not isinstance(nodes, dict) or not isinstance(indexes, dict):
+        raise ContractError("snapshot nodes and indexes must be objects")
+    refs = set()
+    for name in ("signalToDrivers", "signalToLoads"):
+        for values in indexes.get(name, {}).values():
+            refs.update(values)
+    entries, unresolved = [], []
+
+    def endpoint(ref):
+        node = nodes.get(ref, {})
+        if node.get("kind") == "Endpoint":
+            inst, sig, sel = node.get("instanceRef"), node.get("portOrSignalRef"), node.get("selection", {})
+        elif node.get("kind") in ("Signal", "Port") and nodes.get(node.get("ownerRef"), {}).get("kind") == "Instance":
+            inst, sig, sel = node["ownerRef"], ref, {"kind": "whole"}
+        else:
+            return None
+        if not inst or not sig:
+            return None
+        kind = sel.get("kind")
+        left, right = sel.get("left"), sel.get("right")
+        packed = kind == "packed_slice" and type(left) is int and type(right) is int
+        return {"instanceRef": inst, "signalRef": sig,
+                "range": (min(left, right), max(left, right)) if packed else None,
+                "reversed": packed and left < right, "dynamic": kind == "dynamic"}
+
+    for ref in sorted(refs):
+        n = nodes.get(ref, {})
+        kind = n.get("kind")
+        pairs = []
+        if kind == "Dependency":
+            pairs.append((n.get("fromRef"), n.get("toRef"), n.get("dependencyKind"), []))
+        elif kind == "Assignment":
+            pairs.append((n.get("exprRef"), n.get("targetRef"), "data", []))
+            pairs.extend((g, n.get("targetRef"), "control", []) for g in n.get("guardRefs", []))
+        elif kind == "Connection":
+            for source in n.get("sourceEndpoints", []):
+                for target in n.get("targetEndpoints", []):
+                    mapping = [{k: seg[k] for k in ("sourceLsbOffset", "targetLsbOffset", "length", "order")}
+                               for seg in n.get("bitMapping", [])
+                               if seg.get("sourceEndpointId") == source and seg.get("targetEndpointId") == target]
+                    pairs.append((source, target, "connect", mapping))
+        else:
+            unresolved.append(ref)
+        for source, target, dep_kind, mapping in pairs:
+            f, t = endpoint(source), endpoint(target)
+            if f is None or t is None or dep_kind not in EDGE_KINDS:
+                unresolved.append(ref)
+                continue
+            certainty = n.get("certainty") or ("conservative" if kind in ("Assignment", "Connection") else "unknown")
+            if certainty not in CERTAINTIES:
+                certainty = "unknown"
+            if f["dynamic"] or t["dynamic"]:
+                certainty = _worse(certainty, "conservative")
+            entries.append({"dependencyRef": ref, "fromEndpoint": f, "toEndpoint": t,
+                            "kind": dep_kind, "certainty": certainty, "bitMapping": mapping,
+                            "guardRefs": n.get("guardRefs", []), "boundary": n.get("boundary"),
+                            "sourceSpans": n.get("sourceSpans", n.get("origin", {}).get("sourceSpans", []))})
+    return {"snapshotId": snapshot.get("snapshotId"), "profileId": snapshot.get("profileId"),
+            "index": build_index(entries), "unresolvedRefs": sorted(set(unresolved))}
+
+
+def explore_snapshot(query_obj, indexed_snapshot, expand=()):
+    """Run a version-checked query against a previously built 89/92 index."""
+    query = parse_query(query_obj)
+    if (query.snapshotId, query.profileId) != (indexed_snapshot["snapshotId"], indexed_snapshot["profileId"]):
+        raise ContractError("query snapshot/profile does not match the indexed snapshot")
+    rng, _ = _selection_range(query.selection)
+    result = explore(indexed_snapshot["index"], {
+        "instanceRef": query.instanceRef, "signalRef": query.signalRef, "selection": rng,
+        "direction": "up" if query.direction == "upstream" else "down",
+        "maxDepth": query.maxDepth, "nodeBudget": query.nodeBudget,
+        "includeControl": query.includeControl, "stopAtSequential": query.stopAtSequential}, expand)
+    return {**result, "snapshotId": query.snapshotId, "profileId": query.profileId,
+            "unresolvedRefs": indexed_snapshot["unresolvedRefs"]}
+
+
 def _selection_range(selection):
     """Contract selection -> (range, dynamic). Only packed_slice has a known bit range."""
     if selection.kind == "packed_slice":
@@ -254,7 +360,8 @@ def _selection_range(selection):
 def _endpoint_dict(endpoint):
     rng, dynamic = _selection_range(endpoint.selection)
     return {"instanceRef": endpoint.instanceRef, "signalRef": endpoint.portOrSignalRef,
-            "range": rng, "dynamic": dynamic}
+            "range": rng, "dynamic": dynamic,
+            "reversed": endpoint.selection.kind == "packed_slice" and endpoint.selection.msb < endpoint.selection.lsb}
 
 
 def edge_to_index_entry(edge):
@@ -262,7 +369,7 @@ def edge_to_index_entry(edge):
     return {"dependencyRef": edge.dependencyRef, "fromEndpoint": _endpoint_dict(edge.fromEndpoint),
             "toEndpoint": _endpoint_dict(edge.toEndpoint), "kind": edge.kind,
             "guardRefs": list(edge.guardRefs), "certainty": edge.certainty,
-            "boundary": edge.boundary, "sourceSpans": list(edge.sourceSpans)}
+            "boundary": edge.boundary, "sourceSpans": list(edge.sourceSpans), "bitMapping": list(edge.bitMapping)}
 
 
 def explore_contract(query_obj, edge_objs, *, snapshot_id, profile_id, expand=()):
@@ -309,6 +416,8 @@ def explore(index, query, expand=()):
     if type(query["includeControl"]) is not bool:
         raise ValueError("includeControl must be boolean")
     stop_seq = query.get("stopAtSequential", True)  # docs/75: stop at FF/CDC by default
+    if type(stop_seq) is not bool:
+        raise ValueError("stopAtSequential must be boolean")
     control = query["includeControl"]
     expand = set(expand)
 
@@ -316,10 +425,10 @@ def explore(index, query, expand=()):
     status, reason = "ready", None
     for direction in directions:
         start = (query["instanceRef"], query["signalRef"], query.get("selection"), direction)
-        queue = deque([(start, 0, "exact")])
+        queue = deque([(start, 0, "exact", frozenset((start,)))])
         visited.add(start)
         while queue:
-            (inst, sig, sel, _), depth, acc = queue.popleft()
+            (inst, sig, sel, _), depth, acc, ancestors = queue.popleft()
             for edge in index[direction].get((inst, sig), ()):
                 kind = edge.get("kind")
                 if kind is not None and kind not in EDGE_KINDS:
@@ -328,6 +437,10 @@ def explore(index, query, expand=()):
                     continue
                 mapped = _map_slice(edge, sel, direction)
                 if mapped is None:
+                    continue
+                if depth >= max_depth:
+                    if reason != "nodeBudget":
+                        status, reason = "partial", "maxDepth"
                     continue
                 targets, certainty = mapped
                 certainty = _worse(acc, certainty)
@@ -350,15 +463,14 @@ def explore(index, query, expand=()):
                     continue
                 for target in targets:
                     node = (end["instanceRef"], end["signalRef"], target, direction)
-                    if node in visited:
+                    if node in ancestors:
                         cycles.append({"dependencyRef": edge["dependencyRef"], "node": node[:3],
                                        "direction": direction})
                         continue
-                    if depth + 1 > max_depth:
-                        status, reason = "partial", "maxDepth"
+                    if node in visited:
                         continue
                     visited.add(node)
-                    queue.append((node, depth + 1, certainty))
+                    queue.append((node, depth + 1, certainty, ancestors | {node}))
             if reason == "nodeBudget":
                 break
     return {"status": status, "reason": reason, "edges": edges, "frontier": frontier,

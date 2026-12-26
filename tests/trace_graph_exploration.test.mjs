@@ -1,5 +1,20 @@
 import assert from 'node:assert/strict'
 import {exploreTraceGraph,prepareTraceGraph,highlightIndirect,tableView} from '../viewer/features/trace-graph/trace-graph.mjs'
+import {nodeKey,createTraceGraph} from '../viewer/features/trace-graph/trace-graph.mjs'
+
+assert.equal(nodeKey({entityRef:{id:'REQ',fieldId:'f'}}),'REQ#f')
+assert.equal(nodeKey({entityRef:'REQ',fieldRef:'f'}),'REQ#f')
+{
+  const edges=[['a','b'],['b','c'],['c','a'],['c','d']].map(([from,to],i)=>({traceId:String(i),from,to}))
+  assert.deepEqual(tableView({nodes:[],edges}).edgeRows.map(e=>e.cycle),[true,true,true,false])
+  let current={snapshotId:'s',profileId:'p'}, finish
+  const g=createTraceGraph({...current,host:{current:()=>current,neighbors:()=>new Promise(r=>{finish=r}),sourcesFor:()=>[]}})
+  g.merge({...current,nodes:[{entityRef:'a',kind:'spec'}],edges:[],remaining:{nodes:0,edges:0}})
+  assert.equal(g.partial,null)
+  const pending=g.expand('a');current={snapshotId:'new',profileId:'p'}
+  finish({snapshotId:'s',profileId:'p',nodes:[{entityRef:'b'}],edges:[]})
+  assert.equal((await pending).state,'stale');assert.equal(g.nodes.size,1)
+}
 
 const n=(entityRef,kind,label=entityRef)=>({entityRef,kind,label,quality:'ok'})
 const e=(traceId,from,to,extra={})=>({traceId,from,to,relation:'implemented_by',role:'r',reviewState:'approved',resolutionState:'resolved',direct:true,...extra})

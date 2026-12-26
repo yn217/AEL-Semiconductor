@@ -159,7 +159,17 @@ def derive_verdict(attempt, runs):
     matches = [r for r in runs if attempt.get("runId") and r.get("runId") == attempt["runId"]]
     if len(matches) != 1 or not matches[0].get("results"):
         return dict(verdict="unknown", reason="no unique EvidenceRun with results", statuses={})
-    statuses = {f'{r["patternId"]}/{r["checkpointId"]}': r["status"] for r in matches[0]["results"]}
+    run = matches[0]
+    if str(run.get("provenance", "")).lower().strip() in ("demo", "synthetic", "not_run"):
+        return dict(verdict="unknown", reason="non-execution evidence", statuses={})
+    if any(attempt.get(k) is not None and run.get(k) != attempt[k] for k in ("snapshotId", "profileId")):
+        return dict(verdict="unknown", reason="evidence scope mismatch", statuses={})
+    statuses = {}
+    for r in run["results"]:
+        key = f'{r["patternId"]}/{r["checkpointId"]}'
+        if key in statuses:
+            return dict(verdict="unknown", reason="duplicate checkpoint result", statuses={})
+        statuses[key] = r["status"]
     values = set(statuses.values())
     verdict = "fail" if "fail" in values else "pass" if values == {"pass"} else "incomplete"
     return dict(verdict=verdict, reason="derived from checkpoint results", statuses=statuses)

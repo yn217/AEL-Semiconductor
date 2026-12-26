@@ -24,14 +24,17 @@ async function run(){
       lines.on('line',l=>{const m=l.match(/http:\/\/127\.0\.0\.1:\d+\//);if(m){clearTimeout(t);ok(m[0])}})
     })
     browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox']})
-    for(const [w,h] of VIEWPORTS)for(const scheme of ['light','dark']){
-      const page=await browser.newPage({viewport:{width:w,height:h},colorScheme:scheme})
+    for(const [w,h] of VIEWPORTS)for(const zoom of [1,1.25,1.5])for(const scheme of ['light','dark']){
+      const page=await browser.newPage({viewport:{width:Math.round(w/zoom),height:Math.round(h/zoom)},
+        deviceScaleFactor:zoom,colorScheme:scheme})
       await page.goto(url)
       await page.locator('#jump option[value="REQ-FIFO-003"]').waitFor({state:'attached'})
       const drawer=page.locator('.review-thread-drawer')
       assert.ok(await drawer.count()>0,`no review thread drawer at ${w}x${h} ${scheme}`)
       const before=await page.evaluate(()=>[...document.querySelectorAll('[data-pane] , .pane')].map(e=>e.scrollTop))
-      await page.locator('#review-thread-toggle').click();await page.locator('#review-thread-toggle').click()
+      await page.locator('#review-thread-toggle').click()
+      assert.equal(await page.locator('#review-thread-toggle').getAttribute('aria-expanded'),'true')
+      await page.locator('#review-thread-toggle').click()
       assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('[data-pane] , .pane')].map(e=>e.scrollTop)),before)
       await page.close()
     }

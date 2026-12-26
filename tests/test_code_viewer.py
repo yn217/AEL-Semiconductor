@@ -32,6 +32,18 @@ class ReadView(unittest.TestCase):
     def test_empty_window(self):
         self.assertEqual(cvv.read_view("S", "P", "A", self.rec, "h", 0, 1, [])["window"], dict(first=1, last=0))
 
+    def test_anchor_index_uses_only_resolved_current_source(self):
+        source = SimpleNamespace(hash="h", lf_hash="h")
+        def anchor(id, content_hash="h"):
+            return dict(id=id, artifact="A", snapshot=dict(contentHash=content_hash))
+        span = dict(startLine=2, startColumn=1, endLine=4, endColumn=1)
+        model = SimpleNamespace(profile="p", by_kind={"Trace": [], "Anchor": [anchor("ok"), anchor("old", "old"), anchor("bad")]},
+            resolved={"ok", "old"}, stale=set(), sources={"A": source}, valid_traces=set(),
+            anchor_spans={"ok": span, "old": span, "bad": span})
+        self.assertEqual([a["id"] for a in cvv.anchor_window(model, "A", "h", 3, 3)], ["ok"])
+        self.assertEqual(cvv.anchor_window(model, "A", "h", 4, 4), [])
+        self.assertEqual(cvv.anchor_window(model, "A", "other", 2, 3), [])
+
 
 class Http(unittest.TestCase):
     @classmethod
@@ -78,7 +90,10 @@ class Http(unittest.TestCase):
         self.assertEqual((d["state"], d["kind"], d["readOnly"], d["snapshotId"]), ("ready", "RTL", True, self.snap))
         self.assertEqual(d["version"], self.model.sources[art].hash)
         self.assertEqual(d["totalLines"], self.model.sources[art].lines)
-        self.assertEqual((d["scope"], d["level"], d["anchors"]), (None, None, None))
+        self.assertEqual((d["scope"], d["level"]), (None, None))
+        self.assertEqual(d["anchorsStatus"], "resolved")
+        self.assertTrue(d["anchors"])
+        self.assertTrue(all(a["version"] == d["version"] for a in d["anchors"]))
         self.assertEqual(len(d["lines"]), d["window"]["last"] - d["window"]["first"] + 1)
 
     def test_focus_range_is_a_slice_of_the_original(self):
@@ -87,6 +102,7 @@ class Http(unittest.TestCase):
         part = self.get(f"/api/code-viewer/{self.snap}/{art}?first=3&size=2")
         self.assertEqual(part["lines"], full["lines"][2:4])
         self.assertEqual((part["window"], part["version"]), (dict(first=3, last=4), full["version"]))
+        self.assertTrue(all(a["startLine"] <= 4 and a["endLine"] >= 3 for a in part["anchors"]))
 
     def test_fault_unknown_snapshot_kind_and_query(self):
         art = self.by_kind["rtl"]

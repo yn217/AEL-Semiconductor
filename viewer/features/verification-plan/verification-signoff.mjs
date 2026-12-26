@@ -14,8 +14,58 @@ export function renderGateTable(rows,{onSelect}={}){
       r.unmet.join(', '),r.evidenceRefs.join(', '),r.ownerRef,r.riskRefs.join(', ')]
     for(const c of cells){const td=document.createElement('td');td.textContent=c||'未設定';tr.append(td)}
     tr.onclick=()=>onSelect?.(r.gateRef)
+    tr.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onSelect?.(r.gateRef)}}
     body.append(tr)
   }
   table.append(body)
   return table
+}
+
+// Evaluate only the explicitly selected local document. Nothing is saved or signed here.
+export function setupVerificationSignoff(button,{request,snapshot}){
+  const dialog=document.createElement('dialog')
+  dialog.className='decision-preview'
+  dialog.id='verification-signoff-view'
+  dialog.style.cssText='width:min(1100px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
+  dialog.innerHTML='<header><strong>検証完了・Sign-off</strong><button data-close>閉じる</button></header>'+
+    '<p>版固定した sign-off JSON を読み込み、ゲートと証跡を確認します。判定の保存や承認は行いません。</p>'+
+    '<label>評価文書 <input type="file" accept=".json,application/json" data-file></label>'+
+    '<button data-evaluate>評価</button> <button data-export disabled>結果を出力</button>'+
+    '<p role="status" data-status></p><div data-table></div><pre data-detail style="white-space:pre-wrap"></pre>'
+  document.body.append(dialog)
+  const q=s=>dialog.querySelector(s)
+  let report=null, generation=0
+  q('[data-close]').onclick=()=>dialog.close()
+  q('[data-file]').onchange=()=>{
+    generation++;report=null;q('[data-export]').disabled=true
+    q('[data-table]').replaceChildren();q('[data-detail]').textContent='';q('[data-status]').textContent=''
+  }
+  q('[data-evaluate]').onclick=async()=>{
+    const file=q('[data-file]').files[0], current=++generation
+    report=null;q('[data-export]').disabled=true;q('[data-table]').replaceChildren();q('[data-detail]').textContent=''
+    if(!file||file.size>900000){q('[data-status]').textContent='900 KB 以下の JSON を選択してください。';return}
+    q('[data-status]').textContent='評価中…'
+    try{
+      const document=JSON.parse(await file.text())
+      const response=await request('/api/v1/signoff-preview',{method:'POST',
+        headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshot:snapshot.snapshotId,document})})
+      if(!response.ok)throw Error('評価できませんでした ('+response.status+')')
+      const data=await response.json()
+      if(current!==generation)return
+      if(data.snapshotId!==snapshot.snapshotId||data.profileId!==snapshot.profileId)throw Error('版が一致しません')
+      report=data.report
+      q('[data-status]').textContent='ゲート判定 '+(LABEL[report.overall]||'unknown')+' · 入力文書のプレビュー'
+      q('[data-table]').append(renderGateTable(data.table,{onSelect:id=>{
+        q('[data-detail]').textContent=JSON.stringify(data.details[id]||[],null,2)
+      }}))
+      q('[data-export]').disabled=false
+    }catch(error){if(current===generation)q('[data-status]').textContent=error.message}
+  }
+  q('[data-export]').onclick=()=>{
+    if(!report)return
+    const url=URL.createObjectURL(new Blob([JSON.stringify(report,null,2)],{type:'application/json'}))
+    const a=document.createElement('a');a.href=url;a.download='signoff-preview.json';a.click();URL.revokeObjectURL(url)
+  }
+  button.onclick=()=>dialog.showModal()
 }

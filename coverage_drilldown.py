@@ -10,7 +10,7 @@ METRICS = ("applicability", "plan", "implementation", "evaluated", "passed")
 
 
 def scope_digest(model, run_id=None, requirement_ids=None):
-    scope = dict(profileId=model.profile, runId=run_id,
+    scope = dict(snapshotId=model.snapshot_id, profileId=model.profile, runId=run_id,
                  requirementIds=None if requirement_ids is None else sorted(requirement_ids))
     return hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
 
@@ -22,15 +22,14 @@ def _breakdown(rows):
     return counts
 
 
-def _checkpoints(model, row):
-    refs = []
+def _checkpoint_index(model):
+    refs = {}
     for pattern in model.by_kind["VerificationPattern"]:
         if model.profile not in pattern["profiles"] or pattern.get("lifecycle") == "deprecated":
             continue
-        if row["patternIds"] and pattern["id"] not in row["patternIds"]:
-            continue
-        refs += [dict(patternId=pattern["id"], checkpointId=cp["id"]) for cp in pattern["expected"]
-                 if row["obligationId"] in cp["obligationRefs"]]
+        for cp in pattern["expected"]:
+            for obligation in cp["obligationRefs"]:
+                refs.setdefault(obligation, []).append(dict(patternId=pattern["id"], checkpointId=cp["id"]))
     return refs
 
 
@@ -42,6 +41,7 @@ def metric_members(model, metric, run_id=None, requirement_ids=None, *, expected
     if expected_digest is not None and expected_digest != digest:
         raise ValueError("scopeDigest mismatch: refetch the aggregate for the current filters")
     result = report(model, "obligation", run_id, requirement_ids=requirement_ids)
+    checkpoints = _checkpoint_index(model)
     members = []
     for row in result["rows"]:
         if metric == "applicability":
@@ -53,7 +53,8 @@ def metric_members(model, metric, run_id=None, requirement_ids=None, *, expected
             requirementId=row["requirementId"], acceptanceId=row["acceptanceId"],
             obligationId=row["obligationId"], inDenominator=in_denominator, met=bool(met),
             unknown=row["applicability"] == "undecided", reasons=row["reasons"],
-            checkpoints=_checkpoints(model, row),
+            checkpoints=[cp for cp in checkpoints.get(row["obligationId"], [])
+                         if not row["patternIds"] or cp["patternId"] in row["patternIds"]],
             compare=dict(requirementId=row["requirementId"], obligationId=row["obligationId"])))
     return dict(scopeDigest=digest, metricKind=metric, profileId=model.profile, runId=run_id,
                 rate=result["summary"]["rates"].get(metric), denominatorBreakdown=_breakdown(result["rows"]),

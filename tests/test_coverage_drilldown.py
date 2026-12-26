@@ -5,7 +5,13 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from coverage_drilldown import export_csv, metric_members, scope_digest
-from test_coverage_report import fixture
+from test_coverage_report import fixture as report_fixture
+
+
+def fixture():
+    model = report_fixture()
+    model.snapshot_id = "fixture-snapshot"
+    return model
 
 
 class CoverageDrilldownTest(unittest.TestCase):
@@ -23,6 +29,11 @@ class CoverageDrilldownTest(unittest.TestCase):
     def test_digest_tracks_filters_and_rejects_stale(self):
         model = fixture()
         base = scope_digest(model)
+        from coverage_report import dashboard
+        self.assertEqual(dashboard(model)["scopeDigest"], base)
+        other = fixture()
+        other.snapshot_id = "different-snapshot"
+        self.assertNotEqual(scope_digest(other), base)
         self.assertNotEqual(base, scope_digest(model, "R1"))
         self.assertNotEqual(base, scope_digest(model, requirement_ids={"REQ"}))
         self.assertEqual(scope_digest(model, requirement_ids=["B", "A"]), scope_digest(model, requirement_ids=["A", "B"]))

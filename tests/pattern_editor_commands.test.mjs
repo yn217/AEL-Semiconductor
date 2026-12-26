@@ -13,6 +13,18 @@ const setup=(opts)=>{
 }
 const ids=(s,l)=>s.draft[l].map(x=>x.id)
 
+// Deleting an issued row never makes its ID available again within the draft.
+{
+  const {s,r}=setup()
+  s.selected={kind:'checkpoint',id:'CP-01'}
+  const a=await r.run('pattern.row.duplicate')
+  const old=a.result.id
+  assert.equal((await r.run('pattern.row.delete')).result.ok,true)
+  s.selected={kind:'checkpoint',id:'CP-01'}
+  const b=await r.run('pattern.row.duplicate')
+  assert.notEqual(b.result.id,old)
+}
+
 // availability without selection
 {
   const {s,r}=setup()

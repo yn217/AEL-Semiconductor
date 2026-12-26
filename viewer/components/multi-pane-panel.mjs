@@ -16,16 +16,18 @@ export function describePanel(ws,missing=null){
     missing,
     panes:ws.panes.map(pane=>{
       const active=pane.tabs.find(tab=>tabKey(tab)===pane.activeTab)
+      const known=!!(active?.snapshotId&&active?.profileId&&ws.context?.snapshotId&&ws.context?.profileId)
+      const current=known&&active.snapshotId===ws.context.snapshotId&&active.profileId===ws.context.profileId
       return {id:pane.id,label:PANE_LABEL[pane.id]||pane.id,visible:visible.has(pane.id),activeTab:pane.activeTab,
         pinned:pane.activeTab!==null&&pane.pinned.includes(pane.activeTab),follow:pane.followMode==='on',
         scrollTop:pane.viewState.scrollTop,tabCount:pane.tabs.length,
-        version:!active?'未判定':active.stale?'旧版':'現行版'}
+        version:!known?'未判定':current?'現行版':'旧版'}
     })
   }
 }
 
 // available(context) -> true only when that snapshot is known readable; anything else is treated as missing.
-export function mountMultiPanePanel({document,root,workspace,available=()=>true,openCurrent=()=>{}}){
+export function mountMultiPanePanel({document,root,workspace,available=()=>true,openCurrent=()=>{},onChange=()=>{}}){
   const state={ws:workspace,missing:null}
   const dispatch=(op,...args)=>{
     const before=state.ws
@@ -47,6 +49,7 @@ export function mountMultiPanePanel({document,root,workspace,available=()=>true,
         state.missing=null;openCurrent(state.ws.context);break
     }
     if(op!=='back'&&op!=='forward'&&op!=='open-current')state.missing=null
+    onChange(op,args,state.ws)
     render()
   }
   function button(label,id,onclick,{pressed,disabled}={}){

@@ -1,0 +1,48 @@
+#code-viewer {
+  --cv-bg: #fff;
+  --cv-fg: #202b36;
+  --cv-muted: #586777;
+  --cv-border: #c7d1db;
+  --cv-secondary: #e6f0fa;
+  --cv-primary: #c3dfff;
+  width: min(1400px, 96vw);
+  max-width: 96vw;
+  max-height: 92vh;
+  color: var(--cv-fg);
+  background: var(--cv-bg);
+}
+#code-viewer[open] { display: flex; flex-direction: column; gap: .55rem; }
+#code-viewer header, #code-viewer [data-cv-toolbar], #code-viewer [data-cv-anchors] {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .55rem;
+}
+#code-viewer select { max-width: min(42vw, 540px); }
+#code-viewer [data-cv-toolbar] span {
+  padding: .2rem .45rem; border: 1px solid var(--cv-border); border-radius: .25rem;
+}
+#code-viewer [data-cv-status] { margin: 0; color: var(--cv-muted); }
+#code-viewer .cv-body {
+  height: min(65vh, 760px); overflow: auto; border: 1px solid var(--cv-border);
+  font: 13px/1.55 ui-monospace, Consolas, monospace; tab-size: 4;
+  background: var(--cv-bg); color: var(--cv-fg);
+}
+#code-viewer .cv-body [data-line] {
+  display: grid; grid-template-columns: 2.4rem 4.5rem minmax(max-content, 1fr);
+  min-width: max-content;
+}
+#code-viewer [data-gutter], #code-viewer [data-line-no] {
+  position: sticky; background: var(--cv-bg); color: var(--cv-muted);
+  text-align: right; padding: 0 .45rem; border: 0; font: inherit;
+}
+#code-viewer [data-gutter] { left: 0; cursor: pointer; }
+#code-viewer [data-line-no] { left: 2.4rem; }
+#code-viewer [data-code] { white-space: pre; padding-right: 1rem; }
+#code-viewer [data-top="primary"] { background: var(--cv-primary); text-decoration: underline solid 2px; }
+#code-viewer [data-layers]:not([data-top="primary"]) { background: var(--cv-secondary); border-bottom: 1px dashed currentColor; }
+#code-viewer [data-layers~="search"] { text-decoration: underline dotted 2px; }
+#code-viewer [data-cv-popup]:not([hidden]) {
+  border: 1px solid var(--cv-border); padding: .5rem; max-height: 22vh; overflow: auto;
+}
+body:not(.light) #code-viewer {
+  --cv-bg: #1c2027; --cv-fg: #e4e8ed; --cv-muted: #a9b4c3; --cv-border: #64788b;
+  --cv-secondary: #30465b; --cv-primary: #285b87; color-scheme: dark;
+}

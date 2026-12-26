@@ -32,6 +32,11 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     '<form data-cursor-form><button type="button" data-prev-change>元信号の前の変化</button>' +
     '<label>カーソル tick <input data-tick inputmode="numeric" maxlength="19"></label><button>移動</button>' +
     '<button type="button" data-next-change>元信号の次の変化</button></form>' +
+    '<div class="wave-controls"><label>マーカー名 <input data-marker-name maxlength="80" placeholder="CP-01"></label>'+ 
+    '<button data-add-marker disabled>カーソルにマーカー追加</button></div><div data-markers></div>'+
+    '<div class="wave-controls"><label>期待信号 <select data-expected-signal></select></label>'+
+    '<label>期待値（0/1/X/Z） <input data-expected-value maxlength="1024"></label>'+
+    '<button data-add-expected disabled>カーソルに期待値を追加</button></div><div data-expected-list></div>'+
     '<p data-cursor role="status">カーソル未選択</p><section data-requirement-context></section><div data-links></div></main></div>'
   document.body.append(panel)
   const $=s=>panel.querySelector('[data-'+s+']')
@@ -42,6 +47,47 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const headers={'X-SAEL-Session':snapshot.session||''}
   let generation=0, current=null, wave=null, rawWave=null, offset=0, search='', cursor=null, pendingSignalId=null, pendingSignalName=null
   const slices=new Map()
+  const markers=new Map()
+  const expected=new Map()
+  function expectedRows(){return expected.get(select.value)||[]}
+  function showExpected(){
+    const list=$('expected-list');list.replaceChildren()
+    for(const e of expectedRows()){
+      const row=node('span',e.name+' · T'+e.tick+' = '+e.value+' '), remove=node('button','削除')
+      remove.onclick=()=>{expected.set(select.value,expectedRows().filter(v=>v!==e));showExpected();draw()}
+      row.append(remove);list.append(row)
+    }
+  }
+  $('add-expected').onclick=()=>{
+    const signal=chosen.get(Number($('expected-signal').value)), value=$('expected-value').value.trim().toLowerCase()
+    if(cursor===null||!signal||! /^[01xz]+$/.test(value)||value.length!==signal.width){
+      $('status').textContent='選択信号の幅と同じ長さの 0/1/X/Z を入力してください。';return
+    }
+    const rows=expectedRows().filter(e=>!(e.id===signal.id&&e.tick===cursor))
+    rows.push({id:signal.id,name:signal.name,tick:cursor,value});expected.set(select.value,rows)
+    showExpected();draw()
+  }
+  function showMarkers(){
+    const list=$('markers');list.replaceChildren()
+    for(const [name,tick] of markers.get(select.value)||[]){
+      const go=node('button',name+' · T'+tick), remove=node('button','削除')
+      go.onclick=()=>{
+        if(wave&&tick>=BigInt(wave.start)&&tick<=BigInt(wave.end)){setCursor(tick);return}
+        if(!current)return
+        const last=BigInt(current.end), span=wave?(BigInt(wave.end)-BigInt(wave.start)||1n):100n
+        const end=tick+span>last?last:tick+span
+        applyWindow([tick,end]);pendingCursor=tick
+      }
+      remove.onclick=()=>{markers.get(select.value)?.delete(name);showMarkers();draw()}
+      const row=node('span');row.append(go,remove);list.append(row)
+    }
+  }
+  $('add-marker').onclick=()=>{
+    const name=$('marker-name').value.trim()
+    if(cursor===null||!name||!select.value)return
+    if(!markers.has(select.value))markers.set(select.value,new Map())
+    markers.get(select.value).set(name,cursor);showMarkers();draw()
+  }
   let seekGeneration=0, pendingCursor=null
   const activeRequests=new Map(), timers=new Map()
   let activeSeek=null
@@ -121,6 +167,10 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     wave=null;rawWave=null;cursor=null;pendingCursor=restore
     $('links').replaceChildren();$('cursor').textContent='カーソル未選択';draw()
     $('tick').value='';$('prev-change').disabled=$('next-change').disabled=true
+    $('add-marker').disabled=true;showMarkers()
+    $('add-expected').disabled=true;showExpected()
+    const expectedSelect=$('expected-signal');expectedSelect.replaceChildren()
+    for(const [id,s] of chosen){const opt=node('option',s.name);opt.value=String(id);expectedSelect.append(opt)}
     const chips=$('chosen');chips.replaceChildren()
     for(const [id,signal] of chosen){
       const remove=node('button',signal.name+' ×')
@@ -175,6 +225,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   }
   function reset(initial=null){
     stopPolling();chosen.clear();slices.clear();wave=null;rawWave=null;current=null;cursor=null;pendingCursor=null;offset=0;search=''
+    showMarkers();showExpected();$('expected-signal').replaceChildren()
+    $('add-marker').disabled=$('add-expected').disabled=true
     pendingSignalId=initial?.signalId??null;pendingSignalName=initial?.name||null;search=(initial?.name||'').slice(-256)
     $('search').value=search;$('start').value='0';$('end').value='0';delete $('end').dataset.edited
     $('links').replaceChildren();$('chosen').replaceChildren();draw()
@@ -188,7 +240,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     cursorGeometry=null
     $('wave-cursor').hidden=true
     const width=Math.max(480,canvas.parentElement.parentElement.clientWidth||700), lane=42, label=180
-    const height=Math.max(70,32+(wave?.signals.length||0)*lane), dpr=window.devicePixelRatio||1
+    const expectedIds=[...new Set(expectedRows().map(e=>e.id))].filter(id=>chosen.has(id))
+    const height=Math.max(70,32+((wave?.signals.length||0)+expectedIds.length)*lane), dpr=window.devicePixelRatio||1
     canvas.style.width=width+'px';canvas.style.height=height+'px'
     canvas.width=width*dpr;canvas.height=height*dpr;ctx.scale(dpr,dpr)
     ctx.fillStyle='#111b25';ctx.fillRect(0,0,width,height)
@@ -201,6 +254,12 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
       const t=start+span*BigInt(i)/5n,x=px(t)
       ctx.strokeStyle='#344653';ctx.beginPath();ctx.moveTo(x,22);ctx.lineTo(x,height);ctx.stroke()
       ctx.fillStyle='#b6c8d4';ctx.fillText(String(t),Math.min(x,width-65),15)
+    }
+    for(const [name,tick] of markers.get(select.value)||[]){
+      if(tick<start||tick>end)continue
+      const x=px(tick)
+      ctx.strokeStyle='#e8b85c';ctx.beginPath();ctx.moveTo(x,20);ctx.lineTo(x,height);ctx.stroke()
+      ctx.fillStyle='#e8b85c';ctx.fillText(name,Math.min(x,width-65),26)
     }
     wave.signals.forEach((signal,i)=>{
       const y=26+i*lane
@@ -256,6 +315,14 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           if(right-x>30){ctx.fillStyle='#dceaf2';ctx.fillText(formatWaveValue(value,signal.width,$('radix').value),x+3,y+22,Math.max(1,right-x-6))}
         }
         ctx.stroke()
+      }
+    })
+    expectedIds.forEach((id,i)=>{
+      const y=26+(wave.signals.length+i)*lane
+      ctx.fillStyle='#e8b85c';ctx.fillText(('期待 '+chosen.get(id).name).slice(-24),5,y+20)
+      for(const e of expectedRows().filter(e=>e.id===id&&e.tick>=start&&e.tick<=end)){
+        const x=px(e.tick);ctx.strokeStyle='#e8b85c';ctx.strokeRect(x-3,y+8,6,18)
+        ctx.fillText(e.value,x+5,y+20,Math.max(1,width-x-6))
       }
     })
     cursorGeometry={px,width,height}
@@ -324,6 +391,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   function setCursor(tick){
     if(!wave||tick<BigInt(wave.start)||tick>BigInt(wave.end))return
     cursor=tick
+    $('add-marker').disabled=false
+    $('add-expected').disabled=!chosen.size
     $('tick').value=String(tick)
     $('cursor').textContent='tick '+tick+' · '+wave.signals.map(s=>
       s.name+'='+formatWaveValue(valueAt(s,tick),s.width,$('radix').value)).join(' · ')

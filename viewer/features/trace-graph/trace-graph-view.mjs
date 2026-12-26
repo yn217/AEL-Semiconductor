@@ -1,10 +1,10 @@
 // DOM view for the relation graph operations (docs/71 6.3). The state rules live in
 // trace-graph.mjs; this module only renders them and forwards user operations.
-import {createTraceGraph,laneOf,LANES} from './trace-graph.mjs'
+import {createTraceGraph,laneOf,LANES,nodeKey,nodeReference} from './trace-graph.mjs'
 
 const LANE_LABEL={spec:'仕様',rtl:'RTL',verification:'検証',evidence:'実行証跡',unknown:'種別未判定'}
 const UNKNOWN='未判定'
-const key=ref=>ref.id+(ref.fieldId?'#'+ref.fieldId:'')
+const key=nodeKey
 const directness=d=>d===true?'direct':d===false?'indirect':UNKNOWN
 const shown=value=>value===undefined||value===null||value===''?UNKNOWN:String(value)
 
@@ -13,6 +13,7 @@ const shown=value=>value===undefined||value===null||value===''?UNKNOWN:String(va
 export function mountTraceGraphView({root,doc=document,snapshotId,profileId,nodes,host,nodeBudget,current}){
   let compared=null, notice='', lastSelect=null, relationValue='', reviewValue='', saved=0
   const g=createTraceGraph({snapshotId,profileId,nodeBudget,host:{
+    current,
     sourcesFor:ref=>host.sourcesFor(ref),
     neighbors:ref=>host.neighbors(ref),
     compare:(from,to,edge)=>{compared={from,to,traceId:edge.traceId};host.compare?.(from,to,edge)},
@@ -111,7 +112,7 @@ export function mountTraceGraphView({root,doc=document,snapshotId,profileId,node
     if(!sel){detail.append(make('p','ノードまたは関連を選択してください。'));return}
     if(sel.kind==='node'){
       const node=g.nodes.get(sel.id)
-      detail.append(make('strong',shown(node?.label)),make('p','関連原文'),sourceList(node.entityRef))
+      detail.append(make('strong',shown(node?.label)),make('p','関連原文'),sourceList(nodeReference(node)))
       return
     }
     const edge=g.edges.get(sel.id)
@@ -163,6 +164,18 @@ export function mountTraceGraphView({root,doc=document,snapshotId,profileId,node
         column.append(b)
       }
       canvas.append(column)
+    }
+    const selected=g.selection
+    if(selected){
+      const incident=edges.filter(e=>selected.kind==='edge'?e.traceId===selected.id:
+        key(e.from)===selected.id||key(e.to)===selected.id)
+      const paths=make('div',null,{'data-graph-selected-paths':'','aria-label':'選択中の関連'})
+      for(const e of incident){
+        const state=e.resolutionState==='stale'?'失効':({approved:'承認済み',candidate:'候補',proposed:'候補',stale:'失効'})[e.reviewState]||UNKNOWN
+        paths.append(button(label(e.from)+' → '+label(e.to)+' · '+shown(e.relation)+' · '+state+
+          (e.direct===false?' · 間接':''),{'data-graph-path':e.traceId,'data-review-state':e.reviewState||'unknown'},()=>selectEdge(e.traceId)))
+      }
+      canvas.append(paths)
     }
     collapsedBox.replaceChildren()
     for(const id of g.collapsedIds())

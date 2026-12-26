@@ -12,6 +12,7 @@ export function verdict(a){
   const st=executionStatus(a)
   if(st==='unknown')return 'unknown'
   if(st!=='completed')return st
+  if(['demo','synthetic','not_run'].includes(String(a.provenance||'').toLowerCase().trim()))return 'incomplete'
   const cps=a.checkpoints
   if(!Array.isArray(cps)||!cps.length)return 'incomplete'
   if(cps.some(c=>c.status==='fail'))return 'fail'
@@ -22,9 +23,13 @@ export function verdict(a){
 export function buildBatchView(batch){
   const rows=new Map()
   for(const a of batch?.attempts||[]){
-    const k=targetKey(a)
+    const k=JSON.stringify([targetKey(a),a.compileDigest??null,a.runOptionsDigest??null])
     if(!rows.has(k))rows.set(k,{key:k,testRef:a.testRef,profileId:a.profileId,seed:a.seed,attempts:[]})
     rows.get(k).attempts.push(a)
+  }
+  for(const t of batch?.requiredTargets||[]){
+    const k=JSON.stringify([targetKey(t),t.compileDigest??null,t.runOptionsDigest??null])
+    if(!rows.has(k))rows.set(k,{key:k,testRef:t.testRef,profileId:t.profileId,seed:t.seed,attempts:[]})
   }
   const out=[...rows.values()].map(r=>{
     const attempts=[...r.attempts].sort((x,y)=>String(x.start).localeCompare(String(y.start)))
@@ -32,7 +37,7 @@ export function buildBatchView(batch){
       executionStatus:executionStatus(a),verdict:verdict(a),start:a.start??null,end:a.end??null}))
     const latest=attempts[attempts.length-1]
     const firstFail=history.find(h=>h.verdict==='fail')||null
-    return {...r,attempts,history,latestAttemptId:latest.attemptId,latestVerdict:verdict(latest),firstFailAttemptId:firstFail?.attemptId??null}
+    return {...r,attempts,history,latestAttemptId:latest?.attemptId??null,latestVerdict:latest?verdict(latest):'not_run',firstFailAttemptId:firstFail?.attemptId??null}
   })
   return {batchId:batch?.id??null,rows:out}
 }
@@ -85,4 +90,65 @@ export function reproCommand(attempt){
   for(const [k,v] of Object.entries(c.env||{}))env[k]=SECRET_KEY.test(k)?'***':String(v)
   return {available:true,argv,env,version:c.version??'unknown',
     text:argv.map(a=>/[\s"']/.test(a)?JSON.stringify(a):a).join(' ')}
+}
+
+// Imported batches are inspected locally. Opening a batch never starts a runner.
+export function setupRegressionManagement(button,{snapshot,currentSnapshot=()=>snapshot.snapshotId}){
+  const dialog=document.createElement('dialog');dialog.className='decision-preview'
+  dialog.style.cssText='width:min(1100px,94vw);max-height:90vh;overflow:auto'
+  dialog.setAttribute('aria-label','Regression 管理')
+  dialog.innerHTML='<header><strong>Regression 管理</strong><button data-close>閉じる</button></header>'+
+    '<p>版固定された batch JSON をローカルで閲覧します。</p>'+
+    '<label>Batch JSON <input type="file" accept=".json,application/json" data-file></label>'+
+    '<p role="status" data-status></p><div data-rows></div><div data-detail></div>'
+  document.body.append(dialog)
+  const $=k=>dialog.querySelector('[data-'+k+']')
+  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
+  let generation=0
+  $('close').onclick=()=>{generation++;dialog.close()}
+  button.onclick=()=>dialog.showModal()
+  $('file').onchange=async()=>{
+    const id=++generation,file=$('file').files[0],asked=currentSnapshot()
+    $('rows').replaceChildren();$('detail').replaceChildren();$('status').textContent=''
+    if(!file)return
+    try{
+      if(file.size>16*1024*1024)throw Error('ファイルが大きすぎます。')
+      const batch=JSON.parse(await file.text())
+      if(id!==generation||asked!==currentSnapshot())return
+      if(batch.snapshotId!==asked||batch.profileId!==snapshot.profileId)throw Error('snapshot / profile が一致しません。')
+      if(!Array.isArray(batch.attempts)||!Array.isArray(batch.requiredTargets))throw Error('attempts / requiredTargets が必要です。')
+      if([...batch.attempts,...batch.requiredTargets].some(a=>!a||a.profileId!==snapshot.profileId))throw Error('異なる profile の項目があります。')
+      if(batch.attempts.some(a=>a.snapshotId!=null&&a.snapshotId!==asked))throw Error('異なる snapshot の実行があります。')
+      const view=buildBatchView(batch)
+      $('status').textContent=`${batch.id??'batch'} / ${view.rows.length} targets / ${asked}`
+      for(const row of view.rows){
+        const b=node('button',`${row.testRef} · ${row.profileId} · seed ${row.seed} · ${row.latestVerdict}`)
+        b.style.display='block';b.onclick=()=>{
+          $('detail').replaceChildren(node('h3','Attempt 履歴'))
+          const baseline=document.createElement('select'),comparison=node('pre','基準 attempt を選択してください。')
+          baseline.append(node('option','基準 attempt を選択'))
+          for(const a of row.attempts){const opt=node('option',String(a.attemptId));opt.value=String(a.attemptId);baseline.append(opt)}
+          baseline.firstChild.value=''
+          baseline.onchange=()=>{
+            const base=row.attempts.find(a=>String(a.attemptId)===baseline.value)
+            const latest=row.attempts.find(a=>a.attemptId===row.latestAttemptId)
+            comparison.textContent=base?JSON.stringify(compareRuns(latest,base),null,2):'基準 attempt を選択してください。'
+          }
+          $('detail').append(baseline,comparison)
+          for(const a of row.attempts){
+            const entry=node('button',`${a.attemptId} / ${a.runId??'run なし'} / ${verdict(a)}`)
+            entry.onclick=()=>{
+              const details=checkpointDetail(a),command=reproCommand(a)
+              const panel=node('pre',JSON.stringify({attemptId:a.attemptId,retryOf:a.retryOf??null,
+                checkpoints:details.checkpoints,log:details.log,waveform:details.waveform,command},null,2))
+              $('detail').querySelector('[data-attempt-detail]')?.remove()
+              panel.dataset.attemptDetail='';$('detail').append(panel)
+            }
+            $('detail').append(entry)
+          }
+        };$('rows').append(b)
+      }
+    }catch(error){if(id===generation)$('status').textContent=error.message}
+  }
+  return {open:()=>dialog.showModal()}
 }
