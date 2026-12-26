@@ -58,7 +58,8 @@ class ReviewWorkbenchTest(unittest.TestCase):
         fid = db.execute('SELECT id FROM gap_review_findings').fetchone()[0]
         rw.transition(db, fid, 'TRIAGED', 'reviewer', 'review')
         self.assertEqual(db.execute('SELECT count(*) FROM gap_review_history').fetchone()[0], 1)
-        rw.transition(db, fid, 'FIX_PROPOSED', 'fixer', 'proposed fix')
+        rw.transition(db, fid, 'FIX_PROPOSED', 'fixer', 'proposed fix',
+                      fix_candidate={'statement': 'Reset prevents acceptance'})
         rw.transition(db, fid, 'RECHECK_PENDING', 'fixer', 'await review')
         with self.assertRaises(ValueError):
             rw.transition(db, fid, 'RESOLVED', 'reviewer', 'done')
@@ -70,7 +71,8 @@ class ReviewWorkbenchTest(unittest.TestCase):
                         'evidenceRefs': ['E'], 'limitations': 'local'}
         fix = __import__('json').loads(db.execute('SELECT body FROM gap_review_findings WHERE id=?', (fid,)).fetchone()[0])
         db.execute('INSERT INTO gap_review_inputs VALUES (?,?,?)', ('other', plan['id'],
-            __import__('json').dumps({'fixReview': {'findingId': fid, 'proposedAt': fix['fixProposedAt']}})))
+            __import__('json').dumps({'fixReview': {'findingId': fid, 'proposedAt': fix['fixProposedAt'],
+                                                   'candidateDigest': fix['fixCandidateDigest']}})))
         rw.record_result(db, recheck, check_package, check_result, {'E'}, actor='reviewer')
         state = rw.transition(db, fid, 'RESOLVED', 'reviewer', 'verified', recheck_id='other',
                               plan={'obligations': [ob, recheck]})

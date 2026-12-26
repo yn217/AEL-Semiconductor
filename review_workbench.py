@@ -90,7 +90,10 @@ def action(root, shard, db, operation, actor, reason, payload):
         if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
             raise ValueError('invalid page')
         statuses = {r[0]: json.loads(r[1])['result'] for r in db.execute('SELECT id,body FROM gap_review_results')}
-        all_findings = [json.loads(r[0]) for r in db.execute('SELECT body FROM gap_review_findings')]
+        plan_ids = {o['reviewObligationId'] for o in plan['obligations']}
+        finding_rows = [r for r in db.execute('SELECT id,obligation_id,body FROM gap_review_findings ORDER BY id')
+                        if r[1] in plan_ids]
+        all_findings = [json.loads(r[2]) for r in finding_rows]
         counts_by_mode = {}
         for obligation in plan['obligations']:
             counts = counts_by_mode.setdefault(obligation['mode'], dict(expected=0, returned=0, exempt=0))
@@ -105,13 +108,13 @@ def action(root, shard, db, operation, actor, reason, payload):
                         unresolved=sum(f['state'] not in ('RESOLVED', 'REJECTED') for f in all_findings)),
                     obligations=[dict(o, state=statuses.get(o['reviewObligationId'], 'UNPROCESSED'))
                                  for o in plan['obligations'][offset:offset + limit]],
-                    findings=[dict(id=r[0], obligationId=r[1], **json.loads(r[2])) for r in db.execute(
-                        'SELECT id,obligation_id,body FROM gap_review_findings ORDER BY id LIMIT 100')])
+                    findings=[dict(id=r[0], obligationId=r[1], **json.loads(r[2])) for r in finding_rows[:100]])
     if stale:
         raise ValueError('review plan is stale')
     if operation == 'gap-transition':
         return transition(db, payload['findingId'], payload['state'], actor, reason,
-                          recheck_id=payload.get('recheckObligationId'), plan=plan)
+                          recheck_id=payload.get('recheckObligationId'), plan=plan,
+                          fix_candidate=payload.get('fixCandidate'))
     ident = payload.get('obligationId')
     ob = next((o for o in plan['obligations'] if o['reviewObligationId'] == ident), None)
     if not ob:
@@ -168,7 +171,8 @@ def action(root, shard, db, operation, actor, reason, payload):
                     ('occurrenceId', 'extractionPerspectiveId', 'extractionPerspectiveRevision')):
                 raise ValueError('finding is not awaiting this related review')
             fix = dict(findingId=payload['recheckFindingId'], finding=finding['finding'],
-                       description=finding['fixDescription'], proposedAt=finding['fixProposedAt'])
+                       description=finding['fixDescription'], candidate=finding['fixCandidate'],
+                       candidateDigest=finding['fixCandidateDigest'], proposedAt=finding['fixProposedAt'])
         return prepare_input(db, plan['id'], ident, source_data, requirements=requirements, context=context,
                              recheck=fix)
     if operation == 'gap-submit':
@@ -212,7 +216,7 @@ def record_result(db, obligation, package, result, evidence_ids, actor=None):
     return 'SAVED'
 
 
-def transition(db, finding_id, state, actor, reason, recheck_id=None, plan=None):
+def transition(db, finding_id, state, actor, reason, recheck_id=None, plan=None, fix_candidate=None):
     if not actor or not reason:
         raise ValueError('actor and reason required')
     db.execute('BEGIN IMMEDIATE')
@@ -222,6 +226,11 @@ def transition(db, finding_id, state, actor, reason, recheck_id=None, plan=None)
             raise ValueError('finding unavailable')
         ledger = review.Ledger()
         ledger.findings[finding_id] = json.loads(row[0])
+        if plan is not None and not any(o['reviewObligationId'] == row[1] for o in plan['obligations']):
+            raise ValueError('finding belongs to a different review plan')
+        if state == 'FIX_PROPOSED' and (not isinstance(fix_candidate, dict) or
+                not isinstance(fix_candidate.get('statement'), str) or not fix_candidate['statement'].strip()):
+            raise ValueError('concrete draft candidate required')
         if state == 'RESOLVED':
             if not plan or not recheck_id or recheck_id == row[1]:
                 raise ValueError('independent related recheck required')
@@ -239,7 +248,8 @@ def transition(db, finding_id, state, actor, reason, recheck_id=None, plan=None)
                 raise ValueError('recheck must be recorded after the proposed fix')
             inp = db.execute('SELECT body FROM gap_review_inputs WHERE id=?', (recheck_id,)).fetchone()
             fix = json.loads(inp[0]).get('fixReview') if inp else None
-            if not fix or fix.get('findingId') != finding_id or fix.get('proposedAt') != ledger.findings[finding_id]['fixProposedAt']:
+            if not fix or fix.get('findingId') != finding_id or fix.get('proposedAt') != ledger.findings[finding_id]['fixProposedAt'] or \
+                    fix.get('candidateDigest') != ledger.findings[finding_id].get('fixCandidateDigest'):
                 raise ValueError('recheck input must include the current proposed fix')
             ledger.findings[finding_id]['recheckObligationId'] = recheck_id
         ledger.move(finding_id, state, actor, reason)
@@ -247,6 +257,8 @@ def transition(db, finding_id, state, actor, reason, recheck_id=None, plan=None)
         if state == 'FIX_PROPOSED':
             body['fixProposedAt'] = time.time()
             body['fixDescription'] = reason
+            body['fixCandidate'] = fix_candidate
+            body['fixCandidateDigest'] = planner.digest(fix_candidate)
         db.execute('UPDATE gap_review_findings SET body=? WHERE id=?', (json.dumps(body, ensure_ascii=False), finding_id))
         db.execute('INSERT INTO gap_review_history(finding_id,actor,reason,at,body) VALUES (?,?,?,?,?)',
                    (finding_id, actor, reason, time.time(), json.dumps(body, ensure_ascii=False)))
