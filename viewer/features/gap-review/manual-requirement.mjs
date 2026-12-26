@@ -2,6 +2,7 @@ import {request as fetch} from '../../services/connection.mjs'
 import {createRangeReader} from '../../services/range-reader.mjs'
 import {createDraftHistory} from './draft-history.mjs'
 import {formatStatement,parseStatement} from './statement-conversion.mjs'
+import {booleanCombinationPage} from './boolean-combinations.mjs'
 import {draftRecovery,previousDrafts,submissionRecovery,submissionFingerprint,checkSubmission} from './session-draft.mjs'
 
 const continuationKey='sael:manual-requirement-continuation:v1'
@@ -74,6 +75,11 @@ export async function openManualRequirement(snapshot,file,range,store){
       <button type="button" data-find-signals>信号を検索</button>
       <p data-signal-status role="status"></p><div data-signal-results></div>
       <button type="button" data-more-signals hidden>次の信号</button>
+      <section><h4>条件組合せプレビュー</h4><p>同じモジュールの単一ビット信号を最大8個選択します。0/1 の組合せを表示します。X/Z と期待結果は別途確認してください。</p>
+        <p data-combination-target>追加先　適用条件</p>
+        <div data-combination-signals></div><p data-combination-status role="status"></p>
+        <div data-combination-table></div><button type="button" data-combination-prev hidden>前へ</button>
+        <button type="button" data-combination-next hidden>次へ</button></section>
     </details>
     <fieldset data-acceptance><legend>受入条件</legend><div data-rows></div>
       <button type="button" data-add>条件を追加</button></fieldset>
@@ -174,6 +180,42 @@ export async function openManualRequirement(snapshot,file,range,store){
   if(store){
     const picker=find('[data-signal-picker]'), files=find('[data-rtl-file]'), status=find('[data-signal-status]')
     let fileTicket=0, signalRequest=null, cursor=null, queryKey='', target=form.elements.condition, debounce=null
+    let combination=[], combinationScope='', combinationStart=0, conditionTarget=form.elements.condition
+    const combinationStatus=find('[data-combination-status]')
+    function paintCombination(){
+      const chips=find('[data-combination-signals]'), table=find('[data-combination-table]')
+      chips.replaceChildren();table.replaceChildren()
+      find('[data-combination-prev]').hidden=combinationStart===0
+      find('[data-combination-next]').hidden=true
+      for(const name of combination){
+        const remove=document.createElement('button');remove.type='button';remove.textContent=name+' ×'
+        remove.onclick=()=>{combination=combination.filter(n=>n!==name);combinationStart=0
+          if(!combination.length)combinationScope='';paintCombination()}
+        chips.append(remove)
+      }
+      if(!combination.length){combinationStatus.textContent='信号を選択してください。';return}
+      const page=booleanCombinationPage(combination,combinationStart)
+      combinationStatus.textContent=combinationScope+' · '+page.total+' 組合せ · '+(combinationStart+1)+'–'+(combinationStart+page.rows.length)
+      const grid=document.createElement('table'), head=grid.createTHead().insertRow()
+      for(const label of [...combination,'操作']){const cell=document.createElement('th');cell.textContent=label;head.append(cell)}
+      const body=grid.createTBody()
+      for(const row of page.rows){
+        const tr=body.insertRow()
+        for(const value of row.values)tr.insertCell().textContent=String(value)
+        const action=document.createElement('button');action.type='button';action.textContent='条件へ追加'
+        action.onclick=()=>{
+          const condition=conditionTarget?.isConnected?conditionTarget:form.elements.condition
+          const previous=condition.value.trim()
+          condition.value=previous?'('+previous+") && ("+row.expression+')':row.expression
+          condition.dispatchEvent(new Event('input',{bubbles:true}));condition.dispatchEvent(new Event('change',{bubbles:true}));condition.focus()
+        }
+        tr.insertCell().append(action)
+      }
+      table.append(grid);find('[data-combination-next]').hidden=page.next===null
+    }
+    find('[data-combination-prev]').onclick=()=>{combinationStart=Math.max(0,combinationStart-32);paintCombination()}
+    find('[data-combination-next]').onclick=()=>{combinationStart+=32;paintCombination()}
+    paintCombination()
     async function findFiles(){
       const ticket=++fileTicket
       const rows=await store.searchDestinations(['rtl'],find('[data-rtl-query]').value,
@@ -192,6 +234,11 @@ export async function openManualRequirement(snapshot,file,range,store){
     for(const input of [files,find('[data-rtl-module]'),find('[data-signal-prefix]')])input.oninput=resetSignals
     form.addEventListener('focusin',event=>{
       if(event.target.matches('[name="condition"],[data-condition],[data-expected],[data-observables]'))target=event.target
+      if(event.target.matches('[name="condition"],[data-condition]')){
+        conditionTarget=event.target
+        const row=conditionTarget.closest('[data-row]')
+        find('[data-combination-target]').textContent='追加先　'+(row?row.querySelector('[data-id]').value:'適用条件')
+      }
     })
     async function signals(next=false){
       const params=new URLSearchParams({snapshot:snapshot.snapshotId,artifact:files.value,
@@ -220,6 +267,15 @@ export async function openManualRequirement(snapshot,file,range,store){
             target.dispatchEvent(new Event('change',{bubbles:true}));target.focus()
           }
           find('[data-signal-results]').append(button)
+          const add=document.createElement('button');add.type='button';add.textContent='組合せに追加 · '+row.name
+          add.disabled=row.width!==1
+          add.onclick=()=>{
+            const scope=files.value+' / '+find('[data-rtl-module]').value.trim()
+            if(combinationScope&&combinationScope!==scope){combinationStatus.textContent='先に既存の信号を除去してください。';return}
+            if(combination.includes(row.name)||combination.length>=8){combinationStatus.textContent='重複または8信号の上限です。';return}
+            combinationScope=scope;combination.push(row.name);combinationStart=0;paintCombination()
+          }
+          find('[data-signal-results]').append(add)
         }
         find('[data-more-signals]').hidden=cursor===null
       }catch(error){if(!owner.signal.aborted)status.textContent=error.message}
