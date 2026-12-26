@@ -101,12 +101,42 @@ def _preview_table(view):
     return table, preview, digest
 
 
-def _tables(view, params):
+def _canonical_records(view, kind):
+    """Reuse indexes for the lifetime of a snapshot view."""
     import canonical_combination_read as canonical
-    tables = canonical.records(view.model, "DecisionTable")
+    owner, cache = getattr(view, "_combination_records_cache", (None, {}))
+    if owner is not view.model:
+        cache = {}
+        view._combination_records_cache = (view.model, cache)
+    if kind not in cache:
+        cache[kind] = canonical.records(view.model, kind)
+    return cache[kind]
+
+
+def _canonical_table(view, table_id):
+    import canonical_combination_read as canonical
+    if table_id not in _canonical_records(view, "DecisionTable"):
+        return None
+    owner, cache = getattr(view, "_combination_table_cache", (None, {}))
+    if owner is not view.model:
+        cache = {}
+        view._combination_table_cache = (view.model, cache)
+    if table_id not in cache:
+        result = canonical.table(view.model, table_id)
+        if result is None:
+            return None
+        cache[table_id] = result
+    return cache[table_id]
+
+
+def _tables(view, params):
+    tables = _canonical_records(view, "DecisionTable")
     if tables:
         from model_loader import digest
-        generation = digest([tables, view.model.snapshot_id, view.model.reviews])
+        owner, generation = getattr(view, "_combination_tables_generation", (None, None))
+        if owner is not view.model:
+            generation = digest([tables, view.model.snapshot_id, view.model.reviews])
+            view._combination_tables_generation = (view.model, generation)
         query = _Query(view, "tables", {}, params, generation)
         ids, token = _page_by_key(query, sorted(tables))
         return [tables[key] for key in ids], token
@@ -121,9 +151,8 @@ def _tables(view, params):
 
 
 def _require_table(view, table_id):
-    import canonical_combination_read as canonical
-    if canonical.records(view.model, "DecisionTable"):
-        result = canonical.table(view.model, table_id)
+    if _canonical_records(view, "DecisionTable"):
+        result = _canonical_table(view, table_id)
         if result is None:
             raise Error(404, "Unknown decision table")
         return result
@@ -134,8 +163,7 @@ def _require_table(view, table_id):
 
 
 def _decision_page(view, table, preview, generation, start, size):
-    import canonical_combination_read as canonical
-    if table["id"] not in canonical.records(view.model, "DecisionTable"):
+    if table["id"] not in _canonical_records(view, "DecisionTable"):
         from combination_preview import decision_page
         return decision_page(view.model, start, size)
     from combination_preview import related_links
@@ -335,9 +363,8 @@ def get(view, path, params):
             raise Error(503, "Combination preview is not indexed")
         except (ValueError, KeyError, TypeError):
             raise Error(422, "Combination preview is invalid")
-        import canonical_combination_read as canonical
         kinds = ("DecisionTable",) if name in ("tables", "cases", "case") else ("OperationDefinition", "InteractionCase")
-        if not any(canonical.records(view.model, kind) for kind in kinds):
+        if not any(_canonical_records(view, kind) for kind in kinds):
             diagnostics.append(dict(ruleId="COMB-PREVIEW-SOURCE", severity="info", blocking=False,
                                     message="Legacy preview source; canonical records are not registered"))
         return 200, dict(snapshotId=view.snapshot, profileId=view.model.profile, data=data,

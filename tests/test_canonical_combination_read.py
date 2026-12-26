@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 from jsonschema import Draft202012Validator
 import combination_read_api as api
@@ -12,6 +13,26 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CanonicalCombinationReadTest(unittest.TestCase):
+    def test_snapshot_reuses_compiled_tables_and_rebuilds_for_new_model(self):
+        cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
+        table = next(c["record"] for c in cases if c["valid"] and c["record"]["kind"] == "DecisionTable")
+
+        def model():
+            return SimpleNamespace(by_kind={"DecisionTable": [table]}, profile="default", snapshot_id="S",
+                                   reviews={}, resolved=set(), records={}, anchor_spans={})
+
+        view = SimpleNamespace(model=model(), snapshot="S", key=b"test")
+        with patch.object(canonical, "table", wraps=canonical.table) as compile_table:
+            for _ in range(2):
+                api._require_table(view, table["id"])
+            self.assertEqual(compile_table.call_count, 1)
+            view.model = model()
+            api._require_table(view, table["id"])
+            self.assertEqual(compile_table.call_count, 2)
+            for _ in range(2):
+                self.assertIsNone(api._canonical_table(view, "MISSING"))
+            self.assertEqual(compile_table.call_count, 2)
+
     def test_decision_expectation_anchors_must_resolve_as_anchors(self):
         cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
         table = next(c["record"] for c in cases if c["valid"] and c["record"]["kind"] == "DecisionTable")
