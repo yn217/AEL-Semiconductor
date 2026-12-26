@@ -38,8 +38,32 @@ def check(name):
             browser.close()
 
 
+def check_cross_file():
+    root = Path(__file__).resolve().parents[1] / "examples" / "l2_mshr"
+    with local_server(root) as url, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="msedge", headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(url)
+            page.locator('#jump option[value="REQ-MSHR-002"]').wait_for(state="attached")
+            page.locator("#jump").select_option("REQ-MSHR-002")
+            for anchor, expression in (
+                ("ANC-RTL-002-1", "if (st[e] == 2'd0) begin"),
+                ("ANC-RTL-002-4", "line[e] <= req_line;"),
+            ):
+                page.locator(f'#links button[data-id="{anchor}"]').click()
+                expect(page.locator("#rtl mark").first).to_have_text(expression)
+                expect(page.locator("#jump")).to_have_value("REQ-MSHR-002")
+        finally:
+            browser.close()
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--project", choices=CASES, required=True)
-    check(parser.parse_args().project)
+    parser.add_argument("--project", choices=[*CASES, "cross-file"], required=True)
+    project = parser.parse_args().project
+    if project == "cross-file":
+        check_cross_file()
+    else:
+        check(project)
     print("Versioned IP Workbench trace check passed")
