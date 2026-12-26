@@ -15,6 +15,29 @@ import serve
 from acceptance_audit import evidence_fingerprint
 
 
+def union_ms(spans):
+    total, end = 0.0, float("-inf")
+    for start, stop in sorted(span for span in spans if span[1] > span[0]):
+        if stop <= end:
+            continue
+        total += stop - max(start, end)
+        end = stop
+    return total
+
+
+def follow_breakdown(entries, start, now):
+    """Python oracle for the browser split: same rules as the Resource Timing split in browser_scale.py."""
+    api = [e for e in entries if e["path"].startswith("/api/") and e["startTime"] >= start and e["responseEnd"] <= now]
+    def first(*values):
+        return next(v for v in values if v is not None)
+    wait = union_ms((first(e.get("requestStart"), e["startTime"]), first(e.get("responseStart"), e["responseEnd"])) for e in api)
+    transfer = union_ms((first(e.get("responseStart"), e["responseEnd"]), e["responseEnd"]) for e in api)
+    everything = union_ms((e["startTime"], e["responseEnd"]) for e in api)
+    cores = [t for e in api for t in e.get("windowCore", [])]
+    return {"httpWait": wait, "httpTransfer": transfer, "render": max(0.0, now - start - everything),
+            "windowCoreMs": sum(cores) if cores else None}
+
+
 def selection_report(selection, auto_follow, warm_selection=False):
     """Mode-specific report fields; approved follow and explicit candidate clicks never share keys."""
     def measured(values):
