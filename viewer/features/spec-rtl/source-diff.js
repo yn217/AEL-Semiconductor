@@ -353,6 +353,20 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
     }
   }
   el('sections').onclick=()=>{if(select.value&&!select.disabled)compareSections(0,el('revision').value.trim(),select.value)}
+  function appendEvidenceReview(host,runId,baseline){
+    const review=document.createElement('details'), label=document.createElement('summary')
+    label.textContent=runId+' · 旧証跡の再利用判断';review.append(label)
+    let loaded=false
+    review.ontoggle=async()=>{
+      if(!review.open||loaded)return
+      loaded=true
+      try{
+        const {createImpactEvidenceReview}=await import('./impact-evidence-review.mjs')
+        review.append(createImpactEvidenceReview({request:coreRequest,snapshot,baseline,runId}))
+      }catch(error){loaded=false;const message=document.createElement('p');message.textContent=error.message;review.append(message)}
+    }
+    host.append(review)
+  }
   async function compareImpact(offset=0,baseline=null){
     setMode('impact')
     request?.abort();request=new AbortController()
@@ -418,19 +432,24 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
                 ' / '+(run.provenance||'出所不明')).join(' · '):'関連証跡なし')+
                 (version.count>version.items.length?' · 以降省略':'')
               row.append(line)
-              if(side==='before')for(const run of version.items){
-                const review=document.createElement('details'), label=document.createElement('summary')
-                label.textContent=run.runId+' · 旧証跡の再利用判断';review.append(label)
-                let loaded=false
-                review.ontoggle=async()=>{
-                  if(!review.open||loaded)return
-                  loaded=true
-                  try{
-                    const {createImpactEvidenceReview}=await import('./impact-evidence-review.mjs')
-                    review.append(createImpactEvidenceReview({request:coreRequest,snapshot,baseline:pinned,runId:run.runId}))
-                  }catch(error){loaded=false;const message=document.createElement('p');message.textContent=error.message;review.append(message)}
+              if(side==='before'){
+                const baselineId=pinned
+                for(const run of version.items)appendEvidenceReview(row,run.runId,baselineId)
+                if(version.count>version.items.length){
+                  const form=document.createElement('form'), input=document.createElement('input')
+                  input.placeholder='旧版 Run レコード ID';input.required=true;input.maxLength=200
+                  input.setAttribute('aria-label','旧版 Run レコード ID')
+                  const open=document.createElement('button');open.textContent='指定 Run を確認'
+                  const target=document.createElement('div'), message=document.createElement('p')
+                  message.setAttribute('role','status')
+                  form.append(input,open);row.append(form,message,target)
+                  form.onsubmit=event=>{
+                    event.preventDefault();const id=input.value.trim()
+                    if(!/^[A-Z][A-Z0-9_-]{0,199}$/.test(id)){message.textContent='Run レコード ID を確認してください。';return}
+                    message.textContent='指定した Run の評価を開きます。';target.replaceChildren()
+                    appendEvidenceReview(target,id,baselineId);target.querySelector('details').open=true
+                  }
                 }
-                row.append(review)
               }
             }
             list.append(row)
