@@ -24,6 +24,14 @@ def by_family(r):
 
 
 class DftExplorationTests(unittest.TestCase):
+    def test_unknown_markers_and_invalid_evidence_are_not_completed(self):
+        spec = deepcopy(SPEC)
+        spec['memoryTests'][0]['repairPolicy'] = dict(status='unknown')
+        self.assertEqual(by_family(explore(spec))['done_repair'][0]['status'], 'unknown')
+        cid = explore(SPEC)['candidates'][0]['id']
+        with self.assertRaises(ValueError):
+            explore(dict(SPEC, dispositions=[dict(candidateId=cid, status='explored', evidenceRefs='RUN-1')]))
+
     def test_all_five_families_enumerated_as_unexplored_candidates(self):
         r = explore(SPEC)
         fam = by_family(r)

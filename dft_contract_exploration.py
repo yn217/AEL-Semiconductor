@@ -19,6 +19,8 @@ def _need(ok, message):
 
 
 def _present(value):
+    if isinstance(value, dict) and 'status' in value:
+        return value['status'] == 'defined' and _present(value.get('value'))
     return value is not None and not (isinstance(value, (str, list, dict)) and not value)
 
 
@@ -42,12 +44,14 @@ def _candidates(spec):
     for mode in modes:
         _need(isinstance(mode, dict) and isinstance(mode.get('id'), str) and mode['id'], 'Each test mode needs an id')
         _need(mode['id'] not in by_mode, 'Duplicate test mode id')
+        _strings(mode.get('sourceAnchors'), 'sourceAnchors')
         by_mode[mode['id']] = mode
     seen = set()
     for test in tests:
         _need(isinstance(test, dict) and isinstance(test.get('id'), str) and test['id'], 'Each memory test needs an id')
         _need(test['id'] not in seen, 'Duplicate memory test id')
         seen.add(test['id'])
+        _strings(test.get('sourceAnchors'), 'sourceAnchors')
         _need(test.get('modeRef') is None or test['modeRef'] in by_mode, 'Memory test refers to an unknown mode')
     out = []
     for mid, mode in sorted(by_mode.items()):
@@ -92,9 +96,11 @@ def explore(spec, obligations=None):
         _need(d['candidateId'] not in disp, 'Duplicate disposition')
         _need(d.get('status') in (EXPLORED, NOT_APPLICABLE), 'Disposition status must be explored or not_applicable')
         if d['status'] == NOT_APPLICABLE:
+            _strings(d.get('sourceAnchorRefs'), 'sourceAnchorRefs')
             _need(isinstance(d.get('reason'), str) and d['reason'].strip() and d.get('sourceAnchorRefs'),
                   'not_applicable needs a reason and source anchors (no unsourced exclusion)')
         else:
+            _strings(d.get('evidenceRefs'), 'evidenceRefs')
             _need(d.get('evidenceRefs'), 'explored needs evidence refs')
         disp[d['candidateId']] = d
     links = {}
