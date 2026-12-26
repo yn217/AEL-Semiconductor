@@ -8,9 +8,10 @@ passes a case that still has residual transactions.
 _KEYS = ("initialPending", "accepted", "completed", "aborted", "cancelled", "residual")
 
 
-def check_ledger(scope, epoch=None, quiescence_observed=True, **counts):
+def check_ledger(scope, epoch=None, quiescence_observed=None, test_status=None, **counts):
     """Return a ResidualFinding-like dict. Status: pass/fail/unknown/aborted."""
-    base = dict(scopeDigest=scope, epoch=epoch, kind="pending_transaction", observations=None)
+    base = dict(scopeDigest=scope, epoch=epoch, kind="pending_transaction", observations=None,
+                testStatus=test_status)
     vals = {}
     for key in _KEYS:
         value = counts.get(key)
@@ -28,7 +29,11 @@ def check_ledger(scope, epoch=None, quiescence_observed=True, **counts):
         base.update(kind="ledger_mismatch", status="fail", reason=f"conservation {lhs} != {rhs}")
     elif vals["residual"]:
         base.update(status="fail", reason=f"{vals['residual']} accepted transaction(s) not terminated")
-    elif not quiescence_observed:
+    elif test_status in ("fail", "failed", "error"):
+        base.update(status="fail", reason="test execution failed")
+    elif test_status not in (None, "success", "pass"):
+        base.update(status="unknown", reason="test execution not confirmed")
+    elif quiescence_observed is not True:
         base.update(status="unknown", reason="quiescence not observed",
                     missingEvidence=["quiescence"])
     elif vals["aborted"] or vals["cancelled"]:
@@ -44,4 +49,6 @@ def aggregate(findings):
     for state in ("fail", "unknown", "aborted", "pending"):
         if state in states:
             return state
-    return "pass" if states else "not_run"
+    if not states:
+        return "not_run"
+    return "pass" if all(state == "pass" for state in states) else "unknown"
