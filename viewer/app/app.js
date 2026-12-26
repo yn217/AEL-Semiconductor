@@ -1947,7 +1947,8 @@ function recordView(jump){
       visits.splice(++pos,Infinity,{key,current,raw,follow,candidatePreview,pinned,swapped,stackedView,threePane,
         priorCompare,priorRightKind,priorThreeLeft,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern,leftRtlFollow,
         leftRtlAnchor:leftRtlPreviewOwner?null:leftRtlAnchor,leftRtlPreviewOwner,matrixGap,jump,
-        tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane})
+        tabId:artifactTabs.current?.id||null,specTabId:specTabs.current?.id||null,maxPane,
+        selectionCheckpoint:selectionContext.checkpoint()})
       if(visits.length>128){visits.shift();pos--}
       bookmark(pos>0,key)
     }
@@ -1980,6 +1981,11 @@ async function restore(index){
     artifactTabs.restorePosition(position);specTabs.restorePosition(position)
   }
   ;({current,raw,follow,candidatePreview=false,pinned,swapped,stackedView=false,maxPane,assertions,rightKind,selectedPattern,selectedCheckpoint,leftPattern=false,leftRtlFollow=false,leftRtlAnchor=null,matrixGap}=view)
+  if(!selectionContext.restore(view.selectionCheckpoint)){
+    selectionContext.select(current.kind,current.id)
+    selectionContext.mode(rightKind)
+  }
+  publishSelectionContext(selectionContext.value())
   leftRtlPreviewOwner=null;leftRtlJumpId=null;leftRtlRanges=[]
   if(threePane)setThreePane(false,false)
   const bounds=$('workspace').getBoundingClientRect()

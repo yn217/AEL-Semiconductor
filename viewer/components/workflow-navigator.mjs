@@ -1,4 +1,37 @@
 import {contracts} from './scenario-contracts.mjs'
+
+// Tab-local drafts are bound to the exact project, profile and snapshot.
+export function createWorkflowDraftStore(storage,context){
+  const key=['sael.workflow-drafts.v1',context.project,context.profile,context.snapshot]
+    .map(encodeURIComponent).join(':')
+  const data=new Map(), states=new Set(['IN_PROGRESS','BLOCKED','COMPLETE'])
+  function valid(id,d){
+    return typeof id==='string'&&/^SC-[0-9]{2}$/.test(id)&&d&&Number.isSafeInteger(d.version)&&d.version>=0&&
+      states.has(d.state)&&typeof d.note==='string'&&d.note.length<=4096&&Array.isArray(d.refs)&&
+      d.refs.length<=100&&d.refs.every(r=>typeof r==='string'&&r.length<=256)
+  }
+  try{
+    const raw=storage?.getItem(key)
+    if(raw&&raw.length<=600000){
+      const parsed=JSON.parse(raw)
+      if(parsed.schema===1&&Array.isArray(parsed.entries))
+        for(const [id,d] of parsed.entries.slice(0,20))if(valid(id,d))data.set(id,d)
+    }
+  }catch{}
+  function persist(){
+    try{storage?.setItem(key,JSON.stringify({schema:1,entries:[...data]}))}catch{}
+  }
+  return {
+    get:id=>data.get(id),
+    set(id,d){
+      if(!valid(id,d))return false
+      data.delete(id);data.set(id,structuredClone(d))
+      if(data.size>20)data.delete(data.keys().next().value)
+      persist();return true
+    },
+    delete(id){const removed=data.delete(id);if(removed)persist();return removed}
+  }
+}
 // Navigation uses existing viewer commands. Opening a workspace never records a decision.
 export const workflows=[
   {id:'WF01',name:'仕様作成',scenarios:[1,2],next:['WF02','WF03']},
@@ -64,13 +97,15 @@ function contractDetails(id){
 export function setupWorkflowNavigator(button,{activate,context={}}={}){
   const storageKey=['sael.task-context',context.project,context.profile,context.snapshot].map(encodeURIComponent).join(':')
   let lastScenario=0
-  const drafts=new Map()
+  let tabStorage=null
+  try{tabStorage=globalThis.sessionStorage}catch{}
+  const drafts=createWorkflowDraftStore(tabStorage,context)
   async function progress(operation,scenario,extra={}){
     const response=await fetch('/api/v1/workflow-progress',{method:'POST',headers:{'Content-Type':'application/json',
       'X-SAEL-Session':context.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({
         snapshot:context.snapshot,profile:context.profile,scenario,operation,...extra})})
     const data=await response.json()
-    if(!response.ok)throw Error(data.error||'作業記録を取得できません')
+    if(!response.ok)throw Object.assign(Error(data.error||'作業記録を取得できません'),{status:response.status})
     return data
   }
   try{const saved=Number(sessionStorage.getItem(storageKey));if(scenarios.some(s=>s.number===saved))lastScenario=saved}catch{}
@@ -150,14 +185,22 @@ function showTaskContext(number,choose,progress,drafts){
     '<option value="BLOCKED">保留</option><option value="COMPLETE">手動完了</option></select></label> '+
     '<label>理由 <input data-note maxlength="4096"></label> '+
     '<label>根拠 ID（改行区切り） <textarea data-refs></textarea></label> '+
-    '<button data-save disabled>記録</button> <button data-reload>入力を破棄して再取得</button>'
+    '<button data-save disabled>記録</button> <button data-reload>入力を破棄して再取得</button>'+
+    '<button type="button" data-compare>最新記録と比較</button>'+
+    '<section data-conflict hidden><pre data-latest></pre><button type="button" data-rebase>最新の版に入力を引き継ぐ</button></section>'
   const q=s=>panel.querySelector(s), status=q('[data-status]'), save=q('[data-save]')
-  let version=null
+  let version=null, latest=null
   let request=0
   function fill(r){version=r.version;q('[data-state]').value=r.state;q('[data-note]').value=r.note
     q('[data-refs]').value=r.refs.join('\n');save.disabled=false}
   function draft(){return {version,state:q('[data-state]').value,note:q('[data-note]').value,
     refs:q('[data-refs]').value.split('\n').map(x=>x.trim()).filter(Boolean)}}
+  function conflict(r){
+    latest=r;save.disabled=true
+    q('[data-conflict]').hidden=false
+    q('[data-latest]').textContent='最新版 '+r.version+' · '+r.state+'\n'+r.note+'\n'+r.refs.join('\n')
+    status.textContent='保存競合。最新版と入力を比較してください。'
+  }
   panel.oninput=()=>{if(version!==null)drafts.set(scenario.id,draft())}
   save.onclick=async()=>{
     const data=draft(),ticket=++request;save.disabled=true
@@ -166,21 +209,38 @@ function showTaskContext(number,choose,progress,drafts){
     try{const r=await progress('write',scenario.id,data);drafts.delete(scenario.id)
       if(ticket!==request)return
       if(host.contains(panel)){fill(r);status.textContent='記録済み（承認・検証結果とは別）'}
-    }catch(e){if(host.contains(panel)){status.textContent=e.message;save.disabled=false}}
+    }catch(e){if(host.contains(panel)){status.textContent=e.message;save.disabled=false
+      if(e.status===409){try{const r=await progress('read',scenario.id);if(host.contains(panel))conflict(r)}catch{}}}}
     finally{fields.forEach(el=>el.disabled=false)}
   }
   q('[data-reload]').onclick=async()=>{
+    if(drafts.get(scenario.id)&&!window.confirm('未保存の入力を破棄して再取得しますか？'))return
     const ticket=++request;save.disabled=true;status.textContent='再取得中…'
     try{const r=await progress('read',scenario.id)
       if(ticket!==request||!host.contains(panel))return
-      drafts.delete(scenario.id);fill(r);status.textContent='再取得しました'
+      drafts.delete(scenario.id);latest=null;q('[data-conflict]').hidden=true;fill(r);status.textContent='再取得しました'
     }catch(e){if(ticket===request&&host.contains(panel)){status.textContent=e.message;save.disabled=false}}
+  }
+  q('[data-compare]').onclick=async()=>{
+    const ticket=++request;status.textContent='最新版を取得中…'
+    try{
+      const r=await progress('read',scenario.id)
+      if(ticket!==request||!host.contains(panel))return
+      if(r.version!==version)conflict(r)
+      else {q('[data-conflict]').hidden=true;latest=null;save.disabled=false;status.textContent='同じ版です'}
+    }catch(e){if(ticket===request&&host.contains(panel))status.textContent=e.message}
+  }
+  q('[data-rebase]').onclick=()=>{
+    if(!latest)return
+    version=latest.version;drafts.set(scenario.id,draft());latest=null
+    q('[data-conflict]').hidden=true;save.disabled=false;status.textContent='入力を最新版に引き継ぎました。内容を確認して記録してください。'
   }
   host.append(title,switcher,close,controls,detail,panel)
   status.textContent='取得中…'
   progress('read',scenario.id).then(r=>{
     if(!host.contains(panel))return
     const pending=drafts.get(scenario.id);fill(pending||r)
-    status.textContent=pending&&pending.version!==r.version?'保存競合。入力を確認してください。':'手動記録'
+    if(pending&&pending.version!==r.version)conflict(r)
+    else status.textContent=pending?'このタブの未保存入力を復元しました。':'手動記録'
   }).catch(e=>{if(host.contains(panel))status.textContent=e.message})
 }
