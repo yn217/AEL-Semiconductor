@@ -16,6 +16,7 @@ function rejection(c, ctx) {
   if (FAILED.has(c.status)) return [c.status, c.reason || UNKNOWN]
   if (!present(c.stimulus)) return ['queued', 'stimulus missing']
   if (!['approved_spec', 'derived_candidate', 'TBD'].includes(c.expectedOrigin)) return ['incomplete', 'expectedOrigin unknown']
+  if (c.expectedOrigin === 'TBD') return ['needs_input', 'expectation TBD']
   if (!present(c.expected) && c.expectedOrigin !== 'TBD') return ['incomplete', 'expected missing']
   if (!present(c.observables)) return ['incomplete', 'observables missing']
   if (!present(c.sourceAnchorRefs)) return ['incomplete', 'evidence missing']
@@ -67,7 +68,8 @@ const COLS = ['viewpoint', 'preconditions', 'stimulus', 'expected', 'timing', 'o
 
 // Wires list selection, filter and "next unprocessed" to the DOM; every operation is appended to root.__log.
 export function mountGenerationView(root, rows, init = {}) {
-  let state = {filter: {}, selected: null, boundary: false, ...init}
+  const {onSource, onSelect, ...initial} = init
+  let state = {filter: {}, selected: null, boundary: false, ...initial}
   const log = root.__log = []
   const viewpoints = [...new Set(rows.map(r => r.viewpoint))]
   const draw = () => {
@@ -83,12 +85,17 @@ export function mountGenerationView(root, rows, init = {}) {
     const el = e.target.closest ? e.target.closest('[data-action],tr[data-key]') : null
     if (!el) return
     const a = el.dataset.action
+    if (a === 'source') {
+      if (typeof onSource === 'function') onSource(el.dataset.anchor, state.selected)
+      return
+    }
     if (a === 'next') state = nextUnprocessed(rows, state)
     else if (a === 'filter') state = {...state, filter: {...state.filter, viewpoint: el.dataset.viewpoint}, boundary: false}
     else if (a === 'clear-filter') state = {...state, filter: {}, boundary: false}
     else if (el.dataset.key) state = {...state, selected: el.dataset.key, boundary: false}
     else return
     log.push({op: a || 'select', selected: state.selected, filter: state.filter, boundary: !!state.boundary})
+    if (typeof onSelect === 'function' && state.selected) onSelect(state.selected)
     draw()
   })
   draw()
@@ -101,8 +108,13 @@ export function renderHtml(rows, state) {
   const head = COLS.map(c => `<th>${c}</th>`).join('')
   const body = list.map(r => `<tr data-key="${esc(r.key)}" data-state="${r.state}"${r.key === state.selected ? ' aria-selected="true"' : ''}>` +
     COLS.map(c => `<td data-col="${c}">${esc(r[c])}</td>`).join('') + '</tr>').join('')
+  const anchors = (sel?.specAnchors || []).map(a =>
+    `<button data-action="source" data-anchor="${esc(a)}">${esc(a)}</button>`).join('')
+  const details = sel ? ['preconditions','stimulus','expected','timing','observables','evidence','duplicate','reason']
+    .map(k=>`<dt>${esc(k)}</dt><dd>${esc(sel[k] ?? UNKNOWN)}</dd>`).join('') : ''
   return `<table data-zone="list"><tr>${head}</tr>${body}</table>` +
-    `<section data-zone="spec">${sel ? esc(sel.spec) : ''}</section>` +
-    `<section data-zone="pattern">${sel ? esc(`${sel.preconditions} / ${sel.stimulus} / ${sel.expected}`) : ''}</section>` +
-    `<section data-zone="refutation">${sel ? esc(sel.refutation) : ''}</section>`
+    `<div data-generation-compare style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(24rem,100%),1fr));gap:1rem"> ` +
+    `<section data-zone="spec"><h3>仕様</h3>${sel ? esc(sel.spec) : ''}${anchors}</section>` +
+    `<section data-zone="pattern"><h3>生成パタン</h3><dl>${details}</dl></section></div>` +
+    `<section data-zone="refutation"><h3>独立レビュー</h3>${sel ? esc(sel.refutation) : ''}</section>`
 }

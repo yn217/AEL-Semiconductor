@@ -114,3 +114,28 @@ def condition_viewpoints(applicable_viewpoints):
     if unknown:
         raise ValueError("Unknown viewpoint: " + ", ".join(sorted(unknown)))
     return {v: ("applicable" if v in applicable_viewpoints else "not_assessed") for v in VIEWPOINT_ORDER}
+
+
+def generation_request_for(target, *, viewpoint_version, requirement_refs, approved_anchors,
+                           context_manifest_ref, existing_pattern_refs=(), method_candidates=()):
+    """Bind a generatable target to an explicit request. Missing inputs never become expectations."""
+    from ai_verification_generation import validate_request
+    if target.get("state") != "generatable":
+        return {"status": "needs_input", "problems": [target.get("reason") or "target not generatable"]}
+    obligation, profile, case, expectation, _ = target["key"]
+    key = {"obligationId": obligation, "profileId": profile, "viewpointVersion": viewpoint_version}
+    if case is not None:
+        key["caseId"] = case
+    if expectation is not None:
+        key["expectationId"] = expectation
+    request = {"targetKey": key, "requirementRefs": list(requirement_refs), "obligationRefs": [obligation],
+               "expectationRefs": [expectation] if expectation is not None else [],
+               "approvedSpecAnchors": list(approved_anchors), "contextManifestRef": context_manifest_ref,
+               "existingPatternRefs": list(existing_pattern_refs), "methodCandidates": list(method_candidates)}
+    if case is not None:
+        request["caseRef"] = case
+    problems = validate_request(request)
+    if not approved_anchors:
+        problems.append("approved specification anchors are required")
+    return {"status": "needs_input" if problems else "ready", "problems": problems,
+            "request": None if problems else request}
