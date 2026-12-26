@@ -23,6 +23,14 @@ def sample():
 
 
 class FunctionalCoverageModelTest(unittest.TestCase):
+    def test_ambiguous_coverpoint_and_cross_ownership_rejected(self):
+        d = sample()
+        d['definitions'][0]['crossRefs'] = ['cp']
+        self.assertTrue(any('ambiguous coverage parentRef' in e for e in cr.check_functional_coverage(d)))
+        d = sample()
+        d['definitions'].append(dict(d['definitions'][0], id='D2'))
+        self.assertTrue(any('ambiguous coverage parentRef' in e for e in cr.check_functional_coverage(d)))
+
     def test_valid_payload(self):
         self.assertEqual(cr.check_functional_coverage(sample()), [])
 

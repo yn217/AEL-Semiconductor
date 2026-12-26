@@ -400,7 +400,14 @@ def check_functional_coverage(data):
         return sorted(errors)
     definitions = data.get("definitions", [])
     bins = data.get("bins", [])
-    parents = {ref for d in definitions for ref in (*d["coverpointRefs"], *d["crossRefs"])}
+    parents, owners = set(), {}
+    for d in definitions:
+        for ref in (*d["coverpointRefs"], *d["crossRefs"]):
+            if ref in owners:
+                errors.append(f"ambiguous coverage parentRef {ref}: {owners[ref]} / {d['id']}")
+            else:
+                owners[ref] = d["id"]
+            parents.add(ref)
     seen = set()
     for kind, items in (("definition", definitions), ("bin", bins)):
         for item in items:
