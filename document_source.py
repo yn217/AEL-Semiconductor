@@ -1,7 +1,7 @@
 """Read-only PDF/DOCX extraction and source-location provenance."""
 import argparse
 import hashlib
-import io
+import os
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import zipfile
@@ -64,27 +64,24 @@ def verified_hashes(paths, cancel_event=None, *, with_stamps=False):
     return result
 
 
-def extract(path):
-    if path.stat().st_size > MAX_DOCUMENT:
-        raise ValueError("Document exceeds 64 MiB")
-    data = path.read_bytes()
-    if len(data) > MAX_DOCUMENT:
-        raise ValueError("Document exceeds 64 MiB")
-    fmt = path.suffix.lower().lstrip(".")
+def document_units(stream, fmt):
     if fmt == "pdf":
         from pypdf import PdfReader
-        reader = PdfReader(io.BytesIO(data))
+        reader = PdfReader(stream)
         if reader.is_encrypted:
             raise ValueError("Encrypted PDF is unsupported")
         if len(reader.pages) > MAX_UNITS:
             raise ValueError("Too many pages")
-        units = (page.extract_text() or "" for page in reader.pages)
+        yield from (page.extract_text() or "" for page in reader.pages)
     elif fmt == "docx":
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        with zipfile.ZipFile(stream) as archive:
             info = archive.getinfo("word/document.xml")
             if info.file_size > MAX_TEXT:
                 raise ValueError("DOCX document XML exceeds limit")
-            xml = archive.read(info)
+            with archive.open(info) as member:
+                xml = member.read(MAX_TEXT + 1)
+            if len(xml) > MAX_TEXT:
+                raise ValueError("DOCX document XML exceeds limit")
         if b"<!DOCTYPE" in xml.upper() or b"<!ENTITY" in xml.upper():
             raise ValueError("XML declarations with entities are forbidden")
         root = ET.fromstring(xml)
@@ -99,26 +96,44 @@ def extract(path):
                     elif node.tag in (W + "br", W + "cr"):
                         parts.append("\n")
                 yield "".join(parts)
-        units = paragraphs()
+        yield from paragraphs()
     else:
         raise ValueError("Expected PDF or DOCX")
+
+
+def extract(path):
+    from source_index import Changed, version
+    fmt = path.suffix.lower().lstrip(".")
     lines, locations, size = [], [], 0
-    for unit, text in enumerate(units, 1):
-        if unit > MAX_UNITS:
-            raise ValueError("Too many document units")
-        marker = f"<!-- {fmt.upper()} {'page' if fmt == 'pdf' else 'paragraph'} {unit} -->"
-        lines.append(marker)
-        first = len(lines) + 1
-        normalized = text.replace("\r\n", "\n").replace("\r", "\n")
-        size += len(normalized.encode("utf-8"))
-        if size > MAX_TEXT:
-            raise ValueError("Extracted text exceeds 16 MiB")
-        lines.extend(normalized.split("\n"))
-        locations.append(dict(unit=unit, firstLine=first, lastLine=len(lines)))
+    with path.open("rb") as stream:
+        stamp = version(os.fstat(stream.fileno()))
+        if stamp[2] > MAX_DOCUMENT:
+            raise ValueError("Document exceeds 64 MiB")
+        digest, read = hashlib.sha256(), 0
+        while chunk := stream.read(1024 * 1024):
+            read += len(chunk)
+            if read > MAX_DOCUMENT:
+                raise ValueError("Document exceeds 64 MiB")
+            digest.update(chunk)
+        stream.seek(0)
+        for unit, text in enumerate(document_units(stream, fmt), 1):
+            if unit > MAX_UNITS:
+                raise ValueError("Too many document units")
+            marker = f"<!-- {fmt.upper()} {'page' if fmt == 'pdf' else 'paragraph'} {unit} -->"
+            lines.append(marker)
+            first = len(lines) + 1
+            normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+            size += len(normalized.encode("utf-8"))
+            if size > MAX_TEXT:
+                raise ValueError("Extracted text exceeds 16 MiB")
+            lines.extend(normalized.split("\n"))
+            locations.append(dict(unit=unit, firstLine=first, lastLine=len(lines)))
+        if version(os.fstat(stream.fileno())) != stamp or version(path.stat()) != stamp:
+            raise Changed("Document changed during extraction")
     if not locations:
         raise ValueError("Document has no units")
     return ("\n".join(lines) + "\n").encode(), dict(
-        hash=hashlib.sha256(data).hexdigest(), format=fmt, locations=locations)
+        hash=digest.hexdigest(), format=fmt, locations=locations)
 
 
 def plan(model, source_name, destination_name):

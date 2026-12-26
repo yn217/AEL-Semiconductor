@@ -15,6 +15,26 @@ import source_index
 
 
 class DocumentTests(unittest.TestCase):
+    def test_extract_streams_original_and_rejects_changes(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'source.docx'
+            with zipfile.ZipFile(path, 'w') as archive:
+                archive.writestr('word/document.xml',
+                    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                    '<w:p><w:r><w:t>Requirement</w:t></w:r></w:p></w:document>')
+            expected = docs.file_hash(path)
+            with patch.object(Path, 'read_bytes', side_effect=AssertionError('whole file read')):
+                text, provenance = docs.extract(path)
+            self.assertIn(b'Requirement', text)
+            self.assertEqual(provenance['hash'], expected)
+
+            def changed(stream, fmt):
+                yield 'Requirement'
+                path.write_bytes(b'changed')
+            with patch.object(docs, 'document_units', side_effect=changed):
+                with self.assertRaises(source_index.Changed):
+                    docs.extract(path)
+
     def test_verified_hashes_deduplicate_and_handle_missing(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "source.pdf"
