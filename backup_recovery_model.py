@@ -9,7 +9,8 @@ KINDS = frozenset({"source", "sidecar", "review", "evidence", "config"})
 TOP = ("backupId", "formatVersion", "createdAt", "projectId", "snapshotRefs",
        "schemaVersions", "files", "excludedRefs", "scopeDigest")
 FILE_KEYS = frozenset({"relativePath", "kind", "byteLength", "sha256", "required", "bundled"})
-EXCLUDE_REASONS = frozenset({"secret", "credential", "cache", "derived-index"})
+EXCLUDE_REASONS = frozenset({"secret", "credential", "cache", "derived-index",
+                             "secret-default-exclude", "dirty-excluded", "missing-optional"})
 SHA = re.compile(r"[a-f0-9]{64}\Z")
 # Default exclusions: secrets, credentials, caches must not appear in files[].
 SENSITIVE = re.compile(
@@ -46,11 +47,19 @@ def check_manifest(m):
         if k not in m:
             _f(f, "missing_field", k)
     for k in m:
-        if k not in TOP:
+        if k not in TOP and k not in ("profileId", "dirtySources"):
             _f(f, "unknown_field", k)
-    for k in ("backupId", "formatVersion", "projectId"):
+    for k in ("backupId", "projectId"):
         if k in m and (not isinstance(m[k], str) or not m[k]):
             _f(f, "bad_value", k)
+    version = m.get("formatVersion")
+    if not ((isinstance(version, str) and version) or (type(version) is int and version >= 1)):
+        _f(f, "bad_value", "formatVersion")
+    if "profileId" in m and not (isinstance(m["profileId"], str) and m["profileId"]):
+        _f(f, "bad_value", "profileId")
+    if "dirtySources" in m and (not isinstance(m["dirtySources"], list)
+                                or any(_bad_path(p) for p in m["dirtySources"])):
+        _f(f, "bad_value", "dirtySources")
     if "createdAt" in m:
         try:
             datetime.fromisoformat(str(m["createdAt"]).replace("Z", "+00:00"))

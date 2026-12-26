@@ -60,23 +60,75 @@ class ProductIntegrationModelTest(unittest.TestCase):
 
 D = "a" * 64
 GOOD = dict(reviewId="REV-01", targetDigests={"docs/100-product-integration-acceptance.md": D},
-            findingIds=["F-1"], diffRefs=["abc"], verification=dict(result="pass", command="x"),
+            findingIds=["F-1"], diffRefs=["abc"], verification=dict(result="pass", command="x", artifactRefs=["log-REV-01"]),
             approval=dict(state="approved", approverKind="human", approver="yn217", decidedAt="2026-12-22"))
 CUR = {"docs/100-product-integration-acceptance.md": D}
+GOOD["approval"]["reviewDigest"] = pir.review_digest(GOOD)
+
+
+def evidence_bundle(reviews):
+    records, digests = {}, {}
+    for review in reviews:
+        for ref in review["verification"].get("artifactRefs", []):
+            records[ref] = dict(reviewId=review["reviewId"], targetDigests=review["targetDigests"],
+                                provenance="execution", result="pass", command=review["verification"]["command"],
+                                artifactDigest="b" * 64)
+            digests[ref] = "b" * 64
+    return records, digests
+
+
+def status(review, current=CUR):
+    records, digests = evidence_bundle([review])
+    return pir.review_status(review, current, list(CUR), records, digests)
 
 
 class ProductIntegrationTest(unittest.TestCase):
     def mod(self, **kw):
         r = copy.deepcopy(GOOD)
         r.update(kw)
+        if "reviewId" in kw:
+            r["verification"]["artifactRefs"] = ["log-" + r["reviewId"]]
+        if "approval" not in kw:
+            r["approval"]["reviewDigest"] = pir.review_digest(r)
         return r
 
     def test_valid_review_passes(self):
         self.assertEqual(pir.check_review(GOOD, CUR), [])
-        self.assertEqual(pir.review_status(GOOD, CUR), "pass")
+        self.assertEqual(status(GOOD), "pass")
+        self.assertEqual(pir.review_status(GOOD, CUR), "unknown")
+        self.assertEqual(pir.review_status(GOOD), "unknown")
 
     def test_stale_digest(self):
-        self.assertEqual(pir.review_status(GOOD, {"docs/100-product-integration-acceptance.md": "b" * 64}), "stale")
+        self.assertEqual(status(GOOD, {"docs/100-product-integration-acceptance.md": "b" * 64}), "stale")
+
+    def test_pass_requires_current_inventory_and_bound_evidence(self):
+        records, digests = evidence_bundle([GOOD])
+        self.assertEqual(pir.review_status(GOOD, CUR, None, records, digests), "unknown")
+        self.assertEqual(pir.review_status(GOOD, CUR, list(CUR), records, {}), "unknown")
+        altered = copy.deepcopy(GOOD)
+        altered["findingIds"].append("F-2")
+        self.assertEqual(pir.review_status(altered, CUR, list(CUR), records, digests), "unknown")
+        for field, value in (("provenance", "DEMO"), ("result", "not_run"),
+                             ("targetDigests", {}), ("reviewId", "REV-02"), ("synthetic", True)):
+            with self.subTest(field=field):
+                changed = copy.deepcopy(records)
+                changed["log-REV-01"][field] = value
+                self.assertEqual(pir.review_status(GOOD, CUR, list(CUR), changed, digests), "unknown")
+
+    def test_local_digest_inventory_tracks_file_changes(self):
+        import hashlib
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "docs").mkdir()
+            source = root / "docs" / "a.md"
+            source.write_bytes(b"first")
+            first = pir.current_file_digests(root, ["docs/a.md"])
+            self.assertEqual(first["docs/a.md"], hashlib.sha256(b"first").hexdigest())
+            source.write_bytes(b"second")
+            self.assertNotEqual(first, pir.current_file_digests(root, ["docs/a.md"]))
+            with self.assertRaises(ValueError):
+                pir.current_file_digests(root, ["../outside"])
 
     def test_missing_fields_are_unknown(self):
         self.assertEqual(pir.review_status({}), "unknown")
@@ -119,18 +171,21 @@ class ProductIntegrationTest(unittest.TestCase):
             pir.save_review(GOOD, d)
             loaded = pir.load_reviews(d)
             self.assertEqual(loaded, [GOOD])
-            self.assertEqual(pir.summarize(loaded, CUR)["reviews"]["REV-01"], "pass")
+            records, digests = evidence_bundle(loaded)
+            self.assertEqual(pir.summarize(loaded, CUR, list(CUR), records, digests)["reviews"]["REV-01"], "pass")
             with self.assertRaises(ValueError):
                 pir.save_review(self.mod(reviewId="REV-99"), d)
 
     def test_summary_missing_reviews_unknown(self):
-        s = pir.summarize([GOOD], CUR)
+        records, digests = evidence_bundle([GOOD])
+        s = pir.summarize([GOOD], CUR, list(CUR), records, digests)
         self.assertEqual(s["reviews"]["REV-01"], "pass")
         self.assertEqual(s["reviews"]["REV-02"], "unknown")
         self.assertFalse(s["allPass"])
         self.assertEqual(pir.summarize([GOOD, GOOD], CUR)["reviews"]["REV-01"], "unknown")
         full = [self.mod(reviewId=i) for i in pir.REVIEW_IDS]
-        self.assertTrue(pir.summarize(full, CUR)["allPass"])
+        records, digests = evidence_bundle(full)
+        self.assertTrue(pir.summarize(full, CUR, list(CUR), records, digests)["allPass"])
 
     def test_schema_enum_matches(self):
         s = pir.load_schema()

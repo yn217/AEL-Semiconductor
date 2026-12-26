@@ -13,7 +13,7 @@ export function packInstances(items){
   items.forEach((it,i)=>{
     if(!isU(it.symbol,0xffff)||!isU(it.style,0xffff)||!isU(it.entity,0xffffffff))
       throw new RangeError(`instance ${i}: symbol/style/entity out of range`)
-    for(const k of ['x','y','w','h'])if(!Number.isFinite(it[k]))throw new RangeError(`instance ${i}: ${k} not finite`)
+    for(const k of ['x','y','w','h'])if(!Number.isFinite(it[k])||!Number.isFinite(Math.fround(it[k])))throw new RangeError(`instance ${i}: ${k} outside Float32 range`)
     const o=i*INSTANCE_BYTES
     dv.setFloat32(o,it.x,true);dv.setFloat32(o+4,it.y,true)
     dv.setFloat32(o+8,it.w,true);dv.setFloat32(o+12,it.h,true)
@@ -99,22 +99,109 @@ export const TARGETS_MS={workbench:800,cachedDiagram:200,hierarchy:50,waveform10
 export function evaluateTarget(name,trials,{required=30}={}){
   const goal=TARGETS_MS[name]
   if(goal===undefined)return {verdict:'unknown',reason:'undefined-target'}
-  const ok=(trials??[]).filter(t=>t.state==='success'&&t.correct===true&&Number.isFinite(t.ms))
-  if(ok.length<required||ok.length!==(trials??[]).length)return {verdict:'unknown',reason:'incomplete-or-unverified',samples:ok.length}
+  if(!Number.isSafeInteger(required)||required<1||!Array.isArray(trials))return {verdict:'unknown',reason:'invalid-trials'}
+  const ok=trials.filter(t=>t?.state==='success'&&t.correct===true&&Number.isFinite(t.ms)&&t.ms>=0)
+  if(ok.length!==required||ok.length!==trials.length)return {verdict:'unknown',reason:'incomplete-or-unverified',samples:ok.length}
+  for(const key of ['snapshotId','profileId','cacheMode']){
+    const values=trials.map(t=>t[key]).filter(v=>v!==undefined)
+    if(values.length&&(values.length!==trials.length||new Set(values).size!==1))
+      return {verdict:'unknown',reason:'mixed-'+key,samples:ok.length}
+  }
   const sorted=ok.map(t=>t.ms).sort((x,y)=>x-y), p95=sorted[Math.ceil(sorted.length*.95)-1]
   return {verdict:p95<=goal?'pass':'fail',p95Ms:p95,goalMs:goal,samples:ok.length}
 }
 
 // Prefetch: foreground wins, generation change cancels, byte budget bounds queue.
-export function createPrefetchQueue({byteBudget}){
+export function createPrefetchQueue({byteBudget,maxJobs=1024}){
+  if(!Number.isSafeInteger(byteBudget)||byteBudget<0)throw new RangeError('Invalid byte budget')
+  if(!Number.isSafeInteger(maxJobs)||maxJobs<1)throw new RangeError('Invalid job limit')
   let generation=0,used=0,queue=[]
   return {
     enqueue(job){
-      if(job.generation!==generation||used+job.bytes>byteBudget)return false
-      used+=job.bytes;queue.push(job);return true
+      if(!job||queue.length>=maxJobs||job.generation!==generation||!Number.isSafeInteger(job.bytes)||job.bytes<0||job.bytes>byteBudget-used)return false
+      used+=job.bytes;queue.push({...job});return true
     },
     bumpGeneration(){generation++;queue=[];used=0;return generation},
-    next({foregroundBusy}){return foregroundBusy?null:queue.shift()??null},
-    get generation(){return generation},get queued(){return queue.length}
+    next({foregroundBusy=false}={}){
+      if(foregroundBusy||!queue.length)return null
+      const job=queue.shift();used-=job.bytes;return job
+    },
+    get generation(){return generation},get queued(){return queue.length},get queuedBytes(){return used}
+  }
+}
+
+// Retain packed instances and update only dirty GPU ranges. Tile queries
+// preserve original draw order. Large objects use a separate overflow set.
+export function createRetainedInstances(items,{tileSize=256,maxCellsPerItem=64}={}){
+  if(!Number.isFinite(tileSize)||tileSize<=0||!Number.isSafeInteger(maxCellsPerItem)||maxCellsPerItem<1)
+    throw RangeError('Invalid tile settings')
+  const buffer=packInstances(items), bytes=new Uint8Array(buffer), index=new Map(), tiles=new Map(), overflow=new Set()
+  const bounds=items.map(i=>({...i})), dirty=new Set()
+  let uploaded=false,lastBuffer=null,lastContext=null
+  function cells(item){
+    const x0=Math.floor(Math.min(item.x,item.x+item.w)/tileSize), x1=Math.floor(Math.max(item.x,item.x+item.w)/tileSize)
+    const y0=Math.floor(Math.min(item.y,item.y+item.h)/tileSize), y1=Math.floor(Math.max(item.y,item.y+item.h)/tileSize)
+    if(![x0,x1,y0,y1].every(Number.isSafeInteger))return null
+    if((x1-x0+1)*(y1-y0+1)>maxCellsPerItem)return null
+    const keys=[]
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)keys.push(x+','+y)
+    return keys
+  }
+  function attach(i){
+    const keys=cells(bounds[i])
+    if(!keys){overflow.add(i);return}
+    for(const key of keys){if(!tiles.has(key))tiles.set(key,new Set());tiles.get(key).add(i)}
+  }
+  function detach(i){
+    if(overflow.delete(i))return
+    for(const key of cells(bounds[i])||[]){
+      const group=tiles.get(key);group?.delete(i);if(!group?.size)tiles.delete(key)
+    }
+  }
+  bounds.forEach((item,i)=>{
+    if(index.has(item.entity))throw RangeError('Duplicate entity')
+    index.set(item.entity,i);attach(i)
+  })
+  function ranges(){
+    const out=[]
+    for(const i of [...dirty].sort((a,b)=>a-b)){
+      const last=out.at(-1)
+      if(last&&last.start+last.count===i)last.count++
+      else out.push({start:i,count:1})
+    }
+    return out
+  }
+  return {
+    count:items.length,
+    update(entity,item){
+      const i=index.get(entity)
+      if(i===undefined||item.entity!==entity)throw RangeError('Unknown entity')
+      const data=new Uint8Array(packInstances([item]))
+      detach(i);bounds[i]={...item};attach(i)
+      bytes.set(data,i*INSTANCE_BYTES);dirty.add(i)
+    },
+    visible([x,y,w,h]){
+      if(![x,y,w,h].every(Number.isFinite)||w<0||h<0)throw RangeError('Invalid viewport')
+      const keys=cells({x,y,w,h}), candidates=keys?new Set(overflow):new Set(bounds.map((_,i)=>i))
+      if(keys)for(const key of keys)for(const i of tiles.get(key)||[])candidates.add(i)
+      return [...candidates].filter(i=>{
+        const b=bounds[i]
+        return Math.min(b.x,b.x+b.w)<=x+w&&Math.max(b.x,b.x+b.w)>=x&&
+          Math.min(b.y,b.y+b.h)<=y+h&&Math.max(b.y,b.y+b.h)>=y
+      }).sort((a,b)=>a-b)
+    },
+    upload(gl,target,gpuBuffer){
+      gl.bindBuffer(target,gpuBuffer)
+      if(!uploaded||lastBuffer!==gpuBuffer||lastContext!==gl){
+        gl.bufferData(target,bytes,gl.DYNAMIC_DRAW);uploaded=true;lastBuffer=gpuBuffer;lastContext=gl
+      }
+      else for(const {start,count} of ranges()){
+        const begin=start*INSTANCE_BYTES
+        gl.bufferSubData(target,begin,bytes.subarray(begin,begin+count*INSTANCE_BYTES))
+      }
+      dirty.clear()
+    },
+    invalidateGpu(){uploaded=false},
+    dirtyRanges:ranges
   }
 }

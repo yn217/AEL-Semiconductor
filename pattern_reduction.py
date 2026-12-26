@@ -87,6 +87,43 @@ def checkpoint_matches(a, b):
     return "match" if all(a[k] == b[k] for k in keys) else "mismatch"
 
 
+def compare_pattern_signatures(left, right, comparison, legal=None):
+    """Finite signature comparison. Stimulus inclusion alone never proves pattern inclusion."""
+    validation = validate_comparison_input(comparison)
+    if validation["result"] != "ok":
+        return {"classification": "unknown", "reason": "comparison input unresolved"}
+    if (left.get("id"), right.get("id")) != (comparison["leftRef"], comparison["rightRef"]):
+        return {"classification": "unknown", "reason": "pattern reference mismatch"}
+    if any(scope_mismatch(comparison, p.get("scope", {})) for p in (left, right)):
+        return {"classification": "unknown", "reason": "scope or semantics mismatch"}
+    for field in ("resetAssumption", "transactionId", "resourceCoordinate", "terminationCondition"):
+        if not left.get(field) or left.get(field) != right.get(field):
+            return {"classification": "unknown", "reason": field + " differs or is unresolved"}
+    relation = classify_stimulus(left.get("stimulusSet"), right.get("stimulusSet"), legal)
+    if relation["result"] in UNJUDGED_STATUSES or relation["result"] in ("unknown", "empty"):
+        return {"classification": "unknown", "reason": "stimulus relation unresolved", "stimulus": relation}
+    a, b = left.get("expectedChecks"), right.get("expectedChecks")
+    if not isinstance(a, list) or not isinstance(b, list) or not a or not b:
+        return {"classification": "unknown", "reason": "checkpoints unresolved", "stimulus": relation}
+    pairs = [(i, j) for i, x in enumerate(a) for j, y in enumerate(b) if checkpoint_matches(x, y) == "match"]
+    unmatched_a = [i for i in range(len(a)) if not any(i == x for x, _ in pairs)]
+    unmatched_b = [i for i in range(len(b)) if not any(i == y for _, y in pairs)]
+    stim = relation["result"]
+    if stim == "disjoint":
+        cls = "distinct"
+    elif unmatched_a or unmatched_b:
+        cls = "partial_overlap"
+    elif stim == "equivalent_candidate":
+        cls = "equivalence_candidate"
+    elif left.get("executionGuaranteed") is True and right.get("executionGuaranteed") is True:
+        cls = {"left_included_in_right_candidate": "left_included",
+               "right_included_in_left_candidate": "right_included"}.get(stim, "partial_overlap")
+    else:
+        cls = "partial_overlap"
+    return {"classification": cls, "stimulus": relation, "matchedCheckpointPairs": pairs,
+            "unmatchedLeft": unmatched_a, "unmatchedRight": unmatched_b}
+
+
 def _valid_cover(entry):
     """Return the covered key if the entry counts as a current, approved correspondence."""
     if isinstance(entry, str):
@@ -110,6 +147,11 @@ def valid_covers(pattern):
 def greedy_reduce(universe, patterns, mandatory=()):
     """Cover-per-cost greedy; ties by ascending id; stops when no gain. Unapproved covers ignored."""
     by_id = {p["id"]: p for p in patterns}
+    if len(by_id) != len(patterns):
+        raise ValueError("duplicate pattern id")
+    for p in patterns:
+        if type(p.get("cost")) is not int or p["cost"] <= 0:
+            raise ValueError("cost must be a positive integer: %s" % p["id"])
     if len({p.get("costUnit") for p in patterns}) > 1:
         raise ValueError("costUnit differs or is unresolved; costs are not comparable")
     left, selected = set(universe), []
@@ -449,7 +491,11 @@ def reduction_gate(proposal, before, after, refutations=None):
     reasons = []
     if proposal.get("status") != "ok" or not proposal.get("approvable"):
         reasons.append("proposal not approvable")
+    if not before or not after or set(before) != set(after):
+        reasons.append("mutation evidence missing or scope differs")
+    if any(s not in ("killed", "survived") for s in list((before or {}).values()) + list((after or {}).values())):
+        reasons.append("mutation evidence unresolved")
     hit = {m["target"] for m in proposal.get("obligationMappings", [])} | set(proposal.get("unmatchedTargets", []))
     reasons += ["refutation witness: " + k for k in sorted(hit & refuted_keys(refutations))]
-    reasons += ["detection regression: " + m for m in detection_regressions(before, after)]
+    reasons += ["detection regression: " + m for m in detection_regressions(before or {}, after or {})]
     return dict(approvable=not reasons, reasons=sorted(set(reasons)))

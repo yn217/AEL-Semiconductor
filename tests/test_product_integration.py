@@ -77,7 +77,12 @@ class ProductIntegrationTest(unittest.TestCase):
         g = gate(status="NA", applicability="not_applicable", evidenceRefs=[], naApprovalRef="ap")
         self.assertEqual(run(g)["status"], "unknown")
         self.assertEqual(run(g, approvals={"ap": {"approver": "yn217"}})["status"], "unknown")
-        self.assertEqual(run(g, approvals={"ap": {"approver": "yn217", "rationale": "out of scope"}})["status"], "NA")
+        approval = dict(provenance="human_approval", reviewerType="human", reviewerId="yn217",
+                        result="approved", rationale="out of scope", commit="c1", fixtureDigest="f1",
+                        **{k: g[k] for k in ("requirementId", "acceptanceId", "devTaskId", "stage")})
+        self.assertEqual(run(g, approvals={"ap": approval})["status"], "NA")
+        self.assertEqual(run(g, approvals={"ap": dict(approval, reviewerType="ai")})["status"], "unknown")
+        self.assertEqual(run(g, approvals={"ap": dict(approval, commit="old")})["status"], "unknown")
 
     def test_applicability_undefined_or_invalid_unknown(self):
         g = gate()

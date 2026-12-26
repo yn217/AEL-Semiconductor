@@ -1,4 +1,4 @@
-import {createDiagramPaint,revealDiagramBounds} from '../../rendering/diagram-paint.mjs'
+import {createDiagramPaint,revealDiagramBounds,createDiagramBoundsCache} from '../../rendering/diagram-paint.mjs'
 import {request} from '../../services/connection.mjs'
 import {mountDiagramWaveCandidates} from '../waveform/diagram-wave-candidates.mjs'
 
@@ -21,6 +21,8 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
   for(const f of diagrams){const opt=node('option',f.path);opt.value=f.id;file.append(opt)}
   let svg=null, original=null, box=null, mapped=new Set(), byId=new Map(), ticket=0, waveCandidates=null
+  const boundsCache=createDiagramBoundsCache()
+  let paintFrame=0
   function clearWaveCandidates(){waveCandidates?.dispose();waveCandidates=null}
   let paint=createDiagramPaint(byId)
   const url=params=>'/api/v1/diagram/'+snapshot.snapshotId+'/'+file.value+
@@ -30,7 +32,13 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
     if(!response.ok)throw Error('回路図を取得できません。SVG形式と対応要素を確認してください。')
     return response.json()
   }
-  function applyBox(){if(svg&&box)svg.setAttribute('viewBox',box.join(' '))}
+  function applyBox(){
+    if(paintFrame)return
+    paintFrame=requestAnimationFrame(()=>{
+      paintFrame=0
+      if(svg&&box)svg.setAttribute('viewBox',box.join(' '))
+    })
+  }
   function zoom(factor,point){
     if(!box)return
     const [x,y,w,h]=box, p=point||[x+w/2,y+h/2]
@@ -55,14 +63,18 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
       // element if none of the nearby candidates is already visible.
       if(inspected++>=32)break
       const el=byId.get(id)
-      if(!el?.getBBox||!el.getCTM())continue
+      if(!el?.getBBox)continue
       try{
-        const b=el.getBBox(), transform=root.multiply(el.getCTM())
-        const points=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],
-          [b.x+b.width,b.y+b.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(transform))
-        const bounds=[Math.min(...points.map(p=>p.x)),Math.min(...points.map(p=>p.y)),
-          Math.max(...points.map(p=>p.x)),Math.max(...points.map(p=>p.y))]
-        if(!bounds.every(Number.isFinite))continue
+        const bounds=boundsCache.get(id,()=>{
+          const matrix=el.getCTM()
+          if(!matrix)return null
+          const b=el.getBBox(), transform=root.multiply(matrix)
+          const points=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],
+            [b.x+b.width,b.y+b.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(transform))
+          return [Math.min(...points.map(p=>p.x)),Math.min(...points.map(p=>p.y)),
+            Math.max(...points.map(p=>p.x)),Math.max(...points.map(p=>p.y))]
+        })
+        if(!bounds)continue
         const next=revealDiagramBounds(box,bounds)
         if(next[0]===box[0]&&next[1]===box[1])return
         fallback??=next
@@ -111,6 +123,8 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
   }
   async function load(){
     const t=++ticket;clearWaveCandidates()
+    boundsCache.clear()
+    if(paintFrame){cancelAnimationFrame(paintFrame);paintFrame=0}
     svg=null;box=null;byId=new Map();mapped=new Set();paint=createDiagramPaint(byId)
     canvas.replaceChildren();details.replaceChildren()
     if(!file.value){details.textContent='登録済みSVG回路図がありません。';return}
@@ -142,12 +156,13 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openW
       details.textContent=data.stale?'原文変更後のため関連付けは無効です。':'要素を選択してください。'
       let drag=null,moved=false
       svg.addEventListener('wheel',e=>{e.preventDefault();zoom(e.deltaY<0?.8:1.25,point(e))},{passive:false})
-      svg.onpointerdown=e=>{if(e.button===0){drag={x:e.clientX,y:e.clientY,p:point(e),box:[...box]};moved=false}}
+      svg.onpointerdown=e=>{if(e.button===0){drag={x:e.clientX,y:e.clientY,rect:svg.getBoundingClientRect(),box:[...box]};moved=false}}
       svg.onpointermove=e=>{
         if(!drag||!e.buttons)return
         if(Math.abs(e.clientX-drag.x)+Math.abs(e.clientY-drag.y)<4&&!moved)return
         moved=true
-        const rect=svg.getBoundingClientRect(), scale=Math.min(rect.width/box[2],rect.height/box[3])
+        const rect=drag.rect, scale=Math.min(rect.width/drag.box[2],rect.height/drag.box[3])
+        if(!Number.isFinite(scale)||scale<=0)return
         box=[drag.box[0]-(e.clientX-drag.x)/scale,drag.box[1]-(e.clientY-drag.y)/scale,drag.box[2],drag.box[3]]
         applyBox()
       }

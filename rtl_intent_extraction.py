@@ -636,7 +636,16 @@ class _Extractor:
             matchedRequirementRefs=[]))
 
 
-def extract(text, *, snapshot_id=None, profile_id=None, module=None, parameters=None):
+def extract(text, *, snapshot_id=None, profile_id=None, module=None, parameters=None, spec=None,
+            budget=None, resume=None):
+    if isinstance(text, dict):
+        from rtl_intent_workbench import extract_sources
+        return extract_sources(text, snapshot_id, profile_id, spec=spec, budget=budget, resume=resume)
+    return _extract_text(text, snapshot_id=snapshot_id, profile_id=profile_id, module=module,
+                         parameters=parameters)
+
+
+def _extract_text(text, *, snapshot_id=None, profile_id=None, module=None, parameters=None):
     """Extract candidates per module. Never raises for bad input; reports diagnostics instead."""
     result = dict(origin=ORIGIN, snapshotId=snapshot_id, profileId=profile_id, targets=[],
                   candidates=[], diagnostics=[], parseLevel="L0", complete=False)
@@ -690,6 +699,11 @@ def extract(text, *, snapshot_id=None, profile_id=None, module=None, parameters=
         result["candidates"].extend(extractor.candidates)
     result["complete"] = all(t["complete"] for t in result["targets"])
     return result
+
+
+def validate_evidence(candidate, sources, snapshot_id):
+    from rtl_intent_workbench import validate_evidence as validate
+    return validate(candidate, sources, snapshot_id)
 
 
 # ---------------------------------------------------------------- reverse lookup

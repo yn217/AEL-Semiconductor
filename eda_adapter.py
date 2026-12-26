@@ -192,7 +192,12 @@ def parse_csv(data):
     reader = csv.DictReader(io.StringIO(data.decode("utf-8-sig"), newline=""))
     if reader.fieldnames != list(CSV_COLUMNS):
         raise ValueError("Expected CSV columns: " + ",".join(CSV_COLUMNS))
-    return [dict(row, rawLocator=dict(line=reader.line_num)) for row in reader]
+    rows = []
+    for row in reader:
+        if None in row or any(value is None for value in row.values()):
+            raise ValueError("CSV record has an unexpected number of fields")
+        rows.append(dict(row, rawLocator=dict(line=reader.line_num)))
+    return rows
 
 
 PARSERS = {"csv": parse_csv}
@@ -269,7 +274,7 @@ def _parse(run, manifest, files):
     for art in manifest["inputArtifacts"]:
         try:
             rows = PARSERS[art["format"]](files[art["relativePath"]])
-        except (ValueError, UnicodeDecodeError) as error:
+        except (ValueError, UnicodeDecodeError, csv.Error) as error:
             return run.fail("parsed", "parse", str(error), relativePath=art["relativePath"])
         run.records += [dict(row, rawArtifactRef=art["artifactRef"]) for row in rows]
     run.enter("parsed")
@@ -294,7 +299,7 @@ def _normalize(run):
     run.enter("normalized")
 
 
-def _check(run, manifest, context):
+def _check(run, manifest, context, capability):
     """Order: unit, instance, snapshot/profile, reference."""
     kept = []
     for rec in run.records:
@@ -302,6 +307,8 @@ def _check(run, manifest, context):
             run.skip(rec, "unit")
         elif rec["instance"] not in context["instances"]:
             run.skip(rec, "instance")
+        elif rec["metric"] and rec["metric"] not in capability["metrics"]:
+            run.skip(rec, "metric")
         else:
             kept.append(rec)
     run.records = kept
@@ -340,16 +347,17 @@ def import_report(manifest, files, capability, context, store, dry_run=False, ma
                         existingDigest=prior["manifestDigest"],
                         diagnostics=[dict(stage="received", code="conflict",
                                           message="Same ID with different manifest digest")])
-        return dict(prior["result"], replayed=True, dryRun=dry_run)
     run = Run()
     for step in (lambda: _validate_files(run, manifest, files, capability, max_bytes, complete),
                  lambda: _parse(run, manifest, files), lambda: _normalize(run),
-                 lambda: _check(run, manifest, context)):
+                 lambda: _check(run, manifest, context, capability)):
         step()
         if run.failed:
             break
     if not run.failed:
         _shape(run, manifest)
+        if prior:
+            return dict(prior["result"], replayed=True, dryRun=dry_run)
         run.enter("committed")
     result = run.result(dry_run, manifestDigest=digest, snapshotId=manifest.get("snapshotId"),
                         profileId=manifest.get("profileId"))
@@ -400,7 +408,8 @@ def import_report_artifact(model, template, artifact):
 
 
 CAPABILITY = dict(adapterId="eda-evidence-run", adapterVersion="0.1", toolName="registered-report",
-                  readOnly=True, artifactKinds=["log", "other"], formatVersions=["csv-v1", "sarif-2.1.0"],
+                  supportedToolVersions=[], metrics=[], readOnly=True, artifactKinds=["log", "other"],
+                  formatVersions=["ael-eda-csv:1", "sarif:2.1.0"],
                   limitations=["Does not execute external tools", "Tool PASS is not requirement PASS"])
 FORBIDDEN_KEYS = ("shell", "command", "env", "environment", "license", "licenseInfo")
 
@@ -410,14 +419,13 @@ def authorize_execution(request, approvals=()):
 
     {"id": ...} requests get a dict decision; {"runnerId": ...} requests raise PermissionError or return the id.
     """
+    if isinstance(request, dict) and any(str(key).casefold() in {k.casefold() for k in FORBIDDEN_KEYS} for key in request):
+        raise PermissionError("Forbidden execution fields")
     if isinstance(request, dict) and "id" in request and "runnerId" not in request:
         ok = request["id"] in approvals
         return dict(allowed=ok, reason=None if ok else "external execution not approved")
     if not isinstance(request, dict) or not request.get("runnerId") or request["runnerId"] not in approvals:
         raise PermissionError("External execution requires an explicitly approved runner")
-    bad = [key for key in FORBIDDEN_KEYS if key in request]
-    if bad:
-        raise PermissionError("Forbidden request fields: " + ",".join(bad))
     return request["runnerId"]
 
 

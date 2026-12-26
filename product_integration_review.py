@@ -1,11 +1,34 @@
 """Cross-review end criteria for docs/100 section 8.4 (candidate contract)."""
 import json
+import hashlib
+import re
 from pathlib import Path
 
 REVIEW_IDS = ("REV-01", "REV-02", "REV-03", "REV-04", "REV-05", "REV-06")
 RESULTS = ("pass", "fail", "incomplete", "not_run")
 FORBIDDEN_RATE_KEYS = {"releaseRate", "completionRate", "specCompleteness", "detailedCount", "detailedRatio"}
 SCHEMA = Path(__file__).resolve().parent / "contracts" / "schemas" / "product-integration-candidate.schema.json"
+SHA256 = re.compile(r"[a-f0-9]{64}\Z")
+
+
+def review_digest(review):
+    """Bind an approval to the review content, excluding the approval itself."""
+    content = {k: v for k, v in review.items() if k != "approval"}
+    raw = json.dumps(content, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+    return hashlib.sha256(raw.encode("ascii")).hexdigest()
+
+
+def current_file_digests(root, paths):
+    """Hash explicitly selected local documents or execution artifacts at evaluation time."""
+    from security_confidentiality import open_checked
+    result = {}
+    for path in paths:
+        digest = hashlib.sha256()
+        with open_checked(root, path) as stream:
+            while chunk := stream.read(1024 * 1024):
+                digest.update(chunk)
+        result[path] = digest.hexdigest()
+    return result
 
 
 def _forbidden_keys(value, path=""):
@@ -32,11 +55,21 @@ def check_review(review, current_digests=None, expected_documents=None):
     if review.get("reviewId") not in REVIEW_IDS:
         problems.append("REVIEW_ID_UNKNOWN")
     targets = review.get("targetDigests")
+    if current_digests is not None and not isinstance(current_digests, dict):
+        problems.append("CURRENT_DIGESTS_INVALID")
+        current_digests = None
+    if expected_documents is not None and (not isinstance(expected_documents, (list, tuple, set, frozenset))
+            or any(not isinstance(d, str) or not d for d in expected_documents)):
+        problems.append("DOCUMENT_INVENTORY_INVALID")
+        expected_documents = None
     if not isinstance(targets, dict) or not targets:
         problems.append("TARGET_DIGEST_MISSING")
-    elif current_digests is not None:
-        for path, d in sorted(targets.items()):
-            if current_digests.get(path) != d:
+    else:
+        for path, d in targets.items():
+            if (not isinstance(path, str) or not re.fullmatch(r"docs/[^/\\]+\.md", path)
+                    or not isinstance(d, str) or not SHA256.fullmatch(d)):
+                problems.append(f"TARGET_DIGEST_INVALID:{path}")
+            elif current_digests is not None and current_digests.get(path) != d:
                 problems.append(f"DIGEST_STALE:{path}")
     if expected_documents is not None and review.get("reviewId") == "REV-01":
         covered = set(targets) if isinstance(targets, dict) else set()
@@ -45,7 +78,9 @@ def check_review(review, current_digests=None, expected_documents=None):
         value = review.get(key)
         if not isinstance(value, list):
             problems.append(f"{key.upper()}_MISSING")
-        elif len(set(map(str, value))) != len(value):
+        elif any(not isinstance(v, str) or not v.strip() for v in value):
+            problems.append(f"{key.upper()}_INVALID")
+        elif len(set(value)) != len(value):
             problems.append(f"{key.upper()}_DUPLICATE")
     verification = review.get("verification")
     if not isinstance(verification, dict) or verification.get("result") not in RESULTS:
@@ -54,12 +89,14 @@ def check_review(review, current_digests=None, expected_documents=None):
     if not isinstance(approval, dict) or approval.get("state") not in ("unapproved", "approved", "rejected"):
         problems.append("APPROVAL_MISSING")
     elif approval["state"] == "approved":
-        if approval.get("approverKind") != "human" or not approval.get("approver") or not approval.get("decidedAt"):
+        if (approval.get("approverKind") != "human" or not isinstance(approval.get("approver"), str)
+                or not approval["approver"].strip() or not isinstance(approval.get("decidedAt"), str)
+                or not approval["decidedAt"].strip()):
             problems.append("APPROVAL_NOT_HUMAN")
     return problems
 
 
-def review_status(review, current_digests=None, expected_documents=None):
+def review_status(review, current_digests=None, expected_documents=None, evidence_records=None, evidence_digests=None):
     problems = check_review(review, current_digests, expected_documents)
     if any(p.startswith("DIGEST_STALE") for p in problems):
         return "stale"
@@ -68,18 +105,45 @@ def review_status(review, current_digests=None, expected_documents=None):
     if review["verification"]["result"] == "fail" or review["approval"]["state"] == "rejected":
         return "fail"
     if review["verification"]["result"] == "pass" and review["approval"]["state"] == "approved":
+        if not isinstance(current_digests, dict) or (review["reviewId"] == "REV-01" and not expected_documents):
+            return "unknown"
+        verification, approval = review["verification"], review["approval"]
+        refs = verification.get("artifactRefs")
+        if (not isinstance(verification.get("command"), str) or not verification["command"].strip()
+                or not isinstance(refs, list) or not refs or any(not isinstance(r, str) or not r.strip() for r in refs)
+                or len(set(refs)) != len(refs) or not isinstance(evidence_records, dict)
+                or not isinstance(evidence_digests, dict)):
+            return "unknown"
+        for ref in refs:
+            record = evidence_records.get(ref)
+            if (not isinstance(record, dict) or record.get("reviewId") != review["reviewId"]
+                    or record.get("targetDigests") != review["targetDigests"]
+                    or record.get("provenance") != "execution" or record.get("result") != "pass"
+                    or record.get("freshness") == "stale" or record.get("synthetic") is True
+                    or record.get("command") != verification["command"]
+                    or not isinstance(record.get("artifactDigest"), str)
+                    or not SHA256.fullmatch(record["artifactDigest"])
+                    or evidence_digests.get(ref) != record["artifactDigest"]):
+                return "unknown"
+        try:
+            digest = review_digest(review)
+        except (TypeError, ValueError):
+            return "unknown"
+        if approval.get("reviewDigest") != digest:
+            return "unknown"
         return "pass"
     return "incomplete"
 
 
-def summarize(reviews, current_digests=None, expected_documents=None):
+def summarize(reviews, current_digests=None, expected_documents=None, evidence_records=None, evidence_digests=None):
     """Per-REV status. Missing or duplicated reviews are 'unknown'; no ratio is ever produced."""
     by_id = {}
     for r in reviews:
         rid = r.get("reviewId") if isinstance(r, dict) else None
         if rid in REVIEW_IDS:
             by_id[rid] = None if rid in by_id else r
-    statuses = {rid: "unknown" if by_id.get(rid) is None else review_status(by_id[rid], current_digests, expected_documents)
+    statuses = {rid: "unknown" if by_id.get(rid) is None else review_status(
+        by_id[rid], current_digests, expected_documents, evidence_records, evidence_digests)
                 for rid in REVIEW_IDS}
     return {"reviews": statuses, "allPass": all(s == "pass" for s in statuses.values())}
 

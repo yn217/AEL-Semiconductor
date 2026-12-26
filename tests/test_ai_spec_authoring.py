@@ -102,9 +102,10 @@ class AuthoringTest(unittest.TestCase):
         self.assertEqual(ch["baseDigest"], a.digest("a"))
         with self.assertRaises(PermissionError):
             a.apply_change(ap, ch)
-        self.assertEqual(a.apply_change(ap, ch, "me")["R1"]["text"], "b")
+        designer = {"kind": "designer", "id": "me"}
+        self.assertEqual(a.apply_change(ap, ch, designer)["R1"]["text"], "b")
         with self.assertRaises(ValueError):
-            a.apply_change({"R1": {"text": "z"}}, ch, "me")
+            a.apply_change({"R1": {"text": "z"}}, ch, designer)
 
     def test_source_edit_forbidden(self):
         with self.assertRaises(PermissionError):
@@ -126,7 +127,10 @@ class AuthoringTest(unittest.TestCase):
             a.transition_decision(item, "decided")
         with self.assertRaises(ValueError):
             a.transition_decision(item, "done")
-        self.assertEqual(a.transition_decision(item, "decided", "me")["decisionActor"], "me")
+        designer = {"kind": "designer", "id": "me"}
+        self.assertEqual(a.transition_decision(item, "decided", designer)["decisionActor"], designer)
+        with self.assertRaises(PermissionError):
+            a.transition_decision(item, "decided", {"kind": "ai", "id": "model"})
         self.assertEqual(a.review_rule_change("reject", "reject", "R1")["kind"], "none")
         r = a.review_rule_change("reject write when full", "allow write when full", "R1")
         self.assertEqual(r["decision"]["status"], "open")

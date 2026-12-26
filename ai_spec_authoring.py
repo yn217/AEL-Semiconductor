@@ -46,6 +46,8 @@ def validate_plan(plan):
         errors.append('plan.revision: integer >= 1 required')
     if not _text_list(plan.get('taskRefs')):
         errors.append('plan.taskRefs: list of non-empty strings required')
+    elif len(set(plan['taskRefs'])) != len(plan['taskRefs']):
+        errors.append('plan.taskRefs: duplicate task references')
     return errors
 
 
@@ -133,6 +135,8 @@ def transition_decision(item, new_status, actor=None, *, rationale=None):
     if new_status == 'decided' and not actor:
         raise DecisionActorError('decided requires designer decision actor')
     if 'status' not in item:
+        if new_status == 'decided' and not (isinstance(actor, dict) and actor.get('kind') == 'designer' and _text(actor.get('id'))):
+            raise DecisionActorError('decided requires a designer decision actor')
         result = dict(item, status=new_status)
         if actor:
             result['decisionActor'] = actor
@@ -178,10 +182,18 @@ def validate_chapter_draft(draft):
             errors.append(f'draft.{key}: list of non-empty strings required')
     if draft.get('reviewState') not in REVIEW_STATES:
         errors.append(f'draft.reviewState: one of {REVIEW_STATES} required')
-    for i, cand in enumerate(draft.get('requirementCandidates') or []):
+    if draft.get('reviewState') == 'approved':
+        actor = draft.get('reviewActor')
+        if not isinstance(actor, dict) or actor.get('kind') != 'designer' or not _text(actor.get('id')):
+            errors.append('draft.reviewActor: designer required for approval')
+    for i, cand in enumerate(draft.get('requirementCandidates') if isinstance(draft.get('requirementCandidates'), list) else []):
         errors += validate_requirement_candidate(cand, f'requirementCandidates[{i}]')
-    for i, dec in enumerate(draft.get('decisions') or []):
+    for i, dec in enumerate(draft.get('decisions') if isinstance(draft.get('decisions'), list) else []):
         errors += validate_decision(dec, f'decisions[{i}]')
+    for key, items in (('requirementCandidates', draft.get('requirementCandidates')), ('decisions', draft.get('decisions'))):
+        ids = [x.get('id') for x in items if isinstance(x, dict) and _text(x.get('id'))] if isinstance(items, list) else []
+        if len(ids) != len(set(ids)):
+            errors.append(f'draft.{key}: duplicate ids')
     return errors
 
 
@@ -217,7 +229,9 @@ def judge_item(entry):
             return {"status": INVALID, "diagnostics": ["not_applicable_without_reason"]}
         return {"status": NOT_APPLICABLE, "reason": _stripped(entry["reason"]), "diagnostics": []}
     if status == CONFIRMED:
-        refs = [r for r in (entry.get("sourceUnitRefs") or []) if _stripped(r)]
+        refs = entry.get('sourceUnitRefs')
+        if not _text_list(refs):
+            return {"status": INVALID, "diagnostics": ["confirmed_without_source_ref"]}
         if not refs:
             return {"status": INVALID, "diagnostics": ["confirmed_without_source_ref"]}
         return {"status": CONFIRMED, "sourceUnitRefs": refs, "diagnostics": []}
@@ -324,6 +338,10 @@ def advance(completed, stage):
 def regenerate(approved, candidates):
     """Approved requirement IDs are never replaced; differing text becomes a baseDigest diff."""
     new, changes = [], []
+    candidates = list(candidates)
+    ids = [c.get('id') for c in candidates]
+    if any(not _text(i) for i in ids) or len(set(ids)) != len(ids):
+        raise ValueError('candidate ids must be unique and non-empty')
     for cand in candidates:
         rid, text = cand["id"], cand["text"]
         if rid not in approved:
@@ -338,10 +356,12 @@ def apply_change(approved, change, approver=None):
     rid = change["requirementId"]
     if rid not in approved:
         raise ValueError("unknown requirement")
-    if not approver:
+    if not isinstance(approver, dict) or approver.get('kind') != 'designer' or not _text(approver.get('id')):
         raise PermissionError("change requires human approval")
     if digest(approved[rid]["text"]) != change.get("baseDigest"):
         raise ValueError("baseDigest mismatch: stale change")
+    if not _text(change.get('proposedText')):
+        raise ValueError('proposed text required')
     out = dict(approved)
     out[rid] = {**approved[rid], "text": change["proposedText"]}
     return out
@@ -378,14 +398,24 @@ def review_rule_change(existing_rule, alternative, existing_ref):
 
 
 def inventory_status(units):
-    pending = [u["id"] for u in units if not u.get("fetched")]
-    return {"complete": not pending, "pending": pending}
+    units = list(units)
+    ids = [u.get('id') for u in units]
+    if any(not _text(i) for i in ids) or len(set(ids)) != len(ids):
+        raise ValueError('SourceUnit ids must be present and unique')
+    pending = [u['id'] for u in units if u.get('fetched') is not True]
+    return {"complete": bool(units) and not pending, "pending": pending}
 
 
-def plan_completion(plan, chapter_results):
+def plan_completion(plan, chapter_results, *, source_units=None):
     states = {k: (chapter_results or {}).get(k, {}).get("state") for k in CHAPTER_TEMPLATE}
-    complete = not validate_plan(plan) and all(s == "approved" for s in states.values())
-    return {"complete": complete, "states": states}
+    units = source_units if source_units is not None else plan.get('sourceUnits')
+    inventory = inventory_status(units) if isinstance(units, list) else {"complete": False, "pending": []}
+    def approved(key):
+        result = (chapter_results or {}).get(key) or {}
+        actor = result.get('reviewActor') or {}
+        return result.get('state') == 'approved' and isinstance(actor, dict) and actor.get('kind') == 'designer' and _text(actor.get('id'))
+    complete = not validate_plan(plan) and inventory['complete'] and all(approved(k) for k in CHAPTER_TEMPLATE)
+    return {"complete": complete, "states": states, 'inventory': inventory}
 
 
 def resume_run(state, interrupted_after):
@@ -397,14 +427,20 @@ def resume_run(state, interrupted_after):
             "pending": [t for t in targets if t not in done], "resumedAfter": interrupted_after}
 
 
-def check_evidence(candidate, source_index):
+def check_evidence(candidate, source_index, *, snapshot_id=None, profile_id=None):
     digests = candidate.get("sourceDigests") or {}
     errors = []
     for ref in candidate.get("sourceRefs") or []:
         if ref not in source_index:
             errors.append(f"sourceRefs: {ref} not in source index")
-        elif digests.get(ref) != source_index[ref]["digest"]:
+        elif not source_index[ref].get('digest') or digests.get(ref) != source_index[ref].get('digest'):
             errors.append(f"sourceDigests: {ref} missing or differs from source digest")
+        elif source_index[ref].get('fetched') is False:
+            errors.append(f'sourceRefs: {ref} is not fetched')
+        elif snapshot_id is not None and source_index[ref].get('snapshotId') != snapshot_id:
+            errors.append(f'sourceRefs: {ref} snapshot mismatch')
+        elif profile_id is not None and source_index[ref].get('profileId') != profile_id:
+            errors.append(f'sourceRefs: {ref} profile mismatch')
     return errors
 
 
@@ -414,16 +450,22 @@ def chapter_applicability(plan):
     for key in CHAPTER_TEMPLATE:
         entry = judged.get(key)
         if entry is None:
-            result[key] = {"applicable": True, "reason": ""}
+            result[key] = {"applicable": True, "reason": "", 'judgementState': 'unjudged'}
             continue
         applicable, reason = entry.get("applicable"), _stripped(entry.get("reason"))
         if not isinstance(applicable, bool) or (not applicable and not reason):
             raise ValueError(f"{key}: applicable bool required; not applicable needs a reason")
-        result[key] = {"applicable": applicable, "reason": reason}
+        result[key] = {"applicable": applicable, "reason": reason, 'judgementState': 'recorded'}
     return result
 
 
 def regenerate_ids(source_units, existing_candidates):
+    source_units, existing_candidates = list(source_units), list(existing_candidates)
+    if len({u['id'] for u in source_units}) != len(source_units):
+        raise ValueError('duplicate source unit')
+    if (len({c['sourceUnitId'] for c in existing_candidates}) != len(existing_candidates) or
+            len({c['id'] for c in existing_candidates}) != len(existing_candidates)):
+        raise ValueError('ambiguous existing candidate identity')
     kept = {c["sourceUnitId"]: c["id"] for c in existing_candidates}
     used = {c["id"] for c in existing_candidates}
     out = []
@@ -443,14 +485,70 @@ def check_interface_widths(chapter_drafts):
     seen = {}
     for chapter in chapter_drafts:
         for sig in chapter.get("signals") or []:
-            seen.setdefault(sig["name"], {}).setdefault(sig["width"], set()).add(chapter["chapterKey"])
+            if not isinstance(sig, dict) or not _text(sig.get('name')) or sig.get('width') is None:
+                continue
+            width = sig['width']
+            if not isinstance(width, (str, int)) or isinstance(width, bool):
+                continue
+            seen.setdefault(sig['name'], {}).setdefault(width, set()).add(chapter["chapterKey"])
     return [{"signal": name, "widths": {w: sorted(ch) for w, ch in by_width.items()}}
             for name, by_width in sorted(seen.items()) if len(by_width) > 1]
 
 
+def diff_digest(diff):
+    return _digest(diff)
+
+
 def apply_source_diff(diff, approvals):
     approved = any(ap.get("diffId") == diff["id"]
+                   and _text(diff.get('baseDigest')) and ap.get('baseDigest') == diff['baseDigest']
+                   and ap.get('diffDigest') == diff_digest(diff)
                    and (ap.get("actor") or {}).get("kind") == "designer"
                    and _text((ap.get("actor") or {}).get("id"))
                    for ap in approvals)
     return {"applied": approved, "diffId": diff["id"], "scope": "sidecar"}
+
+
+def evaluate_harness(plan, source_units, drafts, *, snapshot_id, profile_id):
+    """Evaluate a pinned candidate package without publishing or approving it."""
+    units, drafts = list(source_units), list(drafts)
+    inventory = inventory_status(units)
+    source_index = {u['id']: u for u in units}
+    errors = validate_plan(plan) + plan_mismatches(plan, snapshot_id=snapshot_id, profile_id=profile_id)
+    for unit in units:
+        if unit.get('snapshotId') != snapshot_id or unit.get('profileId') != profile_id:
+            errors.append(f"source unit {unit['id']}: snapshot/profile mismatch")
+        if unit.get('fetched') is True and not _text(unit.get('digest')):
+            errors.append(f"source unit {unit['id']}: digest missing")
+    chapters = {}
+    for draft in drafts:
+        key = draft.get('chapterKey')
+        if key not in CHAPTER_TEMPLATE or key in chapters:
+            errors.append(f'unknown or duplicate chapter: {key}')
+            continue
+        chapters[key] = draft
+        errors.extend(validate_chapter_draft(draft))
+        candidates = draft.get('requirementCandidates')
+        for candidate in candidates if isinstance(candidates, list) else []:
+            if isinstance(candidate, dict):
+                errors.extend(check_evidence(candidate, source_index, snapshot_id=snapshot_id, profile_id=profile_id))
+    missing = [key for key in CHAPTER_TEMPLATE if key not in chapters]
+    widths = check_interface_widths(chapters.values())
+    return dict(state='blocked' if errors or not inventory['complete'] or missing or widths else 'awaiting_review',
+                inventory=inventory, missingChapters=missing, diagnostics=errors, interfaceConflicts=widths,
+                published=False)
+
+
+if __name__ == '__main__':
+    import argparse
+    from pathlib import Path
+    parser = argparse.ArgumentParser(description='Validate a pinned specification authoring candidate package')
+    parser.add_argument('package', type=Path)
+    parser.add_argument('--snapshot', required=True)
+    parser.add_argument('--profile', required=True)
+    args = parser.parse_args()
+    package = json.loads(args.package.read_text(encoding='utf-8'))
+    result = evaluate_harness(package['plan'], package['sourceUnits'], package['drafts'],
+                              snapshot_id=args.snapshot, profile_id=args.profile)
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    raise SystemExit(1 if result['state'] == 'blocked' else 0)

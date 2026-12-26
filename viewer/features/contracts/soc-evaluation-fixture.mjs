@@ -86,6 +86,15 @@ export function renderScenarioResult(host,scenario,outcome){
   box.dataset.socDiagnostics=outcome.diagnostics.join(',')
   box.dataset.socRecords=String((scenario?.records||[]).length)
   box.textContent=`${scenario?.kind||'-'}: ${outcome.status}${outcome.diagnostics.length?' ('+outcome.diagnostics.join(', ')+')':''}`
+  const list=document.createElement('ul')
+  for(const record of scenario?.records||[]){
+    const item=document.createElement('li')
+    item.dataset.socRecord=record.id||''
+    item.textContent=[record.id,record.stage,record.instancePath,record.ip,record.clockDomain,
+      record.executionStatus].filter(Boolean).join(' · ')
+    list.append(item)
+  }
+  box.append(list)
   host.append(box)
 }
 
@@ -100,8 +109,11 @@ export function setupSocEvaluation(button,{request,snapshot,profileId}){
   const kind=dialog.querySelector('[data-soc-kind]'),status=dialog.querySelector('[data-soc-status]'),body=dialog.querySelector('[data-soc-body]')
   for(const k of scenarioKinds)kind.append(new Option(k,k))
   const log=[]
+  let sequence=0
   dialog.dataset.socLog='[]'
   const run=async()=>{
+    const requestSequence=++sequence
+    const selectedKind=kind.value
     const query=new URLSearchParams({snapshot:snapshot.snapshotId,profile:profileId,kind:kind.value})
     const target=dialog.querySelector('[data-soc-target]').value.trim(),version=dialog.querySelector('[data-soc-version]').value.trim()
     if(target)query.set('targetProfile',target)
@@ -111,15 +123,17 @@ export function setupSocEvaluation(button,{request,snapshot,profileId}){
       const response=await request('/api/v1/soc-evaluation?'+query)
       if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
       const payload=await response.json()
+      if(requestSequence!==sequence)return
       if(payload.snapshotId!==snapshot.snapshotId||payload.profileId!==profileId)throw new Error('版またはprofileが一致しません')
       const outcome=evaluateScenario(payload.data)
       renderScenarioResult(body,payload.data,outcome)
-      log.push({kind:kind.value,status:outcome.status,diagnostics:outcome.diagnostics})
+      log.push({kind:selectedKind,status:outcome.status,diagnostics:outcome.diagnostics})
       dialog.dataset.socLog=JSON.stringify(log)
       status.textContent='完了'
     }catch(error){
-      body.replaceChildren();status.textContent=error.message
-      log.push({kind:kind.value,error:error.message});dialog.dataset.socLog=JSON.stringify(log)
+      if(requestSequence!==sequence)return
+      status.textContent=error.message
+      log.push({kind:selectedKind,error:error.message});dialog.dataset.socLog=JSON.stringify(log)
     }
   }
   dialog.querySelector('[data-soc-run]').addEventListener('click',run)

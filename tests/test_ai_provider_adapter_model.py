@@ -12,6 +12,7 @@ import providers
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import provider_prompt as pp
+from provider_test_policy import work_policy, send_policy
 
 
 def item(key="T1", **kw):
@@ -177,10 +178,14 @@ def envelope(text, **kw):
 
 
 def resolver(request):
-    return {"materials": [{"artifactId": "A1", "text": "x q"}], "allowedArtifactIds": ["A1"]}
+    return {"materials": [{"artifactId": "A1", "text": "x q", "classification": "internal"}],
+            "allowedArtifactIds": ["A1"]}
 
 
 def adapter(**kw):
+    kw.setdefault("ai_policy", work_policy())
+    kw.setdefault("ai_policy_external_send_enabled", True)
+    kw.setdefault("send_policy", send_policy())
     return providers.ResponsesAdapter("P", "m", "https://example.invalid/v1", "ADAPTER_TEST_KEY",
                                       context_resolver=kw.pop("context_resolver", resolver), **kw)
 
@@ -290,6 +295,14 @@ class AdapterRunTest(unittest.TestCase):
         r = self.run_with(opener, ad=adapter(enforce_send_policy=True, send_policy=None))
         self.assertEqual(r.status, "blocked")
 
+    def test_policy_reference_and_classification_are_required(self):
+        def opener(*a, **k):
+            raise AssertionError("must not call the provider")
+        for ad in (adapter(send_policy=send_policy(policy_id="other")),
+                   adapter(context_resolver=lambda _: {"materials": [{"artifactId": "A1", "text": "q"}],
+                                                      "allowedArtifactIds": ["A1"]})):
+            self.assertEqual(self.run_with(opener, ad=ad).status, "blocked")
+
     def test_profile_version_difference_is_not_guessed(self):
         # The resolver, not the adapter, decides what a templateVersion/ref means; unknown refs block.
         def picky(request):
@@ -333,7 +346,7 @@ class AdapterRunTest(unittest.TestCase):
 
     def test_material_without_text_cannot_support_a_quote(self):
         def no_text(request):
-            return {"materials": [{"artifactId": "A1"}], "allowedArtifactIds": ["A1"]}
+            return {"materials": [{"artifactId": "A1", "classification": "internal"}], "allowedArtifactIds": ["A1"]}
         r = self.run_with(lambda *a, **k: FakeResponse(envelope(good_text("T1"))),
                           ad=adapter(context_resolver=no_text))
         self.assertEqual((r.status, r.parsedOutput["committed"]), ("invalid_output", []))

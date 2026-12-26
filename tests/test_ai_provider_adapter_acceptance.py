@@ -22,7 +22,8 @@ sys.path.insert(0, str(ROOT / "tests"))
 import provider_prompt as pp
 import task_router
 from ai_provider_adapter import Policy, check_send, log_record, sanitize_request
-from providers import ResponsesAdapter
+from providers import ModelRequest, ResponsesAdapter
+from provider_test_policy import work_policy, send_policy
 from task_router import ContextSlice, ProviderSpec, TaskRequest, TaskRouter
 
 NOW = datetime(2026, 1, 1, tzinfo=timezone.utc)
@@ -83,22 +84,16 @@ class FakeResponse:
 
 
 def adapter_call(opener):
-    task = SimpleNamespace(task_id="T", snapshot_id="s", profile_id="p", kind="propose_rtl_links")
-    ref = SimpleNamespace(artifact_id="ART-RTL", range_id="R", start_byte=0, end_byte=3,
-                          start_line=1, end_line=1, digest="a" * 64)
-    assignment = SimpleNamespace(preamble=b'{"requirements": []}', contexts=((ref, b"rtl"),), input_digest="b" * 64)
-    adapter = ResponsesAdapter("P1", "m", "https://api.openai.com/v1", "ACC_KEY")
+    request = ModelRequest.from_dict(dict(requestId="R", taskId="T", role="review", templateVersion="v1",
+        contextManifestRef="M", allowedTargetKeys=["T1"], outputSchemaRef="S", maxOutputTokens=100,
+        timeoutMs=1000, policyRef="pol"))
+    adapter = ResponsesAdapter("P1", "m", "https://api.openai.com/v1", "ACC_KEY",
+        ai_policy=work_policy(), ai_policy_external_send_enabled=True,
+        send_policy=send_policy("P1", ("ART-A",)),
+        context_resolver=lambda _: dict(materials=[dict(artifactId="ART-A", text="q", classification="internal")],
+                                        allowedArtifactIds=["ART-A"]))
     with patch.dict(os.environ, {"ACC_KEY": "sk-ACCEPTANCE-SECRET"}), patch("providers._open_provider", opener):
-        return adapter.generate(task, assignment)
-
-
-def failure_class(opener):
-    """Return (exception type, message) so callers can compare classes of failure."""
-    try:
-        adapter_call(opener)
-    except Exception as exc:  # noqa: BLE001 - classification is the thing under test
-        return type(exc).__name__, str(exc)
-    return None, None
+        return adapter.run(request)
 
 
 class AI8701ExternalOff(unittest.TestCase):
@@ -246,14 +241,14 @@ class ProvD04(unittest.TestCase):
 
         refusal = FakeResponse(json.dumps({"status": "completed", "output": [
             {"type": "message", "content": [{"type": "refusal", "refusal": "no"}]}]}).encode())
-        seen = {name: failure_class(op) for name, op in
+        seen = {name: adapter_call(op).status for name, op in
                 (("timeout", timeout), ("rate", rate), ("refusal", lambda *_a, **_k: refusal))}
-        self.assertEqual(len(set(seen.values())), 3, "classes are not distinguishable: %r" % seen)
+        self.assertEqual(seen, dict(timeout="timeout", rate="rate_limited", refusal="refused"))
 
-    def test_success_has_no_failure_class(self):
+    def test_success_is_distinguished_from_failure(self):
         body = json.dumps({"status": "completed", "output": [{"type": "message", "content": [
-            {"type": "output_text", "text": "{}"}]}]}).encode()
-        self.assertEqual(adapter_call(lambda *_a, **_k: FakeResponse(body)), {})
+            {"type": "output_text", "text": json.dumps({"results": [result_item()]})}]}]}).encode()
+        self.assertEqual(adapter_call(lambda *_a, **_k: FakeResponse(body)).status, "success")
 
 
 class ProvD05(unittest.TestCase):
@@ -285,10 +280,11 @@ class ProvD06(unittest.TestCase):
         handler = logging.StreamHandler(stream)
         logging.getLogger().addHandler(handler)
         try:
-            name, message = failure_class(boom)
+            result = adapter_call(boom)
+            message = repr(result.diagnostics)
         finally:
             logging.getLogger().removeHandler(handler)
-        self.assertIsNotNone(name)
+        self.assertEqual(result.status, "transport_error")
         self.assertNotIn(self.SECRET, message + stream.getvalue())
 
 
@@ -297,7 +293,7 @@ class ProvD07(unittest.TestCase):
         def boom(*_a, **_k):
             raise TimeoutError("t")
 
-        self.assertEqual(failure_class(boom)[0], "RuntimeError")
+        self.assertEqual(adapter_call(boom).status, "timeout")
         from model_loader import load
         model = load(ROOT / "examples/sync_fifo")
         self.assertTrue(model.snapshot_id)

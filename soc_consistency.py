@@ -153,7 +153,7 @@ def _address(c, out):
                                 "fail", f"overlap [{b2:#x},{min(e1, e2):#x})"))
 
 
-def _domain(c, out):
+def _domain(c, out, ctx=None):
     graph = defaultdict(set)
     owner = {}
     for d in c.get("domainRefs") or []:
@@ -185,6 +185,14 @@ def _domain(c, out):
                 out.append(_finding("dom.reset_order_conflict", "domain", refs, "fail",
                                     "reset order cycle: " + " -> ".join(cyc)))
                 break
+    # Required release ordering is supplied by the specification context.
+    # An absent contract cannot establish a missing dependency.
+    for reset, predecessors in sorted(((ctx or {}).get("requiredResetOrder") or {}).items()):
+        for predecessor in sorted(predecessors):
+            if predecessor not in graph.get(reset, set()):
+                refs = [reset, predecessor] + [owner[r] for r in (reset, predecessor) if owner.get(r)]
+                out.append(_finding("dom.reset_order_conflict", "domain", refs, "fail",
+                                    f"required reset order missing: {predecessor} before {reset}"))
     for p in c.get("powerRefs") or []:
         if not p.get("domain"):
             out.append(_finding("dom.power_unknown", "domain", [p.get("id")], "unknown",
@@ -294,7 +302,7 @@ def analyze(contract, ctx=None):
     _hierarchy(contract, out)
     _connection(contract, out, ctx)
     _address(contract, out)
-    _domain(contract, out)
+    _domain(contract, out, ctx)
     _interrupt(contract, out)
     _transaction(contract, out)
     _performance(contract, out)

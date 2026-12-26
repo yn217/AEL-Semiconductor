@@ -13,6 +13,7 @@ MOVED = {
     "source-map-view.mjs": "services/source-map.mjs",
     "human-review-view.mjs": "services/human-review.mjs",
     "workflow-navigator.mjs": "components/workflow-navigator.mjs",
+    "engineering-workspaces.mjs": "components/engineering-workspaces.mjs",
     "scenario-contracts.mjs": "components/scenario-contracts.mjs",
     "selection-context.mjs": "state/selection-context.mjs",
     "status-badge.mjs": "components/status-badge.mjs",
