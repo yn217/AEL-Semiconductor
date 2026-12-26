@@ -26,6 +26,31 @@ export function setupVerificationSources(button,{request,snapshot}){
       if(signal.aborted)return
       const ctx=data.context, title=node('strong',traceId+' · 意味レビュー'), status=node('p','関連レビュー '+ctx.reviewState)
       host.replaceChildren(title,status)
+      const comparison=node('div',''), plan=node('section',''), source=node('section',''), preview=node('pre','')
+      comparison.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1rem'
+      preview.style.cssText='white-space:pre-wrap;max-height:260px;overflow:auto'
+      plan.append(node('strong',ctx.patternId+' · 検証計画'))
+      for(const p of ctx.preconditions)plan.append(node('p',p.id+' · '+p.text))
+      for(const s of ctx.stimulus)plan.append(node('p',s.id+' · '+s.event+' · '+s.action))
+      source.append(node('strong',ctx.path||ctx.artifactId))
+      let serial=0
+      async function excerpt(anchor){
+        const ticket=++serial,s=anchor.span,end=Math.min(s.endLine,s.startLine+7)
+        preview.textContent='取得中…'
+        try{
+          const path=[ctx.artifactId,ctx.sourceHash,s.startLine,s.startColumn,end,end===s.endLine?s.endColumn:1].join('/')
+          const response=await request('/api/range/'+path,{signal})
+          if(!response.ok)throw Error('原文範囲を取得できません。')
+          const result=await response.json()
+          if(ticket===serial&&!signal.aborted)preview.textContent=(end<s.endLine?'先頭8行までの抜粋\n':'')+result.text
+        }catch(error){if(ticket===serial&&!signal.aborted)preview.textContent=error.message}
+      }
+      for(const a of ctx.anchors){
+        const b=node('button',a.id+' · L'+a.span.startLine)
+        b.onclick=()=>excerpt(a);source.append(b)
+      }
+      source.append(preview);comparison.append(plan,source);host.append(comparison)
+      if(ctx.anchors.length&&ctx.sourceHash)excerpt(ctx.anchors[0])
       for(const cp of ctx.expected)host.append(node('p',cp.id+' · '+cp.timing+' · '+cp.expected))
       const aspect=node('select','');aspect.setAttribute('aria-label','確認項目')
       for(const a of ctx.aspects)aspect.add(new Option(a,a))

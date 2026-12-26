@@ -34,6 +34,7 @@ def context(model, trace_id):
                 stimulus=pattern.get("stimulus", []), expected=[c for c in pattern.get("expected", [])
                     if not source.get("fieldId") or c["id"] == source["fieldId"]],
                 artifactId=artifact["id"], path=artifact.get("path"), anchors=anchors,
+                sourceHash=getattr(model.sources.get(artifact["id"]), "hash", None),
                 eligible=info["canApprove"] and bool(anchors), aspects=list(ASPECTS))
 
 
