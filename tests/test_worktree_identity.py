@@ -35,6 +35,17 @@ def fake_worktree(main, path, name, back_ok=True):
 
 
 class WorktreeIdentityTest(unittest.TestCase):
+    def test_relative_backpointer_and_invalid_ref(self):
+        with TemporaryDirectory() as t:
+            base = Path(t).resolve()
+            main = fake_repo(base)
+            path = fake_worktree(main, base / 'w', 'one')
+            admin = main / '.git' / 'worktrees' / 'one'
+            (admin / 'gitdir').write_text(os.path.relpath(path / '.git', admin) + '\n')
+            self.assertEqual(worktree_identity.identify(path)['kind'], 'linked')
+            (admin / 'HEAD').write_text('ref: refs/heads/..\\outside\n')
+            self.assertIsNone(worktree_identity.identify(path)['headCommit'])
+
     def test_non_git_is_none_and_keeps_legacy_key(self):
         import hashlib
         with TemporaryDirectory() as t:

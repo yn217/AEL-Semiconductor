@@ -24,7 +24,8 @@ def _resolve_head(common, git_dir):
     if not head.startswith('ref: '):
         return None, None
     ref = head[5:].strip()
-    if not ref.startswith('refs/') or '..' in ref.split('/'):
+    if (not ref.startswith('refs/') or '..' in ref.split('/')
+            or '\\' in ref or ':' in ref or any(part in ('', '.') for part in ref.split('/'))):
         return ref, None
     for base in (git_dir, common):
         value = _text(base / ref)
@@ -62,7 +63,10 @@ def identify(project):
             raw = _text(git_dir / 'commondir')
             common = (git_dir / raw).resolve() if raw else git_dir
             back = _text(git_dir / 'gitdir')
-            verified = bool(back) and os.path.normcase(str(Path(back).resolve())) == os.path.normcase(str(marker))
+            back_path = Path(back) if back else None
+            if back_path is not None and not back_path.is_absolute():
+                back_path = git_dir / back_path
+            verified = back_path is not None and os.path.normcase(str(back_path.resolve())) == os.path.normcase(str(marker))
             verified = verified and git_dir.parent.parent == common and git_dir.is_dir() and common.is_dir()
             kind = 'linked' if raw and verified else 'unverified'
         else:
