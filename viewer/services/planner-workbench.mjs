@@ -46,7 +46,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<button data-ev-review>レビュー差分を確認</button> <button data-ev-save disabled>差分を保存</button>'+
     '<div style="max-height:18rem;overflow:auto"><table><thead><tr><th>要求・field</th><th>根拠・位置</th><th>意味判定</th></tr></thead>'+
     '<tbody data-ev-links></tbody></table></div><pre data-ev-quote></pre>'+
-    '<details><summary>原文側の未対応候補</summary><div data-ev-source></div></details>'+
+    '<details><summary>原文側の対応</summary><div data-ev-source></div></details>'+
     '<details><summary>手動 field リンク</summary><textarea data-ev-manual rows="5" style="width:100%"></textarea>'+
     '<button data-ev-add>リンク差分を確認</button></details>'+
     '<div data-ev-comparison></div><pre data-ev-result></pre></details>')
@@ -236,17 +236,17 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<pre data-ch-result></pre></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>SEC-029 評価 Workbench</summary>'+
     '<p>正解、抽出 run、対応裁定をそれぞれ登録し、独立審査後に評価します。</p>'+
-    '<select data-ev-kind><option value="dataset">正解データ</option><option value="run">抽出 run</option>'+
-    '<option value="alignment">対応裁定</option></select> <label>入力 JSON <textarea data-ev-json rows="6" style="width:100%">{}</textarea></label>'+
-    '<button data-ev-preview>試算</button> <button data-ev-save disabled>登録</button> '+
-    '<label>ID <input data-ev-id style="width:24rem"></label> <button data-ev-rpreview>独立審査試算</button> '+
-    '<button data-ev-review disabled>審査保存</button> '+
-    '<select data-ev-action><option value="catalog">指標一覧</option><option value="history">履歴</option>'+
+    '<select data-eval-kind><option value="dataset">正解データ</option><option value="run">抽出 run</option>'+
+    '<option value="alignment">対応裁定</option></select> <label>入力 JSON <textarea data-eval-json rows="6" style="width:100%">{}</textarea></label>'+
+    '<button data-eval-preview>試算</button> <button data-eval-save disabled>登録</button> '+
+    '<label>ID <input data-eval-id style="width:24rem"></label> <button data-eval-rpreview>独立審査試算</button> '+
+    '<button data-eval-review disabled>審査保存</button> '+
+    '<select data-eval-action><option value="catalog">指標一覧</option><option value="history">履歴</option>'+
     '<option value="candidates">対応候補</option><option value="score">採点</option><option value="compare">比較</option>'+
-    '<option value="detail">詳細ページ</option></select> <button data-ev-run>実行</button>'+
-    '<p data-ev-status role="status"></p><div style="max-height:22rem;overflow:auto"><table>'+
-    '<thead><tr><th>指標</th><th>値</th><th>分子 / 分母</th><th>状態</th></tr></thead><tbody data-ev-metrics></tbody></table></div>'+
-    '<pre data-ev-result></pre></details>')
+    '<option value="detail">詳細ページ</option></select> <button data-eval-run>実行</button>'+
+    '<p data-eval-status role="status"></p><div style="max-height:22rem;overflow:auto"><table>'+
+    '<thead><tr><th>指標</th><th>値</th><th>分子 / 分母</th><th>状態</th></tr></thead><tbody data-eval-metrics></tbody></table></div>'+
+    '<div data-eval-comparison></div><pre data-eval-result></pre></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>SEC-030 Dataset Workbench</summary>'+
     '<p>合成候補、独立抽出、裁定を分離します。公開入力には正解を含めません。</p>'+
     '<label>Draft ID <input data-gd-id style="width:24rem"></label> '+
@@ -413,14 +413,14 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     }catch(e){$('[data-ch-status]').textContent=e.message}
   }
   let evToken=null
-  const evVal=k=>$('[data-ev-'+k+']').value.trim()
-  const evClear=()=>{evToken=null;for(const k of ['save','review'])$('[data-ev-'+k+']').disabled=true}
-  for(const k of ['kind','json','id'])$('[data-ev-'+k+']').oninput=evClear
+  const evVal=k=>$('[data-eval-'+k+']').value.trim()
+  const evClear=()=>{evToken=null;for(const k of ['save','review'])$('[data-eval-'+k+']').disabled=true}
+  for(const k of ['kind','json','id'])$('[data-eval-'+k+']').oninput=evClear
   const evShow=r=>{
-    if(r.id)$('[data-ev-id]').value=r.id
-    if(r.reportId)$('[data-ev-id]').value=r.reportId
+    if(r.id)$('[data-eval-id]').value=r.id
+    if(r.reportId)$('[data-eval-id]').value=r.reportId
     const metrics=r.report?.metrics
-    const comparison=$('[data-ev-comparison]');comparison.replaceChildren()
+    const comparison=$('[data-eval-comparison]');comparison.replaceChildren()
     for(const g of r.groups||[]){
       const row=document.createElement('p'),rec=g.metrics['EVAL-001'],prec=g.metrics['EVAL-002']
       row.textContent=g.configuration.variant+' · '+g.configuration.modelProfile+' · '+g.runs+' run · '
@@ -429,7 +429,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         row.append(tag)
       };comparison.append(row)
     }
-    const body=$('[data-ev-metrics]');body.replaceChildren()
+    const body=$('[data-eval-metrics]');body.replaceChildren()
     if(metrics)for(const [id,m] of Object.entries(metrics)){
       const tr=document.createElement('tr'),v=document.createElement('td')
       for(const x of [id]){const td=document.createElement('td');td.textContent=x;tr.append(td)}
@@ -440,14 +440,14 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         const td=document.createElement('td');td.textContent=x;tr.append(td)
       };body.append(tr)
     }
-    $('[data-ev-status]').textContent='取得完了'
-    $('[data-ev-result]').textContent=JSON.stringify(r,null,2)
+    $('[data-eval-status]').textContent='取得完了'
+    $('[data-eval-result]').textContent=JSON.stringify(r,null,2)
   }
-  const evRun=(k,fn)=>{$('[data-ev-'+k+']').onclick=async()=>{try{await fn()}catch(e){$('[data-ev-status]').textContent=e.message}}}
+  const evRun=(k,fn)=>{$('[data-eval-'+k+']').onclick=async()=>{try{await fn()}catch(e){$('[data-eval-status]').textContent=e.message}}}
   evRun('preview',async()=>{
     evClear();const kind=evVal('kind'),data=JSON.parse(evVal('json'))
     const r=await graphRequest('eval-'+kind+'-preview',data);evShow(r)
-    evToken={kind,data,digest:r.previewDigest};$('[data-ev-save]').disabled=false
+    evToken={kind,data,digest:r.previewDigest};$('[data-eval-save]').disabled=false
   })
   evRun('save',async()=>{
     if(!evToken)throw Error('先に試算してください')
@@ -456,7 +456,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   evRun('rpreview',async()=>{
     evClear();const data={kind:evVal('kind'),id:evVal('id')}
     const r=await graphRequest('eval-review-preview',data);evShow(r)
-    evToken={data,digest:r.previewDigest};$('[data-ev-review]').disabled=false
+    evToken={data,digest:r.previewDigest};$('[data-eval-review]').disabled=false
   })
   evRun('review',async()=>{
     if(!evToken)throw Error('先に審査試算してください')
@@ -1079,25 +1079,47 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const d=body.data
       $('[data-ev-result]').textContent=JSON.stringify(d,null,2)
       const rows=$('[data-ev-links]');rows.replaceChildren()
+      const selectLink=link=>{
+        $('[data-ev-link]').value=link.linkId
+        $('[data-ev-quote]').textContent=link.linkId+' · '+JSON.stringify(link.locator)+'\n'+link.quote
+        $('[data-ev-comparison]').textContent=link.requirementDraftId+link.fieldPath+' ↔ '+
+          link.occurrenceId+' · '+link.semanticStatus
+        for(const row of rows.children)row.setAttribute('aria-selected',String(row.dataset.link===link.linkId))
+      }
       for(const link of d.links||[]){
         const tr=document.createElement('tr')
+        tr.dataset.link=link.linkId
         for(const value of [link.requirementDraftId+link.fieldPath,link.occurrenceId,link.semanticStatus]){
           const td=document.createElement('td');td.textContent=value;tr.append(td)
         }
         tr.tabIndex=0
-        const select=()=>{$('[data-ev-link]').value=link.linkId
-          $('[data-ev-quote]').textContent=link.linkId+' · '+JSON.stringify(link.locator)+'\n'+link.quote}
+        const select=()=>selectLink(link)
         tr.onclick=select;tr.onkeydown=e=>{if(e.key==='Enter')select()};rows.append(tr)
       }
       const sources=$('[data-ev-source]');sources.replaceChildren()
-      for(const sec of d.sourceIndex||[]){
-        const status=(d.sections||[]).find(s=>s.sectionId===sec.sectionId)?.status
-        if(status==='UNMAPPED'||status==='PARTIALLY_LINKED'){
-          const p=document.createElement('p')
-          p.textContent=status+' · '+sec.occurrenceId+' · '+sec.documentRevisionId+' ['+sec.start+','+sec.end+') '+sec.text
-          sources.append(p)
+      const sourceIndex=d.sourceIndex||[]
+      const sectionStatus=new Map((d.sections||[]).map(s=>[s.sectionId,s.status]))
+      let shown=0
+      function appendSources(){
+      for(const sec of sourceIndex.slice(shown,shown+200)){
+        const status=sectionStatus.get(sec.sectionId)
+        const p=document.createElement('p'), b=document.createElement('button')
+        b.textContent=status+' · '+sec.occurrenceId+' ['+sec.start+','+sec.end+')'
+        b.onclick=()=>{
+          const hits=(d.links||[]).filter(l=>l.documentRevisionId===sec.documentRevisionId&&
+            l.occurrenceId===sec.occurrenceId&&l.locator?.start<sec.end&&l.locator?.end>sec.start)
+          if(hits.length)selectLink(hits[0])
+          else $('[data-ev-quote]').textContent='対応リンクなし'
         }
+        p.append(b,' '+(sec.text||''));sources.append(p)
       }
+      shown+=200
+      if(shown<sourceIndex.length){
+        const more=document.createElement('button');more.textContent='原文節をさらに表示'
+        more.onclick=()=>{more.remove();appendSources()};sources.append(more)
+      }
+      }
+      appendSources()
       if(save){evidenceRequest=null;$('[data-ev-save]').disabled=true;return}
       evidenceRequest={operation:review?'evidence-review':manual?'evidence-link':'evidence-refresh',
         payload:{...(review?{review}:{}),...(manual?{manual}:{}),previewDigest:d.previewDigest}}

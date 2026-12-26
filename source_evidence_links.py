@@ -151,7 +151,7 @@ LOCATOR_CHECKERS = {'PDF_BBOX': _check_pdf_bbox, 'FIGURE_REGION': _check_figure_
                     'CSR_FIELD': _element_checker('CSR_FIELD')}
 
 
-def inspect_link(link, manifest, requirements, current_revisions=None, role_field_map=None):
+def inspect_link(link, manifest, requirements, current_revisions=None, role_field_map=None, quote_ambiguity=None):
     """Return diagnostics and computed statuses for one link; input statuses are not trusted."""
     diags, loc, quote = [], 'PENDING', 'UNKNOWN'
     ambiguous, locator_refs, recognition = [], None, 'NOT_APPLICABLE'
@@ -211,7 +211,8 @@ def inspect_link(link, manifest, requirements, current_revisions=None, role_fiel
             if quote == 'MISMATCH':
                 diags.append('L4_QUOTE_MISMATCH')
                 ambiguous = find_occurrences(text, link.get('quote', ''))
-            elif _has_second_occurrence(text, link.get('quote', '')):
+            elif (quote_ambiguity[link['quote']] if quote_ambiguity is not None and link.get('quote') in quote_ambiguity
+                  else _has_second_occurrence(text, link.get('quote', ''))):
                 diags.append('L4_QUOTE_AMBIGUOUS_OCCURRENCES')
     allowed = (role_field_map or {}).get(link.get('fieldPath'))
     if allowed is not None and role in SUPPORT_ROLES and role not in allowed:
@@ -281,13 +282,45 @@ def review_obligations(links, results):
     return out
 
 
+def _quote_indexes(links, manifest):
+    """Batch exact quote ambiguity checks for large shared text views."""
+    groups = defaultdict(set)
+    for link in links:
+        loc = link.get('locator') or {}
+        q = link.get('quote')
+        if loc.get('kind') == 'TEXT_SPAN' and isinstance(q, str) and len(q) >= 8:
+            key = (link.get('documentRevisionId'), link.get('occurrenceId') if loc.get('textView') == 'OCCURRENCE' else None)
+            groups[key].add(q)
+    indexes = {}
+    for (revision, occurrence), quotes in groups.items():
+        doc = manifest.get('documents', {}).get(revision) or {}
+        text = doc.get('occurrenceTexts', {}).get(occurrence, '') if occurrence is not None else doc.get('text', '')
+        if len(quotes) < 32 or len(text) < 4096:
+            continue
+        buckets = defaultdict(list)
+        for q in quotes:
+            buckets[q[:8]].append(q)
+        # Very common prefixes are cheaper to check with the native string search.
+        buckets = {prefix: qs for prefix, qs in buckets.items() if len(qs) <= 64}
+        counts = {q: 0 for qs in buckets.values() for q in qs}
+        for i in range(len(text) - 7):
+            for q in buckets.get(text[i:i + 8], ()):
+                if counts[q] < 2 and text.startswith(q, i):
+                    counts[q] += 1
+        indexes[(revision, occurrence)] = {q: n > 1 for q, n in counts.items()}
+    return indexes
+
+
 def build_ledger(links, manifest, requirements, sections, current_revisions=None,
                  denominator_provisional=False, role_field_map=None):
     """Index links both ways and compute unmapped sections / under-evidenced fields."""
     results, seen, duplicates = {}, {}, []
+    quote_indexes = _quote_indexes(links, manifest)
     by_field, by_section = defaultdict(list), defaultdict(list)
     for link in links:
-        res = inspect_link(link, manifest, requirements, current_revisions, role_field_map)
+        loc = link.get('locator') or {}
+        qkey = (link.get('documentRevisionId'), link.get('occurrenceId') if loc.get('textView') == 'OCCURRENCE' else None)
+        res = inspect_link(link, manifest, requirements, current_revisions, role_field_map, quote_indexes.get(qkey))
         key = _dedupe_key(link)
         if key in seen:
             res['diagnostics'].append('DUPLICATE_LINK')

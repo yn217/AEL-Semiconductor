@@ -4,7 +4,7 @@ import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from source_evidence_links import build_ledger, inspect_link, mark_stale, normalize
+from source_evidence_links import build_ledger, inspect_link, mark_stale, normalize, _quote_indexes, _has_second_occurrence
 
 TEXT = ('Reset中はWrite要求を受理しない。\n'
         'Write受理時はWrite Pointerを更新する。ただし最終アドレスの場合は先頭に戻る。\n'
@@ -37,6 +37,18 @@ REQS = {'R1': req(**{'/condition': 'EXPLICIT', '/effect': 'EXPLICIT'}),
 
 
 class LinkTest(unittest.TestCase):
+    def test_batched_quote_ambiguity_matches_native_search(self):
+        unique = [f"節{i:04d}の条件と動作を確認する。" for i in range(250)]
+        text = "".join(unique) + "重複重複重複重複重複"
+        quotes = unique + ["重複重複重複重複", "存在しない引用文字列"]
+        manifest = dict(documents={"R": dict(text=text)})
+        links = [dict(documentRevisionId="R", locator=dict(kind="TEXT_SPAN"), quote=q) for q in quotes]
+        indexed = _quote_indexes(links, manifest)[("R", None)]
+        for q in quotes:
+            if q in indexed:
+                self.assertEqual(indexed[q], _has_second_occurrence(text, q), q)
+        self.assertTrue(indexed["重複重複重複重複"])
+
     def ledger(self, links, reqs=REQS):
         return build_ledger(links, MANIFEST, reqs, SECTIONS)
 

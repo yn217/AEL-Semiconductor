@@ -19,6 +19,7 @@ from extraction_perspectives import common_library
 from ip_perspective_packs import load_packs
 from extraction_perspectives import library_digest
 from perspective_workbench import pending_requeues
+from run_workbench import package as run_package
 from requirement_atom_store import Store as AtomicStore
 from source_coverage_build import build, identity_map
 from source_coverage_store import SourceCoverageStore
@@ -101,10 +102,12 @@ class CoverageBrowserTest(unittest.TestCase):
                                    derivation=dict(expression="write")),
                               "candidate", "fixture", "derive")
                 with closing(sqlite3.connect(db / "identity.sqlite3")) as identity:
-                    rows = identity.execute("SELECT occurrence_id,content_hash,text FROM occurrences").fetchall()
+                    rows = identity.execute("SELECT occurrence_id,content_hash,text,locator FROM occurrences").fetchall()
                 metadata = {oid: dict(occurrenceId=oid, order=i, groupId=oid, digest=digest,
-                                      tokens=max(1, len(body or "") // 3), status="available" if body else "unavailable")
-                            for i, (oid, digest, body) in enumerate(rows)}
+                                      tokens=max(1, len(body or "") // 3), status="available" if body else "unavailable",
+                                      version=scope["documents"][0]["revisionId"],
+                                      documentId=scope["documents"][0]["sourceId"], locator=json.loads(locator))
+                            for i, (oid, digest, body, locator) in enumerate(rows)}
                 first = next(e["occurrenceId"] for e in scope["entries"] if e["processingRole"] == "PRIMARY")
                 context_id = next(oid for oid in metadata if oid != first and metadata[oid]["status"] == "available")
                 metadata[first]["requires"] = [dict(occurrenceId=context_id, reason="TERMS", required=True)]
@@ -390,6 +393,60 @@ class CoverageBrowserTest(unittest.TestCase):
                             planner.locator("[data-run-apply]").click()
                             planner.locator("[data-run-summary]").filter(has_text="ヘッダ 有効").wait_for()
                             page.screenshot(path=str(out / "contract-light.jpg"), type="jpeg", quality=80)
+                        planner.locator("[data-run-load]").click()
+                        planner.locator("[data-run-summary]").filter(has_text="RUNNING").wait_for()
+                        header = json.loads(payload["raw"].splitlines()[0])
+                        package = run_package(project, model.snapshot_id, model.profile, header["taskId"])
+                        entry = package["primary"][0]
+                        source = entry["source"]
+                        record = dict(type="obligation", **{k: v for k, v in header.items() if k != "type"},
+                            obligationId=entry["obligationId"], occurrenceId=entry["occurrenceId"],
+                            perspectiveId=entry["perspectiveId"], perspectiveRevision=entry["perspectiveRevision"],
+                            disposition="EXTRACTED", requirements=[dict(localDraftId="D1", origin="EXPLICIT",
+                            statement=source["text"], unformalized=dict(text=source["text"], reason="fixture"),
+                            evidence=[dict(occurrenceId=entry["occurrenceId"], locatorRef=source["locatorRef"],
+                                           quote=source["text"])], unresolvedFields=[])],
+                            findings=[], unprocessedRanges=[])
+                        payload["raw"] = "\n".join(map(json.dumps, [header, record, dict(type="trailer", returnedCount=1)])) + "\n"
+                        planner.locator("[data-run-op]").select_option("submit-contract")
+                        planner.locator("[data-run-payload]").fill(json.dumps(payload))
+                        page.once("dialog", lambda dialog: dialog.accept())
+                        planner.locator("[data-run-apply]").click()
+                        planner.locator("[data-run-summary]").filter(has_text="状態を再取得").wait_for()
+                        planner.locator("[data-run-load]").click()
+                        planner.locator("[data-run-summary]").filter(has_text="残存").wait_for()
+                        planner.get_by_text("原文・要求の根拠台帳", exact=True).click()
+                        planner.locator("[data-ev-preview]").first.click()
+                        try:
+                            planner.locator("[data-ev-links] tr").first.wait_for(timeout=5000)
+                        except Exception as exc:
+                            raise AssertionError(planner.locator("[data-ev-result]").text_content()[:1200]) from exc
+                        planner.locator("[data-ev-links] tr").first.click()
+                        self.assertTrue(planner.locator("[data-ev-quote]").first.inner_text())
+                        occurrence = planner.locator("[data-ev-links] tr").first.locator("td").nth(1).inner_text()
+                        planner.get_by_text("原文側の対応", exact=True).click()
+                        planner.locator("[data-ev-source] button").filter(has_text=occurrence).first.click()
+                        self.assertTrue(planner.locator("[data-ev-links] tr[aria-selected=true]").count())
+                        if os.environ.get("SAEL_EVIDENCE_SCREENSHOT_DIR"):
+                            out = Path(os.environ["SAEL_EVIDENCE_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(out / "evidence-dark.jpg"), type="jpeg", quality=80)
+                            planner.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.locator("#ai-planner-open").click()
+                            planner.locator("tbody tr").filter(has_text="PLANNED").first.click()
+                            if not planner.locator("[data-run-load]").is_visible():
+                                planner.get_by_text("永続実行台帳・再開", exact=True).click()
+                            planner.locator("[data-run-load]").click()
+                            planner.locator("[data-run-summary]").filter(has_text="PARTIAL").wait_for()
+                            if not planner.locator("[data-ev-preview]").is_visible():
+                                planner.get_by_text("原文・要求の根拠台帳", exact=True).click()
+                            planner.locator("[data-ev-preview]").click()
+                            planner.locator("[data-ev-links] tr").first.wait_for()
+                            planner.locator("[data-ev-links] tr").first.click()
+                            page.screenshot(path=str(out / "evidence-light.jpg"), type="jpeg", quality=80)
                     finally:
                         browser.close()
             finally:
