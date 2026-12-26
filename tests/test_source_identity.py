@@ -53,6 +53,14 @@ class Fixture:
 
 
 class MatchTest(unittest.TestCase):
+    def test_manifest_digest_includes_location_and_context(self):
+        a = doc([("P", "PARAGRAPH", "same text", None)])
+        b = doc([("P", "PARAGRAPH", "same text", None)], page_shift=1)
+        self.assertNotEqual(manifest_digest(a), manifest_digest(b))
+        b[0]["locator"] = a[0]["locator"]
+        b[0]["context_hash"] = "changed"
+        self.assertNotEqual(manifest_digest(a), manifest_digest(b))
+
     def test_page_shift_and_moved_keeps_sources(self):
         rows = [("S4", "SECTION", "Reset", None)] + [("P%d" % i, "PARAGRAPH", "text %d" % i, "S4") for i in range(6)]
         old, new = doc(rows), doc(rows, page_shift=3)

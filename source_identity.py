@@ -76,7 +76,12 @@ def _digest(value):
 
 
 def manifest_digest(elements):
-    return _digest([[e["local_id"], e["kind"], e["content_hash"], e["parent"]] for e in elements])
+    # A parser can move an anchor without changing its text. Include location
+    # and correspondence inputs so that a cached occurrence cannot be reused
+    # for a different structural manifest.
+    return _digest(["structure-v2", [[e["local_id"], e["kind"], e["content_hash"], e["parent"],
+                                     e["locator"], e["prev"], e["next"], e["key"], e["context_hash"]]
+                                    for e in elements]])
 
 
 def _depths(elements):
