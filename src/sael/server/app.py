@@ -3265,6 +3265,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
+        if static_path == "/api/v1/specification-inventory-original":
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=2)
+            params = dict(pairs)
+            if len(pairs) != 2 or set(params) != {"snapshot", "document"}:
+                return self.error(400, "Invalid original query")
+            if not self.state.versions or params["snapshot"] != self.state.versions[0].snapshot_id:
+                return self.error(409, "Reload the snapshot")
+            import spec_inventory
+            try:
+                data = spec_inventory.original_pdf(self.state.project, params["document"])
+            except (KeyError, FileNotFoundError):
+                return self.error(404, "Original PDF unavailable")
+            except ValueError:
+                return self.error(409, "Original PDF changed or unavailable")
+            return self.send(data, mime="application/pdf")
         if static_path == "/api/v1/specification-inventory-job":
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=2)
             params = dict(pairs)

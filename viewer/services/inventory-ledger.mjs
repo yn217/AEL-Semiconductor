@@ -16,6 +16,30 @@ export function setupInventoryLedger(button,{request,snapshot}){
     const td=document.createElement('td')
     td.textContent=text??'—';row.append(td);return td
   }
+  function openPdf(id,page=1){
+    const tab=window.open('about:blank','_blank')
+    if(!tab){$('[data-job]').textContent='PDF表示には新しいタブを許可してください。';return}
+    tab.opener=null
+    tab.document.body.textContent='原本を確認中…'
+    const params=new URLSearchParams({snapshot:snapshot.snapshotId,document:id})
+    request('/api/v1/specification-inventory-original?'+params,{
+      headers:{'X-SAEL-Session':snapshot.session||''}})
+      .then(async response=>{
+        if(!response.ok)throw Error('原本が変更されたか、表示できません。台帳を再開してください。')
+        const blob=await response.blob(), url=URL.createObjectURL(blob)
+        if(tab.closed){URL.revokeObjectURL(url);return}
+        tab.location.replace(url+'#page='+page)
+        const cleanup=setInterval(()=>{
+          if(tab.closed){clearInterval(cleanup);URL.revokeObjectURL(url)}
+        },5000)
+      }).catch(error=>{tab.close();$('[data-job]').textContent=error.message})
+  }
+  function pdfButton(row,id,page,label){
+    const button=document.createElement('button')
+    button.textContent=label;button.onclick=()=>openPdf(id,page)
+    row.append(button)
+  }
+  let selectedFormat=null
   async function load(){
     active?.abort()
     const controller=active=new AbortController(), body=$('tbody')
@@ -42,8 +66,9 @@ export function setupInventoryLedger(button,{request,snapshot}){
         const row=document.createElement('tr'), td=cell(row,'')
         const open=document.createElement('button')
         open.textContent=doc.relativePath
-        open.onclick=()=>{documentId=doc.documentId;offset=0;load()}
+        open.onclick=()=>{documentId=doc.documentId;selectedFormat=doc.format;offset=0;load()}
         td.append(open)
+        if(doc.format==='pdf'&&doc.sha256)pdfButton(td,doc.documentId,1,'原本PDF')
         cell(row,[doc.revisionId,doc.format,doc.byteLength==null?null:doc.byteLength+' bytes'].filter(Boolean).join(' · '))
         cell(row,doc.status)
         cell(row,[...(doc.diagnostics||[]).map(d=>d.code),
@@ -52,7 +77,9 @@ export function setupInventoryLedger(button,{request,snapshot}){
       }
       for(const unit of data.units){
         const row=document.createElement('tr')
-        cell(row,'単位 '+unit.unit);cell(row,unit.processingKey?.slice(0,12))
+        const location=cell(row,'単位 '+unit.unit)
+        if(selectedFormat==='pdf')pdfButton(location,documentId,unit.unit,'原本ページ')
+        cell(row,unit.processingKey?.slice(0,12))
         cell(row,unit.status);cell(row,unit.note||unit.error);body.append(row)
       }
       $('[data-next]').disabled=next==null

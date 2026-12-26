@@ -66,6 +66,19 @@ def para(text):
 
 
 class InventoryTests(unittest.TestCase):
+    def test_original_pdf_checks_registered_hash(self):
+        path = self.root / "specs" / "original.pdf"
+        make_pdf(path, ["text", "image"])
+        report = self.run_inv()
+        shutil.copytree(self.root / "ledger", self.root / ".sael" / "inventory")
+        doc_id = self.doc(report, "original.pdf")["documentId"]
+        self.assertEqual(inv.original_pdf(self.root, doc_id), path.read_bytes())
+        path.write_bytes(path.read_bytes() + b"changed")
+        with self.assertRaises(ValueError):
+            inv.original_pdf(self.root, doc_id)
+        with self.assertRaises(KeyError):
+            inv.original_pdf(self.root, "UNKNOWN")
+
     def test_inventory_job_cancel_and_scope(self):
         entered = Event()
         def run_until_cancel(root, *, cancel_event, profile_id):

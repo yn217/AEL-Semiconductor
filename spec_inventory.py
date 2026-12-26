@@ -467,6 +467,24 @@ def inventory_page(root, document_id=None, offset=0, limit=100):
                 offset=offset, nextOffset=offset + limit if offset + limit < len(items) else None)
 
 
+def original_pdf(root, document_id):
+    """Return only the registered PDF revision, after verifying the original bytes."""
+    import security_confidentiality
+    manifest = read_inventory_manifest(root)
+    doc = next((d for d in (manifest or {}).get("documents", []) if d["documentId"] == document_id), None)
+    if not doc:
+        raise KeyError("unknown inventory document")
+    if doc.get("format") != "pdf" or not doc.get("sha256"):
+        raise ValueError("registered PDF required")
+    with security_confidentiality.open_checked(root, doc["relativePath"]) as stream:
+        data = stream.read(MAX_DOCUMENT + 1)
+    if len(data) > MAX_DOCUMENT:
+        raise ValueError("PDF exceeds viewer limit")
+    if hashlib.sha256(data).hexdigest() != doc["sha256"]:
+        raise ValueError("original changed; resume inventory first")
+    return data
+
+
 class InventoryJobs:
     """Bounded local jobs. The inventory ledger remains the resumable source of truth."""
     def __init__(self):
