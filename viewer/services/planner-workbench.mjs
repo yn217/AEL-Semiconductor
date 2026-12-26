@@ -254,6 +254,20 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<button data-gd-run>実行</button><p data-gd-status role="status"></p>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem"><section><strong>原文</strong><pre data-gd-source></pre></section>'+
     '<section><strong>正解・裁定</strong><pre data-gd-gold></pre></section></div><pre data-gd-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>SEC-031 Mutation Workbench</summary>'+
+    '<p>承認済み Golden 原文と型付き span から派生版を生成します。原本は変更しません。</p>'+
+    '<label>Plan ID <input data-mu-plan style="width:24rem"></label> '+
+    '<label>Mutation ID <input data-mu-id style="width:20rem"></label>'+
+    '<label>操作 JSON <textarea data-mu-json rows="6" style="width:100%">{}</textarea></label>'+
+    '<select data-mu-op><option value="catalog">演算子一覧</option><option value="history">履歴</option>'+
+    '<option value="plan">計画試算・保存</option><option value="step">次の生成バッチ</option><option value="page">候補一覧</option>'+
+    '<option value="detail">原文比較</option><option value="review-preview">審査試算</option><option value="review">審査保存</option>'+
+    '<option value="blind-set">盲検パッケージ</option><option value="differential-package">差分パッケージ</option>'+
+    '<option value="materialize">派生原文出力</option><option value="outcome-preview">検出裁定試算</option>'+
+    '<option value="outcome">検出裁定保存</option><option value="score">採点</option></select> '+
+    '<button data-mu-run>実行</button><p data-mu-status role="status"></p>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:.5rem"><section><strong>原文</strong><pre data-mu-before></pre></section>'+
+    '<section><strong>派生版</strong><pre data-mu-after></pre></section></div><pre data-mu-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -461,6 +475,28 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       }
       $('[data-gd-result]').textContent=JSON.stringify(r.case?{caseId:r.case.caseId}:r,null,2)
     }catch(e){$('[data-gd-status]').textContent=e.message}
+  }
+  let muPreview=null
+  for(const k of ['plan','id','json','op'])$('[data-mu-'+k+']').oninput=()=>{muPreview=null}
+  $('[data-mu-run]').onclick=async()=>{
+    try{
+      const op=$('[data-mu-op]').value,data=JSON.parse($('[data-mu-json]').value)
+      const payload={...data,planId:$('[data-mu-plan]').value.trim()||undefined,
+        mutationId:$('[data-mu-id]').value.trim()||undefined}
+      if(op==='plan'){
+        if(muPreview){payload.previewDigest=muPreview;muPreview=null}
+        const r=await graphRequest('mutation-plan',payload)
+        if(r.previewDigest){muPreview=r.previewDigest;$('[data-mu-status]').textContent='試算済み。再実行で保存します'}
+        else{$('[data-mu-status]').textContent='保存完了';$('[data-mu-plan]').value=r.planId}
+        $('[data-mu-result]').textContent=JSON.stringify(r,null,2);return
+      }
+      const r=await graphRequest('mutation-'+op,payload)
+      if(r.previewDigest){data.previewDigest=r.previewDigest;$('[data-mu-json]').value=JSON.stringify(data,null,2)}
+      if(r.before!==undefined)$('[data-mu-before]').textContent=r.before
+      if(r.after!==undefined)$('[data-mu-after]').textContent=r.after
+      $('[data-mu-status]').textContent='取得完了'
+      $('[data-mu-result]').textContent=JSON.stringify(r,null,2)
+    }catch(e){$('[data-mu-status]').textContent=e.message}
   }
   const covId=()=> $('[data-cov-id]').value.trim()
   function covRun(selector,fn){$(selector).onclick=async()=>{try{await fn()}catch(e){$('[data-cov-status]').textContent=e.message}}}

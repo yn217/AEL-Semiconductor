@@ -64,6 +64,8 @@ py-modules = [
   "golden_oracle",
   "golden_scale_fixture",
   "golden_workbench",
+  "mutation_workbench",
+  "structured_mutation",
   "semantic_graph_workbench", "combination_workbench", "sequence_plan", "sequence_workbench",
   "evidence_workbench",
   "negative_workbench",
