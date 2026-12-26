@@ -184,6 +184,51 @@ def _text_unit(text, **extra):
                  textSha256=hashlib.sha256(data).hexdigest(), **extra)
 
 
+def _markdown_units(stream, want, cancel_event=None):
+    """Hash requested LF-delimited blocks without loading the whole source."""
+    wanted = set(want)
+    if not wanted:
+        return
+    last_wanted = max(wanted)
+    number, first, last, chars, content = 1, 1, 0, 0, False
+    digest = hashlib.sha256()
+
+    def result():
+        return _unit("EXTRACTED" if content else "EMPTY_CONFIRMED", charCount=chars,
+                     textSha256=digest.hexdigest(), firstLine=first, lastLine=last)
+
+    for last, raw in enumerate(stream, 1):
+        if cancel_event is not None and cancel_event.is_set():
+            return
+        number = (last - 1) // MD_BLOCK_LINES + 1
+        if number > last_wanted:
+            return
+        if number in wanted:
+            # Match the inventory's LF line count and normalize CRLF to LF.
+            line = raw[:-1] if raw.endswith(b"\n") else raw
+            if raw.endswith(b"\r\n"):
+                line = line[:-1]
+            text = line.decode("utf-8", errors="replace")
+            if last != first:
+                digest.update(b"\n")
+                chars += 1
+            digest.update(text.encode("utf-8"))
+            chars += len(text)
+            content = content or bool(text.strip())
+        if last % MD_BLOCK_LINES == 0:
+            if number in wanted:
+                yield number, result()
+            if number == last_wanted:
+                return
+            first, chars, content = last + 1, 0, False
+            digest = hashlib.sha256()
+    if last == 0:
+        if 1 in wanted:
+            yield 1, result()
+    elif last % MD_BLOCK_LINES and number in wanted:
+        yield number, result()
+
+
 def process_units(root, doc, pending, cancel_event=None):
     """Yield (unit number, result) for requested 1-based unit numbers. One unit in memory at a time."""
     path, fmt, want = Path(root) / doc["relativePath"], doc["format"], sorted(pending)
@@ -221,14 +266,8 @@ def process_units(root, doc, pending, cancel_event=None):
                            for node in paragraphs[n - 1].iter())
             yield n, _text_unit(text)
     else:
-        with path.open("r", encoding="utf-8", errors="replace", newline="") as stream:
-            lines = stream.read().splitlines()
-        for n in want:
-            if cancel_event is not None and cancel_event.is_set():
-                return
-            first = (n - 1) * MD_BLOCK_LINES + 1
-            last = min(len(lines), n * MD_BLOCK_LINES)
-            yield n, _text_unit("\n".join(lines[first - 1:last]), firstLine=first, lastLine=last)
+        with path.open("rb") as stream:
+            yield from _markdown_units(stream, want, cancel_event)
 
 
 def verify_units(doc, results):

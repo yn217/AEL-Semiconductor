@@ -5,7 +5,6 @@ Nothing here interprets meaning. Anything that cannot be decomposed is kept as U
 import argparse
 from collections import Counter
 import hashlib
-import io
 import json
 import os
 from pathlib import Path
@@ -433,7 +432,7 @@ def _docx(b, data, diagnostics, view="FINAL"):
     def _docx_text_view(node):
         return _docx_text(node, original)
 
-    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+    with zipfile.ZipFile(data) as archive:
         names = archive.namelist()
         root_xml = _read_xml(archive, "word/document.xml", diagnostics)
         if root_xml is None:
@@ -914,7 +913,7 @@ def atomic_write(path, text):
 
 def _pdf(b, data, diagnostics, expected_units, store=None, cancel_event=None):
     from pypdf import PdfReader
-    reader = PdfReader(io.BytesIO(data))
+    reader = PdfReader(data)
     if reader.is_encrypted:
         raise ValueError("Encrypted PDF is unsupported")
     count = len(reader.pages)
@@ -1032,48 +1031,49 @@ def decompose(path, *, document_id="DOC-001", revision_id="REV-001", expected_ha
     fmt = path.suffix.lower().lstrip(".")
     fmt = "markdown" if fmt in ("md", "markdown") else fmt
     b = Builder()
-    failure = None
-    if path.stat().st_size > MAX_DOCUMENT:
-        failure, data = "DOCUMENT_TOO_LARGE", b""
-    else:
-        chunks, size = [], 0
-        with path.open("rb") as stream:
+    status = "DECOMPOSED"
+    source_text = None
+    store = None
+    from source_index import version
+    with path.open("rb") as stream:
+        stamp = version(os.fstat(stream.fileno()))
+        failure = "DOCUMENT_TOO_LARGE" if stamp[2] > MAX_DOCUMENT else None
+        digest_state, size = hashlib.sha256(), 0
+        if failure is None:
             while chunk := stream.read(1024 * 1024):
                 _check_cancel(cancel_event)
                 size += len(chunk)
                 if size > MAX_DOCUMENT:
                     raise ValueError("Document exceeds size limit")
-                chunks.append(chunk)
-        data = b"".join(chunks)
-        del chunks
-    digest = hashlib.sha256(data).hexdigest()
-    if expected_hash is not None and digest != expected_hash:
-        raise StaleSource("Source hash differs from the registered revision; decompose a new revision")
-    status = "DECOMPOSED"
-    source_text = None
-    store = None
-    if failure is None:
-        try:
-            if fmt == "markdown":
-                source_text = data.decode("utf-8")
-                if len(data) > MAX_TEXT:
-                    raise ValueError("Markdown exceeds limit")
-                _markdown(b, source_text, b.diagnostics, path.parent)
-            elif fmt == "docx":
-                _docx(b, data, b.diagnostics, tracked_view)
-            elif fmt == "pdf":
-                if out_dir is not None:
-                    settings = json.dumps(dict(units=expected_units), sort_keys=True)
-                    store = UnitStore(out_dir, hashlib.sha256(
-                        f"{digest}|{PARSER_VERSION}|{settings}".encode()).hexdigest())
-                _pdf(b, data, b.diagnostics, expected_units, store, cancel_event)
-            else:
-                failure = "UNSUPPORTED_FORMAT"
-        except DecompositionCancelled:
-            raise
-        except Exception as error:
-            failure = f"PARSE_FAILED:{type(error).__name__}"
-            b.diagnostics.append(dict(code="PARSE_FAILED", errorType=type(error).__name__, message=str(error)[:200]))
+                digest_state.update(chunk)
+        digest = digest_state.hexdigest()
+        if expected_hash is not None and digest != expected_hash:
+            raise StaleSource("Source hash differs from the registered revision; decompose a new revision")
+        stream.seek(0)
+        if failure is None:
+            try:
+                if fmt == "markdown":
+                    if size > MAX_TEXT:
+                        raise ValueError("Markdown exceeds limit")
+                    source_text = stream.read(MAX_TEXT + 1).decode("utf-8")
+                    _markdown(b, source_text, b.diagnostics, path.parent)
+                elif fmt == "docx":
+                    _docx(b, stream, b.diagnostics, tracked_view)
+                elif fmt == "pdf":
+                    if out_dir is not None:
+                        settings = json.dumps(dict(units=expected_units), sort_keys=True)
+                        store = UnitStore(out_dir, hashlib.sha256(
+                            f"{digest}|{PARSER_VERSION}|{settings}".encode()).hexdigest())
+                    _pdf(b, stream, b.diagnostics, expected_units, store, cancel_event)
+                else:
+                    failure = "UNSUPPORTED_FORMAT"
+            except DecompositionCancelled:
+                raise
+            except Exception as error:
+                failure = f"PARSE_FAILED:{type(error).__name__}"
+                b.diagnostics.append(dict(code="PARSE_FAILED", errorType=type(error).__name__, message=str(error)[:200]))
+        if version(os.fstat(stream.fileno())) != stamp or version(path.stat()) != stamp:
+            raise StaleSource("Source changed during decomposition; decompose a new revision")
     _check_cancel(cancel_event)
     if failure:
         b.elements.clear()
@@ -1081,7 +1081,7 @@ def decompose(path, *, document_id="DOC-001", revision_id="REV-001", expected_ha
         b.unknown(doc["localId"], dict(kind="document"), failure, "format:" + (fmt or "unknown"))
         status = "FAILED"
     manifest = dict(documentId=document_id, revisionId=revision_id, parserVersion=PARSER_VERSION,
-                    source=dict(name=path.name, hash=digest, format=fmt, size=len(data)),
+                    source=dict(name=path.name, hash=digest, format=fmt, size=size),
                     format=fmt, capabilities=CAPABILITIES.get(fmt, []), status=status,
                     elements=b.elements, diagnostics=b.diagnostics)
     if b.expected is not None and not failure:

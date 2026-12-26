@@ -66,6 +66,20 @@ def para(text):
 
 
 class InventoryTests(unittest.TestCase):
+    def test_markdown_streaming_sparse_blocks_and_cancel(self):
+        import io
+        count = inv.MD_BLOCK_LINES
+        raw = (b'first\r\n' * count + b'ignored\n' * count + '末尾\r\nlast'.encode())
+        result = dict(inv._markdown_units(io.BytesIO(raw), [1, 3]))
+        self.assertEqual(set(result), {1, 3})
+        self.assertEqual(result[1], inv._text_unit('\n'.join(['first'] * count), firstLine=1, lastLine=count))
+        self.assertEqual(result[3], inv._text_unit('末尾\nlast', firstLine=2 * count + 1, lastLine=2 * count + 2))
+        self.assertEqual(dict(inv._markdown_units(io.BytesIO(b''), [1]))[1],
+                         inv._text_unit('', firstLine=1, lastLine=0))
+        cancel = Event()
+        cancel.set()
+        self.assertEqual(list(inv._markdown_units(io.BytesIO(raw), [1], cancel)), [])
+
     def test_original_pdf_checks_registered_hash(self):
         path = self.root / "specs" / "original.pdf"
         make_pdf(path, ["text", "image"])

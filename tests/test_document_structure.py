@@ -241,6 +241,21 @@ class DocxTests(unittest.TestCase):
 
 
 class PdfTests(unittest.TestCase):
+    def test_pdf_stream_and_changed_source_rejected(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'source.pdf'
+            make_pdf(path, ['Requirement'])
+            parse = ds._pdf
+            def change_after_parse(builder, stream, *args):
+                self.assertTrue(stream.seekable())
+                result = parse(builder, stream, *args)
+                with path.open('ab') as output:
+                    output.write(b'\n')
+                return result
+            with patch.object(ds, '_pdf', side_effect=change_after_parse):
+                with self.assertRaises(ds.StaleSource):
+                    ds.decompose(path)
+
     def test_cancel_preserves_confirmed_pages_without_publishing_manifest(self):
         with TemporaryDirectory() as tmp:
             path, out = Path(tmp) / "s.pdf", Path(tmp) / "cache"
