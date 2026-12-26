@@ -169,6 +169,14 @@ def main():
                 expect(dialog.locator("[data-status]")).to_contain_text("保存しました")
                 assert hashlib.sha256(source.read_bytes()).hexdigest() == digest
                 assert list((project / ".sael/requirements").rglob("REQ-MANUAL-TEST.json"))
+                if os.environ.get("SAEL_UI_EVIDENCE"):
+                    page.screenshot(path=evidence / 'saved-continuation-dark.png')
+                    page.locator('#theme').evaluate('button => button.click()')
+                    page.screenshot(path=evidence / 'saved-continuation-light.png')
+                    page.locator('#theme').evaluate('button => button.click()')
+                dialog.locator('[data-next-source]').click()
+                expect(page.locator('#notice')).to_contain_text('原文の続きに移動しました', timeout=60000)
+                assert page.evaluate("sessionStorage.getItem('sael:manual-requirement-continuation:v1')") is None
             finally:
                 browser.close()
                 server.shutdown()

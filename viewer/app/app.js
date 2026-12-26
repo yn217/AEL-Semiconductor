@@ -6493,6 +6493,17 @@ window.addEventListener('sael:open-source-pair',event=>{
 })
 document.documentElement.dataset.indexReady='true'
 window.dispatchEvent(new Event('sael:index-ready'))
+try{
+  if(sessionStorage.getItem('sael:manual-requirement-continuation:v1')){
+    const {takeManualSourceContinuation}=await import('../features/gap-review/manual-requirement.mjs')
+    const continuation=takeManualSourceContinuation(snapshot,db)
+    if(continuation?.error)$('notice').textContent=continuation.error
+    else if(continuation){
+      specTabs.openFile(continuation.artifactId,continuation.line)
+      $('notice').textContent='原文の続きに移動しました。次の要求範囲を選択してください。'
+    }
+  }
+}catch{$('notice').textContent='原文の続きに移動できませんでした。仕様を選択してください。'}
 if(linkState.get('rev')===snapshot.snapshotId&&linkState.get('pin')){
   const pinId=linkState.get('pin'), initial=current.id
   ;(async()=>{

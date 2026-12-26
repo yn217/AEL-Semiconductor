@@ -4,6 +4,22 @@ import {createDraftHistory} from './draft-history.mjs'
 import {formatStatement,parseStatement} from './statement-conversion.mjs'
 import {draftRecovery,previousDrafts,submissionRecovery,submissionFingerprint,checkSubmission} from './session-draft.mjs'
 
+const continuationKey='sael:manual-requirement-continuation:v1'
+export function takeManualSourceContinuation(snapshot,store,storage=window.sessionStorage){
+  let value
+  try{
+    const raw=storage.getItem(continuationKey)
+    if(!raw)return null
+    storage.removeItem(continuationKey);value=JSON.parse(raw)
+  }catch{return null}
+  if(value.projectId!==snapshot.projectId||value.profileId!==snapshot.profileId)return null
+  const file=store.get(value.artifactId)
+  if(snapshot.snapshotId===value.snapshotId||file?.artifactKind!=='spec'||file.hash!==value.hash||
+      !Number.isSafeInteger(value.line)||value.line<1)
+    return {error:'保存前の版または原文が変わりました。仕様の位置を確認してください。'}
+  return {artifactId:file.id,line:value.line}
+}
+
 export function setupFirstRequirement(snapshot,store){
   const panel=document.createElement('form')
   panel.innerHTML='<h3>最初の要求を登録</h3><p>仕様成果物と原文の行・列を指定してください。</p>'+
@@ -19,7 +35,6 @@ export function setupFirstRequirement(snapshot,store){
     try{await openManualRequirement(snapshot,store.get(select.value),panel.elements.range.value,store)}
     catch(error){panel.querySelector('[role=alert]').textContent=error.message}
   }
-  window.addEventListener('sael:draft-saved',()=>location.reload(),{once:true})
 }
 
 export async function openManualRequirement(snapshot,file,range,store){
@@ -74,6 +89,8 @@ export async function openManualRequirement(snapshot,file,range,store){
     <button type="button" data-check-submission hidden>保存状態を確認</button>
     <button type="button" data-reset-submission hidden>同じ要求 ID で入力を修正</button>
     <p role="alert" data-status></p>
+    <section data-saved-actions hidden><button type="button" data-reload>新版を開く</button>
+      <button type="button" data-next-source>原文の続きから次の要求へ</button></section>
   </form>`
   document.body.append(dialog)
   const find=s=>dialog.querySelector(s), form=find('form')
@@ -419,6 +436,17 @@ export async function openManualRequirement(snapshot,file,range,store){
     find('[data-status]').textContent='草案を保存しました。新版を開いてください。'
     ready=false;saved=true;clearTimeout(timer);recovery.clear();submission.clear();pendingSubmission=null
     checkButton.hidden=true
+    for(const control of form.querySelectorAll('input,textarea,select,button'))
+      if(!control.matches('[data-close],[data-reload],[data-next-source]'))control.disabled=true
+    find('[data-saved-actions]').hidden=false
+    find('[data-reload]').onclick=()=>location.reload()
+    find('[data-next-source]').onclick=()=>{
+      try{
+        sessionStorage.setItem(continuationKey,JSON.stringify({projectId:snapshot.projectId,profileId:snapshot.profileId,
+          snapshotId:snapshot.snapshotId,artifactId:file.id,hash:file.hash,line:endLine+1}))
+        location.reload()
+      }catch{find('[data-status]').textContent='位置を保持できません。新版を開いて原文を選択してください。'}
+    }
     window.dispatchEvent(new Event('sael:draft-saved'))
   }
   async function reconcile(){
