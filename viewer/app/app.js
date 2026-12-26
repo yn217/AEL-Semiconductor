@@ -3419,6 +3419,7 @@ let evidencePaneRequest=null
 const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
   stale:'旧版',demo:'DEMO',multiple:'複数実行'}
 const compareEvidenceCache=new Map()
+const evidenceRunSelections=new WeakMap()
 const inlineEvidenceRequests=new WeakMap()
 const comparePanel=$('compare-patterns'), compareToggle=$('compare-pattern-toggle')
 async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicated=false,inline=false,statusFilter=null){
@@ -3451,6 +3452,35 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     title.textContent='実行証跡 · '+(labels[data.state]||data.state)
     container.dataset.evidenceKey=[pattern,checkpoint].join('/')
     container.replaceChildren(title)
+    const selectionKey=JSON.stringify([pattern,checkpoint])
+    let selection=evidenceRunSelections.get(container)
+    if(selection?.key!==selectionKey){selection={key:selectionKey,runs:new Map()};evidenceRunSelections.set(container,selection)}
+    const comparison=document.createElement('section')
+    comparison.setAttribute('aria-label','実行条件比較')
+    const choices=document.createElement('div'), comparisonTable=document.createElement('div')
+    comparison.append(choices,comparisonTable);container.append(comparison)
+    function renderRunComparison(){
+      choices.replaceChildren();comparisonTable.replaceChildren()
+      for(const [id,run] of selection.runs){
+        const remove=document.createElement('button');remove.type='button';remove.textContent=run.runId+' ×'
+        remove.onclick=()=>{selection.runs.delete(id);renderRunComparison();for(const button of container.querySelectorAll('[data-run-compare]'))button.setAttribute('aria-pressed',String(selection.runs.has(button.dataset.runCompare)))}
+        choices.append(remove)
+      }
+      if(selection.runs.size!==2){comparisonTable.textContent='比較する Run を2件選択してください。';return}
+      const [a,b]=selection.runs.values(), table=document.createElement('table')
+      const appendRow=(values,heading=false)=>{
+        const tr=document.createElement('tr')
+        for(const value of values){const td=document.createElement(heading?'th':'td');td.textContent=value;td.style.overflowWrap='anywhere';tr.append(td)}
+        table.append(tr)
+      }
+      appendRow(['項目',a.runId,b.runId,'比較'],true)
+      const fields=['profileId','seed','specDigest','rtlDigest','testDigest','traceDigest','profileDigest','commandDigest']
+      const value=(run,key)=>run.manifest?.[key]??run.manifest?.inputs?.[key]
+      for(const field of fields){const left=value(a,field),right=value(b,field);appendRow([field,left??'未記録',right??'未記録',left==null||right==null?'不明':left===right?'一致':'変更'])}
+      appendRow(['記録結果',labels[a.status]||a.status,labels[b.status]||b.status,'個別結果'])
+      comparisonTable.append(table)
+    }
+    renderRunComparison()
     const pageSummary=document.createElement('p')
     pageSummary.textContent='FAIL 記録 '+(data.failureCount??data.items.filter(item=>item.status==='fail').length)+
       ' 件 · 全 '+(data.allCount??data.total)+' 件 · 版と実行結果は個別に確認してください。'
@@ -3462,6 +3492,15 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
       row.textContent=item.runId+' · '+(item.provenance==='synthetic'?'DEMO':freshness[item.freshness]||item.freshness)+' · '+
         (labels[item.status]||item.status)+' · '+(commandChecks[item.commandCheck]||'コマンド未照合')+' · '+item.reason
       row.title='コマンド記録の内容を照合します。実行主体や実行事実の認証は行いません。'
+      const compare=document.createElement('button');compare.type='button';compare.textContent='比較対象'
+      compare.dataset.runCompare=item.recordId;compare.setAttribute('aria-pressed',String(selection.runs.has(item.recordId)))
+      compare.onclick=()=>{
+        if(selection.runs.has(item.recordId))selection.runs.delete(item.recordId)
+        else{if(selection.runs.size===2)selection.runs.delete(selection.runs.keys().next().value);selection.runs.set(item.recordId,item)}
+        for(const button of container.querySelectorAll('[data-run-compare]'))button.setAttribute('aria-pressed',String(selection.runs.has(button.dataset.runCompare)))
+        renderRunComparison()
+      }
+      row.append(' ',compare)
       const warningLabels={synthetic_pass:'合成データの PASS',noncurrent_pass:'現行版以外の PASS',
         command_unverified:'コマンド記録未照合'}
       if(item.warnings?.length){
