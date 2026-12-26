@@ -159,11 +159,13 @@ class At03UnknownVsZeroVsNotApplicable(unittest.TestCase):
 
 
 class At04GuiNavigation(unittest.TestCase):
-    @unittest.expectedFailure
     def test_viewer_has_a_configuration_view(self):
-        text = "".join(p.read_text(encoding="utf-8", errors="replace") for p in (ROOT / "viewer").rglob("*.js"))
-        self.assertTrue("ConfigurationProfile" in text or "VariantResult" in text,
-                        "NOT IMPLEMENTED: no configuration/parameter view in viewer (docs/44 section 5)")
+        app = (ROOT / "viewer/app/app.js").read_text(encoding="utf-8")
+        view = (ROOT / "viewer/features/contracts/configuration-contract.mjs").read_text(encoding="utf-8")
+        self.assertIn("configuration-contract.mjs", app)
+        self.assertIn("setupConfigurationContract(configurationButton", app)
+        self.assertIn("/api/configuration-diff/", view)
+        self.assertIn("configurationRows(result)", view)
 
     def test_serve_exposes_a_configuration_endpoint(self):
         text = (ROOT / "src/sael/server/app.py").read_text(encoding="utf-8")
