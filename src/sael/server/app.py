@@ -771,6 +771,7 @@ class State:
         self.impact_report_lock = threading.Lock()
         self.verification_inventory_lock = threading.Lock()
         self.verification_inventories = OrderedDict()
+        self.registered_coverage_indexes = OrderedDict()
         self.impact_reports = OrderedDict()
         self.impact_builds = {}
         self.impact_build_slots = threading.BoundedSemaphore(2)
@@ -3583,6 +3584,28 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.error(400, "Invalid preview offset")
             return self.send(encode(dict(line=line, column=column)))
+        if request_url.path == "/api/v1/registered-coverage":
+            import registered_coverage as coverage
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+            params = dict(pairs)
+            offset = params.get("offset", "0")
+            if (len(params) != len(pairs) or set(params) - {"snapshot", "offset", "gaps"}
+                    or not re.fullmatch(r"[0-9]{1,10}", offset) or int(offset) > 10**9
+                    or params.get("gaps", "0") not in {"0", "1"}):
+                return self.error(400, "Invalid coverage page")
+            model = self.state.versions[0] if self.state.versions else None
+            if not model or model.snapshot_id != params.get("snapshot"):
+                return self.error(409, "Snapshot changed")
+            key = model.snapshot_id, model.profile
+            with self.state.verification_inventory_lock:
+                index = self.state.registered_coverage_indexes.get(key)
+                if index is None:
+                    index = coverage.build(model)
+                    self.state.registered_coverage_indexes[key] = index
+                    while len(self.state.registered_coverage_indexes) > 2:
+                        self.state.registered_coverage_indexes.popitem(last=False)
+            return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile,
+                data=coverage.page(index, int(offset), params.get("gaps") == "1"))))
         if request_url.path == "/api/v1/verification-source-inventory":
             import verification_source_inventory as inventory
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)

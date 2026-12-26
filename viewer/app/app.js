@@ -2117,6 +2117,7 @@ bindLazyButton(planButton,async()=>{
   }})
 })
 inventoryButton.textContent='原文棚卸し'
+$('decision-preview-open').before(inventoryButton)
 const ingestButton=document.createElement('button')
 ingestButton.textContent='仕様書取り込み台帳'
 inventoryButton.before(ingestButton)
@@ -2173,7 +2174,12 @@ bindLazyButton(sourceMapButton,async()=>{
 },error=>{$('notice').textContent=error.message})
 bindLazyButton(dashboardButton,async()=>{
   const {setupCoverageDashboard}=await import('../services/coverage-dashboard.mjs')
-  setupCoverageDashboard(dashboardButton,{request:fetch,snapshot})
+  setupCoverageDashboard(dashboardButton,{request:fetch,snapshot,openRequirement:async id=>{
+    try{
+      if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id,new AbortController().signal)
+      await openCatalogItem(id)
+    }catch(error){$('notice').textContent=error.message}
+  }})
 },error=>{$('notice').textContent=error.message})
 bindLazyButton(plannerButton,async()=>{
   const {setupPlannerWorkbench}=await import('../services/planner-workbench.mjs')
@@ -2204,7 +2210,6 @@ bindLazyButton(ingestButton,async()=>{
   setupInventoryLedger(ingestButton,{request:fetch,snapshot})
 },error=>{$('notice').textContent=error.message})
 inventoryButton.hidden=!files.some(file=>file.artifactKind==='spec')
-$('decision-preview-open').before(inventoryButton)
 bindLazyButton(inventoryButton,async()=>{
   const {setupSourceInventory}=await import('../services/source-inventory.mjs')
   setupSourceInventory(inventoryButton,{request:fetch,snapshot,files})

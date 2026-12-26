@@ -1,4 +1,4 @@
-export function setupCoverageDashboard(button,{request,snapshot}){
+export function setupCoverageDashboard(button,{request,snapshot,openRequirement=()=>{}}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
   dialog.style.cssText='width:min(1200px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
@@ -7,7 +7,7 @@ export function setupCoverageDashboard(button,{request,snapshot}){
     '<p>指標ごとの期待集合を表示します。総合完成度は算出しません。</p>'+
     '<label>対象範囲 <select data-scope></select></label> <button data-refresh>更新</button>'+
     '<p data-context></p><nav><button data-overview>指標一覧</button> <button data-matrix>章・観点マトリクス</button> '+
-    '<button data-gates>Completion Gate</button> <button data-back>戻る</button></nav>'+
+    '<button data-registered>登録義務の網羅性</button> <button data-gates>Completion Gate</button> <button data-back>戻る</button></nav>'+
     '<p role="status" data-status></p><section data-content></section>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s), content=$('[data-content]'), status=$('[data-status]'), scope=$('[data-scope]')
@@ -97,6 +97,23 @@ export function setupCoverageDashboard(button,{request,snapshot}){
     status.textContent='取得中…';content.replaceChildren()
     $('[data-back]').disabled=!history.length
     try{
+      if(state.mode==='registered'){
+        const q=new URLSearchParams({snapshot:snapshot.snapshotId,offset:String(state.offset||0),gaps:state.gaps?'1':'0'})
+        const response=await request('/api/v1/registered-coverage?'+q,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+        if(!response.ok)throw Error('登録義務を取得できません ('+response.status+')')
+        const result=await response.json();if(id!==generation)return
+        const data=result.data
+        status.textContent='登録済み義務のみ · '+data.total+' 件 / applicable '+data.applicable+' · その他 '+data.other
+        const labels={patterns:'計画リンク',sourceLinks:'実装関連',currentRuns:'現行実行記録',recordedPass:'PASS 記録あり'}
+        for(const [key,label] of Object.entries(labels))content.append(el('p',label+' '+data.counts[key]+'/'+data.applicable))
+        content.append(el('p','PASS 記録ありは義務の承認や全実行の成功を示しません。'))
+        content.append(action(state.gaps?'全義務を表示':'残件のみ',()=>{state.gaps=!state.gaps;state.offset=0;load()}))
+        const links=(r,k)=>r[k].join(', ')+(r.linkCounts[k]>r[k].length?' … ('+r.linkCounts[k]+' 件)':'')||'—'
+        content.append(table(['義務','要求','適用','計画','実装関連','現行実行','PASS 記録'],data.items.map(r=>[
+          r.id,r.requirementId?action(r.requirementId,()=>{dialog.close();openRequirement(r.requirementId)}):'—',r.applicability,
+          links(r,'patterns'),links(r,'sourceLinks'),links(r,'currentRuns'),links(r,'recordedPass')])))
+        pager(data.next);return
+      }
       if(!scope.options.length){
         const list=await api('overview',{},signal);if(id!==generation)return
         for(const s of list.scopes){const o=el('option',s.scopeId);o.value=s.scopeId;scope.append(o)}
@@ -165,6 +182,7 @@ export function setupCoverageDashboard(button,{request,snapshot}){
   $('[data-close]').onclick=()=>dialog.close()
   dialog.addEventListener('close',()=>{generation++;controller?.abort()})
   $('[data-overview]').onclick=()=>navigate({mode:'overview'})
+  $('[data-registered]').onclick=()=>navigate({mode:'registered',offset:0,gaps:true})
   $('[data-gates]').onclick=()=>navigate({mode:'gates'})
   $('[data-matrix]').onclick=()=>{if(state.sid)navigate({mode:'matrix',sid:state.sid,offset:0});else status.textContent='指標一覧の「行列」から対象を選択してください。'}
   $('[data-back]').onclick=()=>{if(history.length){state=history.pop();load()}}
