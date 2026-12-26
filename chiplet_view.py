@@ -34,7 +34,8 @@ def compare_endpoints(link):
 
 def link_state(link, rules):
     """Link active and accept permission are separate; accept comes only from the matching TrainingRule."""
-    rule = next((r for r in rules or [] if r.get("state") == link.get("trainingState")), None)
+    matches = [r for r in rules or [] if isinstance(r, dict) and r.get("state") == link.get("trainingState")]
+    rule = matches[0] if len(matches) == 1 and link.get("trainingState") is not None else None
     accept = rule.get("acceptAllowed") if rule else None
     recovery = rule.get("recovery") if rule else None
     return dict(linkId=link.get("id"), active=_val(link.get("active")), trainingState=_val(link.get("trainingState")),
@@ -44,7 +45,7 @@ def link_state(link, rules):
 def lane_table(link):
     rows = [dict(id=l.get("id"), width=_val(l.get("width")), status=_val(l.get("status")),
                  repairMapping=_val(l.get("repairMapping"))) for l in link.get("lanes") or []]
-    widths_known = bool(rows) and all(_is_num(r["width"]) for r in rows)
+    widths_known = bool(rows) and all(_is_num(r["width"]) and r["width"] > 0 for r in rows)
     total = sum(r["width"] for r in rows) if widths_known else UNKNOWN
     ends = link.get("endpoints") or []
     declared = ends[0].get("width") if ends and isinstance(ends[0], dict) else None
@@ -56,16 +57,33 @@ def lane_table(link):
 
 
 def compare_logs(left, right):
-    other = {e.get("id"): e for e in right or []}
+    # Duplicate IDs cannot be paired uniquely, and absent values cannot match.
+    def index(log):
+        out = {}
+        for entry in log or []:
+            if not isinstance(entry, dict) or entry.get("id") is None:
+                continue
+            out.setdefault(entry["id"], []).append(entry)
+        return out
+    left_by, right_by = index(left), index(right)
     seen, rows = set(), []
     for e in left or []:
-        o = other.get(e.get("id"))
+        if not isinstance(e, dict):
+            continue
+        matches = right_by.get(e.get("id"), [])
+        o = matches[0] if len(matches) == 1 else None
         seen.add(e.get("id"))
+        uncertain = e.get("id") is None or len(left_by.get(e.get("id"), [])) > 1 or len(matches) > 1
+        uncertain |= o is not None and ("value" not in e or "value" not in o)
         rows.append(dict(id=e.get("id"), left=e, right=o,
-                         result="missing-right" if o is None else ("match" if e.get("value") == o.get("value") else "mismatch")))
+                         result=UNKNOWN if uncertain else "missing-right" if o is None else
+                         ("match" if type(e["value"]) is type(o["value"]) and e["value"] == o["value"] else "mismatch")))
     for e in right or []:
+        if not isinstance(e, dict):
+            continue
         if e.get("id") not in seen:
-            rows.append(dict(id=e.get("id"), left=None, right=e, result="missing-left"))
+            rows.append(dict(id=e.get("id"), left=None, right=e,
+                             result=UNKNOWN if e.get("id") is None or len(right_by.get(e.get("id"), [])) > 1 else "missing-left"))
     return rows
 
 

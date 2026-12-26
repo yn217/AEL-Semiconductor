@@ -28,6 +28,14 @@ def rows(link):
 
 
 class Judgement(unittest.TestCase):
+    def test_ambiguous_training_and_log_ids_are_unknown(self):
+        state = cv.link_state(dict(trainingState="A", active=True),
+                              [dict(state="A", acceptAllowed=True), dict(state="A", acceptAllowed=False)])
+        self.assertEqual(state["acceptAllowed"], U)
+        self.assertEqual(cv.compare_logs([dict(id="x", value=1)], [dict(id="x", value=1), dict(id="x", value=2)])[0]["result"], U)
+        self.assertEqual(cv.compare_logs([dict(id="x")], [dict(id="x")])[0]["result"], U)
+        self.assertEqual(cv.lane_table(dict(lanes=[dict(width=-1, status="ok")]))["totalWidth"], U)
+
     def test_endpoint_match_mismatch_unknown_and_zero(self):
         link = dict(id="L", endpoints=[dict(width=16, payloadFormat="f", creditUnit=4), dict(width=16, payloadFormat="f", creditUnit=8)])
         self.assertEqual(rows(link), dict(width="match", payloadFormat="match", creditUnit="mismatch", clockRelation=U))
