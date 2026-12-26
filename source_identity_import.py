@@ -2,14 +2,39 @@
 import argparse
 import hashlib
 import json
+import os
 from collections import defaultdict
+from functools import lru_cache
 from pathlib import Path
 
 from source_identity import Conflict, SourceLedger, element, manifest_digest
+from source_index import version
+
+
+def stable_source_hash(path):
+    """Hash the actual open file and reject replacement or mutation while reading."""
+    digest = hashlib.sha256()
+    with path.open('rb') as stream:
+        stamp = version(os.fstat(stream.fileno()))
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            digest.update(chunk)
+        if version(os.fstat(stream.fileno())) != stamp or version(path.stat()) != stamp:
+            raise Conflict('source changed while hashing; re-preview')
+    return digest.hexdigest()
 
 
 def structure_elements(manifest):
     """Translate parser anchors without treating positions as stable identities."""
+    by_id = {item['localId']: item for item in manifest['elements']}
+    @lru_cache(maxsize=None)
+    def context_ref(local):
+        item = by_id.get(local)
+        if item is None:
+            return ['UNRESOLVED_REFERENCE']
+        text_hash = hashlib.sha256((item.get('text') or '').encode('utf8')).hexdigest()
+        return [item['kind'], text_hash, item.get('imageHash'),
+                item.get('target') if item.get('kind') == 'REFERENCE' else None]
+
     siblings = defaultdict(list)
     for item in manifest['elements']:
         siblings[item.get('parentLocalId')].append(item['localId'])
@@ -22,14 +47,31 @@ def structure_elements(manifest):
         local, kind = item['localId'], item['kind']
         text = item.get('text') or ''
         content_hash = item.get('imageHash') if kind == 'FIGURE' else None
-        if not text and not content_hash and kind != 'DOCUMENT':
+        if (kind == 'FIGURE' and not content_hash) or (not text and not content_hash and kind != 'DOCUMENT'):
             # Unidentified non-text anchors must not match across revisions by emptiness.
             seed = [manifest['revisionId'], local, kind]
             content_hash = hashlib.sha256(json.dumps(seed).encode()).hexdigest()
         prev, following = neighbors[local]
+        refs = list(item.get('contextRefs') or [])
+        parent = by_id.get(item.get('parentLocalId'), {})
+        if kind == 'TABLE_CELL' and parent.get('kind') == 'TABLE_ROW':
+            refs += parent.get('contextRefs') or []
+        context = {}
+        if kind == 'FIGURE' and text:
+            context['figureText'] = hashlib.sha256(text.encode('utf8')).hexdigest()
+        if refs:
+            context['references'] = [context_ref(ref) for ref in dict.fromkeys(refs)]
+        if item.get('targetCandidates'):
+            context['targets'] = [context_ref(ref) for ref in item['targetCandidates']]
+        for field in ('columnHeader', 'refKind', 'target', 'targetMode', 'alt'):
+            if item.get(field) is not None:
+                context[field] = item[field]
+        span = item.get('span')
+        if span is None and ('rowSpan' in item or 'colSpan' in item):
+            span = (item.get('rowSpan', 1), item.get('colSpan', 1))
         result.append(element(local, kind, text, item['locator'], parent=item.get('parentLocalId'),
                               prev=prev, next=following, content_hash=content_hash,
-                              span=item.get('span')))
+                              context=context, span=span))
     return result
 
 
@@ -45,11 +87,8 @@ def main():
     if bool(args.old_revision) != bool(args.old_manifest_digest):
         parser.error('both old revision and old manifest digest are required together')
     manifest = json.loads(args.manifest.read_text(encoding='utf8'))
-    digest = hashlib.sha256()
-    with args.source.open('rb') as stream:
-        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
-            digest.update(chunk)
-    if digest.hexdigest() != manifest['source']['hash']:
+    digest = stable_source_hash(args.source)
+    if digest != manifest['source']['hash']:
         parser.error('source hash does not match manifest')
     elements = structure_elements(manifest)
     revision = (manifest['revisionId'], manifest_digest(elements))
@@ -63,9 +102,9 @@ def main():
         if old is None and store.db.execute(
                 'SELECT 1 FROM revisions WHERE document_id=? LIMIT 1', (doc,)).fetchone():
             raise Conflict('existing document requires an explicit old revision and manifest digest')
-        preview = store.preview(doc, revision, elements, digest.hexdigest(), old)
+        preview = store.preview(doc, revision, elements, digest, old)
         if args.commit:
-            store.commit(preview, elements, digest.hexdigest(), parser_digest=manifest['parserVersion'],
+            store.commit(preview, elements, lambda: stable_source_hash(args.source), parser_digest=manifest['parserVersion'],
                          actor='source-identity-import')
         print(json.dumps(dict(committed=args.commit, revision=revision, summary=preview['summary'])))
     finally:

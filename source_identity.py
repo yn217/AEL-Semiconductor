@@ -445,12 +445,12 @@ class SourceLedger:
 
     def commit(self, preview, new_elements, current_source_hash, parser_digest="", decisions=None, actor="system", now=None,
                max_candidates=MAX_CANDIDATES):
-        """Atomically apply a preview. decisions: {entry_index: 'confirm'|'register_new'|'revive:<SRC>'}; others stay pending."""
+        """Apply a preview atomically. A hash callback rechecks the source immediately before commit."""
         decisions = decisions or {}
         now = time.time() if now is None else now
         doc, new_rev, old_rev = preview["documentId"], tuple(preview["newRevision"]), preview["oldRevision"]
         old_rev = tuple(old_rev) if old_rev else None
-        if current_source_hash != preview["newSourceHash"]:
+        if not callable(current_source_hash) and current_source_hash != preview["newSourceHash"]:
             raise Conflict("source changed since preview; re-preview")
         db = self.db
         db.execute("BEGIN IMMEDIATE")
@@ -548,6 +548,8 @@ class SourceLedger:
                            (occ[e["local_id"]], doc, new_rev[0], new_rev[1], e["local_id"], source_of.get(e["local_id"]), e["kind"],
                             json.dumps(e["locator"], sort_keys=True), e["content_hash"], e["norm_hash"], e["parent"], e["prev"],
                             e["next"], e["key"], e["context_hash"], e["text"]))
+            if callable(current_source_hash) and current_source_hash() != preview["newSourceHash"]:
+                raise Conflict("source changed since preview; re-preview")
             db.execute("COMMIT")
         except BaseException:
             if db.in_transaction:
@@ -606,15 +608,25 @@ class SourceLedger:
     def link_anchor(self, anchor_id, occurrence_id):
         self.db.execute("INSERT OR IGNORE INTO anchor_links VALUES(?,?)", (anchor_id, occurrence_id))
 
-    def resolve_anchor(self, anchor_id, target_revision=None):
+    def resolve_anchor(self, anchor_id, target_revision=None, *, origin_revision=None):
         """Old revision text stays reproducible; moving to a target revision is explicit and may return candidates."""
-        rows = self.db.execute("SELECT o.* FROM anchor_links a JOIN occurrences o ON o.occurrence_id=a.occurrence_id WHERE a.anchor_id=?",
-                               (anchor_id,)).fetchall()
+        sql = "SELECT o.* FROM anchor_links a JOIN occurrences o ON o.occurrence_id=a.occurrence_id WHERE a.anchor_id=?"
+        args = [anchor_id]
+        if origin_revision is not None:
+            sql += " AND o.revision_id=? AND o.manifest_digest=?"
+            args.extend(origin_revision)
+        rows = self.db.execute(sql + " ORDER BY o.revision_id,o.manifest_digest,o.occurrence_id", args).fetchall()
         if not rows:
             raise KeyError(anchor_id)
+        def describe(row):
+            return dict(occurrenceId=row["occurrence_id"], revisionId=row["revision_id"],
+                        manifestDigest=row["manifest_digest"], locator=json.loads(row["locator"]),
+                        contentHash=row["content_hash"])
+        if len(rows) != 1:
+            return dict(anchorId=anchor_id, status="AMBIGUOUS_ORIGIN", originCandidates=[describe(r) for r in rows],
+                        inheritsVerification=False)
         origin = rows[0]
-        result = dict(anchorId=anchor_id, origin=dict(occurrenceId=origin["occurrence_id"], revisionId=origin["revision_id"],
-                      locator=json.loads(origin["locator"]), contentHash=origin["content_hash"]), sourceId=origin["source_id"])
+        result = dict(anchorId=anchor_id, origin=describe(origin), sourceId=origin["source_id"])
         if target_revision is None:
             return result
         if origin["source_id"] is None:
@@ -626,9 +638,11 @@ class SourceLedger:
             changed = h["content_hash"] != origin["content_hash"] or h["context_hash"] != origin["context_hash"]
             return dict(result, status="RESOLVED", current=dict(occurrenceId=h["occurrence_id"], locator=json.loads(h["locator"])),
                         needsReevaluation=changed, inheritsVerification=False)
-        pend = self.db.execute("SELECT l.to_occurrence FROM lineage l WHERE l.from_occurrence=? AND l.decision IN ('PROPOSED','AUTO_CONFIRMED','HUMAN_CONFIRMED')",
-                               (origin["occurrence_id"],)).fetchall()
-        cands = [r["to_occurrence"] for r in pend if r["to_occurrence"]]
+        pend = self.db.execute("SELECT DISTINCT l.to_occurrence FROM lineage l JOIN occurrences t ON t.occurrence_id=l.to_occurrence "
+                               "WHERE l.from_occurrence=? AND t.revision_id=? AND t.manifest_digest=? "
+                               "AND l.decision IN ('PROPOSED','AUTO_CONFIRMED','HUMAN_CONFIRMED') ORDER BY l.to_occurrence",
+                               (origin["occurrence_id"], *target_revision)).fetchall()
+        cands = [r["to_occurrence"] for r in pend]
         return dict(result, status="UNRESOLVED", candidates=cands, inheritsVerification=False)
 
     def reevaluation_targets(self, document_id, revision):

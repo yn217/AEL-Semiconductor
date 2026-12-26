@@ -238,6 +238,50 @@ class TableAndIdentityTest(unittest.TestCase):
 
 
 class LedgerTest(unittest.TestCase):
+    def test_source_rechecked_inside_transaction_before_commit(self):
+        f = Fixture(self)
+        elements = doc(self.rows)
+        preview = f.ledger.preview('DOC-1', ('REV-A', key(elements)), elements, 'original')
+        with self.assertRaises(Conflict):
+            f.ledger.commit(preview, elements, lambda: 'changed')
+        for table in ('revisions', 'sources', 'occurrences', 'lineage'):
+            self.assertEqual(f.ledger.db.execute('SELECT count(*) FROM ' + table).fetchone()[0], 0)
+        self.assertFalse(f.ledger.db.in_transaction)
+
+    def test_anchor_origin_and_candidates_are_revision_scoped(self):
+        f = Fixture(self)
+        ra, _ = f.commit('REV-A', doc(self.rows))
+        sid = f.ledger.db.execute("SELECT source_id FROM occurrences WHERE revision_id='REV-A' AND local_id='P1'").fetchone()[0]
+        a = f.ledger.occurrence(sid, *ra)
+        f.ledger.link_anchor('ANC-MULTI', a['occurrence_id'])
+        rb, _ = f.commit('REV-B', doc(self.rows, page_shift=3), ra)
+        b = f.ledger.occurrence(sid, *rb)
+        f.ledger.link_anchor('ANC-MULTI', b['occurrence_id'])
+        ambiguous = f.ledger.resolve_anchor('ANC-MULTI')
+        self.assertEqual(ambiguous['status'], 'AMBIGUOUS_ORIGIN')
+        self.assertEqual(len(ambiguous['originCandidates']), 2)
+        chosen = f.ledger.resolve_anchor('ANC-MULTI', rb, origin_revision=ra)
+        self.assertEqual(chosen['origin']['occurrenceId'], a['occurrence_id'])
+        self.assertEqual(chosen['current']['occurrenceId'], b['occurrence_id'])
+        with self.assertRaises(KeyError):
+            f.ledger.resolve_anchor('ANC-MULTI', origin_revision=('REV-X', ra[1]))
+
+    def test_anchor_pending_candidates_do_not_leak_other_revisions(self):
+        f = Fixture(self)
+        ra, _ = f.commit('REV-A', doc(self.rows))
+        sid = f.ledger.db.execute("SELECT source_id FROM occurrences WHERE revision_id='REV-A' AND local_id='P1'").fetchone()[0]
+        f.ledger.link_anchor('ANC-1', f.ledger.occurrence(sid, *ra)['occurrence_id'])
+        changed = [self.rows[0], ('P1', 'PARAGRAPH', 'Reset解除後2サイクルはWrite要求を受理しない。', 'S'), self.rows[2]]
+        rb, _ = f.commit('REV-B', doc(changed), ra)
+        rc, _ = f.commit('REV-C', doc(changed, page_shift=5), ra)
+        result = f.ledger.resolve_anchor('ANC-1', rb)
+        self.assertEqual(result['status'], 'UNRESOLVED')
+        self.assertEqual(len(result['candidates']), 1)
+        revision = f.ledger.db.execute('SELECT revision_id FROM occurrences WHERE occurrence_id=?',
+                                       (result['candidates'][0],)).fetchone()[0]
+        self.assertEqual(revision, rb[0])
+        self.assertNotEqual(rb[0], rc[0])
+
     def test_occurrence_id_collision_before_insert_is_retried(self):
         f = Fixture(self)
         real_uuid = uuid.uuid4
