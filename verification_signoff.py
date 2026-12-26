@@ -6,6 +6,9 @@ value the spec does not define (status, decision, kind) is reported as `unknown`
 """
 import hashlib
 import json
+from datetime import datetime
+import math
+from collections import Counter
 
 STATUS = ("pass", "fail", "incomplete", "NA")
 
@@ -65,6 +68,13 @@ def validate(type_name, record):
     for key in spec.get("obj", ()):
         if key in record and (not isinstance(record[key], dict) or not record[key]):
             findings.append(_f("BAD_OBJECT", type_name, key, "non-empty object required"))
+    if type_name == "ReviewDecision" and isinstance(record.get("at"), str):
+        try:
+            at = datetime.fromisoformat(record["at"].replace("Z", "+00:00"))
+            if at.tzinfo is None:
+                raise ValueError("timezone missing")
+        except ValueError:
+            findings.append(_f("BAD_TIMESTAMP", type_name, "at", "timezone-aware date-time required"))
     return findings
 
 
@@ -123,7 +133,7 @@ def baseline_digest(baseline):
 
 
 def _num(v):
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
+    return type(v) is int or (type(v) is float and math.isfinite(v))
 
 
 def _nonblank(v):
@@ -171,8 +181,9 @@ def evaluate_stages(signoff):
                         "riskRefs": g.get("riskRefs") or [],
                         "acceptedKnownFail": bool(g.get("acceptedKnownFail"))})
     unknown_stage = [r["gateRef"] for r in results if r["stage"] not in STAGES[:-1]]
+    duplicate_ids = {gid for gid, count in Counter(r["gateRef"] for r in results).items() if count > 1}
     stages = []
-    blocking = list(unknown_stage)
+    blocking = list(unknown_stage) + list(duplicate_ids)
     for stage in STAGES[:-1]:
         members = [r for r in results if r["stage"] == stage]
         why = ""
@@ -188,7 +199,7 @@ def evaluate_stages(signoff):
         if st != "pass":
             blocking.append(stage)
         blocking += [r["gateRef"] for r in members if r["required"] and r["status"] not in ("pass", "NA")]
-    gate_digest = _digest([[r["gateRef"], r["required"], r["status"]] for r in results])
+    gate_digest = _digest(dict(definitions=gates, results=results))
     review = signoff.get("review")
     if blocking:
         rstatus, rwhy = "incomplete", "earlier stages not passing"
@@ -260,7 +271,7 @@ def _member_state(member, required_kinds, baseline):
     return "incomplete", states
 
 
-def evaluate_gate(gate, baseline):
+def _evaluate_members_gate(gate, baseline):
     kinds = gate.get("requiredEvidenceKinds", [])
     members = gate.get("members", [])
     waivers = set(baseline.get("waiverRefs", []))
@@ -269,6 +280,13 @@ def evaluate_gate(gate, baseline):
                   ownerRef=gate.get("ownerRef"), memberRefs=[m["id"] for m in members],
                   blockingRefs=[], riskRefs=[], evidenceRefs=[], acceptedRiskRefs=[])
     blocking = result["blockingRefs"]
+    scope_profile = gate.get("scope", {}).get("profile")
+    member_ids = [m.get("id") for m in members]
+    if (not scope_profile or scope_profile not in baseline.get("profileRefs", [])
+            or any(not isinstance(i, str) or not i for i in member_ids)
+            or len(set(member_ids)) != len(member_ids)):
+        return dict(result, status="incomplete", numerator=None, denominator=None, unapprovedRefs=[],
+                    memberStates={}, reason="profile scope or member identity invalid")
     if gate.get("na"):
         na = gate["na"]
         ok = bool(na.get("approvalRef") and na.get("reason"))
@@ -283,7 +301,7 @@ def evaluate_gate(gate, baseline):
     passed = 0
     states = {}
     for m in approved:
-        state, detail = _member_state(m, kinds, baseline)
+        state, detail = _member_state(m, kinds, dict(baseline, profileRefs=[scope_profile]))
         states[m["id"]] = detail
         result["evidenceRefs"] += [e["ref"] for e in m.get("evidence", []) if e.get("ref")]
         if state == "pass":
@@ -303,7 +321,7 @@ def evaluate_gate(gate, baseline):
         status, reason = "incomplete", "未承認の分母あり"
     elif not approved:
         status, reason = "incomplete", "分母が空"
-    elif not isinstance(threshold, (int, float)) or isinstance(threshold, bool) or not 0 <= threshold <= 1:
+    elif not _num(threshold) or not 0 <= threshold <= 1:
         status, reason = "incomplete", "閾値が未定義 (unknown)"
     elif passed / len(approved) < threshold:
         status, reason = "incomplete", "未評価・古い・欠落の証跡あり"
@@ -313,10 +331,50 @@ def evaluate_gate(gate, baseline):
     return result
 
 
+def evaluate_gate(gate, checkpoints_or_baseline, baseline=None, denominator_approved=True):
+    """Evaluate registered members, or a supplied set of scoped checkpoint results."""
+    if baseline is None:
+        return _evaluate_members_gate(gate, checkpoints_or_baseline)
+    checkpoints = checkpoints_or_baseline
+    ids = [c.get("id") for c in checkpoints]
+    valid_ids = all(isinstance(i, str) and i for i in ids) and len(set(ids)) == len(ids)
+    usable = [c for c in checkpoints if not c.get("demo")
+              and c.get("snapshotId") == baseline.get("snapshotId")
+              and c.get("profile") in (baseline.get("profileRefs") or [])
+              and c.get("status") in ("pass", "fail")] if valid_ids else []
+    failed = any(c["status"] == "fail" for c in usable)
+    complete = bool(denominator_approved and checkpoints and len(usable) == len(checkpoints))
+    return dict(gateRef=gate["id"], status="fail" if failed else "pass" if complete else "incomplete",
+                memberRefs=[c["id"] for c in usable],
+                blockingRefs=[c.get("id") for c in checkpoints if c not in usable or c.get("status") == "fail"],
+                riskRefs=list(baseline.get("waiverRefs") or []) if failed else [],
+                evidenceRefs=[c["evidenceRef"] for c in usable if c.get("evidenceRef")],
+                reason="required checkpoint failure" if failed else "" if complete else "incomplete checkpoint scope")
+
+
+def signoff_currency(previous, current):
+    return "current" if baseline_digest(previous) == baseline_digest(current) else "history"
+
+
+def navigate_gate(ref, target, gate_results):
+    """Resolve both directions from supplied gate results, with no global navigation state."""
+    out = set()
+    for row in gate_results:
+        gate = row.get("gateRef")
+        links = {"gate": [gate], "obligation": row.get("memberRefs", []),
+                 "evidence": row.get("evidenceRefs", []), "risk": row.get("riskRefs", [])}
+        if ref in (v for values in links.values() for v in values):
+            out.update(v for v in links.get(target, []) if v and v != ref)
+    return sorted(out)
+
+
 def evaluate_gates(baseline, gates):
     results = [evaluate_gate(g, baseline) for g in gates]
     blockers = [r for r in results if r["required"] and r["status"] in ("fail", "incomplete")]
+    ids = [r["gateRef"] for r in results]
+    duplicate = len(set(ids)) != len(ids)
     overall = ("fail" if any(r["status"] == "fail" for r in blockers)
+               else "incomplete" if duplicate
                else "incomplete" if blockers or not any(r["required"] for r in results) else "pass")
     return dict(baselineDigest=digest(baseline), overall=overall, gates=results,
                 gateResultDigest=digest(results))
