@@ -15,6 +15,18 @@ def ids(n, p="I"):
 
 
 class T(unittest.TestCase):
+    def test_rollup_does_not_credit_another_groups_unexpected_result(self):
+        groups = {
+            "one": dict(scope="S", policyRevision="P", expected=["a"], valid=["b"], approved=["a"]),
+            "two": dict(scope="S", policyRevision="P", expected=["b"], valid=[], approved=[]),
+        }
+        result = rollup(groups, D)
+        self.assertEqual(result["numerator"], 0)
+        self.assertEqual(result["approved"], 1)
+        self.assertEqual(result["unexpectedGroupResults"], ["b"])
+        self.assertFalse(metric_snapshot(D, ["a"], ["a", "x"])["complete"])
+        self.assertFalse(metric_snapshot(D, ["a"], ["a", "a"])["complete"])
+
     def test_blocker_iterators_preserve_completion(self):
         complete = metric_snapshot(D, ["a"], ["a"], upstream_blockers=iter(()))
         blocked = metric_snapshot(D, ["a"], ["a"], upstream_blockers=iter(["review"]))

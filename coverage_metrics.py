@@ -88,7 +88,8 @@ def metric_snapshot(definition, expected, valid, approved=(), exclusions=(),
         duplicateExpected=duplicates(expected), duplicateResults=duplicates(valid),
         upstreamBlockers=sorted(upstream_blockers),
         referenceOnly=denominator_state == "PROVISIONAL",
-        complete=denominator_state == "FIXED" and not (E - V) and not upstream_blockers,
+        complete=denominator_state == "FIXED" and not (E - V) and not upstream_blockers
+                 and not (V - E) and not duplicates(expected) and not duplicates(valid),
     )
     snap["ratio"] = ratio_of(len(done), len(E), denominator_state)
     snap["display"] = display_percent(len(done), len(E)) if snap["ratio"] is not None else None
@@ -119,15 +120,23 @@ def rollup(groups, definition):
     scopes = {(g["scope"], g["policyRevision"]) for g in groups.values()}
     if len(scopes) > 1:
         raise ValueError("incompatible scope/policy in rollup: %r" % sorted(scopes))
-    E, V, blockers, state = set(), set(), set(), "FIXED"
+    E, V, A, unexpected, blockers, state = set(), set(), set(), set(), set(), "FIXED"
     for g in groups.values():
-        E |= set(g["expected"])
-        V |= set(g["valid"])
+        local_expected = set(g["expected"])
+        local_valid = set(g["valid"])
+        E |= local_expected
+        V |= local_valid & local_expected
+        A |= set(g.get("approved", ())) & local_expected
+        unexpected |= local_valid - local_expected
         blockers |= set(g.get("blockers", ()))
         if _STATE_RANK[g.get("state", "FIXED")] > _STATE_RANK[state]:
             state = g["state"]
-    return metric_snapshot(definition, E, V, denominator_state=state,
-                           upstream_blockers=blockers, empty_justification="rollup")
+    result = metric_snapshot(definition, E, V, A, denominator_state=state,
+                             upstream_blockers=blockers, empty_justification="rollup")
+    result["unexpectedGroupResults"] = sorted(unexpected)
+    if unexpected:
+        result["complete"] = False
+    return result
 
 
 def filtered_view(overall, subset_ids, valid):
