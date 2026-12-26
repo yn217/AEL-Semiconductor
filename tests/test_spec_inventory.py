@@ -1,5 +1,6 @@
 from pathlib import Path
 import json
+import hashlib
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -130,6 +131,9 @@ class InventoryTests(unittest.TestCase):
         (self.root / "specs" / "bad.docx").write_bytes(b"not a zip")
         report = self.run_inv()
         self.assertEqual(self.doc(report, "t.xlsx")["status"], "UNSUPPORTED")
+        unsupported = self.doc(report, "t.xlsx")
+        self.assertEqual(unsupported["sha256"], hashlib.sha256(b"x").hexdigest())
+        self.assertEqual(unsupported["byteLength"], 1)
         self.assertEqual(self.doc(report, "bad.pdf")["status"], "FAILED")
         self.assertEqual(self.doc(report, "bad.docx")["diagnostics"][0]["code"], "CORRUPT")
         from pypdf import PdfWriter

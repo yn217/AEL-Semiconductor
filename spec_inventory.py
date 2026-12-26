@@ -97,17 +97,11 @@ def inspect(root, rel):
     path = Path(root) / rel
     fmt = path.suffix.lower().lstrip(".")
     doc = dict(documentId=_id("DOC", rel, 12), relativePath=rel, format=fmt, diagnostics=[])
-    if fmt not in FORMATS:
-        doc["status"] = "UNSUPPORTED"
-        doc["diagnostics"].append(dict(code="UNSUPPORTED_FORMAT" if fmt in UNSUPPORTED else "UNKNOWN_FORMAT"))
-        return doc
     try:
         before = path.stat()
         doc["byteLength"] = before.st_size
-        if before.st_size > MAX_DOCUMENT:
-            doc.update(status="BLOCKED")
-            doc["diagnostics"].append(dict(code="LIMIT_EXCEEDED", note="exceeds 64 MiB; split path not implemented"))
-            return doc
+        # Hash originals by streaming even when the format cannot be parsed.
+        # Unsupported sources still need a stable revision in the inventory.
         digest = file_hash(path)
         if _stamp(path.stat()) != _stamp(before):
             doc.update(status="STALE")
@@ -123,6 +117,14 @@ def inspect(root, rel):
         return doc
     doc.update(sha256=digest, revisionId="REV-" + digest[:16].upper(), parserId=PARSER_ID,
                parserVersion=PARSER_VERSION)
+    if fmt not in FORMATS:
+        doc["status"] = "UNSUPPORTED"
+        doc["diagnostics"].append(dict(code="UNSUPPORTED_FORMAT" if fmt in UNSUPPORTED else "UNKNOWN_FORMAT"))
+        return doc
+    if before.st_size > MAX_DOCUMENT:
+        doc.update(status="BLOCKED")
+        doc["diagnostics"].append(dict(code="LIMIT_EXCEEDED", note="exceeds 64 MiB; split path not implemented"))
+        return doc
     try:
         if fmt == "pdf":
             from pypdf import PdfReader
