@@ -19,10 +19,11 @@ def _space_input(space, records):
     for ref in space["regionRefs"]:
         region = records.get(ref)
         if not region or region["kind"] != "Region":
-            continue
+            return None
         regions.append(dict(id=region["id"], base=region["base"], size=region["size"],
                             priority=_stated(region["priority"]), aliasRef=region["aliasRef"],
                             translationRef=region["translationRef"], permissions=_stated(region["permissions"]),
+                            decodeCondition=region["decodeCondition"],
                             anchor=region["sourceAnchorRefs"][0] if region["sourceAnchorRefs"] else None))
     translations = {t["id"]: dict(id=t["id"], kind=t["translationKind"])
                     for t in records.values() if t["kind"] == "Translation"}
@@ -47,7 +48,9 @@ def read_view(snapshot_id, profile_id, records):
     anchors = {r["id"]: r["sourceAnchorRefs"] for r in accepted.values() if r["kind"] == "Region"}
     out = []
     for space in spaces:
-        analysis = address_space.analyze_space(_space_input(space, accepted), snapshot_id, profile_id)
+        inputs = _space_input(space, accepted)
+        analysis = (address_space.analyze_space(inputs, snapshot_id, profile_id) if inputs is not None else
+                    address_space._unknown_space(snapshot_id, profile_id, "one or more region references are unresolved"))
         for item in analysis["regions"]:
             item["sourceAnchorRefs"] = anchors.get(item["id"], [])
         for item in analysis["overlaps"]:

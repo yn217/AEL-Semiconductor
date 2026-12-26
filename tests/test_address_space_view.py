@@ -33,9 +33,16 @@ class ReadView(unittest.TestCase):
         self.assertEqual(s["accesses"][0]["result"], "decode_miss")
 
     def test_access_hit_carries_region_anchor_for_jump(self):
-        v = view([space(["REG-1"]), region("REG-1", "4096", "512", priority=1), access(address="4200")])
+        v = view([space(["REG-1"]), region("REG-1", "4096", "512", priority=1, decodeCondition="address_range"), access(address="4200")])
         a = v["spaces"][0]["accesses"][0]
         self.assertEqual((a["result"], a["regions"], a["sourceAnchorRefs"]), ("hit", ["REG-1"], ["ANC-ADDR"]))
+
+    def test_unknown_decode_or_missing_region_does_not_become_a_hit_or_miss(self):
+        v = view([space(['REG-1']), region('REG-1', '4096', '512'), access(address='4200')])
+        self.assertEqual(v['spaces'][0]['accesses'][0]['result'], 'unknown')
+        v = view([space(['REG-1']), access(address='4200')])
+        self.assertEqual(v['spaces'][0]['status'], 'unknown')
+        self.assertEqual(v['spaces'][0]['accesses'][0]['result'], 'unknown')
 
     def test_decode_and_error_spec_anchors_are_not_invented(self):
         v = view([space(["REG-1"]), region("REG-1", "4096", "512")])
