@@ -17,6 +17,8 @@ from pathlib import Path
 DEFAULT_TIMEOUT_S = 5.0
 DEFAULT_MAX_RESPONSE_BYTES = 65536
 STDERR_CAP = 4096
+_FIXTURE_ROOT = (Path(__file__).resolve().parent / 'tests' / 'fixtures' / 'fake_plugin').resolve()
+_FIXTURE_ENTRIES = frozenset(('fake_plugin.py', 'fake_candidate_plugin.py'))
 
 
 def _record(status, **extra):
@@ -51,14 +53,19 @@ def run_plugin(manifest, trusted_root, method, params=None, timeout_s=None, max_
     if method not in manifest["capabilities"]:
         return _reject("capability not declared: " + str(method))
     root = Path(trusted_root).resolve()
+    if root != _FIXTURE_ROOT:
+        return _reject("only the bundled fake plugin fixture is permitted")
     entry = (root / str(manifest["entry"])).resolve()
-    if root not in entry.parents or entry.suffix != ".py" or not entry.is_file():
+    if entry.parent != root or entry.name not in _FIXTURE_ENTRIES or not entry.is_file():
         return _reject("entry is not a trusted fixture file")
     if hashlib.sha256(entry.read_bytes()).hexdigest() != manifest["digest"]:
         return _reject("entry digest mismatch")
 
     timeout_s = DEFAULT_TIMEOUT_S if timeout_s is None else timeout_s
     cap = DEFAULT_MAX_RESPONSE_BYTES if max_response_bytes is None else max_response_bytes
+    if (type(timeout_s) not in (int, float) or not 0 < timeout_s <= DEFAULT_TIMEOUT_S
+            or type(cap) is not int or not 0 < cap <= DEFAULT_MAX_RESPONSE_BYTES):
+        return _reject("invalid fixture execution limits")
     request = {"jsonrpc": "2.0", "id": "req-1", "method": method, "params": params or {}}
     env = {k: os.environ[k] for k in ("SystemRoot", "PATH") if k in os.environ}
     out, err = bytearray(), bytearray()

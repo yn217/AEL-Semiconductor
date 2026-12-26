@@ -10,6 +10,14 @@ EVIDENCE = ROOT / "tests/evidence/plugin-host-fake-result.json"
 
 
 class PluginHostFakeRecord(unittest.TestCase):
+    def test_host_rejects_unlisted_roots_and_unbounded_limits(self):
+        import plugin_host as host
+        root = ROOT / 'tests/fixtures/fake_plugin'
+        manifest = host.fixture_manifest(root / 'fake_plugin.py')
+        self.assertEqual(host.run_plugin(manifest, ROOT, 'fake.echo')['status'], 'rejected')
+        self.assertEqual(host.run_plugin(manifest, root, 'fake.echo', timeout_s=0)['status'], 'rejected')
+        self.assertEqual(host.run_plugin(manifest, root, 'fake.echo', max_response_bytes=-1)['status'], 'rejected')
+
     def test_run_writes_record(self):
         with tempfile.TemporaryDirectory() as d:
             out = Path(d) / "r.json"
