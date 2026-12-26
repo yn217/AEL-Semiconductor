@@ -133,7 +133,10 @@ def compile_profile(data):
     except Exception:
         parser = None
     import platform
-    result.update(parserVersion=parser, platform=platform.platform(), normalizedDigest=normalized_digest(result))
+    output_digest = normalized_digest(result)
+    result.update(parserVersion=parser, platform=platform.platform(), normalizedDigest=output_digest,
+                  executionEvidence=dict(inputDigest=config_digest(data), outputDigest=output_digest,
+                                         parserVersion=parser, status=result.get("status")))
     return result
 
 
