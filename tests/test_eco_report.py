@@ -56,6 +56,8 @@ class EcoReportTests(unittest.TestCase):
         impacted = {r['id'] for r in rep['impacted']}
         retest = {r['id'] for r in rep['unverified']}
         self.assertTrue({'EV-A', 'VP-A'} <= retest)
+        self.assertIn(dict(unresolvedId='VP-A', reason='unmapped_pattern', profileId='default'),
+                      rep['retestPreview'])
         self.assertEqual(rep['unrelatedEvidenceIds'], ['EV-B'])
         for unrelated in ('EV-B', 'VP-B', 'REQ-B', 'ANC-B', 'ART-B'):
             self.assertNotIn(unrelated, impacted)

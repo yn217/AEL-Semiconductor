@@ -238,7 +238,7 @@ def eco_report(baseline, current):
                 impacted=[dict(id=r["id"], kind=r["kind"], change=r["change"], root=r["root"],
                                via=r["via"], reason=r["reason"], requiredAction=r["requiredAction"])
                           for r in rows],
-                unverified=retest, unrelatedEvidenceIds=unrelated,
+                unverified=retest, retestPreview=rows.retest(current), unrelatedEvidenceIds=unrelated,
                 unaffectedClaim="not_established", approval="not_applied")
 
 
