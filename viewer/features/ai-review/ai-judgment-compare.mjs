@@ -23,12 +23,14 @@ function compareGroup(group){
   group.forEach((result,index)=>{
     for(const finding of result.findings||[]){
       const key=spanKey(finding)
-      if(!byEvidence.has(key))byEvidence.set(key,{artifactId:finding.artifactId,span:finding.span,models:new Set()})
+      if(!byEvidence.has(key))byEvidence.set(key,{artifactId:finding.artifactId,span:finding.span,models:new Set(),findings:[]})
       byEvidence.get(key).models.add(index)
+      byEvidence.get(key).findings.push({model:result.modelId,category:finding.category,severity:finding.severity,
+        issue:finding.issue,impact:finding.impact})
     }
   })
   const evidence=[...byEvidence.values()].map(e=>({artifactId:e.artifactId,span:e.span,
-    models:[...e.models].map(i=>group[i].modelId),shared:e.models.size===group.length}))
+    models:[...e.models].map(i=>group[i].modelId),shared:e.models.size===group.length,findings:e.findings}))
   return {inputDigest:group[0].inputDigest,models:group.map(r=>r.modelId),
     verdicts:Object.fromEntries(group.map(r=>[r.modelId,r.verdict])),conclusion,evidence}
 }

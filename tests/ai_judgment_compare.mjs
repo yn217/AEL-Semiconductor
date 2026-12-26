@@ -20,5 +20,9 @@ assert.equal(r.groups[0].conclusion,'single');assert.equal(r.groups[1].conclusio
 assert.equal(compareJudgments([mk('A','supported'),mk('B','supported',[],{snapshotId:'t'})]).groups.length,2)
 r=compareJudgments([mk('A','supported',[f('x')]),mk('B','supported',[f('x',{...span,endColumn:9})])])
 assert.equal(r.groups[0].evidence.length,2)
+r=compareJudgments([mk('A','supported',[{...f('x'),category:'reset',issue:'A',impact:'one'}]),
+  mk('B','supported',[{...f('x'),category:'timing',issue:'B',impact:'two'}])])
+assert.deepEqual(r.groups[0].evidence[0].findings.map(f=>[f.model,f.category,f.issue]),
+  [['A','reset','A'],['B','timing','B']])
 assert.deepEqual(compareJudgments([]),{groups:[],inputDiffers:false})
 console.log('ok')

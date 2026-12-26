@@ -65,8 +65,14 @@ export function setupAiReviewDock(toggle,workspace,{snapshot}){
       if(comparison.inputDiffers)box.append(node('p','入力版が異なる回答があります。異なる版の値は比較せず別群で表示します。'))
       for(const group of comparison.groups){
         box.append(node('p','入力 '+String(group.inputDigest).slice(0,12)+' · '+conclusionLabel[group.conclusion]+' · '+group.models.join(', ')))
-        for(const item of group.evidence)box.append(node('small',(item.shared?'共通根拠 ':'根拠差 ')+item.artifactId+' L'+
-          item.span.startLine+'–'+item.span.endLine+' · '+item.models.join(', ')))
+        for(const item of group.evidence){
+          const detail=node('details',''), heading=node('summary',(item.shared?'共通参照 ':'参照差 ')+item.artifactId+' L'+
+            item.span.startLine+'–'+item.span.endLine+' · '+item.models.join(', '))
+          detail.append(heading)
+          for(const finding of item.findings)detail.append(node('p',finding.model+' · '+(finding.category||'分類不明')+
+            ' · '+(finding.severity||'重大度不明')+'\n'+(finding.issue||'')+'\n影響 '+(finding.impact||'')))
+          box.append(detail)
+        }
       }
       content.append(box)
     }
