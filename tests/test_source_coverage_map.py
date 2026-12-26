@@ -77,6 +77,14 @@ class StateTest(unittest.TestCase):
 
 
 class AggregateTest(unittest.TestCase):
+    def test_pending_or_stale_children_not_resolved(self):
+        for flag in (dict(stale=True), dict(reviewPending=True), dict(gap=True)):
+            a = m.aggregate(el(processedCount=30), [el(processedCount=30, **flag)])
+            self.assertFalse(a["allChildrenResolved"])
+        self.assertNotIn("APPROVED", m.classify(el(parsed=False, processedCount=30, approvedCount=30)))
+        with self.assertRaises(ValueError):
+            m.classify(el(expectedCount=None, processedCount=-1))
+
     def test_parent_green_does_not_hide_unprocessed_child(self):
         a = m.aggregate(el(processedCount=30), [el(processedCount=30), el(processedCount=0)])
         self.assertFalse(a["allChildrenResolved"])

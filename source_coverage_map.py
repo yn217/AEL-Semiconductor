@@ -65,7 +65,8 @@ def classify(e):
         st.add("UNKNOWN_LOCATION")
     exp, done = e.get("expectedCount"), e.get("processedCount", 0)
     approved = e.get("approvedCount", 0)
-    if exp is not None and (done < 0 or done > exp):
+    if type(done) is not int or type(approved) is not int or done < 0 or approved < 0 or \
+            exp is not None and (type(exp) is not int or exp < 0 or done > exp):
         raise ValueError("processedCount out of range")
     if approved > done:
         raise ValueError("approvedCount exceeds processedCount")
@@ -78,7 +79,7 @@ def classify(e):
             st.add("PARTIAL")
         elif exp is not None:
             st.add("PROCESSED")
-    if approved and exp is not None and approved == exp:
+    if parsed and approved and exp is not None and approved == exp:
         st.add("APPROVED")
     elif done and e.get("reviewPending"):
         st.add("REVIEW_PENDING")
@@ -102,9 +103,11 @@ def aggregate(parent, children):
     own = classify(parent)
     child_states = [classify(c) for c in children]
     union = set(own).union(*child_states) if child_states else set(own)
-    open_states = {"UNPARSED", "UNPROCESSED", "PARTIAL", "UNCERTAIN", "UNKNOWN_LOCATION"}
+    open_states = {"UNPARSED", "UNPROCESSED", "PARTIAL", "UNCERTAIN", "UNKNOWN_LOCATION", "STALE",
+                   "REVIEW_PENDING", "NO_REQUIREMENT_PENDING", "NOT_APPLICABLE_PENDING",
+                   "CONFLICT_CANDIDATE", "GAP_CANDIDATE"}
     unresolved = sum(1 for s in child_states if s & open_states)
-    clean = bool(child_states) and unresolved == 0 and not (own & {"UNPARSED", "UNPROCESSED", "PARTIAL"})
+    clean = bool(child_states) and unresolved == 0 and not (own & open_states)
     return dict(states=sorted(union, key=STATES.index), worstState=worst(union),
                 childCount=len(children), unresolvedChildCount=unresolved,
                 allChildrenResolved=clean)
