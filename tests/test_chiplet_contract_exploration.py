@@ -18,6 +18,14 @@ def states(report):
 
 
 class ChipletExplorationTest(unittest.TestCase):
+    def test_registered_and_excluded_axis_is_unresolved(self):
+        key = "L1/degraded_width"
+        report = explore(contract(), [], {key: dict(P, caseRefs=["C1"])},
+                         {key: dict(reason="excluded", sourceAnchorRefs=["A1"])})
+        self.assertEqual(states(report)["degraded_width"]["reasons"], ["registration_exclusion_conflict"])
+        with self.assertRaises(ValueError):
+            explore(contract(), [], {"L2/degraded_width": dict(P, caseRefs=["C1"])})
+
     def test_six_axes_unexplored_by_default(self):
         report = explore(contract(), [])
         self.assertEqual(len(report["rows"]), 6)

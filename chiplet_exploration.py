@@ -38,6 +38,8 @@ def explore(contract, obligations, registrations=None, exclusions=None):
             raise ValueError("contract requires " + key)
     known = set(_list(list(obligations), "obligations"))
     registrations, exclusions = registrations or {}, exclusions or {}
+    if not isinstance(registrations, dict) or not isinstance(exclusions, dict):
+        raise ValueError("registrations and exclusions must be objects")
     seen, rows = set(), []
     for link in contract["links"]:
         link_id = link.get("id") if isinstance(link, dict) else None
@@ -54,7 +56,9 @@ def explore(contract, obligations, registrations=None, exclusions=None):
                        obligationRefs=[], obligationMapping=None)
             missing = [f for f in facts if f not in defined]
             exclusion = exclusions.get(key)
-            if exclusion is not None:
+            if exclusion is not None and key in registrations:
+                row.update(state="unknown", reasons=["registration_exclusion_conflict"])
+            elif exclusion is not None:
                 if not (isinstance(exclusion, dict) and exclusion.get("reason")
                         and _list(exclusion.get("sourceAnchorRefs", []), "sourceAnchorRefs")):
                     row.update(state="unknown", reasons=["exclusion_without_reason_or_anchor"])
@@ -80,6 +84,9 @@ def explore(contract, obligations, registrations=None, exclusions=None):
                         row.update(state="registered", caseRefs=cases, obligationRefs=refs, obligationMapping=mapping,
                                    reasons=["unknown_obligation:" + r for r in bad])
             rows.append(row)
+    valid_keys = {r["key"] for r in rows}
+    if (set(registrations) | set(exclusions)) - valid_keys:
+        raise ValueError("registration or exclusion refers to an unknown link/axis")
     counts = {s: sum(r["state"] == s for r in rows) for s in STATES}
     return dict(profileId=contract["profileId"], snapshotId=contract["snapshotId"], rows=rows, counts=counts,
                 unmappedRegistered=sorted(r["key"] for r in rows if r["obligationMapping"] == "unmapped"),
