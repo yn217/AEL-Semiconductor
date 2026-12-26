@@ -47,9 +47,10 @@ def import_run(report, source_lengths=None):
     run = {k: report[k] for k in HEADER}
     run.update(runId=report["runId"], regions=regions, snapshotId=report.get("snapshotId"),
                profileId=report.get("profileId"), provenance=report.get("provenance"),
+               metricDefinitions=report.get("metricDefinitions"),
                runStatus=report.get("status"),
-               contentDigest=_digest([report[k] for k in HEADER] + [report.get("snapshotId"), report.get("profileId")] +
-                                     [sorted((str(k), v.get("hitCount")) for k, v in regions.items())]))
+               contentDigest=_digest([{k: v for k, v in report.items() if k not in ("runId", "regions")},
+                                      sorted((str(k), v) for k, v in regions.items())]))
     return run
 
 
@@ -66,6 +67,8 @@ def check_compatible(a, b, proof=None):
     for k in ("snapshotId", "profileId"):
         if a.get(k) != b.get(k):
             reasons.append(f"{k} differs")
+    if a.get("metricDefinitions") != b.get("metricDefinitions"):
+        reasons.append("metricDefinitions differ")
     if _universe(a) != _universe(b):
         proven = bool(proof and proof.get("adapterId") and proof.get("compatibleRuns")
                       and {a["runId"], b["runId"]} <= set(proof["compatibleRuns"]))
@@ -81,13 +84,18 @@ def merge(runs, rule=None, proof=None):
     """
     if rule not in MERGE_RULES:
         return dict(merged=False, reasons=["tool merge rule is not specified"], regions={}, runIds=[])
-    unique, digests = [], set()
+    unique, digests, identities = [], set(), {}
     duplicates, not_evidence = [], []
     for run in runs:
         if run.get("provenance") == "demo" or run.get("runStatus") == "not_run":
             not_evidence.append(run["runId"])
             continue
-        if run["runId"] in {r["runId"] for r in unique} or run["contentDigest"] in digests:
+        rid, digest = run["runId"], run["contentDigest"]
+        if rid in identities and identities[rid] != digest:
+            return dict(merged=False, reasons=["conflicting content for runId " + rid], regions={},
+                        runIds=list(identities), duplicates=duplicates, notEvidence=not_evidence)
+        identities[rid] = digest
+        if digest in digests:
             duplicates.append(run["runId"])
             continue
         digests.add(run["contentDigest"])
@@ -101,9 +109,7 @@ def merge(runs, rule=None, proof=None):
             return dict(merged=False, reasons=reasons, regions={}, runIds=[r["runId"] for r in unique],
                         duplicates=duplicates, notEvidence=not_evidence)
     out = {}
-    all_keys = []
-    for r in unique:
-        all_keys.extend(k for k in r["regions"] if k not in all_keys)
+    all_keys = dict.fromkeys(k for r in unique for k in r["regions"])
     for key in all_keys:
         rows = [r["regions"][key] for r in unique if key in r["regions"]]
         if len(rows) != len(unique) or any(r["status"] == "unknown" for r in rows):

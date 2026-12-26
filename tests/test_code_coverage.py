@@ -21,6 +21,11 @@ def run(rid, regions, **over):
 
 
 class CodeCoverageTest(unittest.TestCase):
+    def test_conflicting_run_identity(self):
+        a = run('same', [reg('x', hit=1)])
+        conflict = run('same', [reg('x', hit=2)])
+        self.assertFalse(merge([a, conflict], 'sum')['merged'])
+
     def test_import_validation(self):
         with self.assertRaises(ValueError):
             import_run(dict(runId="r"), LEN)
