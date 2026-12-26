@@ -1,5 +1,6 @@
 import {statusBadge} from '../components/status-badge.mjs'
 import {renderReviewEvidenceChecklist} from './review-evidence-checklist.mjs'
+import {createReviewDraftHistory} from './review-draft-history.mjs'
 
 // Preserve the page's target order across decisions. A following page must be
 // captured before committing at the boundary, while the policy is unchanged.
@@ -35,7 +36,9 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<label>担当者 <input data-actor></label>'+
     '<label>判断 <select data-decision><option>APPROVE</option><option>REJECT</option><option>REQUEST_REANALYSIS</option>'+
     '<option>REQUEST_SPEC_CHANGE</option><option>REQUEST_EVIDENCE</option><option>REOPEN</option></select></label>'+
-    '<label>理由 <textarea data-reason></textarea></label><div style="position:sticky;bottom:0;background:var(--panel);padding:.5rem">'+
+    '<label>理由 <textarea data-reason></textarea></label><div aria-label="未保存判断の履歴">'+
+    '<button data-undo disabled>下書きを戻す</button> <button data-redo disabled>下書きをやり直す</button></div>'+
+    '<div style="position:sticky;bottom:0;background:var(--panel);padding:.5rem">'+
     '<button data-preview>判断を確認</button> <button data-commit disabled>記録</button> '+
     '<button data-commit-next disabled>記録して次へ</button></div></section></div>'+
     '<section><h3>一括承認</h3><p>分類と根拠が登録された同等対象のみ確認できます。担当者と理由は上の欄を使用します。</p>'+
@@ -48,6 +51,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   const $=s=>d.querySelector(s), status=$('[data-status]'), sc=$('[data-scope]'), metric=$('[data-metric]')
   let offset=0,next=null,chosen,chosenKey,token,seq=0,previewSeq=0,metricSeq=0,itemIndex=-1
   const drafts=new Map()
+  const history=createReviewDraftHistory()
+  let composing=false
   const selected=new Map()
   let excerptController=null
   let queuePage=null
@@ -134,6 +139,33 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   function remember(){
     if(chosenKey)drafts.set(chosenKey,{decision:$('[data-decision]').value,reason:$('[data-reason]').value})
   }
+  function draftValue(){return {decision:$('[data-decision]').value,reason:$('[data-reason]').value}}
+  function historyControls(){
+    const state=history.available(chosenKey)
+    $('[data-undo]').disabled=!state.undo;$('[data-redo]').disabled=!state.redo
+  }
+  function recordDraft(){
+    clear();remember()
+    if(chosenKey&&!composing)history.record(chosenKey,draftValue())
+    historyControls()
+  }
+  function moveDraft(delta){
+    const value=history.move(chosenKey,delta)
+    if(!value)return
+    clear();$('[data-decision]').value=value.decision;$('[data-reason]').value=value.reason
+    remember();historyControls()
+  }
+  $('[data-undo]').onclick=()=>moveDraft(-1)
+  $('[data-redo]').onclick=()=>moveDraft(1)
+  $('[data-reason]').addEventListener('compositionstart',()=>{composing=true})
+  $('[data-reason]').addEventListener('compositionend',()=>{composing=false;recordDraft()})
+  d.addEventListener('keydown',e=>{
+    if(e.isComposing||composing||e.keyCode===229||!(e.ctrlKey||e.metaKey)||e.altKey||
+       !e.target.matches('[data-reason],[data-decision],[data-undo],[data-redo]'))return
+    const key=e.key.toLowerCase()
+    if(key!=='z'&&key!=='y')return
+    e.preventDefault();moveDraft(key==='y'||e.shiftKey?1:-1)
+  })
   function selectRow(row,button){
     remember();chosen=row;chosenKey=[sc.value,metric.value,row.target].join('|');clear()
     clearExcerpt()
@@ -142,6 +174,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     const draft=drafts.get(chosenKey)
     $('[data-reason]').value=draft?.reason||''
     $('[data-decision]').value=draft?.decision||'APPROVE'
+    history.seed(chosenKey,draftValue());historyControls()
     $('[data-detail]').textContent=JSON.stringify(row,null,2)
     evidenceLinks($('[data-evidence]'),row.refs,true)
     renderReviewEvidenceChecklist($('[data-review-checklist]'),row,async ref=>{
@@ -246,7 +279,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       chosen.version=result.version;chosen.state=result.state
       const currentButton=[...$('[data-list]').querySelectorAll('button')][itemIndex]
       if(currentButton){currentButton.replaceChildren(document.createTextNode(chosen.target+' '),statusBadge(document,result.state))}
-      drafts.delete(key);chosenKey=null;$('[data-reason]').value=''
+      drafts.delete(key);history.clear(key);chosenKey=null;$('[data-reason]').value='';historyControls()
       $('[data-detail]').textContent=JSON.stringify(chosen,null,2)
       if(destination){
         focusNext=true
@@ -311,7 +344,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
         evidenceRefs:r.evidenceRefs},null,2)
     }catch(e){status.textContent=e.message}
   }
-  for(const s of ['[data-actor]','[data-reason]','[data-decision]'])$(s).oninput=()=>{clear();remember()}
+  $('[data-actor]').oninput=()=>{clear();remember()}
+  for(const s of ['[data-reason]','[data-decision]'])$(s).oninput=recordDraft
   sc.onchange=async()=>{offset=0;try{await metrics();load()}catch(e){status.textContent=e.message}}
   metric.onchange=()=>{offset=0;load()}
   $('[data-load]').onclick=()=>{offset=0;load()}

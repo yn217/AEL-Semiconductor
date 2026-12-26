@@ -204,6 +204,10 @@ def find_unprocessed(scope, *, view=None):
         elif u.get('elementCount') is not None and observed[u['unitRef']] != u['elementCount']:
             items.append(dict(ref=u['unitRef'], category='ELEMENT_COUNT_MISMATCH',
                               expected=u['elementCount'], observed=observed[u['unitRef']]))
+            if not observed[u['unitRef']]:
+                # A known nonzero inventory with no rows also needs a
+                # requeueable work item, while retaining the mismatch.
+                items.append(dict(ref=u['unitRef'], category='NO_ENTRIES'))
         elif u.get('elementCount') is not None:
             pass
         else:
