@@ -58,3 +58,17 @@ class ReviewWorkbenchTest(unittest.TestCase):
         fid = db.execute('SELECT id FROM gap_review_findings').fetchone()[0]
         rw.transition(db, fid, 'TRIAGED', 'reviewer', 'review')
         self.assertEqual(db.execute('SELECT count(*) FROM gap_review_history').fetchone()[0], 1)
+        rw.transition(db, fid, 'FIX_PROPOSED', 'fixer', 'proposed fix')
+        rw.transition(db, fid, 'RECHECK_PENDING', 'fixer', 'await review')
+        with self.assertRaises(ValueError):
+            rw.transition(db, fid, 'RESOLVED', 'reviewer', 'done')
+        recheck = dict(ob, reviewObligationId='other', mode='REVERSE_REVIEW')
+        check_package = {'inputDigest': 'new'}
+        check_result = {'reviewObligationId': 'other', 'mode': 'REVERSE_REVIEW', 'occurrenceId': 'O',
+                        'reviewPerspectiveId': ob['reviewPerspectiveId'], 'inputDigest': 'new',
+                        'result': 'NO_FINDING', 'findings': [], 'checkedTargets': ['reset'], 'method': 'review',
+                        'evidenceRefs': ['E'], 'limitations': 'local'}
+        rw.record_result(db, recheck, check_package, check_result, {'E'}, actor='reviewer')
+        state = rw.transition(db, fid, 'RESOLVED', 'reviewer', 'verified', recheck_id='other',
+                              plan={'obligations': [ob, recheck]})
+        self.assertEqual(state['recheckObligationId'], 'other')

@@ -9,6 +9,7 @@ SCHEMA = '''
 CREATE TABLE IF NOT EXISTS gap_review_plans (id TEXT PRIMARY KEY, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gap_review_inputs (id TEXT PRIMARY KEY, plan_id TEXT NOT NULL, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gap_review_results (id TEXT PRIMARY KEY, input_digest TEXT NOT NULL, body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS gap_review_result_actors (id TEXT PRIMARY KEY, actor TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gap_review_findings (id TEXT PRIMARY KEY, obligation_id TEXT NOT NULL, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gap_review_history (seq INTEGER PRIMARY KEY AUTOINCREMENT, finding_id TEXT NOT NULL,
  actor TEXT NOT NULL, reason TEXT NOT NULL, at REAL NOT NULL, body TEXT NOT NULL);
@@ -68,6 +69,7 @@ def action(root, shard, db, operation, actor, reason, payload):
 
     if not isinstance(payload, dict):
         raise ValueError('review parameters required')
+    db.executescript(SCHEMA)
     if operation == 'gap-create':
         plan = create_plan(db, shard, payload['policy'], actor)
         return dict(id=plan['id'], expected=len(plan['obligations']))
@@ -90,7 +92,8 @@ def action(root, shard, db, operation, actor, reason, payload):
     if stale:
         raise ValueError('review plan is stale')
     if operation == 'gap-transition':
-        return transition(db, payload['findingId'], payload['state'], actor, reason)
+        return transition(db, payload['findingId'], payload['state'], actor, reason,
+                          recheck_id=payload.get('recheckObligationId'), plan=plan)
     ident = payload.get('obligationId')
     ob = next((o for o in plan['obligations'] if o['reviewObligationId'] == ident), None)
     if not ob:
@@ -144,11 +147,11 @@ def action(root, shard, db, operation, actor, reason, payload):
         if package['source'] != source_data:
             raise ValueError('source changed')
         result = payload['result']
-        return dict(status=record_result(db, ob, package, result, {locator}))
+        return dict(status=record_result(db, ob, package, result, {locator}, actor=actor))
     raise ValueError('unknown review operation')
 
 
-def record_result(db, obligation, package, result, evidence_ids):
+def record_result(db, obligation, package, result, evidence_ids, actor=None):
     ident = obligation['reviewObligationId']
     errors = review.validate_result(result, {ident: obligation}, {ident: package['inputDigest']}, set(evidence_ids))
     if errors:
@@ -162,6 +165,8 @@ def record_result(db, obligation, package, result, evidence_ids):
     db.execute('BEGIN IMMEDIATE')
     try:
         db.execute('INSERT INTO gap_review_results VALUES (?,?,?)', (ident, package['inputDigest'], raw))
+        if actor:
+            db.execute('INSERT INTO gap_review_result_actors VALUES (?,?)', (ident, actor))
         for finding in result.get('findings', []):
             fid = 'FIND-' + planner.digest([ident, finding['localFindingId']])[:24]
             body = dict(state='OPEN', finding=finding, fixer=None, rechecker=None,
@@ -174,16 +179,29 @@ def record_result(db, obligation, package, result, evidence_ids):
     return 'SAVED'
 
 
-def transition(db, finding_id, state, actor, reason):
+def transition(db, finding_id, state, actor, reason, recheck_id=None, plan=None):
     if not actor or not reason:
         raise ValueError('actor and reason required')
     db.execute('BEGIN IMMEDIATE')
     try:
-        row = db.execute('SELECT body FROM gap_review_findings WHERE id=?', (finding_id,)).fetchone()
+        row = db.execute('SELECT body,obligation_id FROM gap_review_findings WHERE id=?', (finding_id,)).fetchone()
         if not row:
             raise ValueError('finding unavailable')
         ledger = review.Ledger()
         ledger.findings[finding_id] = json.loads(row[0])
+        if state == 'RESOLVED':
+            if not plan or not recheck_id or recheck_id == row[1]:
+                raise ValueError('independent related recheck required')
+            original = next((o for o in plan['obligations'] if o['reviewObligationId'] == row[1]), None)
+            other = next((o for o in plan['obligations'] if o['reviewObligationId'] == recheck_id), None)
+            if not original or not other or any(original[k] != other[k] for k in
+                    ('occurrenceId', 'extractionPerspectiveId', 'extractionPerspectiveRevision')):
+                raise ValueError('recheck must cover the same source and extraction perspective')
+            check = db.execute('SELECT r.body,a.actor FROM gap_review_results r JOIN gap_review_result_actors a '
+                               'ON a.id=r.id WHERE r.id=?', (recheck_id,)).fetchone()
+            if not check or json.loads(check[0]).get('result') != 'NO_FINDING' or check[1] != actor:
+                raise ValueError('accepted NO_FINDING from rechecker required')
+            ledger.findings[finding_id]['recheckObligationId'] = recheck_id
         ledger.move(finding_id, state, actor, reason)
         body = ledger.findings[finding_id]
         db.execute('UPDATE gap_review_findings SET body=? WHERE id=?', (json.dumps(body, ensure_ascii=False), finding_id))

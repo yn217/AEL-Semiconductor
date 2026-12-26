@@ -84,7 +84,13 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<select data-gap-op><option value="gap-create">レビュー計画作成</option><option value="gap-page">義務一覧</option>'+
     '<option value="gap-input">レビュー入力生成</option><option value="gap-submit">レビュー結果登録</option>'+
     '<option value="gap-transition">指摘状態変更</option></select> <button data-gap-run>実行</button>'+
-    '<textarea data-gap-payload rows="8" style="width:100%"></textarea><pre data-gap-result></pre></details>')
+    '<textarea data-gap-payload rows="8" style="width:100%"></textarea>'+
+    '<nav><button data-gap-prev>前へ</button> <span data-gap-count></span> <button data-gap-next>次へ</button></nav>'+
+    '<div style="max-height:15rem;overflow:auto"><table><thead><tr><th>原文</th><th>観点</th><th>方式</th><th>状態</th></tr></thead>'+
+    '<tbody data-gap-rows></tbody></table></div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section><h4>原文・関連文脈</h4><pre data-gap-source></pre></section>'+
+    '<section><h4>対応する要求・レビュー入力</h4><pre data-gap-compare></pre></section></div>'+
+    '<h4>指摘</h4><div data-gap-findings></div><pre data-gap-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -95,18 +101,52 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   let cmpRequest=null,cmpOffset=0,cmpTotal=0
   $('[data-gap-payload]').value=JSON.stringify({policy:{policyVersion:'1',modes:['BLIND_REVIEW','REVERSE_REVIEW'],
     perspectives:['REV-001','REV-002','REV-004']}},null,2)
+  let gapPlan=null,gapOffset=0,gapTotal=0
+  function gapParameters(operation,extra={}){
+    $('[data-gap-op]').value=operation
+    $('[data-gap-payload]').value=JSON.stringify({planId:gapPlan,...extra},null,2)
+  }
   $('[data-gap-run]').onclick=async()=>{
     try{
       const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
       if(!task||!runDigest||!actor||!reason)throw Error('実行台帳の状態取得、担当、理由が必要です')
       const operation=$('[data-gap-op]').value,payload=JSON.parse($('[data-gap-payload]').value)
+      if(operation==='gap-input'){
+        $('[data-gap-source]').textContent='';$('[data-gap-compare]').textContent='';$('[data-gap-result]').textContent=''
+      }
       const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
         'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({
         snapshot:snapshot.snapshotId,task,operation,actor,reason,shardDigest:runDigest,payload})})
       const body=await res.json();if(!res.ok)throw Error(body.message||'レビュー操作に失敗しました')
-      $('[data-gap-result]').textContent=JSON.stringify(body.data,null,2)
+      const d=body.data
+      $('[data-gap-result]').textContent=JSON.stringify(d,null,2)
+      if(operation==='gap-create'){gapPlan=d.id;gapParameters('gap-page',{offset:0,limit:50})}
+      if(operation==='gap-page'){
+        gapPlan=d.id;gapTotal=d.total;$('[data-gap-count]').textContent=(gapOffset+1)+'–'+Math.min(gapOffset+50,gapTotal)+' / '+gapTotal+(d.stale?' · 旧版':'')
+        const rows=$('[data-gap-rows]');rows.replaceChildren()
+        for(const ob of d.obligations){
+          const tr=document.createElement('tr')
+          for(const v of [ob.occurrenceId,ob.extractionPerspectiveId+' / '+ob.reviewPerspectiveId,ob.mode,ob.state]){
+            const td=document.createElement('td');td.textContent=v;tr.append(td)
+          }
+          tr.tabIndex=0;const select=()=>gapParameters('gap-input',{obligationId:ob.reviewObligationId})
+          tr.onclick=select;tr.onkeydown=e=>{if(e.key==='Enter')select()};rows.append(tr)
+        }
+        const findings=$('[data-gap-findings]');findings.replaceChildren()
+        for(const f of d.findings){
+          const button=document.createElement('button');button.textContent=f.id+' · '+f.classification+' · '+f.state
+          button.onclick=()=>gapParameters('gap-transition',{findingId:f.id,state:'TRIAGED'})
+          findings.append(button)
+        }
+      }
+      if(operation==='gap-input'){
+        $('[data-gap-source]').textContent=JSON.stringify({source:d.source,context:d.context},null,2)
+        $('[data-gap-compare]').textContent=JSON.stringify({requirements:d.requirements||[],mode:d.mode,inputDigest:d.inputDigest},null,2)
+      }
     }catch(e){$('[data-gap-result]').textContent=e.message}
   }
+  $('[data-gap-prev]').onclick=()=>{gapOffset=Math.max(0,gapOffset-50);gapParameters('gap-page',{offset:gapOffset,limit:50});$('[data-gap-run]').click()}
+  $('[data-gap-next]').onclick=()=>{if(gapOffset+50<gapTotal){gapOffset+=50;gapParameters('gap-page',{offset:gapOffset,limit:50});$('[data-gap-run]').click()}}
   async function cmpAction(operation){
     try{
       const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
@@ -322,6 +362,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     }catch(e){$('[data-run-state]').textContent=e.message}
   }
   async function load(){
+    for(const n of ['source','compare','result'])$('[data-gap-'+n+']').textContent=''
     runDigest=null;$('[data-run-apply]').disabled=true
     evidenceRequest=null;$('[data-ev-save]').disabled=true
     negativeRequest=null;$('[data-neg-save]').disabled=true
