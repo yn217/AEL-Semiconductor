@@ -13,6 +13,13 @@ def ledger(valid=(), **kw):
 
 
 class PlanTests(unittest.TestCase):
+    def test_streamed_expected_and_large_partition(self):
+        self.assertEqual(remaining_sets(iter(["a", "b"]), iter(["a"]))["processing"], ["b"])
+        ids = ["O%d" % i for i in range(20000)]
+        self.assertTrue(check_partition(iter(ids), (dict(primary=ids[i:i+100]) for i in range(0, len(ids), 100))))
+        with self.assertRaises(ValueError):
+            check_partition(ids, [dict(primary=ids), dict(primary=[ids[-1]])])
+
     def test_remaining_sets_separate_and_exact(self):
         r = remaining_sets(['a', 'b', 'c', 'd'], ['a'], ['a', 'b'], ['d'])
         self.assertEqual(r, dict(processing=['b', 'c'], approval=['c']))

@@ -39,8 +39,9 @@ def digest(value):
 
 def remaining_sets(expected, valid, approved=(), not_applicable=()):
     """Processing remainder E-(V|X) and approval remainder E-(A|X) are separate sets."""
+    expected = list(expected)
     e, v, a, x = set(expected), set(valid), set(approved), set(not_applicable)
-    _need(len(e) == len(list(expected)), 'Expected set contains duplicate obligation ids')
+    _need(len(e) == len(expected), 'Expected set contains duplicate obligation ids')
     return dict(processing=sorted(e - (v | x)), approval=sorted(e - (a | x)))
 
 
@@ -101,11 +102,13 @@ def plan_requeue(scope, revision, remaining, reasons=None, policy=POLICY, parent
 
 def check_partition(parent_set, plans):
     """Child primary sets must union to the parent set with no unintended overlap."""
-    seen, overlap = [], []
+    seen, overlap = set(), set()
     for p in plans:
-        overlap += [o for o in p['primary'] if o in seen]
-        seen += p['primary']
-    _need(not overlap, 'Overlapping primary obligations: ' + ', '.join(sorted(set(overlap))))
+        for obligation in p['primary']:
+            if obligation in seen:
+                overlap.add(obligation)
+            seen.add(obligation)
+    _need(not overlap, 'Overlapping primary obligations: ' + ', '.join(sorted(overlap)))
     _need(set(seen) == set(parent_set), 'Child primary union differs from the parent remainder')
     return True
 
