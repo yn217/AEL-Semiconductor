@@ -1,4 +1,16 @@
 import {statusBadge} from '../components/status-badge.mjs'
+
+// Preserve the page's target order across decisions. A following page must be
+// captured before committing at the boundary, while the policy is unchanged.
+export function nextReviewTarget(page,target,following=null){
+  if(!page||!Array.isArray(page.items))return null
+  const index=page.items.findIndex(row=>row.target===target)
+  if(index<0)return null
+  if(index+1<page.items.length)return {page,index:index+1}
+  if(following&&following.policy===page.policy&&following.items?.length)return {page:following,index:0}
+  return null
+}
+
 export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEvidence}){
   const d=document.createElement('dialog');d.className='decision-preview'
   d.style.cssText='width:min(1250px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
@@ -16,7 +28,8 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<label>判断 <select data-decision><option>APPROVE</option><option>REJECT</option><option>REQUEST_REANALYSIS</option>'+
     '<option>REQUEST_SPEC_CHANGE</option><option>REQUEST_EVIDENCE</option><option>REOPEN</option></select></label>'+
     '<label>理由 <textarea data-reason></textarea></label><div style="position:sticky;bottom:0;background:var(--panel);padding:.5rem">'+
-    '<button data-preview>判断を確認</button> <button data-commit disabled>記録</button></div></section></div>'+
+    '<button data-preview>判断を確認</button> <button data-commit disabled>記録</button> '+
+    '<button data-commit-next disabled>記録して次へ</button></div></section></div>'+
     '<section><h3>一括承認</h3><p>分類と根拠が登録された同等対象のみ確認できます。担当者と理由は上の欄を使用します。</p>'+
     '<button data-bulk-preview>選択対象を確認</button><pre data-bulk-detail style="white-space:pre-wrap"></pre><div data-bulk-evidence></div>'+
     '<label><input type="checkbox" data-bulk-confirm> 表示された全対象と共通根拠を確認した</label> '+
@@ -29,6 +42,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   const drafts=new Map()
   const selected=new Map()
   let excerptController=null
+  let queuePage=null
   let bulkToken=null,bulkSeq=0
   async function showExcerpt(ref){
     excerptController?.abort();excerptController=new AbortController();const signal=excerptController.signal
@@ -85,7 +99,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   }
   function clearBulk(){bulkSeq++;bulkToken=null;$('[data-bulk-commit]').disabled=true
     $('[data-bulk-confirm]').checked=false;$('[data-bulk-detail]').textContent='';$('[data-bulk-evidence]').replaceChildren()}
-  function clear(){previewSeq++;token=null;$('[data-commit]').disabled=true;clearBulk()}
+  function clear(){previewSeq++;token=null;$('[data-commit]').disabled=$('[data-commit-next]').disabled=true;clearBulk()}
   function remember(){
     if(chosenKey)drafts.set(chosenKey,{decision:$('[data-decision]').value,reason:$('[data-reason]').value})
   }
@@ -123,8 +137,9 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     if(id!==metricSeq)return
     for(const c of data.cards)for(const s of c.snapshots)if(s.status==='PUBLISHED')opt(metric,s.snapshotId,c.family+' '+s.axis)
   }
-  async function load(selectEdge){
+  async function load(selectEdge,supplied=null){
     const id=++seq;remember();clear();excerptController?.abort();$('[data-excerpt]').textContent='';selected.clear();chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
+    queuePage=null
     status.textContent='取得中…'
     try{
       if(!sc.options.length){
@@ -133,8 +148,9 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
         await metrics()
       }
       if(!metric.value){status.textContent='公開済み指標がありません。';return}
-      const data=await post('page',{metric:metric.value,offset})
+      const data=supplied||await post('page',{metric:metric.value,offset})
       if(id!==seq)return
+      queuePage=data
       for(const row of data.items){
         const b=document.createElement('button');b.textContent=row.target+' ';b.append(statusBadge(document,row.state))
         b.style.display='block';b.onclick=()=>selectRow(row,b)
@@ -169,11 +185,55 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
       decision:$('[data-decision]').value,reason:$('[data-reason]').value,key:crypto.randomUUID()}
     try{const r=await post('preview',payload);if(ticket!==previewSeq)return
       token={...payload,previewDigest:r.previewDigest}
-      status.textContent='記録予定 '+r.state;$('[data-commit]').disabled=false}catch(e){if(ticket===previewSeq)status.textContent=e.message}
+      status.textContent='記録予定 '+r.state;$('[data-commit]').disabled=false
+      $('[data-commit-next]').disabled=!(nextReviewTarget(queuePage,chosen.target)||next!=null)
+    }catch(e){if(ticket===previewSeq)status.textContent=e.message}
   }
-  $('[data-commit]').onclick=async()=>{if(!token)return;const p=token,key=chosenKey;clear();d.inert=true
-    try{await post('commit',p);drafts.delete(key);chosenKey=null;await load()}catch(e){status.textContent=e.message}
-    finally{d.inert=false}}
+  async function commitReview(advance=false){
+    if(!token||!chosen||!queuePage)return
+    const p=token,key=chosenKey,page=queuePage,target=chosen.target,scope=sc.value,m=metric.value
+    let committed=false,focusNext=false
+    clear();d.inert=true
+    try{
+      let following=null
+      if(advance&&!nextReviewTarget(page,target)&&next!=null){
+        following=await post('page',{metric:m,offset:next})
+        if(!following.fresh||following.policy!==page.policy||!following.items.length)
+          throw Error('次ページの条件が変更されました。対象を再取得してください。')
+      }
+      const destination=advance?nextReviewTarget(page,target,following):null
+      if(advance&&!destination)throw Error('次の対象がありません。')
+      if(scope!==sc.value||m!==metric.value||page!==queuePage)throw Error('対象範囲が変更されました。')
+      const result=await post('commit',p)
+      committed=true
+      chosen.version=result.version;chosen.state=result.state
+      const currentButton=[...$('[data-list]').querySelectorAll('button')][itemIndex]
+      if(currentButton){currentButton.replaceChildren(document.createTextNode(chosen.target+' '),statusBadge(document,result.state))}
+      drafts.delete(key);chosenKey=null;$('[data-reason]').value=''
+      $('[data-detail]').textContent=JSON.stringify(chosen,null,2)
+      if(destination){
+        focusNext=true
+        if(destination.page!==page){offset=next;await load('first',destination.page)}
+        else{
+          const b=[...$('[data-list]').querySelectorAll('button')][destination.index]
+          b?.click();b?.focus()
+        }
+      }
+      status.textContent='記録しました · '+target+(destination?' · 次の対象を表示':'')
+    }catch(e){
+      if(!committed&&page===queuePage){
+        token=p;$('[data-commit]').disabled=false
+        $('[data-commit-next]').disabled=!(nextReviewTarget(page,target)||next!=null)
+      }
+      status.textContent=e.message+' · 判断内容は保持しています。'
+    }
+    finally{
+      d.inert=false
+      if(focusNext)$('[data-list] button[aria-current="true"]')?.focus()
+    }
+  }
+  $('[data-commit]').onclick=()=>commitReview(false)
+  $('[data-commit-next]').onclick=()=>commitReview(true)
   $('[data-bulk-preview]').onclick=async()=>{
     clearBulk();if(selected.size<2){status.textContent='同等対象を 2 件以上選択してください。';return}
     const ticket=bulkSeq,p={metric:metric.value,members:[...selected.values()],actor:$('[data-actor]').value,
