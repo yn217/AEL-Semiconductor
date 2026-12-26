@@ -8,6 +8,7 @@ viewer_paths.MOVED (DIR-04), contracts/LEDGER.json (DIR-05).
 """
 import json
 import os
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -55,10 +56,32 @@ def check(ledger_rel="inventory/dir-migration-ledger.json"):
     return errors
 
 
+def drift(ledger_rel="inventory/dir-migration-ledger.json", tracked=None):
+    """Compare the fixed inventory with today's tracked paths without rewriting it."""
+    moves = move_map()
+    baseline = {entry["old_path"] for entry in _load(ledger_rel)["entries"]}
+    if tracked is None:
+        raw = subprocess.check_output(["git", "-C", ROOT, "ls-files", "-z"])
+        tracked = set(raw.decode("utf-8").split("\0")) - {""}
+    else:
+        tracked = set(tracked)
+    expected = {old: moves.get(old, (old, None))[0] for old in baseline}
+    missing = sorted(old for old, new in expected.items() if new not in tracked)
+    destinations = set(expected.values())
+    wrappers = {old for old, (_, phase) in moves.items() if phase == "DIR-03"}
+    added = sorted(tracked - destinations - wrappers)
+    return {"baselineCount": len(baseline), "trackedCount": len(tracked),
+            "missing": missing, "addedSinceBaseline": added}
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "check"
     if cmd == "show":
         print(current_path(sys.argv[2]))
+    elif cmd == "drift":
+        report = drift()
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+        sys.exit(1 if report["missing"] else 0)
     else:
         errs = check()
         print("errors:", len(errs))
