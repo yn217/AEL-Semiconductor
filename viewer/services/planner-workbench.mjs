@@ -98,6 +98,16 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<option>reference-review</option><option>reference-trace</option></select> <button data-ref-run>実行</button>'+
     '<textarea data-ref-payload rows="6" style="width:100%"></textarea></details>'+
     '<pre data-ref-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>意味グラフ・資源探索</summary>'+
+    '<p>原文根拠付きのグラフ候補を登録し、選択資源の関連を確認します。</p>'+
+    '<textarea data-graph-spec rows="6" style="width:100%" placeholder="nodes / edges / evidence"></textarea>'+
+    '<button data-graph-preview>登録プレビュー</button> <button data-graph-save disabled>登録</button> '+
+    '<button data-graph-page>関連一覧</button> <button data-graph-prev>前へ</button> <button data-graph-next>次へ</button> '+
+    '<span data-graph-count></span> <button data-graph-explore>探索</button> '+
+    '<input data-graph-node placeholder="資源・ノード ID">'+
+    '<div style="max-height:16rem;overflow:auto"><table><thead><tr><th>辺</th><th>起点</th><th>関係</th><th>対象</th><th>状態</th></tr></thead>'+
+    '<tbody data-graph-rows></tbody></table></div><select data-graph-decision><option>CONFIRMED</option><option>REJECTED</option><option>AMBIGUOUS</option></select> '+
+    '<button data-graph-review-preview>審査プレビュー</button> <button data-graph-review disabled>審査確定</button><pre data-graph-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -107,6 +117,53 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   let passDigest=null
   let cmpRequest=null,cmpOffset=0,cmpTotal=0
   let referenceDigest=null
+  let graphPreview=null, graphSpec=null, graphDigest=null, graphEdge=null, graphReview=null, graphOffset=0
+  async function graphRequest(operation,payload){
+    const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
+    if(!task||!runDigest||!actor||!reason)throw Error('実行台帳の状態取得、担当、理由が必要です')
+    const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
+      'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({snapshot:snapshot.snapshotId,
+      task,operation,actor,reason,shardDigest:runDigest,payload})})
+    const body=await res.json();if(!res.ok)throw Error(body.message||'グラフ処理に失敗しました')
+    return body.data
+  }
+  function graphRun(selector,fn){$(selector).onclick=async()=>{try{
+    const data=await fn();if(data) $('[data-graph-result]').textContent=JSON.stringify(data,null,2)
+  }catch(e){$('[data-graph-result]').textContent=e.message}}}
+  graphRun('[data-graph-preview]',async()=>{
+    graphSpec=JSON.parse($('[data-graph-spec]').value);const r=await graphRequest('graph-preview',graphSpec)
+    graphPreview=r.previewDigest;$('[data-graph-save]').disabled=false;return r
+  })
+  graphRun('[data-graph-save]',async()=>{
+    const r=await graphRequest('graph-save',{graph:graphSpec,previewDigest:graphPreview})
+    graphPreview=null;$('[data-graph-save]').disabled=true;return r
+  })
+  async function graphPage(){
+    const r=await graphRequest('graph-page',{nodeId:$('[data-graph-node]').value.trim(),offset:graphOffset,limit:50})
+    graphDigest=r.digest;graphEdge=null;graphReview=null;$('[data-graph-review]').disabled=true
+    $('[data-graph-count]').textContent=`${r.total?graphOffset+1:0}–${Math.min(graphOffset+50,r.total)} / ${r.total}`
+    $('[data-graph-prev]').disabled=graphOffset===0;$('[data-graph-next]').disabled=graphOffset+50>=r.total
+    const rows=$('[data-graph-rows]');rows.replaceChildren()
+    for(const e of r.edges){const tr=document.createElement('tr')
+      for(const v of [e.edgeId,e.fromNodeId,e.kind,e.toNodeId,e.reviewState]){const td=document.createElement('td');td.textContent=v;tr.append(td)}
+      tr.onclick=()=>{graphEdge=e.edgeId;graphReview=null;$('[data-graph-review]').disabled=true;
+        $('[data-graph-result]').textContent=JSON.stringify({edge:e,evidence:e.evidenceRefs.map(id=>r.evidence[id])},null,2)}
+      rows.append(tr)
+    }return {total:r.total,digest:r.digest}
+  }
+  graphRun('[data-graph-page]',()=>{graphOffset=0;return graphPage()})
+  graphRun('[data-graph-prev]',()=>{graphOffset=Math.max(0,graphOffset-50);return graphPage()})
+  graphRun('[data-graph-next]',()=>{graphOffset+=50;return graphPage()})
+  graphRun('[data-graph-explore]',()=>graphRequest('graph-explore',{}))
+  graphRun('[data-graph-review-preview]',async()=>{
+    const params={expectedDigest:graphDigest,edgeId:graphEdge,decision:$('[data-graph-decision]').value}
+    const r=await graphRequest('graph-review-preview',params);graphReview={...params,previewDigest:r.previewDigest}
+    $('[data-graph-review]').disabled=false;return r
+  })
+  graphRun('[data-graph-review]',async()=>{
+    const r=await graphRequest('graph-review',graphReview);graphReview=null;graphDigest=r.digest
+    $('[data-graph-review]').disabled=true;return r
+  })
   async function referenceAction(save){
     try{
       const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()

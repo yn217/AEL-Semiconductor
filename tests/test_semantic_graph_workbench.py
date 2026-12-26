@@ -1,0 +1,37 @@
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+import semantic_graph_workbench as workbench
+
+
+class SemanticGraphWorkbenchTest(unittest.TestCase):
+    def test_source_bound_review_and_exploration(self):
+        with tempfile.TemporaryDirectory() as root:
+            directory = Path(root) / '.sael' / 'coverage'
+            directory.mkdir(parents=True)
+            db = sqlite3.connect(directory / 'identity.sqlite3')
+            db.execute('CREATE TABLE occurrences(occurrence_id TEXT,content_hash TEXT,text TEXT,locator TEXT)')
+            db.execute('INSERT INTO occurrences VALUES (?,?,?,?)', ('o', 'hash', 'Write updates occupancy', '{}'))
+            db.commit()
+            db.close()
+            scope = dict(coverageScopeId='s', snapshotId='snap', profileId='p', generation=1,
+                         documents=[dict(sourceId='d', revisionId='v', sha256='h')], entries=[dict(occurrenceId='o')])
+            unknown = {k: 'unspecified' for k in workbench.graph.UNKNOWN_FIELDS}
+            nodes = [dict(id=i, kind=k, name=i, scopeId='s', unknownReasons=unknown)
+                     for i, k in [('write', 'Event'), ('read', 'Event'), ('occ', 'Resource')]]
+            edges = [dict(edgeId=i, fromNodeId=i, toNodeId='occ', kind='UPDATES', origin='EXPLICIT',
+                          evidenceRefs=['e'], sourceOccurrenceRefs=['o']) for i in ('write', 'read')]
+            spec = dict(nodes=nodes, edges=edges, evidence=[dict(id='e', occurrenceId='o', start=0, quote='Write updates occupancy')])
+            call = lambda op, payload: workbench.action(root, scope, op, 'reviewer', 'source checked', payload)
+            preview = call('graph-preview', spec)
+            saved = call('graph-save', dict(graph=spec, previewDigest=preview['previewDigest']))
+            review = dict(expectedDigest=saved['digest'], edgeId='write', decision='CONFIRMED')
+            token = call('graph-review-preview', review)['previewDigest']
+            call('graph-review', dict(review, previewDigest=token))
+            page = call('graph-page', dict(nodeId='occ'))
+            self.assertEqual(page['total'], 2)
+            self.assertEqual(page['edges'][0]['reviewState'], 'CONFIRMED')
+            result = call('graph-explore', {})['result']
+            self.assertTrue(any(f['patternId'] == 'PAT-001' for f in result['findings']))

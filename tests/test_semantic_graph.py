@@ -64,6 +64,15 @@ class BuildTest(unittest.TestCase):
 
 
 class PatternTest(unittest.TestCase):
+    def test_priority_and_domain_candidates_are_scoped(self):
+        nodes = [N('A', 'Event'), N('B', 'Event'), N('R', 'Resource'),
+                 N('S1', 'Signal', clockDomain='clk1'), N('S2', 'Signal', clockDomain='clk2')]
+        edges = [E('a', 'A', 'R', 'UPDATES'), E('b', 'B', 'R', 'UPDATES'),
+                 E('priority', 'A', 'B', 'PRIORITY_OVER'), E('cross', 'S1', 'S2', 'READS')]
+        findings = run(sg.build(nodes, edges))['findings']
+        self.assertFalse(any(f['patternId'] == 'PAT-006' for f in findings))
+        self.assertTrue(any(f['patternId'] == 'PAT-009' for f in findings))
+
     def test_fifo_multiple_updaters(self):
         r = run(sg.build(FIFO_NODES, FIFO_EDGES))
         hit = [f for f in r['findings'] if f['patternId'] == 'PAT-001']

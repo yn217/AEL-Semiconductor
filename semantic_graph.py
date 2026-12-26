@@ -15,9 +15,22 @@ ORIGINS = ("EXPLICIT", "DERIVED", "INFERRED", "EXTERNAL", "ASSUMED")
 REVIEW_STATES = ("PROPOSED", "CONFIRMED", "REJECTED", "AMBIGUOUS", "STALE")
 PATTERNS = {"PAT-001": "multiple updaters of one resource", "PAT-002": "update/read conflict",
             "PAT-013": "cyclic dependency", "PAT-018": "unresolved alias", "PAT-019": "missing source evidence"}
+PATTERNS.update({f'PAT-{i:03}': name for i, name in {
+    3: 'multiple transitions', 4: 'overlapping guards', 5: 'unspecified guards', 6: 'missing priority',
+    7: 'exception propagation', 8: 'reset impact', 9: 'clock crossing', 10: 'power crossing',
+    11: 'shared resource', 12: 'temporal dependency', 14: 'hierarchical constraints',
+    15: 'missing RTL mapping', 16: 'missing verification mapping', 17: 'numeric constraints',
+    20: 'missing common constraints'}.items()})
 RESOURCE_KINDS = ("Resource", "Register", "BitField", "Memory", "State", "Signal")
 APPLICABLE = {"PAT-001": RESOURCE_KINDS, "PAT-002": RESOURCE_KINDS, "PAT-013": NODE_KINDS,
               "PAT-018": NODE_KINDS, "PAT-019": NODE_KINDS}
+APPLICABLE.update({f'PAT-{i:03}': kinds for i, kinds in {
+    3: ('State',), 4: ('Event', 'Action', 'Condition'), 5: ('Event', 'Action'), 6: RESOURCE_KINDS,
+    7: ('Constraint', 'Requirement'), 8: RESOURCE_KINDS, 9: ('Signal', 'Interface', 'State'),
+    10: ('Signal', 'Interface', 'State'), 11: ('Resource', 'Memory', 'Register', 'BitField'),
+    12: ('Event', 'Action'), 14: ('Constraint', 'Requirement'), 15: ('Requirement',),
+    16: ('Requirement',), 17: ('Parameter', 'Signal', 'BitField'), 20: ('Requirement', 'Constraint')
+}.items()})
 UPDATE_EDGES = ("UPDATES", "WRITES")
 DEPENDENCY_EDGES = ("READS", "WRITES", "UPDATES", "TRIGGERS", "GUARDS", "PRECEDES", "TRANSITIONS_TO")
 CONDITION_OPS = ("AND", "OR", "NOT", "ATOM")
@@ -61,6 +74,8 @@ def build(nodes, edges):
             errors.append(dict(id=nid, code="NODE_IDENTITY_MISSING"))
         elif node_key(n) in keys:
             errors.append(dict(id=nid, code="DUPLICATE_KEY", sameAs=keys[node_key(n)]))
+        elif n.get('numericContract') is not None and not isinstance(n['numericContract'], dict):
+            errors.append(dict(id=nid, code='NUMERIC_CONTRACT_INVALID'))
         else:
             reasons = n.get("unknownReasons") or {}
             missing = [f for f in UNKNOWN_FIELDS if n.get(f) is None and not _text(reasons.get(f))]
@@ -110,7 +125,7 @@ def index(graph):
 
 
 def _live(e):
-    return e["reviewState"] != "REJECTED"
+    return e["reviewState"] not in ("REJECTED", "STALE")
 
 
 def obligations(graph, scopes, revision, exclusions=None):
@@ -195,6 +210,7 @@ def run_patterns(graph, obligation_rows, policy):
                              evidenceRefs=sorted({r for e in edges for r in e["evidenceRefs"]}),
                              status="CANDIDATE", **kw))
 
+    steps = 0
     for o in obligation_rows:
         if o["status"] != "open" or o["patternId"] == "PAT-013":
             continue
@@ -203,7 +219,10 @@ def run_patterns(graph, obligation_rows, policy):
         nid, pat = o["nodeId"], o["patternId"]
         into = [e for e in idx["rev"].get(nid, ()) if _live(e)]
         out = [e for e in idx["fwd"].get(nid, ()) if _live(e)]
-        before = len(findings)
+        steps += 1 + len(into) + len(out)
+        if steps > max_steps:
+            state['truncated'] = True
+            break
         if pat == "PAT-001":
             ups = [e for e in into if e["kind"] in UPDATE_EDGES]
             who = sorted({e["fromNodeId"] for e in ups})
@@ -226,9 +245,73 @@ def run_patterns(graph, obligation_rows, policy):
             for e in out:
                 if not e["evidenceRefs"] or not e["sourceOccurrenceRefs"]:
                     add(pat, [nid], [e])
-        if len(findings) == before or not state["truncated"]:
+        elif pat == 'PAT-003':
+            transitions = list({e['edgeId']: e for e in out + into if e['kind'] == 'TRANSITIONS_TO'}.values())
+            if len(transitions) > 1:
+                add(pat, [nid], transitions, reason='multiple transition candidates')
+        elif pat == 'PAT-004':
+            guards = list({e['edgeId']: e for e in out + into if e['kind'] == 'GUARDS' and e.get('condition') is not None}.values())
+            groups = {}
+            for e in guards:
+                groups.setdefault(repr(e['condition']), []).append(e)
+            for group in groups.values():
+                if len(group) > 1:
+                    add(pat, [nid], group, reason='identical guard expressions')
+        elif pat == 'PAT-005':
+            for e in out:
+                if e['kind'] in ('GUARDS', 'TRIGGERS') and e.get('condition') is None:
+                    add(pat, [nid], [e], reason='guard unspecified')
+        elif pat == 'PAT-006':
+            updates = [e for e in into if e['kind'] in UPDATE_EDGES]
+            writers = {e['fromNodeId'] for e in updates}
+            priority = any(e['kind'] == 'PRIORITY_OVER' and e['toNodeId'] in writers
+                           for w in writers for e in idx['fwd'].get(w, ()) if _live(e))
+            if len(writers) > 1 and not priority:
+                add(pat, [nid], updates, reason='priority or concurrency needs review')
+        elif pat in ('PAT-007', 'PAT-014'):
+            kind = 'EXCEPTION_TO' if pat == 'PAT-007' else 'CONTAINS'
+            for e in out:
+                if e['kind'] == kind and e.get('condition') is None:
+                    add(pat, [nid, e['toNodeId']], [e], reason='scope or condition needs review')
+        elif pat == 'PAT-008':
+            for e in into:
+                if e['kind'] == 'RESET_BY':
+                    add(pat, [nid, e['fromNodeId']], [e], reason='review reset impact')
+        elif pat in ('PAT-009', 'PAT-010'):
+            field = 'clockDomain' if pat == 'PAT-009' else 'powerDomain'
+            domain = graph['nodes'][nid].get(field)
+            for e in out + into:
+                other = e['toNodeId'] if e['fromNodeId'] == nid else e['fromNodeId']
+                other_domain = graph['nodes'][other].get(field)
+                if domain and other_domain and domain != other_domain and e['kind'] in DEPENDENCY_EDGES:
+                    add(pat, [nid, other], [e], reason='domain crossing candidate')
+        elif pat == 'PAT-011':
+            sharing = [e for e in into if e['kind'] == 'SHARES_RESOURCE']
+            if len({e['fromNodeId'] for e in sharing}) > 1:
+                add(pat, [nid], sharing, reason='shared resource users')
+        elif pat == 'PAT-012':
+            for e in out:
+                if e['kind'] == 'PRECEDES' and e.get('timing') is None:
+                    add(pat, [nid, e['toNodeId']], [e], reason='timing unspecified')
+        elif pat in ('PAT-015', 'PAT-016'):
+            kind = 'IMPLEMENTED_BY' if pat == 'PAT-015' else 'VERIFIED_BY'
+            if not any(e['kind'] == kind for e in out):
+                add(pat, [nid], [], reason='mapping absent from current graph')
+        elif pat == 'PAT-017':
+            contract = graph['nodes'][nid].get('numericContract') or {}
+            for e in out + into:
+                other = e['toNodeId'] if e['fromNodeId'] == nid else e['fromNodeId']
+                other_contract = graph['nodes'][other].get('numericContract') or {}
+                if any(contract[k] != other_contract[k] for k in contract.keys() & other_contract.keys()
+                       if contract[k] is not None and other_contract[k] is not None):
+                    add(pat, [nid, other], [e], reason='numeric contract difference')
+        elif pat == 'PAT-020':
+            if graph['nodes'][nid].get('commonConstraintExpected') is True and not any(
+                    e['kind'] == 'CONSTRAINS' for e in into):
+                add(pat, [nid], [], reason='expected common constraint absent')
+        if not state["truncated"]:
             returned.add(o["id"])
-    sccs, cut = _cycles(graph, idx, max_steps)
+    sccs, cut = _cycles(graph, idx, max(0, max_steps - steps))
     if cut:
         state["truncated"] = True
     else:
