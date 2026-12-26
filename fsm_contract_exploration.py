@@ -9,8 +9,9 @@ not yet enumerated) and 'out_of_scope' (excluded WITH a source anchor) are kept 
 an anchor stays 'unexplored'.
 """
 from hashlib import sha256
-from itertools import product
+from itertools import islice, product
 import json
+from math import prod
 
 from fsm_contract import check_guards, guard_payloads
 from fsm_memory_obligations import fsm_obligations
@@ -54,8 +55,8 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
     if not isinstance(axes, dict) or set(axes) - set(AXES):
         raise ValueError('Unknown axis')
     for values in axes.values():
-        if not isinstance(values, list) or len(values) < 2 or len(set(values)) != len(values) \
-                or not all(isinstance(v, str) for v in values):
+        if not isinstance(values, list) or len(values) < 2 or not all(isinstance(v, str) for v in values) \
+                or len(set(values)) != len(values):
             raise ValueError('An axis needs two or more distinct string values')
     starts = _names(fsm, 'start', events)
     reset_names = _names(fsm, 'reset', events)
@@ -99,14 +100,11 @@ def explore_fsm(fsm, limit=DEFAULT_LIMIT):
         targets.append(record)
 
     names = [a for a in AXES if a in axes]
-    combos = list(product(*(axes[a] for a in names))) if names else [()]
-    total = len(states) * len(events) * len(combos)
+    total = len(states) * len(events) * prod(len(axes[a]) for a in names)
     count = 0
     for state in states:
         for event in events:
-            for combo in combos:
-                if count >= limit:
-                    break
+            for combo in islice(product(*(axes[a] for a in names)), max(0, limit - count)):
                 count += 1
                 add('state_event', dict(state=state, event=event), [event], by_pair.get((state, event), []),
                     dict(zip(names, combo)))

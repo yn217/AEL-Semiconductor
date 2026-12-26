@@ -24,6 +24,13 @@ def of(result, kind):
 
 
 class ExploreTests(unittest.TestCase):
+    def test_large_axis_product_is_bounded_before_expansion(self):
+        values = [str(i) for i in range(1000)]
+        result = explore_fsm(dict(FSM, axes=dict(reset=values, space=values, error=values)), limit=2)
+        self.assertEqual(len(of(result, 'state_event')), 2)
+        self.assertEqual(result['stateEventTotal'], 9 * 10**9)
+        self.assertEqual(result['stateEventTruncated'], 9 * 10**9 - 2)
+
     def test_per_state_guards_are_handed_over_and_gaps_stay_unknown(self):
         r = explore_fsm(FSM)
         self.assertEqual([e['transition'] for e in r['guardPayloads']['IDLE']], ['T1', 'T2'])
