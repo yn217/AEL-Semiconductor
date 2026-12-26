@@ -10,7 +10,7 @@ METRICS = ("applicability", "plan", "implementation", "evaluated", "passed")
 
 
 def scope_digest(model, run_id=None, requirement_ids=None):
-    scope = dict(profileId=model.profile, runId=run_id,
+    scope = dict(snapshotId=model.snapshot_id, profileId=model.profile, runId=run_id,
                  requirementIds=None if requirement_ids is None else sorted(requirement_ids))
     return hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()
 

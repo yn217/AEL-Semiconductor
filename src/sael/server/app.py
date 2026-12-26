@@ -4321,6 +4321,25 @@ class Handler(BaseHTTPRequestHandler):
                 rows = model.functional_coverage_rows
                 return self.send(encode(dict(snapshotId=model.snapshot_id, total=len(rows), start=start,
                                              items=rows[start:start + size])))
+        drill = re.fullmatch(r"/api/browse/([a-f0-9]{64})/coverage-dashboard/(members|export)", request_url.path)
+        if drill:
+            model = next((m for m in versions if m.snapshot_id == drill[1]), None)
+            if model is None:
+                return self.error(409, "Reload the snapshot")
+            try:
+                pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+                params = dict(pairs)
+                if len(params) != len(pairs) or set(params) - {"metric", "digest", "run"} or not params.get("digest"):
+                    raise ValueError("Invalid coverage arguments")
+                from coverage_drilldown import metric_members, export_csv, scope_digest
+                run = params.get("run") or None
+                with model.matrix_coverage_lock:
+                    data = metric_members(model, params.get("metric"), run, expected_digest=params["digest"])
+                    if drill[2] == "export":
+                        data = dict(scopeDigest=data["scopeDigest"], csv=export_csv(model, params["metric"], run))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=data)))
+            except ValueError as error:
+                return self.error(409 if "scopeDigest mismatch" in str(error) else 400, str(error))
         board = re.fullmatch(r"/api/browse/([a-f0-9]{64})/coverage-dashboard", request_url.path)
         if board:
             from coverage_report import dashboard
