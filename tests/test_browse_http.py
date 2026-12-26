@@ -189,7 +189,9 @@ class BrowseHTTPTest(unittest.TestCase):
         self.assertEqual({l['reviewState'] for l in links}, {'proposed'})
         self.assertIn('rtl', {l['artifactKind'] for l in links})
         self.assertEqual({r: g['total'] for r, g in data['relatedLinks'].items()},
-                         {'ANC-SPEC-003-A': 1, 'ANC-SPEC-007': 2})
+                         {'ANC-SPEC-003-A': 28, 'ANC-SPEC-003-B': 29, 'ANC-SPEC-007': 27})
+        self.assertEqual({r: len(g['items']) for r, g in data['relatedLinks'].items()},
+                         {r: g['total'] for r, g in data['relatedLinks'].items()})
 
     def test_interaction_preview_gaps_flag_http(self):
         def fetch(query):

@@ -100,13 +100,9 @@ def related_links(model, anchor_ids):
         if cached is not None:
             result[anchor] = cached
             continue
-        items, total = [], 0
-        for owner in owners.get(anchor, ()):
-            links = traces.get(owner, ())
-            total += len(links)
-            if len(items) < 20:
-                items.extend(dict(item, requirementId=owner) for item in links[:20-len(items)])
-        summary = dict(items=items, total=total)
+        items = [dict(item, requirementId=owner) for owner in owners.get(anchor, ())
+                 for item in traces.get(owner, ())]
+        summary = dict(items=items, total=len(items))
         with model.preview_link_lock:
             summaries[anchor] = summary
             summaries.move_to_end(anchor)
