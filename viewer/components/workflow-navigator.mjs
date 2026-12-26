@@ -139,19 +139,31 @@ function showTaskContext(number,choose,progress,drafts){
     '<option value="BLOCKED">保留</option><option value="COMPLETE">手動完了</option></select></label> '+
     '<label>理由 <input data-note maxlength="4096"></label> '+
     '<label>根拠 ID（改行区切り） <textarea data-refs></textarea></label> '+
-    '<button data-save disabled>記録</button>'
+    '<button data-save disabled>記録</button> <button data-reload>入力を破棄して再取得</button>'
   const q=s=>panel.querySelector(s), status=q('[data-status]'), save=q('[data-save]')
   let version=null
+  let request=0
   function fill(r){version=r.version;q('[data-state]').value=r.state;q('[data-note]').value=r.note
     q('[data-refs]').value=r.refs.join('\n');save.disabled=false}
   function draft(){return {version,state:q('[data-state]').value,note:q('[data-note]').value,
     refs:q('[data-refs]').value.split('\n').map(x=>x.trim()).filter(Boolean)}}
   panel.oninput=()=>{if(version!==null)drafts.set(scenario.id,draft())}
   save.onclick=async()=>{
-    const data=draft();save.disabled=true
+    const data=draft(),ticket=++request;save.disabled=true
+    const fields=[q('[data-state]'),q('[data-note]'),q('[data-refs]'),q('[data-reload]')]
+    fields.forEach(el=>el.disabled=true)
     try{const r=await progress('write',scenario.id,data);drafts.delete(scenario.id)
+      if(ticket!==request)return
       if(host.contains(panel)){fill(r);status.textContent='記録済み（承認・検証結果とは別）'}
     }catch(e){if(host.contains(panel)){status.textContent=e.message;save.disabled=false}}
+    finally{fields.forEach(el=>el.disabled=false)}
+  }
+  q('[data-reload]').onclick=async()=>{
+    const ticket=++request;save.disabled=true;status.textContent='再取得中…'
+    try{const r=await progress('read',scenario.id)
+      if(ticket!==request||!host.contains(panel))return
+      drafts.delete(scenario.id);fill(r);status.textContent='再取得しました'
+    }catch(e){if(ticket===request&&host.contains(panel)){status.textContent=e.message;save.disabled=false}}
   }
   host.append(title,switcher,close,controls,detail,panel)
   status.textContent='取得中…'
