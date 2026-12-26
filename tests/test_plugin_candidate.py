@@ -24,6 +24,12 @@ def run(mut=None):
 
 
 class T(unittest.TestCase):
+    def test_ambiguous_json_and_blank_fields_rejected(self):
+        for raw in ('{"snapshotId":"old","snapshotId":"new"}', '{"x":NaN}', None):
+            with self.assertRaises(pc.Rejected):
+                pc.validate(raw, REG, TARGET)
+        self.rej(lambda r: r["results"][0].update(message="  "), "INVALID_TYPE")
+
     def rej(self, mut, code):
         with self.assertRaises(pc.Rejected) as c:
             run(mut)

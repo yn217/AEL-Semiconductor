@@ -18,7 +18,20 @@ class Rejected(Exception):
 
 
 def _s(v):
-    return isinstance(v, str) and v != ""
+    return isinstance(v, str) and bool(v.strip())
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _invalid_constant(_value):
+    raise ValueError("non-finite JSON value")
 
 
 def _check_result(r, i):
@@ -50,8 +63,10 @@ def validate(raw_text, registration, target):
     """registration: {pluginId, version, capabilities}. target: {snapshotId}.
     Returns a candidate record or raises Rejected."""
     raw = raw_text.encode("utf-8") if isinstance(raw_text, str) else raw_text
+    if not isinstance(raw, bytes):
+        raise Rejected("INVALID_TYPE", "")
     try:
-        resp = json.loads(raw.decode("utf-8"))
+        resp = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_object, parse_constant=_invalid_constant)
     except (ValueError, UnicodeDecodeError):
         raise Rejected("INVALID_JSON")
     if not isinstance(resp, dict):
