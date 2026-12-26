@@ -1,3 +1,4 @@
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -5,16 +6,35 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from browser_scale import follow_breakdown, union_ms
 
+CASES = Path(__file__).resolve().parent / "browser_breakdown_cases.json"
+
 
 def entry(start, request, response_start, end, path="/api/window", core=None):
     data = {"path": path, "startTime": start, "requestStart": request,
             "responseStart": response_start, "responseEnd": end}
     if core is not None:
-        data["windowCore"] = core
+        data["serverTiming"] = [{"name": "window-core", "duration": value} for value in core]
     return data
 
 
+class SharedBreakdownCases(unittest.TestCase):
+    def test_python_oracle_matches_shared_cases_also_checked_in_browser_harness(self):
+        for case in json.loads(CASES.read_text(encoding="utf8")):
+            with self.subTest(case=case["name"]):
+                result = follow_breakdown(case["entries"], case["start"], case["now"])
+                for key, expected in case["expected"].items():
+                    if expected is None:
+                        self.assertIsNone(result[key])
+                    else:
+                        self.assertAlmostEqual(result[key], expected, places=9)
+
+
 class FollowBreakdownOracle(unittest.TestCase):
+    def test_zero_request_start_is_treated_as_missing(self):
+        entries = [entry(10, 0, 0, 12)]
+        result = follow_breakdown(entries, 0, 30)
+        self.assertEqual(result["httpWait"], 2)
+        self.assertEqual(result["httpTransfer"], 0)
     def test_normal_split_adds_up_to_wall_time(self):
         entries = [entry(10, 11, 14, 20, core=[2.0])]
         result = follow_breakdown(entries, 0, 30)

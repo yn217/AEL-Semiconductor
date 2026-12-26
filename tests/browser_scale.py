@@ -26,14 +26,14 @@ def union_ms(spans):
 
 
 def follow_breakdown(entries, start, now):
-    """Python oracle for the browser split: same rules as the Resource Timing split in browser_scale.py."""
+    """Python oracle for the browser split; zero timings count as missing, as in the JS `||` fallback."""
     api = [e for e in entries if e["path"].startswith("/api/") and e["startTime"] >= start and e["responseEnd"] <= now]
     def first(*values):
-        return next(v for v in values if v is not None)
+        return next((v for v in values[:-1] if v), values[-1])
     wait = union_ms((first(e.get("requestStart"), e["startTime"]), first(e.get("responseStart"), e["responseEnd"])) for e in api)
     transfer = union_ms((first(e.get("responseStart"), e["responseEnd"]), e["responseEnd"]) for e in api)
     everything = union_ms((e["startTime"], e["responseEnd"]) for e in api)
-    cores = [t for e in api for t in e.get("windowCore", [])]
+    cores = [t["duration"] for e in api for t in e.get("serverTiming", []) if t["name"] == "window-core"]
     return {"httpWait": wait, "httpTransfer": transfer, "render": max(0.0, now - start - everything),
             "windowCoreMs": sum(cores) if cores else None}
 
