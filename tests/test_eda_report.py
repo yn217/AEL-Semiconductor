@@ -80,7 +80,18 @@ class EdaTests(unittest.TestCase):
         missing = {k: v for k, v in m.items() if k != "powerState"}
         self.assertEqual(eda.compare(c, missing), dict(status="unknown", reasons=["powerState"]))
         legacy = {k: v for k, v in c.items() if k not in ("stage", "powerState")}
-        self.assertEqual(eda.compare(legacy, dict(m, stage="pre_cts"))["status"], "pass")
+        self.assertEqual(eda.compare(legacy, dict(m, stage="pre_cts"))["status"], "unknown")
+        self.assertEqual(eda.compare(legacy, {k: v for k, v in legacy.items() if k != "operator"})["status"], "pass")
+
+    def test_missing_context_never_passes(self):
+        c = dict(metric="frequency", operator=">=", value=800, unit="MHz", scope="fifo", mode="active",
+                 corner="ss", domain="clk", conditionsDigest="0"*64)
+        self.assertEqual(eda.compare(c, dict(c, value=750))["status"], "fail")
+        self.assertEqual(eda.compare(c, dict(c, corner="ff"))["status"], "incomparable")
+        self.assertEqual(eda.compare(dict(c, domain=""), dict(c, domain="")),
+                         dict(status="unknown", reasons=["domain"]))
+        with self.assertRaises(ValueError):
+            eda.compare(dict(c, operator="<"), c)
 
     def test_corner_and_domain_mismatch_stop_comparison(self):
         c = dict(metric="power", operator="<=", value=5, unit="mW", scope="fifo", mode="idle",
@@ -293,6 +304,12 @@ class CsvRejectionTests(unittest.TestCase):
         out = self.normalize(csv_text([GOOD_ROW]))
         self.assertEqual(out["edaMeasurements"][0]["sourceLine"], 2)
         self.assertEqual(out["edaMeasurements"][0]["artifactId"], "ART-IN")
+
+    def test_csv_preserves_stage_and_power_state(self):
+        out = self.normalize(csv_text([GOOD_ROW + ["post_route", "on"]],
+                                      (*eda.CSV_FIELDS, *eda.OPTIONAL_CONTEXT)))
+        row = out["edaMeasurements"][0]
+        self.assertEqual((row["stage"], row["powerState"]), ("post_route", "on"))
 
     def test_column_mismatch_rejected(self):
         swapped = list(eda.CSV_FIELDS)

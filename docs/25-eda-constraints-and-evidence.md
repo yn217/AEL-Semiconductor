@@ -91,3 +91,10 @@ EDA-AT-03: SDCの未解決selectorを成功としない。
 EDA-AT-04: CDC waiver期限と版変更で再レビュー。
 EDA-AT-05: 同一階層のinclusive/exclusive面積を二重計上しない。
 EDA-AT-06: 性能モデル、RTL実測、旧版、DEMOを明示区別。
+
+## 評価条件と測定値の比較
+
+`eda_report.py` は scope、mode、corner、domain、conditionsDigest と単位を照合する。
+stage と powerState は双方に指定された場合に一致を確認し、片側だけの指定は unknown とする。
+既知の条件不一致は incomparable とし、測定値を合否判定に使わない。モデル値は参考情報として区別する。
+CSV は従来の列順に加え、末尾に `stage,powerState` を持つ形式を読み込める。

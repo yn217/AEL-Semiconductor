@@ -32,18 +32,28 @@ def number(value):
 
 
 def compare(constraint, measurement):
+    # An absent context cannot establish comparability, even when both sides omit it.
+    required = ("metric", *CONTEXT, "unit")
+    missing = [key for key in required if constraint.get(key) in (None, "")
+               or measurement.get(key) in (None, "")]
+    if missing:
+        return dict(status="unknown", reasons=missing)
     mismatch = [key for key in ("metric", *CONTEXT) if constraint[key] != measurement[key]]
     mismatch += [key for key in OPTIONAL_CONTEXT
                  if key in constraint and key in measurement and constraint[key] != measurement[key]]
     a, b = UNITS.get(constraint["unit"]), UNITS.get(measurement["unit"])
     if mismatch or not a or not b or a[0] != b[0]:
         return dict(status="incomparable", reasons=mismatch + ([] if a and b and a[0] == b[0] else ["unit"]))
-    absent = [key for key in OPTIONAL_CONTEXT if key in constraint and key not in measurement]
+    absent = [key for key in OPTIONAL_CONTEXT
+              if (key in constraint) != (key in measurement)
+              or (key in constraint and (constraint[key] in (None, "") or measurement[key] in (None, "")))]
     if absent:
         return dict(status="unknown", reasons=absent)
     limit = number(constraint["value"])
     value = number(measurement["value"]) * Decimal(b[1]) / Decimal(a[1])
     op = constraint["operator"]
+    if op not in ("<=", ">=", "=="):
+        raise ValueError("Unsupported comparison operator")
     margin = limit - value if op == "<=" else value - limit if op == ">=" else -abs(value - limit)
     return dict(status="pass" if margin >= 0 else "fail", value=str(value), margin=str(margin), unit=constraint["unit"])
 
@@ -132,7 +142,7 @@ def normalize(model, template, artifact):
         text = io.TextIOWrapper(stream, encoding="utf-8-sig", newline="")
         try:
             reader = csv.DictReader(text)
-            if reader.fieldnames != list(CSV_FIELDS):
+            if reader.fieldnames not in (list(CSV_FIELDS), [*CSV_FIELDS, *OPTIONAL_CONTEXT]):
                 raise ValueError("Expected CSV columns: " + ",".join(CSV_FIELDS))
             previous_line = reader.reader.line_num
             for row in reader:
@@ -144,6 +154,7 @@ def normalize(model, template, artifact):
                 numeric = float(value)
                 if number(numeric) != value:
                     raise ValueError("Value cannot round-trip as JSON number")
+                row = {key: value for key, value in row.items() if key not in OPTIONAL_CONTEXT or value}
                 items.append(dict(row, value=numeric, artifactId=artifact, contentHash=source.hash,
                                   sourceLine=reader.line_num))
                 previous_line = reader.line_num
