@@ -16,6 +16,14 @@ GRAPH = {"top.sb": ["top.ptr"], "top.ptr": ["top.sb"]}
 
 
 class FailureAnalysisTest(unittest.TestCase):
+    def test_scoped_evidence_and_foreign_mismatch_are_excluded(self):
+        foreign = dict(runId="R2", snapshotId=SESSION["snapshotId"], profileId=SESSION["profileId"],
+                       values={"W1": {100: 4}})
+        events = [dict(EVENTS[0], profileId="other")]
+        result = fa.analyze(SESSION, RUN, ROW, events, GRAPH, foreign, {"L1": {100: 4}})
+        self.assertEqual(result["mismatches"], [])
+        self.assertIn("wave", result["verification"]["missingEvidence"])
+
     def test_freshness_blocks(self):
         for change, reason in ((dict(freshness="stale"), "run_stale"), (dict(snapshotId="S0"), "snapshot_mismatch"),
                                (dict(profileId="Q"), "profile_mismatch"), (dict(provenance="synthetic"), "synthetic_run"),

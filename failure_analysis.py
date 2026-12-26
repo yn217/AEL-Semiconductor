@@ -6,6 +6,29 @@ CLASSES = ("rtl", "verification_env", "spec_ambiguity", "config", "infra", "unde
 UNKNOWN = "unknown"
 
 
+def _time(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _in_run(record, session):
+    return (all(record.get(k, session.get(k)) == session.get(k)
+                for k in ("runId", "snapshotId", "profileId"))
+            and str(record.get("provenance") or "").lower() not in ("demo", "synthetic"))
+
+
+def _evidence_values(source, session):
+    """Unwrap scoped adapter evidence; reject foreign runs before comparing values."""
+    if not isinstance(source, dict):
+        return None
+    if "values" in source and isinstance(source["values"], dict):
+        if not all(source.get(k) == session.get(k) for k in ("runId", "snapshotId", "profileId")):
+            return None
+        if not _in_run(source, session):
+            return None
+        return source["values"]
+    return source  # In-process caller supplies the run-local map.
+
+
 def check_freshness(session, run):
     """Step 1: manifest/freshness. Returns (ok, reasons); anything but current/same snapshot+profile is blocked."""
     reasons = []
@@ -44,10 +67,11 @@ def prior_mismatches(failure, events):
     for event in events:
         if event.get("runId") != failure["runId"] or event.get("checkpointRef") == failure["checkpointRef"]:
             continue
-        t, f = event.get("eventTime"), failure["eventTime"]
+        t, f = _time(event.get("eventTime")), _time(failure["eventTime"])
         relation = UNKNOWN if t is None or f is None else "before" if t < f else "same_time" if t == f else "after"
         out.append(dict(event, relation=relation))
-    out.sort(key=lambda e: (e["relation"] != "before", e.get("eventTime") is None, e.get("eventTime") or 0, str(e.get("checkpointRef"))))
+    out.sort(key=lambda e: (e["relation"] != "before", _time(e.get("eventTime")) is None,
+                            _time(e.get("eventTime")) or 0, str(e.get("checkpointRef"))))
     return out
 
 
@@ -178,9 +202,9 @@ def analyze(session, run, row, events, graph, wave=None, log=None):
     if not ok:
         return dict(state="blocked", reasons=reasons, candidates=[])
     failure = restore_failure(row, run["runId"])
-    mismatches = prior_mismatches(failure, events)
+    mismatches = prior_mismatches(failure, [e for e in events if _in_run(e, session)])
     paths = upstream_paths(graph, failure["instanceRef"])
-    verification = verify_values(failure, wave, log)
+    verification = verify_values(failure, _evidence_values(wave, session), _evidence_values(log, session))
     return dict(state="analyzed", failure=failure, mismatches=mismatches, verification=verification,
                 candidates=build_candidates(failure, mismatches, paths, verification),
                 reproduction="requires_explicit_63_operation", reproductionRequest=reproduction_request(failure))
@@ -223,16 +247,17 @@ def build_view(session, failures, mismatches, candidates, margin=10):
 
     def in_scope(r):
         return (r.get("snapshotId", session["snapshotId"]) == session["snapshotId"]
-                and r.get("profileId", session["profileId"]) == session["profileId"])
+                and r.get("profileId", session["profileId"]) == session["profileId"]
+                and str(r.get("provenance") or "").lower() not in ("demo", "synthetic"))
 
     excluded = [e for e in failures if not in_scope(e)]
     usable = [e for e in failures if in_scope(e)]
     reported = sorted((e for e in usable if e["runId"] == run),
-                      key=lambda e: (e.get("eventTime") is None, e.get("eventTime") or 0))
+                      key=lambda e: (_time(e.get("eventTime")) is None, _time(e.get("eventTime")) or 0))
     history = [_failure_row(e) for e in usable if e["runId"] != run]
     same = [m for m in mismatches if m.get("runId") == run and in_scope(m)]
     excluded += [m for m in mismatches if m not in same]
-    timed = [m for m in same if isinstance(m.get("eventTime"), int)]
+    timed = [m for m in same if _time(m.get("eventTime")) is not None]
     if not same:
         first = dict(state="unknown", reason="no observed mismatch registered")
     elif len(timed) != len(same):
@@ -244,7 +269,7 @@ def build_view(session, failures, mismatches, candidates, margin=10):
                      mismatchRefs=sorted(m["id"] for m in timed if m["eventTime"] == top))
     cands = []
     for c in candidates:
-        if not in_scope(c):
+        if not in_scope(c) or c.get("runId", run) != run or str(c.get("provenance") or "").lower() in ("demo", "synthetic"):
             excluded.append(c)
             continue
         state = candidate_state(c)
