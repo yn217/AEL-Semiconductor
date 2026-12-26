@@ -199,6 +199,18 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<button data-cg-xpreview>例外試算</button> <button data-cg-xsave disabled>例外保存</button> '+
     '<input data-cg-xid placeholder="Exception ID" style="width:20rem"> '+
     '<button data-cg-xreviewpreview>独立審査を確認</button> <button data-cg-xreview disabled>例外承認</button></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>SEC-027 Retry Workbench</summary>'+
+    '<p>完了判定の残件を指定し、選択タスクの原文に対応する範囲だけを再投入します。</p>'+
+    '<button data-rt-catalog>原因・戦略</button> <button data-rt-page>履歴</button> <button data-rt-ready>待機キュー</button> '+
+    '<label>操作 JSON <textarea data-rt-json rows="7" style="width:100%">{"revision":"1"}</textarea></label>'+
+    '<select data-rt-op><option value="policy">ポリシー</option><option value="review">ポリシー独立承認</option>'+
+    '<option value="plan">再投入計画</option></select> <button data-rt-preview>試算</button> <button data-rt-save disabled>保存</button> '+
+    '<label>Job ID <input data-rt-id style="width:22rem"></label> <label>Policy ID <input data-rt-pid style="width:20rem"></label> '+
+    '<select data-rt-action><option value="detail">詳細</option><option value="handoff">手動引継ぎ</option>'+
+    '<option value="release">待機解除</option><option value="claim">取得</option><option value="submit">結果検査・保存</option>'+
+    '<option value="failure">失敗記録</option><option value="pause">中断</option><option value="cancel">取消</option>'+
+    '<option value="recover">復旧</option><option value="dispatch">優先キューから取得</option></select> <button data-rt-exec>操作</button>'+
+    '<p data-rt-status role="status"></p><pre data-rt-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -267,6 +279,38 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   cgRun('xsave',async()=>cgSave('exception','completion-exception-save'))
   cgRun('xreviewpreview',async()=>cgPreview('xreview','completion-exception-review-preview',{exceptionId:cgVal('xid')},'xreview'))
   cgRun('xreview',async()=>cgSave('xreview','completion-exception-review'))
+  let rtToken=null
+  const rtVal=k=>$('[data-rt-'+k+']').value.trim()
+  const rtShow=r=>{
+    if(r.jobId)$('[data-rt-id]').value=r.jobId
+    if(r.policyId)$('[data-rt-pid]').value=r.policyId
+    $('[data-rt-status]').textContent=r.state||'取得完了'
+    $('[data-rt-result]').textContent=JSON.stringify(r,null,2)
+  }
+  const rtRun=(k,fn)=>{$('[data-rt-'+k+']').onclick=async()=>{try{await fn()}catch(e){$('[data-rt-status]').textContent=e.message}}}
+  const rtClear=()=>{rtToken=null;$('[data-rt-save]').disabled=true}
+  for(const k of ['json','op','id','pid'])$('[data-rt-'+k+']').oninput=rtClear
+  rtRun('catalog',async()=>rtShow(await graphRequest('retry-catalog',{})))
+  rtRun('page',async()=>rtShow(await graphRequest('retry-page',{})))
+  rtRun('ready',async()=>rtShow(await graphRequest('retry-ready',{})))
+  rtRun('preview',async()=>{
+    rtClear();const op=rtVal('op'), data=JSON.parse(rtVal('json'))
+    const payload=op==='review'?{policyId:rtVal('pid')}:data
+    const r=await graphRequest('retry-'+(op==='review'?'policy-review':op)+'-preview',payload)
+    rtShow(r);if(!r.previewDigest)return
+    rtToken={op,payload,digest:r.previewDigest};$('[data-rt-save]').disabled=false
+  })
+  rtRun('save',async()=>{
+    if(!rtToken)throw Error('先に試算してください')
+    const t=rtToken;rtClear()
+    const payload=t.op==='policy'?{policy:t.payload}:t.op==='plan'?{plan:t.payload}:t.payload
+    rtShow(await graphRequest('retry-'+(t.op==='review'?'policy-review':t.op+'-save'),
+      {...payload,previewDigest:t.digest}))
+  })
+  rtRun('exec',async()=>{
+    const op=rtVal('action'), data=JSON.parse(rtVal('json'))
+    rtShow(await graphRequest('retry-'+op,{...data,jobId:rtVal('id')}))
+  })
   const covId=()=> $('[data-cov-id]').value.trim()
   function covRun(selector,fn){$(selector).onclick=async()=>{try{await fn()}catch(e){$('[data-cov-status]').textContent=e.message}}}
   function covShow(r){

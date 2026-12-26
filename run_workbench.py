@@ -122,6 +122,11 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
+    if operation.startswith('retry-'):
+        import retry_workbench
+        from origin_workbench import current_scope
+        _, scope = current_scope(root, snapshot, profile, shard['plan']['scopeId'])
+        return retry_workbench.action(root, scope, shard, task, operation, actor, reason, payload or {})
     if operation in ('completion-catalog', 'completion-policy-preview', 'completion-policy-save',
                      'completion-policy-review-preview', 'completion-policy-review', 'completion-evaluate',
                      'completion-history', 'completion-current', 'completion-approve-preview', 'completion-approve',
