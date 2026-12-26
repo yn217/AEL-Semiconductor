@@ -78,3 +78,33 @@ def summarize(records, legacy_universe=None):
         "complete": legacy_universe is not None and bool(L) and not (L - M - X) and not (L - V - X) and not unlisted
         and all(r["mappingKind"] not in ("UNKNOWN", "CONFLICT") for r in records),
     }
+
+
+def compare_inventories(before, after, records):
+    """Compare static control inventories against the migration ledger.
+
+    Missing controls remain blockers unless the ledger records an approved removal.
+    This does not certify handlers, shortcuts or dynamic controls.
+    """
+    validate_ledger(records)
+    def index(inventory):
+        controls = inventory.get("controls")
+        if not isinstance(controls, list):
+            raise ValueError("control inventory required")
+        out = {}
+        for control in controls:
+            key = control.get("legacyId")
+            if not isinstance(key, str) or not key or key in out:
+                raise ValueError("invalid or duplicate control ID")
+            out[key] = control
+        return out
+    old, new = index(before), index(after)
+    ledger = {r["legacyId"]: r for r in records}
+    removed = set(old) - set(new)
+    approved = {i for i in removed if ledger.get(i, {}).get("status") == "REMOVED"}
+    changed = [i for i in sorted(set(old) & set(new))
+               if any(old[i].get(k) != new[i].get(k) for k in ("tag", "label"))]
+    return dict(added=sorted(set(new)-set(old)), removed=sorted(removed),
+                approvedRemovals=sorted(approved), removalBlockers=sorted(removed-approved),
+                changed=changed, unmapped=sorted(set(old)-set(ledger)),
+                scope="static control inventory only", dynamicBehavior="UNKNOWN")

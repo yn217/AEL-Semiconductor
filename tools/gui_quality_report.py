@@ -84,6 +84,16 @@ if __name__ == "__main__":
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("inventory")
     sub.add_parser("report").add_argument("manifest", type=Path)
+    compare = sub.add_parser("compare-inventory")
+    compare.add_argument("before", type=Path)
+    compare.add_argument("after", type=Path)
+    compare.add_argument("ledger", type=Path)
     args = p.parse_args()
-    result = inventory() if args.command == "inventory" else report(json.loads(args.manifest.read_text(encoding="utf-8-sig")))
+    if args.command == "inventory":
+        result = inventory()
+    elif args.command == "compare-inventory":
+        def load(path): return json.loads(path.read_text(encoding="utf-8-sig"))
+        result = migration.compare_inventories(load(args.before), load(args.after), load(args.ledger))
+    else:
+        result = report(json.loads(args.manifest.read_text(encoding="utf-8-sig")))
     print(json.dumps(result, ensure_ascii=False, indent=2))

@@ -17,6 +17,16 @@ def rec(i="L1", **kw):
 
 
 class LedgerTest(unittest.TestCase):
+    def test_compare_inventory_keeps_unapproved_removals_blocked(self):
+        before = dict(controls=[dict(legacyId="L1", tag="button", label="old"),
+                                dict(legacyId="L2", tag="button"), dict(legacyId="L3", tag="input")])
+        after = dict(controls=[dict(legacyId="L1", tag="button", label="new")])
+        result = led.compare_inventories(before, after, [rec("L1"), rec("L2")])
+        self.assertEqual(result["removalBlockers"], ["L2", "L3"])
+        self.assertEqual(result["changed"], ["L1"])
+        self.assertEqual(result["unmapped"], ["L3"])
+        self.assertEqual(result["dynamicBehavior"], "UNKNOWN")
+
     def bad(self, r):
         with self.assertRaises(ValueError):
             led.validate_record(r)
