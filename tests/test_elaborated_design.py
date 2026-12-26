@@ -143,8 +143,10 @@ class MacroSpanTests(unittest.TestCase):
 
     def test_stage_two_is_partial_only_with_spans(self):
         result = compile_text("module top; endmodule\n")
-        self.assertEqual({r["stage"]: r["state"] for r in ed.stage_report(result)}[2], "unsupported")
-        with_spans = ed.attach_macro_spans(result, [dict(id="A", text=self.TEXT)])
+        self.assertEqual({r["stage"]: r["state"] for r in ed.stage_report(result)}[2], "done")
+        bare = {k: v for k, v in result.items() if k != "macroProvenance"}
+        self.assertEqual({r["stage"]: r["state"] for r in ed.stage_report(bare)}[2], "unsupported")
+        with_spans = ed.attach_macro_spans(bare, [dict(id="A", text=self.TEXT)])
         self.assertEqual({r["stage"]: r["state"] for r in ed.stage_report(with_spans)}[2], "partial")
 
 
