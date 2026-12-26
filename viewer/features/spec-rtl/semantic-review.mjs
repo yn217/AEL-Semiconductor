@@ -145,20 +145,27 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
     if(!anchors.length)return
     const preview=document.createElement('pre')
     preview.style.cssText='white-space:pre-wrap;max-height:260px;overflow:auto'
-    let serial=0
-    async function show(a){
+    const nav=document.createElement('nav'),previous=document.createElement('button'),next=document.createElement('button'),position=document.createElement('span')
+    previous.type=next.type='button';previous.textContent='前の範囲';next.textContent='次の範囲'
+    nav.append(previous,position,next)
+    let serial=0,controller=null,selected=null,start=0
+    async function show(a,first=a.span.startLine){
+      controller?.abort();controller=new AbortController()
       const id=++serial,loadedTicket=ticket
+      selected=a;start=first
       preview.textContent='取得中…'
       const s=a.span
-      const endLine=Math.min(s.endLine,s.startLine+7)
+      const endLine=Math.min(s.endLine,first+7)
       const endColumn=endLine===s.endLine?s.endColumn:1
+      previous.disabled=first===s.startLine;next.disabled=endLine===s.endLine
+      position.textContent='L'+first+'–'+endLine+' / L'+s.startLine+'–'+s.endLine
       try{
-        const path=[a.artifactId,a.hash,s.startLine,s.startColumn,endLine,endColumn].join('/')
-        const r=await request('/api/range/'+path)
+        const path=[a.artifactId,a.hash,first,first===s.startLine?s.startColumn:1,endLine,endColumn].join('/')
+        const r=await request('/api/range/'+path,{signal:controller.signal})
         if(!r.ok)throw Error('原文範囲を取得できません。')
         const data=await r.json()
         if(id===serial&&loadedTicket===ticket)
-          preview.textContent=(endLine<s.endLine?'先頭8行までの抜粋\n':'')+data.text
+          preview.textContent=data.text
       }catch(e){if(id===serial&&loadedTicket===ticket)preview.textContent=e.message}
     }
     for(const a of anchors){
@@ -166,7 +173,9 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       b.textContent='L'+a.span.startLine+'–'+a.span.endLine+' を比較'
       b.onclick=()=>show(a);parent.append(b)
     }
-    parent.append(preview);show(anchors[0])
+    previous.onclick=()=>{if(selected)show(selected,Math.max(selected.span.startLine,start-7))}
+    next.onclick=()=>{if(selected)show(selected,Math.min(selected.span.endLine,start+7))}
+    parent.append(nav,preview);show(anchors[0])
   }
   function showAspect(){
     if(!current)return
