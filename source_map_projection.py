@@ -6,7 +6,7 @@ import ai_task_planner as planner
 import source_coverage_ledger as ledger
 from reference_workbench import scope_binding
 from source_coverage_map import TARGET_TYPES
-from security_confidentiality import check_relative_path
+from security_confidentiality import check_relative_path, open_checked
 
 LAYERS = ("構造解析", "観点処理", "要求抽出", "根拠対応", "否定判定", "独立Pass",
           "人間承認", "参照解決", "仕様漏れ候補", "矛盾候補", "変更・STALE", "RTL・検証")
@@ -57,17 +57,40 @@ def index(scope):
     return token, rows
 
 
-def original_window(root, scope, token, entry_id):
+def source_element(scope, token, entry_id):
     current, _ = index(scope)
     if current != token: raise ValueError("map snapshot changed")
     with _lock:
         cached = _cache.get(current)
         row = cached[1].get(entry_id) if cached else None
     if not row: raise KeyError("map element unavailable")
+    doc = next((d for d in scope["documents"] if d["sourceId"] == row["sourceId"]), None)
+    return row, doc
+
+
+def original_pdf(root, scope, token, entry_id):
+    import hashlib
+    from document_source import MAX_DOCUMENT
+    row, doc = source_element(scope, token, entry_id)
     locator = row.get("locator") or {}
+    if (not doc or not doc.get("sha256") or not doc.get("relativePath", "").lower().endswith(".pdf")
+            or type(locator.get("page")) is not int or locator["page"] < 1):
+        raise ValueError("registered PDF page required")
+    with open_checked(root, doc["relativePath"]) as stream:
+        data = stream.read(MAX_DOCUMENT + 1)
+    if len(data) > MAX_DOCUMENT or hashlib.sha256(data).hexdigest() != doc["sha256"]:
+        raise ValueError("source revision changed or exceeds viewer limit")
+    return data
+
+
+def original_window(root, scope, token, entry_id):
+    row, doc = source_element(scope, token, entry_id)
+    locator = row.get("locator") or {}
+    if (doc and doc.get("sha256") and doc.get("relativePath", "").lower().endswith(".pdf")
+            and type(locator.get("page")) is int and locator["page"] > 0):
+        return dict(available=False, locator=locator, reason="NATIVE_PDF_AVAILABLE")
     if locator.get("kind") != "markdown":
         return dict(available=False, locator=locator, reason="SOURCE_VIEW_UNAVAILABLE")
-    doc = next((d for d in scope["documents"] if d["sourceId"] == row["sourceId"]), None)
     if not doc or not doc.get("sha256") or not doc.get("relativePath"):
         raise ValueError("source revision unavailable")
     first, last = locator.get("startLine"), locator.get("endLine")

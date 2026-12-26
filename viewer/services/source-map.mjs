@@ -25,6 +25,21 @@ export function setupSourceMap(button,{request,snapshot}){
     if(body.snapshotId!==snapshot.snapshotId)throw Error('表示版が変更されました。')
     return body.data
   }
+  function openPdf(entry,page){
+    const tab=window.open('about:blank','_blank'), original=$('[data-original]')
+    if(!tab){original.textContent='PDF表示には新しいタブを許可してください。';return}
+    tab.opener=null
+    tab.document.body.textContent='原本を確認中…'
+    const q=new URLSearchParams({snapshot:snapshot.snapshotId,scope:sc.value,map:token,entry})
+    request('/api/v1/source-coverage-pdf?'+q,{headers:{'X-SAEL-Session':snapshot.session||''}})
+      .then(async res=>{
+        if(!res.ok)throw Error('原本が変更されたか、表示できません。')
+        const url=URL.createObjectURL(await res.blob())
+        if(tab.closed){URL.revokeObjectURL(url);return}
+        tab.location.replace(url+'#page='+page)
+        const cleanup=setInterval(()=>{if(tab.closed){clearInterval(cleanup);URL.revokeObjectURL(url)}},5000)
+      }).catch(e=>{tab.close();original.textContent=e.message})
+  }
   async function load(reset=false){
     if(reset){token='';offset=0}
     const id=++serial;selectionSerial++;$('[data-original]').replaceChildren();abort?.abort();abort=new AbortController()
@@ -54,6 +69,11 @@ export function setupSourceMap(button,{request,snapshot}){
             const data=await read({scope:sc.value,map:token,entry:r.id},abort.signal)
             if(selected!==selectionSerial)return
             original.replaceChildren()
+            if(data.reason==='NATIVE_PDF_AVAILABLE'){
+              const b=node('button','原本PDF p.'+data.locator.page+' を開く')
+              b.onclick=()=>openPdf(r.id,data.locator.page)
+              original.append(b);return
+            }
             if(!data.available){original.textContent='原文表示を利用できません。位置情報を確認してください。';return}
             for(const [i,line] of data.lines.entries()){
               const number=data.firstLine+i, row=node('div',number+'  '+line)

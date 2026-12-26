@@ -3360,7 +3360,7 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.error(400, "Invalid perspective query")
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
-        if static_path == "/api/v1/source-coverage-map":
+        if static_path in {"/api/v1/source-coverage-map", "/api/v1/source-coverage-pdf"}:
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=11)
             params = dict(pairs)
             if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "map", "source", "layer", "state", "offset", "limit", "entry", "locate"}:
@@ -3370,8 +3370,15 @@ class Handler(BaseHTTPRequestHandler):
             import readonly_scope_cache
             import source_map_projection
             try:
+                if static_path.endswith("-pdf") and (set(params) != {"snapshot", "scope", "map", "entry"}):
+                    return self.error(400, "Invalid source PDF query")
                 scopes, scope = readonly_scope_cache.current_scope(self.state.project, params["snapshot"],
                     self.state.versions[0].profile, params.get("scope"))
+                if static_path.endswith("-pdf"):
+                    if scope is None:
+                        return self.error(404, "Source scope unavailable")
+                    data = source_map_projection.original_pdf(self.state.project, scope, params["map"], params["entry"])
+                    return self.send(data, mime="application/pdf")
                 if scope is None:
                     data = dict(scopes=scopes)
                 elif "locate" in params:
