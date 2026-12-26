@@ -32,7 +32,8 @@ export function createCoordinator(snapshotId,profileId){
       for(const [paneId,pane] of Object.entries(panes)){
         if(paneId===selection.sourcePane)continue
         const links=(response.links||[]).filter(l=>l.paneId===paneId)
-        const tabLinks=links.filter(l=>l.tabKey.join('|')===pane.tabKey.join('|'))
+        const current=Array.isArray(pane.tabKey)&&pane.tabKey[2]===ctx.snapshotId&&pane.tabKey[3]===ctx.profileId
+        const tabLinks=current?links.filter(l=>Array.isArray(l.tabKey)&&JSON.stringify(l.tabKey)===JSON.stringify(pane.tabKey)):[]
         all.push(...links)
         const known=tabLinks.filter(l=>KINDS.includes(l.kind))
         const direct=known.filter(l=>l.kind==='direct')
