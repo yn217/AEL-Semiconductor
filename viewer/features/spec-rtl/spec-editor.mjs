@@ -12,7 +12,7 @@ export const toolbarActions = Object.freeze([
 export const draftStates = Object.freeze(['read_only','editing','dirty','validating','review_ready','submitted','conflict','discarded'])
 const rightKinds = new Set(['rtl','pattern','diff','merge'])
 const editingStates = new Set(['editing','dirty','validating','review_ready'])
-const selectionSources = {chapter:'navigator',table_cell:'gutter'}
+const selectionSources = {chapter:'navigator',table_cell:'gutter',anchor:'gutter'}
 
 const validSpan = span => !!span && Number.isInteger(span.start) && Number.isInteger(span.end) &&
   span.start >= 0 && span.end > span.start
@@ -96,8 +96,8 @@ function renderPanes(doc, root, model, input, handlers){
     row.dataset.editable = String(verdict.editable)
     if(verdict.reason) row.dataset.reason = verdict.reason
     row.textContent = segment.text ?? ''
-    if(element.kind === 'table_cell' && handlers.select){
-      row.addEventListener('click', () => handlers.select('table_cell', 'gutter', element.id))
+    if(['table_cell','anchor'].includes(element.kind) && handlers.select){
+      row.addEventListener?.('click', () => handlers.select(element.kind, 'gutter', element.id))
     }
     left.append(row)
   }
