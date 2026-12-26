@@ -13,7 +13,8 @@ export function orderingView(result, expected){
 
 const STATE={ok:'確認済み(構造判定)',unknown:'未判定',stale:'旧版/別profile'}
 export function renderOrdering(root,item,expected,onJump){
-  const view=orderingView(item.result,expected), cmp=compareReports(item.result,item.report)
+  const view=orderingView(item.result,expected)
+  const cmp=item.comparison||{state:'unknown',match:[],coreOnly:[],reportOnly:[]}
   const add=(tag,text,parent=root)=>{const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
   root.replaceChildren()
   const status=add('p','状態: '+STATE[view.state]);status.setAttribute('role','status');status.dataset.state=view.state
@@ -32,16 +33,3 @@ export function renderOrdering(root,item,expected,onJump){
   compare.dataset.table='compare';compare.dataset.state=cmp.state
 }
 
-// Compare Core findings with monitor/scoreboard reports by finding kind per ID.
-export function compareReports(result, report){
-  const key=f=>`${f.id}:${f.kind}`
-  const core=new Set((result?.findings||[]).filter(f=>f.kind!=='unknown').map(key))
-  if(!report)return {match:[],coreOnly:[...core],reportOnly:[],state:'unknown'}
-  const other=new Set(report.map(key))
-  return {
-    match:[...core].filter(k=>other.has(k)),
-    coreOnly:[...core].filter(k=>!other.has(k)),
-    reportOnly:[...other].filter(k=>!core.has(k)),
-    state:'compared'
-  }
-}

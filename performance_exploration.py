@@ -19,6 +19,8 @@ def explore(entries, known_obligations, registered_cases=None):
     registered_cases: ids registered in the 33-35 combination records, or None
     when that registry was not supplied (case registration is then unknown).
     """
+    known_obligations = set(known_obligations or ())
+    registered_cases = None if registered_cases is None else set(registered_cases)
     by_axis = {}
     for e in entries:
         axis = e.get("axis")
@@ -46,6 +48,8 @@ def explore(entries, known_obligations, registered_cases=None):
         if not isinstance(case, str) or not _ID.fullmatch(case):
             raise ValueError("Invalid case reference")
         refs = e.get("obligationRefs") or []
+        if not isinstance(refs, (list, tuple)) or any(not isinstance(r, str) or not _ID.fullmatch(r) for r in refs):
+            raise ValueError("Invalid obligation reference")
         if len(set(refs)) != len(refs):
             raise ValueError("Duplicate obligation reference")
         if any(r not in known_obligations for r in refs):
@@ -62,6 +66,8 @@ def explore(entries, known_obligations, registered_cases=None):
 
 def explore_contract(entries, known_obligations, registered_cases, profile_id, spec_version):
     """explore() result bound to a profile and spec version so registration can reject mismatches."""
+    if not all(isinstance(v, str) and v.strip() for v in (profile_id, spec_version)):
+        raise ValueError("Profile and specification version are required")
     return dict(profileId=profile_id, specVersion=spec_version,
                 axes=explore(entries, known_obligations, registered_cases))
 

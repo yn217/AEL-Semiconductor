@@ -177,10 +177,19 @@ def window_transactions(transactions, window):
         return unknown("measurement-window-undefined")
     if not isinstance(inc, bool):
         return unknown("incomplete-policy-required")
-    done = [t for t in transactions if t.get("end") is not None and s <= _num(t["end"]) <= e]
-    open_ = [t for t in transactions if t.get("end") is None and _num(t["start"]) <= e]
+    done, open_ = [], []
+    for t in transactions:
+        if not isinstance(t, dict):
+            return unknown("invalid-transaction")
+        start, end, bits = _num(t.get("start")), _num(t.get("end")), _num(t.get("bits"))
+        if start is None or bits is None or bits < 0 or (t.get("end") is not None and (end is None or end < start)):
+            return unknown("invalid-transaction")
+        if end is not None and s <= end <= e:
+            done.append(t)
+        elif end is None and start <= e:
+            open_.append(t)
     used = done + (open_ if inc else [])
-    bits = sum(Decimal(str(t["bits"])) for t in used)
+    bits = sum((_num(t["bits"]) for t in used), Decimal(0))
     return dict(bandwidth(bits, e - s), includeIncomplete=inc, incompleteCount=len(open_), counted=len(used))
 
 

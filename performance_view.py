@@ -20,6 +20,11 @@ def _unknown(reason, **extra):
     return dict(status="unknown", reason=reason, **extra)
 
 
+def _anchors(item):
+    refs = item.get('sourceAnchorRefs')
+    return [r for r in refs if isinstance(r, str) and r] if isinstance(refs, list) else []
+
+
 def budget_vs_measured(budgets, measurements, snapshot, profile, window=None):
     """Compare each budget with measurements of the same metric, aggregation, unit, snapshot and profile.
 
@@ -27,10 +32,14 @@ def budget_vs_measured(budgets, measurements, snapshot, profile, window=None):
     """
     rows = []
     for budget in budgets:
-        base = dict(budgetId=budget.get("id"), metricRef=budget.get("metricRef"))
+        base = dict(budgetId=budget.get("id"), metricRef=budget.get("metricRef"), anchorRefs=_anchors(budget))
         limit = _num(budget.get("limit"))
         op = budget.get("comparison")
-        if limit is None or op not in OPS:
+        if (budget.get('snapshot', snapshot) != snapshot or budget.get('profile', profile) != profile):
+            rows.append(dict(base, **_unknown('stale_budget_snapshot_or_profile')))
+            continue
+        if (limit is None or op not in OPS or not budget.get('metricRef') or
+                not budget.get('aggregation') or not budget.get('unit')):
             rows.append(dict(base, **_unknown("budget_undefined")))
             continue
         matches = [m for m in measurements if m.get("metricRef") == budget.get("metricRef")]
@@ -49,7 +58,7 @@ def budget_vs_measured(budgets, measurements, snapshot, profile, window=None):
                 rows.append(dict(row, **_unknown("aggregation_mismatch")))
             elif m.get("unit") != budget.get("unit"):
                 rows.append(dict(row, **_unknown("unit_mismatch")))
-            elif value is None or not m.get("sampleCount"):
+            elif value is None or type(m.get('sampleCount')) is not int or m['sampleCount'] <= 0:
                 rows.append(dict(row, **_unknown("measurement_undefined")))
             else:
                 rows.append(dict(row, status="pass" if OPS[op](value, limit) else "fail",
@@ -80,7 +89,7 @@ def timeline(transactions):
             unknown.append(dict(id=t.get("id"), reason="request_time_missing"))
             continue
         end = _num(t.get("responseNs"))
-        rows.append(dict(id=t.get("id"), requestNs=str(start),
+        rows.append(dict(id=t.get("id"), requestNs=str(start), anchorRefs=_anchors(t),
                          responseNs=None if end is None else str(end),
                          latencyNs=None if end is None or end < start else str(end - start),
                          status="complete" if end is not None and end >= start else "incomplete"))

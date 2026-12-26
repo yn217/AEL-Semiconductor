@@ -27,13 +27,17 @@ async function run() {
     const errors = []
     page.on('pageerror', e => errors.push(e.message))
     await page.goto(url)
+    await page.locator('details').filter({has:page.getByText('性能契約',{exact:true})}).locator('summary').click()
     await page.getByRole('button', {name: '性能契約', exact: true}).click()
     const view = page.locator('#performance-contract-view')
     const logLength = async () => JSON.parse(await view.getAttribute('data-pf-log')).length
     const act = async (locator) => {
       const n = await logLength()
       await locator.click()
-      await page.waitForFunction(c => JSON.parse(document.querySelector('#performance-contract-view').dataset.pfLog).length > c, n)
+      await page.waitForFunction(c => {
+        const dialog=document.querySelector('#performance-contract-view')
+        return dialog && JSON.parse(dialog.dataset.pfLog).length > c
+      }, n)
     }
     const status = () => view.locator('[data-pf-status]').getAttribute('data-pf-status')
 
@@ -81,6 +85,23 @@ async function run() {
 
     const log = JSON.parse(await view.getAttribute('data-pf-log'))
     assert.ok(log.every(e => !e.error))
+    await view.locator('[data-close]').click()
+    // Exercise the explicit source-anchor callback with an isolated response.
+    await page.evaluate(async()=>{
+      const {setupPerformanceContract}=await import('/performance-contract.mjs')
+      const button=document.createElement('button');button.id='pf-test-open';document.body.append(button)
+      const data={status:'ok',budgets:[{budgetId:'B',status:'unknown',anchorRefs:['A1']}],
+        distribution:{status:'unknown'},timeline:{items:[],unknown:[]},stallCandidates:[]}
+      setupPerformanceContract(button,{snapshot:{snapshotId:'S'},profileId:'P',
+        request:async()=>({ok:true,json:async()=>({snapshotId:'S',profileId:'P',data})}),
+        jump:anchor=>{window.__pfJump=anchor}})
+    })
+    await page.locator('#pf-test-open').click()
+    const nav=page.locator('#performance-contract-view').last()
+    await nav.locator('[data-pf-load]').click()
+    await nav.locator('[data-pf-budget="B"]').click()
+    await nav.locator('[data-pf-anchor="A1"]').click()
+    assert.equal(await page.evaluate(()=>window.__pfJump),'A1')
     assert.deepEqual(errors, [])
     console.log('performance contract browser ok')
   } finally {

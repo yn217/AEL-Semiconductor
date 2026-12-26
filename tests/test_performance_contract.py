@@ -12,6 +12,13 @@ def D(v):
 
 
 class PerformanceContractTest(unittest.TestCase):
+    def test_malformed_transaction_is_unknown(self):
+        import performance_contract as pc
+        window = dict(start=0, end=10, includeIncomplete=True)
+        for tx in (dict(start=None, end=None, bits=8), dict(start=4, end=3, bits=8),
+                   dict(start=0, end=2, bits=-1)):
+            self.assertEqual(pc.window_transactions([tx], window)['status'], 'unknown')
+
     def test_peak_and_half_rate(self):  # PERF-D01/D02
         peak = pc.theoretical_peak(256, 10**9, 1)
         self.assertEqual(D(peak["gigabytesPerSecond"]), 32)

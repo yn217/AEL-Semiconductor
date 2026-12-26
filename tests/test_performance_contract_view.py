@@ -10,6 +10,12 @@ M = dict(id="X1", metricRef="M1", value=16, aggregation="mean", unit="GB/s", sam
 
 
 class ViewTests(unittest.TestCase):
+    def test_stale_budget_and_invalid_sample_count_never_pass(self):
+        row = pv.budget_vs_measured([dict(B, snapshot='old')], [M], 's1', 'p')[0]
+        self.assertEqual((row['status'], row['reason']), ('unknown', 'stale_budget_snapshot_or_profile'))
+        self.assertEqual(self.rows(sampleCount=-1)[0]['status'], 'unknown')
+        self.assertEqual(pv.budget_vs_measured([dict(B, unit=None)], [M], 's1', 'p')[0]['status'], 'unknown')
+
     def rows(self, **kw):
         return pv.budget_vs_measured([B], [dict(M, **kw)], "s1", "p")
 

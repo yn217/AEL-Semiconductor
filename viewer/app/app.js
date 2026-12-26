@@ -753,7 +753,7 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
   diagnosticsButton.before(performanceButton)
   bindLazyButton(performanceButton,async()=>{
     const {setupPerformanceContract}=await import('../features/contracts/performance-contract.mjs')
-    setupPerformanceContract(performanceButton,{request:fetch,snapshot,profileId:snapshot.profileId})
+    setupPerformanceContract(performanceButton,{request:fetch,snapshot,profileId:snapshot.profileId,jump:openAnalysisAnchor})
   },error=>{$('notice').textContent=error.message})
 }
 {

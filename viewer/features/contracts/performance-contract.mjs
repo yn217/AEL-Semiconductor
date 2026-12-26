@@ -11,7 +11,7 @@ export function stallLabel(group){
   return group.causality==='evidenced'?'candidate (evidence: '+group.evidenceRefs.join(',')+')':'candidate (causality unknown)'
 }
 
-export function setupPerformanceContract(button,{request,snapshot,profileId}){
+export function setupPerformanceContract(button,{request,snapshot,profileId,jump}){
   const dialog=document.createElement('dialog')
   dialog.id='performance-contract-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','性能契約')
   dialog.innerHTML='<header><strong>性能契約 (候補)</strong><button data-close>閉じる</button></header>'+
@@ -23,16 +23,23 @@ export function setupPerformanceContract(button,{request,snapshot,profileId}){
   const status=q('[data-pf-status]')
   const log=[];dialog.dataset.pfLog='[]'
   const record=e=>{log.push(e);dialog.dataset.pfLog=JSON.stringify(log)}
-  const select=(kind,id)=>{
+  const select=(kind,id,anchors=[])=>{
     dialog.dataset.pfSelected=kind+':'+id
-    q('[data-pf-selected]').textContent=kind+':'+id
+    const selected=q('[data-pf-selected]')
+    selected.replaceChildren(document.createTextNode(kind+':'+id))
+    for(const anchor of anchors){
+      const link=document.createElement('button')
+      link.textContent='根拠 '+anchor;link.dataset.pfAnchor=anchor
+      link.onclick=()=>{dialog.close();jump?.(anchor)}
+      selected.append(link)
+    }
     record({select:kind,id})
   }
-  const item=(parent,attrs,text,id,kind)=>{
+  const item=(parent,attrs,text,id,kind,anchors=[])=>{
     const b=document.createElement('button')
     for(const [k,v] of Object.entries(attrs))b.dataset[k]=v
     b.textContent=text
-    b.addEventListener('click',()=>select(kind,id))
+    b.addEventListener('click',()=>select(kind,id,anchors))
     parent.append(b)
   }
   function draw(view){
@@ -40,7 +47,7 @@ export function setupPerformanceContract(button,{request,snapshot,profileId}){
     for(const row of view.budgets){
       const id=row.measurementId?row.budgetId+'/'+row.measurementId:row.budgetId
       item(q('[data-pf-budgets]'),{pfBudget:row.budgetId,pfBudgetState:row.status,pfReason:row.reason||''},
-        `${row.budgetId} ${budgetLabel(row)}`+(row.status==='pass'||row.status==='fail'?` value ${row.value} limit ${row.limit} margin ${row.margin}`:''),id,'budget')
+        `${row.budgetId} ${budgetLabel(row)}`+(row.status==='pass'||row.status==='fail'?` value ${row.value} limit ${row.limit} margin ${row.margin}`:''),id,'budget',row.anchorRefs)
     }
     const dist=view.distribution,box=q('[data-pf-distribution]')
     box.dataset.pfDistribution=dist.status
@@ -55,7 +62,7 @@ export function setupPerformanceContract(button,{request,snapshot,profileId}){
     }else box.textContent='unknown ('+dist.reason+')'
     for(const t of view.timeline.items){
       item(q('[data-pf-timeline]'),{pfTxn:t.id,pfTxnState:t.status},
-        `${t.id} ${t.requestNs}→${t.responseNs===null?'?':t.responseNs} latency ${t.latencyNs===null?'unknown':t.latencyNs}`,t.id,'transaction')
+        `${t.id} ${t.requestNs}→${t.responseNs===null?'?':t.responseNs} latency ${t.latencyNs===null?'unknown':t.latencyNs}`,t.id,'transaction',t.anchorRefs)
     }
     for(const u of view.timeline.unknown){
       const p=document.createElement('p');p.dataset.pfTxnUnknown=u.id;p.textContent=`${u.id} unknown (${u.reason})`
@@ -66,7 +73,10 @@ export function setupPerformanceContract(button,{request,snapshot,profileId}){
         `${g.resource} x${g.stallCount} ${stallLabel(g)}`,g.resource,'stall')
     }
   }
+  let active=null
   async function load(){
+    active?.abort()
+    const controller=active=new AbortController()
     for(const s of ['[data-pf-budgets]','[data-pf-distribution]','[data-pf-timeline]','[data-pf-stalls]'])q(s).replaceChildren()
     const query=new URLSearchParams({snapshot:snapshot.snapshotId,profile:profileId})
     const tp=q('[data-pf-target-profile]').value.trim(),ts=q('[data-pf-target-snapshot]').value.trim()
@@ -74,9 +84,11 @@ export function setupPerformanceContract(button,{request,snapshot,profileId}){
     if(ts)query.set('targetSnapshot',ts)
     status.textContent='取得中…'
     try{
-      const response=await request('/api/v1/performance-contract?'+query)
+      const response=await request('/api/v1/performance-contract?'+query,{signal:controller.signal,
+        headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
       const payload=await response.json()
+      if(active!==controller)return
       if(payload.snapshotId!==snapshot.snapshotId||payload.profileId!==profileId)throw new Error('版またはprofileが一致しません')
       const view=payload.data
       status.dataset.pfStatus=view.status
@@ -85,6 +97,7 @@ export function setupPerformanceContract(button,{request,snapshot,profileId}){
       draw(view)
       record({load:'ok',budgets:view.budgets.length})
     }catch(error){
+      if(error.name==='AbortError'||active!==controller)return
       status.textContent=error.message;record({error:error.message})
     }
   }

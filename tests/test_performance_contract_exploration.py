@@ -9,6 +9,12 @@ OBS = {"OB1", "OB2"}
 
 
 class PerformanceExplorationTest(unittest.TestCase):
+    def test_missing_context_and_string_refs_are_rejected(self):
+        with self.assertRaises(ValueError):
+            explore_contract([], [], None, None, 'v1')
+        with self.assertRaises(ValueError):
+            explore([dict(axis='burst', status='registered', caseRef='C1', obligationRefs='O1')], {'O1'})
+
     def test_empty_is_all_unexplored(self):
         axes = explore([], OBS)
         self.assertEqual([a["axis"] for a in axes], list(AXES))
