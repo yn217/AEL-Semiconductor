@@ -40,6 +40,8 @@ export async function openManualRequirement(snapshot,file,range,store){
       <label>比較対象 <select data-existing-select></select></label>
       <p data-existing-status role="status"></p><section data-existing-comparison></section></details>
     <label>要求 ID <input name="id" required pattern="[A-Z](?:[A-Z0-9_]|-)*" placeholder="REQ-"></label>
+    <p data-id-status role="status"></p>
+    <button type="button" data-compare-id hidden>同じ ID の要求を比較</button>
     <label>名称 <input name="title" required></label>
     <label>要求文 <textarea name="statement" required></textarea></label>
     <label>分類 <select name="scope"><option value="leaf">leaf</option><option value="composite">composite</option><option value="informative">informative</option></select></label>
@@ -89,6 +91,24 @@ export async function openManualRequirement(snapshot,file,range,store){
     }
     query.oninput=()=>{++ticket;clearTimeout(timer);timer=setTimeout(search,200)}
     select.onchange=compare
+    const id=form.elements.id, idStatus=find('[data-id-status]'), compareId=find('[data-compare-id]')
+    function checkId(){
+      const existing=store.get(id.value.trim()), duplicate=existing?.kind==='Requirement'
+      idStatus.textContent=duplicate?'この要求 ID は現在の版に存在します。新規登録には別の ID が必要です。':''
+      compareId.hidden=!duplicate
+    }
+    id.addEventListener('input',checkId)
+    compareId.onclick=()=>{
+      const existing=store.get(id.value.trim())
+      if(existing?.kind!=='Requirement')return
+      query.value=existing.id
+      search().then(()=>{
+        find('[data-existing]').open=true
+        if(Array.from(select.options).some(option=>option.value===existing.id)){
+          select.value=existing.id;compare()
+        }
+      })
+    }
     find('[data-existing]').ontoggle=event=>{if(event.target.open&&!select.options.length)search()}
     controller.signal.addEventListener('abort',()=>{++ticket;clearTimeout(timer)},{once:true})
   }else find('[data-existing]').hidden=true
@@ -238,6 +258,7 @@ export async function openManualRequirement(snapshot,file,range,store){
     }
   })
   form.addEventListener('input',event=>{
+    if(event.target.matches('[data-existing-query],[data-existing-select]'))return
     if(event.target!==find('[data-confirm]')){invalidate();scheduleRecovery()}
     else find('[data-save]').disabled=!ready||!event.target.checked
   })
@@ -257,6 +278,9 @@ export async function openManualRequirement(snapshot,file,range,store){
   find('[data-preview]').onclick=()=>{
     if(!form.reportValidity())return
     const body=payload()
+    if(store?.get(body.id)?.kind==='Requirement'){
+      find('[data-status]').textContent='要求 ID が既存の要求と重複しています。';return
+    }
     if(body.scope==='leaf'&&!body.acceptance.length){
       find('[data-status]').textContent='leaf には受入条件が必要です。';return
     }
