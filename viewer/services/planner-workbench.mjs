@@ -68,7 +68,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<label>根拠 <input data-pass-evidence></label><button data-pass-contaminate>隔離を記録</button></details>'+
     '<p><button data-pass-prev>前の義務</button> <button data-pass-matrix>Pass matrix</button> '+
     '<button data-pass-next>次の義務</button></p><div style="max-height:18rem;overflow:auto"><table><tbody data-pass-rows></tbody></table></div>'+
-    '<pre data-pass-result></pre></details>')
+    '<div data-pass-summary role="status"></div><details><summary>Pass 詳細・入力 package</summary>'+
+    '<pre data-pass-result></pre></details></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>Pass 間の意味的差分</summary>'+
     '<p>両 Pass で受理された共通義務を比較します。形式モデルが未指定の場合、意味的等価は確定しません。</p>'+
     '<label>左 Pass <input data-cmp-a></label> <label>右 Pass <input data-cmp-b></label> '+
@@ -1007,6 +1008,15 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const body=await res.json()
       if(!res.ok)throw Error(body.message||'Pass を取得できません')
       const d=body.data
+      const summary=$('[data-pass-summary]');summary.replaceChildren()
+      if(d.passes)for(const p of d.passes){
+        const row=document.createElement('p')
+        row.textContent=p.passId+' · '+p.mode+' · 確定 '+p.accepted+'/'+p.expected+
+          ' · 混入隔離 '+p.quarantinedAttempts+' · 外部隔離 '+p.environmentIsolation+
+          ' · 独立性 '+p.cognitiveIndependence
+        summary.append(row)
+      }
+      if(d.package)summary.textContent=d.mode+' · 入力 '+d.package.digest+' · 外部隔離 UNVERIFIED'
       if(operation==='pass-matrix'){
         passTotal=d.total
         const rows=$('[data-pass-rows]');rows.replaceChildren()

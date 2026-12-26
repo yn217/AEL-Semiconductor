@@ -20,6 +20,7 @@ from ip_perspective_packs import load_packs
 from extraction_perspectives import library_digest
 from perspective_workbench import pending_requeues
 from run_workbench import package as run_package
+from pass_workbench import make_policy
 from requirement_atom_store import Store as AtomicStore
 from source_coverage_build import build, identity_map
 from source_coverage_store import SourceCoverageStore
@@ -491,6 +492,62 @@ class CoverageBrowserTest(unittest.TestCase):
                             planner.locator("[data-neg-preview]").click()
                             expect(planner.locator("[data-neg-save]")).to_be_enabled()
                             page.screenshot(path=str(out / "negative-light.jpg"), type="jpeg", quality=80)
+                        planner.locator("[data-close]").click()
+                        policy = make_policy(meta, ["fixture-model-A", "fixture-model-B"], 2)["passes"]
+                        pass_meta, pass_shards = make_plan(scope, metadata, None, load_packs(), library,
+                                                           requeue_keys=queued, passes=policy)
+                        persist(db / "plans-pass.sqlite3", pass_meta, pass_shards)
+                        (db / "active-plan.json").write_text(json.dumps(dict(name="plans-pass.sqlite3")), encoding="utf8")
+                        page.get_by_text("仕様漏れ探索", exact=True).click()
+                        page.locator("#ai-planner-open").click()
+                        planner.locator("tbody tr").filter(has_text="PLANNED").first.click()
+                        if not planner.locator("[data-run-load]").is_visible():
+                            planner.get_by_text("永続実行台帳・再開", exact=True).click()
+                        planner.locator("[data-run-load]").click()
+                        planner.locator("[data-run-summary]").filter(has_text="台帳未作成").wait_for()
+                        planner.locator("[data-run-op]").select_option("initialize")
+                        page.once("dialog", lambda dialog: dialog.accept())
+                        planner.locator("[data-run-apply]").click()
+                        planner.locator("[data-run-summary]").filter(has_text="状態を再取得").wait_for()
+                        planner.locator("[data-run-load]").click()
+                        planner.locator("[data-run-summary]").filter(has_text="READY").wait_for()
+                        planner.locator("[data-run-op]").select_option("claim")
+                        page.once("dialog", lambda dialog: dialog.accept())
+                        planner.locator("[data-run-apply]").click()
+                        planner.locator("[data-run-summary]").filter(has_text="状態を再取得").wait_for()
+                        planner.locator("[data-run-load]").click()
+                        planner.locator("[data-run-summary]").filter(has_text="RUNNING").wait_for()
+                        planner.get_by_text("分析 Pass と独立入力", exact=True).click()
+                        planner.locator("[data-pass-overview]").click()
+                        planner.locator("[data-pass-summary]").filter(has_text="UNKNOWN").wait_for()
+                        planner.locator("[data-pass-package]").click()
+                        planner.locator("[data-pass-summary]").filter(has_text="UNVERIFIED").wait_for()
+                        expect(planner.locator("[data-pass-prepare]")).to_be_enabled()
+                        planner.locator("[data-pass-session]").fill("fixture-session-A")
+                        planner.locator("[data-pass-prepare]").click()
+                        planner.locator("[data-pass-matrix]").click()
+                        planner.locator("[data-pass-rows] tr").first.wait_for()
+                        if os.environ.get("SAEL_PASS_SCREENSHOT_DIR"):
+                            out = Path(os.environ["SAEL_PASS_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(out / "pass-dark.jpg"), type="jpeg", quality=80)
+                            planner.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.locator("#ai-planner-open").click()
+                            planner.locator("tbody tr").filter(has_text="PLANNED").first.click()
+                            if not planner.locator("[data-run-load]").is_visible():
+                                planner.get_by_text("永続実行台帳・再開", exact=True).click()
+                            planner.locator("[data-run-load]").click()
+                            planner.locator("[data-run-summary]").filter(has_text="RUNNING").wait_for()
+                            if not planner.locator("[data-pass-overview]").is_visible():
+                                planner.get_by_text("分析 Pass と独立入力", exact=True).click()
+                            planner.locator("[data-pass-overview]").click()
+                            planner.locator("[data-pass-summary]").filter(has_text="UNKNOWN").wait_for()
+                            planner.locator("[data-pass-matrix]").click()
+                            planner.locator("[data-pass-rows] tr").first.wait_for()
+                            page.screenshot(path=str(out / "pass-light.jpg"), type="jpeg", quality=80)
                     finally:
                         browser.close()
             finally:
