@@ -17,7 +17,7 @@ LEVEL_RENOTIFY = ("re_pend", "stay_clear")        # level still asserted after c
 
 
 def _bit(value, name):
-    if value not in (0, 1) or isinstance(value, bool):
+    if type(value) is not int or value not in (0, 1):
         raise ValueError(f"{name} must be 0 or 1")
     return value
 

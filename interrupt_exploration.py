@@ -80,7 +80,7 @@ def build_plan(sources, expectations=(), explored=(), excluded=None, obligation_
         value, refs = item.get("value"), item.get("sourceAnchorRefs", [])
         if value is None or isinstance(value, str) and not value.strip():
             slots[key][slot] = dict(state="unknown", value=None, reason="missing_value")
-        elif not refs:
+        elif not isinstance(refs, (list, tuple)) or not refs or any(not isinstance(r, str) or not ID.fullmatch(r) for r in refs):
             slots[key][slot] = dict(state="unknown", value=None, reason="missing_basis")
         else:
             slots[key][slot] = dict(state="defined", value=value, reason=None, sourceAnchorRefs=list(refs))

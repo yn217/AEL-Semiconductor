@@ -46,8 +46,9 @@ export function renderInterruptContract(root, payload, context, onSelect, log = 
       box.append(row)
     }
     for (const f of item.findings || []) {
-      box.append(el(doc, 'small', {'data-finding': String(f.code), 'data-state': f.status === 'unknown' ? 'unknown' : 'finding'},
-        `${f.code}${f.status === 'unknown' ? ' (未判定)' : ''} [${evidenceText(f.sourceAnchorRefs)}]`))
+      const stale = item.snapshot !== context.snapshot || item.profile !== context.profile
+      box.append(el(doc, 'small', {'data-finding': String(f.code), 'data-state': stale ? 'stale' : f.status === 'unknown' ? 'unknown' : 'finding'},
+        `${f.code}${stale ? ' (版違い)' : f.status === 'unknown' ? ' (未判定)' : ''} [${evidenceText(f.sourceAnchorRefs)}]`))
     }
     root.append(box)
   })

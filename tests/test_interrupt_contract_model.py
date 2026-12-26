@@ -35,6 +35,13 @@ def codes(findings):
 
 
 class Types(unittest.TestCase):
+    def test_malformed_and_duplicate_records_cannot_resolve_routes(self):
+        findings = im.check_set([{'kind': [] , 'id': []}, source(), source(), route()],
+                                snapshot_id='S1', profile_id='P1')
+        self.assertIn('UNKNOWN_KIND', codes(findings))
+        self.assertIn('DUPLICATE_ID', codes(findings))
+        self.assertIn('SOURCE_REF_UNRESOLVED', codes(findings))
+
     def test_well_formed_records(self):
         for record in (source(), route(), exc(), exc(sideEffects={"state": "undefined"})):
             self.assertEqual(im.check_record(record), [])

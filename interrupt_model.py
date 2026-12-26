@@ -30,7 +30,7 @@ def _label(record):
 
 def check_record(record):
     """Structural findings of one record against the candidate schema (empty list = well formed)."""
-    if not isinstance(record, dict) or record.get("kind") not in KINDS:
+    if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record["kind"] not in KINDS:
         return [dict(code="UNKNOWN_KIND", **_label(record))]
     schema = {"$ref": "#/$defs/" + KINDS[record["kind"]], "$defs": SCHEMA["$defs"]}
     findings = []
@@ -56,14 +56,20 @@ def undetermined(record):
 def check_set(records, *, snapshot_id, profile_id):
     """Findings for a record set against one snapshot/profile: well-formedness, duplicate ids, foreign snapshot/profile,
     dangling references and route back-reference mismatches. Records of another snapshot/profile are never reused."""
-    findings, by_id = [], {}
+    findings, by_id, duplicates = [], {}, set()
     for record in records:
-        findings += check_record(record)
+        errors = check_record(record)
+        findings += errors
         rid = record.get("id") if isinstance(record, dict) else None
+        if errors or not isinstance(rid, str):
+            continue  # malformed references must never enter the resolution index
         if rid in by_id:
             findings.append(dict(code="DUPLICATE_ID", id=rid))
+            duplicates.add(rid)
         elif isinstance(rid, str):
             by_id[rid] = record
+    for rid in duplicates:
+        by_id.pop(rid, None)  # an ambiguous identity cannot resolve a reference
     for record in by_id.values():
         label = _label(record)
         if record.get("snapshotId") != snapshot_id:

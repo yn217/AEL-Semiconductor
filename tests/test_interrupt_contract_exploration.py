@@ -9,6 +9,10 @@ SOURCES = [dict(id="B", triggerKind="level"), dict(id="A", triggerKind="edge")]
 
 
 class InterruptExplorationTest(unittest.TestCase):
+    def test_string_is_not_an_anchor_list(self):
+        plan = self.rows(expectations=[dict(candidateId='event_mask:A', slot='irq', value='1', sourceAnchorRefs='A1')])
+        self.assertEqual(plan['event_mask:A']['expectations']['irq']['state'], 'unknown')
+
     def rows(self, **kw):
         return {r["id"]: r for r in build_plan(SOURCES, **kw)}
 
