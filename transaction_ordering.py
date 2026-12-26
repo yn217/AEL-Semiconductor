@@ -14,12 +14,11 @@ _MEASURES = {"settled", "accept_first"}
 
 
 def _rule(contract, scope):
-    for rule in contract.get("orderingRules") or []:
-        if rule.get("scope") == scope:
-            if rule.get("relation") not in _RELATIONS:
-                raise ValueError("Invalid ordering relation")
-            return rule
-    return None
+    matches = [r for r in contract.get("orderingRules") or [] if r.get("scope") == scope]
+    if any(r.get("relation") not in _RELATIONS for r in matches):
+        raise ValueError("Invalid ordering relation")
+    # Multiple declarations have no defined precedence.
+    return matches[0] if len(matches) == 1 else None
 
 
 def _validate(contract, events):
@@ -28,6 +27,12 @@ def _validate(contract, events):
             raise ValueError("Contract requires " + key)
     if not isinstance(contract.get("responseEvent") or contract.get("completionEvent"), str):
         raise ValueError("Contract requires completionEvent or responseEvent")
+    done = contract.get("responseEvent") or contract.get("completionEvent")
+    if not contract["acceptEvent"] or not done or len({contract["acceptEvent"], done, "reset"}) != 3:
+        raise ValueError("Accept, completion and reset event names must be distinct")
+    if not isinstance(contract.get("orderingRules", []), list) or any(
+            not isinstance(r, dict) for r in contract.get("orderingRules") or []):
+        raise ValueError("orderingRules must be a list of objects")
     for key, allowed in (("resetRule", _RESET_RULES), ("retryRule", _RETRY_RULES),
                          ("outstandingMeasure", _MEASURES)):
         if contract.get(key) is not None and contract[key] not in allowed:
@@ -39,7 +44,7 @@ def _validate(contract, events):
     for event in events:
         if not isinstance(event.get("kind"), str):
             raise ValueError("Event kind required")
-        if type(event.get("time")) is not int or event["time"] < last:
+        if type(event.get("time")) is not int or event["time"] < 0 or event["time"] < last:
             raise ValueError("Event times must be non-negative and non-decreasing")
         last = event["time"]
         if event["kind"] != "reset" and not isinstance(event.get("id"), str):
@@ -320,17 +325,13 @@ ORDER = {"in-order", "free"}
 
 
 def _draft_rule(contract, scope):
-    for r in contract.get("orderingRules") or []:
-        if r.get("scope") == scope and r.get("relation") in ORDER:
-            return r["relation"]
-    return None
+    matches = [r for r in contract.get("orderingRules") or [] if r.get("scope") == scope]
+    return matches[0]["relation"] if len(matches) == 1 and matches[0].get("relation") in ORDER else None
 
 
 def _draft_anchors(contract, scope):
-    for r in contract.get("orderingRules") or []:
-        if r.get("scope") == scope and r.get("sourceAnchors"):
-            return dict(sourceAnchors=r["sourceAnchors"])
-    return {}
+    matches = [r for r in contract.get("orderingRules") or [] if r.get("scope") == scope]
+    return dict(sourceAnchors=matches[0]["sourceAnchors"]) if len(matches) == 1 and matches[0].get("sourceAnchors") else {}
 
 
 def analyze(contract, events):

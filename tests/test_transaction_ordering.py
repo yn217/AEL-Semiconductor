@@ -4,6 +4,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from transaction_ordering import analyze, analyze_ordering
+import transaction_ordering as ordering
 
 
 def ev(time, kind, ident=None, **extra):
@@ -24,6 +25,19 @@ def codes(result, status=None):
 
 
 class OrderingTest(unittest.TestCase):
+    def test_conflicting_rule_declarations_are_not_ranked(self):
+        rules = [dict(scope="same_id", relation="in_order"), dict(scope="same_id", relation="free")]
+        result = analyze_ordering(contract(orderingRules=rules), self.same_id_events(), True)
+        self.assertEqual(codes(result, "unknown"), ["same_id_reorder"])
+        self.assertIsNone(ordering._draft_rule(dict(orderingRules=[
+            dict(scope="same-id", relation="in-order"), dict(scope="same-id", relation="free")]), "same-id"))
+
+    def test_invalid_event_identity_and_negative_time_are_rejected(self):
+        with self.assertRaises(ValueError):
+            analyze_ordering(contract(responseEvent="accept"), [])
+        with self.assertRaises(ValueError):
+            analyze_ordering(contract(), [ev(-1, "accept", "A")])
+
     def test_clean_run_has_no_findings_and_is_not_verified(self):
         r = analyze_ordering(contract(), [ev(0, "accept", "A"), ev(1, "resp", "A")], True)
         self.assertEqual(r["findings"], [])
