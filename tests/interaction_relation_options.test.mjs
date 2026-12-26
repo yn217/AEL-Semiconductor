@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {relationOptions} from '../viewer/features/operation-combination/interaction-preview.mjs'
+
+test('relation kinds are shown as a tab group, not a select',()=>{
+  const source=readFileSync(new URL('../viewer/features/operation-combination/interaction-preview.mjs',import.meta.url),'utf8')
+  assert.match(source,/data-kind-tabs role="group"/)
+  assert.doesNotMatch(source,/<select data-kind>/)
+})
 
 test('every relation kind stays selectable in a fixed order',()=>{
   const options=relationOptions(['same_edge','before'])

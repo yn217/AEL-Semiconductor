@@ -210,7 +210,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   dialog.setAttribute('aria-label','動作組合せ候補')
   dialog.innerHTML=`<header><strong>動作組合せ候補</strong><button data-close>閉じる</button></header>
     <p>手動候補の期待です。実測結果や承認を表しません。</p>
-    <label>時間関係 <select data-kind></select></label>
+    <div data-kind-tabs role="group" aria-label="時間関係"></div>
     <label><input type="checkbox" data-gaps> 仕様不足のある候補のみ</label>
     <label>実行状態 <select data-execution>${executionOptions()}</select></label>
     <button data-export-csv>CSV 出力</button><button data-export-json>JSON 出力</button>
@@ -393,9 +393,12 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     el('matrix').replaceChildren();status.textContent='読み込み中…'
     try{
       const data=await get({row:String(row),col:String(col),size:String(size),relation:kind},signal)
-      const select=el('kind')
-      select.replaceChildren(...relationOptions(data.relationKinds).map(({value,label})=>{const o=node('option',label);o.value=value;return o}))
-      select.value=kind
+      el('kind-tabs').replaceChildren(...relationOptions(data.relationKinds).map(({value,label,registered})=>{
+        const tab=action(label,()=>{kind=value;row=col=0;selectedPair=null;matrix()})
+        tab.setAttribute('aria-pressed',String(kind===value));tab.dataset.kind=value
+        if(!registered)tab.title='手動登録はありません（0 件）'
+        return tab
+      }))
       status.textContent=data.title+' · 操作 '+data.total+' 件 · '+(row+1)+'行 / '+(col+1)+'列'+
         (data.relationKinds.includes(kind)?'':' · 「'+relationLabels[kind]+'」の手動登録はありません（0 件）')
       el('up').disabled=row===0;el('left').disabled=col===0
@@ -1227,7 +1230,6 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       if(data.nextStep!==null)out.append(action('次の edge',()=>detail(id,data.nextStep)))
     }catch(error){fail(error,signal)}
   }
-  el('kind').onchange=()=>{kind=el('kind').value;row=col=0;selectedPair=null;matrix()}
   el('up').onclick=()=>{row=Math.max(0,row-size);selectedPair=null;matrix()}
   el('down').onclick=()=>{row+=size;selectedPair=null;matrix()}
   el('left').onclick=()=>{col=Math.max(0,col-size);selectedPair=null;matrix()}
