@@ -19,17 +19,20 @@ def check_cancel(cancel):
 
 class PagedResults:
     """Read-only indexed temporary storage for large JSON comparison results."""
-    def __init__(self, rows, disk_limit):
+    def __init__(self, rows, disk_limit, cancel=None):
         self._file = TemporaryFile(mode="w+b")
         self._lock = Lock()
         self._offsets = array("Q", [0])
         try:
-            for row in rows:
+            for index, row in enumerate(rows):
+                if index % 256 == 0:
+                    check_cancel(cancel)
                 data = json.dumps(row, ensure_ascii=False, separators=(",", ":")).encode("utf8")
                 if self._offsets[-1] + len(data) > disk_limit:
                     raise ValueError("Comparison exceeds temporary storage budget")
                 self._file.write(data)
                 self._offsets.append(self._offsets[-1] + len(data))
+            check_cancel(cancel)
             self._file.flush()
         except BaseException:
             self._file.close()
@@ -124,7 +127,7 @@ class ComparisonCache:
                 return value
             rows = value[0] if with_scope else value
             try:
-                paged = PagedResults(rows, 256 * 1024 * 1024)
+                paged = PagedResults(rows, 256 * 1024 * 1024, cancel=cancel)
             except (OSError, ValueError):
                 # Storage unavailable or full: preserve the result without caching it.
                 return value

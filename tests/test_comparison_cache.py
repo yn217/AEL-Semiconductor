@@ -125,6 +125,22 @@ class ComparisonCacheTest(unittest.TestCase):
         self.assertEqual(pages[8:2:-2], rows[8:2:-2])
         self.assertEqual(pages[200:100], [])
 
+    def test_cancel_stops_spooling_large_comparison(self):
+        from comparison_cache import PagedResults
+        cancel = Event()
+        consumed = []
+
+        def rows():
+            for i in range(10000):
+                consumed.append(i)
+                if i == 5:
+                    cancel.set()
+                yield {"id": i}
+
+        with self.assertRaises(IndexCancelled):
+            PagedResults(rows(), 1024 * 1024, cancel=cancel)
+        self.assertLessEqual(len(consumed), 257)
+
 
 if __name__ == "__main__":
     unittest.main()
