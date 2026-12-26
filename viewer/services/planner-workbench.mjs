@@ -1172,7 +1172,13 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const body=await res.json()
       if(!res.ok)throw Error(body.message||'操作できません')
       $('[data-run-state]').textContent=JSON.stringify(body.data,null,2)
-      if(operation==='preview-output'){
+      if(operation==='preview-contract'){
+        const d=body.data
+        $('[data-run-summary]').textContent='ヘッダ '+(d.headerValid?'有効':'無効')+
+          ' · stream 完了 '+String(d.streamComplete)+' · 受理候補 '+(d.counts?.accepted??d.partialObligations?.length??0)+
+          ' · 未返却 '+(d.missing?.length??0)+' · 隔離 '+(d.quarantined?.length??0)+
+          ' · 意味レビュー '+d.semanticReview
+      }else if(operation==='preview-output'){
         const d=body.data
         $('[data-run-summary]').textContent='終了 '+d.termination+' · 期待 '+d.expectedCount+
           ' · 受理候補 '+d.acceptedCount+' · 残存 '+(d.remaining?.length??'未確定')+

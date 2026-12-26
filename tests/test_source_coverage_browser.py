@@ -29,7 +29,7 @@ from source_identity_import import structure_elements
 @unittest.skipUnless(os.environ.get("SAEL_BROWSER_TEST") == "1", "opt-in browser test")
 class CoverageBrowserTest(unittest.TestCase):
     def test_pending_to_original(self):
-        from playwright.sync_api import sync_playwright
+        from playwright.sync_api import sync_playwright, expect
         with tempfile.TemporaryDirectory() as tmp:
             project = Path(tmp) / "project"
             shutil.copytree(bench.ROOT / "examples/sync_fifo", project,
@@ -360,6 +360,36 @@ class CoverageBrowserTest(unittest.TestCase):
                             planner.locator("[data-run-apply]").click()
                             planner.locator("[data-run-summary]").filter(has_text="TRUNCATED").wait_for()
                             page.screenshot(path=str(out / "output-light.jpg"), type="jpeg", quality=80)
+                        planner.locator("[data-run-load]").click()
+                        planner.locator("[data-run-summary]").filter(has_text="RUNNING").wait_for()
+                        planner.locator("[data-run-op]").select_option("preview-contract")
+                        planner.locator("[data-run-package]").click()
+                        expect(planner.locator("[data-run-payload]")).to_have_value(re.compile("contractVersion"))
+                        payload = json.loads(planner.locator("[data-run-payload]").input_value())
+                        payload["raw"] += json.dumps(dict(type="trailer", returnedCount=0)) + "\n"
+                        planner.locator("[data-run-payload]").fill(json.dumps(payload))
+                        page.once("dialog", lambda dialog: dialog.accept())
+                        planner.locator("[data-run-apply]").click()
+                        planner.locator("[data-run-summary]").filter(has_text="ヘッダ 有効").wait_for()
+                        if os.environ.get("SAEL_CONTRACT_SCREENSHOT_DIR"):
+                            out = Path(os.environ["SAEL_CONTRACT_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(out / "contract-dark.jpg"), type="jpeg", quality=80)
+                            planner.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.locator("#ai-planner-open").click()
+                            planner.locator("tbody tr").filter(has_text="PLANNED").first.click()
+                            if not planner.locator("[data-run-load]").is_visible():
+                                planner.get_by_text("永続実行台帳・再開", exact=True).click()
+                            planner.locator("[data-run-load]").click()
+                            planner.locator("[data-run-summary]").filter(has_text="RUNNING").wait_for()
+                            planner.locator("[data-run-op]").select_option("preview-contract")
+                            page.once("dialog", lambda dialog: dialog.accept())
+                            planner.locator("[data-run-apply]").click()
+                            planner.locator("[data-run-summary]").filter(has_text="ヘッダ 有効").wait_for()
+                            page.screenshot(path=str(out / "contract-light.jpg"), type="jpeg", quality=80)
                     finally:
                         browser.close()
             finally:
