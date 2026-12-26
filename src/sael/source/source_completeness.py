@@ -75,9 +75,6 @@ def anchor_units(model, anchor_refs):
 def anchor_basis(model, anchor_refs):
     """approval_basis for a gap's anchors. A gap with no anchors states a missing specification and has no RTL basis."""
     refs = sorted(set(anchor_refs))
-    if not refs:
-        return dict(approvable=True, reason=None, specEvidence=[], implementationEvidence=[], unfetchedEvidence=[],
-                    unconfirmedEvidence=[], unknownEvidence=[], sourceRefs={}, provenance='none')
     return approval_basis(dict(evidenceRefs=refs), anchor_units(model, refs))
 
 
