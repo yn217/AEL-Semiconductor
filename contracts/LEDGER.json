@@ -3,11 +3,27 @@
  "moved_from_commit": "b18a2ecafe9e5539804d40043c2e00bb5ad332ad",
  "note": "DIR-05: schemas/, api/, db/ の直下ファイルを contracts/<area>/ へ内容不変で移設した。sha256 は移設前コミットの blob の値で、現在のファイルと一致しなければならない。status は正式契約(official)と candidate の区別で、ファイル名の 'candidate' で決める（既存の命名規則。ディレクトリでは分けない）。docs/ の仕様正本は変更していないため、docs 内の旧パスへの相対リンクは legacy_path から本台帳で新パスへ解決する。",
  "summary": {
-  "files": 71,
-  "official": 6,
-  "candidate": 65
+  "files": 73,
+  "official": 7,
+  "candidate": 66
  },
  "entries": [
+  {
+   "path": "contracts/schemas/ai-structured-stream-candidate.schema.json",
+   "legacy_path": "schemas/ai-structured-stream-candidate.schema.json",
+   "area": "schemas",
+   "status": "candidate",
+   "sha256": "04e744a6c5ff8e26b72deaed0b6685caf3e33fe42eb283bd2dfaf7caa2023328",
+   "origin": "post-move"
+  },
+  {
+   "path": "contracts/schemas/golden-dataset-v1.schema.json",
+   "legacy_path": "schemas/golden-dataset-v1.schema.json",
+   "area": "schemas",
+   "status": "official",
+   "sha256": "9b72d81b6d35f5477584ff08568758a9689f58a3d6e6cd07c10942de279f3cea",
+   "origin": "post-move"
+  },
   {
    "path": "contracts/schemas/address-space-candidate.schema.json",
    "legacy_path": "schemas/address-space-candidate.schema.json",
@@ -293,7 +309,9 @@
    "legacy_path": "schemas/record.schema.json",
    "area": "schemas",
    "status": "official",
-   "sha256": "5342020f3f84b1c309878a03122d29171ef573b0012aa35113ac83ef53bb96d9"
+   "sha256": "426f74b840012b6390b880c65d31339b3e484c196ad1a9462c50d21f75e8515d",
+   "move_sha256": "5342020f3f84b1c309878a03122d29171ef573b0012aa35113ac83ef53bb96d9",
+   "amendment": "Issue 118: promote OperationDefinition, InteractionCase and their domain/resource references to record v1"
   },
   {
    "path": "contracts/schemas/reference-scoreboard-candidate.schema.json",

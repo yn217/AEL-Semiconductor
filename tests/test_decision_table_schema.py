@@ -69,7 +69,9 @@ class DecisionTableSchemaTest(unittest.TestCase):
     def test_legacy_kinds_remain_registered_and_unknown_kinds_rejected(self):
         self.assertTrue(LEGACY_KINDS <= set(model_loader.validators()))
         self.assertIn("DecisionTable", model_loader.validators())
-        for kind in ("OperationDefinition", "InteractionCase", "Nonexistent"):
+        for kind in ("OperationDefinition", "InteractionCase", "DomainDefinition", "ResourceDefinition"):
+            self.assertIn(kind, model_loader.validators())
+        for kind in ("Nonexistent",):
             with self.assertRaisesRegex(ValueError, "unknown record kind"):
                 model_loader.validate(dict(kind=kind))
 

@@ -35,3 +35,12 @@ XREV-008/010/014/015に具体案を提示。正式な承認と既存loader統合
 
 ## v0.30 評価Digest・変更影響
 [詳細契約](combination-digest-impact-contract.md) を追加。 意味射影、依存閉包、評価・承認・証跡の分離、失効条件を定義。候補契約であり正式統合・実行試験は未済。
+## M2 正規契約への追加
+
+`record.schema.json` v1 は DecisionTable に加え、OperationDefinition、
+InteractionCase、参照先の DomainDefinition と ResourceDefinition を受け付ける。
+Occurrence は InteractionCase 内の局所型とし、独立した record ID は持たない。
+既存 record の形式は維持する。参照先の kind、profile、phase、domain、
+資源ラベルと座標を loader で検査する。
+構造検査は動作の正しさや承認を確定しない。その他の候補型は引き続き個別に扱う。
+契約変更前の移設時ハッシュは contracts/LEDGER.json の move_sha256 に保持する。

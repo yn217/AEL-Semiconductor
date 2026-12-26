@@ -70,7 +70,8 @@ def validate_interaction(case, operations):
                     raise ValueError("Missing interval end occurrence")
                 begin_occurrence = occurrences[a if field == "fromEnd" else b]
                 if (end["operationId"] != begin_occurrence["operationId"]
-                        or end.get("transactionRef") != begin_occurrence.get("transactionRef")):
+                        or end.get("transactionLabel", end.get("transactionRef")) !=
+                        begin_occurrence.get("transactionLabel", begin_occurrence.get("transactionRef"))):
                     raise ValueError("Interval endpoints belong to different operations or transactions")
                 end_step = steps[end["stepRef"]]
                 if end_step["domainRef"] != begin["domainRef"] or end_step["edge"] < begin["edge"]:
@@ -88,8 +89,8 @@ def validate_interaction(case, operations):
     labels = {binding["label"] for binding in bindings}
     if len(labels) != len(bindings):
         raise ValueError("Duplicate resource label")
-    if any(o.get("resourceLabel") is not None and o["resourceLabel"] not in labels
-           for o in occurrences.values()):
+    if any(label not in labels for o in occurrences.values()
+           for label in (o.get("resourceLabels", []) + ([o["resourceLabel"]] if o.get("resourceLabel") else []))):
         raise ValueError("Unknown resource label")
     parent = {label: label for label in labels}
     rank = dict.fromkeys(labels, 0)

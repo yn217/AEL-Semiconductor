@@ -208,8 +208,9 @@ def validators():
     defs = read_object(folder / "record.schema.json")["$defs"]
     result = {None: project_validator()}
     for schema in defs.values():
-        if "kind" in schema.get("properties", {}):
-            kind = schema["properties"]["kind"]["const"]
+        kind_tag = schema.get("properties", {}).get("kind", {})
+        if "const" in kind_tag:
+            kind = kind_tag["const"]
             try:
                 expanded = inline_local_refs(schema, defs)
             except ValueError:
@@ -2205,6 +2206,9 @@ class Model:
                 self.ref(rid, aid, "Anchor")
             if r["kind"] == "DecisionTable":
                 self.check_decision_table(r)
+            if r["kind"] in ("DomainDefinition", "ResourceDefinition", "OperationDefinition", "InteractionCase"):
+                from combination_record_validation import check_record
+                check_record(self, r)
             if r.get("authority") == "source_document" and not r["sourceAnchors"]:
                 self.report("ANC-001", rid, "Missing source anchor", partial=True)
         done = set()
