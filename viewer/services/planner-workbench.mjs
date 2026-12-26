@@ -119,11 +119,18 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   dialog.insertAdjacentHTML('beforeend','<details><summary>条件組合せ探索</summary>'+
     '<p>原文根拠付きの条件・要求を登録し、別担当者の承認後に分割生成します。</p>'+
     '<textarea data-comb-spec rows="7" style="width:100%" placeholder="domains / requirements / targets / evidence"></textarea>'+
+    '<button data-comb-groups>意味グラフの共有資源候補</button> '+
     '<button data-comb-preview>仕様プレビュー</button> <button data-comb-save disabled>仕様保存</button> '+
     '<input data-comb-digest placeholder="仕様 digest" style="width:24rem"> '+
     '<button data-comb-approve-preview>承認プレビュー</button> <button data-comb-approve disabled>承認</button> '+
     '<button data-comb-generate>次の組合せを生成</button> <input data-comb-offset value="0" inputmode="numeric" aria-label="開始番号"> '+
-    '<button data-comb-page>行を表示</button><pre data-comb-result></pre></details>')
+    '<select data-comb-state><option value="">全状態</option><option>DEFINED</option><option>PARTIALLY_DEFINED</option>'+
+    '<option>UNDEFINED_CANDIDATE</option><option>OVERLAP_CANDIDATE</option><option>CONFLICT_CANDIDATE</option><option>UNKNOWN</option><option>NOT_APPLICABLE</option></select> '+
+    '<button data-comb-page>行を表示</button> <button data-comb-prev>前へ</button> <button data-comb-next>次へ</button> '+
+    '<button data-comb-frontier>未探索範囲</button><p data-comb-count role="status"></p>'+
+    '<div style="display:grid;grid-template-columns:minmax(0,3fr) minmax(12rem,1fr);gap:.5rem">'+
+    '<div style="overflow:auto;max-height:24rem"><table><thead data-comb-head></thead><tbody data-comb-rows></tbody></table></div>'+
+    '<section><strong>選択行・原文根拠</strong><div data-comb-evidence></div></section></div><pre data-comb-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -143,11 +150,12 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const body=await res.json();if(!res.ok)throw Error(body.message||'グラフ処理に失敗しました')
     return body.data
   }
-  let combSpec=null,combToken=null,combDigest=null,combApproval=null
+  let combSpec=null,combToken=null,combDigest=null,combApproval=null,combSelected=null
   const currentCombDigest=()=> $('[data-comb-digest]').value.trim()
   function combRun(selector,fn){$(selector).onclick=async()=>{try{
     const r=await fn();$('[data-comb-result]').textContent=JSON.stringify(r,null,2)
   }catch(e){$('[data-comb-result]').textContent=e.message}}}
+  combRun('[data-comb-groups]',()=>graphRequest('combination-graph-groups',{}))
   combRun('[data-comb-preview]',async()=>{
     combSpec=JSON.parse($('[data-comb-spec]').value);const r=await graphRequest('combination-preview',combSpec)
     combToken=r.previewDigest;$('[data-comb-save]').disabled=false;return r
@@ -164,8 +172,53 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const r=await graphRequest('combination-approve',{specDigest:currentCombDigest(),previewDigest:combApproval})
     $('[data-comb-approve]').disabled=true;return r
   })
-  combRun('[data-comb-generate]',()=>graphRequest('combination-generate',{specDigest:currentCombDigest(),size:100,limit:10}))
-  combRun('[data-comb-page]',()=>graphRequest('combination-page',{specDigest:currentCombDigest(),offset:$('[data-comb-offset]').value}))
+  function renderComb(r){
+    const head=$('[data-comb-head]'),body=$('[data-comb-rows]'),detail=$('[data-comb-evidence]')
+    head.replaceChildren();body.replaceChildren();detail.replaceChildren()
+    const tr=document.createElement('tr')
+    for(const label of ['行',...r.domains,...r.targets,'定義状態','到達性','レビュー']){
+      const th=document.createElement('th');th.textContent=label;tr.append(th)
+    }head.append(tr)
+    for(const row of r.rows){const line=document.createElement('tr'),pick=document.createElement('button')
+      pick.textContent=row.index;pick.onclick=()=>{
+        combSelected=row.index
+        detail.replaceChildren();const pre=document.createElement('pre');pre.textContent=JSON.stringify(row,null,2);detail.append(pre)
+        const refs=new Set([...row.excludedBy,...(row.constraintUnknown||[])])
+        for(const out of row.outputs)for(const id of [...out.matchedRequirementRefs,...out.unresolvedReferences]){
+          const req=r.requirements[id];if(req){const block=document.createElement('pre');block.textContent=JSON.stringify(req,null,2);detail.append(block)
+            for(const ref of [...req.evidenceRefs,...(req.priorityEvidenceRefs||[])])refs.add(ref)}
+        }
+        for(const ref of refs){const ev=r.evidence[ref];if(!ev)continue
+          const p=document.createElement('p');p.textContent=ev.quote;detail.append(p)
+          const span=ev.sourceLocator,button=document.createElement('button');button.textContent='原文へ · '+ref
+          button.disabled=![span?.startLine,span?.startColumn,span?.endLine,span?.endColumn].every(Number.isSafeInteger)
+          button.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',
+            {detail:{artifact:ev.artifactId,hash:ev.sourceHash,span}}))};detail.append(button)
+        }
+      }
+      const first=document.createElement('td');first.append(pick);line.append(first)
+      const outs=new Map(row.outputs.map(o=>[o.target,o]))
+      const values=[...r.domains.map(d=>row.assignments[d]??'未指定'),...r.targets.map(t=>{
+        const o=outs.get(t);return !o?'対象外':o.value===null?o.definitionState:String(o.value)
+      }),row.rowState,row.reachability,row.reviewState]
+      for(const value of values){const td=document.createElement('td');td.textContent=String(value);line.append(td)}body.append(line)
+      if(combSelected===row.index)pick.click()
+    }
+    $('[data-comb-count]').textContent=`${r.status} · 生成 ${r.cursor} / ${r.total} · 表示対象 ${r.filteredTotal} · ${r.mode}`
+    return {runId:r.runId,coverageBasis:r.coverageBasis,frontierCount:r.frontierCount,graphCurrent:r.graphCurrent}
+  }
+  async function combPage(){return renderComb(await graphRequest('combination-page',{
+    specDigest:currentCombDigest(),offset:$('[data-comb-offset]').value,state:$('[data-comb-state]').value||undefined,limit:50}))}
+  combRun('[data-comb-generate]',async()=>{
+    const r=await graphRequest('combination-generate',{specDigest:currentCombDigest(),size:100,limit:50})
+    $('[data-comb-offset]').value='0';$('[data-comb-state]').value='';return renderComb(r)
+  })
+  combRun('[data-comb-page]',combPage)
+  function moveComb(delta){const input=$('[data-comb-offset]');let n=BigInt(input.value||'0')+BigInt(delta);input.value=String(n<0n?0n:n);return combPage()}
+  combRun('[data-comb-prev]',()=>moveComb(-50))
+  combRun('[data-comb-next]',()=>moveComb(50))
+  $('[data-comb-state]').onchange=()=>{$('[data-comb-offset]').value='0'}
+  combRun('[data-comb-frontier]',()=>graphRequest('combination-frontier-page',{specDigest:currentCombDigest(),offset:$('[data-comb-offset]').value}))
   function graphRun(selector,fn){$(selector).onclick=async()=>{try{
     const data=await fn();if(data) $('[data-graph-result]').textContent=JSON.stringify(data,null,2)
   }catch(e){$('[data-graph-result]').textContent=e.message}}}

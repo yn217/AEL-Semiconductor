@@ -1,14 +1,17 @@
 """SEC-021 source-bound finite-domain exploration with resumable SQLite chunks."""
 import json
+import itertools
+import math
 import sqlite3
 
 import ai_task_planner as planner
 import condition_combination as cc
 import reference_workbench as references
 import semantic_graph_workbench as graph_workbench
+import planner_workbench as wb
 from security_confidentiality import check_relative_path
 
-GENERATOR = 'SEC021-exhaustive-1'
+GENERATOR = 'SEC021-finite-2'
 
 
 def _guard(g, domains, depth=0):
@@ -34,7 +37,19 @@ def prepare(root, scope, spec):
     if not isinstance(spec, dict):
         raise ValueError('invalid combination specification')
     evidence = graph_workbench._prepare(root, scope, dict(nodes=[], edges=[], evidence=spec.get('evidence', [])))['evidence']
-    domains, values, unknown = spec.get('domains'), {}, []
+    identity = wb.readonly(check_relative_path(root, '.sael/coverage/identity.sqlite3'))
+    try:
+        docs = {(d['sourceId'], d.get('revisionId')): d for d in scope['documents']}
+        for ev in evidence.values():
+            row = identity.execute('SELECT document_id,revision_id FROM occurrences WHERE occurrence_id=?',
+                                   (ev['occurrenceId'],)).fetchone()
+            doc = docs.get(tuple(row)) if row else None
+            if not doc:
+                raise ValueError('evidence document revision unavailable')
+            ev.update(artifactId=doc['sourceId'], revisionId=doc.get('revisionId'), sourceHash=doc.get('sha256'))
+    finally:
+        identity.close()
+    domains, values, unknown, domain_context = spec.get('domains'), {}, [], {}
     if not isinstance(domains, list) or not 1 <= len(domains) <= 512:
         raise ValueError('invalid domains')
     for d in domains:
@@ -44,9 +59,16 @@ def prepare(root, scope, spec):
             raise ValueError('invalid or unbound domain')
         if kind == 'unknown':
             unknown.append(did)
+        fields = ('hierarchy', 'width', 'signed', 'unit', 'clock', 'observation', 'assumptions')
+        domain_context[did] = dict({k: d.get(k) for k in fields}, profileId=scope['profileId'],
+            unspecified=[k for k in fields if d.get(k) is None])
+        if kind == 'unknown':
             continue
         if kind == 'int' and (type(d.get('width')) is not int or not 1 <= d['width'] <= 256 or type(d.get('signed')) is not bool):
             raise ValueError('integer width and signedness required')
+        if kind == 'int' and d.get('thresholds') and (not d.get('thresholdEvidenceRefs') or
+                any(ref not in evidence for ref in d['thresholdEvidenceRefs'])):
+            raise ValueError('numeric thresholds require source evidence')
         v = cc.domain_values(d)
         if not v or len(v) > 4096 or any(type(x) not in (str, int, bool) for x in v) or \
                 len({planner.canonical(x) for x in v}) != len(v):
@@ -56,6 +78,51 @@ def prepare(root, scope, spec):
     targets = spec.get('targets', [])
     if not isinstance(targets, list) or not targets or any(not isinstance(t, str) or not t for t in targets) or len(set(targets)) != len(targets):
         raise ValueError('invalid targets')
+    policy = spec.get('generationPolicy') or dict(mode='EXHAUSTIVE')
+    if not isinstance(policy, dict) or policy.get('mode') not in ('EXHAUSTIVE', 'BOUNDARY', 'PAIRWISE', 'T_WISE',
+            'USER_SELECTED', 'RESOURCE_CONFLICT', 'CONDITION_PARTITION', 'SYMBOLIC'):
+        raise ValueError('unsupported generation mode')
+    mode = policy['mode']
+    if mode in ('PAIRWISE', 'T_WISE'):
+        strength = 2 if mode == 'PAIRWISE' else policy.get('strength')
+        if type(strength) is not int or not 2 <= strength <= min(5, len(domains)) or type(policy.get('seed', 0)) is not int:
+            raise ValueError('invalid covering policy')
+    if mode == 'BOUNDARY' and not any(d['type'] == 'int' for d in domains):
+        raise ValueError('boundary mode requires an integer domain')
+    if mode in ('CONDITION_PARTITION', 'SYMBOLIC'):
+        if len(domains) > 128 or any(d['type'] != 'bool' for d in domains) or len(requirements) + len(constraints) > 1000:
+            raise ValueError('symbolic mode requires bounded Boolean domains and guards')
+        for key, default, cap in (('maxStates', 20000, 50000), ('maxRegions', 5000, 5000)):
+            if type(policy.get(key, default)) is not int or not 1 <= policy.get(key, default) <= cap:
+                raise ValueError('invalid symbolic budget')
+    if mode == 'USER_SELECTED':
+        rows = policy.get('rows')
+        if not isinstance(rows, list) or not 1 <= len(rows) <= 5000 or unknown or any(
+                not isinstance(r, dict) or set(r) != set(values) or any(r[k] not in values[k] for k in values) for r in rows):
+            raise ValueError('invalid selected rows')
+        if len({planner.canonical(r) for r in rows}) != len(rows):
+            raise ValueError('duplicate selected row')
+    if mode == 'RESOURCE_CONFLICT':
+        groups = policy.get('groups')
+        bools = {d['id'] for d in domains if d['type'] == 'bool'}
+        if not isinstance(groups, list) or not 1 <= len(groups) <= 100 or unknown:
+            raise ValueError('resource groups required')
+        linked = graph_groups(root, scope, dict(resourceIds=[g.get('resourceId') for g in groups], limit=200))
+        if policy.get('graphDigest') != linked['graphDigest']:
+            raise ValueError('resource graph changed')
+        graph_events = {g['resourceId']: set(g['events']) for g in linked['groups']}
+        graph_evidence = {g['resourceId']: set(g['evidenceRefs']) for g in linked['groups']}
+        seen = set()
+        for group in groups:
+            rid, ids, order = group.get('resourceId'), group.get('variableIds'), group.get('maxOrder')
+            if not isinstance(rid, str) or not rid or rid in seen or not isinstance(ids, list) or not 1 <= len(ids) <= 64 or \
+                    len(set(ids)) != len(ids) or set(ids) - bools or set(ids) - graph_events.get(rid, set()) or \
+                    type(order) is not int or not 1 <= order <= len(ids) or \
+                    not group.get('evidenceRefs') or any(ref not in evidence for ref in group['evidenceRefs']) or \
+                    set(group['evidenceRefs']) - graph_evidence.get(rid, set()) or \
+                    (group.get('targets') is not None and (not group['targets'] or set(group['targets']) - set(targets))):
+                raise ValueError('invalid resource group')
+            seen.add(rid)
     if len({r.get('id') for r in requirements}) != len(requirements):
         raise ValueError('duplicate requirement')
     for item in requirements + constraints:
@@ -71,11 +138,78 @@ def prepare(root, scope, spec):
         if not r.get('id') or not isinstance(r.get('effects'), dict) or set(r['effects']) - set(targets) or \
                 any(v is None for v in r['effects'].values()):
             raise ValueError('invalid requirement effects')
-    return dict(domains=domains, requirements=requirements, constraints=constraints, targets=targets,
+    return dict(domains=domains, domainContext=domain_context, requirements=requirements, constraints=constraints, targets=targets, generationPolicy=policy,
                 evidence=evidence, unknownDomains=unknown, binding=references.scope_binding(scope))
 
 
+def resource_set(policy):
+    rows, contexts, frontier = [], [], []
+    for group in policy['groups']:
+        ids, order = group['variableIds'], group['maxOrder']
+        count = sum(math.comb(len(ids), n) for n in range(order + 1))
+        if len(rows) + count > 5000:
+            raise ValueError('resource combination row budget exceeded')
+        for n in range(order + 1):
+            for active in itertools.combinations(ids, n):
+                rows.append({i: int(i in active) for i in ids})
+                contexts.append(group['resourceId'])
+        remainder = (1 << len(ids)) - count
+        if remainder:
+            frontier.append(dict(resourceId=group['resourceId'], aboveOrder=order, remaining=str(remainder)))
+    return dict(rows=rows, rowContexts=contexts, frontier=frontier, coverage='LOCAL_RESOURCE_SUBSETS')
+
+
+def graph_groups(root, scope, payload):
+    path = check_relative_path(root, '.sael/coverage/semantic-graph.sqlite3')
+    if not path.is_file():
+        raise ValueError('semantic graph unavailable')
+    db = wb.readonly(path)
+    binding = references.scope_binding(scope)
+    try:
+        row = db.execute('SELECT version FROM versions WHERE binding=? ORDER BY version DESC LIMIT 1', (binding,)).fetchone()
+        if not row:
+            raise ValueError('semantic graph unavailable for scope')
+        current, digest = graph_workbench.load_version(db, binding, row[0])
+    finally:
+        db.close()
+    groups = {}
+    for edge in current['graph']['edges']:
+        if edge['reviewState'] != 'CONFIRMED' or edge.get('sourceStale') or edge['kind'] not in ('UPDATES', 'WRITES', 'SHARES_RESOURCE'):
+            continue
+        resource = current['graph']['nodes'][edge['toNodeId']]
+        if resource['kind'] not in ('Resource', 'Register', 'BitField', 'Memory', 'State', 'Signal'):
+            continue
+        group = groups.setdefault(resource['id'], dict(resourceId=resource['id'], name=resource['name'], events=[], evidenceRefs=set()))
+        group['events'].append(edge['fromNodeId'])
+        group['evidenceRefs'].update(edge['evidenceRefs'])
+    selected = payload.get('resourceIds')
+    result = [dict(g, events=sorted(set(g['events'])), evidenceRefs=sorted(g['evidenceRefs']))
+              for g in groups.values() if len(set(g['events'])) > 1 and (selected is None or g['resourceId'] in selected)]
+    result.sort(key=lambda g: g['resourceId'])
+    offset, limit = payload.get('offset', 0), payload.get('limit', 50)
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError('invalid resource page')
+    page = result[offset:offset + limit]
+    refs = {ref for group in page for ref in group['evidenceRefs']}
+    return dict(graphDigest=digest, total=len(result), groups=page,
+                evidence={ref: current['evidence'][ref] for ref in refs}, domainReviewRequired=True)
+
+
+def current_graph_digest(root, binding):
+    path = check_relative_path(root, '.sael/coverage/semantic-graph.sqlite3')
+    if not path.is_file():
+        return None
+    db = wb.readonly(path)
+    try:
+        row = db.execute('SELECT digest FROM versions WHERE binding=? ORDER BY version DESC LIMIT 1', (binding,)).fetchone()
+        return row[0] if row else None
+    finally:
+        db.close()
+
+
 def action(root, scope, operation, actor, reason, payload):
+    if operation == 'combination-graph-groups':
+        return graph_groups(root, scope, payload)
     path = check_relative_path(root, '.sael/coverage/combinations.sqlite3')
     for suffix in ('-wal', '-shm', '-journal'):
         check_relative_path(root, '.sael/coverage/combinations.sqlite3' + suffix)
@@ -88,6 +222,9 @@ def action(root, scope, operation, actor, reason, payload):
             CREATE TABLE IF NOT EXISTS runs(binding TEXT,id TEXT,spec TEXT,cursor TEXT,total TEXT,status TEXT,PRIMARY KEY(binding,id));
             CREATE TABLE IF NOT EXISTS rows(binding TEXT,run TEXT,ordinal TEXT,body TEXT,PRIMARY KEY(binding,run,ordinal));
             CREATE TABLE IF NOT EXISTS metrics(binding TEXT,run TEXT,excluded TEXT,unknownConstraints TEXT,PRIMARY KEY(binding,run));
+            CREATE TABLE IF NOT EXISTS generation_sets(binding TEXT,run TEXT,body TEXT,PRIMARY KEY(binding,run));
+            CREATE TABLE IF NOT EXISTS row_states(binding TEXT,run TEXT,ordinal TEXT,state TEXT,PRIMARY KEY(binding,run,ordinal));
+            CREATE INDEX IF NOT EXISTS row_states_filter ON row_states(binding,run,state,length(ordinal),ordinal);
         ''')
         if operation in ('combination-preview', 'combination-save'):
             spec = prepare(root, scope, payload.get('spec') if operation == 'combination-save' else payload)
@@ -109,6 +246,9 @@ def action(root, scope, operation, actor, reason, payload):
         if operation in ('combination-approve-preview', 'combination-approve'):
             if actor == row[1] or spec['unknownDomains']:
                 raise ValueError('independent reviewer and known domains required')
+            policy = spec['generationPolicy']
+            if policy['mode'] == 'RESOURCE_CONFLICT' and current_graph_digest(root, binding) != policy['graphDigest']:
+                raise ValueError('resource graph changed; specification requires review')
             token = planner.digest([binding, digest, actor, reason, 'APPROVE'])
             if operation == 'combination-approve-preview':
                 return dict(previewDigest=token, spec=spec)
@@ -118,36 +258,88 @@ def action(root, scope, operation, actor, reason, payload):
             return dict(specDigest=digest, approved=True)
         if not db.execute('SELECT 1 FROM approvals WHERE binding=? AND digest=?', (binding, digest)).fetchone():
             raise ValueError('approved specification required')
-        if operation not in ('combination-generate', 'combination-page'):
+        if operation not in ('combination-generate', 'combination-page', 'combination-frontier-page'):
             raise ValueError('unknown combination operation')
         domains = spec['domains']
-        total = cc.total_count(domains)
-        run = planner.digest([binding, digest, GENERATOR, 'EXHAUSTIVE'])
+        policy = spec['generationPolicy']
+        mode = policy['mode']
+        graph_current = mode != 'RESOURCE_CONFLICT' or current_graph_digest(root, binding) == policy['graphDigest']
+        if operation == 'combination-generate' and not graph_current:
+            raise ValueError('resource graph changed; specification requires review')
+        full_product = cc.total_count(domains)
+        run = planner.digest([binding, digest, GENERATOR, policy])
         if operation == 'combination-generate':
             size = payload.get('size', 100)
             if type(size) is not int or not 1 <= size <= 1000:
                 raise ValueError('invalid chunk size')
             db.execute('BEGIN IMMEDIATE')
             try:
+                selected = None
+                if mode in ('PAIRWISE', 'T_WISE', 'USER_SELECTED', 'RESOURCE_CONFLICT', 'CONDITION_PARTITION', 'SYMBOLIC'):
+                    cached = db.execute('SELECT body FROM generation_sets WHERE binding=? AND run=?', (binding, run)).fetchone()
+                    if cached:
+                        selected = json.loads(cached[0])
+                    else:
+                        if mode in ('CONDITION_PARTITION', 'SYMBOLIC'):
+                            items = [r for r in spec['requirements'] + spec['constraints'] if r['origin'] == 'EXPLICIT']
+                            selected = cc.symbolic_regions(domains, [r['guard'] for r in items],
+                                policy.get('maxStates', 20000), policy.get('maxRegions', 5000))
+                            selected['guardRefs'] = [r.get('id') or r['evidenceRefs'][0] for r in items]
+                        else:
+                            selected = (resource_set(policy) if mode == 'RESOURCE_CONFLICT' else
+                            dict(rows=policy['rows'], coverage='USER_SELECTED') if mode == 'USER_SELECTED' else
+                            cc.covering_array(domains, 2 if mode == 'PAIRWISE' else policy['strength'], policy.get('seed', 0)))
+                        db.execute('INSERT INTO generation_sets VALUES (?,?,?)', (binding, run, json.dumps(selected)))
+                total = len(selected['rows']) if selected else full_product
                 db.execute('INSERT OR IGNORE INTO runs VALUES (?,?,?,?,?,?)', (binding, run, digest, '0', str(total), 'RUNNING'))
                 cursor = int(db.execute('SELECT cursor FROM runs WHERE binding=? AND id=?', (binding, run)).fetchone()[0])
-                chunk = cc.exhaustive_chunk(domains, cursor, size)
+                if selected:
+                    end = min(total, cursor + size)
+                    chunk = dict(rows=[dict(index=i, assignments=selected['rows'][i]) for i in range(cursor, end)],
+                                 cursor=end, done=end == total)
+                else:
+                    chunk = cc.exhaustive_chunk(domains, cursor, size)
                 reqs = [r for r in spec['requirements'] if r['origin'] == 'EXPLICIT']
-                constraints = [dict(guard=c['guard'], evidenceRef=c['evidenceRefs'][0]) for c in spec['constraints'] if c['origin'] == 'EXPLICIT']
-                evaluated = cc.evaluate_rows(chunk['rows'], reqs, spec['targets'], constraints)
+                constraints = [dict(guard=c['guard'], evidenceRef=c['evidenceRefs'][0], resource=c.get('resource'))
+                               for c in spec['constraints'] if c['origin'] == 'EXPLICIT']
+                if mode == 'RESOURCE_CONFLICT':
+                    groups = {g['resourceId']: g for g in policy['groups']}
+                    evaluated = []
+                    for row in chunk['rows']:
+                        rid = selected['rowContexts'][row['index']]
+                        local = [r for r in reqs if r.get('resource') == rid]
+                        local_constraints = [c for c in constraints if c['resource'] in (None, rid)]
+                        item = cc.evaluate_rows([row], local, groups[rid].get('targets', spec['targets']), local_constraints)[0]
+                        item['constraintUnknown'] = [c['evidenceRef'] for c in local_constraints
+                            if cc.evaluate(c['guard'], item['assignments']) == cc.UNKNOWN]
+                        evaluated.append(item)
+                else:
+                    evaluated = cc.evaluate_rows(chunk['rows'], reqs, spec['targets'], constraints)
                 for item in evaluated:
-                    item['constraintUnknown'] = [c['evidenceRef'] for c in constraints
-                        if cc.evaluate(c['guard'], item['assignments']) == cc.UNKNOWN]
+                    if mode == 'RESOURCE_CONFLICT':
+                        item['resourceId'] = selected['rowContexts'][item['index']]
+                    if mode in ('CONDITION_PARTITION', 'SYMBOLIC'):
+                        item['region'] = selected['rowContexts'][item['index']]
+                        item['representativeOnly'] = True
+                    if mode != 'RESOURCE_CONFLICT':
+                        item['constraintUnknown'] = [c['evidenceRef'] for c in constraints
+                            if cc.evaluate(c['guard'], item['assignments']) == cc.UNKNOWN]
                     if item['excludedBy']:
                         item['rowState'] = 'NOT_APPLICABLE'
+                    elif item['constraintUnknown']:
+                        item['rowState'] = 'UNKNOWN'
                     item['index'] = str(item['index'])
                     db.execute('INSERT OR IGNORE INTO rows VALUES (?,?,?,?)', (binding, run, item['index'], json.dumps(item)))
+                    db.execute('INSERT OR IGNORE INTO row_states VALUES (?,?,?,?)', (binding, run, item['index'], item['rowState']))
                 metrics = db.execute('SELECT excluded,unknownConstraints FROM metrics WHERE binding=? AND run=?', (binding, run)).fetchone()
                 excluded, uncertain = (int(metrics[0]), int(metrics[1])) if metrics else (0, 0)
                 excluded += sum(bool(r['excludedBy']) for r in evaluated)
                 uncertain += sum(bool(r['constraintUnknown']) for r in evaluated)
                 db.execute('INSERT OR REPLACE INTO metrics VALUES (?,?,?,?)', (binding, run, str(excluded), str(uncertain)))
-                status = ('CONSTRAINTS_INCONSISTENT' if excluded == total else 'COMPLETE_GENERATION') if chunk['done'] else 'RUNNING'
+                all_excluded = 'CONSTRAINTS_INCONSISTENT' if mode == 'EXHAUSTIVE' and not any(
+                    d['type'] == 'int' for d in domains) else 'ALL_GENERATED_ROWS_EXCLUDED'
+                status = ('FRONTIER_REMAINS' if selected and selected.get('frontier') else
+                          all_excluded if excluded == total else 'COMPLETE_GENERATION') if chunk['done'] else 'RUNNING'
                 db.execute('UPDATE runs SET cursor=?,status=? WHERE binding=? AND id=?', (str(chunk['cursor']), status, binding, run))
                 db.commit()
             except BaseException:
@@ -160,16 +352,52 @@ def action(root, scope, operation, actor, reason, payload):
         if not isinstance(offset, str) or not offset.isdecimal() or type(limit) is not int or not 1 <= limit <= 200:
             raise ValueError('invalid page')
         start = int(offset)
+        selected_row = db.execute('SELECT body FROM generation_sets WHERE binding=? AND run=?', (binding, run)).fetchone()
+        selected = json.loads(selected_row[0]) if selected_row else None
+        if operation == 'combination-frontier-page':
+            frontier = selected.get('frontier', []) if selected else []
+            page = frontier[start:start + limit]
+            nodes = selected.get('nodes', {}) if selected else {}
+            return dict(total=len(frontier), frontier=page, nodes={f['nodeId']: nodes[f['nodeId']]
+                for f in page if 'nodeId' in f and f['nodeId'] in nodes})
         page = []
-        for index in range(start, min(start + limit, int(state[0]))):
+        row_filter = payload.get('state')
+        allowed_states = ('DEFINED', 'PARTIALLY_DEFINED', 'UNDEFINED_CANDIDATE', 'OVERLAP_CANDIDATE',
+                          'CONFLICT_CANDIDATE', 'UNKNOWN', 'NOT_APPLICABLE')
+        if row_filter is not None and row_filter not in allowed_states:
+            raise ValueError('invalid row state filter')
+        if row_filter:
+            count = db.execute('SELECT COUNT(*) FROM row_states WHERE binding=? AND run=? AND state=?',
+                               (binding, run, row_filter)).fetchone()[0]
+            indices = [int(r[0]) for r in db.execute('SELECT ordinal FROM row_states WHERE binding=? AND run=? AND state=? '
+                'ORDER BY length(ordinal),ordinal LIMIT ? OFFSET ?', (binding, run, row_filter, limit, min(start, count)))]
+        else:
+            count = int(state[0])
+            indices = range(start, min(start + limit, count))
+        for index in indices:
             item = db.execute('SELECT body FROM rows WHERE binding=? AND run=? AND ordinal=?', (binding, run, str(index))).fetchone()
             if item:
                 page.append(json.loads(item[0]))
         metrics = db.execute('SELECT excluded,unknownConstraints FROM metrics WHERE binding=? AND run=?', (binding, run)).fetchone()
-        return dict(runId=run, cursor=state[0], total=state[1], status=state[2], rows=page,
+        req_ids = {ref for item in page for out in item['outputs'] for ref in
+                   out['matchedRequirementRefs'] + out['unresolvedReferences']}
+        requirements = {r['id']: r for r in spec['requirements'] if r['id'] in req_ids}
+        refs = {ref for r in requirements.values() for ref in r['evidenceRefs'] + (r.get('priorityEvidenceRefs') or [])} | \
+               {ref for item in page for ref in item['excludedBy'] + item['constraintUnknown']}
+        return dict(runId=run, cursor=state[0], total=state[1], status=state[2], rows=page, graphCurrent=graph_current,
+                    filteredTotal=str(count), domains=[d['id'] for d in domains], targets=spec['targets'],
+                    requirements=requirements, evidence={ref: spec['evidence'][ref] for ref in refs},
                     excluded=metrics[0] if metrics else '0', unknownConstraints=metrics[1] if metrics else '0',
                     ignoredInferredRequirements=sum(r['origin'] != 'EXPLICIT' for r in spec['requirements']),
-                    mode='EXHAUSTIVE', representativeDomains=[d['id'] for d in domains if d['type'] == 'int'],
+                    mode=mode, fullProduct=str(full_product), generationPolicy=policy,
+                    coverageBasis=selected['coverage'] if selected else ('BOUNDARY_REPRESENTATIVES' if
+                        any(d['type'] == 'int' for d in domains) else 'FULL_FINITE_DOMAIN'),
+                    rawObligations=selected.get('obligations') if selected else None,
+                    frontier=selected.get('frontier', [])[:50] if selected else [],
+                    frontierCount=len(selected.get('frontier', [])) if selected else 0,
+                    expectedSetDigest=planner.digest([domains, policy, str(full_product), selected]),
+                    generatedSetDigest=planner.digest(selected) if selected else None,
+                    representativeDomains=[d['id'] for d in domains if d['type'] == 'int'],
                     generator=GENERATOR, reachability='UNTESTED')
     finally:
         db.close()

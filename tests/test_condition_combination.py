@@ -1,9 +1,11 @@
 import sys
+import itertools
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from condition_combination import (FALSE, UNKNOWN, classify_output, constraints_eliminate_all, coverage,
+                                   covering_array, symbolic_regions,
                                    domain_digest, domain_values, evaluate, evaluate_rows, exhaustive_chunk,
                                    expected_set_digest, mark_stale, numeric_boundary_values,
                                    occupancy_candidates, pairwise, resume_check, row_at, total_count)
@@ -27,6 +29,30 @@ def run():
 
 
 class T(unittest.TestCase):
+    def test_symbolic_regions_partition_and_frontier(self):
+        domains = [B(n) for n in 'abc']
+        guards = [{'or': [{'var': 'a'}, {'var': 'b'}]}, {'not': {'var': 'c'}}]
+        result = symbolic_regions(domains, guards)
+        self.assertFalse(result['frontier'])
+        for values in itertools.product((0, 1), repeat=3):
+            assignment = dict(zip('abc', values))
+            matches = [r for r in result['rowContexts'] if all(assignment[k] == v for k, v in r['fixed'].items())]
+            self.assertEqual(len(matches), 1)
+            self.assertEqual(matches[0]['guardValues'], [evaluate(g, assignment) == 'TRUE' for g in guards])
+        limited = symbolic_regions(domains, guards, max_states=1)
+        self.assertTrue(limited['frontier'])
+
+    def test_covering_array_raw_three_way_and_budget(self):
+        domains = [B(n) for n in 'abcd']
+        result = covering_array(domains, 3, 17)
+        self.assertEqual(result['obligations'], 32)
+        for names in itertools.combinations('abcd', 3):
+            actual = {tuple(row[n] for n in names) for row in result['rows']}
+            self.assertEqual(actual, set(itertools.product((0, 1), repeat=3)))
+        self.assertEqual(result, covering_array(domains, 3, 17))
+        with self.assertRaises(ValueError):
+            covering_array(domains, 3, 17, max_obligations=2)
+
     def test_16_rows_unique(self):
         c, _ = run()
         self.assertEqual(len({tuple(r['assignments'].items()) for r in c['rows']}), 16)

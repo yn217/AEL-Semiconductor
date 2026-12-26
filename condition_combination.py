@@ -4,7 +4,9 @@ Generates expected combination sets from typed condition domains. No AI, no netw
 Candidate contract only; schemas/OpenAPI are not changed.
 """
 import hashlib
+import itertools
 import json
+import random
 
 LOGIC4 = ('0', '1', 'X', 'Z')
 TRUE, FALSE, UNKNOWN = 'TRUE', 'FALSE', 'UNKNOWN'
@@ -107,17 +109,132 @@ def pairwise(domains):
     return [{ids[k]: vals[k][r[k]] for k in range(n)} for r in rows]
 
 
+def covering_array(domains, strength, seed, max_obligations=50000, max_rows=5000):
+    """Deterministic t-wise coverage of raw finite domains, with explicit resource limits."""
+    n = len(domains)
+    if not 1 <= strength <= min(n, 5) or n > 64:
+        raise ValueError('unsupported covering strength or domain count')
+    values = [domain_values(d) for d in domains]
+    # Elementary symmetric polynomial counts obligations without enumerating them.
+    counts = [1] + [0] * strength
+    for vals in values:
+        for t in range(strength, 0, -1):
+            counts[t] += counts[t - 1] * len(vals)
+    if counts[strength] > max_obligations:
+        raise ValueError('covering obligation budget exceeded')
+    todo = {tuple(zip(indices, vals)) for indices in itertools.combinations(range(n), strength)
+            for vals in itertools.product(*(range(len(values[i])) for i in indices))}
+    anchors = sorted(todo)
+    rng = random.Random(seed)
+    rng.shuffle(anchors)
+    rows, cursor = [], 0
+    while todo:
+        while anchors[cursor] not in todo:
+            cursor += 1
+        assigned = dict(anchors[cursor])
+        for i in range(n):
+            if i in assigned:
+                continue
+            prior = sorted(assigned)
+            def gain(v):
+                return sum(tuple(sorted([*( (j, assigned[j]) for j in group), (i, v)])) in todo
+                           for group in itertools.combinations(prior, strength - 1))
+            assigned[i] = max(range(len(values[i])), key=lambda v: (gain(v), -v))
+        for indices in itertools.combinations(range(n), strength):
+            todo.discard(tuple((i, assigned[i]) for i in indices))
+        rows.append({d['id']: values[i][assigned[i]] for i, d in enumerate(domains)})
+        if len(rows) >= max_rows and todo:
+            raise ValueError('covering row budget exceeded')
+    return dict(rows=rows, obligations=counts[strength], strength=strength,
+                coverage='RAW_DOMAIN_T_WISE', seed=seed)
+
+
+def symbolic_regions(domains, guards, max_states=20000, max_regions=5000):
+    """Reduced ordered decision diagram for Boolean guard vectors, retaining bounded frontiers."""
+    if len(domains) > 128 or any(d['type'] != 'bool' for d in domains):
+        raise ValueError('symbolic mode requires at most 128 Boolean domains')
+    names = [d['id'] for d in domains]
+
+    def restrict(g, name, value):
+        if 'const' in g:
+            return g
+        if 'var' in g or 'eq' in g:
+            variable = g.get('var', (g.get('eq') or [None])[0])
+            return {'const': evaluate(g, {name: value}) == TRUE} if variable == name else g
+        if 'not' in g:
+            child = restrict(g['not'], name, value)
+            return {'const': not child['const']} if 'const' in child else {'not': child}
+        op = 'and' if 'and' in g else 'or'
+        children = [restrict(c, name, value) for c in g[op]]
+        decisive = op == 'or'
+        if any(c.get('const') is decisive for c in children if 'const' in c):
+            return {'const': decisive}
+        children = [c for c in children if 'const' not in c]
+        return {'const': not decisive} if not children else children[0] if len(children) == 1 else {op: children}
+
+    nodes, memo, unique, states = {}, {}, {}, 0
+    def intern(key, value):
+        if key not in unique:
+            nid = str(len(nodes))
+            unique[key] = nid
+            nodes[nid] = value
+        return unique[key]
+
+    def visit(pos, current):
+        nonlocal states
+        key = (pos, json.dumps(current, sort_keys=True))
+        if key in memo:
+            return memo[key]
+        if all('const' in g for g in current):
+            vector = tuple(g['const'] for g in current)
+            return intern(('terminal', vector), dict(kind='terminal', values=list(vector)))
+        if states >= max_states or pos == len(names):
+            return intern(('frontier', key), dict(kind='frontier', remainingGuards=current, nextIndex=pos))
+        name = names[pos]
+        low_guards = [restrict(g, name, 0) for g in current]
+        high_guards = [restrict(g, name, 1) for g in current]
+        if low_guards == current and high_guards == current:
+            return visit(pos + 1, current)
+        states += 1
+        low = visit(pos + 1, low_guards)
+        high = visit(pos + 1, high_guards)
+        result = low if low == high else intern(('node', name, low, high), dict(kind='node', variable=name, low=low, high=high))
+        memo[key] = result
+        return result
+
+    root = visit(0, guards)
+    rows, contexts, frontier, stack = [], [], [], [(root, {})]
+    while stack and len(rows) < max_regions:
+        nid, fixed = stack.pop()
+        node = nodes[nid]
+        if node['kind'] == 'node':
+            stack.append((node['high'], {**fixed, node['variable']: 1}))
+            stack.append((node['low'], {**fixed, node['variable']: 0}))
+        elif node['kind'] == 'frontier':
+            frontier.append(dict(nodeId=nid, fixed=fixed, reason='STATE_LIMIT'))
+        else:
+            rows.append({name: fixed.get(name, 0) for name in names})
+            contexts.append(dict(fixed=fixed, representedRows=str(1 << (len(names) - len(fixed))), guardValues=node['values']))
+    frontier.extend(dict(nodeId=nid, fixed=fixed, reason='REGION_LIMIT') for nid, fixed in stack)
+    return dict(rows=rows, rowContexts=contexts, frontier=frontier, nodes=nodes, root=root,
+                states=states, coverage='BOOLEAN_GUARD_REGIONS')
+
+
 # Guard AST: {'var': id} | {'not': g} | {'and': [g]} | {'or': [g]} | {'eq': [id, value]} | {'const': bool}
 def evaluate(guard, row):
     if 'const' in guard:
         return TRUE if guard['const'] else FALSE
     if 'var' in guard:
+        if guard['var'] not in row:
+            return UNKNOWN
         v = row[guard['var']]
         if v in ('X', 'Z'):
             return UNKNOWN
         return TRUE if v in (1, '1', True) else FALSE
     if 'eq' in guard:
         name, want = guard['eq']
+        if name not in row:
+            return UNKNOWN
         v = row[name]
         if v in ('X', 'Z') and want not in ('X', 'Z'):
             return UNKNOWN
