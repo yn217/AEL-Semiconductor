@@ -22,6 +22,8 @@ def _files(root):
     out = {}
     for base, dirs, names in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        if any((Path(base) / d).is_symlink() for d in dirs):
+            raise ValueError('symlink directory in project')
         for name in sorted(names):
             path = Path(base) / name
             if path.is_symlink():
@@ -92,6 +94,14 @@ def gate_candidate(project, manifest, *, timeout=120):
                   environment=dict(python=sys.version.split()[0], platform=sys.platform),
                   notRun=[dict(checkId=c, reason="no runner registered") for c in UNREGISTERED_CHECKS],
                   eligible=False)
+    if changes:
+        allowed = manifest.get('allowedPaths')
+        if not isinstance(allowed, list) or not allowed or any(not isinstance(p, str) or not p for p in allowed):
+            result.update(status='blocked', reason='trusted allowed paths required')
+            return result
+        if manifest.get('baseTreeDigest') != result['baseTreeDigest']:
+            result.update(status='stale', reason='base tree digest missing or changed')
+            return result
     with tempfile.TemporaryDirectory(prefix="sael-gate-") as tmp:
         copy = Path(tmp) / "candidate"
         shutil.copytree(project, copy, ignore=lambda _d, names: [n for n in names if n in SKIP_DIRS])

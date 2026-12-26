@@ -3787,3 +3787,10 @@ def execute_assignment(model, task, plan, assignment, read_range, adapter: Provi
     response = adapter.generate(task, materialized)
     check_cancelled()
     return validate_rtl_response(model, task, plan, assignment, materialized, response)
+
+
+def check_generated_edit(project, changes, *, allowed_paths, base_tree_digest, timeout=120):
+    """Check a draft against caller-owned scope. Never apply or approve it."""
+    import ai_change_gate
+    return ai_change_gate.gate_candidate(project, dict(changes=changes, allowedPaths=allowed_paths,
+                                                      baseTreeDigest=base_tree_digest), timeout=timeout)

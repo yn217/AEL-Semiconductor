@@ -11,7 +11,10 @@ FIXTURE = ROOT / "examples" / "sync_fifo"
 
 
 def run(manifest):
-    return gate.gate_candidate(FIXTURE, manifest)
+    scoped = dict(baseTreeDigest=gate.tree_digest(gate.tree_digests(FIXTURE)),
+                  allowedPaths=['rtl', 'verif', '.sael'])
+    scoped.update(manifest)
+    return gate.gate_candidate(FIXTURE, scoped)
 
 
 class AiChangeGateTest(unittest.TestCase):
@@ -20,6 +23,24 @@ class AiChangeGateTest(unittest.TestCase):
 
     def tearDown(self):
         self.assertEqual(gate.tree_digests(FIXTURE), self.before)    # original is never modified
+
+    def test_missing_scope_and_stale_base_never_run_checks(self):
+        from unittest.mock import patch
+        changes = [dict(path='rtl/x', op='write', content='x')]
+        with patch.object(gate, '_run_check') as check:
+            self.assertEqual(gate.gate_candidate(FIXTURE, dict(changes=changes))['status'], 'blocked')
+            self.assertEqual(gate.gate_candidate(FIXTURE, dict(changes=changes, allowedPaths=['rtl'],
+                                                               baseTreeDigest='old'))['status'], 'stale')
+            check.assert_not_called()
+
+    def test_router_passes_caller_scope_to_gate(self):
+        import task_router
+        from unittest.mock import patch
+        with patch.object(gate, '_run_check') as check:
+            result = task_router.check_generated_edit(FIXTURE, [dict(path='rtl/x', op='write', content='x')],
+                allowed_paths=['rtl'], base_tree_digest='stale')
+        self.assertEqual(result['status'], 'stale')
+        check.assert_not_called()
 
     def test_unchanged_control_is_no_change(self):
         result = run({"changes": []})
