@@ -30,6 +30,23 @@ def ref(l, i):
 
 
 class StoreTest(unittest.TestCase):
+    def test_records_and_mappings_cannot_be_mutated_through_callers(self):
+        store = IRStore()
+        node = syn()
+        store.add(node)
+        node["origin"]["adapter"] = "changed"
+        store.get("syntax", "u1")["origin"]["adapter"] = "changed again"
+        store.same_id("u1")["syntax"]["origin"]["adapter"] = "third"
+        self.assertEqual(store.get("syntax", "u1")["origin"]["adapter"], "x")
+        store.add(intent())
+        mapping = dict(id="m", fromRef=ref("intent", "u1"), toRef=ref("syntax", "u1"), basis="structural")
+        store.add_mapping(mapping)
+        mapping["toRef"]["id"] = "bad"
+        store.mappings_for("syntax", "u1")[0]["toRef"]["id"] = "bad"
+        self.assertEqual(store.mappings_for("syntax", "u1")[0]["toRef"]["id"], "u1")
+        with self.assertRaises(IRError):
+            store.add(syn("bad", kind="unknown"))
+
     def test_same_id_across_layers_coexist(self):
         s = IRStore()
         s.add(intent()); s.add(syn())

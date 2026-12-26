@@ -339,9 +339,12 @@ def validate_graph(nodes):
                 yield "bitMapping", seg["sourceEndpointId"]
                 yield "bitMapping", seg["targetEndpointId"]
 
+    from collections import defaultdict, deque
+    dependents = defaultdict(list)
     for key, node in list(by_id.items()):
         problems = []
         for field, ref in refs_of(node):
+            dependents[ref].append((key, field))
             target = by_id.get(ref)
             if target is None:
                 problems.append((field, "reference %s does not resolve to a valid node" % ref))
@@ -364,6 +367,15 @@ def validate_graph(nodes):
                 break
             seen.add(parent["id"])
             current = parent
+    # A reference to a structurally invalid, duplicate or cyclic node cannot
+    # make its dependents valid. Propagate isolation without rescanning the graph.
+    pending = deque(isolated)
+    while pending:
+        invalid = pending.popleft()
+        for key, field in dependents[invalid]:
+            if key not in isolated:
+                isolated[key] = [(field, "reference %s is isolated" % invalid)]
+                pending.append(key)
     valid = [k for k in by_id if k not in isolated]
     return {"valid": valid, "isolated": isolated}
 
@@ -458,7 +470,9 @@ def validate_store_node(node):
     if not isinstance(node, dict):
         raise IRError("node はobject")
     _text(node, "id")
-    _text(node, "kind")
+    kind = _text(node, "kind")
+    if kind not in SPECS and not (kind == "OperationCombinationCase" and node.get("layer") == "intent"):
+        raise IRError("kind 不正")
     layer = node.get("layer")
     if layer not in LAYERS:
         raise IRError(f"layer 不正: {layer!r}")
@@ -490,14 +504,14 @@ class IRStore:
         key = (node["layer"], node["id"])
         if key in self._nodes:
             raise IRError(f"同一レイヤの同名レコードは上書き不可: {key}")
-        self._nodes[key] = dict(node)
+        self._nodes[key] = copy.deepcopy(node)
         return key
 
     def get(self, layer, node_id):
-        return self._nodes.get((layer, node_id))
+        return copy.deepcopy(self._nodes.get((layer, node_id)))
 
     def same_id(self, node_id):
-        return {l: self._nodes[(l, node_id)] for l in LAYERS if (l, node_id) in self._nodes}
+        return {l: copy.deepcopy(self._nodes[(l, node_id)]) for l in LAYERS if (l, node_id) in self._nodes}
 
     def add_mapping(self, mapping):
         if not isinstance(mapping, dict):
@@ -529,11 +543,11 @@ class IRStore:
             raise IRError("構造一致を機能一致として確定できない")
         if any(f in mapping for f in APPROVAL_FIELDS):
             raise IRError("MappingCandidate に承認フラグを付けない")
-        self._mappings[mid] = dict(mapping, kind="MappingCandidate", functionalMatch=fm)
+        self._mappings[mid] = copy.deepcopy(dict(mapping, kind="MappingCandidate", functionalMatch=fm))
         return mid
 
     def mappings_for(self, layer, node_id):
-        return [m for m in self._mappings.values()
+        return [copy.deepcopy(m) for m in self._mappings.values()
                 if any((m[k]["layer"], m[k]["id"]) == (layer, node_id) for k in ("fromRef", "toRef"))]
 
 

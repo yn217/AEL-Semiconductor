@@ -63,6 +63,15 @@ def build(nodes):
     return ir.build_snapshot(nodes, S, P, ART)
 
 
+class GraphIsolationTest(unittest.TestCase):
+    def test_duplicate_definition_isolates_instances_transitively(self):
+        result = ir.validate_graph([unit("U"), unit("U"), inst("I"), inst("J", parent="I")])
+        self.assertNotIn("U", result["valid"])
+        self.assertNotIn("I", result["valid"])
+        self.assertNotIn("J", result["valid"])
+        self.assertIn("J", result["isolated"])
+
+
 def codes(snap, nid=None):
     return {d["code"] for d in snap["diagnostics"] if nid is None or d["nodeId"] == nid}
 
