@@ -31,6 +31,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<select data-run-op><option value="initialize">台帳作成</option><option value="claim">取得・開始</option>'+
     '<option value="pause">停止要求</option><option value="resume">再開待ちに戻す</option>'+
     '<option value="recover">期限切れ lease 復旧</option>'+
+    '<option value="preview-output">JSONL 完全性プレビュー</option>'+
     '<option value="preview-contract">構造化 JSONL プレビュー</option><option value="submit-contract">構造化 JSONL 検査・登録</option>'+
     '<option value="exchange-profiles">AI 接続能力一覧</option><option value="exchange-export">手動交換ファイル出力</option>'+
     '<option value="exchange-preview">交換結果プレビュー</option><option value="exchange-submit">交換結果を検査・登録</option>'+
@@ -1118,7 +1119,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const op=$('[data-run-op]').value, d=runView
     const labels={initialize:'shard の実行台帳を作成します',claim:'選択タスクの未処理義務を worker に割り当てます',
       pause:'選択タスクの停止を要求します',resume:'選択タスクを再開待ちに戻します',
-      recover:'期限切れ lease を検査します'}
+      recover:'期限切れ lease を検査します','preview-output':'出力を検査します。結果の確定は行いません',
+      'preview-contract':'構造化出力を検査します。結果の確定は行いません'}
     $('[data-run-impact]').textContent=(labels[op]||'選択タスクに操作を適用します')+
       (d?.remaining?' · 残存義務 '+d.remaining.length+' 件':'')
   }
@@ -1170,7 +1172,12 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const body=await res.json()
       if(!res.ok)throw Error(body.message||'操作できません')
       $('[data-run-state]').textContent=JSON.stringify(body.data,null,2)
-      $('[data-run-summary]').textContent='操作結果を保存しました。状態を再取得してください。'
+      if(operation==='preview-output'){
+        const d=body.data
+        $('[data-run-summary]').textContent='終了 '+d.termination+' · 期待 '+d.expectedCount+
+          ' · 受理候補 '+d.acceptedCount+' · 残存 '+(d.remaining?.length??'未確定')+
+          ' · 要レビュー '+(d.review?.length??'未確定')+' · 構造完了 '+String(d.structuralComplete)
+      }else $('[data-run-summary]').textContent='操作結果を保存しました。状態を再取得してください。'
       runView=null;runImpact()
       runDigest=null;$('[data-run-apply]').disabled=true
     }catch(e){$('[data-run-state]').textContent=e.message}
