@@ -49,6 +49,13 @@ class DesignSpaceStudyTest(unittest.TestCase):
         self.assertEqual(r["results"][0]["status"], "stale")
         self.assertEqual(r["paretoFront"], [])
 
+    def test_extra_evaluation_conditions_are_fenced(self):
+        study = dict(STUDY, condition=dict(COND, pvt="ss", load="idle"))
+        measured = dict(COND, pvt="ff", load="idle")
+        r = evaluate(study, {"bw=32|units=4": rec(2, 5, measured)})
+        self.assertEqual(r["results"][0]["status"], "stale")
+        self.assertEqual(r["paretoFront"], [])
+
     def test_errors(self):
         for bad in (dict(STUDY, axes=STUDY["axes"][:1]), dict(STUDY, condition={}),
                     dict(STUDY, objectives=[]),

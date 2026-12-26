@@ -5,6 +5,7 @@ Candidate only; no schema/API change. Missing measurements are "unknown", and a
 Pareto front or ranking is never a proof that constraints are satisfied.
 """
 import itertools
+import json
 import math
 import re
 
@@ -39,8 +40,10 @@ def _check_study(study):
         if not a.get("unit") or not isinstance(vals, list) or not vals or len(set(map(repr, vals))) != len(vals):
             raise ValueError("Axis needs a unit and distinct values")
     cond = study.get("condition")
-    if not isinstance(cond, dict) or any(not cond.get(k) for k in ("scenarioRef", "fidelity")):
-        raise ValueError("condition requires scenarioRef and fidelity")
+    if not isinstance(cond, dict) or any(not cond.get(k) for k in
+            ("scenarioRef", "fidelity", "modelVersion", "inputRevision")):
+        raise ValueError("condition requires scenarioRef, fidelity, modelVersion and inputRevision")
+    json.dumps(cond, allow_nan=False, sort_keys=True)
     objs = study.get("objectives")
     if not objs or any(o.get("direction") not in ("min", "max") or not o.get("metric") for o in objs):
         raise ValueError("Invalid objectives")
@@ -87,7 +90,7 @@ def evaluate(study, measurements):
         if k not in ids:
             raise ValueError("Measurement for a candidate outside the study: %s" % k)
     needed = {o["metric"] for o in study["objectives"]} | {c["metric"] for c in study.get("constraints", [])}
-    want = {k: cond.get(k) for k in CONDITION_KEYS}
+    want = json.dumps(cond, allow_nan=False, sort_keys=True)
     results = []
     for c in cands:
         m = measurements.get(c["id"])
@@ -95,7 +98,7 @@ def evaluate(study, measurements):
                  constraintResults=[], metrics={})
         if m is None:
             r["status"] = "not_run"
-        elif {k: m.get("condition", {}).get(k) for k in CONDITION_KEYS} != want:
+        elif json.dumps(m.get("condition"), allow_nan=False, sort_keys=True) != want:
             r["status"] = "stale"
         else:
             vals = {n: (m["metrics"].get(n) if _known(m["metrics"].get(n)) else None) for n in sorted(needed)}
