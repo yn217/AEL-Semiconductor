@@ -22,11 +22,15 @@ function position(event, mode) {
   return Number.isInteger(v) ? v : null
 }
 
+function orderedEvents(events,axis){
+  const mode=chooseAxis(events,axis).mode
+  return events.filter(e=>position(e,mode)!==null)
+    .sort((a,b)=>position(a,mode)-position(b,mode)||String(a.id).localeCompare(String(b.id)))
+}
+
 // Navigation is limited to the fetched event set and never invents a timestamp.
 export function adjacentEvent(events, selected, direction, axis='time') {
-  const mode=chooseAxis(events,axis).mode
-  const ordered=events.filter(e=>position(e,mode)!==null)
-    .sort((a,b)=>position(a,mode)-position(b,mode)||String(a.id).localeCompare(String(b.id)))
+  const ordered=orderedEvents(events,axis)
   const index=ordered.findIndex(e=>e.id===selected)
   if(index<0)return direction>0?ordered[0]?.id??null:ordered.at(-1)?.id??null
   return ordered[index+direction]?.id??null
@@ -316,6 +320,15 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
   const state = {axis: 'time', view: null, userView: false, collapsed: new Set(), filter: '', selected: null, cursor: null, selection: null,
     cache: {events: new Map(), have: [], gaps: [], coverage: [], verdicts: new Map(), profileId: '', extent: null}, token: 0, unplaced: new Set()}
   const resetCache = () => { state.cache = {events: new Map(), have: [], gaps: [], coverage: [], verdicts: new Map(), profileId: '', extent: null}; state.unplaced = new Set() }
+  let eventOrder={source:null}
+  function orderFor(events){
+    if(eventOrder.source!==state.cache.events||eventOrder.filter!==state.filter||eventOrder.axis!==state.axis){
+      const mode=chooseAxis(events,state.axis).mode, ordered=orderedEvents(events,state.axis)
+      eventOrder={source:state.cache.events,filter:state.filter,axis:state.axis,mode,ordered,
+        positions:new Map(ordered.map((e,i)=>[e.id,i]))}
+    }
+    return eventOrder
+  }
 
   const draw = () => {
     const events = filterEvents(viewEvents([...state.cache.events.values()]), state.filter)
@@ -345,8 +358,9 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     q('[data-tt-unobserved]').textContent = model.unobserved.length ? '未観測(期待のみ): ' + model.unobserved.join(',') : ''
     q('[data-tt-unobserved]').dataset.unobserved = model.unobserved.join(',')
     const ev = state.selected && state.cache.events.get(state.selected)
-    const available=filterEvents(viewEvents([...state.cache.events.values()]),state.filter)
-    const previous=adjacentEvent(available,state.selected,-1,state.axis), next=adjacentEvent(available,state.selected,1,state.axis)
+    const order=orderFor(events), index=order.positions.get(state.selected)
+    const previous=order.ordered[index===undefined?order.ordered.length-1:index-1]?.id
+    const next=order.ordered[index===undefined?0:index+1]?.id
     q('[data-tt-prev]').disabled=!previous;q('[data-tt-next]').disabled=!next
     q('[data-tt-prev]').onclick=()=>moveEvent(previous)
     q('[data-tt-next]').onclick=()=>moveEvent(next)
@@ -365,8 +379,7 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     const raw=state.cache.events.get(id)
     const event=raw&&viewEvents([raw])[0]
     if(!event)return
-    const visible=filterEvents(viewEvents([...state.cache.events.values()]),state.filter)
-    const mode=chooseAxis(visible,state.axis).mode, at=position(event,mode)
+    const mode=eventOrder.mode||state.axis, at=position(event,mode)
     state.selected=id;state.cursor=at;state.selection=null;record({select:id})
     if(at!==null&&state.view&&(at<state.view[0]||at>state.view[1])){
       const width=state.view[1]-state.view[0];setView([Math.max(0,at-Math.floor(width/2)),Math.max(width,at+Math.ceil(width/2))])
