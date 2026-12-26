@@ -3285,6 +3285,16 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
+        if static_path == "/api/v1/review-threads":
+            import review_comment_store
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)
+            params = dict(pairs)
+            current = self.state.versions[0] if self.state.versions else None
+            if (not current or params.get("snapshot") != current.snapshot_id or len(params) != len(pairs)
+                    or set(params) - {"snapshot", "anchor", "target"}):
+                return self.error(409, "Reload the snapshot")
+            threads = review_comment_store.list_threads(self.state.project, current, params.get("anchor"), params.get("target"))
+            return self.send(encode(dict(snapshotId=current.snapshot_id, profileId=current.profile, threads=threads)))
         if static_path == "/api/v1/run-workbench":
             params = dict(parse_qsl(urlsplit(self.path).query, max_num_fields=3))
             if (set(params) - {"snapshot", "task", "package"} or not self.state.versions or
@@ -5994,7 +6004,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
                              "/api/v1/verification-semantic-review", "/api/v1/coverage-resolution",
-                             "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review") and not re.fullmatch(
+                             "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review", "/api/v1/review-threads") and not re.fullmatch(
                                  r"(?:/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
@@ -6008,6 +6018,22 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/review-threads":
+                import review_comment_store
+                from reviews import Conflict
+                with self.state.lock:
+                    current = self.state.versions[0] if self.state.versions else None
+                    if not current:
+                        return self.error(409, "Reload the snapshot")
+                    try:
+                        thread = review_comment_store.update(self.state.project, current, body)
+                    except Conflict as exc:
+                        return self.error(409, str(exc))
+                    except PermissionError as exc:
+                        return self.error(403, str(exc))
+                    except (ValueError, KeyError, TypeError) as exc:
+                        return self.error(400, str(exc))
+                return self.send(encode(dict(thread=thread)))
             if self.path == "/api/v1/signoff-preview":
                 import verification_signoff as signoff
                 model = self.state.versions[0] if self.state.versions else None

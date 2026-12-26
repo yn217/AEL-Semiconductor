@@ -103,7 +103,7 @@ export function renderThreadDrawer(thread,ctx){
     `<h4>指摘</h4><ol>${first||''}</ol>`+
     `<h4>根拠</h4><ul>${thread.anchorRefs.map(a=>`<li data-anchor="${esc(a)}">${esc(a)}</li>`).join('')}${thread.targetRefs.map(a=>`<li data-target="${esc(a)}">${esc(a)}</li>`).join('')}</ul>`+
     `<h4>返信</h4><ol>${replies.join('')}</ol>`+
-    `<h4>履歴</h4><ul>${thread.historyRefs.map(h=>`<li>${esc(h)}</li>`).join('')}</ul>`+
+    `<h4>履歴</h4><ul>${thread.historyRefs.map(h=>`<li>${esc(typeof h==='string'?h:JSON.stringify(h))}</li>`).join('')}</ul>`+
     (v.stale?'<p class="thread-stale">版が異なります。アンカーは移動していません。再アンカー候補は未判定です。</p>':'')+
     `</section>`
 }
@@ -122,4 +122,91 @@ export function anchorView(thread,currentSnapshotId,candidates={}){
     const list=candidates[id]||[]
     return {id,state:list.length?'candidates':'unknown',candidates:list}
   })
+}
+
+// The drawer is fixed over the workbench so opening it never remounts comparison panes.
+export function setupReviewComments(button,{request=fetch,snapshot,getSelection}){
+  button.id='review-thread-toggle';button.textContent='レビューコメント';button.setAttribute('aria-expanded','false')
+  const drawer=document.createElement('section');drawer.className='review-thread-drawer'
+  drawer.hidden=true;drawer.setAttribute('aria-label','レビューコメント')
+  drawer.style.cssText='position:fixed;bottom:0;left:0;right:0;max-height:42vh;overflow:auto;z-index:30;background:Canvas;color:CanvasText;border-top:2px solid #70869a;padding:12px;box-shadow:0 -3px 12px #0003'
+  document.body.append(drawer)
+  const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n}
+  const action=(label,fn)=>{const n=el('button',label);n.type='button';n.onclick=fn;return n}
+  const headers={'X-SAEL-Session':snapshot.session||''}
+  let sequence=0, threads=[], selected=null, selection=null, draft='', actor='', replyTo=null
+  const status=el('p');status.setAttribute('role','status')
+  const body=el('div'), controls=el('div')
+  drawer.append(action('閉じる',()=>toggle(false)),status,body,controls)
+  function toggle(open){
+    drawer.hidden=!open;button.setAttribute('aria-expanded',String(open))
+    if(open)load();else sequence++
+  }
+  button.onclick=()=>toggle(drawer.hidden)
+  async function load(){
+    const ticket=++sequence;selection=getSelection?.()||null
+    if(!selection?.anchorRefs?.length){status.textContent='比較画面で原文アンカーを選択してください。';body.replaceChildren();controls.replaceChildren();return}
+    status.textContent='コメントを取得中…'
+    try{
+      const q=new URLSearchParams({snapshot:snapshot.snapshotId,anchor:selection.anchorRefs[0]})
+      if(selection.targetRefs?.[0])q.set('target',selection.targetRefs[0])
+      const r=await request('/api/v1/review-threads?'+q,{headers});if(!r.ok)throw Error('コメントを取得できません。')
+      const data=await r.json();if(ticket!==sequence||drawer.hidden)return
+      if(data.snapshotId!==snapshot.snapshotId||data.profileId!==snapshot.profileId)throw Error('表示版が変更されました。')
+      threads=data.threads;selected=threads.find(t=>t.id===selected?.id)||threads[0]||null
+      status.textContent='';render()
+    }catch(e){if(ticket===sequence)status.textContent=e.message}
+  }
+  function render(){
+    body.replaceChildren();controls.replaceChildren()
+    for(const t of threads)body.append(action(t.id+' · '+t.status,()=>{selected=t;render()}))
+    if(selected){
+      const view=el('div');view.innerHTML=renderThreadDrawer(selected,{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
+      body.append(view)
+    }else body.append(el('p','この原文のコメントはありません。'))
+    const who=el('input');who.placeholder='投稿者';who.value=actor;who.oninput=()=>actor=who.value
+    const text=el('textarea');text.placeholder='コメントまたは解決理由';text.value=draft;text.oninput=()=>draft=text.value
+    controls.append(who,text)
+    const stale=selected&&selected.baseSnapshotId!==snapshot.snapshotId
+    if(stale){
+      controls.append(el('p','旧版のアンカーは保持されています。現行アンカーを確認して明示的に再関連付けしてください。'))
+      const inputs=new Map()
+      for(const old of selected.anchorRefs){
+        const label=el('label',old+' → '), input=el('input')
+        input.value=selected.anchorRefs.length===1?(selection.anchorRefs[0]||''):''
+        label.append(input);controls.append(label);inputs.set(old,input)
+      }
+      controls.append(action('対応を確認して再関連付け',()=>post('reanchor',{
+        anchors:Object.fromEntries([...inputs].map(([old,input])=>[old,input.value.trim()]))})))
+      return
+    }
+    controls.append(action('スレッド作成',()=>post('create',{body:draft})))
+    if(selected){
+      controls.append(action('返信'+(replyTo?' · '+replyTo:''),()=>post('reply',{body:draft,...(replyTo?{replyTo}:{})})))
+      for(const c of selected.comments)controls.append(action(c.id+' に返信',()=>{replyTo=c.id;render()}))
+      if(selected.status==='open'||selected.status==='reopened')controls.append(action('解決',()=>post('resolve',{reason:draft})))
+      if(selected.status==='resolved')controls.append(action('再開',()=>post('reopen',{})))
+      for(const c of selected.comments)
+        controls.append(action(c.id+' を編集',()=>{
+          if(c.actorId!==actor){status.textContent='編集できるのは投稿者本人のみです。';return}
+          post('edit',{commentId:c.id,body:draft})
+        }))
+    }
+    controls.append(action('再取得',load))
+  }
+  async function post(operation,extra){
+    if(!actor.trim()){status.textContent='投稿者を入力してください。';return}
+    const ticket=++sequence
+    try{
+      const payload={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,actorId:actor,operation,
+        ...(operation==='create'?{anchorRefs:selection.anchorRefs,targetRefs:selection.targetRefs}:
+          {threadId:selected.id,expectedRevision:selected.revision}),...extra}
+      const r=await request('/api/v1/review-threads',{method:'POST',headers:{...headers,'Content-Type':'application/json','X-SAEL-Confirm':'yes'},body:JSON.stringify(payload)})
+      if(ticket!==sequence)return
+      if(r.status===409){await load();status.textContent='競合しました。未送信文を保持しています。';return}
+      if(!r.ok)throw Error('投稿できません。入力を保持しています。')
+      const data=await r.json();selected=data.thread;draft='';replyTo=null;await load()
+    }catch(e){if(ticket===sequence)status.textContent=e.message}
+  }
+  return {refresh:()=>{if(!drawer.hidden)load()},close:()=>toggle(false)}
 }
