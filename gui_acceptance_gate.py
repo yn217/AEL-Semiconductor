@@ -80,10 +80,21 @@ def effective_result(obligation, run):
 def coverage(obligations, runs, approvals=(), provisional=False):
     """Expected E, executed V, current PASS P, approved A and approved not-applicable X, kept separate."""
     expected = {o["obligationId"] for o in obligations}
+    latest = {}
+    for run in runs:
+        valid = not validate_manifest(run)
+        for oid in run.get("obligationIds") or []:
+            if oid in expected:
+                latest[oid] = (run, valid)
     results = {}
     for o in obligations:
-        found = [effective_result(o, r) for r in runs if o["obligationId"] in (r.get("obligationIds") or [])]
-        results[o["obligationId"]] = found[-1] if found else "NOT_RUN"
+        oid = o["obligationId"]
+        if oid not in latest:
+            results[oid] = "NOT_RUN"
+            continue
+        run, valid = latest[oid]
+        status = run.get("result", "NOT_RUN") if valid else "UNKNOWN"
+        results[oid] = "STALE" if status == "PASS" and run.get("specRevision") != o.get("specRevision") else status
     executed = {i for i, r in results.items() if r in {"PASS", "FAIL", "STALE", "ERROR", "TIMEOUT"}}
     passed = {i for i, r in results.items() if r == "PASS"}
     approved = {a["obligationId"] for a in approvals if a.get("approver") and not a.get("notApplicable")} & expected
@@ -98,8 +109,9 @@ def coverage(obligations, runs, approvals=(), provisional=False):
 
 def gate_blockers(obligations, cov):
     """Critical obligations whose result is not PASS (or approved N/A) block acceptance. WAIVED never counts as PASS."""
+    remaining = set(cov["remaining"])
     return sorted(o["obligationId"] for o in obligations
-                  if o.get("severity") == "critical" and o["obligationId"] in cov["remaining"]
+                  if o.get("severity") == "critical" and o["obligationId"] in remaining
                   and cov["results"].get(o["obligationId"]) in BLOCKING | {"WAIVED", "NOT_APPLICABLE_CANDIDATE"})
 
 

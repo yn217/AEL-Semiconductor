@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import gui_acceptance_gate as gate
@@ -20,6 +21,15 @@ def run(ids, result="PASS", rev="r1", **extra):
 
 
 class GateTest(unittest.TestCase):
+    def test_coverage_indexes_run_members_once(self):
+        obs = [ob("O%d" % i) for i in range(100)]
+        runs = [run([o["obligationId"] for o in obs]), run(["O2"], rev="old")]
+        with patch.object(gate, "validate_manifest", wraps=gate.validate_manifest) as validate:
+            cov = gate.coverage(obs, runs)
+        self.assertEqual(validate.call_count, 2)
+        self.assertEqual(cov["results"]["O2"], "STALE")
+        self.assertEqual(cov["passRate"], 0.99)
+
     def test_obligation_validation(self):
         self.assertEqual(gate.validate_obligation(ob("O1")), [])
         bad = ob("O1"); bad["expected"] = "T01-T24"; del bad["fixtureId"]
