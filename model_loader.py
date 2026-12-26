@@ -2532,6 +2532,7 @@ def check_ras_records(records, snapshot_id, profile_id):
             continue
         valid.append(record)
     by_id = {r["id"]: r for r in valid}
+    syndrome_classes = {}
     for r in valid:
         if r["kind"] == "Protection":
             width = r["dataBits"] + r["checkBits"]
@@ -2549,6 +2550,11 @@ def check_ras_records(records, snapshot_id, profile_id):
                 add("RAS-REF-KIND", r, "targetRef is not a Protection")
             elif max(r["bitPositions"]) >= target["dataBits"] + target["checkBits"]:
                 add("RAS-BIT-RANGE", r, "bitPositions outside dataBits+checkBits")
+        elif r["kind"] == "ErrorClass":
+            key = (tuple(r["instancePath"]), r["syndromeClass"])
+            prior = syndrome_classes.setdefault(key, r["classification"])
+            if prior != r["classification"]:
+                add("RAS-SYNDROME-CONFLICT", r, "same instance/syndrome has conflicting classifications")
     return findings
 
 
