@@ -46,6 +46,15 @@ function openTarget(id){
 export function setupWorkflowNavigator(button,{activate,context={}}={}){
   const storageKey=['sael.task-context',context.project,context.profile,context.snapshot].map(encodeURIComponent).join(':')
   let lastScenario=0
+  const drafts=new Map()
+  async function progress(operation,scenario,extra={}){
+    const response=await fetch('/api/v1/workflow-progress',{method:'POST',headers:{'Content-Type':'application/json',
+      'X-SAEL-Session':context.session||'','X-SAEL-Confirm':'yes'},body:JSON.stringify({
+        snapshot:context.snapshot,profile:context.profile,scenario,operation,...extra})})
+    const data=await response.json()
+    if(!response.ok)throw Error(data.error||'作業記録を取得できません')
+    return data
+  }
   try{const saved=Number(sessionStorage.getItem(storageKey));if(scenarios.some(s=>s.number===saved))lastScenario=saved}catch{}
   const d=document.createElement('dialog');d.className='decision-preview'
   d.style.cssText='width:min(900px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
@@ -91,13 +100,13 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
     const s=scenarios.find(x=>x.number===Number(sc.value))
     if(s){lastScenario=s.number
       try{sessionStorage.setItem(storageKey,String(lastScenario))}catch{}
-      d.close();activate?.(s.number);showTaskContext(s.number,()=>{button.click()})}
+      d.close();activate?.(s.number);showTaskContext(s.number,()=>{button.click()},progress,drafts)}
   }
   $('[data-close]').onclick=()=>d.close()
   button.onclick=()=>{wf.value='all';selectScenario(lastScenario||Number(sc.value));d.showModal()}
 }
 
-function showTaskContext(number,choose){
+function showTaskContext(number,choose,progress,drafts){
   const scenario=scenarios.find(s=>s.number===number)
   const contract=contracts[scenario.id]
   let host=document.getElementById('active-task-context')
@@ -124,5 +133,31 @@ function showTaskContext(number,choose){
   }
   const switcher=document.createElement('button');switcher.textContent='作業を変更';switcher.onclick=choose
   const close=document.createElement('button');close.textContent='案内を閉じる';close.onclick=()=>{host.hidden=true}
-  host.append(title,switcher,close,controls,detail)
+  const panel=document.createElement('section')
+  panel.innerHTML='<strong>作業終了記録</strong> <span data-status role="status"></span>'+
+    '<label>状態 <select data-state><option value="IN_PROGRESS">作業中</option>'+
+    '<option value="BLOCKED">保留</option><option value="COMPLETE">手動完了</option></select></label> '+
+    '<label>理由 <input data-note maxlength="4096"></label> '+
+    '<label>根拠 ID（改行区切り） <textarea data-refs></textarea></label> '+
+    '<button data-save disabled>記録</button>'
+  const q=s=>panel.querySelector(s), status=q('[data-status]'), save=q('[data-save]')
+  let version=null
+  function fill(r){version=r.version;q('[data-state]').value=r.state;q('[data-note]').value=r.note
+    q('[data-refs]').value=r.refs.join('\n');save.disabled=false}
+  function draft(){return {version,state:q('[data-state]').value,note:q('[data-note]').value,
+    refs:q('[data-refs]').value.split('\n').map(x=>x.trim()).filter(Boolean)}}
+  panel.oninput=()=>{if(version!==null)drafts.set(scenario.id,draft())}
+  save.onclick=async()=>{
+    const data=draft();save.disabled=true
+    try{const r=await progress('write',scenario.id,data);drafts.delete(scenario.id)
+      if(host.contains(panel)){fill(r);status.textContent='記録済み（承認・検証結果とは別）'}
+    }catch(e){if(host.contains(panel)){status.textContent=e.message;save.disabled=false}}
+  }
+  host.append(title,switcher,close,controls,detail,panel)
+  status.textContent='取得中…'
+  progress('read',scenario.id).then(r=>{
+    if(!host.contains(panel))return
+    const pending=drafts.get(scenario.id);fill(pending||r)
+    status.textContent=pending&&pending.version!==r.version?'保存競合。入力を確認してください。':'手動記録'
+  }).catch(e=>{if(host.contains(panel))status.textContent=e.message})
 }
