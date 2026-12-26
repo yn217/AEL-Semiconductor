@@ -73,6 +73,20 @@ def raw_links(recs):
     return links
 
 
+def verified_requirements(recs, pid):
+    return {t["from"]["id"] for t in recs.values() if t["kind"] == "Trace" and t["relation"] == "verified_by"
+            and t["to"]["id"] == pid and recs.get(t["from"]["id"], {}).get("kind") == "Requirement"}
+
+
+def assert_link_versions(test, report, recs):
+    test.assertTrue(report["links"])
+    for link in report["links"]:
+        target = recs[link["target"]]
+        test.assertEqual(link["targetRevision"], target["revision"], link)
+        if "contentHash" in target:
+            test.assertEqual(link["targetContentHash"], target["contentHash"], link)
+
+
 class ReconcileTest(unittest.TestCase):
     def test_counts_and_reverse_match_records(self):
         model = model_loader.load(FIFO)
@@ -284,6 +298,84 @@ class ResultAndCoverageLinkTest(unittest.TestCase):
         report = link_reconciliation.reconcile(model_loader.load(self.root))
         self.assertFalse(report["consistent"])
         self.assertIn("specDigest", self.mismatch_keys(report))
+
+    def test_result_and_coverage_target_versions_match_raw_records(self):
+        report = link_reconciliation.reconcile(self.build())
+        assert_link_versions(self, report, raw_records(self.root))
+        self.assertTrue({"result", "coverage"} <= {link["category"] for link in report["links"]})
+
+
+class CoverageDefinitionLinkTest(unittest.TestCase):
+    """Coverage definition artifact observed by a pattern expected checkpoint; expectations come from raw JSON."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = project_copy(tmp.name)
+        line = "covergroup cg_fifo;"
+        data = (line + "\n").encode()
+        (self.root / "verif").mkdir(exist_ok=True)
+        (self.root / "verif/coverage_def.txt").write_bytes(data)
+        (self.root / ".sael/artifacts/ART-COV-DEF.json").write_text(json.dumps(dict(
+            schemaVersion=1, kind="Artifact", id="ART-COV-DEF", title="ART-COV-DEF", revision=1, lifecycle="draft",
+            owner="fixture", artifactKind="coverage", path="verif/coverage_def.txt",
+            contentHash=hashlib.sha256(data).hexdigest(), profiles=["default"])), "utf8")
+        (self.root / ".sael/anchors/ANC-COV-DEF.json").write_text(json.dumps(dict(
+            schemaVersion=1, kind="Anchor", id="ANC-COV-DEF", title="ANC-COV-DEF", revision=1, lifecycle="draft",
+            owner="fixture", artifact="ART-COV-DEF", anchorKind="range",
+            locator=dict(type="range", textHash=hashlib.sha256(line.encode()).hexdigest()),
+            snapshot=dict(contentHash=hashlib.sha256(data).hexdigest(),
+                          span=dict(startLine=1, startColumn=1, endLine=1, endColumn=len(line) + 1)))), "utf8")
+        self.write_trace("TR-COVDEF-VP-003-01-CP-01", dict(id="VP-FIFO-003-01", fieldId="CP-01"), "observed_by",
+                         "ART-COV-DEF", ["ANC-COV-DEF"])
+
+    def write_trace(self, tid, src, relation, dst, anchors=()):
+        (self.root / ".sael/traces" / (tid + ".json")).write_text(json.dumps(dict(
+            schemaVersion=1, kind="Trace", id=tid, title=tid, revision=1, lifecycle="draft", owner="fixture",
+            **{"from": src}, relation=relation, to=dict(id=dst),
+            anchors=[dict(anchorId=a, role="check", order=i) for i, a in enumerate(anchors)],
+            role="verification", rationale="fixture", scope=["default"], origin="manual")), "utf8")
+
+    def test_coverage_definition_links_match_raw_records(self):
+        report = link_reconciliation.reconcile(model_loader.load(self.root))
+        self.assertTrue(report["consistent"], report["problems"])
+        recs = raw_records(self.root)
+        got = {(link["requirement"], link["category"], link["target"]) for link in report["links"]}
+        self.assertEqual(got, raw_links(recs))
+        verifiers = verified_requirements(recs, "VP-FIFO-003-01")
+        self.assertGreater(len(verifiers), 1)
+        self.assertEqual(report["counts"]["coverage"], len(verifiers))
+        self.assertEqual(report["distinctTargets"]["coverage"], 1)
+        self.assertEqual(set(report["reverseOf"]["ART-COV-DEF|coverage"]), verifiers)
+        self.assertIn("ART-COV-DEF", report["manyToMany"]["targetsWithMultipleRequirements"])
+
+    def test_coverage_definition_target_versions_match_raw_records(self):
+        report = link_reconciliation.reconcile(model_loader.load(self.root))
+        assert_link_versions(self, report, raw_records(self.root))
+        self.assertTrue(any(link["category"] == "coverage" and link["targetContentHash"] for link in report["links"]))
+
+    def test_removed_observed_by_drops_coverage_definition_links(self):
+        (self.root / ".sael/traces/TR-COVDEF-VP-003-01-CP-01.json").unlink()
+        report = link_reconciliation.reconcile(model_loader.load(self.root))
+        self.assertEqual(report["counts"]["coverage"], 0)
+        self.assertNotIn("ART-COV-DEF|coverage", report["reverseOf"])
+        self.assertEqual(report["forward"], report["reverse"])
+
+    def test_observed_by_from_requirement_is_rejected(self):
+        self.write_trace("TR-COVDEF-REQ-A", dict(id="REQ-FIFO-003-A"), "observed_by", "ART-COV-DEF")
+        report = link_reconciliation.reconcile(model_loader.load(self.root))
+        self.assertFalse(report["consistent"])
+        self.assertIn("MODEL-TRC-002", {p["code"] for p in report["problems"]})
+
+    def test_missing_coverage_definition_in_reverse_walk_is_reported(self):
+        model = model_loader.load(self.root)
+        full = link_reconciliation._reverse_from_targets(model)
+        missing = next(k for k in full if k[1] == "coverage" and k[2] == "ART-COV-DEF")
+        with mock.patch.object(link_reconciliation, "_reverse_from_targets", return_value=full - {missing}):
+            report = link_reconciliation.reconcile(model)
+        self.assertFalse(report["consistent"])
+        self.assertTrue(any(p["code"] == "REVERSE-MISSING" and p["requirement"] == missing[0]
+                            and p["target"] == "ART-COV-DEF" for p in report["problems"]), report["problems"])
 
 
 if __name__ == "__main__":
