@@ -53,10 +53,12 @@ class IdSet:
         return IdSet(out)
 
     def difference(self, other):
-        out = []
+        out, j = [], 0
         for lo, hi in self.runs:
-            for olo, ohi in other.runs:
+            while j < len(other.runs):
+                olo, ohi = other.runs[j]
                 if ohi <= lo:
+                    j += 1
                     continue
                 if olo >= hi:
                     break
@@ -65,6 +67,7 @@ class IdSet:
                 lo = max(lo, ohi)
                 if lo >= hi:
                     break
+                j += 1
             if lo < hi:
                 out.append((lo, hi))
         return IdSet(out)
@@ -74,7 +77,9 @@ class IdSet:
         if limit < 1:
             raise ValueError("invalid limit")
         ids = []
-        for lo, hi in self.runs:
+        start = max(0, bisect_right(self.runs, (cursor, float("inf"))) - 1)
+        for idx in range(start, len(self.runs)):
+            lo, hi = self.runs[idx]
             if hi <= cursor:
                 continue
             for i in range(max(lo, cursor), hi):

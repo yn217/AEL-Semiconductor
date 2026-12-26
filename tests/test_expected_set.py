@@ -54,6 +54,13 @@ class IdSetTests(unittest.TestCase):
             got += ids
         self.assertEqual(got, [0, 1, 2, 10, 11, 12, 13])
 
+    def test_fragmented_difference_and_late_cursor(self):
+        a = IdSet((i * 4, i * 4 + 2) for i in range(20000))
+        b = IdSet((i * 4 + 1, i * 4 + 3) for i in range(20000))
+        remaining = a.difference(b)
+        self.assertEqual(len(remaining), 20000)
+        self.assertEqual(remaining.page(79990, 2), ([79992, 79996], None))
+
     def test_digest_canonical(self):
         self.assertEqual(IdSet([(0, 2), (2, 5)]).digest(), IdSet([(0, 5)]).digest())
         self.assertNotEqual(IdSet([(0, 5)]).digest(), IdSet([(0, 4)]).digest())
