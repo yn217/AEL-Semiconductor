@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import tempfile
+from datetime import datetime, timezone
 
 EVALUATOR_VERSION = "completion-gate/0.1-candidate"
 
@@ -135,7 +136,16 @@ def _is_human(actor):
     return isinstance(actor, dict) and actor.get("kind") == "human" and bool(actor.get("id"))
 
 
-def _valid_waiver(waiver, gate_id, spec, snapshot, now):
+def _instant(value):
+    if type(value) in (int, float):
+        return datetime.fromtimestamp(value, timezone.utc)
+    if isinstance(value, str):
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed.astimezone(timezone.utc)
+    raise ValueError("invalid timestamp")
+
+
+def _valid_waiver(waiver, gate_id, spec, snapshot, policy_revision, now):
     if spec.get("hard"):
         return False
     required = ("id", "gateId", "reason", "impact", "risk", "owner", "expires",
@@ -146,7 +156,12 @@ def _valid_waiver(waiver, gate_id, spec, snapshot, now):
         return False
     if waiver.get("snapshotDigest") != snapshot:
         return False
-    return now is not None and str(waiver["expires"]) > str(now)
+    if waiver.get("policyRevision") != policy_revision or now is None:
+        return False
+    try:
+        return _instant(waiver["expires"]) > _instant(now)
+    except (ValueError, OverflowError, OSError):
+        return False
 
 
 def evaluate_gate(gate_id, spec, data, snapshot, dep_results, policy_revision, now=None):
@@ -178,6 +193,9 @@ def evaluate_gate(gate_id, spec, data, snapshot, dep_results, policy_revision, n
         na = data["notApplicable"]
         if not (isinstance(na, dict) and na.get("basis") and _is_human(na.get("approver"))):
             return done("FAIL", "NA_WITHOUT_APPROVED_BASIS")
+        unmet = sorted(d for d, r in dep_results.items() if r["status"] not in SATISFIED)
+        if unmet:
+            return done("BLOCKED", "DEPENDENCY_NOT_SATISFIED:" + ",".join(unmet))
         return done("NOT_APPLICABLE")
 
     unmet = sorted(d for d, r in dep_results.items() if r["status"] not in SATISFIED)
@@ -244,7 +262,7 @@ def evaluate_gate(gate_id, spec, data, snapshot, dep_results, policy_revision, n
 
     if status in ("FAIL", "UNKNOWN") and not (hard or set(reasons) & HARD_REASONS):
         waivers = [w for w in data.get("waivers", [])
-                   if _valid_waiver(w, gate_id, spec, snapshot, now)]
+                   if _valid_waiver(w, gate_id, spec, snapshot, policy_revision, now)]
         if spec.get("waivable") and waivers and not unmet:
             ev["waiverRefs"] = [w["id"] for w in waivers]
             return done("WAIVED", *reasons)

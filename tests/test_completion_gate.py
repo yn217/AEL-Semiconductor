@@ -122,6 +122,8 @@ class CompletionGateTest(unittest.TestCase):
         self.assertEqual(r["gates"]["GATE-011"]["status"], "WAIVED")
         self.assertEqual(r["overall"], "COMPLETE_WITH_EXCEPTIONS")
         for bad in (waiver("GATE-011", expires="2025-01-01"),
+                    waiver("GATE-011", policyRevision="POL-OLD"),
+                    waiver("GATE-011", expires="not-a-date"),
                     waiver("GATE-011", approver={"kind": "ai", "id": "m"}),
                     waiver("GATE-011", snapshotDigest="old"), waiver("GATE-011", reason="")):
             d["GATE-011"]["waivers"] = [bad]
