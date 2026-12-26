@@ -45,7 +45,8 @@ export async function openManualRequirement(snapshot,file,range){
       <button type="button" data-add>条件を追加</button></fieldset>
     <label>登録理由 <textarea name="reason" required maxlength="2000"></textarea></label>
     <button type="button" data-preview>内容を確認</button>
-    <pre data-preview-text hidden></pre>
+    <section data-preview-summary hidden aria-label="原文と要求の比較"></section>
+    <details data-preview-json hidden><summary>登録データ詳細</summary><pre data-preview-text></pre></details>
     <label><input type="checkbox" data-confirm> 原文・要求・適用条件を確認した</label>
     <button type="submit" data-save disabled>未承認の草案を保存</button>
     <button type="button" data-check-submission hidden>保存状態を確認</button>
@@ -62,7 +63,7 @@ export async function openManualRequirement(snapshot,file,range){
     ready=false
     find('[data-confirm]').checked=false
     find('[data-save]').disabled=true
-    find('[data-preview-text]').hidden=true
+    find('[data-preview-summary]').hidden=true;find('[data-preview-json]').hidden=true
   }
   function addRow(){
     const row=document.createElement('div')
@@ -225,9 +226,28 @@ export async function openManualRequirement(snapshot,file,range){
     if(body.scope==='leaf'&&!body.acceptance.length){
       find('[data-status]').textContent='leaf には受入条件が必要です。';return
     }
+    if(new Set(body.acceptance.map(item=>item.id)).size!==body.acceptance.length){
+      find('[data-status]').textContent='受入条件 ID が重複しています。';return
+    }
     find('[data-status]').textContent=''
+    const summary=find('[data-preview-summary]'), panes=document.createElement('div')
+    panes.style.cssText='display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px'
+    for(const [label,value] of [['原文',quote],['登録する要求文',body.statement]]){
+      const section=document.createElement('section'),title=document.createElement('strong'),content=document.createElement('p')
+      title.textContent=label;content.textContent=value;content.style.whiteSpace='pre-wrap';section.append(title,content);panes.append(section)
+    }
+    summary.replaceChildren(panes)
+    for(const item of body.acceptance){
+      const section=document.createElement('section'), title=document.createElement('h4'), details=document.createElement('dl')
+      title.textContent=item.id
+      for(const [label,value] of [['条件',item.condition],['期待結果',item.expected],['観測時点',item.timing],['観測信号',item.observables.join(', ')],['例外',item.exceptions.join(', ')]]){
+        const term=document.createElement('dt'),description=document.createElement('dd');term.textContent=label
+        description.textContent=value||'未記録';details.append(term,description)
+      }
+      section.append(title,details);summary.append(section)
+    }
+    summary.hidden=false;find('[data-preview-json]').hidden=false
     find('[data-preview-text]').textContent=JSON.stringify(body,null,2)
-    find('[data-preview-text]').hidden=false
     ready=true
     find('[data-save]').disabled=!find('[data-confirm]').checked
   }
