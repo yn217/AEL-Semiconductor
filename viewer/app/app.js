@@ -1072,7 +1072,7 @@ function hydrateWindow(data){
     if(item.kind==='Trace'){
       if(!db.has(item.id)){
         append(snapshot.grouped,item.from.id,item)
-        if(!['rejected','stale'].includes(item.reviewState)){
+        if(!['rejected','stale','invalid'].includes(item.reviewState)){
           if(item.relation==='observed_by')appendObserved(item)
           else append(outgoing,item.from.id+'/'+item.relation,item)
           if(item.relation==='realized_by'&&item.reviewState==='approved'){
@@ -1083,7 +1083,7 @@ function hydrateWindow(data){
         }
         else if(item.reviewState==='stale'&&item.relation==='implemented_by')
           append(outgoing,item.from.id+'/'+item.relation,item)
-        if(!['rejected','stale'].includes(item.reviewState))
+        if(!['rejected','stale','invalid'].includes(item.reviewState))
           for(const ref of item.anchors)appendIncoming(ref.anchorId,item.from.id)
         affectedOwners.add(item.from.id)
         if(item.relation==='allocated_to')allocationOwners.add(item.from.id)

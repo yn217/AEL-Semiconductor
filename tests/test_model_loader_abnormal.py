@@ -75,6 +75,16 @@ class ModelLoaderAbnormalTest(unittest.TestCase):
         _, diags = self.diagnostics()
         self.assertIn(("REF-001", "REQ-FIFO-002", "error"), diags)
 
+    def test_dangling_trace_is_not_a_navigable_candidate(self):
+        import reviews
+        self.edit("traces/TR-RTL-002.json", lambda d: d["to"].update(id="ART-MISSING"))
+        model, diags = self.diagnostics()
+        self.assertIn(("REF-001", "TR-RTL-002", "error"), diags)
+        self.assertNotIn("TR-RTL-002", model.valid_traces)
+        state = reviews.describe(model, model.records["TR-RTL-002"])
+        self.assertEqual(state["reviewState"], "invalid")
+        self.assertFalse(state["canApprove"])
+
     def test_inclusion_cycle(self):
         self.edit("requirements/REQ-FIFO-001.json", lambda d: d.update(parent="REQ-FIFO-002"))
         self.edit("requirements/REQ-FIFO-002.json", lambda d: d.update(parent="REQ-FIFO-001"))

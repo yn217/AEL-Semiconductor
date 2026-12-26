@@ -179,6 +179,8 @@ def describe(model, trace, *, include_digest=True):
     head = model.records.get(previous) if previous else None
     if head and state == "proposed" and head.get("reproposalOf"):
         state = "reproposed"
+    if trace.get("kind") == "Trace" and key not in model.valid_traces and state in ("proposed", "reproposed"):
+        state = "invalid"
     result = dict(reviewState=state, canApprove=allowed, previousReviewId=previous)
     if head and head.get("reproposalOf"):
         result["reproposalOf"] = head["reproposalOf"]
