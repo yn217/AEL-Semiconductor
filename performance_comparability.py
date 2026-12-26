@@ -8,6 +8,7 @@ UNITS = {
     "Mbit/s": ("bandwidth", Fraction(10**6)), "Gbit/s": ("bandwidth", Fraction(10**9)),
     "B/s": ("bandwidth", Fraction(8)), "MB/s": ("bandwidth", Fraction(8 * 10**6)),
     "GB/s": ("bandwidth", Fraction(8 * 10**9)),
+    "MiB/s": ("bandwidth", Fraction(8 * 2**20)), "GiB/s": ("bandwidth", Fraction(8 * 2**30)),
     "ns": ("time", Fraction(1)), "us": ("time", Fraction(10**3)),
     "ms": ("time", Fraction(10**6)), "s": ("time", Fraction(10**9)),
 }
@@ -31,6 +32,16 @@ def compare(a, b, bases=None):
     "ratio": "n/d" or None} where ratio = a / b in b's unit.
     """
     reasons, unjudged = [], []
+    for side, rec in (("a", a), ("b", b)):
+        for section, fields in (("metric", ("metricKind", "unit", *OBSERVATION_FIELDS)),
+                                ("workload", WORKLOAD_FIELDS), ("window", WINDOW_FIELDS)):
+            data = rec.get(section) or {}
+            for field in fields:
+                value = data.get(field)
+                if value is None or value == "" or (isinstance(value, dict) and value.get("state") != "known"):
+                    unjudged.append("%s %s.%s unknown" % (side, section, field))
+    if unjudged:
+        return {"status": "unjudged", "reasons": unjudged, "ratio": None}
     ma, mb = a["metric"], b["metric"]
     for side, rec in (("a", a), ("b", b)):
         v = rec["measurement"]["value"]
