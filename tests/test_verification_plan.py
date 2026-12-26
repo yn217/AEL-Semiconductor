@@ -40,6 +40,8 @@ class PlanTests(unittest.TestCase):
                          ("applicable", "NA", "conflict", "candidate", "not_assessed"))
         self.assertEqual(sum(plan["counts"].values()), plan["denominator"])
         self.assertEqual(plan["denominator"], 17)
+        self.assertEqual(plan["unplannedCount"], 2)
+        self.assertEqual(plan["unplannedRows"], [("REQ-A", "AC-A")])
 
     def test_fixture_route_pages_the_same_snapshot(self):
         model = model_loader.load(ROOT / "examples" / "sync_fifo")

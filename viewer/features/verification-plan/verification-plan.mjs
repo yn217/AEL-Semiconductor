@@ -48,6 +48,11 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
         for(const cell of row.cells){
           const td=document.createElement('td'), control=document.createElement('button')
           control.textContent=labels[cell.assessmentState]||cell.assessmentState
+          const missing=cell.obligations.filter(ob=>ob.applicability==='applicable'&&!ob.patternLinks?.count)
+          if(missing.length){
+            control.textContent+=' · 未参照 '+missing.length
+            control.classList.add('plan-unplanned')
+          }
           control.setAttribute('aria-label',row.requirementId+' '+row.acceptanceId+' '+cell.viewpoint+' '+control.textContent)
           control.onclick=()=>{
             detailController?.abort()
@@ -61,6 +66,11 @@ export function setupVerificationPlan(button,{request,snapshot,openRequirement,o
               p.textContent=ob.id+' · '+ob.applicability+' · '+(ob.reviewed?'承認確認済み':'要確認')+' · '+ob.reason
               detail.append(p)
               const links=ob.patternLinks
+              if(ob.applicability==='applicable'&&!links?.count){
+                const open=document.createElement('button');open.type='button';open.textContent='要求原文と検証計画を開く'
+                open.onclick=()=>{dialog.close();openRequirement(row.requirementId)}
+                detail.append(open)
+              }
               if(links){
                 const note=document.createElement('p')
                 note.textContent='明示パタン参照 '+links.count+' 件（網羅性・実行合格は未判定）'
