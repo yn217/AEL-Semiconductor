@@ -127,9 +127,11 @@ def _numeric_candidates(spec):
             _need(_is_int(n) and n >= 1, 'accumulateLengths must be positive integers')
             expect = {}
             if result is not None:
-                product = max(abs(lo) * abs(lo), hi * hi)
-                worst = n * product
-                expect['value'] = dict(worstCaseMagnitude=worst, fitsResult=worst <= _range(result)[1])
+                products = (lo * lo, lo * hi, hi * hi)
+                low, high = n * min(products), n * max(products)
+                result_low, result_high = _range(result)
+                expect['value'] = dict(worstCaseMagnitude=max(abs(low), abs(high)),
+                                       fitsResult=result_low <= low and high <= result_high)
             add('accumulate_length', dict(length=n), ['operand', 'result'], expect)
 
     rounding = spec.get('rounding')

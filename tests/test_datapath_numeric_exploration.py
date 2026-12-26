@@ -19,6 +19,12 @@ def pick(items, kind, **scope):
 
 
 class NumericExplorationTest(unittest.TestCase):
+    def test_accumulation_must_fit_negative_and_positive_bounds(self):
+        spec = dict(operand=dict(width=8, signed=True), result=dict(width=17, signed=False), accumulateLengths=[4])
+        value = pick(numeric_candidates(spec), 'accumulate_length', length=4)[0]['expectations']['value']['value']
+        self.assertEqual(value['worstCaseMagnitude'], 65536)
+        self.assertFalse(value['fitsResult'])
+
     def test_nearest_even(self):  # NUM-D02
         self.assertEqual([round_shift_nearest_even(v, 1) for v in (3, 5, -3, -5)], [2, 2, -2, -2])
 
