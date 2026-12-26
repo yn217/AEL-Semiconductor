@@ -2324,6 +2324,13 @@ bindLazyButton(regressionManagementButton,async()=>{
   const {setupRegressionManagement}=await import('../features/verification-plan/regression-management.mjs')
   setupRegressionManagement(regressionManagementButton,{snapshot})
 },error=>{$('notice').textContent=error.message})
+const signoffButton=document.createElement('button')
+signoffButton.textContent='検証 Sign-off'
+regressionManagementButton.after(signoffButton)
+bindLazyButton(signoffButton,async()=>{
+  const {setupVerificationSignoff}=await import('../features/verification-plan/verification-signoff.mjs')
+  setupVerificationSignoff(signoffButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('../features/decision-table/decision-preview.mjs')

@@ -36,8 +36,20 @@ def _in_ranges(tick, ranges):
 
 def _changes(events, signal):
     rows = [(i, e) for i, e in enumerate(events) if e["signalId"] == signal]
-    rows.sort(key=lambda r: (r[1]["tick"], r[1].get("sequenceWithinTick", r[0])))
+    rows.sort(key=lambda r: r[1]["tick"])
     return [e for _, e in rows]
+
+
+def _last_value(events):
+    """Resolve a single tick only when its final value is evidenced."""
+    if not events:
+        return False, None
+    if all(e["value"] == events[0]["value"] for e in events):
+        return True, events[0]["value"]
+    seq = [e.get("sequenceWithinTick") for e in events]
+    if any(type(n) is not int or n < 0 for n in seq) or len(set(seq)) != len(seq):
+        return False, None
+    return True, max(events, key=lambda e: e["sequenceWithinTick"])["value"]
 
 
 def evaluate(events, signal, tick, *, mode, covered_ranges, region=None):
@@ -59,7 +71,10 @@ def evaluate(events, signal, tick, *, mode, covered_ranges, region=None):
         hit = [e for e in same if e.get("region") == region]
         if not hit:
             return {**base, **unknown("region-not-evidenced")}
-        return {**base, "status": "known", "value": hit[-1]["value"], "region": region}
+        known, value = _last_value(hit)
+        if not known:
+            return {**base, **unknown("ambiguous-order")}
+        return {**base, "status": "known", "value": value, "region": region}
     if mode == "pre" and tick == 0:
         return {**base, **unknown("no-prior-observation")}
     ref = tick - 1 if mode == "pre" else tick
@@ -68,18 +83,27 @@ def evaluate(events, signal, tick, *, mode, covered_ranges, region=None):
     limit = (lambda e: e["tick"] < tick) if mode == "pre" else (lambda e: e["tick"] <= tick)
     # 直前値は同じcovered range内に限る。dump gapを跨いで値を持ち越さない
     start = next(a for a, b in covered_ranges if a <= ref < b)
+    for a, b in reversed(covered_ranges):
+        if b == start:
+            start = a
     prior = [e for e in rows if limit(e) and e["tick"] >= start]
     if not prior:
         return {**base, **unknown("uninitialized")}
-    return {**base, "status": "known", "value": prior[-1]["value"]}
+    last_tick = prior[-1]["tick"]
+    known, value = _last_value([e for e in prior if e["tick"] == last_tick])
+    if not known:
+        return {**base, **unknown("ambiguous-order")}
+    return {**base, "status": "known", "value": value}
 
 
 def correspond(tick, unit_a, unit_b, *, causal_links=()):
     """異domainは絶対時刻の厳密一致か因果リンクでのみ対応づける。"""
-    for link in causal_links:
-        if link.get("from") == tick and link.get("evidence"):
-            return {"status": "known", "tick": link["to"], "basis": "causal-link",
-                    "evidence": link["evidence"]}
+    matches = [link for link in causal_links if link.get("from") == tick and link.get("evidence") and "to" in link]
+    if len({link["to"] for link in matches}) > 1:
+        return unknown("conflicting-causal-links")
+    if matches:
+        link = matches[0]
+        return {"status": "known", "tick": link["to"], "basis": "causal-link", "evidence": link["evidence"]}
     t = convert_tick(tick, unit_a, unit_b)
     if t is None:
         return unknown("not-aligned-to-target-tick")

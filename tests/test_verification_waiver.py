@@ -80,11 +80,16 @@ class WaiverValidityTests(unittest.TestCase):
     def test_unreachable_checks_91_60_assumptions_and_evidence(self):
         ap = ({**APPROVAL, "category": "unreachable"},)
         full = waiver(category="unreachable", assumptionDigest="x", evidenceRefs=["E1"])
-        tgt = {**TARGET, "assumptionDigest": "x", "evidenceIds": ["E1"]}
+        proof = dict(status="unreachable", complete=True, targetId="OBL-1", ruleId="R1", profileId="p1",
+                     targetDigest=D, assumptionDigest="x", evidenceRef="E1")
+        tgt = {**TARGET, "assumptionDigest": "x", "evidenceIds": ["E1"], "reachabilityProof": proof}
         self.assertEqual(check(full, tgt, approvals=ap)["state"], "valid")
         r = check(waiver(category="unreachable"), tgt, approvals=ap)
         self.assertEqual(r["state"], "unknown")
-        self.assertEqual(r["reasons"], ["unreachable_assumption_missing", "unreachable_evidence_missing"])
+        self.assertIn("unreachable_assumption_missing", r["reasons"])
+        self.assertIn("unreachable_evidence_missing", r["reasons"])
+        wrong = {**tgt, "reachabilityProof": {**proof, "profileId": "p2"}}
+        self.assertIn("unreachable_proof_scope_unverified", check(full, wrong, approvals=ap)["reasons"])
         r = check(full, {**TARGET, "evidenceIds": ["E1"]}, approvals=ap)
         self.assertEqual((r["state"], r["reasons"]), ("invalid", ["assumption_changed"]))
         r = check(full, {**tgt, "assumptionDigest": "y"}, approvals=ap)

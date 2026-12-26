@@ -2352,6 +2352,7 @@ class Model:
                 self.report("REF-001", rid, f"Rule {rule['id']} expects an unknown output")
 
     def waivers(self, baseline):
+        from verification_waiver import canonical_diagnostic_waiver_valid
         waivers = self.by_kind["Waiver"][:]
         if baseline:
             entry = read_object(Path(baseline))
@@ -2364,9 +2365,9 @@ class Model:
             if w["profileId"] != self.profile:
                 continue
             target = w["targetId"]
-            if (target not in self.records or w["targetDigest"] != self.target_digest(target)
-                    or not timestamp(w["reviewedAt"]) <= now < timestamp(w["expiresAt"])):
-                self.report("REV-001", w["id"], "Expired, invalid or stale waiver")
+            if (target not in self.records or not canonical_diagnostic_waiver_valid(
+                    w, self.target_digest(target), self.profile, now, self.reviews.get(w["id"]))):
+                self.report("REV-001", w["id"], "Unapproved, expired, invalid or stale waiver")
                 continue
             for d in self.diagnostics:
                 if (d["entityId"] == target and d["ruleId"] == w["ruleId"]

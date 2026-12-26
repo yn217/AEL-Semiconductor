@@ -69,7 +69,9 @@ class SelectionCoordinator:
             if pane_id == self.selection["sourcePane"]:
                 continue
             links = by_pane.get(pane_id, [])
-            tab_links = [l for l in links if tuple(l["tabKey"]) == tuple(pane["tabKey"])]
+            key = tuple(pane.get("tabKey") or ())
+            current = len(key) >= 4 and key[2:4] == (self.snapshot_id, self.profile_id)
+            tab_links = [l for l in links if current and tuple(l.get("tabKey") or ()) == key]
             related.extend(links)
             known = [l for l in tab_links if l["kind"] in (DIRECT, CANDIDATE, INDIRECT)]
             direct = [l for l in known if l["kind"] == DIRECT]

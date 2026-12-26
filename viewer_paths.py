@@ -203,6 +203,7 @@ MOVED = {
     "uvm-environment.mjs": "features/contracts/uvm-environment.mjs",
     "pattern-editor-commands.mjs": "features/verification-plan/pattern-editor-commands.mjs",
     "code-viewer.mjs": "features/spec-rtl/code-viewer.mjs",
+    "code-viewer.css": "features/spec-rtl/code-viewer.css",
     "trace-graph-view.mjs": "features/trace-graph/trace-graph-view.mjs",
     "signal-dataflow-view.mjs": "features/waveform/signal-dataflow-view.mjs",
 }

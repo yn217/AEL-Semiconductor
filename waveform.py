@@ -136,7 +136,14 @@ def build(source, destination, cancel=None):
                         value, code = token[1:].lower(), next(it, "")
                         if not re.fullmatch("[01xz]+", value):
                             raise ValueError("Invalid VCD vector")
-                    elif token[0] in "rRsS":
+                    elif token[0] in "rR":
+                        number = token[1:]
+                        code = next(it, "")
+                        if not re.fullmatch(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?", number):
+                            raise ValueError("Invalid VCD real value")
+                        # Preserve the exact source representation for display.
+                        value = "r:" + number
+                    elif token[0] in "sS":
                         next(it, "")
                         skipped += 1
                         continue
@@ -299,7 +306,7 @@ class Jobs:
         self.jobs = OrderedDict()
 
     def start(self, source, folder, retry=False):
-        key = str(Path(folder) / ("wave-v3-" + source.hash + ".sqlite"))
+        key = str(Path(folder) / ("wave-v4-" + source.hash + ".sqlite"))
         with self.lock:
             if Path(key).is_file():
                 return "ready", Path(key)
@@ -329,12 +336,12 @@ class Jobs:
             return "running", None
 
     def status(self, source, folder):
-        key = str(Path(folder) / ("wave-v3-" + source.hash + ".sqlite"))
+        key = str(Path(folder) / ("wave-v4-" + source.hash + ".sqlite"))
         with self.lock:
             return self.jobs.get(key, {}).get("state", "missing")
 
     def cancel(self, source, folder):
-        key = str(Path(folder) / ("wave-v3-" + source.hash + ".sqlite"))
+        key = str(Path(folder) / ("wave-v4-" + source.hash + ".sqlite"))
         with self.lock:
             job = self.jobs.get(key)
             if not job or job["state"] != "running":

@@ -158,10 +158,9 @@ def value_at(artifact, events, signal_id, tick):
 
 def rtl_for_signal(bindings, wave_signal_id):
     """RTL ref of a wave signal, or None when unbound or the binding quality is unknown."""
-    for b in bindings:
-        if b["waveSignalId"] == wave_signal_id and b.get("rtlSignalRef") and b["quality"] != "unknown":
-            return b["rtlSignalRef"]
-    return None
+    refs = {b["rtlSignalRef"] for b in bindings if b["waveSignalId"] == wave_signal_id
+            and b.get("rtlSignalRef") and b["quality"] != "unknown"}
+    return next(iter(refs)) if len(refs) == 1 else None
 
 
 def signals_for_rtl(bindings, rtl_ref):
@@ -180,7 +179,10 @@ def compare_expected(expected, artifact, events):
             continue
         value = got["value"]
         bits = value.get("bits") if value["kind"] == "logic" else None
-        if bits is None or re.search(r"[xz]", bits, re.I):
+        want_bits = want.get("bits")
+        if not isinstance(want_bits, str) or not re.fullmatch(r"[01]+", want_bits):
+            result[signal_id] = {"state": "unknown", "reason": "expected-not-binary"}
+        elif bits is None or re.search(r"[xz]", bits, re.I):
             result[signal_id] = {"state": "unknown", "reason": "measured-not-binary"}
         elif len(bits) != len(want["bits"]):
             result[signal_id] = {"state": "unknown", "reason": "width-differs"}

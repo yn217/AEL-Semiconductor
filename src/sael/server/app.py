@@ -3882,9 +3882,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid or oversized code viewer window")
             except (OSError, source_index.Changed):
                 return self.error(409, "Snapshot changed")
-            return self.send(encode(dict(state="ready", stale=code_view[2] in model.stale,
-                **code_viewer_view.read_view(model.snapshot_id, model.profile, code_view[2], record,
-                                             source.hash, source.lines, first, lines))))
+            view = code_viewer_view.read_view(model.snapshot_id, model.profile, code_view[2], record,
+                                              source.hash, source.lines, first, lines)
+            anchors = code_viewer_view.anchor_window(model, code_view[2], source.hash, first, first + len(lines) - 1)
+            view.update(anchors=anchors if code_view[2] not in model.stale else None,
+                        anchorsStatus="resolved" if code_view[2] not in model.stale else "unknown",
+                        reason=None if code_view[2] not in model.stale else "stale_source")
+            return self.send(encode(dict(state="ready", stale=code_view[2] in model.stale, **view)))
         code_cov = re.fullmatch(r"/api/code-coverage/([a-f0-9]{64})", request_url.path)
         if code_cov:
             import code_coverage_view
@@ -5959,7 +5963,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
                              "/api/v1/verification-semantic-review", "/api/v1/coverage-resolution",
-                             "/api/v1/formal-workbench", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review") and not re.fullmatch(
+                             "/api/v1/formal-workbench", "/api/v1/signoff-preview", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review") and not re.fullmatch(
                                  r"(?:/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
@@ -5973,6 +5977,26 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/signoff-preview":
+                import verification_signoff as signoff
+                model = self.state.versions[0] if self.state.versions else None
+                if not model or set(body) != {"snapshot", "document"} or body["snapshot"] != model.snapshot_id:
+                    return self.error(409, "Reload the snapshot")
+                doc = body["document"]
+                if not isinstance(doc, dict) or not isinstance(doc.get("baseline"), dict) or not isinstance(doc.get("gates"), list):
+                    return self.error(400, "Invalid signoff document")
+                baseline = doc["baseline"]
+                if baseline.get("snapshotId") != model.snapshot_id or model.profile not in (baseline.get("profileRefs") or []):
+                    return self.error(409, "Signoff baseline does not match the current snapshot and profile")
+                try:
+                    evaluation = signoff.evaluate_gates(baseline, doc["gates"])
+                    table = signoff.gate_table(evaluation)
+                    details = {g["id"]: signoff.drill_down(g, r) for g, r in zip(doc["gates"], evaluation["gates"])}
+                    report = signoff.export(baseline, doc["gates"], doc.get("decisions") or [])
+                except (KeyError, TypeError, ValueError, AttributeError) as exc:
+                    return self.error(400, "Invalid signoff document: " + str(exc))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile,
+                                             table=table, details=details, report=report)))
             if self.path == "/api/v1/perspective-requeue":
                 fields = {"snapshot", "scope", "generation", "occurrence", "perspective", "actor", "reason"}
                 with self.state.lock:

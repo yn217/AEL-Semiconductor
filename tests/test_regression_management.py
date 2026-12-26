@@ -65,7 +65,7 @@ class Tests(unittest.TestCase):
 
     def test_classify(self):
         c = lambda st, code=0: {"executionStatus": st, "exitCode": code}
-        self.assertEqual(rm.classify(c("timeout")), "infra_failure")
+        self.assertEqual(rm.classify(c("timeout")), "timeout")
         self.assertEqual(rm.classify(c("infra_error")), "infra_failure")
         self.assertEqual(rm.classify(c("completed", 1), False), "compile_failure")
         self.assertEqual(rm.classify(c("completed", 1), True, ["fail"]), "verification_fail")

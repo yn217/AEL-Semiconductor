@@ -1,7 +1,9 @@
 """Regression execution/import rules (docs/63 9.2). In-memory Core; no schema change."""
 import hashlib
 import json
+import math
 import subprocess
+import threading
 
 STATUSES = {"queued", "running", "completed", "infra_error", "timeout", "canceled", "not_run"}
 
@@ -15,7 +17,8 @@ def digest(obj):
 
 
 def target_key(t):
-    return "|".join(str(t[k]) for k in ("testRef", "profileId", "seed", "compileDigest", "runOptionsDigest"))
+    return json.dumps([t[k] for k in ("testRef", "profileId", "seed", "compileDigest", "runOptionsDigest")],
+                      ensure_ascii=False, separators=(",", ":"))
 
 
 class Regression:
@@ -59,6 +62,12 @@ class Regression:
         return a
 
     def import_manifest(self, manifest):
+        if not isinstance(manifest, dict):
+            raise ValueError("manifest must be an object")
+        if manifest.get("snapshotId", self.plan["snapshotId"]) != self.plan["snapshotId"]:
+            raise Conflict("manifest snapshot differs from plan")
+        if "profileId" in manifest and "profileRefs" in self.plan and manifest["profileId"] not in self.plan["profileRefs"]:
+            raise Conflict("manifest profile differs from plan")
         run_id = manifest.get("runId")
         if not isinstance(run_id, str) or not run_id:
             raise ValueError("runId required")
@@ -87,7 +96,7 @@ def build_invocation(policy, argv, env, approved):
     if not isinstance(argv, list) or not argv or not all(isinstance(x, str) for x in argv):
         raise ValueError("argv must be a non-empty list of strings")
     timeout, limit = policy.get("timeoutSec"), policy.get("maxOutputBytes")
-    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or timeout <= 0:
+    if not isinstance(timeout, (int, float)) or isinstance(timeout, bool) or not math.isfinite(timeout) or timeout <= 0:
         raise ValueError("timeoutSec required")
     if not isinstance(limit, int) or isinstance(limit, bool) or limit <= 0:
         raise ValueError("maxOutputBytes required")
@@ -99,13 +108,30 @@ def build_invocation(policy, argv, env, approved):
 def run_invocation(inv):
     """Returns (executionStatus, exitCode, output, truncated)."""
     try:
-        p = subprocess.run(inv["argv"], env=inv["env"], capture_output=True, timeout=inv["timeoutSec"], shell=False)
-    except subprocess.TimeoutExpired:
-        return "timeout", None, b"", False
+        p = subprocess.Popen(inv["argv"], env=inv["env"], stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, shell=False)
     except OSError:
         return "infra_error", None, b"", False
-    out = p.stdout + p.stderr
-    return "completed", p.returncode, out[:inv["maxOutputBytes"]], len(out) > inv["maxOutputBytes"]
+    out, truncated = bytearray(), [False]
+    def drain():
+        with p.stdout as stream:
+            while chunk := stream.read1(8192):
+                remaining = inv["maxOutputBytes"] - len(out)
+                out.extend(chunk[:remaining])
+                if len(chunk) > remaining:
+                    truncated[0] = True
+    reader = threading.Thread(target=drain, daemon=True)
+    reader.start()
+    try:
+        code = p.wait(timeout=inv["timeoutSec"])
+        status = "completed"
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+        code, status = None, "timeout"
+    # A descendant may retain the pipe; never wait indefinitely for it.
+    reader.join(timeout=1)
+    return status, code, bytes(out), truncated[0] or reader.is_alive()
 
 
 def classify(attempt, compile_ok=None, checkpoints=None):
@@ -113,7 +139,9 @@ def classify(attempt, compile_ok=None, checkpoints=None):
     st = attempt["executionStatus"]
     if st in ("queued", "running", "canceled", "not_run"):
         return st
-    if st in ("infra_error", "timeout"):
+    if st == "timeout":
+        return "timeout"
+    if st == "infra_error":
         return "infra_failure"
     if compile_ok is None:
         return "unknown"
@@ -123,4 +151,26 @@ def classify(attempt, compile_ok=None, checkpoints=None):
         return "incomplete"
     if "fail" in checkpoints:
         return "verification_fail"
-    return "pass" if attempt.get("exitCode") == 0 else "verification_fail"
+    return "pass" if attempt.get("exitCode") == 0 else "unknown"
+
+
+def links(result):
+    """Create bidirectional navigation edges only for references actually supplied."""
+    ends = [(kind, result.get(key)) for kind, key in
+            (("spec", "anchorRef"), ("code", "codeRef"), ("evidence", "runId"))]
+    present = [dict(kind=k, ref=r) for k, r in ends if isinstance(r, str) and r.strip()]
+    return [dict(source=a, target=b) for a in present for b in present if a != b]
+
+
+def resolve_links(result, known_refs):
+    edges = links(result)
+    known = set(known_refs)
+    unresolved = sorted({e["target"]["ref"] for e in edges if e["target"]["ref"] not in known})
+    return dict(links=[e for e in edges if e["source"]["ref"] in known and e["target"]["ref"] in known],
+                unresolved=unresolved)
+
+
+def actual_results(attempts):
+    """Return execution evidence eligible for actuals, without treating a run as a pass."""
+    return [a for a in attempts if a.get("executionStatus") == "completed" and a.get("runId")
+            and str(a.get("provenance", "")).strip().lower() in ("tool", "simulation", "actual")]

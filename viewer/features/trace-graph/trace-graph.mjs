@@ -8,8 +8,11 @@ const DIRECTIONS=['out','in','both']
 
 export function nodeKey(ref){
   if(typeof ref==='string')return ref
-  if(!ref||typeof ref.entityRef!=='string')return null
-  return ref.fieldRef?ref.entityRef+'#'+ref.fieldRef:ref.entityRef
+  if(!ref||typeof ref!=='object')return null
+  const base=typeof ref.entityRef==='object'?nodeKey(ref.entityRef):(ref.entityRef||ref.id)
+  if(typeof base!=='string'||!base)return null
+  const field=ref.fieldRef||ref.fieldId
+  return field?base+'#'+field:base
 }
 export function laneOf(kind){return KIND_LANE[String(kind||'').toLowerCase()]||'unknown'}
 const byText=(a,b)=>a<b?-1:a>b?1:0
@@ -119,24 +122,47 @@ export function highlightIndirect(result,selection){
 
 export function tableView(result){
   const directness=e=>e.direct===true?'direct':e.direct===false?'indirect':'unknown'
+  const components=cycleComponents(result.edges)
   return {
     state:result.state,partial:result.partial,remaining:result.remaining,
     nodeRows:result.nodes.map(n=>({key:n.key,lane:n.lane,kind:n.kind,label:n.label,quality:n.quality??'unknown'})),
     edgeRows:result.edges.map(e=>({traceId:e.traceId,from:nodeKey(e.from),to:nodeKey(e.to),relation:e.relation,
       role:e.role??'unknown',reviewState:e.reviewState??'unknown',resolutionState:e.resolutionState??'unknown',
-      directness:directness(e),cycle:isCycleEdge(result,e)}))
+      directness:directness(e),cycle:components.get(nodeKey(e.from))===components.get(nodeKey(e.to))}))
   }
 }
 
-function isCycleEdge(result,e){
-  const f=nodeKey(e.from),t=nodeKey(e.to)
-  if(f===t)return true
-  return result.edges.some(o=>o!==e&&nodeKey(o.from)===t&&nodeKey(o.to)===f)
+function cycleComponents(edges){
+  const out=new Map(), incoming=new Map()
+  const add=(map,a,b)=>{if(!map.has(a))map.set(a,[]);map.get(a).push(b)}
+  for(const e of edges){const a=nodeKey(e.from),b=nodeKey(e.to);add(out,a,b);add(incoming,b,a)}
+  const seen=new Set(), order=[]
+  for(const start of new Set([...out.keys(),...incoming.keys()])){
+    if(seen.has(start))continue
+    seen.add(start);const stack=[[start,0]]
+    while(stack.length){
+      const top=stack.at(-1), next=out.get(top[0])||[]
+      if(top[1]===next.length){order.push(top[0]);stack.pop();continue}
+      const n=next[top[1]++];if(!seen.has(n)){seen.add(n);stack.push([n,0])}
+    }
+  }
+  const components=new Map()
+  for(const start of order.reverse()){
+    if(components.has(start))continue
+    const stack=[start];components.set(start,start)
+    while(stack.length){for(const n of incoming.get(stack.pop())||[])if(!components.has(n)){components.set(n,start);stack.push(n)}}
+  }
+  return components
 }
 
 // State and operation rules for the trace graph (docs/71 6.3). Pure logic: the
 // host supplies source navigation, comparison and ReviewDrawer callbacks.
-const key=ref=>typeof ref==='string'?ref:ref.id+(ref.fieldId?'#'+ref.fieldId:'')
+const key=nodeKey
+export function nodeReference(node){
+  const ref=node.entityRef
+  if(!node.fieldRef)return ref
+  return typeof ref==='string'?{id:ref,fieldId:node.fieldRef}:{...ref,fieldId:node.fieldRef}
+}
 
 export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
   const nodes=new Map(), edges=new Map(), expanded=new Set()
@@ -160,13 +186,16 @@ export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
   // Nodes dedupe by identity, edges by traceId; cycle edges are kept.
   // Nodes over budget are not added and are reported as partial.
   function merge(response){
-    if(response.snapshotId!==snapshotId||response.profileId!==profileId){
+    const current=host.current?.()||{snapshotId,profileId}
+    if(current.snapshotId!==snapshotId||current.profileId!==profileId||
+       response.snapshotId!==snapshotId||response.profileId!==profileId){
       note('merge-rejected',{reason:'version'})
       return {accepted:false,state:'stale'}
     }
     let dropped=0
     for(const n of response.nodes||[]){
-      const id=key(n.entityRef)
+      const id=key(n)
+      if(id===null){dropped++;continue}
       if(nodes.has(id))continue
       if(nodes.size>=nodeBudget){dropped++;continue}
       nodes.set(id,{...n,id})
@@ -176,8 +205,10 @@ export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
       if(!nodes.has(key(e.from))||!nodes.has(key(e.to)))continue
       edges.set(e.traceId,{...e,direct:typeof e.direct==='boolean'?e.direct:undefined})
     }
-    const remaining=dropped+(response.remaining||0)
-    partial=remaining?{remaining}:null
+    const reported=typeof response.remaining==='number'?response.remaining:
+      (response.remaining?.nodes||0)+(response.remaining?.edges||0)
+    const remaining=dropped+reported
+    partial=remaining||response.partial?{remaining}:null
     return {accepted:true,state:partial?'partial':'ready',partial}
   }
 
@@ -190,7 +221,7 @@ export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
     selectNode(id){
       if(!nodes.has(id))return {ok:false,state:'unknown'}
       selection={kind:'node',id}
-      const sources=host.sourcesFor(nodes.get(id).entityRef)
+      const sources=host.sourcesFor(nodeReference(nodes.get(id)))
       note('select-node',{id})
       return sources?.length?{ok:true,sources}:{ok:true,sources:[],state:'unknown'}
     },
@@ -206,7 +237,7 @@ export function createTraceGraph({snapshotId,profileId,host,nodeBudget=100}){
       if(!nodes.has(id))return {ok:false,state:'unknown'}
       if(expanded.has(id))return {ok:true,state:'ready',unchanged:true}
       let response
-      try{response=await host.neighbors(nodes.get(id).entityRef)}
+      try{response=await host.neighbors(nodeReference(nodes.get(id)))}
       catch{note('expand-failed',{id});return {ok:false,state:'error',retry:true}}
       const result=merge(response)
       if(result.accepted)expanded.add(id)
