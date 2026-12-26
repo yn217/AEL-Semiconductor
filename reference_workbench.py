@@ -8,14 +8,31 @@ import reference_resolution as rr
 from security_confidentiality import check_relative_path
 
 
-def inventory(root, shard):
+def inventory(root, shard, scope=None):
     path = check_relative_path(root, '.sael/coverage/identity.sqlite3')
     for suffix in ('-wal', '-shm'):
         check_relative_path(root, '.sael/coverage/identity.sqlite3' + suffix)
     db = wb.readonly(path)
     documents, missing, scanned = {}, [], []
     try:
-        for oid, ref in shard['occurrenceRefs'].items():
+        references = dict(shard['occurrenceRefs'])
+        if scope is not None:
+            references = {}
+            for doc in scope['documents']:
+                revisions = db.execute('SELECT manifest_digest FROM revisions WHERE document_id=? AND revision_id=? AND source_hash=?',
+                    (doc['sourceId'], doc.get('revisionId'), doc.get('sha256'))).fetchall()
+                if len(revisions) != 1:
+                    missing.append('DOCUMENT:' + doc['sourceId'])
+                    continue
+                rows = db.execute('SELECT occurrence_id,kind,content_hash FROM occurrences WHERE document_id=? '
+                    'AND revision_id=? AND manifest_digest=?', (doc['sourceId'], doc['revisionId'], revisions[0][0]))
+                for oid, kind, digest in rows:
+                    references[oid] = dict(status='available', digest=digest, documentId=doc['sourceId'],
+                                           version=doc['revisionId'], elementType=kind)
+            for entry in scope['entries']:
+                if entry.get('processingRole') == 'PRIMARY' and entry.get('occurrenceId') not in references:
+                    missing.append(entry.get('occurrenceId') or entry.get('entryId'))
+        for oid, ref in references.items():
             if ref.get('status') != 'available':
                 missing.append(oid)
                 continue
@@ -52,11 +69,14 @@ def inventory(root, shard):
                 edge['sourceDigest'] = element['digest']
                 edges.append(edge)
     return dict(edges=edges, scans=scan, missing=missing, coverage=rr.coverage(edges, source_scan_complete=False),
-                note='Shard scope only. Semantic reference discovery remains pending.')
+                note=('Document scope' if scope is not None else 'Shard scope') +
+                     '. Semantic reference discovery remains pending.')
 
 
 def action(root, shard, db, operation, actor, reason, payload):
-    result = inventory(root, shard)
+    from origin_workbench import current_scope
+    _, scope = current_scope(root, shard['plan']['snapshotId'], shard['plan']['profileId'], shard['plan']['scopeId'])
+    result = inventory(root, shard, scope)
     digest = planner.digest(result)
     if operation == 'reference-preview':
         return dict(result, previewDigest=digest)

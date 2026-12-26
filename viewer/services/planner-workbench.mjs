@@ -92,7 +92,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<section><h4>対応する要求・レビュー入力</h4><pre data-gap-compare></pre></section></div>'+
     '<h4>指摘</h4><div data-gap-findings></div><pre data-gap-result></pre></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>章間参照の棚卸し</summary>'+
-    '<p>選択タスクの shard を対象に参照候補を抽出します。意味確認は未完了です。</p>'+
+    '<p>現在の仕様範囲に含まれる文書から参照候補を抽出します。意味確認は未完了です。</p>'+
     '<button data-ref-preview>候補を確認</button> <button data-ref-save disabled>棚卸しを保存</button>'+
     '<pre data-ref-result></pre></details>')
   document.body.append(dialog)
