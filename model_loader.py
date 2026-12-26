@@ -2713,6 +2713,8 @@ def load_soc_candidates(records):
         def bad(code, ref=None):
             problems.append(dict(id=rid, code=code, **({"ref": ref} if ref else {})))
         if kind == "IntegrationContract":
+            if record["topRef"] not in record["instanceScope"]:
+                bad("top_outside_scope", record["topRef"])
             for ref in record["ipBindings"]:
                 target = seen.get(ref)
                 if target is None:
@@ -2724,6 +2726,8 @@ def load_soc_candidates(records):
                         bad("snapshot_or_profile_mismatch", ref)
                     if target["profileRef"] != record["profileRef"]:
                         bad("contract_profile_mismatch", ref)
+                    if target["instanceRef"] not in record["instanceScope"]:
+                        bad("binding_outside_scope", ref)
         elif kind == "Finding":
             if not record["sourceAnchors"] and record.get("missingEvidence") is not True:
                 bad("missing_anchor_not_declared")

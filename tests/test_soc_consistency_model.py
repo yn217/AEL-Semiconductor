@@ -34,6 +34,10 @@ def codes(records):
 
 
 class SocConsistencyModelTest(unittest.TestCase):
+    def test_top_and_bound_instances_must_belong_to_contract_scope(self):
+        self.assertIn("top_outside_scope", codes([contract(topRef="OTHER"), binding()]))
+        self.assertIn("binding_outside_scope", codes([contract(), binding(instanceRef="OTHER", instanceScope=["OTHER"])]))
+
     def test_valid_records(self):
         accepted, problems = model_loader.load_soc_candidates([contract(), binding(), finding()])
         self.assertEqual((len(accepted), problems), (3, []))
