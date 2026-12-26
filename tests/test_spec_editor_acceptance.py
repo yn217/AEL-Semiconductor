@@ -183,12 +183,21 @@ class SpecEditorAcceptance(unittest.TestCase):
         self.assertEqual(n["emptyJump"], {"ok": False, "reason": "no_selection"})
 
     def test_gui_67_04_viewports_themes_zoom(self):
-        raise AssertionError("not implemented: no real-browser run at 1280x720/1920x1080/2560x1440, light/dark, 125%/150%")
+        report = json.loads((ROOT / "evidence/browser/spec-editor-observations.json").read_text("utf-8"))
+        actual = {(r["width"], r["height"], r["theme"], r["zoom"]) for r in report["observations"]
+                  if r["shellCount"] == 1 and r["anchor"]}
+        expected = {(w, h, theme, zoom) for w, h in ((1280, 720), (1920, 1080), (2560, 1440))
+                    for theme in ("light", "dark") for zoom in (1.25, 1.5)}
+        self.assertEqual(actual, expected)
 
     def test_gui_67_05_evidence_is_dom_not_image(self):
         self.assertTrue(self.obs["noInspector"])
         self.assertGreater(self.obs["opLog"], 0)
-        raise AssertionError("not implemented: real fixture/API and recorded operations in a real browser are absent")
+        report = json.loads((ROOT / "evidence/browser/spec-editor-observations.json").read_text("utf-8"))
+        self.assertEqual(report["fixture"], "examples/sync_fifo")
+        self.assertEqual([op["action"] for op in report["operations"]],
+                         ["select", "add", "validate", "undo", "redo", "close-cancel", "discard"])
+        self.assertTrue(report["operations"][0]["anchor"])
 
 
 if __name__ == "__main__":

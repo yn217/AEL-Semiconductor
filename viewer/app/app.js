@@ -2339,6 +2339,36 @@ bindLazyButton(patternWorkbenchButton,async()=>{
   setupPatternWorkbench(patternWorkbenchButton,{records,profileId:snapshot.profileId,onAnchor:id=>
     window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
 },error=>{$('notice').textContent=error.message})
+const specEditorButton=document.createElement('button')
+specEditorButton.textContent='仕様書作成エディタ'
+patternWorkbenchButton.after(specEditorButton)
+bindLazyButton(specEditorButton,async()=>{
+  const {createSpecEditorDetail}=await import('../features/spec-rtl/spec-editor-setup.mjs')
+  const picker=document.createElement('dialog');picker.className='decision-preview'
+  picker.innerHTML='<header><strong>仕様原文を選択</strong><button data-close>閉じる</button></header><select data-file></select><button data-open>編集を開始</button><p role="status"></p>'
+  const select=picker.querySelector('select')
+  for(const f of files.filter(f=>f.artifactKind==='spec')){
+    const o=document.createElement('option');o.value=f.id;o.textContent=f.path;select.append(o)
+  }
+  document.body.append(picker)
+  picker.querySelector('[data-close]').onclick=()=>picker.close()
+  picker.onclose=()=>picker.remove()
+  picker.querySelector('[data-open]').onclick=async()=>{
+    try{
+      const detail=await createSpecEditorDetail({snapshot,artifactId:select.value,request:fetch,edit:true})
+      const rtl=files.find(f=>f.id===mounted.get('rtl')?.art&&f.artifactKind==='rtl')
+      if(rtl){
+        try{
+          const result=await sourceRows.read('/api/lines/'+rtl.id+'/'+rtl.hash+'/1')
+          detail.rightText=rtl.path+' · 先頭範囲\n'+(result?.rows||[]).join('\n')
+        }catch{detail.rightText='RTL 原文を取得できません。'}
+      }
+      picker.close()
+      window.dispatchEvent(new CustomEvent('sael:open-spec-editor',{detail}))
+    }catch(error){picker.querySelector('[role=status]').textContent=error.message}
+  }
+  specEditorButton.onclick=()=>{if(!picker.isConnected)document.body.append(picker);picker.showModal()}
+},error=>{$('notice').textContent=error.message})
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('../features/decision-table/decision-preview.mjs')
@@ -6539,11 +6569,30 @@ let specEditorViewer=null
 window.addEventListener('sael:open-spec-editor',async event=>{
   const {createSpecEditor,mountSpecEditor}=await import('../features/spec-rtl/spec-editor.mjs')
   const detail=event.detail||{}
-  let host=document.getElementById('spec-editor-viewer')
-  if(!host){host=document.createElement('section');host.id='spec-editor-viewer';document.getElementById('workspace').append(host)}
+  document.getElementById('spec-editor-dialog')?.remove()
+  const modal=document.createElement('dialog');modal.id='spec-editor-dialog';modal.className='decision-preview'
+  modal.style.cssText='width:min(1400px,96vw);max-width:96vw;max-height:92vh;overflow:auto'
+  const close=document.createElement('button');close.textContent='閉じる'
+  const choices=document.createElement('div');choices.hidden=true
+  const host=document.createElement('section');host.id='spec-editor-viewer'
+  modal.append(close,choices,host);document.body.append(modal)
   const editor=createSpecEditor({draftId:detail.draftId,artifactId:detail.artifactId,baseSnapshotId:snapshot.snapshotId,baseDigest:detail.baseDigest})
   if(detail.edit)editor.startEdit()
-  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,check:detail.check,newOp:detail.newOp,onSelect:detail.onSelect})
+  specEditorViewer=mountSpecEditor(document,host,{editor,elements:detail.elements||[],snapshotId:snapshot.snapshotId,rightKind:detail.rightKind||'rtl',rightText:detail.rightText,impact:detail.impact,currentDigest:detail.currentDigest,baseText:detail.baseText,currentText:detail.currentText,sourceText:detail.sourceText,views:detail.views,check:detail.check,newOp:detail.newOp,onSelect:detail.onSelect})
+  const finish=()=>{modal.close();modal.remove();specEditorViewer=null}
+  const requestClose=()=>{
+    if(!editor.draft.operations.length){finish();return}
+    choices.hidden=false;choices.replaceChildren()
+    for(const [label,action] of [['Draft を保存',()=>{
+      const url=URL.createObjectURL(new Blob([JSON.stringify(editor.draft,null,2)],{type:'application/json'}))
+      const a=document.createElement('a');a.href=url;a.download=detail.artifactId+'-draft.json';a.click();URL.revokeObjectURL(url);finish()
+    }],['破棄',finish],['取消',()=>{choices.hidden=true}]]){
+      const b=document.createElement('button');b.textContent=label;b.onclick=action;choices.append(b)
+    }
+  }
+  close.onclick=requestClose
+  modal.addEventListener('cancel',e=>{e.preventDefault();requestClose()})
+  modal.showModal()
 })
 window.addEventListener('sael:spec-editor-select',event=>{
   const {kind,source,id}=event.detail||{}

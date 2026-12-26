@@ -155,6 +155,7 @@ MOVED = {
     "span-index.js": "rendering/span-index.js",
     "span-wire.mjs": "rendering/span-wire.mjs",
     "spec-editor.mjs": "features/spec-rtl/spec-editor.mjs",
+    "spec-editor-setup.mjs": "features/spec-rtl/spec-editor-setup.mjs",
     "spec-files.mjs": "features/spec-rtl/spec-files.mjs",
     "split-layout.mjs": "components/split-layout.mjs",
     "style.css": "styles/style.css",
