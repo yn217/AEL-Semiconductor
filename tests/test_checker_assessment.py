@@ -19,6 +19,17 @@ class CheckerAssessmentTest(unittest.TestCase):
     def case(self, kind, rows, initial=8, **extra):
         return dict(caseRef="C", kind=kind, rows=rows, initial=initial, **extra)
 
+    def test_earlier_unrelated_report_does_not_count_as_detection(self):
+        case = self.case('negative', [row(0, 0, 0, 0, 0, 8), row(1, 1, 1, 1, 1, 7)],
+                         expected=dict(cycle=1, checkpoint='CP-ACCEPT'))
+        def early(rows, initial):
+            return [dict(cycle=1, checkpoint='CP-ACCEPT'), dict(cycle=0, checkpoint='OTHER')]
+        self.assertEqual(ca.assess(case, early)['status'], 'false_negative')
+
+    def test_unknown_bit_or_duplicate_cycle_is_inconclusive(self):
+        for rows in ([row(0, 'X', 0, 0, 0, 8)], [row(0, 0, 0, 0, 0, 8)] * 2):
+            self.assertEqual(ca.assess(self.case('normal', rows), ca.checker_full)['status'], 'inconclusive')
+
     def test_normal_control_accepts(self):
         for chk in (ca.checker_full, ca.checker_occupancy_only):
             self.assertEqual(ca.assess(self.case("normal", full_normal()), chk)["status"], "correct_accept")

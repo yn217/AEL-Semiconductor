@@ -23,7 +23,12 @@ def fifo_oracle(rows, depth=DEPTH, initial=0):
 
 
 def _complete(rows):
-    return bool(rows) and all(all(k in r and r[k] is not None for k in REQUIRED) for r in rows)
+    if not rows or any(not isinstance(r, dict) or type(r.get('cycle')) is not int or r['cycle'] < 0
+                       or type(r.get('occupancy')) is not int
+                       or any(type(r.get(k)) not in (bool, int) or r[k] not in (0, 1)
+                              for k in REQUIRED[:-1]) for r in rows):
+        return False
+    return all(a['cycle'] < b['cycle'] for a, b in zip(rows, rows[1:]))
 
 
 def _oracle_verdict(rows, initial):
@@ -81,6 +86,11 @@ def assess(case, checker, ran=True):
         base["expectedDetectionRefs"] = [f"{expected['checkpoint']}@{expected['cycle']}"]
     try:
         reports = checker(rows, initial) if _complete(rows) else None
+        if reports is not None:
+            if not isinstance(reports, list) or any(not isinstance(r, dict) or type(r.get('cycle')) is not int
+                    or not isinstance(r.get('checkpoint'), str) or not r['checkpoint'] for r in reports):
+                raise ValueError('invalid checker reports')
+            reports = sorted(reports, key=lambda r: (r['cycle'], r['checkpoint']))
     except Exception as exc:
         return dict(base, oracleVerdict=oracle, checkerVerdict="error", status="error",
                     limitations=base["limitations"] + [f"checker error: {type(exc).__name__}"])
@@ -100,7 +110,8 @@ def assess(case, checker, ran=True):
         result["firstMismatchRef"] = f"{mismatch['signal']}@{mismatch['cycle']}"
         if verdict != "fail":
             status = "false_negative"
-        elif expected and base["expectedDetectionRefs"][0] in base["observedDetectionRefs"]:
+        elif expected and reports and reports[0]['cycle'] == expected['cycle'] and any(
+                r['cycle'] == expected['cycle'] and r['checkpoint'] == expected['checkpoint'] for r in reports):
             status = "correct_reject"
         else:
             status = "false_negative"
