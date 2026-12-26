@@ -679,6 +679,12 @@ def check_configuration_records(records):
             refs = record["dependencyRefs"]
         elif record["kind"] == "ConfigurationProfile":
             refs = [b["parameterRef"] for b in record["parameterBindings"]]
+            seen_bindings = set()
+            for ref in refs:
+                if ref in seen_bindings:
+                    errors.append(dict(rule="duplicate-binding", id=record["id"], ref=ref,
+                                       message="parameter has multiple profile bindings"))
+                seen_bindings.add(ref)
         for ref in refs:
             target = by_id.get(ref)
             if target is None or target["kind"] != "Parameter":

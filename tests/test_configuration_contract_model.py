@@ -34,6 +34,11 @@ def constraint():
 
 
 class ConfigurationContractTest(unittest.TestCase):
+    def test_duplicate_profile_bindings_do_not_choose_a_winner(self):
+        pr = profile()
+        pr["parameterBindings"].append(dict(parameterRef="P-DEPTH", value=dict(type="integer", value="2")))
+        self.assertIn("duplicate-binding", [e["rule"] for e in model_loader.check_configuration_records([parameter(), pr])])
+
     def test_valid_records(self):
         self.assertEqual(model_loader.check_configuration_records(
             [parameter(), profile(), result(), constraint()]), [])
