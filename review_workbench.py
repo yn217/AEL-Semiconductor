@@ -7,6 +7,8 @@ import ai_task_planner as planner
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS gap_review_plans (id TEXT PRIMARY KEY, body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS gap_review_rechecks (id TEXT PRIMARY KEY, plan_id TEXT NOT NULL, body TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS gap_review_rechecks_plan ON gap_review_rechecks(plan_id);
 CREATE TABLE IF NOT EXISTS gap_review_inputs (id TEXT PRIMARY KEY, plan_id TEXT NOT NULL, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gap_review_results (id TEXT PRIMARY KEY, input_digest TEXT NOT NULL, body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS gap_review_result_actors (id TEXT PRIMARY KEY, actor TEXT NOT NULL);
@@ -15,6 +17,35 @@ CREATE TABLE IF NOT EXISTS gap_review_findings (id TEXT PRIMARY KEY, obligation_
 CREATE TABLE IF NOT EXISTS gap_review_history (seq INTEGER PRIMARY KEY AUTOINCREMENT, finding_id TEXT NOT NULL,
  actor TEXT NOT NULL, reason TEXT NOT NULL, at REAL NOT NULL, body TEXT NOT NULL);
 '''
+
+
+def load_plan(db, plan_id):
+    row = db.execute('SELECT body FROM gap_review_plans WHERE id=?', (plan_id,)).fetchone()
+    if not row:
+        raise ValueError('review plan unavailable')
+    plan = json.loads(row[0])
+    plan['obligations'].extend(json.loads(r[0]) for r in db.execute(
+        'SELECT body FROM gap_review_rechecks WHERE plan_id=? ORDER BY id', (plan_id,)))
+    return plan
+
+
+def create_recheck(db, plan, finding_id, actor):
+    row = db.execute('SELECT body,obligation_id FROM gap_review_findings WHERE id=?', (finding_id,)).fetchone()
+    if not row:
+        raise ValueError('finding unavailable')
+    finding = json.loads(row[0])
+    original = next((o for o in plan['obligations'] if o['reviewObligationId'] == row[1]), None)
+    if not original or finding['state'] != 'RECHECK_PENDING' or not finding.get('fixCandidateDigest'):
+        raise ValueError('finding is not awaiting recheck')
+    if actor == finding.get('fixer'):
+        raise ValueError('fixer cannot recheck')
+    ident = 'REV-' + planner.digest([plan['id'], finding_id, finding['fixCandidateDigest'],
+                                     finding['fixProposedAt']])[:24]
+    obligation = dict(original, reviewObligationId=ident, mode='REVERSE_REVIEW',
+                      exemptReason=None, recheckFindingId=finding_id)
+    db.execute('INSERT OR IGNORE INTO gap_review_rechecks VALUES (?,?,?)',
+               (ident, plan['id'], json.dumps(obligation, ensure_ascii=False)))
+    return obligation
 
 
 def create_plan(db, shard, policy, actor):
@@ -42,10 +73,7 @@ def create_plan(db, shard, policy, actor):
 
 
 def prepare_input(db, plan_id, obligation_id, source, requirements=(), context=(), recheck=None):
-    row = db.execute('SELECT body FROM gap_review_plans WHERE id=?', (plan_id,)).fetchone()
-    if not row:
-        raise ValueError('review plan unavailable')
-    plan = json.loads(row[0])
+    plan = load_plan(db, plan_id)
     ob = next((o for o in plan['obligations'] if o['reviewObligationId'] == obligation_id), None)
     if not ob or ob['exemptReason']:
         raise ValueError('review obligation unavailable')
@@ -79,10 +107,7 @@ def action(root, shard, db, operation, actor, reason, payload):
     if operation == 'gap-create':
         plan = create_plan(db, shard, payload['policy'], actor)
         return dict(id=plan['id'], expected=len(plan['obligations']))
-    row = db.execute('SELECT body FROM gap_review_plans WHERE id=?', (payload.get('planId'),)).fetchone()
-    if not row:
-        raise ValueError('review plan unavailable')
-    plan = json.loads(row[0])
+    plan = load_plan(db, payload.get('planId'))
     current = planner.digest([list(r) for r in db.execute('SELECT task_id,key,digest FROM results ORDER BY task_id,key')])
     stale = plan['basis']['scopeDigest'] != shard['plan']['scopeDigest'] or plan['basis']['resultsDigest'] != current
     if operation == 'gap-page':
@@ -111,6 +136,9 @@ def action(root, shard, db, operation, actor, reason, payload):
                     findings=[dict(id=r[0], obligationId=r[1], **json.loads(r[2])) for r in finding_rows[:100]])
     if stale:
         raise ValueError('review plan is stale')
+    if operation == 'gap-recheck':
+        obligation = create_recheck(db, plan, payload['findingId'], actor)
+        return dict(obligationId=obligation['reviewObligationId'])
     if operation == 'gap-transition':
         return transition(db, payload['findingId'], payload['state'], actor, reason,
                           recheck_id=payload.get('recheckObligationId'), plan=plan,
@@ -158,11 +186,15 @@ def action(root, shard, db, operation, actor, reason, payload):
                 if target.get('required'):
                     raise ValueError('required review context unavailable')
                 continue
-            context.append(dict(occurrenceId=target['occurrenceId'], digest=related['digest'], text=row[0]))
+            context.append(dict(occurrenceId=target['occurrenceId'], digest=related['digest'], text=row[0],
+                                locatorRef=runs.locator_ref(target['occurrenceId'], related)))
         fix = None
-        if payload.get('recheckFindingId'):
+        recheck_finding_id = ob.get('recheckFindingId')
+        if payload.get('recheckFindingId') and payload['recheckFindingId'] != recheck_finding_id:
+            raise ValueError('recheck obligation required')
+        if recheck_finding_id:
             row = db.execute('SELECT body,obligation_id FROM gap_review_findings WHERE id=?',
-                             (payload['recheckFindingId'],)).fetchone()
+                             (recheck_finding_id,)).fetchone()
             if not row:
                 raise ValueError('finding unavailable')
             finding = json.loads(row[0])
@@ -170,7 +202,7 @@ def action(root, shard, db, operation, actor, reason, payload):
             if finding['state'] != 'RECHECK_PENDING' or not original or any(original[k] != ob[k] for k in
                     ('occurrenceId', 'extractionPerspectiveId', 'extractionPerspectiveRevision')):
                 raise ValueError('finding is not awaiting this related review')
-            fix = dict(findingId=payload['recheckFindingId'], finding=finding['finding'],
+            fix = dict(findingId=recheck_finding_id, finding=finding['finding'],
                        description=finding['fixDescription'], candidate=finding['fixCandidate'],
                        candidateDigest=finding['fixCandidateDigest'], proposedAt=finding['fixProposedAt'])
         return prepare_input(db, plan['id'], ident, source_data, requirements=requirements, context=context,
@@ -183,7 +215,8 @@ def action(root, shard, db, operation, actor, reason, payload):
         if package['source'] != source_data:
             raise ValueError('source changed')
         result = payload['result']
-        return dict(status=record_result(db, ob, package, result, {locator}, actor=actor))
+        evidence = {locator} | {c['locatorRef'] for c in package.get('context', []) if c.get('locatorRef')}
+        return dict(status=record_result(db, ob, package, result, evidence, actor=actor))
     raise ValueError('unknown review operation')
 
 

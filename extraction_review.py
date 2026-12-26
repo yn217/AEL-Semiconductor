@@ -78,7 +78,7 @@ def build_input(obligation, source_text, requirements=(), context=(), prior=None
     mode = obligation['mode']
     package = {'obligationId': obligation['reviewObligationId'], 'mode': mode,
                'source': source_text, 'context': list(context)}
-    if mode in ('REVERSE_REVIEW', 'ADVERSARIAL_REVIEW'):
+    if mode in ('FORWARD_REVIEW', 'REVERSE_REVIEW', 'ADVERSARIAL_REVIEW'):
         package['requirements'] = list(requirements)
     if mode != 'BLIND_REVIEW' and prior is not None:
         package['priorFindings'] = list(prior)

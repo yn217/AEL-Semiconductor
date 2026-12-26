@@ -7,6 +7,51 @@ import review_workbench as rw
 
 
 class ReviewWorkbenchTest(unittest.TestCase):
+    def test_fresh_recheck_after_blind_finding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / '.sael' / 'coverage'
+            folder.mkdir(parents=True)
+            identity = sqlite3.connect(folder / 'identity.sqlite3')
+            identity.execute('CREATE TABLE occurrences(occurrence_id TEXT,content_hash TEXT,text TEXT)')
+            identity.execute('INSERT INTO occurrences VALUES (?,?,?)', ('O', 'hash', 'Reset prevents writes'))
+            identity.commit()
+            identity.close()
+            db = sqlite3.connect(':memory:', isolation_level=None)
+            db.execute('CREATE TABLE results(task_id TEXT,key TEXT,digest TEXT,payload TEXT)')
+            shard = {'plan': {'scopeDigest': 's', 'snapshotId': 'v', 'profileId': 'p',
+                'expected': [{'occurrenceId': 'O', 'perspectiveId': 'P', 'revision': 1}]},
+                'occurrenceRefs': {'O': {'digest': 'hash', 'status': 'available'}}}
+            def act(op, actor='reviewer', **payload):
+                return rw.action(tmp, shard, db, op, actor, 'test', payload)
+            plan = act('gap-create', policy={'policyVersion': '1', 'modes': ['BLIND_REVIEW'],
+                                             'perspectives': ['REV-013']})['id']
+            ob = act('gap-page', planId=plan)['obligations'][0]
+            pkg = act('gap-input', planId=plan, obligationId=ob['reviewObligationId'])
+            result = dict(reviewObligationId=ob['reviewObligationId'], mode=ob['mode'], occurrenceId='O',
+                          reviewPerspectiveId='REV-013', inputDigest=pkg['inputDigest'], result='FINDING',
+                          findings=[dict(localFindingId='F', kind='MISSING_EXCEPTION',
+                                         evidenceRefs=[pkg['source']['locatorRef']])])
+            act('gap-submit', planId=plan, obligationId=ob['reviewObligationId'], result=result)
+            fid = act('gap-page', planId=plan)['findings'][0]['id']
+            for state in ('TRIAGED', 'FIX_PROPOSED', 'RECHECK_PENDING'):
+                act('gap-transition', actor='fixer', planId=plan, findingId=fid, state=state,
+                    fixCandidate={'statement': 'Reset prevents writes'})
+            with self.assertRaises(ValueError):
+                act('gap-recheck', actor='fixer', planId=plan, findingId=fid)
+            rid = act('gap-recheck', planId=plan, findingId=fid)['obligationId']
+            self.assertNotEqual(rid, ob['reviewObligationId'])
+            recheck = act('gap-input', planId=plan, obligationId=rid)
+            self.assertEqual(recheck['fixReview']['findingId'], fid)
+            checked = dict(reviewObligationId=rid, mode='REVERSE_REVIEW', occurrenceId='O',
+                reviewPerspectiveId='REV-013', inputDigest=recheck['inputDigest'], result='NO_FINDING',
+                findings=[], checkedTargets=['reset'], method='manual', limitations='local',
+                evidenceRefs=[recheck['source']['locatorRef']])
+            act('gap-submit', planId=plan, obligationId=rid, result=checked)
+            resolved = act('gap-transition', planId=plan, findingId=fid, state='RESOLVED',
+                           recheckObligationId=rid)
+            self.assertEqual(resolved['state'], 'RESOLVED')
+            db.close()
+
     def test_real_source_is_bound_to_review_input(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp) / '.sael' / 'coverage'
