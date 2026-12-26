@@ -3,6 +3,7 @@ import os
 import json
 import re
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 import shutil
 import tempfile
@@ -13,6 +14,9 @@ from document_structure import decompose
 from spec_inventory import inspect
 from atomic_workbench import prepare as prepare_atomic
 from origin_workbench import submit as submit_origin, review_bound as review_origin
+from planner_workbench import make_plan, persist
+from extraction_perspectives import common_library
+from ip_perspective_packs import load_packs
 from requirement_atom_store import Store as AtomicStore
 from source_coverage_build import build, identity_map
 from source_coverage_store import SourceCoverageStore
@@ -50,6 +54,7 @@ class CoverageBrowserTest(unittest.TestCase):
                 store = SourceCoverageStore(db / "source.sqlite3")
                 try:
                     store.save_scope(scope, "test", "fixture")
+                    scope = store.load_scope(scope["coverageScopeId"])
                 finally:
                     store.close()
                 manifest = dict(coverageScopeId=scope["coverageScopeId"], snapshotId=model.snapshot_id,
@@ -93,6 +98,16 @@ class CoverageBrowserTest(unittest.TestCase):
                                    premises=["ORIGIN-BROWSER"], formula=dict(symbol="write"),
                                    derivation=dict(expression="write")),
                               "candidate", "fixture", "derive")
+                with closing(sqlite3.connect(db / "identity.sqlite3")) as identity:
+                    rows = identity.execute("SELECT occurrence_id,content_hash,text FROM occurrences").fetchall()
+                metadata = {oid: dict(occurrenceId=oid, order=i, groupId=oid, digest=digest,
+                                      tokens=max(1, len(body or "") // 3), status="available" if body else "unavailable")
+                            for i, (oid, digest, body) in enumerate(rows)}
+                first = next(e["occurrenceId"] for e in scope["entries"] if e["processingRole"] == "PRIMARY")
+                context_id = next(oid for oid in metadata if oid != first and metadata[oid]["status"] == "available")
+                metadata[first]["requires"] = [dict(occurrenceId=context_id, reason="TERMS", required=True)]
+                meta, shards = make_plan(scope, metadata, None, load_packs(), common_library())
+                persist(db / "plans.sqlite3", meta, shards)
                 self.assertEqual(server.state.signature(model), server.state.stamp,
                                  "derived workbench files must not invalidate the project snapshot")
                 with sync_playwright() as pw:
@@ -234,6 +249,28 @@ class CoverageBrowserTest(unittest.TestCase):
                             origin.locator("tbody tr").filter(has_text="ORIGIN-BROWSER").click()
                             origin.locator("[data-links] path").first.wait_for(state="attached")
                             page.screenshot(path=str(out / "origin-dark.jpg"), type="jpeg", quality=80)
+                        origin.locator("[data-close]").click()
+                        page.get_by_text("仕様漏れ探索", exact=True).click()
+                        page.locator("#ai-planner-open").click()
+                        planner = page.get_by_role("dialog", name="AIタスク計画")
+                        planner.locator("tbody tr").first.click()
+                        planner.locator("[data-primary] button").first.wait_for()
+                        self.assertIn("PRIMARY", planner.locator("[data-source-preview]").inner_text())
+                        if planner.locator("[data-context] button").count():
+                            planner.locator("[data-context] button").first.click()
+                            self.assertIn("SUPPLEMENTARY", planner.locator("[data-source-preview]").inner_text())
+                        if os.environ.get("SAEL_PLANNER_SCREENSHOT_DIR"):
+                            out = Path(os.environ["SAEL_PLANNER_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(out / "planner-dark.jpg"), type="jpeg", quality=80)
+                            planner.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.locator("#ai-planner-open").click()
+                            planner.locator("tbody tr").first.click()
+                            planner.locator("[data-primary] button").first.wait_for()
+                            page.screenshot(path=str(out / "planner-light.jpg"), type="jpeg", quality=80)
                     finally:
                         browser.close()
             finally:

@@ -9,7 +9,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<div style="display:grid;grid-template-columns:1fr 2fr;gap:1rem"><section>'+
     '<div class="decision-scroll"><table><thead><tr><th>タスク</th><th>状態</th></tr></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav></section>'+
-    '<section><h3>主原文と期待義務</h3><pre data-primary></pre><h3>補助文脈</h3><pre data-context></pre>'+
+    '<section><h3>主原文と期待義務</h3><div data-primary></div><h3>補助文脈</h3><div data-context></div>'+
+    '<h3>選択した原文</h3><pre data-source-preview></pre>'+
     '<h3>予算・依存</h3><pre data-budget></pre></section></div>'+
     '<details><summary>分割・統合</summary><p>同じ shard のタスクを選択して差分を確認します。</p>'+
     '<select data-operation><option value="split">分割</option><option value="merge">統合</option></select> '+
@@ -1198,10 +1199,30 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       next=data.nextOffset
       $('[data-page]').textContent=data.total?(offset+1)+'–'+Math.min(offset+50,data.total):'0 件'
       $('[data-next]').disabled=next==null
-      $('[data-primary]').textContent=data.detail?JSON.stringify({obligations:data.detail.obligations,
-        sources:Object.fromEntries(data.detail.obligations.map(o=>[o.sourceRef,data.detail.sources[o.sourceRef]]))},null,2):''
-      $('[data-context]').textContent=data.detail?JSON.stringify(data.detail.supplementary.map(s=>
-        ({...s,source:data.detail.sources[s.occurrenceId]})),null,2):''
+      const primary=$('[data-primary]'), context=$('[data-context]'), preview=$('[data-source-preview]')
+      primary.replaceChildren();context.replaceChildren();preview.textContent=''
+      if(data.detail){
+        const showSource=(id,role,refs)=>{
+          const source=data.detail.sources[id]
+          preview.textContent=[role+' · '+id,JSON.stringify(source?.locator||{},null,2),
+            source?.text??'原文を取得できません。',source?.textTruncated?'原文表示は途中までです。':'',
+            ...refs].filter(Boolean).join('\n')
+        }
+        const groups=new Map()
+        for(const o of data.detail.obligations){
+          if(!groups.has(o.sourceRef))groups.set(o.sourceRef,[])
+          groups.get(o.sourceRef).push(o.reference?.question||o.perspectiveId)
+        }
+        for(const [id,refs] of groups){
+          const b=document.createElement('button');b.textContent='PRIMARY · '+id+' · '+refs.length+' 義務'
+          b.onclick=()=>showSource(id,'PRIMARY',refs);primary.append(b)
+        }
+        for(const s of data.detail.supplementary){
+          const b=document.createElement('button');b.textContent='SUPPLEMENTARY · '+s.occurrenceId+' · '+s.reason
+          b.onclick=()=>showSource(s.occurrenceId,'SUPPLEMENTARY',[s.reason]);context.append(b)
+        }
+        if(groups.size){const [id,refs]=groups.entries().next().value;showSource(id,'PRIMARY',refs)}
+      }
       $('[data-budget]').textContent=data.detail?JSON.stringify({budget:data.detail.task.budget,
         manifest:data.detail.task.budgetManifest,
         dependencies:data.detail.task.dependencies,diagnostics:data.detail.task.diagnostics,
