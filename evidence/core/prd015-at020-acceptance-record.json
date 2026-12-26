@@ -4,11 +4,9 @@
   "acceptance": "AT-020",
   "status": "partial",
   "baseCommit": "0fe100a00d1c48f538300c1bbf6c842d1d08c8d2",
-  "testRunCommit": "a3211afec47d60f2a4297b73ebb0adf460963d8f",
-  "testRunUncommitted": [
-    "tests/test_provider_example.py (stale TaskRequest fixtures for propose_checkpoint_links and review_change_impact fixed; fail-closed test added)"
-  ],
-  "recordCommitNote": "This record is added in the commit that changes it; testRunCommit is the HEAD the tests ran against before that commit.",
+  "testRunCommit": "413fbceb",
+  "testRunUncommitted": [],
+  "recordCommitNote": "This record is changed in the commit that follows testRunCommit; the tests below were re-run on testRunCommit with a clean working tree.",
   "environment": {
     "platform": "Windows-10-10.0.19045-SP0 (Windows 10 Home)",
     "python": "3.10.9",
