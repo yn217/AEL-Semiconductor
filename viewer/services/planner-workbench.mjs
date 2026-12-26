@@ -32,10 +32,72 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<option value="resolve-output">意味的診断のレビュー</option></select> '+
     '<button data-run-apply disabled>操作を実行</button>'+
     '<label>結果 JSON <textarea data-run-payload rows="6" style="width:100%"></textarea></label></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>原文・要求の根拠台帳</summary>'+
+    '<p>実行台帳の確定候補から shard の双方向対応を確認します。引用一致と意味レビューは別に管理します。</p>'+
+    '<label>リンク ID <input data-ev-link></label> <label>意味判定 <select data-ev-status>'+
+    '<option>SUPPORTED</option><option>PARTIALLY_SUPPORTED</option><option>CONTRADICTED</option><option>UNCERTAIN</option>'+
+    '</select></label><button data-ev-preview>台帳差分を確認</button> '+
+    '<button data-ev-review>レビュー差分を確認</button> <button data-ev-save disabled>差分を保存</button>'+
+    '<div style="max-height:18rem;overflow:auto"><table><thead><tr><th>要求・field</th><th>根拠・位置</th><th>意味判定</th></tr></thead>'+
+    '<tbody data-ev-links></tbody></table></div><pre data-ev-quote></pre>'+
+    '<details><summary>原文側の未対応候補</summary><div data-ev-source></div></details>'+
+    '<details><summary>手動 field リンク</summary><textarea data-ev-manual rows="5" style="width:100%"></textarea>'+
+    '<button data-ev-add>リンク差分を確認</button></details>'+
+    '<pre data-ev-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
   let runDigest=null
+  let evidenceRequest=null
+  async function evidenceAction(operation,review=null,save=false,manual=null){
+    try{
+      const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
+      if(!task||!runDigest||!actor||!reason)throw Error('実行台帳の状態取得、担当、理由が必要です')
+      const payload=save?evidenceRequest.payload:(review?{review}:manual?{manual}:null)
+      const op=save?evidenceRequest.operation:operation
+      const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
+        'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshot:snapshot.snapshotId,task,operation:op,actor,reason,shardDigest:runDigest,payload})})
+      const body=await res.json()
+      if(!res.ok)throw Error(body.message||'根拠台帳を取得できません')
+      const d=body.data
+      $('[data-ev-result]').textContent=JSON.stringify(d,null,2)
+      const rows=$('[data-ev-links]');rows.replaceChildren()
+      for(const link of d.links||[]){
+        const tr=document.createElement('tr')
+        for(const value of [link.requirementDraftId+link.fieldPath,link.occurrenceId,link.semanticStatus]){
+          const td=document.createElement('td');td.textContent=value;tr.append(td)
+        }
+        tr.tabIndex=0
+        const select=()=>{$('[data-ev-link]').value=link.linkId
+          $('[data-ev-quote]').textContent=link.linkId+' · '+JSON.stringify(link.locator)+'\n'+link.quote}
+        tr.onclick=select;tr.onkeydown=e=>{if(e.key==='Enter')select()};rows.append(tr)
+      }
+      const sources=$('[data-ev-source]');sources.replaceChildren()
+      for(const sec of d.sourceIndex||[]){
+        const status=(d.sections||[]).find(s=>s.sectionId===sec.sectionId)?.status
+        if(status==='UNMAPPED'||status==='PARTIALLY_LINKED'){
+          const p=document.createElement('p')
+          p.textContent=status+' · '+sec.occurrenceId+' · '+sec.documentRevisionId+' ['+sec.start+','+sec.end+') '+sec.text
+          sources.append(p)
+        }
+      }
+      if(save){evidenceRequest=null;$('[data-ev-save]').disabled=true;return}
+      evidenceRequest={operation:review?'evidence-review':manual?'evidence-link':'evidence-refresh',
+        payload:{...(review?{review}:{}),...(manual?{manual}:{}),previewDigest:d.previewDigest}}
+      $('[data-ev-save]').disabled=false
+    }catch(e){evidenceRequest=null;$('[data-ev-save]').disabled=true;$('[data-ev-result]').textContent=e.message}
+  }
+  $('[data-ev-preview]').onclick=()=>evidenceAction('evidence-preview')
+  $('[data-ev-review]').onclick=()=>evidenceAction('evidence-review-preview',{
+    linkId:$('[data-ev-link]').value.trim(),semanticStatus:$('[data-ev-status]').value})
+  $('[data-ev-add]').onclick=()=>{
+    try{evidenceAction('evidence-link-preview',null,false,JSON.parse($('[data-ev-manual]').value))}
+    catch(e){$('[data-ev-result]').textContent=e.message}
+  }
+  $('[data-ev-manual]').value=JSON.stringify({requirementDraftId:'',fieldPath:'/statement',
+    documentRevisionId:'',occurrenceId:'',start:0,end:0,role:'PRIMARY'},null,2)
+  $('[data-ev-save]').onclick=()=>{if(evidenceRequest)evidenceAction(null,null,true)}
   async function runRead(pkg=false){
     if(!task)return
     const selected=task
@@ -77,6 +139,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   }
   async function load(){
     runDigest=null;$('[data-run-apply]').disabled=true
+    evidenceRequest=null;$('[data-ev-save]').disabled=true
     active?.abort();const controller=active=new AbortController()
     const params=new URLSearchParams({snapshot:snapshot.snapshotId,offset:String(offset),limit:'50'})
     if(task)params.set('task',task)

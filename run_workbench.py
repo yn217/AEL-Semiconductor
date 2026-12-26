@@ -121,6 +121,16 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
+    if operation in ('evidence-preview', 'evidence-refresh', 'evidence-review-preview', 'evidence-review',
+                     'evidence-link-preview', 'evidence-link'):
+        import evidence_workbench
+        ledger = open_shard(root, dg, shard)
+        if ledger is None:
+            raise ValueError('initialize ledger first')
+        try:
+            return evidence_workbench.action(root, snapshot, profile, shard, ledger, operation, actor, reason, payload)
+        finally:
+            ledger.close()
     if operation in ('preview-contract', 'submit-contract'):
         return structured_output(root, snapshot, profile, task_id, operation, actor, reason, dg, shard, payload)
     if operation == 'submit-output':

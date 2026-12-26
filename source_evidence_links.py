@@ -178,6 +178,10 @@ def inspect_link(link, manifest, requirements, current_revisions=None, role_fiel
             link.get('occurrenceId') not in doc.get('occurrences', ()):
         diags.append('L1_SOURCE_OR_OCCURRENCE_MISSING')
         loc = 'INVALID'
+    elif locator.get('textView') == 'OCCURRENCE' and link.get('occurrenceDigest') != \
+            doc.get('occurrenceDigests', {}).get(link.get('occurrenceId')):
+        diags.append('L2_OCCURRENCE_DIGEST_MISMATCH')
+        loc = 'INVALID'
     elif current_revisions and current_revisions.get(link['sourceId']) not in (None, link['documentRevisionId']):
         diags.append('L2_REVISION_SUPERSEDED')
         loc = 'STALE'
@@ -194,7 +198,8 @@ def inspect_link(link, manifest, requirements, current_revisions=None, role_fiel
             if loc == 'VERIFIED':
                 recognition = 'UNRECOGNIZED' if locator.get('kind') in REGION_KINDS else 'NOT_APPLICABLE'
     else:
-        text = doc.get('text', '')
+        text = (doc.get('occurrenceTexts', {}).get(link.get('occurrenceId'), '')
+                if locator.get('textView') == 'OCCURRENCE' else doc.get('text', ''))
         s, e = locator.get('start'), locator.get('end')
         if (locator.get('offsetUnit') != 'UNICODE_CODE_POINT' or type(s) is not int
                 or type(e) is not int or not 0 <= s < e <= len(text)):
@@ -342,7 +347,8 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
         if conflict:
             status = 'CONFLICT'
         elif spans:
-            status = 'EXTRACTED'
+            status = ('PARTIALLY_LINKED' if sec.get('granularity') == 'SENTENCE_CANDIDATE' and covered < length
+                      else 'EXTRACTED')
         else:
             status = sec.get('disposition') or 'UNMAPPED'
         section_rows.append(dict(sectionId=sec['sectionId'], status=status, linkIds=hits,
@@ -401,6 +407,7 @@ def build_ledger(links, manifest, requirements, sections, current_revisions=None
         reviewObligations=review_obligations(links, results),
         l5Configured=role_field_map is not None,
         unmappedSections=[r['sectionId'] for r in section_rows if r['status'] == 'UNMAPPED'],
+        partiallyLinkedSections=[r['sectionId'] for r in section_rows if r['status'] == 'PARTIALLY_LINKED'],
         metrics=metrics)
 
 

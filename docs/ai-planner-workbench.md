@@ -86,3 +86,16 @@ NO_REQUIREMENT と NOT_APPLICABLE は scopeChecked に原文 locatorRef を指�
 Schema は contracts/schemas/ai-structured-stream-candidate.schema.json と参照先の
 ai-structured-output-candidate.schema.json。参照はローカルに限定する。
 構造受理は意味レビュー完了を示さない。
+
+## SEC-014 原文・要求の根拠台帳
+
+実行台帳の選択タスクで状態を取得し、担当と理由を入力して「原文・要求の根拠台帳」を開く。
+確定済み構造化候補からリンクを投影し、差分プレビュー後に保存する。
+引用は原文の occurrence 内 Unicode code point 半開区間として検査する。
+同一引用が複数ある場合は自動選択しない。文境界は候補であり、原文節の分母は暫定とする。
+表・図などの元 locator は原文索引に保持する。画像の意味認識は未確定とする。
+
+手動 field リンクは requirementDraftId、fieldPath、documentRevisionId、occurrenceId、
+start、end、role を指定してプレビューする。位置は occurrence 内の半開区間。
+意味判定はリンク選択後に担当・理由とともに差分を確認して保存する。
+引用一致、位置検査、意味支持、原文側の未対応・部分対応を別表示する。

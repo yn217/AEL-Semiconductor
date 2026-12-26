@@ -18,11 +18,11 @@ CREATE TABLE IF NOT EXISTS history(seq INTEGER PRIMARY KEY AUTOINCREMENT, versio
 """
 
 
-class VersionConflict(Exception):
+class VersionConflict(ValueError):
     pass
 
 
-class PreviewMismatch(Exception):
+class PreviewMismatch(ValueError):
     pass
 
 
@@ -78,7 +78,10 @@ class EvidenceStore:
         missing = [l.get('linkId') for l in links if not l.get('linkId')]
         if missing:
             raise ValueError('every link needs a linkId assigned by the caller, not by AI')
+        self.db.execute('BEGIN IMMEDIATE')
         with self.db:
+            if self.version() != expected_version:
+                raise VersionConflict('store changed during preview')
             self.db.execute('DELETE FROM evidence_link')
             self.db.execute('DELETE FROM diagnostic')
             self.db.execute('DELETE FROM review_obligation')
