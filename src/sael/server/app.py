@@ -3334,9 +3334,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid atomic query")
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/ip-perspective-workbench":
-            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=5)
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=7)
             params = dict(pairs)
-            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "ipScope", "offset", "limit"}:
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "ipScope", "offset", "limit", "pack", "unassignedOffset"}:
                 return self.error(400, "Invalid IP perspective query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
@@ -3344,7 +3344,8 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 data = ip_perspective_view.workbench_page(self.state.project, params["snapshot"],
                     self.state.versions[0].profile, params.get("scope"), params.get("ipScope"),
-                    int(params.get("offset", "0")), int(params.get("limit", "50")))
+                    int(params.get("offset", "0")), int(params.get("limit", "50")), params.get("pack"),
+                    int(params.get("unassignedOffset", "0")))
             except KeyError:
                 return self.error(404, "IP scope unavailable")
             except ValueError:
@@ -5968,8 +5969,8 @@ class Handler(BaseHTTPRequestHandler):
                         data = perspective_workbench.request_requeue(self.state.project, current.snapshot_id,
                             current.profile, body["scope"], body["generation"], body["occurrence"],
                             body["perspective"], body["actor"], body["reason"])
-                    except (KeyError, ValueError, OSError):
-                        return self.error(409, "Requeue scope changed or request invalid")
+                    except (KeyError, ValueError, OSError) as exc:
+                        return self.error(409, "Requeue request invalid: " + str(exc))
                 return self.send(encode(dict(snapshotId=current.snapshot_id, data=data)))
             if self.path == "/api/v1/source-identity-review":
                 import source_identity_view

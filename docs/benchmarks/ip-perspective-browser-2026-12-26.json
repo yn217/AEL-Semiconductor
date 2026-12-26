@@ -1,0 +1,7 @@
+{
+  "command": "python -B tests/benchmark_ip_perspective_browser.py",
+  "platform": "Windows-10-10.0.19045-SP0, Python 3.10.9, headless Edge",
+  "method": "2000 synthetic PDF pages, 50 elements per page, 20 confirmed DMA+AXI+CDC scopes. Browser startup excluded. RSS is Python process peak and excludes browser processes.",
+  "before": {"saveSeconds":10.531,"firstSeconds":3.402,"filterSeconds":3.624,"nextSeconds":3.095,"pythonPeakRssBytes":291332096},
+  "afterScopedCache": {"saveSeconds":10.483,"firstSeconds":2.721,"filterSeconds":1.003,"nextSeconds":1.056,"pythonPeakRssBytes":291119104}
+}

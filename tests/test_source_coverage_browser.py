@@ -1,5 +1,7 @@
 """Opt-in browser check for coverage detail to original source navigation."""
 import os
+import json
+import re
 from pathlib import Path
 import shutil
 import tempfile
@@ -46,6 +48,12 @@ class CoverageBrowserTest(unittest.TestCase):
                     store.save_scope(scope, "test", "fixture")
                 finally:
                     store.close()
+                manifest = dict(coverageScopeId=scope["coverageScopeId"], snapshotId=model.snapshot_id,
+                    profileId=model.profile, decompositionDigest=scope["decompositionDigest"],
+                    scopes=[dict(scopeId="fifo", status="confirmed", confirmedBy="reviewer",
+                                 ipKinds=["fifo"], profiles=["sync"],
+                                 occurrences=[e["occurrenceId"] for e in scope["entries"][:-1]])])
+                (db / "ip-scopes.json").write_text(json.dumps(manifest), encoding="utf8")
                 with sync_playwright() as pw:
                     browser = pw.chromium.launch(channel="msedge", headless=True)
                     try:
@@ -104,7 +112,9 @@ class CoverageBrowserTest(unittest.TestCase):
                         form.get_by_placeholder("確認者").fill("reviewer")
                         form.get_by_placeholder("再投入理由").fill("Inspect source again")
                         form.get_by_role("button", name="再投入を登録").click()
-                        form.get_by_text("再投入待ちを登録しました", exact=False).wait_for()
+                        status = form.locator("span").filter(has_text=re.compile(r".+"))
+                        status.wait_for()
+                        self.assertIn("再投入待ちを登録しました", status.inner_text())
                         if os.environ.get("SAEL_SCREENSHOT_DIR"):
                             page.screenshot(path=str(out / "perspective-light.jpg"), type="jpeg", quality=80)
                             perspective.locator("[data-close]").click()
@@ -116,6 +126,32 @@ class CoverageBrowserTest(unittest.TestCase):
                             perspective.get_by_role("heading", name="質問", exact=True).wait_for()
                             page.screenshot(path=str(out / "perspective-dark.jpg"), type="jpeg", quality=80)
                         perspective.get_by_role("button", name="原文マップへ").click()
+                        source.locator("[data-original] div").first.wait_for()
+                        source.locator("[data-close]").click()
+                        page.locator("#ip-perspective-open").wait_for(state="attached")
+                        page.get_by_text("仕様漏れ探索", exact=True).click()
+                        page.locator("#ip-perspective-open").click()
+                        ip = page.get_by_role("dialog", name="IP別抽出観点")
+                        ip.locator("[data-pack] option[value='IP-FIFO']").wait_for(state="attached")
+                        ip.locator("[data-issues]").click()
+                        ip.locator("[data-unassigned] button").first.wait_for()
+                        ip.locator("[data-issues]").click()
+                        ip.locator("[data-pack]").select_option("IP-FIFO")
+                        ip.locator("tbody tr").filter(has_text="IP-FIFO").first.click()
+                        if os.environ.get("SAEL_IP_SCREENSHOT_DIR"):
+                            out = Path(os.environ["SAEL_IP_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(out / "ip-perspective-dark.jpg"), type="jpeg", quality=80)
+                            ip.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.locator("#ip-perspective-open").click()
+                            ip.locator("[data-pack] option[value='IP-FIFO']").wait_for(state="attached")
+                            ip.locator("[data-pack]").select_option("IP-FIFO")
+                            ip.locator("tbody tr").filter(has_text="IP-FIFO").first.click()
+                            page.screenshot(path=str(out / "ip-perspective-light.jpg"), type="jpeg", quality=80)
+                        ip.get_by_role("button", name="原文マップへ").click()
                         source.locator("[data-original] div").first.wait_for()
                     finally:
                         browser.close()

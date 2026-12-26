@@ -6,15 +6,16 @@ import sqlite3
 import extraction_perspectives as common
 import ip_perspective_packs as packs_model
 from source_coverage_ledger import _digest
-from source_coverage_store import SourceCoverageStore
 
 
 def binding(scope, manifest, packs):
     return (scope['coverageScopeId'], scope['generation'], _digest(manifest), _digest(packs))
 
 
-def build_page(scope, manifest, packs, *, ip_scope=None, offset=0, limit=50, db=None):
-    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100:
+def build_page(scope, manifest, packs, *, ip_scope=None, pack_id=None, offset=0, limit=50,
+               db=None, common_db=None, unassigned_offset=0):
+    if (type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 100
+            or type(unassigned_offset) is not int or unassigned_offset < 0):
         raise ValueError('invalid page')
     if (manifest.get('coverageScopeId') != scope['coverageScopeId'] or
             manifest.get('snapshotId') != scope['snapshotId'] or
@@ -37,18 +38,35 @@ def build_page(scope, manifest, packs, *, ip_scope=None, offset=0, limit=50, db=
         if item['status'] == 'confirmed':
             assigned.update(occurrences)
     unassigned = sorted(set(source) - assigned)
-    common_ids = [p['perspectiveId'] for p in common.active_perspectives(common.common_library())]
+    library = common.common_library()
+    if common_db is not None:
+        selected_library = common_db.execute('SELECT body FROM selections JOIN libraries USING(scope,generation,digest) '
+            'WHERE scope=? AND generation=?', (scope['coverageScopeId'], scope['generation'])).fetchone()
+        if selected_library:
+            library = json.loads(selected_library[0])
+    common_perspectives = common.active_perspectives(library)
+    common_ids = [p['perspectiveId'] for p in common_perspectives]
+    common_revisions = {p['perspectiveId']: p['revision'] for p in common_perspectives}
     questions = {('COMMON', p['perspectiveId']): p['question']
-                 for p in common.active_perspectives(common.common_library())}
+                 for p in common_perspectives}
     for pack in packs.values():
         questions.update({(pack['packId'], p['id']): p['question'] for p in pack['perspectives']})
     plans = []
     for item in scopes:
         rows, exclusions = packs_model.scope_plan(item, packs, common_ids)
+        for row in rows:
+            if row['packId'] == 'COMMON':
+                row['revision'] = common_revisions[row['perspectiveId']]
         plans.append((item, rows, exclusions))
     selected = [p for p in plans if not ip_scope or p[0]['scopeId'] == ip_scope]
     if ip_scope and not selected:
         raise KeyError('unknown IP scope')
+    available_packs = sorted({r['packId'] for _, rows, _ in plans for r in rows})
+    if pack_id:
+        if pack_id not in available_packs:
+            raise ValueError('unknown pack')
+        selected = [(s, [r for r in rows if r['packId'] == pack_id], ex) for s, rows, ex in selected]
+    common_digest = common.library_digest(library)
     total = sum(len(item['occurrences']) * len(rows) for item, rows, _ in selected)
     key = binding(scope, manifest, packs) if db is not None else None
     items, position = [], 0
@@ -60,7 +78,13 @@ def build_page(scope, manifest, packs, *, ip_scope=None, offset=0, limit=50, db=
             occurrence = item['occurrences'][index // width]
             row = rows[index % width]
             result = None
-            if db is not None:
+            if row['packId'] == 'COMMON' and common_db is not None:
+                stored = common_db.execute('SELECT body FROM results WHERE scope=? AND generation=? AND library=? '
+                    'AND occurrence=? AND perspective=? AND revision=? ORDER BY attempt DESC LIMIT 1',
+                    (scope['coverageScopeId'], scope['generation'], common_digest, occurrence,
+                     row['perspectiveId'], row['revision'])).fetchone()
+                result = json.loads(stored[0]) if stored else None
+            elif db is not None and row['packId'] != 'COMMON':
                 stored = db.execute('SELECT body FROM results WHERE coverage=? AND generation=? AND manifest=? '
                     'AND packs=? AND ip_scope=? AND occurrence=? AND pack=? AND revision=? AND perspective=? '
                     'ORDER BY attempt DESC LIMIT 1',
@@ -74,42 +98,50 @@ def build_page(scope, manifest, packs, *, ip_scope=None, offset=0, limit=50, db=
     if db is not None:
         stored = db.execute('SELECT body FROM summaries WHERE coverage=? AND generation=? AND manifest=? AND packs=?', key).fetchone()
         summary = json.loads(stored[0]) if stored else None
-    return dict(items=items, total=total, summary=summary, nextOffset=offset + limit if offset + limit < total else None,
+    return dict(items=items, total=total, summary=summary, packs=available_packs,
+                nextOffset=offset + limit if offset + limit < total else None,
                 scopes=[dict(id=s['scopeId'], parent=s.get('parent'), status=s['status'],
                              ipKinds=s.get('ipKinds', []), packs=sorted({r['packId'] for r in rows}))
                         for s, rows, _ in plans],
                 expected=packs_model.obligation_count(scopes, packs, common_ids),
-                issues=issues, unassignedCount=len(unassigned), unassigned=unassigned[:limit],
+                issues=issues, unassignedCount=len(unassigned), unassigned=unassigned[unassigned_offset:unassigned_offset+limit],
+                unassignedOffset=unassigned_offset,
+                nextUnassignedOffset=unassigned_offset+limit if unassigned_offset+limit < len(unassigned) else None,
                 exclusions=[e for _, _, excluded in plans for e in excluded])
 
 
-def workbench_page(root, snapshot, profile, coverage_scope=None, ip_scope=None, offset=0, limit=50):
+def workbench_page(root, snapshot, profile, coverage_scope=None, ip_scope=None, offset=0, limit=50,
+                   pack_id=None, unassigned_offset=0):
     import security_confidentiality
     path = security_confidentiality.check_relative_path(root, '.sael/coverage/source.sqlite3')
     for suffix in ('-wal', '-shm'):
         security_confidentiality.check_relative_path(root, '.sael/coverage/source.sqlite3' + suffix)
     manifest_path = security_confidentiality.check_relative_path(root, '.sael/coverage/ip-scopes.json')
     result_path = security_confidentiality.check_relative_path(root, '.sael/coverage/ip-perspectives.sqlite3')
+    common_path = security_confidentiality.check_relative_path(root, '.sael/coverage/perspectives.sqlite3')
     for suffix in ('-wal', '-shm'):
         security_confidentiality.check_relative_path(root, '.sael/coverage/ip-perspectives.sqlite3' + suffix)
+        security_confidentiality.check_relative_path(root, '.sael/coverage/perspectives.sqlite3' + suffix)
     if not path.exists() or not manifest_path.exists():
         return dict(available=False, scopes=[])
     manifest = json.loads(Path(manifest_path).read_text(encoding='utf8'))
-    store = SourceCoverageStore(path, readonly=True)
-    db = None
+    import readonly_scope_cache
+    db = common_db = None
     try:
-        scopes = store.list_scopes(snapshot, profile)
-        if not coverage_scope or not any(s['scopeId'] == coverage_scope for s in scopes):
+        scopes, scope = readonly_scope_cache.current_scope(root, snapshot, profile, coverage_scope)
+        if not coverage_scope:
             return dict(available=True, scopes=scopes)
-        scope = store.load_scope(coverage_scope)
-        if scope['snapshotId'] != snapshot or scope['profileId'] != profile:
-            raise KeyError('scope changed')
         packs = packs_model.load_packs()
         if result_path.exists():
             db = sqlite3.connect(result_path.resolve().as_uri() + '?mode=ro', uri=True)
+        if common_path.exists():
+            common_db = sqlite3.connect(common_path.resolve().as_uri() + '?mode=ro', uri=True)
         return dict(available=True, coverageScopes=scopes,
-                    **build_page(scope, manifest, packs, ip_scope=ip_scope, offset=offset, limit=limit, db=db))
+                    **build_page(scope, manifest, packs, ip_scope=ip_scope, pack_id=pack_id,
+                                 offset=offset, limit=limit, db=db, common_db=common_db,
+                                 unassigned_offset=unassigned_offset))
     finally:
         if db:
             db.close()
-        store.close()
+        if common_db:
+            common_db.close()
