@@ -170,6 +170,21 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<textarea data-fnd-command rows="12" style="width:100%" placeholder="JSON command"></textarea> '+
     '<button data-fnd-source>検出元を確認</button> <button data-fnd-preview>変更確認</button> <button data-fnd-apply disabled>適用</button>'+
     '<pre data-fnd-result></pre></section></div></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>多軸カバレッジ</summary>'+
+    '<p>期待集合と処理・定義・承認・到達・PASS を個別に集計します。</p>'+
+    '<button data-cov-catalog>分類取得</button> <select data-cov-family></select> <select data-cov-axis></select> '+
+    '<label>上流集合の指定 <textarea data-cov-selection rows="3" style="width:100%">{}</textarea></label>'+
+    '<button data-cov-start>集計開始</button> <button data-cov-step>次のチャンク</button> '+
+    '<button data-cov-cancel>中断</button> <button data-cov-resume>再開</button> <button data-cov-refresh>差分更新</button> '+
+    '<input data-cov-id placeholder="Snapshot ID" style="width:23rem"> '+
+    '<select data-cov-view><option>remaining</option><option>numerator</option><option>denominator</option><option>excluded</option><option>unapproved</option></select> '+
+    '<input data-cov-offset type="number" min="0" value="0" style="width:5rem"> '+
+    '<button data-cov-page>義務一覧</button> <button data-cov-groups>階層集計</button> '+
+    '<button data-cov-verify>全件照合</button> <input data-cov-other placeholder="比較 Snapshot ID" style="width:16rem"> '+
+    '<button data-cov-history>履歴</button> <input data-cov-binding placeholder="旧 binding" style="width:16rem"> '+
+    '<button data-cov-compare>版比較</button>'+
+    '<p data-cov-status role="status"></p><div style="max-height:22rem;overflow:auto"><table><thead><tr><th>ID</th><th>処理</th><th>定義</th><th>承認</th><th>参照</th></tr></thead><tbody data-cov-rows></tbody></table></div>'+
+    '<pre data-cov-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -189,6 +204,41 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const body=await res.json();if(!res.ok)throw Error(body.message||'グラフ処理に失敗しました')
     return body.data
   }
+  const covId=()=> $('[data-cov-id]').value.trim()
+  function covRun(selector,fn){$(selector).onclick=async()=>{try{await fn()}catch(e){$('[data-cov-status]').textContent=e.message}}}
+  function covShow(r){
+    if(r.snapshotId)$('[data-cov-id]').value=r.snapshotId
+    $('[data-cov-status]').textContent=`${r.status||'集計'} · ${r.state||''} · ${r.cursor??''} / ${r.total??'不明'}`
+    $('[data-cov-result]').textContent=JSON.stringify(r.stats||r.whole||r,null,2)
+  }
+  covRun('[data-cov-catalog]',async()=>{
+    const r=await graphRequest('coverage-catalog',{})
+    const family=$('[data-cov-family]'),axis=$('[data-cov-axis]');family.replaceChildren();axis.replaceChildren()
+    for(const f of r.families)family.add(new Option(f.id+' '+f.name,f.id))
+    for(const a of r.axes)axis.add(new Option(a,a))
+  })
+  covRun('[data-cov-start]',async()=>covShow(await graphRequest('coverage-start',{
+    family:$('[data-cov-family]').value,axis:$('[data-cov-axis]').value,
+    selection:JSON.parse($('[data-cov-selection]').value)})))
+  for(const [selector,op] of [['[data-cov-step]','coverage-advance'],['[data-cov-cancel]','coverage-cancel'],
+    ['[data-cov-resume]','coverage-resume'],['[data-cov-refresh]','coverage-refresh']])
+    covRun(selector,async()=>covShow(await graphRequest(op,{snapshotId:covId()})))
+  covRun('[data-cov-page]',async()=>{
+    const r=await graphRequest('coverage-page',{snapshotId:covId(),view:$('[data-cov-view]').value,
+      offset:Number($('[data-cov-offset]').value),axis:$('[data-cov-axis]').value,
+      historyBinding:$('[data-cov-binding]').value.trim()||undefined})
+    covShow(r);const body=$('[data-cov-rows]');body.replaceChildren()
+    for(const x of r.items){const tr=document.createElement('tr')
+      for(const v of [x.id,x.processed,x.defined,x.approved,x.refs.join(', ')]){const td=document.createElement('td');td.textContent=String(v);tr.append(td)}
+      body.append(tr)
+    }
+  })
+  covRun('[data-cov-groups]',async()=>covShow(await graphRequest('coverage-groups',{
+    snapshotId:covId(),offset:Number($('[data-cov-offset]').value)})))
+  covRun('[data-cov-verify]',async()=>covShow(await graphRequest('coverage-verify',{snapshotId:covId()})))
+  covRun('[data-cov-history]',async()=>covShow(await graphRequest('coverage-history',{})))
+  covRun('[data-cov-compare]',async()=>covShow(await graphRequest('coverage-compare',{
+    snapshotId:covId(),otherSnapshotId:$('[data-cov-other]').value.trim(),otherBinding:$('[data-cov-binding]').value.trim()||undefined})))
   let fndCommand=null,fndToken=null,fndHistoryNext=null
   function fndRun(selector,fn){$(selector).onclick=async()=>{try{await fn()}catch(e){$('[data-fnd-result]').textContent=e.message}}}
   const fndShow=r=>$('[data-fnd-result]').textContent=JSON.stringify(r,null,2)
