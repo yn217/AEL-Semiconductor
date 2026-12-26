@@ -3450,11 +3450,24 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     title.textContent='実行証跡 · '+(labels[data.state]||data.state)
     container.dataset.evidenceKey=[pattern,checkpoint].join('/')
     container.replaceChildren(title)
+    const pageSummary=document.createElement('p')
+    const failures=data.items.filter(item=>item.status==='fail')
+    pageSummary.textContent='表示ページ · FAIL 記録 '+failures.length+' 件 · 版と実行結果は個別に確認してください。'
+    container.append(pageSummary)
+    const filter=document.createElement('button');filter.type='button';filter.textContent='表示ページの FAIL のみ'
+    filter.setAttribute('aria-pressed','false');container.append(filter)
+    const evidenceRows=[]
     for(const item of data.items){
       const row=document.createElement('p')
       row.textContent=item.runId+' · '+(freshness[item.freshness]||item.freshness)+' · '+
         (labels[item.status]||item.status)+' · '+(commandChecks[item.commandCheck]||'コマンド未照合')+' · '+item.reason
       row.title='コマンド記録の内容を照合します。実行主体や実行事実の認証は行いません。'
+      if(item.status==='fail'){
+        const note=document.createElement('small')
+        note.textContent=item.freshness==='current'?' · 現行版の FAIL 記録。原因は未確定。':
+          ' · 旧版または未確認の FAIL 記録。現行版の失敗判定には使用しません。'
+        row.append(note)
+      }
       const artifact=db.get(item.artifactId)
       if(artifact?.kind==='Artifact'&&artifact.artifactKind==='log'&&/\.(log|txt|json|jsonl|csv|out)$/i.test(artifact.path)){
         const open=document.createElement('button');open.textContent='証跡原文 · '+artifact.path
@@ -3466,6 +3479,12 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
         row.append(' ',open)
       }
       container.append(row)
+      evidenceRows.push({row,status:item.status})
+    }
+    filter.onclick=()=>{
+      const active=filter.getAttribute('aria-pressed')!=='true'
+      filter.setAttribute('aria-pressed',String(active))
+      for(const entry of evidenceRows)entry.row.hidden=active&&entry.status!=='fail'
     }
     if(data.total>20){
       for(const [label,next] of [['前へ',start-20],['次へ',start+20]]){
