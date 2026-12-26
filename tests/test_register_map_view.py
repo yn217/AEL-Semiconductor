@@ -15,6 +15,15 @@ def block(**kw):
 
 
 class View(unittest.TestCase):
+    def test_oversized_and_overlapping_arrays_are_reported(self):
+        b = block()
+        b["registers"] = [dict(STATUS, count=rmv.MAX_ADDRESS_ROWS + 1, strideBytes=4)]
+        v = rmv.build_register_map_view(b)
+        self.assertFalse(v["complete"])
+        self.assertEqual((v["rows"], v["diagnostics"][0]["code"]), ([], "ADDRESS_ROW_LIMIT"))
+        b["registers"] = [dict(STATUS, count=2, strideBytes=2)]
+        self.assertIn("ARRAY_ADDRESS_OVERLAP", [d["code"] for d in rmv.build_register_map_view(b)["diagnostics"]])
+
     def test_address_table_and_msb_left_band(self):
         v = rmv.build_register_map_view(block())
         self.assertEqual(v["rows"][0]["address"], 0x1010)

@@ -7,6 +7,7 @@ value and the actual value are kept apart and are never copied into each other.
 import csr_model
 
 LINK_KINDS = ("rtl", "ral", "fw", "spec")
+MAX_ADDRESS_ROWS = 4096
 
 
 def _int(v):
@@ -116,6 +117,14 @@ def build_register_map_view(block, profile=None, radix="hex"):
             diagnostics.append(dict(code="STRIDE_UNKNOWN", registerId=reg["id"]))
             continue
         size = (width + 7) // 8
+        if reg["id"] in registers:
+            diagnostics.append(dict(code="DUPLICATE_REGISTER_ID", registerId=reg["id"]))
+            continue
+        if count > 1 and stride < size:
+            diagnostics.append(dict(code="ARRAY_ADDRESS_OVERLAP", registerId=reg["id"]))
+        if count > MAX_ADDRESS_ROWS - len(rows):
+            diagnostics.append(dict(code="ADDRESS_ROW_LIMIT", registerId=reg["id"], count=count))
+            continue
         registers[reg["id"]] = _register(reg)
         for i in range(count):
             addr = block["baseBytes"] + off + i * (stride or 0)
@@ -127,5 +136,6 @@ def build_register_map_view(block, profile=None, radix="hex"):
                     diagnostics.append(dict(code="DECLARED_ALIAS" if alias else "ADDRESS_OVERLAP", registerId=reg["id"], other=oid))
             spans.append((reg["id"], addr, addr + size))
     rows.sort(key=lambda r: (r["address"], r["registerId"]))
-    return dict(status="ok", blockId=block.get("id"), snapshot=block.get("snapshot"), profile=block.get("profile"),
+    return dict(status="ok", complete=not any(d["code"] == "ADDRESS_ROW_LIMIT" for d in diagnostics),
+                blockId=block.get("id"), snapshot=block.get("snapshot"), profile=block.get("profile"),
                 radix=radix, rows=rows, registers=registers, diagnostics=diagnostics)
