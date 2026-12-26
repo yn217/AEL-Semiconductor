@@ -48,6 +48,17 @@ class GapRefutation(unittest.TestCase):
     def test_wrong_observable_does_not_cover(self):
         r = refute(obligation(), [cp(all12(), observable="wr_accept")])
         self.assertEqual(len(r["witnesses"]), 12)
+        self.assertEqual(r["checkpointReview"][0]["mismatchedFields"], ["observable"])
+        self.assertFalse(r["checkpointReview"][0]["includedInCoverage"])
+        self.assertEqual(r["sourceRefs"], ["ANC-REQ-007"])
+
+    def test_checker_and_expected_reference_are_independent_of_generation(self):
+        ob = obligation()
+        ob["requiredCheckpoint"] = dict(REQ, checkerRef="CHK-1", expectedRef="SPEC-1")
+        wrong = cp(all12(), checkerRef="CHK-2", expectedRef="SPEC-1")
+        r = refute(ob, [wrong])
+        self.assertEqual(len(r["witnesses"]), 12)
+        self.assertEqual(r["checkpointReview"][0]["mismatchedFields"], ["checkerRef"])
 
     def test_tbd_expectation_goes_to_spec_queue(self):
         ob = obligation()

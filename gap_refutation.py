@@ -32,8 +32,13 @@ def refute(obligation, checkpoints, *, bound=10000):
                     scope=dict(bound=bound, size=0))
     required = obligation["requiredCheckpoint"]
     covered, unapproved = set(), set()
+    checkpoint_review = []
     for cp in checkpoints:
-        if all(cp.get(k) == v for k, v in required.items()):
+        mismatches = sorted(k for k, v in required.items() if cp.get(k) != v)
+        checkpoint_review.append(dict(checkpointRef=cp["id"], status=cp["status"],
+                                      mismatchedFields=mismatches,
+                                      includedInCoverage=not mismatches and cp["status"] == "approved"))
+        if not mismatches:
             target = covered if cp["status"] == "approved" else unapproved
             target.update(_key(a, variables) for a in cp["assignments"])
     witnesses, queue = [], []
@@ -54,8 +59,9 @@ def refute(obligation, checkpoints, *, bound=10000):
                                   mappingUnresolved=key in unapproved,
                                   limitations=["candidate_only", "reachability_not_checked"]))
     return dict(obligationRef=obligation["id"], engineVersion=ENGINE_VERSION,
-                solverStatus="sat" if witnesses else "unsat",
+                solverStatus="sat" if witnesses or queue else "unsat",
                 verdict="candidates" if witnesses or queue else "no_candidate_in_scope",
-                witnesses=witnesses, queue=queue, scope=dict(bound=bound, size=len(legal)),
+                    witnesses=witnesses, queue=queue, checkpointReview=checkpoint_review,
+                    sourceRefs=obligation["sourceRefs"], scope=dict(bound=bound, size=len(legal)),
                 generator="deterministic_enumeration", judgment="candidate_unapproved",
                 limitations=["scoped_only", "not_a_completeness_proof"])
