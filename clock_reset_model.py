@@ -1,5 +1,6 @@
 """Loader/validator for the docs/40 8.1 clock/reset data types (candidate; undetermined values stay 'unknown')."""
 import json
+from copy import deepcopy
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -24,6 +25,12 @@ def load_clock_reset_records(records, snapshot_id, profile_id):
         rid = r.get("id") if is_obj else None
         errs = [e.message for e in _v().iter_errors(r)] if is_obj else ["not an object"]
         if not errs:
+            stage_key = {"ResetDomain": "syncStages", "CrossingIntent": "stages"}.get(r["kind"])
+            if stage_key:
+                stages = r[stage_key]
+                minimum = 1 if r["kind"] == "ResetDomain" else 0
+                if stages != UNKNOWN and (type(stages) is not int or stages < minimum):
+                    errs.append(f"{stage_key} must be an integer >= {minimum} or unknown")
             if r["snapshotId"] != snapshot_id:
                 errs.append("snapshot mismatch")
             if r["profileId"] != profile_id:
@@ -34,7 +41,7 @@ def load_clock_reset_records(records, snapshot_id, profile_id):
             rejected.append({"id": rid, "errors": errs})
         else:
             seen.add(rid)
-            accepted.append(r)
+            accepted.append(deepcopy(r))
     return {"records": accepted, "rejected": rejected}
 
 

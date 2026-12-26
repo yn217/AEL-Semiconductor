@@ -25,6 +25,16 @@ def load(rs, s="S1", p="default"):
 
 
 class ClockResetModelTest(unittest.TestCase):
+    def test_stage_values_and_input_isolation(self):
+        reset = copy.deepcopy(GOOD['ResetDomain'])
+        for invalid in (0, -1, True, '2'):
+            reset['syncStages'] = invalid
+            self.assertEqual(len(load([reset])['rejected']), 1)
+        reset['syncStages'] = 'unknown'
+        result = load([reset])['records'][0]
+        reset['targetClockRefs'].append('clk_b')
+        self.assertEqual(result['targetClockRefs'], ['clk_a'])
+
     def test_all_four_types_load(self):
         out = load(list(GOOD.values()))
         self.assertEqual(len(out["records"]), 4)
