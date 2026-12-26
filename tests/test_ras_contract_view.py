@@ -32,6 +32,12 @@ def statuses(item):
 
 
 class ReadView(unittest.TestCase):
+    def test_duplicate_protection_is_ambiguous_and_stale_class_is_unknown(self):
+        item = rv.read_view(S, P, [prot(), prot(guaranteedCorrection=0), fault()])["injections"][0]
+        self.assertEqual(item["findings"][0]["code"], "TARGET_PROTECTION_AMBIGUOUS")
+        item = rv.read_view(S, P, [prot(snapshotId="old"), fault()])["injections"][0]
+        self.assertEqual((item["stale"], item["expectedClass"]), (True, "unknown"))
+
     def test_injection_row_matches_stated_bits_and_everything_else_is_unknown(self):
         v = rv.read_view(S, P, [prot(), fault()])
         self.assertEqual((v["status"], v["controls"], len(v["injections"])), ("ok", [], 1))

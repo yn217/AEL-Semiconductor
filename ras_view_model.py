@@ -16,13 +16,23 @@ def _usable(record):
 
 def read_view(snapshot_id, profile_id, records):
     records = [r for r in records if _usable(r)]
-    protections = {r["id"]: r for r in records if r.get("kind") == "Protection"}
+    protections, ambiguous = {}, set()
+    for r in records:
+        if r.get("kind") == "Protection":
+            if r["id"] in protections:
+                ambiguous.add(r["id"])
+            protections[r["id"]] = r
     faults = [r for r in records if r.get("kind") == "FaultInjection"]
     if not protections and not faults:
         return dict(snapshotId=snapshot_id, profileId=profile_id, status="unknown",
                     reason="Protection/FaultInjection records are not stated", controls=[], injections=[])
     controls, injections = [], []
     for fault in faults:
+        if fault.get("targetRef") in ambiguous:
+            injections.append(dict(id=fault["id"], run="injection", targetRef=fault.get("targetRef"), weight=None,
+                                   expectedClass="unknown", stale=False, rows=[],
+                                   findings=[dict(code="TARGET_PROTECTION_AMBIGUOUS")]))
+            continue
         protection = protections.get(fault.get("targetRef"))
         if protection is None:
             injections.append(dict(id=fault["id"], run="injection", targetRef=fault.get("targetRef"), weight=None,
@@ -39,6 +49,7 @@ def read_view(snapshot_id, profile_id, records):
         item["id"] = fault["id"]
         if protection.get("snapshotId") != snapshot_id or protection.get("profileId") != profile_id:
             item["stale"] = True
+            item["expectedClass"] = "unknown"
             for row in item["rows"]:
                 row["status"] = "unknown"
         (controls if item["run"] == "control" else injections).append(item)
