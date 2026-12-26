@@ -8,7 +8,7 @@
 - 関連受入: AT-001, AT-002, AT-004, AT-006, AT-007
 - 監査時HEAD: 8ed81e3
 - 作業開始時HEAD: 01c9379b
-- 変更コミット: この文書を含むコミット（コミット自身のハッシュはコミットメッセージに記載）
+- 試験実行時HEAD: da6fd30（作業ツリーには `tests/test_browse_http.py` の逆引き試験修正を含む。この文書を含むコミットのハッシュはそのコミットメッセージに記載）
 
 ## 環境
 
@@ -24,6 +24,9 @@
 2. RTLの複数行範囲（同じfixtureの関連範囲）から逆引きした要求REQ-FIFO-005について、仕様側の74・75行とRTL側の対応行が同じ検査で一致する。
 3. AT-006: Follow OFFで左右の一方をスクロールしても、もう片方のスクロール位置は変わらない（両方向）。Follow ONへ戻してもスクロール同期は起きず、次の選択でRTL側の対応行が見える位置へ追従する。
 4. AT-007: 100回連続選択し、保留した応答を全て逆順に解放しても、最後の選択以外の古い応答は描画されず、解放後に要求数とDOM変更が収束する。
+5. AT-001（docs/05-acceptance.md:35）: 仕様原文のREQ-FIFO-003をクリックすると、正しいRTL式が表示され、範囲が正確に強調され、選択IDが一致する。
+6. AT-002（docs/05-acceptance.md:36）: RTLのwr_ptr更新を選択すると、対応する全要求（REQ-FIFO-001、003-B、006）が表示され、選択すると仕様原文へ戻る。
+7. AT-004（docs/05-acceptance.md:38）: RTL右タブを検証パタン/SVAへ切り替えても、左の仕様の選択とスクロールは変わらず、右の関連項目が一致する。
 
 ## 再現手順
 
@@ -33,6 +36,10 @@
 python tests/browser_bidirectional_highlight.py
 python tests/browser_acceptance_compare.py --case AT-006
 python tests/viewer_selection_burst.py
+python tests/browser_acceptance_compare.py --case AT-001
+python tests/browser_acceptance_compare.py --case AT-002
+python tests/browser_acceptance_compare.py --case AT-004
+python -m unittest discover -s tests -p test_browse_http.py
 node tests/workbench_selection_reverse_browser.cjs
 ```
 
@@ -41,7 +48,11 @@ node tests/workbench_selection_reverse_browser.cjs
 | 試験 | コマンド | 結果 |
 |---|---|---|
 | PRD-004 双方向（複数行仕様・同一fixture） | `python tests/browser_bidirectional_highlight.py` | 合格（終了コード0） |
+| AT-001 原文クリック→RTL式 | `python tests/browser_acceptance_compare.py --case AT-001` | 合格（"focused browser check passed"） |
+| AT-002 wr_ptr→全要求・仕様へ戻る | `python tests/browser_acceptance_compare.py --case AT-002` | 合格（同上） |
+| AT-004 右タブ切替で左不変 | `python tests/browser_acceptance_compare.py --case AT-004` | 合格（同上） |
 | AT-006 Follow | `python tests/browser_acceptance_compare.py --case AT-006` | 合格 |
+| 逆引き回帰（重複排除・フォールバック再構築） | `python -m unittest discover -s tests -p test_browse_http.py` | 未達: 55件中 failure 1件・error 2件。逆引き試験 `test_reverse_selection_deduplicates_across_anchor_pages` は成功。失敗3件はすべてRTLタスク計画の試験（後述） |
 | AT-007 逆順解放・収束 | `python tests/viewer_selection_burst.py` | 合格（終了コード0） |
 | AT-007 node版 | `node tests/workbench_selection_reverse_browser.cjs` | 未達: `Cannot find module 'playwright'`（MODULE_NOT_FOUND）で起動できず |
 
@@ -54,3 +65,8 @@ AT-007の収束検査では、逆順解放の直後に接続警告（`connection
 - 別OSでの実行: 未実施。
 - 実データ（examples/sync_fifo の仕様アンカーは全て1行）での複数行仕様の確認: 未達。複数行は一時fixtureで作った。
 - AT-007 node版（`tests/workbench_selection_reverse_browser.cjs`）: 依存モジュール未導入のため未実行。
+- RTLタスク計画の試験3件（`test_rtl_summary_and_authenticated_range_page`、`test_rtl_task_plan_keeps_multiple_source_identity_for_cross_file_context`、`test_rtl_task_plan_api_is_snapshot_bound_and_omits_source_text`）: 未達。PRD-004の逆引きとは別機能である。
+  - 契約 `contracts/api/openapi.json` の `RtlTaskPlan` に `requestBudget` が無く、実装は出力する。docs/ に `requestBudget` の定義はなく、契約変更は契約レビューを経るため、推測で変更していない。
+  - 複数ファイルの試験は、`sv_indexes` の複製元 `ART-RTL` が索引キャッシュに無い（KeyError）。
+  - 単一ファイルの試験は、ジョブ状態が `proposed` ではなく `incomplete_search` になる。判定規則は仕様で確定していないため、推測で変更していない。
+- 監査指摘の「仕様の複数行を含むRTL逆引き」の一時fixtureは実施済み。実データの複数行アンカーは未作成。
