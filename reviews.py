@@ -399,7 +399,7 @@ def _requirement_proposal(model, raw, anchors, reason):
 def write_manual_requirement(model, body):
     fields = {"expectedSnapshotId", "profileId", "artifactId", "contentHash", "span",
               "id", "title", "statement", "scope", "parent", "condition", "acceptance", "reason"}
-    if not isinstance(body, dict) or set(body) not in (fields, fields | {"requestId"}):
+    if not isinstance(body, dict) or not fields <= set(body) or set(body) - fields - {"requestId", "revises"}:
         raise ValueError("Invalid manual requirement request")
     request_id = body.get("requestId")
     request_digest = None
@@ -419,6 +419,15 @@ def write_manual_requirement(model, body):
         raise Conflict("Snapshot or profile changed")
     if model.fatal or any(d["ruleId"] == "ID-001" for d in model.diagnostics):
         raise ValueError("Resolve invalid sidecars or duplicate IDs before writing")
+    predecessor = None
+    if "revises" in body:
+        ref = body["revises"]
+        if not isinstance(ref, str) or not re.fullmatch(r"[A-Z][A-Z0-9_-]*", ref) or ref == body["id"]:
+            raise ValueError("Invalid predecessor requirement ID")
+        predecessor = model.records.get(ref, {})
+        if (predecessor.get("kind") != "Requirement" or predecessor.get("lifecycle") == "deprecated"
+                or model.profile not in predecessor.get("applicability", {}).get("profiles", [])):
+            raise Conflict("Predecessor is unavailable in this profile")
     if not isinstance(body["reason"], str) or not body["reason"].strip() or len(body["reason"]) > 2000:
         raise ValueError("A review reason is required")
     artifact = model.records.get(body["artifactId"], {})
@@ -444,11 +453,15 @@ def write_manual_requirement(model, body):
         lifecycle="draft", owner=getpass.getuser(), kind="Requirement", authority="source_document",
         sourceAnchors=[anchor_id], parent=parent, verificationScope=body["scope"],
         statement=body["statement"], applicability=dict(profiles=[model.profile], condition=body["condition"]),
-        requiredRelations=["implemented_by", "verified_by"] if body["scope"] == "leaf" else [],
+        requiredRelations=(deepcopy(predecessor.get("requiredRelations", []))
+            if predecessor and predecessor.get("verificationScope") == body["scope"] else
+            ["implemented_by", "verified_by"] if body["scope"] == "leaf" else []),
         acceptance=body["acceptance"], extensions=dict(manualDraft=dict(
             reason=body["reason"].strip(), snapshotId=model.snapshot_id,
             createdAt=datetime.now(timezone.utc).isoformat(),
-            **({"requestId": request_id, "requestDigest": request_digest} if request_id else {}))))
+            **({"requestId": request_id, "requestDigest": request_digest} if request_id else {}),
+            **({"revises": {"id": predecessor["id"], "revision": predecessor["revision"],
+                            "digest": loader.digest(predecessor)}} if predecessor else {}))))
     _require_new(model, record, "Requirement")
     _require_new(model, anchor, "Anchor")
     trial = copy(model)

@@ -4435,7 +4435,7 @@
     "/api/v1/manual-requirements": {
       "post": {
         "operationId": "createManualRequirementDraft",
-        "description": "Creates a source-document requirement and its exact source anchor in the sidecar. Requires X-SAEL-Confirm: yes and the current session. Never modifies the specification.",
+        "description": "Creates a source-document requirement and its exact source anchor in the sidecar. An optional revises ID records a predecessor without modifying it. Requires X-SAEL-Confirm: yes and the current session.",
         "requestBody": {
           "required": true,
           "content": {
@@ -4528,6 +4528,14 @@
                   "condition": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "revises": {
+                    "type": "string",
+                    "pattern": "^[A-Z][A-Z0-9_-]*$"
+                  },
+                  "requestId": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9_-]{16,128}$"
                   },
                   "acceptance": {
                     "type": "array",

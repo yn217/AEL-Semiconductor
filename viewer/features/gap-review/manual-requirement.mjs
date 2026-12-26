@@ -39,7 +39,10 @@ export async function openManualRequirement(snapshot,file,range,store){
     <details data-existing><summary>既存要求を検索・比較</summary>
       <label>ID・名称の語頭 <input type="search" data-existing-query maxlength="100"></label>
       <label>比較対象 <select data-existing-select></select></label>
-      <p data-existing-status role="status"></p><section data-existing-comparison></section></details>
+      <p data-existing-status role="status"></p><section data-existing-comparison></section>
+      <button type="button" data-revise-existing hidden>選択した要求から改訂草案を作成</button></details>
+    <input type="hidden" name="revises"><p data-revision-status role="status"></p>
+    <button type="button" data-clear-revision hidden>改訂元の指定を解除</button>
     <label>要求 ID <input name="id" required pattern="[A-Z](?:[A-Z0-9_]|-)*" placeholder="REQ-"></label>
     <p data-id-status role="status"></p>
     <button type="button" data-compare-id hidden>同じ ID の要求を比較</button>
@@ -83,7 +86,7 @@ export async function openManualRequirement(snapshot,file,range,store){
     const status=find('[data-existing-status]'), comparison=find('[data-existing-comparison]')
     async function search(){
       const current=++ticket
-      select.replaceChildren();comparison.replaceChildren();status.textContent='検索中…'
+      select.replaceChildren();comparison.replaceChildren();find('[data-revise-existing]').hidden=true;status.textContent='検索中…'
       const results=await store.searchDestinations(['Requirement'],query.value,
         r=>r.lifecycle!=='deprecated'&&r.applicability?.profiles?.includes(snapshot.profileId),
         ()=>current===ticket&&!controller.signal.aborted,100)
@@ -95,6 +98,7 @@ export async function openManualRequirement(snapshot,file,range,store){
     function compare(){
       comparison.replaceChildren()
       const r=store.get(select.value)
+      find('[data-revise-existing]').hidden=r?.kind!=='Requirement'
       if(r?.kind!=='Requirement')return
       for(const [label,value] of [['既存要求',r.id+' · '+r.title],['本文',r.statement],
         ['適用条件',r.applicability?.condition],['受入条件',(r.acceptance||[]).map(a=>[a.id,a.condition,a.expected].filter(Boolean).join(' · ')).join('\n')]]){
@@ -104,6 +108,22 @@ export async function openManualRequirement(snapshot,file,range,store){
     }
     query.oninput=()=>{++ticket;clearTimeout(timer);timer=setTimeout(search,200)}
     select.onchange=compare
+    find('[data-revise-existing]').onclick=()=>{
+      const r=store.get(select.value)
+      if(r?.kind!=='Requirement'||r.lifecycle==='deprecated'||!r.applicability?.profiles?.includes(snapshot.profileId))return
+      checkpoint();restoring=true
+      const f=form.elements
+      f.revises.value=r.id;f.id.value='';f.title.value=r.title;f.statement.value=r.statement
+      f.scope.value=r.verificationScope;f.parent.value=r.parent||'';f.condition.value=r.applicability.condition
+      find('[data-rows]').replaceChildren()
+      for(const item of r.acceptance||[]){
+        const row=addRow()
+        for(const key of ['id','condition','expected','timing','observables','exceptions'])
+          row.querySelector('[data-'+key+']').value=Array.isArray(item[key])?item[key].join(', '):item[key]||''
+      }
+      restoring=false;syncScope();updateRevision();invalidate();checkpoint()
+      find('[data-existing]').open=false;f.id.focus()
+    }
     const id=form.elements.id, idStatus=find('[data-id-status]'), compareId=find('[data-compare-id]')
     function checkId(){
       const existing=store.get(id.value.trim()), duplicate=existing?.kind==='Requirement'
@@ -125,6 +145,12 @@ export async function openManualRequirement(snapshot,file,range,store){
     find('[data-existing]').ontoggle=event=>{if(event.target.open&&!select.options.length)search()}
     controller.signal.addEventListener('abort',()=>{++ticket;clearTimeout(timer)},{once:true})
   }else find('[data-existing]').hidden=true
+  function updateRevision(){
+    const ref=form.elements.revises.value
+    find('[data-revision-status]').textContent=ref?'改訂元　'+ref+' · 元の要求は保持されます。新しい要求 ID を指定してください。':''
+    find('[data-clear-revision]').hidden=!ref
+  }
+  find('[data-clear-revision]').onclick=()=>{checkpoint();form.elements.revises.value='';updateRevision();invalidate();checkpoint()}
   let serial=0, ready=false
   function invalidate(){
     ready=false
@@ -185,7 +211,7 @@ export async function openManualRequirement(snapshot,file,range,store){
   }
   function capture(){
     const f=form.elements
-    return {fields:Object.fromEntries(['id','title','statement','scope','parent','condition','reason']
+    return {fields:Object.fromEntries(['id','title','statement','scope','parent','condition','reason','revises']
       .map(k=>[k,f[k].value])),rows:Array.from(dialog.querySelectorAll('[data-row]'),row=>
       Object.fromEntries(['id','condition','expected','timing','observables','exceptions']
         .map(k=>[k,row.querySelector('[data-'+k+']').value])))}
@@ -206,6 +232,7 @@ export async function openManualRequirement(snapshot,file,range,store){
       for(const [key,v] of Object.entries(data))row.querySelector('[data-'+key+']').value=v
     }
     syncScope()
+    updateRevision()
     restoring=false
     invalidate()
     updateHistory()
@@ -331,7 +358,8 @@ export async function openManualRequirement(snapshot,file,range,store){
     return {expectedSnapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
       artifactId:file.id,contentHash:file.hash,span,id:f.id.value.trim(),title:f.title.value.trim(),
       statement:f.statement.value.trim(),scope:f.scope.value,parent:f.parent.value.trim()||null,
-      condition:f.condition.value.trim(),acceptance,reason:f.reason.value.trim()}
+      condition:f.condition.value.trim(),acceptance,reason:f.reason.value.trim(),
+      ...(f.revises.value?{revises:f.revises.value}:{})}
   }
   find('[data-preview]').onclick=()=>{
     if(!form.reportValidity())return
@@ -353,6 +381,26 @@ export async function openManualRequirement(snapshot,file,range,store){
       title.textContent=label;content.textContent=value;content.style.whiteSpace='pre-wrap';section.append(title,content);panes.append(section)
     }
     summary.replaceChildren(panes)
+    if(body.revises){
+      const prior=store?.get(body.revises)
+      if(prior?.kind!=='Requirement'){
+        invalidate();find('[data-status]').textContent='改訂元を現在の版で確認できません。';return
+      }
+      const before={title:prior.title,statement:prior.statement,scope:prior.verificationScope,
+        parent:prior.parent,condition:prior.applicability?.condition,acceptance:prior.acceptance||[]}
+      const after={title:body.title,statement:body.statement,scope:body.scope,parent:body.parent,
+        condition:body.condition,acceptance:body.acceptance}
+      const section=document.createElement('section'), heading=document.createElement('h4')
+      heading.textContent='改訂元 '+prior.id+' との差分';section.append(heading)
+      for(const key of Object.keys(before)){
+        const oldValue=JSON.stringify(before[key],null,2), newValue=JSON.stringify(after[key],null,2)
+        if(oldValue===newValue)continue
+        const title=document.createElement('strong'), old=document.createElement('pre'), next=document.createElement('pre')
+        title.textContent=key+' · 変更前 / 草案';old.textContent=oldValue;next.textContent=newValue
+        section.append(title,old,next)
+      }
+      summary.append(section)
+    }
     for(const item of body.acceptance){
       const section=document.createElement('section'), title=document.createElement('h4'), details=document.createElement('dl')
       title.textContent=item.id
