@@ -30,6 +30,13 @@ def view(records, s=S, p=P):
 
 
 class ReadView(unittest.TestCase):
+    def test_mode_dependent_relations_do_not_become_one_global_relation(self):
+        v = view([rec('ClockDomain'), rec('ClockRelation', id='CR-1', mode='func', relation='sync'),
+                  rec('ClockRelation', id='CR-2', mode='test', relation='async'), crossing()])
+        self.assertEqual(v['crossings'][0]['relation'], 'unknown')
+        cell = next(c for c in v['cells'] if c['source'] == 'clk_a' and c['dest'] == 'clk_b')
+        self.assertEqual(cell['modeRelations'], dict(func='sync', test='async'))
+
     def test_matrix_cell_crossing_and_links(self):
         v = view([rec("ClockDomain"), rec("ClockRelation", relation="async"),
                   crossing(anchors=[{"anchorId": "ANC-1"}])])

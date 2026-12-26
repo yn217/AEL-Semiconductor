@@ -34,7 +34,7 @@ def read_view(snapshot_id, profile_id, records):
     if not accepted:
         return _unknown(snapshot_id, profile_id, "no record accepted for this snapshot/profile", findings)
 
-    cells = {}
+    cells, relations = {}, {}
     for r in accepted:
         if r["kind"] != "ClockRelation":
             continue
@@ -43,14 +43,21 @@ def read_view(snapshot_id, profile_id, records):
             findings.append(dict(code="relation-endpoint-unknown", id=r["id"], detail="a/b clock is not stated"))
             continue
         relation = _text(r["relation"]) or UNKNOWN
-        cells.setdefault(f"{a}->{b}", dict(source=a, dest=b, relation=relation, crossingIds=[], findingCodes=[],
-                                           relationAnchors=[x["anchorId"] for x in r["sourceAnchors"]]))
+        key = tuple(sorted((a, b)))
+        relations.setdefault(key, {}).setdefault(str(r.get("mode", UNKNOWN)), set()).add(relation)
+        cell = cells.setdefault(f"{a}->{b}", dict(source=a, dest=b, relation=relation, crossingIds=[], findingCodes=[],
+                                                  relationAnchors=[]))
+        cell["relationAnchors"] = sorted(set(cell["relationAnchors"]) | {x["anchorId"] for x in r["sourceAnchors"]})
 
     def relation_of(a, b):
-        for key in (f"{a}->{b}", f"{b}->{a}"):
-            if key in cells:
-                return cells[key]["relation"]
-        return UNKNOWN
+        by_mode = relations.get(tuple(sorted((a, b))), {})
+        values = {v for group in by_mode.values() for v in group}
+        return next(iter(values)) if len(values) == 1 else UNKNOWN
+
+    for cell in cells.values():
+        cell["relation"] = relation_of(cell["source"], cell["dest"])
+        cell["modeRelations"] = {mode: next(iter(values)) if len(values) == 1 else UNKNOWN
+                                 for mode, values in relations[tuple(sorted((cell["source"], cell["dest"])))].items()}
 
     crossings, unassigned = [], []
     for r in accepted:
