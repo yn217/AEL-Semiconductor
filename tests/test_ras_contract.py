@@ -28,6 +28,13 @@ def run(bits, exp=None, obs=None, **inj):
 
 
 class RasContract(unittest.TestCase):
+    def test_invalid_guarantee_and_duplicate_bits_cannot_pass(self):
+        exp = {name: 'x' for name in ras.ASPECTS}
+        invalid = dict(SECDED, guaranteedCorrection=3, guaranteedDetection=2)
+        self.assertEqual(ras.guarantee_for_weight(invalid, 1), 'unknown')
+        self.assertEqual(ras.evaluate_case(invalid, inj([1]), expectations=exp, observed=exp)['verdict'], 'unknown')
+        self.assertEqual(ras.evaluate_case(SECDED, inj([1, 1]), expectations=exp, observed=exp)['verdict'], 'unknown')
+
     def test_d01_one_bit_is_corrected_including_check_bit(self):
         for pos, kinds in (([3], ["data"]), ([66], ["check"])):
             r = ras.evaluate_case(SECDED, inj(pos))

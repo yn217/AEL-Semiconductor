@@ -36,10 +36,12 @@ def check_protection(protection):
         findings.append(dict(code="CODE_KIND_MISSING", **label))
     for key in ("guaranteedDetection", "guaranteedCorrection"):
         value = protection.get(key)
-        if value is None:
+        if value is None or value == "unknown":
             findings.append(dict(code="GUARANTEE_UNSPECIFIED", field=key, **label))
         elif not _int(value) or value < 0:
             findings.append(dict(code="BAD_GUARANTEE", field=key, **label))
+        elif all(_int(protection.get(k)) for k in ("dataBits", "checkBits")) and value > protection["dataBits"] + protection["checkBits"]:
+            findings.append(dict(code="GUARANTEE_EXCEEDS_WIDTH", field=key, **label))
     corr, det = protection.get("guaranteedCorrection"), protection.get("guaranteedDetection")
     if _int(corr) and _int(det) and corr > det:
         findings.append(dict(code="CORRECTION_EXCEEDS_DETECTION", **label))
@@ -79,7 +81,9 @@ def guarantee_for_weight(protection, weight):
     if weight == 0:
         return "no_error"
     corr, det = protection.get("guaranteedCorrection"), protection.get("guaranteedDetection")
-    if not _int(corr) or not _int(det):
+    data, check = protection.get("dataBits"), protection.get("checkBits")
+    if (not _int(corr) or not _int(det) or not 0 <= corr <= det or
+            not _int(data) or not _int(check) or data < 1 or check < 0 or det > data + check or weight > data + check):
         return "unknown"
     if weight <= corr:
         return "corrected"
@@ -142,7 +146,12 @@ def evaluate_case(protection, injection, error_classes=(), expectations=None, ob
         else:
             same = observed[name] == expectations[name]
             aspects[name] = dict(status="match" if same else "mismatch", expected=expectations[name], actual=observed[name])
-    if guarantee == "outside_guarantee":
+    invalid_input = any(f["code"] in ("BAD_WIDTH", "BAD_GUARANTEE", "GUARANTEE_EXCEEDS_WIDTH",
+                         "CORRECTION_EXCEEDS_DETECTION", "BAD_BIT_POSITIONS", "DUPLICATE_BIT_POSITION",
+                         "BIT_OUT_OF_RANGE", "TARGET_NOT_PROTECTED", "INJECTION_POINT_UNKNOWN") for f in findings)
+    if invalid_input:
+        scope = "unknown"
+    elif guarantee == "outside_guarantee":
         scope = "outside_guarantee"
     elif guarantee == "unknown":
         scope = "unknown"
@@ -194,7 +203,11 @@ def compare_run(protection, injection, expected, observed, *, snapshot=None, pro
     bits = injection.get("bitPositions")
     run = "control" if bits == [] else "injection"
     findings = check_injection(protection, injection)
-    bad_bits = any(f["code"] == "BAD_BITS" for f in findings)
+    bad_bits = any(f["code"] in ("BAD_BITS", "DUPLICATE_BIT", "BIT_OUT_OF_RANGE", "UNKNOWN_WIDTH") for f in findings)
+    if protection.get("protectedRefs") and injection.get("targetRef") not in protection["protectedRefs"] \
+            and injection.get("targetRef") != protection.get("id"):
+        findings.append(dict(code="TARGET_NOT_PROTECTED", targetRef=injection.get("targetRef")))
+        bad_bits = True
     stale = any(
         want is not None and injection.get(key) != want
         for key, want in (("snapshot", snapshot), ("profile", profile))
@@ -203,7 +216,12 @@ def compare_run(protection, injection, expected, observed, *, snapshot=None, pro
     if not bad_bits:
         expected.setdefault("injectedBits", sorted(bits))
     if observed.get("injectedBits") is not None:
-        observed["injectedBits"] = sorted(observed["injectedBits"])
+        observed_bits = observed["injectedBits"]
+        if isinstance(observed_bits, list) and all(_int(b) and b >= 0 for b in observed_bits):
+            observed["injectedBits"] = sorted(observed_bits)
+        else:
+            observed["injectedBits"] = None
+            findings.append(dict(code="BAD_OBSERVED_BITS"))
     point_mismatch = (
         injection.get("injectPoint") is not None
         and observed.get("observePoint") is not None
@@ -214,11 +232,12 @@ def compare_run(protection, injection, expected, observed, *, snapshot=None, pro
     rows = []
     for aspect in COMPARE_ASPECTS:
         status = "unknown" if stale or bad_bits else _cell(expected.get(aspect), observed.get(aspect))
-        if aspect != "injectedBits" and (klass == "out_of_guarantee" or point_mismatch):
+        if aspect != "injectedBits" and (klass in ("out_of_guarantee", "unknown") or point_mismatch):
             status = "unknown"
         rows.append(dict(aspect=aspect, expected=expected.get(aspect), observed=observed.get(aspect), status=status))
     out = dict(
-        run=run, targetRef=injection.get("targetRef"), weight=weight, expectedClass=klass,
+        run=run, targetRef=injection.get("targetRef"), weight=weight,
+        expectedClass="unknown" if stale or bad_bits else klass,
         stale=stale, rows=rows, findings=findings,
     )
     if point_mismatch:
