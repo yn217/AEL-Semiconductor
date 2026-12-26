@@ -326,10 +326,12 @@ def check_results(scope_id, occurrences, library, results, input_digests=None, s
     Returns accepted keys (valid, current revision/digest, latest attempt), and retry candidates:
     missing, duplicates (same attempt), unknown, stale, invalid. Nothing is copied from related perspectives.
     """
+    verify_digests, verify_texts = input_digests is not None, source_texts is not None
     input_digests, source_texts = input_digests or {}, source_texts or {}
-    expected = {obligation_key(scope_id, o['occurrenceId'], p): None
-                for o in _primary(occurrences) for p in active_perspectives(library)}
-    primary_ids = {o['occurrenceId'] for o in _primary(occurrences)}
+    occurrences = list(_primary(occurrences))
+    primary_ids = {o['occurrenceId'] for o in occurrences}
+    if len(primary_ids) != len(occurrences):
+        raise ValueError('duplicate primary occurrenceId')
     current = library['perspectives']
     unknown, stale, invalid, by_key = [], [], [], {}
     for r in results or []:
@@ -339,7 +341,8 @@ def check_results(scope_id, occurrences, library, results, input_digests=None, s
             unknown.append(r)
             continue
         if r.get('perspectiveRevision') != current[pid]['revision'] or current[pid]['lifecycle'] != 'ACTIVE' \
-                or (occ in input_digests and r.get('inputDigest') != input_digests[occ]):
+                or (verify_digests and (occ not in input_digests or r.get('inputDigest') != input_digests[occ])) \
+                or (verify_texts and occ not in source_texts):
             stale.append(r)
             continue
         errors = _result_errors(r, source_texts.get(occ))
@@ -356,7 +359,7 @@ def check_results(scope_id, occurrences, library, results, input_digests=None, s
             duplicates.append(key)
         else:
             accepted[key] = latest[0]
-    missing = [k for k in expected if k not in accepted]
+    missing = [k for k in iter_obligations(scope_id, occurrences, library) if k not in accepted]
     retry = sorted(set(missing) | set(duplicates))
     return dict(accepted=accepted, missing=missing, duplicates=duplicates, unknown=unknown, stale=stale, invalid=invalid,
                 superseded=superseded, emptyOutput=not results, retryCandidates=retry)
