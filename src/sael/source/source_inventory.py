@@ -20,7 +20,7 @@ from interval_index import IntervalIndex
 
 import source_completeness
 
-PARSER_VERSION = "md-inventory-5"
+PARSER_VERSION = "md-inventory-6"
 
 
 class LongLine(str):
@@ -166,6 +166,7 @@ def units(artifact_id, lines, *, emit=None):
         content = hashlib.sha256()
         empty = True
         opaque = False
+        image = False
         long_lengths = {}
         for part in (text,) if isinstance(text, str) else text:
             if isinstance(part, LongLine):
@@ -182,6 +183,9 @@ def units(artifact_id, lines, *, emit=None):
                     long_lengths[part.number] += len(chunk)
                 if chunk.strip():
                     empty = False
+                if "![" in chunk:
+                    image = True
+        diagnostics = ["image_unanalysed"] if image and kind != "code_block" else []
         # A line we could not tokenize may change Markdown block structure.
         # Keep subsequent units open for manual review as well.
         uncertain = uncertain or opaque
@@ -196,7 +200,7 @@ def units(artifact_id, lines, *, emit=None):
         unit = dict(id=uid, artifactRef=artifact_id, kind=kind, ordinal=count, parentUnitId=parent,
                            startLine=first, endLine=last, startColumn=start_col,
                            endColumn=end_col if end_col is not None else len(lines[last - 1]) + 1,
-                           contentDigest=content.hexdigest(), empty=empty, **extra)
+                           contentDigest=content.hexdigest(), empty=empty, diagnostics=diagnostics, **extra)
         if emit is None:
             result.append(unit)
         else:
@@ -329,7 +333,7 @@ def build(artifact_id, lines, anchors):
     """Inventory plus the completeness status computed by source_completeness (partial counts as needing confirmation)."""
     rows = mark(units(artifact_id, lines), anchors)
     status = source_completeness.extraction_status([
-        dict(id=row["id"], origin="spec", fetched=True, diagnostics=[],
+        dict(id=row["id"], origin="spec", fetched=True, diagnostics=row["diagnostics"],
              status={"extracted": "extracted", "partial": "needs_confirmation"}.get(row["disposition"], "unprocessed"))
         for row in rows])
     by_kind, by_disposition = {}, {}
@@ -377,10 +381,10 @@ def build_paged(artifact_id, lines, anchors):
     pages = InventoryPages()
     digest = hashlib.sha256()
     kinds, dispositions = {}, {}
-    count = 0
+    count, open_count = 0, 0
 
     def emit(unit):
-        nonlocal count
+        nonlocal count, open_count
         row = classify(unit)
         if count:
             digest.update(b"\n")
@@ -389,6 +393,8 @@ def build_paged(artifact_id, lines, anchors):
         kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
         state = row["disposition"]
         dispositions[state] = dispositions.get(state, 0) + 1
+        if state != "extracted" or row["diagnostics"]:
+            open_count += 1
         pages.append(row)
 
     try:
@@ -397,7 +403,6 @@ def build_paged(artifact_id, lines, anchors):
     except BaseException:
         pages.close()
         raise
-    open_count = count - dispositions.get("extracted", 0)
     return dict(artifactId=artifact_id, parserVersion=PARSER_VERSION, inventoryDigest=digest.hexdigest(),
                 unitCount=count, kinds=kinds, dispositions=dispositions, unprocessed=open_count,
                 complete=bool(count) and not open_count, pages=pages)

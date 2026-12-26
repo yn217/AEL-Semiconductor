@@ -47,6 +47,27 @@ def span(first, last, c0=1, c1=None, lines=DOC):
 
 
 class UnitSplit(unittest.TestCase):
+    def test_unanalysed_image_stays_open_even_when_anchored(self):
+        plain = ['# 仕様', '', '本文']
+        inventory = si.build('A', plain, [('R1', span(1, 1, lines=plain)), ('R2', span(3, 3, lines=plain))])
+        self.assertTrue(inventory['complete'])
+        self.assertEqual(inventory['unprocessed'], 0)
+
+        picture = ['# 仕様', '', '![波形](wave.png)']
+        inventory = si.build('A', picture, [('R1', span(1, 1, lines=picture)), ('R2', span(3, 3, lines=picture))])
+        image = [u for u in inventory['units'] if u['kind'] == 'paragraph'][0]
+        self.assertEqual(image['disposition'], 'extracted')
+        self.assertEqual(image['diagnostics'], ['image_unanalysed'])
+        self.assertFalse(inventory['complete'])
+        self.assertEqual(inventory['unprocessed'], 1)
+
+        paged = si.build_paged('A', picture, [('R1', span(1, 1, lines=picture)), ('R2', span(3, 3, lines=picture))])
+        try:
+            self.assertFalse(paged['complete'])
+            self.assertEqual(paged['unprocessed'], 1)
+        finally:
+            paged['pages'].close()
+
     def test_oversized_line_is_hashed_and_remains_unprocessed(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'spec.md'
@@ -384,6 +405,28 @@ class Route(unittest.TestCase):
         view.records[broken[1]] = dict(view.records[broken[1]], snapshot={"span": {"startLine": "x"}})
         code, body = view.get("/api/v1/source-inventory", {"profile": self.model.profile, "snapshot": view.snapshot, "artifact": "ART-SPEC", "limit": "500"})
         self.assertEqual(code, 200, body)
+
+    def test_an_unreadable_specification_keeps_a_complete_inventory_incomplete(self):
+        def complete_inventory(view):
+            real = view._source_inventory
+
+            def run(artifact, source):
+                return dict(real(artifact, source), complete=True, unprocessed=0)
+            view._source_inventory = run
+            return view
+        query = {"profile": self.model.profile, "artifact": "ART-SPEC", "limit": "5"}
+        view = complete_inventory(View(self.model))
+        code, body = view.get("/api/v1/source-inventory", dict(query, snapshot=view.snapshot))
+        self.assertEqual(code, 200, body)
+        self.assertTrue(body["data"]["complete"])
+        self.assertEqual(body["data"]["unavailableArtifacts"], [])
+
+        view = complete_inventory(View(self.model))
+        view.records = dict(view.records, **{"ART-UNREADABLE": {"kind": "Artifact", "artifactKind": "spec"}})
+        code, body = view.get("/api/v1/source-inventory", dict(query, snapshot=view.snapshot))
+        self.assertEqual(code, 200, body)
+        self.assertEqual(body["data"]["unavailableArtifacts"], ["ART-UNREADABLE"])
+        self.assertFalse(body["data"]["complete"])
 
     def test_a_snapshot_mismatch_is_a_retryable_conflict(self):
         code, body = self.view.get("/api/v1/source-inventory", {"profile": self.model.profile, "snapshot": "0" * 64, "artifact": "ART-SPEC"})

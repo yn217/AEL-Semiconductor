@@ -13,6 +13,10 @@ export function basisLines(basis){
   list('未取得の仕様',basis.unfetchedEvidence)
   list('未確認の仕様',basis.unconfirmedEvidence)
   list('不明な根拠',basis.unknownEvidence)
-  lines.push(basis.approvable?'仕様根拠があるため承認できます。':(REASONS[basis.reason]||'承認できません。'))
+  if(basis.provenance==='none'&&!(basis.specEvidence&&basis.specEvidence.length)){
+    lines.push('仕様根拠がないため承認できません。')
+  }else{
+    lines.push(basis.approvable?'仕様根拠があるため承認できます。':(REASONS[basis.reason]||'承認できません。'))
+  }
   return lines
 }
