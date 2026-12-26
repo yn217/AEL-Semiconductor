@@ -39,6 +39,8 @@ export function abortedExport(scanned,total,count){
 export function interruptionMessage(scanned,total,count){
   const done=BigInt(scanned),all=total===null?null:BigInt(total)
   if(all===null)return 'CSV 出力を中断しました。未評価: 全範囲（総数未取得）。'
+  if(done<0n||done>all)throw RangeError('Invalid progress range')
+  if(done===all)return 'CSV 出力を中断しました（走査済み '+done+' / '+all+' 行、出力 '+count+' 行）。未評価: 0 行。出力は破棄しました。'
   return 'CSV 出力を中断しました（走査済み 0–'+done+' / '+all+' 行、出力 '+count+' 行）。未評価: '+
     (done+1n)+'–'+all+' 行（'+(all-done)+' 行）。出力は破棄しました。'
 }

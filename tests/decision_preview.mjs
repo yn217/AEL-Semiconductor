@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import {buildDecisionCsv,buildTwoAxisMatrix,formatDecisionCsvCell,rowHasGap,collectDecisionExport,collectDecisionMatrix,streamDecisionExport,interruptionMessage} from '../viewer/features/decision-table/decision-preview.mjs'
+
+assert.match(interruptionMessage(9007199254740993n,9007199254740993n,2n),/未評価: 0 行/)
+assert.throws(()=>interruptionMessage(9007199254740994n,9007199254740993n,2n),RangeError)
 import {displayCaseId,evidenceJumpBlock,valueLabel} from '../viewer/features/decision-table/decision-preview.mjs'
 {
   const {decisionRowDisplay,gapLabel}=await import('../viewer/features/decision-table/decision-preview.mjs')
