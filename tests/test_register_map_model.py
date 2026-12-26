@@ -38,6 +38,13 @@ def codes(records, **kw):
 
 
 class RegisterMapModel(unittest.TestCase):
+    def test_malformed_context_alias_path_and_unknown_reset_are_reported(self):
+        self.assertIn("BAD_CONTEXT", [d["code"] for d in sm.validate_register_map([block(), reg(), fld()], None, None)])
+        self.assertIn("BAD_INSTANCE_PATH", codes([block(instancePath=["top", None]), reg(), fld()]))
+        self.assertIn("ALIAS_TARGET_MISSING", codes([block(), reg(aliasRef=[]), fld()]))
+        self.assertIn("RESET_OUT_OF_RANGE", codes([block(), reg(), fld(resetValue=-1, resetKnownMask=0)]))
+        self.assertEqual(sm.reset_bits(fld(resetValue=None, resetKnownMask=0)), [None])
+
     def test_valid_records_have_no_diagnostics(self):
         self.assertEqual(codes([block(), reg(), fld()], anchor_ids={"ANC-1"}), [])
 

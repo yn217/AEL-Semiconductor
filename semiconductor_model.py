@@ -320,6 +320,9 @@ def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
     def diag(code, rid, message):
         diags.append(dict(code=code, id=rid, message=message))
 
+    if not isinstance(snapshot_id, str) or not snapshot_id or not isinstance(profile_id, str) or not _PROFILE.match(profile_id):
+        diag("BAD_CONTEXT", None, "an explicit snapshotId and valid profileId are required")
+
     by_id = {}
     for rec in records:
         rid = rec.get("id") if isinstance(rec, dict) else None
@@ -338,6 +341,10 @@ def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
         elif not isinstance(profile_id, str) or not _PROFILE.match(profile_id):
             diag("BAD_PROFILE", rid, "profileId has an invalid form")
         anchors = rec.get("sourceAnchors")
+        instance = rec.get("instancePath")
+        if instance is not None and (not isinstance(instance, list) or not instance
+                                     or not all(isinstance(s, str) and s for s in instance)):
+            diag("BAD_INSTANCE_PATH", rid, "instancePath must contain non-empty path segments")
         if rec["kind"] == "Field" or anchors is not None:
             if not _refs(anchors) or not anchors:
                 diag("ANCHOR_MISSING", rid, "sourceAnchors must be a non-empty list of anchor IDs")
@@ -385,7 +392,7 @@ def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
             elif count > 1 and not (_uint(stride, 1) and (not _uint(width, 1) or stride >= (width + 7) // 8)):
                 diag("BAD_STRIDE", rid, "count>1 needs strideBytes >= register byte width")
             alias = rec.get("aliasRef")
-            if alias is not None and (alias == rid or alias not in by_id or by_id[alias]["kind"] != "Register"):
+            if alias is not None and (not isinstance(alias, str) or alias == rid or alias not in by_id or by_id[alias]["kind"] != "Register"):
                 diag("ALIAS_TARGET_MISSING", rid, "aliasRef must name another Register")
             domain = rec.get("resetDomainRef")
             if domain is not None and not (isinstance(domain, str) and _ID.match(domain)):
@@ -421,10 +428,10 @@ def validate_register_map(records, snapshot_id, profile_id, anchor_ids=None):
             if mask is None:
                 diag("RESET_MASK_MISSING", rid, "resetKnownMask absent: every bit is treated as unknown")
             elif ranged:
-                limit = 1 << (msb - lsb + 1)
-                if not _uint(mask) or mask >= limit:
+                width = msb - lsb + 1
+                if not _uint(mask) or mask.bit_length() > width:
                     diag("RESET_MASK_OUT_OF_RANGE", rid, "resetKnownMask must fit the field width")
-                elif mask and (not _uint(value) or value >= limit):
+                elif (value is not None and (not _uint(value) or value.bit_length() > width)) or (mask and value is None):
                     diag("RESET_OUT_OF_RANGE", rid, "resetValue must fit the field width")
             if rid not in owner:
                 diag("FIELD_ORPHAN", rid, "field is not referenced by any Register")
