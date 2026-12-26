@@ -1,6 +1,13 @@
 """Viewer source layout. Public URLs: every file under its new path, plus legacy flat URLs."""
 # legacy flat file name -> new path under viewer/ (the move ledger for DIR-04)
 MOVED = {
+    "coverage-dashboard-view.mjs": "services/coverage-dashboard.mjs",
+    "source-map-view.mjs": "services/source-map.mjs",
+    "human-review-view.mjs": "services/human-review.mjs",
+    "workflow-navigator.mjs": "components/workflow-navigator.mjs",
+    "scenario-contracts.mjs": "components/scenario-contracts.mjs",
+    "selection-context.mjs": "state/selection-context.mjs",
+    "status-badge.mjs": "components/status-badge.mjs",
     "ai-judgment-compare.mjs": "features/ai-review/ai-judgment-compare.mjs",
     "ai-judgment-list.mjs": "features/ai-review/ai-judgment-list.mjs",
     "ai-question-list.mjs": "features/ai-review/ai-question-list.mjs",
