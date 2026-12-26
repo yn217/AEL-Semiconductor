@@ -730,7 +730,7 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
   diagnosticsButton.before(semanticButton)
   bindLazyButton(semanticButton,async()=>{
     const {setupSemanticReview}=await import('../features/spec-rtl/semantic-review.mjs')
-    setupSemanticReview(semanticButton,{request:fetch,snapshot,getRequirement:()=>current?.id})
+    setupSemanticReview(semanticButton,{request:fetch,snapshot,getRequirement:()=>current?.id,catalog:searchArtifacts})
   },error=>{$('notice').textContent=error.message})
   bindLazyButton(failureButton,async()=>{
     const {setupFailureAnalysis}=await import('../features/contracts/failure-analysis.mjs')

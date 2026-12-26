@@ -1118,6 +1118,9 @@ class Model:
         self.sv_indexes = ModuleIndexCache(max_entries=16, max_nodes=200_000)
         self.sv_module_indexes = ModuleIndexCache()
         self.rtl_candidate_indexes = ModuleIndexCache(max_entries=4, max_nodes=100_000)
+        self.rtl_reverse_indexes = ModuleIndexCache(max_entries=4, max_nodes=100_000)
+        self._rtl_trace_span_lock = threading.Lock()
+        self._rtl_trace_spans = None
         self.sv_module_names = {}
         self._profile_module_sources = {}
         self._profile_module_builds = {}

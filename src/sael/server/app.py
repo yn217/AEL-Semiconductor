@@ -5773,6 +5773,27 @@ class Handler(BaseHTTPRequestHandler):
                     if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
                         return self.error(409, "Snapshot changed")
                     result = semantic.read(model, body["traceId"], body["instance"])
+                elif operation == "reverse":
+                    import rtl_reverse_inventory as reverse
+                    if set(body) != {"operation", "snapshotId", "profileId", "artifactId", "module", "offset"}:
+                        return self.error(400, "Invalid reverse inventory request")
+                    model = self.state.versions[0] if self.state.versions else None
+                    if not model or (body["snapshotId"], body["profileId"]) != (model.snapshot_id, model.profile):
+                        return self.error(409, "Snapshot changed")
+                    art, module = body["artifactId"], body["module"]
+                    record = model.records.get(art, {})
+                    if (record.get("artifactKind") != "rtl" or model.profile not in model_loader.profiles(record)
+                            or art not in model.sources or not isinstance(module, str)
+                            or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]{0,255}", module)):
+                        return self.error(400, "RTL artifact and module required")
+                    if not self.state.search_slots.acquire(blocking=False):
+                        return self.error(429, "RTL inventory is busy")
+                    try:
+                        inventory = model.rtl_reverse_indexes.get_or_build((art, module),
+                            lambda: reverse.Inventory(model, art, module))
+                        result = inventory.page(model, body["offset"])
+                    finally:
+                        self.state.search_slots.release()
                 elif operation == "write" and set(body) == {"operation", "judgment"}:
                     with self.state.lock, publication_lock(self.state.project):
                         model = model_loader.load(self.state.project, self.state.profile,

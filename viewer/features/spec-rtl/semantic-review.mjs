@@ -1,4 +1,6 @@
-export function setupSemanticReview(button,{request,snapshot,getRequirement}){
+import {searchArtifactPage} from '../../services/artifact-catalog.mjs'
+
+export function setupSemanticReview(button,{request,snapshot,getRequirement,catalog}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
   dialog.setAttribute('aria-label','RTL 意味レビュー')
@@ -9,6 +11,14 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement}){
     <div data-results></div><nav><button data-prev>前へ</button> <small data-count></small> <button data-next>次へ</button></nav>
     <form data-open><label>Trace ID <input data-trace required></label>
       <label>instance path <input data-instance required placeholder="top.u_fifo"></label><button>比較を開く</button></form>
+    <details><summary>RTL から逆引き</summary>
+      <p>選択moduleの構文上の代入を登録Traceと照合します。未対応表示は仕様不存在の証明ではありません。</p>
+      <form data-reverse><label>RTL ファイル検索 <input data-file-query type="search"></label>
+        <label>RTL <select data-artifact required></select></label><button type="button" data-file-more>検索の続きを表示</button>
+        <label>module <input data-module required></label><button>代入一覧</button></form>
+      <p data-reverse-status role="status"></p><div data-reverse-list></div>
+      <button data-reverse-prev>前へ</button> <button data-reverse-next>次へ</button>
+    </details>
     <p data-status role="status"></p>
     <div data-compare hidden style="display:none">
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem">
@@ -27,6 +37,53 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement}){
   const $=name=>dialog.querySelector('[data-'+name+']')
   let current=null, offset=0, total=0, ticket=0, searchTicket=0, key=null, busy=false
   const drafts=new Map()
+  let fileCursor=0,reverseOffset=0,reverseNext=null,reverseTicket=0,reverseBasis=null
+  function filesPage(reset=true){
+    const page=searchArtifactPage(catalog,{kind:'rtl',query:$('file-query').value,start:reset?0:fileCursor,size:30})
+    const select=$('artifact'),previous=select.value
+    if(reset)select.replaceChildren()
+    for(const f of page.items)select.add(new Option(f.path+' · '+f.id,f.id))
+    if([...select.options].some(o=>o.value===previous))select.value=previous
+    fileCursor=page.next;$('file-more').disabled=fileCursor===null
+  }
+  let fileTimer=0
+  $('file-query').oninput=()=>{clearTimeout(fileTimer);fileTimer=setTimeout(()=>filesPage(),150)}
+  $('file-more').onclick=()=>{if(fileCursor!==null)filesPage(false)}
+  async function reversePage(offset=0,fresh=false){
+    const id=++reverseTicket
+    const basis=!fresh&&reverseBasis?reverseBasis:{artifactId:$('artifact').value,module:$('module').value.trim()}
+    reverseBasis=basis;reverseOffset=offset;reverseNext=null
+    $('reverse-list').replaceChildren();$('reverse-status').textContent='取得中…'
+    $('reverse-prev').disabled=$('reverse-next').disabled=true
+    try{
+      const data=await post({operation:'reverse',snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,...basis,offset})
+      if(id!==reverseTicket)return
+      reverseNext=data.next
+      $('reverse-status').textContent=data.analysisLevel+' · '+data.total+' 件 · 構文範囲のみ · '+data.scope+
+        (data.diagnostics.length?' · 診断 '+data.diagnostics.length+' 件':'')
+      for(const row of data.items){
+        const line=document.createElement('div'),b=document.createElement('button')
+        b.textContent=row.symbol+' · L'+row.span.startLine+'–'+row.span.endLine
+        b.onclick=()=>{if(close())window.dispatchEvent(new CustomEvent('sael:source-jump',
+          {detail:{artifact:basis.artifactId,span:row.span,search:true}}))}
+        line.append(b)
+        if(!row.links.length)line.append(document.createTextNode(' · 登録範囲の重なりなし'))
+        for(const link of row.links){
+          const a=document.createElement('button')
+          a.textContent=link.requirementId+' · '+link.traceId+' · '+link.reviewState
+          a.onclick=()=>{$('trace').value=link.traceId;clear();ticket++
+            if($('instance').value.trim())load();else $('instance').focus()}
+          line.append(a)
+        }
+        if(row.linksTruncated)line.append(document.createTextNode(' · 関連の一部を省略'))
+        $('reverse-list').append(line)
+      }
+      $('reverse-prev').disabled=!offset;$('reverse-next').disabled=reverseNext===null
+    }catch(e){if(id===reverseTicket)$('reverse-status').textContent=e.message}
+  }
+  $('reverse').onsubmit=e=>{e.preventDefault();reversePage(0,true)}
+  $('reverse-prev').onclick=()=>reversePage(Math.max(0,reverseOffset-50))
+  $('reverse-next').onclick=()=>{if(reverseNext!==null)reversePage(reverseNext)}
   function draftId(aspect){
     const c=current?.context
     return c?[c.snapshotId,c.profileId,c.traceId,c.instance,aspect].join('|'):null
@@ -169,8 +226,8 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement}){
   }
   $('close').onclick=close
   dialog.addEventListener('cancel',e=>{e.preventDefault();close()})
-  dialog.addEventListener('close',()=>{ticket++;searchTicket++;clear()})
+  dialog.addEventListener('close',()=>{ticket++;searchTicket++;reverseTicket++;clear();clearTimeout(fileTimer)})
   button.onclick=()=>{
-    $('query').value=getRequirement()||'';dialog.showModal();search()
+    $('query').value=getRequirement()||'';dialog.showModal();search();filesPage()
   }
 }

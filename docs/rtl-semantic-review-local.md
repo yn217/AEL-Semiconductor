@@ -18,3 +18,12 @@ timing、width、clock_reset。状態は UNKNOWN、PARTIAL、MISMATCH、MATCH。
 保存先は `.sael-workbench/rtl-semantic.sqlite3`。原本や Trace を変更しない。
 snapshot、profile、Trace digest が変わった判断は STALE として表示し、現行の一致に数えない。
 項目判断から要求全体の MATCH や製品合格を自動生成しない。
+
+## RTL からの逆引き
+
+同じ API の reverse は operation、snapshotId、profileId、artifactId、module、
+offset を受け取る。選択 module の構文上の代入を最大50件ずつ返し、登録済み
+Trace の原文範囲との重なりを提示する。重なりは意味一致を示さない。
+範囲が重ならない場合も仕様不存在とは判定しない。解析レベルと診断を返し、
+関連の探索上限に達した行は省略ありと表示する。
+構文索引は snapshot 内の上限付きキャッシュを再利用する。

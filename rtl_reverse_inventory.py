@@ -1,0 +1,94 @@
+"""Paged syntax-only RTL assignment inventory with registered trace overlaps."""
+from bisect import bisect_left
+from collections import defaultdict
+
+from rtl_candidate_search import RtlCandidateIndex
+import reviews
+
+
+def bounds(span):
+    return ((span["startLine"], span["startColumn"]), (span["endLine"], span["endColumn"]))
+
+
+def trace_spans(model):
+    with model._rtl_trace_span_lock:
+        if model._rtl_trace_spans is not None:
+            return model._rtl_trace_spans
+        grouped = defaultdict(list)
+        for key in model.valid_traces:
+            trace = model.records[key]
+            if trace.get("relation") != "implemented_by" or model.profile not in trace.get("scope", ()):
+                continue
+            artifact = trace["to"]["id"]
+            for ref in trace["anchors"]:
+                anchor = ref["anchorId"]
+                if anchor not in model.resolved or model.records[anchor].get("artifact") != artifact:
+                    continue
+                start, end = bounds(model.anchor_spans[anchor])
+                grouped[artifact].append((start, end, key))
+        result = {}
+        for artifact, rows in grouped.items():
+            rows.sort()
+            maximum, ends = (0, 0), []
+            for _, end, _ in rows:
+                maximum = max(maximum, end)
+                ends.append(maximum)
+            result[artifact] = (tuple(r[0] for r in rows), tuple(ends), tuple(rows))
+        model._rtl_trace_spans = result
+        return result
+
+
+def overlaps(index, span, limit=8, scan_limit=4096):
+    if not index:
+        return [], False
+    starts, max_ends, rows = index
+    start, end = bounds(span)
+    i = bisect_left(starts, end) - 1
+    found, scanned = set(), 0
+    while i >= 0 and max_ends[i] > start:
+        if scanned >= scan_limit:
+            return sorted(found), True
+        a, b, key = rows[i]
+        if b > start:
+            found.add(key)
+            if len(found) > limit:
+                return sorted(found)[:limit], True
+        i -= 1
+        scanned += 1
+    return sorted(found), False
+
+
+class Inventory:
+    def __init__(self, model, artifact, module):
+        parsed = model.sv_module_index(artifact, module)
+        index = model.rtl_candidate_indexes.get_or_build((artifact, module), lambda:
+            RtlCandidateIndex(parsed, artifact, model.snapshot_id, model.profile, module))
+        assignments = {}
+        for (_, mode), entries in index.by_symbol.items():
+            if mode != "write":
+                continue
+            for _, item in entries:
+                assignments[(item["byteStart"], item["byteEnd"])] = item
+        self.nodes = tuple(assignments[k] for k in sorted(assignments))
+        self.level = index.level
+        self.diagnostics = index.diagnostics
+        self.trace_index = trace_spans(model).get(artifact)
+
+    def page(self, model, offset, limit=50):
+        if type(offset) is not int or not 0 <= offset <= len(self.nodes) or not 1 <= limit <= 50:
+            raise ValueError("Invalid inventory cursor")
+        rows, states = [], {}
+        for item in self.nodes[offset:offset + limit]:
+            keys, truncated = overlaps(self.trace_index, item["span"])
+            links = []
+            for key in keys:
+                if key not in states:
+                    trace = model.records[key]
+                    states[key] = dict(traceId=key, requirementId=trace["from"]["id"],
+                                       reviewState=reviews.describe(model, trace, include_digest=False)["reviewState"])
+                links.append(states[key])
+            rows.append(dict(symbol=item["symbol"], span=item["span"], kind=item["kind"],
+                             links=links, linksTruncated=truncated))
+        return dict(items=rows, total=len(self.nodes), next=offset + limit if offset + limit < len(self.nodes) else None,
+                    analysisLevel=self.level, diagnostics=list(self.diagnostics)[:20],
+                    scope="module syntax only; no elaboration or specification completeness proof")
