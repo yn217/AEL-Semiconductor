@@ -6,7 +6,7 @@
       "old_path": "test_ai_result_validator.py",
       "new_path": "unit/test_ai_result_validator.py",
       "category": "unit",
-      "status": "official",
+      "status": "existing-test",
       "sha256_before": "af826ea9185662ba2e7101c446b0590c4b8fc1351865e86902d74d62528dcd26",
       "sha256_after": "24ec2067d05aae69c97d40c7de325a45c33f6c2e5e533bc10b1691b5d5cf73fa",
       "content_changed": true,
@@ -54,7 +54,7 @@
       "old_path": "test_extraction_compare.py",
       "new_path": "unit/test_extraction_compare.py",
       "category": "unit",
-      "status": "official",
+      "status": "existing-test",
       "sha256_before": "a8f5deddd296879c32956054b1bb8d59533e179753326851b04da8b975b23580",
       "sha256_after": "fc97d69f7a2c08bf2febcccb996862de73f82605cbff0cbb6599d9fdaa114948",
       "content_changed": true,
@@ -121,7 +121,8 @@
           "skip": false,
           "reason": ""
         }
-      ]
+      ],
+      "subject_status": "candidate"
     }
   ]
 }

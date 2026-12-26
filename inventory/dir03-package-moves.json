@@ -55,6 +55,12 @@
   {"old_path": "comparison_cache.py", "new_path": "src/sael/core/comparison_cache.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
   {"old_path": "expected_set.py", "new_path": "src/sael/core/expected_set.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
   {"old_path": "worktree_identity.py", "new_path": "src/sael/project/worktree_identity.py", "old_path_now": "compat-wrapper", "subpackage": "project"}
+,
+  {"old_path": "expr_arith.py", "new_path": "src/sael/core/expr_arith.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "expr_eval.py", "new_path": "src/sael/core/expr_eval.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "expression_engine.py", "new_path": "src/sael/core/expression_engine.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "expression_model.py", "new_path": "src/sael/core/expression_model.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "expression_split.py", "new_path": "src/sael/core/expression_split.py", "old_path_now": "compat-wrapper", "subpackage": "core"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }

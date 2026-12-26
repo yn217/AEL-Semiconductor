@@ -1181,7 +1181,7 @@ function cancelNavigation(){
   pendingWindow=null
   restoring=false
   restoreView=null
-  historySourcePositions.clear()
+  if(!restoringReloadPositions)historySourcePositions.clear()
   $('review-open').disabled=false
 }
 function failedWindow(){
@@ -1735,6 +1735,7 @@ const visits=[], panes=['spec','rtl','verification'], historySourcePositions=new
 // Startup performs asynchronous reads later in this module, during which
 // source loads may already run.
 let reloadPositions=null
+let restoringReloadPositions=false
 try{
   const saved=JSON.parse(sessionStorage.getItem('sael.source-reload')||'null')
   sessionStorage.removeItem('sael.source-reload')
@@ -1744,6 +1745,7 @@ try{
     for(const [id,p] of Object.entries(reloadPositions)){
       if(p.art)historySourcePositions.set(id,{art:p.art,hash:p.hash,line:p.line,scroll:[p.x,p.offset]})
     }
+    restoringReloadPositions=historySourcePositions.size>0
   }
 }catch{}
 let guideReady=false
@@ -1936,7 +1938,10 @@ document.addEventListener('scroll',event=>{
   if(['spec','rtl','verification'].includes(event.target?.id))workGuide.capture()
 },true)
 for(const event of ['pointerdown','keydown','wheel','touchstart']){
-  document.addEventListener(event,()=>{workGuide.discard();modeResume=null},{capture:true,passive:true})
+  document.addEventListener(event,()=>{
+    workGuide.discard();modeResume=null
+    if(restoringReloadPositions){restoringReloadPositions=false;historySourcePositions.clear()}
+  },{capture:true,passive:true})
 }
 const historySession=crypto.randomUUID()
 let historySerial=0
@@ -2017,6 +2022,7 @@ function recordView(jump){
   $('swap').classList.toggle('on',swapped)
 }
 async function restore(index){
+  restoringReloadPositions=false
   cancelNavigation()
   const view=visits[index]
   if(!view)return
@@ -3199,7 +3205,10 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     if(row){
       pane.scrollTop+=row.getBoundingClientRect().top-pane.getBoundingClientRect().top-windowMove.offset
       pane.scrollLeft=windowMove.x
-      if(historyPosition&&historySourcePositions.get(id)===historyPosition)historySourcePositions.delete(id)
+      if(historyPosition&&historySourcePositions.get(id)===historyPosition){
+        historySourcePositions.delete(id)
+        if(!historySourcePositions.size)restoringReloadPositions=false
+      }
       if(modePosition&&modeResume===modePosition)modeResume=null
     }
     if(resume&&workGuide.take(id,art,file.hash)===resume){
@@ -4340,6 +4349,11 @@ $('left-label').after(stopLeftRtlPreview)
 stopLeftRtlPreview.onclick=()=>{leftRtlPreviewOwner=null;leftRtlAnchor=null;leftRtlJumpId=null;render()}
 if(['reload','back_forward'].includes(performance.getEntriesByType('navigation')[0]?.type)){
   const right=artifactTabs.restore(), left=specTabs.restore()
+  for(const [id,p] of Object.entries(reloadPositions||{})){
+    if(!p.art)continue
+    const position={art:p.art,hash:p.hash,line:p.line,scroll:[p.x,p.offset]}
+    artifactTabs.restorePosition(position);specTabs.restorePosition(position)
+  }
   if(right){rightKind=right.kind;assertions=right.kind==='sva'}
   if(left)raw=true
 }
@@ -4405,7 +4419,15 @@ const pendingAiReviews=[]
 const ensureAiDock=createLazyFeature(async()=>{
   const {setupAiReviewDock}=await import('../features/ai-review/ai-review-dock.mjs')
   window.removeEventListener('sael:ai-review',queueAiReview)
-  aiDockView=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot})
+  aiDockView=setupAiReviewDock(aiDockToggle,$('workspace'),{snapshot,openEvidence:(finding,result)=>{
+    const file=db.get(finding.artifactId)
+    if(result.snapshotId!==snapshot.snapshotId||result.profileId!==snapshot.profileId||
+       !file||!validSourceJumpSpan(finding.span,file.lines)){
+      $('notice').textContent='現在の版で AI 根拠の範囲を解決できません。';return
+    }
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:file.id,hash:file.hash,
+      span:finding.span,search:true,relatedIds:[result.requirementId]}}))
+  }})
   if(aiDockOwner)aiDockView.update(aiDockOwner)
   for(const detail of pendingAiReviews.splice(0))
     window.dispatchEvent(new CustomEvent('sael:ai-review',{detail}))
@@ -6222,10 +6244,6 @@ if(initial?.valid&&!initialLinked&&implementation(current).remoteId){
     const response=await fetch(browse+'impact-anchor/'+current.id+'?'+new URLSearchParams({anchorId:initial.id}))
     if(response.ok)initialLinked=await response.json()
   }catch{}
-}
-// Restore tab positions after the tab collections have been initialized.
-for(const p of historySourcePositions.values()){
-  artifactTabs.restorePosition(p);specTabs.restorePosition(p)
 }
 scheduleRender(artifactTabs.current||specTabs.current?undefined:initialSourceJump||(initialLinked?initial:undefined))
 
