@@ -30,6 +30,14 @@ def rules(r):
 
 
 class Soc(unittest.TestCase):
+    def test_current_failed_or_local_evidence_cannot_promote_soc_pass(self):
+        evidence = dict(CTX['evidence'][0])
+        self.assertNotEqual(sc.analyze(contract(), dict(CTX, evidence=[dict(evidence, scope='local')]))['verdict'], 'PASS')
+        result = sc.analyze(contract(), dict(CTX, evidence=[evidence, dict(evidence, ref='e2', result='FAIL')]))
+        self.assertEqual(result['verdict'], 'FAIL')
+        unpinned = dict(evidence, snapshotId=None, profileRef=None)
+        self.assertNotEqual(sc.analyze(dict(contract(), profileRef=None), dict(snapshotId=None, evidence=[unpinned]))['verdict'], 'PASS')
+
     def test_clean_pass(self):
         r = sc.analyze(contract(), CTX)
         self.assertEqual((r["verdict"], r["findings"]), ("PASS", []))

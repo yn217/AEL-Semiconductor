@@ -11,7 +11,7 @@ VERDICTS = ("FAIL", "PARTIAL", "UNKNOWN", "PASS")
 
 
 def _finding(rule, stage, refs, cls, detail, anchors=(), deps=()):
-    return {"ruleId": rule, "stage": stage, "affectedRefs": sorted(refs),
+    return {"ruleId": rule, "stage": stage, "affectedRefs": sorted(r for r in refs if r is not None),
             "sourceAnchors": list(anchors), "classification": cls,
             "dependencyRefs": list(deps), "detail": detail}
 
@@ -221,18 +221,27 @@ def _evidence(c, ctx, out):
     """Return (current_pass_count, local_pass_count). Stale records are not current."""
     current = local = 0
     for e in ctx.get("evidence") or []:
-        if e.get("result") != "PASS":
+        if e.get("scope") in ("local", "ip"):
+            local += 1
             continue
-        local += 1
-        if e.get("snapshotId") == ctx.get("snapshotId") and e.get("profileRef") == c.get("profileRef"):
-            current += 1
-        else:
+        scoped = (bool(ctx.get("snapshotId")) and bool(c.get("profileRef")) and bool(e.get("ref"))
+                  and (not c.get("snapshotId") or c["snapshotId"] == ctx["snapshotId"])
+                  and e.get("snapshotId") == ctx.get("snapshotId") and e.get("profileRef") == c.get("profileRef"))
+        if not scoped:
             out.append(_finding("evid.stale", "evidence", [e.get("ref")], "stale",
-                                "evidence snapshot/profile differs from current"))
+                                "evidence identity missing or differs from current"))
+        elif e.get("result") == "PASS":
+            current += 1
+        elif e.get("result") == "FAIL":
+            out.append(_finding("evid.fail", "evidence", [e.get("ref")], "fail", "current SoC evidence failed"))
+        else:
+            out.append(_finding("evid.unknown", "evidence", [e.get("ref")], "unknown", "SoC evidence not judged"))
     for ref, res in sorted((ctx.get("localResults") or {}).items()):
+        local += 1
         if res == "FAIL":
             out.append(_finding("local.fail", "evidence", [ref], "fail", "individual check failed"))
     for lc in ctx.get("localChecks") or []:
+        local += 1
         res = lc.get("result")
         refs = list(lc.get("affectedRefs") or [])
         if res == "FAIL":
@@ -324,8 +333,8 @@ def analyze(contract, ctx=None):
             "stages": list(STAGES), "findings": out, "partialInstances": sorted(partial),
             "verdict": verdict,
             "verdictPrecedenceNote": "FAIL>PARTIAL>UNKNOWN precedence is an implementation choice; docs/54 does not specify it",
-            "promotionNote": ("local PASS only; not promoted to SoC PASS"
-                              if local and verdict != "PASS" else "")}
+            "promotionNote": ("local PASS only; not promoted to SoC PASS" if local and verdict != "PASS" else
+                              "stale evidence is not promoted to SoC PASS" if "stale" in cls else "")}
 
 
 def reevaluate(contract, ctx, changed):
