@@ -113,9 +113,10 @@ export function createImpactEvidenceReview({request,snapshot,baseline,runId}) {
         list.append(item)
       }
       el('summary').append(list)
-      if(data.recordedResults.length>previewLimit){
+      const total=data.recordedResultsCount??data.recordedResults.length
+      if(total>previewLimit){
         const more=document.createElement('p')
-        more.textContent='先頭 '+previewLimit+' 件を表示しています。全 '+data.recordedResults.length+' 件。'
+        more.textContent='先頭 '+Math.min(previewLimit,data.recordedResults.length)+' 件を表示しています。全 '+total+' 件。'
         el('summary').append(more)
       }
     }
