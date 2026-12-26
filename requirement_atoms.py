@@ -311,26 +311,44 @@ def check_group(group, drafts):
         if kind not in have:
             findings.append(dict(code="RELATION_LOST", kind=kind))
     source = group.get("source") or {}
-    text = source.get("text")
-    if isinstance(text, str) and text:
-        start, ranges = source.get("start", 0), []
-        for c in children:
-            for ev in c.get("sourceEvidence") or []:
-                q = ev.get("quote") if isinstance(ev, dict) else None
-                at = text.find(q) if isinstance(q, str) and q else -1
-                if at < 0:
-                    findings.append(dict(code="QUOTE_NOT_IN_SOURCE", id=c["draftId"], quote=q))
-                else:
-                    ranges.append((at, at + len(q)))
-        gaps, cursor = [], 0
-        for s, e in sorted(ranges):
-            if s > cursor and text[cursor:s].strip():
-                gaps.append((cursor + start, s + start))
-            cursor = max(cursor, e)
+    sources = group.get("sources") or [source]
+    by_occurrence = {s.get("occurrenceId"): s for s in sources}
+    ranges = {id(s): [] for s in sources}
+    for c in children:
+        for ev in c.get("sourceEvidence") or []:
+            if not isinstance(ev, dict):
+                continue
+            s = by_occurrence.get(ev.get("occurrenceId"))
+            if s is None and len(sources) == 1 and not sources[0].get("occurrenceId"):
+                s = sources[0]  # legacy single-source groups
+            q, text = ev.get("quote"), (s or {}).get("text")
+            if not isinstance(q, str) or not q or not isinstance(text, str):
+                findings.append(dict(code="SOURCE_NOT_FOUND", id=c["draftId"], occurrenceId=ev.get("occurrenceId")))
+                continue
+            at = text.find(q)
+            if "startChar" in ev:
+                at = ev["startChar"] - s.get("start", 0) if _is_int(ev["startChar"]) else -1
+                if at < 0 or text[at:at + len(q)] != q:
+                    at = -1
+            elif at >= 0 and text.find(q, at + 1) >= 0:
+                findings.append(dict(code="AMBIGUOUS_QUOTE", id=c["draftId"], quote=q))
+            if at < 0:
+                findings.append(dict(code="QUOTE_NOT_IN_SOURCE", id=c["draftId"], quote=q))
+            else:
+                ranges[id(s)].append((at, at + len(q)))
+    for s in sources:
+        text, start = s.get("text"), s.get("start", 0)
+        if not isinstance(text, str) or not s.get("coverageRequired", True):
+            continue
+        cursor = 0
+        for begin, end in sorted(ranges[id(s)]):
+            if begin > cursor and text[cursor:begin].strip():
+                findings.append(dict(code="UNMAPPED_SOURCE", id=gid, occurrenceId=s.get("occurrenceId"),
+                                     startChar=cursor + start, endChar=begin + start))
+            cursor = max(cursor, end)
         if cursor < len(text) and text[cursor:].strip():
-            gaps.append((cursor + start, len(text) + start))
-        for g in gaps:
-            findings.append(dict(code="UNMAPPED_SOURCE", id=gid, startChar=g[0], endChar=g[1]))
+            findings.append(dict(code="UNMAPPED_SOURCE", id=gid, occurrenceId=s.get("occurrenceId"),
+                                 startChar=cursor + start, endChar=len(text) + start))
     if group.get("originalObligations") is not None and group.get("decomposedObligations") is not None:
         eq = check_equivalence(group["originalObligations"], group["decomposedObligations"], group.get("assumptions"))
         if eq["result"] != "EQUIVALENT":

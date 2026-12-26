@@ -4,6 +4,7 @@ Intake does not extract conditions from prose: a person (or a later AI stage) su
 assigns IDs, binds evidence, runs the structural checks and hands the result to independent review as PENDING.
 """
 import json
+from pathlib import Path
 import sqlite3
 import time
 
@@ -21,6 +22,8 @@ CREATE TABLE IF NOT EXISTS relation(runId INTEGER NOT NULL REFERENCES run(runId)
   PRIMARY KEY(runId, relId));
 CREATE TABLE IF NOT EXISTS approval(seq INTEGER PRIMARY KEY AUTOINCREMENT, runId INTEGER NOT NULL REFERENCES run(runId),
   draftId TEXT NOT NULL, decision TEXT NOT NULL, actor TEXT NOT NULL, note TEXT, at REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS group_snapshot(runId INTEGER PRIMARY KEY REFERENCES run(runId),
+  body TEXT NOT NULL, findings TEXT NOT NULL);
 """
 
 
@@ -40,7 +43,7 @@ def intake_human_decomposition(spec):
             if k in c:
                 d[k] = c[k]
         drafts.append(d)
-    group = {k: spec[k] for k in ("groupId", "source", "relations", "edges", "transactions", "requiredRelations",
+    group = {k: spec[k] for k in ("groupId", "source", "sources", "relations", "edges", "transactions", "requiredRelations",
                                    "originalObligations", "decomposedObligations", "assumptions") if k in spec}
     group["children"] = ids
     findings = ra.check_group(group, drafts)
@@ -50,17 +53,28 @@ def intake_human_decomposition(spec):
 
 
 class Store:
-    def __init__(self, path=":memory:"):
-        self.db = sqlite3.connect(path)
-        self.db.executescript(DDL)
+    def __init__(self, path=":memory:", *, readonly=False):
+        self.db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True) if readonly else sqlite3.connect(path)
+        if not readonly:
+            self.db.executescript(DDL)
 
     def record_run(self, result, sourceVersion, perspectiveVersion, contractVersion, inputDigest, actor, kind="human"):
         """Always inserts a new run; earlier runs, drafts and approvals stay readable."""
         gid = result["group"]["groupId"]
         with self.db:
+            for old_id, old_digest, body in self.db.execute(
+                    "SELECT r.runId,r.inputDigest,g.body FROM run r JOIN group_snapshot g USING(runId) "
+                    "WHERE r.groupId=? AND r.sourceVersion=? AND r.stale=0", (gid, sourceVersion)).fetchall():
+                old_group = json.loads(body)
+                if (old_group.get("coverageScopeId") == result["group"].get("coverageScopeId")
+                        and old_digest != inputDigest):
+                    self.db.execute("UPDATE run SET stale=1 WHERE runId=?", (old_id,))
             cur = self.db.execute("INSERT INTO run(groupId,sourceVersion,perspectiveVersion,contractVersion,inputDigest,createdAt)"
                                   " VALUES(?,?,?,?,?,?)", (gid, sourceVersion, perspectiveVersion, contractVersion, inputDigest, time.time()))
             rid = cur.lastrowid
+            self.db.execute("INSERT INTO group_snapshot VALUES(?,?,?)",
+                            (rid, json.dumps(result["group"], ensure_ascii=False),
+                             json.dumps(result["findings"], ensure_ascii=False)))
             self.db.execute("INSERT INTO attempt(runId,actor,kind,status,detail) VALUES(?,?,?,?,?)",
                             (rid, actor, kind, "RECORDED", json.dumps(dict(findings=len(result["findings"])))))
             for d in result["drafts"]:
@@ -79,6 +93,15 @@ class Store:
             raise ValueError("decision must be APPROVED, REJECTED or HELD")
         if self.db.execute("SELECT 1 FROM draft WHERE runId=? AND draftId=?", (run_id, draft_id)).fetchone() is None:
             raise KeyError(draft_id)
+        if not actor or not actor.strip():
+            raise ValueError("reviewer is required")
+        if decision == "APPROVED":
+            stale = self.db.execute("SELECT stale FROM run WHERE runId=?", (run_id,)).fetchone()
+            snapshot = self.db.execute("SELECT findings FROM group_snapshot WHERE runId=?", (run_id,)).fetchone()
+            draft = json.loads(self.db.execute("SELECT body FROM draft WHERE runId=? AND draftId=?",
+                                               (run_id, draft_id)).fetchone()[0])
+            if stale[0] or snapshot is None or json.loads(snapshot[0]) or ra.validate_draft(draft):
+                raise ValueError("stale or structurally unresolved decomposition cannot be approved")
         with self.db:
             self.db.execute("INSERT INTO approval(runId,draftId,decision,actor,note,at) VALUES(?,?,?,?,?,?)",
                             (run_id, draft_id, decision, actor, note, time.time()))
@@ -109,3 +132,15 @@ class Store:
 
     def drafts(self, run_id):
         return [json.loads(r[0]) for r in self.db.execute("SELECT body FROM draft WHERE runId=? ORDER BY draftId", (run_id,))]
+
+    def review_run(self, run_id):
+        row = self.db.execute("SELECT groupId,sourceVersion,perspectiveVersion,contractVersion,inputDigest,stale "
+                              "FROM run WHERE runId=?", (run_id,)).fetchone()
+        if not row:
+            raise KeyError(run_id)
+        snapshot = self.db.execute("SELECT body,findings FROM group_snapshot WHERE runId=?", (run_id,)).fetchone()
+        return dict(runId=run_id, groupId=row[0], sourceVersion=row[1], perspectiveVersion=row[2],
+                    contractVersion=row[3], inputDigest=row[4], stale=bool(row[5]),
+                    group=json.loads(snapshot[0]) if snapshot else None,
+                    findings=json.loads(snapshot[1]) if snapshot else [dict(code="LEGACY_GROUP_MISSING")],
+                    drafts=[dict(d, currentReview=self.state(run_id, d["draftId"])) for d in self.drafts(run_id)])

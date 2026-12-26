@@ -2082,6 +2082,13 @@ coverageButton.before(perspectiveButton)
 const ipPerspectiveButton=document.createElement('button')
 ipPerspectiveButton.textContent='IP別観点'
 perspectiveButton.before(ipPerspectiveButton)
+const atomicButton=document.createElement('button')
+atomicButton.textContent='原子要求レビュー'
+ipPerspectiveButton.before(atomicButton)
+bindLazyButton(atomicButton,async()=>{
+  const {setupAtomicWorkbench}=await import('../services/atomic-workbench.mjs')
+  setupAtomicWorkbench(atomicButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 bindLazyButton(ipPerspectiveButton,async()=>{
   const {setupIpPerspectiveView}=await import('../services/ip-perspective-view.mjs')
   setupIpPerspectiveView(ipPerspectiveButton,{request:fetch,snapshot})
