@@ -70,8 +70,12 @@ class ConflictHold:
     def report(self, target):
         ledger = self._ledgers[target]
         held = [c.candidate_id for c, k in ledger.others if k != COMPATIBLE]
+        candidates = ([ledger.first] if ledger.first else []) + [c for c, _ in ledger.others]
         return {"target": target, "inputVersion": ledger.input_version,
                 "first": ledger.first.candidate_id if ledger.first else None,
                 "approved": ledger.approved,
                 "classes": {c.candidate_id: k for c, k in ledger.others},
-                "heldForHuman": held, "needsHuman": bool(held) and ledger.approved is None}
+                "candidates": {c.candidate_id: {"inputVersion": c.input_version,
+                    "resultDigest": c.result_digest, "agent": c.agent, "evidence": list(c.evidence)}
+                    for c in candidates},
+                "heldForHuman": held, "needsHuman": bool(held)}

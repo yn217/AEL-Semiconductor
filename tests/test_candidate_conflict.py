@@ -33,6 +33,10 @@ class CandidateConflictTests(unittest.TestCase):
         self.hold.submit(cand("B", "d2"))
         rep = self.hold.report("T")
         self.assertEqual((rep["first"], rep["approved"]), ("A", "A"))
+        self.assertTrue(rep["needsHuman"])
+        self.assertEqual(rep["heldForHuman"], ["B"])
+        self.assertEqual(rep["candidates"]["A"]["evidence"], ["ev-A"])
+        self.assertEqual(rep["candidates"]["B"]["evidence"], ["ev-B"])
         with self.assertRaises(ValueError):
             self.hold.approve("T", "B", human=True)
 
