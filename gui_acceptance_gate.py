@@ -84,7 +84,7 @@ def coverage(obligations, runs, approvals=(), provisional=False):
     for o in obligations:
         found = [effective_result(o, r) for r in runs if o["obligationId"] in (r.get("obligationIds") or [])]
         results[o["obligationId"]] = found[-1] if found else "NOT_RUN"
-    executed = {i for i, r in results.items() if r not in {"NOT_RUN", "RUNNING"}}
+    executed = {i for i, r in results.items() if r in {"PASS", "FAIL", "STALE", "ERROR", "TIMEOUT"}}
     passed = {i for i, r in results.items() if r == "PASS"}
     approved = {a["obligationId"] for a in approvals if a.get("approver") and not a.get("notApplicable")} & expected
     not_applicable = {a["obligationId"] for a in approvals if a.get("approver") and a.get("notApplicable")} & expected

@@ -46,7 +46,7 @@ class GateTest(unittest.TestCase):
         cov = gate.coverage(obs, runs, [{"obligationId": "O4", "approver": "me", "notApplicable": True}])
         self.assertEqual(cov["results"]["O2"], "STALE")
         self.assertEqual(cov["passRate"], 0.25)
-        self.assertEqual(cov["executionRate"], 0.75)
+        self.assertEqual(cov["executionRate"], 0.5)
         self.assertEqual(cov["remaining"], ["O2", "O3"])
         self.assertFalse(cov["closable"])
         self.assertEqual(gate.gate_blockers(obs, cov), ["O2", "O3"])
