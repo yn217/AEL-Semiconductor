@@ -125,6 +125,18 @@ def aspace(*regions, bits=16):
 
 
 class AnalyzedAddressSpaceTests(unittest.TestCase):
+    def test_word_normalization_and_partial_priority_crossing(self):
+        a = analyze_space(dict(unit='word', wordBytes=4, addressBits=8, regions=[
+            dict(id='A', base=0, size=8, permissions=['read'], priority=1),
+            dict(id='B', base=2, size=2, permissions=['read'], priority=2)]))
+        self.assertEqual((a['regions'][1]['base'], a['regions'][1]['end']), (8, 16))
+        self.assertEqual(check_access(a, dict(address=1, lengthBytes=8, operation='read'))['result'], 'crossing')
+        self.assertEqual(check_access(a, dict(address=2, lengthBytes=4, operation='read'))['result'], 'hit')
+
+    def test_huge_width_is_checked_by_bit_length(self):
+        a = aspace(R('A', 0, 1, permissions=['read']), bits=10**9)
+        self.assertEqual(check_access(a, dict(address=0, lengthBytes=1, operation='read'))['result'], 'hit')
+
     def test_d01_adjacent_not_overlap(self):
         self.assertEqual(aspace(R("a", 0x1000, 0x100), R("b", 0x1100, 0x100))["overlaps"], [])
 

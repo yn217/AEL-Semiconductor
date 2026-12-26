@@ -15,6 +15,11 @@ def _is_int(v):
     return isinstance(v, int) and not isinstance(v, bool)
 
 
+def fits_address_width(end, bits):
+    """Check a positive exclusive endpoint without allocating 2**bits."""
+    return end > 0 and (end - 1).bit_length() <= bits
+
+
 def _unit_bytes(space):
     unit = space.get("unit")
     if unit == "byte":
@@ -40,7 +45,7 @@ def normalize_region(space, region):
         reasons.append("base negative")
     if size <= 0:
         reasons.append("size must be > 0")
-    if base + size > (1 << bits):
+    if base + size > 0 and not fits_address_width(base + size, bits):
         reasons.append("end exceeds 2^addressBits")
     if reasons:
         return {"id": rid, "status": VIOLATION, "reasons": reasons}
@@ -129,7 +134,7 @@ def _check_region_access(space, regions, access):
     bits = space.get("addressBits")
     if not _is_int(bits) or bits <= 0:
         return {"status": UNKNOWN, "reasons": ["addressBits undefined"], "events": []}
-    if end > (1 << bits) * _unit_bytes(space):
+    if not fits_address_width((end - 1) // _unit_bytes(space) + 1, bits):
         return {"status": VIOLATION, "reasons": ["access exceeds address space (overflow)"],
                 "events": []}
     norm = [(r, normalize_region(space, r)) for r in regions]
@@ -196,11 +201,12 @@ def _int(value):
     return None
 
 
-def _region(raw, limit):
+def _region(raw, bits, scale):
     base, size = _int(raw.get("base")), _int(raw.get("size"))
     out = {"id": raw.get("id"), "base": base, "size": size, "end": None,
            "priority": raw.get("priority"), "aliasRef": raw.get("aliasRef"),
            "permissions": raw.get("permissions"),
+           "decodeCondition": raw.get("decodeCondition"),
            "decodeAnchor": raw.get("decodeAnchor"),
            "errorSpecAnchor": raw.get("errorSpecAnchor"), "status": "ok", "reason": None}
     if base is None or size is None:
@@ -208,8 +214,9 @@ def _region(raw, limit):
     elif base < 0 or size <= 0:
         out.update(status="invalid", reason="base<0 or size<=0")
     else:
-        out["end"] = base + size
-        if out["end"] > limit:
+        out["base"], out["size"] = base * scale, size * scale
+        out["end"] = (base + size) * scale
+        if not fits_address_width(base + size, bits):
             out.update(status="invalid", reason="end exceeds 2^addressBits")
     return out
 
@@ -224,13 +231,16 @@ def _unknown_space(snapshot, profile, reason):
 
 
 def analyze_space(space, snapshot=None, profile=None):
-    if space.get("unit") != "byte":
-        return _unknown_space(snapshot, profile, "only byte unit is normalized")
+    scale = _unit_bytes(space)
+    if scale is None:
+        return _unknown_space(snapshot, profile, "address unit or word width is unknown")
     bits = _int(space.get("addressBits"))
     if bits is None or bits <= 0:
         return _unknown_space(snapshot, profile, "addressBits missing")
-    limit = 1 << bits
-    regions = [_region(r, limit) for r in space.get("regions", [])]
+    regions = [_region(r, bits, scale) for r in space.get("regions", [])]
+    ids = [r["id"] for r in regions]
+    if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids):
+        return _unknown_space(snapshot, profile, "region ids must be non-empty and unique")
     valid = [r for r in regions if r["status"] == "ok"]
     raw = {r.get("id"): r for r in space.get("regions", [])}
     trs = space.get("translations") or {}
@@ -244,7 +254,7 @@ def analyze_space(space, snapshot=None, profile=None):
             explicit = a["aliasRef"] == b["id"] or b["aliasRef"] == a["id"]
             kind = "alias" if explicit else "overlap"
             verdict = classify_overlap(raw[a["id"]], raw[b["id"]], trs)
-            if a["priority"] is None or b["priority"] is None or a["priority"] == b["priority"]:
+            if not _is_int(a["priority"]) or not _is_int(b["priority"]) or a["priority"] == b["priority"]:
                 winner = UNKNOWN
             else:
                 winner = a["id"] if a["priority"] > b["priority"] else b["id"]
@@ -255,7 +265,7 @@ def analyze_space(space, snapshot=None, profile=None):
                              "end": min(a["end"], b["end"]), "decodeWinner": winner,
                              "evidence": [_evidence(a), _evidence(b)]})
     return {"snapshot": snapshot, "profile": profile, "status": "ok", "reason": None,
-            "addressBits": bits, "regions": regions, "overlaps": overlaps}
+            "addressBits": bits, "unitBytes": scale, "regions": regions, "overlaps": overlaps}
 
 
 def _check_analyzed_access(analysis, access):
@@ -271,11 +281,13 @@ def _check_analyzed_access(analysis, access):
         res["result"] = "invalid"
         res["reason"] = "address/lengthBytes must be integer, address>=0, length>0"
         return res
-    if access.get("burstKind") not in (None, "single"):
+    if access.get("burstKind") not in (None, "single", "incr"):
         res["reason"] = "burst address sequence is not specified"
         return res
+    scale = analysis.get("unitBytes", 1)
+    addr *= scale
     end = addr + length
-    if end > (1 << analysis["addressBits"]):
+    if not fits_address_width((end - 1) // scale + 1, analysis["addressBits"]):
         res["result"] = "out_of_space"
         res["reason"] = "access exceeds 2^addressBits"
         return res
@@ -293,17 +305,37 @@ def _check_analyzed_access(analysis, access):
     if unknown_regions and not covered:
         res["reason"] = "regions with unknown extent: " + ",".join(str(r["id"]) for r in unknown_regions)
         return res
-    single = [r for r in hits if r["base"] <= addr and end <= r["end"]]
-    if not hits:
+    cuts = sorted({addr, end} | {p for r in hits for p in (r["base"], r["end"]) if addr < p < end})
+    winners, missing = [], False
+    for lo in cuts[:-1]:
+        candidates = [r for r in hits if r["base"] <= lo < r["end"]]
+        if not candidates:
+            missing = True
+            continue
+        if any(r.get("decodeCondition") not in (None, "always", "address_range") for r in candidates):
+            res["reason"] = "decode condition is not evaluated"
+            return res
+        if len(candidates) > 1:
+            priorities = [r["priority"] for r in candidates]
+            if not all(_is_int(p) for p in priorities) or len(set(priorities)) != len(priorities):
+                res["result"], res["reason"] = "multi_hit", "decode priority is not decisive"
+                return res
+            candidates = [max(candidates, key=lambda r: r["priority"])]
+        if candidates[0] not in winners:
+            winners.append(candidates[0])
+    if not winners:
         res["result"] = "decode_miss"
-    elif not single:
+    elif missing or len(winners) > 1:
         res["result"] = "crossing"
-    elif len(single) > 1:
-        res["result"] = "multi_hit"
-    elif single[0]["permissions"] is None:
+    elif winners[0]["permissions"] is None:
         res["result"] = "hit"
         res["reason"] = "permissions not specified"
-    elif access.get("operation") not in single[0]["permissions"]:
+    elif access.get("operation") not in _OPS or (isinstance(winners[0]["permissions"], dict) and
+                                                access.get("operation") not in winners[0]["permissions"]):
+        res["reason"] = "permissions not specified"
+    elif (isinstance(winners[0]["permissions"], dict) and
+          winners[0]["permissions"].get(access.get("operation")) is False) or (
+          not isinstance(winners[0]["permissions"], dict) and access.get("operation") not in winners[0]["permissions"]):
         res["result"] = "permission_denied"
     else:
         res["result"] = "hit"
