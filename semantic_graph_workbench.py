@@ -8,6 +8,59 @@ import reference_workbench as references
 import semantic_graph as graph
 from security_confidentiality import check_relative_path
 
+PATTERN_REVISION = 'SEC020-candidate-2'
+
+
+def exploration(db, binding, graph_digest, version, scope, payload, actor, reason, create):
+    policy = payload.get('policy') or {}
+    if not isinstance(policy, dict) or set(policy) - {'maxFindings', 'maxSteps'} or any(
+            type(policy.get(k, d)) is not int or not 1 <= policy.get(k, d) <= cap
+            for k, d, cap in (('maxFindings', 100, 1000), ('maxSteps', 100000, 1000000))):
+        raise ValueError('invalid exploration budget')
+    policy = dict(maxFindings=policy.get('maxFindings', 100), maxSteps=policy.get('maxSteps', 100000))
+    run_id = planner.digest([binding, graph_digest, PATTERN_REVISION, policy])
+    db.executescript('''
+        CREATE TABLE IF NOT EXISTS explorations(id TEXT PRIMARY KEY, summary TEXT, actor TEXT, reason TEXT);
+        CREATE TABLE IF NOT EXISTS exploration_rows(id TEXT, kind TEXT, ordinal INTEGER, body TEXT,
+            PRIMARY KEY(id,kind,ordinal));
+    ''')
+    row = db.execute('SELECT summary FROM explorations WHERE id=?', (run_id,)).fetchone()
+    if not row and create:
+        body = db.execute('SELECT body FROM versions WHERE binding=? AND version=?', (binding, version)).fetchone()[0]
+        current = json.loads(body)
+        if planner.digest(current) != graph_digest:
+            raise ValueError('graph digest mismatch')
+        g = current['graph']
+        result = graph.run_patterns(g, graph.obligations(g, [scope['coverageScopeId']], str(version)), policy)
+        expected = [e.get('occurrenceId') for e in scope['entries'] if e.get('processingRole') == 'PRIMARY']
+        summary = dict(runId=run_id, graphDigest=graph_digest, patternRevision=PATTERN_REVISION, policy=policy,
+            truncated=result['truncated'], complete=result['complete'],
+            rates=graph.rates(g, result['obligations'], expected, []),
+            counts={k: len(result[k]) for k in ('findings', 'obligations', 'frontier')})
+        db.execute('BEGIN IMMEDIATE')
+        try:
+            inserted = db.execute('INSERT OR IGNORE INTO explorations VALUES (?,?,?,?)',
+                (run_id, json.dumps(summary, ensure_ascii=False), actor, reason)).rowcount
+            if inserted:
+                for kind in ('findings', 'obligations', 'frontier'):
+                    db.executemany('INSERT INTO exploration_rows VALUES (?,?,?,?)',
+                        ((run_id, kind, i, json.dumps(item, ensure_ascii=False)) for i, item in enumerate(result[kind])))
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+        row = db.execute('SELECT summary FROM explorations WHERE id=?', (run_id,)).fetchone()
+    if not row:
+        raise ValueError('exploration unavailable for current graph and policy')
+    kind, offset, limit = payload.get('kind', 'findings'), payload.get('offset', 0), payload.get('limit', 50)
+    if kind not in ('findings', 'obligations', 'frontier') or type(offset) is not int or offset < 0 or \
+            type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError('invalid exploration page')
+    summary = json.loads(row[0])
+    page = [json.loads(r[0]) for r in db.execute('SELECT body FROM exploration_rows WHERE id=? AND kind=? '
+        'ORDER BY ordinal LIMIT ? OFFSET ?', (run_id, kind, limit, offset))]
+    return dict(summary=summary, kind=kind, offset=offset, result={kind: page})
+
 
 def _condition(value):
     if value is None:
@@ -138,7 +191,7 @@ def action(root, scope, operation, actor, reason, payload):
     if operation in ('graph-preview', 'graph-save'):
         spec = payload.get('graph') if operation == 'graph-save' else payload
         prepared = _prepare(root, scope, spec)
-    elif operation not in ('graph-page', 'graph-explore', 'graph-review-preview', 'graph-review'):
+    elif operation not in ('graph-page', 'graph-explore', 'graph-exploration-page', 'graph-review-preview', 'graph-review'):
         raise ValueError('unknown graph operation')
     db = sqlite3.connect(path, timeout=30, isolation_level=None)
     try:
@@ -166,6 +219,9 @@ def action(root, scope, operation, actor, reason, payload):
         else:
             if not row:
                 raise ValueError('graph unavailable')
+            if operation in ('graph-explore', 'graph-exploration-page'):
+                return exploration(db, binding, row[1], version, scope, payload, actor, reason,
+                                   create=operation == 'graph-explore')
             if operation == 'graph-page':
                 offset, limit = payload.get('offset', 0), payload.get('limit', 50)
                 if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
@@ -189,15 +245,6 @@ def action(root, scope, operation, actor, reason, payload):
             if planner.digest(current) != row[1]:
                 raise ValueError('graph digest mismatch')
             g = current['graph']
-            if operation == 'graph-explore':
-                policy = payload.get('policy') or {}
-                if any(type(policy.get(k, d)) is not int or not 1 <= policy.get(k, d) <= cap
-                       for k, d, cap in (('maxFindings', 100, 1000), ('maxSteps', 100000, 1000000))):
-                    raise ValueError('invalid exploration budget')
-                obligations = graph.obligations(g, [scope['coverageScopeId']], str(version))
-                result = graph.run_patterns(g, obligations, policy)
-                return dict(version=version, digest=row[1], result=result,
-                            rates=graph.rates(g, result['obligations'], [], []))
             if payload.get('expectedDigest') != row[1]:
                 raise ValueError('graph changed')
             edge = next((e for e in g['edges'] if e['edgeId'] == payload.get('edgeId')), None)

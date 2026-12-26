@@ -105,6 +105,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<button data-graph-preview>登録プレビュー</button> <button data-graph-save disabled>登録</button> '+
     '<button data-graph-page>関連一覧</button> <button data-graph-prev>前へ</button> <button data-graph-next>次へ</button> '+
     '<span data-graph-count></span> <button data-graph-explore>探索</button> '+
+    '<select data-explore-kind><option>findings</option><option>obligations</option><option>frontier</option></select> '+
+    '<button data-explore-prev>探索結果 前へ</button> <button data-explore-next>探索結果 次へ</button> '+
     '<input data-graph-node placeholder="資源・ノード ID">'+
     '<div style="max-height:16rem;overflow:auto"><table><thead><tr><th>辺</th><th>起点</th><th>関係</th><th>対象</th><th>状態</th></tr></thead>'+
     '<tbody data-graph-rows></tbody></table></div><select data-graph-decision><option>CONFIRMED</option><option>REJECTED</option><option>AMBIGUOUS</option></select> '+
@@ -118,7 +120,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   let passDigest=null
   let cmpRequest=null,cmpOffset=0,cmpTotal=0
   let referenceDigest=null
-  let graphPreview=null, graphSpec=null, graphDigest=null, graphEdge=null, graphReview=null, graphOffset=0
+  let graphPreview=null, graphSpec=null, graphDigest=null, graphEdge=null, graphReview=null, graphOffset=0, exploreOffset=0
   async function graphRequest(operation,payload){
     const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
     if(!task||!runDigest||!actor||!reason)throw Error('実行台帳の状態取得、担当、理由が必要です')
@@ -160,7 +162,12 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   graphRun('[data-graph-page]',()=>{graphOffset=0;return graphPage()})
   graphRun('[data-graph-prev]',()=>{graphOffset=Math.max(0,graphOffset-50);return graphPage()})
   graphRun('[data-graph-next]',()=>{graphOffset+=50;return graphPage()})
-  graphRun('[data-graph-explore]',()=>graphRequest('graph-explore',{}))
+  graphRun('[data-graph-explore]',()=>{exploreOffset=0;return graphRequest('graph-explore',{})})
+  function explorePage(delta){exploreOffset=Math.max(0,exploreOffset+delta)
+    return graphRequest('graph-exploration-page',{kind:$('[data-explore-kind]').value,offset:exploreOffset,limit:50})}
+  graphRun('[data-explore-prev]',()=>explorePage(-50))
+  graphRun('[data-explore-next]',()=>explorePage(50))
+  $('[data-explore-kind]').onchange=()=>{exploreOffset=0}
   graphRun('[data-graph-review-preview]',async()=>{
     const params={expectedDigest:graphDigest,edgeId:graphEdge,decision:$('[data-graph-decision]').value}
     const r=await graphRequest('graph-review-preview',params);graphReview={...params,previewDigest:r.previewDigest}

@@ -51,3 +51,7 @@ class SemanticGraphWorkbenchTest(unittest.TestCase):
             self.assertEqual(page['edges'][0]['reviewState'], 'CONFIRMED')
             result = call('graph-explore', {})['result']
             self.assertTrue(any(f['patternId'] == 'PAT-001' for f in result['findings']))
+            frontier = call('graph-explore', dict(policy=dict(maxSteps=1)))
+            self.assertTrue(frontier['summary']['truncated'])
+            page = call('graph-exploration-page', dict(policy=dict(maxSteps=1), kind='frontier', limit=1))
+            self.assertEqual(len(page['result']['frontier']), 1)
