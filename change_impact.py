@@ -1,5 +1,6 @@
 """Deterministic snapshot comparison and conservative, local review impact."""
 from collections import defaultdict, deque
+from threading import Lock
 
 KINDS = {"Artifact", "Anchor", "Requirement", "Trace", "VerificationPattern",
          "VerificationObligation", "EvidenceRun"}
@@ -10,6 +11,14 @@ class ImpactRows(list):
     def __init__(self, rows):
         super().__init__(rows)
         self.by_id = {r["id"]: r for r in rows}
+        self._retest = None
+        self._retest_lock = Lock()
+
+    def retest(self, current):
+        with self._retest_lock:
+            if self._retest is None:
+                self._retest = retest_preview(self, current)
+            return self._retest
 
 
 def explain_page(rows, start, size=100):

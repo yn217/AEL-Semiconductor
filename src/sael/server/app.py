@@ -3694,7 +3694,7 @@ class Handler(BaseHTTPRequestHandler):
             rows = self.state.impact_report(baseline, current)
             import change_impact
             if params.get("view") == "retest":
-                rows = change_impact.retest_preview(rows, current)
+                rows = rows.retest(current)
             offset = int(start)
             items = (rows[offset:offset+100] if params.get("view") == "retest" else
                      change_impact.explain_page(rows, offset, 100))

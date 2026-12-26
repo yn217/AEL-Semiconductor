@@ -2,12 +2,19 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from change_impact import retest_preview
+from change_impact import ImpactRows, retest_preview
 
 
 class RetestPreviewTest(unittest.TestCase):
+    def test_report_reuses_retest_preview(self):
+        rows = ImpactRows([])
+        with patch("change_impact.retest_preview", return_value=["candidate"]) as build:
+            self.assertIs(rows.retest(None), rows.retest(None))
+            build.assert_called_once_with(rows, None)
+
     def test_union_scope_and_unresolved(self):
         model = SimpleNamespace(profile="D16", records={
             "O1": dict(kind="VerificationObligation", requirementId="R1"),
