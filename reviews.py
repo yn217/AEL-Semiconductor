@@ -182,8 +182,15 @@ def describe(model, trace, *, include_digest=True):
     if trace.get("kind") == "Trace" and key not in model.valid_traces and state in ("proposed", "reproposed"):
         state = "invalid"
     result = dict(reviewState=state, canApprove=allowed, previousReviewId=previous)
+    if head:
+        result["reviewReason"] = head.get("reason", "")
+        result["reviewDecision"] = head["decision"]
     if head and head.get("reproposalOf"):
         result["reproposalOf"] = head["reproposalOf"]
+        origin = model.records.get(head["reproposalOf"])
+        if origin and origin.get("kind") == "Review":
+            result["reproposalOrigin"] = {k: origin[k] for k in
+                ("id", "targetId", "targetDigest", "decision", "reason")}
     if include_digest:
         result["targetDigest"] = model.target_digest(key)
     return result

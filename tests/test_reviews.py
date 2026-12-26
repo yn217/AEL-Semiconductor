@@ -420,6 +420,9 @@ class RejectionLedgerTest(ReviewTests):
         self.assertEqual(self.model.records[new]["targetId"], "TR-RTL-001")
         state = reviews.describe(self.model, self.model.records["TR-RTL-001"])
         self.assertEqual((state["reviewState"], state["reproposalOf"]), ("reproposed", rejected))
+        self.assertEqual(state["reproposalOrigin"]["id"], rejected)
+        self.assertEqual(state["reproposalOrigin"]["reason"], self.model.records[rejected]["reason"])
+        self.assertEqual(state["reviewReason"], self.model.records[new]["reason"])
         self.assertEqual(reviews.describe(self.model, self.model.records[TARGET])["reviewState"], "deferred")
         ledger = {row["reviewId"]: row for row in reviews.rejection_ledger(self.model)}
         self.assertEqual(set(ledger), {rejected, deferred})

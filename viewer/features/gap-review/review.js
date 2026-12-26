@@ -692,6 +692,9 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       add(panel, 'p', '追加予定　' + trace.id + ' · 新規アンカー ' + local.size + ' 件')
     } else {
       add(panel, 'small', states[trace.reviewState] + ' · ' + trace.targetDigest.slice(0,12))
+      if(trace.reviewReason) add(panel,'p','直近の判断理由 · '+trace.reviewReason)
+      if(trace.reproposalOrigin) add(panel,'p','再提案元 · '+trace.reproposalOrigin.targetId+
+        ' · '+trace.reproposalOrigin.id+' · 却下理由 '+trace.reproposalOrigin.reason)
       if(trace.kind==='Trace'){
         add(panel,'button','Git 版と関連付けを比較').onclick=()=>
           document.dispatchEvent(new CustomEvent('sael:trace-diff',{detail:trace.id}))
