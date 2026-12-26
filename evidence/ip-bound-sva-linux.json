@@ -1,0 +1,17 @@
+{
+  "baseline": "c34f1f2",
+  "environment": {
+    "os": "Ubuntu 20.04 WSL",
+    "python": "3.12.15",
+    "verilator": "PyPI verilator 5.48.0",
+    "compiler": "GCC 10.5.0, -std=c++2a -fcoroutines, pthread linkage"
+  },
+  "test": "python -m unittest discover -s tests -p test_ip_sva_rtl.py",
+  "execution": "Three individual cases passed after fixing the AXI 256-beat checker and NoC credit ledger.",
+  "scope": "Bound assertions with --assert on existing smoke stimuli. NoC disables only the return environment assumption because the smoke explicitly injects an invalid return. This is simulation, not formal proof or independent review.",
+  "results": {
+    "axi_write_arbiter": "passed",
+    "noc_credit": "passed",
+    "l2_mshr": "passed"
+  }
+}

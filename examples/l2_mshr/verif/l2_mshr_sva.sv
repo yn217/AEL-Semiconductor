@@ -1,6 +1,5 @@
 // SVA for the L2 MSHR evaluation RTL (REM-049). Written from specs/l2_mshr.md only.
-// NOT compiled or run: no SystemVerilog tool was available when this was written.
-// Bind: bind l2_mshr l2_mshr_sva u_sva (.*);
+// Executed with the parameterized bind in tests/test_ip_sva_rtl.py.
 `timescale 1ns/100ps
 module l2_mshr_sva #(
   parameter int ID_W = 4, parameter int DATA_W = 512, parameter int E_W = 2, parameter int LINE_W = 26

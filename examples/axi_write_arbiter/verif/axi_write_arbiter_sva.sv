@@ -1,5 +1,5 @@
 // SVA for the AXI write arbiter (REM-037), written from specs/axi_write_arbiter.md.
-// NOT YET EXECUTED/elaborated: no SystemVerilog tool was available when written.
+// Executed with Verilator --assert by tests/test_ip_sva_rtl.py.
 // Observes external ports plus a small independent ledger; no DUT internal registers.
 module axi_write_arbiter_sva #(parameter int ID_W = 4, parameter int ADDR_W = 32, parameter int DATA_W = 32) (
   input logic clk, rst_n,
@@ -18,14 +18,15 @@ module axi_write_arbiter_sva #(parameter int ID_W = 4, parameter int ADDR_W = 32
   logic busy, aw_sent, owner, last_contested, last_grant, l_ptr;
   logic [ID_W-1:0] l_id;
   logic [ADDR_W-1:0] l_addr;
-  logic [7:0] l_len, l_beats;
+  logic [7:0] l_len;
+  logic [8:0] l_beats;  // LEN=255 represents 256 beats
   wire [1:0] aw_hs = s_awvalid & s_awready;
   wire [1:0] b_hs = s_bvalid & s_bready;
   wire m_b_hs = m_bvalid && m_bready;
 
   always_ff @(posedge clk) begin
     if (!rst_n) begin
-      busy <= 1'b0; aw_sent <= 1'b0; last_contested <= 1'b0; owner <= 1'b0; l_beats <= 8'd0; l_ptr <= 1'b0;
+      busy <= 1'b0; aw_sent <= 1'b0; last_contested <= 1'b0; owner <= 1'b0; l_beats <= 9'd0; l_ptr <= 1'b0;
     end else begin
       if (aw_hs != 2'b00) begin
         busy <= 1'b1; aw_sent <= 1'b0; owner <= aw_hs[1];
@@ -33,10 +34,10 @@ module axi_write_arbiter_sva #(parameter int ID_W = 4, parameter int ADDR_W = 32
         l_id <= aw_hs[1] ? s_awid[1] : s_awid[0];
         l_addr <= aw_hs[1] ? s_awaddr[1] : s_awaddr[0];
         l_len <= aw_hs[1] ? s_awlen[1] : s_awlen[0];
-        l_beats <= 8'd0;
+        l_beats <= 9'd0;
       end
       if (m_awvalid && m_awready) aw_sent <= 1'b1;
-      if (m_wvalid && m_wready) l_beats <= l_beats + 8'd1;
+      if (m_wvalid && m_wready) l_beats <= l_beats + 9'd1;
       if (b_hs != 2'b00 || m_b_hs) begin busy <= 1'b0; aw_sent <= 1'b0; end
       if (m_b_hs) l_ptr <= ~owner;
     end
@@ -66,12 +67,12 @@ module axi_write_arbiter_sva #(parameter int ID_W = 4, parameter int ADDR_W = 32
     m_wvalid && !m_wready |=> m_wvalid && $stable({m_wdata, m_wlast}));
   // REQ-AWA-004 (legal environment only; LEN/LAST mismatch is an environment violation)
   a_no_w_after_final: assert property (@(posedge clk) disable iff (!rst_n)
-    busy && aw_sent && l_beats == l_len + 8'd1 |-> s_wready == 2'b00);
+    busy && aw_sent && l_beats == {1'b0, l_len} + 9'd1 |-> s_wready == 2'b00);
   // REQ-AWA-005 / VP-AWA-06,07
   a_b_owner_only: assert property (@(posedge clk) rst_n && s_bvalid != 2'b00 |-> busy && s_bvalid[owner] && $onehot(s_bvalid));
   a_b_owner_exact: assert property (@(posedge clk) disable iff (!rst_n)
     s_bvalid != 2'b00 |-> s_bvalid == (owner ? 2'b10 : 2'b01));
-  a_b_after_w: assert property (@(posedge clk) disable iff (!rst_n) m_bready |-> l_beats == l_len + 8'd1);
+  a_b_after_w: assert property (@(posedge clk) disable iff (!rst_n) m_bready |-> l_beats == {1'b0, l_len} + 9'd1);
   // REQ-AWA-007 / VP-AWA-08
   a_reset_quiet: assert property (@(posedge clk) !rst_n |->
     s_awready == 2'b00 && !m_awvalid && s_wready == 2'b00 && !m_wvalid && s_bvalid == 2'b00 && !m_bready);
