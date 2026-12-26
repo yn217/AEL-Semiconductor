@@ -16,6 +16,14 @@ def explored(axis, **case):
 
 
 class Exploration(unittest.TestCase):
+    def test_disabled_and_read_only_bits_are_non_target(self):
+        reg = dict(width=16, fields=[dict(name="A", lsb=0, msb=3, access="RW"),
+                                    dict(name="RO", lsb=4, msb=7, access="RO"),
+                                    dict(name="B", lsb=8, msb=11, access="RW")])
+        result = rme.explore(reg, explored("byte_enable", old=0xffff, data=0, byteEnable=1))
+        self.assertEqual(result["cases"][0]["expectations"]["nonTargetBits"]["value"],
+                         dict(mask=0xfff0, value=0xfff0))
+
     def test_default_is_unexplored_and_not_applicable_needs_reason(self):
         r = rme.explore(REG, {})
         self.assertEqual(set(r["unexplored"]), set(rme.AXES))

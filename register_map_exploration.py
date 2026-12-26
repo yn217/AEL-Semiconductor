@@ -29,8 +29,10 @@ def _derived(axis, register, case):
         if any(v is None for v in update.values()):
             return {}
         covered = 0
+        lanes = csr_model._lane_mask(width, case.get("byteEnable"))
         for f in fields:
-            covered |= ((1 << (f["msb"] - f["lsb"] + 1)) - 1) << f["lsb"]
+            if f.get("access") in ("RW", "WO", "W1C", "W1S"):
+                covered |= (((1 << (f["msb"] - f["lsb"] + 1)) - 1) << f["lsb"]) & lanes
         full = (1 << width) - 1
         return dict(fieldUpdate=update, nonTargetBits=dict(mask=full & ~covered, value=case["old"] & ~covered & full))
     if axis == "sw_clear_hw_set":
