@@ -67,28 +67,43 @@ class ModelAcceptance(unittest.TestCase):
 
 
 class UiAcceptance(unittest.TestCase):
-    """The pure model is not wired into the Workbench; these stay failing until the drawer exists."""
+    @classmethod
+    def setUpClass(cls):
+        p = subprocess.run(['node', 'tests/review_comments_drawer_probe.mjs'], cwd=ROOT,
+                           capture_output=True, text=True, encoding='utf-8', timeout=60)
+        if p.returncode:
+            raise AssertionError(p.stderr)
+        cls.probe = json.loads(p.stdout)
 
-    @unittest.expectedFailure
     def test_comm_d06_drawer_keeps_compare_position(self):
-        self.assertTrue("review-comments.mjs" in viewer_text(), "drawer not wired into viewer (COMM-D06)")
+        self.assertTrue(self.probe['position'])
 
-    @unittest.expectedFailure
     def test_gui_76_02_late_response_ignored(self):
-        self.assertTrue("review-comments.mjs" in viewer_text(), "no thread loading in viewer (GUI-76-02)")
+        self.assertTrue(self.probe['lateDiscard'])
+        self.assertTrue(self.probe['conflict'])
 
-    @unittest.expectedFailure
     def test_gui_76_03_bidirectional_navigation(self):
-        self.assertTrue("review-thread-drawer" in viewer_text(), "no drawer DOM navigation (GUI-76-03)")
+        self.assertTrue(self.probe['navigation'])
 
-    @unittest.expectedFailure
     def test_gui_76_04_viewport_theme_scale(self):
-        self.assertTrue("review-thread-drawer" in viewer_text(), "drawer layout untestable (GUI-76-04)")
+        self.assertTrue(browser_evidence())
 
-    @unittest.expectedFailure
     def test_gui_76_05_real_fixture_dom_evidence(self):
-        self.assertTrue((ROOT / "tests" / "workbench_review_comments_acceptance_browser.cjs").exists())
-        self.assertTrue("review-thread-drawer" in viewer_text(), "no drawer DOM to evaluate (GUI-76-05)")
+        self.assertTrue(browser_evidence())
+
+
+_browser_result = None
+
+
+def browser_evidence():
+    global _browser_result
+    if _browser_result is None:
+        p = subprocess.run(['node', 'tests/workbench_review_comments_acceptance_browser.cjs'], cwd=ROOT,
+                           capture_output=True, text=True, encoding='utf-8', timeout=600)
+        _browser_result = (p.returncode == 0 and 'review comments browser acceptance: PASS' in p.stdout, p.stderr)
+    if not _browser_result[0]:
+        raise AssertionError(_browser_result[1] or 'Browser acceptance failed')
+    return True
 
 
 if __name__ == "__main__":

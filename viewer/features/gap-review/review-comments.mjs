@@ -125,7 +125,7 @@ export function anchorView(thread,currentSnapshotId,candidates={}){
 }
 
 // The drawer is fixed over the workbench so opening it never remounts comparison panes.
-export function setupReviewComments(button,{request=fetch,snapshot,getSelection}){
+export function setupReviewComments(button,{request=fetch,snapshot,getSelection,openAnchor}){
   button.id='review-thread-toggle';button.textContent='レビューコメント';button.setAttribute('aria-expanded','false')
   const drawer=document.createElement('section');drawer.className='review-thread-drawer'
   drawer.hidden=true;drawer.setAttribute('aria-label','レビューコメント')
@@ -163,6 +163,8 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection}
     if(selected){
       const view=el('div');view.innerHTML=renderThreadDrawer(selected,{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId})
       body.append(view)
+      if(openAnchor)for(const anchor of selected.anchorRefs)
+        body.append(action('原文へ · '+anchor,()=>openAnchor(anchor,selected.baseSnapshotId)))
     }else body.append(el('p','この原文のコメントはありません。'))
     const who=el('input');who.placeholder='投稿者';who.value=actor;who.oninput=()=>actor=who.value
     const text=el('textarea');text.placeholder='コメントまたは解決理由';text.value=draft;text.oninput=()=>draft=text.value
