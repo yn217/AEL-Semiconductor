@@ -270,3 +270,49 @@ def bulk_approve(root, scope, sid, members, actor, reason, key, preview=None, co
         raise
     finally:
         db.close()
+
+
+def gate_input(root, scope, sid, gate_id):
+    """Produce approval evidence for an explicitly mapped completion gate.
+
+    The gate snapshot is the scope binding. No final approval or waiver is inferred.
+    """
+    import completion_gate
+    pol, pd = policy(root)
+    binding = scope_binding(scope)
+    mapping = pol.get("gateBindings", {}).get(binding, {}).get(gate_id)
+    if (gate_id not in completion_gate.GATE_IDS or gate_id in ("GATE-029", "GATE-030")
+        or not isinstance(mapping, dict) or mapping.get("metric") != sid):
+        raise ValueError("explicit review gate binding required")
+    snap, fresh = dashboard.selected(root, scope, sid)
+    if snap["family"] != mapping.get("family"):
+        raise ValueError("review gate family mismatch")
+    if not fresh or snap["status"] != "PUBLISHED" or snap["state"] != "FIXED":
+        return dict(snapshotDigest=binding, denominatorState="UNKNOWN", partial=True,
+                    expectedSetRef=sid, unknownItems=True)
+    src = dashboard.readonly(root, "metrics.sqlite3")
+    db = store(root)
+    expected, approved = [], []
+    try:
+        latest = {}
+        for member, body in db.execute("""SELECT d.member,d.body FROM decisions d JOIN
+            (SELECT member,MAX(version) version FROM decisions WHERE binding=? AND metric=? GROUP BY member) m
+            ON d.member=m.member AND d.version=m.version WHERE d.binding=? AND d.metric=?""",
+            (binding, sid, binding, sid)):
+            latest[member] = json.loads(body)["state"]
+        queue = pol.get("reviewQueue", {}).get(binding, {}).get(sid, {})
+        for (target,) in src.execute("SELECT id FROM members WHERE binding=? AND snapshot=? ORDER BY id",
+                                     (binding, sid)):
+            expected.append(target)
+            oid = digest([binding, sid, target, pd])
+            if latest.get(oid) == "APPROVED":
+                if target not in queue or not dependencies(scope, sid, target, pol, pd, src, db)["blocked"]:
+                    approved.append(target)
+        if policy(root)[1] != pd:
+            raise ValueError("review policy changed")
+        return dict(snapshotDigest=binding, denominatorState="FIXED", expectedSetRef=sid,
+                    expectedSetDigest=completion_gate.set_digest(expected), expected=expected,
+                    valid=approved, approved=approved, evidenceRefs=["human-review:" + sid + ":" + pd])
+    finally:
+        src.close()
+        db.close()

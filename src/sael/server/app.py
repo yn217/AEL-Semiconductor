@@ -5781,6 +5781,12 @@ class Handler(BaseHTTPRequestHandler):
                             p["actor"], p["reason"], p["key"], p.get("previewDigest"),
                             body["operation"] == "bulk-commit", p.get("confirmedTargets", ()),
                             p.get("commonConfirmed") is True)
+                    elif body["operation"] == "gate-input":
+                        result = human_review_store.gate_input(self.state.project, scope, p["metric"], p["gateId"])
+                        result = dict(denominatorState=result["denominatorState"],
+                            expected=len(result["expected"]) if "expected" in result else None,
+                            approved=len(result["approved"]) if "approved" in result else None,
+                            expectedSetDigest=result.get("expectedSetDigest"), evidenceRefs=result.get("evidenceRefs"))
                     else:
                         return self.error(400, "Unknown human review operation")
                 except (KeyError, ValueError, OSError) as exc:

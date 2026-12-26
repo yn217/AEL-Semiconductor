@@ -20,7 +20,7 @@ Configure the local `.sael/human-review-policy.json` outside version control. Ex
 
 An unknown author blocks approval. Actor names are locally asserted and are not authenticated
 identities. Protect the project directory and policy with OS permissions. Multi-user identity
-verification, evidence navigation and Gate integration remain
+verification and evidence navigation remain
 unimplemented. The policy is never created automatically.
 
 Bulk approval is opt-in. The local policy may contain `bulkTargets` keyed by scope binding,
@@ -38,3 +38,10 @@ An entry may specify `severity`, `dependencies` (target IDs), and timezone-aware
 date and creation date, with unevaluated severity first. Dependencies must be approved
 in the same published metric before approval is recorded. Missing targets remain unresolved.
 Queue order never removes targets from the metric.
+
+`gateBindings` maps scope binding and Gate ID to an explicit `metric` and `family`.
+`human_review_store.gate_input` supplies SEC-026 with the published fixed expected set
+and current human approvals for that mapping. Stale or incomplete metrics produce unknown
+evidence. The gate snapshot digest must be the scope binding. GATE-029 and GATE-030 are
+excluded because change impact and final approval require their own evidence. This adapter
+does not grant final approval, waive gates or modify coverage counts.

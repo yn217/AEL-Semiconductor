@@ -17,7 +17,9 @@ export function setupHumanReview(button,{request,snapshot}){
     '<section><h3>一括承認</h3><p>分類と根拠が登録された同等対象のみ確認できます。担当者と理由は上の欄を使用します。</p>'+
     '<button data-bulk-preview>選択対象を確認</button><pre data-bulk-detail style="white-space:pre-wrap"></pre>'+
     '<label><input type="checkbox" data-bulk-confirm> 表示された全対象と共通根拠を確認した</label> '+
-    '<button data-bulk-commit disabled>一括記録</button></section>'
+    '<button data-bulk-commit disabled>一括記録</button></section>'+
+    '<section><h3>Gate 根拠</h3><label>Gate ID <input data-gate placeholder="GATE-014"></label> '+
+    '<button data-gate-read>根拠を確認</button><pre data-gate-detail></pre></section>'
   document.body.append(d)
   const $=s=>d.querySelector(s), status=$('[data-status]'), sc=$('[data-scope]'), metric=$('[data-metric]')
   let offset=0,next=null,chosen,chosenKey,token,seq=0,previewSeq=0,metricSeq=0
@@ -113,6 +115,15 @@ export function setupHumanReview(button,{request,snapshot}){
     if(!bulkToken||!$('[data-bulk-confirm]').checked)return
     const p={...bulkToken,commonConfirmed:true,confirmedTargets:bulkToken.members.map(m=>m.target)};clearBulk()
     try{await post('bulk-commit',p);await load()}catch(e){status.textContent=e.message}
+  }
+  $('[data-gate-read]').onclick=async()=>{
+    const m=metric.value,s=sc.value,g=$('[data-gate]').value
+    try{const r=await post('gate-input',{metric:m,gateId:g})
+      if(m!==metric.value||s!==sc.value)return
+      $('[data-gate-detail]').textContent=JSON.stringify({denominatorState:r.denominatorState,
+        expected:r.expected?.length,approved:r.approved?.length,expectedSetDigest:r.expectedSetDigest,
+        evidenceRefs:r.evidenceRefs},null,2)
+    }catch(e){status.textContent=e.message}
   }
   for(const s of ['[data-actor]','[data-reason]','[data-decision]'])$(s).oninput=()=>{clear();remember()}
   sc.onchange=async()=>{offset=0;try{await metrics();load()}catch(e){status.textContent=e.message}}

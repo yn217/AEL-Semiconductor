@@ -43,6 +43,7 @@ class HumanReviewStoreTest(unittest.TestCase):
                          equivalence="proven", evidenceRefs=["reviewed-source"])
             policy = dict(revision="1", actors={"alice": ["OWNER"]}, targetAuthors={"T": "a", "U": "b"},
                           families={"COV-004": dict(kind="REV-H002", roles=["OWNER"], evidence=["SOURCE_REFS"])},
+                          gateBindings={binding: {"GATE-014": dict(metric="m", family="COV-004")}},
                           bulkTargets={binding: {"m": {"T": attrs, "U": attrs}}})
             (folder / "human-review-policy.json").write_text(json.dumps(policy), encoding="utf-8")
             db = coverage.open_db(root)
@@ -54,7 +55,7 @@ class HumanReviewStoreTest(unittest.TestCase):
                            (binding, "m", target, n, 1, 1, 0, 0, 0, 0, '["ref"]', "{}", 0, 0))
             db.close()
             members = [dict(target=t, version=0) for t in ("T", "U")]
-            with patch.object(reviews.dashboard, "selected", return_value=(dict(status="PUBLISHED", family="COV-004"), True)):
+            with patch.object(reviews.dashboard, "selected", return_value=(dict(status="PUBLISHED", state="FIXED", family="COV-004"), True)):
                 p = reviews.bulk_approve(root, scope, "m", members, "alice", "checked", "batch")
                 with self.assertRaises(ValueError):
                     reviews.bulk_approve(root, scope, "m", members, "alice", "checked", "batch",
@@ -63,6 +64,10 @@ class HumanReviewStoreTest(unittest.TestCase):
                                               p["previewDigest"], True, ["T", "U"], True)
                 self.assertTrue(result["applied"])
                 self.assertEqual([r["version"] for r in reviews.read_page(root, scope, "m")["items"]], [1, 1])
+                gate = reviews.gate_input(root, scope, "m", "GATE-014")
+                self.assertEqual(gate["approved"], ["T", "U"])
+                with self.assertRaises(ValueError):
+                    reviews.gate_input(root, scope, "m", "GATE-030")
 
     def test_preview_commit_roles_and_replay(self):
         scope = dict(coverageScopeId="s", snapshotId="snap", profileId="p", generation=1,
