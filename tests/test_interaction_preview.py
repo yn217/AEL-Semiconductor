@@ -132,6 +132,37 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertEqual(pair['total'], 4)
         self.assertEqual(pair['next'], 1)
 
+    def test_unregistered_interval_kinds_have_no_pairs_in_the_fixture(self):
+        for kind in ('during', 'overlap', 'interrupted_by'):
+            with self.subTest(kind=kind):
+                page = interaction_page(self.model, matrix=(0, 0, kind), size=12)
+                self.assertEqual(page['cells'], [])
+                self.assertNotIn(kind, page['relationKinds'])
+                listing = interaction_page(self.model, pair=(kind, 'READ', 'WRITE'))
+                self.assertEqual((listing['total'], listing['cases']), (0, []))
+
+    def test_registered_interval_relation_appears_in_matrix_and_listing(self):
+        data = json.loads((self.model.root / 'analysis/interaction-preview.json').read_text(encoding='utf8'))
+        case = next(c for c in data['cases'] if c['id'] == 'OPC-FIFO-02')
+        case['steps'] += [dict(id='S2', edge=2, domainRef='CLK', stimuli={}),
+                          dict(id='S3', edge=3, domainRef='CLK', stimuli={})]
+        case['occurrences'] += [
+            dict(id='RE', operationId='READ', phaseId='request', stepRef='S2'),
+            dict(id='WE', operationId='WRITE', phaseId='request', stepRef='S3')]
+        case['relations'] = [dict(kind='during', domainRef='CLK', **{'from': 'R', 'to': 'W'},
+                                  fromEnd='RE', toEnd='WE')]
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'analysis').mkdir()
+            (root / 'analysis/interaction-preview.json').write_text(json.dumps(data), encoding='utf8')
+            model = SimpleNamespace(root=root, profile='default', snapshot_id='S', records={})
+            page = interaction_page(model, matrix=(0, 0, 'during'), size=12)
+            self.assertIn('during', page['relationKinds'])
+            self.assertEqual(page['cells'], [dict(left='READ', right='WRITE', count=1, diagonal=False, directed=True)])
+            listing = interaction_page(model, pair=('during', 'READ', 'WRITE'))
+            self.assertEqual([c['id'] for c in listing['cases']], [case['id']])
+            self.assertEqual(interaction_page(model, matrix=(0, 0, 'overlap'), size=12)['cells'], [])
+
     def test_timeline_windows_keep_observation_phase_and_provenance(self):
         first = interaction_page(self.model, case_id='OPC-FIFO-02', size=1)
         self.assertEqual(first['nextStep'], 1)
