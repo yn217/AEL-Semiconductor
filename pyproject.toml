@@ -357,7 +357,7 @@ py-modules = [
   "source_archive",
   "source_completeness",
   "source_coverage_ledger",
-  "source_coverage_map", "source_map_projection", "human_review_store", "ai_session_exchange",
+  "source_coverage_map", "source_map_projection", "human_review_store", "ai_session_exchange", "sec036_benchmark",
   "source_coverage_store",
   "source_coverage_build",
   "source_diff",
