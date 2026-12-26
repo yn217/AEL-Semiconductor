@@ -70,6 +70,10 @@
   {"old_path": "source_evidence_links.py", "new_path": "src/sael/source/source_evidence_links.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
   {"old_path": "source_identity_view.py", "new_path": "src/sael/source/source_identity_view.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
   {"old_path": "source_archive.py", "new_path": "src/sael/source/source_archive.py", "old_path_now": "compat-wrapper", "subpackage": "source"}
+,
+  {"old_path": "source_diff.py", "new_path": "src/sael/source/source_diff.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "source_preview.py", "new_path": "src/sael/source/source_preview.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "source_inventory.py", "new_path": "src/sael/source/source_inventory.py", "old_path_now": "compat-wrapper", "subpackage": "source"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
