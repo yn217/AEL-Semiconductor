@@ -11,6 +11,12 @@ export function nextReviewTarget(page,target,following=null){
   return null
 }
 
+export function confirmedBulkTargets(targets,checked,commonConfirmed){
+  if(!commonConfirmed||!Array.isArray(targets)||targets.length<2||
+     new Set(targets).size!==targets.length||!targets.every(id=>checked.has(id)))return null
+  return targets.filter(id=>checked.has(id))
+}
+
 export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEvidence}){
   const d=document.createElement('dialog');d.className='decision-preview'
   d.style.cssText='width:min(1250px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
@@ -32,7 +38,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<button data-commit-next disabled>記録して次へ</button></div></section></div>'+
     '<section><h3>一括承認</h3><p>分類と根拠が登録された同等対象のみ確認できます。担当者と理由は上の欄を使用します。</p>'+
     '<button data-bulk-preview>選択対象を確認</button><pre data-bulk-detail style="white-space:pre-wrap"></pre><div data-bulk-evidence></div>'+
-    '<label><input type="checkbox" data-bulk-confirm> 表示された全対象と共通根拠を確認した</label> '+
+    '<div data-bulk-targets></div><label><input type="checkbox" data-bulk-confirm> 共通根拠を確認した</label> '+
     '<button data-bulk-commit disabled>一括記録</button></section>'+
     '<section><h3>Gate 根拠</h3><label>Gate ID <input data-gate placeholder="GATE-014"></label> '+
     '<button data-gate-read>根拠を確認</button><pre data-gate-detail></pre></section>'
@@ -44,6 +50,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   let excerptController=null
   let queuePage=null
   let bulkToken=null,bulkSeq=0
+  const bulkChecked=new Set()
   let currentExcerpt=null
   function clearExcerpt(){
     excerptController?.abort();currentExcerpt=null
@@ -113,8 +120,13 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'操作を完了できません ('+r.status+')')}
     return (await r.json()).data
   }
-  function clearBulk(){bulkSeq++;bulkToken=null;$('[data-bulk-commit]').disabled=true
-    $('[data-bulk-confirm]').checked=false;$('[data-bulk-detail]').textContent='';$('[data-bulk-evidence]').replaceChildren()}
+  function clearBulk(){bulkSeq++;bulkToken=null;bulkChecked.clear();$('[data-bulk-commit]').disabled=true
+    $('[data-bulk-confirm]').checked=false;$('[data-bulk-detail]').textContent='';$('[data-bulk-evidence]').replaceChildren()
+    $('[data-bulk-targets]').replaceChildren()}
+  function updateBulkConfirmation(){
+    $('[data-bulk-commit]').disabled=!bulkToken||
+      !confirmedBulkTargets(bulkToken.targets,bulkChecked,$('[data-bulk-confirm]').checked)
+  }
   function clear(){previewSeq++;token=null;$('[data-commit]').disabled=$('[data-commit-next]').disabled=true;clearBulk()}
   function remember(){
     if(chosenKey)drafts.set(chosenKey,{decision:$('[data-decision]').value,reason:$('[data-reason]').value})
@@ -255,15 +267,27 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     const ticket=bulkSeq,p={metric:metric.value,members:[...selected.values()],actor:$('[data-actor]').value,
       reason:$('[data-reason]').value,key:crypto.randomUUID()}
     try{const r=await post('bulk-preview',p);if(ticket!==bulkSeq)return
-      bulkToken={...p,previewDigest:r.previewDigest};$('[data-bulk-detail]').textContent=JSON.stringify(
+      bulkToken={...p,previewDigest:r.previewDigest,targets:r.targets};$('[data-bulk-detail]').textContent=JSON.stringify(
         {targets:r.targets,classification:r.classification,evidence:r.evidence},null,2)
       evidenceLinks($('[data-bulk-evidence]'),Object.values(r.evidence).flat())
+      for(const target of r.targets){
+        const label=document.createElement('label'), box=document.createElement('input')
+        box.type='checkbox';box.onchange=()=>{
+          if(box.checked)bulkChecked.add(target);else bulkChecked.delete(target)
+          updateBulkConfirmation()
+        }
+        label.append(box,document.createTextNode(' '+target+' の適格性を確認'))
+        $('[data-bulk-targets]').append(label)
+      }
+      updateBulkConfirmation()
     }catch(e){if(ticket===bulkSeq)status.textContent=e.message}
   }
-  $('[data-bulk-confirm]').onchange=()=>{$('[data-bulk-commit]').disabled=!bulkToken||!$('[data-bulk-confirm]').checked}
+  $('[data-bulk-confirm]').onchange=updateBulkConfirmation
   $('[data-bulk-commit]').onclick=async()=>{
-    if(!bulkToken||!$('[data-bulk-confirm]').checked)return
-    const p={...bulkToken,commonConfirmed:true,confirmedTargets:bulkToken.members.map(m=>m.target)};clearBulk()
+    const targets=bulkToken&&confirmedBulkTargets(bulkToken.targets,bulkChecked,$('[data-bulk-confirm]').checked)
+    if(!targets)return
+    const {targets:ignored,...payload}=bulkToken
+    const p={...payload,commonConfirmed:true,confirmedTargets:targets};clearBulk()
     try{await post('bulk-commit',p);await load()}catch(e){status.textContent=e.message}
   }
   $('[data-gate-read]').onclick=async()=>{

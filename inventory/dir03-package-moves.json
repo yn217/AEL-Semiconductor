@@ -61,6 +61,10 @@
   {"old_path": "expression_engine.py", "new_path": "src/sael/core/expression_engine.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
   {"old_path": "expression_model.py", "new_path": "src/sael/core/expression_model.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
   {"old_path": "expression_split.py", "new_path": "src/sael/core/expression_split.py", "old_path_now": "compat-wrapper", "subpackage": "core"}
+,
+  {"old_path": "project_init.py", "new_path": "src/sael/project/project_init.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
+  {"old_path": "project_backup.py", "new_path": "src/sael/project/project_backup.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
+  {"old_path": "backup_recovery.py", "new_path": "src/sael/storage/backup_recovery.py", "old_path_now": "compat-wrapper", "subpackage": "storage"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
