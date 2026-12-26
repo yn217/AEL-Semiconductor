@@ -19,12 +19,13 @@ def metric_slice(scope, metric_kind, members, aggregation_policy_ref):
     if not metric_kind or not aggregation_policy_ref:
         raise ValueError("metricKind and aggregationPolicyRef are required")
     counts = dict.fromkeys(STATUSES, 0)
-    refs = []
+    refs, seen = [], set()
     for m in members:
-        if m.get("status") not in STATUSES or not m.get("ref") or m["ref"] in refs:
+        if m.get("status") not in STATUSES or not isinstance(m.get("ref"), str) or not m["ref"] or m["ref"] in seen:
             raise ValueError("invalid or duplicate member: %r" % (m,))
         counts[m["status"]] += 1
         refs.append(m["ref"])
+        seen.add(m["ref"])
     denominator = counts["met"] + counts["unmet"]
     out = dict(scopeDigest=scope_digest(scope), metricKind=metric_kind,
                excludedCount=counts["excluded"], unknownCount=counts["unknown"],

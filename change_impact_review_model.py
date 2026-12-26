@@ -31,11 +31,18 @@ def validate_certificate(cert):
     return problems
 
 
-def evidence_applicability(run, invalidated_by=(), certificate=None):
+def evidence_applicability(run, invalidated_by=(), certificate=None, current=None):
     """Old evidence stays immutable; only applicability changes. Never FAIL, never inherited PASS."""
     out = dict(runId=run["runId"], recordedStatus=run.get("status"), currentPass=False)
     if certificate is not None:
         problems = validate_certificate(certificate)
+        current = current or {}
+        if certificate.get("runId") != run["runId"] or not run.get("digest") or certificate.get("oldDigest") != run["digest"]:
+            problems.append("run_binding_mismatch")
+        for key in ("newDigest", "scope", "profile", "dependencySet", "ruleVersion"):
+            current_key = "digest" if key == "newDigest" else key
+            if not current.get(current_key) or certificate.get(key) != current[current_key]:
+                problems.append("current_binding_mismatch:" + key)
         out["applicability"] = "REUSED_APPROVED" if not problems else "UNKNOWN"
         out["problems"] = problems
         out["currentPass"] = not problems and run.get("status") == "PASS"

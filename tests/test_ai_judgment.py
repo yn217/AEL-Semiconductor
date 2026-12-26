@@ -146,6 +146,8 @@ class JudgmentTests(unittest.TestCase):
             aj.partial_adoption(r, [])
         with self.assertRaises(ValueError):
             aj.partial_adoption(r, ["c1", "nope"])
+        with self.assertRaises(ValueError):
+            aj.partial_adoption(dict(r, validationState="INVALID"), ["c1"])
 
 
 if __name__ == "__main__":

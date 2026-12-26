@@ -164,6 +164,8 @@ def compare(a, b):
 
 def partial_adoption(result, claim_ids):
     """Build a draft from selected claims only; the draft is never committed here."""
+    if result.get("validationState") not in ("VALIDATED", "PARTIAL") or not result.get("judgment"):
+        raise ValueError("Only validated answers can be used for a draft")
     chosen = [c for c in result["judgment"]["claims"] if c["stableId"] in set(claim_ids)]
     if not chosen or len(chosen) != len(set(claim_ids)):
         raise ValueError("Unknown or empty claim selection")

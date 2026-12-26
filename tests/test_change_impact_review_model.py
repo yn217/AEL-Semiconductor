@@ -3,7 +3,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import change_impact_review_model as m
 
-CERT = dict(oldDigest="a", newDigest="b", scope="s", profile="p", dependencySet=["x"],
+CERT = dict(runId="R", oldDigest="a", newDigest="b", scope="s", profile="p", dependencySet=["x"],
             ruleVersion="1", semanticInvariantBasis="r", approval="yn217")
 
 
@@ -25,9 +25,12 @@ class T(unittest.TestCase):
         self.assertEqual(r["recordedStatus"], "PASS")
 
     def test_certificate(self):
-        run = dict(runId="R", status="PASS")
-        self.assertEqual(m.evidence_applicability(run, certificate=CERT)["applicability"], "REUSED_APPROVED")
-        r = m.evidence_applicability(run, certificate=dict(CERT, unresolvedScope=["u"]))
+        run = dict(runId="R", status="PASS", digest="a")
+        current = dict(digest="b", scope="s", profile="p", dependencySet=["x"], ruleVersion="1")
+        self.assertEqual(m.evidence_applicability(run, certificate=CERT, current=current)["applicability"], "REUSED_APPROVED")
+        self.assertFalse(m.evidence_applicability(run, certificate=CERT)["currentPass"])
+        self.assertFalse(m.evidence_applicability(run, certificate=CERT, current=dict(current, profile="other"))["currentPass"])
+        r = m.evidence_applicability(run, certificate=dict(CERT, unresolvedScope=["u"]), current=current)
         self.assertEqual(r["applicability"], "UNKNOWN")
         self.assertFalse(r["currentPass"])
         self.assertIn("missing:approval", m.validate_certificate({k: v for k, v in CERT.items() if k != "approval"}))

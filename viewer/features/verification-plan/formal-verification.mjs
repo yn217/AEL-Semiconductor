@@ -13,9 +13,10 @@ export function formalLane(result){
 export function simLane(samples){
   return {origin:'simulation',available:Array.isArray(samples)&&samples.length>0,samples:Array.isArray(samples)?samples:[]}
 }
-export function acceptFormalResponse(result,snapshot){
+export function acceptFormalResponse(result,snapshot,profile){
   if(!result||typeof result!=='object'||result.state!=='ready'||!['ok','unknown','rejected'].includes(result.status))return {ok:false,reason:'invalid'}
   if(result.snapshotId!==snapshot)return {ok:false,reason:'version-mismatch'}
+  if(profile!==undefined&&result.profileId!==profile)return {ok:false,reason:'profile-mismatch'}
   return {ok:true}
 }
 const add=(doc,parent,tag,text,data={})=>{
@@ -60,7 +61,7 @@ export function setupFormalVerification(button,{request,snapshot,currentSnapshot
       if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
       const data=await response.json()
       if(controller.signal.aborted||asked!==currentSnapshot())return
-      if(!acceptFormalResponse(data,asked).ok)throw new Error('版が一致しない応答を破棄しました')
+      if(!acceptFormalResponse(data,asked,snapshot.profileId).ok)throw new Error('版が一致しない応答を破棄しました')
       dialog.dataset.fvVersion=data.snapshotId;dialog.dataset.fvStale='false'
       body.replaceChildren()
       if(data.status!=='ok'||!data.report){status.textContent=`未判定: ${data.reason||''}`;return}

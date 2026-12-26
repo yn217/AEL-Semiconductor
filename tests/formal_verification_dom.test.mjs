@@ -24,6 +24,7 @@ assert.equal(q(e=>e.dataset.fvResult==='T1')[0].dataset.status,'falsified')
 
 assert.deepEqual(acceptFormalResponse({state:'ready',status:'unknown',snapshotId:'S'},'S'),{ok:true})
 assert.equal(acceptFormalResponse({state:'ready',status:'unknown',snapshotId:'X'},'S').reason,'version-mismatch')
+assert.equal(acceptFormalResponse({state:'ready',status:'unknown',snapshotId:'S',profileId:'P1'},'S','P2').reason,'profile-mismatch')
 assert.equal(acceptFormalResponse({state:'ready',status:'bogus',snapshotId:'S'},'S').reason,'invalid')
 assert.equal(acceptFormalResponse(null,'S').reason,'invalid')
 console.log('ok')
