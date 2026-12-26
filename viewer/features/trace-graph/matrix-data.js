@@ -7,8 +7,8 @@ function group(map, key, value) {
 
 function inspect(records, profile) {
   const entities = new Map(records.map(item => [item.id, item]))
-  const approved = trace => trace.reviewState === 'approved' && trace.anchors?.length > 0 &&
-    trace.anchors.every(anchor => entities.get(anchor.anchorId)?.valid === true)
+  const resolved = trace => trace.anchors.every(anchor => entities.get(anchor.anchorId)?.valid === true)
+  const approved = trace => trace.reviewState === 'approved' && resolved(trace)
   const obligations = new Map(), links = new Map(), checkpoints = new Map(), runs = new Map()
   const requirements = []
   for (const item of records) {
@@ -87,8 +87,7 @@ function inspect(records, profile) {
         for (const trace of related) {
           const kind = entities.get(trace.to.id)?.artifactKind
           if (!kind) continue
-          const current = trace.anchors.length > 0 &&
-            trace.anchors.every(a => entities.get(a.anchorId)?.valid === true)
+          const current = resolved(trace)
           if (!approvedNA && !current) flags.add('範囲未解決')
           if (current && trace.reviewState === 'approved' && (kind !== 'rtl' || trace.relation === 'implemented_by')) {
             counts.set(kind, (counts.get(kind) || 0) + 1)
