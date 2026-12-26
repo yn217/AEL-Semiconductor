@@ -10,7 +10,7 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   let open=defaultState==='unknown'?innerWidth>=1600:defaultState==='open'
   try{const saved=localStorage.getItem(storage+'.open');if(saved!==null)open=saved==='1'}catch{}
   if(innerWidth<1280)open=false
-  let tab='spec', selected=null, ticket=0, timer=0, result=null, pendingFocus=null
+  let tab='spec', selected=null, ticket=0, timer=0, result=null, pendingFocus=null, pendingEdge=0
   const states=new Map()
   function state(){
     if(!states.has(tab))states.set(tab,{term:'',start:0,collapsed:new Set()})
@@ -96,15 +96,16 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
     }
     list.replaceChildren(fragment);list.scrollTop=0
     list.setAttribute('role',tree?'tree':'list');list.setAttribute('aria-label','ナビゲータの項目')
-    if(pendingFocus&&document.activeElement===document.body){
-      const target=[...list.children].find(line=>line.dataset.navigatorId===pendingFocus)
+    if((pendingFocus||pendingEdge)&&document.activeElement===document.body){
+      const target=pendingEdge?(pendingEdge>0?list.firstElementChild:list.lastElementChild):
+        [...list.children].find(line=>line.dataset.navigatorId===pendingFocus)
       if(target){list.firstElementChild.tabIndex=-1;target.tabIndex=0;target.focus()}
     }
-    pendingFocus=null
+    pendingFocus=null;pendingEdge=0
   })
   // A user action outside the navigator takes priority over a pending refresh.
   for(const type of ['pointerdown','keydown','focusin'])document.addEventListener(type,event=>{
-    if(!list.contains(event.target))pendingFocus=null
+    if(!list.contains(event.target)){pendingFocus=null;pendingEdge=0}
   },true)
   list.addEventListener('focusin',event=>{
     const line=event.target.closest('[data-navigator-id]')
@@ -118,10 +119,16 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
     const index=Number(line.dataset.navigatorIndex), row=result.items[index], first=list.firstElementChild
     const rowHeight=first?.getBoundingClientRect().height||24
     const action=navigatorKeyAction(event.key,index,result.items,{tree:tab!=='bookmarks'&&!state().term,
-      expanded:!state().collapsed.has(row.id),hasChildren:row.hasChildren,pageRows:list.clientHeight/rowHeight})
+      expanded:!state().collapsed.has(row.id),hasChildren:row.hasChildren,pageRows:list.clientHeight/rowHeight,
+      hasPrevious:!prev.disabled,hasNext:!next.disabled})
     if(!action)return
     event.preventDefault()
-    if(action.action==='focus')list.children[action.index]?.focus()
+    if(action.action==='page'){
+      pendingEdge=action.direction
+      state().start=Math.max(0,state().start+action.direction*60)
+      refresh()
+    }
+    else if(action.action==='focus')list.children[action.index]?.focus()
     else line.querySelector('[data-nav-action="'+action.action+'"]')?.click()
   })
   function setOpen(value,persist=true){

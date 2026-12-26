@@ -22,7 +22,7 @@ if __name__ == "__main__":
                 page.locator('[data-search-pane="right"]').click()
                 dialog = page.locator("#source-search")
                 form = dialog.locator("form:not([hidden])").first
-                form.locator('input[type="search"]').fill("wr_accept")
+                form.locator('input[type="search"]:not([data-file-filter])').fill("wr_accept")
                 form.locator("button").click()
                 expect(dialog.locator("[data-results] button").first).to_be_visible()
                 dialog.locator("[data-results] button").first.click()

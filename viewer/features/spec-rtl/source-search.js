@@ -19,7 +19,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     '<form data-trace hidden><p>要求の受入条件に登録された観測信号を検索します。</p>'+
     '<label>要求 <input name="requirement" required readonly></label>'+
     '<label>モジュール <input name="module" required maxlength="256"></label><button>対応候補を検索</button></form>'+
-    '<p role="status"></p><div data-results></div><nav><button data-prev disabled>前の結果</button><button data-next disabled>次の結果</button></nav>'
+    '<p role="status"></p><div data-results></div><nav><button data-prev disabled>前の結果</button><button data-next disabled>次の結果</button><button data-retry hidden>検索を再試行</button></nav>'
   document.body.append(dialog)
   const input=dialog.querySelector('form input:not([data-file-filter])'), status=dialog.querySelector('[role=status]')
   const rtlFiles=dialog.querySelector('[data-rtl-files]'), filter=dialog.querySelector('[data-file-filter]')
@@ -195,6 +195,8 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   // against the same snapshot when the user returns to the search.
   const savedSearches=new Map(), restoreButton=dialog.querySelector('[data-restore]')
   let searchScope=null, searchReady=false
+  const retry=dialog.querySelector('[data-retry]')
+  let retryAction=null
   bindResultListNavigation(input,results,{enabled:()=>searchReady&&input.value===term})
   let interaction=0
   // A restored search may finish after the user has already moved or scrolled.
@@ -213,6 +215,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   }
   function offerRestore(global=false){
     searchReady=false
+    retry.hidden=true;retryAction=null
     searchScope=scopeKey(global)
     restoreButton.hidden=!savedSearches.has(searchScope)
   }
@@ -297,6 +300,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     dialog.showModal();input.focus();input.select()
   }
   async function scanGlobal(start={index:0,position:{line:1,column:1}}){
+    retry.hidden=true;retryAction=null
     searchReady=false
     controller?.abort()
     const current=controller=new AbortController()
@@ -336,9 +340,12 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
       status.textContent=(page.file?`${page.file.path} · ${page.items.length} 件`:'一致なし')+(cursor?' · 続きあり':' · 終了')
       next.disabled=!cursor;prev.disabled=!history.length
       searchReady=true;rememberSearch()
-    }catch(error){if(!current.signal.aborted)status.textContent=error.message}
+    }catch(error){if(!current.signal.aborted){
+      status.textContent=error.message;retryAction=()=>scanGlobal(start);retry.hidden=false
+    }}
   }
   async function scan(start={line:1,column:1}){
+    retry.hidden=true;retryAction=null
     searchReady=false
     controller?.abort()
     const current=new AbortController()
@@ -394,7 +401,9 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
       next.disabled=!cursor
       prev.disabled=!history.length
       searchReady=true;rememberSearch()
-    }catch(error){if(controller===current&&!current.signal.aborted&&error.name!=='AbortError')status.textContent=error.message}
+    }catch(error){if(controller===current&&!current.signal.aborted&&error.name!=='AbortError'){
+      status.textContent=error.message;retryAction=()=>scan(start);retry.hidden=false
+    }}
   }
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
   trace.onsubmit=async event=>{
@@ -633,6 +642,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   dialog.onclose=()=>controller?.abort()
   input.addEventListener('input',()=>{
     searchReady=false
+    retry.hidden=true;retryAction=null
     controller?.abort()
     controller=null;cursor=null;history=[]
     results.replaceChildren()
@@ -659,6 +669,14 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   }
   next.onclick=()=>movePage(1)
   prev.onclick=()=>movePage(-1)
+  retry.onclick=async()=>{
+    if(!retryAction)return
+    const started=interaction,hadFocus=document.activeElement===retry
+    const pending=retryAction(),current=controller
+    await pending
+    if(!hadFocus||!dialog.open||current!==controller||interaction!==started)return
+    ;(!retry.hidden?retry:results.querySelector('button')||input).focus()
+  }
   document.addEventListener('keydown',e=>{
     const shortcut=sourceSearchShortcut(e)
     if(shortcut==='global'&&!document.querySelector('dialog:modal')&&

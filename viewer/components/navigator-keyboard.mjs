@@ -1,4 +1,4 @@
-export function navigatorKeyAction(key,index,rows,{expanded=false,hasChildren=false,tree=true,pageRows=10}={}){
+export function navigatorKeyAction(key,index,rows,{expanded=false,hasChildren=false,tree=true,pageRows=10,hasPrevious=false,hasNext=false}={}){
   if(index<0||index>=rows.length)return null
   if(key==='ArrowLeft'&&tree&&hasChildren&&expanded)return {action:'toggle'}
   if(key==='ArrowRight'&&tree&&hasChildren&&!expanded)return {action:'toggle'}
@@ -12,6 +12,8 @@ export function navigatorKeyAction(key,index,rows,{expanded=false,hasChildren=fa
   const page=Number.isFinite(pageRows)?Math.max(1,Math.floor(pageRows)):1
   const offsets={ArrowUp:-1,ArrowDown:1,PageUp:-page,PageDown:page}
   if(key==='Home'||key==='End')return {action:'focus',index:key==='Home'?0:rows.length-1}
+  if((key==='ArrowUp'&&index===0||key==='PageUp'&&index<page)&&hasPrevious)return {action:'page',direction:-1}
+  if((key==='ArrowDown'&&index===rows.length-1||key==='PageDown'&&index+page>=rows.length)&&hasNext)return {action:'page',direction:1}
   if(Object.hasOwn(offsets,key))return {action:'focus',index:Math.max(0,Math.min(rows.length-1,index+offsets[key]))}
   return null
 }
