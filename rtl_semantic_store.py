@@ -84,6 +84,7 @@ def context(model, trace_id, instance):
     return dict(snapshotId=model.snapshot_id, profileId=model.profile, traceId=trace_id,
                 traceDigest=info["targetDigest"], linkState="LINKED" if info["reviewState"] == "approved" else "CANDIDATE",
                 requirement=dict(id=req["id"], title=req["title"], statement=req["statement"],
+                                 selectedFieldId=trace["from"].get("fieldId"),
                                  acceptance=req.get("acceptance", []),
                                  anchors=[dict(id=a["id"], artifactId=a["artifact"],
                                                hash=model.sources[a["artifact"]].hash, span=model.anchor_spans[a["id"]])

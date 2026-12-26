@@ -208,6 +208,15 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       $('spec').replaceChildren();$('rtl').replaceChildren()
       const p=document.createElement('p');p.textContent=ctx.requirement.id+' · '+ctx.requirement.title+'\n'+ctx.requirement.statement
       $('spec').append(p)
+      const acceptance=document.createElement('section')
+      acceptance.setAttribute('aria-label','受入条件')
+      for(const item of ctx.requirement.acceptance||[]){
+        const row=document.createElement('p')
+        row.textContent=item.id+' · '+(item.text??item.statement??item.expected??'')
+        if(item.id===ctx.requirement.selectedFieldId){row.setAttribute('aria-current','true');row.style.borderLeft='3px solid var(--a)'}
+        acceptance.append(row)
+      }
+      $('spec').append(acceptance)
       for(const a of ctx.requirement.anchors)sourceButton($('spec'),a,a.id)
       const comparisonKey=JSON.stringify([ctx.snapshotId,ctx.profileId,ctx.traceId,ctx.instance])
       excerpts($('spec'),ctx.requirement.anchors,comparisonKey+':spec')
@@ -222,6 +231,10 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
         'L'+a.span.startLine+'–'+a.span.endLine+' · '+a.id)
       excerpts($('rtl'),ctx.rtl.anchors.map(a=>({...a,artifactId:ctx.rtl.artifactId,hash:ctx.rtl.hash})),comparisonKey+':rtl')
       $('aspect').replaceChildren(...ctx.aspects.map(a=>new Option(labels[a]||a,a)))
+      for(const option of $('aspect').options){
+        const judgment=result.judgments[option.value]
+        option.textContent+=' · '+judgment.state+(judgment.freshness==='STALE'?' (旧版)':'')
+      }
       if(ctx.aspects.includes(preferredAspect))$('aspect').value=preferredAspect
       $('compare').hidden=false;$('compare').style.display='block';showAspect()
     }catch(e){if(id===ticket)message(e.message)}
