@@ -122,6 +122,12 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
+    if operation in ('combination-preview', 'combination-save', 'combination-approve-preview', 'combination-approve',
+                     'combination-generate', 'combination-page'):
+        import combination_workbench
+        from origin_workbench import current_scope
+        _, scope = current_scope(root, snapshot, profile, shard['plan']['scopeId'])
+        return combination_workbench.action(root, scope, operation, actor, reason, payload or {})
     if operation in ('graph-from-atoms', 'graph-preview', 'graph-save', 'graph-page', 'graph-history', 'graph-bindings',
                      'graph-rebase-preview', 'graph-rebase', 'graph-explore', 'graph-exploration-page',
                      'graph-scan-preview', 'graph-scan-review',

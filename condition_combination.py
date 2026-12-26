@@ -153,15 +153,18 @@ def classify_output(requirements, row, target):
         return dict(base, definitionState='UNDEFINED_CANDIDATE', value=None)
     if len(matched) == 1:
         return dict(base, definitionState='DEFINED', value=matched[0]['effects'][target])
-    prios = [r.get('priority', 0) for r in matched]
-    winners = [r for r in matched if r.get('priority', 0) == max(prios)]
-    if len(winners) == 1 and max(prios) != min(prios):
-        return dict(base, definitionState='DEFINED', value=winners[0]['effects'][target])
+    same_context = matched[0].get('resource') and matched[0].get('time') and len({
+        (r.get('resource'), r.get('time')) for r in matched}) == 1
+    if same_context and all(type(r.get('priority')) is int for r in matched):
+        prios = [r['priority'] for r in matched]
+        winners = [r for r in matched if r['priority'] == max(prios)]
+        if len(winners) == 1 and max(prios) != min(prios):
+            return dict(base, definitionState='DEFINED', value=winners[0]['effects'][target])
     values = {json.dumps(r['effects'][target]) for r in matched}
     if len(values) == 1:
         return dict(base, definitionState='OVERLAP_CANDIDATE', value=matched[0]['effects'][target])
     # Differing outputs conflict only for the same resource and observation time.
-    same = matched[0].get('resource') and len({(r.get('resource'), r.get('time')) for r in matched}) == 1
+    same = same_context
     return dict(base, definitionState='CONFLICT_CANDIDATE' if same else 'OVERLAP_CANDIDATE', value=None)
 
 

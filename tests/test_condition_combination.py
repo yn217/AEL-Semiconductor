@@ -67,6 +67,7 @@ class T(unittest.TestCase):
         self.assertEqual(classify_output(reqs, {}, 'o')['definitionState'], 'OVERLAP_CANDIDATE')
         reqs[1]['time'] = 't1'
         self.assertEqual(classify_output(reqs, {}, 'o')['definitionState'], 'CONFLICT_CANDIDATE')
+        reqs[0]['priority'] = 0
         reqs[1]['priority'] = 5
         self.assertEqual(classify_output(reqs, {}, 'o')['definitionState'], 'DEFINED')
 

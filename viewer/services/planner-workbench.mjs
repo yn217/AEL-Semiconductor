@@ -116,6 +116,14 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<div style="max-height:16rem;overflow:auto"><table><thead><tr><th>辺</th><th>起点</th><th>関係</th><th>対象</th><th>状態</th></tr></thead>'+
     '<tbody data-graph-rows></tbody></table></div><select data-graph-decision><option>CONFIRMED</option><option>REJECTED</option><option>AMBIGUOUS</option></select> '+
     '<button data-graph-review-preview>審査プレビュー</button> <button data-graph-review disabled>審査確定</button><pre data-graph-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>条件組合せ探索</summary>'+
+    '<p>原文根拠付きの条件・要求を登録し、別担当者の承認後に分割生成します。</p>'+
+    '<textarea data-comb-spec rows="7" style="width:100%" placeholder="domains / requirements / targets / evidence"></textarea>'+
+    '<button data-comb-preview>仕様プレビュー</button> <button data-comb-save disabled>仕様保存</button> '+
+    '<input data-comb-digest placeholder="仕様 digest" style="width:24rem"> '+
+    '<button data-comb-approve-preview>承認プレビュー</button> <button data-comb-approve disabled>承認</button> '+
+    '<button data-comb-generate>次の組合せを生成</button> <input data-comb-offset value="0" inputmode="numeric" aria-label="開始番号"> '+
+    '<button data-comb-page>行を表示</button><pre data-comb-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -135,6 +143,29 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const body=await res.json();if(!res.ok)throw Error(body.message||'グラフ処理に失敗しました')
     return body.data
   }
+  let combSpec=null,combToken=null,combDigest=null,combApproval=null
+  const currentCombDigest=()=> $('[data-comb-digest]').value.trim()
+  function combRun(selector,fn){$(selector).onclick=async()=>{try{
+    const r=await fn();$('[data-comb-result]').textContent=JSON.stringify(r,null,2)
+  }catch(e){$('[data-comb-result]').textContent=e.message}}}
+  combRun('[data-comb-preview]',async()=>{
+    combSpec=JSON.parse($('[data-comb-spec]').value);const r=await graphRequest('combination-preview',combSpec)
+    combToken=r.previewDigest;$('[data-comb-save]').disabled=false;return r
+  })
+  combRun('[data-comb-save]',async()=>{
+    const r=await graphRequest('combination-save',{spec:combSpec,previewDigest:combToken})
+    combDigest=r.specDigest;$('[data-comb-digest]').value=combDigest;combApproval=null;$('[data-comb-save]').disabled=true;return r
+  })
+  combRun('[data-comb-approve-preview]',async()=>{
+    const r=await graphRequest('combination-approve-preview',{specDigest:currentCombDigest()})
+    combApproval=r.previewDigest;$('[data-comb-approve]').disabled=false;return r
+  })
+  combRun('[data-comb-approve]',async()=>{
+    const r=await graphRequest('combination-approve',{specDigest:currentCombDigest(),previewDigest:combApproval})
+    $('[data-comb-approve]').disabled=true;return r
+  })
+  combRun('[data-comb-generate]',()=>graphRequest('combination-generate',{specDigest:currentCombDigest(),size:100,limit:10}))
+  combRun('[data-comb-page]',()=>graphRequest('combination-page',{specDigest:currentCombDigest(),offset:$('[data-comb-offset]').value}))
   function graphRun(selector,fn){$(selector).onclick=async()=>{try{
     const data=await fn();if(data) $('[data-graph-result]').textContent=JSON.stringify(data,null,2)
   }catch(e){$('[data-graph-result]').textContent=e.message}}}
