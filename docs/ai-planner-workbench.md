@@ -119,3 +119,26 @@ NOT_APPLICABLE は kind=rule で人間が確認した版付き規則と根拠付
 kind=reopen で再開し、kind=rediscover で新たな要求候補を保存できる。
 各操作は差分確認と担当・理由の記録を経て保存する。
 返却率、否定判定率、レビュー率、承認率と未解決数の分母は別に保持する。
+
+## SEC-016 分析 Pass
+
+既存計画 DB を基準に pass policy を生成できる。
+
+```powershell
+python -m pass_workbench policy --plan-db .sael/coverage/plans.sqlite3 --profiles MODEL-A MODEL-B --max-passes 2 --output passes.json
+```
+
+planner_workbench の --passes passes.json で別名の plans-*.sqlite3 に計画を保存する。
+全 shard 保存後、既存計画 fingerprint を指定して明示的に切り替える。
+
+```powershell
+python -m pass_workbench activate --root . --name plans-AB.sqlite3 --expected-active CURRENT_FINGERPRINT
+```
+
+切替時は旧 DB を保持する。観点限定 Pass は policy の --perspectives に観点 ID を指定する。
+Pass は scope、原文×観点×版の集合 digest、prompt と分割版に結合する。
+独立入力は実行台帳で lease 取得後に生成し、digest を記録してから構造化出力を登録する。
+先行回答を含まない入力のみを生成する。手動実行環境の隔離は未検証と表示する。
+セッション識別子は任意の非秘密ラベルとし、同一 shard 内の Pass 間再利用を拒否する。
+混入報告は履歴に残し、該当 attempt を比較対象から隔離する。
+モデル多様性と認知的独立性は保証しない。Pass matrix はページ単位で表示する。

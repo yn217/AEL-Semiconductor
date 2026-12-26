@@ -53,12 +53,60 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<textarea data-neg-command rows="9" style="width:100%"></textarea> '+
     '<button data-neg-preview>差分を確認</button> <button data-neg-save disabled>差分を保存</button>'+
     '<pre data-neg-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>分析 Pass と独立入力</summary>'+
+    '<p>実行台帳の状態を取得してから操作します。手動環境のセッション隔離は未検証です。</p>'+
+    '<label>非秘密のセッション識別子 <input data-pass-session></label> '+
+    '<button data-pass-overview>Pass 状態</button> <button data-pass-package>独立入力を取得</button> '+
+    '<button data-pass-prepare disabled>入力 digest を記録</button>'+
+    '<details><summary>先行回答混入を記録</summary><label>Attempt <input data-pass-attempt></label> '+
+    '<label>根拠 <input data-pass-evidence></label><button data-pass-contaminate>隔離を記録</button></details>'+
+    '<p><button data-pass-prev>前の義務</button> <button data-pass-matrix>Pass matrix</button> '+
+    '<button data-pass-next>次の義務</button></p><div style="max-height:18rem;overflow:auto"><table><tbody data-pass-rows></tbody></table></div>'+
+    '<pre data-pass-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
   let runDigest=null
   let evidenceRequest=null
   let negativeRequest=null
+  let passDigest=null
+  let passOffset=0,passTotal=0
+  async function passAction(operation){
+    try{
+      const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
+      if(!task||!runDigest||!actor||!reason)throw Error('実行台帳の状態取得、担当、理由が必要です')
+      const sessionRef=$('[data-pass-session]').value.trim()
+      const payload=operation==='pass-prepare'?{packageDigest:passDigest,...(sessionRef?{sessionRef}:{})}:
+        operation==='pass-matrix'?{offset:passOffset,limit:100}:
+        operation==='pass-contaminate'?{attempt:$('[data-pass-attempt]').value.trim(),evidence:$('[data-pass-evidence]').value.trim()}:null
+      const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
+        'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshot:snapshot.snapshotId,task,operation,actor,reason,shardDigest:runDigest,payload})})
+      const body=await res.json()
+      if(!res.ok)throw Error(body.message||'Pass を取得できません')
+      const d=body.data
+      if(operation==='pass-matrix'){
+        passTotal=d.total
+        const rows=$('[data-pass-rows]');rows.replaceChildren()
+        for(const item of d.rows){
+          const tr=document.createElement('tr')
+          for(const v of [item.occurrenceId,item.perspectiveId,...Object.entries(item.passes).map(([p,c])=>p+': '+c.state)]){
+            const td=document.createElement('td');td.textContent=v;tr.append(td)
+          }
+          rows.append(tr)
+        }
+      }
+      if(operation==='pass-package')passDigest=d.package.digest
+      else passDigest=null
+      $('[data-pass-prepare]').disabled=!passDigest||!d.attempt
+      $('[data-pass-result]').textContent=JSON.stringify(d,null,2)
+    }catch(e){passDigest=null;$('[data-pass-prepare]').disabled=true;$('[data-pass-result]').textContent=e.message}
+  }
+  for(const op of ['overview','package','prepare','matrix','contaminate']){
+    $('[data-pass-'+op+']').onclick=()=>passAction('pass-'+op)
+  }
+  $('[data-pass-prev]').onclick=()=>{passOffset=Math.max(0,passOffset-100);passAction('pass-matrix')}
+  $('[data-pass-next]').onclick=()=>{if(passOffset+100<passTotal){passOffset+=100;passAction('pass-matrix')}}
   async function negativeAction(operation,save=false){
     try{
       const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
@@ -187,6 +235,11 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     runDigest=null;$('[data-run-apply]').disabled=true
     evidenceRequest=null;$('[data-ev-save]').disabled=true
     negativeRequest=null;$('[data-neg-save]').disabled=true
+    passDigest=null;$('[data-pass-prepare]').disabled=true
+    passOffset=0;passTotal=0;$('[data-pass-rows]').replaceChildren()
+    for(const name of ['pass-result','run-state','ev-result','ev-quote','neg-result']){
+      $('[data-'+name+']').textContent=''
+    }
     active?.abort();const controller=active=new AbortController()
     const params=new URLSearchParams({snapshot:snapshot.snapshotId,offset:String(offset),limit:'50'})
     if(task)params.set('task',task)

@@ -134,27 +134,38 @@ def make_plan(scope, metadata, manifest, packs, library, *, policy=None, model=N
             not p.get('passId') or not p.get('role') for p in passes) or
             len({p['passId'] for p in passes}) != len(passes)):
         raise ValueError('invalid passes')
+    if passes:
+        import pass_workbench
+        pass_workbench.validate_passes(passes, scope)
     completed = completed or set()
     budget_config = budget_config or planner_budget.settings()
     base_options = dict(policy=policy, model=model, passes=passes)
     policy, model = planner_budget.planner_options(policy, model, budget_config)
     # Existing perspective ledgers do not distinguish independent passes.
-    if passes and len(passes) > 1:
+    if passes and (len(passes) > 1 or any(p.get('mode') for p in passes)):
         completed = set()
         diagnostics = [*diagnostics, dict(code='PASS_RESULTS_REVALIDATION_REQUIRED')]
     stream = lambda: obligations(scope, metadata, manifest, library, packs)
-    fingerprint_hash, seen, count = hashlib.sha256(), set(), 0
+    fingerprint_hash, obligation_hash, seen, count, assignment_count = hashlib.sha256(), hashlib.sha256(), set(), 0, 0
+    matchers = [planner.pass_predicate(p) for p in (passes or [planner.DEFAULT_PASS])]
     for oid, refs in stream():
         if oid in seen:
             raise ValueError('duplicate primary occurrence')
         seen.add(oid)
         count += len(refs)
+        obligation_hash.update((planner.canonical([oid, sorted((r['perspectiveId'], r['revision']) for r in refs)])
+                                + '\n').encode())
+        assignment_count += sum(matches(dict(occurrenceId=oid, perspectiveId=r['perspectiveId']))
+                                for r in refs for matches in matchers)
         fingerprint_hash.update(planner.canonical([oid, metadata.get(oid), refs,
             [r['perspectiveId'] for r in refs if (oid, r['perspectiveId'], r['revision']) in completed]]).encode())
         fingerprint_hash.update(b'\n')
     for oid in sorted(metadata):
         fingerprint_hash.update(planner.canonical([oid, metadata[oid]]).encode())
         fingerprint_hash.update(b'\n')
+    obligation_digest = obligation_hash.hexdigest()
+    if any(p.get('expectedObligationSetDigest', obligation_digest) != obligation_digest for p in (passes or [])):
+        raise ValueError('pass expected obligation set changed')
     fingerprint = planner.digest([scope['coverageScopeId'], scope['generation'], scope['snapshotId'],
         scope['profileId'], scope['decompositionDigest'], common.library_digest(library),
         planner.digest(packs), manifest, policy, model, passes, budget_config, shard_size,
@@ -163,7 +174,7 @@ def make_plan(scope, metadata, manifest, packs, library, *, policy=None, model=N
     meta = dict(planId='PLAN-' + fingerprint[:16], fingerprint=fingerprint, scopeId=scope['coverageScopeId'],
                 snapshotId=scope['snapshotId'], profileId=scope['profileId'], projectId=scope['projectId'],
                 generation=scope['generation'], decompositionDigest=scope['decompositionDigest'],
-                expected=count, expectedAssignments=count * len(passes or [planner.DEFAULT_PASS]),
+                expected=count, expectedAssignments=assignment_count, obligationSetDigest=obligation_digest,
                 shardCount=-(-len(seen) // shard_size),
                 passes=passes or [planner.DEFAULT_PASS],
                 diagnostics=list(diagnostics), plannerVersion=planner.PLANNER_VERSION,
@@ -313,10 +324,8 @@ def workbench_page(root, snapshot, profile, offset=0, limit=50, task_id=None, st
         raise ValueError('invalid page')
     if status not in (None, 'PLANNED', 'BLOCKED', 'SUPERSEDED'):
         raise ValueError('invalid status')
-    name = '.sael/coverage/plans.sqlite3'
-    path = security_confidentiality.check_relative_path(root, name)
-    for suffix in ('-wal', '-shm'):
-        security_confidentiality.check_relative_path(root, name + suffix)
+    from pass_workbench import plan_path
+    path = plan_path(root)
     if not path.exists():
         return dict(available=False)
     db = readonly(path)
@@ -442,7 +451,8 @@ def budget_preview(root, snapshot, profile, task_id, options):
     if not isinstance(options, dict) or set(options) - {'profile', 'limits', 'reserves', 'correction', 'policy_revision'}:
         raise ValueError('invalid budget options')
     config = planner_budget.settings(**options)
-    path = Path(root) / '.sael' / 'coverage' / 'plans.sqlite3'
+    from pass_workbench import plan_path
+    path = plan_path(root)
     db = readonly(path)
     try:
         row = db.execute('SELECT shard FROM tasks WHERE id=?', (task_id,)).fetchone()
@@ -489,9 +499,8 @@ def revise(root, snapshot, profile, task_ids, operation, split_reason, actor, re
     view = workbench_page(root, snapshot, profile, limit=1)
     if not view.get('available') or view['stale'] or not view['complete']:
         raise ValueError('plan is unavailable, incomplete or stale')
-    path = security_confidentiality.check_relative_path(root, '.sael/coverage/plans.sqlite3')
-    for suffix in ('-wal', '-shm'):
-        security_confidentiality.check_relative_path(root, '.sael/coverage/plans.sqlite3' + suffix)
+    from pass_workbench import plan_path
+    path = plan_path(root)
     db = sqlite3.connect(path, timeout=30)
     try:
         db.executescript(SCHEMA)

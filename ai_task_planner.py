@@ -6,6 +6,12 @@ import os
 PLANNER_VERSION = "candidate-1"
 RESULT_CONTRACT_VERSION = "candidate-1"
 DEFAULT_PASS = {"passId": "primary", "role": "primary"}
+
+
+def pass_predicate(pass_info):
+    perspectives, occurrences = set(pass_info.get("perspectiveIds") or ()), set(pass_info.get("occurrenceIds") or ())
+    return lambda o: (not perspectives or o["perspectiveId"] in perspectives) and \
+        (not occurrences or o["occurrenceId"] in occurrences)
 DEFAULT_POLICY = dict(
     maxPrimaryTokens=4000, maxGroupsPerTask=3, instructionBaseTokens=500,
     instructionPerPerspectiveTokens=100, outputTokensPerObligation=250,
@@ -473,7 +479,8 @@ def plan_tasks(inputs):
     for pass_info in passes:
         builder = _Builder(plan_id, inputs["scopeId"], scope_digest, pass_info)
         builder.tasks = tasks
-        _plan_obligations(builder, context, to_plan)
+        matches = pass_predicate(pass_info)
+        _plan_obligations(builder, context, [o for o in to_plan if matches(o)])
     diagnostics.extend(_link_dependencies(tasks, occurrences))
     plan = {"planId": plan_id, "scopeId": inputs["scopeId"], "projectId": inputs.get("projectId"),
             "snapshotId": inputs.get("snapshotId"), "profileId": inputs.get("profileId"),
@@ -493,6 +500,7 @@ def check_assignment(plan, expected=None):
     to_plan = {k for k, o in by_key.items() if o.get("state", "pending") != "valid"}
     pass_ids = {p["passId"] for p in plan["passes"]}
     findings, assigned = [], {}
+    pass_matches = {p["passId"]: pass_predicate(p) for p in plan["passes"]}
     for task in plan["tasks"]:
         if task["status"] == "SUPERSEDED":
             continue
@@ -515,6 +523,10 @@ def check_assignment(plan, expected=None):
             assigned.setdefault((key, task["passId"]), []).append(task["taskId"])
     for key in sorted(to_plan):
         for pass_id in sorted(pass_ids):
+            if not pass_matches[pass_id](by_key[key]):
+                if assigned.get((key, pass_id)):
+                    findings.append(dict(occurrenceId=key[0], perspectiveId=key[1], passId=pass_id, code="PASS_OUT_OF_SCOPE"))
+                continue
             owners = assigned.get((key, pass_id), [])
             where = {"occurrenceId": key[0], "perspectiveId": key[1], "passId": pass_id}
             if not owners:
