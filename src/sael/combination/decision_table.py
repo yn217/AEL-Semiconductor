@@ -1,0 +1,393 @@
+"""Bounded decision-table preview for the proposed combination contract.
+
+This evaluator does not establish review authority, reachability or execution
+evidence. The caller must supply independently verified rule IDs.
+"""
+from math import prod
+from combination_identity import canonical, identity_key
+
+
+def _unique(rows, label):
+    result = {}
+    for row in rows:
+        key = row["id"]
+        if key in result:
+            raise ValueError(f"Duplicate {label}: {key}")
+        result[key] = row
+    return result
+
+
+def case_id(table_id, profile_id, selections):
+    pairs = sorted(selections.items())
+    return identity_key(canonical([table_id, profile_id, [list(pair) for pair in pairs]]))
+
+
+def _value(expectation):
+    kind = expectation["kind"]
+    if kind == "literal":
+        value = expectation["value"]
+        return kind, value["type"], value["value"]
+    if kind == "expression":
+        return kind, expectation["text"]
+    return kind,
+
+
+def _resolve(candidates):
+    if not candidates:
+        return "unknown", []
+    rules = [rule for rule, _ in candidates]
+    values = [value for _, value in candidates]
+    if len({_value(value) for value in values}) > 1:
+        if all(rule.get("priority") is not None and rule.get("priorityAnchorRefs") for rule in rules):
+            highest = max(rule["priority"] for rule in rules)
+            winners = [value for rule, value in candidates if rule["priority"] == highest]
+            # The M2 contract requires a unique highest-priority rule when
+            # resolving conflicting values. Ties remain for review.
+            if len(winners) == 1:
+                values = winners
+        if len({_value(value) for value in values}) > 1:
+            kinds = {value["kind"] for value in values}
+            return ("conflict" if kinds == {"literal"} else "needs_review"), values
+    kind = values[0]["kind"]
+    merged = dict(values[0])
+    merged["sourceAnchorRefs"] = sorted({anchor for value in values for anchor in value["sourceAnchorRefs"]})
+    return ("undefined" if kind == "undefined" else "unknown" if kind == "unknown" else "defined"), [merged]
+
+
+GAP_KINDS = {"undefined": "spec_missing", "unknown": "evidence_unconfirmed",
+             "needs_review": "evidence_unconfirmed", "conflict": "conflict", "defined": None}
+
+
+def gap_kind(specification_state):
+    """Classify a cell state as spec_missing / evidence_unconfirmed / conflict (None if defined)."""
+    return GAP_KINDS[specification_state]
+
+
+def ras_weight_table(candidates, table_id, profile_id, anchor_ref):
+    """Decision table (weight x site x op) from RAS weight candidates; only `defined` ones get a rule.
+
+    Missing/unknown combinations stay without a rule, so their cells read `unknown`; nothing is inferred.
+    """
+    if not isinstance(anchor_ref, str) or not anchor_ref:
+        raise ValueError("anchor_ref required")
+    weights = [c for c in candidates if c["axis"] == "weight"]
+    axes = [dict(id=axis, partitions=[dict(id=v) for v in sorted({c[axis] for c in weights})])
+            for axis in ("weight", "site", "op")]
+    if not all(a["partitions"] for a in axes):
+        raise ValueError("No weight candidates")
+    rules = [dict(id=c["id"], selector={"weight": [c["weight"]], "site": [c["site"]], "op": [c["op"]]},
+                  expectations=dict(outcome=dict(kind="literal", value=dict(type="string", value=c["expected"]),
+                                                 sourceAnchorRefs=[anchor_ref])))
+             for c in weights if c["definition"] == "defined"]
+    return dict(id=table_id, profileId=profile_id, axes=axes, outputs=[dict(id="outcome")], rules=rules)
+
+
+def split_candidate_rows(table_id, profile_id, split):
+    """Register expression_split cells as unverified combination candidates.
+
+    A cell with a computed value is only a candidate expectation; one without is unknown."""
+    if split.get("status") != "split":
+        return []
+    rows = []
+    for cell in split["cells"]:
+        known = cell["status"] == "value"
+        rows.append(dict(id=case_id(table_id, profile_id, cell["selections"]), selections=cell["selections"],
+                         specificationState="needs_review" if known else "unknown",
+                         gapKind=gap_kind("needs_review" if known else "unknown"),
+                         candidateValue=cell.get("value"), verified=False,
+                         obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+    return rows
+
+
+def partition_candidate_rows(table_id, profile_id, partition_set):
+    """Register integer partitions as unverified combination candidates with unknown expectations.
+
+    Rejects a partition set from an unsupported rule version; no expectation is inferred."""
+    from integer_partitions import VERSION
+    if not isinstance(partition_set, dict) or partition_set.get("version") != VERSION:
+        raise ValueError("Unsupported partition rule version")
+    axis = partition_set["axis"]
+    return [dict(id=case_id(table_id, profile_id, {axis: part["id"]}), selections={axis: part["id"]},
+                 lower=part["lower"], upper=part["upper"], scopeDigest=partition_set["scopeDigest"],
+                 ruleVersion=partition_set["version"], profileId=profile_id,
+                 specificationState="unknown", gapKind=gap_kind("unknown"), candidateValue=None,
+                 verified=False, obligationRefs=[], traceRefs=[], evidenceRefs=[])
+            for part in partition_set["partitions"]]
+
+
+def interface_candidate_rows(table_id, profile_id, items):
+    """Register explored interface-contract candidates as unverified combination rows.
+
+    Only unexplored/registered candidates are registered; unknown and not-applicable ones are
+    skipped. Returns (rows, registrations) where registrations maps candidate id -> row id."""
+    rows, registrations = [], {}
+    for item in items:
+        if item["status"] not in ("unexplored", "registered"):
+            continue
+        selections = {"channel": item["channelId"], "category": item["category"]}
+        row_id = case_id(table_id, profile_id, selections)
+        rows.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                         specificationState="unknown", gapKind=gap_kind("unknown"),
+                         candidateValue=None, verified=False,
+                         obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return rows, registrations
+
+
+def memory_candidate_rows(table_id, profile_id, cells):
+    """Register memory exploration cells as unverified combination rows.
+
+    Only unexplored and stale cells are registered; explored, unknown and not-applicable ones are
+    skipped. Returns (rows, registrations) where registrations maps cell id -> row id."""
+    rows, registrations = [], {}
+    for cell in cells:
+        if cell["status"] not in ("unexplored", "stale"):
+            continue
+        selections = {"memoryCategory": cell["category"]}
+        row_id = case_id(table_id, profile_id, selections)
+        rows.append(dict(id=row_id, selections=selections, candidateId=cell["id"],
+                         specificationState="unknown", gapKind=gap_kind("unknown"),
+                         candidateValue=None, verified=False,
+                         obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[cell["id"]] = row_id
+    return rows, registrations
+
+
+def interrupt_candidate_rows(table_id, profile_id, plan_rows):
+    """Register interrupt exploration candidates (interrupt_exploration.build_plan rows) as unverified rows.
+
+    Only unexplored and stale_evidence candidates are registered; explored, excluded, unknown and
+    not-applicable ones are skipped. Returns (rows, registrations) with candidate id -> row id."""
+    rows, registrations = [], {}
+    for item in plan_rows:
+        if item["explorationState"] not in ("unexplored", "stale_evidence"):
+            continue
+        selections = {"interruptFamily": item["family"], "interruptSources": "+".join(item["sourceRefs"])}
+        row_id = case_id(table_id, profile_id, selections)
+        rows.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                         specificationState="unknown", gapKind=gap_kind("unknown"),
+                         candidateValue=None, verified=False,
+                         obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return rows, registrations
+
+
+def power_candidate_rows(table_id, profile_id, candidates):
+    """Register power exploration candidates (power_exploration.register()["candidates"]) as unverified rows.
+
+    Only unexplored and stale candidates are registered; explored, unknown and not_applicable
+    ones are skipped. Returns (rows, registrations) with candidate id -> row id."""
+    rows, registrations = [], {}
+    for item in candidates:
+        if item["status"] not in ("unexplored", "stale"):
+            continue
+        selections = {"powerDomain": item["domainId"], "powerCategory": item["category"],
+                      "powerRefs": "+".join(item["refs"])}
+        row_id = case_id(table_id, profile_id, selections)
+        rows.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                         specificationState="unknown", gapKind=gap_kind("unknown"),
+                         candidateValue=None, verified=False,
+                         obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return rows, registrations
+
+
+def ordering_candidate_rows(table_id, profile_id, snapshot, candidates):
+    """Register transaction-ordering candidates (transaction_ordering.register_candidates()) as unverified rows.
+
+    Only applicable candidates that are unexplored, or registered under another profile or
+    snapshot (stale), are registered; explored, unknown and not_applicable ones are skipped.
+    Returns (rows, registrations) with candidate id -> row id."""
+    rows, registrations = [], {}
+    for item in candidates:
+        stale = item["profileId"] != profile_id or item["snapshot"] != snapshot
+        if item["applicability"] != "applicable" or not (item["progress"] == "unexplored" or stale):
+            continue
+        selections = {"orderingContract": item["contractId"], "orderingCategory": item["category"]}
+        row_id = case_id(table_id, profile_id, selections)
+        rows.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                         specificationState="unknown", gapKind=gap_kind("unknown"),
+                         candidateValue=None, verified=False,
+                         obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return rows, registrations
+
+
+def arbitration_candidate_rows(table_id, profile_id, rows, kind="decision"):
+    """Register arbitration_exploration.explore() rows of one kind as unverified rows.
+
+    Only unexplored and stale rows are registered; explored, unknown and not_applicable ones are
+    skipped. Returns (rows, registrations) with candidate id -> row id."""
+    out, registrations = [], {}
+    for item in rows:
+        if item["kind"] != kind or item["state"] not in ("unexplored", "stale"):
+            continue
+        selections = {"arbitrationKind": kind, "arbitrationCandidate": item["id"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                        dimensions=list(item["dimensions"]),
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return out, registrations
+
+
+def dft_candidate_rows(table_id, profile_id, result, families=None):
+    """Register dft_contract_exploration.explore() candidates (docs/49 9.3) as unverified rows.
+
+    Only unexplored and stale candidates are registered; unknown, explored and not_applicable ones are
+    skipped. families limits the registration. Returns (rows, registrations) with candidate id -> row id."""
+    out, registrations = [], {}
+    for item in result["candidates"]:
+        if item["status"] not in ("unexplored", "stale") or (families is not None and item["family"] not in families):
+            continue
+        selections = {"dftFamily": item["family"], "dftCandidate": item["id"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["id"], scope=dict(item["scope"]),
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return out, registrations
+
+
+def soc_candidate_rows(table_id, profile_id, rows):
+    """Register SoC cross-IP candidates (soc_exploration.evaluate()["rows"]) as unverified rows.
+
+    Only unexplored and stale candidates are registered; unknown, not_applicable and already
+    reviewed ones are skipped. Returns (rows, registrations) with candidate id -> row id."""
+    out, registrations = [], {}
+    for item in rows:
+        if item["state"] not in ("unexplored", "stale"):
+            continue
+        selections = {"socCategory": item["category"], "socIps": "+".join(item["ipRefs"]),
+                      "socCandidate": item["candidateId"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["candidateId"],
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["candidateId"]] = row_id
+    return out, registrations
+
+
+class DecisionTablePreview:
+    """Enumerate a finite table by ordinal without materializing its product."""
+    def __init__(self, table, *, verified_rule_ids=()):
+        self.table = table
+        self.axes = _unique(table["axes"], "axis")
+        self.outputs = _unique(table["outputs"], "output")
+        self.rules = _unique(table["rules"], "rule")
+        if not self.axes or not self.outputs:
+            raise ValueError("Axes and outputs must be nonempty")
+        self.partitions = {key: _unique(axis["partitions"], "partition") for key, axis in self.axes.items()}
+        if any(not values for values in self.partitions.values()):
+            raise ValueError("Empty partition set")
+        self.ordered = [(key, sorted(values)) for key, values in sorted(self.partitions.items())]
+        self.total = prod(len(values) for _, values in self.ordered)
+        if self.total >= 10 ** 128:
+            raise ValueError("Decision space exceeds 128-digit ordinal limit")
+        self.verified = frozenset(verified_rule_ids)
+        if not self.verified <= self.rules.keys():
+            raise ValueError("Unknown verified rule")
+        self._selectors = []
+        self._rule_buckets = {axis: {} for axis in self.axes}
+        self._unconditional = []
+        for rule in self.rules.values():
+            selector = {}
+            for axis, values in rule["selector"].items():
+                if axis not in self.partitions or not values or not set(values) <= self.partitions[axis].keys():
+                    raise ValueError("Invalid rule selector")
+                selector[axis] = frozenset(values)
+            if not rule["expectations"].keys() <= self.outputs.keys():
+                raise ValueError("Unknown output")
+            index = len(self._selectors)
+            self._selectors.append((rule, selector))
+            if not selector:
+                self._unconditional.append(index)
+                continue
+            # Index each rule under its most selective axis, then check the
+            # remaining predicates only for rules that can match this row.
+            axis = min(selector, key=lambda key: (len(selector[key]) / len(self.partitions[key]), key))
+            for value in selector[axis]:
+                self._rule_buckets[axis].setdefault(value, []).append(index)
+
+    def _matches(self, selection):
+        indexes = list(self._unconditional)
+        for axis, value in selection.items():
+            indexes.extend(self._rule_buckets[axis].get(value, ()))
+        for index in sorted(indexes):
+            rule, selector = self._selectors[index]
+            if all(selection[axis] in values for axis, values in selector.items()):
+                yield rule
+
+    @staticmethod
+    def _selection(ordinal, ordered):
+        selection = {}
+        for axis, values in reversed(ordered):
+            ordinal, digit = divmod(ordinal, len(values))
+            selection[axis] = values[digit]
+        return dict(sorted(selection.items()))
+
+    def _row(self, selection, rules, key):
+        candidates_by_output = {}
+        for rule in rules:
+            for output, value in rule["expectations"].items():
+                candidates_by_output.setdefault(output, []).append((rule, value))
+        cells = []
+        for output in self.outputs:
+            candidates = candidates_by_output.get(output, [])
+            approved = [(rule, value) for rule, value in candidates if rule["id"] in self.verified]
+            state, values = _resolve(approved)
+            if not approved and candidates:
+                state, values = "needs_review", [value for _, value in candidates]
+            cells.append(dict(outputId=output, matchedRuleIds=[rule["id"] for rule, _ in candidates],
+                              specificationState=state, gapKind=gap_kind(state), expectationCandidates=values,
+                              unverifiedRuleIds=[rule["id"] for rule, _ in candidates if rule["id"] not in self.verified],
+                              obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        return dict(id=key, selections=selection, applicability="unknown", reachability="unknown",
+                    stimulusLegality="unknown", cells=cells)
+
+    def page(self, start=0, size=50, filters=None, gaps_only=False, search=""):
+        if type(gaps_only) is not bool:
+            raise ValueError("Invalid gap filter")
+        if not isinstance(search, str) or len(search) > 128:
+            raise ValueError("Invalid decision search")
+        search = search.strip().casefold()
+        if type(start) is not int or start < 0 or type(size) is not int or not 1 <= size <= 100:
+            raise ValueError("Invalid decision page")
+        filters = {} if filters is None else filters
+        if (not isinstance(filters, dict) or any(axis not in self.partitions or
+                not isinstance(value, str) or value not in self.partitions[axis]
+                for axis, value in filters.items())):
+            raise ValueError("Invalid decision filter")
+        ordered = [(axis, [filters[axis]] if axis in filters else values) for axis, values in self.ordered]
+        total = prod(len(values) for _, values in ordered)
+        rows = []
+        bounded = bool(search or gaps_only)
+        cursor = start
+        while cursor < min(total, start + (1000 if bounded else size)) and len(rows) < size:
+            selection = self._selection(cursor, ordered)
+            cursor += 1
+            rules = list(self._matches(selection))
+            key = None
+            if search:
+                # Avoid allocating output cells for rows rejected by the search.
+                labels = (*selection.keys(), *selection.values(), *self.outputs,
+                          *(rule["id"] for rule in rules if rule["expectations"]))
+                if not any(search in label.casefold() for label in labels):
+                    key = case_id(self.table["id"], self.table["profileId"], selection)
+                    if search not in key.casefold():
+                        continue
+            key = key or case_id(self.table["id"], self.table["profileId"], selection)
+            row = self._row(selection, rules, key)
+            if not gaps_only or any(cell["specificationState"] != "defined" for cell in row["cells"]):
+                rows.append(row)
+        if bounded:
+            return dict(total=str(total), start=str(start), rows=rows, scanned=cursor-start,
+                        next=str(cursor) if cursor < total else None,
+                        status="preview", constraintsEvaluated=False)
+        return dict(total=str(total), start=str(start), rows=rows,
+                    next=str(start + size) if start + size < total else None,
+                    status="preview", constraintsEvaluated=False)
