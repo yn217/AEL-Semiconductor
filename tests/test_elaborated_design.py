@@ -743,6 +743,15 @@ def frontend(parameters=None, text=FRONTEND_SRC):
 
 
 class FrontendResultTests(unittest.TestCase):
+    def test_multidimensional_instance_array_preserves_declared_indices(self):
+        result = compile_text("module leaf; endmodule module top; leaf u[1:0][2:1](); endmodule")
+        rows = result["items"]
+        self.assertEqual([ed.display_path(r["pathSegments"]) for r in rows], [r["path"] for r in rows])
+        self.assertEqual({r["path"] for r in rows}, {"top", "top.u[0][1]", "top.u[0][2]",
+                                                     "top.u[1][1]", "top.u[1][2]"})
+        normalized = ed.from_result(result)
+        self.assertEqual(len({r["instanceId"] for r in normalized["instances"]}), 5)
+
     def setUp(self):
         self.result = frontend()
         self.out = ed.from_result(self.result, top="top")

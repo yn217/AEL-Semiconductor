@@ -263,8 +263,14 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                     artifactId=(file_ids or {}).get(_key(filename), filename if not root_dir else None),
                     line=manager.getLineNumber(loc)))
         elif isinstance(symbol, slang.ast.InstanceArraySymbol):
-            inner = segs + (dict(kind="instance", name=symbol.name or _tail(symbol.hierarchicalPath)),)
-            pending.extend((child, depth + 1, parent, inner) for child in reversed(list(symbol.elements)))
+            # arrayPath contains offsets; range.lower gives the declared index.
+            name = symbol.name or (segs[-1]["name"] if segs else _tail(symbol.hierarchicalPath))
+            inner = segs + (dict(kind="instance", name=name),) if symbol.name else segs
+            children = list(symbol.elements)
+            low = symbol.range.lower
+            pending.extend((child, depth + 1, parent,
+                            inner + (dict(kind="array_index", name=name, index=low + i),))
+                           for i, child in reversed(list(enumerate(children))))
     result = dict(status=("partial" if partial else "elaborated") if not pending else "limit",
                   diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000] if partial else "",
                   items=rows, truncated=bool(pending), warnings=len(diagnostics), unselected=unselected,
@@ -291,6 +297,8 @@ def _int(value):
 def _instance_segments(slang, symbol, segs):
     """Structured pathSegments of one instance; array elements become array_index segments."""
     if not symbol.name:
+        if segs and segs[-1]["kind"] == "array_index":
+            return segs
         path = list(symbol.arrayPath)
         index = _int(path[-1]) if path else None
         if index is not None and segs and segs[-1]["kind"] == "instance":
