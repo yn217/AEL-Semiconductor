@@ -1,0 +1,29 @@
+{
+  "baseline": "9a13ccd",
+  "script": "tools/smoke_local_startup.py",
+  "fixture": "examples/sync_fifo",
+  "results": [
+    {
+      "os": "Windows",
+      "python": "3.10.9",
+      "health": "ok",
+      "occupiedPort": "rejected",
+      "restart": "ok",
+      "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+      "sameSnapshot": true,
+      "browser": "not_run",
+      "command": "python tools/smoke_local_startup.py"
+    },
+    {
+      "os": "Linux (Ubuntu 20.04 WSL)",
+      "python": "3.12.15",
+      "health": "ok",
+      "occupiedPort": "rejected",
+      "restart": "ok",
+      "snapshotId": "89fd74236af1b51da003ee82d41561330d173f5808fd65a9c48cada785538600",
+      "sameSnapshot": true,
+      "browser": "not_run",
+      "command": "uv run --no-project --python python3.12 --with-requirements requirements.txt python tools/smoke_local_startup.py"
+    }
+  ]
+}
