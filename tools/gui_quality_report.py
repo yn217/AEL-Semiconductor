@@ -10,6 +10,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import gui_acceptance_gate as gate
+import gui_obligation_ledger
 import gui_migration_ledger as migration
 import usability_eval as usability
 from tools.gui_contrast_audit import audit as audit_contrast
@@ -115,6 +116,7 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="command", required=True)
     sub.add_parser("inventory")
+    sub.add_parser("obligations")
     sub.add_parser("contrast")
     report_parser = sub.add_parser("report")
     report_parser.add_argument("manifest", type=Path)
@@ -126,6 +128,10 @@ if __name__ == "__main__":
     args = p.parse_args()
     if args.command == "inventory":
         result = inventory()
+    elif args.command == "obligations":
+        ledger = gui_obligation_ledger.load()
+        result = dict(status="PROVISIONAL", count=len(ledger["obligations"]),
+                      unreviewed=ledger["unreviewed"], sourceRevisions=ledger["sourceRevisions"])
     elif args.command == "contrast":
         result = audit_contrast((ROOT / "viewer/styles/style.css").read_text(encoding="utf-8-sig"))
     elif args.command == "compare-inventory":
