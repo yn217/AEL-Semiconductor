@@ -56,7 +56,7 @@ def cache_key(**parts):
 
 def usable_for_gate(count):
     """Only exact counts may feed an acceptance gate; approximate counts are display-only."""
-    return count.get('exact') is True and type(count.get('value')) is int
+    return count.get('exact') is True and type(count.get('value')) is int and count['value'] >= 0
 
 
 def degrade(result, *, limit_reached, unanalyzed_ranges=()):

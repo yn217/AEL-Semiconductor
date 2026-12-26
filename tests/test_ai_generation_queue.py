@@ -25,6 +25,22 @@ def good(keys):
 
 
 class GenQueue(unittest.TestCase):
+    def test_provider_failure_requeues_and_empty_run_is_exhausted(self):
+        conn = q.open_queue()
+        start_run(conn, RUN, KEYS[:1], T(0))
+        def fail(keys):
+            raise RuntimeError('private provider detail')
+        process_batch(conn, 'G', 'failure', T(1), T(30), fail, ANCH)
+        row = conn.execute('SELECT status FROM exploration_item').fetchone()
+        self.assertEqual(row['status'], 'queued')
+        with self.assertRaises(ValueError):
+            process_batch(conn, 'G', 'bad', T(1), T(30), good, ANCH, limit=0)
+        conn.close()
+        conn = q.open_queue()
+        start_run(conn, RUN, [], T(0))
+        self.assertTrue(counts(conn, 'G')['enumerationComplete'])
+        conn.close()
+
     def test_stop_after_50_resume_from_file_completes_120_without_double_count(self):
         with TemporaryDirectory() as d:
             db = str(Path(d) / 'g.db')

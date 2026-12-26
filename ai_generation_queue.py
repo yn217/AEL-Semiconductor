@@ -14,7 +14,11 @@ QueueError = q.QueueError
 
 def start_run(conn, run, keys, now, page_size=BATCH_LIMIT * 10):
     """Register targets page by page; the run's `total` is the known denominator."""
+    if type(page_size) is not int or page_size < 1:
+        raise ValueError('positive page size required')
     q.create_run(conn, dict(run, total=str(len(keys))), now)
+    if not keys:
+        q.save_page(conn, run['runId'], '0', [], '0', True, now)
     for start in range(0, len(keys), page_size):
         chunk = keys[start:start + page_size]
         q.save_page(conn, run['runId'], str(start), [(str(start + i), k) for i, k in enumerate(chunk)],
@@ -27,6 +31,8 @@ def process_batch(conn, run_id, token, now, lease_until, respond, anchors, max_a
     A target without a valid candidate is committed failed and re-queued until max_attempts.
     Returns the processed keys.
     """
+    if type(limit) is not int or not 1 <= limit <= BATCH_LIMIT or type(max_attempts) is not int or max_attempts < 1:
+        raise ValueError('invalid batch or retry limit')
     leased = []
     for n in range(limit):
         item = q.acquire(conn, run_id, f'{token}-{n}', now, lease_until)
@@ -35,7 +41,12 @@ def process_batch(conn, run_id, token, now, lease_until, respond, anchors, max_a
         leased.append(item)
     if not leased:
         return []
-    responses = respond([i['targetKey'] for i in leased])
+    try:
+        responses = respond([i['targetKey'] for i in leased])
+        if not isinstance(responses, dict):
+            responses = {}
+    except Exception:
+        responses = {}  # Do not persist provider exception details or credentials.
     for item in leased:
         key = item['targetKey']
         resp = responses.get(key)

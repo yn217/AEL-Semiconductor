@@ -47,6 +47,7 @@ class GuiResponsivenessTest(unittest.TestCase):
             g.cache_key(**base, extra=1)
 
     def test_approximate_count_not_gate(self):
+        self.assertFalse(g.usable_for_gate(dict(exact=True, value=-1)))
         self.assertTrue(g.usable_for_gate(dict(exact=True, value=3060000)))
         self.assertFalse(g.usable_for_gate(dict(exact=False, value=3060000)))
         self.assertFalse(g.usable_for_gate(dict(value=1)))

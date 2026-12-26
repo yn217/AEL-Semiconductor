@@ -22,6 +22,8 @@ class QueryStore:
     key AND the pane still shows that key AND context/selection revisions match."""
 
     def __init__(self, max_cache=32):
+        if type(max_cache) is not int or max_cache < 1:
+            raise ValueError("positive cache bound required")
         self.max_cache = max_cache
         self._seq = 0
         self.panes = {}
@@ -45,6 +47,8 @@ class QueryStore:
         req = p["requests"].pop(rid, None)
         if req and p["latest"].get(req[0]) == rid and p["active"] == req[0]:
             p["view"] = {"key": req[0], "status": "cancelled", "data": p["cache"].get(req[0])}
+        if req and p["latest"].get(req[0]) == rid:
+            del p["latest"][req[0]]
 
     def resolve(self, pane, rid, status, data, context_rev, selection_rev):
         """Return 'applied' or 'stale' (stale results go to quarantine, never to the view)."""
@@ -57,9 +61,12 @@ class QueryStore:
         key, c_rev, s_rev = req
         if (p["latest"].get(key) != rid or p["active"] != key
                 or c_rev != context_rev or s_rev != selection_rev):
+            if p["latest"].get(key) == rid:
+                del p["latest"][key]
             p["quarantine"].append({"requestId": rid, "key": key, "status": status})
             del p["quarantine"][:-self.max_cache]
             return "stale"
+        del p["latest"][key]
         if status in ("ok", "partial"):
             p["cache"][key] = data
             while len(p["cache"]) > self.max_cache:

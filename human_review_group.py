@@ -117,8 +117,9 @@ def audit_sample(population_ids, size, seed, method="random"):
     if not 0 < size <= len(ids):
         raise ValueError("invalid sample size")
     sample = sorted(random.Random("%s:%s:%s" % (method, seed, _digest(ids))).sample(ids, size))
+    sampled = set(sample)
     return {"method": method, "seed": seed, "population": ids, "sample": sample,
-            "unsampled": [i for i in ids if i not in sample], "approvedByAudit": []}
+            "unsampled": [i for i in ids if i not in sampled], "approvedByAudit": []}
 
 
 def counts(expected_ids, approved_ids, excluded_ids, decided_ids):

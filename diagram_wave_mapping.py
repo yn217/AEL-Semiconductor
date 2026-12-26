@@ -8,9 +8,15 @@ EXACT, CANDIDATE, PARTIAL, UNRESOLVED, STALE = "EXACT", "CANDIDATE", "PARTIAL", 
 
 
 def _bits(rng, width):
+    if type(width) is not int or not 1 <= width <= 65536:
+        raise ValueError("unsupported signal width")
     if rng is None:
         return set(range(width))
+    if not isinstance(rng, (tuple, list)) or len(rng) != 2 or any(type(v) is not int for v in rng):
+        raise ValueError("invalid bit range")
     msb, lsb = rng
+    if min(msb, lsb) < 0 or max(msb, lsb) >= width:
+        raise ValueError("bit range outside signal")
     return set(range(min(msb, lsb), max(msb, lsb) + 1))
 
 
@@ -20,7 +26,7 @@ def map_element(element, mappings, wave_signals):
     wave_signals={stableId:{instancePath,width,sourceDigest,runId,domain}}.
     Returns state, usable targets, bits left unmapped, rejected records, canShowValue."""
     want = _bits(element.get("bitRange"), element["width"])
-    targets, rejected, stale, covered, approved_all = [], [], False, set(), True
+    targets, rejected, stale, covered, approved_all, conflict = [], [], False, set(), True, False
     for m in mappings:
         if m.get("elementId") != element["stableId"]:
             continue
@@ -31,8 +37,12 @@ def map_element(element, mappings, wave_signals):
         if sig["instancePath"] != element["instancePath"]:
             rejected.append((m["waveSignalId"], "instance-mismatch"))
             continue
-        ebits = _bits(m.get("elementBits"), element["width"])
-        wbits = _bits(m.get("waveBits"), sig["width"])
+        try:
+            ebits = _bits(m.get("elementBits"), element["width"])
+            wbits = _bits(m.get("waveBits"), sig["width"])
+        except ValueError:
+            rejected.append((m["waveSignalId"], "bit-mismatch"))
+            continue
         if len(ebits) != len(wbits) or not ebits <= want or max(wbits) >= sig["width"]:
             rejected.append((m["waveSignalId"], "bit-mismatch"))
             continue
@@ -40,12 +50,16 @@ def map_element(element, mappings, wave_signals):
             stale = True
             rejected.append((m["waveSignalId"], "stale"))
             continue
+        if covered & ebits:
+            conflict = True
+            rejected.append((m["waveSignalId"], "overlapping-mapping"))
+            continue
         covered |= ebits
         approved_all = approved_all and bool(m.get("approved"))
         targets.append(dict(waveSignalId=m["waveSignalId"], elementBits=sorted(ebits), waveBits=sorted(wbits)))
     if stale:
         state = STALE
-    elif not targets:
+    elif conflict or not targets:
         state = UNRESOLVED
     elif covered != want:
         state = PARTIAL

@@ -5,6 +5,7 @@ All dimensions, colors and thresholds are candidates from the issue, not decided
 from __future__ import annotations
 
 import unicodedata
+from collections import Counter
 
 INFO_LEVELS = ("L0", "L1", "L2", "L3", "L4")
 AXES = ("spec_definition", "rtl_mapping", "semantic_match", "verification_plan",
@@ -96,8 +97,9 @@ def shorten_ids(ids: list, max_len: int = 24) -> list:
             head = keep // 2
             shown.append(s[:head] + "…" + s[len(s) - (keep - head):])
     out = []
+    counts = Counter(shown)
     for s, d in zip(ids, shown):
-        if d != s and sum(1 for x in shown if x == d) > 1:
+        if d != s and counts[d] > 1:
             d = f"{d} #{abs(hash_id(s)) % 10000:04d}"
         out.append({"id": s, "display": d, "full": s, "truncated": d != s})
     return out

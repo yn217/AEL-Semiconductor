@@ -41,6 +41,8 @@ class Mapping(unittest.TestCase):
         self.assertEqual((r["state"], r["rejected"]), ("UNRESOLVED", [("w3", "bit-mismatch")]))
         self.assertEqual(map_element(EL, [m("w1", sourceDigest="old")], SIGS)["state"], "STALE")
         self.assertEqual(map_element(EL, [m("w1", diagramRevision="r0")], SIGS)["state"], "STALE")
+        self.assertFalse(map_element(EL, [m("w1"), m("w1")], SIGS)["canShowValue"])
+        self.assertEqual(map_element(EL, [m("w1", waveBits=(-1, 6))], SIGS)["state"], "UNRESOLVED")
 
     def test_cursor_sync(self):
         a = dict(runId="A", domain="c", timebase="ns")
