@@ -1,0 +1,37 @@
+{
+  "issue": "#52",
+  "requirement": "PRD-001",
+  "acceptanceCases": ["AT-021", "UIA-01", "UIA-08"],
+  "baseCommit": "01c9379b335c782190e46e0ca127dc632c9e59a6",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0",
+    "python": "3.10.9",
+    "browser": "Playwright chromium channel=msedge headless (not separately version-recorded)"
+  },
+  "passCriteria": [
+    "unittest run has exitCode 0, failures 0, errors 0, unexpectedSuccesses 0",
+    "browser scripts exit 0 with no traceback",
+    "unicode CRLF long-line range returns the exact statement text and column panel marks it"
+  ],
+  "reproduction": [
+    "python unittest_evidence.py test_source_range.py",
+    "python unittest_evidence.py test_source_columns.py",
+    "python unittest_evidence.py test_source_search.py",
+    "python tests/viewer_markdown.py",
+    "python tests/browser_long_line_unicode.py"
+  ],
+  "results": [
+    {"test": "test_source_range.py", "exitCode": 0, "counts": {"run": 2, "failures": 0, "errors": 0, "skipped": 0, "expectedFailures": 0, "unexpectedSuccesses": 0}},
+    {"test": "test_source_columns.py", "exitCode": 0, "counts": {"run": 10, "failures": 0, "errors": 0, "skipped": 0, "expectedFailures": 0, "unexpectedSuccesses": 0}},
+    {"test": "test_source_search.py", "exitCode": 0, "counts": {"run": 19, "failures": 0, "errors": 0, "skipped": 0, "expectedFailures": 0, "unexpectedSuccesses": 0}},
+    {"test": "viewer_markdown.py", "exitCode": "not captured", "observed": "no traceback; only HTTP 404 log line", "browser": true},
+    {"test": "browser_long_line_unicode.py", "exitCode": "not captured", "observed": "no traceback; prints AT-021 line", "browser": true}
+  ],
+  "notVerified": [
+    "independent review (not performed in this run)",
+    "other OS (not performed)",
+    "UI screenshots in light and dark themes (not captured)",
+    "spec table-cell and paragraph selection alignment for long lines and multiple links has no dedicated test in this run",
+    "acceptance remains unverified until the items above are closed"
+  ]
+}
