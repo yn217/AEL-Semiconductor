@@ -43,6 +43,18 @@ function openTarget(id){
   if(id==='right-sva'){target.value='sva';target.dispatchEvent(new Event('change',{bubbles:true}))}
   else target.click()
 }
+
+function contractDetails(id){
+  const detail=document.createElement('details'), summary=document.createElement('summary')
+  summary.textContent='判断条件・終了条件';detail.append(summary)
+  const list=document.createElement('dl')
+  for(const [name,value] of Object.entries(contracts[id].fields)){
+    const dt=document.createElement('dt'),dd=document.createElement('dd')
+    dt.textContent=name;dd.textContent=value;list.append(dt,dd)
+  }
+  detail.append(list)
+  return detail
+}
 export function setupWorkflowNavigator(button,{activate,context={}}={}){
   const storageKey=['sael.task-context',context.project,context.profile,context.snapshot].map(encodeURIComponent).join(':')
   let lastScenario=0
@@ -81,7 +93,8 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
     const desc=$('[data-description]'), actions=$('[data-actions]'), next=$('[data-next]')
     desc.replaceChildren();actions.replaceChildren();next.replaceChildren()
     if(!s)return
-    const p=document.createElement('p');p.textContent=s.goal;desc.append(p)
+    const p=document.createElement('p');p.textContent=s.goal
+    const detail=contractDetails(s.id);detail.open=true;desc.append(p,detail)
     for(const [label,id] of s.actions){
       const target=targetFor(id), b=document.createElement('button')
       b.textContent=label;b.disabled=!target||target.disabled||target.hidden
@@ -108,7 +121,6 @@ export function setupWorkflowNavigator(button,{activate,context={}}={}){
 
 function showTaskContext(number,choose,progress,drafts){
   const scenario=scenarios.find(s=>s.number===number)
-  const contract=contracts[scenario.id]
   let host=document.getElementById('active-task-context')
   if(!host){
     host=document.createElement('section');host.id='active-task-context'
@@ -117,14 +129,7 @@ function showTaskContext(number,choose,progress,drafts){
   }
   host.hidden=false;host.replaceChildren()
   const title=document.createElement('strong');title.textContent=scenario.id+' '+scenario.name+' '
-  const detail=document.createElement('details'), summary=document.createElement('summary')
-  summary.textContent='判断条件・終了条件';detail.append(summary)
-  const list=document.createElement('dl')
-  for(const [name,value] of Object.entries(contract.fields)){
-    const dt=document.createElement('dt'),dd=document.createElement('dd')
-    dt.textContent=name;dd.textContent=value;list.append(dt,dd)
-  }
-  detail.append(list)
+  const detail=contractDetails(scenario.id)
   const controls=document.createElement('div')
   for(const [label,id] of scenario.actions){
     const b=document.createElement('button'),target=targetFor(id)
