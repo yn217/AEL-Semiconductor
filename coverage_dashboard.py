@@ -127,3 +127,45 @@ def gates(root, scope):
                     overall=report["overall"], stage=report["targetStage"], gates=report["gates"])
     finally:
         db.close()
+
+
+def quality_reports(root, scope):
+    """Summaries of evaluations for exactly this document set, without source text.
+
+    Source and raw-output freshness require evaluation revalidation. Holdout
+    results are intentionally excluded from this shared dashboard.
+    """
+    hashes = [d.get("sha256") for d in scope.get("documents", [])]
+    import re
+    if not hashes or any(not isinstance(h, str) or not re.fullmatch(r"[a-f0-9]{64}", h) for h in hashes):
+        return dict(available=False, reason="DOCUMENT_HASHES_REQUIRED", reports=[])
+    db = readonly(root, "evaluation.sqlite3")
+    if not db:
+        return dict(available=False, reason="NO_EVALUATIONS", reports=[])
+    from ai_task_planner import digest
+    try:
+        # Filter before returning rows so reports from other projects do not
+        # appear in this scope. Distinct hashes accommodate repeated sources.
+        rows = db.execute("""SELECT r.id,r.body,d.id,d.body FROM objects r JOIN objects d
+          ON d.kind='dataset' AND d.id=json_extract(r.body,'$.datasetId')
+          WHERE r.kind='report' AND d.reviewer IS NOT NULL AND json_extract(d.body,'$.partition') IN ('DEV','TUNE')
+          AND NOT EXISTS(SELECT 1 FROM json_each(d.body,'$.documents') j WHERE
+            json_extract(j.value,'$.sha256') NOT IN (SELECT value FROM json_each(?)))
+          AND NOT EXISTS(SELECT 1 FROM json_each(?) h WHERE h.value NOT IN
+            (SELECT json_extract(j.value,'$.sha256') FROM json_each(d.body,'$.documents') j))
+          ORDER BY r.rowid DESC LIMIT 51""", (json.dumps(hashes), json.dumps(hashes))).fetchall()
+        reports = []
+        for ident, raw, dataset_id, dataset_raw in rows[:50]:
+            body, dataset = json.loads(raw), json.loads(dataset_raw)
+            if digest(body) != ident or digest(dataset) != dataset_id:
+                continue
+            metrics = body.get("score", {}).get("metrics", {})
+            reports.append(dict(reportId=ident, datasetId=dataset_id, status=body.get("status"),
+                configuration=body.get("configuration", {}).get("variant"), partition=dataset["partition"],
+                metrics={k: metrics.get(k) for k in ("EVAL-001", "EVAL-002", "EVAL-003")},
+                criticalMisses=len(body.get("criticalMisses", [])),
+                criticalUnresolved=len(body.get("criticalUnresolved", []))))
+        return dict(available=bool(reports), reports=reports, truncated=len(rows)>50,
+                    freshness="NOT_REVALIDATED", scope="matching document hashes; DEV/TUNE only")
+    finally:
+        db.close()

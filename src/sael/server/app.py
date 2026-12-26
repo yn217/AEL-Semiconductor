@@ -3465,6 +3465,8 @@ class Handler(BaseHTTPRequestHandler):
                         int(params.get("offset", "0")), int(params.get("limit", "50")), params.get("group"), params.get("document"))
                 elif mode == "gates":
                     data = coverage_dashboard.gates(self.state.project, scope)
+                elif mode == "quality":
+                    data = coverage_dashboard.quality_reports(self.state.project, scope)
                 else:
                     return self.error(400, "Invalid dashboard mode")
             except KeyError:

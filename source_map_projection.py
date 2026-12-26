@@ -50,19 +50,28 @@ def index(scope):
                              targetType="DOCUMENT", locator=None, position=None, state="UNPARSED",
                              disposition="UNKNOWN", review="PENDING", reasons=["UNIT_SET_UNKNOWN"],
                              requirements=[], layers={"L01":"UNKNOWN","L02":"UNPARSED"}))
+    positions = {}
+    by_source = {}
+    for i, row in enumerate(rows):
+        for ref in (row["id"], row["sourceId"], row.get("unitRef")):
+            if ref:
+                positions.setdefault(ref, i)
+        by_source.setdefault(row["sourceId"], []).append(row)
     with _lock:
-        _cache[token] = (rows, {r["id"]: r for r in rows})
+        _cache[token] = (rows, {r["id"]: r for r in rows}, positions, by_source, OrderedDict())
         while len(_cache) > 2:
             _cache.popitem(last=False)
     return token, rows
 
 
 def source_element(scope, token, entry_id):
-    current, _ = index(scope)
+    current, rows = index(scope)
     if current != token: raise ValueError("map snapshot changed")
     with _lock:
         cached = _cache.get(current)
         row = cached[1].get(entry_id) if cached else None
+    if cached is None:
+        row = next((r for r in rows if r["id"] == entry_id), None)
     if not row: raise KeyError("map element unavailable")
     doc = next((d for d in scope["documents"] if d["sourceId"] == row["sourceId"]), None)
     return row, doc
@@ -111,9 +120,13 @@ def locate(scope, reference, limit=50):
     if not isinstance(reference, str) or not reference or not 1 <= limit <= 100:
         raise ValueError("invalid reference")
     token, rows = index(scope)
-    for i, row in enumerate(rows):
-        if row["id"] == reference or row["sourceId"] == reference or row["unitRef"] == reference:
-            return dict(mapSnapshotId=token, entryId=row["id"], offset=(i // limit)*limit)
+    with _lock:
+        cached = _cache.get(token)
+        i = cached[2].get(reference) if cached else None
+    if cached is None:
+        i = next((i for i, row in enumerate(rows) if reference in (row["id"], row["sourceId"], row["unitRef"])), None)
+    if i is not None:
+        return dict(mapSnapshotId=token, entryId=rows[i]["id"], offset=(i // limit)*limit)
     raise KeyError("source reference unavailable")
 
 
@@ -123,13 +136,25 @@ def page(scope, token=None, source=None, layer="L02", state=None, offset=0, limi
     current, rows = index(scope)
     if token and token != current:
         raise ValueError("map snapshot changed")
-    filtered = (r for r in rows if (not source or r["sourceId"] == source)
-                and (not state or r["layers"].get(layer, "UNKNOWN") == state))
-    items, total = [], 0
-    for row in filtered:
-        if offset <= total < offset + limit:
-            items.append(row)
-        total += 1
+    key = (source, layer, state)
+    with _lock:
+        cached = _cache.get(current)
+        filtered = cached[4].get(key) if cached else None
+        if filtered is not None:
+            cached[4].move_to_end(key)
+        candidates = cached[3].get(source, []) if cached and source else rows
+    if source and cached is None:
+        candidates = [r for r in rows if r["sourceId"] == source]
+    if filtered is None:
+        filtered = [r for r in candidates if not state or r["layers"].get(layer, "UNKNOWN") == state] if state else candidates
+        with _lock:
+            cached = _cache.get(current)
+            if cached:
+                cached[4][key] = filtered
+                while len(cached[4]) > 8:
+                    cached[4].popitem(last=False)
+    total = len(filtered)
+    items = filtered[offset:offset + limit]
     return dict(mapSnapshotId=current, scopeId=scope["coverageScopeId"], generation=scope["generation"],
                 documents=[dict(id=d["sourceId"], registration=d.get("registration")) for d in scope["documents"]],
                 layers=[dict(id=f"L{i:02}", name=n) for i, n in enumerate(LAYERS, 1)],
