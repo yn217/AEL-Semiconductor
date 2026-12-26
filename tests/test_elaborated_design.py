@@ -19,6 +19,11 @@ def compile_text(text, tops=("top",)):
 
 
 class PipelineTests(unittest.TestCase):
+    def test_deep_include_chain_and_cycle_do_not_use_python_recursion(self):
+        edges = {str(i): [str(i + 1)] for i in range(3000)}
+        edges['3000'] = ['2998']
+        self.assertEqual(ed.include_cycles(edges), [['2998', '2999', '3000', '2998']])
+
     def state(self, result):
         return {r["stage"]: r["state"] for r in ed.stage_report(result)}
 
@@ -31,7 +36,8 @@ class PipelineTests(unittest.TestCase):
         result = compile_text("module leaf; endmodule\nmodule top; leaf u(); endmodule\n")
         st = self.state(result)
         self.assertEqual((st[1], st[3], st[5], st[9]), ("done",) * 4)
-        self.assertEqual(st[2], "unsupported")
+        # The frontend reports a complete empty macro-token set for this source.
+        self.assertEqual(st[2], "done")
         self.assertEqual((st[7], st[8]), ("partial",) * 2)
         self.assertEqual(st[6], "partial")
         current, outcome = ed.publish(None, result)
