@@ -39,6 +39,9 @@ def main():
                                     classification={}, evidence={})
                     elif op == "bulk-commit":
                         commits.append(payload)
+                        if len(commits) == 1:
+                            route.fulfill(status=503, json={"error": "retry"})
+                            return
                         data = dict(applied=True)
                     else:
                         raise AssertionError(op)
@@ -69,7 +72,12 @@ def main():
                 with page.expect_response(lambda r: r.url.endswith("/api/v1/human-review-action") and
                                           r.request.post_data_json.get("operation") == "bulk-commit"):
                     commit.click()
-                assert commits and commits[0]["confirmedTargets"] == ["T1", "T2"]
+                expect(commit).to_be_enabled()
+                with page.expect_response(lambda r: r.url.endswith("/api/v1/human-review-action") and
+                                          r.request.post_data_json.get("operation") == "bulk-commit"):
+                    commit.click()
+                assert len(commits) == 2 and commits[0] == commits[1]
+                assert commits[0]["confirmedTargets"] == ["T1", "T2"]
             finally:
                 browser.close()
                 server.shutdown()

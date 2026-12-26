@@ -51,7 +51,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   const selected=new Map()
   let excerptController=null
   let queuePage=null
-  let bulkToken=null,bulkSeq=0
+  let bulkToken=null,bulkSeq=0,bulkBusy=false
   const bulkChecked=new Set()
   let currentExcerpt=null
   function clearExcerpt(){
@@ -294,10 +294,13 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-bulk-confirm]').onchange=updateBulkConfirmation
   $('[data-bulk-commit]').onclick=async()=>{
     const targets=bulkToken&&confirmedBulkTargets(bulkToken.targets,bulkChecked,$('[data-bulk-confirm]').checked)
-    if(!targets)return
+    if(!targets||bulkBusy)return
     const {targets:ignored,...payload}=bulkToken
-    const p={...payload,commonConfirmed:true,confirmedTargets:targets};clearBulk()
-    try{await post('bulk-commit',p);await load()}catch(e){status.textContent=e.message}
+    const p={...payload,commonConfirmed:true,confirmedTargets:targets}
+    bulkBusy=true;d.inert=true
+    try{await post('bulk-commit',p);clearBulk();await load()}
+    catch(e){status.textContent=e.message+' · 同じ確認内容と記録キーを保持しています。再試行できます。'}
+    finally{bulkBusy=false;d.inert=false}
   }
   $('[data-gate-read]').onclick=async()=>{
     const m=metric.value,s=sc.value,g=$('[data-gate]').value

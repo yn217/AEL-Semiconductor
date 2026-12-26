@@ -65,6 +65,11 @@
   {"old_path": "project_init.py", "new_path": "src/sael/project/project_init.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
   {"old_path": "project_backup.py", "new_path": "src/sael/project/project_backup.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
   {"old_path": "backup_recovery.py", "new_path": "src/sael/storage/backup_recovery.py", "old_path_now": "compat-wrapper", "subpackage": "storage"}
+,
+  {"old_path": "source_coverage_ledger.py", "new_path": "src/sael/source/source_coverage_ledger.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "source_evidence_links.py", "new_path": "src/sael/source/source_evidence_links.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "source_identity_view.py", "new_path": "src/sael/source/source_identity_view.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "source_archive.py", "new_path": "src/sael/source/source_archive.py", "old_path_now": "compat-wrapper", "subpackage": "source"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
