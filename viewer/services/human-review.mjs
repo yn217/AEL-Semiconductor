@@ -45,6 +45,11 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   let queuePage=null
   let bulkToken=null,bulkSeq=0
   let currentExcerpt=null
+  function clearExcerpt(){
+    excerptController?.abort();currentExcerpt=null
+    $('[data-excerpt]').textContent='';$('[data-excerpt-position]').textContent=''
+    $('[data-excerpt-prev]').disabled=$('[data-excerpt-next]').disabled=true
+  }
   async function showExcerpt(ref,first=null){
     excerptController?.abort();excerptController=new AbortController();const signal=excerptController.signal
     const preview=$('[data-excerpt]');preview.textContent='取得中…'
@@ -71,6 +76,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-excerpt-next]').onclick=()=>{if(currentExcerpt)showExcerpt(currentExcerpt.ref,currentExcerpt.start+7)}
   function evidenceLinks(container,refs,compare=false){
     container.replaceChildren()
+    delete container.dataset.selectedRef
     for(const ref of new Set(refs||[])){
       if(typeof ref!=='string')continue
       const b=document.createElement('button')
@@ -115,7 +121,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   }
   function selectRow(row,button){
     remember();chosen=row;chosenKey=[sc.value,metric.value,row.target].join('|');clear()
-    excerptController?.abort();$('[data-excerpt]').textContent=''
+    clearExcerpt()
     itemIndex=[...$('[data-list]').querySelectorAll('button')].indexOf(button)
     updateNavigation()
     const draft=drafts.get(chosenKey)
@@ -148,7 +154,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     for(const c of data.cards)for(const s of c.snapshots)if(s.status==='PUBLISHED')opt(metric,s.snapshotId,c.family+' '+s.axis)
   }
   async function load(selectEdge,supplied=null){
-    const id=++seq;remember();clear();excerptController?.abort();$('[data-excerpt]').textContent='';selected.clear();chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
+    const id=++seq;remember();clear();clearExcerpt();selected.clear();chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
     queuePage=null
     status.textContent='取得中…'
     try{
@@ -276,6 +282,6 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-50);load()}
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
   $('[data-close]').onclick=()=>d.close()
-  d.addEventListener('close',()=>{remember();seq++;metricSeq++;excerptController?.abort();clear()})
+  d.addEventListener('close',()=>{remember();seq++;metricSeq++;clearExcerpt();clear()})
   button.onclick=()=>{d.showModal();load()}
 }
