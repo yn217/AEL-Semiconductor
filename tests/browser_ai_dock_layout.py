@@ -5,7 +5,8 @@ EMIT = """async () => {
   const s = await (await fetch('/api/snapshot')).json()
   window.dispatchEvent(new CustomEvent('sael:ai-review', {detail: {snapshotId: s.snapshotId, profileId: s.profileId,
     requirementId: document.querySelector('#jump').value, targetId: 'T-1', inputDigest: 'd1', modelId: 'm1',
-    verdict: 'supported', summary: 'Layout candidate', limitations: [], findings: []}}))
+    verdict: 'supported', summary: 'Layout candidate', limitations: [], findings: [],
+    freshness: {state: 'stale', changed: ['rtl'], missing: []}}}))
 }"""
 
 
@@ -29,6 +30,7 @@ def main():
             assert panel['x'] >= workspace['x'] + workspace['width'] - 2, (workspace, panel)
             page.evaluate(EMIT)
             dock.get_by_text('Layout candidate').wait_for()
+            dock.locator('[data-freshness="stale"]').wait_for()
             assert dock.locator('textarea').count() == 0
 
             def comparison_visible():

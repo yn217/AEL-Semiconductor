@@ -39,7 +39,7 @@ export function renderJudgmentList(doc,results){
     const card=make('article')
     card.append(make('strong',row.targetId+' · '+row.verdict),make('p',row.summary),make('small',row.model))
     if(row.freshness){
-      const note=make('p',row.freshness.text);note.dataset={freshness:row.freshness.state}
+      const note=make('p',row.freshness.text);note.dataset.freshness=row.freshness.state
       card.append(note)
     }
     if(row.reask)card.append(make('small',row.reask))

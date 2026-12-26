@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import {judgmentRows,renderJudgmentList} from '../viewer/features/ai-review/ai-judgment-list.mjs'
 
-class El{constructor(t){this.tag=t;this.children=[];this.textContent='';this.attrs={}}
+class El{constructor(t){this.tag=t;this.children=[];this.textContent='';this.attrs={};
+  Object.defineProperty(this,'dataset',{value:{},writable:false})}
   append(...c){this.children.push(...c)}setAttribute(k,v){this.attrs[k]=v}}
 const doc={createElement:t=>new El(t)}
 const walk=(e,f)=>{f(e);e.children.forEach(c=>walk(c,f))}
@@ -28,6 +29,9 @@ assert.ok(texts(renderJudgmentList(doc,[])).includes('AI判断はありません
 const stale=[{...normal[0],freshness:{state:'stale',changed:['rtl','spec'],missing:['pattern'],reason:'dependency changed'},
   reask:{previousJudgmentRef:'d1',reason:'stale',sent:false,approved:false}}]
 const staleOut=texts(renderJudgmentList(doc,stale))
+let staleMarker=false
+walk(renderJudgmentList(doc,stale),e=>{if(e.dataset.freshness==='stale')staleMarker=true})
+assert.ok(staleMarker)
 for(const s of ['旧版の判断（stale）','変更された入力 rtl, spec','未確認の入力 pattern','再評価候補（未送信・未承認）'])assert.ok(staleOut.includes(s),s)
 assert.ok(staleOut.includes('現入力で支持'))
 for(const bad of ['input','textarea','form','button','a'])assert.ok(!tags(renderJudgmentList(doc,stale)).has(bad),bad)
