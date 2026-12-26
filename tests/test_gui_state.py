@@ -63,6 +63,14 @@ class Q(unittest.TestCase):
             q.resolve("p", q.begin("p", key(i), 1, 1), "ok", i, 1, 1)
         self.assertEqual(len(q.panes["p"]["cache"]), 3)
 
+    def test_revocation_rejects_inflight_response(self):
+        q = g.QueryStore()
+        rid = q.begin("p", key("A"), 1, 1)
+        q.revoke("scope1")
+        self.assertEqual(q.resolve("p", rid, "ok", "secret", 1, 1), "stale")
+        self.assertIsNone(q.view("p")["data"])
+        self.assertEqual(q.panes["p"]["cache"], {})
+
     def test_t25_reflect_keeps_primary(self):
         s = g.SelectionStore()
         rev = s.select("A", ["B"])

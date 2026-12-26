@@ -73,6 +73,12 @@ class QueryStore:
     def revoke(self, scope=None):
         """Permission/snapshot change: drop cached and quarantined data (all panes or matching scope)."""
         for p in self.panes.values():
+            for rid, (key, _, _) in list(p["requests"].items()):
+                if scope is None or key[-1] == scope:
+                    del p["requests"][rid]
+            for key in list(p["latest"]):
+                if scope is None or key[-1] == scope:
+                    del p["latest"][key]
             for key in [k for k in p["cache"] if scope is None or k[-1] == scope]:
                 del p["cache"][key]
             p["quarantine"] = [q for q in p["quarantine"] if scope is not None and q["key"][-1] != scope]
