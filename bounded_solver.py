@@ -288,6 +288,12 @@ def reach(model, cancel=None):
     seen = set(layer)
     for step in range(bound + 1):
         for key, path in layer.items():
+            if cancel is not None and cancel():
+                diagnostics.append(dict(code='CANCELED', step=step))
+                return finish('canceled', witness=None, exploredThrough=step - 1)
+            if time.monotonic() > deadline:
+                diagnostics.append(dict(code='TIMEOUT', step=step))
+                return finish('timeout', witness=None, exploredThrough=step - 1)
             hit = _truth(model['target'], bind(state_values(key)), diagnostics)
             if hit is None:
                 undecided = True

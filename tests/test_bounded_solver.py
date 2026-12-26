@@ -16,6 +16,17 @@ def task(kind, queries, **extra):
 
 
 class BoundedSolverTests(unittest.TestCase):
+    def test_reach_target_scan_can_be_canceled(self):
+        calls = []
+        def cancel():
+            calls.append(True)
+            return len(calls) >= 3
+        model = dict(id='R', states={'n': dict(type='Bool')}, initial=['n == n'],
+                     transition=['n == n'], target='n', bound=0)
+        result = reach(model, cancel=cancel)
+        self.assertEqual(result['status'], 'canceled')
+        self.assertEqual(result['exploredThrough'], -1)
+
     def test_acceptance_vectors_sol_d01_to_d04(self):
         self.assertEqual(solve(task('overlap', ['x < 4', 'x >= 4']))['status'], 'unsat')  # D02: no overlap
         self.assertEqual(solve(task('gap', ['x < 4', 'x >= 4']))['status'], 'unsat')      # D02: no hole
