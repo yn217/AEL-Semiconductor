@@ -1766,10 +1766,10 @@ const workModes=setupWorkModes($('work-mode'),$('work-area'),kind=>{
   if(view&&!$('verification').hidden)$('verification').scrollTop=view.scroll
 })
 bindLazyButton($('workflow-navigator-open'),async()=>{
-  const {setupWorkflowNavigator}=await import('../components/workflow-navigator.mjs')
+  const {setupWorkflowNavigator,scenarioPane}=await import('../components/workflow-navigator.mjs')
   setupWorkflowNavigator($('workflow-navigator-open'),{context:{project:snapshot.projectId,profile:snapshot.profileId,snapshot:snapshot.snapshotId,session:snapshot.session},activate:number=>{
-    const kind=number>=9&&number<=12?'pattern':number===13||number===14?'evidence':'rtl'
-    selectRightKind(kind)
+    const kind=scenarioPane(number)
+    if(kind)selectRightKind(kind,true)
   }})
 },error=>{$('notice').textContent=error.message})
 $('workflow-navigator-open').disabled=false

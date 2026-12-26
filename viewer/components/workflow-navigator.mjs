@@ -33,6 +33,12 @@ export const scenarios=[
   ['中断した作業を再開する','保存済みの選択と版を照合して再開する。',[['前回の続き','resume-work']]]
 ].map(([name,goal,actions],i)=>({id:'SC-'+String(i+1).padStart(2,'0'),number:i+1,name,goal,actions}))
 
+// A task without a required comparison pane keeps the user's current view.
+export function scenarioPane(number){
+  return ({2:'rtl',6:'rtl',7:'rtl',8:'rtl',9:'pattern',10:'pattern',11:'pattern',
+    12:'sva',13:'evidence',14:'evidence'})[number]||null
+}
+
 function targetFor(id){
   return id==='resume-work'?document.querySelector('[data-resume]'):
     id==='right-sva'?document.getElementById('right-kind'):document.getElementById(id)
