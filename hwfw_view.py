@@ -1,0 +1,35 @@
+"""Snapshot-pinned read view of declared HW/FW register comparisons."""
+import json
+from pathlib import Path
+
+from analysis_artifact import read_json
+from hwfw_consistency import compare_registers, w1c_rmw_hazards
+
+
+def analyze_model(model):
+    if not isinstance(model, dict):
+        raise ValueError("HW/FW model must be an object")
+    findings = compare_registers(model.get("hw"), model.get("fw"))
+    rmw = model.get("rmw")
+    if rmw is not None:
+        if (not isinstance(rmw, dict) or not isinstance(rmw.get("intended"), list) or
+                any(not isinstance(name, str) for name in rmw["intended"])):
+            raise ValueError("Invalid RMW declaration")
+        fields = rmw.get("fields")
+        if not isinstance(fields, list) or any(not isinstance(f, dict) or not isinstance(f.get("name"), str)
+                                                for f in fields):
+            raise ValueError("Invalid RMW fields")
+        findings.extend(w1c_rmw_hazards(fields, rmw.get("old"), rmw.get("data"), set(rmw["intended"])))
+    return findings
+
+
+def fixture_view():
+    path = Path(__file__).resolve().parent / "examples" / "hwfw_consistency" / "fixture.json"
+    data = json.loads(path.read_text(encoding="utf8"))
+    return dict(provenance=data["provenance"], fixtureId=data["id"],
+                scenarios=[dict(id=m["id"], findings=analyze_model(m)) for m in data["scenarios"]])
+
+
+def artifact_view(source, artifact):
+    return dict(provenance=f"Registered artifact {artifact} · {source.hash}", fixtureId=None,
+                scenarios=[dict(id=artifact, findings=analyze_model(read_json(source)))])

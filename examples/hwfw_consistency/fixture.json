@@ -1,0 +1,29 @@
+{
+  "id": "HWFW-SYNTH-1",
+  "provenance": "Synthetic STATUS declarations from docs/hw-fw-consistency-contract.md section 8",
+  "scenarios": [
+    {
+      "id": "matching",
+      "hw": [{"name": "STATUS", "address": 16, "fields": [{"name": "IRQ_PENDING", "lsb": 0, "msb": 0, "access": "W1C", "reset": 0}]}],
+      "fw": [{"name": "STATUS", "address": 16, "fields": [{"name": "IRQ_PENDING", "lsb": 0, "msb": 0, "access": "W1C", "reset": 0}]}]
+    },
+    {
+      "id": "mismatch",
+      "hw": [{"name": "STATUS", "address": 16, "fields": [{"name": "IRQ_PENDING", "lsb": 0, "msb": 0, "access": "W1C", "reset": 0}]}],
+      "fw": [{"name": "STATUS", "address": 20, "fields": [{"name": "IRQ_PENDING", "lsb": 0, "msb": 0, "access": "RW", "reset": 1}]}]
+    },
+    {
+      "id": "unknown",
+      "hw": [{"name": "STATUS", "address": 16, "fields": [{"name": "IRQ_PENDING", "lsb": 0, "msb": 0, "access": "W1C", "reset": 0}]}],
+      "fw": [{"name": "STATUS", "address": 16, "fields": [{"name": "IRQ_PENDING", "lsb": 0, "msb": 0, "access": null, "reset": null}]}]
+    },
+    {
+      "id": "rmw",
+      "hw": [], "fw": [],
+      "rmw": {"old": 3, "data": 3, "intended": ["A"], "fields": [
+        {"name": "A", "lsb": 0, "msb": 0, "access": "W1C"},
+        {"name": "B", "lsb": 1, "msb": 1, "access": "W1C"}
+      ]}
+    }
+  ]
+}

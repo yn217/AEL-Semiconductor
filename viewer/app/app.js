@@ -612,6 +612,13 @@ bindLazyButton(addressSpaceButton,async()=>{
 },error=>{$('notice').textContent=error.message})
 const clockResetButton=document.createElement('button')
 const waitCyclesButton=document.createElement('button')
+const hwfwButton=document.createElement('button')
+hwfwButton.id='hwfw-consistency-open';hwfwButton.textContent='HW/FW レジスタ照合'
+$('ai-open').before(hwfwButton)
+bindLazyButton(hwfwButton,async()=>{
+  const {setupHwfw}=await import('../features/contracts/hwfw-consistency.mjs')
+  setupHwfw(hwfwButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 waitCyclesButton.textContent='待ち依存・循環'
 waitCyclesButton.id='wait-cycles-open'
 $('ai-open').before(waitCyclesButton)

@@ -522,6 +522,17 @@ class View:
             data = performance_view.view_for(Path(__file__).resolve().parent / "examples" / "performance_contract",
                                              p.get("targetProfile"), p.get("targetSnapshot"))
             require(data is not None, 404, "Performance contract fixture unavailable")
+        elif route == "hwfw-consistency":
+            import hwfw_view
+            require(p.get("targetProfile") in (None, m.profile) and
+                    p.get("targetSnapshot") in (None, self.snapshot), 409,
+                    "HW/FW model belongs to the current snapshot and profile")
+            artifact = p.get("artifact")
+            if artifact:
+                data = hwfw_view.artifact_view(self._source(artifact), artifact)
+            else:
+                data = hwfw_view.fixture_view()
+            data.update(snapshot=self.snapshot, profile=m.profile)
         elif route == "wait-cycles":
             import wait_cycle_view
             from pathlib import Path

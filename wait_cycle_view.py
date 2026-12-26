@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 
+from analysis_artifact import read_json
 from wait_cycles import analyze
 
 
@@ -32,15 +33,7 @@ def model_view(data, *, snapshot, profile, artifact, digest):
 
 
 def read_model(source, *, snapshot, profile, artifact):
-    if source.stamp[2] > 1024 * 1024:
-        raise ValueError("Wait model exceeds 1 MiB view limit")
-    with source.path.open("rb") as stream:
-        source.check(stream)
-        raw = stream.read(1024 * 1024 + 1)
-        source.check(stream)
-    if len(raw) > 1024 * 1024:
-        raise ValueError("Wait model exceeds 1 MiB view limit")
-    return model_view(json.loads(raw), snapshot=snapshot, profile=profile,
+    return model_view(read_json(source), snapshot=snapshot, profile=profile,
                       artifact=artifact, digest=source.hash)
 
 

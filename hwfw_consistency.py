@@ -26,19 +26,32 @@ def _compare_value(kind, ref, hw, fw, valid):
     return _finding(kind, "diff_candidate", ref, hw, fw, "HW and FW declarations differ")
 
 
+def _by_name(items, label):
+    if not isinstance(items, list):
+        raise ValueError(label + " must be a list")
+    result = {}
+    for item in items:
+        if not isinstance(item, dict) or not isinstance(item.get("name"), str) or not item["name"]:
+            raise ValueError(label + " requires named entries")
+        if item["name"] in result:
+            raise ValueError(label + " contains duplicate name " + item["name"])
+        result[item["name"]] = item
+    return result
+
+
 def compare_registers(hw_regs, fw_regs):
     """Compare address, per-field range/access (RW/W1C/...) and reset value. Registers pair by name, fields by name."""
     findings = []
-    hw = {r["name"]: r for r in hw_regs}
-    fw = {r["name"]: r for r in fw_regs}
+    hw = _by_name(hw_regs, "HW registers")
+    fw = _by_name(fw_regs, "FW registers")
     for name in sorted(set(hw) | set(fw)):
         if name not in fw or name not in hw:
             side = "HW" if name in hw else "FW"
             findings.append(_finding("register", "gap_candidate", name, reason=f"declared only on {side} side"))
             continue
         findings.append(_compare_value("address", name, hw[name].get("address"), fw[name].get("address"), _int))
-        hf = {f["name"]: f for f in hw[name].get("fields", [])}
-        ff = {f["name"]: f for f in fw[name].get("fields", [])}
+        hf = _by_name(hw[name].get("fields", []), "HW fields")
+        ff = _by_name(fw[name].get("fields", []), "FW fields")
         for fname in sorted(set(hf) | set(ff)):
             ref = f"{name}.{fname}"
             if fname not in hf or fname not in ff:
@@ -56,12 +69,17 @@ def compare_registers(hw_regs, fw_regs):
 def w1c_rmw_hazards(fields, old, data, intended):
     """FW read-modify-write: `data` is written back. A W1C bit set in both `old` and `data` clears; those whose field
     is not in `intended` are unintended clears. Candidate only: the intent is declared by the caller."""
+    if not _int(old) or not _int(data):
+        raise ValueError("RMW values must be nonnegative integers")
     hazards = []
     for f in fields:
         if f.get("access") != "W1C" or not (_int(f.get("lsb")) and _int(f.get("msb")) and f["lsb"] <= f["msb"]):
             continue
-        mask = ((1 << (f["msb"] - f["lsb"] + 1)) - 1) << f["lsb"]
-        if old & data & mask and f["name"] not in intended:
+        # Inspect the lowest set bit after shifting. An enormous declared
+        # range must not allocate an equally enormous mask.
+        bits = (old & data) >> f["lsb"]
+        hit = bits and (bits & -bits).bit_length() <= f["msb"] - f["lsb"] + 1
+        if hit and f["name"] not in intended:
             hazards.append(_finding("w1c_rmw", "diff_candidate", f["name"], expected="held", observed="cleared",
                                     reason="RMW writes back a set W1C bit that was not the intended target"))
     return hazards

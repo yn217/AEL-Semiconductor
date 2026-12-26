@@ -18972,6 +18972,44 @@
         }
       }
     },
+    "/api/v1/hwfw-consistency": {
+      "get": {
+        "operationId": "getHwFwConsistency",
+        "description": "Read-only comparison of declared HW/FW register addresses, fields and resets. Optional registered JSON artifact contains hw, fw and optional rmw declarations. Without artifact, returns synthetic examples. Results do not prove RTL or firmware execution.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "artifact", "in": "query", "schema": {"type": "string", "minLength": 1}},
+          {"name": "targetProfile", "in": "query", "schema": {"type": "string", "minLength": 1}},
+          {"name": "targetSnapshot", "in": "query", "schema": {"type": "string", "minLength": 1}}
+        ],
+        "responses": {
+          "200": {"description": "Pinned declaration comparison", "content": {"application/json": {"schema": {
+            "type": "object", "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+            "properties": {
+              "snapshotId": {"type": "string"}, "profileId": {"type": "string"},
+              "data": {"type": "object", "required": ["snapshot", "profile", "provenance", "scenarios"],
+                "properties": {
+                  "snapshot": {"type": "string"}, "profile": {"type": "string"},
+                  "fixtureId": {"type": ["string", "null"]}, "provenance": {"type": "string"},
+                  "scenarios": {"type": "array", "items": {"type": "object", "required": ["id", "findings"],
+                    "properties": {"id": {"type": "string"}, "findings": {"type": "array", "items": {
+                      "type": "object", "required": ["kind", "status", "ref"],
+                      "properties": {"status": {"enum": ["match_scoped", "diff_candidate", "gap_candidate", "unknown"]}}
+                    }}}
+                  }}
+                }
+              },
+              "diagnostics": {"type": "array", "items": {"type": "object"}},
+              "nextCursor": {"type": ["string", "null"]}
+            }
+          }}}},
+          "400": {"description": "Invalid parameter"}, "403": {"description": "Source access denied"},
+          "404": {"description": "Artifact unavailable"}, "409": {"description": "Snapshot/profile conflict"},
+          "422": {"description": "Invalid or oversized model"}
+        }
+      }
+    },
     "/api/v1/wait-cycles": {
       "get": {
         "operationId": "getWaitCycleView",
