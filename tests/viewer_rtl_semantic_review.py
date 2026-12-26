@@ -59,7 +59,7 @@ def main():
                     dialog.locator("[data-save]").click()
                 assert response.value.status == 200
                 expect(dialog.locator("[data-status]")).to_contain_text("記録しました", timeout=30000)
-                dialog.locator("[data-aspect]").select_option("guard")
+                expect(dialog.locator("[data-aspect]")).to_have_value("guard")
                 expect(dialog.locator("[data-state]")).to_have_value("PARTIAL")
                 expect(dialog.locator("[data-reason]")).to_have_value("Fixture guard comparison")
                 dialog.locator(":scope > details > summary").click()

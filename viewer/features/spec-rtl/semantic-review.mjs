@@ -36,7 +36,8 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
   document.body.append(dialog)
   const $=name=>dialog.querySelector('[data-'+name+']')
   let current=null, offset=0, total=0, ticket=0, searchTicket=0, key=null, busy=false
-  const drafts=new Map()
+  const drafts=new Map(), comparisonPositions=new Map()
+  let preferredAspect=null
   let fileCursor=0,reverseOffset=0,reverseNext=null,reverseTicket=0,reverseBasis=null
   function filesPage(reset=true){
     const page=searchArtifactPage(catalog,{kind:'rtl',query:$('file-query').value,start:reset?0:fileCursor,size:30})
@@ -141,7 +142,7 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       {detail:{artifact:anchor.artifactId,span:anchor.span,search:true}}))}
     parent.append(b)
   }
-  function excerpts(parent,anchors){
+  function excerpts(parent,anchors,positionKey){
     if(!anchors.length)return
     const preview=document.createElement('pre')
     preview.style.cssText='white-space:pre-wrap;max-height:260px;overflow:auto'
@@ -153,6 +154,8 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       controller?.abort();controller=new AbortController()
       const id=++serial,loadedTicket=ticket
       selected=a;start=first
+      comparisonPositions.delete(positionKey);comparisonPositions.set(positionKey,{anchor:a.id,first})
+      if(comparisonPositions.size>64)comparisonPositions.delete(comparisonPositions.keys().next().value)
       preview.textContent='取得中…'
       const s=a.span
       const endLine=Math.min(s.endLine,first+7)
@@ -175,10 +178,13 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
     }
     previous.onclick=()=>{if(selected)show(selected,Math.max(selected.span.startLine,start-7))}
     next.onclick=()=>{if(selected)show(selected,Math.min(selected.span.endLine,start+7))}
-    parent.append(nav,preview);show(anchors[0])
+    const saved=comparisonPositions.get(positionKey)
+    const anchor=anchors.find(a=>a.id===saved?.anchor)||anchors[0]
+    parent.append(nav,preview);show(anchor,Math.max(anchor.span.startLine,Math.min(anchor.span.endLine,saved?.first??anchor.span.startLine)))
   }
   function showAspect(){
     if(!current)return
+    preferredAspect=$('aspect').value
     const j=current.judgments[$('aspect').value]
     const draft=drafts.get(draftId($('aspect').value))
     $('state').value=draft?.state||j.state;$('reason').value=draft?.reason??(j.freshness==='CURRENT'?j.reason:'')
@@ -203,7 +209,8 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       const p=document.createElement('p');p.textContent=ctx.requirement.id+' · '+ctx.requirement.title+'\n'+ctx.requirement.statement
       $('spec').append(p)
       for(const a of ctx.requirement.anchors)sourceButton($('spec'),a,a.id)
-      excerpts($('spec'),ctx.requirement.anchors)
+      const comparisonKey=JSON.stringify([ctx.snapshotId,ctx.profileId,ctx.traceId,ctx.instance])
+      excerpts($('spec'),ctx.requirement.anchors,comparisonKey+':spec')
       const r=document.createElement('p');r.textContent=ctx.rtl.path+' · '+ctx.rtl.hash.slice(0,12)+' · '+ctx.instance+
         ' · '+ctx.instanceEvidence.status
       $('rtl').append(r)
@@ -213,8 +220,9 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       $('state').querySelector('option[value="MATCH"]').disabled=ctx.instanceEvidence.status!=='PATH_RESOLVED'
       for(const a of ctx.rtl.anchors)sourceButton($('rtl'),{...a,artifactId:ctx.rtl.artifactId},
         'L'+a.span.startLine+'–'+a.span.endLine+' · '+a.id)
-      excerpts($('rtl'),ctx.rtl.anchors.map(a=>({...a,artifactId:ctx.rtl.artifactId,hash:ctx.rtl.hash})))
+      excerpts($('rtl'),ctx.rtl.anchors.map(a=>({...a,artifactId:ctx.rtl.artifactId,hash:ctx.rtl.hash})),comparisonKey+':rtl')
       $('aspect').replaceChildren(...ctx.aspects.map(a=>new Option(labels[a]||a,a)))
+      if(ctx.aspects.includes(preferredAspect))$('aspect').value=preferredAspect
       $('compare').hidden=false;$('compare').style.display='block';showAspect()
     }catch(e){if(id===ticket)message(e.message)}
   }
