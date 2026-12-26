@@ -42,11 +42,20 @@ def compare_acceptance(acceptance, rtl_source, mapping=None, signal_widths=None)
         return result('not_applicable', 'expected outcome is not a single observed equality')
     spec_target = outcome['target']['text']
     rename = {}
+    if not isinstance(mapping, dict):
+        return result('unknown', 'signal mapping must be an object')
     for name, entry in mapping.items():
-        if not entry.get('approved'):
+        if (not isinstance(name, str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name)
+                or not isinstance(entry, dict)):
+            return result('unknown', 'invalid signal mapping')
+        if entry.get('approved') is not True:
             if re.search(r'\b%s\b' % re.escape(name), acceptance['condition'] + ' ' + acceptance['expected']):
                 return result('unknown', 'mapping for %s is not approved' % name)
             continue
+        if not isinstance(entry.get('rtl'), str) or not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', entry['rtl']):
+            return result('unknown', 'invalid RTL signal mapping')
+        if entry['rtl'] in rename.values() and rename.get(name) != entry['rtl']:
+            return result('unknown', 'multiple specification signals map to the same RTL signal')
         rename[name] = entry['rtl']
     target = rename.get(spec_target, spec_target)
     # This checker has no elaboration or module-selection context. Preprocessor

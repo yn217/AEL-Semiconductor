@@ -44,8 +44,11 @@ def read_records(decisions, requirements=()):
     and not shown as rows. requirementRefs matching no known requirement are listed as unresolved.
     """
     known = {r["id"] for r in requirements}
-    diagnostics, valid, counts = [], [], {}
+    diagnostics, valid, counts, latest = [], [], {}, {}
     for d in decisions:
+        if (isinstance(d, dict) and isinstance(d.get("id"), str) and d["id"]
+                and type(d.get("revision")) is int and d["revision"] > 0):
+            latest[d["id"]] = max(latest.get(d["id"], 0), d["revision"])
         errs = validate(d)
         if errs:
             diagnostics.append({"id": d.get("id") if isinstance(d, dict) else None, "status": "invalid", "errors": errs})
@@ -57,9 +60,6 @@ def read_records(decisions, requirements=()):
     for id_, rev in sorted(dup):
         diagnostics.append({"id": id_, "revision": rev, "status": "invalid", "errors": ["duplicate revision"]})
     valid = [d for d in valid if (d["id"], d["revision"]) not in dup]
-    latest = {}
-    for d in valid:
-        latest[d["id"]] = max(latest.get(d["id"], 0), d["revision"])
     rows = []
     for d in sorted(valid, key=lambda x: (x["id"], -x["revision"])):
         chosen = next((a for a in d["alternatives"] if a["id"] == d["selectedAlternativeId"]), None)

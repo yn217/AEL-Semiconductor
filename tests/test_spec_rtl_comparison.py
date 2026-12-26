@@ -27,6 +27,8 @@ class SpecRtlComparisonTest(unittest.TestCase):
         self.assertEqual(compare_acceptance(spec, RTL, unapproved, W)['status'], 'unknown')
         approved = {'read_ok': dict(rtl='rd_accept', approved=True)}
         self.assertEqual(compare_acceptance(spec, RTL, approved, W)['status'], 'scoped_match')
+        self.assertEqual(compare_acceptance(spec, RTL, {'read_ok': dict(rtl='rd_accept', approved='false')}, W)['status'], 'unknown')
+        self.assertEqual(compare_acceptance(spec, RTL, {'read_ok': dict(rtl='bad;name', approved=True)}, W)['status'], 'unknown')
 
     def test_mutation_pair_and_multiple_drivers(self):
         mutant = RTL.replace('assign rd_accept = rst_n && rd_en && !empty;', 'assign rd_accept = rst_n && rd_en;')

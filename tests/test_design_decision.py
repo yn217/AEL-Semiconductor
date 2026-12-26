@@ -59,6 +59,11 @@ class DesignDecision(unittest.TestCase):
         self.assertEqual(out["rows"], [])
         self.assertTrue(any(g["errors"] == ["duplicate revision"] for g in out["diagnostics"]))
 
+    def test_invalid_latest_revision_does_not_promote_older_record(self):
+        out = dd.read_records([make(), make(revision=2, selectedAlternativeId="missing")])
+        self.assertEqual(out["rows"][0]["version"], "superseded")
+        self.assertEqual(out["diagnostics"][0]["status"], "invalid")
+
     def test_unresolved_requirement_ref_diagnosed_and_requirements_untouched(self):
         reqs = [{"id": "OTHER"}]
         snapshot = copy.deepcopy(reqs)

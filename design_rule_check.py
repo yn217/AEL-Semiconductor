@@ -108,8 +108,13 @@ def evaluate_rule(rule, observations=None, graph=None, environment_ok=True):
     kind = rule.get("kind")
     if kind not in KINDS:
         return _result(rule, "unknown", "BAD_KIND", f"unsupported kind {kind!r}")
+    if environment_ok is not True:
+        return _result(rule, "unknown", "ENVIRONMENT_ASSUMPTION_VIOLATED",
+                       "environment assumption violated; reported separately from rule failure")
     if kind == "forbid_dependency":
         scope = rule.get("scope") or {}
+        if not all(isinstance(scope.get(key), str) and scope[key] for key in ("from", "to")):
+            return _result(rule, "unknown", "SCOPE_UNKNOWN", "dependency endpoints are required")
         if graph is None:
             return _result(rule, "not_run", "NO_GRAPH", "no dependency graph supplied")
         if _path(graph.get("edges", []), scope.get("from"), scope.get("to")):
@@ -125,9 +130,6 @@ def evaluate_rule(rule, observations=None, graph=None, environment_ok=True):
         if observations and not any(k[0] == key[0] for k in observations):
             return _result(rule, "unknown", "DOMAIN_MISMATCH", "observation is in a different clock/reset domain")
         return _result(rule, "unknown", "UNOBSERVED", "required observation is missing")
-    if not environment_ok:
-        return _result(rule, "unknown", "ENVIRONMENT_ASSUMPTION_VIOLATED",
-                       "environment assumption violated; reported separately from rule failure")
     bindings = observations[key]
     condition = (rule.get("condition") or "").strip()
     if condition:

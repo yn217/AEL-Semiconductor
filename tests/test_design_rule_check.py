@@ -62,6 +62,9 @@ class Rules(unittest.TestCase):
         self.assertEqual(res["diagnostics"][0]["code"], "NOT_EVALUABLE")
 
     def test_domain_mismatch_and_environment(self):  # INTENT-20
+        self.assertEqual(drc.evaluate_rule(rule(), obs(full=True), environment_ok="false")["status"], "unknown")
+        self.assertEqual(drc.evaluate_rule(rule(kind="forbid_dependency", scope={}),
+                                           graph={"complete": True, "edges": []})["status"], "unknown")
         other = {("clk_b", 0, "sampled"): {"full": B(True)}}
         self.assertEqual(drc.evaluate_rule(rule(), other)["diagnostics"][0]["code"], "DOMAIN_MISMATCH")
         env = drc.evaluate_rule(rule(), obs(full=True, rst_n=True, wr_accept=True), environment_ok=False)
