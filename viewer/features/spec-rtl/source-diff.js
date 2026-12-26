@@ -1,3 +1,5 @@
+import {request as coreRequest} from '../../services/connection.mjs'
+
 export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
   const files=snapshot.records.filter(r=>r.kind==='Artifact'&&r.hash&&r.path)
   const filesById=new Map(files.map(f=>[f.id,f]))
@@ -386,6 +388,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
           (cp.total>cp.items.length?' / 以降省略':''):''
         const explanation=cell(item.via,detail+(item.anchorTextState?' · '+anchorStates[item.anchorTextState]:'')+
           (actions[item.requiredAction]?' · '+actions[item.requiredAction]:'')+checks,'equal')
+        explanation.classList.add('diff-explanation')
         if(item.dependencyPath?.steps.length){
           const path=document.createElement('details'),summary=document.createElement('summary')
           summary.textContent='依存経路'+(item.dependencyPath.truncated?' · 途中省略':'')
@@ -415,6 +418,20 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
                 ' / '+(run.provenance||'出所不明')).join(' · '):'関連証跡なし')+
                 (version.count>version.items.length?' · 以降省略':'')
               row.append(line)
+              if(side==='before')for(const run of version.items){
+                const review=document.createElement('details'), label=document.createElement('summary')
+                label.textContent=run.runId+' · 旧証跡の再利用判断';review.append(label)
+                let loaded=false
+                review.ontoggle=async()=>{
+                  if(!review.open||loaded)return
+                  loaded=true
+                  try{
+                    const {createImpactEvidenceReview}=await import('./impact-evidence-review.mjs')
+                    review.append(createImpactEvidenceReview({request:coreRequest,snapshot,baseline:pinned,runId:run.runId}))
+                  }catch(error){loaded=false;const message=document.createElement('p');message.textContent=error.message;review.append(message)}
+                }
+                row.append(review)
+              }
             }
             list.append(row)
             if(!item.present||!checkpoint.requirementIds?.length)continue
@@ -464,6 +481,7 @@ export function setupSourceDiff(snapshot,worker,openImpactCheckpoint=()=>{}){
         const detail=item.obligationId?'profile '+item.profileId+' · パタン '+(item.patternIds.join(', ')||'未特定')+
           ' · '+item.checkpoints.join(', ')+' · 変更元 '+item.reasons.join(', ')+(item.detailsTruncated?' …':''):'未解決 · '+item.reason
         const explanation=cell(item.obligationId||item.unresolvedId,detail,item.obligationId?'equal':'removed')
+        explanation.classList.add('diff-explanation')
         if(item.requirementId)for(const target of item.targets||[]){
           const button=document.createElement('button');button.type='button'
           button.textContent=target.patternId+' / '+target.checkpointId

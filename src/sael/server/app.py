@@ -3677,6 +3677,22 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError as error:
                 return self.error(400, str(error))
             return self.send(encode(dict(snapshotId=model.snapshot_id, data=data)))
+        if request_url.path == "/api/v1/impact-evidence-review":
+            import impact_evidence_reuse as reuse
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+            params = dict(pairs)
+            if (len(params) != len(pairs) or set(params) != {"snapshot", "baseline", "run"}
+                    or not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,199}", params["run"])):
+                return self.error(400, "Invalid evidence review query")
+            current = next((m for m in versions if m.snapshot_id == params["snapshot"]), None)
+            baseline = next((m for m in versions if m.snapshot_id == params["baseline"]), None)
+            if not current or not baseline or current is baseline:
+                return self.error(409, "Two retained snapshots are required")
+            try:
+                data = reuse.read_review(baseline, current, params["run"])
+            except (KeyError, TypeError, ValueError, OSError) as exc:
+                return self.error(409, str(exc))
+            return self.send(encode(dict(snapshotId=current.snapshot_id, data=reuse.public_review(data))))
         if request_url.path == "/api/v1/change-impact":
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
             params = dict(pairs)
@@ -5852,7 +5868,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
                              "/api/v1/verification-semantic-review", "/api/v1/coverage-resolution",
-                             "/api/v1/formal-workbench") and not re.fullmatch(
+                             "/api/v1/formal-workbench", "/api/v1/impact-evidence-review") and not re.fullmatch(
                                  r"(?:/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
@@ -5866,6 +5882,34 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/impact-evidence-review":
+                import impact_evidence_reuse as reuse
+                fields = {"snapshot", "baseline", "run", "expectedDigest", "expectedVersion", "requestId", "actor",
+                          "decision", "reason", "basis", "inputChangeBasis", "dependencyComplete", "unresolvedScope", "frontier"}
+                if (set(body) != fields or not isinstance(body["run"], str)
+                        or not re.fullmatch(r"[A-Z][A-Z0-9_-]{0,199}", body["run"])):
+                    return self.error(400, "Invalid evidence review")
+                with self.state.lock, publication_lock(self.state.project):
+                    versions = self.state.versions
+                    current = versions[0] if versions else None
+                    baseline = next((m for m in versions[1:] if m.snapshot_id == body["baseline"]), None)
+                    if not current or current.snapshot_id != body["snapshot"] or not baseline:
+                        return self.error(409, "Snapshot changed or baseline unavailable")
+                    latest = model_loader.load(self.state.project, self.state.profile, previous=current, verify=True)
+                    if latest.fatal:
+                        return self.error(422, "Invalid project")
+                    if latest.snapshot_id != current.snapshot_id:
+                        self.state.publish(latest)
+                        return self.error(409, "Snapshot changed")
+                    try:
+                        review = reuse.record_review(baseline, current, body["run"], expected_digest=body["expectedDigest"],
+                            expected_version=body["expectedVersion"], request_id=body["requestId"], actor=body["actor"],
+                            decision=body["decision"], reason=body["reason"], basis=body["basis"],
+                            input_change_basis=body["inputChangeBasis"], dependency_complete=body["dependencyComplete"],
+                            unresolved_scope=body["unresolvedScope"], frontier=body["frontier"])
+                    except (KeyError, TypeError, ValueError, OSError) as exc:
+                        return self.error(409, str(exc))
+                return self.send(encode(dict(snapshotId=current.snapshot_id, data=review)))
             if self.path == "/api/v1/formal-workbench":
                 import formal_workbench_gateway as formal
                 model = self.state.versions[0] if self.state.versions else None

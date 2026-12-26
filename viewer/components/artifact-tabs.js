@@ -3,6 +3,7 @@ import {visibleSourcePosition} from '../features/spec-rtl/source-window.mjs'
 import {createSourcePinQueue} from '../state/source-pin-queue.mjs'
 import {isComparableArtifact} from '../features/spec-rtl/file-search.mjs'
 import {applyTablist} from './accessibility.mjs'
+import {bindResultListNavigation} from './result-list-navigation.mjs'
 const archiveQueue=createSourcePinQueue(2)
 // Manual tabs keep immutable artifact identity. Only the follow view may be
 // replaced by selection changes. The file picker renders a bounded result page.
@@ -15,6 +16,12 @@ export function setupArtifactTabs({files,snapshot,onChange,firstLine,cancel,sear
     '<input type="search" aria-label="ファイル名で検索" placeholder="ファイル名で検索"><div data-results></div>'
   document.body.append(dialog)
   const input=dialog.querySelector('input'), results=dialog.querySelector('[data-results]')
+  const hint=document.createElement('small')
+  hint.id=(left?'spec':'compare')+'-file-search-hint'
+  hint.textContent='↓ で結果へ、先頭で ↑ を押すと検索欄へ戻ります。'
+  input.setAttribute('aria-describedby',hint.id)
+  input.after(hint)
+  bindResultListNavigation(input,results)
   const eligible=files.filter(isComparableArtifact)
   const byId=new Map(eligible.map(file=>[file.id,file]))
   const tabs=new Map()

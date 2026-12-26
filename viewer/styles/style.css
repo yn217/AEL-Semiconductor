@@ -224,6 +224,18 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .diff-cell code{font:inherit;min-width:0;overflow-x:auto;white-space:pre;scrollbar-width:none}
 .diff-cell code:focus-visible{scrollbar-width:thin;outline:1px solid var(--a)}
 .diff-cell small{flex:none;color:var(--dim);font:10px/1.4 sans-serif;padding:0 3px}
+.diff-cell.diff-explanation{display:block;white-space:normal;overflow:visible;overflow-wrap:anywhere;padding:5px 8px}
+.diff-explanation>span{display:inline-block;text-align:left;padding:0 8px 0 0}
+.diff-explanation code{white-space:pre-wrap;overflow-wrap:anywhere}
+.diff-explanation details{margin:5px 0;padding:3px 6px;border-left:2px solid var(--line)}
+.diff-explanation summary{cursor:pointer;color:var(--a)}
+.impact-evidence-review{font:13px/1.5 system-ui,sans-serif;padding:8px;border:1px solid var(--line);border-radius:5px;background:var(--panel)}
+#source-diff-dialog .impact-evidence-review form{display:grid;gap:8px;align-items:stretch}
+.impact-evidence-review label{display:block;min-width:0}
+.impact-evidence-review textarea{display:block;width:100%;min-height:3em;box-sizing:border-box;background:var(--bar);color:var(--text);border:1px solid var(--line)}
+.impact-evidence-review fieldset{min-width:0;border:1px solid var(--line)}
+.impact-evidence-review pre{max-height:18em;overflow:auto}
+.permission-revoked{max-width:42rem;margin:12vh auto;padding:2rem;background:var(--panel);border:1px solid var(--line);border-radius:8px}
 .diff-cell.removed{background:color-mix(in srgb,#d34c4c 20%,var(--panel))}
 .diff-cell.added{background:color-mix(in srgb,#27a96c 20%,var(--panel))}
 .interface-card{border-bottom:1px solid var(--line)}

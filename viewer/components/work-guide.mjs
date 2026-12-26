@@ -1,4 +1,5 @@
 // Store only the same identifiers and coordinates already present in the URL.
+import {changeNoticeKey,validChangeNotice} from '../services/connection.mjs'
 const keys=new Set(['project','profile','req','rev','follow','preview','pin','swapped','pane','raw','layout',
   'leftPattern','sva','right','pattern','checkpoint','gap','file','sl','sc','el','ec','anchor','format','three'])
 
@@ -105,6 +106,9 @@ export function setupWorkGuide(context,actions){
   const resumeNotice=document.createElement('small')
   resumeNotice.setAttribute('role','status');resumeNotice.hidden=true
   resume.after(resumeNotice)
+  const changeNotice=document.createElement('small')
+  changeNotice.setAttribute('role','status');changeNotice.hidden=true
+  resumeNotice.after(changeNotice)
   function showResumeStatus(state){
     const messages={invalid:'前回の作業情報が壊れているため復元できません。新しい作業を開始できます。',
       unsupported:'前回の作業情報は未対応の形式です。新しい作業を開始できます。',
@@ -130,6 +134,11 @@ export function setupWorkGuide(context,actions){
   if(deepLink)started=true
   resume.hidden=!saved||deepLink
   globalThis.addEventListener?.('storage',event=>{
+    if(event.key===changeNoticeKey&&validChangeNotice(event.newValue)){
+      changeNotice.textContent='別のタブで保存されました。編集中の内容を確認してから再読込してください。'
+      changeNotice.hidden=false
+      return
+    }
     if(event.key!==key||deepLink||started)return
     const result=sessions.inspectLatest(), entry=result.session
     showResumeStatus(result.state)

@@ -1,5 +1,6 @@
 import {setStatus} from './accessibility.mjs'
 import {navigatorDefault} from '../state/workspace-layout.mjs'
+import {navigatorKeyAction} from './navigator-keyboard.mjs'
 export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   const panel=document.getElementById('work-navigator'), toggle=document.getElementById('navigator-toggle')
   const storage='sael.navigator.'+project+'.'+profile
@@ -9,7 +10,7 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   let open=defaultState==='unknown'?innerWidth>=1600:defaultState==='open'
   try{const saved=localStorage.getItem(storage+'.open');if(saved!==null)open=saved==='1'}catch{}
   if(innerWidth<1280)open=false
-  let tab='spec', selected=null, ticket=0, timer=0, result=null
+  let tab='spec', selected=null, ticket=0, timer=0, result=null, pendingFocus=null
   const states=new Map()
   function state(){
     if(!states.has(tab))states.set(tab,{term:'',start:0,collapsed:new Set()})
@@ -18,6 +19,7 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   panel.innerHTML='<header><strong>ナビゲータ</strong><button data-close aria-label="ナビを閉じる">×</button></header>'+
     '<div class="navigator-tabs" role="group" aria-label="ナビの種類"></div>'+
     '<input type="search" aria-label="ナビを絞り込む" placeholder="ID・名前・パスで検索">'+
+    '<small>↑↓ 移動 · ←→ 展開 · Enter 開く · B ブックマーク</small>'+
     '<p role="status"></p><div class="navigator-list"></div>'+
     '<footer><button data-prev>‹</button><span></span><button data-next>›</button></footer>'
   const tabs=panel.querySelector('.navigator-tabs'), input=panel.querySelector('input')
@@ -35,6 +37,9 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
   }
   function refresh(reveal=null){
     if(!open)return
+    const focused=document.activeElement?.closest?.('[data-navigator-id]')
+    if(focused&&list.contains(focused))pendingFocus=focused.dataset.navigatorId
+    else if(document.activeElement!==document.body)pendingFocus=null
     const s=state(), request=++ticket
     for(const button of tabs.children)button.setAttribute('aria-pressed',String(button.dataset.tab===tab))
     list.replaceChildren();status.textContent='読み込み中…';prev.disabled=next.disabled=true
@@ -53,14 +58,19 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
       (s.start+1)+'–'+Math.min(s.start+60,data.total):'0'
     prev.disabled=s.start===0;next.disabled=s.start+60>=data.total
     const fragment=document.createDocumentFragment()
-    for(const row of data.items){
+    const tree=tab!=='bookmarks'&&!s.term
+    for(const [index,row] of data.items.entries()){
       const line=document.createElement('div');line.className='navigator-row'
-      line.setAttribute('role','treeitem');line.setAttribute('aria-level',String(Math.min(row.depth||0,8)+1))
+      line.dataset.navigatorId=row.id;line.dataset.navigatorIndex=String(index)
+      line.tabIndex=index===0?0:-1
+      line.setAttribute('role',tree?'treeitem':'listitem');line.setAttribute('aria-label',row.path||row.id+' · '+row.title)
+      if(tree)line.setAttribute('aria-level',String(Math.min(row.depth||0,8)+1))
       line.setAttribute('aria-selected',String(row.id===selected||row.id===getCurrent()?.id))
       if(row.hasChildren&&tab!=='bookmarks'&&!s.term)line.setAttribute('aria-expanded',String(!s.collapsed.has(row.id)))
       line.style.setProperty('--depth',Math.min(row.depth||0,8))
       if(row.hasChildren&&tab!=='bookmarks'&&!s.term){
         const expand=document.createElement('button')
+        expand.tabIndex=-1;expand.dataset.navAction='toggle'
         expand.textContent=s.collapsed.has(row.id)?'▸':'▾'
         expand.setAttribute('aria-label',row.id+' の展開切替')
         expand.setAttribute('aria-expanded',String(!s.collapsed.has(row.id)))
@@ -68,11 +78,13 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
         line.append(expand)
       }
       const item=document.createElement('button')
+      item.tabIndex=-1;item.dataset.navAction='open'
       item.className='navigator-item';item.textContent=row.path||row.id+' · '+row.title
       item.title=item.textContent
       if(row.id===selected||row.id===getCurrent()?.id)item.setAttribute('aria-current','true')
       item.onclick=()=>{selected=row.id;openItem(row.id);refresh(tab==='spec'?row.id:null)}
       const star=document.createElement('button'), marked=bookmarks.includes(row.id)
+      star.tabIndex=-1;star.dataset.navAction='bookmark'
       star.textContent=marked?'★':'☆';star.setAttribute('aria-label',row.id+' ブックマーク')
       star.setAttribute('aria-pressed',String(marked))
       star.onclick=()=>{
@@ -83,7 +95,34 @@ export function setupWorkNavigator(worker,project,profile,getCurrent,openItem){
       line.append(item,star);fragment.append(line)
     }
     list.replaceChildren(fragment);list.scrollTop=0
-    list.setAttribute('role',tab==='bookmarks'||s.term?'list':'tree');list.setAttribute('aria-label','ナビゲータの項目')
+    list.setAttribute('role',tree?'tree':'list');list.setAttribute('aria-label','ナビゲータの項目')
+    if(pendingFocus&&document.activeElement===document.body){
+      const target=[...list.children].find(line=>line.dataset.navigatorId===pendingFocus)
+      if(target){list.firstElementChild.tabIndex=-1;target.tabIndex=0;target.focus()}
+    }
+    pendingFocus=null
+  })
+  // A user action outside the navigator takes priority over a pending refresh.
+  for(const type of ['pointerdown','keydown','focusin'])document.addEventListener(type,event=>{
+    if(!list.contains(event.target))pendingFocus=null
+  },true)
+  list.addEventListener('focusin',event=>{
+    const line=event.target.closest('[data-navigator-id]')
+    if(!line)return
+    for(const row of list.children)row.tabIndex=row===line?0:-1
+  })
+  list.addEventListener('keydown',event=>{
+    if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return
+    const line=event.target.closest('[data-navigator-id]')
+    if(!line||event.target!==line||!result)return
+    const index=Number(line.dataset.navigatorIndex), row=result.items[index], first=list.firstElementChild
+    const rowHeight=first?.getBoundingClientRect().height||24
+    const action=navigatorKeyAction(event.key,index,result.items,{tree:tab!=='bookmarks'&&!state().term,
+      expanded:!state().collapsed.has(row.id),hasChildren:row.hasChildren,pageRows:list.clientHeight/rowHeight})
+    if(!action)return
+    event.preventDefault()
+    if(action.action==='focus')list.children[action.index]?.focus()
+    else line.querySelector('[data-nav-action="'+action.action+'"]')?.click()
   })
   function setOpen(value,persist=true){
     open=value;panel.hidden=!value;toggle.setAttribute('aria-expanded',String(value))

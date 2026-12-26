@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {request,setWritable,statusMode} from '../viewer/services/connection.mjs'
+import {request,setWritable,statusMode,changeNoticeKey,isPersistentRequest,validChangeNotice} from '../viewer/services/connection.mjs'
 
 const snapshot={instanceId:'first',snapshotId:'same'}
 assert.equal(statusMode(snapshot,{instanceId:'first',snapshotId:'same'}),'online')
@@ -20,6 +20,21 @@ setWritable(true)
 await request('/save',{method:'POST'})
 assert.equal(calls.length,3)
 console.log('Connection write guard OK')
+
+const notices=[]
+Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{setItem:(key,value)=>notices.push([key,value])}})
+globalThis.fetch=async()=>({ok:true,status:200})
+await request('/api/v1/manual-requirements',{method:'POST',body:'secret'})
+await request('/api/v1/gap-draft-bundle',{method:'POST'})
+assert.equal(notices.length,1)
+assert.equal(notices[0][0],changeNoticeKey)
+assert.equal(validChangeNotice(notices[0][1]),true)
+assert.deepEqual(Object.keys(JSON.parse(notices[0][1])).sort(),['nonce','version'])
+assert.equal(isPersistentRequest('/api/v1/reviews','GET'),false)
+assert.equal(validChangeNotice('{broken'),false)
+globalThis.fetch=async()=>({ok:false,status:409})
+await request('/api/v1/reviews',{method:'POST'})
+assert.equal(notices.length,1)
 
 // An expired session invalidates pending reads and cannot be reopened by a status poll.
 let finishRead,readSignal

@@ -2,6 +2,7 @@ import {request as fetch} from '../../services/connection.mjs'
 import {nextBatchedGlobalSourcePage} from './global-source-search.mjs'
 import {createCandidateCompare} from './candidate-compare.mjs'
 import {rightSearchPane,usesRtlFilePicker,sourceSearchShortcut} from './source-search-target.mjs'
+import {bindResultListNavigation} from '../../components/result-list-navigation.mjs'
 
 export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=>getFiles().find(file=>file.id===id)){
   const dialog=document.createElement('dialog')
@@ -194,6 +195,7 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
   // against the same snapshot when the user returns to the search.
   const savedSearches=new Map(), restoreButton=dialog.querySelector('[data-restore]')
   let searchScope=null, searchReady=false
+  bindResultListNavigation(input,results,{enabled:()=>searchReady&&input.value===term})
   let interaction=0
   // A restored search may finish after the user has already moved or scrolled.
   for(const type of ['pointerdown','keydown','wheel','focusin'])
@@ -643,8 +645,20 @@ export function setupSourceSearch(getFile,getFiles=()=>[],worker,getArtifact=id=
     else if(term&&file)scan()
     else if(term)status.textContent='検索するファイルを選択してください。'
   }
-  next.onclick=()=>{if(cursor){history.push(pageStart);(globalMode?scanGlobal:scan)(cursor)}}
-  prev.onclick=()=>{if(history.length)(globalMode?scanGlobal:scan)(history.pop())}
+  async function movePage(direction){
+    const button=direction>0?next:prev,hadFocus=document.activeElement===button
+    if(direction>0?!cursor:!history.length)return
+    const position=direction>0?cursor:history.pop()
+    if(direction>0)history.push(pageStart)
+    const started=interaction
+    const pending=(globalMode?scanGlobal:scan)(position),current=controller
+    await pending
+    if(!hadFocus||!dialog.open||current!==controller||current?.signal.aborted||interaction!==started)return
+    const other=direction>0?prev:next
+    ;(!button.disabled?button:!other.disabled?other:input).focus()
+  }
+  next.onclick=()=>movePage(1)
+  prev.onclick=()=>movePage(-1)
   document.addEventListener('keydown',e=>{
     const shortcut=sourceSearchShortcut(e)
     if(shortcut==='global'&&!document.querySelector('dialog:modal')&&

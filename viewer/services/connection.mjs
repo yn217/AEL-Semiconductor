@@ -9,6 +9,30 @@ const reads=createReadCoalescer((input,options={})=>{
   return fetch(input,{...options,signal})
 })
 
+// Broadcast only confirmed persistence operations. The notification contains no
+// document content, target identifiers, credentials or draft values.
+export const changeNoticeKey='sael:work-change:v1'
+const persistentRoutes=new Set([
+  '/api/v1/manual-requirements','/api/v1/proposals','/api/v1/proposal-batch','/api/v1/reviews',
+  '/api/v1/gap-review','/api/v1/gap-drafts','/api/v1/gap-draft-rechecks',
+  '/api/v1/interaction-draft','/api/v1/decision-draft','/api/v1/decision-rule-review','/api/v1/decision-case-review',
+  '/api/v1/partition-review','/api/v1/partition-drafts','/api/v1/human-review-action',
+  '/api/v1/rtl-semantic-review','/api/v1/verification-semantic-review','/api/v1/spec-import',
+  '/api/v1/tasks/patterns/save','/api/v1/tasks/checkpoints/save','/api/v1/tasks/requirements/save',
+  '/api/v1/impact-evidence-review'
+])
+export function isPersistentRequest(input,method){return method==='POST'&&typeof input==='string'&&persistentRoutes.has(input)}
+export function validChangeNotice(raw){
+  try{
+    const notice=JSON.parse(raw)
+    return notice?.version===1&&typeof notice.nonce==='string'&&notice.nonce.length>0&&notice.nonce.length<=128
+  }catch{return false}
+}
+function announceChange(){
+  try{globalThis.localStorage.setItem(changeNoticeKey,JSON.stringify({version:1,
+    nonce:globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random()}`}))}catch{}
+}
+
 function revokePermission(){
   if(permissionRevoked)return
   permissionRevoked=true;permissionRevision++;writable=false
@@ -39,6 +63,7 @@ export function request(input,options={}){
   return reads.read(input,options).then(response=>{
     if(revision!==permissionRevision)throw revokedError()
     if(response.status===401){revokePermission();throw revokedError()}
+    if(response.ok&&isPersistentRequest(input,method))announceChange()
     return response
   })
 }

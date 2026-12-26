@@ -1659,7 +1659,13 @@ if((linkState.has('project')&&linkState.get('project')!==snapshot.projectId)||
   for(const key of [...linkState.keys()])linkState.delete(key)
   $('notice').textContent='URLのプロジェクトまたはプロファイルが起動中の設定と異なります。'
 }
-const linked=db.get(linkState.get('req'))
+const requestedRequirement=linkState.get('req')
+if(snapshot.windowed&&requestedRequirement&&!known.has(requestedRequirement)&&/^[A-Z][A-Z0-9_-]{0,199}$/.test(requestedRequirement)){
+  try{await fetchWindow(requestedRequirement)}catch{}
+}
+const linked=db.get(requestedRequirement)||known.get(requestedRequirement)
+const missingRequestedRequirement=Boolean(requestedRequirement&&linked?.kind!=='Requirement')
+let pendingMissingRequirement=missingRequestedRequirement
 if(snapshot.windowed&&linkState.has('req'))current=known.get(linkState.get('req'))||current
 if(snapshot.windowed)current=reqs.find(r=>r.id===linkState.get('req'))||current
 if(linked?.kind==='Requirement'){
@@ -1785,7 +1791,7 @@ for(const event of ['pointerdown','keydown','wheel','touchstart']){
 const historySession=crypto.randomUUID()
 let historySerial=0
 function bookmark(push=false, key=null){
-  if(!snapshot.snapshotId)return
+  if(!snapshot.snapshotId||pendingMissingRequirement)return
   const url=new URLSearchParams({project:snapshot.projectId,profile:snapshot.profileId,
     req:current.id,rev:snapshot.snapshotId})
   if(follow)url.set('follow','1')
@@ -5792,6 +5798,35 @@ if(navigationType==='reload'&&savedPositions?.revision===snapshot.snapshotId&&sa
   }
 }
 scheduleRender(artifactTabs.current||specTabs.current?undefined:initialSourceJump||(initialLinked?initial:undefined))
+
+if(missingRequestedRequirement&&current){
+  const dialog=document.createElement('dialog')
+  dialog.setAttribute('aria-label','要求の復元を確認')
+  const title=document.createElement('h2');title.textContent='指定された要求を復元できません'
+  const message=document.createElement('p')
+  message.textContent=requestedRequirement+' は表示中の版で確認できません。表示する要求を明示的に選択してください。'
+  const form=document.createElement('form'), input=document.createElement('input')
+  input.required=true;input.placeholder='要求 ID';input.setAttribute('aria-label','要求 ID')
+  const submit=document.createElement('button');submit.textContent='指定した要求を開く'
+  const fallback=document.createElement('button');fallback.type='button';fallback.textContent=current.id+' を開く'
+  const error=document.createElement('p');error.setAttribute('role','status')
+  const open=item=>{pendingMissingRequirement=false;dialog.close();dialog.remove();choose(item);bookmark()}
+  fallback.onclick=()=>open(current)
+  form.onsubmit=async event=>{
+    event.preventDefault();const id=input.value.trim().toUpperCase()
+    if(!/^[A-Z][A-Z0-9_-]{0,199}$/.test(id)){error.textContent='要求 ID を確認してください。';return}
+    submit.disabled=true
+    try{
+      if(snapshot.windowed&&!known.has(id)&&!db.has(id))await fetchWindow(id)
+      const item=known.get(id)||db.get(id)
+      if(item?.kind!=='Requirement')throw Error('要求を確認できません。')
+      open(item)
+    }catch{error.textContent='要求を確認できません。';submit.disabled=false}
+  }
+  form.append(input,submit,fallback,error);dialog.append(title,message,form)
+  dialog.addEventListener('cancel',event=>event.preventDefault())
+  document.body.append(dialog);dialog.showModal();input.focus()
+}
 
 const compareMatrixRow=async(req,row)=>{
   const target=db.get(req.id)||known.get(req.id)

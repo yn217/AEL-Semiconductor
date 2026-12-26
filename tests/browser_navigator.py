@@ -26,7 +26,12 @@ def main():
             panel.locator('input[type="search"]').fill("REQ-FIFO-002")
             item = panel.locator(".navigator-item").filter(has_text="REQ-FIFO-002").first
             item.wait_for()
-            item.click()
+            row = item.locator("..")
+            row.focus()
+            page.keyboard.press("b")
+            row.locator('[data-nav-action="bookmark"][aria-pressed="true"]').wait_for()
+            row.focus()
+            page.keyboard.press("Enter")
             assert page.locator("#jump").input_value() == "REQ-FIFO-002"
             panel.locator('[data-tab="files"]').click()
             panel.locator('input[type="search"]').fill("sync_fifo.sv")

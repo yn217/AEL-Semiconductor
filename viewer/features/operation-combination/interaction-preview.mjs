@@ -3,6 +3,7 @@ import {createInteractionEditor} from './interaction-editor.mjs'
 import {setupCombinationNavigation,takeCombinationResume} from '../../state/combination-navigation.mjs'
 import {searchArtifactPage} from '../../services/artifact-catalog.mjs'
 import {basisLines} from './gap-basis.mjs'
+import {timingNavigation} from './timing-navigation.mjs'
 
 // CLI reports are local, untrusted files. Matching a snapshot establishes
 // compatibility only; it does not authenticate the report or approve a case.
@@ -1231,27 +1232,29 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
 // between recorded expectations, skipping gaps in the timeline.
 function timingFocus(root,items,position,selected){
   const points=items.map(el=>({el,...position(el)}))
+  const navigation=timingNavigation(points)
+  const itemSet=new Set(items)
   let active=items.find(el=>el.dataset.expectation===selected)||items[0]
   for(const el of items)el.tabIndex=el===active?0:-1
   root.onfocusin=event=>{
-    if(!items.includes(event.target)||event.target===active)return
+    if(!itemSet.has(event.target)||event.target===active)return
     if(active)active.tabIndex=-1
     active=event.target;active.tabIndex=0
   }
   root.onkeydown=event=>{
-    const move={ArrowLeft:[0,-1],ArrowRight:[0,1],ArrowUp:[-1,0],ArrowDown:[1,0]}[event.key]
-    const from=points.find(p=>p.el===event.target)
-    if(!move||!from)return
-    const [dy,dx]=move
-    let target=null,primary=Infinity,secondary=Infinity
-    for(const p of points){
-      if(!(dy?p.row*dy>from.row*dy:p.row===from.row&&p.col*dx>from.col*dx))continue
-      const distance=dy?Math.abs(p.row-from.row):Math.abs(p.col-from.col)
-      const alignment=dy?Math.abs(p.col-from.col):0
-      if(distance<primary||distance===primary&&alignment<secondary){
-        target=p;primary=distance;secondary=alignment
+    if(event.defaultPrevented||event.isComposing||event.keyCode===229||event.altKey||event.metaKey||event.shiftKey)return
+    let pageRows=1
+    if(event.key==='PageUp'||event.key==='PageDown'){
+      const rows=navigation.rows
+      if(rows.length>1){
+        const a=rows[0].items[0].el.getBoundingClientRect().top
+        const b=rows[1].items[0].el.getBoundingClientRect().top
+        const spacing=Math.abs(b-a)||32
+        const viewport=root.closest('.timing-wave-scroll,.timing-table-scroll')?.clientHeight||window.innerHeight
+        pageRows=Math.max(1,Math.floor(viewport*0.85/spacing))
       }
     }
-    if(target){event.preventDefault();target.el.focus()}
+    const target=navigation.destination(event.target,event.key,{control:event.ctrlKey,pageRows})
+    if(target){event.preventDefault();target.focus()}
   }
 }
