@@ -2995,7 +2995,7 @@ function prefetchSource(view,first){
     if(count<1)return
     const last=first+count-1
     const params=()=>new URLSearchParams({artifact:file.id,first:String(first),last:String(last)})
-    const tasks=[sourceRows.warm(url)]
+    const tasks=[sourceRows.warm(url,signal)]
     const mapKey=file.id+'/'+first+'/'+count
     if(snapshot.lazyAnchors&&!sourceMaps.has(mapKey)){
       warmSourceMap(file.id,first,count)

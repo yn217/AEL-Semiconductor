@@ -719,7 +719,10 @@ export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxOversized=12
       if(oversized.has(url))return Promise.resolve({status:422,rows:[]})
       const warm=pending.get(url)
       if(!warm)return sharedRead(url,signal)
-      const shared=warm.catch(error=>{
+      // Join the transport as a consumer. A canceled warm owner must not
+      // abort a foreground navigation that has promoted the same page.
+      const joined=flights.has(url)?sharedRead(url,signal):warm
+      const shared=joined.catch(error=>{
         if(signal?.aborted)throw error
         return sharedRead(url,signal)
       })
@@ -730,12 +733,13 @@ export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxOversized=12
         shared.then(resolve,reject).finally(()=>signal.removeEventListener('abort',abort))
       })
     },
-    warm(url){
+    warm(url,signal){
+      if(signal?.aborted)return Promise.reject(signal.reason||new DOMException('Aborted','AbortError'))
       if(pages.has(url))return Promise.resolve({status:200,rows:pages.get(url)})
       if(oversized.has(url))return Promise.resolve(null)
       if(pending.has(url))return pending.get(url)
       if(pending.size>=maxWarm)return Promise.resolve(null)
-      const task=sharedRead(url).then(result=>{
+      const task=sharedRead(url,signal).then(result=>{
         const {status,rows}=result
         if(status===422||!Array.isArray(rows)||rows.some(row=>row.length>4096))return null
         pages.set(url,rows)
