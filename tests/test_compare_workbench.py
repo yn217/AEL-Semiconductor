@@ -1,0 +1,59 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import compare_workbench as cw
+import pass_workbench
+import run_workbench as rw
+from run_ledger import RunLedger
+
+
+class CompareWorkbenchTest(unittest.TestCase):
+    def test_bound_comparison_review_and_quarantine(self):
+        entry = dict(occurrenceId='O', perspectiveId='P', perspectiveRevision=1)
+        tasks = [dict(taskId=t, passId=p, status='PLANNED', primary=[entry]) for t, p in [('T1','A'), ('T2','B')]]
+        shard = dict(plan=dict(planId='P', scopeDigest='S', snapshotId='V', profileId='F',
+            tasks=tasks, passes=[dict(passId='A'), dict(passId='B')]))
+        def draft(condition):
+            return dict(localDraftId='D', origin='EXPLICIT', statement='accept rule', condition=condition,
+                effect=dict(op='eq', args=[dict(op='symbol', name='accept'), dict(op='literal', value=1)]),
+                evidence=[dict(locatorRef='L', quote='rule')])
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = RunLedger(Path(tmp) / 'run.sqlite3')
+            try:
+                key = rw.key(entry)
+                ledger.create_plan('P', 'D', {t: dict(scope_digest='S', obligations=[key]) for t in ('T1','T2')})
+                ledger.db.executescript(pass_workbench.SCHEMA)
+                attempts = []
+                for t, p, cond in [('T1','A',dict(op='symbol', name='reset')),
+                                   ('T2','B',dict(op='not', args=[dict(op='symbol', name='reset')]))]:
+                    _, att, gen = ledger.lease('w', 0, 100, task_id=t)
+                    ledger.start(att, gen)
+                    ledger.stage_result(att, {key: json.dumps(dict(outputRecord=dict(
+                        occurrenceId='O', disposition='EXTRACTED', requirements=[draft(cond)])))})
+                    ledger.commit_result(att, gen)
+                    ledger.db.execute('INSERT INTO pass_attempts VALUES(?,?,?,?,?)',
+                        (att, t, p, 'pkg', json.dumps(dict(isolation=dict(blindInput=True)))))
+                    attempts.append(att)
+                model = dict(kind='BOOLEAN_2STATE', signals=['reset','accept'], approvedBy='reviewer', assumptions=[])
+                payload = dict(passA='A', passB='B', model=model)
+                with patch('evidence_workbench.projection', return_value=({}, {}, [], [])):
+                    call = lambda op, data: cw.action(tmp, 'V', 'F', shard, ledger, op, 'reviewer', 'check', data)
+                    preview = call('compare-preview', payload)
+                    self.assertEqual(preview['comparableCount'], 1)
+                    self.assertIn('DIF-006', preview['groups'][0]['differences'])
+                    call('compare-save', dict(payload, previewDigest=preview['previewDigest']))
+                    review = dict(payload, groupId=preview['groups'][0]['id'], decision='NEEDS_CONTEXT')
+                    rp = call('compare-review-preview', review)
+                    call('compare-review', dict(review, previewDigest=rp['previewDigest']))
+                    other = cw.action(tmp, 'V', 'F', shard, ledger, 'compare-review-preview', 'other',
+                                      'independent review', review)
+                    self.assertIn('previewDigest', other)
+                    ledger.db.execute('UPDATE pass_attempts SET body=? WHERE attempt=?',
+                        (json.dumps(dict(isolation=dict(blindInput=False))), attempts[0]))
+                    page = call('compare-page', dict(comparisonId=preview['comparisonId']))
+                    self.assertTrue(page['stale'])
+            finally:
+                ledger.close()

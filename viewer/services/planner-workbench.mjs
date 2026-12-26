@@ -63,6 +63,22 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<p><button data-pass-prev>前の義務</button> <button data-pass-matrix>Pass matrix</button> '+
     '<button data-pass-next>次の義務</button></p><div style="max-height:18rem;overflow:auto"><table><tbody data-pass-rows></tbody></table></div>'+
     '<pre data-pass-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>Pass 間の意味的差分</summary>'+
+    '<p>両 Pass で受理された共通義務を比較します。形式モデルが未指定の場合、意味的等価は確定しません。</p>'+
+    '<label>左 Pass <input data-cmp-a></label> <label>右 Pass <input data-cmp-b></label> '+
+    '<label>探索上限 <input data-cmp-limit type="number" min="1" max="10000" value="10000"></label>'+
+    '<label>確認済み二値モデル JSON（任意）<textarea data-cmp-model rows="3">null</textarea></label>'+
+    '<button data-cmp-preview>比較プレビュー</button> <button data-cmp-save disabled>比較を保存</button>'+
+    '<p><label>比較 ID <input data-cmp-id></label> <button data-cmp-prev>前へ</button> '+
+    '<button data-cmp-page>保存済み比較</button> <button data-cmp-next>次へ</button></p>'+
+    '<div style="max-height:18rem;overflow:auto"><table><thead><tr><th>義務</th><th>差分</th><th>対応</th></tr></thead>'+
+    '<tbody data-cmp-rows></tbody></table></div>'+
+    '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section><h4>左 Pass</h4><pre data-cmp-left></pre></section>'+
+    '<section><h4>右 Pass</h4><pre data-cmp-right></pre></section></div><pre data-cmp-formal></pre>'+
+    '<label>差分 ID <input data-cmp-group></label> <select data-cmp-decision><option>ACCEPT_DIFFERENCE</option>'+
+    '<option>DISMISS</option><option>NEEDS_CONTEXT</option></select> '+
+    '<button data-cmp-review-preview>レビュー確認</button> <button data-cmp-review-save disabled>レビュー保存</button>'+
+    '<pre data-cmp-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -70,6 +86,60 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   let evidenceRequest=null
   let negativeRequest=null
   let passDigest=null
+  let cmpRequest=null,cmpOffset=0,cmpTotal=0
+  async function cmpAction(operation){
+    try{
+      const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
+      if(!task||!runDigest||!actor||!reason)throw Error('実行台帳の状態取得、担当、理由が必要です')
+      let payload
+      if(operation==='compare-page')payload={comparisonId:$('[data-cmp-id]').value.trim(),offset:cmpOffset,limit:50}
+      else if(operation==='compare-save'||operation==='compare-review')payload=cmpRequest
+      else payload={passA:$('[data-cmp-a]').value.trim(),passB:$('[data-cmp-b]').value.trim(),
+        limit:Number($('[data-cmp-limit]').value),model:JSON.parse($('[data-cmp-model]').value),
+        ...(operation==='compare-review-preview'?{groupId:$('[data-cmp-group]').value.trim(),
+          decision:$('[data-cmp-decision]').value}:{})}
+      const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
+        'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshot:snapshot.snapshotId,task,operation,actor,reason,shardDigest:runDigest,payload})})
+      const body=await res.json()
+      if(!res.ok)throw Error(body.message||'比較できません')
+      const d=body.data
+      if(d.comparisonId)$('[data-cmp-id]').value=d.comparisonId
+      if(d.groups){
+        cmpTotal=d.total??d.groupCount??d.groups.length
+        const rows=$('[data-cmp-rows]');rows.replaceChildren()
+        for(const g of d.groups){
+          const tr=document.createElement('tr')
+          for(const v of [g.obligation,g.differences.join(', '),g.relation]){
+            const td=document.createElement('td');td.textContent=v;tr.append(td)
+          }
+          tr.onclick=()=>{
+            $('[data-cmp-group]').value=g.id
+            $('[data-cmp-left]').textContent=JSON.stringify(g.left||g.leftDisposition,null,2)
+            $('[data-cmp-right]').textContent=JSON.stringify(g.right||g.rightDisposition,null,2)
+            $('[data-cmp-formal]').textContent=JSON.stringify({pairs:g.pairs,groupFormalCheck:g.groupFormalCheck,
+              leftOnly:g.leftOnly,rightOnly:g.rightOnly},null,2)
+          }
+          rows.append(tr)
+        }
+      }
+      $('[data-cmp-result]').textContent=JSON.stringify(d,null,2)
+      if(operation==='compare-preview'||operation==='compare-review-preview'){
+        cmpRequest={...payload,previewDigest:d.previewDigest}
+        $('[data-cmp-save]').disabled=operation!=='compare-preview'
+        $('[data-cmp-review-save]').disabled=operation!=='compare-review-preview'
+      }else{
+        cmpRequest=null;$('[data-cmp-save]').disabled=true;$('[data-cmp-review-save]').disabled=true
+      }
+    }catch(e){cmpRequest=null;$('[data-cmp-save]').disabled=true;$('[data-cmp-review-save]').disabled=true
+      $('[data-cmp-result]').textContent=e.message}
+  }
+  for(const [button,op] of [['preview','compare-preview'],['save','compare-save'],['page','compare-page'],
+    ['review-preview','compare-review-preview'],['review-save','compare-review']]){
+    $('[data-cmp-'+button+']').onclick=()=>cmpAction(op)
+  }
+  $('[data-cmp-prev]').onclick=()=>{cmpOffset=Math.max(0,cmpOffset-50);cmpAction('compare-page')}
+  $('[data-cmp-next]').onclick=()=>{if(cmpOffset+50<cmpTotal){cmpOffset+=50;cmpAction('compare-page')}}
   let passOffset=0,passTotal=0
   async function passAction(operation){
     try{
@@ -236,6 +306,9 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     evidenceRequest=null;$('[data-ev-save]').disabled=true
     negativeRequest=null;$('[data-neg-save]').disabled=true
     passDigest=null;$('[data-pass-prepare]').disabled=true
+    cmpRequest=null;cmpOffset=0;cmpTotal=0;$('[data-cmp-save]').disabled=true
+    $('[data-cmp-review-save]').disabled=true;$('[data-cmp-rows]').replaceChildren()
+    for(const n of ['left','right','formal','result'])$('[data-cmp-'+n+']').textContent=''
     passOffset=0;passTotal=0;$('[data-pass-rows]').replaceChildren()
     for(const name of ['pass-result','run-state','ev-result','ev-quote','neg-result']){
       $('[data-'+name+']').textContent=''

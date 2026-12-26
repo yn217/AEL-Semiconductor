@@ -122,6 +122,15 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     task = next(t for t in shard['plan']['tasks'] if t['taskId'] == task_id)
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
+    if operation in ('compare-preview', 'compare-save', 'compare-review-preview', 'compare-review', 'compare-page'):
+        import compare_workbench
+        ledger = open_shard(root, dg, shard)
+        if ledger is None:
+            raise ValueError('initialize ledger first')
+        try:
+            return compare_workbench.action(root, snapshot, profile, shard, ledger, operation, actor, reason, payload)
+        finally:
+            ledger.close()
     if operation in ('pass-overview', 'pass-matrix', 'pass-package', 'pass-prepare', 'pass-contaminate'):
         import pass_workbench
         ledger = open_shard(root, dg, shard)
