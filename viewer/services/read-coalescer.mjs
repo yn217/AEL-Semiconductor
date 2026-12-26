@@ -1,42 +1,58 @@
-// Share in-flight immutable snapshot GETs without changing fetch cancellation semantics.
-export function createReadCoalescer(fetcher=(...args)=>fetch(...args), capacity=64){
-  const flights=new Map()
+// Share and bound in-flight immutable snapshot GETs. Signal-bound reads
+// retain native cancellation through body consumption.
+export function createReadCoalescer(fetcher=(...args)=>fetch(...args), capacity=64, maxQueued=capacity){
+  if(!Number.isSafeInteger(capacity)||capacity<1||!Number.isSafeInteger(maxQueued)||maxQueued<0)
+    throw new RangeError('Invalid read limits')
+  const flights=new Map(), queued=new Map(), active=new Set()
+  const aborted=()=>new DOMException('Aborted','AbortError')
+
   function clear(){
     for(const flight of flights.values()){
+      flight.cancelled=true
       flight.controller.abort()
-      for(const listener of flight.listeners)listener.reject(new DOMException('Aborted','AbortError'))
-      flight.listeners.length=0
+      for(const listener of flight.listeners.splice(0))listener.reject(aborted())
     }
-    flights.clear()
+    flights.clear();queued.clear();active.clear()
+  }
+  function pump(){
+    while(active.size<capacity&&queued.size){
+      const [key,flight]=queued.entries().next().value
+      queued.delete(key);active.add(flight)
+      const finish=(response,error)=>{
+        if(flights.get(key)===flight)flights.delete(key)
+        const listeners=flight.listeners.splice(0)
+        if(flight.cancelled||!listeners.length)response?.body?.cancel().catch(()=>{})
+        else if(error){for(const listener of listeners)listener.reject(error)}
+        else try{
+          // Clone every response before any consumer can lock the original.
+          const copies=listeners.map((_,i)=>i===listeners.length-1?response:response.clone())
+          listeners.forEach((listener,i)=>listener.resolve(copies[i]))
+        }catch(e){for(const listener of listeners)listener.reject(e)}
+        if(active.delete(flight))pump()
+      }
+      Promise.resolve().then(()=>{
+        if(flight.cancelled)throw aborted()
+        return fetcher(flight.input,{...flight.options,signal:flight.controller.signal})
+      }).then(response=>finish(response,null),error=>finish(null,error))
+    }
   }
   function read(input,options={}){
     const method=(options.method||'GET').toUpperCase()
-    // Signal-bound reads retain native cancellation through body consumption.
     if(options.signal||typeof input!=='string'||!/^\/api\/browse\/[a-f0-9]{64}\//.test(input)||method!=='GET'||
        Object.keys(options).some(k=>!['method','headers'].includes(k)))
       return fetcher(input,options)
     const headers=[...new Headers(options.headers).entries()].sort(([a],[b])=>a.localeCompare(b))
     const key=JSON.stringify([input,headers])
-    const existing=flights.get(key)
-    if(!existing&&flights.size>=capacity)return fetcher(input,options)
-    const flight=existing||{controller:new AbortController(),listeners:[]}
-    if(!existing){
-      flights.set(key,flight)
-      const finish=(response,error)=>{
-        if(flights.get(key)===flight)flights.delete(key)
-        const listeners=flight.listeners.splice(0)
-        if(error){for(const listener of listeners)listener.reject(error);return}
-        if(!listeners.length){response.body?.cancel().catch(()=>{});return}
-        try{
-          // Clone every response before any consumer can lock the original body.
-          const copies=listeners.map((_,i)=>i===listeners.length-1?response:response.clone())
-          listeners.forEach((listener,i)=>listener.resolve(copies[i]))
-        }catch(e){for(const listener of listeners)listener.reject(e)}
-      }
-      Promise.resolve().then(()=>fetcher(input,{...options,signal:flight.controller.signal}))
-        .then(response=>finish(response,null),error=>finish(null,error))
+    let flight=flights.get(key)
+    if(!flight){
+      if(active.size>=capacity&&queued.size>=maxQueued)
+        return Promise.reject(new Error('Snapshot read queue is full'))
+      flight={input,options,controller:new AbortController(),listeners:[],cancelled:false}
+      flights.set(key,flight);queued.set(key,flight)
     }
-    return new Promise((resolve,reject)=>flight.listeners.push({resolve,reject}))
+    const result=new Promise((resolve,reject)=>flight.listeners.push({resolve,reject}))
+    pump()
+    return result
   }
   return {read,clear}
 }

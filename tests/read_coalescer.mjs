@@ -26,4 +26,23 @@ await rejected
 assert.ok(calls.some(call=>call.options.signal.aborted))
 native.resolve(new Response('ok'))
 await e
+// Saturation queues distinct reads, shares queued keys and cancels on clear.
+const boundedCalls=[]
+const bounded=createReadCoalescer((url,options)=>new Promise((resolve,reject)=>{
+  boundedCalls.push({url,options,resolve,reject})
+}),1,1)
+const first=bounded.read(url+'/1'), second=bounded.read(url+'/2'), joined=bounded.read(url+'/2')
+await Promise.resolve()
+assert.equal(boundedCalls.length,1)
+await assert.rejects(bounded.read(url+'/3'),/queue is full/)
+boundedCalls[0].resolve(new Response('first'))
+assert.equal(await (await first).text(),'first')
+await Promise.resolve()
+assert.equal(boundedCalls.length,2)
+boundedCalls[1].resolve(new Response('second'))
+assert.deepEqual(await Promise.all([second,joined].map(async p=>(await p).text())),['second','second'])
+const active=bounded.read(url+'/4'), queued=bounded.read(url+'/5')
+const canceledReads=Promise.all([assert.rejects(active,{name:'AbortError'}),assert.rejects(queued,{name:'AbortError'})])
+bounded.clear()
+await canceledReads
 console.log('Snapshot read coalescing OK')
