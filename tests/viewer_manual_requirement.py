@@ -163,6 +163,21 @@ def main():
                     page.locator('#theme').evaluate('button => button.click()')
                 dialog.locator('[data-num-apply]').first.click()
                 expect(dialog.locator('[data-expected]').first).to_have_value(__import__('re').compile('count = 255'))
+                dialog.locator('[data-condition]').first.fill('empty && rd_en')
+                dialog.locator('[data-exception-helper] summary').first.click()
+                dialog.locator('[data-ex-condition]').first.fill('empty')
+                dialog.locator('[data-ex-effect]').first.fill('hold pointer')
+                dialog.locator('[data-ex-priority]').first.fill('1')
+                dialog.locator('[data-ex-preview]').first.click()
+                expect(dialog.locator('[data-ex-status]').first).to_contain_text('重なる候補')
+                if os.environ.get("SAEL_UI_EVIDENCE"):
+                    page.screenshot(path=evidence / 'exception-preview-dark.png')
+                    page.locator('#theme').evaluate('button => button.click()')
+                    page.screenshot(path=evidence / 'exception-preview-light.png')
+                    page.locator('#theme').evaluate('button => button.click()')
+                dialog.locator('[data-ex-apply]').first.click()
+                expect(dialog.locator('[data-exceptions]').first).to_have_value(__import__('re').compile('hold pointer'))
+                dialog.locator('[data-exceptions]').first.fill('')
                 for key, value in {"condition":"full", "expected":"no write",
                                    "timing":"same cycle", "observables":"wr_accept"}.items():
                     dialog.locator(f"[data-{key}]").fill(value)

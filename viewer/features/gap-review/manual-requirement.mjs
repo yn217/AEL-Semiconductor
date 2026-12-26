@@ -5,6 +5,7 @@ import {formatStatement,parseStatement} from './statement-conversion.mjs'
 import {booleanCombinationPage} from './boolean-combinations.mjs'
 import {timingDraft,parseTimingDraft} from './timing-draft.mjs'
 import {numericDraft} from './numeric-draft.mjs'
+import {conditionOverlap,exceptionDraft,parseExceptionDraft} from './exception-preview.mjs'
 import {draftRecovery,previousDrafts,submissionRecovery,submissionFingerprint,checkSubmission} from './session-draft.mjs'
 
 const continuationKey='sael:manual-requirement-continuation:v1'
@@ -337,7 +338,13 @@ export async function openManualRequirement(snapshot,file,range,store){
         <button type="button" data-num-preview>境界と候補を確認</button><p data-num-status role="status"></p>
         <section data-num-comparison hidden><strong>現在の期待結果</strong><pre data-num-before></pre>
           <strong>期待結果候補</strong><pre data-num-after></pre><button type="button" data-num-apply>期待結果欄に適用</button></section>
-      </details>`+
+      </details>
+      <details data-exception-helper><summary>例外と優先順位を比較</summary>
+        <label>例外条件 <input data-ex-condition></label><label>例外時の動作 <input data-ex-effect></label>
+        <label>優先順位（未入力は未確定） <input data-ex-priority inputmode="numeric"></label>
+        <button type="button" data-ex-preview>基本条件・既存例外と比較</button><p data-ex-status role="status"></p>
+        <section data-ex-comparison hidden><strong>例外候補</strong><pre data-ex-candidate></pre>
+          <button type="button" data-ex-apply>例外欄に追加</button></section></details>`+
       '<button type="button" data-remove>削除</button>'
     const time=k=>row.querySelector('[data-time-'+k+']'), timing=row.querySelector('[data-timing]')
     const comparison=time('comparison'), status=time('status')
@@ -381,6 +388,37 @@ export async function openManualRequirement(snapshot,file,range,store){
       if(!numericCandidate||numericComparison.hidden)return
       checkpoint();row.querySelector('[data-expected]').value=numericCandidate;invalidate();checkpoint()
       row.querySelector('[data-numeric-helper]').open=false
+    }
+    const ex=k=>row.querySelector('[data-ex-'+k+']'), exceptions=row.querySelector('[data-exceptions]')
+    let exceptionCandidate=null
+    const hideException=()=>{exceptionCandidate=null;ex('comparison').hidden=true}
+    row.querySelector('[data-exception-helper]').addEventListener('input',hideException)
+    row.querySelector('[data-condition]').addEventListener('input',hideException)
+    exceptions.addEventListener('input',hideException)
+    ex('preview').onclick=()=>{
+      hideException()
+      try{
+        const condition=ex('condition').value.trim(), priority=ex('priority').value.trim()
+        const value=exceptionDraft(condition,ex('effect').value,priority)
+        const overlap=conditionOverlap(row.querySelector('[data-condition]').value,condition)
+        const messages=[overlap.status==='overlap'?'基本条件と重なる候補 '+JSON.stringify(overlap.witness):
+          overlap.status==='disjoint'?'0/1 条件では基本条件と重なりません。':'基本条件との重なりは未判定です。']
+        for(const text of exceptions.value.split(',').map(v=>v.trim()).filter(Boolean)){
+          const prior=parseExceptionDraft(text)
+          if(!prior){messages.push('既存の自由記述例外は未判定です。');continue}
+          const result=conditionOverlap(prior.condition,condition)
+          messages.push(text+' · '+(result.status==='overlap'?'重なり候補 '+JSON.stringify(result.witness):
+            result.status==='disjoint'?'0/1 条件で重なりなし':'重なり未判定')+
+            (result.status==='overlap'&&(!priority||!prior.priority||Number(priority)===Number(prior.priority))?' · 優先順位の確認が必要':''))
+        }
+        exceptionCandidate=value;ex('candidate').textContent=value;ex('status').textContent=messages.join('\n')
+        ex('comparison').hidden=false
+      }catch(error){ex('status').textContent=error.message}
+    }
+    ex('apply').onclick=()=>{
+      if(!exceptionCandidate||ex('comparison').hidden)return
+      checkpoint();exceptions.value=[exceptions.value.trim(),exceptionCandidate].filter(Boolean).join(', ')
+      invalidate();checkpoint();hideException();row.querySelector('[data-exception-helper]').open=false
     }
     row.querySelector('[data-id]').value='AC-'+(++serial)
     row.querySelector('[data-remove]').onclick=()=>{row.remove();invalidate();checkpoint()}
@@ -512,7 +550,7 @@ export async function openManualRequirement(snapshot,file,range,store){
     }
   })
   form.addEventListener('input',event=>{
-    if(event.target.closest('[data-signal-controls],[data-timing-helper],[data-numeric-helper]')||event.target.matches('[data-existing-query],[data-existing-select]'))return
+    if(event.target.closest('[data-signal-controls],[data-timing-helper],[data-numeric-helper],[data-exception-helper]')||event.target.matches('[data-existing-query],[data-existing-select]'))return
     if(event.target!==find('[data-confirm]')){invalidate();scheduleRecovery()}
     else find('[data-save]').disabled=!ready||!event.target.checked
   })
