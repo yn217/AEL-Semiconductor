@@ -92,8 +92,9 @@ def _docx_units(path):
     return paragraphs, diags
 
 
-def inspect(root, rel):
+def inspect(root, rel, cancel_event=None):
     """Validate one source and compute its revision record. No unit processing."""
+    from source_index import IndexCancelled
     path = Path(root) / rel
     fmt = path.suffix.lower().lstrip(".")
     doc = dict(documentId=_id("DOC", rel, 12), relativePath=rel, format=fmt, diagnostics=[])
@@ -102,11 +103,17 @@ def inspect(root, rel):
         doc["byteLength"] = before.st_size
         # Hash originals by streaming even when the format cannot be parsed.
         # Unsupported sources still need a stable revision in the inventory.
-        digest = file_hash(path)
+        if cancel_event is not None and cancel_event.is_set():
+            raise IndexCancelled("inventory cancelled")
+        digest = file_hash(path, cancel_event)
         if _stamp(path.stat()) != _stamp(before):
             doc.update(status="STALE")
             doc["diagnostics"].append(dict(code="CHANGED_DURING_READ"))
             return doc
+    except IndexCancelled:
+        doc.update(status="CANCELLED")
+        doc["diagnostics"].append(dict(code="CANCELLED"))
+        return doc
     except PermissionError:
         doc.update(status="BLOCKED")
         doc["diagnostics"].append(dict(code="ACCESS_DENIED"))
@@ -152,6 +159,10 @@ def inspect(root, rel):
     except Exception as e:
         doc["status"] = "FAILED"
         doc["diagnostics"].append(dict(code="CORRUPT", note=type(e).__name__))
+        return doc
+    if cancel_event is not None and cancel_event.is_set():
+        doc.update(status="CANCELLED")
+        doc["diagnostics"].append(dict(code="CANCELLED"))
         return doc
     doc["status"] = "REGISTERED"
     return doc
@@ -282,7 +293,7 @@ def run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=False
     acquired = now or _now()
     project_id = project_id or root.name
     rels, discovery = discover(root, spec_roots, files)
-    docs = [inspect(root, r) for r in rels]
+    docs = [inspect(root, r, cancel_event) for r in rels]
     for d in docs:
         d["acquiredAt"] = acquired
     owners = {}
@@ -312,7 +323,7 @@ def run(root, spec_roots=("specs",), files=(), ledger_dir=None, *, dry_run=False
     reprocessed, budget = 0, max_units
     if not dry_run:
         ledger_dir.mkdir(parents=True, exist_ok=True)
-    cancelled = False
+    cancelled = any(d["status"] == "CANCELLED" for d in docs)
     for d in docs:
         if d["status"] != "REGISTERED":
             continue

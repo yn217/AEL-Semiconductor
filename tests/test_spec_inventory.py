@@ -207,8 +207,8 @@ class InventoryTests(unittest.TestCase):
     def test_changed_during_read_is_stale(self):
         make_pdf(self.root / "specs" / "ch.pdf", ["text"])
         real = inv.file_hash
-        def mutate(path):
-            h = real(path)
+        def mutate(path, cancel_event=None):
+            h = real(path, cancel_event)
             path.write_bytes(path.read_bytes() + b"\n%x")
             return h
         inv.file_hash = mutate
