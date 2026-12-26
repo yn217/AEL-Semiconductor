@@ -24,7 +24,7 @@ EDGES = [{"id": "E1", "from": "OBL-1", "to": "S1"}, {"id": "E2", "from": "REQ-1"
          {"id": "E5", "from": "OBL-2", "to": "S2"}]
 TARGETS = {"OBL-1": {}, "REQ-1": {}, "SVA-1": {}, "OBL-2": {}, "OBL-3": {},
            "NEG-1": {"kind": "NEGATIVE", "searchScope": ["S5"]}}
-PROVEN = {"OBL-2": {"dependencyDigest": "d2"}}
+PROVEN = {"OBL-2": {"inputDigest": "i2", "dependencyDigest": "d2", "evaluator": "v1", "policy": "POL"}}
 
 
 class T(unittest.TestCase):
@@ -78,9 +78,10 @@ class T(unittest.TestCase):
                "OBL-1": {"dependencyDigest": "d2", "artifactDigests": {"rtl": 1}, "evaluator": "v1"}}
 
         def ev(i, t, k="RESULT", **o):
-            d = {"id": i, "target": t, "kind": k, "dependencyDigest": "d2", "artifactDigests": {"rtl": 1}, "evaluator": "v1"}
+            d = {"id": i, "target": t, "kind": k, **PROVEN["OBL-2"], "artifactDigests": {"rtl": 1}}
             d.update(o)
             return d
+        cur["OBL-2"].update(PROVEN["OBL-2"])
         r = {x["oldEvidenceId"]: x for x in sp.inherit_evidence(p, [
             ev("A", "OBL-2"), ev("B", "OBL-1"), ev("C", "OBL-2", artifactDigests={"rtl": 2}),
             ev("D", "OBL-2", evaluator="v0"), ev("E", "OBL-2", "HUMAN_APPROVAL")], cur)}
@@ -90,6 +91,15 @@ class T(unittest.TestCase):
         self.assertFalse(r["A"]["copiedAsNewResult"])
         cur["OBL-2"]["approvalPolicyAllows"] = True
         self.assertEqual(sp.inherit_evidence(p, [ev("E", "OBL-2", "HUMAN_APPROVAL")], cur)[0]["verdict"], "INHERITED_CANDIDATE")
+        self.assertEqual(sp.inherit_evidence(p, [ev("F", "OBL-2", policy="old")], cur)[0]["verdict"], "STALE")
+        self.assertEqual(sp.inherit_evidence(p, [{"id": "G", "target": "OBL-2"}], {})[0]["verdict"], "STALE")
+
+    def test_context_changes_invalidate_same_text(self):
+        old = {"revision": "A", "sources": {"S": {"text": "same", "assets": ["a"], "scope": "IP1"}}}
+        new = {"revision": "B", "sources": {"S": {"text": "same", "assets": ["b"], "scope": "IP2"}}}
+        p = sp.plan(old, new, [{"from": "R", "to": "S"}], {"R": {}})
+        self.assertEqual(p["changes"][0]["kinds"], ["CHG-020", "CHG-021"])
+        self.assertEqual(next(i for i in p["impacts"] if i["targetRef"] == "R")["classification"], "INDIRECT_IMPACT")
 
     def test_manifest_apply_and_oracle(self):
         p = self.plan()

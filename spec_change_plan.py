@@ -43,7 +43,11 @@ def match_sources(old, new):
             elif len(claimed.get(sid, [])) > 1:
                 state = "SPLIT"
             elif _norm(o["text"]) == _norm(n["text"]):
-                state = "UNCHANGED" if o.get("parent") == n.get("parent") else "MOVED"
+                context_keys = ("scope", "footnotes", "assets", "references", "definitions", "conditions", "profile")
+                if any(o.get(k) != n.get(k) for k in context_keys):
+                    state = "MODIFIED"
+                else:
+                    state = "UNCHANGED" if o.get("parent") == n.get("parent") else "MOVED"
             else:
                 state = "MODIFIED"
             result[sid] = {"state": state, "old": sid, "new": sid}
@@ -111,6 +115,17 @@ def plan(old_rev, new_rev, edges, targets, *, graph_complete=True, max_nodes=100
         o, n = old_rev["sources"].get(sid) or {}, new_rev["sources"].get(sid) or {}
         scope_moved = m["state"] == "MOVED" and (o.get("scope") != n.get("scope") or o.get("footnotes") != n.get("footnotes"))
         kinds = classify(m["state"], o.get("text"), n.get("text"), scope_moved)
+        context_kinds = {"scope": "CHG-021", "profile": "CHG-021", "footnotes": "CHG-021",
+                         "assets": "CHG-020", "references": "CHG-019", "definitions": "CHG-022",
+                         "conditions": "CHG-005"}
+        for key, kind in context_kinds.items():
+            if o.get(key) != n.get(key):
+                kinds.append(kind)
+        if o.get("text") == n.get("text") and any(o.get(k) != n.get(k) for k in context_kinds):
+            kinds = [k for k in kinds if k != "CHG-004"]
+        if len(set(kinds)) > 1 and "CHG-024" in kinds and _norm(o.get("text")) == _norm(n.get("text")):
+            kinds = [k for k in kinds if k != "CHG-024"]
+        kinds = sorted(set(kinds))
         if m["state"] in ("AMBIGUOUS", "UNRESOLVED"):
             kinds = sorted(set(kinds) | {"CHG-024"})
         changes.append({"sourceId": sid, "matchState": m["state"], "kinds": kinds})
@@ -160,7 +175,9 @@ def plan(old_rev, new_rev, edges, targets, *, graph_complete=True, max_nodes=100
         if not graph_complete:
             impacts[tid] = {"targetRef": tid, "classification": "POTENTIAL_IMPACT", "pathRefs": [],
                             "action": "REANALYZE", "reason": "graph_incomplete_fallback"}
-        elif tid in has_edge and ev and ev.get("dependencyDigest") and not frontier:
+        elif (tid in has_edge and ev and all(ev.get(k) for k in
+              ("inputDigest", "dependencyDigest", "evaluator", "policy"))
+              and ev["policy"] == policy_revision and not frontier):
             impacts[tid] = {"targetRef": tid, "classification": "UNCHANGED_PROVEN", "pathRefs": [],
                             "action": "INHERIT_CANDIDATE", "evidence": ev}
         else:
@@ -186,8 +203,15 @@ def inherit_evidence(change_plan, evidence, current):
     out = []
     for ev in evidence:
         imp, cur = by_target.get(ev["target"]), current.get(ev["target"], {})
-        if not imp or imp["classification"] != "UNCHANGED_PROVEN":
+        proof = (imp or {}).get("evidence") or {}
+        required = ("inputDigest", "dependencyDigest", "artifactDigests", "evaluator", "policy")
+        if not imp or imp["classification"] != "UNCHANGED_PROVEN" or not proof:
             verdict, why = "STALE", "target not proven unchanged"
+        elif (not all(ev.get(k) and cur.get(k) for k in required)
+              or ev.get("policy") != change_plan["policyRevision"]
+              or any(ev.get(k) != cur.get(k) for k in required)
+              or any(proof.get(k) != cur.get(k) for k in ("inputDigest", "dependencyDigest", "evaluator", "policy"))):
+            verdict, why = "STALE", "incomplete or incompatible proof"
         elif ev.get("dependencyDigest") != cur.get("dependencyDigest"):
             verdict, why = "STALE", "dependency digest differs"
         elif ev.get("artifactDigests") != cur.get("artifactDigests"):
