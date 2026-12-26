@@ -1,5 +1,7 @@
 """GUI-030 migration ledger: MigrationRecord validation and L/M/V/X set arithmetic."""
 
+import re
+
 STATUSES = ("INVENTORIED", "MAPPED", "UNRESOLVED", "PLANNED", "IMPLEMENTING", "COMPATIBLE",
             "VERIFIED", "DEPRECATED", "REMOVED", "BLOCKED", "ROLLED_BACK")
 MAPPING_KINDS = ("1:1", "1:N", "N:1", "N:M", "NEW", "LEGACY_ONLY", "CONFLICT", "UNKNOWN")
@@ -20,6 +22,8 @@ def validate_record(rec):
     for k in REQUIRED:
         if not rec.get(k):
             raise ValueError("missing field: " + k)
+    if not isinstance(rec["evidenceDigest"], str) or not re.fullmatch(r"[a-f0-9]{64}", rec["evidenceDigest"]):
+        raise ValueError("evidenceDigest must be sha256 hex")
     if rec["status"] not in STATUSES:
         raise ValueError("unknown status: %s" % rec["status"])
     if rec["mappingKind"] not in MAPPING_KINDS:
@@ -71,6 +75,6 @@ def summarize(records, legacy_universe=None):
         "L": sorted(L), "unmapped": sorted(L - M - X), "unverified": sorted(L - V - X),
         "unlisted": sorted(unlisted),
         "unknown": sorted(i for i, r in by_id.items() if r["mappingKind"] == "UNKNOWN"),
-        "complete": bool(L) and not (L - M - X) and not (L - V - X) and not unlisted
+        "complete": legacy_universe is not None and bool(L) and not (L - M - X) and not (L - V - X) and not unlisted
         and all(r["mappingKind"] not in ("UNKNOWN", "CONFLICT") for r in records),
     }

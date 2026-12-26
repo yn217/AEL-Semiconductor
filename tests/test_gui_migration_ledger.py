@@ -36,6 +36,7 @@ class LedgerTest(unittest.TestCase):
     def test_verified_needs_tests_and_targets(self):
         self.bad(rec(testIds=[]))
         self.bad(rec(targetComponentId=""))
+        self.bad(rec(evidenceDigest="unverified"))
 
     def test_deprecation_needs_independent_approval(self):
         dep = {f: "x" for f in led.DEPRECATION_FIELDS}
@@ -63,7 +64,8 @@ class LedgerTest(unittest.TestCase):
         self.assertFalse(s["complete"])
 
     def test_complete(self):
-        self.assertTrue(led.summarize([rec("A")])["complete"])
+        self.assertFalse(led.summarize([rec("A")])["complete"])
+        self.assertTrue(led.summarize([rec("A")], legacy_universe=["A"])["complete"])
         self.assertFalse(led.summarize([])["complete"])
 
 
