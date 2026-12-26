@@ -132,6 +132,30 @@ def definition(model, artifact, line, column):
         offset = source.byte_offset(line, hit.start() + 1)
         if not calls[offset >> 3] & (1 << (offset & 7)):
             return True, None
+        # Prefer actual frontend provenance when this snapshot has been elaborated.
+        # Lexical candidates below remain available before a profile run.
+        result = getattr(model, 'elaboration_result', None) or {}
+        provenance = result.get('macroProvenance')
+        cached = getattr(model, '_macro_provenance_index', None)
+        if provenance is not None and (cached is None or cached[0] is not provenance):
+            index = {}
+            for token in provenance.get('tokens', ()):
+                call, origin = token.get('invocation'), token.get('origin')
+                if call and origin:
+                    key = (token['name'], call['artifactId'], call['startLine'], call['startColumn'])
+                    index.setdefault(key, []).append(origin)
+            cached = (provenance, index)
+            model._macro_provenance_index = cached
+        origins = [origin for origin in (cached[1].get((name, artifact, line, hit.start() + 1), ())
+                   if provenance is not None and cached else ()) if origin['artifactId'] in model.sources]
+        if origins:
+            first = origins[0]
+            aid = first['artifactId']
+            with model.sources[aid].path.open('rb') as stream:
+                model.sources[aid].check(stream)
+            span = {k: v for k, v in first.items() if k != 'artifactId'}
+            return True, dict(kind='macro-expanded-source', name=name, expansionSpan=expansion,
+                              artifactId=aid, hash=model.sources[aid].hash, span=span, origins=origins)
         profile = model.profiles[model.profile]
         if name in profile.get('defines', {}):
             return unresolved('profile-define')

@@ -98,6 +98,20 @@ def model_loader_path(value):
     return str(path)
 
 
+def validate_staged_includes(files, include_dirs):
+    """Allow only literal includes resolving to explicitly staged files."""
+    registered = {model_loader_path(path) for path in files}
+    dirs = [model_loader_path(path) for path in include_dirs]
+    for path, text in files.items():
+        if isinstance(text, bytes):
+            text = text.decode("utf-8-sig")
+        parent = PurePosixPath(model_loader_path(path)).parent
+        for name in literal_includes(text):
+            candidates = [str(PurePosixPath(base) / name) for base in [parent, *dirs]]
+            if not any(candidate in registered for candidate in candidates):
+                raise ValueError("Include must be registered in the staged profile: " + name)
+
+
 def _key(path):
     """pyslang may report a path relative to the CWD when the file is on the CWD's drive."""
     return os.path.normcase(os.path.abspath(str(path)))
@@ -125,6 +139,8 @@ def compile_profile(data):
 
 def _stage_and_compile(data):
     if data.get("includes") or data.get("hasIncludes"):
+        validate_staged_includes({s["path"]: s["text"] for s in data["sources"] + data.get("includes", [])},
+                                 data.get("includeDirs", []))
         with tempfile.TemporaryDirectory(prefix="sael-elab-") as tmp:
             root = Path(tmp)
             files = {}
@@ -185,6 +201,8 @@ def _compile_profile(data, root_dir=None, file_ids=None):
         return dict(status="error", diagnostics=slang.DiagnosticEngine.reportAll(manager, errors[:20])[:16000],
                     items=[], truncated=False, unresolved=unresolved,
                     errorCount=len(errors), errorsTruncated=len(errors) >= opts.errorLimit)
+    from sv_provenance import macro_tokens
+    provenance = macro_tokens(tree, manager, data["sources"] + data.get("includes", []), file_ids)
     rows, port_count, unselected, unselected_truncated = [], 0, [], False
     drivers = {}
     # A partial result stays marked partial even when a limit also stops the walk.
@@ -252,6 +270,7 @@ def _compile_profile(data, root_dir=None, file_ids=None):
                   items=rows, truncated=bool(pending), warnings=len(diagnostics), unselected=unselected,
                   unselectedTruncated=unselected_truncated)
     result.update(carried)
+    result["macroProvenance"] = provenance
     if not pending:
         result["drivers"] = [dict(signal=sig, **_driver_summary(found)) for sig, found in drivers.items()
                              if len({d["id"] for d in found}) > 1]

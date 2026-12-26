@@ -156,6 +156,11 @@ def pyslang_runner(stage, profile, snapshot):
     if any(u["defines"] or u["includeDirs"] for u in profile["compilationUnits"]):
         return dict(quality="unknown", diagnostics=[dict(severity="error",
                     message="unit-level macro scope is not interpreted by this runner")])
+    from elaboration import validate_staged_includes
+    try:
+        validate_staged_includes(snapshot, profile["includeDirs"])
+    except (ValueError, UnicodeError) as exc:
+        return dict(quality="unknown", diagnostics=[dict(severity="error", message=str(exc))])
     with tempfile.TemporaryDirectory(prefix="sael-l1-") as tmp:
         root = Path(tmp)
         for name, data in snapshot.items():

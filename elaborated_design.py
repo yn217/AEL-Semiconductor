@@ -164,7 +164,13 @@ def stage_report(result):
         has_connections = any("connections" in i for i in result.get("items") or [])
         evidence = ((number == 2 and "macroSpans" in result) or (number == 7 and has_connections and not failed)
                     or (number == 8 and "drivers" in result))
-        if number in UNSUPPORTED and evidence:
+        provenance = result.get("macroProvenance")
+        if number == 2 and provenance is not None and not failed:
+            incomplete = provenance.get("truncated") or any(
+                not t.get("invocation") or not t.get("origin") for t in provenance["tokens"])
+            row.update(state="partial" if incomplete else "done",
+                       reason="Some macro origins are unavailable or truncated" if incomplete else None)
+        elif number in UNSUPPORTED and evidence:
             row.update(state="partial", reason=PARTIAL[number])
         elif number in UNSUPPORTED:
             row.update(state="unsupported", reason=UNSUPPORTED[number])
