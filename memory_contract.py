@@ -379,8 +379,15 @@ def compare_views(memory, cycle, observations, snapshot=None, profile=None):
         _need(isinstance(obs, dict), 'Each observation must be an object')
         stale = (snapshot is not None and obs.get('snapshot') != snapshot) or (profile is not None and obs.get('profile') != profile)
         for kind, expected in (('read', cycle['reads']), ('memory', cycle['post'])):
+            observed = obs.get('reads' if kind == 'read' else 'post', {})
+            _need(isinstance(observed, dict), 'Observation values must be objects')
             for key in sorted(expected, key=str):
-                value = obs.get('reads' if kind == 'read' else 'post', {}).get(key)
+                # JSON object keys are strings, including numeric memory addresses.
+                if kind == 'memory' and type(key) is int and str(key) in observed:
+                    _need(key not in observed or observed[key] == observed[str(key)], 'Conflicting address keys')
+                    value = observed[str(key)]
+                else:
+                    value = observed.get(key)
                 rows.append(dict(source=source, kind=kind, key=key, expected=expected[key], observed=value,
                                  status='stale' if stale else _judge(expected[key], value)))
     return dict(rows=rows, notes=cycle['notes'], snapshot=snapshot, profile=profile)

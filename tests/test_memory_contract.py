@@ -189,6 +189,13 @@ class CombinationTests(unittest.TestCase):
 
 
 class CompareTests(unittest.TestCase):
+    def test_json_address_keys_compare_and_conflicts_are_rejected(self):
+        cycle = expected_cycle(mem(), {3: 0x12}, [])
+        rows = compare_views(mem(), cycle, {'rtl': dict(snapshot='S', profile='P', post={'3': 0x12})}, 'S', 'P')['rows']
+        self.assertEqual(rows[0]['status'], 'match')
+        with self.assertRaises(ValueError):
+            compare_views(mem(), cycle, {'rtl': dict(post={3: 1, '3': 2})})
+
     def test_spec_macro_rtl_rows_and_staleness(self):
         cycle = expected_cycle(mem(collisionRules=[rule('old')]), {3: 0x12}, CYCLE)
         obs = dict(macro=dict(snapshot='S1', profile='P', reads={'R': 0x12}, post={3: 0x34}),
