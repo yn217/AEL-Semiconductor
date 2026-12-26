@@ -114,8 +114,13 @@ class CoverageBrowserTest(unittest.TestCase):
                     browser = pw.chromium.launch(channel="msedge", headless=True)
                     try:
                         page = browser.new_page(viewport={"width": 1600, "height": 1000})
+                        errors = []
+                        page.on("pageerror", lambda error: errors.append(str(error)))
                         page.goto(f"http://127.0.0.1:{server.server_port}/")
-                        page.locator("#source-coverage-open").wait_for(state="attached")
+                        try:
+                            page.locator("#source-coverage-open").wait_for(state="attached", timeout=10000)
+                        except Exception as exc:
+                            raise AssertionError(f"Workbench startup failed: {errors}") from exc
                         page.get_by_text("仕様漏れ探索", exact=True).click()
                         page.locator("#source-coverage-open").click()
                         coverage = page.get_by_role("dialog", name="原文カバレッジ")
@@ -295,6 +300,32 @@ class CoverageBrowserTest(unittest.TestCase):
                             planner.locator("[data-budget-preview]").click()
                             planner.locator("[data-budget-summary] table").wait_for()
                             page.screenshot(path=str(out / "budget-light.jpg"), type="jpeg", quality=80)
+                        planner.locator("tbody tr").filter(has_text="PLANNED").first.click()
+                        planner.get_by_text("永続実行台帳・再開", exact=True).click()
+                        planner.locator("[data-run-load]").click()
+                        planner.locator("[data-run-summary]").filter(has_text="台帳未作成").wait_for()
+                        planner.locator("[data-run-actor]").fill("fixture")
+                        planner.locator("[data-run-reason]").fill("initialize test")
+                        page.once("dialog", lambda dialog: dialog.accept())
+                        planner.locator("[data-run-apply]").click()
+                        planner.locator("[data-run-summary]").filter(has_text="状態を再取得").wait_for()
+                        planner.locator("[data-run-load]").click()
+                        planner.locator("[data-run-summary]").filter(has_text="残存").wait_for()
+                        if os.environ.get("SAEL_RUN_SCREENSHOT_DIR"):
+                            out = Path(os.environ["SAEL_RUN_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(out / "run-dark.jpg"), type="jpeg", quality=80)
+                            planner.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.locator("#ai-planner-open").click()
+                            planner.locator("tbody tr").filter(has_text="PLANNED").first.click()
+                            if not planner.locator("[data-run-load]").is_visible():
+                                planner.get_by_text("永続実行台帳・再開", exact=True).click()
+                            planner.locator("[data-run-load]").click()
+                            planner.locator("[data-run-summary]").filter(has_text="残存").wait_for()
+                            page.screenshot(path=str(out / "run-light.jpg"), type="jpeg", quality=80)
                     finally:
                         browser.close()
             finally:

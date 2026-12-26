@@ -25,7 +25,8 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   dialog.insertAdjacentHTML('beforeend','<details><summary>永続実行台帳・再開</summary>'+
     '<p>選択タスクの状態を取得してから操作します。手動引継ぎは外部送信を行いません。</p>'+
     '<button data-run-load>状態を取得</button> <button data-run-package>引継ぎ JSON</button>'+
-    '<pre data-run-state></pre><label>担当 <input data-run-actor></label> '+
+    '<div data-run-summary role="status"></div><details><summary>台帳・checkpoint 詳細</summary><pre data-run-state></pre></details>'+
+    '<label>担当 <input data-run-actor></label> '+
     '<label>理由 <input data-run-reason></label> '+
     '<select data-run-op><option value="initialize">台帳作成</option><option value="claim">取得・開始</option>'+
     '<option value="pause">停止要求</option><option value="resume">再開待ちに戻す</option>'+
@@ -34,7 +35,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<option value="exchange-profiles">AI 接続能力一覧</option><option value="exchange-export">手動交換ファイル出力</option>'+
     '<option value="exchange-preview">交換結果プレビュー</option><option value="exchange-submit">交換結果を検査・登録</option>'+
     '<option value="resolve-output">意味的診断のレビュー</option></select> '+
-    '<button data-run-apply disabled>操作を実行</button>'+
+    '<p data-run-impact></p><button data-run-apply disabled>操作を実行</button>'+
     '<label>結果 JSON <textarea data-run-payload rows="6" style="width:100%"></textarea></label></details>')
   dialog.insertAdjacentHTML('beforeend','<details><summary>原文・要求の根拠台帳</summary>'+
     '<p>実行台帳の確定候補から shard の双方向対応を確認します。引用一致と意味レビューは別に管理します。</p>'+
@@ -1112,6 +1113,16 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   $('[data-ev-manual]').value=JSON.stringify({requirementDraftId:'',fieldPath:'/statement',
     documentRevisionId:'',occurrenceId:'',start:0,end:0,role:'PRIMARY'},null,2)
   $('[data-ev-save]').onclick=()=>{if(evidenceRequest)evidenceAction(null,null,true)}
+  let runView=null
+  function runImpact(){
+    const op=$('[data-run-op]').value, d=runView
+    const labels={initialize:'shard の実行台帳を作成します',claim:'選択タスクの未処理義務を worker に割り当てます',
+      pause:'選択タスクの停止を要求します',resume:'選択タスクを再開待ちに戻します',
+      recover:'期限切れ lease を検査します'}
+    $('[data-run-impact]').textContent=(labels[op]||'選択タスクに操作を適用します')+
+      (d?.remaining?' · 残存義務 '+d.remaining.length+' 件':'')
+  }
+  $('[data-run-op]').onchange=runImpact
   async function runRead(pkg=false){
     if(!task)return
     const selected=task
@@ -1122,7 +1133,18 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       if(!res.ok)throw Error(body.message||'台帳を取得できません')
       if(task!==selected)return
       const d=body.data
+      runView=d
       runDigest=d.shardDigest
+      const summary=$('[data-run-summary]');summary.replaceChildren()
+      for(const value of [d.initialized?'状態 '+d.state:'台帳未作成',
+        '確定 '+(d.committed?.length??0)+' · 残存 '+(d.remaining?.length??'—'),
+        'checkpoint '+(d.checkpoints?.length??0),
+        '競合 '+(d.conflicts?.length??0),
+        Object.entries(d.shardStates||{}).map(([s,n])=>s+' '+n).join(' / ')]){
+        if(!value)continue
+        const row=document.createElement('p');row.textContent=value;summary.append(row)
+      }
+      runImpact()
       $('[data-run-state]').textContent=JSON.stringify(d,null,2)
       $('[data-run-apply]').disabled=!runDigest
       if(pkg&&d.attempt)$('[data-run-payload]').value=JSON.stringify(
@@ -1148,12 +1170,15 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       const body=await res.json()
       if(!res.ok)throw Error(body.message||'操作できません')
       $('[data-run-state]').textContent=JSON.stringify(body.data,null,2)
+      $('[data-run-summary]').textContent='操作結果を保存しました。状態を再取得してください。'
+      runView=null;runImpact()
       runDigest=null;$('[data-run-apply]').disabled=true
     }catch(e){$('[data-run-state]').textContent=e.message}
   }
   async function load(){
     for(const n of ['source','compare','result'])$('[data-gap-'+n+']').textContent=''
-    runDigest=null;$('[data-run-apply]').disabled=true
+    runDigest=null;runView=null;$('[data-run-apply]').disabled=true
+    $('[data-run-summary]').replaceChildren();runImpact()
     evidenceRequest=null;$('[data-ev-save]').disabled=true
     negativeRequest=null;$('[data-neg-save]').disabled=true
     passDigest=null;$('[data-pass-prepare]').disabled=true
