@@ -94,6 +94,14 @@ class FakeBackend:
 
 
 class D(unittest.TestCase):
+    def test_idempotency_key_cannot_be_reused_for_other_payload(self):
+        self.s.edit("dr", "t", "x")
+        self.s.commit("dr", "k", self.b)
+        self.s.edit("dr", "t", "y")
+        with self.assertRaises(ValueError):
+            self.s.commit("dr", "k", self.b)
+        self.assertEqual(self.b.writes, 1)
+
     def setUp(self):
         self.s, self.b = g.DraftStore(), FakeBackend()
         self.s.create("dr", "T", "d1", {"t": "base"})

@@ -110,6 +110,7 @@ class DraftStore:
     def __init__(self):
         self.drafts = {}
         self.receipts = {}
+        self.receipt_requests = {}
 
     def create(self, draft_id, target_id, base_digest, fields):
         self.drafts[draft_id] = {"draftId": draft_id, "targetId": target_id, "baseDigest": base_digest,
@@ -151,8 +152,13 @@ class DraftStore:
         """backend.current(target) -> {'digest','fields'}; backend.write(target, fields, base) -> new digest.
         Returns state COMMITTED/CONFLICT/ERROR; a replayed key never writes twice."""
         d = self.drafts[draft_id]
+        if not isinstance(idem_key, str) or not idem_key:
+            raise ValueError("idempotency key required")
         if idem_key in self.receipts:
-            return self.receipts[idem_key]
+            prior_id, prior_fields = self.receipt_requests[idem_key]
+            if prior_id != draft_id or prior_fields != d["fields"]:
+                raise ValueError("idempotency key reused for a different request")
+            return copy.deepcopy(self.receipts[idem_key])
         cur = backend.current(d["targetId"])
         if cur["digest"] != d["baseDigest"]:
             d["state"] = "CONFLICT"
@@ -166,7 +172,8 @@ class DraftStore:
             return {"state": "ERROR", "error": str(exc), "retry": "query-commit-state-first"}
         d.update(baseDigest=new_digest, base=copy.deepcopy(d["fields"]), dirty=False, state="COMMITTED")
         self.receipts[idem_key] = {"state": "COMMITTED", "digest": new_digest}
-        return self.receipts[idem_key]
+        self.receipt_requests[idem_key] = (draft_id, copy.deepcopy(d["fields"]))
+        return copy.deepcopy(self.receipts[idem_key])
 
     def reapply(self, draft_id, current):
         """Explicit user action after conflict: keep local fields, rebase onto the current version."""
