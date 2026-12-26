@@ -43,6 +43,13 @@ def _assumptions(rs):
     return {tuple(r.get('assumptionRefs') or ()) for r in rs}
 
 
+def _bindings(rs):
+    # Preserve which expectation belongs to which condition and observable.
+    return {(frozenset(r['observableRefs']), r['phase'], r.get('conditionRef'),
+             frozenset(r.get('expected') or ()), frozenset(r.get('assumptionRefs') or ()),
+             r['classification']) for r in rs}
+
+
 def _relation(left, right):
     lo = {o for r in left for o in r['observableRefs']}
     ro = {o for r in right for o in r['observableRefs']}
@@ -51,6 +58,8 @@ def _relation(left, right):
     if {r['phase'] for r in left} != {r['phase'] for r in right}:
         return 'time_difference', 'phase'
     lc, rc = {r['classification'] for r in left}, {r['classification'] for r in right}
+    if (lc | rc) & {'incomplete_search', 'ambiguous'}:
+        return 'incomplete', 'classification'
     if lc == rc == {'not_applicable_candidate'}:
         return 'not_applicable_candidate', None
     if lc == rc == {'missing_candidate'}:
@@ -65,6 +74,8 @@ def _relation(left, right):
         return 'assumption_difference', 'assumptionRefs'
     if lc != rc:
         return 'finding_difference', 'classification'
+    if _bindings(left) != _bindings(right):
+        return 'finding_difference', 'record_bindings'
     return 'agreement_candidate', None
 
 
@@ -84,6 +95,7 @@ def compare_lanes(plan, left_records, right_records, *, independence_verified=Fa
         if not l or not r:
             diffs.append({'targetKey': key, 'relation': 'one_sided_finding',
                           'leftRefs': [x['id'] for x in l], 'rightRefs': [x['id'] for x in r],
+                          'leftEvidence': l, 'rightEvidence': r,
                           'unmatchedRefs': [x['id'] for x in l or r],
                           'limitations': ['other lane has no valid record; not filled from this lane']})
             continue
@@ -101,6 +113,7 @@ def compare_lanes(plan, left_records, right_records, *, independence_verified=Fa
             limits.append('independence_unverified')
         diffs.append({'targetKey': key, 'relation': relation,
                       'leftRefs': [x['id'] for x in l], 'rightRefs': [x['id'] for x in r],
+                      'leftEvidence': l, 'rightEvidence': r,
                       'unmatchedRefs': [], 'limitations': limits})
     extra = sorted((set(left) | set(right)) - set(targets))
     union = [x['id'] for lane in (left, right) for k in sorted(lane) for x in lane[k]]

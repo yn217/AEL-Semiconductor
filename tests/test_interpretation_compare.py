@@ -22,6 +22,21 @@ def rels(res):
 
 
 class CompareTest(unittest.TestCase):
+    def test_swapped_condition_bindings_are_not_agreement(self):
+        left = [rec('L1', conditionRef='full', expected=['reject']),
+                rec('L2', conditionRef='empty', expected=['accept'])]
+        right = [rec('R1', conditionRef='full', expected=['accept']),
+                 rec('R2', conditionRef='empty', expected=['reject'])]
+        diff = compare_lanes(PLAN, left, right)['diffs'][0]
+        self.assertEqual(diff['relation'], 'finding_difference')
+        self.assertEqual(diff['leftEvidence'], left)
+        self.assertEqual(diff['rightEvidence'], right)
+
+    def test_matching_ambiguous_records_remain_incomplete(self):
+        diff = compare_lanes(PLAN, [rec('L', classification='ambiguous')],
+                             [rec('R', classification='ambiguous')])['diffs'][0]
+        self.assertEqual(diff['relation'], 'incomplete')
+
     def test_agreement_is_candidate_only_and_unprocessed_kept(self):
         res = compare_lanes(PLAN, [rec('L1')], [rec('R1')])
         self.assertEqual(rels(res), {'T1': 'agreement_candidate'})
