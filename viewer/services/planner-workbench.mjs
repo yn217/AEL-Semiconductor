@@ -15,7 +15,11 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<select data-operation><option value="split">分割</option><option value="merge">統合</option></select> '+
     '<select data-reason-code><option>BUDGET_EXCEEDED</option><option>OUTPUT_TRUNCATED</option></select> '+
     '<label>担当 <input data-actor></label> <label>理由 <input data-reason></label> '+
-    '<button data-preview>差分を確認</button> <button data-save disabled>保存</button><pre data-diff></pre></details>'
+    '<button data-preview>差分を確認</button> <button data-save disabled>保存</button><pre data-diff></pre></details>'+
+    '<details><summary>予算・品質上限の再計画プレビュー</summary>'+
+    '<p>選択タスクの shard を新しい設定で試算します。品質評価は未実行です。</p>'+
+    '<textarea data-budget-options rows="10" style="width:100%"></textarea>'+
+    '<button data-budget-preview>割当差分を試算</button><pre data-budget-diff></pre></details>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -61,9 +65,16 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       $('[data-context]').textContent=data.detail?JSON.stringify(data.detail.supplementary.map(s=>
         ({...s,source:data.detail.sources[s.occurrenceId]})),null,2):''
       $('[data-budget]').textContent=data.detail?JSON.stringify({budget:data.detail.task.budget,
+        manifest:data.detail.task.budgetManifest,
         dependencies:data.detail.task.dependencies,diagnostics:data.detail.task.diagnostics,
         blockReason:data.detail.task.blockReason},null,2):JSON.stringify(m.diagnostics,null,2)
       shardDigest=data.detail?.shardDigest||null
+      if(data.detail?.budgetConfig){
+        const c=data.detail.budgetConfig
+        $('[data-budget-options]').value=JSON.stringify({profile:c.profile,limits:c.limits,reserves:c.reserves,
+          correction:c.correction,policy_revision:c.policyRevision},null,2)
+      }
+      $('[data-budget-preview]').disabled=!task||data.stale
     }catch(e){if(!controller.signal.aborted)$('[data-status]').textContent=e.message}
   }
   $('[data-status-filter]').onchange=()=>{offset=0;task=null;selection.clear();previewDigest=null;$('[data-save]').disabled=true;load()}
@@ -92,6 +103,17 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   }
   $('[data-preview]').onclick=()=>revise(false)
   $('[data-save]').onclick=()=>revise(true)
+  $('[data-budget-preview]').onclick=async()=>{
+    try{
+      const options=JSON.parse($('[data-budget-options]').value)
+      const res=await request('/api/v1/budget-preview',{method:'POST',headers:{'Content-Type':'application/json',
+        'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshot:snapshot.snapshotId,task,options})})
+      const body=await res.json()
+      if(!res.ok)throw Error(body.message||'試算できません')
+      $('[data-budget-diff]').textContent=JSON.stringify(body.data,null,2)
+    }catch(e){$('[data-budget-diff]').textContent=e.message}
+  }
   $('[data-close]').onclick=()=>dialog.close()
   dialog.onclose=()=>active?.abort()
   button.onclick=()=>{offset=0;task=null;selection.clear();previewDigest=null;$('[data-save]').disabled=true;dialog.showModal();load()}

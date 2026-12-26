@@ -16,3 +16,27 @@ python -m planner_workbench --scope-db .sael/coverage/source.sqlite3 --identity-
 `--policy`、`--model`、`--passes` は JSON ファイルを指定できます。
 モデル能力が不明なら保守的な上限を使用します。複数の独立 pass を指定した場合、
 既存結果に pass 別証跡がないため再確認が必要です。
+
+## SEC-010 予算と品質ポリシー
+
+各タスクに入力内訳、出力・推論予約、品質上限、profile/policy revision、
+推定方式、診断を持つ budget manifest を付与する。実測 usage がない場合は null のまま保持する。
+既定の profile は未確認の保守的な仮設定であり、実モデルの上限を示さない。
+分割前の上限には各 workload の品質上限の最小値を採用する。
+
+ローカルの承認履歴は次の CLI で管理できる。外部送信は行わない。
+
+```powershell
+python -m planner_budget --db .sael/budget-policy.sqlite3 show
+python -m planner_budget --db .sael/budget-policy.sqlite3 propose-profile profile-config.json
+python -m planner_budget --db .sael/budget-policy.sqlite3 approve PROPOSAL_ID --actor reviewer --reason "profile review"
+python -m planner_budget --db .sael/budget-policy.sqlite3 propose evidence.json --independent-reviewer reviewer
+python -m planner_budget --db .sael/budget-policy.sqlite3 rollback 1 --actor reviewer --reason "restore"
+```
+
+提案は承認まで適用されない。evidence は fingerprint、runs、evaluations、manifests を含む JSON。
+runs は profileId、profileRevision、workload、size、fingerprint と実行指標を持つ。
+evaluations は workload、size、fixtureId、recall、precision、mutationDetection、fingerprint を持つ。
+拡大には独立レビューと同一 fixture の品質比較が必要。実測 manifest のみ補正候補に使う。
+計画 CLI に --budget-policy-db を指定すると承認済み最新版を使用する。
+画面の予算プレビューは選択 shard の再計画のみで、品質評価や設定適用は行わない。

@@ -3,12 +3,15 @@ import argparse
 import hashlib
 import itertools
 import json
+import math
 from pathlib import Path
 import sqlite3
 
 import ai_task_planner as planner
 import extraction_perspectives as common
 import ip_perspective_packs as ip
+import planner_budget
+import token_budget
 from ip_perspective_view import build_page, binding
 from source_identity import manifest_digest
 from source_identity_import import structure_elements
@@ -81,9 +84,13 @@ def source_metadata(scope, identity, structures):
             else:
                 group = 'ELEMENT:' + oid
             available = bool(text) and kind not in ('UNKNOWN_REGION', 'FIGURE') and e.get('quality') != 'UNPARSED'
+            fmt = ('TABLE' if kind in ('TABLE_CELL', 'TABLE_ROW') else 'MATH' if kind == 'EQUATION'
+                   else 'SYSTEMVERILOG' if kind == 'CODE_BLOCK' else 'ENGLISH')
+            estimate = token_budget.estimate_tokens(text or '', fmt)
             by_occ[oid] = dict(occurrenceId=oid, order=order, groupId=group, elementType=kind,
                 status='available' if available else 'unavailable', blockedReason='SOURCE_CONTENT_UNAVAILABLE',
-                tokens=max(1, (len((text or '').encode('utf8')) + 2) // 3), version=doc['revisionId'],
+                tokens=max(1, estimate['tokens'] + estimate['errorBound']), tokenEstimate=estimate,
+                version=doc['revisionId'],
                 digest=digest, locator=e['locator'], requires=requires, documentId=doc['sourceId'])
     return by_occ, diagnostics
 
@@ -120,7 +127,7 @@ def obligations(scope, metadata, manifest, common_library, packs):
 
 
 def make_plan(scope, metadata, manifest, packs, library, *, policy=None, model=None,
-              completed=None, shard_size=64, diagnostics=(), passes=None):
+              completed=None, shard_size=64, diagnostics=(), passes=None, budget_config=None):
     if type(shard_size) is not int or not 1 <= shard_size <= 500:
         raise ValueError('invalid shard size')
     if passes and (not isinstance(passes, list) or any(not isinstance(p, dict) or
@@ -128,6 +135,9 @@ def make_plan(scope, metadata, manifest, packs, library, *, policy=None, model=N
             len({p['passId'] for p in passes}) != len(passes)):
         raise ValueError('invalid passes')
     completed = completed or set()
+    budget_config = budget_config or planner_budget.settings()
+    base_options = dict(policy=policy, model=model, passes=passes)
+    policy, model = planner_budget.planner_options(policy, model, budget_config)
     # Existing perspective ledgers do not distinguish independent passes.
     if passes and len(passes) > 1:
         completed = set()
@@ -147,7 +157,8 @@ def make_plan(scope, metadata, manifest, packs, library, *, policy=None, model=N
         fingerprint_hash.update(b'\n')
     fingerprint = planner.digest([scope['coverageScopeId'], scope['generation'], scope['snapshotId'],
         scope['profileId'], scope['decompositionDigest'], common.library_digest(library),
-        planner.digest(packs), manifest, policy, model, passes, shard_size, fingerprint_hash.hexdigest(), list(diagnostics),
+        planner.digest(packs), manifest, policy, model, passes, budget_config, shard_size,
+        fingerprint_hash.hexdigest(), list(diagnostics),
         planner.PLANNER_VERSION])
     meta = dict(planId='PLAN-' + fingerprint[:16], fingerprint=fingerprint, scopeId=scope['coverageScopeId'],
                 snapshotId=scope['snapshotId'], profileId=scope['profileId'], projectId=scope['projectId'],
@@ -183,7 +194,8 @@ def make_plan(scope, metadata, manifest, packs, library, *, policy=None, model=N
                 base = metadata.get(oid) or dict(occurrenceId=oid, status='unavailable', tokens=1,
                                                  blockedReason='SOURCE_UNAVAILABLE')
                 # Stable document order, including context outside the shard.
-                occ.append(dict(base, order=index))
+                factor = (budget_config.get('correction') or {}).get('input', 1)
+                occ.append(dict(base, order=index, rawTokens=base['tokens'], tokens=math.ceil(base['tokens'] * factor)))
             occ.sort(key=lambda o: (o.get('documentId', ''), metadata.get(o['occurrenceId'], {}).get('order', 0),
                                     o['occurrenceId']))
             for order, o in enumerate(occ):
@@ -207,7 +219,7 @@ def make_plan(scope, metadata, manifest, packs, library, *, policy=None, model=N
                     task['parentTaskId'] = task_ids[task['parentTaskId']]
                 task['planId'] = meta['planId']
             plan['planId'] = meta['planId']
-            plan['planDigest'] = planner.digest({k: v for k, v in plan.items() if k != 'planDigest'})
+            planner_budget.attach(plan, {o['occurrenceId']: o for o in occ}, budget_config)
             findings = planner.check_assignment(plan)
             if findings:
                 raise ValueError('shard assignment failed: ' + planner.canonical(findings[:3]))
@@ -216,7 +228,7 @@ def make_plan(scope, metadata, manifest, packs, library, *, policy=None, model=N
             for row in mapping.values():
                 row.setdefault('question', questions.get(row['perspectiveId']) if row['packId'] == 'COMMON'
                                else pack_questions.get((row['packId'], row['perspectiveId'])))
-            yield number, dict(plan=plan, obligationRefs=mapping,
+            yield number, dict(plan=plan, budgetConfig=budget_config, planningOptions=base_options, obligationRefs=mapping,
                                occurrenceRefs={o['occurrenceId']: o for o in occ})
     return meta, shards
 
@@ -357,6 +369,7 @@ def workbench_page(root, snapshot, profile, offset=0, limit=50, task_id=None, st
                 obligations.append(dict(**entry, reference=shard['obligationRefs'][key],
                                         sourceRef=entry['occurrenceId']))
             detail = dict(task=task, obligations=obligations, shardDigest=digest, sources=sources,
+                          budgetConfig=shard.get('budgetConfig'),
                           supplementary=task['supplementary'])
         stored = db.execute('SELECT COUNT(*) FROM shards').fetchone()[0]
         return dict(available=True, meta=meta, stale=stale, complete=stored == meta['shardCount'],
@@ -410,12 +423,60 @@ def edit_shard(shard, task_ids, operation, split_reason=None):
             t['childTaskIds'] = [rename.get(d, d) for d in t['childTaskIds']]
     if operation == 'merge':
         planner._link_dependencies(plan['tasks'], {o['occurrenceId']: o for o in occurrences})
+    if shard.get('budgetConfig'):
+        planner_budget.attach(plan, {o['occurrenceId']: o for o in occurrences}, shard['budgetConfig'])
+        if operation == 'merge' and any(t['status'] != 'PLANNED' for t in children):
+            raise ValueError('merged task exceeds token budget')
     plan['summary'] = planner._summary(plan['tasks'])
     plan['planDigest'] = planner.digest({k: v for k, v in plan.items() if k != 'planDigest'})
     findings = planner.check_assignment(plan)
     if findings:
         raise ValueError('edit failed assignment check: ' + planner.canonical(findings[:3]))
     return dict(previous=task_ids, children=[t['taskId'] for t in children], summary=plan['summary'])
+
+
+def budget_preview(root, snapshot, profile, task_id, options):
+    view = workbench_page(root, snapshot, profile, limit=1, task_id=task_id)
+    if not view.get('available') or view['stale']:
+        raise ValueError('plan is stale or unavailable')
+    if not isinstance(options, dict) or set(options) - {'profile', 'limits', 'reserves', 'correction', 'policy_revision'}:
+        raise ValueError('invalid budget options')
+    config = planner_budget.settings(**options)
+    path = Path(root) / '.sael' / 'coverage' / 'plans.sqlite3'
+    db = readonly(path)
+    try:
+        row = db.execute('SELECT shard FROM tasks WHERE id=?', (task_id,)).fetchone()
+        digest, body = db.execute('SELECT digest,body FROM shards WHERE number=?', row).fetchone()
+        shard = json.loads(body)
+        if planner.digest(shard) != digest:
+            raise ValueError('shard digest mismatch')
+        old = shard['plan']
+        opts = shard.get('planningOptions') or {}
+        policy, model = planner_budget.planner_options(opts.get('policy'), opts.get('model'), config)
+        factor = (config.get('correction') or {}).get('input', 1)
+        occ = [dict(o, tokens=math.ceil(o.get('rawTokens', o['tokens']) * factor))
+               for o in shard['occurrenceRefs'].values()]
+        inputs = dict(scopeId=old['scopeId'], projectId=old['projectId'], snapshotId=old['snapshotId'],
+                      profileId=old['profileId'], occurrences=occ, obligations=old['expected'],
+                      policy=policy, model=model, passes=opts.get('passes') or old['passes'])
+        new = planner.plan_tasks(inputs)
+        planner_budget.attach(new, {o['occurrenceId']: o for o in occ}, config)
+        def groups(plan):
+            result = {}
+            for task in plan['tasks']:
+                if task['status'] == 'SUPERSEDED':
+                    continue
+                keys = frozenset((e['occurrenceId'], e['perspectiveId']) for e in task['primary'])
+                for key in keys:
+                    result[(task['passId'], key)] = keys
+            return result
+        a, b = groups(old), groups(new)
+        changed = sum(a.get(k) != b.get(k) for k in a.keys() | b.keys())
+        return dict(shardDigest=digest, before=old['summary'], after=new['summary'],
+                    changedAssignments=changed, budgetConfig=config, qualityEvaluation='NOT_RUN',
+                    note='Preview only; create a new plan to apply a policy change.')
+    finally:
+        db.close()
 
 
 def revise(root, snapshot, profile, task_ids, operation, split_reason, actor, reason, expected_digest=None,
@@ -470,10 +531,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('scope-db', 'identity-db', 'structures', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
-    for name in ('ip-manifest', 'common-results', 'ip-results', 'policy', 'model', 'passes'):
+    for name in ('ip-manifest', 'common-results', 'ip-results', 'policy', 'model', 'passes', 'budget-profile',
+                 'quality-limits', 'reserves', 'correction'):
         parser.add_argument('--' + name, type=Path)
     parser.add_argument('--scope', required=True)
     parser.add_argument('--shard-size', type=int, default=64)
+    parser.add_argument('--budget-policy-revision', type=int, default=1)
+    parser.add_argument('--budget-policy-db', type=Path, help='Use the latest approved local budget policy')
     parser.add_argument('--write', action='store_true', help='Persist or resume the plan database')
     args = parser.parse_args()
     read_json = lambda path: json.loads(path.read_text(encoding='utf8')) if path else None
@@ -510,9 +574,23 @@ def main():
                 db.close()
         common.validate_library(library)
         completed = completed_results(scope, metadata, library, packs, manifest, args.common_results, args.ip_results)
+        if args.budget_policy_db:
+            if any((args.budget_profile, args.quality_limits, args.reserves, args.correction)) or args.budget_policy_revision != 1:
+                raise ValueError('policy database cannot be combined with budget overrides')
+            if not args.budget_policy_db.is_file():
+                raise ValueError('budget policy database not found')
+            store = planner_budget.PolicyStore(args.budget_policy_db)
+            try:
+                revision, approved = store.current()
+            finally:
+                store.close()
+            config = planner_budget.settings(**approved, policy_revision=revision)
+        else:
+            config = planner_budget.settings(read_json(args.budget_profile), read_json(args.quality_limits),
+                                             read_json(args.reserves), read_json(args.correction), args.budget_policy_revision)
         meta, shards = make_plan(scope, metadata, manifest, packs, library, policy=read_json(args.policy),
             model=read_json(args.model), passes=read_json(args.passes), completed=completed,
-            shard_size=args.shard_size, diagnostics=diagnostics)
+            shard_size=args.shard_size, diagnostics=diagnostics, budget_config=config)
         if args.write:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             meta['stored'] = persist(args.output, meta, shards)

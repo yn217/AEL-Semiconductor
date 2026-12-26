@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 
-from planner_workbench import make_plan, persist, readonly, workbench_page, revise
+from planner_workbench import make_plan, persist, readonly, workbench_page, revise, budget_preview
 from extraction_perspectives import common_library
 from ip_perspective_packs import load_packs
 
@@ -35,6 +35,8 @@ class PlannerWorkbenchTest(unittest.TestCase):
             self.assertTrue(view['stale'])
             self.assertTrue(view['detail']['obligations'])
             with patch('planner_workbench.workbench_page', return_value=dict(available=True, stale=False, complete=True)):
+                preview_budget = budget_preview(tmp, 'S', 'p', task, {'limits': {'SIMPLE_TEXT': 1000}})
+                self.assertEqual(preview_budget['qualityEvaluation'], 'NOT_RUN')
                 args = (tmp, 'S', 'p', [task], 'split', 'BUDGET_EXCEEDED', 'reviewer', 'smaller output',
                         view['detail']['shardDigest'])
                 preview = revise(*args)
