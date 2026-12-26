@@ -1731,6 +1731,21 @@ if(linkState.get('rev')===snapshot.snapshotId){
   if(['spec','right'].includes(linkState.get('pane')))maxPane=linkState.get('pane')
 }
 const visits=[], panes=['spec','rtl','verification'], historySourcePositions=new Map()
+// Restore the logical source positions before any initial render can start.
+// Startup performs asynchronous reads later in this module, during which
+// source loads may already run.
+let reloadPositions=null
+try{
+  const saved=JSON.parse(sessionStorage.getItem('sael.source-reload')||'null')
+  sessionStorage.removeItem('sael.source-reload')
+  if(performance.getEntriesByType('navigation')[0]?.type==='reload'&&
+    saved?.revision===snapshot.snapshotId&&saved.hash===location.hash){
+    reloadPositions=resumePanes(saved.positions)
+    for(const [id,p] of Object.entries(reloadPositions)){
+      if(p.art)historySourcePositions.set(id,{art:p.art,hash:p.hash,line:p.line,scroll:[p.x,p.offset]})
+    }
+  }
+}catch{}
 let guideReady=false
 const modeViews=new Map()
 const modeRequirements=new Map()
@@ -1835,6 +1850,41 @@ bindLazyButton(contextButton,async()=>{
     if(dialog.open)controller.update(contextForSelection())
   })
   contextButton.onclick=()=>{controller.update(contextForSelection());dialog.showModal()}
+},error=>{$('notice').textContent=error.message})
+const focusButton=document.createElement('button')
+focusButton.type='button';focusButton.textContent='比較根拠'
+contextButton.after(focusButton)
+bindLazyButton(focusButton,async()=>{
+  const {mountComparisonFocus,buildComparisonContext}=await import('../features/workflow/comparison-focus.mjs')
+  const dialog=document.createElement('dialog'),host=document.createElement('div')
+  dialog.setAttribute('aria-label','比較対象と判断根拠')
+  dialog.style.cssText='width:min(1000px,94vw);max-height:90vh;overflow:auto'
+  const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
+  dialog.append(host,close);document.body.append(dialog)
+  const jump=(anchor,ctx)=>{
+    if(!anchor?.span||ctx.snapshotId!==snapshot.snapshotId||ctx.profileId!==snapshot.profileId)return
+    dialog.close()
+    if(anchor.artifact&&db.get(anchor.artifact)?.artifactKind==='rtl')selectRightKind('rtl',true)
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:anchor.artifact,
+      hash:anchor.hash,span:anchor.span,search:true,relatedIds:[ctx.requirementId]}}))
+  }
+  const focus=mountComparisonFocus(host,{request:fetch,jumpEvidence:jump,jumpPair:(pair,ctx)=>jump(pair.rtl,ctx)})
+  function anchorView(a){
+    const file=a?.valid&&db.get(a.artifact)
+    return file?.hash&&a.snapshot?.span?{id:a.id,artifact:a.artifact,path:file.path,hash:file.hash,span:a.snapshot.span}:null
+  }
+  function update(){
+    if(current?.kind!=='Requirement')return focus.update(null)
+    const source=spec(current), traces=links(current.id,'implemented_by')
+    focus.update(buildComparisonContext({snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,
+      requirementId:current.id,instance:snapshot.instanceId,condition:current.applicability?.condition,
+      specAnchors:source.slice(0,2).map(anchorView).filter(Boolean),
+      traces:traces.slice(0,256),truncated:traces.length>256||source.length>2,
+      resolve:id=>{const a=db.get(id);return db.get(a?.artifact)?.artifactKind==='rtl'?anchorView(a):null}
+    }))
+  }
+  window.addEventListener('sael:requirement-change',()=>{if(dialog.open)update()})
+  focusButton.onclick=()=>{update();dialog.showModal()}
 },error=>{$('notice').textContent=error.message})
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId,instance:snapshot.instanceId},{
   positions(){
@@ -6173,21 +6223,9 @@ if(initial?.valid&&!initialLinked&&implementation(current).remoteId){
     if(response.ok)initialLinked=await response.json()
   }catch{}
 }
-// Only restore on reload for this exact URL and snapshot.
-// A copied URL starts at its explicit linked location.
-const navigationType=performance.getEntriesByType('navigation')[0]?.type
-let savedPositions=null
-try{
-  savedPositions=JSON.parse(sessionStorage.getItem('sael.source-reload')||'null')
-  sessionStorage.removeItem('sael.source-reload')
-}catch{}
-if(navigationType==='reload'&&savedPositions?.revision===snapshot.snapshotId&&savedPositions.hash===location.hash){
-  for(const [id,p] of Object.entries(resumePanes(savedPositions.positions))){
-    if(!p.art)continue
-    const position={art:p.art,hash:p.hash,line:p.line,scroll:[p.x,p.offset]}
-    historySourcePositions.set(id,position)
-    artifactTabs.restorePosition(position);specTabs.restorePosition(position)
-  }
+// Restore tab positions after the tab collections have been initialized.
+for(const p of historySourcePositions.values()){
+  artifactTabs.restorePosition(p);specTabs.restorePosition(p)
 }
 scheduleRender(artifactTabs.current||specTabs.current?undefined:initialSourceJump||(initialLinked?initial:undefined))
 

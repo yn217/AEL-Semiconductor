@@ -16,6 +16,8 @@ MOVED = {
     "engineering-workspaces.mjs": "components/engineering-workspaces.mjs",
     "engineering-context.mjs": "features/workflow/engineering-context.mjs",
     "engineering-context.css": "features/workflow/engineering-context.css",
+    "comparison-focus.mjs": "features/workflow/comparison-focus.mjs",
+    "comparison-focus.css": "features/workflow/comparison-focus.css",
     "scenario-contracts.mjs": "components/scenario-contracts.mjs",
     "selection-context.mjs": "state/selection-context.mjs",
     "status-badge.mjs": "components/status-badge.mjs",
