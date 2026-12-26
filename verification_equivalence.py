@@ -126,14 +126,18 @@ def _canon(value):
 
 
 def _normal(signature):
-    # docs/82 7.1: order-dependent arrays are never sorted; only ids are dropped from checks.
-    result = {}
-    for key in _SIGNATURE_KEYS:
-        value = signature.get(key)
-        if key == 'expectedChecks' and isinstance(value, list):
-            value = [_without_id(c) for c in value]
-        result[key] = value
-    return result
+    # Use the same canonical representation for indexing and comparison.
+    if not isinstance(signature, dict) or set(signature) - set(FIELDS) - {'id', 'reachabilityAssumptionRefs'}:
+        return None
+    normalized = normalize_signature({k: signature[k] for k in FIELDS if k in signature})
+    if normalized['status'] != 'ok':
+        return None
+    assumptions = signature.get('reachabilityAssumptionRefs')
+    if assumptions is not None and not isinstance(assumptions, list):
+        return None
+    if any(not isinstance(c, dict) for c in signature['expectedChecks']):
+        return None
+    return dict(normalized['canonical'], reachabilityAssumptionRefs=assumptions)
 
 
 def _without_id(check):
@@ -146,7 +150,10 @@ def _same_elements(x, y):
 
 
 def signature_hash(signature):
-    return hashlib.sha256(_canon(_normal(signature)).encode('utf-8')).hexdigest()
+    normalized = _normal(signature)
+    if normalized is None:
+        raise ValueError('invalid signature')
+    return hashlib.sha256(_canon(normalized).encode('utf-8')).hexdigest()
 
 
 def _check_key(check):
@@ -163,6 +170,21 @@ def _pair_checks(left, right):
                 rest_right.remove(b)
                 break
     return matched, rest_left, rest_right
+
+
+def _signature_checks(left, right, a, b):
+    """Compare canonical checks while retaining original checkpoint IDs for review."""
+    lc, rc = left['expectedChecks'], right['expectedChecks']
+    remaining = list(range(len(rc)))
+    matched, ul = [], []
+    for i, check in enumerate(a['expectedChecks']):
+        j = next((j for j in remaining if check == b['expectedChecks'][j]), None)
+        if j is None:
+            ul.append(lc[i])
+        else:
+            remaining.remove(j)
+            matched.append([lc[i].get('id'), rc[j].get('id')])
+    return matched, ul, [rc[j] for j in remaining]
 
 
 def _usable(result, snapshot_id, profile_id):
@@ -193,8 +215,10 @@ def classify(left, right, solver_results=None, snapshot_id=None):
         return dict(out, classification=classification, rationale=rationale, **extra)
 
     a, b = _normal(left), _normal(right)
+    if a is None or b is None:
+        return done('unknown', 'signature is incomplete or invalid')
     if _canon(a) == _canon(b):
-        matched, _, _ = _pair_checks(left.get('expectedChecks') or [], right.get('expectedChecks') or [])
+        matched, _, _ = _signature_checks(left, right, a, b)
         return done('exact', 'normalized signatures are identical', matchedCheckpointPairs=matched)
     for key, text in (('profileId', 'profile'), ('scopeRef', 'scope'), ('semanticVersion', 'semantic version'),
                       ('reachabilityAssumptionRefs', 'reachability assumptions')):
@@ -204,7 +228,7 @@ def classify(left, right, solver_results=None, snapshot_id=None):
         if a[key] != b[key]:
             return done('distinct', '%s differs (order-sensitive comparison)' % key)
 
-    matched, ul, ur = _pair_checks(left.get('expectedChecks') or [], right.get('expectedChecks') or [])
+    matched, ul, ur = _signature_checks(left, right, a, b)
     out.update(matchedCheckpointPairs=matched, unmatchedLeft=[c.get('id') for c in ul],
                unmatchedRight=[c.get('id') for c in ur])
     if ul or ur:
@@ -274,7 +298,7 @@ def build_hash_index(patterns):
     """Stage 1 index: signature_hash -> [pattern ids]. Patterns without a usable signature are skipped."""
     index = {}
     for p in patterns:
-        if normalize_signature({k: v for k, v in p.items() if k in FIELDS})['status'] != 'ok':
+        if _normal(p) is None:
             continue
         index.setdefault(signature_hash(p), []).append(p.get('id'))
     return index
@@ -308,7 +332,7 @@ def find_candidates(target, pool, solver_results=None, snapshot_id=None, observa
     review.state 'pending_review'; nothing here confirms it."""
     solver_results = solver_results or {}
     index = build_hash_index(pool)
-    target_ok = normalize_signature({k: v for k, v in target.items() if k in FIELDS})['status'] == 'ok'
+    target_ok = _normal(target) is not None
     exact_ids = set(index.get(signature_hash(target), [])) if target_ok else set()
     candidates, excluded = [], []
     for other in pool:
@@ -426,8 +450,38 @@ def new_catalog(pattern_ids):
                 aliases={}, replacements=[], history=[], legacyEvidence=[])
 
 
+def bind_merge(proposal, snapshot_id, signatures):
+    """Bind a proposal to the exact source versions and complete obligation inventory."""
+    if not isinstance(snapshot_id, str) or not snapshot_id or not isinstance(signatures, dict):
+        raise ValueError("Snapshot and signatures are required")
+    ids = [proposal["survivorId"], *proposal["sourceIds"]]
+    digests = {}
+    for pid in ids:
+        sig = signatures.get(pid)
+        if _normal(sig) is None or sig.get("profileId") != proposal["profileId"] or \
+                sig.get("semanticVersion") != proposal["semanticVersion"]:
+            raise ValueError("Signature missing or incompatible: " + pid)
+        digests[pid] = hashlib.sha256(_canon(sig).encode("utf-8")).hexdigest()
+    covered = {(m["sourceId"], m["sourceObligation"]) for m in proposal["obligationMap"]}
+    missing = [(pid, ref) for pid in proposal["sourceIds"]
+               for ref in signatures[pid]["obligationRefs"] if (pid, ref) not in covered]
+    survivor = signatures[proposal["survivorId"]]
+    checks = {c.get("id") for c in survivor["expectedChecks"]}
+    invalid = [dict(sourceId=m["sourceId"], reason="invalid obligation or survivor expectation")
+               for m in proposal["obligationMap"]
+               if m["sourceObligation"] not in signatures[m["sourceId"]]["obligationRefs"]
+               or m["survivorExpectation"] not in checks]
+    incompatible = [dict(sourceId=pid, reason="equivalence not established")
+                    for pid in proposal["sourceIds"]
+                    if classify(survivor, signatures[pid])["classification"] not in ("exact", "equivalence_candidate")]
+    return dict(proposal, snapshotId=snapshot_id, inputDigests=digests,
+                unresolved=[*proposal["unresolved"],
+                            *[dict(sourceId=p, obligationRef=r, reason="unmapped obligation") for p, r in missing],
+                            *invalid, *incompatible])
+
+
 def approve(proposal, catalog, approver, catalog_profile_id=None,
-            catalog_semantic_version=None):
+            catalog_semantic_version=None, *, current_snapshot_id=None, current_signatures=None):
     """Return (new_catalog, new_proposal). Raises ValueError on refusal."""
     if proposal.get("state") != "proposed":
         raise ValueError("Proposal is not pending")
@@ -438,6 +492,12 @@ def approve(proposal, catalog, approver, catalog_profile_id=None,
     if (catalog_profile_id != proposal["profileId"]
             or catalog_semantic_version != proposal["semanticVersion"]):
         raise ValueError("Profile or semantic version mismatch")
+    if "inputDigests" in proposal:
+        rebound = bind_merge(proposal, current_snapshot_id, current_signatures)
+        if current_snapshot_id != proposal["snapshotId"] or rebound["inputDigests"] != proposal["inputDigests"]:
+            raise ValueError("Snapshot or input digest changed")
+        if rebound["unresolved"]:
+            raise ValueError("Obligation mapping changed")
     patterns = catalog["patterns"]
     for pid in [proposal["survivorId"]] + proposal["sourceIds"]:
         if patterns.get(pid, {}).get("status") != "active":
