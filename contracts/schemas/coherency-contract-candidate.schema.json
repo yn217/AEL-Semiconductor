@@ -36,7 +36,7 @@
         "stateRefs": {"$ref": "#/$defs/idList"},
         "invariants": {"$ref": "#/$defs/opaqueList"},
         "transitions": {"$ref": "#/$defs/opaqueList"},
-        "orderingModelRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/unknown"}]}
+        "orderingModelRef": {"anyOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/unknown"}]}
       }
     },
     "LineState": {
@@ -52,7 +52,7 @@
         "anchorRefs": {"$ref": "#/$defs/idList"},
         "lineRef": {"$ref": "#/$defs/id"},
         "agentRef": {"$ref": "#/$defs/id"},
-        "stateRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/unknown"}]},
+        "stateRef": {"anyOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/unknown"}]},
         "owner": {"oneOf": [{"$ref": "#/$defs/id"}, {"type": "null"}]},
         "sharers": {"$ref": "#/$defs/idListOrUnknown"},
         "dirty": {"oneOf": [{"type": "boolean"}, {"$ref": "#/$defs/unknown"}]},
@@ -73,7 +73,7 @@
         "kind": {"$ref": "#/$defs/id"},
         "lineRef": {"$ref": "#/$defs/id"},
         "requesterRef": {"$ref": "#/$defs/id"},
-        "phase": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/unknown"}]},
+        "phase": {"anyOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/unknown"}]},
         "permissionEffects": {"oneOf": [{"$ref": "#/$defs/opaqueList"}, {"$ref": "#/$defs/unknown"}]},
         "dataSourceRule": {"oneOf": [{"type": "object"}, {"$ref": "#/$defs/unknown"}]}
       }

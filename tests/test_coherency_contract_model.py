@@ -52,6 +52,16 @@ class CoherencyContractTest(unittest.TestCase):
         self.assertEqual(sorted(r["unknown"]), ["$.lineStates[0].dirty", "$.litmus[0].allowedOutcomes",
                                                  "$.models[0].lineBytes"])
 
+    def test_unknown_id_fields_are_valid_and_reported(self):
+        d = doc()
+        d["models"][0]["orderingModelRef"] = "unknown"
+        d["lineStates"][0]["stateRef"] = "unknown"
+        d["operations"][0]["phase"] = "unknown"
+        result = model_loader.load_coherency_candidate(d)
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(sorted(result["unknown"]), ["$.lineStates[0].stateRef", "$.models[0].orderingModelRef",
+                                                     "$.operations[0].phase"])
+
     def test_missing_required_field_rejected(self):
         for section, key in (("models", "orderingModelRef"), ("lineStates", "sharers"),
                              ("operations", "dataSourceRule"), ("litmus", "assumptions")):

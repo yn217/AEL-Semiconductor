@@ -21,6 +21,28 @@ def by_inv(results):
 
 
 class Coherency(unittest.TestCase):
+    def test_candidate_owner_refs_and_duplicate_observations(self):
+        m = dict(MODEL, invariants=[dict(id="O", kind="single_owner", adopted=True),
+                                  dict(id="D", kind="dirty_requires_owner", adopted=True)])
+        rows = [dict(lineRef="L", agentRef="a", owner="a", dirty=True),
+                dict(lineRef="L", agentRef="b", owner="a", dirty=False)]
+        self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "pass", "D": "pass"})
+        rows[1].update(owner="b", dirty=True)
+        self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "violation", "D": "pass"})
+        rows[1].update(owner="a")
+        self.assertEqual(by_inv(coh.check_invariants(m, rows))["D"], "violation")
+        rows[1].update(dirty="unknown")
+        self.assertEqual(by_inv(coh.check_invariants(m, rows))["D"], "unknown")
+        writer = dict(lineRef="L", agentRef="a", stateRef="A")
+        self.assertEqual(coh.check_invariants(MODEL, [writer, writer])[0]["status"], "pass")
+
+    def test_analysis_preserves_iterable_records_across_checks(self):
+        row = dict(lineRef="L", agentRef="a", transientRefs=["T"], sharers=[])
+        op = dict(kind="snoop", lineRef="L", phase="req", snoopResponse="bad")
+        result = coh.analyze(dict(MODEL, transientStates=[], snoopResponses=[]), iter([row]), iter([op]))
+        self.assertEqual(codes(result["lineCoherence"]["declarations"]),
+                         ["TRANSIENT_UNDEFINED", "SNOOP_RESPONSE_UNDEFINED"])
+
     def test_model_ok_and_unknowns(self):
         self.assertEqual(codes(coh.check_model(MODEL)), ["PERMISSION_UNKNOWN"])
         self.assertIn("PROTOCOL_UNKNOWN", codes(coh.check_model(dict(MODEL, protocolRef=None))))

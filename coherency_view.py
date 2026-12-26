@@ -9,7 +9,7 @@ def _unknown(reason, **extra):
 
 
 def _stale(rec, snapshot, profile):
-    return rec.get("snapshot") != snapshot or rec.get("profile") != profile
+    return rec.get("snapshotId", rec.get("snapshot")) != snapshot or rec.get("profileId", rec.get("profile")) != profile
 
 
 def _field(rec, key):
@@ -68,8 +68,10 @@ def litmus_results(litmus, observed, snapshot, profile):
     """Classify observed outcomes against the spec's allowed/forbidden sets; unlisted outcomes stay unknown."""
     if _stale(litmus, snapshot, profile):
         return [_unknown("stale_snapshot_or_profile", litmusId=litmus.get("id"))]
-    allowed = {_key(o) for o in litmus.get("allowedOutcomes") or []}
-    forbidden = {_key(o) for o in litmus.get("forbiddenOutcomes") or []}
+    allowed_values = litmus.get("allowedOutcomes", [])
+    forbidden_values = litmus.get("forbiddenOutcomes", [])
+    allowed = {_key(o) for o in allowed_values} if isinstance(allowed_values, list) else set()
+    forbidden = {_key(o) for o in forbidden_values} if isinstance(forbidden_values, list) else set()
     if not allowed and not forbidden:
         return [_unknown("expectation_undefined", litmusId=litmus.get("id"))]
     rows = []
@@ -80,7 +82,9 @@ def litmus_results(litmus, observed, snapshot, profile):
             rows.append(dict(base, **_unknown("stale_snapshot_or_profile")))
             continue
         k = _key(obs.get("outcome"))
-        verdict = coherency_contract.judge_outcome(dict(allowedOutcomes=sorted(allowed), forbiddenOutcomes=sorted(forbidden)), k)
+        verdict = coherency_contract.judge_outcome(
+            dict(allowedOutcomes=sorted(allowed) if isinstance(allowed_values, list) else "unknown",
+                 forbiddenOutcomes=sorted(forbidden) if isinstance(forbidden_values, list) else "unknown"), k)
         if verdict["status"] == coherency_contract.UNDEFINED:
             rows.append(dict(base, **_unknown("spec_conflict")))
         elif verdict["status"] == coherency_contract.VIOLATION:
@@ -111,5 +115,5 @@ def read_view(snapshot_id, profile_id, records):
                            results=litmus_results(lit, mine, snapshot_id, profile_id)))
     return dict(snapshotId=snapshot_id, profileId=profile_id, status="ok", reason=None,
                 lines=line_state_table(of("LineState"), snapshot_id, profile_id),
-                timeline=agent_timeline([dict(r, kind=r.get("operationKind")) for r in of("CoherenceOperation")],
+                timeline=agent_timeline([dict(r, kind=r.get("operationKind", r.get("operationKindRef"))) for r in of("CoherenceOperation")],
                                         snapshot_id, profile_id), litmus=litmus)

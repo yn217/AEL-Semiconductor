@@ -32,6 +32,8 @@ def check_model(model):
         findings.append(dict(code="ORDERING_MODEL_UNKNOWN"))
     seen = set()
     for state in model.get("stateRefs", []):
+        if isinstance(state, str):
+            state = dict(id=state)
         sid = state.get("id")
         if sid in seen:
             findings.append(dict(code="DUPLICATE_STATE", **_label(state)))
@@ -48,6 +50,8 @@ def check_model(model):
 
 def _perm(model, state_ref):
     for state in model.get("stateRefs", []):
+        if isinstance(state, str):
+            continue  # An ID alone does not establish a permission.
         if state.get("id") == state_ref:
             return state.get("permission")
     return None
@@ -80,27 +84,38 @@ def _check_line(model, inv, line, rows):
     kind = inv["kind"]
     if kind == "single_writer":
         perms = [_perm(model, r.get("stateRef")) for r in rows]
-        writers = [r.get("agentRef") for r, p in zip(rows, perms) if p == "write"]
+        writers = sorted({r.get("agentRef") for r, p in zip(rows, perms) if p == "write" and r.get("agentRef")})
         if len(writers) >= 2:
             return _one(inv, VIOLATION, lineRef=line, agents=writers)
-        if any(p is None for p in perms):
+        if any(p not in PERMISSIONS for p in perms) or any(not r.get("agentRef") for r in rows):
             return _one(inv, UNKNOWN, lineRef=line, reason="permission unknown")
         return _one(inv, PASS, lineRef=line)
     if kind == "single_owner":
-        owners = [r.get("agentRef") for r in rows if r.get("owner") is True]
+        owners = sorted({owner for r in rows if (owner := _owner_ref(r)) is not None})
         if len(owners) >= 2:
             return _one(inv, VIOLATION, lineRef=line, agents=owners)
-        if any(r.get("owner") is None for r in rows):
+        if any(r.get("owner") is None or r.get("owner") == "unknown" for r in rows):
             return _one(inv, UNKNOWN, lineRef=line, reason="owner unknown")
         return _one(inv, PASS, lineRef=line)
-    if any(r.get("dirty") is None for r in rows):
+    if any(type(r.get("dirty")) is not bool for r in rows):
         return _one(inv, UNKNOWN, lineRef=line, reason="dirty unknown")
-    dirty_nonowner = [r.get("agentRef") for r in rows if r["dirty"] and r.get("owner") is False]
+    dirty_nonowner = [r.get("agentRef") for r in rows if r["dirty"] and
+                      (r.get("owner") is False or (_owner_ref(r) is not None and _owner_ref(r) != r.get("agentRef")))]
     if dirty_nonowner:
         return _one(inv, VIOLATION, lineRef=line, agents=dirty_nonowner)
-    if any(r["dirty"] and r.get("owner") is None for r in rows):
+    if any(r["dirty"] and (r.get("owner") is None or r.get("owner") == "unknown") for r in rows):
         return _one(inv, UNKNOWN, lineRef=line, reason="owner unknown")
     return _one(inv, PASS, lineRef=line)
+
+
+def _owner_ref(row):
+    """Candidate records name the owner agent; older analysis inputs use a per-row boolean."""
+    owner = row.get("owner")
+    if owner is True:
+        return row.get("agentRef")
+    if isinstance(owner, str) and owner and owner != "unknown":
+        return owner
+    return None
 
 
 def check_operation(model, op, state_ref=None):
@@ -196,10 +211,13 @@ def check_barrier(barrier):
 
 def judge_outcome(litmus, outcome):
     """Memory ordering scope. An outcome in neither list is unknown; the memory model never fills it in."""
-    allowed = outcome in litmus.get("allowedOutcomes", [])
-    forbidden = outcome in litmus.get("forbiddenOutcomes", [])
+    allowed_values, forbidden_values = litmus.get("allowedOutcomes", []), litmus.get("forbiddenOutcomes", [])
+    allowed = isinstance(allowed_values, list) and outcome in allowed_values
+    forbidden = isinstance(forbidden_values, list) and outcome in forbidden_values
     if allowed and forbidden:
         return dict(status=UNDEFINED, reason="listed as both allowed and forbidden")
+    if not isinstance(allowed_values, list) or not isinstance(forbidden_values, list):
+        return dict(status=UNKNOWN, reason="outcome rules incomplete")
     if forbidden:
         return dict(status=VIOLATION)
     if allowed:
@@ -209,10 +227,11 @@ def judge_outcome(litmus, outcome):
 
 def analyze(model, line_states=(), operations=(), litmus=None, outcomes=()):
     """Separate line-coherence and memory-ordering results; neither feeds the other."""
-    line = dict(model=check_model(model), invariants=check_invariants(model, list(line_states)),
+    line_states, operations = list(line_states), list(operations)
+    line = dict(model=check_model(model), invariants=check_invariants(model, line_states),
                 operations=[f for op in operations for f in check_operation(model, op, op.get("stateRef"))],
                 conflicts=same_line_conflicts(list(operations)),
-                declarations=check_line_declarations(model, list(line_states))
+                declarations=check_line_declarations(model, line_states)
                 + [f for op in operations for f in check_snoop_response(model, op)])
     if litmus is None:
         ordering = dict(status=UNKNOWN, barriers=[], outcomes=[])

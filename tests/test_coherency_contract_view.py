@@ -13,6 +13,13 @@ S = dict(snapshot="s1", profile="p")
 
 
 class ViewTests(unittest.TestCase):
+    def test_candidate_version_fields_and_unknown_outcome_rules(self):
+        rec = dict(id="a", lineRef="L", agentRef="A", snapshotId="s1", profileId="p", dirty=True)
+        self.assertEqual(cv.line_state_table([rec], "s1", "p")[0]["rows"][0]["status"], "observed")
+        lit = dict(id="LT", snapshotId="s1", profileId="p", allowedOutcomes=[dict(r=1)], forbiddenOutcomes="unknown")
+        obs = dict(id="o", snapshotId="s1", profileId="p", outcome=dict(r=1))
+        self.assertEqual(cv.litmus_results(lit, [obs], "s1", "p")[0]["status"], "unknown")
+
     def test_lines_not_merged(self):
         t = cv.line_state_table([dict(id="a", lineRef="L0", agentRef="A0", stateRef="M", **S),
                                  dict(id="b", lineRef="L1", agentRef="A1", stateRef="M", **S)], "s1", "p")
