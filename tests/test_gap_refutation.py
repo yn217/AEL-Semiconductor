@@ -59,6 +59,11 @@ class GapRefutation(unittest.TestCase):
     def test_empty_scope_and_bound_not_pass(self):
         self.assertEqual(refute(obligation(excluded=all12()), [])["verdict"], "scope_empty")
         self.assertEqual(refute(obligation(), [], bound=3)["verdict"], "unknown")
+        huge = obligation()
+        huge["variables"] = {str(i): [0, 1] for i in range(60)}
+        result = refute(huge, [], bound=100)
+        self.assertEqual(result["scope"]["size"], 2**60)
+        self.assertEqual(result["solverStatus"], "unknown")
 
 
 if __name__ == "__main__":

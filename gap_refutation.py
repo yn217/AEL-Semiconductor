@@ -4,6 +4,7 @@ Computes E and C minus the union of approved checkpoint regions H. Results are
 refutation candidates only; they never prove completeness or approve anything.
 """
 from itertools import product
+from math import prod
 
 ENGINE_VERSION = "gap-refutation-0.1"
 
@@ -16,10 +17,13 @@ def refute(obligation, checkpoints, *, bound=10000):
     """obligation: id, variables{name:[values]}, excluded[assignments], expectations{"a|b": expected|None},
     requiredCheckpoint{observable, phase}, sourceRefs. checkpoint: id, status, observable, phase, assignments."""
     variables = sorted(obligation["variables"])
-    space = [dict(zip(variables, vals)) for vals in product(*(obligation["variables"][v] for v in variables))]
-    if len(space) > bound:
+    if type(bound) is not int or bound < 0:
+        raise ValueError("nonnegative integer bound required")
+    size = prod(len(obligation["variables"][v]) for v in variables)
+    if size > bound:
         return dict(obligationRef=obligation["id"], solverStatus="unknown", verdict="unknown",
-                    witnesses=[], queue=[], limitations=["bound_exceeded"], scope=dict(bound=bound, size=len(space)))
+                    witnesses=[], queue=[], limitations=["bound_exceeded"], scope=dict(bound=bound, size=size))
+    space = (dict(zip(variables, vals)) for vals in product(*(obligation["variables"][v] for v in variables)))
     excluded = {_key(a, variables) for a in obligation.get("excluded", [])}
     legal = [a for a in space if _key(a, variables) not in excluded]
     if not legal:
