@@ -5,17 +5,20 @@ const PREFIX={stimulus:'ST',expected:'CP'}
 
 const clone=v=>structuredClone(v)
 
-function issueId(draft,list){
-  const used=new Set([...draft.stimulus,...draft.expected].map(r=>r.id))
+function issueId(session,list){
+  const used=new Set(session.issued)
   const re=new RegExp('^'+PREFIX[list]+'-(\\d+)$')
   let n=Math.max(0,...[...used].map(i=>re.exec(i)).filter(Boolean).map(m=>Number(m[1])))+1
   while(used.has(`${PREFIX[list]}-${String(n).padStart(2,'0')}`))n++
-  return `${PREFIX[list]}-${String(n).padStart(2,'0')}`
+  const id=`${PREFIX[list]}-${String(n).padStart(2,'0')}`
+  session.issued.push(id)
+  return id
 }
 
 export function createEditorSession(pattern,{revision=null,origin=null}={}){
   if(!pattern||pattern.kind!=='VerificationPattern')throw Error('検証パタンではありません。')
-  return {base:clone(pattern),draft:clone(pattern),revision,origin,selected:null,log:[]}
+  return {base:clone(pattern),draft:clone(pattern),revision,origin,selected:null,log:[],
+    issued:[...pattern.stimulus,...pattern.expected].map(r=>r.id)}
 }
 
 function locate(session,sel=session.selected){
@@ -53,7 +56,7 @@ export const ROW_OPERATIONS={
       if(!session.draft.stimulus.some(s=>s.id===ref))return fail('stimulus-required')
       row={stimulusRef:ref,expected:'TBD',observables:[],obligationRefs:[]}
     }
-    row.id=issueId(session.draft,list)
+    row.id=issueId(session,list)
     const at=locate(session)
     rows.splice(at?at.i+1:rows.length,0,row)
     session.selected={kind,id:row.id}
@@ -63,7 +66,7 @@ export const ROW_OPERATIONS={
     const at=locate(session)
     if(!at)return fail('no-selection')
     const copy=clone(at.rows[at.i])
-    copy.id=issueId(session.draft,at.list)
+    copy.id=issueId(session,at.list)
     at.rows.splice(at.i+1,0,copy)
     session.selected={kind:session.selected.kind,id:copy.id}
     return {ok:true,id:copy.id}

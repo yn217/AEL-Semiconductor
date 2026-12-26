@@ -2331,6 +2331,14 @@ bindLazyButton(signoffButton,async()=>{
   const {setupVerificationSignoff}=await import('../features/verification-plan/verification-signoff.mjs')
   setupVerificationSignoff(signoffButton,{request:fetch,snapshot})
 },error=>{$('notice').textContent=error.message})
+const patternWorkbenchButton=document.createElement('button')
+patternWorkbenchButton.textContent='検証パタン作成'
+signoffButton.after(patternWorkbenchButton)
+bindLazyButton(patternWorkbenchButton,async()=>{
+  const {setupPatternWorkbench}=await import('../features/verification-plan/pattern-editor.mjs')
+  setupPatternWorkbench(patternWorkbenchButton,{records,profileId:snapshot.profileId,onAnchor:id=>
+    window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
+},error=>{$('notice').textContent=error.message})
 $('decision-preview-open').hidden=!snapshot.decisionPreview
 bindLazyButton($('decision-preview-open'),async()=>{
   const {setupDecisionPreview}=await import('../features/decision-table/decision-preview.mjs')
@@ -5580,6 +5588,13 @@ $('swap').onclick=()=>{swapped=!swapped;render()}
   window.saelMultiPane=mountMultiPanePanel({document,root:$('multi-pane-panel'),
     workspace:createWorkspace({context,panes:[
       {id:'L',tabs:[tab('spec')],activeTab:key('spec')},{id:'R',tabs:[tab('right')],activeTab:key('right')}]}),
+    onChange:(op,args)=>{
+      const side=(args[0]==='L')!==swapped?'spec':'right'
+      if(op==='swap'){swapped=!swapped;render()}
+      else if(op==='maximize'){maxPane=side;render()}
+      else if(op==='restore'){maxPane=null;render()}
+      else if(op==='follow'&&side==='right'&&follow!==args[1])$('follow').click()
+    },
     available:entry=>entry?.snapshotId===snapshot.snapshotId&&entry?.profileId===snapshot.profileId,
     openCurrent:()=>{$('notice').textContent='現行版 '+snapshot.snapshotId+' を表示しています'}})
 }
