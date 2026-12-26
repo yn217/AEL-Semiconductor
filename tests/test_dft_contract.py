@@ -106,6 +106,14 @@ def codes(f):
 
 
 class DftGui(unittest.TestCase):
+    def test_duplicate_or_unpinned_report_cannot_pass(self):
+        row = dict(testRef="T-A", result="pass", profile="p1", snapshot="s1")
+        duplicate = dft.external_report(TESTS, dict(results=[row, row]), "p1", "s1")
+        self.assertEqual(duplicate["rows"][0]["result"], "unknown")
+        self.assertIn("REPORT_DUPLICATE_RESULT", codes(duplicate["findings"]))
+        unpinned = dft.external_report(TESTS, dict(results=[dict(testRef="T-A", result="pass")]), None, None)
+        self.assertEqual(unpinned["rows"][0]["result"], "unknown")
+
     def test_d01_unassigned_memory(self):
         r = dft.memory_assignment(MEMS, TESTS)
         self.assertEqual([x["status"] for x in r["rows"]], ["assigned", "unassigned"])

@@ -280,15 +280,32 @@ def memory_assignment(memories, tests):
 def external_report(tests, report, profile, snapshot):
     """Compare an external DFT report with the plan. Stale/mismatched evidence is never current; absent = notRun."""
     findings, rows = [], []
-    results = {r.get("testRef"): r for r in (report or {}).get("results", [])}
+    results, duplicate = {}, set()
+    entries = (report or {}).get("results", [])
+    if not isinstance(entries, list):
+        raise ValueError("report results must be a list")
+    for r in entries:
+        if not isinstance(r, dict) or not isinstance(r.get("testRef"), str) or not r["testRef"]:
+            findings.append(dict(code="REPORT_TEST_REF_UNKNOWN"))
+            continue
+        ref = r["testRef"]
+        if ref in results:
+            duplicate.add(ref)
+            findings.append(dict(code="REPORT_DUPLICATE_RESULT", testRef=ref))
+        results[ref] = r
     for test in tests:
         res = results.get(test.get("id"))
         row = dict(_label(test), memoryRef=test.get("memoryRef"))
-        if res is None:
+        if test.get("id") in duplicate:
+            row["result"] = "unknown"
+        elif res is None:
             row["result"] = "notRun"
         elif res.get("result") not in RESULTS:
             row["result"] = "unknown"
             findings.append(dict(code="REPORT_RESULT_UNKNOWN", **_label(test)))
+        elif not profile or not snapshot or not res.get("profile") or not res.get("snapshot"):
+            row["result"] = "unknown"
+            findings.append(dict(code="REPORT_SCOPE_UNKNOWN", **_label(test)))
         elif res.get("profile") != profile or res.get("snapshot") != snapshot:
             row["result"] = "stale"
             row["reportedResult"] = res["result"]
