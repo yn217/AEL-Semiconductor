@@ -2,6 +2,17 @@ import assert from 'node:assert/strict'
 import {createSelectionContext} from '../viewer/state/selection-context.mjs'
 
 const state=createSelectionContext({project:'P',profile:'F',revisionId:'S'})
+const left={snapshotId:'S',profileId:'F',instanceId:'top.a',domain:'clk_a'}
+const right={snapshotId:'S2',profileId:'G',instanceId:'top.b',domain:'clk_b'}
+const beforeCompare=state.begin('compare')
+assert.throws(()=>state.compare(left,{...right,domain:''}),/endpoint/)
+const pair=state.compare(left,right).comparison
+assert.equal(pair.right.instanceId,'top.b')
+assert.equal(state.accepts(beforeCompare),false)
+const compareTicket=state.begin('compare',{scope:'read'})
+state.compare(left,{...right,instanceId:'top.c'})
+assert.equal(state.finish(compareTicket,'ok','old'),false)
+assert.equal(state.clearComparison().comparison,null)
 state.select('Requirement','A')
 const a=state.begin('source',{scope:'read',range:[1,2],analysis:'v1'})
 const b=state.begin('other',{scope:'read',target:'B'})

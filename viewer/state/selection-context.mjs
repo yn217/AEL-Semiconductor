@@ -1,7 +1,7 @@
 // Shared identity and request fencing for the active workspace selection.
 export function createSelectionContext(project){
   let base=Object.freeze({...project})
-  let primary=null,mode='rtl',revision=0,panes=Object.freeze({}),accessRevoked=false
+  let primary=null,mode='rtl',revision=0,panes=Object.freeze({}),comparison=null,accessRevoked=false
   const lanes=new Map(), views=new Map(), cache=new Map(), revoked=new Set()
   const limit=32, statuses=new Set(['ok','partial','empty','unanalyzed','failed','cancelled','expired'])
   function stop(lane){
@@ -12,15 +12,31 @@ export function createSelectionContext(project){
   function queryKey(options){
     const range=options.range==null?null:JSON.stringify(options.range)
     return JSON.stringify([base.project,base.revisionId,base.profile,options.instance??base.instance??null,
-      options.target??primary?.id??null,range,options.analysis??null,options.scope??null])
+      options.target??primary?.id??null,range,options.analysis??null,options.scope??null,
+      base.snapshotId??null,base.domain??null,comparison])
   }
   function put(key,value){
     cache.delete(key);cache.set(key,value)
     while(cache.size>limit)cache.delete(cache.keys().next().value)
   }
-  function value(){return Object.freeze({...base,primary,mode,revision,panes})}
+  function value(){return Object.freeze({...base,primary,mode,revision,panes,comparison})}
   return {
     value,
+    compare(left,right){
+      const endpoint=e=>{
+        const fields=['snapshotId','profileId','instanceId','domain']
+        if(!e||fields.some(k=>typeof e[k]!=='string'||!e[k].trim()))
+          throw Error('Complete comparison endpoint required')
+        return Object.freeze(Object.fromEntries(fields.map(k=>[k,e[k]])))
+      }
+      const next=Object.freeze({left:endpoint(left),right:endpoint(right)})
+      if(JSON.stringify(next)!==JSON.stringify(comparison)){comparison=next;revision++;reset();cache.clear()}
+      return value()
+    },
+    clearComparison(){
+      if(comparison){comparison=null;revision++;reset();cache.clear()}
+      return value()
+    },
     select(kind,id){
       primary=id?Object.freeze({kind,id}):null
       panes=Object.freeze({})
@@ -41,7 +57,7 @@ export function createSelectionContext(project){
     },
     context(next){
       // A different backend identity invalidates every outstanding response and cached value.
-      reset();cache.clear();base=Object.freeze({...next});primary=null;panes=Object.freeze({});revision++
+      reset();cache.clear();base=Object.freeze({...next});primary=null;panes=Object.freeze({});comparison=null;revision++
       return value()
     },
     begin(lane,options={}){
@@ -75,7 +91,7 @@ export function createSelectionContext(project){
       // Revoke both pending requests and previously displayed/cached data.
       if(scope===undefined){
         accessRevoked=true
-        reset();cache.clear();primary=null;panes=Object.freeze({});revision++
+        reset();cache.clear();primary=null;panes=Object.freeze({});comparison=null;revision++
         return value()
       }
       revoked.add(scope)
