@@ -68,6 +68,17 @@ class GapQuestionsTest(unittest.TestCase):
         f = classify(PROBE, [rule('A', 1), rule('B', 0, applicable=False)], search_complete=True)
         self.assertEqual(f['classification'], 'defined_direct')
 
+    def test_unverified_and_cyclic_priorities_withhold_expectation(self):
+        f = classify(PROBE, [rule('A', 1, approved='false')], search_complete=True)
+        self.assertIsNone(f['expected'])
+        f = classify(PROBE, [rule('A', 1, explicitPriority='B'),
+                             rule('B', 0, explicitPriority='A')], search_complete=True)
+        self.assertEqual(f['classification'], 'conflict_candidate')
+        self.assertIsNone(f['expected'])
+        f = classify(PROBE, [rule('A', 1)], search_complete=True,
+                     interpretations=[{'id': 'B', 'expected': 0}])
+        self.assertEqual(f['classification'], 'ambiguous')
+
 
 if __name__ == '__main__':
     unittest.main()

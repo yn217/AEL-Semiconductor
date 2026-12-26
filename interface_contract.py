@@ -54,11 +54,13 @@ def _check_width(b, p, c, adapters):
     ref = b.get("adapterRef")
     if ref and ref in adapters:
         spec = adapters[ref] if isinstance(adapters, dict) else None
-        if isinstance(adapters, dict):
-            missing = [f for f in ADAPTER_FIELDS if not (spec or {}).get(f)]
-            if missing:
-                return _finding(b, "width", MISMATCH, "width_adapter_contract_incomplete",
-                                adapterRef=ref, missing=missing, producerWidth=pw, consumerWidth=cw)
+        if not isinstance(spec, dict):
+            return _finding(b, "width", UNKNOWN, "width_adapter_contract_unavailable",
+                            adapterRef=ref, producerWidth=pw, consumerWidth=cw)
+        missing = [f for f in ADAPTER_FIELDS if not spec.get(f)]
+        if missing:
+            return _finding(b, "width", MISMATCH, "width_adapter_contract_incomplete",
+                            adapterRef=ref, missing=missing, producerWidth=pw, consumerWidth=cw)
         return _finding(b, "width", OK, "width_conversion_contract", adapterRef=ref,
                         producerWidth=pw, consumerWidth=cw)
     reason = "adapter_not_found" if ref else "width_conversion_contract_missing"

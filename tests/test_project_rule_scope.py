@@ -67,5 +67,12 @@ class Resolve(unittest.TestCase):
             prs.waiver_state(w, s, "2030-01-01T00:00:00")
 
 
+class MissingEvidenceTest(unittest.TestCase):
+    def test_missing_identity_and_truthy_approvals_do_not_pass(self):
+        self.assertEqual(prs.freshness({}, {})["freshness"], "stale")
+        self.assertEqual(prs.waiver_state({"approved": "false"}, {}, NOW), "none")
+        self.assertEqual(prs.check_override(False, "a", "a", "false", True), "override_unapproved")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -29,7 +29,7 @@ def classify(probe, rules, inspected_refs, searched_version):
             raise ValueError("Evidence origin not allowed: " + str(rule["origin"]))
     missing = sorted(set(probe["requiredSourceRefs"]) - set(inspected_refs))
     same = [r for r in rules if (r["observableRef"], r["phase"]) == (probe["observableRef"], probe["phase"])]
-    undecided = [r["id"] for r in same if r["applies"] is None]
+    undecided = [r["id"] for r in same if r.get("applies") is not True and r.get("applies") is not False]
     applicable = [r for r in same if r["applies"] is True]
     expected = sorted({r["expected"] for r in applicable})
     if missing or undecided:

@@ -22,15 +22,15 @@ def check_override(locked, parent_digest, override_parent_digest, approved, subs
         return "override_locked"
     if parent_digest != override_parent_digest:
         return "override_parent_mismatch"
-    if not approved:
+    if approved is not True:
         return "override_unapproved"
-    if not subset:
+    if subset is not True:
         return "override_scope_unproven"
     return "override_adopted"
 
 
 def waiver_state(waiver, scope, checked_at):
-    if not waiver or not waiver.get("approved"):
+    if not waiver or waiver.get("approved") is not True:
         return "none"
     if waiver.get("scope") != scope:
         return "scope_mismatch"
@@ -48,7 +48,7 @@ def gate(assessment, state):
 
 def freshness(old, current):
     keys = ("snapshot", "profile", "ruleDigest", "observedDigest")
-    same = all(old.get(k) == current.get(k) for k in keys)
+    same = all(isinstance(old.get(k), str) and old[k] and old[k] == current.get(k) for k in keys)
     return {"freshness": "current" if same else "stale"}
 
 

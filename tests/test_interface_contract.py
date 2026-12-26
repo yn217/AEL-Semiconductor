@@ -57,7 +57,7 @@ class BindingTest(unittest.TestCase):
         b = bind(bitMappings=[{"from": [0, 7], "to": [0, 15]}])
         self.assertEqual(check(self.ev(c=c, b=b), "width")["reason"], "width_conversion_contract_missing")
         b2 = bind(adapterRef="pack")
-        self.assertEqual(check(self.ev(c=c, b=b2, adapters=["pack"]), "width")["status"], "ok")
+        self.assertEqual(check(self.ev(c=c, b=b2, adapters=["pack"]), "width")["status"], "unknown")
         self.assertEqual(check(self.ev(c=c, b=b2), "width")["reason"], "adapter_not_found")
 
     def test_unknown_width_not_zero(self):

@@ -42,6 +42,7 @@ class ImplicitGapTest(unittest.TestCase):
 
     def test_undecided_applicability_is_incomplete(self):
         self.assertEqual(self.cls([rule("R7", applies=None)])["classification"], "incomplete_search")
+        self.assertEqual(self.cls([rule("R7", applies="false")])["classification"], "incomplete_search")
 
     def test_conflict_and_duplicate(self):
         f = self.cls([rule("R1"), rule("R2", expected="exclude")])
