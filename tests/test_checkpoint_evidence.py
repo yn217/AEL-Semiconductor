@@ -79,6 +79,19 @@ class CheckpointEvidenceTest(unittest.TestCase):
         page = CheckpointEvidence(model).page("VP", "CP")
         self.assertEqual((page["state"], page["items"][0]["commandCheck"]), ("fail", "matched"))
 
+    def test_pass_warnings_do_not_replace_recorded_result(self):
+        runs = [dict(id=name, runId=name, profileId="p", provenance=provenance,
+                     results=[dict(patternId="VP", checkpointId="CP", status="pass", reason="recorded")])
+                for name, provenance in (("OLD", "tool"), ("DEMO", "synthetic"), ("CUR", "tool"))]
+        model = SimpleNamespace(by_kind={"EvidenceRun": runs}, profile="p",
+                                runs={"OLD": "stale", "DEMO": "demo", "CUR": "current"},
+                                command_checks={"CUR": "matched"})
+        rows = {r["runId"]: r for r in CheckpointEvidence(model).page("VP", "CP")["items"]}
+        self.assertEqual(rows["OLD"]["warnings"], ["noncurrent_pass", "command_unverified"])
+        self.assertEqual(rows["DEMO"]["warnings"], ["synthetic_pass", "command_unverified"])
+        self.assertEqual(rows["CUR"]["warnings"], [])
+        self.assertTrue(all(r["status"] == "pass" for r in rows.values()))
+
     def test_stale_and_demo_pass_do_not_count(self):
         for state, provenance in (("stale", "tool"), ("demo", "synthetic"), ("blocked", "tool")):
             run = dict(id="RUN", runId="RUN", profileId="default", provenance=provenance,

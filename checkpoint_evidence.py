@@ -13,9 +13,18 @@ class CheckpointEvidence:
             state = getattr(model, "runs", {}).get(run["id"], "blocked")
             for result in run["results"]:
                 key = result["patternId"], result["checkpointId"]
+                command = getattr(model, "command_checks", {}).get(run["id"], "unverified")
+                warnings = []
+                if result["status"] == "pass":
+                    if run["provenance"] == "synthetic" or state == "demo":
+                        warnings.append("synthetic_pass")
+                    elif state != "current":
+                        warnings.append("noncurrent_pass")
+                    if command != "matched":
+                        warnings.append("command_unverified")
                 self.rows[key].append(dict(runId=run["runId"], recordId=run["id"],
                     freshness=state, provenance=run["provenance"], status=result["status"],
-                    commandCheck=getattr(model, "command_checks", {}).get(run["id"], "unverified"),
+                    commandCheck=command, warnings=warnings,
                     reason=result["reason"], artifactId=result.get("artifactId"), span=result.get("span")))
         for key, items in self.rows.items():
             items.sort(key=lambda item: (item["runId"], item["recordId"]))

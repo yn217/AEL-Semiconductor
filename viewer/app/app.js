@@ -3462,6 +3462,13 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
       row.textContent=item.runId+' · '+(item.provenance==='synthetic'?'DEMO':freshness[item.freshness]||item.freshness)+' · '+
         (labels[item.status]||item.status)+' · '+(commandChecks[item.commandCheck]||'コマンド未照合')+' · '+item.reason
       row.title='コマンド記録の内容を照合します。実行主体や実行事実の認証は行いません。'
+      const warningLabels={synthetic_pass:'合成データの PASS',noncurrent_pass:'現行版以外の PASS',
+        command_unverified:'コマンド記録未照合'}
+      if(item.warnings?.length){
+        const warning=document.createElement('small')
+        warning.textContent=' · 要確認：'+item.warnings.map(w=>warningLabels[w]||w).join(' / ')
+        row.append(warning)
+      }
       if(item.status==='fail'){
         const note=document.createElement('small')
         note.textContent=item.provenance==='synthetic'?' · 合成データの FAIL 記録。':
