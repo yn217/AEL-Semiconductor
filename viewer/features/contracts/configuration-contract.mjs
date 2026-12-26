@@ -7,6 +7,7 @@ export function configurationRows(result){
   for(const p of result.parameters)rows.push({kind:'parameter',id:p.path+'#'+p.name,cells:[p.path+' '+p.name,p.change,String(p.base??'-'),String(p.target??'-')]})
   for(const w of result.widths)rows.push({kind:'width',id:w.path+'.'+w.port,cells:[w.path+'.'+w.port,w.change==='unknown'?'未判定':w.change,String(w.baseWidth??'未判定'),String(w.targetWidth??'未判定')]})
   for(const k of ['added','removed','unselected'])for(const path of result.instances[k])rows.push({kind:'instance',id:path,cells:[path,k,'','']})
+  for(const path of result.unresolvedInstances||[])rows.push({kind:'instance',id:path,cells:[path,'未判定','','']})
   for(const o of result.obligations)rows.push({kind:'obligation',id:o.id,cells:[o.id,'',LABEL[o.base]||o.base,LABEL[o.target]||o.target]})
   for(const e of result.evidence)rows.push({kind:'evidence',id:e.id,cells:[e.id,e.freshness,'',e.counts?'現行':'現行ではない']})
   if(!rows.length)rows.push({kind:'status',id:'none',cells:['差分なし','','','']})

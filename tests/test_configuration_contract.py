@@ -177,7 +177,8 @@ class ConfigurationContract(unittest.TestCase):
         self.assertIsNone(widths[0]["targetWidth"])
 
     def test_obligation_and_evidence_never_cross_profiles(self):
-        runs = [dict(id="R1", profileId="a", freshness="current"), dict(id="R2", profileId="b", freshness="stale")]
+        runs = [dict(id="R1", profileId="a", freshness="current", obligationRefs=["O1", "O2", "O4"]),
+                dict(id="R2", profileId="b", freshness="stale", obligationRefs=["O1"])]
         base = side("a", 3, [ob("O1", "a"), ob("O2", "a"), ob("O4", "a")], runs)
         target = side("b", 3, [ob("O1", "b"), ob("O3", "b", "undecided"), ob("O4", "b", "NA")], runs)
         got = {o["id"]: (o["base"], o["target"]) for o in cc.diff(base, target)["obligations"]}
@@ -209,6 +210,25 @@ class ConfigurationContract(unittest.TestCase):
         b["elaboration"]["unresolved"] = [dict(kind="package", name="p")]
         self.assertTrue(cc.diff(a, b)["partial"])
         self.assertFalse(cc.diff(a, side("c", 3))["partial"])
+
+    def test_partial_absence_and_unrelated_run_do_not_prove_change_or_execution(self):
+        a = side("a", 3, [ob("O1", "a"), ob("O2", "a")],
+                 [dict(id="R", profileId="a", freshness="current", obligationRefs=["O1"])])
+        b = side("b", 3)
+        b["elaboration"]["status"] = "partial"
+        b["elaboration"]["items"] = [i for i in b["elaboration"]["items"] if i["path"] != "top.u"]
+        result = cc.diff(a, b)
+        self.assertNotIn("top.u", result["instances"]["removed"])
+        self.assertIn("top.u", result["unresolvedInstances"])
+        same = cc.diff(a, side("b", 3))
+        self.assertNotEqual(next(o for o in same["obligations"] if o["id"] == "O2")["base"], "runPresent")
+
+    def test_run_results_resolve_only_executed_matching_checkpoints(self):
+        patterns = {"P": dict(profiles=["a"], expected=[dict(id="C", obligationRefs=["O1"])])}
+        run = dict(profileId="a", results=[dict(patternId="P", checkpointId="C", status="pass"),
+                                           dict(patternId="P", checkpointId="C", status="not_run")])
+        self.assertEqual(cc.run_obligation_refs(run, patterns), ["O1"])
+        self.assertEqual(cc.run_obligation_refs(dict(run, profileId="b"), patterns), [])
 
 
 if __name__ == "__main__":

@@ -8249,6 +8249,7 @@
                     "target": {"type": "object", "properties": {"snapshotId": {"type": "string"}, "profileId": {"type": "string"}}},
                     "parameters": {"type": "array", "items": {"type": "object"}},
                     "widths": {"type": "array", "items": {"type": "object"}},
+                    "unresolvedInstances": {"type": "array", "items": {"type": "string"}},
                     "instances": {
                       "type": "object",
                       "properties": {

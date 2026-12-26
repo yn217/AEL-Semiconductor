@@ -4221,12 +4221,14 @@ class Handler(BaseHTTPRequestHandler):
 
             def side(model):
                 # Only an already elaborated result is used; this route never starts an elaboration.
+                patterns = {p["id"]: p for p in model.by_kind["VerificationPattern"]}
                 return dict(snapshotId=model.snapshot_id, profileId=model.profile,
                             profile=model.profiles.get(model.profile),
                             elaboration=getattr(model, "elaboration_result", None),
                             obligations=list(model.by_kind["VerificationObligation"]),
                             runs=[dict(id=r["id"], profileId=r["profileId"],
-                                       freshness=getattr(model, "runs", {}).get(r["id"], "unknown"))
+                                       freshness=getattr(model, "runs", {}).get(r["id"], "unknown"),
+                                       obligationRefs=configuration_contract.run_obligation_refs(r, patterns))
                                   for r in model.by_kind["EvidenceRun"]])
             return self.send(encode(configuration_contract.diff(*(side(m) for m in sides))))
         document = re.fullmatch(r"/api/document-location/([a-f0-9]{64})/([A-Z][A-Z0-9_-]*)", request_url.path)

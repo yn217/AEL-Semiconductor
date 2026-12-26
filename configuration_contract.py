@@ -240,7 +240,12 @@ def _evidence(side):
     return {row["id"]: row for row in side.get("runs", []) if row.get("profileId") == side.get("profileId")}
 
 
-def _state(obligation, runs):
+def _executed_obligations(runs):
+    return {ref for run in runs.values() if run.get("freshness") == "current"
+            for ref in run.get("obligationRefs", [])}
+
+
+def _state(obligation, executed):
     """Only a current run recorded for the same profile counts as executed."""
     if obligation is None:
         return UNKNOWN
@@ -249,7 +254,27 @@ def _state(obligation, runs):
         return "notApplicable"
     if applicability != "applicable":
         return "undecided"
-    return "runPresent" if any(r.get("freshness") == "current" for r in runs.values()) else "notExecuted"
+    return "runPresent" if obligation["id"] in executed else "notExecuted"
+
+
+def run_obligation_refs(run, patterns):
+    """Resolve executed result checkpoints to their explicitly linked obligations."""
+    refs = set()
+    for result in run.get("results", []):
+        if result.get("status") not in ("pass", "fail", "inconclusive"):
+            continue
+        pattern = patterns.get(result.get("patternId"))
+        if not pattern or run.get("profileId") not in pattern.get("profiles", []):
+            continue
+        for checkpoint in pattern.get("expected", []):
+            if checkpoint.get("id") == result.get("checkpointId"):
+                refs.update(checkpoint.get("obligationRefs", []))
+    return sorted(refs)
+
+
+def _complete(side):
+    elab = side.get("elaboration") or {}
+    return elab.get("status") == "elaborated" and not elab.get("truncated") and not elab.get("unresolved")
 
 
 def diff(base, target):
@@ -266,7 +291,8 @@ def diff(base, target):
     for key in sorted(set(pa) | set(pb)):
         a, b = pa.get(key), pb.get(key)
         if a is None or b is None:
-            change = "added" if a is None else "removed"
+            absent_side = base if a is None else target
+            change = ("added" if a is None else "removed") if _complete(absent_side) else UNKNOWN
         elif a["value"] != b["value"]:
             change = "changed"
         else:
@@ -280,7 +306,8 @@ def diff(base, target):
         if a is not None and b is not None and a["type"] == b["type"]:
             continue
         wa, wb = a and port_width(a["type"]), b and port_width(b["type"])
-        if (a is not None and wa is None) or (b is not None and wb is None):
+        if ((a is None and not _complete(base)) or (b is None and not _complete(target)) or
+                (a is not None and wa is None) or (b is not None and wb is None)):
             change = UNKNOWN
         else:
             change = "added" if a is None else "removed" if b is None else "changed"
@@ -288,21 +315,26 @@ def diff(base, target):
                            baseWidth=wa, targetWidth=wb))
     paths_a = {i["path"] for i in base["elaboration"]["items"]}
     paths_b = {i["path"] for i in target["elaboration"]["items"]}
-    instances = dict(added=sorted(paths_b - paths_a), removed=sorted(paths_a - paths_b),
+    added, removed = paths_b - paths_a, paths_a - paths_b
+    unresolved = (added if not _complete(base) else set()) | (removed if not _complete(target) else set())
+    instances = dict(added=sorted(added) if _complete(base) else [],
+                     removed=sorted(removed) if _complete(target) else [],
                      unselected=sorted(u["path"] for u in target["elaboration"].get("unselected", [])
                                        if u["path"] not in paths_b))
     oa, ob, ra, rb = _obligations(base), _obligations(target), _evidence(base), _evidence(target)
+    executed_a, executed_b = _executed_obligations(ra), _executed_obligations(rb)
     obligations = []
     for oid in sorted(set(oa) | set(ob)):
-        sa, sb = _state(oa.get(oid), ra), _state(ob.get(oid), rb)
+        sa, sb = _state(oa.get(oid), executed_a), _state(ob.get(oid), executed_b)
         if sa != sb or sa in (UNKNOWN, "undecided"):
             obligations.append(dict(id=oid, base=sa, target=sb))
     evidence = [dict(id=rid, profileId=row["profileId"], freshness=row.get("freshness", UNKNOWN),
-                     counts=row.get("freshness") == "current") for rid, row in sorted(rb.items())]
-    partial = bool(base["elaboration"].get("unresolved") or target["elaboration"].get("unresolved")
+                     counts=row.get("freshness") == "current" and bool(row.get("obligationRefs")))
+                for rid, row in sorted(rb.items())]
+    partial = bool(not _complete(base) or not _complete(target)
                    or any(k[1] is None for k in list(ta) + list(tb)))
     return dict(result, status="compared", partial=partial, parameters=parameters, widths=widths,
-                instances=instances, obligations=obligations, evidence=evidence)
+                instances=instances, unresolvedInstances=sorted(unresolved), obligations=obligations, evidence=evidence)
 
 
 def profile_identity(profile_id, resolved):
