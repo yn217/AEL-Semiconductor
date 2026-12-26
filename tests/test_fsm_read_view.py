@@ -36,6 +36,15 @@ def good():
 
 
 class ReadViewTests(unittest.TestCase):
+    def test_missing_snapshot_and_ambiguous_references_do_not_render_as_valid(self):
+        records = good()
+        del records[1]['snapshotId']
+        result = fv.read_view(S, P, records)
+        self.assertEqual((result['excluded'], result['fsms'][0]['status']), (1, 'invalid'))
+        records = good()
+        records.append(dict(records[1]))
+        self.assertEqual(fv.read_view(S, P, records)['fsms'][0]['status'], 'invalid')
+
     def test_normal_view_keeps_ids_and_unknowns(self):
         v = fv.read_view(S, P, good())
         self.assertEqual((v["status"], v["excluded"]), ("ok", 0))

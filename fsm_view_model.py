@@ -124,8 +124,11 @@ def _fsm_entry(fsm, by_id):
     """Editor-shaped FSM from candidate records. Anything not stated stays None; nothing is inferred."""
     reset = _defined(fsm.get('resetRule'), 'stateRef')
     states, moves = [], []
-    for key in ('stateRefs', 'transitionRefs'):
-        _need(isinstance(fsm.get(key) or [], list), key + ' must be a list')
+    for key, kind in (('stateRefs', 'State'), ('transitionRefs', 'Transition')):
+        refs = fsm.get(key) or []
+        _need(isinstance(refs, list) and all(isinstance(r, str) and r for r in refs), key + ' must be a list of IDs')
+        _need(len(set(refs)) == len(refs), key + ' contains duplicate IDs')
+        _need(all(r in by_id and by_id[r].get('kind') == kind for r in refs), key + ' contains unresolved IDs')
     for sid in fsm.get('stateRefs') or []:
         s = by_id.get(sid)
         if s and s.get('kind') == 'State':
@@ -158,13 +161,22 @@ def _fsm_entry(fsm, by_id):
 
 def read_view(snapshot_id, profile_id, records):
     """Version-pinned read payload. Other snapshot/profile records are excluded and counted, never merged."""
-    kept = [r for r in records if isinstance(r, dict) and r.get('snapshotId', snapshot_id) == snapshot_id
+    kept = [r for r in records if isinstance(r, dict) and r.get('snapshotId') == snapshot_id
             and r.get('profileId') == profile_id]
     base = dict(snapshotId=snapshot_id, profileId=profile_id, excluded=len(records) - len(kept))
-    by_id = {r.get('id'): r for r in kept}
+    by_id, duplicates = {}, set()
+    for r in kept:
+        rid = r.get('id')
+        if isinstance(rid, str):
+            if rid in by_id:
+                duplicates.add(rid)
+            by_id[rid] = r
+    for rid in duplicates:
+        del by_id[rid]
     fsms = []
     for rec in sorted((r for r in kept if r.get('kind') == 'Fsm'), key=lambda r: str(r.get('id'))):
         try:
+            _need(rec.get('id') in by_id, 'FSM ID is missing or duplicated')
             fsms.append(_fsm_entry(rec, by_id))
         except (ValueError, AttributeError, TypeError) as error:
             fsms.append(dict(id=rec.get('id'), status='invalid', reason=str(error)[:200], fsm=None,
