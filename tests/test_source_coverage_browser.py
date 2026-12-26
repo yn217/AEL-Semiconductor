@@ -20,6 +20,7 @@ from ip_perspective_packs import load_packs
 from extraction_perspectives import library_digest
 from perspective_workbench import pending_requeues
 from run_workbench import package as run_package
+import run_workbench as runs
 from pass_workbench import make_policy
 from requirement_atom_store import Store as AtomicStore
 from source_coverage_build import build, identity_map
@@ -525,6 +526,7 @@ class CoverageBrowserTest(unittest.TestCase):
                         expect(planner.locator("[data-pass-prepare]")).to_be_enabled()
                         planner.locator("[data-pass-session]").fill("fixture-session-A")
                         planner.locator("[data-pass-prepare]").click()
+                        expect(planner.locator("[data-pass-result]")).to_contain_text("preparedBy")
                         planner.locator("[data-pass-matrix]").click()
                         planner.locator("[data-pass-rows] tr").first.wait_for()
                         if os.environ.get("SAEL_PASS_SCREENSHOT_DIR"):
@@ -548,6 +550,70 @@ class CoverageBrowserTest(unittest.TestCase):
                             planner.locator("[data-pass-matrix]").click()
                             planner.locator("[data-pass-rows] tr").first.wait_for()
                             page.screenshot(path=str(out / "pass-light.jpg"), type="jpeg", quality=80)
+                        task_a = planner.locator("[data-run-state]").text_content()
+                        task_a = json.loads(task_a)["attempts"][0]["task_id"]
+                        digest, shard = runs.load(project, model.snapshot_id, model.profile, task_a)
+                        task_info = next(t for t in shard["plan"]["tasks"] if t["taskId"] == task_a)
+                        first_key = runs.key(task_info["primary"][0])
+                        task_b = next(t["taskId"] for t in shard["plan"]["tasks"]
+                            if t["passId"] != task_info["passId"] and t["status"] == "PLANNED"
+                            and any(runs.key(e) == first_key for e in t["primary"]))
+                        def perform(task, op, payload=None):
+                            return runs.action(project, model.snapshot_id, model.profile, task, op,
+                                               "fixture", "comparison fixture", digest, payload)
+                        perform(task_b, "claim")
+                        from pass_workbench import blind_package
+                        pack_b = blind_package(project, model.snapshot_id, model.profile, task_b, shard)
+                        perform(task_b, "pass-prepare", dict(packageDigest=pack_b["package"]["digest"],
+                                                            sessionRef="fixture-session-B"))
+                        for tid, reverse in [(task_a, False), (task_b, True)]:
+                            pack = run_package(project, model.snapshot_id, model.profile, tid)
+                            e = next(e for e in pack["primary"] if e["obligationId"] == first_key)
+                            src, header = e["source"], pack["contractHeader"]
+                            guard = dict(op="symbol", name="reset")
+                            if reverse:
+                                guard = dict(op="not", args=[guard])
+                            draft = dict(localDraftId="D", origin="EXPLICIT", statement="accept",
+                                condition=guard, effect=dict(op="eq", args=[dict(op="symbol", name="accept"),
+                                    dict(op="literal", value=1)]),
+                                evidence=[dict(occurrenceId=e["occurrenceId"], locatorRef=src["locatorRef"],
+                                               quote=src["text"])], unresolvedFields=[])
+                            record = dict(type="obligation", **{k:v for k,v in header.items() if k != "type"},
+                                obligationId=first_key, occurrenceId=e["occurrenceId"], perspectiveId=e["perspectiveId"],
+                                perspectiveRevision=e["perspectiveRevision"], disposition="EXTRACTED",
+                                requirements=[draft], findings=[], unprocessedRanges=[])
+                            raw = "\n".join(map(json.dumps, [header, record, dict(type="trailer", returnedCount=1)])) + "\n"
+                            perform(tid, "submit-contract", dict(attempt=pack["attempt"], generation=pack["generation"], raw=raw))
+                        planner.get_by_text("Pass 間の意味的差分", exact=True).click()
+                        planner.locator("[data-cmp-a]").fill(task_info["passId"])
+                        planner.locator("[data-cmp-b]").fill(next(p["passId"] for p in policy if p["passId"] != task_info["passId"]))
+                        planner.locator("[data-cmp-model]").fill(json.dumps(dict(kind="BOOLEAN_2STATE",
+                            signals=["reset", "accept"], approvedBy="fixture", assumptions=[])))
+                        planner.locator("[data-cmp-preview]").click()
+                        planner.locator("[data-cmp-rows] tr").first.wait_for()
+                        planner.locator("[data-cmp-rows] tr").first.click()
+                        self.assertTrue(planner.locator("[data-cmp-formal]").inner_text())
+                        self.assertTrue(planner.locator("[data-cmp-fields] tr[aria-label]").count())
+                        if os.environ.get("SAEL_COMPARE_SCREENSHOT_DIR"):
+                            out = Path(os.environ["SAEL_COMPARE_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(out / "compare-dark.jpg"), type="jpeg", quality=80)
+                            planner.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.locator("#ai-planner-open").click()
+                            planner.locator("tbody tr").filter(has_text="PLANNED").first.click()
+                            if not planner.locator("[data-run-load]").is_visible():
+                                planner.get_by_text("永続実行台帳・再開", exact=True).click()
+                            planner.locator("[data-run-load]").click()
+                            planner.locator("[data-run-summary]").filter(has_text="PARTIAL").wait_for()
+                            if not planner.locator("[data-cmp-preview]").is_visible():
+                                planner.get_by_text("Pass 間の意味的差分", exact=True).click()
+                            planner.locator("[data-cmp-preview]").click()
+                            planner.locator("[data-cmp-rows] tr").first.wait_for()
+                            planner.locator("[data-cmp-rows] tr").first.click()
+                            page.screenshot(path=str(out / "compare-light.jpg"), type="jpeg", quality=80)
                     finally:
                         browser.close()
             finally:

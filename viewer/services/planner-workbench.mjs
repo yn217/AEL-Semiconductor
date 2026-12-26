@@ -81,7 +81,9 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<div style="max-height:18rem;overflow:auto"><table><thead><tr><th>義務</th><th>差分</th><th>対応</th></tr></thead>'+
     '<tbody data-cmp-rows></tbody></table></div>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section><h4>左 Pass</h4><pre data-cmp-left></pre></section>'+
-    '<section><h4>右 Pass</h4><pre data-cmp-right></pre></section></div><pre data-cmp-formal></pre>'+
+    '<section><h4>右 Pass</h4><pre data-cmp-right></pre></section></div>'+
+    '<table><thead><tr><th>項目</th><th>左</th><th>右</th></tr></thead><tbody data-cmp-fields></tbody></table>'+
+    '<p data-cmp-counterexample></p><pre data-cmp-formal></pre>'+
     '<label>差分 ID <input data-cmp-group></label> <select data-cmp-decision><option>ACCEPT_DIFFERENCE</option>'+
     '<option>DISMISS</option><option>NEEDS_CONTEXT</option></select> '+
     '<button data-cmp-review-preview>レビュー確認</button> <button data-cmp-review-save disabled>レビュー保存</button>'+
@@ -966,13 +968,29 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
           for(const v of [g.obligation,g.differences.join(', '),g.relation]){
             const td=document.createElement('td');td.textContent=v;tr.append(td)
           }
-          tr.onclick=()=>{
+          tr.tabIndex=0
+          const select=()=>{
             $('[data-cmp-group]').value=g.id
             $('[data-cmp-left]').textContent=JSON.stringify(g.left||g.leftDisposition,null,2)
             $('[data-cmp-right]').textContent=JSON.stringify(g.right||g.rightDisposition,null,2)
             $('[data-cmp-formal]').textContent=JSON.stringify({pairs:g.pairs,groupFormalCheck:g.groupFormalCheck,
               leftOnly:g.leftOnly,rightOnly:g.rightOnly},null,2)
+            const fields=$('[data-cmp-fields]');fields.replaceChildren()
+            for(const field of ['statement','condition','effect','timing','exceptions','numeric','origin','evidence']){
+              const a=JSON.stringify(g.left?.map(x=>x[field]??null)??g.leftDisposition??null)
+              const b=JSON.stringify(g.right?.map(x=>x[field]??null)??g.rightDisposition??null)
+              const row=document.createElement('tr')
+              for(const v of [field,a,b]){
+                const cell=document.createElement('td');cell.textContent=v;row.append(cell)
+              }
+              if(a!==b)row.setAttribute('aria-label',field+' に差分')
+              fields.append(row)
+            }
+            const checks=(g.pairs||[]).map(p=>p.formalCheck).filter(Boolean)
+            $('[data-cmp-counterexample]').textContent=checks.map(c=>c.counterexample?
+              '反例 '+JSON.stringify(c.counterexample):c.status||'UNKNOWN').join(' · ')
           }
+          tr.onclick=select;tr.onkeydown=e=>{if(e.key==='Enter')select()}
           rows.append(tr)
         }
       }
