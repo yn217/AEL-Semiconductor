@@ -8,7 +8,7 @@ from source_coverage_ledger import aggregate, axis_counts, current_view, filter_
 
 
 def scope(units, entries, docs=None, **kw):
-    base = dict(coverageScopeId='COV', snapshotId='S', profileId='p', inventoryDigest='i', decompositionDigest='d',
+    base = dict(coverageScopeId='COV', projectId='P', snapshotId='S', profileId='p', inventoryDigest='i', decompositionDigest='d',
                 policyVersion='c1', denominatorState='FIXED',
                 documents=docs if docs is not None else [dict(sourceId='SRC', registration='REGISTERED')],
                 units=units, entries=entries)
@@ -38,6 +38,22 @@ class RatioTests(unittest.TestCase):
 
 
 class AggregateTests(unittest.TestCase):
+    def test_unknown_or_missing_elements_never_fix_denominator(self):
+        for u, entries in ((unit('P1', count=None), [entry('E1')]),
+                           (unit('P1', count=2), [entry('E1')])):
+            current = scope([u], entries)
+            result = aggregate(current)
+            self.assertEqual(result['scope']['denominatorState'], 'PROVISIONAL')
+            self.assertFalse(result['sourceProcessing']['complete'])
+            self.assertTrue(find_unprocessed(current)['items'])
+        missing = aggregate(scope([unit('P1', count=2)], [entry('E1')]))
+        self.assertEqual(missing['unitsWithElementCountMismatch'], ['P1'])
+
+    def test_scope_digest_is_project_scoped(self):
+        a = scope([unit('P1')], [entry('E1')])
+        b = dict(a, projectId='OTHER')
+        self.assertNotEqual(aggregate(a)['scope']['scopeDigest'], aggregate(b)['scope']['scopeDigest'])
+
     def test_one_unprocessed_page_in_500_is_not_complete(self):
         units = [unit('P%d' % i) for i in range(500)]
         units[7] = unit('P7', 'PENDING', count=None)

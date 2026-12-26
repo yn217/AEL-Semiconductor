@@ -6,6 +6,7 @@ entries so a lost cache cannot hide an unprocessed element. "Processed" is not s
 """
 import hashlib
 import json
+from collections import Counter
 
 PROCESSING = ('PENDING', 'QUEUED', 'RUNNING', 'PARTIAL', 'COMPLETE', 'FAILED', 'CANCELLED', 'STALE')
 DISPOSITIONS = ('UNKNOWN', 'EXTRACTED', 'NO_REQUIREMENT', 'NOT_APPLICABLE', 'UNCERTAIN', 'CONFLICT')
@@ -35,7 +36,7 @@ def ratio(numerator, denominator, state, scope_digest):
 def validate_scope(scope):
     if not isinstance(scope, dict):
         raise ValueError('scope must be an object')
-    for key in ('coverageScopeId', 'snapshotId', 'profileId', 'inventoryDigest', 'decompositionDigest', 'policyVersion'):
+    for key in ('coverageScopeId', 'projectId', 'snapshotId', 'profileId', 'inventoryDigest', 'decompositionDigest', 'policyVersion'):
         if not _str(scope.get(key)):
             raise ValueError('scope needs ' + key)
     if scope.get('denominatorState', 'PROVISIONAL') not in ('PROVISIONAL', 'FIXED', 'SUPERSEDED'):
@@ -130,11 +131,16 @@ def current_view(scope):
 def aggregate(scope):
     view = current_view(scope)
     rows, units, documents = view['rows'], scope.get('units', []), scope.get('documents', [])
-    digest = _digest(dict(id=scope['coverageScopeId'], snapshot=scope['snapshotId'], profile=scope['profileId'],
+    digest = _digest(dict(id=scope['coverageScopeId'], project=scope['projectId'], snapshot=scope['snapshotId'], profile=scope['profileId'],
                           inventory=scope['inventoryDigest'], decomposition=scope['decompositionDigest'],
                           policy=scope['policyVersion'], entries=[r['entryId'] for r in rows]))
     unresolved = sorted(d['sourceId'] for d in documents if d.get('unresolvedReferences'))
-    decomposed_all = all(u['decomposition'] == 'COMPLETE' for u in units)
+    observed = Counter(r['unitRef'] for r in rows)
+    covered_docs = {u['sourceId'] for u in units}
+    decomposed_all = bool(documents) and all(
+        u['decomposition'] == 'COMPLETE' and type(u.get('elementCount')) is int
+        and u['elementCount'] == observed[u['unitRef']] for u in units
+    ) and all(d['sourceId'] in covered_docs or d.get('expectedUnitCount') == 0 for d in documents)
     state = 'FIXED' if scope.get('denominatorState') == 'FIXED' and decomposed_all and not unresolved \
         and all(d['registration'] == 'REGISTERED' for d in documents) else 'PROVISIONAL'
     if scope.get('denominatorState') == 'SUPERSEDED':
@@ -153,7 +159,7 @@ def aggregate(scope):
     regions = [dict(entryId=r['entryId'], unitRef=r['unitRef'], range=g) for r in rows for g in r['unprocessedRanges']]
     unknown_count_units = sorted(u['unitRef'] for u in units if u.get('elementCount') is None)
     out = dict(
-        scope=dict(coverageScopeId=scope['coverageScopeId'], snapshotId=scope['snapshotId'], profileId=scope['profileId'],
+        scope=dict(coverageScopeId=scope['coverageScopeId'], projectId=scope['projectId'], snapshotId=scope['snapshotId'], profileId=scope['profileId'],
                    policyVersion=scope['policyVersion'], denominatorState=state, scopeDigest=digest),
         documentInventory=dict(ratio(len(registered), len(documents), state, digest), unresolvedReferences=unresolved,
                                ids=registered),
@@ -164,6 +170,9 @@ def aggregate(scope):
                           note='review targets are all current COMPLETE elements, including NO_REQUIREMENT and NOT_APPLICABLE'),
         unresolvedRegions=dict(count=len(regions), pages=len({r['unitRef'] for r in regions}), regions=regions),
         unitsWithUnknownElementCount=unknown_count_units,
+        unitsWithElementCountMismatch=sorted(u['unitRef'] for u in units
+                                             if u.get('elementCount') is not None
+                                             and u['elementCount'] != observed[u['unitRef']]),
         contextOnly=len(view['contextOnly']),
         details=dict(byState=detail, byDisposition=dispositions, approved=approved),
         warnings=list(WARNINGS) + (['DENOMINATOR_PROVISIONAL'] if state != 'FIXED' else [])
@@ -185,14 +194,17 @@ def find_unprocessed(scope):
             items.append(dict(ref=d['sourceId'], category=d['registration']))
         if d.get('unresolvedReferences'):
             items.append(dict(ref=d['sourceId'], category='UNRESOLVED_REFERENCE'))
-    seen_units = {r['unitRef'] for r in view['rows']}
+    observed = Counter(r['unitRef'] for r in view['rows'])
     for u in scope.get('units', []):
         if u['decomposition'] != 'COMPLETE':
             items.append(dict(ref=u['unitRef'], category='DECOMPOSITION_' + u['decomposition']))
-        elif u.get('elementCount') == 0 or u['unitRef'] in seen_units:
+        elif u.get('elementCount') is not None and observed[u['unitRef']] != u['elementCount']:
+            items.append(dict(ref=u['unitRef'], category='ELEMENT_COUNT_MISMATCH',
+                              expected=u['elementCount'], observed=observed[u['unitRef']]))
+        elif u.get('elementCount') is not None:
             pass
-        elif u.get('elementCount') is None or u['elementCount'] > 0:
-            items.append(dict(ref=u['unitRef'], category='NO_ENTRIES'))
+        else:
+            items.append(dict(ref=u['unitRef'], category='NO_ENTRIES' if not observed[u['unitRef']] else 'UNKNOWN_ELEMENT_COUNT'))
     for r in view['rows']:
         if r['state'] != 'COMPLETE':
             items.append(dict(ref=r['entryId'], category=r['state'], reasons=r['reasons']))
