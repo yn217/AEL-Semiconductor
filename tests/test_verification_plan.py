@@ -42,6 +42,8 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(plan["denominator"], 17)
         self.assertEqual(plan["unplannedCount"], 2)
         self.assertEqual(plan["unplannedRows"], [("REQ-A", "AC-A")])
+        with self.assertRaises(ValueError):
+            verification_plan.page(plan, -1, 1)
 
     def test_fixture_route_pages_the_same_snapshot(self):
         model = model_loader.load(ROOT / "examples" / "sync_fifo")

@@ -91,6 +91,9 @@ def sva_property_check(prop, spec):
 
 
 def sva_vacuity(attempts, antecedent_hits, failures):
+    if any(type(n) is not int or n < 0 for n in (attempts, antecedent_hits, failures)) or \
+            antecedent_hits > attempts or failures > attempts:
+        return "UNKNOWN"
     if attempts == 0:
         return "NOT_ATTEMPTED"
     if failures > 0:
@@ -211,6 +214,11 @@ class ReviewStore:
         self.committed_sources = []   # patches never write here directly
 
     def open(self, obligation_id, impl_revision):
+        if obligation_id in self.reviews:
+            r = self.reviews[obligation_id]
+            if r.impl_revision != impl_revision:
+                raise ValueError("revision change must be explicitly invalidated")
+            return r
         r = Review(obligation_id, impl_revision)
         self.reviews[obligation_id] = r
         return r
@@ -219,9 +227,12 @@ class ReviewStore:
         """CAS + idempotency; a conflict keeps the draft."""
         r = self.reviews[obligation_id]
         if key in self._seen:
-            return self._seen[key]
+            prior_id, prior_update, result = self._seen[key]
+            if prior_id != obligation_id or prior_update != axes_update:
+                raise ValueError("idempotency key conflict")
+            return result
         for a, v in axes_update.items():
-            if a not in AXES or v not in AXIS_VALUES:
+            if a not in AXES or v not in AXIS_VALUES or a == "approved":
                 raise ValueError("bad axis/value: %s=%s" % (a, v))
         if expected_version != r.version:
             r.draft = dict(axes_update)
@@ -229,10 +240,11 @@ class ReviewStore:
                    "version": r.version, "draft_kept": True}
         else:
             r.axes.update(axes_update)
+            r.axes["approved"] = "NONE"
             r.version += 1
             r.draft = None
             res = {"ok": True, "version": r.version}
-        self._seen[key] = res
+        self._seen[key] = (obligation_id, dict(axes_update), res)
         return res
 
     def approve(self, obligation_id):

@@ -84,6 +84,8 @@ def build(model):
 
 def page(plan, offset, limit, rows=None):
     """Expand the 17 columns only for the requested acceptance window."""
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 500:
+        raise ValueError("invalid verification plan page")
     return [dict(requirementId=req, acceptanceId=ac, cells=[
         dict(plan["cells"].get((req, ac, vp), dict(viewpoint=vp, state="not_assessed", obligations=[])))
         for vp in VIEWPOINT_ORDER]) for req, ac in (plan["rows"] if rows is None else rows)[offset:offset + limit]]

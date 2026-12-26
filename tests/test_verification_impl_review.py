@@ -48,6 +48,8 @@ class T(unittest.TestCase):
         self.assertTrue(v.sva_counts_toward_obligation(100, 5, 0))
         self.assertEqual(v.sva_vacuity(0, 0, 0), "NOT_ATTEMPTED")
         self.assertEqual(v.sva_vacuity(10, 3, 1), "FAILED")
+        self.assertEqual(v.sva_vacuity(1, 2, 0), "UNKNOWN")
+        self.assertFalse(v.sva_counts_toward_obligation(-1, 0, 0))
 
     def test_coverage_hit_not_pass(self):
         self.assertEqual(v.coverage_bin_verdict(10), "OBSERVED")
@@ -132,6 +134,10 @@ class T(unittest.TestCase):
                              "config_resolved": "YES", "executed": "YES",
                              "result": "YES"})
         s.approve("o")
+        with self.assertRaises(ValueError):
+            s.save("o", 2, "bypass", {"approved": "YES"})
+        s.save("o", 2, "edit", {"semantic_match": "NO"})
+        self.assertEqual(s.reviews["o"].axes["approved"], "NONE")
         self.assertEqual(s.on_revision_change("o", "r2"), "STALE")
         a = s.reviews["o"].axes
         self.assertEqual((a["approved"], a["result"], a["executed"]),

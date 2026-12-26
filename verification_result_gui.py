@@ -36,7 +36,10 @@ def derive_test_result(run):
         res = "FAIL" if run["execState"] in ("TIMEOUT", "ERROR") else "NOT_EVALUATED"
         return dict(result=res, reasons=["execState " + run["execState"]])
     if run["evidence"] != "CURRENT":
-        reasons.append("evidence " + run["evidence"])
+        return dict(result="UNKNOWN", reasons=["evidence " + run["evidence"]])
+    if any(type(run.get(k, 0)) is not int or run.get(k, 0) < 0
+           for k in ("comparedCount", "uncomparedAtEnd")):
+        return dict(result="UNKNOWN", reasons=["invalid comparison counts"])
     if run.get("failures"):
         return dict(result="FAIL", reasons=["%d checker failure(s)" % len(run["failures"])])
     if run.get("timedOut"):

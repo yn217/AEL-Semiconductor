@@ -49,6 +49,8 @@ class ResultTest(unittest.TestCase):
 
     def test_failure(self):
         self.assertEqual(self.res(failures=["f1"])["result"], "FAIL")
+        self.assertEqual(self.res(evidence="STALE", failures=["f1"])["result"], "UNKNOWN")
+        self.assertEqual(self.res(comparedCount=-1)["result"], "UNKNOWN")
 
 
 class ClusterTest(unittest.TestCase):  # T34
