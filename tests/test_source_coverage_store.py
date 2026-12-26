@@ -62,6 +62,27 @@ class DenominatorEventTests(StoreCase):
 
 
 class PersistenceTests(StoreCase):
+    def test_workbench_view_is_scoped_and_readonly(self):
+        import sqlite3
+        from source_coverage_store import workbench_page
+        root = Path(self.tmp.name)
+        self.assertFalse(workbench_page(root, 'S', 'p')['available'])
+        path = root / '.sael' / 'coverage' / 'source.sqlite3'
+        path.parent.mkdir(parents=True)
+        store = SourceCoverageStore(path)
+        store.save_scope(base_scope(), 'alice', 'import')
+        store.close()
+        self.assertEqual(workbench_page(root, 'S', 'p')['scopes'][0]['scopeId'], 'COV')
+        self.assertEqual(workbench_page(root, 'S', 'p', 'COV')['scopeId'], 'COV')
+        with self.assertRaises(KeyError):
+            workbench_page(root, 'other', 'p', 'COV')
+        reader = SourceCoverageStore(path, readonly=True)
+        try:
+            with self.assertRaises(sqlite3.OperationalError):
+                reader.db.execute("DELETE FROM scopes")
+        finally:
+            reader.close()
+
     def test_aggregate_cache_is_versioned_and_returns_independent_values(self):
         self.store.save_scope(base_scope(), 'alice', 'import')
         with patch('source_coverage_store.ledger.aggregate', wraps=aggregate) as compute:

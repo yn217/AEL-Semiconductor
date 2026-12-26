@@ -8,6 +8,7 @@ import json
 import sqlite3
 import time
 from collections import OrderedDict
+from pathlib import Path
 
 import source_coverage_ledger as ledger
 
@@ -41,13 +42,53 @@ class Conflict(Exception):
     pass
 
 
+def workbench_page(root, snapshot, profile, scope_id=None, offset=0, limit=100):
+    """Read a scoped, paged Workbench view from the project coverage database."""
+    import security_confidentiality
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError('invalid coverage page')
+    name = '.sael/coverage/source.sqlite3'
+    path = security_confidentiality.check_relative_path(root, name)
+    for suffix in ('-wal', '-shm'):
+        security_confidentiality.check_relative_path(root, name + suffix)
+    if not path.exists():
+        return dict(available=False, scopes=[])
+    store = SourceCoverageStore(path, readonly=True)
+    try:
+        scopes = store.list_scopes(snapshot, profile)
+        if scope_id is None:
+            return dict(available=True, scopes=scopes)
+        if not any(s['scopeId'] == scope_id for s in scopes):
+            raise KeyError('scope outside current snapshot or profile')
+        scope = store.load_scope(scope_id)
+        # Recheck after the read in case a new generation was committed.
+        if scope['snapshotId'] != snapshot or scope['profileId'] != profile:
+            raise KeyError('scope changed')
+        summary = ledger.aggregate(scope)
+        pending = ledger.find_unprocessed(scope)['items']
+        summary.pop('details', None)
+        regions = summary.get('unresolvedRegions', {})
+        if 'regions' in regions:
+            regions['regions'] = regions['regions'][:limit]
+        return dict(available=True, scopes=scopes, scopeId=scope_id, generation=scope['generation'],
+                    version=scope['storeVersion'], summary=summary, items=pending[offset:offset + limit],
+                    total=len(pending), offset=offset, nextOffset=offset + limit if offset + limit < len(pending) else None)
+    finally:
+        store.close()
+
+
 def _dumps(value):
     return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=False)
 
 
 class SourceCoverageStore:
-    def __init__(self, path):
-        self.db = sqlite3.connect(str(path), timeout=30, isolation_level=None)
+    def __init__(self, path, *, readonly=False):
+        target = Path(path).resolve().as_uri() + '?mode=ro' if readonly else str(path)
+        self.db = sqlite3.connect(target, uri=readonly, timeout=30, isolation_level=None)
+        if readonly:
+            self._aggregate_cache = OrderedDict()
+            self._aggregate_bytes = 0
+            return
         self.db.execute('PRAGMA foreign_keys=ON')
         self.db.execute('PRAGMA journal_mode=WAL')
         self.db.executescript(SCHEMA)
@@ -56,6 +97,15 @@ class SourceCoverageStore:
 
     def close(self):
         self.db.close()
+
+    def list_scopes(self, snapshot, profile):
+        """List current scopes for the selected snapshot and profile."""
+        rows = self.db.execute("SELECT scope_id, generation, version, header FROM scopes "
+                               "WHERE status='CURRENT' ORDER BY scope_id")
+        return [dict(scopeId=sid, generation=gen, version=version,
+                     denominatorState=header.get('denominatorState', 'PROVISIONAL'))
+                for sid, gen, version, raw in rows for header in [json.loads(raw)]
+                if header.get('snapshotId') == snapshot and header.get('profileId') == profile]
 
     def _current(self, scope_id):
         row = self.db.execute('SELECT generation, version, header, documents, units FROM scopes '
@@ -249,3 +299,26 @@ class SourceCoverageStore:
         return [dict(generation=r[0], version=r[1], status=r[2], header=json.loads(r[3]), createdAt=r[4], supersededAt=r[5])
                 for r in self.db.execute('SELECT generation,version,status,header,created_at,superseded_at FROM scopes '
                                          'WHERE scope_id=? ORDER BY generation', (scope_id,))]
+
+
+def main():
+    import argparse
+    parser = argparse.ArgumentParser(description='Import a source coverage scope into the local ledger.')
+    parser.add_argument('--db', required=True, type=Path)
+    parser.add_argument('scope', type=Path, help='JSON scope with source-side expected units and entries')
+    parser.add_argument('--actor', required=True)
+    parser.add_argument('--reason', required=True)
+    parser.add_argument('--expected-version', type=int)
+    args = parser.parse_args()
+    scope = json.loads(args.scope.read_text(encoding='utf8'))
+    ledger.validate_scope(scope)
+    args.db.parent.mkdir(parents=True, exist_ok=True)
+    store = SourceCoverageStore(args.db)
+    try:
+        print(json.dumps(store.save_scope(scope, args.actor, args.reason, args.expected_version)))
+    finally:
+        store.close()
+
+
+if __name__ == '__main__':
+    main()

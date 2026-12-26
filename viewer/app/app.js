@@ -2073,6 +2073,13 @@ inventoryButton.textContent='原文棚卸し'
 const ingestButton=document.createElement('button')
 ingestButton.textContent='仕様書取り込み台帳'
 inventoryButton.before(ingestButton)
+const coverageButton=document.createElement('button')
+coverageButton.textContent='原文カバレッジ'
+ingestButton.before(coverageButton)
+bindLazyButton(coverageButton,async()=>{
+  const {setupSourceCoverage}=await import('../services/source-coverage-view.mjs')
+  setupSourceCoverage(coverageButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 bindLazyButton(ingestButton,async()=>{
   const {setupInventoryLedger}=await import('../services/inventory-ledger.mjs')
   setupInventoryLedger(ingestButton,{request:fetch,snapshot})

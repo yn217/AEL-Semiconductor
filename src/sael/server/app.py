@@ -3265,6 +3265,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
+        if static_path == "/api/v1/source-coverage":
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=4)
+            params = dict(pairs)
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "offset", "limit"}:
+                return self.error(400, "Invalid coverage query")
+            if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
+                return self.error(409, "Reload the snapshot")
+            import source_coverage_store
+            try:
+                data = source_coverage_store.workbench_page(self.state.project, params["snapshot"],
+                    self.state.versions[0].profile, params.get("scope"),
+                    int(params.get("offset", "0")), int(params.get("limit", "100")))
+            except KeyError:
+                return self.error(404, "Coverage scope unavailable")
+            return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/specification-inventory-original":
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=2)
             params = dict(pairs)
