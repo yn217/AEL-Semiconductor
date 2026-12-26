@@ -6,7 +6,7 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
   dialog.setAttribute('aria-label','RTL 意味レビュー')
   dialog.style.cssText='width:min(1050px,94vw);max-height:90vh;overflow:auto'
   dialog.innerHTML=`<header><strong>RTL 意味レビュー</strong><button data-close>閉じる</button></header>
-    <p>関連付け承認と意味判断は独立しています。instance は入力した宣言範囲です。</p>
+    <p>関連付け承認と意味判断は独立しています。instance はComponentの経路検査と照合します。</p>
     <form data-search><label>Trace・要求検索 <input data-query maxlength="128"></label><button>検索</button></form>
     <div data-results></div><nav><button data-prev>前へ</button> <small data-count></small> <button data-next>次へ</button></nav>
     <form data-open><label>Trace ID <input data-trace required></label>
@@ -27,7 +27,7 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       </div>
       <form data-judge><label>判断項目 <select data-aspect></select></label>
         <label>意味判断 <select data-state><option>UNKNOWN</option><option>PARTIAL</option>
-          <option>MISMATCH</option><option>MATCH</option></select></label>
+          <option>MISMATCH</option><option value="MATCH">MATCH</option></select></label>
         <label>根拠・理由 <textarea data-reason required maxlength="2000"></textarea></label>
         <label><input type="checkbox" data-confirm> 対象版と根拠を確認した</label>
         <button data-save disabled>人間判断を記録</button>
@@ -178,7 +178,8 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       ' · 形式検査と実行結果は別に確認してください。')
   }
   function updateSave(){
-    $('save').disabled=busy||!current||current.context.linkState!=='LINKED'||!$('confirm').checked||!$('reason').value.trim()
+    $('save').disabled=busy||!current||current.context.linkState!=='LINKED'||!$('confirm').checked||!$('reason').value.trim()||
+      ($('state').value==='MATCH'&&current.context.instanceEvidence.status!=='PATH_RESOLVED')
   }
   async function load(){
     const id=++ticket;clear()
@@ -194,8 +195,13 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
       $('spec').append(p)
       for(const a of ctx.requirement.anchors)sourceButton($('spec'),a,a.id)
       excerpts($('spec'),ctx.requirement.anchors)
-      const r=document.createElement('p');r.textContent=ctx.rtl.path+' · '+ctx.rtl.hash.slice(0,12)+' · '+ctx.instance+' (宣言)'
+      const r=document.createElement('p');r.textContent=ctx.rtl.path+' · '+ctx.rtl.hash.slice(0,12)+' · '+ctx.instance+
+        ' · '+ctx.instanceEvidence.status
       $('rtl').append(r)
+      const evidence=document.createElement('details'),summary=document.createElement('summary'),body=document.createElement('pre')
+      summary.textContent='経路検査の根拠';body.textContent=JSON.stringify(ctx.instanceEvidence,null,2)
+      evidence.append(summary,body);$('rtl').append(evidence)
+      $('state').querySelector('option[value="MATCH"]').disabled=ctx.instanceEvidence.status!=='PATH_RESOLVED'
       for(const a of ctx.rtl.anchors)sourceButton($('rtl'),{...a,artifactId:ctx.rtl.artifactId},
         'L'+a.span.startLine+'–'+a.span.endLine+' · '+a.id)
       excerpts($('rtl'),ctx.rtl.anchors.map(a=>({...a,artifactId:ctx.rtl.artifactId,hash:ctx.rtl.hash})))

@@ -40,10 +40,16 @@ def main():
                 dialog.locator("[data-instance]").fill("top.u_fifo")
                 dialog.locator("[data-open] button").click()
                 expect(dialog.locator("[data-spec] pre")).not_to_have_text("取得中…", timeout=15000)
-                expect(dialog.locator("[data-rtl] pre")).not_to_have_text("取得中…", timeout=15000)
-                expect(dialog.locator("[data-status]")).to_contain_text("LINKED")
+                expect(dialog.locator("[data-rtl] > pre")).not_to_have_text("取得中…", timeout=15000)
+                try:
+                    expect(dialog.locator("[data-status]")).to_contain_text("LINKED")
+                except AssertionError:
+                    print("SEMANTIC STATUS", ascii(dialog.locator("[data-status]").inner_text()))
+                    raise
+                expect(dialog.locator("[data-rtl]")).to_contain_text("UNKNOWN")
+                expect(dialog.locator('[data-state] option[value="MATCH"]')).to_be_disabled()
                 expect(dialog.locator("[data-save]")).to_be_disabled()
-                expect(dialog.locator("[data-rtl] pre")).not_to_contain_text("取得できません")
+                expect(dialog.locator("[data-rtl] > pre")).not_to_contain_text("取得できません")
                 dialog.locator("[data-aspect]").select_option("guard")
                 dialog.locator("[data-state]").select_option("PARTIAL")
                 dialog.locator("[data-reason]").fill("Fixture guard comparison")
@@ -56,7 +62,7 @@ def main():
                 dialog.locator("[data-aspect]").select_option("guard")
                 expect(dialog.locator("[data-state]")).to_have_value("PARTIAL")
                 expect(dialog.locator("[data-reason]")).to_have_value("Fixture guard comparison")
-                dialog.locator("details summary").click()
+                dialog.locator(":scope > details > summary").click()
                 dialog.locator("[data-artifact]").select_option("ART-RTL")
                 dialog.locator("[data-module]").fill("sync_fifo")
                 dialog.locator("[data-reverse] button").last.click()

@@ -1121,6 +1121,8 @@ class Model:
         self.rtl_reverse_indexes = ModuleIndexCache(max_entries=4, max_nodes=100_000)
         self._rtl_trace_span_lock = threading.Lock()
         self._rtl_trace_spans = None
+        self._rtl_instance_lock = threading.Lock()
+        self._rtl_instances = None
         self.sv_module_names = {}
         self._profile_module_sources = {}
         self._profile_module_builds = {}

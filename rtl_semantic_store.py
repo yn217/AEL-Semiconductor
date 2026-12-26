@@ -28,6 +28,39 @@ def _db(root):
     return db
 
 
+def instance_evidence(model, artifact_id, instance):
+    """Reuse explicit Component path checks. Never infer a path from a signal name."""
+    with model._rtl_instance_lock:
+        index = model._rtl_instances
+        if index is None:
+            index = {}
+            for component in model.by_kind.get("Component", ()):
+                if model.profile not in model_loader.profiles(component):
+                    continue
+                ext = component.get("extensions", {}).get("semiconductor", {})
+                top, path = ext.get("rtlTopModule"), ext.get("rtlInstancePath")
+                artifact = ext.get("rtlArtifactId")
+                if not isinstance(top, str) or not isinstance(path, list) or not all(isinstance(p, str) for p in path) or not artifact:
+                    continue
+                name = ".".join([top, *path])
+                index.setdefault((artifact, name), []).append(component["id"])
+            model._rtl_instances = index
+    ids = index.get((artifact_id, instance), ())
+    if len(ids) != 1:
+        return dict(status="UNKNOWN", reason="ambiguous" if ids else "no explicit Component path")
+    component_id = ids[0]
+    component = model.records[component_id]
+    ext = component["extensions"]["semiconductor"]
+    check = model.typed_components.get(component_id, {}).get("instanceCheck")
+    if not check or check.get("status") == "unsupported":
+        return dict(status="UNKNOWN", componentId=component_id, reason="path check unavailable")
+    status = ("PATH_RESOLVED" if check.get("status") == "matched" and check.get("module") == ext.get("rtlModule")
+              else "MISMATCH")
+    return dict(status=status, componentId=component_id, module=ext.get("rtlModule"),
+                topModule=ext.get("rtlTopModule"), parameters=check.get("parameters"),
+                ports=check.get("ports"), reason="named-port and parameter path check")
+
+
 def context(model, trace_id, instance):
     if not isinstance(instance, str) or not re.fullmatch(r"[A-Za-z_][\w$]*(?:\.[A-Za-z_][\w$]*(?:\[\d+\])?)*", instance) or len(instance) > 256:
         raise ValueError("Instance path is required")
@@ -57,7 +90,8 @@ def context(model, trace_id, instance):
                                           for a in spec_anchors]),
                 rtl=dict(artifactId=artifact["id"], path=artifact["path"], hash=model.sources[artifact["id"]].hash,
                          anchors=[dict(id=a["id"], span=model.anchor_spans[a["id"]]) for a in rtl_anchors]),
-                instance=instance, instanceResolution="declared", aspects=list(ASPECTS))
+                instance=instance, instanceEvidence=instance_evidence(model, artifact["id"], instance),
+                aspects=list(ASPECTS))
 
 
 def _current(db, ctx, aspect):
@@ -93,6 +127,8 @@ def write(model, payload, actor):
             or not isinstance(key, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{16,128}", key)
             or not isinstance(actor, str) or not actor):
         raise ValueError("Invalid judgment")
+    if state == "MATCH" and ctx["instanceEvidence"]["status"] != "PATH_RESOLVED":
+        raise ValueError("Resolve the declared instance path before recording MATCH")
     digest = sha256(json.dumps([payload, actor], sort_keys=True, ensure_ascii=False).encode()).hexdigest()
     with closing(_db(model.root)) as db:
         db.execute("BEGIN IMMEDIATE")

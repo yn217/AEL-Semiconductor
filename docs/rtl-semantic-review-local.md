@@ -1,8 +1,10 @@
 # RTL 意味レビューのローカル契約
 
 GUI-012 の人間判断を Trace ごとに記録する。対象は現行 profile の解決済み
-`implemented_by` Trace と RTL 原文アンカー。instance path は利用者の宣言であり、
-elaboration による解決を保証しない。形式検査、実行結果、Trace 承認は独立する。
+`implemented_by` Trace と RTL 原文アンカー。instance path は明示的な
+Component の経路検査と照合する。未定義、曖昧、未対応の経路は UNKNOWN とする。
+PATH_RESOLVED は named-port と parameter の経路検査結果であり、完全な
+elaboration や意味証明を保証しない。形式検査、実行結果、Trace 承認は独立する。
 
 ## API
 
@@ -15,6 +17,7 @@ timing、width、clock_reset。状態は UNKNOWN、PARTIAL、MISMATCH、MATCH。
 
 書込みには現行版の Trace 承認が必要。version は項目ごとの CAS、key は再送用の
 一意キー。異なる内容でのキー再利用と版競合を拒否する。操作者はローカル OS ユーザー。
+MATCH の記録には PATH_RESOLVED が必要。未解決範囲は UNKNOWN または PARTIAL として残す。
 保存先は `.sael-workbench/rtl-semantic.sqlite3`。原本や Trace を変更しない。
 snapshot、profile、Trace digest が変わった判断は STALE として表示し、現行の一致に数えない。
 項目判断から要求全体の MATCH や製品合格を自動生成しない。

@@ -3,6 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import sys
+from threading import Lock
 import unittest
 from unittest.mock import patch
 
@@ -15,6 +16,7 @@ class SemanticStoreTests(unittest.TestCase):
         self.tmp = TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.model = SimpleNamespace(root=Path(self.tmp.name), profile="default", snapshot_id="s1",
+            _rtl_instance_lock=Lock(), _rtl_instances=None, by_kind={"Component": []}, typed_components={},
             resolved={"A", "S"}, anchor_spans={"A": dict(startLine=2, startColumn=1, endLine=2, endColumn=5),
                                                "S": dict(startLine=1, startColumn=1, endLine=1, endColumn=5)},
             sources={"RTL": SimpleNamespace(hash="h"), "SPEC": SimpleNamespace(hash="s")},
@@ -50,6 +52,20 @@ class SemanticStoreTests(unittest.TestCase):
                  aspect="effect", state="MATCH", reason="r", version=0, key="request-key-00003")
         with self.assertRaisesRegex(ValueError, "Approve"):
             store.write(self.model, p, "engineer")
+
+    def test_match_requires_explicit_resolved_component_path(self):
+        p = dict(snapshotId="s1", profileId="default", traceId="T", instance="top.u", traceDigest="digest",
+                 aspect="effect", state="MATCH", reason="r", version=0, key="request-key-00004")
+        with self.assertRaisesRegex(ValueError, "Resolve"):
+            store.write(self.model, p, "engineer")
+        component = dict(id="C", kind="Component", profiles=["default"], extensions={"semiconductor": {
+            "rtlArtifactId": "RTL", "rtlTopModule": "top", "rtlInstancePath": ["u"], "rtlModule": "fifo"}})
+        self.model.by_kind["Component"].append(component)
+        self.model.records["C"] = component
+        self.model.typed_components["C"] = dict(instanceCheck=dict(status="matched", module="fifo", parameters={}, ports={}))
+        self.model._rtl_instances = None
+        self.assertEqual(store.instance_evidence(self.model, "RTL", "top.u")["status"], "PATH_RESOLVED")
+        self.assertEqual(store.write(self.model, p, "engineer")["state"], "MATCH")
 
 
 if __name__ == "__main__":
