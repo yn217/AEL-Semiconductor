@@ -6,7 +6,7 @@ export function setupPerspectiveView(button,{request,snapshot}){
     '<p>処理義務を表示します。処理済みでも要求抽出の完全性は保証されません。</p>'+
     '<label>対象範囲 <select data-scope></select></label> '+
     '<label>観点 <select data-perspective><option value="">すべて</option></select></label>'+
-    '<p role="status" data-status></p><div class="decision-scroll"><table><thead></thead><tbody></tbody></table></div>'+
+    '<p role="status" data-status></p><div data-summary aria-label="観点別の残件"></div><div class="decision-scroll"><table><thead></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
     '<pre data-detail tabindex="0">セルを選択すると質問と証跡を表示します。</pre>'
   document.body.append(dialog)
@@ -26,6 +26,8 @@ export function setupPerspectiveView(button,{request,snapshot}){
         signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       const body=await response.json()
       if(!response.ok)throw Error(body.message||'取得できません')
+      if(controller.signal.aborted)return
+      if(body.snapshotId!==snapshot.snapshotId)throw Error('表示版が変更されました')
       const data=body.data
       if(!scope){
         const select=$('[data-scope]');select.replaceChildren()
@@ -41,6 +43,16 @@ export function setupPerspectiveView(button,{request,snapshot}){
       filter.replaceChildren(new Option('すべて',''))
       for(const p of data.perspectives)filter.append(new Option(p.id+' '+p.name,p.id))
       filter.value=chosen
+      const overview=$('[data-summary]');overview.replaceChildren()
+      for(const p of data.perspectives){
+        const counts=data.summary?.perPerspective?.[p.id]
+        const control=document.createElement('button');control.type='button'
+        control.textContent=p.id+' · 未処理 '+(counts?.unprocessed??'未集計')+
+          (counts?.conflict?' · 競合 '+counts.conflict:'')
+        control.title=p.name;control.setAttribute('aria-pressed',String(chosen===p.id))
+        control.onclick=()=>{filter.value=p.id;offset=0;load()}
+        overview.append(control)
+      }
       const columns=chosen?data.perspectives.filter(p=>p.id===chosen):data.perspectives
       const head=document.createElement('tr')
       for(const label of ['原文',...columns.map(p=>p.id+' '+p.name)]){
@@ -59,7 +71,9 @@ export function setupPerspectiveView(button,{request,snapshot}){
         const cell=rows.get(item.occurrenceId).get(item.perspectiveId)
         const action=document.createElement('button')
         action.textContent=item.result?item.result.disposition+' · '+item.result.reviewState:'未処理'
-        action.onclick=()=>{$('[data-detail]').textContent=JSON.stringify(item,null,2)}
+        action.onclick=()=>{$('[data-detail]').textContent=[item.occurrenceId,item.sourceId,item.question,
+          '原文位置 '+JSON.stringify(item.locator??null),
+          item.result?JSON.stringify(item.result,null,2):'処理結果未登録'].join('\n')}
         cell.append(action)
       }
       next=data.nextOffset
@@ -76,5 +90,5 @@ export function setupPerspectiveView(button,{request,snapshot}){
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
   $('[data-close]').onclick=()=>dialog.close()
   dialog.onclose=()=>active?.abort()
-  button.onclick=()=>{scope=null;offset=0;$('[data-perspective]').value='';dialog.showModal();load()}
+  button.onclick=()=>{dialog.showModal();load()}
 }
