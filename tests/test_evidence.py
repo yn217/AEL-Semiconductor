@@ -118,6 +118,19 @@ class EvidenceTests(unittest.TestCase):
         self.assertNotEqual(state(), "pass")
         self.assertEqual(self.m.runs["EV-01"], "blocked")
 
+    def test_unregistered_acceptance_prevents_requirement_pass(self):
+        self.run["provenance"] = "imported"
+        self.run["results"] = [dict(self.result, patternId=pid, checkpointId="CP-01", status="pass")
+                               for pid in ("VP-FIFO-003-01", "VP-FIFO-003-02", "VP-FIFO-003-03")]
+        self.m.by_kind["EvidenceRun"] = [self.run]
+        evidence.evaluate(self.m)
+        self.assertEqual(self.m.execution["REQ-FIFO-003-A"], "pass")
+        self.m.records["REQ-FIFO-003-A"]["acceptance"].append(
+            dict(self.m.records["REQ-FIFO-003-A"]["acceptance"][0], id="AC-MISSING"))
+        self.run["inputs"].update(evidence.input_digests(self.m))
+        evidence.evaluate(self.m)
+        self.assertEqual(self.m.execution["REQ-FIFO-003-A"], "incomplete")
+
     def test_mixed_runs_keep_checkpoint_freshness_and_outcomes_separate(self):
         def run(name, provenance, results, stale=False):
             inputs = dict(self.run["inputs"])

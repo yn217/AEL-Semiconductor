@@ -180,17 +180,19 @@ def evaluate(m):
 
     obligations = defaultdict(set)
     undecided = set()
+    assessed_acceptance = defaultdict(set)
     expected = defaultdict(set)
     linked = defaultdict(set)
     for ob in m.by_kind["VerificationObligation"]:
-        if ob["profileId"] == m.profile:
+        if ob["profileId"] == m.profile and ob.get("lifecycle") != "deprecated":
+            assessed_acceptance[ob["requirementId"]].add(ob["acceptanceId"])
             if loader.approved_na(m, ob):
                 continue
             if ob["applicability"] != "applicable":
                 undecided.add(ob["requirementId"])
             obligations[ob["requirementId"]].add(ob["id"])
     for p in m.by_kind["VerificationPattern"]:
-        if m.profile not in p["profiles"]:
+        if m.profile not in p["profiles"] or p.get("lifecycle") == "deprecated":
             continue
         for cp in p["expected"]:
             for oid in cp["obligationRefs"]:
@@ -205,8 +207,9 @@ def evaluate(m):
             state = "fail"
         elif not states:
             state = "stale" if keys & stale else "not_run"
-        elif req in undecided or len(run_ids) != 1 or linked[req] != obligations[req] or any(
-                not observations[k] for k in keys):
+        elif (req not in m.records or req in undecided or len(run_ids) != 1 or linked[req] != obligations[req]
+              or not {a["id"] for a in m.records.get(req, {}).get("acceptance", ())} <= assessed_acceptance[req] or any(
+                not observations[k] for k in keys)):
             state = "incomplete"
         elif len(states) == 1:
             state = next(iter(states))
