@@ -4,6 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from sequence_plan import prefix_digests
 from sequence_exploration import (apply_expectation, compare_cycles, coverage, event_insertion_obligations,
                                   interval_boundaries, lazy_sequences, sequence_count)
 
@@ -11,6 +12,17 @@ STAGES = ["req", "aw", "w", "b", "done"]
 
 
 class SequenceExplorationTest(unittest.TestCase):
+    def test_prefix_identity_preserves_order_and_same_edge(self):
+        def e(kind, cycle):
+            return dict(kind=kind, cycle=cycle, clockDomain='clk')
+        ab = prefix_digests([e('A', 0), e('B', 1)], 'plan')
+        ba = prefix_digests([e('B', 0), e('A', 1)], 'plan')
+        same = prefix_digests([e('A', 0), e('B', 0)], 'plan')
+        self.assertNotEqual(ab[-1], ba[-1])
+        self.assertNotEqual(ab[-1], same[-1])
+        self.assertEqual(same, prefix_digests([e('B', 0), e('A', 0)], 'plan'))
+        self.assertNotEqual(ab, prefix_digests([e('A', 0), e('B', 1)], 'other-plan'))
+
     def test_insertion_is_stages_x_events_x_positions(self):
         obs = event_insertion_obligations(STAGES, ["RESET", "ABORT"])
         self.assertEqual(len(obs), 30)

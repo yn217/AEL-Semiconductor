@@ -272,6 +272,7 @@ def action(root, scope, operation, actor, reason, payload):
                         ((binding, run, kind, key) for kind, key in coverage_items))
                     result['index'] = str(index)
                     result['sequenceId'] = 'SEQ-' + planner.digest([run, str(index)])[:24]
+                    result['prefixDigests'] = plan.prefix_digests(result['events'], run)
                     db.execute('INSERT OR IGNORE INTO rows VALUES (?,?,?,?)', (binding, run, str(index), json.dumps(result)))
                 for state_name, count in counts.items():
                     old = db.execute('SELECT count FROM metrics WHERE binding=? AND run=? AND state=?', (binding, run, state_name)).fetchone()

@@ -1,5 +1,8 @@
 """Deterministic bounded SEC-022 sequence plans. Generated stimuli carry no inferred expectations."""
 import math
+import hashlib
+import json
+from itertools import groupby
 import re
 
 POSITIONS = ('before', 'same', 'after')
@@ -22,6 +25,26 @@ def event(kind, cycle, events, **extra):
     if events[kind].get('transactionId') is not None:
         result['transactionId'] = events[kind]['transactionId']
     return dict(result, **extra)
+
+
+def prefix_digests(events, scope):
+    """Identify ordered edge prefixes within one pinned plan; simultaneous events share an edge."""
+    def encode(value):
+        return json.dumps(value, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()
+
+    digest = hashlib.sha256(encode(scope)).digest()
+    result = []
+    indexed = enumerate(events)
+    def edge_key(item):
+        index, event = item
+        cycle = event.get('cycle')
+        return (event.get('clockDomain'), cycle) if cycle is not None else ('unresolved', index)
+
+    for _, group in groupby(indexed, edge_key):
+        edge = sorted(encode(event).decode() for _, event in group)
+        digest = hashlib.sha256(digest + encode(edge)).digest()
+        result.append(digest.hex())
+    return result
 
 
 def boundary_offsets(low, high):
