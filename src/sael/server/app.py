@@ -4022,7 +4022,8 @@ class Handler(BaseHTTPRequestHandler):
                             runs.setdefault(aid, []).append(dict(id=run["id"], runId=run["runId"],
                                 profileId=run["profileId"], freshness=getattr(model, "runs", {}).get(run["id"], "unknown")))
                     model.wave_runs = runs
-                return self.send(encode(dict(state="ready", runs=model.wave_runs.get(wave[2], [])[:20], **result)))
+                wave_runs = model.wave_runs.get(wave[2], [])
+                return self.send(encode(dict(state="ready", runs=wave_runs[:20], runCount=len(wave_runs), **result)))
             except (ValueError, sqlite3.Error):
                 return self.error(400, "Invalid waveform window or index")
         elaborated = re.fullmatch(r"/api/elaboration/([a-f0-9]{64})", request_url.path)

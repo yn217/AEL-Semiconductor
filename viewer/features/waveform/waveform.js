@@ -95,9 +95,11 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
         }
         $('more').hidden=data.nextAfter==null
         $('more').onclick=()=>{offset=data.nextAfter;request({search,after:offset},'signals')}
-        const runs=data.runs?.map(r=>r.runId+' · '+r.profileId+' · '+r.freshness).join(', ')
+        const freshnessLabels={current:'現行入力版',stale:'旧入力版',demo:'DEMO',blocked:'無効',
+          other_profile:'別Profile',deprecated:'廃止',unknown:'版未確認'}
+        const runs=data.runs?.map(r=>r.runId+' · '+r.profileId+' · '+(freshnessLabels[r.freshness]||r.freshness)).join(', ')
         $('status').textContent='時刻単位 '+current.scale+' · 最大 tick '+current.end+
-          (runs?' · 登録実行 '+runs:' · 実行証跡の関連なし')+
+          (runs?' · 関連実行 '+runs+' · 全 '+(data.runCount??data.runs.length)+' 件（実行結果の合否は別途確認）':' · 実行証跡の関連なし')+
           (Number(current.skipped)?' · 非対応値 '+current.skipped:'')
         if(selectedPending)loadWave()
         else if(pendingSignalId!==null){
