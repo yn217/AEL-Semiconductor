@@ -407,6 +407,11 @@ main.stacked.max-spec>section:first-child,main.stacked.max-right>section:nth-of-
 .checkpoint-table td:nth-child(2){min-width:120px}
 .checkpoint-table [data-field-pattern]{display:flex;flex-wrap:wrap;gap:3px}
 .checkpoint-evidence{margin-top:6px;font-size:11px}
+.checkpoint-evidence-row{padding:6px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.checkpoint-evidence-row details{margin-top:4px}
+.compare-evidence section[aria-label="実行条件比較"]{margin:8px 0;overflow:auto}
+.compare-evidence section[aria-label="実行条件比較"] table{width:100%;table-layout:fixed;font-size:11px}
+.compare-evidence section[aria-label="実行条件比較"] td{vertical-align:top;padding:4px;overflow-wrap:anywhere}
 #right-file{margin-left:0;max-width:35%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #rtl[hidden],#verification[hidden]{display:none}
 #compare-patterns[hidden],#compare-pattern-toggle[hidden]{display:none}

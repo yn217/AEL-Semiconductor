@@ -3419,7 +3419,7 @@ let evidencePaneRequest=null
 const evidenceStates={pass:'PASS',fail:'FAIL',not_run:'未実行',inconclusive:'判定不能',blocked:'保留',
   stale:'旧版',demo:'DEMO',multiple:'複数実行'}
 const compareEvidenceCache=new Map()
-const evidenceRunSelections=new WeakMap()
+const evidenceRunSelections=new Map()
 const inlineEvidenceRequests=new WeakMap()
 const comparePanel=$('compare-patterns'), compareToggle=$('compare-pattern-toggle')
 async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicated=false,inline=false,statusFilter=null){
@@ -3453,8 +3453,13 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     container.dataset.evidenceKey=[pattern,checkpoint].join('/')
     container.replaceChildren(title)
     const selectionKey=JSON.stringify([pattern,checkpoint])
-    let selection=evidenceRunSelections.get(container)
-    if(selection?.key!==selectionKey){selection={key:selectionKey,runs:new Map()};evidenceRunSelections.set(container,selection)}
+    let selection=evidenceRunSelections.get(selectionKey)
+    if(!selection){
+      selection={runs:new Map()}
+      if(evidenceRunSelections.size>=32)evidenceRunSelections.delete(evidenceRunSelections.keys().next().value)
+    }
+    evidenceRunSelections.delete(selectionKey)
+    evidenceRunSelections.set(selectionKey,selection)
     const comparison=document.createElement('section')
     comparison.setAttribute('aria-label','実行条件比較')
     const choices=document.createElement('div'), comparisonTable=document.createElement('div')
@@ -3488,7 +3493,8 @@ async function loadCompareEvidence(container,pattern,checkpoint,start=0,dedicate
     const filter=document.createElement('button');filter.type='button';filter.textContent='FAIL のみ'
     filter.setAttribute('aria-pressed',String(statusFilter==='fail'));container.append(filter)
     for(const item of data.items){
-      const row=document.createElement('p')
+      const row=document.createElement('div')
+      row.className='checkpoint-evidence-row'
       row.textContent=item.runId+' · '+(item.provenance==='synthetic'?'DEMO':freshness[item.freshness]||item.freshness)+' · '+
         (labels[item.status]||item.status)+' · '+(commandChecks[item.commandCheck]||'コマンド未照合')+' · '+item.reason
       row.title='コマンド記録の内容を照合します。実行主体や実行事実の認証は行いません。'
