@@ -4,6 +4,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import snapshot_index as si
@@ -86,6 +87,42 @@ class T(unittest.TestCase):
         self.assertEqual(db.execute("SELECT count(*) FROM record").fetchone()[0], 5)
         self.assertEqual(db.execute("SELECT count(DISTINCT snapshot_id) FROM record").fetchone()[0], 1)
         db.close()
+
+    def test_publish_failure_preserves_live_and_previous(self):
+        si.build_index(self.p, snap("S1"), tables())
+        si.build_index(self.p, snap("S2"), tables())
+        replace = si.os.replace
+        observed = []
+
+        def fail_live_replace(source, destination):
+            if Path(destination) == self.p:
+                observed.append(sids(self.p))
+                raise OSError("publication interrupted")
+            return replace(source, destination)
+
+        with patch.object(si.os, "replace", side_effect=fail_live_replace):
+            with self.assertRaises(OSError):
+                si.build_index(self.p, snap("S3"), tables())
+        self.assertEqual(observed, [["S2"]])
+        self.assertEqual(sids(self.p), ["S2"])
+        self.assertEqual(sids(si._prev(self.p)), ["S1"])
+        self.assertFalse(any("publish-" in name for name in self.files()))
+
+    def test_live_path_exists_at_atomic_replace(self):
+        si.build_index(self.p, snap("S1"), tables())
+        replace = si.os.replace
+        observed = []
+
+        def observe_replace(source, destination):
+            if Path(destination) == self.p:
+                observed.append(sids(self.p))
+            return replace(source, destination)
+
+        with patch.object(si.os, "replace", side_effect=observe_replace):
+            si.build_index(self.p, snap("S2"), tables())
+        self.assertEqual(observed, [["S1"]])
+        self.assertEqual(sids(self.p), ["S2"])
+        self.assertEqual(sids(si._prev(self.p)), ["S1"])
 
     def test_concurrent_build_rejected_without_mixing(self):
         si.build_index(self.p, snap("S1"), tables())

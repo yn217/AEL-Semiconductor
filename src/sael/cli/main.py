@@ -35,6 +35,8 @@ def parse(argv):
     index = commands.add_parser("index")
     index.add_argument("--full", action="store_true")
     index.add_argument("--dry-run", action="store_true")
+    index.add_argument("--snapshot-db", metavar="RELATIVE-PATH",
+                       help="build or atomically rebuild the project snapshot index")
     index.add_argument("--combination-db", metavar="RELATIVE-PATH",
                        help="build a new local derived snapshot index; never overwrite an existing file")
     recover = commands.add_parser("cache-recover", help="inspect the generated offset index; stop Workbench before applying")
@@ -264,8 +266,8 @@ def inspect(m, entity, field, depth, limit):
 
 
 def execute(args):
-    if args.command == "index" and args.dry_run and args.combination_db:
-        raise ValueError("--dry-run cannot write --combination-db")
+    if args.command == "index" and args.dry_run and (args.combination_db or args.snapshot_db):
+        raise ValueError("--dry-run cannot write an index")
     if args.command == "init":
         from project_init import initialize
         return initialize(args), 0
@@ -299,7 +301,9 @@ def execute(args):
         return {}, 0
     dry = args.command == "index" and args.dry_run
     m = loader.load(project, args.profile, getattr(args, "strict", False), dry_run=dry,
-                    full=getattr(args, "full", False), baseline=getattr(args, "baseline", None), verify=True)
+                    full=getattr(args, "full", False) or
+                         (args.command == "index" and bool(args.snapshot_db)),
+                    baseline=getattr(args, "baseline", None), verify=True)
     if dry:
         return dict(dryRun=True, profileId=m.profile, records=len(m.records), full=args.full,
                     inputs=sorted(m.paths), diagnostics=m.diagnostics), 2 if m.fatal else 0
@@ -394,6 +398,9 @@ def execute(args):
     if args.command == "index":
         result.update(records=len(m.records), files=len(m.sources), anchors=len(m.resolved),
                       links=len(m.valid_traces))
+        if args.snapshot_db:
+            from snapshot_projection import build
+            result["snapshotIndex"] = build(m, args.snapshot_db)
         if args.combination_db:
             from combination_index_cli import build
             result["derivedIndex"] = build(m, args.combination_db)

@@ -4,6 +4,8 @@ import hashlib
 import hmac
 import json
 import os
+import shutil
+from itertools import islice
 import sqlite3
 from pathlib import Path
 
@@ -44,11 +46,59 @@ def _record_attempt(db_path, outcome, snapshot_id, reason=None):
     os.replace(tmp, _status(db_path))
 
 
-def _insert(db, table, rows):
-    for row in rows:
-        cols = list(row)
-        db.execute(f"INSERT INTO {table}({','.join(cols)}) VALUES({','.join('?' * len(cols))})",
-                   [row[c] for c in cols])
+def _retain_image(source, destination):
+    """Retain an immutable published database without moving the live path."""
+    try:
+        os.link(source, destination)
+    except OSError:
+        shutil.copyfile(source, destination)
+        with destination.open("r+b") as stream:
+            os.fsync(stream.fileno())
+
+
+def _publish(staging, live):
+    """Keep the live pathname continuously available, including on replace failure."""
+    previous = _prev(live)
+    old_live = live.with_name(live.name + ".publish-live")
+    old_previous = live.with_name(live.name + ".publish-prev")
+    for path in (old_live, old_previous):
+        if path.exists():
+            path.unlink()
+    rotated = False
+    try:
+        if live.exists():
+            _retain_image(live, old_live)
+            if previous.exists():
+                _retain_image(previous, old_previous)
+            os.replace(old_live, previous)
+            rotated = True
+        try:
+            os.replace(staging, live)
+        except BaseException:
+            if rotated:
+                if old_previous.exists():
+                    os.replace(old_previous, previous)
+                else:
+                    previous.unlink()
+            raise
+    finally:
+        for path in (old_live, old_previous):
+            if path.exists():
+                path.unlink()
+
+
+def _insert(db, table, rows, cancel=None):
+    rows = iter(rows)
+    first = next(rows, None)
+    if first is None:
+        return
+    cols = list(first)
+    sql = f"INSERT INTO {table}({','.join(cols)}) VALUES({','.join('?' * len(cols))})"
+    db.execute(sql, [first[c] for c in cols])
+    while batch := list(islice(rows, 1024)):
+        if cancel and cancel():
+            raise IndexBuildError("canceled")
+        db.executemany(sql, ([row[c] for c in cols] for row in batch))
 
 
 def _write(path, snapshot, tables, cancel, force_m2=False):
@@ -65,7 +115,7 @@ def _write(path, snapshot, tables, cancel, force_m2=False):
         _insert(db, "snapshot", [dict(snapshot, state="indexing")])
         sid = snapshot["snapshot_id"]
         for table in TABLES[1:]:
-            _insert(db, table, [dict(r, snapshot_id=sid) for r in tables.get(table, [])])
+            _insert(db, table, (dict(r, snapshot_id=sid) for r in tables.get(table, [])), cancel)
             if cancel and cancel():
                 raise IndexBuildError("canceled")
         for r in tables.get("search_fts", []):
@@ -112,9 +162,7 @@ def build_index(db_path, snapshot, tables, cancel=None, before_publish=None, *, 
                 before_publish()
             if cancel and cancel():
                 raise IndexBuildError("canceled")
-            if db_path.exists():
-                os.replace(db_path, _prev(db_path))
-            os.replace(staging, db_path)
+            _publish(staging, db_path)
             _record_attempt(db_path, "published", snapshot["snapshot_id"])
         except BaseException as exc:
             if db_path.exists() or _prev(db_path).exists():
