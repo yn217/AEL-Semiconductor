@@ -1,5 +1,5 @@
 // The Core classifies the supplied wait model. The viewer only renders evidence.
-export function setupWaitCycles(button,{request,snapshot}){
+export function setupWaitCycles(button,{request,snapshot,jump}){
   const dialog=document.createElement('dialog')
   dialog.id='wait-cycles-view';dialog.className='decision-preview'
   dialog.setAttribute('aria-label','待ち依存の循環候補')
@@ -55,7 +55,17 @@ export function setupWaitCycles(button,{request,snapshot}){
     for(const c of model.clauses){
       const alternatives=c.alternatives==null?'未取得':!c.alternatives.length?'解除不能':
         c.alternatives.map(and=>and.length?'('+and.join(' AND ')+')':'即時解除').join(' OR ')
-      paragraph(clauses,(c.id||'')+' · '+c.waiterRef+' → '+alternatives+' · '+(c.sourceRefs||[]).join(', '))
+      const row=document.createElement('p')
+      row.textContent=(c.id||'')+' · '+c.waiterRef+' → '+alternatives+' · '
+      for(const ref of c.sourceRefs||[]){
+        const link=document.createElement('button');link.textContent=ref
+        link.addEventListener('click',async()=>{
+          if(await jump(ref))dialog.close()
+          else status.textContent='根拠anchorを解決できません: '+ref
+        })
+        row.append(link)
+      }
+      clauses.append(row)
     }
     for(const f of model.analysis.findings){
       paragraph(findings,f.members.join(' → ')+' · '+f.status+' · '+(f.closed?'構造上の閉路':'解除代替あり')+

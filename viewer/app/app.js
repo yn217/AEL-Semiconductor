@@ -611,20 +611,32 @@ bindLazyButton(addressSpaceButton,async()=>{
   }})
 },error=>{$('notice').textContent=error.message})
 const clockResetButton=document.createElement('button')
+async function openAnalysisAnchor(ref){
+  if(snapshot.windowed&&!db.get(ref)&&known.has(ref)){
+    try{await fetchWindow(ref,new AbortController().signal)}catch{}
+  }
+  const anchor=db.get(ref)||known.get(ref)
+  if(anchor?.kind!=='Anchor'||!anchor.valid){
+    $('notice').textContent='根拠anchorを解決できません: '+ref;return false
+  }
+  window.dispatchEvent(new CustomEvent('sael:source-jump',{
+    detail:{artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[ref]}}))
+  return true
+}
 const waitCyclesButton=document.createElement('button')
 const hwfwButton=document.createElement('button')
 hwfwButton.id='hwfw-consistency-open';hwfwButton.textContent='HW/FW レジスタ照合'
 $('ai-open').before(hwfwButton)
 bindLazyButton(hwfwButton,async()=>{
   const {setupHwfw}=await import('../features/contracts/hwfw-consistency.mjs')
-  setupHwfw(hwfwButton,{request:fetch,snapshot})
+  setupHwfw(hwfwButton,{request:fetch,snapshot,jump:openAnalysisAnchor})
 },error=>{$('notice').textContent=error.message})
 waitCyclesButton.textContent='待ち依存・循環'
 waitCyclesButton.id='wait-cycles-open'
 $('ai-open').before(waitCyclesButton)
 bindLazyButton(waitCyclesButton,async()=>{
   const {setupWaitCycles}=await import('../features/contracts/wait-cycles.mjs')
-  setupWaitCycles(waitCyclesButton,{request:fetch,snapshot})
+  setupWaitCycles(waitCyclesButton,{request:fetch,snapshot,jump:openAnalysisAnchor})
 },error=>{$('notice').textContent=error.message})
 clockResetButton.textContent='クロックドメイン'
 diagnosticsButton.before(clockResetButton)

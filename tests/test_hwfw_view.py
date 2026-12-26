@@ -26,6 +26,16 @@ class HwFwViewTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             analyze_model(dict(hw=[], fw=[], rmw=dict(fields=[], intended=[], old=-1, data=0)))
 
+    def test_explicit_source_references_are_preserved_per_side(self):
+        hw = [dict(name="R", address=1, sourceRefs=["HW-REG"],
+                   fields=[dict(name="F", access="W1C", sourceRefs=["HW-FIELD"])])]
+        fw = [dict(name="R", address=1, sourceRefs=["FW-REG"],
+                   fields=[dict(name="F", access="RW", sourceRefs=["FW-FIELD"])])]
+        findings = compare_registers(hw, fw)
+        self.assertEqual((findings[0]["hwRefs"], findings[0]["fwRefs"]), (["HW-REG"], ["FW-REG"]))
+        access = next(f for f in findings if f["kind"] == "access")
+        self.assertEqual((access["hwRefs"], access["fwRefs"]), (["HW-FIELD"], ["FW-FIELD"]))
+
     def test_registered_route_and_permissions(self):
         model = dict(hw=[dict(name="A", address=0, fields=[])],
                      fw=[dict(name="A", address=1, fields=[])])

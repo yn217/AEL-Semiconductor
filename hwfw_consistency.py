@@ -39,6 +39,15 @@ def _by_name(items, label):
     return result
 
 
+def _with_refs(finding, hw, fw):
+    for key, item in (("hwRefs", hw), ("fwRefs", fw)):
+        refs = (item or {}).get("sourceRefs", [])
+        if not isinstance(refs, list) or any(not isinstance(ref, str) for ref in refs):
+            raise ValueError("Source references must be strings")
+        finding[key] = refs
+    return finding
+
+
 def compare_registers(hw_regs, fw_regs):
     """Compare address, per-field range/access (RW/W1C/...) and reset value. Registers pair by name, fields by name."""
     findings = []
@@ -47,22 +56,25 @@ def compare_registers(hw_regs, fw_regs):
     for name in sorted(set(hw) | set(fw)):
         if name not in fw or name not in hw:
             side = "HW" if name in hw else "FW"
-            findings.append(_finding("register", "gap_candidate", name, reason=f"declared only on {side} side"))
+            findings.append(_with_refs(_finding("register", "gap_candidate", name, reason=f"declared only on {side} side"),
+                                       hw.get(name), fw.get(name)))
             continue
-        findings.append(_compare_value("address", name, hw[name].get("address"), fw[name].get("address"), _int))
+        findings.append(_with_refs(_compare_value("address", name, hw[name].get("address"), fw[name].get("address"), _int),
+                                   hw[name], fw[name]))
         hf = _by_name(hw[name].get("fields", []), "HW fields")
         ff = _by_name(fw[name].get("fields", []), "FW fields")
         for fname in sorted(set(hf) | set(ff)):
             ref = f"{name}.{fname}"
             if fname not in hf or fname not in ff:
                 side = "HW" if fname in hf else "FW"
-                findings.append(_finding("field", "gap_candidate", ref, reason=f"declared only on {side} side"))
+                findings.append(_with_refs(_finding("field", "gap_candidate", ref, reason=f"declared only on {side} side"),
+                                           hf.get(fname), ff.get(fname)))
                 continue
             a, b = hf[fname], ff[fname]
-            findings.append(_compare_value("range", ref, (a.get("lsb"), a.get("msb")), (b.get("lsb"), b.get("msb")),
-                                           lambda v: _int(v[0]) and _int(v[1]) and v[0] <= v[1]))
-            findings.append(_compare_value("access", ref, a.get("access"), b.get("access"), lambda v: v in ACCESS))
-            findings.append(_compare_value("reset", ref, a.get("reset"), b.get("reset"), _int))
+            findings.append(_with_refs(_compare_value("range", ref, (a.get("lsb"), a.get("msb")), (b.get("lsb"), b.get("msb")),
+                                           lambda v: _int(v[0]) and _int(v[1]) and v[0] <= v[1]), a, b))
+            findings.append(_with_refs(_compare_value("access", ref, a.get("access"), b.get("access"), lambda v: v in ACCESS), a, b))
+            findings.append(_with_refs(_compare_value("reset", ref, a.get("reset"), b.get("reset"), _int), a, b))
     return findings
 
 

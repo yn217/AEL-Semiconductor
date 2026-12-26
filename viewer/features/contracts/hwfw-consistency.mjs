@@ -1,12 +1,12 @@
 // Core owns the comparison. This view never treats a declaration match as RTL proof.
-export function setupHwfw(button,{request,snapshot}){
+export function setupHwfw(button,{request,snapshot,jump}){
   const dialog=document.createElement('dialog')
   dialog.id='hwfw-consistency-view';dialog.className='decision-preview'
   dialog.setAttribute('aria-label','HW/FW レジスタ照合')
   dialog.innerHTML='<header><strong>HW/FW レジスタ照合</strong><button data-close>閉じる</button></header>'+
     '<label>登録済みモデル ID <input data-artifact placeholder="空欄は合成例"></label> '+
     '<button data-load>読込</button> <label>シナリオ <select data-scenario></select></label>'+
-    '<p role="status" data-status></p><table><thead><tr><th>対象</th><th>項目</th><th>HW</th><th>FW</th><th>判定</th></tr></thead>'+
+    '<p role="status" data-status></p><table><thead><tr><th>対象</th><th>項目</th><th>HW</th><th>FW</th><th>判定</th><th>根拠</th></tr></thead>'+
     '<tbody data-rows></tbody></table><p>宣言の静的比較。RTL動作とFW実行は未確認。</p>'
   document.body.append(dialog)
   const q=s=>dialog.querySelector(s), select=q('[data-scenario]'), status=q('[data-status]')
@@ -23,6 +23,15 @@ export function setupHwfw(button,{request,snapshot}){
         cell.textContent=value==null?'unknown':typeof value==='object'?JSON.stringify(value):String(value)
         row.append(cell)
       }
+      const links=document.createElement('td')
+      for(const [side,refs] of [['HW',f.hwRefs],['FW',f.fwRefs]])for(const ref of refs||[]){
+        const link=document.createElement('button');link.textContent=side+' '+ref
+        link.addEventListener('click',async()=>{
+          if(await jump(ref))dialog.close()
+          else status.textContent='根拠anchorを解決できません: '+ref
+        });links.append(link)
+      }
+      row.append(links)
       rows.append(row)
     }
   }
