@@ -519,6 +519,11 @@ def dashboard(model, run_id=None):
             undecided=dict(count=undecided, state="count"),
             excluded=dict(count=na, state="count"))
 
+    measured = data["measuredFunctionalCoverage"] or []
+    measured_view = dict(count=len(measured), state="measured" if measured else "not_measured")
+    if measured:
+        measured_view["items"] = measured[:100]
+        measured_view["truncated"] = len(measured) > 100
     return dict(
         snapshotId=model.snapshot_id, profileId=model.profile, runId=run_id,
         scopeDigest=scope_digest(model, run_id),
@@ -530,5 +535,4 @@ def dashboard(model, run_id=None):
         ip=dict(id=None, reason="仕様にIP階層の定義がないため未判定"),
         total=cells(data["summary"]["counts"]),
         rows=[dict(id=g["id"], **cells(g["counts"])) for g in data["groups"]],
-        measured=dict(count=len(data["measuredFunctionalCoverage"] or []),
-                      state="measured" if data["measuredFunctionalCoverage"] else "not_measured"))
+        measured=measured_view)
