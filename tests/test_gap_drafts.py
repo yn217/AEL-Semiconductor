@@ -112,6 +112,13 @@ class GapDraftTest(unittest.TestCase):
         self.assertEqual(gap_drafts.recheck(*args, 'a1' * 16, 'checked'), ok)
         with self.assertRaises(gap_drafts.DraftConflict):
             gap_drafts.recheck(*args, 'a1' * 16, 'other reason')
+        snapshot = self.model.snapshot_id
+        self.model.snapshot_id = 'new-snapshot'
+        try:
+            with self.assertRaises(gap_drafts.DraftConflict):
+                gap_drafts.recheck(*args, 'a1' * 16, 'checked')
+        finally:
+            self.model.snapshot_id = snapshot
         self.ctx['anchors']['A'] = dict(text='changed', textDigest='new')
         stale = gap_drafts.recheck(*args, 'b2' * 16, 'after source change')
         self.assertEqual((stale['outcome'], stale['impact']), ('stale', None))

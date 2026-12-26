@@ -247,7 +247,8 @@ def recheck(model, case_id, expectation_id, draft_id, revision, request_id, reas
         raise ValueError('Invalid request ID')
     if not isinstance(reason, str) or not 1 <= len(reason.strip()) <= 2000:
         raise ValueError('Invalid reason')
-    key = _json(dict(c=case_id, e=expectation_id, d=draft_id, r=revision, reason=reason.strip()))
+    key = _json(dict(c=case_id, e=expectation_id, d=draft_id, r=revision, reason=reason.strip(),
+                     snapshot=model.snapshot_id, profile=model.profile))
     request_digest = sha256(key.encode()).hexdigest()
     path = _path(model.root)
     try:
@@ -271,9 +272,14 @@ def recheck(model, case_id, expectation_id, draft_id, revision, request_id, reas
         previous = db.execute('SELECT request_digest,payload FROM draft_recheck WHERE request_id=?',
                               (request_id,)).fetchone()
         if previous:
-            if previous[0] != request_digest:
+            saved = json.loads(previous[1])
+            legacy_key = _json(dict(c=case_id, e=expectation_id, d=draft_id, r=revision, reason=reason.strip()))
+            legacy_digest = sha256(legacy_key.encode()).hexdigest()
+            if (previous[0] != request_digest and not (
+                    previous[0] == legacy_digest and saved['snapshotId'] == model.snapshot_id
+                    and saved['profileId'] == model.profile)):
                 raise DraftConflict('Request ID reused with different content')
-            return json.loads(previous[1])
+            return saved
         db.execute('INSERT INTO draft_recheck VALUES (?,?,?,?,?)',
                    (request_id, request_digest, draft_id, revision, _json(record)))
     return record
