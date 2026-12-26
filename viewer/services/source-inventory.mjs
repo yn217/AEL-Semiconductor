@@ -22,17 +22,37 @@ export function setupSourceInventory(button,{request,snapshot,files}){
     '<option value="partial">一部関連付け</option><option value="extracted">抽出済み</option></select></label>'+
     '<p role="status" data-status></p><div class="decision-scroll"><table><thead><tr>'+
     '<th>位置</th><th>種類</th><th>状態</th><th>アンカー</th><th>原文</th></tr></thead><tbody></tbody></table></div>'+
-    '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'
+    '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
+    '<section data-preview aria-label="選択した原文単位"></section>'
   document.body.append(dialog)
   const $=selector=>dialog.querySelector(selector)
   const file=$('[data-file]'), filter=$('[data-state]'), status=$('[data-status]'), body=$('tbody')
+  const filesById=new Map(files.map(item=>[item.id,item]))
   for(const item of files.filter(f=>f.artifactKind==='spec')){
     const option=document.createElement('option')
     option.value=item.id;option.textContent=item.path||item.id;file.append(option)
   }
-  let active=null, cursors=[null], index=0, next=null
+  let active=null, previewRequest=null,cursors=[null], index=0, next=null
+  async function preview(unit,artifact){
+    previewRequest?.abort();const controller=previewRequest=new AbortController()
+    const panel=$('[data-preview]'), heading=document.createElement('h3'), text=document.createElement('pre')
+    heading.textContent=artifact.path+' · L'+unit.startLine+'–'+unit.endLine
+    text.style.cssText='white-space:pre-wrap;overflow:auto;max-height:24vh';text.textContent='取得中…'
+    panel.replaceChildren(heading,text)
+    const span=inventorySpan(unit)
+    if(!span||!artifact.hash){text.textContent='原文範囲未解決';return}
+    const end=Math.min(span.endLine,span.startLine+7)
+    try{
+      const range=[artifact.id,artifact.hash,span.startLine,span.startColumn,end,end===span.endLine?span.endColumn:1].join('/')
+      const response=await request('/api/range/'+range,{signal:controller.signal})
+      if(!response.ok)throw Error('原文範囲を取得できません。')
+      const data=await response.json()
+      if(!controller.signal.aborted)text.textContent=data.text+(end<span.endLine?'\n… 続きは原文へ移動して確認':'')
+    }catch(error){if(!controller.signal.aborted)text.textContent=error.message}
+  }
   async function page(){
     active?.abort()
+    previewRequest?.abort();$('[data-preview]').replaceChildren()
     const controller=new AbortController()
     active=controller
     body.replaceChildren();next=null
@@ -69,12 +89,15 @@ export function setupSourceInventory(button,{request,snapshot,files}){
         jump.textContent='原文へ'
         const span=inventorySpan(unit)
         jump.disabled=!span
+        const inspect=document.createElement('button');inspect.type='button';inspect.textContent='原文を確認'
+        const artifact=filesById.get(data.artifactId)
+        inspect.disabled=!span||!artifact?.hash;inspect.onclick=()=>preview(unit,artifact)
         jump.onclick=()=>{
           dialog.close()
           window.dispatchEvent(new CustomEvent('sael:source-jump',{
             detail:{artifact:data.artifactId,span,search:true}}))
         }
-        cell.append(jump);row.append(cell);body.append(row)
+        cell.append(inspect,jump);row.append(cell);body.append(row)
       }
       if(!body.children.length)status.textContent+=' · このページに該当なし'
       $('[data-next]').disabled=!next
@@ -86,8 +109,8 @@ export function setupSourceInventory(button,{request,snapshot,files}){
   file.onchange=reset
   filter.onchange=()=>{body.replaceChildren();reset()}
   $('[data-close]').onclick=()=>dialog.close()
-  dialog.onclose=()=>{active?.abort();active=null}
+  dialog.onclose=()=>{active?.abort();previewRequest?.abort();active=null}
   $('[data-prev]').onclick=()=>{if(index>0){index--;page()}}
   $('[data-next]').onclick=()=>{if(next){cursors[index+1]=next;index++;page()}}
-  button.onclick=()=>{dialog.showModal();reset()}
+  button.onclick=()=>{dialog.showModal();page()}
 }
