@@ -279,7 +279,10 @@
             "missing_plan",
             "missing_implementation_link",
             "missing_evidence",
-            "incomplete_search"
+            "incomplete_search",
+            "spec_missing",
+            "evidence_unconfirmed",
+            "conflict"
           ]
         },
         "targets": {

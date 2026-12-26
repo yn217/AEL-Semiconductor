@@ -43,6 +43,12 @@ class GapRecordTest(unittest.TestCase):
         self.assertEqual(gap_record_issues(m, GAP, other_ids={"GAP-1"}), ["duplicate_id"])
         self.assertEqual(gap_record_issues(m, dict(GAP, targets=[])), ["invalid_schema"])
 
+    def test_three_gap_states_are_distinct_kinds(self):
+        m = model()
+        for kind in ("spec_missing", "evidence_unconfirmed", "conflict"):
+            self.assertEqual(gap_record_issues(m, dict(GAP, gapKind=kind)), [], kind)
+        self.assertEqual(gap_record_issues(m, dict(GAP, gapKind="unconfirmed")), ["invalid_schema"])
+
     def test_state_and_expiry(self):
         state = gap_state(model(), GAP, DIGEST)
         self.assertEqual((state.review, state.disposition, state.head, state.inspected_units),

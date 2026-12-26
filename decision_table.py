@@ -47,7 +47,9 @@ def _resolve(candidates):
                 values = winners
         if len({_value(value) for value in values}) > 1:
             kinds = {value["kind"] for value in values}
-            return ("conflict" if kinds == {"literal"} else "needs_review"), values
+            # A literal expected value contradicted by another approved expectation is a conflict (DT-02);
+            # other differences among expressions, holds, don't-cares and unconfirmed expectations need review.
+            return ("conflict" if "literal" in kinds else "needs_review"), values
     kind = values[0]["kind"]
     merged = dict(values[0])
     merged["sourceAnchorRefs"] = sorted({anchor for value in values for anchor in value["sourceAnchorRefs"]})

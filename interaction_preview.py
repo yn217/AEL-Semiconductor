@@ -203,10 +203,10 @@ GAP_GROUPS = {
     'missing_basis': 'basis_unconfirmed', 'unresolved_basis': 'basis_unconfirmed',
     'conflicting_literals': 'conflict', 'discontinuous_literals': 'conflict',
 }
-# Only kinds that the GapRecord contract (docs/36 section 2) really defines are named;
-# an unconfirmed basis has no contract kind and stays None instead of being guessed.
-GAP_KINDS = {'undefined': 'missing_expected', 'conflict': 'conflicting_rules', 'basis_unconfirmed': None}
-GAP_CLASSES = {'undefined': 'spec_missing', 'basis_unconfirmed': 'evidence_unconfirmed', 'conflict': 'conflict'}
+# A missing expectation is only a candidate: spec_missing needs a confirmed search scope (docs/33 10.2),
+# which this derivation does not have, so it is classed as evidence_unconfirmed.
+GAP_KINDS = {'undefined': 'missing_expected', 'conflict': 'conflicting_rules', 'basis_unconfirmed': 'evidence_unconfirmed'}
+GAP_CLASSES = {'undefined': 'evidence_unconfirmed', 'basis_unconfirmed': 'evidence_unconfirmed', 'conflict': 'conflict'}
 
 
 def gap_candidates(model, group=None, *, case_id=None):

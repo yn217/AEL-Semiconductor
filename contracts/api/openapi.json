@@ -3214,7 +3214,23 @@
                     "axes": {"type": "array", "items": {"type": "string"}},
                     "outputs": {"type": "array", "items": {"type": "string"}},
                     "partitions": {"type": "object"},
-                    "rows": {"type": "array", "items": {"type": "object"}},
+                    "rows": {"type": "array", "items": {
+                      "type": "object",
+                      "required": ["id", "selections", "cells"],
+                      "properties": {
+                        "id": {"type": "string"},
+                        "selections": {"type": "object"},
+                        "cells": {"type": "array", "items": {
+                          "type": "object",
+                          "required": ["outputId", "specificationState", "gapKind"],
+                          "properties": {
+                            "outputId": {"type": "string"},
+                            "specificationState": {"type": "string", "enum": ["defined", "undefined", "unknown", "needs_review", "conflict"], "description": "undefined (an explicit approved statement) maps to spec_missing; unknown and needs_review map to evidence_unconfirmed; conflict maps to conflict."},
+                            "gapKind": {"type": ["string", "null"], "enum": ["spec_missing", "evidence_unconfirmed", "conflict", null], "description": "Null only when specificationState is defined."}
+                          }
+                        }}
+                      }
+                    }},
                     "total": {"type": "string", "description": "Exact decision-space row count as a decimal string (up to 128 digits)."},
                     "start": {"type": "string", "description": "Echo of the requested page start, as a decimal string."},
                     "next": {"type": ["string", "null"], "description": "Start value for the next page, or null when this page reaches the end."},
@@ -12377,7 +12393,7 @@
     "/api/v1/gaps": {
       "get": {
         "operationId": "listGapCandidates",
-        "description": "Lists unreviewed GapRecord candidates derived from interaction cases. The three groups stay separate: undefined (missing statement), basis_unconfirmed (stated but the source basis is absent or unresolved) and conflict (contradicting literals). Every record is reviewState=candidate, disposition=open; nothing is confirmed, resolved or counted as PASS. basis_unconfirmed has no contract kind (kind is null).",
+        "description": "Lists unreviewed GapRecord candidates derived from interaction cases. The three groups stay separate: undefined (missing statement), basis_unconfirmed (stated but the source basis is absent or unresolved) and conflict (contradicting literals). Every record is reviewState=candidate, disposition=open; nothing is confirmed, resolved or counted as PASS. The undefined group is a candidate only (gapClass evidence_unconfirmed) because no search scope is confirmed; spec_missing is never derived here. kind is evidence_unconfirmed for basis_unconfirmed, missing_expected for undefined and conflicting_rules for conflict.",
         "parameters": [
           {
             "name": "snapshot",
