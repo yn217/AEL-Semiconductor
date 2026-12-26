@@ -209,9 +209,9 @@ def same_edge_update(width, field, old, sw=None, hw=None, reset=None, order=None
         proposals["hw"] = hw
     if reset:
         value = field.get("reset")
-        if not _is_int(value) or isinstance(value, bool):
+        if not _is_int(value) or not 0 <= value < 1 << (field["msb"] - lsb + 1):
             return dict(status="undefined", next=None, display=None, sources=sorted(proposals) + ["reset"],
-                        reason="reset value unknown")
+                        reason="reset value unknown or outside field width")
         proposals["reset"] = value
     pre = (old >> lsb) & ((1 << (field["msb"] - lsb + 1)) - 1)
     result = concurrent_update(pre, proposals, order)

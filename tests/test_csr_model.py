@@ -16,6 +16,11 @@ def codes(findings):
 
 
 class CsrModel(unittest.TestCase):
+    def test_reset_must_fit_field_width(self):
+        field = dict(lsb=2, msb=4, access="RW", reset=8)
+        result = csr.same_edge_update(8, field, 0, reset=True)
+        self.assertEqual((result["status"], result["next"]), ("undefined", None))
+
     def test_d01_w1c_versus_hw_set_without_a_priority_is_undefined(self):
         result = csr.sw_hw_race(1, sw_clear=True, hw_set=True)
         self.assertEqual((result["status"], result["next"]), ("undefined", None))
