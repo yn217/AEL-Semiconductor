@@ -263,7 +263,9 @@ def validate_witness(task, result):
             if None in values:
                 problems.append('query undecided')
             else:
-                hit = {'satisfiability': lambda: values[0], 'overlap': lambda: all(values),
+                hit = {'satisfiability': lambda: values[0],
+                       'overlap': lambda: any(values[i] and values[j] for i in range(len(values))
+                                               for j in range(i + 1, len(values))),
                        'gap': lambda: not any(values), 'inclusion': lambda: values[0] and not values[1],
                        'equivalence': lambda: values[0] != values[1]}[kind]()
                 if not hit:

@@ -31,6 +31,12 @@ def run(t, **kw):
 
 
 class ContractTests(unittest.TestCase):
+    def test_overlap_witness_requires_any_pair_not_all_rules(self):
+        r = run_task(task('overlap', refs=('q1', 'q1b', 'q2')),
+                     dict(EXPRS, q1b='x == 1'), dict(m=MODEL))
+        self.assertEqual(r['status'], 'sat')
+        self.assertEqual(r['witness'][0]['value'], 1)
+
     def test_malformed_references_and_duplicate_assumptions_are_errors(self):
         for broken in (task(queryExprRef=[{}]), task(modelDigest={}),
                        task(assumptions=[assume('approved'), assume('draft')]),
