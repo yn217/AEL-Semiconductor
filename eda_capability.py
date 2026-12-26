@@ -9,9 +9,11 @@ REGISTRY = {
 def classify(tool_name, tool_version, format_id, format_version):
     """Return experimental or unsupported; supported needs an independent oracle, so is never returned."""
     base = dict(toolProduct=tool_name, toolVersion=tool_version, formatId=format_id, formatVersion=format_version)
-    entry = REGISTRY.get((format_id, format_version))
+    entry = (REGISTRY.get((format_id, format_version))
+             if isinstance(format_id, str) and isinstance(format_version, str) else None)
     if entry is None:
         return dict(base, status="unsupported", code="EDA-152-E02", reason="unknown format or format version")
-    if not all(isinstance(v, str) and v.strip() and v != "unknown" for v in (tool_name, tool_version)):
+    if not all(isinstance(v, str) and v.strip().casefold() not in {"", "unknown", "unspecified"}
+               for v in (tool_name, tool_version)):
         return dict(base, status="unsupported", code="EDA-152-E01", reason="tool product or version unknown")
     return dict(base, status="experimental", limitations="no independent oracle; format check only", **entry)

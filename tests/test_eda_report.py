@@ -54,6 +54,8 @@ class EdaTests(unittest.TestCase):
             self.assertEqual(eda.diagnostic_page(updated, "lint")["total"], 2)
 
     def test_capability_classification(self):
+        self.assertEqual(eda_capability.classify('tool', ' UNKNOWN ', 'sarif', '2.1.0')['status'], 'unsupported')
+        self.assertEqual(eda_capability.classify('tool', '1', [], '1')['code'], 'EDA-152-E02')
         ok = eda_capability.classify("lint-tool", "1", "sarif", "2.1.0")
         self.assertEqual(ok["status"], "experimental")
         self.assertEqual(eda_capability.classify("lint-tool", "1", "sarif", "2.0.0")["code"], "EDA-152-E02")
