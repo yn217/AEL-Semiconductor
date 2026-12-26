@@ -14,7 +14,7 @@ export function setupSourceMap(button,{request,snapshot}){
     '<h3>原文</h3><div data-original style="max-height:30vh;overflow:auto;white-space:pre-wrap"></div></section></div>'
   document.body.append(d)
   const $=s=>d.querySelector(s), sc=$('[data-scope]'), src=$('[data-source]'), layer=$('[data-layer]'), status=$('[data-status]')
-  let token='',offset=0,next=null,serial=0,abort,selectionSerial=0
+  let token='',offset=0,next=null,serial=0,abort,selectionSerial=0,pendingEntry=null
   const node=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);return e}
   function options(select,values){select.replaceChildren();for(const [id,name] of values){const o=node('option',name);o.value=id;select.append(o)}}
   async function read(params,signal){
@@ -64,6 +64,7 @@ export function setupSourceMap(button,{request,snapshot}){
           }catch(e){if(selected===selectionSerial&&e.name!=='AbortError')original.textContent=e.message}
         }
         c.append(b);tr.append(c,node('td',r.position||(r.locator?.startLine?'L'+r.locator.startLine:r.locator?.page?'p.'+r.locator.page:'位置未確定')),node('td',r.layers[layer.value]||'UNKNOWN'));rows.append(tr)
+        if(pendingEntry===r.id){pendingEntry=null;b.click()}
       }
       next=data.nextOffset;$('[data-prev]').disabled=offset===0;$('[data-next]').disabled=next==null
       $('[data-detail]').textContent=''
@@ -78,5 +79,20 @@ export function setupSourceMap(button,{request,snapshot}){
   $('[data-refresh]').onclick=()=>load(true)
   $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-50);load()}
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
-  button.onclick=()=>{d.showModal();load()}
+  button.onclick=async()=>{
+    d.showModal()
+    const scopeId=button.dataset.mapScope, reference=button.dataset.mapReference
+    delete button.dataset.mapScope;delete button.dataset.mapReference
+    if(scopeId&&reference){
+      try{
+        const list=await read({},undefined)
+        options(sc,list.scopes.map(s=>[s.scopeId,s.scopeId]));sc.value=scopeId
+        if(sc.value!==scopeId)throw Error('対象範囲が利用できません。')
+        options(src,[]);options(layer,[]);token=''
+        const found=await read({scope:scopeId,locate:reference},undefined)
+        offset=found.offset;pendingEntry=found.entryId
+      }catch(e){status.textContent=e.message;return}
+    }
+    load()
+  }
 }

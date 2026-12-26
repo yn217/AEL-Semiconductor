@@ -3,7 +3,7 @@ import hashlib
 from pathlib import Path
 import tempfile
 
-from source_map_projection import page, original_window
+from source_map_projection import page, original_window, locate
 from test_source_coverage_ledger import scope, entry, unit
 
 
@@ -30,6 +30,7 @@ class SourceMapProjectionTest(unittest.TestCase):
         self.assertEqual(first["nextOffset"], 1)
         second = page(s, first["mapSnapshotId"], offset=1)
         self.assertEqual(second["items"][0]["layers"]["L05"], "NO_REQUIREMENT")
+        self.assertEqual(locate(s, "E2", limit=1)["offset"], 1)
         s["storeVersion"] = 2
         with self.assertRaises(ValueError):
             page(s, first["mapSnapshotId"])

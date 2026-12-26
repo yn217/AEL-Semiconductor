@@ -84,6 +84,16 @@ def original_window(root, scope, token, entry_id):
     return dict(available=True, locator=locator, firstLine=start, lines=lines, truncated=last >= start+len(lines))
 
 
+def locate(scope, reference, limit=50):
+    if not isinstance(reference, str) or not reference or not 1 <= limit <= 100:
+        raise ValueError("invalid reference")
+    token, rows = index(scope)
+    for i, row in enumerate(rows):
+        if row["id"] == reference or row["sourceId"] == reference or row["unitRef"] == reference:
+            return dict(mapSnapshotId=token, entryId=row["id"], offset=(i // limit)*limit)
+    raise KeyError("source reference unavailable")
+
+
 def page(scope, token=None, source=None, layer="L02", state=None, offset=0, limit=50):
     if layer not in {f"L{i:02}" for i in range(1, 13)} or offset < 0 or not 1 <= limit <= 100:
         raise ValueError("invalid map query")

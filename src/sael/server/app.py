@@ -3361,9 +3361,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid perspective query")
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/source-coverage-map":
-            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=10)
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=11)
             params = dict(pairs)
-            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "map", "source", "layer", "state", "offset", "limit", "entry"}:
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "map", "source", "layer", "state", "offset", "limit", "entry", "locate"}:
                 return self.error(400, "Invalid source map query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
@@ -3374,6 +3374,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.state.versions[0].profile, params.get("scope"))
                 if scope is None:
                     data = dict(scopes=scopes)
+                elif "locate" in params:
+                    data = source_map_projection.locate(scope, params["locate"], int(params.get("limit", "50")))
                 elif "entry" in params:
                     data = source_map_projection.original_window(self.state.project, scope, params.get("map"), params["entry"])
                 else:

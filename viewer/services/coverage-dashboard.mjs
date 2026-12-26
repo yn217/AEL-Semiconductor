@@ -92,7 +92,19 @@ export function setupCoverageDashboard(button,{request,snapshot}){
         for(const v of ['remaining','denominator','numerator','excluded','unapproved']){const o=el('option',v);o.value=v;select.append(o)}
         select.value=state.view||'remaining';select.onchange=()=>{state.view=select.value;state.offset=0;load()}
         content.append(select)
-        content.append(table(['義務 ID','状態','原文・証跡参照'],data.items.map(r=>[r.id,JSON.stringify(r.states),r.refs.join(', ')])))
+        content.append(table(['義務 ID','状態','原文・証跡参照'],data.items.map(r=>{
+          const refs=el('div')
+          for(const ref of r.refs){
+            refs.append(action(String(ref),()=>{
+              const target=document.getElementById('source-map-open')
+              if(!target)return
+              target.dataset.mapScope=overview?.scopeId||scope.value
+              target.dataset.mapReference=String(ref)
+              dialog.close();target.click()
+            }))
+          }
+          return [r.id,JSON.stringify(r.states),refs]
+        })))
         pager(data.nextOffset)
       }else{
         if(!data.available){content.append(el('p','Gate 評価は未登録です。'));return}
