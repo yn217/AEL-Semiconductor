@@ -35,6 +35,8 @@ MOVED = {
     "compare-presets.mjs": "features/spec-rtl/compare-presets.mjs",
     "configuration-contract.mjs": "features/contracts/configuration-contract.mjs",
     "connection.mjs": "services/connection.mjs",
+    "wait-for-shared.mjs": "services/wait-for-shared.mjs",
+    "inventory-ledger.mjs": "services/inventory-ledger.mjs",
     "cooperative-yield.mjs": "services/cooperative-yield.mjs",
     "coverage-dashboard.mjs": "features/coverage/coverage-dashboard.mjs",
     "datapath-numeric.mjs": "features/contracts/datapath-numeric.mjs",

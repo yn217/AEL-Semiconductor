@@ -3265,6 +3265,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
+        if static_path == "/api/v1/specification-inventory":
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=4)
+            params = dict(pairs)
+            if len(params) != len(pairs) or set(params) - {"snapshot", "document", "offset", "limit"}:
+                return self.error(400, "Invalid inventory query")
+            if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
+                return self.error(409, "Reload the snapshot")
+            try:
+                import spec_inventory
+                data = spec_inventory.inventory_page(self.state.project, params.get("document"),
+                                                     int(params.get("offset", "0")), int(params.get("limit", "100")))
+            except KeyError:
+                return self.error(404, "Unknown inventory document")
+            return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         elaboration_job = re.fullmatch(r"/api/v1/elaboration/jobs/([A-Z][A-Z0-9_-]*)", static_path)
         if elaboration_job:
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=1)

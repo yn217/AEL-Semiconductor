@@ -414,6 +414,35 @@ def _summary(docs):
     return dict(documentStatus=counts, unitStatus=units)
 
 
+def inventory_page(root, document_id=None, offset=0, limit=100):
+    """Read the default ledger without opening or modifying source documents."""
+    import security_confidentiality
+    if type(offset) is not int or offset < 0 or type(limit) is not int or not 1 <= limit <= 200:
+        raise ValueError("invalid inventory page")
+    try:
+        with security_confidentiality.open_checked(root, ".sael/inventory/" + LEDGER) as stream:
+            raw = stream.read(64 * 1024 * 1024 + 1)
+    except FileNotFoundError:
+        return dict(available=False, documents=[], units=[], total=0)
+    if len(raw) > 64 * 1024 * 1024:
+        raise ValueError("inventory ledger exceeds viewer limit")
+    manifest = json.loads(raw)
+    docs = manifest["documents"]
+    if document_id is None:
+        items = docs
+        page = [dict((k, v) for k, v in d.items() if k != "units") for d in items[offset:offset + limit]]
+        units = []
+    else:
+        doc = next((d for d in docs if d["documentId"] == document_id), None)
+        if doc is None:
+            raise KeyError("unknown document")
+        items = doc.get("units", [])
+        page, units = [], items[offset:offset + limit]
+    return dict(available=True, inventoryId=manifest["inventoryId"], snapshotId=manifest["snapshotId"],
+                summary=manifest["summary"], documents=page, units=units, total=len(items),
+                offset=offset, nextOffset=offset + limit if offset + limit < len(items) else None)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--project", required=True)

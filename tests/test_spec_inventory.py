@@ -1,6 +1,7 @@
 from pathlib import Path
 import json
 import hashlib
+import shutil
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -64,6 +65,21 @@ def para(text):
 
 
 class InventoryTests(unittest.TestCase):
+    def test_inventory_view_pages_and_missing_ledger(self):
+        self.assertFalse(inv.inventory_page(self.root)["available"])
+        (self.root / "specs" / "view.md").write_text("line\n" * 600, encoding="utf8")
+        report = self.run_inv()
+        shutil.copytree(self.root / "ledger", self.root / ".sael" / "inventory")
+        doc_id = self.doc(report, "view.md")["documentId"]
+        docs = inv.inventory_page(self.root, limit=1)
+        self.assertEqual(docs["documents"][0]["documentId"], doc_id)
+        units = inv.inventory_page(self.root, doc_id, limit=1)
+        self.assertEqual(units["total"], 2)
+        self.assertEqual(units["nextOffset"], 1)
+        self.assertEqual(inv.inventory_page(self.root, doc_id, offset=1)["units"][0]["unit"], 2)
+        with self.assertRaises(ValueError):
+            inv.inventory_page(self.root, limit=201)
+
     def test_resume_rejects_changed_parser_and_recovers_torn_tail(self):
         (self.root / "specs" / "r.md").write_text("line\n" * 600, encoding="utf8")
         first = self.run_inv(max_units=1)

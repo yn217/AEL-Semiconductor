@@ -2070,6 +2070,13 @@ bindLazyButton(planButton,async()=>{
   }})
 })
 inventoryButton.textContent='原文棚卸し'
+const ingestButton=document.createElement('button')
+ingestButton.textContent='仕様書取り込み台帳'
+inventoryButton.before(ingestButton)
+bindLazyButton(ingestButton,async()=>{
+  const {setupInventoryLedger}=await import('../services/inventory-ledger.mjs')
+  setupInventoryLedger(ingestButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 inventoryButton.hidden=!files.some(file=>file.artifactKind==='spec')
 $('decision-preview-open').before(inventoryButton)
 bindLazyButton(inventoryButton,async()=>{
