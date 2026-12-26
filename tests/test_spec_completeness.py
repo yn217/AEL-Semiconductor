@@ -91,14 +91,14 @@ GATE = dict(scopeFixed=True, cursorExhausted=True, missingMaterials=0, undecided
 
 
 def dim(**kw):
-    base = dict(expectedCount='100', enumeratedCount='90', evaluatedCount='60', reviewedCount='60', excludedCount='10',
+    base = dict(expectedCount='100', enumeratedCount='100', evaluatedCount='60', reviewedCount='60', excludedCount='10',
                 excludedApprovedCount='10', unknownCount='0', blockedCount='0', failedCount='0')
     base.update(kw)
     return base
 
 
 def full(**kw):
-    return dim(enumeratedCount='90', evaluatedCount='90', reviewedCount='90', **kw)
+    return dim(evaluatedCount='90', reviewedCount='90', **kw)
 
 
 class RateTests(unittest.TestCase):
@@ -130,7 +130,7 @@ class RateTests(unittest.TestCase):
 
     def test_invalid_counts_are_rejected(self):
         for bad in (dict(expectedCount=100), dict(expectedCount='-1'), dict(expectedCount='1.5'),
-                    dict(excludedApprovedCount='11'), dict(enumeratedCount='91')):
+                    dict(excludedApprovedCount='11'), dict(enumeratedCount='101')):
             with self.assertRaises(ValueError, msg=bad):
                 dimension_rates(dim(**bad))
 
@@ -178,6 +178,19 @@ class GateTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reevaluate(first, SCOPE, dict(source=dim()), GATE)
         self.assertEqual(combine([first[0], first[0]], 'source', 'evaluation'), 120)
+
+    def test_enumeration_includes_approved_exclusions_and_scope_order_is_irrelevant(self):
+        result = evaluate(SCOPE, dict(source=full()), GATE)
+        row = result['dimensions']['source']
+        self.assertEqual((row['enumeration']['numerator'], row['enumeration']['denominator']), ('100', '100'))
+        self.assertEqual(row['evaluation']['denominator'], '90')
+        a = dict(SCOPE, bounds={'a': 1, 'b': 2})
+        b = dict(SCOPE, bounds={'b': 2, 'a': 1})
+        self.assertEqual(sc.scope_key(a), sc.scope_key(b))
+
+    def test_same_id_different_profile_is_not_a_mergeable_scope(self):
+        with self.assertRaises(LedgerError):
+            merge_scopes([dict(id='S', profileId='A'), dict(id='S', profileId='B')])
 
 KEY = dict(requirementId='R', acceptanceId='A', profileId='p', viewpointId='FUNC', partitionId='P',
            caseId=None, expectationId=None, ruleVersion='1')
