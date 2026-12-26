@@ -9,6 +9,15 @@ def ready(wb, target="R1", snap="s1"):
 
 
 class T(unittest.TestCase):
+    def test_direct_selection_preserves_unsaved_draft(self):
+        wb = w.Workbench(); ready(wb); wb.edit(note="draft")
+        self.assertIsNone(wb.select("R2", "s1"))
+        self.assertEqual((wb.target, wb.draft), ("R1", {"note": "draft"}))
+        self.assertIsNotNone(wb.select("R1", "s1"))
+        self.assertEqual(wb.draft, {"note": "draft"})
+        self.assertIsNotNone(wb.select("R2", "s1", discard=True))
+        self.assertIsNone(wb.draft)
+
     def test_classification(self):
         self.assertEqual(len(w.TRANSITIONS), 15)
         for n in range(2, 10):

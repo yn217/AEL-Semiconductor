@@ -46,14 +46,18 @@ class Workbench:
     _pending: tuple = None
     _saved_keys: dict = field(default_factory=dict)
 
-    def select(self, target, snapshot, focus=None):
+    def select(self, target, snapshot, focus=None, *, discard=False):
         """TR02: a new request supersedes older ones; the heading changes first and old evidence is not reused."""
+        same = (target, snapshot) == (self.target, self.snapshot)
+        if self.draft is not None and not same and not discard:
+            return None
         self._req += 1
         self._pending = (self._req, snapshot, target)
         self.target, self.snapshot, self.state = target, snapshot, "LOADING_EVIDENCE"
         if focus is not None:
             self.focus = focus
-        self.draft = None
+        if not same or discard:
+            self.draft = None
         return self._req
 
     def evidence_loaded(self, request_id, snapshot, target, complete=True):
