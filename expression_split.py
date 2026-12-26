@@ -25,7 +25,8 @@ def integer_split(k, lower, upper):
 
 
 def enum_split(values):
-    if not isinstance(values, list) or not values or len(set(values)) != len(values):
+    if (not isinstance(values, list) or not values or
+            any(not isinstance(v, str) or not v for v in values) or len(set(values)) != len(values)):
         raise ValueError("Enum values must be a non-empty unique list")
     return [dict(value=v) for v in values]
 
@@ -33,6 +34,8 @@ def enum_split(values):
 def cross_check(axes, rules):
     """axes: {name: [atoms]}; rules: {id: {axis: set(atoms)}} (missing axis = any)."""
     names = sorted(axes)
+    if any(not axes[n] for n in names) or any(set(r) - set(names) for r in rules.values()):
+        return dict(status="unknown", exhaustive="unknown", exclusive="unknown", holes=[], overlaps=[])
     size = 1
     for n in names:
         size *= len(axes[n])
@@ -64,8 +67,12 @@ def apply_updates(pre, updates, resolution=None):
     (None, "unknown" or {status: unknown}) makes the target unknown unless the named
     winner is itself known; unknown is never reported as a conflict or a value."""
     resolution = resolution or {}
-    by_target = {}
+    by_target, seen = {}, set()
     for u in updates:
+        key = (u["target"], u["id"])
+        if key in seen:
+            raise ValueError("Duplicate update id for target: " + u["target"])
+        seen.add(key)
         by_target.setdefault(u["target"], []).append(u)
     post, conflicts, unknowns = dict(pre), [], []
     for target, items in sorted(by_target.items()):

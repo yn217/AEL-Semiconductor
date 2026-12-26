@@ -7,6 +7,18 @@ import expression_split as es
 
 
 class SplitTest(unittest.TestCase):
+    def test_invalid_domains_and_duplicate_writers_are_not_resolved(self):
+        with self.assertRaises(ValueError):
+            es.enum_split(["A", {}])
+        for axes, rules in (({"a": []}, {}), ({"a": [0]}, {"r": {"missing": {1}}})):
+            result = es.cross_check(axes, rules)
+            self.assertEqual((result["status"], result["exhaustive"], result["exclusive"]),
+                             ("unknown", "unknown", "unknown"))
+        updates = [dict(id="u", target="q", expr=lambda s: 1),
+                   dict(id="u", target="q", expr=lambda s: 2)]
+        with self.assertRaises(ValueError):
+            es.apply_updates({"q": 0}, updates, {"q": "u"})
+
     def test_bool_unknown_separate(self):
         self.assertEqual([c["kind"] for c in es.bool_split()], ["false", "true", "unknown"])
         self.assertIsNone(es.bool_split()[2]["value"])
