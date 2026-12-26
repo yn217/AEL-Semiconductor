@@ -2085,6 +2085,13 @@ perspectiveButton.before(ipPerspectiveButton)
 const atomicButton=document.createElement('button')
 atomicButton.textContent='原子要求レビュー'
 ipPerspectiveButton.before(atomicButton)
+const originButton=document.createElement('button')
+originButton.textContent='要求出自'
+atomicButton.before(originButton)
+bindLazyButton(originButton,async()=>{
+  const {setupOriginWorkbench}=await import('../services/origin-workbench.mjs')
+  setupOriginWorkbench(originButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 bindLazyButton(atomicButton,async()=>{
   const {setupAtomicWorkbench}=await import('../services/atomic-workbench.mjs')
   setupAtomicWorkbench(atomicButton,{request:fetch,snapshot})

@@ -290,6 +290,7 @@ py-modules = [
   "atomic_workbench",
   "requirement_atoms",
   "requirement_origin",
+  "origin_workbench",
   "requirement_source_check",
   "residual_transaction",
   "resolver",
