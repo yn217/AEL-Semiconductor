@@ -94,6 +94,21 @@ def main():
                                    "timing":"same cycle", "observables":"wr_accept"}.items():
                     dialog.locator(f"[data-{key}]").fill(value)
                 dialog.locator('[name="reason"]').fill("原文確認")
+                original = dialog.locator('[name="statement"]').input_value()
+                dialog.locator('[data-statement-conversion] summary').click()
+                dialog.locator('[data-build-statement]').click()
+                expect(dialog.locator('[data-candidate-statement]')).to_contain_text('no write')
+                if os.environ.get("SAEL_UI_EVIDENCE"):
+                    page.screenshot(path=evidence / "statement-conversion-dark.png")
+                    page.locator("#theme").evaluate("button => button.click()")
+                    page.screenshot(path=evidence / "statement-conversion-light.png")
+                    page.locator("#theme").evaluate("button => button.click()")
+                expect(dialog.locator('[name="statement"]')).to_have_value(original)
+                dialog.locator('[data-apply-statement]').click()
+                expect(dialog.locator('[name="statement"]')).to_have_value(__import__('re').compile('no write'))
+                dialog.locator('[data-undo]').click()
+                expect(dialog.locator('[name="statement"]')).to_have_value(original)
+                dialog.locator('[data-statement-conversion] summary').click()
                 if '--keep-draft' in sys.argv:
                     dialog.locator('[data-close]').click()
                     dialog.locator('[data-keep]').click()

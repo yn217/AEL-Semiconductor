@@ -49,6 +49,13 @@ export async function openManualRequirement(snapshot,file,range,store){
     <label>適用条件 <input name="condition" required></label>
     <fieldset data-acceptance><legend>受入条件</legend><div data-rows></div>
       <button type="button" data-add>条件を追加</button></fieldset>
+    <details data-statement-conversion><summary>本文と構造化条件の変換</summary>
+      <p>入力した条件と期待結果から本文候補を作成します。原文や現在の本文は確認するまで変更しません。</p>
+      <button type="button" data-build-statement>変換候補を表示</button>
+      <section data-conversion-preview hidden><strong>現在の本文</strong><pre data-current-statement></pre>
+        <strong>構造化条件からの候補</strong><pre data-candidate-statement></pre>
+        <button type="button" data-apply-statement>候補を本文に適用</button></section>
+    </details>
     <label>登録理由 <textarea name="reason" required maxlength="2000"></textarea></label>
     <button type="button" data-preview>内容を確認</button>
     <section data-preview-summary hidden aria-label="原文と要求の比較"></section>
@@ -118,6 +125,7 @@ export async function openManualRequirement(snapshot,file,range,store){
     find('[data-confirm]').checked=false
     find('[data-save]').disabled=true
     find('[data-preview-summary]').hidden=true;find('[data-preview-json]').hidden=true
+    find('[data-conversion-preview]').hidden=true
   }
   function addRow(){
     const row=document.createElement('div')
@@ -263,6 +271,28 @@ export async function openManualRequirement(snapshot,file,range,store){
     else find('[data-save]').disabled=!ready||!event.target.checked
   })
   const list=s=>s.split(',').map(v=>v.trim()).filter(Boolean)
+  let statementCandidate=null
+  find('[data-build-statement]').onclick=()=>{
+    const body=payload()
+    const lines=[]
+    if(body.condition)lines.push('適用条件　'+body.condition)
+    for(const item of body.acceptance){
+      const fields=[['成立条件',item.condition],['期待結果',item.expected],['観測時点',item.timing],
+        ['観測信号',item.observables.join(', ')],['例外',item.exceptions.join(', ')]]
+      lines.push(item.id+'\n'+fields.filter(([,v])=>v).map(([k,v])=>k+'　'+v).join('\n'))
+    }
+    statementCandidate=lines.join('\n\n')
+    find('[data-current-statement]').textContent=form.elements.statement.value
+    find('[data-candidate-statement]').textContent=statementCandidate||'変換できる入力がありません。'
+    find('[data-apply-statement]').disabled=!statementCandidate
+    find('[data-conversion-preview]').hidden=false
+  }
+  find('[data-apply-statement]').onclick=()=>{
+    if(!statementCandidate||find('[data-conversion-preview]').hidden)return
+    form.elements.statement.value=statementCandidate
+    invalidate();checkpoint()
+    find('[data-status]').textContent='本文候補を適用しました。元の本文は「元に戻す」で復元できます。'
+  }
   function payload(){
     const f=form.elements
     const acceptance=f.scope.value==='informative'?[]:Array.from(dialog.querySelectorAll('[data-row]'),row=>{
