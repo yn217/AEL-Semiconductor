@@ -1994,14 +1994,16 @@ function cycle(){
     pendingWindow=new AbortController()
     $('review-open').disabled=true
     $('status').textContent=selected.id+'　関連を取得中…'
-    fetchWindow(selected.id,pendingWindow.signal).then(()=>{
+    fetchWindow(selected.id,AbortSignal.any([pendingWindow.signal,selectionTicket.signal])).then(()=>{
       if(token===navigation&&current===selected&&selectionContext.accepts(selectionTicket)){
+        selectionContext.finish(selectionTicket,'ok')
         pendingWindow=null
         $('review-open').disabled=false
         scheduleRender()
       }
-    }).catch(()=>{
+    }).catch(error=>{
       if(token===navigation&&current===selected&&selectionContext.accepts(selectionTicket)){
+        selectionContext.finish(selectionTicket,error.name==='AbortError'?'cancelled':'failed')
         cancelNavigation()
         $('jump').value=current.id
         failedWindow()
@@ -2163,7 +2165,8 @@ bindLazyButton(humanReviewButton,async()=>{
       if(response.ok){anchor=await response.json();db.set(ref,anchor)}
     }
     if(anchor?.kind==='Anchor'&&anchor.valid&&anchor.snapshot?.span)
-      return {artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[ref]}
+      return {artifact:anchor.artifact,hash:files.find(f=>f.id===anchor.artifact)?.hash,
+        span:anchor.snapshot.span,search:true,relatedIds:[ref]}
     const file=files.find(f=>f.id===ref||f.path===ref)
     return file?{artifact:file.id,search:true}:null
   },jumpEvidence:detail=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail}))})

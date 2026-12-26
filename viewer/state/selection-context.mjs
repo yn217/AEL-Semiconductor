@@ -1,15 +1,30 @@
 // Shared identity and request fencing for the active workspace selection.
 export function createSelectionContext(project){
-  const base=Object.freeze({...project})
+  let base=Object.freeze({...project})
   let primary=null,mode='rtl',revision=0,panes=Object.freeze({})
-  const lanes=new Map()
+  const lanes=new Map(), views=new Map(), cache=new Map(), revoked=new Set()
+  const limit=32, statuses=new Set(['ok','partial','empty','unanalyzed','failed','cancelled','expired'])
+  function stop(lane){
+    const entry=lanes.get(lane)
+    if(entry){entry.controller.abort();lanes.delete(lane)}
+  }
+  function reset(){for(const lane of [...lanes.keys()])stop(lane);views.clear()}
+  function queryKey(options){
+    const range=options.range==null?null:JSON.stringify(options.range)
+    return JSON.stringify([base.project,base.revisionId,base.profile,options.instance??base.instance??null,
+      options.target??primary?.id??null,range,options.analysis??null,options.scope??null])
+  }
+  function put(key,value){
+    cache.delete(key);cache.set(key,value)
+    while(cache.size>limit)cache.delete(cache.keys().next().value)
+  }
   function value(){return Object.freeze({...base,primary,mode,revision,panes})}
   return {
     value,
     select(kind,id){
       primary=id?Object.freeze({kind,id}):null
       panes=Object.freeze({})
-      revision++;lanes.clear()
+      revision++;reset()
       return value()
     },
     pane(pane,kind,id,anchor=null){
@@ -21,16 +36,51 @@ export function createSelectionContext(project){
       return value()
     },
     mode(kind){
-      if(mode!==kind){mode=kind;revision++;lanes.clear()}
+      if(mode!==kind){mode=kind;revision++;reset()}
       return value()
     },
-    begin(lane){
-      const ticket=Object.freeze({lane,revision,nonce:Symbol(lane)})
-      lanes.set(lane,ticket)
+    context(next){
+      // A different backend identity invalidates every outstanding response and cached value.
+      reset();cache.clear();base=Object.freeze({...next});primary=null;panes=Object.freeze({});revision++
+      return value()
+    },
+    begin(lane,options={}){
+      if(revoked.has(options.scope??null))throw Error('Query permission revoked')
+      stop(lane)
+      const controller=new AbortController(), key=queryKey(options)
+      const ticket=Object.freeze({lane,revision,key,scope:options.scope??null,signal:controller.signal,nonce:Symbol(lane)})
+      lanes.set(lane,{ticket,controller})
+      // Cached data is only an explicitly marked previous value while a new request runs.
+      const cached=options.scope!=null?cache.get(key):undefined
+      views.set(lane,Object.freeze({key,scope:ticket.scope,status:'loading',data:cached?.data}))
       return ticket
     },
-    accepts(ticket){return !!ticket&&ticket.revision===revision&&lanes.get(ticket.lane)===ticket},
-    cancel(lane){lanes.delete(lane)}
+    accepts(ticket){return !!ticket&&!ticket.signal.aborted&&ticket.revision===revision&&lanes.get(ticket.lane)?.ticket===ticket},
+    finish(ticket,status,data){
+      if(!statuses.has(status))throw Error('Invalid query status')
+      if(!this.accepts(ticket))return false
+      lanes.delete(ticket.lane)
+      const value=(status==='ok'||status==='partial')?data:undefined
+      if(ticket.scope!=null&&(status==='ok'||status==='partial'))put(ticket.key,{scope:ticket.scope,data:value})
+      views.set(ticket.lane,Object.freeze({key:ticket.key,scope:ticket.scope,status,data:value}))
+      return true
+    },
+    view(lane){return views.get(lane)||null},
+    cancel(lane){
+      stop(lane)
+      const view=views.get(lane)
+      if(view)views.set(lane,Object.freeze({...view,status:'cancelled',data:undefined}))
+    },
+    revoke(scope){
+      // Revoke both pending requests and previously displayed/cached data.
+      if(scope===undefined){reset();cache.clear();revision++;return value()}
+      revoked.add(scope)
+      for(const [lane,entry] of [...lanes])if(entry.ticket.scope===scope)stop(lane)
+      for(const [key,entry] of cache)if(entry.scope===scope)cache.delete(key)
+      for(const [lane,view] of views)if(view.scope===scope)views.set(lane,Object.freeze({...view,status:'expired',data:undefined}))
+      return value()
+    },
+    authorize(scope){revoked.delete(scope)}
   }
 }
 

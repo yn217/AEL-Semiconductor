@@ -1,7 +1,7 @@
 import {statusBadge} from '../components/status-badge.mjs'
 export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEvidence}){
   const d=document.createElement('dialog');d.className='decision-preview'
-  d.style.cssText='width:min(1000px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
+  d.style.cssText='width:min(1250px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
   d.setAttribute('aria-label','人間レビュー')
   d.innerHTML='<header><strong>人間レビュー</strong> <button data-close>閉じる</button></header>'+
     '<p>ローカルポリシーに登録された担当者による判断を記録します。閲覧だけでは承認されません。</p>'+
@@ -10,11 +10,13 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section style="max-height:50vh;overflow:auto">'+
     '<p>一覧内の上下キーで対象を移動できます。</p><div data-list></div><button data-prev>前のページ</button> <button data-next>次のページ</button></section>'+
     '<section><nav aria-label="レビュー対象の移動"><button data-item-prev>前の対象</button> <button data-item-next>次の対象</button></nav>'+
-    '<pre data-detail style="white-space:pre-wrap"></pre><div data-evidence></div><label>担当者 <input data-actor></label>'+
+    '<details><summary>対象の詳細</summary><pre data-detail style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></details><div data-evidence></div>'+
+    '<section aria-label="根拠原文の比較"><pre data-excerpt style="white-space:pre-wrap;max-height:180px;overflow:auto"></pre></section>'+
+    '<label>担当者 <input data-actor></label>'+
     '<label>判断 <select data-decision><option>APPROVE</option><option>REJECT</option><option>REQUEST_REANALYSIS</option>'+
     '<option>REQUEST_SPEC_CHANGE</option><option>REQUEST_EVIDENCE</option><option>REOPEN</option></select></label>'+
-    '<label>理由 <textarea data-reason></textarea></label><button data-preview>判断を確認</button> '+
-    '<button data-commit disabled>記録</button></section></div>'+
+    '<label>理由 <textarea data-reason></textarea></label><div style="position:sticky;bottom:0;background:var(--panel);padding:.5rem">'+
+    '<button data-preview>判断を確認</button> <button data-commit disabled>記録</button></div></section></div>'+
     '<section><h3>一括承認</h3><p>分類と根拠が登録された同等対象のみ確認できます。担当者と理由は上の欄を使用します。</p>'+
     '<button data-bulk-preview>選択対象を確認</button><pre data-bulk-detail style="white-space:pre-wrap"></pre><div data-bulk-evidence></div>'+
     '<label><input type="checkbox" data-bulk-confirm> 表示された全対象と共通根拠を確認した</label> '+
@@ -26,19 +28,46 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   let offset=0,next=null,chosen,chosenKey,token,seq=0,previewSeq=0,metricSeq=0,itemIndex=-1
   const drafts=new Map()
   const selected=new Map()
+  let excerptController=null
   let bulkToken=null,bulkSeq=0
-  function evidenceLinks(container,refs){
+  async function showExcerpt(ref){
+    excerptController?.abort();excerptController=new AbortController();const signal=excerptController.signal
+    const preview=$('[data-excerpt]');preview.textContent='取得中…'
+    try{
+      const detail=await resolveEvidence?.(ref)
+      if(signal.aborted)return
+      if(!detail?.span||!detail.hash){preview.textContent='原文範囲を解決できません。';return}
+      const s=detail.span,end=Math.min(s.endLine,s.startLine+7)
+      const path=[detail.artifact,detail.hash,s.startLine,s.startColumn,end,end===s.endLine?s.endColumn:1].join('/')
+      const response=await request('/api/range/'+path,{signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      if(!response.ok)throw Error('原文を取得できません。')
+      const data=await response.json()
+      if(!signal.aborted)preview.textContent=ref+' · L'+s.startLine+'\n'+(end<s.endLine?'先頭8行まで\n':'')+data.text
+    }catch(error){if(!signal.aborted)preview.textContent=error.message}
+  }
+  function evidenceLinks(container,refs,compare=false){
     container.replaceChildren()
     for(const ref of new Set(refs||[])){
       if(typeof ref!=='string')continue
       const b=document.createElement('button')
       b.textContent='根拠 '+ref
-      b.onclick=async()=>{b.disabled=true
+      b.onclick=async()=>{if(compare){container.dataset.selectedRef=ref;showExcerpt(ref);return}b.disabled=true
         try{const detail=await resolveEvidence?.(ref)
           if(!detail){b.title='現在のスナップショットで原文を解決できません';status.textContent=b.title;return}
           if(d.open){d.close();jumpEvidence?.(detail)}
         }catch(e){status.textContent=e.message}finally{b.disabled=false}}
       container.append(b)
+    }
+    if(compare&&refs?.length){
+      const jump=document.createElement('button');jump.textContent='選択原文へ移動'
+      jump.onclick=async()=>{
+        const ref=container.dataset.selectedRef
+        if(!ref)return
+        const detail=await resolveEvidence?.(ref)
+        if(detail&&d.open){d.close();jumpEvidence?.(detail)}
+      }
+      container.append(jump)
+      showExcerpt(refs[0]);container.dataset.selectedRef=refs[0]
     }
   }
   const opt=(s,id,label)=>{const o=document.createElement('option');o.value=id;o.textContent=label;s.append(o)}
@@ -62,13 +91,14 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   }
   function selectRow(row,button){
     remember();chosen=row;chosenKey=metric.value+'|'+row.target;clear()
+    excerptController?.abort();$('[data-excerpt]').textContent=''
     itemIndex=[...$('[data-list]').querySelectorAll('button')].indexOf(button)
     updateNavigation()
     const draft=drafts.get(chosenKey)
     $('[data-reason]').value=draft?.reason||''
     $('[data-decision]').value=draft?.decision||'APPROVE'
     $('[data-detail]').textContent=JSON.stringify(row,null,2)
-    evidenceLinks($('[data-evidence]'),row.refs)
+    evidenceLinks($('[data-evidence]'),row.refs,true)
     for(const b of $('[data-list]').querySelectorAll('button'))b.setAttribute('aria-current',String(b===button))
   }
   function updateNavigation(){
@@ -94,7 +124,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     for(const c of data.cards)for(const s of c.snapshots)if(s.status==='PUBLISHED')opt(metric,s.snapshotId,c.family+' '+s.axis)
   }
   async function load(selectEdge){
-    const id=++seq;remember();clear();selected.clear();chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
+    const id=++seq;remember();clear();excerptController?.abort();$('[data-excerpt]').textContent='';selected.clear();chosen=null;chosenKey=null;itemIndex=-1;updateNavigation();$('[data-detail]').textContent='';$('[data-evidence]').replaceChildren();$('[data-list]').replaceChildren()
     status.textContent='取得中…'
     try{
       if(!sc.options.length){
@@ -176,6 +206,6 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-50);load()}
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
   $('[data-close]').onclick=()=>d.close()
-  d.addEventListener('close',()=>{remember();seq++;metricSeq++;clear()})
+  d.addEventListener('close',()=>{remember();seq++;metricSeq++;excerptController?.abort();clear()})
   button.onclick=()=>{d.showModal();load()}
 }

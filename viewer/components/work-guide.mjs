@@ -8,6 +8,7 @@ export function resumeQuery(value,project,profile,revision){
   if([...query.keys()].some(k=>!keys.has(k))||query.get('project')!==project||
     query.get('profile')!==profile||query.get('rev')!==revision||
     !/^[A-Z][A-Z0-9_-]*$/.test(query.get('req')||''))return null
+  if(new Set(query.keys()).size!==[...query.keys()].length)return null
   for(const [key,value] of query){
     if(['req','pin','pattern','checkpoint','gap','file','anchor'].includes(key)&&
       !/^[A-Za-z][A-Za-z0-9_-]{0,159}$/.test(value))return null
@@ -42,18 +43,56 @@ export function resumePanes(value){
   return panes
 }
 
+// Keep the active view in tab-local storage. The shared value is an explicit
+// resume offer only; another tab's scroll must never replace this tab's view.
+export function workSession(raw,context){
+  let entry
+  try{entry=typeof raw==='string'?JSON.parse(raw):raw}catch{entry={query:raw}}
+  if(!entry||typeof entry!=='object'||(entry.schemaVersion!=null&&entry.schemaVersion!==1))return null
+  const query=resumeQuery(entry.query,context.project,context.profile,context.revision)
+  if(!query)return null
+  return {schemaVersion:1,sessionId:typeof entry.sessionId==='string'?entry.sessionId:null,
+    query,panes:resumePanes(entry.panes)}
+}
+
+export function createWorkSessionStorage(shared,tab,key,context,sessionId){
+  let lastQuery=null
+  function read(storage,storageKey){try{return workSession(storage.getItem(storageKey),context)}catch{return null}}
+  return {
+    latest(){return read(shared,key)},
+    current(){return read(tab,key+'.tab')},
+    write(query,panes){
+      const safe=resumeQuery(query,context.project,context.profile,context.revision)
+      if(!safe)return false
+      const entry={schemaVersion:1,sessionId,query:safe,panes:resumePanes(panes)}
+      const raw=JSON.stringify(entry)
+      try{tab.setItem(key+'.tab',raw)}catch{}
+      const previous=read(shared,key)
+      // Only a selection change takes ownership of the shared resume offer.
+      // Background scrolling from an older tab cannot displace a newer tab.
+      if(safe!==lastQuery||previous?.sessionId===sessionId){
+        try{shared.setItem(key,raw)}catch{return false}
+      }
+      lastQuery=safe
+      return true
+    }
+  }
+}
+
 export function setupWorkGuide(context,actions){
   const root=document.getElementById('work-guide')
   const status=root.querySelector('[data-context]'), next=root.querySelector('[data-next]')
   const resume=root.querySelector('[data-resume]'), pick=root.querySelector('[data-pick]')
   const key=['sael.last-work',context.project,context.profile].map(encodeURIComponent).join(':')
+  const sessionId=globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random()}`
+  const storage=name=>({getItem:k=>globalThis[name].getItem(k),setItem:(k,v)=>globalThis[name].setItem(k,v)})
+  const sessions=createWorkSessionStorage(storage('localStorage'),storage('sessionStorage'),key,context,sessionId)
   let started=false, leaving=false, saved=null, savedPanes={}, pending={}, lastQuery=null, timer=0
   try{
-    const raw=localStorage.getItem(key)
-    let entry
-    try{entry=JSON.parse(raw)}catch{entry={query:raw}}
-    saved=resumeQuery(entry?.query,context.project,context.profile,context.revision)
-    savedPanes=resumePanes(entry?.panes)
+    const entry=sessions.latest(), current=sessions.current()
+    saved=entry?.query||null
+    savedPanes=entry?.panes||{}
+    if(current?.query===location.hash)pending=current.panes
     const pendingRaw=sessionStorage.getItem(key+'.resume')
     sessionStorage.removeItem(key+'.resume')
     const entryPending=JSON.parse(pendingRaw||'null')
@@ -63,6 +102,12 @@ export function setupWorkGuide(context,actions){
   const deepLink=new URLSearchParams(location.hash.slice(1)).has('req')
   if(deepLink)started=true
   resume.hidden=!saved||deepLink
+  globalThis.addEventListener?.('storage',event=>{
+    if(event.key!==key||deepLink||started)return
+    const entry=sessions.latest()
+    saved=entry?.query||null;savedPanes=entry?.panes||{}
+    resume.hidden=!saved
+  })
   resume.onclick=()=>{if(saved){
     try{sessionStorage.setItem(key+'.resume',JSON.stringify({query:saved,panes:savedPanes}))}catch{}
     leaving=true
@@ -83,12 +128,12 @@ export function setupWorkGuide(context,actions){
       if(!started||!lastQuery)return
       clearTimeout(timer)
       timer=setTimeout(()=>{
-        try{localStorage.setItem(key,JSON.stringify({query:lastQuery,panes:resumePanes({...actions.positions(),...pending})}))}catch{}
+        try{sessions.write(lastQuery,{...actions.positions(),...pending})}catch{}
       },200)
     },
     flush(){
       clearTimeout(timer)
-      if(started&&lastQuery)try{localStorage.setItem(key,JSON.stringify({query:lastQuery,panes:resumePanes({...actions.positions(),...pending})}))}catch{}
+      if(started&&lastQuery)try{sessions.write(lastQuery,{...actions.positions(),...pending})}catch{}
     },
     peek(id,art,hash){
       const pane=pending[id]
