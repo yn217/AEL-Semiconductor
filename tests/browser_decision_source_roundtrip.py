@@ -1,0 +1,36 @@
+"""Check decision-cell evidence navigation and retained context."""
+from playwright.sync_api import expect, sync_playwright
+
+from browser_compare_scroll import local_server
+
+
+def main():
+    with local_server() as url, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel="msedge", headless=True)
+        try:
+            page = browser.new_page()
+            page.goto(url)
+            menu = page.locator("details:has(#decision-preview-open) > summary")
+            menu.click()
+            page.locator("#decision-preview-open").click()
+            dialog = page.get_by_role("dialog", name="決定表の候補評価")
+            cell = dialog.locator("tbody td button").first
+            expect(cell).to_be_visible(timeout=30000)
+            case_id = cell.locator("xpath=ancestor::tr").get_attribute("data-case-id")
+            cell.click()
+            source = dialog.locator("[data-detail]").get_by_role("button", name="原文へ").first
+            expect(source).to_be_enabled()
+            source.click()
+            expect(dialog).to_be_hidden()
+            if not page.locator("#decision-preview-open").is_visible():
+                menu.click()
+            page.locator("#decision-preview-open").click()
+            expect(dialog).to_be_visible()
+            expect(dialog.locator(f'tr[data-case-id="{case_id}"]')).to_be_attached(timeout=30000)
+            expect(dialog.locator("[data-detail]")).not_to_be_empty()
+        finally:
+            browser.close()
+
+
+if __name__ == "__main__":
+    main()
