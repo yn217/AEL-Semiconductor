@@ -132,6 +132,19 @@ def main():
                 expect(dialog.locator('[name="title"]')).to_have_value("Manual draft")
                 expect(dialog.locator('[data-recovery-status]')).to_contain_text("復元用草案を保存")
                 dialog.locator('[name="condition"]').fill("default")
+                dialog.locator('[data-timing-helper] summary').first.click()
+                for key,value in {'origin':'read request','clock':'clk','delay':'2'}.items():
+                    dialog.locator('[data-time-'+key+']').first.fill(value)
+                dialog.locator('[data-time-phase]').first.select_option('post')
+                dialog.locator('[data-time-preview]').first.click()
+                expect(dialog.locator('[data-time-after]').first).to_contain_text('2 cycle')
+                if os.environ.get("SAEL_UI_EVIDENCE"):
+                    page.screenshot(path=evidence / 'timing-draft-dark.png')
+                    page.locator('#theme').evaluate('button => button.click()')
+                    page.screenshot(path=evidence / 'timing-draft-light.png')
+                    page.locator('#theme').evaluate('button => button.click()')
+                dialog.locator('[data-time-apply]').first.click()
+                expect(dialog.locator('[data-timing]').first).to_have_value(__import__('re').compile('clock=clk'))
                 for key, value in {"condition":"full", "expected":"no write",
                                    "timing":"same cycle", "observables":"wr_accept"}.items():
                     dialog.locator(f"[data-{key}]").fill(value)

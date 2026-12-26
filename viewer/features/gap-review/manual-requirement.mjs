@@ -3,6 +3,7 @@ import {createRangeReader} from '../../services/range-reader.mjs'
 import {createDraftHistory} from './draft-history.mjs'
 import {formatStatement,parseStatement} from './statement-conversion.mjs'
 import {booleanCombinationPage} from './boolean-combinations.mjs'
+import {timingDraft,parseTimingDraft} from './timing-draft.mjs'
 import {draftRecovery,previousDrafts,submissionRecovery,submissionFingerprint,checkSubmission} from './session-draft.mjs'
 
 const continuationKey='sael:manual-requirement-continuation:v1'
@@ -308,7 +309,40 @@ export async function openManualRequirement(snapshot,file,range,store){
       '<label>時点 <input data-timing required></label>'+
       '<label>観測信号（カンマ区切り） <input data-observables required></label>'+
       '<label>例外（カンマ区切り） <input data-exceptions></label>'+
+      `<details data-timing-helper><summary>時刻条件を組み立てる</summary>
+        <label>起点イベント <input data-time-origin></label><label>クロック・ドメイン <input data-time-clock></label>
+        <label>遅延 <input data-time-delay inputmode="decimal"></label>
+        <label>単位 <select data-time-unit><option value="cycle">cycle</option><option value="ns">ns</option><option value="ps">ps</option></select></label>
+        <label>観測位相 <select data-time-phase><option value="未確定">未確定</option><option value="pre">pre</option><option value="sample">sample</option><option value="post">post</option></select></label>
+        <button type="button" data-time-preview>時刻候補を確認</button><p data-time-status role="status"></p>
+        <section data-time-comparison hidden><strong>現在の時刻</strong><pre data-time-before></pre>
+          <strong>起点 → 遅延 → 観測</strong><pre data-time-after></pre>
+          <button type="button" data-time-apply>時刻欄に適用</button></section></details>`+
       '<button type="button" data-remove>削除</button>'
+    const time=k=>row.querySelector('[data-time-'+k+']'), timing=row.querySelector('[data-timing]')
+    const comparison=time('comparison'), status=time('status')
+    let candidate=null, loadedTiming=null
+    row.querySelector('[data-timing-helper]').ontoggle=event=>{
+      if(!event.target.open)return
+      if(loadedTiming===timing.value)return
+      loadedTiming=timing.value;candidate=null;comparison.hidden=true
+      const parsed=parseTimingDraft(timing.value)
+      for(const key of ['origin','clock','delay','unit','phase'])time(key).value=parsed?.[key]??({unit:'cycle',phase:'未確定'}[key]||'')
+    }
+    timing.addEventListener('input',()=>{candidate=null;comparison.hidden=true})
+    row.querySelector('[data-timing-helper]').addEventListener('input',()=>{candidate=null;comparison.hidden=true})
+    time('preview').onclick=()=>{
+      try{
+        candidate=timingDraft(Object.fromEntries(['origin','clock','delay','unit','phase'].map(k=>[k,time(k).value])))
+        time('before').textContent=timing.value||'未記録';time('after').textContent=candidate
+        comparison.hidden=false;status.textContent=''
+      }catch(error){candidate=null;comparison.hidden=true;status.textContent=error.message}
+    }
+    time('apply').onclick=()=>{
+      if(!candidate||comparison.hidden)return
+      checkpoint();timing.value=candidate;invalidate();checkpoint()
+      row.querySelector('[data-timing-helper]').open=false
+    }
     row.querySelector('[data-id]').value='AC-'+(++serial)
     row.querySelector('[data-remove]').onclick=()=>{row.remove();invalidate();checkpoint()}
     find('[data-rows]').append(row)
@@ -439,7 +473,7 @@ export async function openManualRequirement(snapshot,file,range,store){
     }
   })
   form.addEventListener('input',event=>{
-    if(event.target.closest('[data-signal-controls]')||event.target.matches('[data-existing-query],[data-existing-select]'))return
+    if(event.target.closest('[data-signal-controls],[data-timing-helper]')||event.target.matches('[data-existing-query],[data-existing-select]'))return
     if(event.target!==find('[data-confirm]')){invalidate();scheduleRecovery()}
     else find('[data-save]').disabled=!ready||!event.target.checked
   })
