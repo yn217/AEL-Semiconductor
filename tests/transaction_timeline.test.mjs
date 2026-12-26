@@ -5,6 +5,14 @@ import * as T from '../viewer/features/waveform/transaction-timeline.mjs'
 const ev = (id, kind, t, o = {}) => ({id, transactionRef: 'T1', instanceRef: 'u0', channelRef: 'wr', domainRef: 'clk', eventKind: kind, absoluteTime: t, localEdge: t, origin: 'observed', ...o})
 const tx = (m, origin) => m.lanes.find(l => l.kind === 'transaction' && l.origin === origin)
 
+test('adjacent events use known timestamps and stable ties',()=>{
+  const events=[ev('b','accept',4),ev('a','request',4),ev('c','complete',8),ev('unknown','reset',null)]
+  assert.equal(T.adjacentEvent(events,'a',1),'b')
+  assert.equal(T.adjacentEvent(events,'b',-1),'a')
+  assert.equal(T.adjacentEvent(events,'c',1),null)
+  assert.equal(T.adjacentEvent(events,'missing',1),'a')
+})
+
 test('instance -> channel -> transaction lanes, origins separated', () => {
   const m = T.buildTimeline([ev('a', 'accept', 10), ev('b', 'accept', 11, {origin: 'expected'}), ev('c', 'accept', 12, {origin: 'solver_candidate'})])
   assert.deepEqual(m.lanes.map(l => l.kind), ['instance', 'channel', 'transaction', 'transaction', 'transaction'])

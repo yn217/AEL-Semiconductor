@@ -22,6 +22,16 @@ function position(event, mode) {
   return Number.isInteger(v) ? v : null
 }
 
+// Navigation is limited to the fetched event set and never invents a timestamp.
+export function adjacentEvent(events, selected, direction, axis='time') {
+  const mode=chooseAxis(events,axis).mode
+  const ordered=events.filter(e=>position(e,mode)!==null)
+    .sort((a,b)=>position(a,mode)-position(b,mode)||String(a.id).localeCompare(String(b.id)))
+  const index=ordered.findIndex(e=>e.id===selected)
+  if(index<0)return direction>0?ordered[0]?.id??null:ordered.at(-1)?.id??null
+  return ordered[index+direction]?.id??null
+}
+
 function classify(list, coverage, mode) {
   const kinds = new Set(list.map(e => e.eventKind))
   if (kinds.has('reset')) return 'reset_interrupted'
@@ -297,7 +307,8 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     '<button data-tt-pan-left type="button">←</button><button data-tt-pan-right type="button">→</button> ' +
     '<label>ID検索 <input data-tt-search></label><button data-tt-search-go type="button">検索</button> <button data-tt-reload type="button">再読込</button></div>' +
     '<p role="status" data-tt-status></p><p data-tt-range></p><p data-tt-cursor></p><div data-tt-ruler style="height:14px;cursor:crosshair;border-bottom:1px solid currentColor"></div>' +
-    '<div data-tt-gaps></div><div data-tt-lanes></div><p data-tt-unobserved></p><div data-tt-nav></div>'
+    '<div data-tt-gaps></div><div data-tt-lanes></div><p data-tt-unobserved></p>'+
+    '<nav><button data-tt-prev>前のイベント</button> <button data-tt-next>次のイベント</button> <small>取得済み範囲</small></nav><div data-tt-nav></div>'
   const q = s => dialog.querySelector(s)
   const log = []
   dialog.dataset.ttLog = '[]'
@@ -334,6 +345,11 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
     q('[data-tt-unobserved]').textContent = model.unobserved.length ? '未観測(期待のみ): ' + model.unobserved.join(',') : ''
     q('[data-tt-unobserved]').dataset.unobserved = model.unobserved.join(',')
     const ev = state.selected && state.cache.events.get(state.selected)
+    const available=filterEvents(viewEvents([...state.cache.events.values()]),state.filter)
+    const previous=adjacentEvent(available,state.selected,-1,state.axis), next=adjacentEvent(available,state.selected,1,state.axis)
+    q('[data-tt-prev]').disabled=!previous;q('[data-tt-next]').disabled=!next
+    q('[data-tt-prev]').onclick=()=>moveEvent(previous)
+    q('[data-tt-next]').onclick=()=>moveEvent(next)
     const nav = q('[data-tt-nav]')
     nav.replaceChildren()
     dialog.dataset.ttSelected = state.selected ?? ''
@@ -344,7 +360,19 @@ export function setupTransactionTimeline(button, {request, snapshot, currentSnap
       nav.append(b)
     }
   }
-  function select(id) { state.selected = id; record({select: id}); draw() }
+  function moveEvent(id){
+    if(!id)return
+    const raw=state.cache.events.get(id)
+    const event=raw&&viewEvents([raw])[0]
+    if(!event)return
+    const visible=filterEvents(viewEvents([...state.cache.events.values()]),state.filter)
+    const mode=chooseAxis(visible,state.axis).mode, at=position(event,mode)
+    state.selected=id;state.cursor=at;state.selection=null;record({select:id})
+    if(at!==null&&state.view&&(at<state.view[0]||at>state.view[1])){
+      const width=state.view[1]-state.view[0];setView([Math.max(0,at-Math.floor(width/2)),Math.max(width,at+Math.ceil(width/2))])
+    }else draw()
+  }
+  function select(id) { moveEvent(id) }
 
   async function ensure() {
     if (!state.view) return
