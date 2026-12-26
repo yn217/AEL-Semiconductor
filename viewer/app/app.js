@@ -5,6 +5,7 @@ import {createRelatedStepQueue} from '../state/related-step-queue.mjs'
 import {setupSpecFiles} from '../features/spec-rtl/spec-files.mjs'
 import {setupWorkGuide,setupWorkModes,workModeFor,guideAction,resumePanes} from '../components/work-guide.mjs'
 import {request as fetch} from '../services/connection.mjs'
+import {waitForShared} from '../services/wait-for-shared.mjs'
 import {createSourcePreviewLoader,visibleSourcePosition} from '../features/spec-rtl/source-window.mjs'
 import {createSourceActionSelection} from '../features/spec-rtl/source-window.mjs'
 import {cancelCenterOnUserInput} from '../features/spec-rtl/source-window.mjs'
@@ -2222,7 +2223,7 @@ const svContextCache=createSvContextCache(async(file,first,signal)=>{
 async function fetchSourceRows(url,signal){
   const early=startupReads.get(url)
   if(early){
-    const result=await early
+    const result=await waitForShared(early,signal)
     startupReads.delete(url)
     if(result)return result
   }
@@ -2459,7 +2460,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     const query=new URLSearchParams({artifact:art,first:String(first),last:String(first+expectedRows-1)})
     let lines
     if(pendingSourceMaps.has(key)){
-      try{lines=await pendingSourceMaps.get(key)}
+      try{lines=await waitForShared(pendingSourceMaps.get(key),controller.signal)}
       catch(error){if(controller.signal.aborted)throw error}
     }
     if(!lines)lines=new Set(await json(browse+'source-map?'+query))
@@ -2495,7 +2496,7 @@ async function loadSource(id,art,active,requested,preserveScroll=false,windowMov
     const key=art+'/'+file.hash+'/'+first
     if(fenceContexts.has(key))return fenceContexts.get(key)
     if(pendingFenceContexts.has(key)){
-      try{return await pendingFenceContexts.get(key)}
+      try{return await waitForShared(pendingFenceContexts.get(key),controller.signal)}
       catch(error){if(controller.signal.aborted)throw error}
     }
     const query=new URLSearchParams({artifact:art,hash:file.hash,first:String(first),blocks:'1',math:'1'})
