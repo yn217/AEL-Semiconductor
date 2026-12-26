@@ -40,7 +40,21 @@
   {"old_path": "combination_workbench.py", "new_path": "src/sael/combination/combination_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
   {"old_path": "sequence_plan.py", "new_path": "src/sael/combination/sequence_plan.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
   {"old_path": "sequence_workbench.py", "new_path": "src/sael/combination/sequence_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
-  {"old_path": "decision_table.py", "new_path": "src/sael/combination/decision_table.py", "old_path_now": "compat-wrapper", "subpackage": "combination"}
+  {"old_path": "decision_table.py", "new_path": "src/sael/combination/decision_table.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "boolean_trace_check.py", "new_path": "src/sael/analysis/boolean_trace_check.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "bounded_solver.py", "new_path": "src/sael/analysis/bounded_solver.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "formal_solver.py", "new_path": "src/sael/analysis/formal_solver.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "formal_obligations.py", "new_path": "src/sael/verification/formal_obligations.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "formal_workbench.py", "new_path": "src/sael/verification/formal_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "coverage_sources.py", "new_path": "src/sael/verification/coverage_sources.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "coverage_workbench.py", "new_path": "src/sael/verification/coverage_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "coverage_dashboard.py", "new_path": "src/sael/verification/coverage_dashboard.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
+  {"old_path": "finding_workbench.py", "new_path": "src/sael/review/finding_workbench.py", "old_path_now": "compat-wrapper", "subpackage": "review"}
+,
+  {"old_path": "interval_index.py", "new_path": "src/sael/core/interval_index.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "comparison_cache.py", "new_path": "src/sael/core/comparison_cache.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "expected_set.py", "new_path": "src/sael/core/expected_set.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "worktree_identity.py", "new_path": "src/sael/project/worktree_identity.py", "old_path_now": "compat-wrapper", "subpackage": "project"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
