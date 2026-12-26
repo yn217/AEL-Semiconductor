@@ -1,0 +1,77 @@
+"""Inspect supplied GUI acceptance evidence or inventory static viewer controls."""
+import argparse
+import hashlib
+from html.parser import HTMLParser
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import gui_acceptance_gate as gate
+import gui_migration_ledger as migration
+import usability_eval as usability
+
+
+class Controls(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.items = []
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag in ("button", "select", "input", "a") and a.get("id"):
+            self.items.append(dict(legacyId=a["id"], tag=tag, label=a.get("aria-label") or a.get("title"),
+                                   mappingKind="UNKNOWN", status="INVENTORIED"))
+
+
+def inventory():
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    html = subprocess.check_output(["git", "show", "HEAD:viewer/app/index.html"], cwd=ROOT)
+    parser = Controls()
+    parser.feed(html.decode("utf-8-sig"))
+    return dict(commitSha=sha, source="viewer/app/index.html", sourceDigest=hashlib.sha256(html).hexdigest(),
+                scope="static controls with IDs only", controls=parser.items,
+                unknown="Dynamic controls, handlers, shortcuts and behavior require separate inventory.")
+
+
+def report(data):
+    obligations, runs = data.get("obligations", []), data.get("runs", [])
+    problems = []
+    if not data.get("commitSha"): problems.append("commitSha required")
+    if not obligations: problems.append("acceptance obligations required")
+    ids = set()
+    for o in obligations:
+        problems.extend(gate.validate_obligation(o))
+        if o.get("obligationId") in ids: problems.append("duplicate obligation")
+        ids.add(o.get("obligationId"))
+    for r in runs:
+        problems.extend(gate.validate_manifest(r))
+        if r.get("commitSha") != data.get("commitSha"): problems.append("run commit mismatch")
+        if not set(r.get("obligationIds") or []) <= ids: problems.append("unknown run obligation")
+    if problems: return dict(status="BLOCKED", problems=problems)
+    cov = gate.coverage(obligations, runs, data.get("approvals", []), provisional=data.get("provisional", True))
+    migration_result = None
+    if "migration" in data:
+        try:
+            migration_result = migration.summarize(data["migration"], data.get("legacyUniverse"))
+        except (ValueError, TypeError, KeyError) as e:
+            problems.append("migration: " + str(e))
+    tasks = data.get("tasks", [])
+    task_errors = [dict(id=t.get("id"), errors=usability.validate_task(t)) for t in tasks]
+    task_errors = [x for x in task_errors if x["errors"]]
+    return dict(status="BLOCKED" if problems or task_errors or not cov["closable"] else "REQUIRES_EVIDENCE_REVIEW",
+                problems=problems, migration=migration_result, coverage=cov, criticalBlockers=gate.gate_blockers(obligations, cov),
+                usability=usability.aggregate(tasks, data.get("attempts", [])) if tasks and not task_errors else None,
+                taskErrors=task_errors,
+                note="Evidence digests and human approval identities require independent verification.")
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    sub = p.add_subparsers(dest="command", required=True)
+    sub.add_parser("inventory")
+    sub.add_parser("report").add_argument("manifest", type=Path)
+    args = p.parse_args()
+    result = inventory() if args.command == "inventory" else report(json.loads(args.manifest.read_text(encoding="utf-8-sig")))
+    print(json.dumps(result, ensure_ascii=False, indent=2))

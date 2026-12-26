@@ -4,7 +4,7 @@ export const workflows=[
   {id:'WF01',name:'仕様作成',scenarios:[1,2],next:['WF02','WF03']},
   {id:'WF02',name:'仕様レビュー',scenarios:[3,17],next:['WF01','WF03','WF04']},
   {id:'WF03',name:'仕様漏れ探索',scenarios:[3,4,5],next:['WF01','WF02','WF04','WF05']},
-  {id:'WF04',name:'RTL確認',scenarios:[6,7,8],next:['WF01','WF03','WF05','WF08']},
+  {id:'WF04',name:'RTL確認',scenarios:[2,6,7,8],next:['WF01','WF03','WF05','WF08']},
   {id:'WF05',name:'検証計画',scenarios:[9,10],next:['WF03','WF06']},
   {id:'WF06',name:'検証実装確認',scenarios:[11,12],next:['WF05','WF07']},
   {id:'WF07',name:'検証結果分析',scenarios:[13,14],next:['WF01','WF04','WF05','WF06','WF08']},
@@ -43,7 +43,10 @@ function openTarget(id){
   if(id==='right-sva'){target.value='sva';target.dispatchEvent(new Event('change',{bubbles:true}))}
   else target.click()
 }
-export function setupWorkflowNavigator(button,{activate}={}){
+export function setupWorkflowNavigator(button,{activate,context={}}={}){
+  const storageKey=['sael.task-context',context.project,context.profile,context.snapshot].map(encodeURIComponent).join(':')
+  let lastScenario=0
+  try{const saved=Number(sessionStorage.getItem(storageKey));if(scenarios.some(s=>s.number===saved))lastScenario=saved}catch{}
   const d=document.createElement('dialog');d.className='decision-preview'
   d.style.cssText='width:min(900px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
   d.setAttribute('aria-label','作業ナビゲーション')
@@ -86,10 +89,12 @@ export function setupWorkflowNavigator(button,{activate}={}){
   wf.onchange=()=>selectScenario();sc.onchange=render
   $('[data-activate]').onclick=()=>{
     const s=scenarios.find(x=>x.number===Number(sc.value))
-    if(s){d.close();activate?.(s.number);showTaskContext(s.number,()=>{button.click()})}
+    if(s){lastScenario=s.number
+      try{sessionStorage.setItem(storageKey,String(lastScenario))}catch{}
+      d.close();activate?.(s.number);showTaskContext(s.number,()=>{button.click()})}
   }
   $('[data-close]').onclick=()=>d.close()
-  button.onclick=()=>{selectScenario(Number(sc.value));d.showModal()}
+  button.onclick=()=>{wf.value='all';selectScenario(lastScenario||Number(sc.value));d.showModal()}
 }
 
 function showTaskContext(number,choose){

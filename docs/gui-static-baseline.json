@@ -1,0 +1,373 @@
+{
+  "commitSha": "f752bd241b6474d4674d0873554167f0d52066a1",
+  "source": "viewer/app/index.html",
+  "sourceDigest": "ec7ef5d6ff40feb96e6ed044efb5979d9d466a643577ed5dbaf7ebbbc85dc603",
+  "scope": "static controls with IDs only",
+  "controls": [
+    {
+      "legacyId": "fresh",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "index-preview-open",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "project-open",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "theme",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "decision-preview-open",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "interaction-preview-open",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "diff-open",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "export-open",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "ai-open",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "connection-retry",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "workflow-navigator-open",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "mode-spec",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "mode-verification",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "mode-results",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "back",
+      "tag": "button",
+      "label": "�߂�",
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "next",
+      "tag": "button",
+      "label": "�i��",
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "focus-spec",
+      "tag": "button",
+      "label": "�d�l�����փt�H�[�J�X (Ctrl+Alt+1)",
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "focus-right",
+      "tag": "button",
+      "label": "��r�Ώۂփt�H�[�J�X (Ctrl+Alt+2)",
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "navigator-toggle",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "split-orientation",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "swap",
+      "tag": "button",
+      "label": "�d�l��RTL�̈ʒu������",
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "follow",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "link-lines",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "anchor-scroll-sync",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "review-open",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "relation-map",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "candidate-preview",
+      "tag": "button",
+      "label": "�����F��RTL�E���؃R�[�h�����r�\�����܂�",
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "compare-preset",
+      "tag": "select",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "jump",
+      "tag": "select",
+      "label": "�v���ꗗ",
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "pattern-catalog-open",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "three-pane",
+      "tag": "button",
+      "label": "���[�N�X�y�[�X�̕��ɉ����ĕ\�����܂�",
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "nav-collapse",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "mobile-split",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "mobile-orientation",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "source-format",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "source",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "left-pattern",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "manual-requirement",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "right-kind",
+      "tag": "select",
+      "label": "�E�y�C���̔�r�Ώ�",
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "pin",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "source-context",
+      "tag": "select",
+      "label": "�R�[�h�̑O��\���s��",
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "compare-pattern-toggle",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "aux-toggle",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "sv-outline-open",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "code-minimap-toggle",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "sv-fold-enable",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "sva-structure",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "spec-trace-open",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "open-related-patterns",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "pattern-back",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "dock-links-tab",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    },
+    {
+      "legacyId": "dock-evidence-tab",
+      "tag": "button",
+      "label": null,
+      "mappingKind": "UNKNOWN",
+      "status": "INVENTORIED"
+    }
+  ],
+  "unknown": "Dynamic controls, handlers, shortcuts and behavior require separate inventory."
+}

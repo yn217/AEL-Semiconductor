@@ -1700,7 +1700,7 @@ const workModes=setupWorkModes($('work-mode'),$('work-area'),kind=>{
 })
 bindLazyButton($('workflow-navigator-open'),async()=>{
   const {setupWorkflowNavigator}=await import('../components/workflow-navigator.mjs')
-  setupWorkflowNavigator($('workflow-navigator-open'),{activate:number=>{
+  setupWorkflowNavigator($('workflow-navigator-open'),{context:{project:snapshot.projectId,profile:snapshot.profileId,snapshot:snapshot.snapshotId},activate:number=>{
     const kind=number>=9&&number<=12?'pattern':number===13||number===14?'evidence':'rtl'
     selectRightKind(kind)
   }})

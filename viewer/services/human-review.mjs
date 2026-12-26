@@ -1,3 +1,4 @@
+import {statusBadge} from '../components/status-badge.mjs'
 export function setupHumanReview(button,{request,snapshot}){
   const d=document.createElement('dialog');d.className='decision-preview'
   d.style.cssText='width:min(1000px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
@@ -7,7 +8,7 @@ export function setupHumanReview(button,{request,snapshot}){
     '<label>範囲 <select data-scope></select></label> <label>指標 <select data-metric></select></label> '+
     '<button data-load>取得</button><p role="status" data-status></p>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem"><section style="max-height:50vh;overflow:auto">'+
-    '<div data-list></div><button data-prev>前へ</button> <button data-next>次へ</button></section>'+
+    '<p>一覧内の上下キーで対象を移動できます。</p><div data-list></div><button data-prev>前のページ</button> <button data-next>次のページ</button></section>'+
     '<section><pre data-detail style="white-space:pre-wrap"></pre><label>担当者 <input data-actor></label>'+
     '<label>判断 <select data-decision><option>APPROVE</option><option>REJECT</option><option>REQUEST_REANALYSIS</option>'+
     '<option>REQUEST_SPEC_CHANGE</option><option>REQUEST_EVIDENCE</option><option>REOPEN</option></select></label>'+
@@ -15,7 +16,8 @@ export function setupHumanReview(button,{request,snapshot}){
     '<button data-commit disabled>記録</button></section></div>'
   document.body.append(d)
   const $=s=>d.querySelector(s), status=$('[data-status]'), sc=$('[data-scope]'), metric=$('[data-metric]')
-  let offset=0,next=null,chosen,token,seq=0
+  let offset=0,next=null,chosen,chosenKey,token,seq=0,previewSeq=0,metricSeq=0
+  const drafts=new Map()
   const opt=(s,id,label)=>{const o=document.createElement('option');o.value=id;o.textContent=label;s.append(o)}
   async function get(mode,params){
     const q=new URLSearchParams({snapshot:snapshot.snapshotId,mode,...params})
@@ -29,15 +31,27 @@ export function setupHumanReview(button,{request,snapshot}){
     if(!r.ok){const e=await r.json().catch(()=>({}));throw Error(e.error||'操作を完了できません ('+r.status+')')}
     return (await r.json()).data
   }
-  function clear(){token=null;$('[data-commit]').disabled=true}
+  function clear(){previewSeq++;token=null;$('[data-commit]').disabled=true}
+  function remember(){
+    if(chosenKey)drafts.set(chosenKey,{decision:$('[data-decision]').value,reason:$('[data-reason]').value})
+  }
+  function selectRow(row,button){
+    remember();chosen=row;chosenKey=metric.value+'|'+row.target;clear()
+    const draft=drafts.get(chosenKey)
+    $('[data-reason]').value=draft?.reason||''
+    $('[data-decision]').value=draft?.decision||'APPROVE'
+    $('[data-detail]').textContent=JSON.stringify(row,null,2)
+    for(const b of $('[data-list]').querySelectorAll('button'))b.setAttribute('aria-current',String(b===button))
+  }
   async function metrics(){
-    clear();metric.replaceChildren()
+    const id=++metricSeq;clear();metric.replaceChildren()
     if(!sc.value)return
     const data=await get('overview',{scope:sc.value})
+    if(id!==metricSeq)return
     for(const c of data.cards)for(const s of c.snapshots)if(s.status==='PUBLISHED')opt(metric,s.snapshotId,c.family+' '+s.axis)
   }
   async function load(){
-    const id=++seq;clear();chosen=null;$('[data-detail]').textContent='';$('[data-list]').replaceChildren()
+    const id=++seq;remember();clear();chosen=null;chosenKey=null;$('[data-detail]').textContent='';$('[data-list]').replaceChildren()
     status.textContent='取得中…'
     try{
       if(!sc.options.length){
@@ -49,8 +63,14 @@ export function setupHumanReview(button,{request,snapshot}){
       const data=await post('page',{metric:metric.value,offset})
       if(id!==seq)return
       for(const row of data.items){
-        const b=document.createElement('button');b.textContent=row.target+' · '+row.state
-        b.style.display='block';b.onclick=()=>{chosen=row;clear();$('[data-detail]').textContent=JSON.stringify(row,null,2)}
+        const b=document.createElement('button');b.textContent=row.target+' ';b.append(statusBadge(document,row.state))
+        b.style.display='block';b.onclick=()=>selectRow(row,b)
+        b.onkeydown=e=>{
+          if(!['ArrowUp','ArrowDown'].includes(e.key)||e.isComposing||e.altKey||e.ctrlKey||e.metaKey)return
+          const buttons=[...$('[data-list]').querySelectorAll('button')],i=buttons.indexOf(b)
+          const adjacent=buttons[i+(e.key==='ArrowDown'?1:-1)]
+          if(adjacent){e.preventDefault();adjacent.focus();adjacent.click()}
+        }
         $('[data-list]').append(b)
       }
       next=data.nextOffset;$('[data-next]').disabled=next==null;$('[data-prev]').disabled=!offset
@@ -59,20 +79,22 @@ export function setupHumanReview(button,{request,snapshot}){
   }
   $('[data-preview]').onclick=async()=>{
     clear();if(!chosen){status.textContent='対象を選択してください。';return}
+    const ticket=previewSeq
     const payload={metric:metric.value,target:chosen.target,version:chosen.version,actor:$('[data-actor]').value,
       decision:$('[data-decision]').value,reason:$('[data-reason]').value,key:crypto.randomUUID()}
-    try{const r=await post('preview',payload);token={...payload,previewDigest:r.previewDigest}
-      status.textContent='記録予定 '+r.state;$('[data-commit]').disabled=false}catch(e){status.textContent=e.message}
+    try{const r=await post('preview',payload);if(ticket!==previewSeq)return
+      token={...payload,previewDigest:r.previewDigest}
+      status.textContent='記録予定 '+r.state;$('[data-commit]').disabled=false}catch(e){if(ticket===previewSeq)status.textContent=e.message}
   }
   $('[data-commit]').onclick=async()=>{if(!token)return;const p=token;clear()
-    try{await post('commit',p);await load()}catch(e){status.textContent=e.message}}
-  for(const s of ['[data-actor]','[data-reason]','[data-decision]'])$(s).oninput=clear
+    try{await post('commit',p);if(chosenKey)drafts.delete(chosenKey);chosenKey=null;await load()}catch(e){status.textContent=e.message}}
+  for(const s of ['[data-actor]','[data-reason]','[data-decision]'])$(s).oninput=()=>{clear();remember()}
   sc.onchange=async()=>{offset=0;try{await metrics();load()}catch(e){status.textContent=e.message}}
   metric.onchange=()=>{offset=0;load()}
   $('[data-load]').onclick=()=>{offset=0;load()}
   $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-50);load()}
   $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
   $('[data-close]').onclick=()=>d.close()
-  d.addEventListener('close',()=>{seq++;clear()})
+  d.addEventListener('close',()=>{remember();seq++;metricSeq++;clear()})
   button.onclick=()=>{d.showModal();load()}
 }

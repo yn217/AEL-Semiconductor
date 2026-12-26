@@ -85,6 +85,10 @@ body>header{padding:6px 14px;gap:8px;min-height:38px}
 #active-task-context dl{display:grid;grid-template-columns:minmax(100px,180px) 1fr;gap:4px 12px;margin:6px 0}
 #active-task-context dt{font-weight:600}
 #active-task-context dd{margin:0}
+.status-badge{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:1px 5px;font-size:12px;white-space:nowrap;color:var(--dim)}
+.status-approved{color:var(--c)}
+.status-failed,.status-warning{color:var(--warn)}
+.status-candidate{color:var(--b)}
 #work-mode [role="tablist"]{display:flex;gap:3px}
 #work-mode [role="tab"]{padding:4px 10px;min-height:28px;border:0;border-bottom:2px solid transparent;
   border-radius:0;background:transparent;white-space:nowrap;color:var(--dim)}

@@ -3367,10 +3367,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid source map query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
-            import origin_workbench
+            import readonly_scope_cache
             import source_map_projection
             try:
-                scopes, scope = origin_workbench.current_scope(self.state.project, params["snapshot"],
+                scopes, scope = readonly_scope_cache.current_scope(self.state.project, params["snapshot"],
                     self.state.versions[0].profile, params.get("scope"))
                 data = (dict(scopes=scopes) if scope is None else source_map_projection.page(scope, params.get("map"),
                     params.get("source"), params.get("layer", "L02"), params.get("state"),
@@ -3387,10 +3387,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.error(400, "Invalid dashboard query")
             if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
                 return self.error(409, "Reload the snapshot")
-            import origin_workbench
+            import readonly_scope_cache
             import coverage_dashboard
             try:
-                scopes, scope = origin_workbench.current_scope(self.state.project, params["snapshot"],
+                scopes, scope = readonly_scope_cache.current_scope(self.state.project, params["snapshot"],
                     self.state.versions[0].profile, params.get("scope"))
                 mode = params.get("mode", "overview")
                 if scope is None:
