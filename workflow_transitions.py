@@ -45,6 +45,7 @@ class Workbench:
     _req: int = 0
     _pending: tuple = None
     _saved_keys: dict = field(default_factory=dict)
+    _evidence_complete: bool = False
 
     def select(self, target, snapshot, focus=None, *, discard=False):
         """TR02: a new request supersedes older ones; the heading changes first and old evidence is not reused."""
@@ -53,6 +54,7 @@ class Workbench:
             return None
         self._req += 1
         self._pending = (self._req, snapshot, target)
+        self._evidence_complete = False
         self.target, self.snapshot, self.state = target, snapshot, "LOADING_EVIDENCE"
         if focus is not None:
             self.focus = focus
@@ -64,6 +66,7 @@ class Workbench:
         if self._pending != (request_id, snapshot, target) or self.state != "LOADING_EVIDENCE":
             return False
         self._pending = None
+        self._evidence_complete = bool(complete)
         self.state = "READY_TO_COMPARE" if complete else "PARTIAL_EVIDENCE"
         return True
 
@@ -78,10 +81,11 @@ class Workbench:
     def save(self, idempotency_key, base_version, decision):
         """TR08: idempotent and CAS-guarded. Approval on partial evidence is refused; the draft survives failure."""
         if idempotency_key in self._saved_keys:
-            return self._saved_keys[idempotency_key]
+            saved_target, saved_snapshot, saved_decision, result = self._saved_keys[idempotency_key]
+            return result if (saved_target, saved_snapshot, saved_decision) == (self.target, self.snapshot, decision) else "KEY_CONFLICT"
         if self.draft is None:
             return "NO_DRAFT"
-        if self.state == "PARTIAL_EVIDENCE" and decision == "approve":
+        if not self._evidence_complete and decision == "approve":
             self.state = "BLOCKED"
             return "BLOCKED"
         if base_version != self.version:
@@ -90,7 +94,7 @@ class Workbench:
         self.version += 1
         self.committed[self.target] = {"decision": decision, **self.draft}
         self.draft, self.state = None, "COMMITTED"
-        self._saved_keys[idempotency_key] = "COMMITTED"
+        self._saved_keys[idempotency_key] = (self.target, self.snapshot, decision, "COMMITTED")
         return "COMMITTED"
 
     def fail_save(self):

@@ -1742,6 +1742,7 @@ bindLazyButton($('workflow-navigator-open'),async()=>{
     selectRightKind(kind)
   }})
 },error=>{$('notice').textContent=error.message})
+$('workflow-navigator-open').disabled=false
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId,instance:snapshot.instanceId},{
   positions(){
     const result={}

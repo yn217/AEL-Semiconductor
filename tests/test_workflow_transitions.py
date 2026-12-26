@@ -48,6 +48,14 @@ class T(unittest.TestCase):
         wb.edit(note="n")
         self.assertEqual(wb.save("k", 0, "approve"), "BLOCKED")
         self.assertNotIn("R1", wb.committed)
+        wb.fail_save()
+        self.assertEqual(wb.save("k2", 0, "approve"), "BLOCKED")
+
+    def test_idempotency_key_cannot_cross_targets(self):
+        wb = w.Workbench(); ready(wb); wb.edit(note="x"); wb.save("k", 0, "approve")
+        ready(wb, "R2"); wb.edit(note="y")
+        self.assertEqual(wb.save("k", 1, "approve"), "KEY_CONFLICT")
+        self.assertNotIn("R2", wb.committed)
 
     def test_save_failure_keeps_draft(self):
         wb = w.Workbench(); ready(wb); wb.edit(note="n"); wb.fail_save()
