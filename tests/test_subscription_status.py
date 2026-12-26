@@ -18,6 +18,7 @@ class SubscriptionStatusTest(unittest.TestCase):
         r = read_status(rep())
         self.assertEqual((r['status'], r['reasons']), ('available', []))
         self.assertEqual((r['billing'], r['sent']), ('none', False))
+        self.assertEqual(r['capabilities'], ['local-bundle-export', 'answer-import'])
 
     def test_unconnected(self):
         self.assertEqual(read_status(rep(authenticated=False))['status'], 'unconnected')
@@ -44,6 +45,8 @@ class SubscriptionStatusTest(unittest.TestCase):
         self.assertEqual(read_status(None)['status'], 'blocked')
         self.assertEqual(read_status(rep(authenticated='yes'))['status'], 'blocked')
         self.assertEqual(read_status(rep(routeId=1))['status'], 'blocked')
+        self.assertEqual(read_status(rep(paidApiFallback='false'))['status'], 'blocked')
+        self.assertIsNone(read_status(rep(routeId='secret key here'))['routeId'])
 
 
 if __name__ == '__main__':

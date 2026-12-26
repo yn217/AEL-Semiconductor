@@ -5,6 +5,7 @@ unconnected / out-of-terms / available / blocked. Never reads or returns credent
 never requires an API key, never falls back to a paid API.
 """
 from __future__ import annotations
+import re
 
 STATES = ("available", "unconnected", "out-of-terms", "blocked")
 PERMITTED_METHODS = ("local-bundle", "file-import", "clipboard-import", "cli")
@@ -17,7 +18,8 @@ def read_status(report):
     reasons = []
     if not isinstance(report, dict):
         return _out(None, "blocked", ["report-invalid"])
-    route = report.get("routeId") if isinstance(report.get("routeId"), str) and report.get("routeId") else None
+    raw_route = report.get("routeId")
+    route = raw_route if isinstance(raw_route, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,80}", raw_route) else None
     if _SECRET_KEYS & set(report):
         reasons.append("credential-field-rejected")
     if set(report) - _KEYS - _SECRET_KEYS:
@@ -28,6 +30,8 @@ def read_status(report):
         reasons.append("no-permitted-method")
     if report.get("paidApiFallback") is True:
         reasons.append("paid-fallback-forbidden")
+    elif "paidApiFallback" in report and type(report["paidApiFallback"]) is not bool:
+        reasons.append("field-invalid:paidApiFallback")
     if reasons:
         return _out(route, "blocked", reasons)
     for key in ("authenticated", "contractActive", "usageAllowed"):
@@ -39,9 +43,12 @@ def read_status(report):
         return _out(route, "out-of-terms", ["contract-inactive"])
     if not report["usageAllowed"]:
         return _out(route, "out-of-terms", ["usage-limit-or-terms"])
-    return _out(route, "available", [])
+    result = _out(route, "available", [])
+    result["method"] = report["method"]
+    result["capabilities"] = ["local-bundle-export", "answer-import"]
+    return result
 
 
 def _out(route, status, reasons):
     return {"routeId": route, "status": status, "reasons": reasons,
-            "billing": "none", "sent": False}
+            "billing": "none", "sent": False, "capabilities": []}
