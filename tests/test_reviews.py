@@ -254,7 +254,9 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(self.model.records[approved]["decision"], "approved")
         self.assertEqual(self.model.records[approved]["targetDigest"], approved_body["targetDigest"])
         self.assertEqual(self.model.records[candidate["id"]]["lifecycle"], "draft")
-        self.assertEqual(reviews.describe(self.model, self.model.records[candidate["id"]])["reviewState"], "proposed")
+        candidate_state = reviews.describe(self.model, self.model.records[candidate["id"]])
+        self.assertEqual(candidate_state["reviewState"], "invalid")
+        self.assertFalse(candidate_state["canApprove"])
         self.assertEqual(self._cell(self.model, TARGET)["approved"], before["approved"])
 
     def approve(self, target_id):

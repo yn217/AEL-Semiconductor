@@ -280,12 +280,13 @@ class InteractionPreviewTest(unittest.TestCase):
         self.assertTrue(all(r['reviewState'] == 'candidate' and r['disposition'] == 'open' and r['generated']
                             for r in records))
         self.assertEqual({r['group'] for r in only_conflict}, {'conflict'})
-        self.assertEqual({r['kind'] for r in records if r['group'] == 'basis_unconfirmed'}, {None})
+        self.assertEqual({r['kind'] for r in records if r['group'] == 'basis_unconfirmed'}, {'evidence_unconfirmed'})
         self.assertEqual([r['kind'] for r in only_conflict], ['conflicting_rules'])
-        # gapClass uses the same three names as decision_table.gap_kind.
+        # Without a confirmed search scope, a missing expectation is never spec_missing.
         self.assertEqual({r['group']: r['gapClass'] for r in records},
-                         {'conflict': 'conflict', 'undefined': 'spec_missing',
+                         {'conflict': 'conflict', 'undefined': 'evidence_unconfirmed',
                           'basis_unconfirmed': 'evidence_unconfirmed'})
+        self.assertNotIn('spec_missing', {r['gapClass'] for r in records})
         # Both sides of a conflict are returned verbatim and no priority is invented.
         pair = only_conflict[0]
         self.assertEqual(sorted(e['id'] for e in pair['expectations']), sorted(pair['expectationRefs']))

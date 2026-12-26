@@ -1,7 +1,8 @@
 {
   "issue": 65,
   "title": "[MVP PRD-014] 差分とリンク変更をレビューし無断承認しない",
-  "baseCommit": "01c9379b",
+  "baseCommit": "51030a2c41fed1164401d3e2d4d33c68b51b42fa",
+  "previousRecordCommit": "01c9379b",
   "priorMergedPR": 785,
   "environment": {
     "os": "Windows 10 Home 10.0.19045",
@@ -16,27 +17,27 @@
       "status": "partial",
       "checks": [
         {
-          "command": "python tests/test_review_http_no_silent_approval.py",
+          "command": "python -m unittest discover -s tests -p test_review_http_no_silent_approval.py",
           "passCriteria": "確認ヘッダ/セッションなしの承認は拒否され書込みなし、旧snapshotの再投稿は409で履歴追記のみ、AI候補は draft/proposed のまま",
-          "result": "7件中6件成功。失敗1件: test_a_provider_generated_candidate_is_saved_as_draft_and_is_never_approved_without_an_explicit_review（PolicyNotReady: AI work policy is no_policy）",
-          "status": "fail"
+          "result": "Ran 7 tests, OK",
+          "status": "pass"
         },
         {
           "command": "python tests/browser_spec_review_staleness.py",
           "passCriteria": "仕様原文変更で承認が失効し、旧承認履歴を保持する",
-          "result": "AT-027 source edit invalidates approval and retains review history（HTTP 409 を確認）",
+          "result": "AT-027: source edit invalidates approval and retains review history（HTTP 409 を確認）",
           "status": "pass"
         },
         {
-          "command": "python tests/test_reviews.py ReviewTests.test_candidate_approval_then_source_edits_block_stale_concurrent_approval",
-          "passCriteria": "候補承認後の原文編集で並行承認を遮断し、候補は proposed のまま",
-          "result": "AssertionError: 'invalid' != 'proposed'（既存の失敗。未修正）",
-          "status": "fail"
+          "command": "python -m unittest discover -s tests -p test_reviews.py",
+          "passCriteria": "候補承認後の原文編集で並行承認を遮断し、候補は proposed のまま。候補登録で承認済み件数が変わらない",
+          "result": "Ran 32 tests, OK (expected failures=2)",
+          "status": "pass"
         },
         {
-          "command": "python tests/test_reviews.py RejectionLedgerTest.test_unrelated_approved_links_survive_spec_change",
+          "command": "python -m unittest discover -s tests -p test_reviews.py (RejectionLedgerTest.test_unrelated_approved_links_survive_spec_change)",
           "passCriteria": "仕様変更で対応リンクのみ要再レビューとなり、無関係な承認済みリンクは維持される",
-          "result": "expectedFailure のまま。TR-RTL-003-B が stale になる。docs/30 の同一ファイル保守的再確認規定と衝突するため仕様判断待ち",
+          "result": "expectedFailure のまま。TR-RTL-003-B が stale になる。docs/30 §5 59行は同一ファイルのアンカーを保守的な再確認候補とすると定めており、試験の粒度と衝突するため仕様判断待ち",
           "status": "open-spec-decision"
         }
       ]
@@ -49,10 +50,14 @@
         {
           "item": "対象コミット・環境・合格条件・再現手順・結果の保存",
           "status": "pass",
-          "note": "本ファイル"
+          "note": "本ファイル（baseCommit は試験を実行したコミット）"
         },
         {
           "item": "実ブラウザでの差分レビュー画面の通し確認",
+          "status": "not-run"
+        },
+        {
+          "item": "候補変更と現行版の比較画面からの承認・非承認の通し確認",
           "status": "not-run"
         },
         {
@@ -66,5 +71,5 @@
       ]
     }
   ],
-  "notClosedBy": "条件1に未達と未決定が残るため、イシューは閉じない"
+  "notClosedBy": "条件1のAT-027粒度（仕様判断待ち）と候補比較の通し確認、条件2の独立レビューと別OS確認が未達のため、イシューは閉じない"
 }
