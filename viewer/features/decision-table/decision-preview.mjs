@@ -128,9 +128,9 @@ export function buildTwoAxisMatrix(rows,rowAxis,colAxis,outputId){
     if(!cells.has(key))cells.set(key,{count:0,gapCount:0,states:{},items:[]})
     const bucket=cells.get(key)
     const cell=row.cells.find(item=>item.outputId===outputId)
-    const state=cell?.specificationState??'unknown'
+    const state=row.applicability==='excluded'?'excluded':cell?.specificationState??'unknown'
     bucket.count++
-    if(state!=='defined')bucket.gapCount++
+    if(state!=='defined'&&state!=='excluded')bucket.gapCount++
     bucket.states[state]=(bucket.states[state]||0)+1
     bucket.items.push({row,cell})
   }
@@ -148,9 +148,11 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
     if(stopSignal?.aborted){stopped=true;break}
     const pending=fetchPage(cursor)
     pending.catch(()=>{})
-    const data=stopSignal?await Promise.race([pending,new Promise(resolve=>{
-      if(stopSignal.aborted)resolve(null);else stopSignal.addEventListener('abort',()=>resolve(null),{once:true})
-    })]):await pending
+    let stopListener
+    const data=await (stopSignal?Promise.race([pending,new Promise(resolve=>{
+      stopListener=()=>resolve(null)
+      if(stopSignal.aborted)stopListener();else stopSignal.addEventListener('abort',stopListener,{once:true})
+    })]).finally(()=>stopSignal.removeEventListener('abort',stopListener)):pending)
     if(signal.aborted)throw Error('マトリクス集計を中止しました。')
     if(stopSignal?.aborted||data===null){stopped=true;break}
     const count=BigInt(data.total)
@@ -165,7 +167,7 @@ export async function collectDecisionMatrix(fetchPage,{rowAxis,colAxis,outputId,
       const state=row.applicability==='excluded'?'excluded':cell?.specificationState??'unknown'
       bucket.count++;bucket.gapCount+=state==='defined'||state==='excluded'?0:1
       bucket.states[state]=(bucket.states[state]||0)+1
-      if(!bucket.first&&cell){
+      if(cell&&(!bucket.first||(bucket.row?.applicability==='excluded'&&row.applicability!=='excluded'))){
         bucket.first=cell;bucket.row=row;bucket.anchors=data.anchors;bucket.relatedLinks=data.relatedLinks
       }
     }
