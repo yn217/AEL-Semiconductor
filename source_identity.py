@@ -33,11 +33,19 @@ CREATE TABLE IF NOT EXISTS occurrences(
   parent_local TEXT, prev_local TEXT, next_local TEXT, key TEXT, context_hash TEXT, text TEXT,
   UNIQUE(document_id, revision_id, manifest_digest, local_id));
 CREATE INDEX IF NOT EXISTS occ_source ON occurrences(source_id);
+CREATE INDEX IF NOT EXISTS occ_revision ON occurrences(document_id,revision_id,manifest_digest);
 CREATE TABLE IF NOT EXISTS lineage(
   lineage_id INTEGER PRIMARY KEY AUTOINCREMENT, document_id TEXT NOT NULL,
   from_occurrence TEXT, to_occurrence TEXT, relation TEXT NOT NULL, decision TEXT NOT NULL,
   algorithm_version TEXT NOT NULL, evidence TEXT NOT NULL, decided_by TEXT NOT NULL,
   decided_at REAL NOT NULL, supersedes INTEGER);
+CREATE INDEX IF NOT EXISTS lineage_from ON lineage(from_occurrence);
+CREATE INDEX IF NOT EXISTS lineage_to ON lineage(to_occurrence,decision);
+CREATE INDEX IF NOT EXISTS lineage_supersedes ON lineage(supersedes);
+CREATE TABLE IF NOT EXISTS lineage_targets(
+  lineage_id INTEGER PRIMARY KEY REFERENCES lineage(lineage_id), document_id TEXT NOT NULL,
+  revision_id TEXT NOT NULL, manifest_digest TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS lineage_target_revision ON lineage_targets(document_id,revision_id,manifest_digest);
 CREATE TABLE IF NOT EXISTS anchor_links(
   anchor_id TEXT NOT NULL, occurrence_id TEXT NOT NULL REFERENCES occurrences(occurrence_id),
   PRIMARY KEY(anchor_id, occurrence_id));
@@ -73,6 +81,10 @@ def element(local_id, kind, text, locator, parent=None, prev=None, next=None, ke
 
 def _digest(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def bind_lineage(db, cursor, document_id, revision):
+    db.execute('INSERT INTO lineage_targets VALUES(?,?,?,?)', (cursor.lastrowid, document_id, *revision))
 
 
 def manifest_digest(elements):
@@ -378,6 +390,55 @@ def score(entries, truth):
                 errorRate=wrong / len(confirmed) if confirmed else 0.0)
 
 
+def group_plan(db, document_id, revision, occurrence_id):
+    """Build a revision-bound split/merge review without changing the ledger."""
+    def rows(sql, args):
+        return [dict(r) for r in db.execute(sql, args)]
+    base = (document_id, *revision)
+    query = ("SELECT l.lineage_id,l.from_occurrence,l.to_occurrence,l.relation,"
+             "f.source_id,f.kind AS from_kind,f.content_hash AS from_hash,f.context_hash AS from_context,"
+             "t.kind,t.content_hash AS to_hash,t.context_hash AS to_context,t.source_id AS to_source,"
+             "substr(f.text,1,4001) AS from_text,substr(t.text,1,4001) AS to_text,s.status AS source_status "
+             "FROM lineage l JOIN occurrences f ON f.occurrence_id=l.from_occurrence "
+             "JOIN occurrences t ON t.occurrence_id=l.to_occurrence LEFT JOIN sources s ON s.source_id=f.source_id "
+             "WHERE l.document_id=? AND t.revision_id=? AND t.manifest_digest=? AND l.decision='PROPOSED' "
+             "AND NOT EXISTS (SELECT 1 FROM lineage n WHERE n.supersedes=l.lineage_id) ")
+    selected = rows(query + 'AND t.occurrence_id=? AND l.relation IN (\'SPLIT\',\'MERGED\')', (*base, occurrence_id))
+    if not selected or len({r['relation'] for r in selected}) != 1:
+        raise Conflict('No unambiguous pending group')
+    relation = selected[0]['relation']
+    if relation == 'SPLIT':
+        if len({r['from_occurrence'] for r in selected}) != 1:
+            raise Conflict('Ambiguous split source')
+        group = rows(query + "AND l.from_occurrence=? AND l.relation='SPLIT' ORDER BY l.lineage_id LIMIT 101",
+                     (*base, selected[0]['from_occurrence']))
+    else:
+        group = rows(query + "AND l.to_occurrence=? AND l.relation='MERGED' ORDER BY l.lineage_id LIMIT 101",
+                     (*base, occurrence_id))
+    from_ids = {r['from_occurrence'] for r in group}
+    to_ids = {r['to_occurrence'] for r in group}
+    if (len(group) > 100 or len(group) < 2 or
+            (relation == 'SPLIT' and (len(from_ids) != 1 or len(to_ids) != len(group))) or
+            (relation == 'MERGED' and (len(to_ids) != 1 or len(from_ids) != len(group))) or
+            any(r['to_source'] is not None or not r['source_id'] or r['source_status'] != 'ACTIVE' for r in group)):
+        raise Conflict('Group is incomplete, ambiguous or already resolved')
+    placeholders = ','.join('?' for _ in to_ids)
+    competing = db.execute(f"SELECT 1 FROM lineage l WHERE l.to_occurrence IN ({placeholders}) "
+        "AND l.decision='PROPOSED' AND NOT EXISTS (SELECT 1 FROM lineage n WHERE n.supersedes=l.lineage_id) "
+        "AND l.relation<>? LIMIT 1", (*to_ids, relation)).fetchone()
+    if competing:
+        raise Conflict('Group has competing correspondence candidates')
+    sources, targets = {}, {}
+    for r in group:
+        sources[r['from_occurrence']] = dict(occurrenceId=r['from_occurrence'], sourceId=r['source_id'],
+            kind=r['from_kind'], text=(r['from_text'] or '')[:4000], textTruncated=len(r['from_text'] or '') > 4000)
+        targets[r['to_occurrence']] = dict(occurrenceId=r['to_occurrence'], kind=r['kind'],
+            text=(r['to_text'] or '')[:4000], textTruncated=len(r['to_text'] or '') > 4000)
+    edges = [dict(lineageId=r['lineage_id'], **{'from': r['from_occurrence'], 'to': r['to_occurrence']}) for r in group]
+    digest = _digest([document_id, revision, relation, group])
+    return dict(relation=relation, sources=list(sources.values()), targets=list(targets.values()), edges=edges, digest=digest)
+
+
 class SourceLedger:
     def __init__(self, path):
         self.db = sqlite3.connect(str(path), timeout=30, isolation_level=None)
@@ -482,9 +543,10 @@ class SourceLedger:
                 return sid
 
             def lineage(frm, to, relation, decision, evidence, by=actor):
-                db.execute("INSERT INTO lineage(document_id,from_occurrence,to_occurrence,relation,decision,algorithm_version,"
+                cursor = db.execute("INSERT INTO lineage(document_id,from_occurrence,to_occurrence,relation,decision,algorithm_version,"
                            "evidence,decided_by,decided_at) VALUES(?,?,?,?,?,?,?,?,?)",
                            (doc, frm, to, relation, decision, ALGORITHM, json.dumps(evidence), by, now))
+                bind_lineage(db, cursor, doc, new_rev)
 
             def close(sid, status):
                 db.execute("UPDATE sources SET status=?, closed_revision=? WHERE source_id=?", (status, new_rev[0], sid))
@@ -557,7 +619,8 @@ class SourceLedger:
             raise
         return dict(reused=False, summary=preview["summary"])
 
-    def resolve_pending(self, document_id, revision, local_id, source_id=None, actor="human", now=None):
+    def resolve_pending(self, document_id, revision, local_id, source_id=None, actor="human", now=None,
+                        *, expected_occurrence=None, source_hash=None, reason=None):
         """Assign a Source ID to an unresolved occurrence: an existing one (HUMAN_CONFIRMED) or a new one."""
         now = time.time() if now is None else now
         db = self.db
@@ -567,31 +630,95 @@ class SourceLedger:
                              (document_id, revision[0], revision[1], local_id)).fetchone()
             if row is None or row["source_id"] is not None:
                 raise Conflict("occurrence is not pending")
+            if expected_occurrence is not None and row["occurrence_id"] != expected_occurrence:
+                raise Conflict("occurrence changed; re-preview")
+            rev = self.revision(document_id, *revision)
+            if source_hash is not None and not rev:
+                raise Conflict("revision unavailable; re-preview")
+            prior = db.execute("SELECT l.*, f.source_id AS from_source FROM lineage l LEFT JOIN occurrences f "
+                               "ON f.occurrence_id=l.from_occurrence WHERE l.to_occurrence=? AND l.decision='PROPOSED' "
+                               "AND NOT EXISTS (SELECT 1 FROM lineage n WHERE n.supersedes=l.lineage_id) ORDER BY l.lineage_id",
+                               (row["occurrence_id"],)).fetchall()
+            if any(p["relation"] in ("SPLIT", "MERGED") for p in prior):
+                raise Conflict("split or merge requires a group decision")
+            chosen = None
             if source_id is None:
                 source_id = self._new_id("SRC-", "sources", "source_id")
                 db.execute("INSERT INTO sources VALUES(?,?,?,'ACTIVE',?,NULL)", (source_id, document_id, row["kind"], revision[0]))
             else:
                 src = db.execute("SELECT * FROM sources WHERE source_id=? AND document_id=?", (source_id, document_id)).fetchone()
-                if src is None or src["kind"] != row["kind"]:
-                    raise Conflict("source id unknown or kind mismatch")
+                if src is None or src["kind"] != row["kind"] or src["status"] != "ACTIVE":
+                    raise Conflict("source id unknown, closed or kind mismatch")
+                chosen = next((p for p in prior if p["from_source"] == source_id and
+                               p["relation"] in ("UNCHANGED", "MOVED", "MODIFIED", "AMBIGUOUS", "UNRESOLVED")), None)
+                if chosen is None:
+                    raise Conflict("source id is not a pending correspondence candidate")
                 if db.execute("SELECT 1 FROM occurrences WHERE source_id=? AND revision_id=? AND manifest_digest=?",
                               (source_id, revision[0], revision[1])).fetchone():
                     raise Conflict("source already has an occurrence in this revision")
                 db.execute("UPDATE sources SET status='ACTIVE', closed_revision=NULL WHERE source_id=?", (source_id,))
             db.execute("UPDATE occurrences SET source_id=? WHERE occurrence_id=?", (source_id, row["occurrence_id"]))
-            prior = db.execute("SELECT lineage_id FROM lineage WHERE to_occurrence=? AND decision='PROPOSED'", (row["occurrence_id"],)).fetchall()
             for p in prior:
-                db.execute("UPDATE lineage SET supersedes=lineage_id WHERE lineage_id=?", (p["lineage_id"],))
-            db.execute("INSERT INTO lineage(document_id,from_occurrence,to_occurrence,relation,decision,algorithm_version,evidence,"
-                       "decided_by,decided_at,supersedes) VALUES(?,NULL,?,?,?,?,?,?,?,?)",
-                       (document_id, row["occurrence_id"], "UNRESOLVED", "HUMAN_CONFIRMED", ALGORITHM, json.dumps(["resolved_by_human"]),
-                        actor, now, prior[0]["lineage_id"] if prior else None))
+                if chosen is not None and p["lineage_id"] == chosen["lineage_id"]:
+                    continue
+                cursor = db.execute("INSERT INTO lineage(document_id,from_occurrence,to_occurrence,relation,decision,algorithm_version,evidence,"
+                           "decided_by,decided_at,supersedes) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                           (document_id, p["from_occurrence"], row["occurrence_id"], p["relation"], "REJECTED", ALGORITHM,
+                            json.dumps(["resolved_by_human"]), actor, now, p["lineage_id"]))
+                bind_lineage(db, cursor, document_id, revision)
+            cursor = db.execute("INSERT INTO lineage(document_id,from_occurrence,to_occurrence,relation,decision,algorithm_version,evidence,"
+                       "decided_by,decided_at,supersedes) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                       (document_id, chosen["from_occurrence"] if chosen else None, row["occurrence_id"],
+                        chosen["relation"] if chosen else "ADDED", "HUMAN_CONFIRMED", ALGORITHM,
+                        json.dumps(["resolved_by_human"] + ([reason] if reason else [])), actor, now,
+                        chosen["lineage_id"] if chosen else None))
+            bind_lineage(db, cursor, document_id, revision)
+            if source_hash is not None and source_hash() != rev["source_hash"]:
+                raise Conflict("source changed since preview; re-preview")
             db.execute("COMMIT")
         except BaseException:
             if db.in_transaction:
                 db.execute("ROLLBACK")
             raise
         return source_id
+
+    def group_plan(self, document_id, revision, occurrence_id):
+        return group_plan(self.db, document_id, revision, occurrence_id)
+
+    def resolve_group(self, document_id, revision, occurrence_id, expected_digest, source_hash, actor, reason):
+        """Confirm a complete split/merge group in one transaction, allocating fresh IDs."""
+        db = self.db
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            plan = self.group_plan(document_id, revision, occurrence_id)
+            if plan['digest'] != expected_digest:
+                raise Conflict('group changed; re-preview')
+            rev = self.revision(document_id, *revision)
+            ids = {}
+            for target in plan['targets']:
+                sid = self._new_id('SRC-', 'sources', 'source_id')
+                db.execute("INSERT INTO sources VALUES(?,?,?,'ACTIVE',?,NULL)",
+                           (sid, document_id, target['kind'], revision[0]))
+                db.execute('UPDATE occurrences SET source_id=? WHERE occurrence_id=? AND source_id IS NULL',
+                           (sid, target['occurrenceId']))
+                ids[target['occurrenceId']] = sid
+            for source in plan['sources']:
+                db.execute('UPDATE sources SET status=?,closed_revision=? WHERE source_id=?',
+                           (plan['relation'], revision[0], source['sourceId']))
+            for edge in plan['edges']:
+                cursor = db.execute('INSERT INTO lineage(document_id,from_occurrence,to_occurrence,relation,decision,algorithm_version,'
+                           'evidence,decided_by,decided_at,supersedes) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                           (document_id, edge['from'], edge['to'], plan['relation'], 'HUMAN_CONFIRMED', ALGORITHM,
+                            json.dumps(['group_confirmed', reason]), actor, time.time(), edge['lineageId']))
+                bind_lineage(db, cursor, document_id, revision)
+            if not rev or source_hash() != rev['source_hash']:
+                raise Conflict('source changed since preview; re-preview')
+            db.execute('COMMIT')
+            return ids
+        except BaseException:
+            if db.in_transaction:
+                db.execute('ROLLBACK')
+            raise
 
     def occurrence(self, source_id, revision_id, manifest):
         """Explicit-revision lookup. Returns the occurrence row dict or None."""
@@ -640,7 +767,8 @@ class SourceLedger:
                         needsReevaluation=changed, inheritsVerification=False)
         pend = self.db.execute("SELECT DISTINCT l.to_occurrence FROM lineage l JOIN occurrences t ON t.occurrence_id=l.to_occurrence "
                                "WHERE l.from_occurrence=? AND t.revision_id=? AND t.manifest_digest=? "
-                               "AND l.decision IN ('PROPOSED','AUTO_CONFIRMED','HUMAN_CONFIRMED') ORDER BY l.to_occurrence",
+                               "AND l.decision IN ('PROPOSED','AUTO_CONFIRMED','HUMAN_CONFIRMED') "
+                               "AND NOT EXISTS (SELECT 1 FROM lineage n WHERE n.supersedes=l.lineage_id) ORDER BY l.to_occurrence",
                                (origin["occurrence_id"], *target_revision)).fetchall()
         cands = [r["to_occurrence"] for r in pend]
         return dict(result, status="UNRESOLVED", candidates=cands, inheritsVerification=False)
@@ -650,7 +778,8 @@ class SourceLedger:
         rows = self.db.execute(
             "SELECT DISTINCT t.source_id FROM lineage l JOIN occurrences f ON f.occurrence_id=l.from_occurrence "
             "JOIN occurrences t ON t.occurrence_id=l.to_occurrence WHERE l.document_id=? AND t.revision_id=? AND t.manifest_digest=? "
-            "AND l.decision IN ('AUTO_CONFIRMED','HUMAN_CONFIRMED') AND l.supersedes IS NULL AND t.source_id IS NOT NULL "
+            "AND l.decision IN ('AUTO_CONFIRMED','HUMAN_CONFIRMED') "
+            "AND NOT EXISTS (SELECT 1 FROM lineage n WHERE n.supersedes=l.lineage_id) AND t.source_id IS NOT NULL "
             "AND (f.content_hash<>t.content_hash OR IFNULL(f.context_hash,'')<>IFNULL(t.context_hash,'') OR l.relation IN ('SPLIT','MERGED'))",
             (document_id, revision[0], revision[1])).fetchall()
         return sorted(r["source_id"] for r in rows)

@@ -2151,6 +2151,10 @@ inventoryButton.before(ingestButton)
 const coverageButton=document.createElement('button')
 coverageButton.textContent='原文カバレッジ'
 ingestButton.before(coverageButton)
+const sourceIdentityButton=document.createElement('button')
+sourceIdentityButton.id='source-identity-open'
+sourceIdentityButton.textContent='原文版間対応'
+$('diff-open').after(sourceIdentityButton)
 const perspectiveButton=document.createElement('button')
 perspectiveButton.textContent='抽出観点'
 coverageButton.before(perspectiveButton)
@@ -2232,6 +2236,10 @@ bindLazyButton(perspectiveButton,async()=>{
 bindLazyButton(coverageButton,async()=>{
   const {setupSourceCoverage}=await import('../services/source-coverage-view.mjs')
   setupSourceCoverage(coverageButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
+bindLazyButton(sourceIdentityButton,async()=>{
+  const {setupSourceIdentity}=await import('../services/source-identity-view.mjs')
+  setupSourceIdentity(sourceIdentityButton,{request:fetch,snapshot})
 },error=>{$('notice').textContent=error.message})
 bindLazyButton(ingestButton,async()=>{
   const {setupInventoryLedger}=await import('../services/inventory-ledger.mjs')

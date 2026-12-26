@@ -712,6 +712,14 @@ dialog input[type=search]{writing-mode:horizontal-tb;appearance:auto;width:100%;
 .decision-resize:focus{outline:2px solid var(--accent,#3977bb)}
 .decision-filters,.decision-filters [data-filters]{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .decision-preview [data-detail]{max-height:20vh;overflow:auto;padding:8px}
+.source-identity-view{width:min(1300px,96vw)}
+.source-identity-view table{width:100%}
+.source-identity-view .identity-controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.source-identity-view [data-detail]{max-height:42vh}
+.identity-comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.identity-comparison section{border:1px solid var(--line);border-radius:6px;padding:8px;min-width:0}
+.identity-comparison pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+.source-identity-view fieldset{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px}
 .rule-comparison [data-cards]{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(260px,1fr);gap:12px;overflow:auto;align-items:start}
 .rule-comparison [data-cards] section{border:1px solid var(--line);padding:10px;min-width:0}
 .rule-comparison pre,.decision-preview [data-anchors] pre{white-space:pre-wrap;overflow-wrap:anywhere}

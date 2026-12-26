@@ -329,8 +329,21 @@ class LedgerTest(unittest.TestCase):
         idx = next(e["index"] for e in p["entries"] if e["relation"] == "MODIFIED")
         sid = f.ledger.db.execute("SELECT source_id FROM occurrences WHERE revision_id='REV-A' AND local_id='P1'").fetchone()[0]
         self.assertEqual(f.ledger.resolve_pending("DOC-1", rb, "P1", sid), sid)
-        self.assertIn(sid, f.ledger.reevaluation_targets("DOC-1", rb) + [sid])
+        self.assertIn(sid, f.ledger.reevaluation_targets("DOC-1", rb))
         self.assertIsNotNone(idx)
+
+    def test_pending_cannot_assign_unrelated_source_and_keeps_lineage(self):
+        f = Fixture(self)
+        ra, _ = f.commit('REV-A', doc(self.rows))
+        ids = dict(f.ledger.db.execute("SELECT local_id,source_id FROM occurrences WHERE revision_id='REV-A'"))
+        changed = [self.rows[0], ('P1', 'PARAGRAPH', 'Reset解除後2サイクルはWrite要求を受理しない。', 'S'), self.rows[2]]
+        rb, _ = f.commit('REV-B', doc(changed), ra)
+        with self.assertRaises(Conflict):
+            f.ledger.resolve_pending('DOC-1', rb, 'P1', ids['P2'])
+        self.assertEqual(f.ledger.resolve_pending('DOC-1', rb, 'P1', ids['P1']), ids['P1'])
+        self.assertIn(ids['P1'], f.ledger.reevaluation_targets('DOC-1', rb))
+        rows = f.ledger.db.execute("SELECT decision,supersedes FROM lineage WHERE decision='HUMAN_CONFIRMED'").fetchall()
+        self.assertTrue(any(r['supersedes'] is not None for r in rows))
 
     def test_confirmed_modification_flags_reevaluation_and_anchor_never_inherits(self):
         f = Fixture(self)

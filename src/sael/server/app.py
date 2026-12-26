@@ -3433,6 +3433,49 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, OSError):
                 return self.error(409, "Dashboard data unavailable or changed")
             return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
+        if static_path == "/api/v1/source-identity-group":
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=5)
+            params = dict(pairs)
+            if (len(pairs) != len(params) or set(params) != {"snapshot", "document", "revision", "manifest", "occurrence"}
+                    or any(not v or len(v) > 200 for v in params.values())
+                    or not re.fullmatch(r"[0-9a-f]{64}", params["manifest"])):
+                return self.error(400, "Invalid source group query")
+            if not self.state.versions or params["snapshot"] != self.state.versions[0].snapshot_id:
+                return self.error(409, "Reload the snapshot")
+            import source_identity_view
+            from source_identity import Conflict
+            try:
+                data = source_identity_view.group_page(self.state.project, params["document"],
+                    (params["revision"], params["manifest"]), params["occurrence"])
+            except (Conflict, FileNotFoundError, OSError):
+                return self.error(409, "Source group unavailable; re-preview")
+            return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
+        if static_path == "/api/v1/source-identity":
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=10)
+            params = dict(pairs)
+            allowed = {"snapshot", "document", "oldRevision", "oldManifest", "newRevision", "newManifest", "side", "after", "limit", "relation"}
+            if len(params) != len(pairs) or set(params) - allowed:
+                return self.error(400, "Invalid source identity query")
+            if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
+                return self.error(409, "Reload the snapshot")
+            keys = ("document", "oldRevision", "oldManifest", "newRevision", "newManifest")
+            if any(k in params for k in keys) and not all(params.get(k) and len(params[k]) <= 200 for k in keys):
+                return self.error(400, "Both source revisions are required")
+            if any(not re.fullmatch(r"[0-9a-f]{64}", params[k]) for k in ("oldManifest", "newManifest") if k in params):
+                return self.error(400, "Invalid manifest digest")
+            import source_identity_view
+            try:
+                data = source_identity_view.page(self.state.project, params.get("document"),
+                    (params["oldRevision"], params["oldManifest"]) if "document" in params else None,
+                    (params["newRevision"], params["newManifest"]) if "document" in params else None,
+                    params.get("side", "new"), int(params.get("after", "0")), int(params.get("limit", "50")), params.get("relation"))
+            except FileNotFoundError:
+                data = dict(available=False, revisions=[])
+            except KeyError:
+                return self.error(404, "Source revision unavailable")
+            except (ValueError, OverflowError):
+                return self.error(400, "Invalid source identity window")
+            return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/source-coverage":
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=4)
             params = dict(pairs)
@@ -5899,7 +5942,7 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
                              "/api/v1/verification-semantic-review", "/api/v1/coverage-resolution",
-                             "/api/v1/formal-workbench", "/api/v1/impact-evidence-review") and not re.fullmatch(
+                             "/api/v1/formal-workbench", "/api/v1/impact-evidence-review", "/api/v1/source-identity-review") and not re.fullmatch(
                                  r"(?:/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
@@ -5913,6 +5956,21 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/source-identity-review":
+                import source_identity_view
+                from source_identity import Conflict
+                snapshot = body.pop("snapshot", None)
+                with self.state.lock:
+                    current = self.state.versions[0] if self.state.versions else None
+                    if current is None or snapshot != current.snapshot_id:
+                        return self.error(409, "Reload the snapshot")
+                    try:
+                        data = source_identity_view.review(self.state.project, current, body)
+                    except (Conflict, FileNotFoundError, OSError):
+                        return self.error(409, "Source or review changed; reload and compare again")
+                    except ValueError:
+                        return self.error(400, "Invalid source review")
+                return self.send(encode(dict(snapshotId=snapshot, data=data)))
             if self.path == "/api/v1/impact-evidence-review":
                 import impact_evidence_reuse as reuse
                 fields = {"snapshot", "baseline", "run", "expectedDigest", "expectedVersion", "requestId", "actor",

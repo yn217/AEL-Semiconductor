@@ -54,6 +54,7 @@ MOVED = {
     "wait-for-shared.mjs": "services/wait-for-shared.mjs",
     "inventory-ledger.mjs": "services/inventory-ledger.mjs",
     "source-coverage-view.mjs": "services/source-coverage-view.mjs",
+    "source-identity-view.mjs": "services/source-identity-view.mjs",
     "perspective-view.mjs": "services/perspective-view.mjs",
     "ip-perspective-view.mjs": "services/ip-perspective-view.mjs",
     "atomic-workbench.mjs": "services/atomic-workbench.mjs",

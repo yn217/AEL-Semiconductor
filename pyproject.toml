@@ -365,6 +365,7 @@ py-modules = [
   "source_evidence_store",
   "source_identity",
   "source_identity_import",
+  "source_identity_view",
   "source_index",
   "source_inventory",
   "source_preview",
