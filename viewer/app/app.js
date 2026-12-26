@@ -639,6 +639,7 @@ const uvmEnvironmentSource=files.find(f=>f.artifactKind==='uvm'&&/\.svh?$/i.test
 if(uvmEnvironmentSource){
   const uvmEnvironmentButton=document.createElement('button')
   uvmEnvironmentButton.textContent='UVM環境'
+  uvmEnvironmentButton.id='uvm-environment-open'
   diagnosticsButton.before(uvmEnvironmentButton)
   bindLazyButton(uvmEnvironmentButton,async()=>{
     const {setupUvmEnvironment}=await import('../features/contracts/uvm-environment.mjs')
@@ -672,6 +673,7 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
 {
   const formalVerificationButton=document.createElement('button')
   formalVerificationButton.textContent='Formal Verification'
+  formalVerificationButton.id='formal-verification-open'
   diagnosticsButton.before(formalVerificationButton)
   bindLazyButton(formalVerificationButton,async()=>{
     const {setupFormalVerification}=await import('../features/verification-plan/formal-verification.mjs')
@@ -720,6 +722,7 @@ if(files.some(f=>['rtl','uvm','test','sva'].includes(f.artifactKind))){
   diagnosticsButton.before(chipletButton)
   const failureButton=document.createElement('button')
   failureButton.textContent='FAIL原因解析'
+  failureButton.id='failure-analysis-open'
   diagnosticsButton.before(failureButton)
   bindLazyButton(failureButton,async()=>{
     const {setupFailureAnalysis}=await import('../features/contracts/failure-analysis.mjs')
@@ -1697,7 +1700,10 @@ const workModes=setupWorkModes($('work-mode'),$('work-area'),kind=>{
 })
 bindLazyButton($('workflow-navigator-open'),async()=>{
   const {setupWorkflowNavigator}=await import('../components/workflow-navigator.mjs')
-  setupWorkflowNavigator($('workflow-navigator-open'))
+  setupWorkflowNavigator($('workflow-navigator-open'),{activate:number=>{
+    const kind=number>=9&&number<=12?'pattern':number===13||number===14?'evidence':'rtl'
+    selectRightKind(kind)
+  }})
 },error=>{$('notice').textContent=error.message})
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId},{
   positions(){
@@ -5786,13 +5792,13 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
     requirementContext:()=>current?.kind==='Requirement'?{id:current.id,title:current.title,anchor:spec(current)[0]||null}:null,
     jumpToSource:(anchor,id)=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
       artifact:anchor.artifact,span:anchor.snapshot.span,search:true,relatedIds:[id]}}))},button)
-  })
+  },'timing-chart-open')
   evidenceFeature('波形 VCD',async button=>{
   const {setupWaveform}=await import('../features/waveform/waveform.js')
   setupWaveform(files,snapshot,{requirement:()=>current?.id,searchRtl:term=>sourceSearch.open('rtl',term),
     requirementContext:()=>current?.kind==='Requirement'?{id:current.id,title:current.title,
       statement:current.statement,anchor:spec(current)[0]||null}:null},button)
-  })
+  },'waveform-open')
   evidenceFeature('EDA 制約',async button=>{
     const {setupEda}=await import('../features/waveform/eda.js')
     setupEda(snapshot,()=>current?.id,files,button)
@@ -5800,7 +5806,7 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
   evidenceFeature('UVM 構造',async button=>{
     const {setupUvm}=await import('../features/waveform/uvm.js')
     setupUvm(files,snapshot,button)
-  })
+  },'uvm-structure-open')
   bindLazyButton($('sva-structure'),async()=>{
     const {setupSva}=await import('../features/waveform/sva.js')
     setupSva(files,snapshot,()=>{
@@ -5822,7 +5828,7 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
       if(record?.kind==='Requirement')choose(record)
     }catch(error){$('status').textContent=error.message}
   }},button)
-  })
+  },'diagram-open')
 for(const event of ['pointerover','focusin'])$('links').addEventListener(event,e=>{
   const button=e.target.closest('button[data-id]')
   if(!button||!$('links').contains(button))return
