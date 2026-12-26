@@ -1,5 +1,7 @@
 """SEC-021 source-bound finite-domain exploration with resumable SQLite chunks."""
 import json
+import copy
+import re
 import itertools
 import math
 from collections import Counter
@@ -13,6 +15,43 @@ import planner_workbench as wb
 from security_confidentiality import check_relative_path
 
 GENERATOR = 'SEC021-finite-2'
+
+JS_SAFE_INTEGER = (1 << 53) - 1
+
+
+def wire_numbers(value):
+    """Preserve wide RTL integers across JSON/JavaScript boundaries."""
+    if type(value) is int and abs(value) > JS_SAFE_INTEGER:
+        return str(value)
+    if isinstance(value, list):
+        return [wire_numbers(v) for v in value]
+    if isinstance(value, dict):
+        return {k: wire_numbers(v) for k, v in value.items()}
+    return value
+
+
+def domain_integer(value):
+    if type(value) is int:
+        if abs(value) > JS_SAFE_INTEGER:
+            raise ValueError('wide integers must be decimal strings')
+        return value
+    if isinstance(value, str) and len(value) <= 100 and re.fullmatch(r'-?(?:0|[1-9][0-9]*)', value):
+        return int(value)
+    raise ValueError('invalid decimal integer')
+
+
+def normalize_guard_integers(guard, integer_ids):
+    if not isinstance(guard, dict):
+        return
+    pair = guard.get('eq')
+    if isinstance(pair, list) and len(pair) == 2 and isinstance(pair[0], str) and pair[0] in integer_ids:
+        pair[1] = domain_integer(pair[1])
+    if 'not' in guard:
+        normalize_guard_integers(guard['not'], integer_ids)
+    for key in ('and', 'or'):
+        if isinstance(guard.get(key), list):
+            for child in guard[key]:
+                normalize_guard_integers(child, integer_ids)
 
 
 def ensure_output_index(db, binding, run):
@@ -78,6 +117,7 @@ def bound_evidence(root, scope, items):
 def prepare(root, scope, spec):
     if not isinstance(spec, dict):
         raise ValueError('invalid combination specification')
+    spec = copy.deepcopy(spec)
     evidence = bound_evidence(root, scope, spec.get('evidence', []))
     domains, values, unknown, domain_context = spec.get('domains'), {}, [], {}
     if not isinstance(domains, list) or not 1 <= len(domains) <= 512:
@@ -99,12 +139,17 @@ def prepare(root, scope, spec):
         if kind == 'int' and d.get('thresholds') and (not d.get('thresholdEvidenceRefs') or
                 any(ref not in evidence for ref in d['thresholdEvidenceRefs'])):
             raise ValueError('numeric thresholds require source evidence')
+        if kind == 'int':
+            d['thresholds'] = [domain_integer(v) for v in d.get('thresholds', [])]
         v = cc.domain_values(d)
         if not v or len(v) > 4096 or any(type(x) not in (str, int, bool) for x in v) or \
                 len({planner.canonical(x) for x in v}) != len(v):
             raise ValueError('invalid domain values')
         values[did] = v
     requirements, constraints = spec.get('requirements', []), spec.get('constraints', [])
+    integer_ids = {d['id'] for d in domains if d['type'] == 'int'}
+    for item in requirements + constraints:
+        normalize_guard_integers(item.get('guard'), integer_ids)
     targets = spec.get('targets', [])
     if not isinstance(targets, list) or not targets or any(not isinstance(t, str) or not t for t in targets) or len(set(targets)) != len(targets):
         raise ValueError('invalid targets')
@@ -127,6 +172,11 @@ def prepare(root, scope, spec):
                 raise ValueError('invalid symbolic budget')
     if mode == 'USER_SELECTED':
         rows = policy.get('rows')
+        if isinstance(rows, list):
+            for row in rows:
+                if isinstance(row, dict):
+                    for key in integer_ids & row.keys():
+                        row[key] = domain_integer(row[key])
         if not isinstance(rows, list) or not 1 <= len(rows) <= 5000 or unknown or any(
                 not isinstance(r, dict) or set(r) != set(values) or any(r[k] not in values[k] for k in values) for r in rows):
             raise ValueError('invalid selected rows')
@@ -238,6 +288,10 @@ def current_graph_digest(root, binding):
 
 
 def action(root, scope, operation, actor, reason, payload):
+    return wire_numbers(_action(root, scope, operation, actor, reason, payload))
+
+
+def _action(root, scope, operation, actor, reason, payload):
     if operation == 'combination-graph-groups':
         return graph_groups(root, scope, payload)
     path = check_relative_path(root, '.sael/coverage/combinations.sqlite3')

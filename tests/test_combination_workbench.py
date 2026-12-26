@@ -43,6 +43,20 @@ class CombinationWorkbenchTest(unittest.TestCase):
             filtered = call('combination-page', 'reviewer', dict(specDigest=digest, state='DEFINED', limit=1))
             self.assertEqual(filtered['filteredTotal'], '2')
             self.assertEqual(filtered['evidence']['e']['artifactId'], 'd')
+            wide = dict(spec, domains=[dict(id='count', type='int', width=64, signed=False,
+                thresholds=['9223372036854775807'], thresholdEvidenceRefs=['e'], evidenceRefs=['e'])],
+                requirements=[dict(id='wide', guard={'eq': ['count', '9223372036854775807']},
+                    effects=dict(accept=1), origin='EXPLICIT', evidenceRefs=['e'])])
+            token = call('combination-preview', 'author', wide)['previewDigest']
+            wd = call('combination-save', 'author', dict(spec=wide, previewDigest=token))['specDigest']
+            token = call('combination-approve-preview', 'reviewer', dict(specDigest=wd))['previewDigest']
+            call('combination-approve', 'reviewer', dict(specDigest=wd, previewDigest=token))
+            result = call('combination-generate', 'reviewer', dict(specDigest=wd))
+            exact = next(r for r in result['rows'] if r['assignments']['count'] == '9223372036854775807')
+            self.assertEqual(exact['outputs'][0]['definitionState'], 'DEFINED')
+            with self.assertRaises(ValueError):
+                call('combination-preview', 'author', dict(wide, domains=[dict(wide['domains'][0],
+                    thresholds=[9223372036854775807])]))
             gw = workbench.graph_workbench
             unknown = {k: 'unspecified' for k in gw.graph.UNKNOWN_FIELDS}
             nodes = [dict(id=i, name=i, kind=k, scopeId='s', unknownReasons=unknown)
