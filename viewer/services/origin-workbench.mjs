@@ -8,9 +8,12 @@ export function setupOriginWorkbench(button,{request,snapshot}){
     '<option value="evidence_missing">根拠なし</option><option value="unproven">未証明</option>'+
     '<option value="GAP_CANDIDATE">仕様漏れ</option><option value="AMBIGUOUS">曖昧</option>'+
     '<option value="CONFLICT">矛盾</option><option value="stale">旧版</option></select></label>'+
-    '<p role="status" data-status></p><div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem">'+
+    '<p role="status" data-status></p><div data-canvas style="position:relative;display:grid;grid-template-columns:1fr 1fr;gap:1rem">'+
     '<section><h3>原文根拠</h3><div data-source style="white-space:pre-wrap"></div></section>'+
-    '<section><h3>候補・導出・公開条件</h3><pre data-detail></pre></section></div>'+
+    '<section><h3>候補・導出・公開条件</h3><p data-states></p><div data-gates></div>'+
+    '<div data-refs></div><div data-context></div>'+
+    '<details><summary>候補・導出・履歴の詳細</summary><pre data-detail></pre></details></section>'+
+    '<svg data-links aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none"></svg></div>'+
     '<div class="decision-scroll"><table><thead><tr><th>ID</th><th>出自</th><th>レビュー</th></tr></thead><tbody></tbody></table></div>'+
     '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
     '<label>担当 <input data-actor></label> <label>理由 <input data-reason></label> '+
@@ -29,8 +32,31 @@ export function setupOriginWorkbench(button,{request,snapshot}){
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let scope=null,record=null,offset=0,next=null,active=null,detail=null
+  function selectRecord(id){
+    for(const s of ['[data-entails]','[data-scope-confirm]','[data-formula]','[data-adoption]'])$(s).checked=false
+    record=id;load()
+  }
+  function drawLinks(){
+    const svg=$('[data-links]'), canvas=$('[data-canvas]');svg.replaceChildren()
+    if(!dialog.open||!detail)return
+    const base=canvas.getBoundingClientRect(), target=$('[data-states]').getBoundingClientRect()
+    for(const mark of dialog.querySelectorAll('[data-source] mark')){
+      const r=mark.getBoundingClientRect(), x1=r.right-base.left, y1=r.top+r.height/2-base.top
+      const x2=target.left-base.left,y2=target.top+target.height/2-base.top,mid=(x1+x2)/2
+      const path=document.createElementNS('http://www.w3.org/2000/svg','path')
+      path.setAttribute('d',`M ${x1} ${y1} C ${mid} ${y1} ${mid} ${y2} ${x2} ${y2}`)
+      path.setAttribute('fill','none');path.setAttribute('stroke','#38a6d8')
+      path.setAttribute('stroke-width','1.6');svg.append(path)
+    }
+  }
+  new ResizeObserver(()=>requestAnimationFrame(drawLinks)).observe($('[data-canvas]'))
   async function load(){
     active?.abort();const controller=active=new AbortController()
+    detail=null
+    for(const b of dialog.querySelectorAll('[data-review]'))b.disabled=true
+    $('[data-move]').disabled=true
+    for(const s of ['[data-source]','[data-states]','[data-detail]','[data-gates]','[data-refs]','[data-context]','[data-links]'])
+      $(s).replaceChildren()
     const params=new URLSearchParams({snapshot:snapshot.snapshotId,offset:String(offset),limit:'50'})
     if(scope)params.set('scope',scope)
     if(record)params.set('record',record)
@@ -55,10 +81,7 @@ export function setupOriginWorkbench(button,{request,snapshot}){
         for(const v of [item.id,item.origin||item.kind,item.review||item.resolution]){
           const td=document.createElement('td');td.textContent=v||'—';tr.append(td)
         }
-        tr.tabIndex=0;const choose=()=>{
-          for(const s of ['[data-entails]','[data-scope-confirm]','[data-formula]','[data-adoption]'])$(s).checked=false
-          record=item.id;load()
-        }
+        tr.tabIndex=0;tr.setAttribute('aria-selected',String(item.id===record));const choose=()=>selectRecord(item.id)
         tr.onclick=choose;tr.onkeydown=e=>{if(e.key==='Enter')choose()};$('tbody').append(tr)
       }
       next=data.nextOffset;detail=data.detail
@@ -78,6 +101,37 @@ export function setupOriginWorkbench(button,{request,snapshot}){
       $('[data-detail]').textContent=detail?JSON.stringify({item:detail.item,gates:detail.gates,
         eligibleForRegistration:detail.eligibleForRegistration,
         dependentPreview:detail.dependentPreview,history:detail.history},null,2):''
+      const item=detail?.item
+      $('[data-states]').textContent=item?[item.candidateId||item.findingId,item.origin||item.kind,
+        'レビュー '+(item.reviewState||'—'),'証明 '+(item.derivation?.status||'対象外'),
+        '公開 '+(item.publicationState||'—'),detail.current?'現行版':'旧版'].join(' · '):''
+      const gates=$('[data-gates]');gates.replaceChildren()
+      for(const [use,issues] of Object.entries(detail?.gates||{})){
+        const row=document.createElement('p')
+        row.textContent=use+' · '+(issues.length?issues.join(' / '):'利用条件を満たす')
+        gates.append(row)
+      }
+      const refs=$('[data-refs]');refs.replaceChildren()
+      for(const [label,ids] of [['前提',item?.premises],['関連要求',item?.relatedRequirementRefs],
+                                ['依存候補',detail?.dependentPreview]]){
+        if(!ids?.length)continue
+        const row=document.createElement('p');row.append(label+' ')
+        for(const id of ids){
+          const b=document.createElement('button');b.textContent=id
+          b.onclick=()=>selectRecord(id);row.append(b)
+        }
+        refs.append(row)
+      }
+      const context=$('[data-context]');context.replaceChildren()
+      for(const [label,value] of [['導出式',item?.derivation?.expression],['反例',item?.derivation?.counterexample],
+        ['推論過程',item?.reasoning],['代替解釈',item?.alternativeInterpretations],
+        ['探索済み範囲',item?.searchedScopes],['未確認参照',item?.unresolvedReferences]]){
+        if(!value||Array.isArray(value)&&!value.length)continue
+        const row=document.createElement('p')
+        row.textContent=label+' · '+(typeof value==='string'?value:JSON.stringify(value))
+        context.append(row)
+      }
+      requestAnimationFrame(drawLinks)
       for(const b of dialog.querySelectorAll('[data-review]'))
         b.disabled=!detail?.current||!detail.item.origin
       const select=$('[data-transition]');select.replaceChildren()

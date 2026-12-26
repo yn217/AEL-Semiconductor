@@ -12,6 +12,7 @@ import benchmark_million_candidates as bench
 from document_structure import decompose
 from spec_inventory import inspect
 from atomic_workbench import prepare as prepare_atomic
+from origin_workbench import submit as submit_origin, review_bound as review_origin
 from requirement_atom_store import Store as AtomicStore
 from source_coverage_build import build, identity_map
 from source_coverage_store import SourceCoverageStore
@@ -68,11 +69,30 @@ class CoverageBrowserTest(unittest.TestCase):
                     prepared, digest = prepare_atomic(spec, scope, identity)
                     atoms = AtomicStore(db / "atoms.sqlite3")
                     try:
-                        atoms.record_run(prepared, model.snapshot_id, "pv", "v", digest, "fixture")
+                        run_id = atoms.record_run(prepared, model.snapshot_id, "pv", "v", digest, "fixture")
                     finally:
                         atoms.db.close()
                 finally:
                     identity.close()
+                revision_id = scope["documents"][0]["revisionId"]
+                submit_origin(project, model.snapshot_id, model.profile, scope["coverageScopeId"], run_id,
+                              dict(candidateId="ORIGIN-BROWSER", origin="EXPLICIT", statement=text,
+                                   formula=dict(symbol="write"),
+                                   scope=dict(ip="FIFO", profile=model.profile, revisionId=model.snapshot_id),
+                                   sourceEvidence=[dict(occurrenceId=oid, locatorRef="L",
+                                                        revisionId=revision_id, quote=text)]),
+                              "candidate", "fixture", "source")
+                review_origin(project, model.snapshot_id, model.profile, scope["coverageScopeId"],
+                              "ORIGIN-BROWSER", "review", "APPROVED", "fixture", "checked",
+                              dict(sourceEntails=True, scopeConfirmed=True))
+                submit_origin(project, model.snapshot_id, model.profile, scope["coverageScopeId"], run_id,
+                              dict(candidateId="DERIVED-BROWSER", origin="DERIVED", statement="write",
+                                   scope=dict(ip="FIFO", profile=model.profile, revisionId=model.snapshot_id),
+                                   sourceEvidence=[dict(occurrenceId=oid, locatorRef="L",
+                                                        revisionId=revision_id, quote=text)],
+                                   premises=["ORIGIN-BROWSER"], formula=dict(symbol="write"),
+                                   derivation=dict(expression="write")),
+                              "candidate", "fixture", "derive")
                 self.assertEqual(server.state.signature(model), server.state.stamp,
                                  "derived workbench files must not invalidate the project snapshot")
                 with sync_playwright() as pw:
@@ -191,6 +211,29 @@ class CoverageBrowserTest(unittest.TestCase):
                             page.locator("#atomic-review-open").click()
                             atomic.locator("[data-links] path").first.wait_for(state="attached")
                             page.screenshot(path=str(out / "atomic-light.jpg"), type="jpeg", quality=80)
+                        atomic.locator("[data-close]").click()
+                        page.get_by_text("仕様漏れ探索", exact=True).click()
+                        page.get_by_text("要求出自", exact=True).click()
+                        origin = page.get_by_role("dialog", name="要求出自レビュー")
+                        origin.locator("tbody tr").filter(has_text="ORIGIN-BROWSER").click()
+                        origin.locator("[data-source] mark").first.wait_for()
+                        origin.locator("[data-links] path").first.wait_for(state="attached")
+                        self.assertIn("EXPLICIT", origin.locator("[data-states]").inner_text())
+                        origin.locator("tbody tr").filter(has_text="DERIVED-BROWSER").click()
+                        origin.locator("[data-refs] button").filter(has_text="ORIGIN-BROWSER").click()
+                        origin.locator("[data-states]").filter(has_text="EXPLICIT").wait_for()
+                        if os.environ.get("SAEL_ORIGIN_SCREENSHOT_DIR"):
+                            out = Path(os.environ["SAEL_ORIGIN_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(out / "origin-light.jpg"), type="jpeg", quality=80)
+                            origin.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.get_by_text("要求出自", exact=True).click()
+                            origin.locator("tbody tr").filter(has_text="ORIGIN-BROWSER").click()
+                            origin.locator("[data-links] path").first.wait_for(state="attached")
+                            page.screenshot(path=str(out / "origin-dark.jpg"), type="jpeg", quality=80)
                     finally:
                         browser.close()
             finally:
