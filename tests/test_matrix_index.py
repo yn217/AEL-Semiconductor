@@ -115,6 +115,30 @@ class MatrixIndexTest(unittest.TestCase):
             self.assertEqual('パターン未リンク' in row['flags'], not valid)
             self.assertEqual('観測未リンク' in row['flags'], not valid)
 
+    def test_candidate_pattern_link_is_shown_apart_from_missing_link(self):
+        profile, records = fixture(1, 0)
+        req = next(r for r in records if r['kind'] == 'Requirement')
+        req['requiredRelations'] = ['verified_by']
+        obligation = next(r for r in records if r['kind'] == 'VerificationObligation')
+        records.append({'id': 'VP', 'kind': 'VerificationPattern', 'profiles': [profile],
+                        'expected': [{'id': 'CP', 'expected': 'read', 'obligationRefs': [obligation['id']]}]})
+        link = {'id': 'V', 'kind': 'Trace', 'reviewState': 'proposed', 'scope': [profile],
+                'from': {'id': req['id'], 'fieldId': 'AC-0'}, 'to': {'id': 'VP'},
+                'relation': 'verified_by', 'anchors': [{'anchorId': 'A'}]}
+        next(r for r in records if r['kind'] == 'Anchor')['valid'] = True
+        flags = lambda: MatrixIndex(records, profile).page(size=1)['items'][0]['flags']
+        self.assertIn('パターン未リンク', flags())
+        self.assertNotIn('パターン候補のみ', flags())
+        records.append(link)
+        self.assertIn('パターン候補のみ', flags())
+        self.assertNotIn('パターン未リンク', flags())
+        link['reviewState'] = 'approved'
+        self.assertNotIn('パターン候補のみ', flags())
+        self.assertNotIn('パターン未リンク', flags())
+        next(r for r in records if r['kind'] == 'Anchor')['valid'] = False
+        self.assertIn('パターン未リンク', flags())
+        self.assertNotIn('パターン候補のみ', flags())
+
     def test_evidence_requires_current_executed_real_run(self):
         profile, records = fixture(1, 0)
         obligation = next(r for r in records if r['kind'] == 'VerificationObligation')

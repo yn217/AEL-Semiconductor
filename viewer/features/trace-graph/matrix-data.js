@@ -9,6 +9,9 @@ function inspect(records, profile) {
   const entities = new Map(records.map(item => [item.id, item]))
   const approved = trace => trace.reviewState === 'approved' && trace.anchors?.length > 0 &&
     trace.anchors.every(anchor => entities.get(anchor.anchorId)?.valid === true)
+  const candidatePatternLink = (direct, patternId, fieldId) => direct.some(t => t.relation === 'verified_by' &&
+    t.reviewState !== 'approved' && (patternId === undefined || t.to.id === patternId) &&
+    (fieldId === undefined || !t.to.fieldId || t.to.fieldId === fieldId))
   const obligations = new Map(), links = new Map(), checkpoints = new Map(), runs = new Map()
   const requirements = []
   for (const item of records) {
@@ -61,7 +64,7 @@ function inspect(records, profile) {
         for (const {pattern, cp} of cps) {
           const linked = direct.some(t => approved(t) && t.relation === 'verified_by' && t.to.id === pattern.id &&
             (!t.to.fieldId || t.to.fieldId === cp.id))
-          if (!approvedNA && !linked) flags.add('パターン未リンク')
+          if (!approvedNA && !linked) flags.add(candidatePatternLink(direct, pattern.id, cp.id) ? 'パターン候補のみ' : 'パターン未リンク')
           const key = pattern.id + '/' + cp.id
           const support = (links.get(pattern.id) || []).filter(t => !t.from.fieldId || t.from.fieldId === cp.id)
           for (const trace of support) related.add(trace)
@@ -97,7 +100,7 @@ function inspect(records, profile) {
         }
         if (!approvedNA && !counts.has('rtl') && req.requiredRelations.includes('implemented_by')) flags.add('RTL 不足')
         if (!approvedNA && req.requiredRelations.includes('verified_by') && !direct.some(t => approved(t) && t.relation === 'verified_by'))
-          flags.add('パターン未リンク')
+          flags.add(candidatePatternLink(direct) ? 'パターン候補のみ' : 'パターン未リンク')
         const text = [req.id, req.title, req.statement, ac.id, ac.expected, ob?.id, ob?.condition,
           ob?.viewpoint, ...details].join(' ').toLowerCase()
         rows.push({req, ac, ob, applicable, counts, cps, observations, details, flags, text})
@@ -118,7 +121,7 @@ export function matrixQuery(records,profile){
       rows=data.rows
       const n=rows.filter(row=>row.ob).length
       const a=rows.filter(row=>row.applicable).length
-      const linked=rows.filter(r=>r.applicable&&r.cps.length&&!r.flags.has('パターン未リンク')).length
+      const linked=rows.filter(r=>r.applicable&&r.cps.length&&!r.flags.has('パターン未リンク') && !r.flags.has('パターン候補のみ')).length
       const rtl=rows.filter(r=>r.applicable&&r.counts.has('rtl')).length
       summary={requirements:data.requirements.length,n,a,linked,rtl,missing:rows.length-n}
       records=null
