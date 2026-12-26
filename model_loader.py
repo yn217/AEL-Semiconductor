@@ -22,6 +22,12 @@ _CANONICAL_ENCODER = json.JSONEncoder(sort_keys=True, separators=(",", ":"),
                                       ensure_ascii=False, allow_nan=False)
 
 
+def diagnostic_sort_key(d):
+    """Stable even when span fields were inserted in a different order."""
+    return (d["severity"], d["ruleId"], d["entityId"], d.get("artifactId", ""),
+            tuple(sorted(d.get("span", {}).items())), d["message"], canonical_bytes(d))
+
+
 def approved_na(model, obligation):
     """A current approval authorizes NA; an explicit review ID must match."""
     review = model.reviews.get(obligation["id"], {})
@@ -2491,8 +2497,7 @@ def load(project, profile=None, strict=False, *, full=False, dry_run=False, base
         progress("checks", 0, None)
     model.checks(cancel_event=cancel_event)
     model.waivers(baseline)
-    model.diagnostics.sort(key=lambda d: (d["severity"], d["ruleId"], d["entityId"], d.get("artifactId", ""),
-                                          tuple(d.get("span", {}).values()), d["message"]))
+    model.diagnostics.sort(key=diagnostic_sort_key)
     return model
 
 

@@ -148,7 +148,7 @@ CHECK_ENGINE = dict(id="sael-check", version="1", determinismClass="pure_determi
 
 
 def report(m, rules=None):
-    ds = m.diagnostics
+    ds = sorted(m.diagnostics, key=loader.diagnostic_sort_key)
     if rules:
         allowed = {"SCH-001", "ID-001", "REF-001", "TRC-001", "TRC-002", "ANC-001", "ANC-002", "ANC-003",
                    "REV-001", "REV-002", "VP-001", "VP-002", "COV-001", "EV-001", "EV-002", "EV-003",
@@ -161,7 +161,7 @@ def report(m, rules=None):
                    warnings=sum(d["severity"] == "warning" for d in ds),
                    waived=sum("waiverId" in d for d in ds))
     return dict(schemaVersion=1, profileId=m.profile, snapshotId=m.snapshot_id,
-                complete=m.complete, diagnostics=ds, summary=summary, checkEngine=CHECK_ENGINE)
+                complete=m.complete, diagnostics=ds, summary=summary, checkEngine=dict(CHECK_ENGINE))
 
 
 def at_source(m, path, line, column=None):

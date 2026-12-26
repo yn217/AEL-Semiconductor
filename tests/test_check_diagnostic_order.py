@@ -18,6 +18,14 @@ def sort_key(d):
 
 
 class DiagnosticOrder(unittest.TestCase):
+    def test_span_insertion_order_does_not_change_sort_key(self):
+        sys.path.insert(0, str(ROOT))
+        import model_loader
+        base = dict(severity="error", ruleId="REF-001", entityId="E", message="missing")
+        a = dict(base, span={"startLine": 2, "endLine": 3})
+        b = dict(base, span={"endLine": 3, "startLine": 2})
+        self.assertEqual(model_loader.diagnostic_sort_key(a), model_loader.diagnostic_sort_key(b))
+
     def run_cli(self, project, seed, *args):
         env = dict(os.environ, PYTHONHASHSEED=str(seed), OPENAI_API_KEY="", ANTHROPIC_API_KEY="")
         done = subprocess.run([sys.executable, str(ROOT / "sael.py"), "--project", str(project), "--format", "json", "check", *args],
