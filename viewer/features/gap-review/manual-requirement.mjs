@@ -88,16 +88,16 @@ export async function openManualRequirement(snapshot,file,range){
   const recoveryStatus=document.createElement('small')
   recoveryStatus.setAttribute('role','status')
   form.prepend(recoveryStatus)
-  let timer=null, awaitingRecovery=false
+  let timer=null, awaitingRecovery=false, composing=false
   function flush(){
     clearTimeout(timer);timer=null
-    if(awaitingRecovery||saved||restoring||!initial)return
+    if(awaitingRecovery||saved||restoring||composing||!initial)return
     const value=capture()
     if(JSON.stringify(value)===JSON.stringify(initial)){recovery.clear();recoveryStatus.textContent='';return}
     recoveryStatus.textContent=recovery.write(value)?'このタブに復元用草案を保存しました。':'タブ内の草案保存に失敗しました。'
   }
   function scheduleRecovery(){
-    if(!history||restoring||awaitingRecovery||saved)return
+    if(!history||restoring||awaitingRecovery||saved||composing)return
     clearTimeout(timer);timer=setTimeout(flush,300)
   }
   function capture(){
@@ -112,7 +112,7 @@ export async function openManualRequirement(snapshot,file,range){
     find('[data-redo]').disabled=!history?.canRedo||saving
   }
   function checkpoint(){
-    if(history&&!restoring){history.record(capture());updateHistory();scheduleRecovery()}
+    if(history&&!restoring&&!composing){history.record(capture());updateHistory();scheduleRecovery()}
   }
   function restore(value){
     restoring=true
@@ -159,6 +159,18 @@ export async function openManualRequirement(snapshot,file,range){
     invalidate()
   }
   form.addEventListener('change',checkpoint)
+  form.addEventListener('compositionstart',()=>{composing=true;clearTimeout(timer)})
+  form.addEventListener('compositionend',()=>{composing=false;checkpoint();scheduleRecovery()})
+  form.addEventListener('keydown',event=>{
+    if(composing||event.isComposing||event.key==='Process'||event.altKey||event.metaKey||!event.ctrlKey)return
+    if(event.key.toLowerCase()==='s'){
+      event.preventDefault()
+      if(!saving&&!awaitingRecovery){
+        find('[data-preview]').click()
+        if(ready)find('[data-confirm]').focus()
+      }
+    }
+  })
   form.addEventListener('input',event=>{
     if(event.target!==find('[data-confirm]')){invalidate();scheduleRecovery()}
     else find('[data-save]').disabled=!ready||!event.target.checked
