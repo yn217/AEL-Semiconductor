@@ -10,6 +10,12 @@ def main():
         browser = pw.chromium.launch(channel="msedge", headless=True)
         try:
             page = browser.new_page()
+            page.add_init_script("""window.initialSelections=[];
+              window.addEventListener('sael:selection-context', e =>
+                window.initialSelections.push(e.detail.primary?.id));""")
+            page.goto(url + '#req=REQ-FIFO-002')
+            page.locator('#selection-context').filter(has_text='REQ-FIFO-002').wait_for()
+            assert page.evaluate("window.initialSelections[0]") == 'REQ-FIFO-002'
             page.goto(url)
             page.locator('#jump option[value="REQ-FIFO-002"]').wait_for(state="attached")
             page.locator('#jump').select_option('REQ-FIFO-002')

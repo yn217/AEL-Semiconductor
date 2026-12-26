@@ -1649,7 +1649,6 @@ function publishSelectionContext(context){
   output.title=[context.project,context.profile,context.revisionId].filter(Boolean).join(' · ')
   window.dispatchEvent(new CustomEvent('sael:selection-context',{detail:context}))
 }
-publishSelectionContext(selectionContext.select(current?.kind||'Requirement',current?.id))
 let candidatePreview=false, candidateOwner=null, candidateFocus=null, rtlPrimaryAnchor=null
 let workNav=null
 bindLazyButton($('export-open'),async()=>{
@@ -1672,7 +1671,7 @@ if(snapshot.windowed&&requestedRequirement&&!known.has(requestedRequirement)&&/^
 const linked=db.get(requestedRequirement)||known.get(requestedRequirement)
 const missingRequestedRequirement=Boolean(requestedRequirement&&linked?.kind!=='Requirement')
 let pendingMissingRequirement=missingRequestedRequirement
-if(snapshot.windowed&&linkState.has('req'))current=known.get(linkState.get('req'))||current
+if(snapshot.windowed&&linked?.kind==='Requirement')current=linked
 if(snapshot.windowed)current=reqs.find(r=>r.id===linkState.get('req'))||current
 if(linked?.kind==='Requirement'){
   current=linked
@@ -1690,6 +1689,8 @@ if(linked?.kind==='Requirement'){
     matrixGap=linkState.get('gap')||null
   }else $('notice').textContent='表示中の版が変わりました。要求と関連を確認してください。'
 }
+// Publish only after resolving the initial URL selection, including deep links.
+publishSelectionContext(selectionContext.select(current?.kind||'Requirement',current?.id))
 let evidencePatternRequest=null
 function cancelEvidencePatternPage(){
   evidencePatternRequest?.abort()
