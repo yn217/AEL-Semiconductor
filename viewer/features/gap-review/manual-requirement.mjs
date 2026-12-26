@@ -1,7 +1,7 @@
 import {request as fetch} from '../../services/connection.mjs'
 import {createRangeReader} from '../../services/range-reader.mjs'
 import {createDraftHistory} from './draft-history.mjs'
-import {draftRecovery} from './session-draft.mjs'
+import {draftRecovery,submissionRecovery,submissionFingerprint,checkSubmission} from './session-draft.mjs'
 
 export function setupFirstRequirement(snapshot,store){
   const panel=document.createElement('form')
@@ -48,6 +48,8 @@ export async function openManualRequirement(snapshot,file,range){
     <pre data-preview-text hidden></pre>
     <label><input type="checkbox" data-confirm> 原文・要求・適用条件を確認した</label>
     <button type="submit" data-save disabled>未承認の草案を保存</button>
+    <button type="button" data-check-submission hidden>保存状態を確認</button>
+    <button type="button" data-reset-submission hidden>同じ要求 ID で入力を修正</button>
     <p role="alert" data-status></p>
   </form>`
   document.body.append(dialog)
@@ -80,11 +82,17 @@ export async function openManualRequirement(snapshot,file,range){
     return row
   }
   let history=null, initial=null, saving=false, saved=false, restoring=false
-  const recovery=draftRecovery({
+  const storage={
     getItem:key=>window.sessionStorage.getItem(key),
     setItem:(key,value)=>window.sessionStorage.setItem(key,value),
     removeItem:key=>window.sessionStorage.removeItem(key)
-  },{snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,artifactId:file.id,contentHash:file.hash,range})
+  }
+  const identity={snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,artifactId:file.id,contentHash:file.hash,range}
+  const recovery=draftRecovery(storage,identity), submission=submissionRecovery(storage,identity)
+  let pendingSubmission=submission.read(), reviseSubmission=false
+  const checkButton=find('[data-check-submission]')
+  const resetButton=find('[data-reset-submission]')
+  checkButton.hidden=!pendingSubmission
   const recoveryStatus=document.createElement('small')
   recoveryStatus.setAttribute('role','status')
   form.prepend(recoveryStatus)
@@ -200,6 +208,41 @@ export async function openManualRequirement(snapshot,file,range){
     ready=true
     find('[data-save]').disabled=!find('[data-confirm]').checked
   }
+  function committed(){
+    find('[data-status]').textContent='草案を保存しました。新版を開いてください。'
+    ready=false;saved=true;clearTimeout(timer);recovery.clear();submission.clear();pendingSubmission=null
+    checkButton.hidden=true
+    window.dispatchEvent(new Event('sael:draft-saved'))
+  }
+  async function reconcile(){
+    if(!pendingSubmission)return 'none'
+    let state='unknown'
+    try{state=await checkSubmission(fetch,snapshot,pendingSubmission.target,pendingSubmission.requestId,controller.signal)}catch{}
+    resetButton.hidden=state!=='not-found'
+    if(state==='committed'){committed();return state}
+    const messages={unknown:'保存状態を確認できません。接続を確認してください。',
+      'not-found':'保存記録は見つかりません。同じ内容を再送できます。',
+      stale:'版が変わりました。旧版の内容は自動再送しません。',
+      conflict:'同じ要求 ID に別の記録があります。再送を停止しました。'}
+    find('[data-status]').textContent=messages[state]||messages.unknown
+    return state
+  }
+  checkButton.onclick=async()=>{
+    checkButton.disabled=true
+    try{await reconcile()}finally{checkButton.disabled=false}
+  }
+  resetButton.onclick=async()=>{
+    resetButton.disabled=true
+    try{
+      if(await reconcile()!=='not-found')return
+      if(form.elements.id.value.trim()!==pendingSubmission?.target){
+        find('[data-status]').textContent='重複を防ぐため、前回と同じ要求 ID を指定してください。';return
+      }
+      if(!window.confirm('前回の送信が遅れて完了する可能性があります。同じ要求 ID のまま送信内容を修正しますか？'))return
+      reviseSubmission=true;resetButton.hidden=true
+      invalidate();find('[data-status]').textContent='入力を修正してから内容を確認してください。'
+    }finally{resetButton.disabled=false}
+  }
   form.onsubmit=async event=>{
     event.preventDefault()
     if(saving||!ready||!find('[data-confirm]').checked)return
@@ -208,14 +251,41 @@ export async function openManualRequirement(snapshot,file,range){
     updateHistory()
     find('[data-save]').disabled=true
     try{
+      const body=payload(), fingerprint=await submissionFingerprint(body)
+      const firstAttempt=!pendingSubmission
+      if(pendingSubmission){
+        const state=await reconcile()
+        if(state==='committed')return
+        if(state!=='not-found')return
+        if(pendingSubmission.fingerprint!==fingerprint&&reviseSubmission&&body.id===pendingSubmission.target){
+          // Both writes retain the same target ID, so at most one can publish.
+          pendingSubmission={requestId:crypto.randomUUID(),fingerprint,target:body.id}
+          submission.write(pendingSubmission);reviseSubmission=false
+        }else if(pendingSubmission.fingerprint!==fingerprint){
+          find('[data-status]').textContent='未確認の送信と入力が異なります。元の内容を復元して照合してください。'
+          return
+        }
+      }else{
+        pendingSubmission={requestId:crypto.randomUUID(),fingerprint,target:body.id}
+        submission.write(pendingSubmission)
+      }
+      flush();checkButton.hidden=false
       const response=await fetch('/api/v1/manual-requirements',{method:'POST',
         headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session,'X-SAEL-Confirm':'yes'},
-        body:JSON.stringify(payload())})
+        body:JSON.stringify({...body,requestId:pendingSubmission.requestId})})
+      if(firstAttempt&&(response.status===400||response.status===422)){
+        const error=await response.json().catch(()=>({}))
+        submission.clear();pendingSubmission=null;checkButton.hidden=true;invalidate()
+        find('[data-status]').textContent=error.message||'入力を確認してください。'
+        return
+      }
       if(!response.ok)throw Error(response.status===409?'版が変わりました。画面を再読み込みしてください。':'保存できませんでした。入力を確認してください。')
-      find('[data-status]').textContent='草案を保存しました。新版を開いてください。'
-      ready=false; saved=true;clearTimeout(timer);recovery.clear()
-      window.dispatchEvent(new Event('sael:draft-saved'))
-    }catch(error){find('[data-status]').textContent=error.message;invalidate()}
+      committed()
+    }catch(error){
+      invalidate()
+      if(pendingSubmission){checkButton.hidden=false;await reconcile()}
+      else find('[data-status]').textContent=error.message
+    }
     finally{saving=false;form.inert=false;updateHistory()}
   }
   const changed=()=>!saved&&JSON.stringify(capture())!==JSON.stringify(initial)

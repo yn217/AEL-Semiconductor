@@ -90,7 +90,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     if(chosenKey)drafts.set(chosenKey,{decision:$('[data-decision]').value,reason:$('[data-reason]').value})
   }
   function selectRow(row,button){
-    remember();chosen=row;chosenKey=metric.value+'|'+row.target;clear()
+    remember();chosen=row;chosenKey=[sc.value,metric.value,row.target].join('|');clear()
     excerptController?.abort();$('[data-excerpt]').textContent=''
     itemIndex=[...$('[data-list]').querySelectorAll('button')].indexOf(button)
     updateNavigation()

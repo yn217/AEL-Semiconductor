@@ -46,6 +46,7 @@ export function setupFormalVerification(button,{request,snapshot,currentSnapshot
   const dialog=document.createElement('dialog')
   dialog.id='formal-verification-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','Formal Verification')
   dialog.innerHTML='<header><strong>Formal Verification</strong><button data-fv-reload>再読込</button><button data-close>閉じる</button></header>'+
+    '<button data-local-formal>ローカル形式検査 Workbench</button>'+
     '<p role="status" data-fv-status></p><div data-fv-body></div>'
   document.body.append(dialog)
   const status=dialog.querySelector('[data-fv-status]'),body=dialog.querySelector('[data-fv-body]')
@@ -71,6 +72,8 @@ export function setupFormalVerification(button,{request,snapshot,currentSnapshot
   }
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
   dialog.querySelector('[data-fv-reload]').onclick=load
+  const local=setupLocalFormal({request,snapshot})
+  dialog.querySelector('[data-local-formal]').onclick=local.open
   button.onclick=()=>{dialog.showModal();load()}
 }
 // Left: requirement text and assumptions. Right: property, result and what is not covered.
@@ -80,4 +83,173 @@ export function compareModel(result,sourceText,simSamples){
     right:{propertyRef:result.propertyRef==null?'unknown':result.propertyRef,status:result.normalizedStatus,
       acceptance:result.acceptance,outOfScope:result.outOfScope||[]},
     lanes:{formal:formalLane(result),simulation:simLane(simSamples)}}
+}
+
+// Source-bound local models use a separate workflow from imported formal reports.
+export function setupLocalFormal({request,snapshot}){
+  const dialog=document.createElement('dialog');dialog.className='decision-preview'
+  dialog.setAttribute('aria-label','ローカル形式検査 Workbench')
+  dialog.style.cssText='width:min(1200px,94vw);max-width:94vw;max-height:90vh;overflow:auto'
+  dialog.innerHTML='<header><strong>ローカル形式検査 Workbench</strong><button data-close>閉じる</button></header>'+
+    '<p>登録原文に固定したモデルを独立承認して検査します。Solver の結果は元 RTL 全体の証明を示しません。</p>'+
+    '<label>原文範囲 <select data-scope></select></label> <button data-refresh>モデル更新</button>'+
+    '<p data-version></p><label>担当者（自己申告） <input data-actor maxlength="128"></label> '+
+    '<label>操作理由 <input data-reason maxlength="2000"></label><p data-status role="status"></p>'+
+    '<details><summary>モデルを登録</summary><p>types、evidence、assumptions、obligations、approximation を明示してください。</p>'+
+    '<textarea data-spec rows="8" style="width:100%" placeholder="形式モデル JSON"></textarea>'+
+    '<button data-evidence>原文根拠を確認</button> <button data-preview>モデルを確認</button> <button data-save disabled>保存</button></details>'+
+    '<div style="display:grid;grid-template-columns:minmax(160px,1fr) minmax(180px,1fr) minmax(260px,2fr);gap:.7rem">'+
+    '<section><h4>モデル</h4><div data-models></div><button data-model-next disabled>次のモデル</button></section>'+
+    '<section><h4>検査義務</h4><div data-obligations></div><button data-prev disabled>前へ</button> <button data-next disabled>次へ</button></section>'+
+    '<section><h4>原文・形式式</h4><pre data-source style="white-space:pre-wrap;max-height:35vh;overflow:auto"></pre>'+
+    '<h4>変換監査</h4><button data-translation disabled>変換対応を表示</button> '+
+    '<button data-translation-next disabled>次の対応</button><pre data-mapping style="white-space:pre-wrap;max-height:20vh;overflow:auto"></pre>'+
+    '<h4>仮定監査</h4><button data-assumption-check disabled>仮定整合性を検査</button>'+
+    '<pre data-assumption-status style="white-space:pre-wrap;max-height:15vh;overflow:auto"></pre>'+
+    '<pre data-assumptions style="white-space:pre-wrap;max-height:20vh;overflow:auto"></pre>'+
+    '<h4>Solver 結果・範囲</h4><pre data-result style="white-space:pre-wrap;max-height:35vh;overflow:auto"></pre>'+
+    '<div data-witness></div><button data-review>独立承認を確認</button> <button data-approve disabled>承認</button> '+
+    '<button data-run disabled>次の義務を実行</button> <button data-diagnose disabled>仮定感度</button> '+
+    '<button data-retry disabled>未決着を再実行</button></section></div>'
+  document.body.append(dialog)
+  const $=k=>dialog.querySelector('[data-'+k+']')
+  const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
+  const pretty=v=>JSON.stringify(v,null,2)
+  let generation=0,editVersion=0,controller=null,model=null,offset=0,modelNext=null,selected=null,preview=null,approval=null
+  let busy=false,translationNext=null
+  function invalidate(){editVersion++;preview=approval=null;$('save').disabled=$('approve').disabled=true}
+  function identity(){
+    const actor=$('actor').value.trim(),reason=$('reason').value.trim()
+    if(!actor||!reason)throw Error('担当者と操作理由を入力してください。')
+    return {actor,reason}
+  }
+  async function api(operation,payload={},write=false){
+    const signal=controller?.signal
+    const who=write?identity():{actor:'',reason:''}
+    const response=await request('/api/v1/formal-workbench',{method:'POST',signal,
+      headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+      body:JSON.stringify({snapshot:snapshot.snapshotId,operation,payload,...who})})
+    const data=await response.json()
+    if(!response.ok)throw Error(data.message||'形式検査を取得できません。')
+    if(data.snapshotId!==snapshot.snapshotId)throw Error('snapshot が変更されました。')
+    return data.data
+  }
+  const scoped=(operation,payload={},write=false)=>api(operation,{scopeId:$('scope').value,...payload},write)
+  function action(key,fn){$(key).onclick=async()=>{
+    if(busy)return
+    busy=true;const id=generation
+    try{await fn();if(id===generation&&$('status').textContent==='処理中…')$('status').textContent='取得しました。'}
+    catch(e){if(id===generation&&e.name!=='AbortError')$('status').textContent=e.message}
+    finally{busy=false}
+  }}
+  function clearDetail(){
+    selected=null;for(const k of ['source','assumptions','result','witness'])$(k).replaceChildren()
+    $('diagnose').disabled=$('retry').disabled=true
+    $('assumption-status').textContent=''
+    $('mapping').textContent='';$('translation-next').disabled=true;translationNext=null
+  }
+  async function inspect(index){
+    if(!model)return
+    const d=await scoped('inspect',{modelDigest:model.modelDigest,index});selected=index
+    const refs=new Set(d.obligation.evidenceRefs||[])
+    $('source').textContent=pretty({obligation:d.obligation,types:d.types,evidence:Object.fromEntries([...refs].map(k=>[k,d.evidence[k]]))})
+    $('assumptions').textContent=pretty(d.assumptions.map(a=>({...a,evidence:(a.evidenceRefs||[]).map(k=>d.evidence[k])})))
+    $('assumption-status').textContent=d.assumptionAudit?pretty(d.assumptionAudit):'未検査'
+    const r=d.result||{}
+    $('result').textContent=pretty({result:{...r,smtlib:r.smtlib?'SMT-LIB は証跡として保持':undefined},diagnostics:d.diagnostics,
+      scope:d.obligation.mode||'STATIC',bound:d.obligation.bound??null})
+    const lane=$('witness');lane.replaceChildren(node('strong','形式反例 / Solver witness'))
+    if(Array.isArray(r.witness))r.witness.forEach((frame,i)=>lane.append(node('p','T'+i+' · '+pretty(frame))))
+    else if(r.witness)lane.append(node('pre',pretty(r.witness)))
+    else lane.append(node('p','反例なし、または未取得'))
+    lane.append(node('small','シミュレーション波形は別の実行証跡です。'))
+    $('diagnose').disabled=!model.approval||!d.result||d.obligation.mode==='BMC'||d.obligation.kind==='REPLAY'
+    $('retry').disabled=!model.approval||!d.result||['SAT','UNSAT'].includes(r.result)
+  }
+  async function obligations(start=0){
+    if(!model)return
+    const d=await scoped('obligations',{modelDigest:model.modelDigest,offset:start})
+    model=d.model;offset=start;clearDetail();const host=$('obligations');host.replaceChildren()
+    for(const o of d.items){
+      const b=node('button',o.id+' · '+o.kind+' · '+o.result);b.style.display='block'
+      b.onclick=async()=>{if(busy)return;busy=true;try{await inspect(o.index)}catch(e){$('status').textContent=e.message}finally{busy=false}}
+      host.append(b)
+    }
+    $('prev').disabled=start===0;$('next').disabled=d.next===null
+    $('run').disabled=!model.approval||model.completed>=model.total
+    $('review').disabled=!!model.approval
+    $('translation').disabled=false
+    $('assumption-check').disabled=false
+    $('version').textContent=model.modelDigest+' · '+model.approximation+' · 実行 '+model.completed+'/'+model.total+
+      ' · '+(model.approval?'承認 '+model.approval.reviewer:'未承認')
+  }
+  async function models(start=0){
+    if(!$('scope').value)return
+    const d=await scoped('models',{offset:start});modelNext=d.next
+    $('model-next').disabled=d.next===null;const host=$('models');host.replaceChildren()
+    for(const m of d.items){
+      const b=node('button',m.modelDigest.slice(0,12)+' · '+(m.approval?'承認済み':'未承認'));b.style.display='block'
+      b.onclick=async()=>{if(busy)return;busy=true;try{model=m;invalidate();await obligations()}catch(e){$('status').textContent=e.message}finally{busy=false}}
+      host.append(b)
+    }
+    if(!d.items.length)host.append(node('p','登録モデルなし'))
+  }
+  async function resetScope(){
+    model=null;invalidate();clearDetail();$('models').replaceChildren();$('obligations').replaceChildren()
+    $('version').textContent='';$('review').disabled=$('run').disabled=$('prev').disabled=$('next').disabled=true
+    $('translation').disabled=true
+    $('assumption-check').disabled=true;$('assumption-status').textContent=''
+    await models()
+  }
+  action('refresh',async()=>{invalidate();await resetScope()})
+  action('model-next',async()=>{if(modelNext!==null)await models(modelNext)})
+  action('prev',()=>obligations(Math.max(0,offset-50)))
+  action('next',()=>obligations(offset+50))
+  async function translation(start=0){
+    if(!model)return
+    const d=await scoped('translation',{modelDigest:model.modelDigest,offset:start})
+    translationNext=d.next;$('translation-next').disabled=d.next===null
+    $('mapping').textContent=pretty({audit:d.audit,mappings:d.items})
+  }
+  action('translation',()=>translation())
+  action('translation-next',()=>translation(translationNext))
+  action('assumption-check',async()=>{
+    if(!model)return
+    const r=await scoped('formal-assumption-audit',{modelDigest:model.modelDigest},true)
+    $('assumption-status').textContent=pretty(r)
+  })
+  action('evidence',async()=>{const spec=JSON.parse($('spec').value)
+    const r=await scoped('formal-evidence-preview',{evidence:spec.evidence},true);$('source').textContent=pretty(r.evidence)})
+  action('preview',async()=>{invalidate();const version=editVersion,spec=JSON.parse($('spec').value)
+    const r=await scoped('formal-preview',spec,true);if(version!==editVersion)return
+    preview={spec,token:r.previewDigest};$('save').disabled=false
+    $('status').textContent='モデル確認 '+r.modelDigest+' · 義務 '+r.obligations})
+  action('save',async()=>{if(!preview)throw Error('先にモデルを確認してください。')
+    const r=await scoped('formal-save',{spec:preview.spec,previewDigest:preview.token},true)
+    invalidate();await models();$('status').textContent='保存 '+r.modelDigest})
+  action('review',async()=>{if(!model)return;const version=editVersion
+    const r=await scoped('formal-approve-preview',{modelDigest:model.modelDigest},true);if(version!==editVersion)return
+    approval={token:r.previewDigest,digest:model.modelDigest};$('approve').disabled=false;$('status').textContent='独立承認確認 '+pretty(r)})
+  action('approve',async()=>{if(!approval||approval.digest!==model?.modelDigest)throw Error('承認対象を確認してください。')
+    await scoped('formal-approve',{modelDigest:model.modelDigest,previewDigest:approval.token},true)
+    invalidate();await obligations();await models();$('status').textContent='承認を記録しました。'})
+  action('run',async()=>{if(!model)return;await scoped('formal-run',{modelDigest:model.modelDigest},true)
+    await obligations(offset);$('status').textContent='次の義務の実行を記録しました。'})
+  action('diagnose',async()=>{if(!model||selected===null)return
+    await scoped('formal-diagnose',{modelDigest:model.modelDigest,index:selected},true);await inspect(selected)})
+  action('retry',async()=>{if(!model||selected===null)return;const i=selected
+    await scoped('formal-retry',{modelDigest:model.modelDigest,index:i},true);await obligations(offset);await inspect(i)})
+  for(const k of ['actor','reason','spec'])$(k).oninput=invalidate
+  $('scope').onchange=()=>{generation++;controller?.abort();controller=new AbortController();busy=false
+    resetScope().catch(e=>{$('status').textContent=e.message})}
+  $('close').onclick=()=>dialog.close()
+  dialog.onclose=()=>{generation++;controller?.abort();busy=false;invalidate()}
+  return {async open(){
+    dialog.showModal();generation++;controller?.abort();controller=new AbortController();invalidate()
+    $('status').textContent='処理中…';$('scope').replaceChildren()
+    try{const r=await api('scopes');for(const s of r.scopes)$('scope').add(new Option(s.scopeId,s.scopeId))
+      if(!r.scopes.length){$('status').textContent='この snapshot の原文範囲がありません。原文カバレッジで範囲を登録してください。';return}
+      await resetScope();$('status').textContent='原文範囲を取得しました。'
+    }catch(e){if(e.name!=='AbortError')$('status').textContent=e.message}
+  }}
 }

@@ -3584,6 +3584,53 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.error(400, "Invalid preview offset")
             return self.send(encode(dict(line=line, column=column)))
+        if request_url.path == "/api/v1/manual-submission-receipt":
+            import manual_submission_receipt as receipt
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+            params = dict(pairs)
+            model = self.state.versions[0] if self.state.versions else None
+            if len(params) != len(pairs) or set(params) != {"snapshot", "target", "requestId"}:
+                return self.error(400, "Invalid receipt query")
+            if not model or model.snapshot_id != params["snapshot"]:
+                return self.error(409, "Snapshot changed")
+            try:
+                result = receipt.read(model, params["target"], params["requestId"])
+            except (KeyError, ValueError, OSError) as exc:
+                return self.error(409, str(exc))
+            return self.send(encode(dict(snapshotId=model.snapshot_id, data=result)))
+        if request_url.path == "/api/v1/coverage-resolution-export":
+            import coverage_resolution as resolution
+            import readonly_scope_cache
+            from contextlib import closing
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=5)
+            params = dict(pairs)
+            model = self.state.versions[0] if self.state.versions else None
+            if (len(params) != len(pairs) or set(params) - {"snapshot", "scope", "metric", "view", "group"}
+                    or not all(params.get(k) for k in ("snapshot", "scope", "metric"))):
+                return self.error(400, "Invalid coverage export")
+            if not model or model.snapshot_id != params["snapshot"]:
+                return self.error(409, "Snapshot changed")
+            try:
+                _, scope = readonly_scope_cache.current_scope(self.state.project, model.snapshot_id, model.profile, params["scope"])
+                with closing(resolution.csv_export(self.state.project, scope, params["metric"],
+                        view=params.get("view", "remaining"), group=params.get("group"))) as chunks:
+                    first = next(chunks)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/csv; charset=utf-8")
+                    self.send_header("Content-Disposition", 'attachment; filename="coverage.csv"')
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    self.wfile.write(first.encode("utf-8"))
+                    for chunk in chunks:
+                        self.wfile.write(chunk.encode("utf-8"))
+                    self.close_connection = True
+                    return
+            except (KeyError, ValueError, OSError) as exc:
+                if self._response_started:
+                    self.close_connection = True
+                    return
+                return self.error(409, str(exc))
         if request_url.path == "/api/v1/registered-coverage":
             import registered_coverage as coverage
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
@@ -5802,7 +5849,8 @@ class Handler(BaseHTTPRequestHandler):
                              "/api/v1/tasks/requirements/plan", "/api/v1/tasks/requirements/plan-jobs", "/api/v1/tasks/requirements/execute",
                              "/api/v1/tasks/requirements/save", "/api/v1/tasks/reviews/plan",
                              "/api/v1/tasks/reviews/execute", "/api/v1/rtl-semantic-review",
-                             "/api/v1/verification-semantic-review") and not re.fullmatch(
+                             "/api/v1/verification-semantic-review", "/api/v1/coverage-resolution",
+                             "/api/v1/formal-workbench") and not re.fullmatch(
                                  r"(?:/api/v1/elaboration/jobs/[A-Z][A-Z0-9_-]*/cancel|/api/v1/tasks/(?:(?:rtl|patterns)/jobs/[A-Z][A-Z0-9_-]*/(?:cancel|resume)|(?:rtl|requirements|patterns)/plan-jobs/[A-Z][A-Z0-9_-]*/cancel))", self.path):
             return self.error(404,"Unknown route")
         if self.headers.get("X-SAEL-Confirm") != "yes":
@@ -5816,6 +5864,54 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/formal-workbench":
+                import formal_workbench_gateway as formal
+                model = self.state.versions[0] if self.state.versions else None
+                if not model or set(body) != {"snapshot", "operation", "payload", "actor", "reason"} or body["snapshot"] != model.snapshot_id:
+                    return self.error(409, "Snapshot changed or invalid formal request")
+                if body["operation"] not in {"scopes", "models", "obligations", "inspect", "translation"}:
+                    with self.state.lock, publication_lock(self.state.project):
+                        latest = model_loader.load(self.state.project, self.state.profile, previous=model, verify=True)
+                        if latest.fatal:
+                            return self.error(422, "Invalid project")
+                        if latest.snapshot_id != model.snapshot_id:
+                            self.state.publish(latest)
+                            return self.error(409, "Snapshot changed")
+                try:
+                    data = formal.dispatch(self.state.project, model.snapshot_id, model.profile, body["operation"],
+                        body["payload"], body["actor"], body["reason"])
+                except (KeyError, TypeError, ValueError, OSError) as exc:
+                    return self.error(409, str(exc))
+                return self.send(encode(dict(snapshotId=model.snapshot_id, data=data)))
+            if self.path == "/api/v1/coverage-resolution":
+                import coverage_resolution as resolution
+                import readonly_scope_cache
+                if (set(body) != {"snapshot", "scope", "operation", "payload"}
+                        or not self.state.versions or body["snapshot"] != self.state.versions[0].snapshot_id):
+                    return self.error(409, "Snapshot changed")
+                _, scope = readonly_scope_cache.current_scope(self.state.project, body["snapshot"],
+                    self.state.versions[0].profile, body["scope"])
+                if scope is None or not isinstance(body["payload"], dict):
+                    return self.error(400, "Invalid coverage scope or payload")
+                p, op, root = body["payload"], body["operation"], self.state.project
+                try:
+                    if op == "history" and set(p) <= {"family", "axis"}:
+                        data = resolution.history(root, scope, **p)
+                    elif op == "residual" and set(p) <= {"snapshotId", "view", "offset", "group"}:
+                        data = resolution.residual_page(root, scope, p["snapshotId"], view=p.get("view", "remaining"),
+                            offset=p.get("offset", 0), group=p.get("group"))
+                    elif op == "groups" and set(p) <= {"snapshotId", "groupIds", "offset"}:
+                        data = resolution.groups(root, scope, p["snapshotId"], group_ids=p.get("groupIds"), offset=p.get("offset", 0))
+                    elif op == "preview" and set(p) == {"snapshotId", "ids"}:
+                        data = resolution.preview(root, scope, p["snapshotId"], p["ids"])
+                    elif op == "compare" and set(p) <= {"oldBinding", "oldId", "newBinding", "newId", "offset"}:
+                        data = resolution.compare(root, scope, p["oldBinding"], p["oldId"], p["newBinding"], p["newId"],
+                            offset=p.get("offset", 0))
+                    else:
+                        return self.error(400, "Invalid coverage operation")
+                except (KeyError, TypeError, ValueError, OSError) as exc:
+                    return self.error(409, str(exc))
+                return self.send(encode(dict(snapshotId=body["snapshot"], data=data)))
             if self.path == "/api/v1/verification-semantic-review":
                 import getpass
                 import verification_semantic_store as semantic

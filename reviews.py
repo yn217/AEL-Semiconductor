@@ -3,6 +3,7 @@ import getpass
 import hashlib
 import json
 import os
+import re
 import tempfile
 import uuid
 from copy import copy, deepcopy
@@ -398,8 +399,22 @@ def _requirement_proposal(model, raw, anchors, reason):
 def write_manual_requirement(model, body):
     fields = {"expectedSnapshotId", "profileId", "artifactId", "contentHash", "span",
               "id", "title", "statement", "scope", "parent", "condition", "acceptance", "reason"}
-    if not isinstance(body, dict) or set(body) != fields:
+    if not isinstance(body, dict) or set(body) not in (fields, fields | {"requestId"}):
         raise ValueError("Invalid manual requirement request")
+    request_id = body.get("requestId")
+    request_digest = None
+    if "requestId" in body:
+        if (not isinstance(request_id, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{16,128}", request_id)
+                or not isinstance(body["id"], str)):
+            raise ValueError("Invalid manual requirement request ID")
+        request_digest = hashlib.sha256(loader.canonical_bytes(body)).hexdigest()
+        existing = model.records.get(body["id"], {})
+        receipt = existing.get("extensions", {}).get("manualDraft", {})
+        if isinstance(receipt, dict) and receipt.get("requestId") == request_id:
+            if (existing.get("kind") != "Requirement" or receipt.get("requestDigest") != request_digest
+                    or body["profileId"] != model.profile):
+                raise Conflict("Manual requirement request ID reused")
+            return existing["id"]
     if body["expectedSnapshotId"] != model.snapshot_id or body["profileId"] != model.profile:
         raise Conflict("Snapshot or profile changed")
     if model.fatal or any(d["ruleId"] == "ID-001" for d in model.diagnostics):
@@ -432,7 +447,8 @@ def write_manual_requirement(model, body):
         requiredRelations=["implemented_by", "verified_by"] if body["scope"] == "leaf" else [],
         acceptance=body["acceptance"], extensions=dict(manualDraft=dict(
             reason=body["reason"].strip(), snapshotId=model.snapshot_id,
-            createdAt=datetime.now(timezone.utc).isoformat())))
+            createdAt=datetime.now(timezone.utc).isoformat(),
+            **({"requestId": request_id, "requestDigest": request_digest} if request_id else {}))))
     _require_new(model, record, "Requirement")
     _require_new(model, anchor, "Anchor")
     trial = copy(model)

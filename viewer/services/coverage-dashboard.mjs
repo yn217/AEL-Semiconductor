@@ -11,7 +11,7 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
     '<p role="status" data-status></p><section data-content></section>'
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s), content=$('[data-content]'), status=$('[data-status]'), scope=$('[data-scope]')
-  let generation=0, controller, state={mode:'overview'}, history=[], overview
+  let generation=0, controller, state={mode:'overview'}, history=[], overview, resolution=null
   const el=(tag,text)=>{const e=document.createElement(tag);if(text!=null)e.textContent=String(text);return e}
   const action=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b}
   async function api(mode,extra={},signal){
@@ -92,6 +92,7 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
   }
   async function load(){
     const id=++generation
+    resolution?.dispose();resolution=null
     controller?.abort();controller=new AbortController()
     const signal=controller.signal
     status.textContent='取得中…';content.replaceChildren()
@@ -118,6 +119,37 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         const list=await api('overview',{},signal);if(id!==generation)return
         for(const s of list.scopes){const o=el('option',s.scopeId);o.value=s.scopeId;scope.append(o)}
         if(!scope.options.length){status.textContent='対象範囲がありません。原文カバレッジで範囲を作成してください。';return}
+      }
+      if(state.mode==='resolution'){
+        const {mountCoverageResolution}=await import('./coverage-resolution.mjs')
+        if(id!==generation)return
+        async function transport(operation,payload,signal){
+          const response=await request('/api/v1/coverage-resolution',{method:'POST',signal,
+            headers:{'Content-Type':'application/json','X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+            body:JSON.stringify({snapshot:snapshot.snapshotId,scope:scope.value,operation,payload})})
+          const result=await response.json()
+          if(!response.ok)throw Error(result.message||'残件情報を取得できません。')
+          if(result.snapshotId!==snapshot.snapshotId)throw Error('表示版が変更されました。')
+          return result.data
+        }
+        status.textContent=''
+        resolution=mountCoverageResolution(content,{api:transport,metricId:state.sid,binding:overview?.binding,
+          downloadCsv:async (payload,signal)=>{
+            const q=new URLSearchParams({snapshot:snapshot.snapshotId,scope:scope.value,metric:payload.snapshotId,
+              view:payload.view||'remaining',...(payload.group?{group:payload.group}:{})})
+            const response=await request('/api/v1/coverage-resolution-export?'+q,{
+              signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+            if(!response.ok)throw Error('CSV を取得できません ('+response.status+')')
+            return response.blob()
+          },
+          openTarget:(id,refs)=>{
+            const target=document.getElementById('source-map-open')
+            if(!target)return
+            target.dataset.mapScope=overview?.scopeId||scope.value
+            target.dataset.mapReference=String(refs?.[0]||id)
+            dialog.close();target.click()
+          }})
+        return
       }
       const data=await api(state.mode==='detail'?'page':state.mode,
         state.mode==='detail'?{sid:state.sid,view:state.view||'remaining',offset:String(state.offset||0),...(state.group?{group:state.group}:{}),...(state.document?{document:state.document}:{})}:
@@ -154,6 +186,7 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
         pager(data.nextOffset)
       }else if(state.mode==='detail'){
         content.append(el('h3','期待集合の詳細 · '+data.axis),el('p',data.fresh?'取得時点で一致':'上流データ変更の可能性があります'))
+        content.append(action('残件解消・版比較',()=>navigate({mode:'resolution',sid:state.sid})))
         const select=el('select')
         for(const v of ['remaining','denominator','numerator','excluded','unapproved']){const o=el('option',v);o.value=v;select.append(o)}
         select.value=state.view||'remaining';select.onchange=()=>{state.view=select.value;state.offset=0;load()}
@@ -180,7 +213,7 @@ export function setupCoverageDashboard(button,{request,snapshot,openRequirement=
     }catch(e){if(id===generation&&e.name!=='AbortError')status.textContent=e.message}
   }
   $('[data-close]').onclick=()=>dialog.close()
-  dialog.addEventListener('close',()=>{generation++;controller?.abort()})
+  dialog.addEventListener('close',()=>{generation++;controller?.abort();resolution?.dispose();resolution=null})
   $('[data-overview]').onclick=()=>navigate({mode:'overview'})
   $('[data-registered]').onclick=()=>navigate({mode:'registered',offset:0,gaps:true})
   $('[data-gates]').onclick=()=>navigate({mode:'gates'})

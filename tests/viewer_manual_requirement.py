@@ -80,9 +80,17 @@ def main():
                     page.screenshot(path=evidence / "manual-dialog.png")
                 expect(dialog.locator("[data-save]")).to_be_disabled()
                 dialog.locator("[data-confirm]").check()
-                with page.expect_response(lambda r: r.url.endswith("/api/v1/manual-requirements")) as event:
-                    dialog.locator("[data-save]").click()
-                assert event.value.status == 200, event.value.text()
+                if '--lost-response' in sys.argv:
+                    def lose_response(route):
+                        response = route.fetch()
+                        assert response.status == 200, response.text()
+                        route.abort('failed')
+                    page.route('**/api/v1/manual-requirements', lose_response)
+                    dialog.locator('[data-save]').click()
+                else:
+                    with page.expect_response(lambda r: r.url.endswith("/api/v1/manual-requirements")) as event:
+                        dialog.locator("[data-save]").click()
+                    assert event.value.status == 200, event.value.text()
                 expect(dialog.locator("[data-status]")).to_contain_text("保存しました")
                 assert hashlib.sha256(source.read_bytes()).hexdigest() == digest
                 assert list((project / ".sael/requirements").rglob("REQ-MANUAL-TEST.json"))

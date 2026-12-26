@@ -67,7 +67,11 @@ def prepare(root, scope, spec):
         raise ValueError("invalid timeout")
     if spec.get("approximation") not in ("EXACT", "OVER", "UNDER", "UNKNOWN"):
         raise ValueError("model approximation required")
-    return dict(spec, evidence=evidence, generator=VERSION)
+    prepared = dict(spec, evidence=evidence, generator=VERSION)
+    if "translationManifest" in prepared:
+        from formal_translation_audit import audit
+        audit(prepared)  # Validate declarations before binding the model digest.
+    return prepared
 
 
 def execute(spec, obligation):
@@ -184,6 +188,8 @@ def action(root, scope, operation, actor, reason, payload):
             PRIMARY KEY(binding,model,ordinal,attempt));
           CREATE TABLE IF NOT EXISTS diagnostics(binding TEXT,model TEXT,ordinal INTEGER,body TEXT,
             PRIMARY KEY(binding,model,ordinal));
+          CREATE TABLE IF NOT EXISTS assumption_audits(binding TEXT,model TEXT,engine TEXT,body TEXT,
+            PRIMARY KEY(binding,model,engine));
         """)
         if operation == "formal-evidence-preview":
             return dict(evidence=bound_evidence(root, scope, payload.get("evidence", [])))
@@ -209,11 +215,42 @@ def action(root, scope, operation, actor, reason, payload):
                 raise ValueError("independent reviewer required")
             token = digest([binding, dg, actor, reason, "APPROVE"])
             if operation == "formal-approve-preview":
-                return dict(previewDigest=token, approximation=spec["approximation"], obligations=len(spec["obligations"]))
+                from formal_translation_audit import summary
+                return dict(previewDigest=token, approximation=spec["approximation"], obligations=len(spec["obligations"]),
+                            translationAudit=summary(spec))
             if payload.get("previewDigest") != token:
                 raise ValueError("formal approval preview changed")
             db.execute("INSERT OR IGNORE INTO approvals VALUES (?,?,?,?)", (binding, dg, actor, reason))
             return dict(approved=True)
+        if operation == "formal-assumption-audit":
+            from importlib.metadata import version, PackageNotFoundError
+            try:
+                engine = VERSION + ":" + version("z3-solver")
+            except PackageNotFoundError:
+                engine = VERSION + ":unavailable"
+            cached = db.execute("SELECT body FROM assumption_audits WHERE binding=? AND model=? AND engine=?",
+                                (binding, dg, engine)).fetchone()
+            if cached:
+                return dict(json.loads(cached[0]), reused=True)
+            assumptions = spec.get("assumptions", [])
+            base = dict(types=spec["types"], assumptions=[a["expression"] for a in assumptions],
+                        timeoutMs=spec.get("timeoutMs", 1000), kind="static", query=conjunction([]))
+            result = solve(base)
+            core, sensitivity, diagnostic_status = [], [], None
+            if result["result"] == "UNSAT" and len(assumptions) <= 16:
+                diagnostic = solve(dict(base, kind="diagnose"))
+                diagnostic_status = diagnostic.get("result")
+                core = [assumptions[i]["id"] for i in diagnostic.get("coreIndices", [])]
+                sensitivity = [dict(id=a["id"], without=s) for a, s in
+                               zip(assumptions, diagnostic.get("sensitivity", []))]
+            report = dict(result=result["result"], solver=result.get("solver"), inputDigest=result.get("inputDigest"),
+                          assumptionIds=[a["id"] for a in assumptions], core=core, coreIsMinimal=False,
+                          sensitivity=sensitivity, sensitivityLimited=len(assumptions)>16,
+                          diagnosticStatus=diagnostic_status,
+                          actor=actor, reason=reason, engine=engine, reused=False)
+            db.execute("INSERT OR IGNORE INTO assumption_audits VALUES (?,?,?,?)",
+                       (binding, dg, engine, json.dumps(report)))
+            return report
         if not db.execute("SELECT 1 FROM approvals WHERE binding=? AND digest=?", (binding, dg)).fetchone():
             raise ValueError("formal model approval required")
         if operation == "formal-run":
