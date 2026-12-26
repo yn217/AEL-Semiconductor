@@ -57,6 +57,31 @@ export function fieldJumpRequest(model,kind,id,field,target){
   return {patternId:model.header.id,kind,rowId:id,field,target}
 }
 
+// Resolve only explicit trace endpoints. An artifact-wide reference can offer
+// its registered anchors for selection, without claiming a field-level match.
+export function patternFieldTargets(records,patternId,rowId,target){
+  const byId=new Map(records.map(r=>[r.id,r])), found=new Map()
+  for(const trace of records){
+    if(trace.kind!=='Trace')continue
+    for(const side of ['from','to']){
+      const endpoint=trace[side],other=trace[side==='from'?'to':'from']
+      if(endpoint?.id!==patternId||endpoint.fieldId!==rowId||!other)continue
+      const record=byId.get(other.id)
+      const anchors=record?.kind==='Anchor'?[record]:record?.kind==='Artifact'?
+        records.filter(r=>r.kind==='Anchor'&&r.artifact===record.id):[]
+      for(const anchor of anchors){
+        const artifact=byId.get(anchor.artifact)
+        if(!anchor.valid||!artifact)continue
+        if(target==='sva'&&artifact.artifactKind!=='sva')continue
+        if(target==='source'&&artifact.artifactKind==='sva')continue
+        found.set(anchor.id,{id:anchor.id,path:artifact.path,span:anchor.snapshot?.span,
+          reviewState:trace.reviewState,scope:record.kind==='Artifact'?'artifact':'anchor'})
+      }
+    }
+  }
+  return [...found.values()]
+}
+
 // Latest-wins gate: a late response is shown only if it answers the newest request
 // and carries the requested pattern id and revision; otherwise the caller keeps the current view.
 export function createResponseGate(){
@@ -139,7 +164,6 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
   const patterns=records.filter(r=>r.kind==='VerificationPattern')
   const obligations=Object.fromEntries(records.filter(r=>r.kind==='VerificationObligation').map(r=>[r.id,r]))
   const traces=records.filter(r=>r.kind==='Trace')
-  const anchors=new Map(records.filter(r=>r.kind==='Anchor'&&r.valid).map(r=>[r.id,r]))
   for(const p of patterns){const o=el('option',p.id+' · '+p.title);o.value=p.id;select.append(o)}
   dialog.append(head,select,reviewButton,download,status,toolbar,body,edit,review);document.body.append(dialog)
   let session=null, registry=null, dirty=false, currentId=null
@@ -184,15 +208,15 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
     review.replaceChildren();edit.replaceChildren()
     const model=buildPatternEditorModel(session.draft,{profileId})
     const view=renderPatternEditor(body,model,{onSelect:selectRow,onJump:r=>{
-      const links=[]
-      for(const t of traces)for(const side of ['from','to']){
-        const ep=t[side],other=t[side==='from'?'to':'from']
-        if(ep?.id!==currentId||ep.fieldId!==r.rowId||!other)continue
-        if(r.target==='source'&&anchors.has(other.id))links.push(other.id)
-        if(r.target==='sva'&&records.some(x=>x.id===other.id&&x.kind==='Artifact'&&x.artifactKind==='sva'))links.push(other.id)
+      const links=patternFieldTargets(records,currentId,r.rowId,r.target)
+      status.replaceChildren()
+      if(!links.length){status.textContent='このフィールドの関連先または原文位置は未解決です。';return}
+      status.append(document.createTextNode('登録された原文位置を選択してください。'))
+      for(const link of links){
+        const b=el('button',link.id+' · '+(link.path||'')+' · '+link.reviewState+
+          (link.scope==='artifact'?' · ファイル関連':''))
+        b.type='button';b.onclick=()=>{dialog.close();onAnchor(link.id)};status.append(b)
       }
-      if(r.target==='source'&&links.length){dialog.close();onAnchor(links[0])}
-      else status.textContent=links.length?'SVA: '+links.join(', '):'このフィールドの関連先は未登録です。'
     }})
     if(session.selected)view.select(session.selected.kind,session.selected.id)
     drawToolbar()
