@@ -1,14 +1,23 @@
 // Shared identity and request fencing for the active workspace selection.
 export function createSelectionContext(project){
   const base=Object.freeze({...project})
-  let primary=null,mode='rtl',revision=0
+  let primary=null,mode='rtl',revision=0,panes=Object.freeze({})
   const lanes=new Map()
-  function value(){return Object.freeze({...base,primary,mode,revision})}
+  function value(){return Object.freeze({...base,primary,mode,revision,panes})}
   return {
     value,
     select(kind,id){
       primary=id?Object.freeze({kind,id}):null
+      panes=Object.freeze({})
       revision++;lanes.clear()
+      return value()
+    },
+    pane(pane,kind,id,anchor=null){
+      if(!['spec','rtl','verification'].includes(pane))return value()
+      const next={...panes}
+      if(id)next[pane]=Object.freeze({kind,id,anchor:anchor&&typeof anchor==='object'?Object.freeze({...anchor}):anchor})
+      else delete next[pane]
+      panes=Object.freeze(next)
       return value()
     },
     mode(kind){

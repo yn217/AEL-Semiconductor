@@ -5093,6 +5093,10 @@ window.addEventListener('sael:source-jump',async event=>{
     }
   }
   const kind=artifact.artifactKind
+  if(requirement&&selectionContext.value().primary?.id!==requirement.id)
+    publishSelectionContext(selectionContext.select(requirement.kind,requirement.id))
+  const selectionPane=kind==='spec'?'spec':kind==='rtl'?'rtl':'verification'
+  publishSelectionContext(selectionContext.pane(selectionPane,'Artifact',artifact.id,span))
   if(requirement)window.dispatchEvent(new CustomEvent('sael:requirement-change'))
   setMobilePane(kind==='spec'?'spec':'right')
   raw=true;preserveSpecScroll=false
@@ -5509,6 +5513,7 @@ async function selectCatalogPattern(id,owner){
   if(snapshot.windowed&&!await fetchPatternPage(owner,{pattern:id},controller.signal))return false
   if(controller.signal.aborted||current?.id!==owner||navigation!==intent)return false
   selectedPattern=id;selectedCheckpoint=null;patternKey=null
+  publishSelectionContext(selectionContext.pane('verification','VerificationPattern',id))
   if(!leftPattern){artifactTabs.follow();artifactTabs.invalidate();rightKind='pattern';assertions=false}
   else {rightKind='sva';assertions=true}
   patternOffset=remotePatterns.get(owner)?.offset??Math.floor(Math.max(0,patterns(current).findIndex(p=>p.id===id))/patternPageSize)*patternPageSize
