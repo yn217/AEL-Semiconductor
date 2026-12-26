@@ -21,7 +21,10 @@ export function attemptState(summary){
   const base=attemptStateCore(summary)
   if(!summary)return base
   const kind=KINDS.includes(summary.kind)?summary.kind:null
-  return {...base,kind,label:(kind?'['+kind+'] ':'[種別不明] ')+base.label}
+  let result=base
+  if(kind==='assume'&&base.state==='failed')result={state:'constraint-violated',label:'制約違反あり'}
+  if(kind==='cover'&&base.state==='nonvacuous-pass')result={state:'covered',label:'カバー成立あり'}
+  return {...result,kind,label:(kind?'['+kind+'] ':'[種別不明] ')+result.label}
 }
 
 export function panelModel(row,summary){
@@ -30,13 +33,14 @@ export function panelModel(row,summary){
     expected:{status:exp.status,offset:exp.offset,
       text:exp.status==='derived'?'期待: '+exp.label+'（構文上の期待。実測ではない）':'未判定: '+exp.reason},
     measured:{state:act.state,text:'実測: '+act.label,
-      series:Array.isArray(summary?.attempts)?summary.attempts.filter(a=>Number.isFinite(a?.time)):[]},
+      series:summary?.demo!==true&&summary?.status!=='not_run'&&Array.isArray(summary?.attempts)?summary.attempts.filter(a=>Number.isFinite(a?.time)):[]},
   }
 }
 
 function attemptStateCore(summary){
   if(!summary)return {state:'unavailable',label:'証跡なし'}
   if(summary.demo===true)return {state:'excluded-demo',label:'DEMO証跡（実結果に数えない）'}
+  if(summary.status==='not_run')return {state:'unavailable',label:'未実行（実結果に数えない）'}
   const n=k=>Number.isSafeInteger(summary[k])&&summary[k]>=0?summary[k]:null
   const counts=['attemptCount','nonvacuousPassCount','vacuousCount','failCount','disabledCount','pendingCount']
   if(counts.some(key=>summary[key]!=null&&n(key)===null))return {state:'unknown',label:'統計値が不正'}
@@ -51,7 +55,7 @@ function attemptStateCore(summary){
   return {state:'unknown',label:'統計不明'}
 }
 
-const COMPONENTS=['property','clock','disable','antecedent','consequent']
+const COMPONENTS=['property','clock','disable','antecedent','consequent','target','instantiation']
 const reject=kind=>({rejected:kind})
 
 export function createSelection({snapshotId,profileId}){
@@ -61,17 +65,19 @@ export function createSelection({snapshotId,profileId}){
     selectComponent(row,key){
       if(!COMPONENTS.includes(key))throw Error('未対応の要素: '+key)
       const part=key==='property'?{span:row.span}:row.components?.[key]
-      state={...state,component:key,spans:part?[part.span]:[],attemptRef:null}
+      state={...state,component:key,spans:part?[part.span]:[],attemptRef:null,sourceTime:null}
       return state
     },
     selectInstance(instance){
       if(instance.profileId!==profileId)return reject('profile')
-      state={...state,instanceRef:instance.instanceRef,attemptRef:null};return state
+      if(instance.snapshotId!=null&&instance.snapshotId!==snapshotId)return reject('snapshot')
+      state={...state,instanceRef:instance.instanceRef,attemptRef:null,sourceTime:null};return state
     },
     selectAttempt(evidence){
+      if(evidence.demo===true||evidence.status==='not_run')return reject('execution')
       if(evidence.snapshotId!==snapshotId)return reject('snapshot')
       if(evidence.profileId!==profileId)return reject('profile')
-      if(state.instanceRef&&evidence.assertionInstanceRef!==state.instanceRef)return reject('instance')
+      if(!state.instanceRef||evidence.assertionInstanceRef!==state.instanceRef)return reject('instance')
       state={...state,attemptRef:evidence.attemptRef,sourceTime:evidence.time??null};return state
     },
   }

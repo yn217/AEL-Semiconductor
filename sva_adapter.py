@@ -139,7 +139,7 @@ def inspect_bytes(raw, base_line=1, base_column=1):
                 value = part(node)
                 if value:
                     temporal.append(dict(kind=kind, **value))
-        expr.visit(visit)
+        spec.visit(visit)
         if temporal:
             result["temporal"] = temporal
         return result
@@ -149,6 +149,8 @@ def inspect_bytes(raw, base_line=1, base_column=1):
             return
         kind = node.kind.name
         if kind == "BindDirective":
+            if len(rows) >= MAX_ITEMS:
+                raise ValueError("SVA item budget exceeded")
             whole = part(node)
             if whole:
                 rows.append(dict(kind="bind", scope=scope(node), span=whole["span"], name="",
@@ -195,7 +197,7 @@ def page(result, offset=0, search=""):
                 total=len(items), nextOffset=offset+50 if offset+50 < len(items) else None)
 
 
-def evidence_for_span(span, evidences, snapshot_id, profile_id):
+def evidence_for_span(span, evidences, snapshot_id, profile_id, source_id=None):
     """Reverse lookup: evidence whose sourceSpan overlaps the given source span.
     Other snapshot/profile, DEMO evidence and evidence without a valid span are excluded, never guessed."""
     def key(s, which):
@@ -210,7 +212,9 @@ def evidence_for_span(span, evidences, snapshot_id, profile_id):
         return []
     return [e for e in evidences
             if e.get("snapshotId") == snapshot_id and e.get("profileId") == profile_id
-            and e.get("demo") is not True and isinstance(e.get("sourceSpan"), dict) and valid(e["sourceSpan"])
+            and (source_id is None or e.get("sourceId") == source_id)
+            and e.get("demo") is not True and e.get("status") != "not_run"
+            and isinstance(e.get("sourceSpan"), dict) and valid(e["sourceSpan"])
             and key(e["sourceSpan"], "start") <= key(span, "end") and key(span, "start") <= key(e["sourceSpan"], "end")]
 
 

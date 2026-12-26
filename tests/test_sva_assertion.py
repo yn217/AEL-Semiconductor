@@ -111,6 +111,11 @@ def _row(ante_text="a", temporal=(), ante_extra=None, **comp):
 
 
 class SvaTimingBoundaryTests(unittest.TestCase):
+    def test_truncated_consequent_is_unknown(self):
+        row = _row()
+        row["components"]["consequent"]["truncated"] = True
+        self.assertEqual(timing.interpret(row)["status"], "unknown")
+
     def named(self, name):
         rs = {r["name"]: r for r in sva.inspect_bytes(NAMED_SRC)["items"]}
         return timing.interpret(rs[name])

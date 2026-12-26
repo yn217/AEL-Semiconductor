@@ -71,7 +71,7 @@ export function setupSva(files,snapshot,currentFile){
         const whole=node('button','原文へ');whole.setAttribute('aria-pressed','false')
         whole.onclick=()=>sync('property',row.span,whole);card.append(whole)
         if(c.implication)card.append(node('p',c.implication==='|=>'?'非重複含意 |=>':'含意 '+c.implication))
-        for(const key of ['clock','disable','antecedent','consequent','expression']){
+        for(const key of ['clock','disable','antecedent','consequent','expression','target','instantiation']){
           if(!c[key])continue
           const b=node('button',key+' · '+c[key].text+(c[key].truncated?' …':''))
           b.setAttribute('aria-pressed','false')

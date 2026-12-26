@@ -51,6 +51,10 @@ test('panel separates expected timing from measured and never shows unknown as c
 })
 test('DEMO summary is excluded from real results',()=>{
   assert.equal(attemptState({demo:true,attemptCount:3,nonvacuousPassCount:3,vacuousCount:0}).state,'excluded-demo')
+  assert.deepEqual(panelModel(row('|->'),{demo:true,attempts:[{time:1}]}).measured.series,[])
+  assert.deepEqual(panelModel(row('|->'),{status:'not_run',attempts:[{time:1}]}).measured.series,[])
+  assert.equal(attemptState({kind:'assume',attemptCount:1,failCount:1}).state,'constraint-violated')
+  assert.equal(attemptState({kind:'cover',attemptCount:1,nonvacuousPassCount:1,vacuousCount:0}).state,'covered')
 })
 test('selection syncs component and rejects other snapshot/profile/instance (V59-AT-04, D06)',()=>{
   const sel=createSelection({snapshotId:'S1',profileId:'P1'})
@@ -59,8 +63,10 @@ test('selection syncs component and rejects other snapshot/profile/instance (V59
   assert.deepEqual(sel.selectComponent(r,'disable').spans,[])
   assert.throws(()=>sel.selectComponent(r,'bogus'))
   assert.equal(sel.selectInstance({instanceRef:'top.u0',profileId:'P2'}).rejected,'profile')
+  assert.equal(sel.selectInstance({instanceRef:'top.u0',profileId:'P1',snapshotId:'S2'}).rejected,'snapshot')
   sel.selectInstance({instanceRef:'top.u0',profileId:'P1'})
   const ev={snapshotId:'S1',profileId:'P1',assertionInstanceRef:'top.u0',attemptRef:'a1',time:40}
+  assert.equal(sel.selectAttempt({...ev,demo:true}).rejected,'execution')
   assert.equal(sel.selectAttempt({...ev,snapshotId:'S2'}).rejected,'snapshot')
   assert.equal(sel.selectAttempt({...ev,profileId:'P2'}).rejected,'profile')
   assert.equal(sel.selectAttempt({...ev,assertionInstanceRef:'top.u1'}).rejected,'instance')

@@ -102,6 +102,13 @@ class VersionAndProfileSeparation(unittest.TestCase):
         return dict(ATT, attemptCount=5, nonvacuousPassCount=5, vacuousCount=0, failCount=0,
                     disabledCount=0, pendingCount=0, snapshot="s1", profileId="default", **kw)
 
+    def test_non_execution_and_conflicting_instance_profile(self):
+        for flag in (dict(demo=True), dict(status="not_run")):
+            result = sa.evaluate_assertion(self.INSTANCE, dict(self.summary(), **flag), "s1", "default")
+            self.assertEqual((result["status"], result["autoPass"]), ("not_run", False))
+        result = sa.evaluate_assertion(dict(self.INSTANCE, profileId="other"), self.summary(), "s1", "default")
+        self.assertEqual(result["reason"], "snapshot_or_profile_mismatch")
+
     def test_same_tool_semantics_is_interpreted(self):
         r = sa.evaluate_assertion(self.INSTANCE, self.summary(), "s1", "default", "tool-v1")
         self.assertEqual(r["status"], "nonvacuous_pass")

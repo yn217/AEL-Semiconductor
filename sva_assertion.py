@@ -67,6 +67,8 @@ def interpret(row):
     ante = c.get("antecedent")
     if not ante or not c.get("consequent"):
         return _unknown_row(row, "antecedent or consequent span missing")
+    if c["consequent"].get("truncated"):
+        return _unknown_row(row, "consequent text truncated; shape not decidable")
     in_ante = [t for t in temporal if t["kind"] in SEQUENCE_KINDS and _inside(t["span"], ante["span"])]
     if in_ante:
         shape, anchor = "sequence", "antecedent_sequence_end"
@@ -144,10 +146,13 @@ def evaluate_assertion(instance, summary=None, snapshot=None, profile=None, tool
         return dict(base, **_unknown("unsupported_kind"))
     if summary is None:
         return dict(base, status="not_run", reason="no_attempt_summary")
+    if summary.get("demo") is True or summary.get("status") == "not_run":
+        return dict(base, status="not_run", reason="non_execution_evidence")
     if summary.get("assertionInstanceRef") != instance.get("instanceRef"):
         return dict(base, **_unknown("instance_mismatch"))
-    if (snapshot is not None and summary.get("snapshot") != snapshot) or \
-       (profile is not None and (summary.get("profileId") or instance.get("profileId")) != profile):
+    if (snapshot is not None and summary.get("snapshot", summary.get("snapshotId")) != snapshot) or \
+       (profile is not None and (summary.get("profileId") or instance.get("profileId")) != profile) or \
+       (instance.get("profileId") and summary.get("profileId") and instance["profileId"] != summary["profileId"]):
         return dict(base, **_unknown("snapshot_or_profile_mismatch"))
     if tool_semantics is not None and summary.get("toolSemanticsRef") != tool_semantics:
         return dict(base, **_unknown("tool_semantics_mismatch"))
