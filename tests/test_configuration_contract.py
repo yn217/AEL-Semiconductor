@@ -13,6 +13,15 @@ PARAMS = {
 
 
 class ConfigurationContractTests(unittest.TestCase):
+    def test_deep_dependency_chain_is_ordered_without_recursion(self):
+        params = {f"P{i:04}": dict(dependencyRefs=[f"P{i + 1:04}"]) for i in range(3000)}
+        params["P3000"] = {}
+        graph = cc.dependency_order(params)
+        self.assertEqual(graph["status"], "ok")
+        self.assertEqual((graph["order"][0], graph["order"][-1]), ("P3000", "P0000"))
+        params["P3000"]["dependencyRefs"] = ["P2999"]
+        self.assertEqual(cc.dependency_order(params)["cycle"], ["P2999", "P3000", "P2999"])
+
     def test_topological_order_and_cycle(self):
         self.assertEqual(cc.dependency_order(PARAMS)["order"], ["DEPTH", "PTR_W"])
         cyc = {"A": {"type": "UInt", "derivedExpr": "B+1"}, "B": {"type": "UInt", "derivedExpr": "A+1"}}

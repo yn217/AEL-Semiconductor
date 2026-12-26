@@ -32,25 +32,31 @@ def dependency_order(parameters):
         deps[name] = sorted(refs)
     unknown_refs = {n: [r for r in d if r not in parameters] for n, d in deps.items()}
     unknown_refs = {n: r for n, r in unknown_refs.items() if r}
-    state, order, cycle = {}, [], None
-
-    def visit(name, stack):
-        nonlocal cycle
-        if cycle or name not in parameters:
-            return
-        if state.get(name) == 1:
-            cycle = stack[stack.index(name):] + [name]
-            return
-        if state.get(name) == 2:
-            return
-        state[name] = 1
-        for ref in deps[name]:
-            visit(ref, stack + [name])
-        state[name] = 2
-        order.append(name)
-
+    state, order, cycle, stack, positions = {}, [], None, [], {}
     for name in sorted(parameters):
-        visit(name, [])
+        if name in state:
+            continue
+        state[name], positions[name] = 1, len(stack)
+        stack.append(name)
+        frames = [iter(deps[name])]
+        while frames and cycle is None:
+            ref = next(frames[-1], None)
+            if ref is None:
+                done = stack.pop()
+                positions.pop(done)
+                state[done] = 2
+                order.append(done)
+                frames.pop()
+            elif ref not in parameters or state.get(ref) == 2:
+                continue
+            elif state.get(ref) == 1:
+                cycle = stack[positions[ref]:] + [ref]
+            else:
+                state[ref], positions[ref] = 1, len(stack)
+                stack.append(ref)
+                frames.append(iter(deps[ref]))
+        if cycle:
+            break
     if cycle:
         return {"status": "cycle", "order": [], "cycle": cycle, "unresolvedRefs": unknown_refs}
     return {"status": "ok", "order": order, "cycle": [], "unresolvedRefs": unknown_refs}
