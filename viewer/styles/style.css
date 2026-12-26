@@ -754,3 +754,19 @@ dialog[aria-label="RTL 設計単位"] [data-units] button{text-align:left;overfl
   padding:2px 5px;font:500 11px ui-monospace,monospace;color:var(--dim);white-space:nowrap}
 .source-identity[hidden]{display:none}
 .source-identity:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+
+/* Keyboard focus remains visible on controls, tab panels and source selections. */
+:focus-visible{outline:2px solid var(--a);outline-offset:2px}
+#workspace>input[role=separator]:focus-visible{outline:2px solid var(--a);outline-offset:-2px}
+#workspace>input[role=separator]::-webkit-slider-thumb{background:var(--dim)}
+#compare-splitter::after{opacity:1;background:var(--dim)}
+.decision-preview{box-sizing:border-box;overflow:auto;overflow-wrap:anywhere}
+.decision-preview :is(table,pre){max-width:100%}
+.decision-preview pre{overflow:auto}
+@media (forced-colors:active){
+  :focus-visible{outline:2px solid Highlight}
+  [aria-selected=true],[aria-pressed=true]{outline:1px solid Highlight;outline-offset:-1px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:0.01ms!important;transition-duration:0.01ms!important}
+}

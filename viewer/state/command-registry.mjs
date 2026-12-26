@@ -11,6 +11,8 @@ export const PERSONAL_BINDINGS_KEY='ael.commandBindings'
 
 const FIELDS=['id','label','scope','ariaLabel']
 const MODIFIER_KEYS=new Set(['Control','Shift','Alt','Meta'])
+const NATIVE_FOCUS=new Set(['Tab','Shift+Tab'])
+const BROWSER_KEYS=new Set(['Ctrl+L','Ctrl+T','Ctrl+W','Ctrl+R','Alt+F4'])
 
 export function bindingOf(event){
   if(!event||typeof event.key!=='string'||MODIFIER_KEYS.has(event.key))return null
@@ -32,7 +34,7 @@ function editable(target){
 // storage: {getItem,setItem} for personal (non-project) settings.
 // reserved: bindings the host marks as unavailable; the spec gives no list, so default is empty.
 export function createCommandRegistry({storage=null,reserved=[]}={}){
-  const commands=new Map(), reservedSet=new Set(reserved)
+  const commands=new Map(), reservedSet=new Set([...BROWSER_KEYS,...reserved])
   let overrides={}
   try{
     const raw=storage?.getItem(PERSONAL_BINDINGS_KEY)
@@ -82,10 +84,12 @@ export function createCommandRegistry({storage=null,reserved=[]}={}){
   }
   // Returns {handled,...}; never takes IME composition, reserved keys or plain typing inside inputs.
   async function handleKey(event,context={}){
+    if(event.defaultPrevented)return {handled:false,reason:'already-handled'}
     if(event.isComposing||event.keyCode===229)return {handled:false,reason:'composing'}
     if(event.getModifierState?.('AltGraph'))return {handled:false,reason:'editing'}
     const key=bindingOf(event)
     if(!key)return {handled:false,reason:'no-binding'}
+    if(NATIVE_FOCUS.has(key))return {handled:false,reason:'native-focus'}
     if(reservedSet.has(key))return {handled:false,reason:'reserved'}
     const plainEdit=!event.ctrlKey&&!event.metaKey&&!event.altKey&&(event.key.length===1||['Backspace','Delete','Enter','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key))
     const ctrlEdit=(event.ctrlKey||event.metaKey)&&!event.shiftKey&&!event.altKey&&['a','c','v','x','y','z'].includes(event.key.toLowerCase())
@@ -104,7 +108,7 @@ export function createCommandRegistry({storage=null,reserved=[]}={}){
     if(!commands.has(id))return {ok:false,reason:'unknown-command'}
     if(candidate!==null&&(typeof candidate!=='string'||!candidate))return {ok:false,reason:'invalid-binding'}
     if(candidate!==null){
-      if(reservedSet.has(candidate))return {ok:false,reason:'reserved'}
+      if(reservedSet.has(candidate)||NATIVE_FOCUS.has(candidate))return {ok:false,reason:'reserved'}
       const clash=conflicts(id,candidate)
       if(clash.length)return {ok:false,reason:'conflict',with:clash}
     }
