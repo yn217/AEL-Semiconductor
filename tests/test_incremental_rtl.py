@@ -17,6 +17,19 @@ C = b"module c(input logic r, output logic s);\n  always_comb s = ~r;\nendmodule
 
 @unittest.skipUnless(find_spec("pyslang"), "Install project requirements.txt")
 class IncrementalRtlTest(unittest.TestCase):
+    def test_cache_evicts_least_recently_used_without_evicting_on_replace(self):
+        cache = incremental_rtl.UnitCache(2)
+        cache.put("a", 1)
+        cache.put("b", 2)
+        self.assertEqual(cache.get("a"), 1)
+        cache.put("a", 3)
+        self.assertEqual(cache.get("b"), 2)
+        cache.put("c", 4)
+        self.assertIsNone(cache.get("a"))
+        self.assertEqual(cache.get("b"), 2)
+        with self.assertRaises(ValueError):
+            incremental_rtl.UnitCache(0)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.path = Path(self.tmp.name) / "rtl.sv"

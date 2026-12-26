@@ -10,6 +10,7 @@ compared with a cache-free full analysis.
 """
 import copy
 import hashlib
+from collections import OrderedDict
 from pathlib import Path
 
 import sv_adapter
@@ -25,16 +26,22 @@ def _adapter_version():
 
 class UnitCache:
     def __init__(self, max_units=10_000):
+        if type(max_units) is not int or max_units < 1:
+            raise ValueError("max_units must be a positive integer")
         self.max_units = max_units
-        self.entries = {}
+        self.entries = OrderedDict()
 
     def get(self, key):
-        return self.entries.get(key)
+        value = self.entries.get(key)
+        if value is not None:
+            self.entries.move_to_end(key)
+        return value
 
     def put(self, key, value):
-        if len(self.entries) >= self.max_units:
-            self.entries.pop(next(iter(self.entries)))
+        if key not in self.entries and len(self.entries) >= self.max_units:
+            self.entries.popitem(last=False)
         self.entries[key] = value
+        self.entries.move_to_end(key)
 
 
 def _analyze_unit(source, stream, syntax, start, end, line, column):
