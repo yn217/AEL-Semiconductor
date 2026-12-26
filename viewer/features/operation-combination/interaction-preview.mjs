@@ -995,7 +995,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       panel.replaceChildren(node('strong','仕様修正案の下書き'),form)
     }catch(error){if(!signal.aborted)panel.replaceChildren(node('p',error.message))}
   }
-  async function detail(id,start=0){
+  async function detail(id,start=0,focusStep=null){
     const signal=begin();el('timeline').replaceChildren();el('detail').replaceChildren()
     try{
       const data=await get({case:id,start:String(start),size:'50'},signal), c=data.case, out=el('timeline')
@@ -1011,7 +1011,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
           occurrence.transactionRef,occurrence.transactionLabel,occurrence.resourceLabel].filter(Boolean).join(' · ')
         return action(key+' · '+label+(c.steps.some(s=>s.id===occurrence.stepRef)?'':' · 別ページ'),()=>{
           const page=Math.floor(occurrence.stepIndex/50)*50
-          if(page!==start)detail(id,page)
+          if(page!==start)detail(id,page,occurrence.stepRef)
           else{
             const heading=[...table.querySelectorAll('[data-step]')].find(n=>n.dataset.step===occurrence.stepRef)
             heading?.focus();heading?.scrollIntoView({block:'nearest',inline:'nearest'})
@@ -1046,12 +1046,15 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       }
       const head=document.createElement('thead'),body=document.createElement('tbody')
       head.append(header,phaseRow);table.append(head,body)
+      if(focusStep)requestAnimationFrame(()=>{
+        if(signal.aborted)return
+        const heading=[...table.querySelectorAll('[data-step]')].find(n=>n.dataset.step===focusStep)
+        heading?.focus();heading?.scrollIntoView({block:'nearest',inline:'nearest'})
+      })
       function inspect(e){
         selectedExpectation=e.id
-        const rowIndex=matching.findIndex(row=>[...row.cells.values()].some(items=>
-          items.some(item=>item.expectation?.id===e.id)))
-        const laneIndex=timelineWaves(grid,matching).findIndex(lane=>
-          lane.points.some(point=>point.expectation?.id===e.id))
+        const rowIndex=expectationRows.get(e.id)??-1
+        const laneIndex=expectationLanes.get(e.id)??-1
         const moveRow=rowIndex>=0&&rowPage!==Math.floor(rowIndex/40)
         const moveWave=laneIndex>=0&&wavePage!==Math.floor(laneIndex/24)
         if(moveRow)rowPage=Math.floor(rowIndex/40)
@@ -1082,7 +1085,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
         waveControls,waveScroll)
       let wavePage=0
       function showWaves(){
-        const lanes=timelineWaves(grid,matching),pageSize=24
+        const lanes=matchingWaves,pageSize=24
         waveControls.replaceChildren();waveScroll.replaceChildren()
         if(!lanes.length){waveScroll.append(node('p','二値の記録はありません。'));return}
         const prev=action('前の波形',()=>{wavePage--;showWaves()})
@@ -1171,6 +1174,16 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       const controls=node('nav',''), search=document.createElement('input'), count=node('small','')
       search.type='search';search.placeholder='信号・動作を検索';search.setAttribute('aria-label','時系列の信号を検索')
       let rowPage=0,matching=grid.rows
+      let matchingWaves=[],expectationRows=new Map(),expectationLanes=new Map()
+      function indexMatching(){
+        matchingWaves=timelineWaves(grid,matching)
+        expectationRows=new Map();expectationLanes=new Map()
+        matching.forEach((row,index)=>{for(const items of row.cells.values())for(const item of items)
+          if(item.expectation&&!expectationRows.has(item.expectation.id))expectationRows.set(item.expectation.id,index)})
+        matchingWaves.forEach((lane,index)=>{for(const point of lane.points)
+          if(point.expectation&&!expectationLanes.has(point.expectation.id))expectationLanes.set(point.expectation.id,index)})
+      }
+      indexMatching()
       const previous=action('前の信号',()=>{rowPage--;showRows()})
       const next=action('次の信号',()=>{rowPage++;showRows()})
       function showRows(){
@@ -1186,6 +1199,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
       search.oninput=()=>{
         const term=search.value.toLocaleLowerCase()
         matching=grid.rows.filter(row=>row.label.toLocaleLowerCase().includes(term))
+        indexMatching()
         rowPage=0;wavePage=0;showRows()
       }
       controls.append(search,previous,count,next);out.append(controls,waveBox)
