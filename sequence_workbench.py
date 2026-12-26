@@ -104,7 +104,7 @@ def indexes(spec):
     for obs in spec['observations'].values():
         by_kind.setdefault(obs['atKind'], []).append(obs)
     for rule in spec['rules']:
-        if rule['origin'] == 'EXPLICIT':
+        if rule['origin'] in ('EXPLICIT', 'INFERRED'):
             by_observation.setdefault(rule['observationId'], []).append(rule)
     return by_kind, by_observation
 
@@ -150,7 +150,9 @@ def evaluate(sequence, spec, compiled=None):
                         state = 'UNKNOWN' if unknown else 'FALSE'
                         if state == 'FALSE':
                             break
-                if state == 'TRUE':
+                if state == 'TRUE' and rule.get('origin') == 'INFERRED':
+                    uncertain.append(rule)
+                elif state == 'TRUE':
                     matched.append(rule)
                 elif state == 'UNKNOWN':
                     uncertain.append(rule)

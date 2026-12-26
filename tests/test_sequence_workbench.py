@@ -8,6 +8,14 @@ import sequence_workbench as workbench
 
 
 class SequenceWorkbenchTest(unittest.TestCase):
+    def test_inferred_rule_never_defines_expected_value(self):
+        seq = dict(events=[dict(kind='req', cycle=0, clockDomain='clk')])
+        spec = dict(observations={'o': dict(id='o', atKind='req', target='data', evidenceRefs=['e'])},
+                    rules=[dict(id='r', observationId='o', origin='INFERRED', value=1, evidenceRefs=['e'])])
+        result = workbench.evaluate(seq, spec)['observations'][0]
+        self.assertEqual(result['definitionState'], 'UNKNOWN')
+        self.assertIsNone(result['expectedValue'])
+
     def test_same_sample_and_offset_cannot_disagree(self):
         events = {'reset': {}}
         workbench.validate_time_condition(dict(kind='reset', offset=0, sameSample=True), events)
