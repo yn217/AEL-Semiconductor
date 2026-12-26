@@ -117,29 +117,62 @@ def check_missing_checkpoint(browser):
                 page.close()
 
 
+def scroll_to(pane, top):
+    return pane.evaluate('(e, top) => {e.scrollTop = top; return e.scrollTop}', top)
+
+
+def settle(page):
+    page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
+
+
+def mark_visible(page, pane_id):
+    return page.evaluate("""(id) => {
+      const pane = document.getElementById(id), mark = pane.querySelector('mark');
+      if (!mark) return false;
+      const p = pane.getBoundingClientRect(), r = mark.getBoundingClientRect();
+      return r.top >= p.top && r.bottom <= p.bottom;
+    }""", pane_id)
+
+
 def check_follow(page):
     page.locator('#jump').select_option('REQ-FIFO-003-A')
     follow = page.locator('#follow')
     if follow.get_attribute('aria-pressed') == 'true':
         follow.click()
     expect(follow).to_have_attribute('aria-pressed', 'false')
-    panes = [page.locator('#spec'), page.locator('#rtl')]
+    spec, rtl = page.locator('#spec'), page.locator('#rtl')
     positions = [pane.evaluate('e => {e.scrollTop=Math.min(120,e.scrollHeight-e.clientHeight); return e.scrollTop}')
-                 for pane in panes]
+                 for pane in (spec, rtl)]
     assert all(top > 0 for top in positions), positions
+    # Follow OFF: scrolling either side must not move the other side, in both directions.
+    scroll_to(rtl, 60)
+    settle(page)
+    assert spec.evaluate('e => e.scrollTop') == positions[0], 'RTL scroll moved the specification'
+    scroll_to(spec, 30)
+    settle(page)
+    assert rtl.evaluate('e => e.scrollTop') == 60, 'specification scroll moved the RTL'
+    positions = [spec.evaluate('e => e.scrollTop'), rtl.evaluate('e => e.scrollTop')]
     page.locator('#jump').select_option('REQ-FIFO-006')
     expect(page.locator('#status')).to_contain_text('REQ-FIFO-006')
     expect(page.locator('#spec mark').first).to_be_attached()
-    page.evaluate('() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))')
-    assert panes[1].evaluate('e => e.scrollTop') == positions[1]
+    settle(page)
+    assert rtl.evaluate('e => e.scrollTop') == positions[1]
     # Selecting a requirement may move its own specification pane.
-    positions = [pane.evaluate('e => e.scrollTop') for pane in panes]
+    positions = [spec.evaluate('e => e.scrollTop'), rtl.evaluate('e => e.scrollTop')]
     follow.click()
     expect(follow).to_have_attribute('aria-pressed', 'true')
-    assert [pane.evaluate('e => e.scrollTop') for pane in panes] == positions
+    assert [spec.evaluate('e => e.scrollTop'), rtl.evaluate('e => e.scrollTop')] == positions
+    # Follow ON without a new selection: a manual RTL scroll must not drag the specification.
+    scroll_to(rtl, rtl.evaluate('e => e.scrollHeight - e.clientHeight'))
+    settle(page)
+    assert spec.evaluate('e => e.scrollTop') == positions[0], 'Follow ON scroll synchronized the specification'
+    far_rtl = rtl.evaluate('e => e.scrollTop')
     page.locator('#jump').select_option('REQ-FIFO-003-A')
     page.locator('#links button[data-id="ANC-RTL-WR-ACCEPT"]').click()
     expect(page.locator('#rtl mark')).to_have_text(['assign wr_accept = rst_n && wr_en && !full;'])
+    settle(page)
+    assert rtl.evaluate('e => e.scrollTop') != far_rtl, 'next selection did not follow into the RTL'
+    assert mark_visible(page, 'rtl'), 'followed RTL span is outside the visible pane'
 
 
 def check_verification(page):
