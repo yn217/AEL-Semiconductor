@@ -27,6 +27,15 @@ ASTRA = ("ASTRA", "gpt-6.3-astra")
 SOL = ("MODEL-B", "gpt-6.2-sol")
 
 
+def source_size_preamble(kind, slices):
+    total = sum(item.size_bytes for item in slices)
+    if kind == "review_change_impact":
+        return json.dumps({"changedSourceBytes": [total]}).encode("utf8")
+    if kind == "propose_checkpoint_links":
+        return json.dumps({"sourceBytes": total}).encode("utf8")
+    return b""
+
+
 class ProviderExampleTests(unittest.TestCase):
     def setUp(self):
         with patch.dict(os.environ, {}, clear=True):
@@ -50,7 +59,8 @@ class ProviderExampleTests(unittest.TestCase):
             for slices, expected_providers in (((small,), [SOL]), (large, [ASTRA, ASTRA])):
                 with self.subTest(kind=kind, expected_providers=expected_providers):
                     task = TaskRequest("TASK-1", kind, "IP-FIFO", "snap", "default",
-                                       slices, external_allowed=True)
+                                       slices, external_allowed=True,
+                                       preamble=source_size_preamble(kind, slices))
                     plan = self.router.plan(task, self.specs, external_send_enabled=True)
                     self.assertEqual(plan.status, "queued")
                     self.assertEqual(plan.unprocessed, ())
@@ -60,6 +70,16 @@ class ProviderExampleTests(unittest.TestCase):
                     )
                     self.assertEqual(tuple(ref for item in plan.assignments for ref in item.slices),
                                      slices)
+
+    def test_large_task_without_source_size_metadata_is_not_routed(self):
+        for kind in ("propose_checkpoint_links", "review_change_impact"):
+            with self.subTest(kind=kind):
+                large = (ContextSlice("ART-RTL", "RANGE-A", 0, 1_200_000, "b" * 64),)
+                task = TaskRequest("TASK-1", kind, "IP-FIFO", "snap", "default",
+                                   large, external_allowed=True)
+                plan = self.router.plan(task, self.specs, external_send_enabled=True)
+                self.assertEqual(plan.status, "incomplete_search")
+                self.assertEqual(plan.assignments, ())
 
     def test_credentials_do_not_override_external_send_permissions(self):
         payload = b"rtl"

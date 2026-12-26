@@ -187,5 +187,35 @@ class IndependentStates(unittest.TestCase):
         self.assertEqual(results[0], results[2])
         self.assertEqual((results[0][4]["passed"], results[0][5]), (1, "incomplete"))
 
+    def test_mixed_project_counts_and_functional_coverage_match_with_and_without_candidate_sva(self):
+        chain_b = ("REQ-FIFO-003-B", "TR-VP-003-01-003-B", "TR-RTL-003-B")
+        chain_c = ("REQ-FIFO-003-C", "TR-VP-003-01-003-C", "TR-RTL-003-C")
+        results = []
+        for variant in ("none", "candidate-sva"):
+            with self.subTest(variant=variant):
+                self.project()
+                if variant != "none":
+                    self.add_trace("TR-CAND-SVA", "ART-SVA", "verified_by", "ANC-SVA-A-READ-VALID", "check")
+                self.approve(CHAIN + chain_b + chain_c)
+                self.run_result("pass", run_id="RUN-OLD", checkpoints=("CP-03",), measured=True, old_version=True)
+                self.run_result(("pass", "fail"), run_id="RUN-NEW", checkpoints=("CP-01", "CP-02"), measured=True)
+                self.run_result("pass", run_id="RUN-DEMO", provenance="synthetic", checkpoints=("CP-03",), measured=True)
+                self.run_result("not_run", run_id="RUN-NR", checkpoints=("CP-03",))
+                model, row, counts = self.state()
+                report = coverage_report.report(model, "obligation")
+                results.append(dict(
+                    counts=counts,
+                    execution={r: model.execution.get(r) for r in (REQ, chain_b[0], chain_c[0])},
+                    runs={k: model.runs[k] for k in ("EV-RUN-OLD", "EV-RUN-NEW", "EV-RUN-DEMO", "EV-RUN-NR")},
+                    functional=self.functional,
+                    functionalCoverage=report["summary"]["functionalCoverage"],
+                    gaps=report["summary"]["gaps"]))
+        self.assertEqual(len(results), 2)
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[0]["functional"], [("RUN-NEW", 3, 4, 75.0)])
+        self.assertEqual(results[0]["counts"]["passed"], 1)
+        self.assertEqual(results[0]["execution"][chain_b[0]], "fail")
+        self.assertEqual(results[0]["execution"][REQ], "incomplete")
+
 if __name__ == "__main__":
     unittest.main()

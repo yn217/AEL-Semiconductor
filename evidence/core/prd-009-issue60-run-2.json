@@ -1,0 +1,46 @@
+{
+  "issue": 60,
+  "requirement": "PRD-009",
+  "baseCommit": "3d2b68ef",
+  "scope": "partial: candidate-only RTL link distinction added; issue 60 is not closed",
+  "environment": {
+    "os": "Windows 10 Home 10.0.19045",
+    "python": "3.10.9",
+    "node": "v24.18.0",
+    "shell": "Git Bash / PowerShell",
+    "browser": "not run"
+  },
+  "passCriteria": [
+    "Listed test files pass with exit code 0",
+    "Candidate-only and missing RTL links are shown with different flags",
+    "Mixed project numbers, execution states and functional coverage are identical with and without candidate SVA links",
+    "Approved pattern links count as covered in the HTTP matrix (not met: approved verified_by to a VerificationPattern cannot carry a resolved anchor under model_loader.py:1922)",
+    "Not-run-only checkpoints: 証跡不足 flag behaviour (not met: spec does not define it; code and test disagree)"
+  ],
+  "reproduction": [
+    "python -m unittest discover -s tests -p test_matrix_index.py",
+    "python -m unittest discover -s tests -p test_offline_diagnostics_matrix.py",
+    "python -m unittest discover -s tests -p test_matrix_gap_display.py",
+    "python -m unittest discover -s tests -p test_independent_link_impl_result_coverage.py",
+    "python -m unittest discover -s tests -p test_matrix_mixed_states_http.py",
+    "python -m unittest discover -s tests -p test_matrix_approved_pass_http.py",
+    "python tools/regression_suite.py"
+  ],
+  "results": [
+    {"file": "test_matrix_index.py", "ran": 16, "outcome": "OK", "note": "includes new candidate-vs-missing RTL link test"},
+    {"file": "test_offline_diagnostics_matrix.py", "ran": 3, "outcome": "OK"},
+    {"file": "test_matrix_gap_display.py", "ran": 2, "outcome": "OK"},
+    {"file": "test_independent_link_impl_result_coverage.py", "ran": 7, "outcome": "OK"},
+    {"file": "test_matrix_mixed_states_http.py", "ran": 2, "outcome": "FAIL", "failed": 1, "note": "line 128: OB-003-01-03 (not_run only) flagged 証跡不足; unchanged by this work"},
+    {"file": "test_matrix_approved_pass_http.py", "ran": 4, "outcome": "FAIL", "failed": 1, "note": "line 72: approved verified_by to VerificationPattern is flagged パターン未リンク; unchanged by this work"},
+    {"file": "tools/regression_suite.py", "summary": {"pass": 15, "fail": 4, "not-run": 0}, "failedStages": ["links", "viewer-static-imports", "package-migration", "viewer-node"], "note": "links: broken docs/ links not touched here; viewer-static-imports: features/external-integration.mjs and coverage-resolution.mjs not served; package-migration: root modules missing from shipped list; viewer-node: failing file not identified, while trace_graph, trace_graph_view, coverage-dashboard and coverage_dashboard node tests pass"}
+  ],
+  "notDone": [
+    "Spec decision: whether approved verified_by to a VerificationPattern may carry anchors (currently impossible)",
+    "Spec decision: whether a not-run-only checkpoint counts as 証跡不足",
+    "Independent review of the current commit (not performed)",
+    "Real browser E2E and light/dark screenshots, including the new RTL 候補のみ filter (not performed)",
+    "Separate OS run (not performed)",
+    "Closing conditions of issue 60 are not met; this record does not close the issue"
+  ]
+}

@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import model_loader
 import serve
+from provider_test_policy import work_policy
 from task_router import ProviderSpec
 
 REMOTE = ProviderSpec("REMOTE-MODEL", "Remote", frozenset({"propose_rtl_links", "extract_requirement", "propose_pattern", "propose_checkpoint_links", "review_conflict"}), 2 * 1024 * 1024, frozenset({"internal"}), is_local=False)
@@ -50,7 +51,8 @@ class ExternalSend(unittest.TestCase):
         providers = getattr(self, "providers", (REMOTE,))
         adapters = getattr(self, "adapters", {"REMOTE-MODEL": self.spy})
         server = SimpleNamespace(project=project, profile=None, server_port=8765,
-                                 task_providers=providers, task_adapters=adapters, **flags)
+                                 task_providers=providers, task_adapters=adapters,
+                                 ai_work_policy=flags.pop("ai_work_policy", None), **flags)
         self.state = serve.State(server)
         self.model = self.state.publish(getattr(self, "project_model", self.base))
         outer = self
@@ -299,7 +301,7 @@ class ExternalSend(unittest.TestCase):
         self.assertEqual((self.spy.calls, self.attempts), (0, []))
 
     def test_execute_sends_to_the_remote_adapter_only_when_both_keys_are_set(self):
-        self.serve_with(external_send_enabled=True)
+        self.serve_with(external_send_enabled=True, ai_work_policy=work_policy())
         _, body = self.post("/api/v1/tasks/rtl/plan", snapshotId=self.model.snapshot_id, artifactId="ART-RTL",
                             requirementIds=["REQ-FIFO-003-A"], externalAllowed=True)
         plan = body["data"]
@@ -308,6 +310,19 @@ class ExternalSend(unittest.TestCase):
         self.assertEqual(status, 202, body)
         self.wait_idle()
         self.assertGreaterEqual(self.spy.calls, 1)                                         # the explicit path really reaches the adapter
+
+    def test_both_keys_without_an_approved_ai_work_policy_still_send_nothing(self):
+        self.serve_with(external_send_enabled=True)
+        _, body = self.post("/api/v1/tasks/rtl/plan", snapshotId=self.model.snapshot_id, artifactId="ART-RTL",
+                            requirementIds=["REQ-FIFO-003-A"], externalAllowed=True)
+        plan = body["data"]
+        self.assertEqual(plan["status"], "queued")
+        status, body = self.post("/api/v1/tasks/rtl/execute", taskId=plan["taskId"], snapshotId=plan["snapshotId"])
+        self.assertEqual(status, 202, body)
+        self.wait_idle()
+        self.assertEqual((self.spy.calls, self.attempts), (0, []))
+        job = next(job for job in self.state.task_jobs.values() if job["taskId"] == plan["taskId"])
+        self.assertEqual(job["data"]["status"], "incomplete_search")
 
     def test_provider_config_declares_a_remote_route_that_still_needs_both_keys(self):
         import providers
@@ -334,11 +349,11 @@ class ExternalSend(unittest.TestCase):
             raise URLError("blocked by the test")
         self.providers, self.adapters = specs, adapters
         with patch.object(providers, "_open_provider", fake_open):
-            self.serve_with()                                                              # server flag off
+            self.serve_with(ai_work_policy=work_policy())                                  # server flag off
             _, body = self.post("/api/v1/tasks/rtl/plan", snapshotId=self.model.snapshot_id, artifactId="ART-RTL",
                                 requirementIds=["REQ-FIFO-003-A"], externalAllowed=True)
             self.assertEqual((body["data"]["status"], body["data"]["assignments"]), ("needs_input", []))
-            self.serve_with(external_send_enabled=True)                                    # task key off
+            self.serve_with(external_send_enabled=True, ai_work_policy=work_policy())      # task key off
             _, body = self.post("/api/v1/tasks/rtl/plan", snapshotId=self.model.snapshot_id, artifactId="ART-RTL",
                                 requirementIds=["REQ-FIFO-003-A"])
             self.assertEqual((body["data"]["status"], body["data"]["assignments"]), ("needs_input", []))
@@ -374,7 +389,7 @@ class ExternalSend(unittest.TestCase):
 
     def test_resume_over_http_is_refused_when_either_key_is_gone_and_allowed_with_both(self):
         import dataclasses
-        self.serve_with(external_send_enabled=True)
+        self.serve_with(external_send_enabled=True, ai_work_policy=work_policy())
         plan = self.plan(externalAllowed=True)
         model, task, stored = self.state.task_plans[plan["taskId"]][:3]
         job_id = "JOB-RESUME"

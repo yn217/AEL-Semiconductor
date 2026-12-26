@@ -76,6 +76,12 @@ def approved_link(trace, entities):
     return trace.get("reviewState") == "approved" and resolved_link(trace, entities)
 
 
+def candidate_pattern_link(direct, pattern_id=None, field_id=None):
+    return any(t["relation"] == "verified_by" and t.get("reviewState") != "approved"
+               and (pattern_id is None or t["to"]["id"] == pattern_id)
+               and (field_id is None or t["to"].get("fieldId") in (None, field_id)) for t in direct)
+
+
 class MatrixIndex:
     def __init__(self, records, profile, cancel=None):
         entities = {}
@@ -140,7 +146,7 @@ class MatrixIndex:
             self.summary["a"] += row["applicable"]
             self.summary["missing"] += row["ob"] is None
             self.summary["linked"] += bool(row["applicable"] and row["cps"]
-                                           and "パターン未リンク" not in row["flags"])
+                                           and not {"パターン未リンク", "パターン候補のみ"} & set(row["flags"]))
             self.summary["rtl"] += bool(row["applicable"] and row["counts"].get("rtl"))
         check_cancel(cancel)
         self._filters = OrderedDict()
@@ -173,7 +179,7 @@ class MatrixIndex:
             pattern, cp = item["pattern"], item["cp"]
             linked = ((pattern["id"], None) in verified or (pattern["id"], cp["id"]) in verified)
             if not approved_na and not linked:
-                flag("パターン未リンク")
+                flag("パターン候補のみ" if candidate_pattern_link(direct, pattern["id"], cp["id"]) else "パターン未リンク")
             key = pattern["id"] + "/" + cp["id"]
             support = scoped_links(links, pattern["id"], cp["id"])
             checks = [t for t in support if t["relation"] == "observed_by"
@@ -222,9 +228,12 @@ class MatrixIndex:
                 counts[kind] = counts.get(kind, 0) + 1
         if not approved_na and not counts.get("rtl") and "implemented_by" in req["requiredRelations"]:
             flag("RTL 不足")
+            if any(t["relation"] == "implemented_by" and t.get("reviewState") != "approved"
+                   and entities.get(t["to"]["id"], {}).get("artifactKind") == "rtl" for t in related.values()):
+                flag("RTL 候補のみ")
         if (not approved_na and "verified_by" in req["requiredRelations"]
                 and not any(t["relation"] == "verified_by" and approved_link(t, entities) for t in direct)):
-            flag("パターン未リンク")
+            flag("パターン候補のみ" if candidate_pattern_link(direct) else "パターン未リンク")
         text = " ".join(str(value) for value in (
             req["id"], req["title"], req["statement"], acceptance["id"], acceptance["expected"],
             obligation["id"] if obligation else "", obligation.get("condition", "") if obligation else "",
