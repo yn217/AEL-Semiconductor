@@ -21,6 +21,13 @@ def agg(bins, ms, **kw):
 
 
 class FunctionalCoverageTest(unittest.TestCase):
+    def test_mixed_runs_and_duplicate_definitions_cannot_produce_rate(self):
+        result = agg([b('a'), b('b')], [m('a', 1, run='R1'), m('b', 1, run='R2')])
+        self.assertIsNone(result['normal']['simpleBinRate'])
+        self.assertEqual(result['normal']['unmeasured'], 2)
+        with self.assertRaises(ValueError):
+            agg([b('a'), b('a')], [m('a', 1)])
+
     def test_v57_cross_fixture(self):
         bins = [b("c1", parent="CR"), b("c2", parent="CR"), b("c3", parent="CR"), b("c4", parent="CR"),
                 b("c5", parent="CR"), b("c6", "ignore", parent="CR")]

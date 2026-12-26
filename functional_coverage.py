@@ -42,6 +42,11 @@ def aggregate(bins, measurements, *, definition_digest, instance_ref, profile, t
     bins: BinDefinition dicts; cross bins are used as given (parentRef = cross id),
     nothing is generated or excluded here. measurements: CoverageMeasurement dicts.
     """
+    bins = list(bins)
+    if not all(isinstance(v, str) and v for v in (definition_digest, instance_ref, profile)):
+        raise ValueError("definition digest, instance and profile are required")
+    if len({b["id"] for b in bins}) != len(bins):
+        raise ValueError("duplicate bin definition")
     by_bin, rejected = {}, []
     for m in measurements:
         if m.get("profile") is not None and m["profile"] != profile:
@@ -51,6 +56,7 @@ def aggregate(bins, measurements, *, definition_digest, instance_ref, profile, t
         else:
             by_bin.setdefault(m.get("binRef"), []).append(m)
     known = {b["id"] for b in bins}
+    runs = {m.get("runId") for ref, items in by_bin.items() if ref in known for m in items}
     rejected += [{"binRef": ref, "runId": m.get("runId"), "reason": "undefined_bin"}
                  for ref, items in by_bin.items() if ref not in known for m in items]
 
@@ -59,6 +65,8 @@ def aggregate(bins, measurements, *, definition_digest, instance_ref, profile, t
     for b in bins:
         kind = b.get("kind")
         state, detail = _classify(b, by_bin.get(b["id"], []))
+        if len(runs) > 1 and state == "measured":
+            state, detail = "unmeasured", "multiple_runs_not_merged"
         row = {"binRef": b["id"], "parentRef": b.get("parentRef"), "kind": kind, "weight": b.get("weight"),
                "atLeast": b.get("atLeast"), "state": state}
         if state == "measured":
@@ -235,11 +243,12 @@ def _bin_state(bin_def, meas):
     status = meas.get("status")
     if status == "measured":
         hits = meas.get("hitCount")
-        if not isinstance(hits, int) or hits < 0:
+        at_least = bin_def.get("atLeast", 1)
+        if not _is_count(hits) or hits < 0 or not _is_count(at_least) or at_least < 1:
             return "unknown"
         if hits == 0:
             return "zero"
-        return "hit" if hits >= bin_def.get("atLeast", 1) else "below_goal"
+        return "hit" if hits >= at_least else "below_goal"
     return status if status in ("not_collected", "unsupported") else "unknown"
 
 
@@ -249,6 +258,14 @@ class CoverageView:
         self.snapshot_id, self.profile = snapshot_id, profile
         self.defs = {d["id"]: d for d in definitions}
         self.bins = {b["id"]: b for b in bins}
+        if len(self.defs) != len(definitions) or len(self.bins) != len(bins):
+            raise CoverageError("duplicate definition or bin id")
+        self.parents = {}
+        for d in definitions:
+            for parent in (d["id"], *d.get("coverpointRefs", []), *d.get("crossRefs", [])):
+                if parent in self.parents:
+                    raise CoverageError("ambiguous coverage parent")
+                self.parents[parent] = d
         for b in bins:
             if self._group(b["parentRef"]) is None:
                 raise CoverageError("bin %s has unknown parent" % b["id"])
@@ -269,10 +286,7 @@ class CoverageView:
                 self.meas[(m["binRef"], m["instanceRef"])] = m
 
     def _group(self, parent):
-        for d in self.defs.values():
-            if parent == d["id"] or parent in d.get("coverpointRefs", []) or parent in d.get("crossRefs", []):
-                return d
-        return None
+        return self.parents.get(parent)
 
     def _parents(self, group_id):
         if group_id not in self.defs:
@@ -305,8 +319,9 @@ class CoverageView:
     def bin_table(self, group_id, instance, start=0, size=100):
         if not 1 <= size <= MAX_WINDOW or start < 0:
             raise CoverageError("invalid window")
-        rows = self._rows(group_id, instance)
-        return dict(total=len(rows), start=start, items=rows[start:start + size])
+        parents = self._parents(group_id)
+        bins = sorted((b for b in self.bins.values() if b["parentRef"] in parents), key=lambda b: b["id"])
+        return dict(total=len(bins), start=start, items=[self._row(b, instance) for b in bins[start:start + size]])
 
     def denominator(self, group_id, instance):
         """Normal-bin denominator; ignore/illegal bins are listed separately."""
