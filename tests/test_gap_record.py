@@ -8,14 +8,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from combination_catalog import CombinationCatalog
 from gap_record import gap_action_issues, gap_record_issues, gap_state, operation_ref, status
 from gap_review import apply_action
+from model_loader import digest
 
-DIGEST = "a" * 64
 COMMON = dict(schemaVersion=1, title="t", revision=1, lifecycle="draft", owner="o", profileId="default",
               baseSnapshotId="S", sourceAnchorRefs=["ANC-1"])
 GAP = dict(COMMON, id="GAP-1", kind="GapRecord", gapKind="missing_expected",
            targets=[dict(kind="interaction_expectation", caseRef="IC-1", expectationId="E1")],
            requirementRefs=[], searchScope=dict(artifactRefs=[], inspectedUnitRefs=["U1"], missingUnitRefs=[],
                                                 queryText="q"), reason="r", assumptions=[])
+DIGEST = digest(GAP)
 ACTION = dict(COMMON, id="GACT-1", kind="GapAction", gapRef="GAP-1", gapRevision=1, gapDigest=DIGEST,
               previousActionId=None, action="confirm", reason="r", relatedRefs=[], recheckSnapshotId=None,
               evaluationDigest=None)

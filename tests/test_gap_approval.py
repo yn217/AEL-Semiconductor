@@ -13,6 +13,7 @@ from gap_approval import approve
 from gap_journal import GapJournal
 from gap_record import approval_entry_issues, gap_record_issues, gap_state, operation_ref, status
 from gap_review import GapConflict
+from model_loader import digest as record_digest
 from test_gap_record import ACTION, DIGEST, GAP, model
 
 ALLOW = lambda actor, action: actor == "reviewer"  # noqa: E731
@@ -71,13 +72,15 @@ class GapApprovalTest(unittest.TestCase):
 
     def test_limited_scope_without_acknowledgement_stays_pending(self):
         record = dict(GAP, searchScope=dict(GAP["searchScope"], missingUnitRefs=["U2"]))
-        state, applied = self.approve(record=record, limited_scope_acknowledged=False)
+        digest = record_digest(record)
+        action = dict(ACTION, gapDigest=digest)
+        state, applied = self.approve(action, record=record, digest=digest, limited_scope_acknowledged=False)
         self.assertFalse(applied)
         self.assertEqual((state.review, state.head), ("candidate", None))
         [entry] = self.journal.history("GAP-1")
         self.assertEqual((entry["applied"], entry["reviewAfter"], entry["headAfter"]), (False, "candidate", None))
         self.assertEqual(approval_entry_issues(entry), [])
-        state, applied = self.approve(dict(ACTION, id="GACT-2"), record=record)
+        state, applied = self.approve(dict(action, id="GACT-2"), record=record, digest=digest)
         self.assertTrue(applied)
         self.assertEqual(state.head, "GACT-2")
 
@@ -102,10 +105,17 @@ class GapApprovalTest(unittest.TestCase):
         m.records["ANC-O"] = {"kind": "Anchor", "artifact": "ART-O"}
         m.resolved.add("ANC-O")
         for ref, reason in (("ANC-R", "rtl_only"), ("ANC-O", "specification_unit_not_fetched")):
+            journal = GapJournal(self.path.with_name(ref + ".sqlite"))
             record = dict(GAP, sourceAnchorRefs=[ref])
+            digest = record_digest(record)
             with self.assertRaisesRegex(ValueError, reason):
-                approve(self.journal, m, record, DIGEST, dict(ACTION, sourceAnchorRefs=[ref]), **KW)
-            self.assertEqual(self.journal.history("GAP-1"), [])
+                approve(journal, m, record, digest, dict(ACTION, sourceAnchorRefs=[ref], gapDigest=digest), **KW)
+            self.assertEqual(journal.history("GAP-1"), [])
+
+    def test_changed_content_cannot_use_an_old_digest(self):
+        with self.assertRaisesRegex(GapConflict, "content digest"):
+            self.approve(record=dict(GAP, reason="Changed after review"))
+        self.assertFalse(self.path.exists())
 
     def test_old_version_cannot_be_approved_after_a_new_one(self):
         self.approve()

@@ -8,6 +8,7 @@ from gap_journal import GapJournal
 from gap_record import gap_action_issues, gap_state
 from gap_review import GapConflict
 from source_completeness import anchor_basis
+from model_loader import digest as record_digest
 
 
 def authorize_local(root, actor, action):
@@ -43,8 +44,13 @@ def approve(journal: GapJournal, model, record, digest, action, *, actor_id, lim
         if issues[0] in ("gap_version_mismatch", "gap_expired"):
             raise GapConflict(issues[0])
         raise ValueError(issues[0])
+    if record_digest(record) != digest:
+        raise GapConflict("Gap content digest changed")
     if authorize is None or authorize(actor_id, action) is not True:
         raise PermissionError("Not authorised to review this gap")
+    basis = anchor_basis(model, record.get("sourceAnchorRefs") or [])
+    if action["action"] == "confirm" and basis.get("approvable") is not True:
+        raise ValueError("Specification basis required: " + str(basis.get("reason")))
     initial = gap_state(model, record, digest)
     journal.initialize(initial)
     stored = dict(action, actorId=actor_id, limitedScopeAcknowledged=bool(limited_scope_acknowledged))
@@ -52,6 +58,5 @@ def approve(journal: GapJournal, model, record, digest, action, *, actor_id, lim
     def verify(_, *, limited_scope_required):
         return not limited_scope_required or bool(limited_scope_acknowledged)
 
-    basis = anchor_basis(model, record.get("sourceAnchorRefs") or [])
     return journal.submit(stored, verify_review=verify, references=references,
                           snapshot_id=snapshot_id, rechecks=rechecks, basis=basis)
