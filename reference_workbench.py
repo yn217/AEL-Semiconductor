@@ -2,11 +2,57 @@
 import json
 import re
 import copy
+import sqlite3
 
 import ai_task_planner as planner
 import planner_workbench as wb
 import reference_resolution as rr
 from security_confidentiality import check_relative_path
+
+
+def scope_binding(scope):
+    return planner.digest([scope['coverageScopeId'], scope['snapshotId'], scope['profileId'], scope['generation'],
+        sorted((d['sourceId'], d.get('revisionId') or '', d.get('sha256') or '') for d in scope['documents'])])
+
+
+def apply_publication(path, scope, metadata):
+    """Attach published normative context; stale publications cannot authorize context."""
+    if not path.is_file():
+        return []
+    db = wb.readonly(path)
+    try:
+        row = db.execute('SELECT digest,body FROM publications WHERE scope=? AND snapshot=? AND profile=?',
+            (scope['coverageScopeId'], scope['snapshotId'], scope['profileId'])).fetchone()
+    finally:
+        db.close()
+    if not row:
+        return []
+    publication = json.loads(row[1])
+    if planner.digest(publication) != row[0] or publication.get('scopeBinding') != scope_binding(scope):
+        return [dict(code='REFERENCE_PUBLICATION_STALE')]
+    diagnostics = []
+    for edge in publication['edges']:
+        source = metadata.get(edge['sourceOccurrenceId'])
+        if not source or source['digest'] != edge.get('sourceDigest') or source['version'] != edge.get('sourceRevisionId'):
+            diagnostics.append(dict(code='REFERENCE_SOURCE_STALE', referenceId=edge['referenceId']))
+            continue
+        approved = edge['reviewState'] == 'APPROVED'
+        if approved and (edge['applicabilityState'] == 'FALSE' or edge['relationKind'] in
+                         ('ILLUSTRATES', 'INFORMATIVE_REFERENCE', 'ALIAS_OF')):
+            continue
+        normative = approved and edge['semanticState'] == 'CONFIRMED' and edge['applicabilityState'] == 'TRUE' and \
+            edge['relationKind'] in ('DEFINES', 'CONSTRAINS', 'EXCEPTION_TO', 'OVERRIDES', 'DEPENDS_ON', 'NORMATIVE_REFERENCE')
+        if edge['reviewState'] == 'REJECTED' or (edge['origin'] == 'CANDIDATE' and not approved):
+            continue
+        target = edge['targetCandidates'][0] if normative and edge['resolutionState'] == 'RESOLVED' else None
+        target_id = target and target['occurrenceId']
+        target_meta = metadata.get(target_id) if target_id else None
+        if not target_meta or target_meta['version'] != target['revisionId'] or target_meta['documentId'] != target['documentId']:
+            target_id = 'missing-reference:' + edge['referenceId']
+            diagnostics.append(dict(code='REFERENCE_CONTEXT_UNRESOLVED', referenceId=edge['referenceId']))
+        source['requires'].append(dict(occurrenceId=target_id, reason='REFERENCE_CONTEXT', required=True,
+                                       referenceId=edge['referenceId']))
+    return diagnostics
 
 
 def inventory(root, shard, scope=None):
@@ -68,6 +114,14 @@ def inventory(root, shard, scope=None):
                 edge = rr.make_edge('REF-' + planner.digest([element['occurrenceId'], element['digest'], position, mention])[:24],
                     shard['plan']['scopeId'], element['occurrenceId'], mention, resolved)
                 edge['sourceDigest'] = element['digest']
+                edge['sourceRevisionId'] = document['revisionId']
+                edge['mentionSpan'] = dict(start=mention['start'], end=mention['end'])
+                evidence = 'EVID-' + planner.digest([element['occurrenceId'], element['digest'],
+                                                    mention['start'], mention['end']])[:24]
+                edge['evidenceRefs'] = [evidence]
+                edge['sourceEvidence'] = dict(evidenceId=evidence, occurrenceId=element['occurrenceId'],
+                    revisionId=document['revisionId'], contentHash=element['digest'],
+                    **edge['mentionSpan'], quote=mention['mention'])
                 edges.append(edge)
     return dict(edges=edges, scans=scan, missing=missing, coverage=rr.coverage(edges, source_scan_complete=False),
                 note=('Document scope' if scope is not None else 'Shard scope') +
@@ -158,4 +212,22 @@ def action(root, shard, db, operation, actor, reason, payload):
                '(digest TEXT PRIMARY KEY, body TEXT NOT NULL, actor TEXT NOT NULL, reason TEXT NOT NULL)')
     db.execute('INSERT OR IGNORE INTO reference_inventories VALUES (?,?,?,?)',
                (digest, json.dumps(result, ensure_ascii=False), actor, reason))
-    return dict(digest=digest, edgeCount=len(result['edges']), missing=len(result['missing']))
+    # Publish the reviewed snapshot for subsequent planning across shards.
+    path = check_relative_path(root, '.sael/coverage/references.sqlite3')
+    for suffix in ('-wal', '-shm', '-journal'):
+        check_relative_path(root, '.sael/coverage/references.sqlite3' + suffix)
+    result['scopeBinding'] = scope_binding(scope)
+    publication = sqlite3.connect(path, timeout=30)
+    try:
+        publication.execute('CREATE TABLE IF NOT EXISTS publications '
+            '(scope TEXT, snapshot TEXT, profile TEXT, digest TEXT NOT NULL, body TEXT NOT NULL, '
+            'actor TEXT NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(scope,snapshot,profile))')
+        body = json.dumps(result, ensure_ascii=False)
+        publication.execute('INSERT OR REPLACE INTO publications VALUES (?,?,?,?,?,?,?)',
+            (shard['plan']['scopeId'], shard['plan']['snapshotId'], shard['plan']['profileId'],
+             planner.digest(result), body, actor, reason))
+        publication.commit()
+    finally:
+        publication.close()
+    return dict(digest=digest, publicationDigest=planner.digest(result), edgeCount=len(result['edges']),
+                missing=len(result['missing']))

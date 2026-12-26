@@ -555,6 +555,14 @@ def main():
     try:
         scope = coverage.load_scope(args.scope)
         metadata, diagnostics = source_metadata(scope, identity, args.structures)
+        import reference_workbench
+        publication_path = args.identity_db.parent / 'references.sqlite3'
+        reference_diagnostics = reference_workbench.apply_publication(publication_path, scope, metadata)
+        diagnostics.extend(reference_diagnostics)
+        if any(d['code'] == 'REFERENCE_PUBLICATION_STALE' for d in reference_diagnostics):
+            for occurrence in metadata.values():
+                occurrence['requires'].append(dict(occurrenceId='missing:reference-publication',
+                    reason='REFERENCE_CONTEXT_STALE', required=True))
         missing = sum(e['processingRole'] == 'PRIMARY' and e.get('occurrenceId') not in metadata
                       for e in scope['entries'])
         if missing:

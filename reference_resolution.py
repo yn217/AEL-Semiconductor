@@ -46,11 +46,11 @@ def extract_references(element):
     for kind, ekind, pat in _EXPLICIT:
         for m in pat.finditer(text):
             found.append({"referenceKind": kind, "targetElementKind": ekind, "label": m.group(1),
-                          "mention": m.group(0), "origin": "EXPLICIT"})
+                          "mention": m.group(0), "origin": "EXPLICIT", "start": m.start(), "end": m.end()})
     for kind, word in _IMPLICIT:
-        if word in text:
+        for match in re.finditer(re.escape(word), text):
             found.append({"referenceKind": kind, "targetElementKind": None, "label": word,
-                          "mention": word, "origin": "CANDIDATE"})
+                          "mention": word, "origin": "CANDIDATE", "start": match.start(), "end": match.end()})
     return found
 
 
