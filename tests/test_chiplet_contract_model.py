@@ -32,6 +32,13 @@ def run(records, snapshot="S1", profile="P1"):
 
 
 class ChipletContractTest(unittest.TestCase):
+    def test_typed_facts_reject_invalid_specified_values(self):
+        for index, field, value in ((1, "width", 0), (1, "width", "8"),
+                                    (2, "acceptAllowed", 1), (3, "trainingFsmRef", 9)):
+            records = good()
+            records[index][field] = dict(status="specified", value=value)
+            self.assertIn("schema", [p["code"] for p in run(records)[1]])
+
     def test_valid_records_with_unknown_kept(self):
         accepted, problems = run(good())
         self.assertEqual(problems, [])
