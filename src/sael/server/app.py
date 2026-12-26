@@ -3200,7 +3200,7 @@ class Handler(BaseHTTPRequestHandler):
                 size = 0
             if 0 < size <= 2**20:
                 self.rfile.read(size)
-        self.send(encode(dict(code=str(status),message=message,diagnosticId=secrets.token_hex(8),
+        self.send(encode(dict(code=f"HTTP_{status}",message=message,diagnosticId=secrets.token_hex(8),
                               retryable=status == 409,details={})),status)
 
     def send(self, data, status=200, mime="application/json", asset=None, compressed_data=None, server_timing=None):

@@ -48,10 +48,16 @@ def informative(schema):
 
 
 def success_schema(operation):
-    """The JSON schema of the first documented success response (200, 201 or 202), else None."""
+    """The schema of the first documented success response, including binary downloads."""
     for code in ('200', '201', '202'):
         if code in operation['responses']:
-            return operation['responses'][code].get('content', {}).get('application/json', {}).get('schema')
+            content = operation['responses'][code].get('content', {})
+            if 'application/json' in content:
+                return content['application/json'].get('schema')
+            for mime in ('application/pdf', 'text/csv'):
+                schema = content.get(mime, {}).get('schema', {})
+                if schema.get('type') == 'string' and (schema.get('format') == 'binary' or mime == 'text/csv'):
+                    return schema
     return None
 
 

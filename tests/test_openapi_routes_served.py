@@ -12,6 +12,8 @@ from threading import Thread
 from types import SimpleNamespace
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from urllib.parse import urlencode
+from jsonschema import Draft202012Validator
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -53,6 +55,30 @@ class OpenApiRoutesServed(unittest.TestCase):
                 return response.status, response.read()
         except HTTPError as error:
             return error.code, error.read()
+
+    def test_http_cursor_conflict_and_error_envelope(self):
+        validator = Draft202012Validator(API['components']['schemas']['Error'])
+        base = dict(snapshot=self.model.snapshot_id, profile=self.model.profile, limit='1')
+        def call(params):
+            return self.fetch('/api/v1/patterns?' + urlencode(params))
+        status, body = call(base)
+        self.assertEqual(status, 200, body)
+        cursor = json.loads(body)['nextCursor']
+        self.assertTrue(cursor)
+        self.assertEqual(call(dict(base, cursor=cursor))[0], 200)
+        for params, expected in ((dict(base, cursor=cursor, requirement='REQ-FIFO-002'), 400),
+                                 (dict(base, snapshot='0'*64), 409)):
+            status, raw = call(params)
+            self.assertEqual(status, expected, raw)
+            error = json.loads(raw)
+            validator.validate(error)
+            self.assertEqual(error['code'], f'HTTP_{expected}')
+            self.assertEqual(error['retryable'], expected == 409)
+        with self.assertRaises(HTTPError) as denied:
+            urlopen(self.base + '/api/v1/patterns', timeout=5)
+        error = json.loads(denied.exception.read())
+        validator.validate(error)
+        self.assertEqual(error['code'], 'HTTP_401')
 
     def concrete(self, template):
         path = template.replace('{snapshot}', self.model.snapshot_id).replace('{snapshotId}', self.model.snapshot_id)
