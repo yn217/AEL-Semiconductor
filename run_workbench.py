@@ -123,7 +123,8 @@ def action(root, snapshot, profile, task_id, operation, actor, reason, expected_
     if task['status'] != 'PLANNED':
         raise ValueError('planner task is blocked or superseded')
     if operation in ('combination-preview', 'combination-save', 'combination-approve-preview', 'combination-approve',
-                     'combination-generate', 'combination-page', 'combination-frontier-page', 'combination-graph-groups'):
+                     'combination-generate', 'combination-page', 'combination-frontier-page', 'combination-spec-page',
+                     'combination-graph-groups'):
         import combination_workbench
         from origin_workbench import current_scope
         _, scope = current_scope(root, snapshot, profile, shard['plan']['scopeId'])

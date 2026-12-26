@@ -251,13 +251,19 @@ def evaluate(guard, row):
     raise ValueError('bad guard')
 
 
-def classify_output(requirements, row, target):
+def classify_output(requirements, row, target, _evaluated=None):
     """Requirements: id, guard, effects{target:value}, optional resource, time, priority."""
     matched, unknown = [], []
     for req in requirements:
         if target not in req['effects']:
             continue
-        r = evaluate(req['guard'], row)
+        key = id(req)
+        if _evaluated is not None and key in _evaluated:
+            r = _evaluated[key]
+        else:
+            r = evaluate(req['guard'], row)
+            if _evaluated is not None:
+                _evaluated[key] = r
         if r == TRUE:
             matched.append(req)
         elif r == UNKNOWN:
@@ -300,10 +306,16 @@ def row_state(outputs):
 def evaluate_rows(rows, requirements, targets, constraints=()):
     """constraints: [{'guard','evidenceRef'}]; excluded rows are kept with evidence, never deleted."""
     result = []
+    by_target = {target: [] for target in targets}
+    for req in requirements:
+        for target in req['effects']:
+            if target in by_target:
+                by_target[target].append(req)
     for r in rows:
         a = r['assignments']
         excl = [c['evidenceRef'] for c in constraints if evaluate(c['guard'], a) == FALSE]
-        outs = [classify_output(requirements, a, t) for t in targets]
+        evaluated = {}
+        outs = [classify_output(by_target[t], a, t, evaluated) for t in targets]
         result.append(dict(index=r.get('index'), assignments=a, outputs=outs, rowState=row_state(outs),
                            reachability='UNTESTED', reviewState='PENDING', excludedBy=excl))
     return result

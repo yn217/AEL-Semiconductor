@@ -2,6 +2,7 @@
 import json
 import itertools
 import math
+from collections import Counter
 import sqlite3
 
 import ai_task_planner as planner
@@ -12,6 +13,30 @@ import planner_workbench as wb
 from security_confidentiality import check_relative_path
 
 GENERATOR = 'SEC021-finite-2'
+
+
+def ensure_output_index(db, binding, run):
+    if db.execute('SELECT 1 FROM output_index_runs WHERE binding=? AND run=?', (binding, run)).fetchone():
+        return
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        if not db.execute('SELECT 1 FROM output_index_runs WHERE binding=? AND run=?', (binding, run)).fetchone():
+            counts = Counter()
+            for ordinal, body in db.execute('SELECT ordinal,body FROM rows WHERE binding=? AND run=?', (binding, run)):
+                row = json.loads(body)
+                db.execute('INSERT OR IGNORE INTO row_states VALUES (?,?,?,?)', (binding, run, ordinal, row['rowState']))
+                outputs = row.get('outputs', [])
+                if row['rowState'] == 'NOT_APPLICABLE' or row.get('constraintUnknown'):
+                    counts.update([('NOT_APPLICABLE' if row['rowState'] == 'NOT_APPLICABLE' else 'UNKNOWN')] * len(outputs))
+                else:
+                    counts.update(o['definitionState'] for o in outputs)
+            db.executemany('INSERT OR REPLACE INTO output_counts VALUES (?,?,?,?)',
+                ((binding, run, state, str(count)) for state, count in counts.items()))
+            db.execute('INSERT INTO output_index_runs VALUES (?,?)', (binding, run))
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
 
 
 def _guard(g, domains, depth=0):
@@ -225,6 +250,10 @@ def action(root, scope, operation, actor, reason, payload):
             CREATE TABLE IF NOT EXISTS generation_sets(binding TEXT,run TEXT,body TEXT,PRIMARY KEY(binding,run));
             CREATE TABLE IF NOT EXISTS row_states(binding TEXT,run TEXT,ordinal TEXT,state TEXT,PRIMARY KEY(binding,run,ordinal));
             CREATE INDEX IF NOT EXISTS row_states_filter ON row_states(binding,run,state,length(ordinal),ordinal);
+            CREATE TABLE IF NOT EXISTS outputs(binding TEXT,run TEXT,ordinal TEXT,targetIndex INTEGER,body TEXT,
+                PRIMARY KEY(binding,run,ordinal,targetIndex));
+            CREATE TABLE IF NOT EXISTS output_counts(binding TEXT,run TEXT,state TEXT,count TEXT,PRIMARY KEY(binding,run,state));
+            CREATE TABLE IF NOT EXISTS output_index_runs(binding TEXT,run TEXT,PRIMARY KEY(binding,run));
         ''')
         if operation in ('combination-preview', 'combination-save'):
             spec = prepare(root, scope, payload.get('spec') if operation == 'combination-save' else payload)
@@ -243,6 +272,13 @@ def action(root, scope, operation, actor, reason, payload):
         spec = json.loads(row[0])
         if planner.digest(spec) != digest:
             raise ValueError('specification digest mismatch')
+        if operation == 'combination-spec-page':
+            section, offset, limit = payload.get('section', 'requirements'), payload.get('offset', 0), payload.get('limit', 50)
+            if section not in ('domains', 'requirements', 'constraints', 'evidence') or type(offset) is not int or offset < 0 or \
+                    type(limit) is not int or not 1 <= limit <= 200:
+                raise ValueError('invalid specification page')
+            items = list(spec[section].values()) if section == 'evidence' else spec[section]
+            return dict(section=section, total=len(items), offset=offset, items=items[offset:offset + limit])
         if operation in ('combination-approve-preview', 'combination-approve'):
             if actor == row[1] or spec['unknownDomains']:
                 raise ValueError('independent reviewer and known domains required')
@@ -251,7 +287,9 @@ def action(root, scope, operation, actor, reason, payload):
                 raise ValueError('resource graph changed; specification requires review')
             token = planner.digest([binding, digest, actor, reason, 'APPROVE'])
             if operation == 'combination-approve-preview':
-                return dict(previewDigest=token, spec=spec)
+                return dict(previewDigest=token, specDigest=digest, targets=len(spec['targets']),
+                    counts={k: len(spec[k]) for k in ('domains', 'requirements', 'constraints', 'evidence')},
+                    generationMode=spec['generationPolicy']['mode'])
             if payload.get('previewDigest') != token:
                 raise ValueError('approval preview changed')
             db.execute('INSERT OR IGNORE INTO approvals VALUES (?,?,?,?)', (binding, digest, actor, reason))
@@ -261,6 +299,7 @@ def action(root, scope, operation, actor, reason, payload):
         if operation not in ('combination-generate', 'combination-page', 'combination-frontier-page'):
             raise ValueError('unknown combination operation')
         domains = spec['domains']
+        target_indices = {target: i for i, target in enumerate(spec['targets'])}
         policy = spec['generationPolicy']
         mode = policy['mode']
         graph_current = mode != 'RESOURCE_CONFLICT' or current_graph_digest(root, binding) == policy['graphDigest']
@@ -268,10 +307,12 @@ def action(root, scope, operation, actor, reason, payload):
             raise ValueError('resource graph changed; specification requires review')
         full_product = cc.total_count(domains)
         run = planner.digest([binding, digest, GENERATOR, policy])
+        ensure_output_index(db, binding, run)
         if operation == 'combination-generate':
             size = payload.get('size', 100)
             if type(size) is not int or not 1 <= size <= 1000:
                 raise ValueError('invalid chunk size')
+            size = min(size, max(1, 50000 // len(spec['targets'])))
             db.execute('BEGIN IMMEDIATE')
             try:
                 selected = None
@@ -315,6 +356,7 @@ def action(root, scope, operation, actor, reason, payload):
                         evaluated.append(item)
                 else:
                     evaluated = cc.evaluate_rows(chunk['rows'], reqs, spec['targets'], constraints)
+                output_counts = Counter()
                 for item in evaluated:
                     if mode == 'RESOURCE_CONFLICT':
                         item['resourceId'] = selected['rowContexts'][item['index']]
@@ -329,13 +371,25 @@ def action(root, scope, operation, actor, reason, payload):
                     elif item['constraintUnknown']:
                         item['rowState'] = 'UNKNOWN'
                     item['index'] = str(item['index'])
+                    outputs = item.pop('outputs')
+                    if item['rowState'] == 'NOT_APPLICABLE' or item['constraintUnknown']:
+                        output_counts.update([('NOT_APPLICABLE' if item['rowState'] == 'NOT_APPLICABLE' else 'UNKNOWN')] * len(outputs))
+                    else:
+                        output_counts.update(o['definitionState'] for o in outputs)
                     db.execute('INSERT OR IGNORE INTO rows VALUES (?,?,?,?)', (binding, run, item['index'], json.dumps(item)))
+                    db.executemany('INSERT OR IGNORE INTO outputs VALUES (?,?,?,?,?)',
+                        ((binding, run, item['index'], target_indices[out['target']], json.dumps(out)) for out in outputs))
                     db.execute('INSERT OR IGNORE INTO row_states VALUES (?,?,?,?)', (binding, run, item['index'], item['rowState']))
                 metrics = db.execute('SELECT excluded,unknownConstraints FROM metrics WHERE binding=? AND run=?', (binding, run)).fetchone()
                 excluded, uncertain = (int(metrics[0]), int(metrics[1])) if metrics else (0, 0)
                 excluded += sum(bool(r['excludedBy']) for r in evaluated)
                 uncertain += sum(bool(r['constraintUnknown']) for r in evaluated)
                 db.execute('INSERT OR REPLACE INTO metrics VALUES (?,?,?,?)', (binding, run, str(excluded), str(uncertain)))
+                for state_name, increment in output_counts.items():
+                    old = db.execute('SELECT count FROM output_counts WHERE binding=? AND run=? AND state=?',
+                                     (binding, run, state_name)).fetchone()
+                    db.execute('INSERT OR REPLACE INTO output_counts VALUES (?,?,?,?)',
+                        (binding, run, state_name, str((int(old[0]) if old else 0) + increment)))
                 all_excluded = 'CONSTRAINTS_INCONSISTENT' if mode == 'EXHAUSTIVE' and not any(
                     d['type'] == 'int' for d in domains) else 'ALL_GENERATED_ROWS_EXCLUDED'
                 status = ('FRONTIER_REMAINS' if selected and selected.get('frontier') else
@@ -352,6 +406,11 @@ def action(root, scope, operation, actor, reason, payload):
         if not isinstance(offset, str) or not offset.isdecimal() or type(limit) is not int or not 1 <= limit <= 200:
             raise ValueError('invalid page')
         start = int(offset)
+        target_offset, target_limit = payload.get('targetOffset', 0), payload.get('targetLimit', 32)
+        if type(target_offset) is not int or not 0 <= target_offset < len(spec['targets']) or \
+                type(target_limit) is not int or not 1 <= target_limit <= 100:
+            raise ValueError('invalid target window')
+        target_end = min(target_offset + target_limit, len(spec['targets']))
         selected_row = db.execute('SELECT body FROM generation_sets WHERE binding=? AND run=?', (binding, run)).fetchone()
         selected = json.loads(selected_row[0]) if selected_row else None
         if operation == 'combination-frontier-page':
@@ -377,17 +436,30 @@ def action(root, scope, operation, actor, reason, payload):
         for index in indices:
             item = db.execute('SELECT body FROM rows WHERE binding=? AND run=? AND ordinal=?', (binding, run, str(index))).fetchone()
             if item:
-                page.append(json.loads(item[0]))
+                row = json.loads(item[0])
+                if 'outputs' in row:
+                    window = set(spec['targets'][target_offset:target_end])
+                    row['outputs'] = [o for o in row['outputs'] if o['target'] in window]
+                else:
+                    row['outputs'] = [json.loads(r[0]) for r in db.execute('SELECT body FROM outputs WHERE binding=? AND run=? '
+                        'AND ordinal=? AND targetIndex>=? AND targetIndex<? ORDER BY targetIndex',
+                        (binding, run, str(index), target_offset, target_end))]
+                page.append(row)
         metrics = db.execute('SELECT excluded,unknownConstraints FROM metrics WHERE binding=? AND run=?', (binding, run)).fetchone()
+        output_counts = {state_name: count for state_name, count in db.execute(
+            'SELECT state,count FROM output_counts WHERE binding=? AND run=?', (binding, run))}
         req_ids = {ref for item in page for out in item['outputs'] for ref in
                    out['matchedRequirementRefs'] + out['unresolvedReferences']}
         requirements = {r['id']: r for r in spec['requirements'] if r['id'] in req_ids}
         refs = {ref for r in requirements.values() for ref in r['evidenceRefs'] + (r.get('priorityEvidenceRefs') or [])} | \
                {ref for item in page for ref in item['excludedBy'] + item['constraintUnknown']}
         return dict(runId=run, cursor=state[0], total=state[1], status=state[2], rows=page, graphCurrent=graph_current,
-                    filteredTotal=str(count), domains=[d['id'] for d in domains], targets=spec['targets'],
+                    filteredTotal=str(count), domains=[d['id'] for d in domains], targets=spec['targets'][target_offset:target_end],
+                    targetOffset=target_offset, targetTotal=len(spec['targets']),
                     requirements=requirements, evidence={ref: spec['evidence'][ref] for ref in refs},
                     excluded=metrics[0] if metrics else '0', unknownConstraints=metrics[1] if metrics else '0',
+                    outputDefinitionCounts=output_counts,
+                    evaluatedOutputObligations=str(sum(int(v) for v in output_counts.values())),
                     ignoredInferredRequirements=sum(r['origin'] != 'EXPLICIT' for r in spec['requirements']),
                     mode=mode, fullProduct=str(full_product), generationPolicy=policy,
                     coverageBasis=selected['coverage'] if selected else ('BOUNDARY_REPRESENTATIVES' if
