@@ -177,7 +177,12 @@ def check_citations(model, answer):
     for item in answer['findings']:
         status, span = ('stale_version', None) if stale else _citation_status(model, item, allowed)
         anchor = item.get('anchorId') if isinstance(item, dict) else None
-        results.append(dict(anchorId=anchor, status=status, span=span))
+        result = dict(anchorId=anchor, status=status, span=span)
+        if span is not None:
+            artifact_id = model.records[anchor]['artifact']
+            artifact = model.records.get(artifact_id, {})
+            result.update(artifactId=artifact_id, contentHash=artifact.get('contentHash'))
+        results.append(result)
     counts = {}
     for r in results:
         counts[r['status']] = counts.get(r['status'], 0) + 1

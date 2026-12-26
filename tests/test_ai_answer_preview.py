@@ -99,6 +99,9 @@ class AnswerPreviewTests(unittest.TestCase):
     def test_citation_check_exact_match_is_not_approval(self):
         r = check_citations(self.model, self.answer)
         self.assertEqual(r['citations'][0]['status'], 'exact_match')
+        artifact = self.model.records[self.model.records[self.anchor]['artifact']]
+        self.assertEqual(r['citations'][0]['artifactId'], artifact['id'])
+        self.assertEqual(r['citations'][0]['contentHash'], artifact['contentHash'])
         self.assertTrue(r['allExact'])
         self.assertFalse(r['approved'])
         self.assertFalse(r['truthAssured'])
