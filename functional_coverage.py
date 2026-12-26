@@ -212,6 +212,28 @@ def checkpoint_status(coverage_result, *, expectation_verified=False):
     return "unknown"
 
 
+def navigate(start_id, links, *, snapshot_id, profile):
+    """Return explicit adjacent evidence references in the selected snapshot/profile.
+
+    This read helper never infers links from names or traverses another revision.
+    Links contain fromId, toId, snapshotId and profileId.
+    """
+    if not snapshot_id or not profile:
+        raise ValueError("snapshot and profile are required")
+    neighbors = set()
+    for link in links:
+        if link.get("snapshotId") != snapshot_id or link.get("profileId") != profile:
+            continue
+        source, target = link.get("fromId"), link.get("toId")
+        if not source or not target:
+            continue
+        if source == start_id:
+            neighbors.add(target)
+        if target == start_id:
+            neighbors.add(source)
+    return sorted(neighbors)
+
+
 def plan_gap_candidates(required, definition_bin_ids):
     """Required combinations absent from the covergroup -> candidates (not confirmed).
 

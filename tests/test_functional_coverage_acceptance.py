@@ -150,9 +150,14 @@ class V57AcceptanceTest(unittest.TestCase):
         self.assertEqual([x["reason"] for x in r["rejectedMeasurements"]], ["scope_mismatch"])
         self.assertTrue(all(x["hitCount"] is None for x in r["bins"]))
 
-    @unittest.expectedFailure
     def test_at03_bidirectional_navigation(self):
-        self.assertTrue(hasattr(fc, "navigate"), "source/code/evidence navigation not implemented")
+        links = [dict(fromId=a, toId=b, snapshotId=s, profileId=p) for a, b, s, p in
+                 [("spec", "bin", "S", P), ("bin", "rtl", "S", P),
+                  ("bin", "run", "S", P), ("bin", "other", "old", P),
+                  ("bin", "foreign", "S", "other")]]
+        for endpoint in ("spec", "rtl", "run"):
+            self.assertEqual(fc.navigate(endpoint, links, snapshot_id="S", profile=P), ["bin"])
+        self.assertEqual(fc.navigate("bin", links, snapshot_id="S", profile=P), ["rtl", "run", "spec"])
 
     def test_at04_other_snapshot_profile_not_mixed(self):
         r = agg([b("a"), b("c")], [m("a", 1, digest="old"), m("c", 1, inst="tb.i1")])
