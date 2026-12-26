@@ -53,6 +53,13 @@ class Tests(unittest.TestCase):
         self.assertEqual(r["invalid"][0]["reason"], "invalid-utf8")
         self.assertEqual(r["remainingCount"], 100)
 
+    def test_valid_lines_survive_corruption_without_completion(self):
+        raw = rec(0).encode() + b"\n\xff\n" + rec(1).encode()
+        r = validate_results(raw, ["O0", "O1"], "R1", "D", {"complete": True})
+        self.assertEqual((r["validCount"], r["remainingCount"], r["state"]), (2, 0, "PARTIAL"))
+        self.assertEqual(r["invalid"][0]["line"], 2)
+        self.assertEqual(run([rec(0), rec(0)], {"complete": True}, ["O0"])["state"], "PARTIAL")
+
     def test_resume_remaining_only(self):
         r = run([rec(i) for i in range(60)])
         self.assertEqual(r["remainingCount"], 40)

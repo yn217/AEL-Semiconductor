@@ -29,12 +29,12 @@ def validate_results(raw, expected_ids, source_revision, input_digest, trailer=N
     """raw: bytes of result.jsonl. Raw is never altered; invalid lines are reported, not repaired."""
     expected = set(expected_ids)
     valid, duplicates, invalid, outside = {}, [], [], []
-    try:
-        text = raw.decode("utf-8")
-    except UnicodeDecodeError:
-        text = ""
-        invalid.append({"line": 0, "reason": "invalid-utf8"})
-    for n, line in enumerate(text.splitlines(), 1):
+    for n, raw_line in enumerate(raw.splitlines(), 1):
+        try:
+            line = raw_line.decode("utf-8")
+        except UnicodeDecodeError:
+            invalid.append({"line": n, "reason": "invalid-utf8"})
+            continue
         if not line.strip():
             continue
         try:
@@ -58,9 +58,9 @@ def validate_results(raw, expected_ids, source_revision, input_digest, trailer=N
             valid[oid] = rec
     remaining = sorted(expected - set(valid))
     complete = isinstance(trailer, dict) and trailer.get("complete") is True
-    if not remaining and complete:
+    if not remaining and complete and not (invalid or duplicates or outside):
         state = "COMPLETE"
-    elif valid or remaining:
+    elif valid or remaining or invalid or duplicates or outside:
         state = "PARTIAL"
     else:
         state = "EMPTY"
