@@ -1,6 +1,8 @@
 import {createDiagramPaint,revealDiagramBounds} from '../../rendering/diagram-paint.mjs'
+import {request} from '../../services/connection.mjs'
+import {mountDiagramWaveCandidates} from '../waveform/diagram-wave-candidates.mjs'
 
-export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trigger=null){
+export function setupDiagram(files,snapshot,{requirement,chooseRequirement,openWaveSignal},trigger=null){
   const diagrams=files.filter(f=>f.artifactKind==='diagram'&&/\.svg$/i.test(f.path))
   const button=trigger||document.createElement('button');button.textContent='回路図'
   if(!trigger)document.getElementById('evidence-commands').append(button)
@@ -18,7 +20,8 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trig
   const file=$('file'), canvas=$('canvas'), details=$('details')
   const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e}
   for(const f of diagrams){const opt=node('option',f.path);opt.value=f.id;file.append(opt)}
-  let svg=null, original=null, box=null, mapped=new Set(), byId=new Map(), ticket=0
+  let svg=null, original=null, box=null, mapped=new Set(), byId=new Map(), ticket=0, waveCandidates=null
+  function clearWaveCandidates(){waveCandidates?.dispose();waveCandidates=null}
   let paint=createDiagramPaint(byId)
   const url=params=>'/api/v1/diagram/'+snapshot.snapshotId+'/'+file.value+
     (params?'?'+new URLSearchParams(params):'')
@@ -70,7 +73,7 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trig
   async function highlightRequirement(){
     const id=requirement()
     if(!svg||!id)return
-    const t=++ticket
+    const t=++ticket;clearWaveCandidates()
     try{
       const result=await get({requirement:id})
       if(t!==ticket)return
@@ -80,7 +83,7 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trig
     }catch(e){if(t===ticket)details.textContent=e.message}
   }
   async function selectElement(id){
-    const t=++ticket
+    const t=++ticket;clearWaveCandidates()
     highlight([]);paint.select(id)
     details.textContent='関連を取得中…'
     try{
@@ -100,10 +103,14 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trig
         if(item.unresolvedAnchorIds.length)details.append(node('p','未解決: '+item.unresolvedAnchorIds.join(', ')))
       }
       if(!result.items.length)details.append(node('p','関連付け未登録'))
+      const anchors=result.items.flatMap(item=>item.anchors)
+      if(openWaveSignal&&anchors.some(a=>files.some(f=>f.id===a.artifactId&&f.artifactKind==='rtl'))){
+        waveCandidates=mountDiagramWaveCandidates(details,{request,snapshot,files,anchors,openSignal:openWaveSignal})
+      }
     }catch(e){if(t===ticket)details.textContent=e.message}
   }
   async function load(){
-    const t=++ticket
+    const t=++ticket;clearWaveCandidates()
     svg=null;box=null;byId=new Map();mapped=new Set();paint=createDiagramPaint(byId)
     canvas.replaceChildren();details.replaceChildren()
     if(!file.value){details.textContent='登録済みSVG回路図がありません。';return}
@@ -163,7 +170,7 @@ export function setupDiagram(files,snapshot,{requirement,chooseRequirement},trig
   }
   button.onclick=()=>{panel.show();load()}
   $('close').onclick=()=>panel.close()
-  panel.onclose=()=>{ticket++}
+  panel.onclose=()=>{ticket++;clearWaveCandidates()}
   file.onchange=load
   $('fit').onclick=()=>{if(original){box=[...original];applyBox()}}
   $('in').onclick=()=>zoom(.8)

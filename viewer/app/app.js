@@ -1,5 +1,6 @@
 import {applyGrid,setStatus} from '../components/accessibility.mjs'
 import {bindLazyButton,createLazyFeature} from '../services/lazy-action.mjs'
+import {setupSourceDensity} from '../components/source-density.mjs'
 import {createAnchorResolver} from '../features/spec-rtl/anchor-resolver.mjs'
 import {createRelatedStepQueue} from '../state/related-step-queue.mjs'
 import {setupSpecFiles} from '../features/spec-rtl/spec-files.mjs'
@@ -5513,6 +5514,7 @@ function narrowNavigation(){
 narrowViewport.addEventListener('change',narrowNavigation)
 if(narrowViewport.matches)narrowNavigation()
 const themeKey='sael:theme:'+snapshot.projectId
+setupSourceDensity($('theme').parentElement,{project:snapshot.projectId,profile:snapshot.profileId})
 function applyTheme(light){
   document.body.classList.toggle('light',light)
   $('theme').textContent=light?'☾ ダーク':'☼ ライト'
@@ -5871,7 +5873,8 @@ sourceSearch.setSession(snapshot.session,snapshot.snapshotId)
   setupAntecedentCoverage(files,snapshot)
   const ensureDiagram=evidenceFeature('回路図',async button=>{
   const {setupDiagram}=await import('../features/spec-rtl/diagram.js')
-  return setupDiagram(files,snapshot,{requirement:()=>current?.id,chooseRequirement:async id=>{
+  return setupDiagram(files,snapshot,{requirement:()=>current?.id,
+    openWaveSignal:args=>ensureWaveform().then(view=>view.openSignal(args)),chooseRequirement:async id=>{
     try{
       if(snapshot.windowed&&!loaded.has(id))await fetchWindow(id)
       const record=db.get(id)||known.get(id)

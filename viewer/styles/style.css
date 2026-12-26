@@ -243,6 +243,12 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .interface-row span:first-child{font-weight:500}.port-diff span:last-child{color:#ff8b83}.port-more{grid-column:1/-1;padding:4px 8px}
 .link-pages{display:flex;align-items:center;gap:8px;flex-basis:100%}
 .code{font:13px/1.85 Consolas,monospace;padding:10px 0;tab-size:4}
+body[data-source-size="small"] .code{font-size:12px}
+body[data-source-size="small"] #spec .raw{font-size:13px}
+body[data-source-size="large"] .code{font-size:16px}
+body[data-source-size="large"] #spec .raw{font-size:17px}
+body[data-source-size="xlarge"] .code{font-size:18px}
+body[data-source-size="xlarge"] #spec .raw{font-size:19px}
 /* CSP (default-src 'self') blocks style attributes; codeIndentGuides returns 4..80 in steps of 4. */
 .code .row[data-indent="4"]{--code-indent:4ch}
 .code .row[data-indent="8"]{--code-indent:8ch}

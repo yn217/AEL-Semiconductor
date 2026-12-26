@@ -40,7 +40,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   const renderSignal=createWaveRenderCache()
   const select=$('file'), chosen=new Map()
   const headers={'X-SAEL-Session':snapshot.session||''}
-  let generation=0, current=null, wave=null, rawWave=null, offset=0, search='', cursor=null
+  let generation=0, current=null, wave=null, rawWave=null, offset=0, search='', cursor=null, pendingSignalId=null, pendingSignalName=null
   const slices=new Map()
   let seekGeneration=0, pendingCursor=null
   const activeRequests=new Map(), timers=new Map()
@@ -77,7 +77,11 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
         if(!$('end').dataset.edited)$('end').value=current.end
         updateWindowControls()
         const box=$('signals');box.replaceChildren()
+        let selectedPending=false
         for(const signal of data.signals){
+          if(signal.id===pendingSignalId&&signal.name===pendingSignalName){
+            chosen.set(signal.id,signal);pendingSignalId=null;pendingSignalName=null;selectedPending=true
+          }
           const label=node('label'), check=node('input');check.type='checkbox';check.checked=chosen.has(signal.id)
           check.dataset.signalId=String(signal.id)
           check.onchange=()=>{
@@ -95,6 +99,11 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
         $('status').textContent='時刻単位 '+current.scale+' · 最大 tick '+current.end+
           (runs?' · 登録実行 '+runs:' · 実行証跡の関連なし')+
           (Number(current.skipped)?' · 非対応値 '+current.skipped:'')
+        if(selectedPending)loadWave()
+        else if(pendingSignalId!==null){
+          if(data.nextAfter!=null){offset=data.nextAfter;request({search,after:offset},'signals')}
+          else{pendingSignalId=null;pendingSignalName=null;$('status').textContent='指定された信号は現在の索引にありません。'}
+        }
       }else{
         rawWave=data;wave=projectWaveSlices(data,slices);draw()
         if(pendingCursor!==null){setCursor(pendingCursor);pendingCursor=null}
@@ -162,12 +171,13 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     $('start').value=String(range[0]);$('end').value=String(range[1]);$('end').dataset.edited='yes'
     updateWindowControls();loadWave()
   }
-  function reset(){
+  function reset(initial=null){
     stopPolling();chosen.clear();slices.clear();wave=null;rawWave=null;current=null;cursor=null;pendingCursor=null;offset=0;search=''
-    $('search').value='';$('start').value='0';$('end').value='0';delete $('end').dataset.edited
+    pendingSignalId=initial?.signalId??null;pendingSignalName=initial?.name||null;search=(initial?.name||'').slice(-256)
+    $('search').value=search;$('start').value='0';$('end').value='0';delete $('end').dataset.edited
     $('links').replaceChildren();$('chosen').replaceChildren();draw()
     updateWindowControls()
-    if(select.value)request({},'signals')
+    if(select.value)request(search?{search,after:0}:{},'signals')
     else $('status').textContent='プロファイルに登録済みの VCD がありません。'
   }
   function draw(){
@@ -323,12 +333,12 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     mark.hidden=!cursorGeometry||cursor===null
     if(!mark.hidden)mark.style.transform='translateX('+cursorGeometry.px(cursor)+'px)'
   }
-  function open(fileId){
+  function open(fileId,initial=null){
     if(fileId!==undefined){
       if(!artifacts.some(f=>f.id===fileId))return false
       select.value=fileId
     }
-    panel.show();$('context').textContent=requirement()||'';reset()
+    if(!panel.open)panel.show();$('context').textContent=requirement()||'';reset(initial)
     const box=$('requirement-context'), context=requirementContext()
     box.replaceChildren()
     if(!context){box.append(node('p','要求が選択されていません。'));return}
@@ -350,9 +360,9 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     draw)
   panel.onclose=()=>{resize.reset();stopPolling()}
   window.addEventListener('sael:source-trace',()=>{if(panel.open)panel.close()})
-  select.onchange=reset
+  select.onchange=()=>reset()
   let debounce
-  $('search').oninput=()=>{clearTimeout(debounce);debounce=setTimeout(()=>{
+  $('search').oninput=()=>{pendingSignalId=null;pendingSignalName=null;clearTimeout(debounce);debounce=setTimeout(()=>{
     offset=0;search=$('search').value;request({search,after:offset},'signals')
   },200)}
   $('start').oninput=updateWindowControls
@@ -384,5 +394,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   $('retry').onclick=()=>request({retry:'1'},'signals')
   new ResizeObserver(()=>{if(panel.open)resize.notify()}).observe(canvas.parentElement.parentElement)
   window.addEventListener('resize',()=>{if(panel.open)resize.notify()})
-  return {openFile:fileId=>open(fileId)}
+  return {openFile:fileId=>open(fileId),openSignal:({artifactId,signalId,name})=>{
+    if(!Number.isSafeInteger(signalId)||signalId<1||typeof name!=='string'||!name||name.length>1024)return false
+    return open(artifactId,{signalId,name})
+  }}
 }
