@@ -135,11 +135,14 @@ export function setupInspector(toggle,workspace,{file,openAnchor,openAll,checkSo
     if(open)render();else toggle.focus()
   }
   toggle.onclick=()=>setOpen(panel.hidden)
-  return {update(requirement,impact,jump){
+  return {update(requirement,impact,jump,scope){
     const next=jump?.artifact?jump.id:null
-    if(owner!==requirement.id){
+    const identity=JSON.stringify([scope,requirement.id])
+    if(owner!==identity){
       sourceRequest?.abort();sourceRequest=null;sourceCheck=null;sourceError=''
-      owner=requirement.id;page=0;selected=null
+      if(diffDialog.open)diffDialog.close()
+      diffDialog.replaceChildren()
+      owner=identity;page=0;selected=null
     }
     if(next)selected=next
     const changed=context?.requirement!==requirement||context?.impact!==impact||context?.selected!==selected
