@@ -69,6 +69,8 @@ def effective_result(obligation, run):
     """Result of a run for an obligation; a run on another spec revision is STALE."""
     if obligation["obligationId"] not in (run.get("obligationIds") or []):
         return "NOT_RUN"
+    if validate_manifest(run):
+        return "UNKNOWN"
     result = run.get("result", "NOT_RUN")
     if result == "PASS" and run.get("specRevision") != obligation.get("specRevision"):
         return "STALE"

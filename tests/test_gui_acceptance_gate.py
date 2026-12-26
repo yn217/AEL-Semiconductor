@@ -59,6 +59,13 @@ class GateTest(unittest.TestCase):
         self.assertTrue(gate.coverage(obs, [run(["O1"])])["closable"])
         self.assertFalse(gate.coverage(obs, [run(["O1"])], provisional=True)["closable"])
 
+    def test_invalid_pass_manifest_cannot_close_gate(self):
+        obs = [ob("O1")]
+        cov = gate.coverage(obs, [run(["O1"], logDigest=None)])
+        self.assertEqual(cov["results"]["O1"], "UNKNOWN")
+        self.assertFalse(cov["closable"])
+        self.assertEqual(gate.gate_blockers(obs, cov), ["O1"])
+
     def test_unrun_not_pass_and_minor_not_blocking(self):
         obs = [ob("O1"), ob("O2", "minor")]
         cov = gate.coverage(obs, [])
