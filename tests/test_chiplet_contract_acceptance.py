@@ -12,6 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import chiplet_contract as cc
+import chiplet_view
 from chiplet_exploration import AXES, explore
 
 RECOVERY = {e: dict(inflight="replay", creditReinit=True) for e in cc.EVENTS}
@@ -167,6 +168,15 @@ class AT03(unittest.TestCase):
 
 
 class AT04(unittest.TestCase):
+    def test_ambiguous_evidence_does_not_show_as_a_match(self):
+        logs = chiplet_view.compare_logs([dict(id="A", value=1)],
+                                         [dict(id="A", value=1), dict(id="A", value=2)])
+        self.assertEqual(logs[0]["result"], "unknown")
+        state = chiplet_view.link_state(dict(trainingState="TRAIN", active=True),
+                                        [dict(state="TRAIN", acceptAllowed=True),
+                                         dict(state="TRAIN", acceptAllowed=False)])
+        self.assertEqual(state["acceptAllowed"], "unknown")
+
     def test_gui_integration_and_browser_e2e_exist(self):
         app = (ROOT / "viewer" / "app/app.js").read_text(encoding="utf-8")
         self.assertTrue("chiplet-contract" in app, "viewer/app/app.js does not use the chiplet view (not implemented)")
