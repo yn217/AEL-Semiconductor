@@ -134,6 +134,18 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<div style="display:grid;grid-template-columns:minmax(0,3fr) minmax(12rem,1fr);gap:.5rem">'+
     '<div style="overflow:auto;max-height:24rem"><table><thead data-comb-head></thead><tbody data-comb-rows></tbody></table></div>'+
     '<section><strong>選択行・原文根拠</strong><div data-comb-evidence></div></section></div><pre data-comb-result></pre></details>')
+  dialog.insertAdjacentHTML('beforeend','<details><summary>動作シーケンス探索</summary>'+
+    '<p>表示する波形は生成した刺激候補です。実測波形と到達性は未確認です。</p>'+
+    '<textarea data-seq-spec rows="7" style="width:100%" placeholder="events / observations / rules / policy / evidence"></textarea>'+
+    '<button data-seq-preview>仕様プレビュー</button> <button data-seq-save disabled>保存</button> '+
+    '<input data-seq-digest placeholder="仕様 digest" style="width:24rem"> '+
+    '<button data-seq-approve-preview>承認プレビュー</button> <button data-seq-approve disabled>承認</button> '+
+    '<button data-seq-generate>次のチャンクを生成</button> <input data-seq-offset value="0" inputmode="numeric" style="width:6rem"> '+
+    '<button data-seq-page>一覧</button> <button data-seq-prev>前へ</button> <button data-seq-next>次へ</button> '+
+    '<p data-seq-count role="status"></p><div style="display:grid;grid-template-columns:minmax(10rem,1fr) minmax(0,3fr);gap:.5rem">'+
+    '<div style="max-height:22rem;overflow:auto"><table><thead><tr><th>番号</th><th>観測</th></tr></thead><tbody data-seq-rows></tbody></table></div>'+
+    '<section style="min-width:0"><div data-seq-wave style="overflow:auto"></div><div data-seq-observations></div></section></div>'+
+    '<pre data-seq-result></pre></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
@@ -153,6 +165,83 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const body=await res.json();if(!res.ok)throw Error(body.message||'グラフ処理に失敗しました')
     return body.data
   }
+  let seqSpec=null,seqToken=null,seqApproval=null,seqSelected=null,seqRequest=0
+  const seqDigest=()=> $('[data-seq-digest]').value.trim()
+  function seqRun(selector,fn){$(selector).onclick=async()=>{try{
+    const r=await fn();if(r)$('[data-seq-result]').textContent=JSON.stringify(r,null,2)
+  }catch(e){$('[data-seq-result]').textContent=e.message}}}
+  seqRun('[data-seq-preview]',async()=>{
+    seqSpec=JSON.parse($('[data-seq-spec]').value);const r=await graphRequest('sequence-preview',seqSpec)
+    seqToken=r.previewDigest;$('[data-seq-save]').disabled=false;return r
+  })
+  seqRun('[data-seq-save]',async()=>{
+    const r=await graphRequest('sequence-save',{spec:seqSpec,previewDigest:seqToken})
+    $('[data-seq-digest]').value=r.specDigest;$('[data-seq-save]').disabled=true;return r
+  })
+  seqRun('[data-seq-approve-preview]',async()=>{
+    const r=await graphRequest('sequence-approve-preview',{specDigest:seqDigest()})
+    seqApproval=r.previewDigest;$('[data-seq-approve]').disabled=false;return r
+  })
+  seqRun('[data-seq-approve]',async()=>{
+    const r=await graphRequest('sequence-approve',{specDigest:seqDigest(),previewDigest:seqApproval})
+    $('[data-seq-approve]').disabled=true;return r
+  })
+  async function seqDetail(index){
+    const requestId=++seqRequest
+    const data=await graphRequest('sequence-detail',{specDigest:seqDigest(),index});if(requestId!==seqRequest)return null;seqSelected=index
+    const wave=$('[data-seq-wave]'),obs=$('[data-seq-observations]');wave.replaceChildren();obs.replaceChildren()
+    const seq=data.sequence,groups=new Map()
+    for(const [i,e] of seq.events.entries()){const key=e.clockDomain||'時刻領域不明';if(!groups.has(key))groups.set(key,[]);groups.get(key).push({...e,index:i})}
+    const ns='http://www.w3.org/2000/svg'
+    const svgEl=(tag,attrs,text)=>{const el=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))el.setAttribute(k,String(v));if(text!==undefined)el.textContent=text;return el}
+    let eventRequest=0
+    function evidenceButton(ref,local){const ev=local.evidence[ref];if(!ev)return
+      const b=document.createElement('button');b.textContent=`原文 ${ref}`;b.title=ev.quote
+      b.onclick=()=>{const s=ev.sourceLocator;if(![s?.startLine,s?.startColumn,s?.endLine,s?.endColumn].every(Number.isSafeInteger))return
+        dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:ev.artifactId,hash:ev.sourceHash,span:s}}))};obs.append(b)}
+    async function showEvent(i){const token=++eventRequest
+      try{const local=i===0?data:await graphRequest('sequence-detail',{specDigest:seqDigest(),index,eventIndex:i})
+        if(token!==eventRequest||requestId!==seqRequest)return
+        obs.replaceChildren();const h=document.createElement('strong');h.textContent=`イベント ${i+1} · ${seq.events[i].kind}`;obs.append(h)
+        for(const ref of local.eventEvidence[String(i)]||[])evidenceButton(ref,local)
+        for(const o of local.sequence.observations){const p=document.createElement('p');p.textContent=`${o.target} · ${o.definitionState} · ${o.expectedValue===null?'未定義':JSON.stringify(o.expectedValue)}`;obs.append(p)
+          for(const ref of o.evidenceRefs)evidenceButton(ref,local)
+        }
+        for(const c of local.sequence.orderingChecks||[]){const p=document.createElement('p');p.textContent=`${c.constraintId} · ${c.role} · ${c.status}`;obs.append(p)
+          for(const ref of c.evidenceRefs)evidenceButton(ref,local)}
+      }catch(e){if(token===eventRequest)obs.textContent=e.message}
+    }
+    for(const [domain,events] of groups){const title=document.createElement('p');title.textContent=domain+' · 刺激候補';wave.append(title)
+      const timed=events.filter(e=>e.cycle!==null&&e.cycle!==undefined)
+      if(timed.length){const min=Math.min(...timed.map(e=>e.cycle)),max=Math.max(...timed.map(e=>e.cycle+(e.shape==='PULSE'?e.durationCycles:0)))
+        const svg=svgEl('svg',{width:760,height:Math.max(38,timed.length*26+12),role:'img','aria-label':domain+' 刺激候補'})
+        for(const [lane,e] of timed.entries()){const y=20+lane*26,x=180+(e.cycle-min)/Math.max(1,max-min)*540
+          svg.append(svgEl('text',{x:4,y:y+4,fill:'currentColor','font-size':12},e.kind),svgEl('line',{x1:175,y1:y,x2:740,y2:y,stroke:'currentColor',opacity:.25}))
+          if(e.shape==='PULSE'){const width=Math.max(2,e.durationCycles/Math.max(1,max-min)*540)
+            svg.append(svgEl('rect',{x,y:y-8,width,height:8,fill:'#3985bf',opacity:.65}))}
+          const marker=svgEl('circle',{cx:x,cy:y,r:6,fill:'#3985bf',tabindex:0,role:'button','aria-label':`${e.kind} cycle ${e.cycle}`})
+          marker.addEventListener('click',()=>showEvent(e.index));marker.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();showEvent(e.index)}})
+          svg.append(marker,svgEl('text',{x:Math.min(x+8,705),y:y-5,fill:'currentColor','font-size':10},
+            `${e.cycle}${e.shape==='LEVEL'?' = '+JSON.stringify(e.value):''}`))}wave.append(svg)}
+      for(const e of events.filter(e=>e.cycle===null||e.cycle===undefined)){const b=document.createElement('button');b.textContent=`${e.kind} · 時刻未確定`;b.onclick=()=>showEvent(e.index);wave.append(b)}
+    }
+    if(seq.events.length)showEvent(0)
+    return {sequenceId:seq.sequenceId,details:seq.details,reachability:seq.reachability,orderingChecks:seq.orderingChecks}
+  }
+  function seqRender(r){const body=$('[data-seq-rows]');++seqRequest;body.replaceChildren()
+    if(!r.rows.some(row=>row.index===seqSelected)){$('[data-seq-wave]').replaceChildren();$('[data-seq-observations]').replaceChildren()}
+    for(const row of r.rows){const tr=document.createElement('tr'),a=document.createElement('td'),b=document.createElement('td'),pick=document.createElement('button')
+      pick.textContent=row.index;pick.onclick=()=>seqDetail(row.index).then(v=>{$('[data-seq-result]').textContent=JSON.stringify(v,null,2)}).catch(e=>{$('[data-seq-result]').textContent=e.message})
+      a.append(pick);b.textContent=JSON.stringify(row.observationCounts);tr.append(a,b);body.append(tr)
+      if(seqSelected===row.index)pick.click()}
+    $('[data-seq-count]').textContent=`${r.status} · ${r.cursor} / ${r.total??'未知'} · 到達性 ${r.reachability}`
+    return {runId:r.runId,frontier:r.frontier,observationCounts:r.observationCounts}
+  }
+  async function seqPage(){return seqRender(await graphRequest('sequence-page',{specDigest:seqDigest(),offset:$('[data-seq-offset]').value}))}
+  seqRun('[data-seq-generate]',async()=>{const r=await graphRequest('sequence-generate',{specDigest:seqDigest(),size:50});$('[data-seq-offset]').value='0';return seqRender(r)})
+  seqRun('[data-seq-page]',seqPage)
+  function seqMove(n){const el=$('[data-seq-offset]');let v=BigInt(el.value||'0')+BigInt(n);el.value=String(v<0n?0n:v);return seqPage()}
+  seqRun('[data-seq-prev]',()=>seqMove(-20));seqRun('[data-seq-next]',()=>seqMove(20))
   let combSpec=null,combToken=null,combDigest=null,combApproval=null,combSelected=null,combTargetOffset=0
   const currentCombDigest=()=> $('[data-comb-digest]').value.trim()
   function combRun(selector,fn){$(selector).onclick=async()=>{try{

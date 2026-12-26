@@ -58,10 +58,8 @@ def _guard(g, domains, depth=0):
     raise ValueError('unknown guard variable or value')
 
 
-def prepare(root, scope, spec):
-    if not isinstance(spec, dict):
-        raise ValueError('invalid combination specification')
-    evidence = graph_workbench._prepare(root, scope, dict(nodes=[], edges=[], evidence=spec.get('evidence', [])))['evidence']
+def bound_evidence(root, scope, items):
+    evidence = graph_workbench._prepare(root, scope, dict(nodes=[], edges=[], evidence=items))['evidence']
     identity = wb.readonly(check_relative_path(root, '.sael/coverage/identity.sqlite3'))
     try:
         docs = {(d['sourceId'], d.get('revisionId')): d for d in scope['documents']}
@@ -74,6 +72,13 @@ def prepare(root, scope, spec):
             ev.update(artifactId=doc['sourceId'], revisionId=doc.get('revisionId'), sourceHash=doc.get('sha256'))
     finally:
         identity.close()
+    return evidence
+
+
+def prepare(root, scope, spec):
+    if not isinstance(spec, dict):
+        raise ValueError('invalid combination specification')
+    evidence = bound_evidence(root, scope, spec.get('evidence', []))
     domains, values, unknown, domain_context = spec.get('domains'), {}, [], {}
     if not isinstance(domains, list) or not 1 <= len(domains) <= 512:
         raise ValueError('invalid domains')
