@@ -21,6 +21,1408 @@
     }
   ],
   "paths": {
+    "/api/v1/decision-tables": {
+      "get": {
+        "operationId": "listCombinationTables",
+        "description": "Canonical M2 records are preferred. If none are registered, legacy preview data is returned with COMB-PREVIEW-SOURCE diagnostics.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]+$"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/Comb_decisionTable"
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "id"
+                            ],
+                            "not": {
+                              "required": [
+                                "kind"
+                              ]
+                            },
+                            "additionalProperties": true
+                          }
+                        ]
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data",
+                    "diagnostics",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/decision-tables/{id}/cases": {
+      "get": {
+        "operationId": "listCombinationCases",
+        "description": "Canonical M2 records are preferred. If none are registered, legacy preview data is returned with COMB-PREVIEW-SOURCE diagnostics.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]*$"
+            }
+          },
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "defined",
+                "undefined",
+                "unknown",
+                "conflict",
+                "needs_review"
+              ]
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "ordinal",
+                "id"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]+$"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CombDecisionPage"
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data",
+                    "diagnostics",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/decision-tables/{id}/cases/{caseId}": {
+      "get": {
+        "operationId": "getCombinationCase",
+        "description": "Canonical M2 records are preferred. If none are registered, legacy preview data is returned with COMB-PREVIEW-SOURCE diagnostics.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]*$"
+            }
+          },
+          {
+            "name": "caseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]+$"
+                    },
+                    "data": {
+                  "type": "object",
+                  "properties": {
+                    "tableId": {
+                      "$ref": "#/components/schemas/Comb_id"
+                    },
+                    "ordinal": {
+                      "type": "string",
+                      "pattern": "^(0|[1-9][0-9]*)$"
+                    },
+                    "case": {
+                      "$ref": "#/components/schemas/Comb_caseEvaluation"
+                    },
+                    "anchors": {
+                      "type": "object"
+                    },
+                    "relatedLinks": {
+                      "type": "object"
+                    },
+                    "previewDigest": {
+                      "$ref": "#/components/schemas/Comb_hash"
+                    }
+                  },
+                  "required": [
+                    "tableId",
+                    "ordinal",
+                    "case",
+                    "anchors",
+                    "relatedLinks",
+                    "previewDigest"
+                  ],
+                  "additionalProperties": false
+                },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data",
+                    "diagnostics",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/operations": {
+      "get": {
+        "operationId": "listCombinationOperations",
+        "description": "Canonical M2 records are preferred. If none are registered, legacy preview data is returned with COMB-PREVIEW-SOURCE diagnostics.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]+$"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/Comb_operation"
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "id"
+                            ],
+                            "not": {
+                              "required": [
+                                "kind"
+                              ]
+                            },
+                            "additionalProperties": true
+                          }
+                        ]
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data",
+                    "diagnostics",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/interaction-cases": {
+      "get": {
+        "operationId": "listInteractionCases",
+        "description": "Canonical M2 records are preferred. If none are registered, legacy preview data is returned with COMB-PREVIEW-SOURCE diagnostics.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          },
+          {
+            "name": "operationA",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]*$"
+            }
+          },
+          {
+            "name": "operationB",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]*$"
+            }
+          },
+          {
+            "name": "relationKind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "same_edge",
+                "before",
+                "during",
+                "overlap",
+                "interrupted_by"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]+$"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "$ref": "#/components/schemas/Comb_interaction"
+                          },
+                          {
+                            "type": "object",
+                            "required": [
+                              "id"
+                            ],
+                            "not": {
+                              "required": [
+                                "kind"
+                              ]
+                            },
+                            "additionalProperties": true
+                          }
+                        ]
+                      }
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data",
+                    "diagnostics",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/interaction-cases/{id}": {
+      "get": {
+        "operationId": "getInteractionCase",
+        "description": "Canonical M2 records are preferred. If none are registered, legacy preview data is returned with COMB-PREVIEW-SOURCE diagnostics.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]*$"
+            }
+          },
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]+$"
+                    },
+                    "data": {
+                      "oneOf": [
+                        {
+                          "$ref": "#/components/schemas/Comb_interaction"
+                        },
+                        {
+                          "type": "object",
+                          "required": [
+                            "id"
+                          ],
+                          "not": {
+                            "required": [
+                              "kind"
+                            ]
+                          },
+                          "additionalProperties": true
+                        }
+                      ]
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data",
+                    "diagnostics",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/interaction-matrix": {
+      "get": {
+        "operationId": "getInteractionMatrix",
+        "description": "Canonical M2 records are preferred. If none are registered, legacy preview data is returned with COMB-PREVIEW-SOURCE diagnostics.",
+        "parameters": [
+          {
+            "name": "snapshot",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "profile",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]+$"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "default": 100
+            }
+          },
+          {
+            "name": "relationKind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "same_edge",
+                "before",
+                "during",
+                "overlap",
+                "interrupted_by"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "snapshotId": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "profileId": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]+$"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/CombMatrixPage"
+                    },
+                    "diagnostics": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/Diagnostic"
+                      }
+                    },
+                    "nextCursor": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "snapshotId",
+                    "profileId",
+                    "data",
+                    "diagnostics",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Error response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/projects": {
       "post": {
         "operationId": "selectRegisteredProject",
@@ -20693,6 +22095,1505 @@
       }
     },
     "schemas": {
+      "CombDecisionPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_caseEvaluation"
+            }
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]*)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "complete": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "complete"
+        ],
+        "additionalProperties": false
+      },
+      "CombMatrixCell": {
+        "type": "object",
+        "properties": {
+          "operationA": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_-]*$"
+          },
+          "operationB": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_-]*$"
+          },
+          "caseCount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "undefinedCount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "conflictCount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "unknownCount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "unplannedCount": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          }
+        },
+        "required": [
+          "operationA",
+          "operationB",
+          "caseCount",
+          "undefinedCount",
+          "conflictCount",
+          "unknownCount",
+          "unplannedCount"
+        ],
+        "additionalProperties": false
+      },
+      "CombMatrixPage": {
+        "type": "object",
+        "properties": {
+          "operationIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_-]*$"
+            }
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CombMatrixCell"
+            }
+          },
+          "uniqueCaseCount": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]*)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "totalCells": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(0|[1-9][0-9]*)$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "complete": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "operationIds",
+          "cells",
+          "uniqueCaseCount",
+          "totalCells",
+          "complete"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_axis": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "observable": {
+            "$ref": "#/components/schemas/Comb_location"
+          },
+          "domainRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/Comb_phase"
+          },
+          "partitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_partition"
+            },
+            "minItems": 1
+          },
+          "partitionBasis": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceAnchorRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "observable",
+          "domainRef",
+          "phase",
+          "partitions",
+          "partitionBasis",
+          "sourceAnchorRefs"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_caseEvaluation": {
+        "type": "object",
+        "properties": {
+          "ordinal": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)$"
+          },
+          "id": {
+            "type": "string",
+            "pattern": "^DC-[A-F0-9]{64}$"
+          },
+          "tableRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "snapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "profileId": {
+            "$ref": "#/components/schemas/Comb_profile"
+          },
+          "selections": {
+            "type": "object",
+            "propertyNames": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Comb_id"
+            }
+          },
+          "applicability": {
+            "enum": [
+              "applicable",
+              "excluded",
+              "unknown"
+            ]
+          },
+          "reachability": {
+            "enum": [
+              "reachable",
+              "unreachable",
+              "unknown"
+            ]
+          },
+          "stimulusLegality": {
+            "enum": [
+              "allowed",
+              "forbidden",
+              "unknown"
+            ]
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "outputId": {
+                  "$ref": "#/components/schemas/Comb_id"
+                },
+                "gapKind": {
+                  "enum": ["spec_missing", "evidence_unconfirmed", "conflict", null]
+                },
+                "unverifiedRuleIds": {
+                  "type": "array",
+                  "items": {"$ref": "#/components/schemas/Comb_id"},
+                  "uniqueItems": true
+                },
+                "matchedRuleIds": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Comb_id"
+                  },
+                  "minItems": 0,
+                  "uniqueItems": true
+                },
+                "specificationState": {
+                  "enum": [
+                    "defined",
+                    "undefined",
+                    "unknown",
+                    "conflict",
+                    "needs_review"
+                  ]
+                },
+                "expectationCandidates": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Comb_expectation"
+                  },
+                  "minItems": 0
+                },
+                "obligationRefs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Comb_id"
+                  },
+                  "minItems": 0,
+                  "uniqueItems": true
+                },
+                "traceRefs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Comb_id"
+                  },
+                  "minItems": 0,
+                  "uniqueItems": true
+                },
+                "evidenceRefs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Comb_id"
+                  },
+                  "minItems": 0,
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "outputId",
+                "matchedRuleIds",
+                "specificationState",
+                "expectationCandidates",
+                "obligationRefs",
+                "traceRefs",
+                "evidenceRefs"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1
+          },
+          "evaluationDigest": {
+            "$ref": "#/components/schemas/Comb_hash"
+          }
+        },
+        "required": [
+          "id",
+          "tableRef",
+          "snapshotId",
+          "profileId",
+          "selections",
+          "applicability",
+          "reachability",
+          "stimulusLegality",
+          "cells",
+          "evaluationDigest"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_caseExpectation": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "stepRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "observable": {
+            "$ref": "#/components/schemas/Comb_location"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/Comb_phase"
+          },
+          "expectation": {
+            "$ref": "#/components/schemas/Comb_expectation"
+          },
+          "obligationRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "stepRef",
+          "observable",
+          "phase",
+          "expectation",
+          "obligationRefs"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_condition": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "observable": {
+            "$ref": "#/components/schemas/Comb_location"
+          },
+          "phase": {
+            "const": "pre"
+          },
+          "domainRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "predicateText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceAnchorRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "observable",
+          "phase",
+          "domainRef",
+          "predicateText",
+          "sourceAnchorRefs"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_decisionTable": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          },
+          "kind": {
+            "const": "DecisionTable"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "lifecycle": {
+            "enum": [
+              "draft",
+              "reviewed",
+              "approved",
+              "deprecated"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1
+          },
+          "profileId": {
+            "$ref": "#/components/schemas/Comb_profile"
+          },
+          "baseSnapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceAnchorRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "componentRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "instancePath": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "axes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_axis"
+            },
+            "minItems": 1
+          },
+          "outputs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_output"
+            },
+            "minItems": 1
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_rule"
+            },
+            "minItems": 0
+          },
+          "domainConstraints": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "$ref": "#/components/schemas/Comb_id"
+                },
+                "text": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "sourceAnchorRefs": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Comb_id"
+                  },
+                  "minItems": 0,
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "id",
+                "text",
+                "sourceAnchorRefs"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 0
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "kind",
+          "id",
+          "title",
+          "revision",
+          "lifecycle",
+          "owner",
+          "profileId",
+          "baseSnapshotId",
+          "sourceAnchorRefs",
+          "componentRef",
+          "instancePath",
+          "axes",
+          "outputs",
+          "rules",
+          "domainConstraints"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_expectation": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "literal"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Comb_literal"
+              },
+              "sourceAnchorRefs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Comb_id"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "kind",
+              "value",
+              "sourceAnchorRefs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "expression"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sourceAnchorRefs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Comb_id"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "kind",
+              "text",
+              "sourceAnchorRefs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "hold"
+              },
+              "sourceAnchorRefs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Comb_id"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "kind",
+              "sourceAnchorRefs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "dont_care"
+              },
+              "sourceAnchorRefs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Comb_id"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "kind",
+              "sourceAnchorRefs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "undefined"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sourceAnchorRefs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Comb_id"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "kind",
+              "reason",
+              "sourceAnchorRefs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "unknown"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "sourceAnchorRefs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Comb_id"
+                },
+                "minItems": 0,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "kind",
+              "reason",
+              "sourceAnchorRefs"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Comb_hash": {
+        "type": "string",
+        "pattern": "^[a-f0-9]{64}$"
+      },
+      "Comb_id": {
+        "type": "string",
+        "pattern": "^[A-Z][A-Z0-9_-]*$"
+      },
+      "Comb_interaction": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          },
+          "kind": {
+            "const": "InteractionCase"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "lifecycle": {
+            "enum": [
+              "draft",
+              "reviewed",
+              "approved",
+              "deprecated"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1
+          },
+          "profileId": {
+            "$ref": "#/components/schemas/Comb_profile"
+          },
+          "baseSnapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceAnchorRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "componentRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "instancePath": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "domainRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "occurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_occurrence"
+            },
+            "minItems": 2
+          },
+          "relations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_temporalRelation"
+            },
+            "minItems": 1
+          },
+          "resourceRelations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_resourceRelation"
+            },
+            "minItems": 0
+          },
+          "initialConditions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_condition"
+            },
+            "minItems": 0
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_step"
+            },
+            "minItems": 1
+          },
+          "expectations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_caseExpectation"
+            },
+            "minItems": 1
+          },
+          "resourceBindings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_resourceBinding"
+            },
+            "minItems": 0
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "kind",
+          "id",
+          "title",
+          "revision",
+          "lifecycle",
+          "owner",
+          "profileId",
+          "baseSnapshotId",
+          "sourceAnchorRefs",
+          "componentRef",
+          "instancePath",
+          "domainRef",
+          "occurrences",
+          "relations",
+          "resourceRelations",
+          "initialConditions",
+          "steps",
+          "expectations",
+          "resourceBindings"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_literal": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "bool"
+              },
+              "value": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "integer"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^(0|-?[1-9][0-9]*)$"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "bits"
+              },
+              "value": {
+                "type": "string",
+                "pattern": "^[01xz]+$"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "const": "text"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "value"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "Comb_location": {
+        "type": "object",
+        "properties": {
+          "instancePath": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "componentRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "symbol": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "instancePath",
+          "componentRef",
+          "symbol"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_occurrence": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "operationId": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "phaseId": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "transactionLabel": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "resourceLabels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "stepRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          }
+        },
+        "required": [
+          "id",
+          "operationId",
+          "phaseId",
+          "transactionLabel",
+          "resourceLabels",
+          "stepRef"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_operation": {
+        "type": "object",
+        "properties": {
+          "schemaVersion": {
+            "const": 1
+          },
+          "kind": {
+            "const": "OperationDefinition"
+          },
+          "id": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          },
+          "lifecycle": {
+            "enum": [
+              "draft",
+              "reviewed",
+              "approved",
+              "deprecated"
+            ]
+          },
+          "owner": {
+            "type": "string",
+            "minLength": 1
+          },
+          "profileId": {
+            "$ref": "#/components/schemas/Comb_profile"
+          },
+          "baseSnapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceAnchorRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "componentRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "instancePath": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "resourceRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "phases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_operationPhase"
+            },
+            "minItems": 1
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "kind",
+          "id",
+          "title",
+          "revision",
+          "lifecycle",
+          "owner",
+          "profileId",
+          "baseSnapshotId",
+          "sourceAnchorRefs",
+          "componentRef",
+          "instancePath",
+          "resourceRefs",
+          "phases"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_operationPhase": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "kind": {
+            "enum": [
+              "request",
+              "accept",
+              "start",
+              "in_progress",
+              "complete",
+              "abort"
+            ]
+          },
+          "domainRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "samplingPhase": {
+            "$ref": "#/components/schemas/Comb_phase"
+          },
+          "conditionText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceAnchorRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "domainRef",
+          "samplingPhase",
+          "conditionText",
+          "sourceAnchorRefs"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_output": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "observable": {
+            "$ref": "#/components/schemas/Comb_location"
+          },
+          "domainRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "phase": {
+            "$ref": "#/components/schemas/Comb_phase"
+          },
+          "valueDomain": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceAnchorRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "observable",
+          "domainRef",
+          "phase",
+          "valueDomain",
+          "sourceAnchorRefs"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_partition": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "predicateText": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceAnchorRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "predicateText",
+          "sourceAnchorRefs"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_phase": {
+        "enum": [
+          "pre",
+          "sample",
+          "post"
+        ]
+      },
+      "Comb_profile": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_.-]+$"
+      },
+      "Comb_resourceBinding": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "resourceRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "coordinates": {
+            "type": "object",
+            "propertyNames": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "required": [
+          "label",
+          "resourceRef",
+          "coordinates"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_resourceRelation": {
+        "type": "object",
+        "properties": {
+          "leftLabel": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "rightLabel": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "kind": {
+            "enum": [
+              "same",
+              "distinct",
+              "unknown"
+            ]
+          },
+          "sourceAnchorRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "leftLabel",
+          "rightLabel",
+          "kind",
+          "sourceAnchorRefs"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_rule": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "selector": {
+            "type": "object",
+            "propertyNames": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Comb_id"
+              },
+              "minItems": 1,
+              "uniqueItems": true
+            }
+          },
+          "expectations": {
+            "type": "object",
+            "propertyNames": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Comb_expectation"
+            },
+            "minProperties": 1
+          },
+          "priority": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": -2147483648,
+                "maximum": 2147483647
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "priorityAnchorRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          },
+          "sourceAnchorRefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_id"
+            },
+            "minItems": 0,
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "id",
+          "selector",
+          "expectations",
+          "priority",
+          "priorityAnchorRefs",
+          "sourceAnchorRefs"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_step": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "edge": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "domainRef": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "stimuli": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Comb_stimulus"
+            },
+            "minItems": 0
+          }
+        },
+        "required": [
+          "id",
+          "edge",
+          "domainRef",
+          "stimuli"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_stimulus": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Comb_id"
+          },
+          "observable": {
+            "$ref": "#/components/schemas/Comb_location"
+          },
+          "phase": {
+            "enum": [
+              "pre",
+              "sample"
+            ]
+          },
+          "value": {
+            "$ref": "#/components/schemas/Comb_literal"
+          }
+        },
+        "required": [
+          "id",
+          "observable",
+          "phase",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "Comb_temporalRelation": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "same_edge"
+              },
+              "from": {
+                "$ref": "#/components/schemas/Comb_id"
+              },
+              "to": {
+                "$ref": "#/components/schemas/Comb_id"
+              },
+              "domainRef": {
+                "$ref": "#/components/schemas/Comb_id"
+              },
+              "minOffset": {
+                "const": 0
+              },
+              "maxOffset": {
+                "const": 0
+              },
+              "sourceAnchorRefs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Comb_id"
+                },
+                "minItems": 0,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "kind",
+              "from",
+              "to",
+              "domainRef",
+              "minOffset",
+              "maxOffset",
+              "sourceAnchorRefs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "before"
+              },
+              "from": {
+                "$ref": "#/components/schemas/Comb_id"
+              },
+              "to": {
+                "$ref": "#/components/schemas/Comb_id"
+              },
+              "domainRef": {
+                "$ref": "#/components/schemas/Comb_id"
+              },
+              "minOffset": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "maxOffset": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "sourceAnchorRefs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Comb_id"
+                },
+                "minItems": 0,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "kind",
+              "from",
+              "to",
+              "domainRef",
+              "minOffset",
+              "maxOffset",
+              "sourceAnchorRefs"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "during",
+                  "overlap",
+                  "interrupted_by"
+                ]
+              },
+              "from": {
+                "$ref": "#/components/schemas/Comb_id"
+              },
+              "to": {
+                "$ref": "#/components/schemas/Comb_id"
+              },
+              "fromEnd": {
+                "$ref": "#/components/schemas/Comb_id"
+              },
+              "toEnd": {
+                "$ref": "#/components/schemas/Comb_id"
+              },
+              "domainRef": {
+                "$ref": "#/components/schemas/Comb_id"
+              },
+              "sourceAnchorRefs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Comb_id"
+                },
+                "minItems": 0,
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "kind",
+              "from",
+              "to",
+              "fromEnd",
+              "toEnd",
+              "domainRef",
+              "sourceAnchorRefs"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
       "GapId": {"type": "string", "pattern": "^[A-Z][A-Z0-9_-]*$"},
       "GapProfileId": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
       "GapHash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},

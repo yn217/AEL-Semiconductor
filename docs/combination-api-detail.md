@@ -25,3 +25,10 @@
 
 ## v0.27 機械契約候補
 [API・永続化・通信契約](combination-api-storage-contract.md) を追加。候補OpenAPIでは /gaps/{id} と /combination/proposals を追加し、GapActionは承認前draft、一覧のdata/envelopeを明示。旧表は経緯として残す。正式APIは未変更。
+## 正規読取経路
+
+`contracts/api/openapi.json` に決定表、ケース、操作、動作ケース、行列の
+読取経路を登録した。対象 profile の正規レコードがある場合はそれを優先する。
+正規レコードがない場合の旧プレビューは `COMB-PREVIEW-SOURCE` 診断で識別する。
+カーソルは snapshot、profile、フィルタ、索引世代に結び付く。
+行列の未計画件数は未評価であり、診断に明示する。

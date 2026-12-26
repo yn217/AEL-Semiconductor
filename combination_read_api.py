@@ -102,6 +102,14 @@ def _preview_table(view):
 
 
 def _tables(view, params):
+    import canonical_combination_read as canonical
+    tables = canonical.records(view.model, "DecisionTable")
+    if tables:
+        from model_loader import digest
+        generation = digest([tables, view.model.snapshot_id, view.model.reviews])
+        query = _Query(view, "tables", {}, params, generation)
+        ids, token = _page_by_key(query, sorted(tables))
+        return [tables[key] for key in ids], token
     table, preview, digest = _preview_table(view)
     query = _Query(view, "tables", {}, params, digest)
     ids, token = _page_by_key(query, [table["id"]])
@@ -113,14 +121,37 @@ def _tables(view, params):
 
 
 def _require_table(view, table_id):
+    import canonical_combination_read as canonical
+    if canonical.records(view.model, "DecisionTable"):
+        result = canonical.table(view.model, table_id)
+        if result is None:
+            raise Error(404, "Unknown decision table")
+        return result
     table, preview, digest = _preview_table(view)
     if table["id"] != table_id:
         raise Error(404, "Unknown decision table")
     return table, preview, digest
 
 
+def _decision_page(view, table, preview, generation, start, size):
+    import canonical_combination_read as canonical
+    if table["id"] not in canonical.records(view.model, "DecisionTable"):
+        from combination_preview import decision_page
+        return decision_page(view.model, start, size)
+    from combination_preview import related_links
+    page = preview.page(start, size)
+    from model_loader import digest
+    for row in page["rows"]:
+        row.update(tableRef=table["id"], snapshotId=view.snapshot, profileId=view.model.profile)
+        row["evaluationDigest"] = digest([generation, row])
+    ids = {a for row in page["rows"] for cell in row["cells"]
+           for value in cell["expectationCandidates"] for a in value["sourceAnchorRefs"]}
+    anchors = {a: dict(artifact=view.model.records[a]["artifact"], span=view.model.anchor_spans[a])
+               for a in ids if a in view.model.resolved and a in view.model.anchor_spans}
+    return dict(page, anchors=anchors, relatedLinks=related_links(view.model, anchors), previewDigest=generation)
+
+
 def _cases(view, table_id, params):
-    from combination_preview import decision_page
     table, preview, digest = _require_table(view, table_id)
     sort = params.get("sort", "ordinal")
     if sort != "ordinal":
@@ -135,7 +166,7 @@ def _cases(view, table_id, params):
     items, scanned, diagnostics = [], 0, []
     while len(items) < query.limit and ordinal < preview.total and scanned < SCAN_BUDGET:
         size = min(100, SCAN_BUDGET - scanned, preview.total - ordinal)
-        page = decision_page(view.model, ordinal, size)
+        page = _decision_page(view, table, preview, digest, ordinal, size)
         if page["previewDigest"] != digest:
             raise Error(409, "Index generation changed; restart from the first page")
         for index, row in enumerate(page["rows"]):
@@ -174,12 +205,11 @@ def _case_ordinals(view, preview, table, digest):
 
 
 def _case(view, table_id, case_id):
-    from combination_preview import decision_page
     table, preview, digest = _require_table(view, table_id)
     ordinal = _case_ordinals(view, preview, table, digest).get(case_id)
     if ordinal is None:
         raise Error(404, "Unknown decision case")
-    page = decision_page(view.model, ordinal, 1)
+    page = _decision_page(view, table, preview, digest, ordinal, 1)
     if page["previewDigest"] != digest:
         raise Error(409, "Index generation changed; reload")
     return dict(tableId=table_id, ordinal=str(ordinal), case=page["rows"][0], anchors=page["anchors"],
@@ -187,6 +217,14 @@ def _case(view, table_id, case_id):
 
 
 def _interaction(view):
+    import canonical_combination_read as canonical
+    cached = getattr(view, "_canonical_interactions", None)
+    if cached is None:
+        cached = canonical.interactions(view.model)
+        if cached is not None:
+            view._canonical_interactions = cached
+    if cached is not None:
+        return cached
     from interaction_preview import load_interaction
     data, cases, pairs, digest, indexes = load_interaction(view.model, indexed=True)
     return data, cases, pairs, digest, indexes
@@ -196,7 +234,7 @@ def _operations(view, params):
     data, _, _, digest, _ = _interaction(view)
     query = _Query(view, "operations", {}, params, digest)
     keys, token = _page_by_key(query, sorted(data["operations"]))
-    return [dict(id=key, **data["operations"][key]) for key in keys], token
+    return [dict(data["operations"][key], id=key) for key in keys], token
 
 
 def _interactions(view, params):
@@ -236,20 +274,26 @@ def _matrix(view, params):
     if kind not in RELATIONS:
         raise Error(400, "relationKind is required")
     query = _Query(view, "matrix", dict(kind=kind), params, digest)
-    gaps = _gap_index(view.model, cases, pairs, digest)[0]
+    if data.get("canonical"):
+        from canonical_combination_read import gap_codes
+        gaps = {key: gap_codes(case, view.model.resolved) for key, case in cases.items()}
+    else:
+        gaps = _gap_index(view.model, cases, pairs, digest)[0]
     cells = sorted((left, right) for k, left, right in pairs if k == kind)
     unique = {case for left, right in cells for case in pairs[(kind, left, right)]}
     keys, token = _page_by_key(query, [list(cell) for cell in cells])
     page = []
     for left, right in keys:
         ids = pairs[(kind, left, right)]
-        groups = [{GAP_GROUPS.get(code) for code in gaps[case]} for case in ids]
+        groups = [{GAP_GROUPS.get(code, code) for code in gaps[case]} for case in ids]
         page.append(dict(operationA=left, operationB=right, caseCount=str(len(ids)),
                          undefinedCount=str(sum("undefined" in g for g in groups)),
                          conflictCount=str(sum("conflict" in g for g in groups)),
-                         unknownCount="0", unplannedCount="0"))
+                         unknownCount=str(sum("unknown" in g for g in groups)) if data.get("canonical") else "0",
+                         unplannedCount="0"))
     diagnostics = [dict(ruleId="COMB-MATRIX-UNDERIVED", severity="info", blocking=False,
-                        message="unknownCount and unplannedCount are not derived by the preview and stay 0")]
+                        message=("Unplanned count is not assessed" if data.get("canonical") else
+                                 "unknownCount and unplannedCount are not derived by the preview and stay 0"))]
     return dict(operationIds=indexes.operations, cells=page, uniqueCaseCount=str(len(unique)),
                 totalCells=str(len(cells)), complete=token is None), token, diagnostics
 
@@ -291,6 +335,11 @@ def get(view, path, params):
             raise Error(503, "Combination preview is not indexed")
         except (ValueError, KeyError, TypeError):
             raise Error(422, "Combination preview is invalid")
+        import canonical_combination_read as canonical
+        kinds = ("DecisionTable",) if name in ("tables", "cases", "case") else ("OperationDefinition", "InteractionCase")
+        if not any(canonical.records(view.model, kind) for kind in kinds):
+            diagnostics.append(dict(ruleId="COMB-PREVIEW-SOURCE", severity="info", blocking=False,
+                                    message="Legacy preview source; canonical records are not registered"))
         return 200, dict(snapshotId=view.snapshot, profileId=view.model.profile, data=data,
                          diagnostics=diagnostics, nextCursor=token)
     except Error as exc:

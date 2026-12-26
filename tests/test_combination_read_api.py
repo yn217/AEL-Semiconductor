@@ -192,12 +192,12 @@ class LegacyCoexistenceTest(unittest.TestCase):
         self.assertEqual((old[0], new[0]), (409, 409))
         self.assertEqual(set(old[1]), set(new[1]))
 
-    def test_candidate_routes_absent_from_canonical_openapi(self):
+    def test_combination_routes_registered_in_canonical_openapi(self):
         import json
         canonical = json.loads((ROOT / "contracts/api/openapi.json").read_text(encoding="utf-8"))["paths"]
         candidate = json.loads((ROOT / "contracts/api/combination-openapi-candidate.json").read_text(encoding="utf-8"))["paths"]
         for route in ("/api/v1/operations", "/api/v1/interaction-cases", "/api/v1/interaction-matrix"):
-            self.assertNotIn(route, canonical)
+            self.assertIn(route, canonical)
             self.assertIn(route, candidate)
 
 

@@ -70,7 +70,8 @@ class InteractionIndexes(dict):
         def operation_count(case):
             # Multiple phases of one operation/transaction are one action.
             # Missing transaction IDs cannot establish separate instances.
-            return len({(o['operationId'], o.get('transactionRef')) for o in case['occurrences']})
+            return len({(o['operationId'], o.get('transactionLabel', o.get('transactionRef')))
+                        for o in case['occurrences']})
         self.multi_ids = tuple(key for key in self.case_ids if operation_count(cases[key]) >= 3)
         self.multi_by_operation = defaultdict(set)
         self.case_operations = {}
