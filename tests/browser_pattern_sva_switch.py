@@ -1,11 +1,24 @@
 """Switching between the pattern view and the SVA view keeps the requirement, pattern and checkpoint."""
 from urllib.parse import parse_qs
 
+from playwright.sync_api import expect
+
 from browser_pattern_sections import fixture_server, sync_playwright
 
 
 def hash_params(page):
     return {k: v[0] for k, v in parse_qs(page.url.split('#', 1)[1]).items()}
+
+
+def assert_linked_range(page):
+    linked = page.locator('#verification mark').first
+    expect(linked).to_contain_text('a_full_simultaneous')
+    in_view = page.evaluate("""() => {
+      const pane = document.getElementById('verification'), mark = pane.querySelector('mark');
+      const p = pane.getBoundingClientRect(), r = mark.getBoundingClientRect();
+      return r.top >= p.top && r.bottom <= p.bottom;
+    }""")
+    assert in_view, 'linked SVA range is outside the visible pane'
 
 
 def main():
@@ -39,6 +52,18 @@ def main():
             assert restored.get_attribute('aria-pressed') == 'true'
             assert page.locator('#jump').input_value() == 'REQ-FIFO-003-A'
             assert hash_params(page)['pattern'] == before['pattern']
+
+            page.locator('#verification [data-id="VP-FIFO-003-03"]').click()
+            page.locator('#verification .pattern-card.active [data-checkpoint="CP-04"]').click()
+            page.locator('#verification [data-observed-checkpoint="CP-04"] '
+                         '[data-id="ANC-SVA-A-FULL-SIMULTANEOUS"]').click()
+            expect(page.locator('#right-kind')).to_have_value('sva')
+            assert_linked_range(page)
+            page.locator('#right-kind').select_option('pattern')
+            page.locator('#verification [data-checkpoint="CP-04"][aria-pressed="true"]').wait_for()
+            page.locator('#right-kind').select_option('sva')
+            assert_linked_range(page)
+            assert hash_params(page)['req'] == 'REQ-FIFO-003-A'
         finally:
             browser.close()
     print('Pattern/SVA switch retention: PASS')
