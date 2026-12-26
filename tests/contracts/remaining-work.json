@@ -415,7 +415,7 @@
       "area": "AI・外部連携",
       "task": "Diagram Harness/Editor契約スパイク",
       "status": "open",
-      "evidence": "製品の一部: diagram.py（SVG読み取り、要素IDのマッピング、target解決）。契約候補（固定mock、未採用）: tests/contracts/check_diagram_editor_roundtrip.py 4件 OK（python -m unittest discover -s tests/contracts -p check_diagram_editor_roundtrip.py）。記録: inventory/REM-046-diagram-roundtrip-record.md。実Diagram Harness/Editorとの往復、選択APIの製品側アダプター、階層移動時の候補再解決、契約メタデータ、definition/instance表示、比較ビュー、ブラウザ実操作、独立受入は未達"
+      "evidence": "製品の一部: diagram.py（SVG読み取り、要素IDのマッピング、target解決）。契約候補（固定mock、未採用）: tests/contracts/check_diagram_editor_roundtrip.py 4件 OK（python -m unittest discover -s tests/contracts -p check_diagram_editor_roundtrip.py）。記録: inventory/REM-046-diagram-roundtrip-record.md（対象版 b4ec8e05、入出力、再現コマンド、結果、未対応範囲、未実装項目の判断を記載）。未達: 実Diagram Harness/Editorとの往復、版付きtargetの製品API受理経路、選択APIの製品側アダプター、階層移動時の候補再解決、契約メタデータ、definition/instance表示、比較ビュー、ブラウザ実操作、独立受入（仕様・契約の判断待ちは記録の「未実装項目の判断」を参照）"
     },
     {
       "id": "REM-047",
