@@ -407,7 +407,16 @@ class CoverageBrowserTest(unittest.TestCase):
                             evidence=[dict(occurrenceId=entry["occurrenceId"], locatorRef=source["locatorRef"],
                                            quote=source["text"])], unresolvedFields=[])],
                             findings=[], unprocessedRanges=[])
-                        payload["raw"] = "\n".join(map(json.dumps, [header, record, dict(type="trailer", returnedCount=1)])) + "\n"
+                        negative_entry = package["primary"][1]
+                        negative_source = negative_entry["source"]
+                        negative = dict(type="obligation", **{k: v for k, v in header.items() if k != "type"},
+                            obligationId=negative_entry["obligationId"], occurrenceId=negative_entry["occurrenceId"],
+                            perspectiveId=negative_entry["perspectiveId"],
+                            perspectiveRevision=negative_entry["perspectiveRevision"], disposition="NO_REQUIREMENT",
+                            requirements=[], findings=[], unprocessedRanges=[], reason="Local fixture review",
+                            scopeChecked=[negative_source["locatorRef"]])
+                        payload["raw"] = "\n".join(map(json.dumps, [header, record, negative,
+                            dict(type="trailer", returnedCount=2)])) + "\n"
                         planner.locator("[data-run-op]").select_option("submit-contract")
                         planner.locator("[data-run-payload]").fill(json.dumps(payload))
                         page.once("dialog", lambda dialog: dialog.accept())
@@ -447,6 +456,41 @@ class CoverageBrowserTest(unittest.TestCase):
                             planner.locator("[data-ev-links] tr").first.wait_for()
                             planner.locator("[data-ev-links] tr").first.click()
                             page.screenshot(path=str(out / "evidence-light.jpg"), type="jpeg", quality=80)
+                        planner.get_by_text("要求なし・対象外の独立レビュー", exact=True).click()
+                        planner.locator("[data-neg-list]").click()
+                        planner.locator("[data-neg-rows] tr").first.wait_for()
+                        planner.locator("[data-neg-rows] tr").first.click()
+                        planner.locator("[data-neg-packet]").click()
+                        planner.locator("[data-neg-packet-view] p").first.wait_for()
+                        command = json.loads(planner.locator("[data-neg-command]").input_value())
+                        command["negativeDecision"]["reason"] = "Local source inspected"
+                        planner.locator("[data-neg-command]").fill(json.dumps(command))
+                        planner.locator("[data-neg-preview]").click()
+                        expect(planner.locator("[data-neg-save]")).to_be_enabled()
+                        if os.environ.get("SAEL_NEGATIVE_SCREENSHOT_DIR"):
+                            out = Path(os.environ["SAEL_NEGATIVE_SCREENSHOT_DIR"])
+                            out.mkdir(parents=True, exist_ok=True)
+                            page.screenshot(path=str(out / "negative-dark.jpg"), type="jpeg", quality=80)
+                            planner.locator("[data-close]").click()
+                            page.get_by_text("表示", exact=True).click()
+                            page.locator("#theme").click()
+                            page.get_by_text("仕様漏れ探索", exact=True).click()
+                            page.locator("#ai-planner-open").click()
+                            planner.locator("tbody tr").filter(has_text="PLANNED").first.click()
+                            if not planner.locator("[data-run-load]").is_visible():
+                                planner.get_by_text("永続実行台帳・再開", exact=True).click()
+                            planner.locator("[data-run-load]").click()
+                            planner.locator("[data-run-summary]").filter(has_text="PARTIAL").wait_for()
+                            if not planner.locator("[data-neg-list]").is_visible():
+                                planner.get_by_text("要求なし・対象外の独立レビュー", exact=True).click()
+                            planner.locator("[data-neg-list]").click()
+                            planner.locator("[data-neg-rows] tr").first.click()
+                            planner.locator("[data-neg-packet]").click()
+                            planner.locator("[data-neg-packet-view] p").first.wait_for()
+                            planner.locator("[data-neg-command]").fill(json.dumps(command))
+                            planner.locator("[data-neg-preview]").click()
+                            expect(planner.locator("[data-neg-save]")).to_be_enabled()
+                            page.screenshot(path=str(out / "negative-light.jpg"), type="jpeg", quality=80)
                     finally:
                         browser.close()
             finally:

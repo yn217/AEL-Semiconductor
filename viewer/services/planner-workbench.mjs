@@ -53,7 +53,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   dialog.insertAdjacentHTML('beforeend','<details><summary>要求なし・対象外の独立レビュー</summary>'+
     '<p>実行台帳で状態を取得し、担当と理由を入力してください。独立確認用の出力には初回判定を含めません。</p>'+
     '<label>否定義務 ID <input data-neg-id></label> <button data-neg-list>一覧・集計</button> '+
-    '<button data-neg-packet>独立確認用原文</button><p>操作 JSON</p>'+
+    '<button data-neg-packet>独立確認用原文</button><div data-neg-packet-view></div><p>操作 JSON</p>'+
     '<div style="max-height:14rem;overflow:auto"><table><thead><tr><th>原文</th><th>観点</th><th>状態</th></tr></thead>'+
     '<tbody data-neg-rows></tbody></table></div>'+
     '<textarea data-neg-command rows="9" style="width:100%"></textarea> '+
@@ -1043,6 +1043,20 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
       if(!res.ok)throw Error(body.message||'否定判定を取得できません')
       const d=body.data
       $('[data-neg-result]').textContent=JSON.stringify(d,null,2)
+      if(operation==='negative-packet'){
+        const view=$('[data-neg-packet-view]');view.replaceChildren()
+        for(const [label,value] of [[d.perspectiveId,d.question],[d.occurrenceId,d.occurrence?.text],
+          ...(d.context||[]).map(c=>['補助 '+c.occurrenceId,c.source?.text])]){
+          const p=document.createElement('p');p.textContent=(label||'')+' · '+(value||'未取得');view.append(p)
+        }
+        if(d.occurrence){
+          $('[data-neg-command]').value=JSON.stringify({kind:'propose',id:d.id,
+            evidence:{E1:{occurrenceId:d.occurrenceId,locatorRef:d.occurrence.locatorRef,quote:d.occurrence.text}},
+            negativeDecision:{scope:'LOCAL_OCCURRENCE',reasonCode:'NO_LOCAL_NORMATIVE_STATEMENT',
+              reason:'',evidenceRefs:['E1'],searchedOccurrenceRefs:[d.occurrenceId],
+              unresolvedReferenceRefs:[],applicabilityRuleRef:null}},null,2)
+        }
+      }
       if(d.candidates){
         const rows=$('[data-neg-rows]');rows.replaceChildren()
         for(const c of Object.values(d.candidates)){
@@ -1050,7 +1064,12 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
           for(const v of [c.occurrenceId,c.perspectiveId,d.entries[c.id]?.state||'PROPOSED']){
             const td=document.createElement('td');td.textContent=v;tr.append(td)
           }
-          tr.tabIndex=0;tr.onclick=()=>{$('[data-neg-id]').value=c.id}
+          tr.tabIndex=0;const select=()=>{
+            $('[data-neg-id]').value=c.id;$('[data-neg-packet-view]').replaceChildren()
+            negativeRequest=null;$('[data-neg-save]').disabled=true
+            for(const row of rows.children)row.setAttribute('aria-selected',String(row===tr))
+          }
+          tr.onclick=select;tr.onkeydown=e=>{if(e.key==='Enter')select()}
           rows.append(tr)
         }
       }
