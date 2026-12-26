@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "checked": 24,
+  "specificationRows": 12,
+  "errors": [],
+  "humanReview": "unverified",
+  "inputSha256": {
+    "examples/sync_fifo/specs/fifo.md": "f53d590f75012802457b7f39b39bd2b7be471eaca8f5916be862daffd47c656c",
+    "tests/contracts/fifo-decision-oracle.json": "0cb0b0c17a276d6dfeaeccdb22653968d4c169bfc4571e32f8c5e14907c82d9a"
+  }
+}
