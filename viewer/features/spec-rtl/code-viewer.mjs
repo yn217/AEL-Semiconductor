@@ -93,6 +93,10 @@ export function renderSymbolPopup(doc,host,popup){
 }
 
 export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=()=>snapshot.snapshotId,profileId}){
+  if(!document.getElementById('code-viewer-styles')){
+    const style=document.createElement('link');style.id='code-viewer-styles';style.rel='stylesheet'
+    style.href=new URL('./code-viewer.css',import.meta.url).href;document.head.append(style)
+  }
   const list=viewerFiles(files)
   const dialog=document.createElement('dialog')
   dialog.id='code-viewer';dialog.className='decision-preview';dialog.setAttribute('aria-label','Code Viewer')
@@ -183,7 +187,8 @@ export function setupCodeViewer(button,{request,snapshot,files,currentSnapshot=(
     data.lines.forEach((text,i)=>{
       const line=data.window.first+i
       const row=add(document,body,'div','',{line:String(line)})
-      const gutter=add(document,row,'span','',{gutter:''})
+      const gutter=add(document,row,'button','',{gutter:''})
+      gutter.setAttribute('aria-label',`L${line} 関連アンカー`)
       renderGutterCell(document,gutter,Array.isArray(data.anchors)?traceGutterModel(byLine.get(line)||[],line):null)
       gutter.onclick=()=>showCandidates(line)
       add(document,row,'span',String(line),{lineNo:''})
