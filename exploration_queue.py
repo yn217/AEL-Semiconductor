@@ -6,6 +6,8 @@ the Core, the API or any real project database, and it takes caller-supplied tim
 strings) so behaviour is deterministic. Nothing here evaluates, approves or reviews a target.
 """
 from pathlib import Path
+from contextlib import closing
+from functools import lru_cache
 import json
 import re
 import sqlite3
@@ -21,12 +23,34 @@ class QueueError(Exception):
     """A request that must not change state (stale cursor, lost lease, unknown run)."""
 
 
+def _schema_signature(conn):
+    return (conn.execute('PRAGMA user_version').fetchone()[0],
+            tuple(tuple(row) for row in conn.execute(
+                "SELECT type,name,tbl_name,sql FROM sqlite_schema "
+                "WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name")))
+
+
+@lru_cache(maxsize=1)
+def _queue_signature():
+    with closing(sqlite3.connect(':memory:')) as db:
+        db.executescript(DDL.read_text(encoding='utf-8'))
+        return _schema_signature(db)
+
+
 def open_queue(path=':memory:'):
     conn = sqlite3.connect(path, isolation_level=None)
     conn.row_factory = sqlite3.Row
-    conn.execute('PRAGMA foreign_keys = ON')
-    if conn.execute('PRAGMA user_version').fetchone()[0] == 0:
-        conn.executescript(DDL.read_text(encoding='utf-8'))
+    try:
+        conn.execute('PRAGMA foreign_keys = ON')
+        signature = _schema_signature(conn)
+        if signature == (0, ()):
+            conn.executescript(DDL.read_text(encoding='utf-8'))
+            signature = _schema_signature(conn)
+        if signature != _queue_signature():
+            raise QueueError('Unknown exploration queue schema; migration required')
+    except BaseException:
+        conn.close()
+        raise
     return conn
 
 

@@ -1,5 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from contextlib import closing
+import sqlite3
 import sys
 import unittest
 
@@ -447,6 +449,28 @@ class ReceiptTests(unittest.TestCase):
         self.assertEqual(conn.execute('SELECT COUNT(*) FROM work_request').fetchone()[0], 1)
         self.assertEqual(submit_request(conn, 'P', 'req-3', 'd', 'R', lambda: {'retry': 1}), {'retry': 1})   # id is reusable
         
+
+class QueueSchemaSafetyTest(unittest.TestCase):
+    def test_unknown_or_modified_schema_is_never_initialized(self):
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / 'queue.db'
+            with closing(sqlite3.connect(path)) as db:
+                db.execute('CREATE TABLE unrelated(value TEXT)')
+                db.commit()
+            original = path.read_bytes()
+            with self.assertRaisesRegex(QueueError, 'Unknown exploration queue schema'):
+                open_queue(path)
+            self.assertEqual(path.read_bytes(), original)
+            path.unlink()
+            open_queue(path).close()
+            with closing(sqlite3.connect(path)) as db:
+                db.execute('ALTER TABLE exploration_run ADD COLUMN unexpected TEXT')
+                db.commit()
+            original = path.read_bytes()
+            with self.assertRaisesRegex(QueueError, 'Unknown exploration queue schema'):
+                open_queue(path)
+            self.assertEqual(path.read_bytes(), original)
+
 
 if __name__ == '__main__':
     unittest.main()
