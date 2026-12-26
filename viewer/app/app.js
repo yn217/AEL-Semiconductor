@@ -1785,6 +1785,57 @@ bindLazyButton(engineeringToolsButton,async()=>{
     selectPane:kind=>selectRightKind(kind,true)
   })
 },error=>{$('notice').textContent=error.message})
+const contextButton=document.createElement('button')
+contextButton.type='button';contextButton.textContent='作業対象と根拠'
+engineeringToolsButton.after(contextButton)
+bindLazyButton(contextButton,async()=>{
+  const {mountEngineeringContext}=await import('../features/workflow/engineering-context.mjs')
+  const dialog=document.createElement('dialog'),host=document.createElement('div')
+  dialog.setAttribute('aria-label','作業対象と根拠')
+  dialog.style.cssText='width:min(650px,94vw);max-height:88vh;overflow:auto'
+  const close=document.createElement('button');close.textContent='閉じる';close.onclick=()=>dialog.close()
+  dialog.append(host,close);document.body.append(dialog)
+  function contextForSelection(){
+    if(current?.kind!=='Requirement')return null
+    const anchors=spec(current).slice(0,256).map(a=>{
+      const file=db.get(a.artifact)
+      return file?.hash&&a.snapshot?.span?{id:a.id,artifact:a.artifact,path:file.path,
+        hash:file.hash,span:a.snapshot.span}:null
+    }).filter(Boolean)
+    const links=[...previewPatterns(current.id)].slice(0,12).map(p=>({
+      id:p.id,label:p.id+' · 検証パタン',area:'verification'}))
+    return {snapshotId:snapshot.snapshotId,profileId:snapshot.profileId,requirementId:current.id,
+      title:current.title,statement:current.statement,anchors,links}
+  }
+  const controller=mountEngineeringContext(host,{request:fetch,
+    openArea:(area,ctx,link)=>{
+      if(ctx.snapshotId!==snapshot.snapshotId||ctx.profileId!==snapshot.profileId)return
+      const target=db.get(ctx.requirementId)||known.get(ctx.requirementId)
+      if(target?.kind!=='Requirement')return
+      dialog.close()
+      if(current.id!==target.id)choose(target)
+      if(area==='rtl'||area==='verification'){
+        if(area==='verification'&&link)selectedPattern=link.id
+        selectRightKind(area==='rtl'?'rtl':'pattern',true)
+      }else{
+        const id={review:'human-review-open',extract:'ai-planner-open',gap:'decision-preview-open',
+          sequence:'timing-chart-open'}[area]
+        const control=id&&$(id)
+        if(control&&!control.disabled&&!control.hidden)control.click()
+        else $('notice').textContent='この対象では関連する作業を開けません。'
+      }
+    },
+    jumpSource:(a,ctx)=>{
+      dialog.close()
+      window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:a.artifact,
+        hash:a.hash,span:a.span,search:true,relatedIds:[ctx.requirementId]}}))
+    }
+  })
+  window.addEventListener('sael:requirement-change',()=>{
+    if(dialog.open)controller.update(contextForSelection())
+  })
+  contextButton.onclick=()=>{controller.update(contextForSelection());dialog.showModal()}
+},error=>{$('notice').textContent=error.message})
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId,instance:snapshot.instanceId},{
   positions(){
     const result={}

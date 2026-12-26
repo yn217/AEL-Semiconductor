@@ -14,6 +14,8 @@ MOVED = {
     "human-review-view.mjs": "services/human-review.mjs",
     "workflow-navigator.mjs": "components/workflow-navigator.mjs",
     "engineering-workspaces.mjs": "components/engineering-workspaces.mjs",
+    "engineering-context.mjs": "features/workflow/engineering-context.mjs",
+    "engineering-context.css": "features/workflow/engineering-context.css",
     "scenario-contracts.mjs": "components/scenario-contracts.mjs",
     "selection-context.mjs": "state/selection-context.mjs",
     "status-badge.mjs": "components/status-badge.mjs",
