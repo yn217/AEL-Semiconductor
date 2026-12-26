@@ -185,7 +185,8 @@ def compare(model, project, artifact, revision, start=0, *, cancel=None):
     def compute():
         with source_diff.open_old_source(project, commit, record["path"].replace("\\", "/")) as (_, old):
             if max(old.stamp[2], source.stamp[2]) > DISK_INDEX_THRESHOLD:
-                return PagedResults(compare_disk_sections(old, source, cancel), 256 * 1024 * 1024)
+                return PagedResults(compare_disk_sections(old, source, cancel), 256 * 1024 * 1024,
+                                    cancel=cancel)
             before, after = sections(old, cancel), sections(source, cancel)
         if not before and not after:
             raise ValueError("No explicit REQ-ID headings found")

@@ -101,7 +101,7 @@ def compare(model, project, artifact, revision, start=0, *, cancel=None):
                 # Consume while the Git source lease is open. The temporary index
                 # supports bounded page reads without materializing the whole diff.
                 return PagedResults(compare_partitioned(old, model.sources[artifact], cancel),
-                                    256 * 1024 * 1024), "named_design_units"
+                                    256 * 1024 * 1024, cancel=cancel), "named_design_units"
             before, after = sv_adapter.parse(old, cancel=cancel), sv_adapter.parse(model.sources[artifact], cancel=cancel)
         if before.parseLevel != "L1" or after.parseLevel != "L1":
             raise ValueError("Complete syntax indexes are required: " +
