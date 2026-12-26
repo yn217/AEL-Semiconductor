@@ -55,7 +55,8 @@
             "state": {"enum": ["unapproved", "approved", "rejected"]},
             "approverKind": {"enum": ["human", "ai", "system"]},
             "approver": {"type": "string", "minLength": 1},
-            "decidedAt": {"type": "string", "minLength": 1}
+            "decidedAt": {"type": "string", "minLength": 1},
+            "reviewDigest": {"type": "string", "pattern": "^[a-f0-9]{64}$", "description": "Optional candidate binding to the reviewed content; required for a current pass."}
           }
         }
       }
