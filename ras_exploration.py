@@ -19,13 +19,20 @@ def _is_int(value):
 
 
 def _check_protection(protection):
-    for key in ("dataBits", "checkBits", "guaranteedCorrection", "guaranteedDetection"):
+    for key in ("dataBits", "checkBits"):
         if not _is_int(protection.get(key)) or protection[key] < 0:
             raise ValueError(f"protection.{key} must be a non-negative integer")
+    for key in ("guaranteedCorrection", "guaranteedDetection"):
+        value = protection.get(key)
+        if key not in protection or (value not in (None, "unknown") and (not _is_int(value) or value < 0)):
+            raise ValueError(f"protection.{key} must be a non-negative integer or unknown")
     if protection["dataBits"] < 1:
         raise ValueError("protection.dataBits must be positive")
-    if protection["guaranteedCorrection"] > protection["guaranteedDetection"]:
+    corr, det = protection["guaranteedCorrection"], protection["guaranteedDetection"]
+    if _is_int(corr) and _is_int(det) and corr > det:
         raise ValueError("guaranteedCorrection must not exceed guaranteedDetection")
+    if any(_is_int(v) and v > protection["dataBits"] + protection["checkBits"] for v in (corr, det)):
+        raise ValueError("guarantee exceeds codeword width")
 
 
 def expectation(protection, weight):
@@ -36,9 +43,17 @@ def expectation(protection, weight):
     if weight == "0":
         return dict(status="defined", expected="no_error")
     low = 3 if weight == "3+" else int(weight)
-    if low <= protection["guaranteedCorrection"]:
+    width = protection["dataBits"] + protection["checkBits"]
+    corr, det = protection["guaranteedCorrection"], protection["guaranteedDetection"]
+    high = width if weight == "3+" else low
+    if low > width or not _is_int(corr) or not _is_int(det):
+        return dict(status="unknown", expected=None, reason="weight or guarantee is undefined")
+    # A grouped 3+ row is defined only when every physically possible weight has the same class.
+    if low <= corr < high or low <= det < high:
+        return dict(status="unknown", expected=None, reason="weight range crosses a guarantee boundary")
+    if low <= corr:
         return dict(status="defined", expected="corrected")
-    if low <= protection["guaranteedDetection"]:
+    if low <= det:
         return dict(status="defined", expected="detected")
     return dict(status="unknown", expected=None, reason="outside declared guarantee; not generally guaranteed")
 

@@ -14,6 +14,14 @@ def by_id(cands):
 
 
 class RasExploration(unittest.TestCase):
+    def test_grouped_weight_cannot_exceed_declared_guarantee(self):
+        wide = dict(SECDED, guaranteedCorrection=3, guaranteedDetection=4)
+        self.assertEqual(ras.expectation(wide, '3+')['status'], 'unknown')
+        exact = dict(dataBits=3, checkBits=0, guaranteedCorrection=3, guaranteedDetection=3)
+        self.assertEqual(ras.expectation(exact, '3+')['expected'], 'corrected')
+        unknown = dict(SECDED, guaranteedDetection='unknown', guaranteedCorrection='unknown')
+        self.assertEqual(ras.expectation(unknown, '1')['status'], 'unknown')
+
     def test_d01_one_bit_corrected_d02_two_bit_detected(self):
         self.assertEqual(ras.expectation(SECDED, "1")["expected"], "corrected")
         self.assertEqual(ras.expectation(SECDED, "2")["expected"], "detected")
