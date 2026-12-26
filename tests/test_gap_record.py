@@ -56,6 +56,10 @@ class GapRecordTest(unittest.TestCase):
         self.assertEqual(gap_record_issues(m, incomplete), ["spec_missing_scope_incomplete"])
         self.assertIsNone(gap_state(m, incomplete, digest(incomplete)))
         self.assertEqual(gap_record_issues(m, dict(incomplete, gapKind="evidence_unconfirmed")), [])
+        unsearched = dict(GAP, gapKind="spec_missing",
+                          searchScope=dict(GAP["searchScope"], inspectedUnitRefs=[]))
+        self.assertEqual(gap_record_issues(m, unsearched), ["spec_missing_scope_incomplete"])
+        self.assertEqual(gap_record_issues(m, dict(unsearched, gapKind="evidence_unconfirmed")), [])
 
     def test_state_and_expiry(self):
         state = gap_state(model(), GAP, DIGEST)

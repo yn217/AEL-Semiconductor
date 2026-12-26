@@ -49,7 +49,8 @@ def gap_record_issues(model, record, other_ids=()):
     issues = _basis_issues(model, record, "GapRecord")
     if not issues and record["id"] in other_ids:
         issues.append("duplicate_id")
-    if not issues and record.get("gapKind") == "spec_missing" and record["searchScope"]["missingUnitRefs"]:
+    if not issues and record.get("gapKind") == "spec_missing" and (
+            record["searchScope"]["missingUnitRefs"] or not record["searchScope"]["inspectedUnitRefs"]):
         issues.append("spec_missing_scope_incomplete")
     return issues
 
