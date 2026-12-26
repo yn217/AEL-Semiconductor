@@ -1458,6 +1458,11 @@ class State:
                 if value.get("storage") == "zlib-chunks-v1":
                     value = _load_chunked_plan(db, job_id, value)
             task, plan = _deserialize_task_plan(value)
+            identity = saved.get("identity")
+            expected_identity = {"taskId": task.task_id, "snapshotId": task.snapshot_id,
+                                 "profileId": task.profile_id}
+            if identity is not None and identity != expected_identity:
+                return None
             indices = saved.get("unprocessedSliceIndices")
             if indices is not None and (not isinstance(saved.get("data"), dict) or not isinstance(indices, list)
                     or any(type(i) is not int or not 0 <= i < len(task.slices) for i in indices)):

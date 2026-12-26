@@ -533,6 +533,19 @@ class TaskExecutionTests(unittest.TestCase):
             with first.task_lock:
                 first._persist_rtl_job_locked(first.task_jobs["JOB-DURABLE"])
 
+            # A checkpoint summary must not relabel a different persisted plan.
+            import json
+            import sqlite3
+            from contextlib import closing
+            with closing(sqlite3.connect(cache)) as db, db:
+                original = db.execute("SELECT payload FROM rtl_jobs WHERE job_id=?", ("JOB-DURABLE",)).fetchone()[0]
+                tampered = json.loads(original)
+                tampered["identity"]["snapshotId"] = "other-snapshot"
+                db.execute("UPDATE rtl_jobs SET payload=? WHERE job_id=?", (json.dumps(tampered), "JOB-DURABLE"))
+            self.assertIsNone(first._restore_one_job("JOB-DURABLE"))
+            with closing(sqlite3.connect(cache)) as db, db:
+                db.execute("UPDATE rtl_jobs SET payload=? WHERE job_id=?", (original, "JOB-DURABLE"))
+
             restarted = serve.State(SimpleNamespace(project=ROOT / "examples/sync_fifo", task_cache=cache,
                 task_providers=(provider,), task_adapters={"ASTRA": adapter}, external_send_enabled=True))
             restarted.versions = (SimpleNamespace(snapshot_id="snap"),)
