@@ -769,6 +769,8 @@ class State:
         # being built under the write lock.
         self.view_lock = threading.Lock()
         self.impact_report_lock = threading.Lock()
+        self.verification_inventory_lock = threading.Lock()
+        self.verification_inventories = OrderedDict()
         self.impact_reports = OrderedDict()
         self.impact_builds = {}
         self.impact_build_slots = threading.BoundedSemaphore(2)
@@ -3581,6 +3583,30 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 return self.error(400, "Invalid preview offset")
             return self.send(encode(dict(line=line, column=column)))
+        if request_url.path == "/api/v1/verification-source-inventory":
+            import verification_source_inventory as inventory
+            pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=3)
+            params = dict(pairs)
+            offset = params.get("offset", "0")
+            if (len(params) != len(pairs) or set(params) - {"snapshot", "pattern", "offset"}
+                    or not re.fullmatch(r"[0-9]{1,10}", offset) or int(offset) > 10**9):
+                return self.error(400, "Invalid verification inventory query")
+            model = next((m for m in versions if m.snapshot_id == params.get("snapshot")), None)
+            if model is None:
+                return self.error(409, "Snapshot changed")
+            key = model.snapshot_id, model.profile
+            with self.state.verification_inventory_lock:
+                index = self.state.verification_inventories.get(key)
+                if index is None:
+                    index = inventory.build_index(model)
+                    self.state.verification_inventories[key] = index
+                    while len(self.state.verification_inventories) > 2:
+                        self.state.verification_inventories.popitem(last=False)
+            try:
+                data = inventory.page(model, index, params.get("pattern"), int(offset))
+            except ValueError as error:
+                return self.error(400, str(error))
+            return self.send(encode(dict(snapshotId=model.snapshot_id, data=data)))
         if request_url.path == "/api/v1/change-impact":
             pairs = parse_qsl(request_url.query, keep_blank_values=True, max_num_fields=4)
             params = dict(pairs)
