@@ -365,17 +365,28 @@ def collect_report(scope, gates, evidence, requirement_gates, blockers):
     """List what is not accepted and how each execution record can be repeated."""
     gates = [g for g in gates if isinstance(g, dict)]
     rows = [r for r in requirement_gates if isinstance(r, dict)] if isinstance(requirement_gates, list) else []
-    passed = {r.get("requirementId"): r.get("status") for r in rows}
     unaccepted = {"gates": [], "requirements": [], "acceptance": [], "devTasks": []}
     for gate in sorted(gates, key=lambda g: str(g.get("id"))):
         if gate.get("status") != "pass":
             unaccepted["gates"].append({"id": gate.get("id"), "status": gate.get("status", "not_run")})
     blocked = {b["target"] for b in blockers if b["code"].startswith("REQUIREMENT_")
-               or b["code"] in ("SCOPE_ITEM_UNCOVERED", "ARTIFACT_DIGEST_MISMATCH", "ARTIFACT_UNAVAILABLE")}
+               or b["code"] in ("SCOPE_ITEM_UNCOVERED", "M2_SCOPE_ITEM_OMITTED",
+                                "ARTIFACT_DIGEST_MISMATCH", "ARTIFACT_UNAVAILABLE")}
+    covered = {"requirements": set(), "acceptance": set(), "devTasks": set()}
+    for row in rows:
+        values = [row.get(field) for field in ("requirementId", "acceptanceId", "devTaskId")]
+        if not all(isinstance(value, str) for value in values):
+            continue
+        refs = row.get("evidenceRefs")
+        refs = refs if isinstance(refs, list) and all(isinstance(ref, str) for ref in refs) else []
+        if row.get("status") != "pass" or not refs or blocked.intersection([*values, *refs]):
+            blocked.update(values)
+        for key, value in zip(covered, values):
+            covered[key].add(value)
     for field, key in (("requirementIds", "requirements"), ("acceptanceIds", "acceptance"), ("devTaskIds", "devTasks")):
         values = scope.get(field)
         for value in sorted(values) if isinstance(values, list) and all(isinstance(v, str) for v in values) else []:
-            if value in blocked or (key == "requirements" and passed.get(value) != "pass"):
+            if value in blocked or value not in covered[key]:
                 unaccepted[key].append(value)
     reproduction = []
     for item in evidence:

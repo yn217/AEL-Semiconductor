@@ -297,6 +297,8 @@ class ReleaseGateTest(unittest.TestCase):
         self.assertEqual(result["decision"], "not_ready")
         self.assertIn({"id": "browser_e2e", "status": "not_run"}, report["unaccepted"]["gates"])
         self.assertEqual(report["unaccepted"]["requirements"], ["PRD-001"])
+        self.assertIn(self.requirement_gates[0]["acceptanceId"], report["unaccepted"]["acceptance"])
+        self.assertIn(self.requirement_gates[0]["devTaskId"], report["unaccepted"]["devTasks"])
         self.assertFalse(next(r for r in report["reproduction"] if r["id"] == self.evidence[0]["id"])["reproducible"])
 
     def test_distribution_check_detects_wheel_and_lock_mismatch(self):
