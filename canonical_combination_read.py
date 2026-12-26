@@ -48,6 +48,8 @@ def interactions(model):
 
 def gap_codes(case, resolved):
     """Classify explicit specification gaps without deriving expectations from RTL."""
+    if not case["expectations"]:
+        return ["no_expectation"]
     codes, literals = set(), {}
     for item in case["expectations"]:
         value = item["expectation"]

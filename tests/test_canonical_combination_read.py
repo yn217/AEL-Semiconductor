@@ -13,6 +13,22 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class CanonicalCombinationReadTest(unittest.TestCase):
+    def test_gap_codes_keep_absence_basis_and_conflict_distinct(self):
+        def expectation(kind, anchors, value=None):
+            e = dict(kind=kind, sourceAnchorRefs=anchors)
+            if value is not None:
+                e['value'] = value
+            return dict(stepRef='S', phase='sample', observable='ready', expectation=e)
+
+        def codes(*items):
+            return canonical.gap_codes(dict(expectations=items), {'A'})
+
+        self.assertEqual(codes(), ['no_expectation'])
+        self.assertEqual(codes(expectation('literal', ['missing'], 0)), ['basis_unconfirmed'])
+        self.assertEqual(codes(expectation('literal', ['A'], 0), expectation('literal', ['A'], 1)), ['conflict'])
+        self.assertEqual(codes(expectation('unknown', ['A'])), ['unknown'])
+        self.assertEqual(codes(expectation('literal', ['A'], 0)), [])
+
     def test_snapshot_reuses_compiled_tables_and_rebuilds_for_new_model(self):
         cases = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf8"))["cases"]
         table = next(c["record"] for c in cases if c["valid"] and c["record"]["kind"] == "DecisionTable")
