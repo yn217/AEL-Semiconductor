@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {workflows,scenarios} from '../viewer/components/workflow-navigator.mjs'
+import {workflows,scenarios,scenarioPane} from '../viewer/components/workflow-navigator.mjs'
 
 assert.equal(workflows.length,8)
 assert.equal(scenarios.length,20)
@@ -9,3 +9,7 @@ for(const w of workflows){
   assert.ok(w.next.every(id=>workflows.some(v=>v.id===id)))
 }
 for(const s of scenarios)assert.ok(s.goal&&s.actions.length)
+assert.equal(scenarioPane(12),'sva')
+assert.equal(scenarioPane(13),'evidence')
+assert.equal(scenarioPane(19),null)
+assert.equal(scenarioPane(20),null)

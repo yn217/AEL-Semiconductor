@@ -23,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 import model_loader
 import serve
 from project_write_lock import publication_lock
+from provider_test_policy import work_policy
 import task_router
 from task_router import ProviderSpec
 
@@ -88,7 +89,8 @@ class BrowseHTTPTest(unittest.TestCase):
 
         adapter = FakeAdapter(base)
         server = SimpleNamespace(project=ROOT / "examples/sync_fifo", profile=None, server_port=8765,
-                                 task_providers=(local_provider,), task_adapters={"LOCAL-MODEL": adapter})
+                                 task_providers=(local_provider,), task_adapters={"LOCAL-MODEL": adapter},
+                                 ai_work_policy=work_policy())
         cls.state = serve.State(server)
         cls.model = cls.state.publish(base)
         cls.revision = cls.model.snapshot_id

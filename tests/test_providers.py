@@ -14,9 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 import urllib.error
-from providers import ResponsesAdapter, RequestBudget, load_provider_config
+from providers import ResponsesAdapter as RawResponsesAdapter, RequestBudget, load_provider_config
+from provider_test_policy import work_policy
 from task_router import ContextSlice, TaskRequest, TaskRouter
 from hashlib import sha256
+
+
+def ResponsesAdapter(*args, **kwargs):
+    return RawResponsesAdapter(*args, ai_policy=work_policy(), ai_policy_external_send_enabled=True, **kwargs)
 
 
 def load_provider_config_from(config):
@@ -50,14 +55,26 @@ class ProviderTests(unittest.TestCase):
                 sleep.assert_not_called()
 
     def setUp(self):
-        self.task = SimpleNamespace(task_id="TASK-1", snapshot_id="snap-1",
-                                    profile_id="default", kind="propose_rtl_links")
+        self.task = SimpleNamespace(task_id="TASK-1", snapshot_id="snap-1", profile_id="default",
+                                    kind="propose_rtl_links", sensitivity="internal")
         self.ref = SimpleNamespace(artifact_id="ART-RTL", range_id="RANGE-1",
                                    start_byte=0, end_byte=3, start_line=1,
                                    end_line=1, digest="a" * 64)
         self.assignment = SimpleNamespace(
             preamble=json.dumps({"requirements": []}).encode(),
             contexts=((self.ref, b"rtl"),), input_digest="b" * 64)
+
+    def test_responses_adapter_refuses_remote_dispatch_without_an_approved_policy_and_send_flag(self):
+        from ai_policy_gate import PolicyNotReady
+        cases = (dict(), dict(ai_policy=work_policy()))
+        with patch.dict(os.environ, {"SAEL_TEST_KEY": "k"}), patch("providers._open_provider") as call:
+            for kwargs in cases:
+                with self.subTest(kwargs=sorted(kwargs)):
+                    adapter = RawResponsesAdapter("ASTRA", "configured-model", "https://api.openai.com/v1",
+                                                  "SAEL_TEST_KEY", **kwargs)
+                    with self.assertRaises(PolicyNotReady):
+                        adapter.generate(self.task, self.assignment)
+            call.assert_not_called()
 
     def test_responses_request_is_bounded_structured_and_non_stored(self):
         expected = {"taskId": "TASK-1", "snapshotId": "snap-1",

@@ -17,7 +17,7 @@ def digest(text):
 
 
 def generate(output, requirements=10_000, rtl_lines=1_000_000, short_lines=10_000, seed=42, bundle_size=0,
-             benchmark_reviews=False, benchmark_review_count=32):
+             benchmark_reviews=False, benchmark_review_count=32, realistic=False, spec_lines_count=None):
     if requirements < 1 or rtl_lines < requirements * 5 + 2 or short_lines < 2 or not 0 <= bundle_size <= 10000:
         raise ValueError("RTL needs five lines per requirement plus module boundaries")
     if type(benchmark_review_count) is not int or benchmark_review_count < 1:
@@ -64,6 +64,19 @@ def generate(output, requirements=10_000, rtl_lines=1_000_000, short_lines=10_00
     (output / "sael.project.yaml").write_text(json.dumps(config, indent=2) + "\n", encoding="utf8")
     spec_lines = [f"Signals sig_{i * 5:06d} through sig_{i * 5 + 4:06d} shall follow clk."
                   for i in range(requirements)]
+    if spec_lines_count is not None:
+        if spec_lines_count < requirements:
+            raise ValueError("spec_lines_count must cover requirements")
+        for i in range(requirements, spec_lines_count):
+            section, part = divmod(i - requirements, 6)
+            spec_lines.append((
+                f"## Interface group {section:06d}",
+                "The controller samples requests on the rising edge of clk.",
+                "| Condition | Expected behavior |",
+                "| --- | --- |",
+                "| Reset asserted | Clear the valid flag |",
+                f"| Request {section:06d} accepted | Update the response register |",
+            )[part])
     spec_text = "\n".join(spec_lines) + "\n"
     (output / "specs/scale.md").write_bytes(spec_text.encode("utf8"))
     spec_hash = digest(spec_text)
@@ -81,13 +94,27 @@ def generate(output, requirements=10_000, rtl_lines=1_000_000, short_lines=10_00
         for i in order:
             write(f"wire sig_{i:06d} = clk;\n")
         remaining = rtl_lines - requirements * 5 - 2
-        block = b"// padding\n" * 10000
-        while remaining:
-            n = min(remaining, 10000)
-            raw = block[:n * len(b"// padding\n")]
-            stream.write(raw)
-            rtl_hash.update(raw)
-            remaining -= n
+        if realistic:
+            lane = 0
+            while remaining >= 6:
+                write(f"logic [7:0] count_{lane:07d};\n")
+                write(f"always_ff @(posedge clk) begin : lane_{lane:07d}\n")
+                write(f"  if (count_{lane:07d} == 8'hff) begin // wrap counter\n")
+                write(f"    count_{lane:07d} <= '0;\n")
+                write("  end\n")
+                write("end\n")
+                remaining -= 6
+                lane += 1
+            for _ in range(remaining):
+                write("// end of generated lane group\n")
+        else:
+            block = b"// padding\n" * 10000
+            while remaining:
+                n = min(remaining, 10000)
+                raw = block[:n * len(b"// padding\n")]
+                stream.write(raw)
+                rtl_hash.update(raw)
+                remaining -= n
         write("endmodule\n")
     short = ("module scale_short;\n" + "// padding\n" * (short_lines - 2) + "endmodule\n").encode()
     (output / "rtl/short.sv").write_bytes(short)

@@ -1,0 +1,128 @@
+{
+  "schema": "dir06-followup-moves/v1",
+  "note": "Scoped collection using legacy module names. Package discovery may prefix unit.; normalize that prefix for comparisons. No tests executed in collection.",
+  "entries": [
+    {
+      "old_path": "test_ai_result_validator.py",
+      "new_path": "unit/test_ai_result_validator.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "af826ea9185662ba2e7101c446b0590c4b8fc1351865e86902d74d62528dcd26",
+      "sha256_after": "24ec2067d05aae69c97d40c7de325a45c33f6c2e5e533bc10b1691b5d5cf73fa",
+      "content_changed": true,
+      "test_ids": 7,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_ai_result_validator.Tests.test_bad_utf8",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_result_validator.Tests.test_complete_requires_trailer",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_result_validator.Tests.test_mismatch_missing_evidence_outside_dupkey",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_result_validator.Tests.test_resume_remaining_only",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_result_validator.Tests.test_spec_example_duplicates_and_invalid",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_result_validator.Tests.test_unknown_capability_forces_manual",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_ai_result_validator.Tests.test_valid_lines_survive_corruption_without_completion",
+          "skip": false,
+          "reason": ""
+        }
+      ]
+    },
+    {
+      "old_path": "test_extraction_compare.py",
+      "new_path": "unit/test_extraction_compare.py",
+      "category": "unit",
+      "status": "existing-test",
+      "sha256_before": "a8f5deddd296879c32956054b1bb8d59533e179753326851b04da8b975b23580",
+      "sha256_after": "fc97d69f7a2c08bf2febcccb996862de73f82605cbff0cbb6599d9fdaa114948",
+      "content_changed": true,
+      "test_ids": 12,
+      "skip_markers": 0,
+      "collection": [
+        {
+          "id": "test_extraction_compare.ExtractionCompareTest.test_and_order_is_structural_and_reordering_is_not_hidden_difference",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_extraction_compare.ExtractionCompareTest.test_assumption_can_make_difference_disappear_and_is_recorded",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_extraction_compare.ExtractionCompareTest.test_candidates_one_sided_only_inside_comparable_and_truncation_is_unresolved",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_extraction_compare.ExtractionCompareTest.test_guard_difference_is_distinct_from_action_conflict",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_extraction_compare.ExtractionCompareTest.test_one_to_two_decomposition_and_missing_wraparound",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_extraction_compare.ExtractionCompareTest.test_reset_guard_difference_has_counterexample_without_declaring_error",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_extraction_compare.ExtractionCompareTest.test_scope_excludes_unreturned_partial_unassigned_and_stale",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_extraction_compare.ExtractionCompareTest.test_timing_numeric_evidence_origin_negation",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_extraction_compare.ExtractionCompareTest.test_unspecified_is_not_zero",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_extraction_compare.ExtractionCompareTest.test_unsupported_and_oversized_are_not_equal",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_extraction_compare.ExtractionCompareTest.test_vacuous_assumptions_do_not_give_equivalence",
+          "skip": false,
+          "reason": ""
+        },
+        {
+          "id": "test_extraction_compare.ExtractionCompareTest.test_zero_denominator_is_null",
+          "skip": false,
+          "reason": ""
+        }
+      ],
+      "subject_status": "candidate"
+    }
+  ]
+}

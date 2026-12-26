@@ -1,6 +1,10 @@
 """Viewer source layout. Public URLs: every file under its new path, plus legacy flat URLs."""
 # legacy flat file name -> new path under viewer/ (the move ledger for DIR-04)
 MOVED = {
+    "review-draft-history.mjs": "services/review-draft-history.mjs",
+    "review-evidence-checklist.mjs": "services/review-evidence-checklist.mjs",
+    "result-evidence-audit.mjs": "features/verification-plan/result-evidence-audit.mjs",
+    "external-integration.mjs": "features/external-integration.mjs",
     "exception-preview.mjs": "features/gap-review/exception-preview.mjs",
     "numeric-draft.mjs": "features/gap-review/numeric-draft.mjs",
     "timing-draft.mjs": "features/gap-review/timing-draft.mjs",
@@ -14,6 +18,10 @@ MOVED = {
     "human-review-view.mjs": "services/human-review.mjs",
     "workflow-navigator.mjs": "components/workflow-navigator.mjs",
     "engineering-workspaces.mjs": "components/engineering-workspaces.mjs",
+    "engineering-context.mjs": "features/workflow/engineering-context.mjs",
+    "engineering-context.css": "features/workflow/engineering-context.css",
+    "comparison-focus.mjs": "features/workflow/comparison-focus.mjs",
+    "comparison-focus.css": "features/workflow/comparison-focus.css",
     "scenario-contracts.mjs": "components/scenario-contracts.mjs",
     "selection-context.mjs": "state/selection-context.mjs",
     "status-badge.mjs": "components/status-badge.mjs",

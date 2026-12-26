@@ -1,0 +1,319 @@
+"""Typed, allowlisted local SMT queries. No source text is evaluated as code."""
+import hashlib
+import json
+import multiprocessing
+import time
+
+
+class Unsupported(ValueError):
+    pass
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def type_key(t):
+    if not isinstance(t, dict):
+        raise Unsupported("explicit type required")
+    k = t.get("kind")
+    if k in ("bool", "int") and set(t) == {"kind"}:
+        return (k,)
+    if k == "bv" and set(t) == {"kind", "width", "signed"} and type(t["width"]) is int and 1 <= t["width"] <= 4096 and type(t["signed"]) is bool:
+        return (k, t["width"], t["signed"])
+    if k == "enum" and set(t) == {"kind", "values"}:
+        v = t["values"]
+        if isinstance(v, list) and v and len(v) <= 256 and all(isinstance(x, str) and x for x in v) and len(set(v)) == len(v):
+            return (k, tuple(v))
+    if k == "array" and set(t) == {"kind", "index", "value"}:
+        i, v = type_key(t["index"]), type_key(t["value"])
+        if i[0] in ("int", "bv") and v[0] in ("bool", "int", "bv"):
+            return (k, i, v)
+    raise Unsupported("unsupported type or type attributes")
+
+
+BOOL = ("bool",)
+
+
+class Compiler:
+    def __init__(self, declarations):
+        import z3
+        self.z = z3
+        self.types = {n: type_key(t) for n, t in declarations.items()}
+        if any(not isinstance(n, str) or not n or len(n) > 160 for n in self.types):
+            raise Unsupported("invalid symbol")
+        self.sorts = {}
+        self.nodes = 0
+
+    def sort(self, t):
+        z = self.z
+        if t[0] == "bool":
+            return z.BoolSort()
+        if t[0] == "int":
+            return z.IntSort()
+        if t[0] == "bv":
+            return z.BitVecSort(t[1])
+        if t[0] == "array":
+            return z.ArraySort(self.sort(t[1]), self.sort(t[2]))
+        if t not in self.sorts:
+            name = "E_" + digest(t)[:20]
+            self.sorts[t] = z.EnumSort(name, [name + "_" + str(i) for i in range(len(t[1]))])
+        return self.sorts[t][0]
+
+    def literal(self, t, v):
+        z = self.z
+        if t == BOOL and type(v) is bool:
+            return z.BoolVal(v)
+        if t[0] == "int" and type(v) is int:
+            return z.IntVal(v)
+        if t[0] == "bv" and type(v) is int:
+            lo, hi = (-(1 << (t[1]-1)), (1 << (t[1]-1))-1) if t[2] else (0, (1 << t[1])-1)
+            if lo <= v <= hi:
+                return z.BitVecVal(v, t[1])
+        if t[0] == "enum" and v in t[1]:
+            self.sort(t)
+            return self.sorts[t][1][t[1].index(v)]
+        raise Unsupported("literal does not match its explicit type")
+
+    def expr(self, e, env, depth=0):
+        self.nodes += 1
+        if self.nodes > 200000 or depth > 80 or not isinstance(e, dict):
+            raise Unsupported("expression budget or shape")
+        op = e.get("op")
+        if op == "var":
+            if e.get("name") not in env:
+                raise Unsupported("undeclared symbol")
+            return self.types[e["name"]], env[e["name"]]
+        if op == "lit":
+            t = type_key(e.get("type"))
+            return t, self.literal(t, e.get("value"))
+        args = [self.expr(a, env, depth+1) for a in e.get("args", [])]
+        ts, vs = [a[0] for a in args], [a[1] for a in args]
+        z = self.z
+        if op in ("and", "or") and args and all(t == BOOL for t in ts):
+            return BOOL, (z.And(*vs) if op == "and" else z.Or(*vs))
+        if op == "not" and ts == [BOOL]:
+            return BOOL, z.Not(vs[0])
+        if op == "implies" and ts == [BOOL, BOOL]:
+            return BOOL, z.Implies(*vs)
+        if op == "ite" and len(ts) == 3 and ts[0] == BOOL and ts[1] == ts[2]:
+            return ts[1], z.If(*vs)
+        if len(ts) == 2 and ts[0] == ts[1]:
+            t, (a, b) = ts[0], vs
+            if op in ("eq", "ne"):
+                return BOOL, a == b if op == "eq" else a != b
+            if t[0] in ("int", "bv"):
+                if op in ("lt", "le", "gt", "ge"):
+                    if t[0] == "bv" and not t[2]:
+                        return BOOL, {"lt": z.ULT, "le": z.ULE, "gt": z.UGT, "ge": z.UGE}[op](a, b)
+                    return BOOL, {"lt": lambda: a < b, "le": lambda: a <= b, "gt": lambda: a > b, "ge": lambda: a >= b}[op]()
+                if op in ("add", "sub", "mul"):
+                    return t, {"add": lambda: a+b, "sub": lambda: a-b, "mul": lambda: a*b}[op]()
+                if t[0] == "bv" and op in ("band", "bor", "bxor"):
+                    return t, {"band": lambda: a & b, "bor": lambda: a | b, "bxor": lambda: a ^ b}[op]()
+        if op == "select" and len(ts) == 2 and ts[0][0] == "array" and ts[0][1] == ts[1]:
+            return ts[0][2], z.Select(*vs)
+        if op == "store" and len(ts) == 3 and ts[0][0] == "array" and ts[0][1:] == tuple(ts[1:]):
+            return ts[0], z.Store(*vs)
+        if op in ("extend", "truncate", "reinterpret") and len(ts) == 1 and ts[0][0] == "bv":
+            target = type_key(e.get("type"))
+            if target[0] == "bv":
+                old, new = ts[0][1], target[1]
+                if op == "reinterpret" and old == new:
+                    return target, vs[0]
+                if op == "extend" and new > old and target[2] == ts[0][2]:
+                    return target, (z.SignExt if ts[0][2] else z.ZeroExt)(new-old, vs[0])
+                if op == "truncate" and new < old and target[2] == ts[0][2]:
+                    return target, z.Extract(new-1, 0, vs[0])
+        raise Unsupported("unsupported operation or mismatched types: " + str(op))
+
+    def boolean(self, e, env):
+        t, v = self.expr(e, env)
+        if t != BOOL:
+            raise Unsupported("Boolean expression required")
+        return v
+
+    def env(self, suffix=""):
+        return {n: self.z.Const(n + suffix, self.sort(t)) for n, t in self.types.items()}
+
+    def values(self, model, env):
+        z = self.z
+        out = {}
+        for n, v in env.items():
+            x = model.eval(v, model_completion=False)
+            t = self.types[n]
+            if z.is_true(x) or z.is_false(x):
+                out[n] = z.is_true(x)
+            elif z.is_int_value(x):
+                out[n] = x.as_long()
+            elif z.is_bv_value(x):
+                a = x.as_long()
+                out[n] = a - (1 << t[1]) if t[2] and a >= 1 << (t[1]-1) else a
+            elif t[0] == "enum" and str(x) in [str(q) for q in self.sorts[t][1]]:
+                out[n] = t[1][[str(q) for q in self.sorts[t][1]].index(str(x))]
+            else:
+                out[n] = None
+        return out
+
+
+def _solve(request):
+    import z3
+    c = Compiler(request["types"])
+    s = z3.Solver()
+    s.set(timeout=request.get("timeoutMs", 1000), random_seed=0)
+    env = c.env()
+    kind = request["kind"]
+    if kind != "bmc":
+        for a in request.get("assumptions", []):
+            s.add(c.boolean(a, env))
+    bound = request.get("bound")
+    if kind == "bmc":
+        if type(bound) is not int or not 0 <= bound <= 64:
+            raise Unsupported("bound must be 0..64")
+        names = request.get("state", [])
+        if not names or len(set(names)) != len(names) or any(n not in c.types for n in names):
+            raise Unsupported("explicit state symbols required")
+        frames = [c.env("@"+str(i)) for i in range(bound+1)]
+        for a in request.get("assumptions", []):
+            s.add(c.boolean(a, frames[0]))
+        s.add(c.boolean(request["initial"], frames[0]))
+        # Check each prefix separately so a dead end cannot hide a shorter witness.
+        started = time.monotonic()
+        for i in range(bound+1):
+            s.push()
+            s.add(c.boolean(request["bad"], frames[i]))
+            r = s.check()
+            if r == z3.sat:
+                m = s.model()
+                return dict(result="SAT", depth=i, witness=[c.values(m, f) for f in frames[:i+1]],
+                            solver=z3.get_version_string(), inputDigest=digest(request), smtlib=s.sexpr(),
+                            elapsedMs=int((time.monotonic()-started)*1000))
+            s.pop()
+            if r != z3.unsat:
+                return dict(result="TIMEOUT" if "timeout" in s.reason_unknown() else "UNKNOWN", reason=s.reason_unknown())
+            if i < bound:
+                # next names refer to the following frame; other names use the current frame.
+                transition_env = dict(frames[i])
+                types_before = dict(c.types)
+                try:
+                    for n in names:
+                        nn = "next." + n
+                        if nn in c.types:
+                            raise Unsupported("next namespace collision")
+                        c.types[nn] = c.types[n]
+                        transition_env[nn] = frames[i+1][n]
+                    s.add(c.boolean(request["transition"], transition_env))
+                finally:
+                    c.types = types_before
+                for a in request.get("assumptions", []):
+                    s.add(c.boolean(a, frames[i+1]))
+        return dict(result="UNSAT", bound=bound, solver=z3.get_version_string(),
+                    inputDigest=digest(request), smtlib=s.sexpr(),
+                    elapsedMs=int((time.monotonic()-started)*1000))
+    s.add(c.boolean(request["query"], env))
+    started = time.monotonic()
+    r = s.check()
+    out = dict(result=str(r).upper(), solver=z3.get_version_string(),
+               elapsedMs=int((time.monotonic()-started)*1000), inputDigest=digest(request),
+               smtlib=s.sexpr())
+    if r == z3.sat:
+        out["witness"] = c.values(s.model(), env)
+    elif r == z3.unknown:
+        out.update(result="TIMEOUT" if "timeout" in s.reason_unknown() else "UNKNOWN", reason=s.reason_unknown())
+    return out
+
+
+def _worker(pipe, request):
+    try:
+        kind = request.get("kind")
+        pipe.send(_diagnose(request) if kind == "diagnose" else _solve_many(request) if kind == "batch" else _solve(request))
+    except (Unsupported, KeyError, TypeError, ValueError, ImportError) as e:
+        pipe.send(dict(result="BLOCKED", reason=str(e)))
+    except Exception as e:
+        pipe.send(dict(result="ERROR", reason=str(e)))
+    finally:
+        pipe.close()
+
+
+def _diagnose(request):
+    import z3
+    c = Compiler(request["types"])
+    env = c.env()
+    assumptions = request.get("assumptions", [])
+    if len(assumptions) > 16:
+        raise Unsupported("sensitivity limit is 16 assumptions")
+    expressions = [c.boolean(a, env) for a in assumptions]
+    q = c.boolean(request["query"], env)
+    s = z3.Solver()
+    s.set(timeout=request.get("timeoutMs", 1000), random_seed=0)
+    s.add(q)
+    tags = [z3.FreshBool("assumption") for _ in expressions]
+    for tag, expr in zip(tags, expressions):
+        s.add(z3.Implies(tag, expr))
+    result = s.check(*tags)
+    core = {str(x) for x in s.unsat_core()} if result == z3.unsat else set()
+    sensitivity = []
+    for i in range(len(tags)):
+        r = s.check(*(t for j, t in enumerate(tags) if i != j))
+        sensitivity.append(str(r).upper())
+    return dict(result=str(result).upper(), coreIndices=[i for i, t in enumerate(tags) if str(t) in core],
+                coreIsMinimal=False, sensitivity=sensitivity, solver=z3.get_version_string(),
+                inputDigest=digest(request))
+
+
+def _solve_many(request):
+    """Incremental static checks sharing a typed context and background constraints."""
+    import z3
+    c = Compiler(request["types"])
+    env = c.env()
+    s = z3.Solver()
+    s.set(timeout=request.get("timeoutMs", 1000), random_seed=0)
+    for a in request.get("assumptions", []):
+        s.add(c.boolean(a, env))
+    out = []
+    for q in request["queries"]:
+        s.push()
+        try:
+            s.add(c.boolean(q, env))
+            start = time.perf_counter()
+            r = s.check()
+            result = dict(result=str(r).upper(), solver=z3.get_version_string(),
+                          elapsedMs=round((time.perf_counter()-start)*1000, 3), smtlib=s.sexpr(),
+                          inputDigest=digest([request["types"], request.get("assumptions", []),
+                                              q, request.get("timeoutMs", 1000), z3.get_version_string()]))
+            if r == z3.sat:
+                result["witness"] = c.values(s.model(), env)
+            elif r == z3.unknown:
+                result.update(result="TIMEOUT" if "timeout" in s.reason_unknown() else "UNKNOWN",
+                              reason=s.reason_unknown())
+            out.append(result)
+        except (Unsupported, KeyError, TypeError, ValueError) as e:
+            out.append(dict(result="BLOCKED", reason=str(e)))
+        finally:
+            s.pop()
+    return dict(result="BATCH", items=out)
+
+
+def solve(request):
+    """Isolated execution with a hard wall deadline. Missing solver is explicitly blocked."""
+    timeout = request.get("timeoutMs", 1000)
+    if type(timeout) is not int or not 1 <= timeout <= 30000:
+        return dict(result="BLOCKED", reason="timeoutMs must be 1..30000")
+    ctx = multiprocessing.get_context("spawn")
+    parent, child = ctx.Pipe(duplex=False)
+    p = ctx.Process(target=_worker, args=(child, request), daemon=True)
+    p.start()
+    child.close()
+    try:
+        multiplier = len(request.get("queries", [])) + 1 if request.get("kind") == "batch" else 18 if request.get("kind") == "diagnose" else 1
+        if parent.poll(timeout / 1000 * multiplier + 3):
+            try:
+                return parent.recv()
+            except EOFError:
+                return dict(result="ERROR", reason="solver process exited")
+        return dict(result="TIMEOUT", reason="worker deadline")
+    finally:
+        parent.close()
+        if p.is_alive():
+            p.terminate()
+        p.join()

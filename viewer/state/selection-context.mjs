@@ -20,8 +20,47 @@ export function createSelectionContext(project){
     while(cache.size>limit)cache.delete(cache.keys().next().value)
   }
   function value(){return Object.freeze({...base,primary,mode,revision,panes,comparison})}
+  function identity(){
+    return JSON.stringify(['project','profile','revisionId','snapshotId','instance','domain'].map(k=>base[k]??null))
+  }
   return {
     value,
+    // A checkpoint contains positions and identifiers only. Responses and
+    // permission-scoped caches are never restored from history.
+    checkpoint(){
+      return structuredClone({schema:1,identity:identity(),primary,mode,panes,comparison})
+    },
+    restore(saved){
+      if(accessRevoked||!saved||saved.schema!==1||saved.identity!==identity())return false
+      const id=v=>typeof v==='string'&&/^[A-Za-z][A-Za-z0-9_.:-]{0,159}$/.test(v)
+      const selection=v=>v&&id(v.kind)&&id(v.id)
+      if(saved.primary!==null&&!selection(saved.primary))return false
+      if(typeof saved.mode!=='string'||!/^[a-z][a-z_-]{0,31}$/.test(saved.mode))return false
+      if(!saved.panes||typeof saved.panes!=='object'||Array.isArray(saved.panes))return false
+      const next={}
+      for(const [name,p] of Object.entries(saved.panes)){
+        if(!['spec','rtl','verification'].includes(name)||!selection(p))return false
+        let anchor=p.anchor??null
+        if(anchor!==null&&typeof anchor!=='string'){
+          const fields=['startLine','startColumn','endLine','endColumn']
+          if(!anchor||fields.some(k=>!Number.isSafeInteger(anchor[k])||anchor[k]<1))return false
+          anchor=Object.fromEntries(fields.map(k=>[k,anchor[k]]))
+          if(anchor.endLine<anchor.startLine||anchor.endLine===anchor.startLine&&anchor.endColumn<anchor.startColumn)return false
+        }else if(typeof anchor==='string'&&!id(anchor))return false
+        next[name]=Object.freeze({kind:p.kind,id:p.id,anchor})
+      }
+      let compare=null
+      if(saved.comparison){
+        const endpoint=e=>e&&['snapshotId','profileId','instanceId','domain']
+          .every(k=>typeof e[k]==='string'&&e[k].length>0&&e[k].length<=256)
+        if(!endpoint(saved.comparison.left)||!endpoint(saved.comparison.right))return false
+        compare=structuredClone(saved.comparison)
+      }
+      reset();cache.clear()
+      primary=saved.primary?Object.freeze({kind:saved.primary.kind,id:saved.primary.id}):null
+      mode=saved.mode;panes=Object.freeze(next);comparison=compare;revision++
+      return true
+    },
     compare(left,right){
       const endpoint=e=>{
         const fields=['snapshotId','profileId','instanceId','domain']
@@ -117,6 +156,25 @@ export function createSelectionContext(project){
       else revoked.delete(scope)
     }
   }
+}
+
+// Explicit history entries let callers group a multi-pane navigation as one visit.
+export function createSelectionHistory(context,limit=64){
+  let entries=[],index=-1
+  const capacity=Math.max(2,Math.min(256,Number.isSafeInteger(limit)?limit:64))
+  function visit(){
+    const next=context.checkpoint()
+    if(index>=0&&JSON.stringify(entries[index])===JSON.stringify(next))return false
+    entries=entries.slice(0,index+1);entries.push(next)
+    if(entries.length>capacity)entries.shift()
+    index=entries.length-1;return true
+  }
+  function move(step){
+    const n=index+step
+    if(n<0||n>=entries.length||!context.restore(entries[n]))return false
+    index=n;return true
+  }
+  return {visit,back:()=>move(-1),forward:()=>move(1),clear(){entries=[];index=-1}}
 }
 
 export function describeSelection(context){

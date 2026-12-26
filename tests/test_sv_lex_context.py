@@ -10,10 +10,16 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from source_index import Changed, Source, version
-from sv_lex_context import scan_line
+from sv_lex_context import scan_line, state_change_offset, STATE_CHANGE
 
 
 class SvContextTest(unittest.TestCase):
+    def test_state_change_offset_matches_regex(self):
+        for raw in (b'', b'assign x = y;', b'/* block', b'"str"', b'\\name ',
+                    b'// ignored " then /*', b'abc\n/* open'):
+            match = STATE_CHANGE.search(raw)
+            self.assertEqual(state_change_offset(raw), match.start() if match else -1)
+
     def test_concurrent_cold_scans_reuse_checkpoints(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'shared.sv'
@@ -89,7 +95,7 @@ class SvContextTest(unittest.TestCase):
             fast, slow = Source(path, stamp), Source(path, stamp)
             for line in (257, 1025, 1801, 1802, 2049, 2102, 2103):
                 actual = fast.sv_context(line)
-                with patch('sv_lex_context.STATE_CHANGE', re.compile(rb'')):
+                with patch('sv_lex_context.state_change_offset', return_value=0):
                     expected = slow.sv_context(line)
                 self.assertEqual(actual, expected, line)
 

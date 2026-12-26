@@ -1,0 +1,170 @@
+import {sourcePage,contextKey} from './engineering-context.mjs'
+import {axisCells} from '../judgment/judgment-workbench.mjs'
+
+const AXIS_NAMES={specDefinition:'仕様定義',rtlCorrespondence:'RTL対応',semanticMatch:'意味一致',
+  verificationPattern:'検証パタン',checker:'Checker',executionState:'実行',result:'結果',
+  evidenceFreshness:'証跡鮮度',humanApproval:'人間承認'}
+const PRIORITY={critical:0,error:1,warning:2,unknown:3,info:4}
+
+// Requirement-level traces identify a set of RTL anchors. Only a single
+// unambiguous specification range can be displayed as their comparison.
+export function buildComparisonContext({snapshotId,profileId,requirementId,instance,condition,
+  specAnchors=[],traces=[],resolve=()=>null,truncated=false}){
+  const pairs=[],warnings=[]
+  if(truncated)warnings.push({severity:'warning',message:'対応範囲の表示上限に達しました。'})
+  if(specAnchors.length!==1)warnings.push({severity:'warning',message:'仕様原文の対応範囲を一意に確定できません。'})
+  let approved=false
+  for(const trace of traces){
+    if(trace?.from?.id!==requirementId||trace.relation!=='implemented_by')continue
+    if(Array.isArray(trace.scope)&&trace.scope.length&&!trace.scope.includes(profileId))continue
+    if(trace.reviewState==='stale'){
+      warnings.push({severity:'warning',message:trace.id+' の関連付けは失効しています。'});continue
+    }
+    if(!['approved','proposed'].includes(trace.reviewState))continue
+    if(trace.reviewState==='proposed')warnings.push({severity:'warning',message:trace.id+' は未承認の候補です。'})
+    else approved=true
+    if(specAnchors.length!==1)continue
+    for(const ref of trace.anchors||[]){
+      const rtl=resolve(ref.anchorId)
+      if(rtl)pairs.push({id:trace.id+'-'+ref.anchorId,spec:specAnchors[0],rtl})
+      if(pairs.length>=256){warnings.push({severity:'warning',message:'対応範囲を256件まで表示しています。'});break}
+    }
+    if(pairs.length>=256)break
+  }
+  return {snapshotId,profileId,requirementId,instance,condition,pairs,warnings,
+    axes:approved?{rtlCorrespondence:'present'}:{}}
+}
+
+// Pair membership must be supplied by the project. Similar text is never
+// converted into a correspondence or a passing judgment.
+export function comparisonModel(context){
+  const rawPairs=(context?.pairs||[]).filter(p=>p&&typeof p.id==='string')
+  const counts=new Map()
+  for(const p of rawPairs)counts.set(p.id,(counts.get(p.id)||0)+1)
+  const pairs=rawPairs.filter(p=>counts.get(p.id)===1)
+  const axes=axisCells(context?.axes).map(a=>({...a,label:AXIS_NAMES[a.axis]}))
+  const messages=[...(context?.warnings||[])]
+  if(pairs.length!==rawPairs.length)messages.push({severity:'error',message:'対応IDが重複しています。該当する対応は表示しません。'})
+  if(axes.some(a=>a.invalid))messages.push({severity:'warning',message:'判断軸に不整合または失効した証跡があります。結果を再確認してください。'})
+  const warnings=messages.filter(w=>w&&typeof w.message==='string')
+    .map((w,i)=>({...w,order:i,rank:PRIORITY[w.severity]??3}))
+    .sort((a,b)=>a.rank-b.rank||a.order-b.order)
+  return {pairs,warnings,axes}
+}
+
+export function comparisonShortcut(event){
+  if(event.isComposing||!event.ctrlKey||!event.altKey||event.shiftKey||event.metaKey)return 0
+  const tag=event.target?.tagName?.toLowerCase()
+  if(['input','textarea','select'].includes(tag)||event.target?.isContentEditable)return 0
+  return event.key==='ArrowDown'?1:event.key==='ArrowUp'?-1:0
+}
+
+export function mountComparisonFocus(host,{request,jumpPair=()=>{},jumpEvidence=()=>{}}){
+  const doc=host.ownerDocument,css=doc.createElement('link')
+  css.rel='stylesheet';css.href=new URL('./comparison-focus.css',import.meta.url).href;doc.head.append(css)
+  const panel=doc.createElement('section');panel.className='comparison-focus'
+  panel.setAttribute('aria-label','比較対象と判断根拠')
+  panel.innerHTML=`<header><strong data-title>比較対象</strong><span data-version></span></header>
+    <div data-warnings aria-label="優先確認事項"></div>
+    <nav aria-label="対応範囲の移動"><button type="button" data-prev>前の対応</button>
+      <span data-count></span><button type="button" data-next>次の対応</button>
+      <button type="button" data-reveal>比較ペインへ</button></nav>
+    <div class="comparison-focus-sources">
+      <section><strong>仕様原文</strong><p data-spec-label></p><pre data-spec></pre><button type="button" data-spec-jump>仕様へ</button></section>
+      <section><strong>比較先</strong><p data-rtl-label></p><pre data-rtl></pre><button type="button" data-rtl-jump>比較先へ</button></section>
+    </div>
+    <details><summary>判断軸と確認状態</summary><dl data-axes></dl></details>
+    <small>対応範囲の表示は意味一致や実行合格を示しません。Ctrl+Alt+↑/↓ で対応範囲を移動します。</small>`
+  host.append(panel)
+  const $=name=>panel.querySelector('[data-'+name+']')
+  const make=(tag,text)=>{const n=doc.createElement(tag);n.textContent=text;return n}
+  let context=null,model=comparisonModel(null),index=0,controller=null,serial=0,disposed=false,warningPage=0
+  function stop(){controller?.abort();controller=null;serial++}
+  function drawWarnings(){
+    const area=$('warnings');area.replaceChildren()
+    if(!model.warnings.length){area.append(make('p','警告情報は未登録です。'));return}
+    const count=make('p','優先確認事項 '+model.warnings.length+' 件')
+    area.append(count)
+    for(const w of model.warnings.slice(warningPage*30,(warningPage+1)*30)){
+      const row=make('p',(w.severity||'unknown')+' · '+w.message)
+      row.dataset.severity=w.severity||'unknown'
+      if(w.anchor){const b=make('button','根拠へ');b.type='button';b.onclick=()=>jumpEvidence(w.anchor,context);row.append(b)}
+      area.append(row)
+    }
+    if(model.warnings.length>30){
+      const prev=make('button','前の警告'),next=make('button','次の警告')
+      prev.type=next.type='button';prev.disabled=warningPage===0
+      next.disabled=(warningPage+1)*30>=model.warnings.length
+      prev.onclick=()=>{warningPage--;drawWarnings()}
+      next.onclick=()=>{warningPage++;drawWarnings()}
+      area.append(prev,make('span',(warningPage+1)+' / '+Math.ceil(model.warnings.length/30)),next)
+    }
+  }
+  function drawAxes(){
+    const area=$('axes');area.replaceChildren()
+    for(const axis of model.axes){
+      const dt=make('dt',axis.label),dd=make('dd',axis.icon+' '+axis.text)
+      dd.dataset.color=axis.color;area.append(dt,dd)
+    }
+  }
+  async function excerpt(anchor,side,owner,signal,id){
+    const target=$(side),button=$(side+'-jump')
+    $(side+'-label').textContent=anchor?([anchor.path||anchor.artifact,anchor.id].filter(Boolean).join(' · ')):'対応範囲未登録'
+    button.disabled=!anchor?.span
+    button.onclick=()=>{if(context===owner&&anchor)jumpEvidence(anchor,owner)}
+    const page=sourcePage(anchor)
+    if(!page||!anchor?.artifact||!anchor?.hash){target.textContent='版固定の原文範囲を取得できません。';return}
+    target.textContent='取得中…'
+    const path=[anchor.artifact,anchor.hash,page.startLine,page.startColumn,page.endLine,page.endColumn]
+      .map(encodeURIComponent).join('/')
+    try{
+      const response=await request('/api/range/'+path,{signal})
+      if(!response.ok)throw Error('原文範囲を取得できません。')
+      const data=await response.json()
+      if(!signal.aborted&&id===serial&&context===owner)target.textContent=data.text
+    }catch(e){if(!signal.aborted&&id===serial)target.textContent=e.message}
+  }
+  function drawPair(){
+    stop()
+    const pair=model.pairs[index],owner=context
+    $('count').textContent=pair?`${index+1} / ${model.pairs.length}`:'対応範囲なし'
+    $('prev').disabled=index===0;$('next').disabled=index+1>=model.pairs.length
+    $('reveal').disabled=!pair
+    $('reveal').onclick=()=>{if(context===owner&&pair)jumpPair(pair,owner)}
+    if(!pair){
+      for(const side of ['spec','rtl']){
+        $(side+'-label').textContent='未登録';$(side).textContent='対応は未確認です。';$(side+'-jump').disabled=true
+      }
+      return
+    }
+    controller=new AbortController()
+    const signal=controller.signal,id=++serial
+    excerpt(pair.spec,'spec',owner,signal,id);excerpt(pair.rtl,'rtl',owner,signal,id)
+  }
+  function move(delta){
+    const n=index+delta
+    if(n<0||n>=model.pairs.length)return false
+    index=n;drawPair();return true
+  }
+  $('prev').onclick=()=>move(-1);$('next').onclick=()=>move(1)
+  function keydown(e){
+    const delta=comparisonShortcut(e)
+    if(delta&&move(delta))e.preventDefault()
+  }
+  // Keyboard navigation is active only while focus is in this panel.
+  panel.addEventListener('keydown',keydown)
+  return {
+    update(next){
+      if(disposed)return
+      const oldId=contextKey(context)===contextKey(next)&&context?.instance===next?.instance&&
+        context?.condition===next?.condition?model.pairs[index]?.id:null
+      context=next||null;model=comparisonModel(context)
+      warningPage=0
+      index=Math.max(0,model.pairs.findIndex(p=>p.id===oldId))
+      $('title').textContent=context?.requirementId||'対象未選択'
+      $('version').textContent=[context?.snapshotId,context?.profileId,context?.instance,context?.condition].filter(Boolean).join(' · ')
+      drawWarnings();drawAxes();drawPair()
+    },
+    destroy(){disposed=true;stop();panel.removeEventListener('keydown',keydown);panel.remove();css.remove()}
+  }
+}

@@ -76,6 +76,27 @@ def reconstruct(root, plan, rec):
     return case, text, changed
 
 
+def validate_outcome_matches(outcome, expected_refs, pairs, report, run):
+    """Require adjudicated, one-to-one detections for a measured mutation result."""
+    if not isinstance(pairs, list) or any(not isinstance(p, dict) for p in pairs):
+        raise ValueError("invalid finding correspondence")
+    expected = set(expected_refs)
+    predicted = {v["id"] for v in run["predictions"]}
+    matched = set(report["score"]["matchedPredictions"])
+    refs = [p.get("expectedRef") for p in pairs]
+    ids = [p.get("predictionId") for p in pairs]
+    if (not all(isinstance(v, str) and v for v in refs + ids) or
+            len(set(refs)) != len(refs) or len(set(ids)) != len(ids) or
+            not set(refs) <= expected or not set(ids) <= predicted & matched):
+        raise ValueError("finding correspondence required")
+    if outcome == "KILLED" and (not expected or set(refs) != expected):
+        raise ValueError("killed requires all expected findings")
+    if outcome == "PARTIAL" and not (set(refs) and set(refs) < expected):
+        raise ValueError("partial requires a proper subset of expected findings")
+    if outcome == "SURVIVED" and (pairs or report["score"].get("unresolvedPredictions")):
+        raise ValueError("survived requires resolved findings without detection")
+
+
 def action(root, operation, actor, reason, p):
     if not golden.human(actor) or not reason:
         raise ValueError("human actor and reason required")
@@ -262,17 +283,15 @@ def action(root, operation, actor, reason, p):
                     dataset, _ = ev.load(edb, "dataset", report["datasetId"])
                     run, _ = ev.load(edb, "run", report["runId"])
                     ev.dataset_body(root, dataset)
-                    ev.run_body(root, edb, run)
+                    current_run = ev.run_body(root, edb, run)
+                    if current_run["rawSha256"] != run["rawSha256"]:
+                        raise ValueError("evaluation raw output changed")
                     if rec.get("mutatedDigest") not in {d["sha256"] for d in dataset["documents"]}:
                         raise ValueError("evaluation does not cover the mutated artifact")
                     if report["status"] != "COMPLETE":
                         raise ValueError("complete evaluation run required")
-                    if outcome in ("KILLED", "PARTIAL"):
-                        pairs = p.get("findingMatches") or []
-                        predictions = {v["id"] for v in run["predictions"]}
-                        if not pairs or any(x.get("expectedRef") not in review["expectedFindingRefs"] or
-                                            x.get("predictionId") not in predictions for x in pairs):
-                            raise ValueError("finding correspondence required")
+                    validate_outcome_matches(outcome, review["expectedFindingRefs"],
+                                             p.get("findingMatches") or [], report, run)
                 finally:
                     edb.close()
             body = dict(outcome=outcome, evidence=p["evidence"], reason=reason)

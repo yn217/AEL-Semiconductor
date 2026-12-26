@@ -25,6 +25,10 @@ sael-mcp = "sael.integration.mcp:main"
 package-dir = { "sael" = "src/sael", "" = "." }
 packages = ["sael", "sael.cli", "sael.server", "sael.core", "sael.project", "sael.source", "sael.parsers", "sael.traceability", "sael.analysis", "sael.combination", "sael.verification", "sael.review", "sael.ai", "sael.integration", "sael.storage"]
 py-modules = [
+  "agent_scheduler", "ai_context_collection", "ai_generation_view", "ai_spec_review_text",
+  "analysis_artifact", "hwfw_view", "ip_oracle_runner", "product_release_workflow",
+  "review_comment_store", "rtl_intent_workbench", "sec_source_audit", "sec_analysis_workflow",
+  "spec_completeness_scope", "spec_editor_payload", "wait_cycle_view",
   "soc_scope", "acceptance_audit",
   "address_space",
   "address_space_exploration",

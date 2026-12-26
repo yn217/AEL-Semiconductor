@@ -34,7 +34,7 @@ def main():
                 # Disable neutral-code skipping for the previous implementation.
                 with ExitStack() as stack:
                     if mode != 'blockSkip':
-                        stack.enter_context(patch('sv_lex_context.STATE_CHANGE', re.compile(rb'')))
+                        stack.enter_context(patch('sv_lex_context.state_change_offset', return_value=0))
                     if mode == 'lineScan':
                         stack.enter_context(patch('sv_lex_context.COMMENT_ONLY_BLOCK', re.compile(rb'(?!)')))
                     if mode == 'strideSkip':

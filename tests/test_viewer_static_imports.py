@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import serve
 
-IMPORT = re.compile(r"""(?:^|[\s;])(?:import|export)\b[^'"\n;]*?\bfrom\s*['"](\./[^'"]+)['"]|import\(\s*['"](\./[^'"]+)['"]\s*\)""", re.M)
+IMPORT = re.compile(r"""(?:^|[\s;])(?:import|export)\b[^'"\n;]*?\bfrom\s*['"](\.\.?/[^'"]+)['"]|import\(\s*['"](\.\.?/[^'"]+)['"]\s*\)""", re.M)
 
 
 class ViewerStaticImports(unittest.TestCase):

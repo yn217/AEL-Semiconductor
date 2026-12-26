@@ -1,0 +1,81 @@
+{
+  "issue": 66,
+  "requirement": "PRD-015",
+  "acceptance": "AT-020",
+  "status": "partial",
+  "baseCommit": "0fe100a00d1c48f538300c1bbf6c842d1d08c8d2",
+  "testRunCommit": "413fbceb",
+  "testRunUncommitted": [],
+  "recordCommitNote": "This record is changed in the commit that follows testRunCommit; the tests below were re-run on testRunCommit with a clean working tree.",
+  "environment": {
+    "platform": "Windows-10-10.0.19045-SP0 (Windows 10 Home)",
+    "python": "3.10.9",
+    "shell": "Git Bash",
+    "browser": "not run",
+    "otherOs": "not run"
+  },
+  "passCriteria": [
+    "Default server and new project send no RTL or spec text to a remote provider.",
+    "A remote route needs the server key (--allow-external-send) and the task key (externalAllowed) and an approved AI work policy.",
+    "Planning sends nothing; execute is refused with 403 when either key is revoked after planning.",
+    "Loopback bind, Host/Origin checks and refusal of provider redirects remain in force.",
+    "Markdown script and external images in the viewer do not run or send data (AT-020); requires a real browser run."
+  ],
+  "reproduction": [
+    "python -m unittest discover -s tests -p test_external_send_default_off.py",
+    "python -m unittest discover -s tests -p test_external_send_impact_gate.py",
+    "python -m unittest discover -s tests -p test_ai_policy_gate.py",
+    "python -m unittest discover -s tests -p test_security_boundary.py",
+    "python -m unittest discover -s tests -p test_security_confidentiality.py",
+    "python -m unittest discover -s tests -p test_provider_redirect.py",
+    "python -m unittest discover -s tests -p test_providers.py",
+    "python -m unittest discover -s tests -p test_provider_example.py",
+    "python -m unittest discover -s tests -p test_source_preview.py",
+    "python -m unittest discover -s tests -p test_init.py",
+    "python -m unittest discover -s tests -p test_browse_http.py"
+  ],
+  "closingCondition1": {
+    "explicitPermission": {
+      "evidence": "tests/test_external_send_default_off.py",
+      "covers": [
+        "CLI default is external send off; --allow-external-send is the only way to turn it on",
+        "server flag alone or task flag alone yields needs_input and no assignment",
+        "both keys route to the remote provider; planning makes zero adapter calls and zero non-loopback connects",
+        "execute is refused with 403 and creates no job when a key is revoked after planning",
+        "requirements, patterns, checkpoints, reviews, change-impact, materialize/resume paths check both keys",
+        "a new project defaults to external send off",
+        "provider config declares a remote route that still needs both keys and an approved policy"
+      ]
+    },
+    "localBoundary": {
+      "loopbackBind": "src/sael/server/app.py run() binds 127.0.0.1",
+      "hostOriginCheck": "src/sael/server/app.py authorize() calls security_confidentiality.host_origin_allowed",
+      "redirectRefusal": "providers.py _NoProviderRedirect refuses provider redirects",
+      "evidence": [
+        "tests/test_security_confidentiality.py",
+        "tests/test_provider_redirect.py"
+      ]
+    }
+  },
+  "closingCondition2": {
+    "results": [
+      {"test": "test_external_send_default_off.py", "ran": 17, "result": "OK"},
+      {"test": "test_external_send_impact_gate.py", "ran": 1, "result": "OK"},
+      {"test": "test_ai_policy_gate.py", "ran": 13, "result": "OK"},
+      {"test": "test_security_boundary.py", "ran": 3, "result": "OK"},
+      {"test": "test_security_confidentiality.py", "ran": 39, "result": "OK"},
+      {"test": "test_provider_redirect.py", "ran": 1, "result": "OK"},
+      {"test": "test_providers.py", "ran": 25, "result": "OK"},
+      {"test": "test_provider_example.py", "ran": 5, "result": "OK"},
+      {"test": "test_source_preview.py", "ran": 8, "result": "OK"},
+      {"test": "test_init.py", "ran": 6, "result": "OK"},
+      {"test": "test_browse_http.py", "ran": 55, "result": "1 error", "error": "test_rtl_summary_and_authenticated_range_page: the server response includes requestBudget, which RtlTaskPlan in contracts/api/openapi.json does not allow. A contract change needs contract review; not changed here."}
+    ]
+  },
+  "notDone": [
+    "Independent review and acceptance sign-off",
+    "Real browser check (AT-020 Markdown script and external image non-execution)",
+    "Linux/WSL and other OS runs",
+    "RtlTaskPlan contract decision for requestBudget (test_browse_http.py error)"
+  ]
+}

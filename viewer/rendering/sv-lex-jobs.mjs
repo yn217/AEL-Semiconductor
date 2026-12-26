@@ -70,7 +70,119 @@ export function createSvAnalysisPool(makeWorker,maxIdle=2){
 
 const defaultPool=createSvAnalysisPool(()=>new Worker('/workers/sv-lex-worker.mjs',{type:'module'}))
 
+// Adjacent scrolling windows share most physical lines. Cache lexical results
+// by text and incoming lexer state, never by line number alone. A changed
+// comment/string state therefore cannot reuse stale highlighting.
+export function createSvRowCache(prepareBatch,{maxBytes=4*1024*1024,maxTexts=8192,
+  yieldControl=yieldToEventLoop}={}){
+  const entries=new Map()
+  let bytes=0
+  const stateKey=s=>Number(!!s?.block)*2+Number(!!s?.string)
+  function get(text,key){
+    const entry=entries.get(text)
+    if(!entry)return null
+    entries.delete(text);entries.set(text,entry)
+    return entry.variants.get(key)||null
+  }
+  function remember(text,key,tokens,next){
+    if(maxTexts<1||text.length>65536)return {tokens,next}
+    const packed=ArrayBuffer.isView(tokens)
+    // Worker rows can be views into one large shared transfer buffer. Copy
+    // retained rows so a single cache entry cannot keep that buffer alive.
+    const retained=packed?tokens.slice():tokens.map(t=>({...t}))
+    const cost=2*text.length+96+(packed?retained.byteLength:retained.length*48)
+    if(cost>maxBytes)return {tokens,next}
+    let entry=entries.get(text)
+    if(!entry){entry={variants:new Map(),bytes:0};entries.set(text,entry);bytes+=2*text.length+64;entry.bytes+=2*text.length+64}
+    const prior=entry.variants.get(key)
+    if(prior){bytes-=prior.cost;entry.bytes-=prior.cost}
+    const value={tokens:retained,next:{block:!!next.block,string:!!next.string},cost}
+    entry.variants.set(key,value);entry.bytes+=cost;bytes+=cost
+    entries.delete(text);entries.set(text,entry)
+    while(entries.size&&(entries.size>maxTexts||bytes>maxBytes)){
+      const oldest=entries.keys().next().value
+      bytes-=entries.get(oldest).bytes;entries.delete(oldest)
+    }
+    return value
+  }
+  async function prepare(rows,initial={},signal){
+    signal?.throwIfAborted()
+    const states=[],tokens=[]
+    let state={block:!!initial.block,string:!!initial.string},i=0,work=0
+    while(i<rows.length){
+      signal?.throwIfAborted()
+      const key=stateKey(state),hit=get(rows[i],key)
+      if(hit){
+        states.push({...state});tokens.push(hit.tokens);state=hit.next;i++
+      }else{
+        // Stop the batch at the next potentially reusable line. Its actual
+        // incoming state is checked after the preceding batch completes.
+        let end=i+1
+        while(end<rows.length&&!entries.has(rows[end]))end++
+        const analysis=await prepareBatch(rows.slice(i,end),state,signal)
+        signal?.throwIfAborted()
+        for(let j=0;j<end-i;j++){
+          const incoming=analysis.states[j]
+          const next=j+1<end-i?analysis.states[j+1]:{...incoming}
+          if(j+1===end-i)svLineTokens(rows[i+j],next)
+          const value=remember(rows[i+j],stateKey(incoming),analysis.tokens[j],next)
+          states.push({...incoming});tokens.push(value.tokens);state=value.next
+        }
+        i=end
+      }
+      if(++work>=512){work=0;await yieldControl()}
+    }
+    return {states,tokens}
+  }
+  return {prepare,clear(){entries.clear();bytes=0},get bytes(){return bytes},get size(){return entries.size}}
+}
+
+const defaultRows=createSvRowCache((rows,initial,signal)=>defaultPool.prepare(rows,initial,signal))
+
+// Several panes can request the same immutable source window concurrently.
+// Each caller may cancel independently; stop the shared job only when all leave.
+export function createSharedSvAnalysis(prepare){
+  const pending=new WeakMap()
+  return function shared(rows,initial={},signal){
+    if(signal?.aborted)return Promise.reject(new DOMException('Superseded','AbortError'))
+    let jobs=pending.get(rows)
+    if(!jobs){jobs=new Map();pending.set(rows,jobs)}
+    const key=Number(!!initial.block)*2+Number(!!initial.string)
+    let job=jobs.get(key)
+    if(!job){
+      const controller=new AbortController()
+      job={controller,users:0,done:false,promise:null}
+      jobs.set(key,job)
+      const current=job
+      const finish=()=>{current.done=true;if(jobs.get(key)===current)jobs.delete(key)}
+      job.promise=Promise.resolve().then(()=>prepare(rows,initial,controller.signal))
+      job.promise.then(finish,finish)
+    }
+    job.users++
+    const current=job
+    return new Promise((resolve,reject)=>{
+      let active=true
+      function leave(){
+        if(!active)return false
+        active=false;signal?.removeEventListener('abort',abort)
+        if(--current.users===0&&!current.done){
+          if(jobs.get(key)===current)jobs.delete(key)
+          current.controller.abort()
+        }
+        return true
+      }
+      function abort(){if(leave())reject(new DOMException('Superseded','AbortError'))}
+      signal?.addEventListener('abort',abort,{once:true})
+      current.promise.then(value=>{if(leave())resolve(value)},error=>{if(leave())reject(error)})
+      if(signal?.aborted)abort()
+    })
+  }
+}
+
+const defaultShared=createSharedSvAnalysis((rows,initial,signal)=>defaultRows.prepare(rows,initial,signal))
+
 export function prepareSvAnalysis(rows,initial,signal,makeWorker){
   // An explicitly supplied factory has a private, non-retained worker.
-  return (makeWorker?createSvAnalysisPool(makeWorker,0):defaultPool).prepare(rows,initial,signal)
+  return makeWorker?createSvAnalysisPool(makeWorker,0).prepare(rows,initial,signal):
+    defaultShared(rows,initial,signal)
 }
