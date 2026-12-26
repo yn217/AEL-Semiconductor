@@ -1,0 +1,18 @@
+{
+  "baseline": "fefc119",
+  "issue": 204,
+  "fixture": "examples/l2_mshr",
+  "test": "python -m unittest discover -s tests -p test_l2_mshr_rtl.py -k test_minimum_patterns_pass",
+  "environment": {
+    "os": "Ubuntu 20.04 WSL",
+    "python": "3.12.15",
+    "verilator": "PyPI verilator 5.48.0",
+    "compiler": "GCC 10.5.0, -std=c++2a -fcoroutines, pthread linkage"
+  },
+  "result": "passed",
+  "testsRun": 1,
+  "scope": "RTL smoke bench VP-MSHR-01..10 at smoke depth",
+  "independentOracleReview": "not_run",
+  "faultControls": "not_run_in_this_check",
+  "workbenchAcceptance": "not_run"
+}
