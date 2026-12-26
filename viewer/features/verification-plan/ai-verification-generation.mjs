@@ -38,7 +38,8 @@ export function buildRows(targets, results, ctx) {
     if (!key) return {...row, state: 'needs_input', reason: 'targetKey incomplete'}
     if (t.targetKey.viewpointVersion !== ctx.viewpointVersion || t.targetKey.profileId !== ctx.profileId)
       return {...row, state: 'stale', reason: 'profile or viewpoint version mismatch'}
-    if (!c) return {...row, reason: 'no response'}
+    if (!c) return {...row, state: t.state && t.state !== 'generatable' ? t.state : 'queued',
+      reason: t.reason || 'no response'}
     const bad = rejection(c, ctx)
     Object.assign(row, {
       preconditions: show(c.preconditions), stimulus: show(c.stimulus), timing: show(c.timing),

@@ -3285,6 +3285,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
+        if static_path == "/api/v1/ai-generation-view":
+            import ai_generation_view
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)
+            params = dict(pairs)
+            model = self.state.versions[0] if self.state.versions else None
+            if not model or params.get("snapshot") != model.snapshot_id:
+                return self.error(409, "Reload the snapshot")
+            if len(params) != len(pairs) or set(params) - {"snapshot", "requirement", "offset"} or not params.get("requirement"):
+                return self.error(400, "Snapshot and requirement are required")
+            offset = params.get("offset", "0")
+            if not offset.isdecimal() or len(offset) > 9:
+                return self.error(400, "Invalid generation window")
+            data = ai_generation_view.page(model, params["requirement"], int(offset))
+            return self.send(encode(dict(snapshotId=model.snapshot_id, profileId=model.profile, data=data)))
         if static_path == "/api/v1/review-threads":
             import review_comment_store
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=3)
