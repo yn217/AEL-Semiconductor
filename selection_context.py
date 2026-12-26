@@ -14,7 +14,7 @@ USER_INTERACTIONS = ("click", "keyboard", "reveal")
 RESTORE_ORDER = ("permission", "project-snapshot", "profile", "layout", "target",
                  "filter", "anchor-scroll", "focus")
 SCHEMA_VERSION = 1
-SECRET_KEYS = ("credential", "password", "token", "secret", "sourceText")
+SECRET_KEYS = ("credential", "password", "token", "secret", "sourceText", "apiKey")
 
 
 class SelectionError(ValueError):
@@ -182,7 +182,7 @@ def build_manifest(store):
 
 def _contains_secret(obj):
     if isinstance(obj, dict):
-        return any(k in SECRET_KEYS or _contains_secret(v) for k, v in obj.items())
+        return any(str(k).lower() in {s.lower() for s in SECRET_KEYS} or _contains_secret(v) for k, v in obj.items())
     if isinstance(obj, list):
         return any(_contains_secret(v) for v in obj)
     return False
@@ -209,7 +209,17 @@ def restore(text, env):
         for k in ("projectId", "snapshotId", "profileId", "panes", "pins"):
             if k not in m:
                 raise ValueError(k)
-    except (ValueError, TypeError):
+        if (_contains_secret(m) or not isinstance(m["panes"], dict) or
+                any(not isinstance(v, dict) for v in m["panes"].values()) or
+                not isinstance(m["pins"], dict) or not isinstance(m.get("relatedSelections", []), list)):
+            raise ValueError("invalid view state")
+        modes = set(m.get("modes") or ["S01"])
+        if not modes <= set(SYNC_MODES) or "S05" in modes and len(modes) > 1:
+            raise ValueError("invalid sync modes")
+        for target in [m.get("primarySelection"), *m.get("relatedSelections", [])]:
+            if target is not None:
+                make_selection(target["kind"], target["stableId"], target["scope"], target["revision"], target["state"])
+    except (ValueError, TypeError, KeyError, AttributeError):
         return safe_initial(cur["projectId"], cur["snapshotId"], cur["profileId"],
                             "manifest-corrupt: started from a safe initial state")
     steps = []
@@ -226,7 +236,7 @@ def restore(text, env):
     store = SelectionStore(m["projectId"], m["snapshotId"], m["profileId"], m.get("workflowId"))
     store.panes = {k: dict(v) for k, v in m["panes"].items()}
     store.pins = dict(m["pins"])
-    store.modes = set(m.get("modes") or ["S01"])
+    store.set_modes(modes)
     steps.append("layout")
     primary = m.get("primarySelection")
     result = dict(state="restored", store=store, steps=steps)
@@ -234,7 +244,11 @@ def restore(text, env):
         stable = primary["stableId"]
         if stable in snap["targets"]:
             store.ctx["primarySelection"] = primary
-            store.ctx["relatedSelections"] = list(m.get("relatedSelections", []))
+            related = m.get("relatedSelections", [])
+            store.ctx["relatedSelections"] = [r for r in related if r["stableId"] in snap["targets"]]
+            if len(store.ctx["relatedSelections"]) != len(related):
+                result["state"] = "unresolved"
+                result["notice"] = "Some related targets are unavailable"
         else:
             cands = snap.get("lineage", {}).get(stable, [])
             result["state"] = "unresolved"

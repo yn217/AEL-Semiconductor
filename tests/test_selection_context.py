@@ -171,6 +171,19 @@ class Restore(unittest.TestCase):
         with self.assertRaises(sc.SelectionError):
             sc.dump_manifest(m)
 
+    def test_restore_rejects_bad_shape_and_filters_related_targets(self):
+        m = json.loads(self.manifest())
+        bad = dict(m, panes=[])
+        self.assertEqual(sc.restore(json.dumps(bad), self.env())["state"], "initial")
+        bad = dict(m, modes=["S05", "S02"])
+        self.assertEqual(sc.restore(json.dumps(bad), self.env())["state"], "initial")
+        m["relatedSelections"] = [sel(sid="PRIVATE")]
+        r = sc.restore(json.dumps(m), self.env())
+        self.assertEqual(r["state"], "unresolved")
+        self.assertEqual(r["store"].ctx["relatedSelections"], [])
+        m["panes"]["spec"]["ApiKey"] = "secret"
+        self.assertEqual(sc.restore(json.dumps(m), self.env())["state"], "initial")
+
 
 if __name__ == "__main__":
     unittest.main()
