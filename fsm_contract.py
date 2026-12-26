@@ -14,6 +14,7 @@ semantic digest. Formal types/API are still pending contract review; this is a c
 """
 from hashlib import sha256
 import json
+from collections import Counter
 from itertools import product
 
 MAX_GUARD_ASSIGNMENTS = 4096
@@ -37,7 +38,7 @@ def check_encoding(fsm):
         enc = s.get('encoding')
         if not _is_int(enc) or enc < 0:
             diags.append(_d('encoding_unknown', 'unknown', dict(state=s['id']), 'state has no usable integer encoding'))
-        elif enc >= 1 << width:
+        elif enc.bit_length() > width:
             diags.append(_d('encoding_out_of_width', 'error', dict(state=s['id'], encoding=enc), 'encoding does not fit stateWidth'))
         elif enc in seen:
             diags.append(_d('encoding_duplicate', 'error', dict(states=[seen[enc], s['id']], encoding=enc), 'two states share one encoding'))
@@ -54,8 +55,11 @@ def _initial(fsm):
 def check_references(fsm):
     ids = [s['id'] for s in fsm.get('states', [])]
     diags = []
-    for dup in sorted({i for i in ids if ids.count(i) > 1}):
+    for dup in sorted(i for i, count in Counter(ids).items() if count > 1):
         diags.append(_d('state_id_duplicate', 'error', dict(state=dup), 'state id is not unique'))
+    for dup, count in sorted(Counter(t['id'] for t in fsm.get('transitions', [])).items()):
+        if count > 1:
+            diags.append(_d('transition_id_duplicate', 'error', dict(transition=dup), 'transition id is not unique'))
     initial = _initial(fsm)
     if initial is None:
         diags.append(_d('initial_unknown', 'unknown', {}, 'no initial state is stated'))
@@ -79,7 +83,9 @@ def guard_payloads(fsm):
 def check_guards(fsm):
     """Separate overlap (several guards true) from hole (none true) for each pre-state."""
     signals = fsm.get('signals')
-    if not isinstance(signals, dict) or not signals or not all(isinstance(v, list) and v for v in signals.values()):
+    if (not isinstance(signals, dict) or not signals or not all(isinstance(k, str) and k for k in signals)
+            or not all(isinstance(v, list) and v and all(type(x) in (bool, int, str) for x in v)
+                       and len({(type(x), x) for x in v}) == len(v) for v in signals.values())):
         return [_d('guard_domain_unknown', 'unknown', {}, 'signal domains are not stated; overlaps and holes cannot be decided')]
     names = sorted(signals)
     total = 1
@@ -91,13 +97,14 @@ def check_guards(fsm):
     hold = fsm.get('holdPolicy')
     diags = []
     for state, entries in guard_payloads(fsm).items():
-        if any(not isinstance(e['guard'], dict) or any(k not in signals or v not in signals[k] for k, v in e['guard'].items())
+        if any(not isinstance(e['guard'], dict) or any(k not in signals or not any(type(v) is type(x) and v == x
+               for x in signals[k]) for k, v in e['guard'].items())
                for e in entries):
             diags.append(_d('guard_unknown', 'unknown', dict(state=state), 'a guard is missing or uses an undeclared signal/value'))
             continue
         overlaps, holes = {}, 0
         for a in space:
-            hit = [e for e in entries if all(a[k] == v for k, v in e['guard'].items())]
+            hit = [e for e in entries if all(type(a[k]) is type(v) and a[k] == v for k, v in e['guard'].items())]
             if len(hit) > 1:
                 overlaps.setdefault(tuple(sorted(e['transition'] for e in hit)), []).append(a)
             elif not hit:
@@ -140,16 +147,26 @@ def expectations(fsm):
 
 def check_illegal_encodings(fsm):
     width, enc = fsm.get('stateWidth'), [s.get('encoding') for s in fsm.get('states', [])]
-    if not _is_int(width) or width < 1 or not all(_is_int(e) and 0 <= e < 1 << width for e in enc):
+    if (not _is_int(width) or not 1 <= width <= 4096 or
+            not all(_is_int(e) and e >= 0 and e.bit_length() <= width for e in enc)):
         return [_d('illegal_unknown', 'unknown', {}, 'encodings are not decidable; unused codes unknown')]
-    unused = sorted(set(range(1 << width)) - set(enc))
-    if not unused:
+    # Represent large sparse spaces as ranges; never materialize 2**width codes.
+    limit, start, ranges = 1 << width, 0, []
+    for value in sorted(set(enc)):
+        if start < value:
+            ranges.append([start, value - 1])
+        start = value + 1
+    if start < limit:
+        ranges.append([start, limit - 1])
+    if not ranges:
         return []
+    unused = ([v for low, high in ranges for v in range(low, high + 1)] if width <= 12 else None)
+    scope = dict(unused=unused) if unused is not None else dict(unusedRanges=ranges, unusedCount=limit - len(set(enc)))
     policy = fsm.get('illegalStatePolicy')
     if isinstance(policy, dict) and policy.get('recoverTo') in [s['id'] for s in fsm.get('states', [])]:
-        return [_d('illegal_recovery_stated', 'info', dict(unused=unused, recoverTo=policy['recoverTo']),
+        return [_d('illegal_recovery_stated', 'info', dict(scope, recoverTo=policy['recoverTo']),
                    'recovery from unused encodings is an expectation of its own', policy.get('anchors'))]
-    return [_d('illegal_recovery_undefined', 'unknown', dict(unused=unused), 'unused encodings exist and recovery is not stated')]
+    return [_d('illegal_recovery_undefined', 'unknown', scope, 'unused encodings exist and recovery is not stated')]
 
 
 def check_reachability(fsm):
@@ -176,6 +193,9 @@ def analyze_fsm(fsm, snapshot=None, profile=None):
         raise ValueError('FSM needs a non-empty list of states with string ids')
     if not isinstance(fsm.get('transitions', []), list) or not all(isinstance(t, dict) and isinstance(t.get('id'), str) for t in fsm.get('transitions', [])):
         raise ValueError('Each transition needs a string id')
+    for field, requested in (('snapshotId', snapshot), ('profileId', profile)):
+        if requested is not None and fsm.get(field) is not None and requested != fsm[field]:
+            raise ValueError(field + ' mismatch')
     return dict(snapshotId=snapshot or fsm.get('snapshotId'), profileId=profile or fsm.get('profileId'),
                 encoding=check_encoding(fsm), references=check_references(fsm), guards=check_guards(fsm),
                 illegalEncoding=check_illegal_encodings(fsm), reachability=check_reachability(fsm),

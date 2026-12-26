@@ -23,6 +23,23 @@ def codes(r, key):
 
 
 class Tests(unittest.TestCase):
+    def test_sparse_wide_encoding_and_context_mismatch(self):
+        f = dict(FSM, stateWidth=1000, snapshotId='S', profileId='P')
+        result = analyze_fsm(f, snapshot='S', profile='P')
+        scope = result['illegalEncoding'][0]['scope']
+        self.assertEqual(scope['unusedCount'], (1 << 1000) - 2)
+        self.assertEqual(scope['unusedRanges'], [[2, (1 << 1000) - 1]])
+        with self.assertRaises(ValueError):
+            analyze_fsm(f, snapshot='OTHER', profile='P')
+        self.assertEqual(analyze_fsm(dict(f, stateWidth=10**9))['illegalEncoding'][0]['code'], 'illegal_unknown')
+
+    def test_guard_bool_and_integer_are_distinct(self):
+        f = deepcopy(FSM)
+        f['transitions'][0]['guard'] = dict(start=True)
+        self.assertIn('guard_unknown', codes(analyze_fsm(f), 'guards'))
+        f['signals']['start'] = [0, 0, 1]
+        self.assertEqual(codes(analyze_fsm(f), 'guards'), ['guard_domain_unknown'])
+
     def test_idle_start_reset_overlap_is_not_resolved(self):
         r = analyze_fsm(FSM)
         ov = [d for d in r['guards'] if d['code'] == 'guard_overlap_unresolved']
