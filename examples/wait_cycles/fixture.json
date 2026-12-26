@@ -1,0 +1,39 @@
+{
+  "fixtureId": "WAIT-SYNTH-1",
+  "snapshot": "wait-synthetic-v1",
+  "profile": "two-resource",
+  "provenance": "Synthetic contract examples from docs/deadlock-livelock-analysis-contract.md section 7",
+  "scenarios": [
+    {
+      "id": "cycle",
+      "nodes": [
+        {"id": "T0", "kind": "transaction"}, {"id": "T1", "kind": "transaction"},
+        {"id": "R0", "kind": "resource"}, {"id": "R1", "kind": "resource"}
+      ],
+      "clauses": [
+        {"id": "W0", "waiterRef": "T0", "alternatives": [["R1"]], "sourceRefs": ["synthetic:T0-holds-R0"]},
+        {"id": "W1", "waiterRef": "R1", "alternatives": [["T1"]], "sourceRefs": ["synthetic:R1-owner"]},
+        {"id": "W2", "waiterRef": "T1", "alternatives": [["R0"]], "sourceRefs": ["synthetic:T1-holds-R1"]},
+        {"id": "W3", "waiterRef": "R0", "alternatives": [["T0"]], "sourceRefs": ["synthetic:R0-owner"]}
+      ]
+    },
+    {
+      "id": "escape",
+      "nodes": [{"id": "T0", "kind": "transaction"}, {"id": "T1", "kind": "transaction"}, {"id": "R2", "kind": "resource"}],
+      "clauses": [
+        {"id": "W0", "waiterRef": "T0", "alternatives": [["T1"], ["R2"]], "sourceRefs": ["synthetic:alternative"]},
+        {"id": "W1", "waiterRef": "T1", "alternatives": [["T0"]], "sourceRefs": ["synthetic:wait"]}
+      ]
+    },
+    {
+      "id": "unknown",
+      "nodes": [{"id": "T0", "kind": "transaction"}],
+      "clauses": [{"id": "W0", "waiterRef": "T0", "alternatives": null, "sourceRefs": ["synthetic:incomplete"]}]
+    },
+    {
+      "id": "acyclic",
+      "nodes": [{"id": "T0", "kind": "transaction"}, {"id": "R0", "kind": "resource"}],
+      "clauses": [{"id": "W0", "waiterRef": "T0", "alternatives": [["R0"]], "sourceRefs": ["synthetic:wait"]}]
+    }
+  ]
+}

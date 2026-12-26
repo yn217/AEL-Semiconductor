@@ -18972,6 +18972,60 @@
         }
       }
     },
+    "/api/v1/wait-cycles": {
+      "get": {
+        "operationId": "getWaitCycleView",
+        "description": "Read-only EXT-117 structural wait-cycle candidates. An optional registered artifact supplies a JSON model with nodes and clauses. Without it the response uses the explicitly synthetic example. A cycle does not prove deadlock.",
+        "parameters": [
+          {"name": "snapshot", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "profile", "in": "query", "required": true, "schema": {"type": "string", "minLength": 1}},
+          {"name": "artifact", "in": "query", "schema": {"type": "string", "minLength": 1}},
+          {"name": "targetProfile", "in": "query", "schema": {"type": "string", "minLength": 1}},
+          {"name": "targetSnapshot", "in": "query", "schema": {"type": "string", "minLength": 1}}
+        ],
+        "responses": {
+          "200": {
+            "description": "Snapshot-pinned structural analysis, or a mismatch with no scenarios.",
+            "content": {"application/json": {"schema": {
+              "type": "object",
+              "required": ["snapshotId", "profileId", "data", "diagnostics", "nextCursor"],
+              "properties": {
+                "snapshotId": {"type": "string"},
+                "profileId": {"type": "string"},
+                "data": {
+                  "type": "object",
+                  "required": ["status", "scenarios"],
+                  "properties": {
+                    "status": {"enum": ["ok", "profile_mismatch", "snapshot_mismatch"]},
+                    "snapshot": {"type": "string"},
+                    "profile": {"type": "string"},
+                    "fixtureId": {"type": ["string", "null"]},
+                    "provenance": {"type": "string"},
+                    "scenarios": {"type": "array", "items": {
+                      "type": "object", "required": ["id", "nodes", "clauses", "analysis"],
+                      "properties": {
+                        "id": {"type": "string"},
+                        "nodes": {"type": "array", "items": {"type": "object"}},
+                        "clauses": {"type": "array", "items": {"type": "object"}},
+                        "analysis": {"type": "object", "required": ["classification", "findings", "premiseGaps"],
+                          "properties": {"classification": {"enum": ["cycle_candidate", "no_cycle_in_model", "insufficient_premise"]}}}
+                      }
+                    }}
+                  }
+                },
+                "diagnostics": {"type": "array", "items": {"type": "object"}},
+                "nextCursor": {"type": ["string", "null"]}
+              }
+            }}}
+          },
+          "400": {"description": "Invalid parameter"},
+          "403": {"description": "Source access denied"},
+          "404": {"description": "Artifact unavailable"},
+          "409": {"description": "Snapshot/profile conflict"},
+          "422": {"description": "Invalid or oversized model"}
+        }
+      }
+    },
     "/api/v1/chiplet-contract": {
       "get": {
         "operationId": "getChipletContractView",

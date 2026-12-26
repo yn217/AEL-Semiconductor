@@ -62,14 +62,33 @@ def _scc(nodes, adjacency):
 
 
 def analyze(model):
+    if not isinstance(model, dict):
+        raise ValueError('Wait model must be an object')
+    if not isinstance(model.get('nodes'), list) or not isinstance(model.get('clauses'), list):
+        raise ValueError('Wait model requires nodes and clauses')
     nodes = {}
     for node in model.get('nodes') or []:
+        if not isinstance(node, dict) or not isinstance(node.get('id'), str) or not node['id']:
+            raise ValueError('Wait node requires an ID')
         if node.get('kind') not in NODE_KINDS:
             raise ValueError('Unsupported wait node kind')
+        if node['id'] in nodes:
+            raise ValueError('Duplicate wait node ID')
         nodes[node['id']] = node
     premise_gaps, edges, clause_by_edge = [], set(), {}
+    if not nodes:
+        premise_gaps.append(dict(reason='nodes_not_obtained'))
     clauses = model.get('clauses') or []
     for i, clause in enumerate(clauses):
+        if not isinstance(clause, dict):
+            raise ValueError('Wait clause must be an object')
+        if clause.get('id') is not None and not isinstance(clause['id'], str):
+            raise ValueError('Wait clause ID must be a string')
+        if clause.get('waiterRef') is not None and not isinstance(clause['waiterRef'], str):
+            raise ValueError('Waiter reference must be a string')
+        if clause.get('sourceRefs') is not None and (not isinstance(clause['sourceRefs'], list) or
+                any(not isinstance(ref, str) for ref in clause['sourceRefs'])):
+            raise ValueError('Source references must be strings')
         ref = clause.get('id') or f'clause[{i}]'
         waiter = clause.get('waiterRef')
         if waiter not in nodes:
@@ -81,6 +100,10 @@ def analyze(model):
         if alternatives is None:
             premise_gaps.append(dict(clauseRef=ref, reason='alternatives_not_obtained'))
             continue
+        if not isinstance(alternatives, list) or any(
+                not isinstance(choice, list) or any(not isinstance(t, str) for t in choice)
+                for choice in alternatives):
+            raise ValueError('Wait alternatives must be lists of node IDs')
         for choice in alternatives:
             for target in choice:
                 if target not in nodes:
@@ -91,16 +114,28 @@ def analyze(model):
     adjacency = {}
     for waiter, target in sorted(edges):
         adjacency.setdefault(waiter, []).append(target)
+    components = _scc(sorted(nodes), adjacency)
+    component_of = {node: i for i, members in enumerate(components) for node in members}
+    refs_by_component, escapes_by_component = {}, {}
+    # Index evidence once. Scanning every edge and clause for every SCC
+    # becomes quadratic for large hierarchies with many small cycles.
+    for (a, b), refs in clause_by_edge.items():
+        group = component_of[a]
+        if group == component_of[b]:
+            refs_by_component.setdefault(group, set()).update(refs)
+    for i, clause in enumerate(clauses):
+        group = component_of.get(clause.get('waiterRef'))
+        alternatives = clause.get('alternatives')
+        if group is not None and alternatives is not None and any(
+                not any(component_of.get(target) == group for target in choice)
+                for choice in alternatives):
+            escapes_by_component.setdefault(group, []).append(clause.get('id') or f'clause[{i}]')
     candidates = []
-    for component in _scc(sorted(nodes), adjacency):
-        members = set(component)
+    for group, component in enumerate(components):
         if len(component) == 1 and (component[0], component[0]) not in edges:
             continue
-        refs = sorted({r for (a, b), rs in clause_by_edge.items() if a in members and b in members for r in rs})
-        escapes = sorted(
-            c.get('id') or f'clause[{i}]' for i, c in enumerate(clauses)
-            if c.get('waiterRef') in members and c.get('alternatives') is not None
-            and any(not (set(choice) & members) for choice in c['alternatives']))
+        refs = sorted(refs_by_component.get(group, ()))
+        escapes = sorted(escapes_by_component.get(group, ()))
         candidates.append(dict(
             kind='wait_cycle', status='candidate', members=component, waitClauseRefs=refs,
             escapeCandidateClauseRefs=escapes, closed=not escapes,

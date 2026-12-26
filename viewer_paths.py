@@ -41,6 +41,7 @@ MOVED = {
     "checkpoint-obligations.mjs": "features/verification-plan/checkpoint-obligations.mjs",
     "chiplet-contract.mjs": "features/contracts/chiplet-contract.mjs",
     "clock-reset-domain.mjs": "features/contracts/clock-reset-domain.mjs",
+    "wait-cycles.mjs": "features/contracts/wait-cycles.mjs",
     "code-click.mjs": "features/spec-rtl/code-click.mjs",
     "code-coverage.mjs": "features/coverage/code-coverage.mjs",
     "code-indent.mjs": "rendering/code-indent.mjs",

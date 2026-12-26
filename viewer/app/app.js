@@ -611,6 +611,14 @@ bindLazyButton(addressSpaceButton,async()=>{
   }})
 },error=>{$('notice').textContent=error.message})
 const clockResetButton=document.createElement('button')
+const waitCyclesButton=document.createElement('button')
+waitCyclesButton.textContent='待ち依存・循環'
+waitCyclesButton.id='wait-cycles-open'
+$('ai-open').before(waitCyclesButton)
+bindLazyButton(waitCyclesButton,async()=>{
+  const {setupWaitCycles}=await import('../features/contracts/wait-cycles.mjs')
+  setupWaitCycles(waitCyclesButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 clockResetButton.textContent='クロックドメイン'
 diagnosticsButton.before(clockResetButton)
 bindLazyButton(clockResetButton,async()=>{

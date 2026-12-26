@@ -522,6 +522,24 @@ class View:
             data = performance_view.view_for(Path(__file__).resolve().parent / "examples" / "performance_contract",
                                              p.get("targetProfile"), p.get("targetSnapshot"))
             require(data is not None, 404, "Performance contract fixture unavailable")
+        elif route == "wait-cycles":
+            import wait_cycle_view
+            from pathlib import Path
+            artifact = p.get("artifact")
+            if artifact:
+                require(p.get("targetProfile") in (None, m.profile) and
+                        p.get("targetSnapshot") in (None, self.snapshot), 409,
+                        "Registered wait model belongs to the current snapshot and profile")
+                source = self._source(artifact)
+                try:
+                    data = wait_cycle_view.read_model(source, snapshot=self.snapshot, profile=m.profile,
+                                                      artifact=artifact)
+                except ValueError as exc:
+                    raise RequestError(422, str(exc)) from exc
+            else:
+                data = wait_cycle_view.view_for(Path(__file__).resolve().parent / "examples" / "wait_cycles",
+                                                p.get("targetProfile"), p.get("targetSnapshot"))
+            require(data is not None, 404, "Wait model unavailable")
         elif route == "chiplet-contract":
             # Candidate contract (docs/53 9.2/9.4): Core judges, the viewer only draws it.
             import chiplet_view
