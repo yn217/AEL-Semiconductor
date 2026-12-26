@@ -3,7 +3,6 @@
 Kept apart from the M2 manual enumeration in exploration_plan.py: arity 1..3 belongs to M2 and is rejected here.
 Pure functions. Skeletons are listed, never evaluated, reviewed or approved. Counts are exact Python integers.
 """
-from itertools import islice
 from math import comb
 
 from exploration_plan import PAGE_MAX, _multiset, mixed_radix, product_count
@@ -70,19 +69,39 @@ def transaction_identity_count(k):
 
 
 def transaction_identities(k, start=0, size=100):
-    """Restricted growth strings (a0=0, ai<=1+max(prior)) as a lazy page."""
+    """Page restricted-growth strings by ordinal without enumerating earlier identities.
+
+    For k > 10, labels are comma-separated to keep multi-digit labels unambiguous.
+    """
     if type(size) is not int or not 1 <= size <= PAGE_MAX or type(start) is not int or start < 0:
         raise ValueError("Invalid page")
-    transaction_identity_count(k)
+    if type(k) is not int or not 1 <= k <= 256:
+        raise ValueError("Identity paging supports 1..256 occurrences")
+    total = transaction_identity_count(k)
+    if start >= total:
+        return []
+    # completions[remaining][used] counts suffixes with `used` existing labels.
+    completions = [[1] * (k + 1)]
+    for remaining in range(1, k):
+        prior = completions[-1]
+        completions.append([used * prior[used] + prior[used + 1]
+                            for used in range(k - remaining + 1)])
 
-    def walk(prefix, top):
-        if len(prefix) == k:
-            yield "".join(map(str, prefix))
-            return
-        for value in range(top + 2):
-            yield from walk(prefix + [value], max(top, value))
+    def at(ordinal):
+        labels, used = [0], 1
+        for remaining in range(k - 1, 0, -1):
+            block = completions[remaining - 1][used]
+            existing = block * used
+            if ordinal < existing:
+                label, ordinal = divmod(ordinal, block)
+            else:
+                ordinal -= existing
+                label = used
+                used += 1
+            labels.append(label)
+        return (',' if k > 10 else '').join(map(str, labels))
 
-    return list(islice(walk([0], 0), start, start + size))
+    return [at(i) for i in range(start, min(total, start + size))]
 
 
 def resource_assignments(axes):

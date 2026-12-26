@@ -35,6 +35,14 @@ class Tests(unittest.TestCase):
         self.assertEqual(h.transaction_identities(3), ["000", "001", "010", "011", "012"])
         self.assertEqual(h.transaction_identity_count(4), 15)
 
+    def test_identity_pages_seek_to_large_ordinal(self):
+        self.assertEqual(h.transaction_identities(4, start=4, size=3),
+                         h.transaction_identities(4, size=15)[4:7])
+        total = h.transaction_identity_count(20)
+        self.assertEqual(h.transaction_identities(20, start=total - 1, size=2),
+                         [','.join(map(str, range(20)))])
+        self.assertEqual(h.transaction_identities(20, start=total), [])
+
     def test_priority_order(self):
         out = ep.order_branches([dict(key="b", category="other"),
                                  dict(key="z", category="reset_error_intervention"),
