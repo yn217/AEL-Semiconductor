@@ -66,6 +66,13 @@ class StalenessTest(unittest.TestCase):
         r = evaluate(recs, {"x": {"rawDigest": "z", "artifactId": "X"}}, {"log-CX": "v1"})
         self.assertEqual(r["CX"]["state"], "unknown")
 
+    def test_moved_unit_and_unversioned_log_do_not_appear_current(self):
+        units = current(self.a + self.b)
+        units["a1"]["artifactId"] = "OTHER"
+        r = evaluate(self.recs, units, dict(self.logs, **{"log-CB": None}))
+        self.assertEqual(r["CA"]["state"], "stale")
+        self.assertEqual(r["CB"]["state"], "unknown")
+
 
 if __name__ == "__main__":
     unittest.main()

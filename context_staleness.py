@@ -10,6 +10,7 @@ def dependency_record(candidate_id, manifest, log_versions=None):
         "candidateId": candidate_id,
         "targetKeys": list(manifest.get("targetKeys", ())),
         "units": {u["unitId"]: u.get("rawDigest") for u in manifest.get("providedUnits", ())},
+        "unitArtifacts": {u["unitId"]: u.get("artifactId") for u in manifest.get("providedUnits", ())},
         "requiredOmitted": sorted(omitted),
         "searchScope": scope if manifest.get("searchQueries") else [],
         "logs": dict(log_versions or {}),
@@ -25,6 +26,9 @@ def judge_candidate(record, current_units, current_logs):
         cur = current_units.get(uid)
         if cur is None:
             stale.append(f"unit removed: {uid}")
+        elif (record.get("unitArtifacts", {}).get(uid) is not None
+              and cur.get("artifactId") != record["unitArtifacts"][uid]):
+            stale.append(f"unit artifact changed: {uid}")
         elif digest is None or cur.get("rawDigest") is None:
             unknown.append(f"digest unavailable: {uid}")
         elif cur["rawDigest"] != digest:
@@ -32,9 +36,13 @@ def judge_candidate(record, current_units, current_logs):
     for lid, version in sorted(record["logs"].items()):
         if lid not in current_logs:
             stale.append(f"log removed: {lid}")
+        elif version is None or current_logs[lid] is None:
+            unknown.append(f"log version unavailable: {lid}")
         elif current_logs[lid] != version:
             stale.append(f"log version changed: {lid}")
     known = set(record["units"]) | set(record["requiredOmitted"])
+    if record["requiredOmitted"]:
+        unknown.append("required context was not supplied")
     scope = set(record["searchScope"])
     for uid, cur in sorted(current_units.items()):
         if uid not in known and cur.get("artifactId") in scope:
