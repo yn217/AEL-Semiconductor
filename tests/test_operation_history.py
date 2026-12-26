@@ -19,6 +19,12 @@ def event(seq, prev, **extra):
 
 
 class OperationHistoryTest(unittest.TestCase):
+    def test_imported_identity_claim_cannot_authenticate_actor(self):
+        view = oh.normalize(event(1, None, identityAssurance='authenticated'))
+        self.assertEqual(view['actor']['assurance'], 'authenticated')
+        self.assertEqual(view['actor']['label'], 'unverified_claim')
+        self.assertIsNone(oh.normalize(event(True, None))['sequence'])
+
     def write(self, lines):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)

@@ -71,11 +71,11 @@ def normalize(record):
     return {
         'eventId': record.get('eventId'),
         'streamId': record.get('streamId'),
-        'sequence': record.get('sequence') if isinstance(record.get('sequence'), int) else None,
+        'sequence': record.get('sequence') if type(record.get('sequence')) is int else None,
         'action': action,
         'category': category,
         'actor': {'ref': record.get('actorRef'), 'kind': kind, 'assurance': assurance,
-                  'label': 'unverified_claim' if assurance in ('local_claim', 'unknown') else assurance},
+                  'label': 'unverified_claim'},
         'version': {key: record.get(key) for key in
                     ('baseSnapshotId', 'resultSnapshotId', 'expectedRevision', 'resultRevision', 'schemaVersion')},
         'targets': list(targets) if isinstance(targets, list) else ([] if targets is None else [targets]),
