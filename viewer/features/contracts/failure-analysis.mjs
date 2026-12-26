@@ -15,6 +15,13 @@ export function buildColumns(data){
   }
 }
 
+// Keep the DOM bounded even when a run reports many failures.
+export function pageWindow(items,offset=0,size=100){
+  const start=Math.max(0,Math.min(offset,Math.max(0,Math.ceil(items.length/size)-1)*size))
+  return {items:items.slice(start,start+size),start,total:items.length,
+    previous:start?Math.max(0,start-size):null,next:start+size<items.length?start+size:null}
+}
+
 export function setupFailureAnalysis(button,{request,snapshot,profileId}){
   const dialog=document.createElement('dialog')
   dialog.id='failure-analysis-view';dialog.className='decision-preview';dialog.setAttribute('aria-label','FAIL原因解析')
@@ -32,7 +39,10 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId}){
   const log=[];dialog.dataset.faLog='[]'
   const record=e=>{log.push(e);dialog.dataset.faLog=JSON.stringify(log)}
   const clear=()=>{
-    for(const s of ['first','reported','candidates'])q(`[data-fa-col="${s}"]`).querySelectorAll('p,button').forEach(n=>n.remove())
+    for(const s of ['first','reported','candidates']){
+      const col=q(`[data-fa-col="${s}"]`)
+      col.replaceChildren(col.querySelector('h4'))
+    }
     for(const s of ['[data-fa-prior]','[data-fa-ranges]','[data-fa-excluded]'])q(s).replaceChildren()
     q('[data-fa-selected]').textContent='';q('[data-fa-detail]').textContent=''
   }
@@ -46,24 +56,42 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId}){
     })
     parent.append(el);return el
   }
+  function paged(parent,items,render){
+    const list=document.createElement('div'),nav=document.createElement('nav')
+    parent.append(list,nav)
+    function show(offset){
+      const page=pageWindow(items,offset)
+      list.replaceChildren();nav.replaceChildren()
+      page.items.forEach((item,index)=>render(list,item,page.start+index))
+      if(page.total<=100){nav.hidden=true;return}
+      const previous=document.createElement('button'),next=document.createElement('button')
+      previous.textContent='前へ';next.textContent='次へ'
+      previous.disabled=page.previous===null;next.disabled=page.next===null
+      previous.onclick=()=>show(page.previous);next.onclick=()=>show(page.next)
+      const count=document.createElement('small')
+      count.textContent=`${offset+1}–${Math.min(offset+100,page.total)} / ${page.total}`
+      nav.append(previous,count,next)
+    }
+    show(0)
+  }
   function draw(data){
     clear()
     const cols=buildColumns(data)
     const first=q('[data-fa-col="first"]')
     add(first,'p',`${cols.first.state}${cols.first.eventTime!==undefined?' t='+cols.first.eventTime:''} ${cols.first.refs.join(',')} ${cols.first.reason||''}`.trim(),
       {faFirst:cols.first.state,faFirstTime:text(cols.first.eventTime)})
-    for(const f of cols.failures)add(q('[data-fa-col="reported"]'),'button',`${f.checkpointRef} t=${text(f.eventTime)} expected ${text(f.expected)} actual ${text(f.actual)}`,
+    paged(q('[data-fa-col="reported"]'),cols.failures,(list,f)=>add(list,'button',`${f.checkpointRef} t=${text(f.eventTime)} expected ${text(f.expected)} actual ${text(f.actual)}`,
       {faFailure:f.checkpointRef,faRun:f.runId},'failure:'+f.checkpointRef,
       ()=>({runId:f.runId,checkpoint:f.checkpointRef,instance:f.instanceRef??'unknown',time:f.eventTime??'unknown',
         expected:f.expected,actual:f.actual,classification:f.classification,logs:f.logAnchorRefs,waves:f.waveRefs,
         suggestedWindows:cols.ranges.filter(r=>r.runId===f.runId&&Number.isSafeInteger(f.eventTime)&&
-          r.start<=f.eventTime&&f.eventTime<=r.end)}))
-    for(const c of cols.candidates)add(q('[data-fa-col="candidates"]'),'button',`${c.id||c.hypothesis} ${c.displayLabel} (${c.displayState})`,
-      {faCandidate:c.id||c.hypothesis,faState:c.displayState},'candidate:'+(c.id||c.hypothesis),c)
-    for(const f of cols.prior)add(q('[data-fa-prior]'),'p',`履歴 ${f.runId} ${f.checkpointRef} expected ${text(f.expected)} actual ${text(f.actual)}`,
-      {faPrior:f.runId+':'+f.checkpointRef})
-    for(const r of cols.ranges)add(q('[data-fa-ranges]'),'p',`波形範囲 ${r.runId} ${r.start}-${r.end}`,{faRange:`${r.start}-${r.end}`})
-    cols.excluded.forEach((e,i)=>add(q('[data-fa-excluded]'),'p',`除外 ${e.id||e.checkpointRef||i}`,{faExcluded:e.id||e.checkpointRef||String(i)}))
+          r.start<=f.eventTime&&f.eventTime<=r.end)})))
+    paged(q('[data-fa-col="candidates"]'),cols.candidates,(list,c)=>add(list,'button',`${c.id||c.hypothesis} ${c.displayLabel} (${c.displayState})`,
+      {faCandidate:c.id||c.hypothesis,faState:c.displayState},'candidate:'+(c.id||c.hypothesis),c))
+    paged(q('[data-fa-prior]'),cols.prior,(list,f)=>add(list,'p',`履歴 ${f.runId} ${f.checkpointRef} expected ${text(f.expected)} actual ${text(f.actual)}`,
+      {faPrior:f.runId+':'+f.checkpointRef}))
+    paged(q('[data-fa-ranges]'),cols.ranges,(list,r)=>add(list,'p',`波形範囲 ${r.runId} ${r.start}-${r.end}`,{faRange:`${r.start}-${r.end}`}))
+    paged(q('[data-fa-excluded]'),cols.excluded,(list,e,i)=>add(list,'p',`除外 ${e.id||e.checkpointRef||i}`,{faExcluded:e.id||e.checkpointRef||String(i)}))
   }
   async function load(){
     clear()
