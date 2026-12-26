@@ -166,8 +166,14 @@ def incremental_index_check(incremental, full):
 
 def check_measurement_set(measurements):
     """Reject mixing snapshot/profile or cold/warm in one aggregate."""
+    if not measurements or any(not isinstance(m, dict) for m in measurements):
+        return dict(ok=False, diagnostic='measurements_missing')
+    if any(m.get('cacheMode') not in MODES for m in measurements):
+        return dict(ok=False, diagnostic='cache_mode_unknown')
     for key, code in (('snapshotId', 'snapshot_mismatch'), ('profileId', 'profile_mismatch'),
                       ('cacheMode', 'cache_mode_mixed')):
+        if any(not isinstance(m.get(key), str) or not m[key] for m in measurements):
+            return dict(ok=False, diagnostic=key + '_unknown')
         if len({m.get(key) for m in measurements}) > 1:
             return dict(ok=False, diagnostic=code)
     return dict(ok=True, diagnostic=None)
