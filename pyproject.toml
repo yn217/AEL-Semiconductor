@@ -364,6 +364,7 @@ py-modules = [
   "source_evidence_links",
   "source_evidence_store",
   "source_identity",
+  "source_anchor_bridge",
   "source_identity_import",
   "source_identity_view",
   "source_index",

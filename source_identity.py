@@ -49,6 +49,12 @@ CREATE INDEX IF NOT EXISTS lineage_target_revision ON lineage_targets(document_i
 CREATE TABLE IF NOT EXISTS anchor_links(
   anchor_id TEXT NOT NULL, occurrence_id TEXT NOT NULL REFERENCES occurrences(occurrence_id),
   PRIMARY KEY(anchor_id, occurrence_id));
+CREATE TABLE IF NOT EXISTS anchor_ranges(
+  anchor_id TEXT NOT NULL, occurrence_id TEXT NOT NULL, span_json TEXT NOT NULL,
+  relative_start INTEGER NOT NULL, relative_end INTEGER NOT NULL, text_hash TEXT NOT NULL,
+  element_raw_hash TEXT NOT NULL,
+  PRIMARY KEY(anchor_id, occurrence_id),
+  FOREIGN KEY(anchor_id, occurrence_id) REFERENCES anchor_links(anchor_id, occurrence_id));
 """
 
 

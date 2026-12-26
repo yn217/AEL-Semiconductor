@@ -18,3 +18,19 @@ python -m source_identity_import --manifest b.json --source specs/b.md --db .sae
 過去の台帳に記録されていない削除先版は推定しません。対応を確定しても検証 PASS は継承しません。
 ブラウザ回帰試験は `SAEL_BROWSER_TEST=1` と Playwright の Edge を使用する
 `tests/test_source_identity_browser.py` で実行できます。
+
+## 既存 Anchor の接続
+
+登録済み Markdown 版と同一の原本を参照する AEL range Anchor を接続できます。
+まずプレビューで `READY`、`UNVERIFIED`、`AMBIGUOUS` 等を確認します。
+
+```powershell
+python -m source_anchor_bridge --project examples/sync_fifo --manifest a.json --source examples/sync_fifo/specs/fifo.md --db .sael/coverage/identity.sqlite3
+# 確認後、同じ引数に --commit を追加
+```
+
+接続は原文や Anchor を変更せず、台帳に範囲とハッシュを保存します。
+対象版の範囲は `--resolve-anchor ANC-SPEC-002` で確認できます。
+複数の起点がある場合は `--origin-revision REV-ID MANIFEST-DIGEST` を指定します。
+構造要素の原文が変わった場合や PDF/DOCX などの座標変換が必要な場合は、
+範囲を推定せず再レビューが必要です。
