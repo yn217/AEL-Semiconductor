@@ -1,0 +1,138 @@
+// Read-only UI for the coverage_resolution API. The caller supplies the scoped transport.
+export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()=>{},downloadCsv=null}){
+  const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=String(text);return n}
+  const button=(text,fn)=>{const n=el('button',text);n.type='button';n.onclick=fn;return n}
+  const root=el('section'), heading=el('h3','残件解消と版比較'), status=el('p'), controls=el('nav')
+  status.setAttribute('role','status')
+  const body=el('div'), actions=el('nav'), detail=el('section')
+  body.style.cssText='max-height:48vh;overflow:auto'
+  root.append(heading,status,controls,body,actions,detail);host.replaceChildren(root)
+  let mode='residual',view='remaining',offset=0,next=null,controller=null,downloadController=null,dead=false
+  let choices=[],selected=new Set(),history=[],old=null,group=null,selectedGroups=new Set()
+  const choose=el('select');choose.setAttribute('aria-label','残件の分類')
+  for(const [v,label] of Object.entries({remaining:'承認・除外の残件',unprocessed:'未処理',unmet:'指標未達',
+    unapproved:'未承認',excluded:'承認済み除外',all:'元の分母全体'})){
+    const o=el('option',label);o.value=v;choose.append(o)
+  }
+  choose.onchange=()=>{view=choose.value;mode='residual';offset=0;detail.replaceChildren();load()}
+  const historySelect=el('select');historySelect.setAttribute('aria-label','比較元の版');historySelect.hidden=true
+  const compareButton=button('版を比較',async()=>{
+    if(historySelect.hidden){
+      await getHistory();return
+    }
+    if(!historySelect.value)return
+    old=choices[Number(historySelect.value)];mode='compare';offset=0;detail.replaceChildren();load()
+  })
+  const residualButton=button('残件へ戻る',()=>{mode='residual';offset=0;detail.replaceChildren();load()})
+  const groupButton=button('グループ集計',()=>{mode='groups';offset=0;detail.replaceChildren();load()})
+  const clearGroup=button('グループ絞り込み解除',()=>{group=null;mode='residual';offset=0;load()})
+  controls.append(choose,historySelect,compareButton,groupButton,residualButton,clearGroup)
+  const prev=button('前へ',()=>{offset=Math.max(0,offset-50);load()})
+  const following=button('次へ',()=>{if(next!=null){offset=next;load()}})
+  const previewButton=button('選択対象の再処理をプレビュー',()=>preview())
+  const clear=button('選択を解除',()=>{selected.clear();updateActions();load()})
+  const csv=button('表示条件を CSV 出力',async()=>{
+    if(!downloadCsv||mode!=='residual')return
+    downloadController?.abort();downloadController=new AbortController();const signal=downloadController.signal
+    csv.disabled=true
+    try{
+      const blob=await downloadCsv({snapshotId:metricId,view,...(group?{group}:{})},signal)
+      if(signal.aborted||dead)return
+      if(!(blob instanceof Blob))throw Error('CSV データを取得できませんでした。')
+      const url=URL.createObjectURL(blob),a=el('a');a.href=url
+      a.download='coverage-'+String(metricId).replace(/[^A-Za-z0-9_-]/g,'_').slice(0,100)+'.csv'
+      document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)
+    }catch(error){if(!signal.aborted)detail.replaceChildren(el('p',error.message))}
+    finally{if(!signal.aborted)csv.disabled=false}
+  })
+  csv.hidden=!downloadCsv
+  actions.append(prev,following,previewButton,clear,csv)
+  function updateActions(){
+    previewButton.disabled=mode!=='residual'||!selected.size
+    previewButton.textContent='再処理プレビュー ('+selected.size+'/200)'
+    clear.disabled=!selected.size
+    csv.hidden=!downloadCsv||mode!=='residual'
+  }
+  function begin(){controller?.abort();downloadController?.abort();csv.disabled=false
+    controller=new AbortController();return controller.signal}
+  function cell(tr,content,tag='td'){
+    const c=el(tag);if(content instanceof Node)c.append(content);else c.textContent=content??'—';tr.append(c)
+  }
+  function table(headers){
+    const t=el('table'),h=el('thead'),r=el('tr'),b=el('tbody')
+    for(const label of headers){const c=el('th',label);c.style.cssText='position:sticky;top:0;background:var(--panel,Canvas)';r.append(c)}
+    h.append(r);t.append(h,b);body.replaceChildren(t);return b
+  }
+  async function getHistory(){
+    const signal=begin();status.textContent='版履歴を取得中…'
+    try{
+      history=await api('history',{family:root.dataset.family,axis:root.dataset.axis},signal);if(signal.aborted||dead)return
+      choices=history.filter(h=>h.family===root.dataset.family&&h.axis===root.dataset.axis&&
+        !(h.binding===binding&&h.snapshotId===metricId))
+      historySelect.replaceChildren(...choices.map((h,i)=>{const o=el('option',h.snapshotId+' · '+h.denominatorState);o.value=String(i);return o}))
+      historySelect.hidden=false;compareButton.textContent='選択版と比較'
+      status.textContent=choices.length?'比較元を選択してください。':'同じ指標の比較版がありません。'
+    }catch(error){if(!signal.aborted)status.textContent=error.message}
+  }
+  async function load(){
+    const signal=begin();status.textContent='取得中…';next=null;prev.disabled=following.disabled=true
+    updateActions()
+    try{
+      const args=mode==='compare'?{oldBinding:old.binding,oldId:old.snapshotId,newBinding:binding,newId:metricId,offset}:
+        mode==='groups'?{snapshotId:metricId,groupIds:[...selectedGroups],offset}:
+        {snapshotId:metricId,view,offset,...(group?{group}:{})}
+      const data=await api(mode,args,signal)
+      if(signal.aborted||dead)return
+      next=data.nextOffset;prev.disabled=!offset;following.disabled=next==null
+      choose.disabled=mode!=='residual'
+      clearGroup.hidden=!group
+      if(mode==='groups'){
+        status.textContent='選択グループの ID union · '+data.union.members+' 件 / 指標達成 '+data.union.met+
+          ' · 承認 '+data.union.approved+' · 除外 '+data.union.excluded+' · グループ間の重複を除外'
+        const b=table(['選択','グループ','対象','指標達成','承認','除外','詳細'])
+        for(const x of data.items){const r=el('tr'),check=el('input');check.type='checkbox'
+          check.checked=selectedGroups.has(x.groupId);check.setAttribute('aria-label',x.groupId+' を集計対象にする')
+          check.onchange=()=>{if(check.checked&&selectedGroups.size>=200){check.checked=false;return}
+            if(check.checked)selectedGroups.add(x.groupId);else selectedGroups.delete(x.groupId)
+            status.textContent='選択を変更しました。集計を更新してください。'}
+          cell(r,check);cell(r,x.groupId);cell(r,x.members);cell(r,x.met);cell(r,x.approved);cell(r,x.excluded)
+          cell(r,button('詳細',()=>{group=x.groupId;mode='residual';offset=0;load()}));b.append(r)}
+        detail.replaceChildren(button('選択グループの集計を更新',()=>load()),button('グループ選択を解除',()=>{
+          selectedGroups.clear();load()}))
+      }else if(mode==='compare'){
+        status.textContent='記録差分 · '+Object.entries(data.counts).map(([k,v])=>k+' '+v).join(' / ')
+        const b=table(['ID','差分','比較元','比較先'])
+        for(const x of data.items){const r=el('tr');cell(r,x.id);cell(r,x.change)
+          cell(r,x.before?JSON.stringify(x.before):'なし');cell(r,x.after?JSON.stringify(x.after):'なし');b.append(r)}
+      }else{
+        root.dataset.family=data.family;root.dataset.axis=data.axis
+        status.textContent=data.family+' / '+data.axis+' · '+data.denominatorState+' · '+
+          (data.fresh?'入力版一致':'入力版変更あり')+' · 元分母 '+(data.originalDenominator??'不明')+
+          ' · 承認 '+data.approved+' · 除外 '+data.excluded+' · 残件 '+(data.remaining??'不明')+
+          ' · 表示対象 '+data.filteredCount+(group?' · グループ '+group:'')
+        const b=table(['選択','ID','状態','根拠'])
+        for(const x of data.items){const r=el('tr'),check=el('input');check.type='checkbox'
+          check.setAttribute('aria-label',x.id+' を選択');check.checked=selected.has(x.id)
+          check.disabled=x.approved||x.excluded||!data.fresh||['UNKNOWN','SUPERSEDED'].includes(data.denominatorState)
+          check.onchange=()=>{if(check.checked&&selected.size>=200){check.checked=false;status.textContent='選択は200件までです。';return}
+            if(check.checked)selected.add(x.id);else selected.delete(x.id);updateActions()}
+          cell(r,check);cell(r,button(x.id,()=>openTarget(x.id,x.refs)))
+          cell(r,JSON.stringify(x.states));cell(r,x.refs.join(', ')+(x.refCount>x.refs.length?' …':'')||'—');b.append(r)
+        }
+      }
+    }catch(error){if(!signal.aborted)status.textContent=error.message+' · 再取得できます。'}
+  }
+  async function preview(){
+    const signal=begin();detail.replaceChildren(el('p','プレビュー取得中…'))
+    try{
+      const data=await api('preview',{snapshotId:metricId,ids:[...selected]},signal)
+      if(signal.aborted||dead)return
+      detail.replaceChildren(el('h4','再処理候補 · 未実行'),el('p','実行・承認は行いません。'))
+      for(const x of data.targets)detail.append(el('p',x.id+' · '+(x.refs||[]).join(', ')))
+      for(const x of data.skipped)detail.append(el('p',x.id+' · 対象外 '+x.reason))
+    }catch(error){if(!signal.aborted)detail.replaceChildren(el('p',error.message))}
+  }
+  const retry=button('再取得',()=>load());controls.append(retry)
+  load()
+  return {dispose(){dead=true;controller?.abort();downloadController?.abort();root.remove()}}
+}
