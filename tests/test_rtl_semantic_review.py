@@ -28,6 +28,8 @@ class T(unittest.TestCase):
         new = r.apply_rtl_revision(rec, "d2")
         self.assertEqual((new["link"], new["semantic"], new["approval"]), ("STALE", "UNKNOWN", None))
         self.assertIs(r.apply_rtl_revision(rec, "d1"), rec)
+        candidate = r.set_link(rec, "CANDIDATE", "human")
+        self.assertEqual((candidate["semantic"], candidate["approval"]), ("UNKNOWN", None))
 
     def test_t33_search_incomplete(self):
         self.assertEqual(r.classify_missing({"complete": False, "candidates": []}), "NOT_SEARCHED")
@@ -39,6 +41,8 @@ class T(unittest.TestCase):
         a = r.save(store, linked(), 0, "k1")
         self.assertEqual(a["version"], 1)
         self.assertEqual(r.save(store, linked(), 0, "k1"), a)
+        with self.assertRaises(r.ReviewError):
+            r.save(store, r.new_record("REQ-1", "d1", "top.other"), 0, "k1")
         with self.assertRaises(r.ReviewError) as c:
             r.save(store, linked(), 0, "k2")
         self.assertEqual(c.exception.code, "VERSION_CONFLICT")

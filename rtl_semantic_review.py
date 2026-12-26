@@ -27,8 +27,8 @@ def set_link(rec, state, actor):
     if state == "LINKED" and actor not in HUMAN_ACTORS:
         raise ReviewError("LINK_APPROVAL_REQUIRES_HUMAN")
     rec = dict(rec, link=state)
-    if state in ("UNLINKED", "STALE"):
-        rec["approval"] = None
+    if state != "LINKED":
+        rec.update(approval=None, semantic="UNKNOWN", formal=None, execution=None)
     return rec
 
 
@@ -67,7 +67,10 @@ def save(store, rec, expected_version, idempotency_key):
     """CAS save with idempotency; store = {'records': {id: rec}, 'keys': {key: result}}."""
     keys = store.setdefault("keys", {})
     if idempotency_key in keys:
-        return keys[idempotency_key]
+        prior = keys[idempotency_key]
+        if (prior["requirementId"], prior["instancePath"]) != (rec["requirementId"], rec["instancePath"]):
+            raise ReviewError("KEY_CONFLICT")
+        return prior
     records = store.setdefault("records", {})
     cur = records.get(rec["requirementId"])
     cur_version = cur["version"] if cur else 0
