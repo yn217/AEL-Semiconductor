@@ -20,10 +20,57 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     '<p>選択タスクの shard を新しい設定で試算します。品質評価は未実行です。</p>'+
     '<textarea data-budget-options rows="10" style="width:100%"></textarea>'+
     '<button data-budget-preview>割当差分を試算</button><pre data-budget-diff></pre></details>'
+  dialog.insertAdjacentHTML('beforeend','<details><summary>永続実行台帳・再開</summary>'+
+    '<p>選択タスクの状態を取得してから操作します。手動引継ぎは外部送信を行いません。</p>'+
+    '<button data-run-load>状態を取得</button> <button data-run-package>引継ぎ JSON</button>'+
+    '<pre data-run-state></pre><label>担当 <input data-run-actor></label> '+
+    '<label>理由 <input data-run-reason></label> '+
+    '<select data-run-op><option value="initialize">台帳作成</option><option value="claim">取得・開始</option>'+
+    '<option value="pause">停止要求</option><option value="resume">再開待ちに戻す</option>'+
+    '<option value="recover">期限切れ lease 復旧</option><option value="submit">結果登録</option></select> '+
+    '<button data-run-apply disabled>操作を実行</button>'+
+    '<label>結果 JSON <textarea data-run-payload rows="6" style="width:100%"></textarea></label></details>')
   document.body.append(dialog)
   const $=s=>dialog.querySelector(s)
   let offset=0,next=null,task=null,active=null,shardDigest=null,previewDigest=null,selection=new Map()
+  let runDigest=null
+  async function runRead(pkg=false){
+    if(!task)return
+    const selected=task
+    try{
+      const q=new URLSearchParams({snapshot:snapshot.snapshotId,task:selected,...(pkg?{package:'1'}:{})})
+      const res=await request('/api/v1/run-workbench?'+q,{headers:{'X-SAEL-Session':snapshot.session||''}})
+      const body=await res.json()
+      if(!res.ok)throw Error(body.message||'台帳を取得できません')
+      if(task!==selected)return
+      const d=body.data
+      runDigest=d.shardDigest
+      $('[data-run-state]').textContent=JSON.stringify(d,null,2)
+      $('[data-run-apply]').disabled=!runDigest
+      if(pkg&&d.attempt)$('[data-run-payload]').value=JSON.stringify({
+        attempt:d.attempt,generation:d.generation,inputDigest:d.inputDigest,results:{}},null,2)
+    }catch(e){$('[data-run-state]').textContent=e.message}
+  }
+  $('[data-run-load]').onclick=()=>runRead()
+  $('[data-run-package]').onclick=()=>runRead(true)
+  $('[data-run-apply]').onclick=async()=>{
+    try{
+      const actor=$('[data-run-actor]').value.trim(),reason=$('[data-run-reason]').value.trim()
+      if(!task||!runDigest||!actor||!reason)throw Error('状態取得、担当、理由が必要です')
+      const operation=$('[data-run-op]').value
+      const payload=operation==='submit'?JSON.parse($('[data-run-payload]').value):null
+      if(!window.confirm('選択タスクに操作 '+operation+' を実行しますか？'))return
+      const res=await request('/api/v1/run-action',{method:'POST',headers:{'Content-Type':'application/json',
+        'X-SAEL-Session':snapshot.session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({snapshot:snapshot.snapshotId,task,operation,actor,reason,shardDigest:runDigest,payload})})
+      const body=await res.json()
+      if(!res.ok)throw Error(body.message||'操作できません')
+      $('[data-run-state]').textContent=JSON.stringify(body.data,null,2)
+      runDigest=null;$('[data-run-apply]').disabled=true
+    }catch(e){$('[data-run-state]').textContent=e.message}
+  }
   async function load(){
+    runDigest=null;$('[data-run-apply]').disabled=true
     active?.abort();const controller=active=new AbortController()
     const params=new URLSearchParams({snapshot:snapshot.snapshotId,offset:String(offset),limit:'50'})
     if(task)params.set('task',task)

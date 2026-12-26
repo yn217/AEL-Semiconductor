@@ -132,6 +132,9 @@ class RunLedger:
         """tasks: {task_id: {"scope_digest", "obligations": [keys], optional "input_manifest" (dict),
         "source_version", "viewpoint_version", "contract_version", "depends_on": [task_ids], "policy": {...}}}
         context: {"project", "snapshot", "profile", "budget_policy"}"""
+        for tid, spec in tasks.items():
+            if any(d not in tasks or d == tid for d in spec.get("depends_on", [])):
+                raise LedgerError(f"{tid}: unknown or self dependency")
         with self._tx():
             self.db.execute("INSERT INTO plans VALUES(?,?,'ACTIVE')", (plan_id, plan_digest))
             ctx = context or {}
@@ -155,6 +158,8 @@ class RunLedger:
                 if spec.get("policy"):
                     self._store_policy(tid, spec["policy"])
                 self._set_task(tid, "READY", "PLAN_CREATED")
+                if spec.get("blocked_reason"):
+                    self._set_task(tid, "BLOCKED", spec["blocked_reason"])
 
     def _store_policy(self, tid, pol):
         self.db.execute("INSERT OR REPLACE INTO task_policy VALUES(?,?,?,?,?,?)",
@@ -178,14 +183,14 @@ class RunLedger:
                 "manual_deadline_policy": json.loads(r["manual_deadline_policy"])}
 
     # ---- lease ----
-    def lease(self, worker, now, ttl):
+    def lease(self, worker, now, ttl, task_id=None):
         """Atomically lease one READY task with all dependencies COMPLETE; returns (task_id, attempt_id, generation) or None."""
         with self._tx():
             row = self.db.execute("""SELECT t.task_id, t.lease_gen FROM tasks t JOIN plans p USING(plan_id)
-                WHERE t.state='READY' AND p.state='ACTIVE' AND NOT EXISTS (
+                WHERE t.state='READY' AND p.state='ACTIVE' AND (? IS NULL OR t.task_id=?) AND NOT EXISTS (
                   SELECT 1 FROM task_deps d JOIN tasks u ON u.task_id=d.depends_on
                   WHERE d.task_id=t.task_id AND u.state!='COMPLETE')
-                ORDER BY t.task_id LIMIT 1""").fetchone()
+                ORDER BY t.task_id LIMIT 1""", (task_id, task_id)).fetchone()
             if row is None:
                 return None
             gen = row["lease_gen"] + 1

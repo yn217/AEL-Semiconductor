@@ -53,6 +53,7 @@ py-modules = [
   "ai_task_planner",
   "planner_workbench",
   "planner_budget",
+  "run_workbench",
   "ai_verification_generation",
   "ai_verification_generation_model",
   "analysis_budget",

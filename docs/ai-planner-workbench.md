@@ -40,3 +40,18 @@ evaluations は workload、size、fixtureId、recall、precision、mutationDetec
 拡大には独立レビューと同一 fixture の品質比較が必要。実測 manifest のみ補正候補に使う。
 計画 CLI に --budget-policy-db を指定すると承認済み最新版を使用する。
 画面の予算プレビューは選択 shard の再計画のみで、品質評価や設定適用は行わない。
+
+## SEC-011 実行台帳
+
+AIタスク計画画面の「永続実行台帳・再開」で選択タスクの shard 台帳を作成し、
+取得、停止要求、再開、期限切れ lease の復旧、手動結果登録を行う。
+台帳は .sael/coverage/runs/ に shard digest 別で保存する。
+計画変更後の旧台帳は現行計画に混入させない。
+結果 JSON は attempt、generation、inputDigest、results を含む。
+results のキーは引継ぎ JSON の obligationId と一致させ、
+各値に obligationId、inputDigest、原文 occurrenceId と digest を含む evidence を指定する。
+未登録義務は台帳から再計算し、同一結果の再送は冪等に扱う。
+実行中の停止要求は結果確定まで PAUSE_REQUESTED として保持する。
+期限切れの結果は拒否し、復旧時に検査済み確定結果のみを再開位置の根拠とする。
+staging は自動承認せず、独立した確認と再登録が必要。
+外部 AI の起動や送信は行わない。

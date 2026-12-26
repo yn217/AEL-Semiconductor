@@ -3265,6 +3265,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
+        if static_path == "/api/v1/run-workbench":
+            params = dict(parse_qsl(urlsplit(self.path).query, max_num_fields=3))
+            if (set(params) - {"snapshot", "task", "package"} or not self.state.versions or
+                    params.get("snapshot") != self.state.versions[0].snapshot_id or not params.get("task")):
+                return self.error(409, "Reload the snapshot")
+            import run_workbench
+            try:
+                fn = run_workbench.package if params.get("package") == "1" else run_workbench.page
+                data = fn(self.state.project, params["snapshot"], self.state.versions[0].profile, params["task"])
+            except (KeyError, ValueError, OSError) as exc:
+                return self.error(409, str(exc))
+            return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/planner-workbench":
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=5)
             params = dict(pairs)
@@ -5657,7 +5669,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_post(self):
         if not self.authorize(write=True):
             return
-        if self.path not in ("/api/v1/budget-preview", "/api/v1/planner-revise", "/api/v1/origin-action", "/api/v1/atomic-revise", "/api/v1/atomic-review", "/api/v1/specification-inventory", "/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
+        if self.path not in ("/api/v1/run-action", "/api/v1/budget-preview", "/api/v1/planner-revise", "/api/v1/origin-action", "/api/v1/atomic-revise", "/api/v1/atomic-review", "/api/v1/specification-inventory", "/api/v1/projects", "/api/v1/decision-case-review", "/api/v1/decision-rule-review", "/api/v1/partition-target-assessment", "/api/v1/partition-frontier", "/api/v1/partition-explore", "/api/v1/partition-review", "/api/v1/partition-drafts", "/api/v1/integer-partition-preview", "/api/v1/plan-assessment", "/api/v1/artifact-refresh", "/api/v1/ai-question-preview", "/api/v1/ai-answer-preview", "/api/v1/ai-review-view", "/api/v1/interaction-draft", "/api/v1/decision-draft", "/api/v1/gap-drafts", "/api/v1/gap-draft-bundle", "/api/v1/gap-draft-rechecks", "/api/v1/gap-review", "/api/v1/proposals","/api/v1/proposal-batch","/api/v1/reviews","/api/v1/manual-requirements","/api/v1/index/cancel","/api/v1/source-pin","/api/v1/matrix/cancel","/api/v1/source-search/cancel","/api/v1/spec-import","/api/v1/review-export","/api/v1/waveform/cancel","/api/v1/waveform/timing-binding",
                              "/api/v1/elaboration/jobs", "/api/v1/tasks/rtl/plan", "/api/v1/tasks/rtl/plan-jobs",
                              "/api/v1/tasks/rtl/execute", "/api/v1/tasks/patterns/plan", "/api/v1/tasks/patterns/plan-jobs",
                              "/api/v1/tasks/patterns/execute", "/api/v1/tasks/patterns/save",
@@ -5680,6 +5692,19 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw_body,object_pairs_hook=model_loader.unique)
             if not isinstance(body,dict):
                 return self.error(400,"Expected object")
+            if self.path == "/api/v1/run-action":
+                if (set(body) != {"snapshot", "task", "operation", "actor", "reason", "shardDigest", "payload"} or
+                    not self.state.versions or body["snapshot"] != self.state.versions[0].snapshot_id or
+                    not all(isinstance(body[k], str) for k in ("task", "operation", "actor", "reason", "shardDigest"))):
+                    return self.error(400, "Invalid run action")
+                import run_workbench
+                from run_ledger import LedgerError
+                try:
+                    result = run_workbench.action(self.state.project, body["snapshot"], self.state.versions[0].profile,
+                        body["task"], body["operation"], body["actor"], body["reason"], body["shardDigest"], body["payload"])
+                except (KeyError, ValueError, OSError, LedgerError) as exc:
+                    return self.error(409, str(exc))
+                return self.send(encode(dict(snapshotId=body["snapshot"], data=result)))
             if self.path == "/api/v1/budget-preview":
                 if (set(body) != {"snapshot", "task", "options"} or not self.state.versions or
                     body["snapshot"] != self.state.versions[0].snapshot_id):
