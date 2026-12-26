@@ -53,7 +53,7 @@ export function createImpactEvidenceReview({request,snapshot,baseline,runId}) {
     <details><summary>版と依存の根拠</summary><pre data-binding style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
     <button type="button" data-reload>最新版の判断を再読込</button>
     <form data-form>
-      <label>確認者 <input data-actor maxlength="200" required></label>
+      <label>確認者（自己申告） <input data-actor maxlength="200" required></label>
       <label>判断理由 <textarea data-reason maxlength="4000" required></textarea></label>
       <fieldset><legend>意味不変の根拠</legend><div data-basis></div></fieldset>
       <fieldset><legend>変更された入力の確認根拠</legend><div data-changes></div></fieldset>

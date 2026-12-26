@@ -8,6 +8,7 @@ import json
 import sqlite3
 import time
 from collections import defaultdict, deque
+from itertools import islice
 
 import evidence
 import model_loader as loader
@@ -284,9 +285,9 @@ def public_review(result, limit=20):
         scope.update(checkpointCount=len(checkpoints), checkpoints=checkpoints[:limit])
         dependencies = dict(binding["dependencySet"])
         records = dependencies.get("records", {})
-        dependencies.update(recordCount=len(records), records=dict(list(records.items())[:limit]))
+        dependencies.update(recordCount=len(records), records=dict(islice(records.items(), limit)))
         artifacts = dependencies.get("evidenceArtifacts", {})
-        dependencies.update(evidenceArtifactCount=len(artifacts), evidenceArtifacts=dict(list(artifacts.items())[:limit]))
+        dependencies.update(evidenceArtifactCount=len(artifacts), evidenceArtifacts=dict(islice(artifacts.items(), limit)))
         out["binding"] = dict(binding, scope=scope, dependencySet=dependencies)
     for key in ("recordedResults", "reusedResults", "changedDependencies", "unresolvedScope", "reasons"):
         if isinstance(out.get(key), list):
@@ -322,7 +323,7 @@ def _valid_change_basis(basis, changed_inputs):
 def record_review(baseline, current, run_id, *, expected_digest, expected_version, request_id,
                   actor, decision, reason, basis=None, dependency_complete=False,
                   unresolved_scope=None, frontier=None, input_change_basis=None):
-    """Append a CAS/idempotent human decision. Authenticate actor before calling.
+    """Append a CAS/idempotent decision with a self-declared reviewer label.
 
     Approval requires an explicit semantic review of all six dimensions and a
     complete dependency assertion. This does not execute or modify a run.
@@ -357,10 +358,13 @@ def record_review(baseline, current, run_id, *, expected_digest, expected_versio
                 raise ValueError("Request ID reused with different content")
             db.execute("COMMIT")
             return json.loads(previous[1])
-        row = db.execute("SELECT MAX(version) FROM reviews WHERE binding=?", (expected_digest,)).fetchone()
-        version = row[0] or 0
+        row = db.execute("SELECT version,body FROM reviews WHERE binding=? ORDER BY version DESC LIMIT 1",
+                         (expected_digest,)).fetchone()
+        version = row[0] if row else 0
         if version != expected_version:
             raise ValueError("Review version conflict")
+        if decision == "revoked" and (not row or json.loads(row[1]).get("decision") != "approved"):
+            raise ValueError("Only an approved review can be revoked")
         review = dict(version=version + 1, requestId=request_id, decision=decision, actor=actor,
                       actorKind="self_declared", identityVerified=False,
                       reason=reason, at=time.time(), bindingDigest=expected_digest)

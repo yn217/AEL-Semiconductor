@@ -45,6 +45,8 @@ class EvidenceReuseTests(unittest.TestCase):
         self.assertFalse((self.root / ".sael").exists())
         args = dict(expected_digest=a["bindingDigest"], expected_version=0, request_id="one",
                     actor="reviewer", decision="approved", reason="Reviewed all dependencies")
+        with self.assertRaisesRegex(ValueError, "Only an approved review"):
+            reuse.record_review(self.old, self.new, "RUN", **dict(args, decision="revoked", request_id="early"))
         with self.assertRaises(ValueError):
             reuse.record_review(self.old, self.new, "RUN", **args)
         args.update(basis={k: "reviewed " + k for k in reuse.BASIS_FIELDS}, dependency_complete=True,
@@ -54,6 +56,7 @@ class EvidenceReuseTests(unittest.TestCase):
         approved = reuse.read_review(self.old, self.new, "RUN")
         self.assertEqual(approved["applicability"], "REUSED_APPROVED")
         self.assertFalse(approved["currentPass"])
+        self.assertFalse(approved["review"]["identityVerified"])
         with self.assertRaises(ValueError):
             reuse.record_review(self.old, self.new, "RUN", **dict(args, request_id="two"))
         reuse.record_review(self.old, self.new, "RUN", expected_digest=a["bindingDigest"], expected_version=1,

@@ -1,3 +1,4 @@
 __pycache__/
 .sael-cache/
 .sael-workbench/
+/.sael/impact/evidence-reuse.sqlite3*
