@@ -55,6 +55,14 @@ class ReviewExportTest(unittest.TestCase):
         self.assertFalse(result["match"])
         self.assertIn("trace", result["differences"])
 
+    def test_reconcile_detects_unresolved_and_version_changes(self):
+        data = review_export.pack(self.model, ["REQ-FIFO-003-A"])
+        j, c = review_export.render(data, "json"), review_export.render(data, "csv")
+        without = "".join(line for line in c.splitlines(True) if ",unresolved," not in line)
+        self.assertIn("unresolved", review_export.reconcile(j, without)["differences"])
+        changed = c.replace(data["snapshotId"], "old-snapshot", 1)
+        self.assertIn("version", review_export.reconcile(j, changed)["differences"])
+
     def test_unknown_requirement_rejected(self):
         with self.assertRaises(ValueError):
             review_export.pack(self.model, ["REQ-MISSING"])

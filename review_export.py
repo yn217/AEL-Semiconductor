@@ -136,6 +136,12 @@ def render(data, kind):
                                        row["requirementId"]] + [""] * 14 +
                                       [row["runId"], row["metric"], row["covered"], row["total"],
                                        row["artifactId"], ""]))
+        for item in data["unresolved"]:
+            row = [""] * 24
+            row[0:3] = [data["snapshotId"], data["profileId"], "unresolved"]
+            row[3 if item["kind"] == "requirement" else 12] = item["id"]
+            row[11] = item["kind"]
+            writer.writerow(map(safe, row))
         return out.getvalue()
     raise ValueError("Unknown export format")
 
@@ -147,9 +153,13 @@ def reconcile(json_text, csv_text):
         "trace": {l["id"] for l in data["links"]},
         "verification": {r["requirementId"] + "/" + str(r["obligationId"]) for r in data["verification"]},
         "coverage": {r["requirementId"] + "/" + str(r["metric"]) for r in data["functionalCoverage"]},
+        "unresolved": {r["kind"] + "/" + r["id"] for r in data["unresolved"]},
     }
     actual = {kind: set() for kind in expected}
+    wrong_versions = 0
     for row in csv.DictReader(io.StringIO(csv_text, newline="")):
+        if row.get("snapshotId") != data["snapshotId"] or row.get("profileId") != data["profileId"]:
+            wrong_versions += 1
         kind = row["recordType"]
         if kind == "requirement":
             actual[kind].add(row["requirementId"])
@@ -159,8 +169,12 @@ def reconcile(json_text, csv_text):
             actual[kind].add(row["requirementId"] + "/" + row["obligationId"])
         elif kind == "coverage":
             actual[kind].add(row["requirementId"] + "/" + row["metric"])
+        elif kind == "unresolved":
+            actual[kind].add(row["reasons"] + "/" + (row["requirementId"] or row["traceId"]))
     diff = {k: dict(missingInCsv=sorted(expected[k] - actual[k]), extraInCsv=sorted(actual[k] - expected[k]))
             for k in expected if expected[k] != actual[k]}
+    if wrong_versions:
+        diff["version"] = dict(mismatchedRows=wrong_versions)
     return dict(match=not diff, differences=diff, exportStatus=data.get("exportStatus"),
                 approvalStatus=data.get("approvalStatus"))
 
