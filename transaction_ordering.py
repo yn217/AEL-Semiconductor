@@ -259,6 +259,7 @@ def register_candidates(contract_id, profile_id, snapshot, declarations=None, ex
     if not isinstance(snapshot, str) or not snapshot:
         raise ValueError("Invalid snapshot")
     declarations = declarations or {}
+    explored = set(explored)
     for key in list(declarations) + list(explored):
         if key not in CATEGORIES:
             raise ValueError("Unknown ordering category: " + repr(key))
@@ -299,8 +300,9 @@ def map_obligations(candidates, obligations):
             by_category.setdefault(cat, []).append(ob)
     result = []
     for row in candidates:
-        ids = sorted(ob["id"] for ob in by_category.get(row["category"], [])
-                     if ob.get("profileId") == row["profileId"])
+        ids = sorted({ob["id"] for ob in by_category.get(row["category"], [])
+                      if ob.get("profileId") == row["profileId"]
+                      and ob.get("snapshotId") == row["snapshot"]})
         mapping = "mapped" if ids else ("not_required" if row["applicability"] == "not_applicable" else "unmapped")
         result.append(dict(row, obligationIds=ids, obligationMapping=mapping))
     return result

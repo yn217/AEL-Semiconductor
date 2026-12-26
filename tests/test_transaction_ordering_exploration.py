@@ -50,7 +50,8 @@ class OrderingExplorationTest(unittest.TestCase):
     def test_obligation_mapping_is_explicit_and_profile_local(self):
         decl = {c: dict(applicability="applicable") for c in CATEGORIES}
         rows = reg(declarations=decl, explored=CATEGORIES)
-        obs = [dict(id="OB1", profileId="P1", orderingCategories=["timeout"]),
+        obs = [dict(id="OB1", profileId="P1", snapshotId="snap1", orderingCategories=["timeout"]),
+               dict(id="OLD", profileId="P1", snapshotId="snap0", orderingCategories=["timeout"]),
                dict(id="OB2", profileId="P2", orderingCategories=["order_inversion"]),
                dict(id="timeout-named", profileId="P1")]
         by = {r["category"]: r for r in map_obligations(rows, obs)}
@@ -63,7 +64,7 @@ class OrderingExplorationTest(unittest.TestCase):
         decl = {c: dict(applicability="applicable") for c in CATEGORIES[:-1]}
         decl[CATEGORIES[-1]] = dict(applicability="not_applicable", sourceAnchors=A)
         rows = reg(declarations=decl, explored=CATEGORIES[:-1])
-        obs = [dict(id="OB1", profileId="P1", orderingCategories=list(CATEGORIES[:-1]))]
+        obs = [dict(id="OB1", profileId="P1", snapshotId="snap1", orderingCategories=list(CATEGORIES[:-1]))]
         self.assertTrue(summarize(map_obligations(rows, obs))["complete"])
         self.assertFalse(summarize(map_obligations(rows, []))["complete"])
 
