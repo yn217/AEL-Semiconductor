@@ -1773,6 +1773,18 @@ bindLazyButton($('workflow-navigator-open'),async()=>{
   }})
 },error=>{$('notice').textContent=error.message})
 $('workflow-navigator-open').disabled=false
+const engineeringToolsButton=document.createElement('button')
+engineeringToolsButton.type='button'
+engineeringToolsButton.textContent='工程別ツール'
+$('workflow-navigator-open').after(engineeringToolsButton)
+bindLazyButton(engineeringToolsButton,async()=>{
+  const {setupEngineeringWorkspaces}=await import('../components/engineering-workspaces.mjs')
+  setupEngineeringWorkspaces(engineeringToolsButton,{
+    getContext:()=>({project:snapshot.projectId,snapshot:snapshot.snapshotId,
+      profile:snapshot.profileId,requirement:current?.id}),
+    selectPane:kind=>selectRightKind(kind,true)
+  })
+},error=>{$('notice').textContent=error.message})
 const workGuide=setupWorkGuide({project:snapshot.projectId,profile:snapshot.profileId,revision:snapshot.snapshotId,instance:snapshot.instanceId},{
   positions(){
     const result={}
