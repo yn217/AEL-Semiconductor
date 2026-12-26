@@ -33,6 +33,11 @@ def context(**over):
 
 
 class AstTests(unittest.TestCase):
+    def test_payload_must_match_node_kind(self):
+        invalid = lit(dict(type='Bool', value=True))
+        invalid['operator'] = 'and'
+        self.assertTrue(any('operator is not valid for literal' in p for p in m.node_problems(invalid)))
+
     def test_every_kind_and_literal_type_is_accepted(self):
         literals = [dict(type='Bool', value=True), dict(type='Int', value='-123456789012345678901234567890'),
                     dict(type='UInt', value='255'), dict(type='Enum', enumRef='state_t', value='IDLE'),

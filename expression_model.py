@@ -95,6 +95,11 @@ def node_problems(node, path='$'):
     kind, children = node.get('kind'), node.get('children')
     if kind not in KINDS:
         return problems + [f'{path}: kind {kind!r} is not one of {KINDS}']
+    payload = {'literal': ('literal',), 'ref': ('ref',), 'unary': ('operator',),
+               'binary': ('operator',), 'call': ('function', 'functionSpecVersion')}
+    for name in ('literal', 'ref', 'operator', 'function', 'functionSpecVersion'):
+        if name in node and name not in payload[kind]:
+            problems.append(f'{path}: {name} is not valid for {kind}')
     if not _text(node.get('id')):
         problems.append(f'{path}: id must be text')
     problems += [f'{path}: {p}' for p in _span_problems(node.get('sourceSpan'))]
