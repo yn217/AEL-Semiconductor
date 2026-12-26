@@ -779,6 +779,13 @@ export function setupDecisionPreview(button,{request,snapshot}){
             const summary=document.createElement('p')
             summary.textContent=Object.entries(bucket.states).map(([k,v])=>(stateLabels[k]||k)+': '+v).join(' / ')
             detail.append(summary)
+            const drill=document.createElement('button');drill.type='button';drill.textContent='構成条件を個別に表示'
+            drill.onclick=()=>{
+              matrixReturn={filters:new Map(filters),matrixStart,rowOffset,colOffset}
+              filters.set(rAxis,rVal);filters.set(cAxis,cVal);matrixToggle.checked=false
+              retainedCell=null;filterLabels();page(0n)
+            }
+            detail.append(drill)
             const first=bucket.first
             if(first){
               const open=document.createElement('button');open.textContent='先頭セルの根拠を表示'
@@ -866,11 +873,21 @@ export function setupDecisionPreview(button,{request,snapshot}){
     }
   }
   const history=[]
-  async function page(start){
+  let matrixReturn=null
+  const returnMatrix=document.createElement('button');returnMatrix.type='button';returnMatrix.textContent='集約マトリクスに戻る';returnMatrix.hidden=true
+  matrixToggle.parentElement.after(returnMatrix)
+  returnMatrix.onclick=()=>{
+    if(!matrixReturn)return
+    filters.clear();for(const [axis,value] of matrixReturn.filters)filters.set(axis,value)
+    const saved=matrixReturn;matrixToggle.checked=true;matrixReturn=null;filterLabels();page(0n,saved)
+  }
+  async function page(start,restoreMatrix=null){
+    returnMatrix.hidden=!matrixReturn||matrixToggle.checked
     if(start===0n)history.length=0
     controller?.abort()
     matrixController?.abort();matrixStop?.abort();matrixData=null
     matrixStart=0n;matrixHistory.length=0;rowOffset=colOffset=0
+    if(restoreMatrix){matrixStart=restoreMatrix.matrixStart;rowOffset=restoreMatrix.rowOffset;colOffset=restoreMatrix.colOffset}
     matrixNav.hidden=!matrixToggle.checked
     const active=controller=new AbortController()
     status.textContent='候補を読み込み中…'
