@@ -51,6 +51,7 @@ py-modules = [
   "ai_structured_output",
   "ai_structured_output_store",
   "ai_task_planner",
+  "planner_workbench",
   "ai_verification_generation",
   "ai_verification_generation_model",
   "analysis_budget",

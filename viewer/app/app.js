@@ -2088,6 +2088,13 @@ ipPerspectiveButton.before(atomicButton)
 const originButton=document.createElement('button')
 originButton.textContent='要求出自'
 atomicButton.before(originButton)
+const plannerButton=document.createElement('button')
+plannerButton.textContent='AIタスク計画'
+originButton.before(plannerButton)
+bindLazyButton(plannerButton,async()=>{
+  const {setupPlannerWorkbench}=await import('../services/planner-workbench.mjs')
+  setupPlannerWorkbench(plannerButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 bindLazyButton(originButton,async()=>{
   const {setupOriginWorkbench}=await import('../services/origin-workbench.mjs')
   setupOriginWorkbench(originButton,{request:fetch,snapshot})

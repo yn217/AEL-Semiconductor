@@ -42,6 +42,7 @@ MOVED = {
     "ip-perspective-view.mjs": "services/ip-perspective-view.mjs",
     "atomic-workbench.mjs": "services/atomic-workbench.mjs",
     "origin-workbench.mjs": "services/origin-workbench.mjs",
+    "planner-workbench.mjs": "services/planner-workbench.mjs",
     "cooperative-yield.mjs": "services/cooperative-yield.mjs",
     "coverage-dashboard.mjs": "features/coverage/coverage-dashboard.mjs",
     "datapath-numeric.mjs": "features/contracts/datapath-numeric.mjs",
