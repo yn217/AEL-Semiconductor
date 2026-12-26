@@ -27,6 +27,16 @@ def contract():
 
 
 class SocExplorationTest(unittest.TestCase):
+    def test_old_candidate_list_and_truncated_plan_cannot_complete(self):
+        c = contract()
+        old = generate_candidates(c)
+        results = {x['id']: dict(status='reviewed', digest=x['digest'], profileRef='P1') for x in old}
+        changed = deepcopy(c)
+        changed['ipBindings'][0]['versionDigest'] = 'new'
+        self.assertTrue(any(r['state'] == 'stale' for r in evaluate(changed, old, results)['rows']))
+        self.assertNotEqual(evaluate(c, old[:1], results={k: v for k, v in results.items() if k == old[0]['id']})
+                            ['completion']['state'], 'reviewed')
+
     def test_all_categories_generated_individually(self):
         cands = generate_candidates(contract())
         cats = {}

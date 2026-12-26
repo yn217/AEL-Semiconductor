@@ -155,7 +155,10 @@ def evaluate(contract, candidates=None, results=None, exclusions=None):
     results: {candidateId: {status, digest, profileRef}}; exclusions: {candidateId: reason}.
     States: unexplored | not_applicable | unknown | stale | proposed/needs_review/reviewed/blocked/failed.
     """
-    candidates = generate_candidates(contract) if candidates is None else candidates
+    current = {c['id']: c for c in generate_candidates(contract)}
+    candidates = list(current.values()) if candidates is None else candidates
+    if len({c['id'] for c in candidates}) != len(candidates):
+        raise ValueError('Duplicate candidate id')
     results, exclusions = results or {}, exclusions or {}
     ids = {c["id"] for c in candidates}
     for key in list(results) + list(exclusions):
@@ -170,7 +173,9 @@ def evaluate(contract, candidates=None, results=None, exclusions=None):
     rows = []
     for c in candidates:
         obligation = obligation_map.get(c["category"])
-        if c["id"] in exclusions:
+        if c['id'] not in current or c.get('digest') != current[c['id']]['digest']:
+            state, note = 'stale', 'candidate belongs to another contract revision'
+        elif c["id"] in exclusions:
             state, note = "not_applicable", exclusions[c["id"]]
         elif c["id"] in results:
             r = results[c["id"]]
@@ -193,7 +198,8 @@ def evaluate(contract, candidates=None, results=None, exclusions=None):
     for r in active:
         if r["state"] == "unexplored":
             statuses.pop(r["candidateId"], None)
-    comp = completion(len(active), len(active), True, statuses)
+    missing = set(current) - {c['id'] for c in candidates}
+    comp = completion(len(active) + len(missing), len(active), not missing, statuses)
     counts = {}
     for r in rows:
         counts[r["state"]] = counts.get(r["state"], 0) + 1
