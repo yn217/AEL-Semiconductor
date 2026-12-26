@@ -6,7 +6,7 @@ basis, an out_of_scope entry needs a reason, and an unmapped candidate is report
 """
 CATEGORIES = ("clock_run_stop", "reset", "pulse_width_interval", "mode", "one_side_reset_in_flight",
               "stop_release", "mux_switch_request", "icg_enable_test_enable")
-STATUSES = ("unexplored", "explored", "out_of_scope")
+STATUSES = ("unexplored", "explored", "out_of_scope", "unknown")
 
 
 def _text(value):
@@ -19,7 +19,7 @@ def register(candidates):
     rows, errors, seen = [], [], set()
     for item in candidates if isinstance(candidates, (list, tuple)) else ():
         item = item if isinstance(item, dict) else {}
-        cid, status = item.get("id"), item.get("status", "unexplored")
+        cid, status = item.get("id"), item.get("status", item.get("explorationState", "unexplored"))
         if not _text(cid) or cid in seen:
             errors.append(dict(id=cid, code="ID_INVALID_OR_DUPLICATE"))
             continue
@@ -96,7 +96,8 @@ def mtbf(claim):
     value = claim.get("mtbfSeconds")
     if not _text(basis):
         return dict(status="unknown", reason="technology basis missing")
-    if type(value) not in (int, float) or value <= 0:
+    import math
+    if type(value) not in (int, float) or value <= 0 or (type(value) is float and not math.isfinite(value)):
         return dict(status="unknown", reason="MTBF value missing or invalid", technologyBasis=basis)
     return dict(status="stated", mtbfSeconds=value, technologyBasis=basis, safetyClaim="none")
 
@@ -109,7 +110,8 @@ def coverage(candidates, obligations):
     out = {c: dict(explored=0, unexplored=0, out_of_scope=0) for c in CATEGORIES}
     unmapped, bad_refs = [], []
     for row in reg["candidates"]:
-        out[row["category"]][row["status"]] += 1
+        counts = out[row["category"]]
+        counts[row["status"]] = counts.get(row["status"], 0) + 1
         if not row["obligationRefs"]:
             unmapped.append(row["id"])
         elif not set(row["obligationRefs"]) <= known:

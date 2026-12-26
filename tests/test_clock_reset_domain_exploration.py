@@ -12,6 +12,13 @@ def cand(cid, category="reset", **kw):
 
 
 class Exploration(unittest.TestCase):
+    def test_registered_unknown_and_out_of_scope_remain_distinct(self):
+        result = cx.explore('P', 'v1', out_of_scope={'reset': 'no reset'})
+        counts = cx.coverage(result['candidates'], [])['categories']
+        self.assertGreater(counts['reset']['out_of_scope'], 0)
+        self.assertEqual(counts['mode']['unknown'], 1)
+        self.assertEqual(cx.mtbf(dict(technologyBasis='lib', mtbfSeconds=float('nan')))['status'], 'unknown')
+
     def test_all_spec_categories_accepted_and_default_unexplored(self):
         res = cx.register([cand("C%d" % i, c) for i, c in enumerate(cx.CATEGORIES)])
         self.assertEqual(res["errors"], [])
