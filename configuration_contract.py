@@ -362,7 +362,8 @@ def _applicability(requirement, resolved):
 
 
 def _profile_view(profile, parameters, constraints, widths, requirements, evidence):
-    resolved = resolve(parameters, profile.get("overrides"), constraints)
+    snapshot = profile.get("snapshotId")
+    resolved = resolve(parameters, profile.get("overrides"), constraints, profile=profile["id"], snapshot=snapshot)
     digest = profile_identity(profile["id"], resolved)
     return {
         "id": profile["id"], "identity": digest, "legalStatus": resolved["status"],
@@ -370,7 +371,8 @@ def _profile_view(profile, parameters, constraints, widths, requirements, eviden
         "widths": {n: width(e, resolved) for n, e in widths.items()},
         "requirements": {r["id"]: _applicability(r, resolved) for r in requirements},
         "evidence": [dict(e, currentForProfile=True) for e in evidence
-                     if e.get("profileRef") == profile["id"] and e.get("profileIdentity") == digest],
+                     if snapshot and e.get("snapshotId") == snapshot
+                     and e.get("profileRef") == profile["id"] and e.get("profileIdentity") == digest],
     }
 
 
@@ -393,9 +395,24 @@ def profile_diff(parameters, left, right, constraints=(), widths=None, requireme
     for rid in sorted(a["requirements"]):
         if a["requirements"][rid] != b["requirements"][rid]:
             changes["requirements"].append({"id": rid, "left": a["requirements"][rid], "right": b["requirements"][rid]})
-    unverified = sorted({e["requirementRef"] for e in a["evidence"]} - {e["requirementRef"] for e in b["evidence"]})
+    def passed(view):
+        return {e["requirementRef"] for e in view["evidence"]
+                if e.get("result") == "pass" and isinstance(e.get("requirementRef"), str)}
+    unverified = sorted(passed(a) - passed(b))
+    instance_comparison = {"status": "unknown", "changes": [], "unresolvedRefs": []}
+    sides = (left, right)
+    if all(isinstance(p.get("elaboration"), dict) and p.get("snapshotId")
+           and p["elaboration"].get("snapshotId") == p["snapshotId"]
+           and p["elaboration"].get("profileId") == p["id"] for p in sides):
+        from variant_diff import diff_profiles
+        compared = diff_profiles(
+            dict(profile=left["id"], result=left["elaboration"]),
+            dict(profile=right["id"], result=right["elaboration"]))
+        instance_comparison = dict(status="partial" if compared["unresolvedRefs"] else "compared",
+                                   changes=compared["changes"], unresolvedRefs=compared["unresolvedRefs"])
     return {
         "left": a, "right": b, "changes": changes,
+        "instanceComparison": instance_comparison,
         "sameIdentity": a["identity"] == b["identity"],
         "rightUnverifiedRequirements": [r for r in unverified
                                         if b["requirements"].get(r, {}).get("applicability") != "not_applicable"],

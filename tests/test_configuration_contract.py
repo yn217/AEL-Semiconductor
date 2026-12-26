@@ -13,6 +13,23 @@ PARAMS = {
 
 
 class ConfigurationContractTests(unittest.TestCase):
+    def test_profile_comparison_requires_matching_snapshot_evidence(self):
+        left = dict(id="L", snapshotId="s1")
+        right = dict(id="R", snapshotId="s2")
+        identity = cc.profile_identity("L", cc.resolve(PARAMS))
+        ev = [dict(profileRef="L", profileIdentity=identity, snapshotId="old", requirementRef="REQ")]
+        self.assertEqual(cc.profile_diff(PARAMS, left, right, evidence=ev)["left"]["evidence"], [])
+        left["elaboration"] = dict(profileId="L", snapshotId="s1", status="elaborated",
+                                   items=[dict(path="top", module="top", parameters={}, ports=[])])
+        right["elaboration"] = dict(profileId="R", snapshotId="s2", status="elaborated",
+                                    items=[dict(path="top", module="top", parameters={}, ports=[]),
+                                           dict(path="top.u", module="leaf", parameters={}, ports=[])])
+        comparison = cc.profile_diff(PARAMS, left, right)["instanceComparison"]
+        self.assertEqual(comparison["status"], "compared")
+        self.assertEqual(comparison["changes"][0]["kind"], "instance_added")
+        right["elaboration"]["snapshotId"] = "old"
+        self.assertEqual(cc.profile_diff(PARAMS, left, right)["instanceComparison"]["status"], "unknown")
+
     def test_deep_dependency_chain_is_ordered_without_recursion(self):
         params = {f"P{i:04}": dict(dependencyRefs=[f"P{i + 1:04}"]) for i in range(3000)}
         params["P3000"] = {}
@@ -90,10 +107,10 @@ class ConfigurationContractTests(unittest.TestCase):
         reqs = [{"id": "REQ-A"}, {"id": "REQ-WIDE", "applicableWhen": "DEPTH > 4"},
                 {"id": "REQ-UNK", "applicableWhen": "OTHER > 1"}]
         widths = {"ptr": "max(1, clog2(DEPTH))"}
-        l, r = {"id": "p8", "overrides": {"DEPTH": 8}}, {"id": "p3", "overrides": {"DEPTH": 3}}
+        l, r = {"id": "p8", "snapshotId": "s1", "overrides": {"DEPTH": 8}}, {"id": "p3", "snapshotId": "s1", "overrides": {"DEPTH": 3}}
         lid = cc.profile_identity("p8", cc.resolve(PARAMS, l["overrides"]))
-        ev = [{"id": "E1", "profileRef": "p8", "profileIdentity": lid, "requirementRef": "REQ-A", "result": "pass"},
-              {"id": "E2", "profileRef": "p8", "profileIdentity": lid, "requirementRef": "REQ-WIDE", "result": "pass"},
+        ev = [{"id": "E1", "snapshotId": "s1", "profileRef": "p8", "profileIdentity": lid, "requirementRef": "REQ-A", "result": "pass"},
+              {"id": "E2", "snapshotId": "s1", "profileRef": "p8", "profileIdentity": lid, "requirementRef": "REQ-WIDE", "result": "pass"},
               {"id": "E3", "profileRef": "p3", "profileIdentity": "sha256:stale", "requirementRef": "REQ-A", "result": "pass"}]
         d = cc.profile_diff(PARAMS, l, r, widths=widths, requirements=reqs, evidence=ev)
         self.assertFalse(d["sameIdentity"])
