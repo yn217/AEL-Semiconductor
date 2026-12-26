@@ -1,10 +1,12 @@
 """PRD-003: many-to-many link reconciliation over the real sync_fifo project."""
+from collections import defaultdict
 import hashlib
 import json
 from pathlib import Path
 import shutil
 import sys
 import tempfile
+from unittest import mock
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +30,47 @@ def expected_counts():
     sva = {(r, t["id"]) for t in traces if t["relation"] == "observed_by" and t["to"]["id"] == "ART-SVA"
            for r in {v["from"]["id"] for v in traces if v["relation"] == "verified_by" and v["to"]["id"] == t["from"]["id"]}}
     return req, patterns, sva
+
+
+def raw_records(root):
+    recs = {}
+    for p in (root / ".sael").rglob("*.json"):
+        data = json.loads(p.read_text("utf8"))
+        if isinstance(data, dict) and "kind" in data and "id" in data:
+            recs[data["id"]] = data
+    return recs
+
+
+def raw_links(recs):
+    """Independent (requirement, category, target) set computed directly from raw JSON records."""
+    cats = {"spec": "spec", "rtl": "rtl", "sva": "sva", "test": "checker", "coverage": "coverage"}
+    traces = [r for r in recs.values() if r["kind"] == "Trace"]
+    verifiers = defaultdict(set)
+    links = set()
+    for t in traces:
+        if t["relation"] == "verified_by" and recs.get(t["from"]["id"], {}).get("kind") == "Requirement":
+            verifiers[t["to"]["id"]].add(t["from"]["id"])
+            links.add((t["from"]["id"], "pattern", t["to"]["id"]))
+    for r in recs.values():
+        if r["kind"] == "Requirement":
+            for a in r.get("sourceAnchors", []):
+                art = recs[recs[a]["artifact"]]
+                if art["artifactKind"] in cats:
+                    links.add((r["id"], cats[art["artifactKind"]], art["id"]))
+    for t in traces:
+        src, art = recs.get(t["from"]["id"], {}), recs.get(t["to"]["id"], {})
+        if t["relation"] == "implemented_by" and src.get("kind") == "Requirement" and art.get("artifactKind") in cats:
+            links.add((src["id"], cats[art["artifactKind"]], art["id"]))
+        if t["relation"] in ("observed_by", "realized_by") and src.get("kind") == "VerificationPattern" \
+                and art.get("artifactKind") in cats:
+            links.update((q, cats[art["artifactKind"]], art["id"]) for q in verifiers[src["id"]])
+    for run in recs.values():
+        if run["kind"] == "EvidenceRun":
+            for res in run.get("results", []):
+                links.update((q, "result", run["id"]) for q in verifiers[res["patternId"]])
+            for cov in run.get("coverageMeasurements", []):
+                links.add((cov["requirementId"], "coverage", cov["artifactId"]))
+    return links
 
 
 class ReconcileTest(unittest.TestCase):
@@ -63,6 +106,65 @@ class ReconcileTest(unittest.TestCase):
             (root / ".sael/traces/TR-RTL-003-A.json").unlink()
             report = link_reconciliation.reconcile(model_loader.load(root))
             self.assertEqual(report["counts"]["rtl"], base["counts"]["rtl"] - 1)
+
+    def test_all_categories_match_raw_records(self):
+        report = link_reconciliation.reconcile(model_loader.load(FIFO))
+        recs = raw_records(FIFO)
+        got = {(link["requirement"], link["category"], link["target"]) for link in report["links"]}
+        self.assertEqual(got, raw_links(recs))
+        self.assertTrue({"spec", "rtl", "pattern", "sva", "checker"} <= {c for _, c, _ in got})
+        verified = [r for r in recs.values() if r["kind"] == "Trace" and r["relation"] == "verified_by"
+                    and recs.get(r["from"]["id"], {}).get("kind") == "Requirement"]
+        self.assertEqual(report["counts"]["pattern"], len(verified))
+        self.assertEqual(report["distinctTargets"]["checker"], len({t for _, c, t in got if c == "checker"}))
+
+    def test_coverage_definition_trace_is_rejected_by_model(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = project_copy(tmp)
+            data = b"covergroup cg_fifo;\n"
+            (root / "verif").mkdir(exist_ok=True)
+            (root / "verif/coverage_def.txt").write_bytes(data)
+            (root / ".sael/artifacts/ART-COV-DEF.json").write_text(json.dumps(dict(
+                schemaVersion=1, kind="Artifact", id="ART-COV-DEF", title="ART-COV-DEF", revision=1, lifecycle="draft",
+                owner="fixture", artifactKind="coverage", path="verif/coverage_def.txt",
+                contentHash=hashlib.sha256(data).hexdigest(), profiles=["default"])), "utf8")
+            (root / ".sael/traces/TR-COVDEF-FIFO-003-A.json").write_text(json.dumps(dict(
+                schemaVersion=1, kind="Trace", id="TR-COVDEF-FIFO-003-A", title="TR-COVDEF-FIFO-003-A", revision=1,
+                lifecycle="draft", owner="fixture", **{"from": dict(id="REQ-FIFO-003-A")}, relation="implemented_by",
+                to=dict(id="ART-COV-DEF"), anchors=[], role="implementation", rationale="fixture", scope=["default"],
+                origin="manual")), "utf8")
+            report = link_reconciliation.reconcile(model_loader.load(root))
+            self.assertFalse(report["consistent"])
+            self.assertIn("MODEL-TRC-002", {p["code"] for p in report["problems"]})
+
+    def test_link_target_versions_match_raw_records(self):
+        report = link_reconciliation.reconcile(model_loader.load(FIFO))
+        recs = raw_records(FIFO)
+        self.assertTrue(report["links"])
+        for link in report["links"]:
+            target = recs[link["target"]]
+            self.assertEqual(link["targetRevision"], target["revision"], link)
+            if "contentHash" in target:
+                self.assertEqual(link["targetContentHash"], target["contentHash"], link)
+
+    def test_missing_pattern_in_reverse_walk_is_reported(self):
+        model = model_loader.load(FIFO)
+        full = link_reconciliation._reverse_from_targets(model)
+        missing = next(k for k in full if k[1] == "pattern")
+        with mock.patch.object(link_reconciliation, "_reverse_from_targets", return_value=full - {missing}):
+            report = link_reconciliation.reconcile(model)
+        self.assertFalse(report["consistent"])
+        self.assertTrue(any(p["code"] == "REVERSE-MISSING" and p["requirement"] == missing[0]
+                            and p["target"] == missing[2] for p in report["problems"]), report["problems"])
+
+    def test_extra_pattern_in_reverse_walk_is_reported(self):
+        model = model_loader.load(FIFO)
+        full = link_reconciliation._reverse_from_targets(model)
+        extra = ("REQ-FIFO-NOPE", "pattern", "VP-FIFO-003-01")
+        with mock.patch.object(link_reconciliation, "_reverse_from_targets", return_value=full | {extra}):
+            report = link_reconciliation.reconcile(model)
+        self.assertFalse(report["consistent"])
+        self.assertIn("FORWARD-MISSING", {p["code"] for p in report["problems"]})
 
 
 class ResultAndCoverageLinkTest(unittest.TestCase):
@@ -144,6 +246,44 @@ class ResultAndCoverageLinkTest(unittest.TestCase):
         report = link_reconciliation.reconcile(model_loader.load(self.root))
         self.assertEqual(report["counts"]["result"], base["counts"]["result"] - 1)
         self.assertNotIn(self.REQS[0], report["reverseOf"].get("EV-R1|result", []))
+
+    def bump_pattern_revision(self, pid):
+        path = next(p for p in (self.root / ".sael").rglob("*.json") if json.loads(p.read_text("utf8")).get("id") == pid)
+        data = json.loads(path.read_text("utf8"))
+        data["revision"] += 1
+        path.write_text(json.dumps(data), "utf8")
+
+    def mismatch_keys(self, report):
+        return {p["via"] for p in report["problems"] if p["code"] == "INPUT-MISMATCH" and p["target"] == "EV-R1"}
+
+    def test_fresh_run_has_no_input_mismatch(self):
+        report = link_reconciliation.reconcile(self.build())
+        self.assertEqual(self.mismatch_keys(report), set())
+
+    def test_pattern_revision_change_reports_input_mismatch(self):
+        self.build()
+        self.bump_pattern_revision("VP-FIFO-003-01")
+        report = link_reconciliation.reconcile(model_loader.load(self.root))
+        self.assertFalse(report["consistent"])
+        self.assertIn("testDigest", self.mismatch_keys(report))
+
+    def test_rtl_change_reports_input_mismatch(self):
+        self.build()
+        with (self.root / "rtl/sync_fifo.sv").open("ab") as f:
+            f.write(b"\n// changed after run\n")
+        report = link_reconciliation.reconcile(model_loader.load(self.root))
+        self.assertFalse(report["consistent"])
+        self.assertIn("rtlDigest", self.mismatch_keys(report))
+
+    def test_tampered_run_inputs_are_reported(self):
+        self.build()
+        path = next(p for p in (self.root / ".sael/evidence").glob("*.json") if json.loads(p.read_text("utf8")).get("id") == "EV-R1")
+        data = json.loads(path.read_text("utf8"))
+        data["inputs"]["specDigest"] = "0" * 64
+        path.write_text(json.dumps(data), "utf8")
+        report = link_reconciliation.reconcile(model_loader.load(self.root))
+        self.assertFalse(report["consistent"])
+        self.assertIn("specDigest", self.mismatch_keys(report))
 
 
 if __name__ == "__main__":
