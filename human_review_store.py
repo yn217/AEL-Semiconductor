@@ -2,6 +2,7 @@
 import json
 import sqlite3
 import time
+from datetime import datetime
 
 import human_review as review
 import coverage_dashboard as dashboard
@@ -69,6 +70,53 @@ def replay(base, rows):
                    version=rows[-1][0], seen_keys=tuple(r["key"] for r in records))
 
 
+def dependencies(scope, sid, target, pol, pd, src, db):
+    """Resolve only declared dependencies against the same published metric."""
+    binding = scope_binding(scope)
+    config = pol.get("reviewQueue", {}).get(binding, {}).get(sid, {}).get(target, {})
+    if not isinstance(config, dict):
+        raise ValueError("invalid review queue entry")
+    deps = config.get("dependencies", [])
+    if (not isinstance(deps, list) or len(deps) > 100 or
+        any(not isinstance(d, str) or not d or d == target for d in deps) or len(set(deps)) != len(deps)):
+        raise ValueError("invalid review dependencies")
+    result = []
+    for dep in deps:
+        exists = src.execute("SELECT 1 FROM members WHERE binding=? AND snapshot=? AND id=?",
+                             (binding, sid, dep)).fetchone()
+        oid = digest([binding, sid, dep, pd])
+        history = db.execute("SELECT version,body FROM decisions WHERE binding=? AND metric=? AND member=? ORDER BY version",
+                             (binding, sid, oid)).fetchall() if exists else []
+        state = json.loads(history[-1][1])["state"] if history else ("PENDING" if exists else "UNRESOLVED")
+        result.append(dict(target=dep, state=state))
+    return dict(severity=config.get("severity") if config.get("severity") in review.PRIORITIES else "UNEVALUATED",
+                due=config.get("due"), dependencies=result,
+                blocked=any(d["state"] != "APPROVED" for d in result))
+
+
+def queue_order(src, configs):
+    """Order the entire metric before paging. Unknown severity remains visible first."""
+    ranks = {}
+    def timestamp(value):
+        if value is None: return None
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if dt.tzinfo is None: raise ValueError()
+            return dt.timestamp()
+        except (ValueError, AttributeError, OverflowError):
+            raise ValueError("queue dates require an ISO timestamp with timezone") from None
+    for target, cfg in configs.items():
+        if not isinstance(cfg, dict): raise ValueError("invalid review queue entry")
+        severity = cfg.get("severity")
+        ranks[target] = (review.PRIORITIES.index(severity) if severity in review.PRIORITIES else -1,
+                         -len(cfg.get("dependencies", [])),
+                         timestamp(cfg.get("due")) or float("inf"),
+                         timestamp(cfg.get("created")) or float("inf"))
+    default = (-1, 0, float("inf"), float("inf"))
+    for i in range(4):
+        src.create_function("queue_rank" + str(i), 1, lambda target, i=i: ranks.get(target, default)[i])
+
+
 def read_page(root, scope, sid, offset=0, limit=50):
     if offset < 0 or not 1 <= limit <= 100: raise ValueError("invalid review page")
     pol, pd = policy(root)
@@ -77,8 +125,11 @@ def read_page(root, scope, sid, offset=0, limit=50):
     src = dashboard.readonly(root, "metrics.sqlite3")
     db = store(root)
     try:
+        configs = pol.get("reviewQueue", {}).get(scope_binding(scope), {}).get(sid, {})
+        queue_order(src, configs)
         rows = src.execute("""SELECT id,refs,processed,defined,approved,reachable,passed,decided,executed
-            FROM members WHERE binding=? AND snapshot=? ORDER BY ordinal LIMIT ? OFFSET ?""",
+            FROM members WHERE binding=? AND snapshot=?
+            ORDER BY queue_rank0(id),queue_rank1(id),queue_rank2(id),queue_rank3(id),ordinal LIMIT ? OFFSET ?""",
             (scope_binding(scope), sid, limit+1, offset)).fetchall()
         out = []
         for mid, refs, *values in rows[:limit]:
@@ -88,7 +139,8 @@ def read_page(root, scope, sid, offset=0, limit=50):
                                  (scope_binding(scope), sid, base.id)).fetchall()
             o = replay(base, history)
             out.append(dict(id=o.id, target=mid, version=o.version, state=o.state,
-                            missingEvidence=o.missing_evidence, roles=o.required_roles, refs=json.loads(refs)))
+                            missingEvidence=o.missing_evidence, roles=o.required_roles, refs=json.loads(refs),
+                            queue=dependencies(scope, sid, mid, pol, pd, src, db)))
         return dict(items=out, fresh=fresh, policy=pol["revision"], nextOffset=offset+limit if len(rows)>limit else None)
     finally:
         src.close()
@@ -119,6 +171,14 @@ def decide(root, scope, sid, target, actor, decision, reason, version, key, prev
         history = db.execute("SELECT version,body FROM decisions WHERE binding=? AND metric=? AND member=? ORDER BY version",
                              (scope_binding(scope), sid, base.id)).fetchall()
         current = replay(base, history)
+        if decision == "APPROVE":
+            src = dashboard.readonly(root, "metrics.sqlite3")
+            try:
+                queue = dependencies(scope, sid, target, pol, pd, src, db)
+            finally:
+                src.close()
+            if queue["blocked"]:
+                raise ValueError("review dependencies are not approved")
         token = digest([base.id, actor, decision, reason, version, key, pd])
         existing = db.execute("SELECT body FROM decisions WHERE key=?", (key,)).fetchone()
         if existing:

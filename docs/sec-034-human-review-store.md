@@ -20,7 +20,7 @@ Configure the local `.sael/human-review-policy.json` outside version control. Ex
 
 An unknown author blocks approval. Actor names are locally asserted and are not authenticated
 identities. Protect the project directory and policy with OS permissions. Multi-user identity
-verification, dependency queues, evidence navigation and Gate integration remain
+verification, evidence navigation and Gate integration remain
 unimplemented. The policy is never created automatically.
 
 Bulk approval is opt-in. The local policy may contain `bulkTargets` keyed by scope binding,
@@ -31,3 +31,10 @@ classifications. Missing classifications, blockers and unequal group fields prev
 approval. Preview shows the selected targets and evidence. Confirmation records each
 decision in one transaction using the individual approval rules. New members do not inherit
 decisions. Local actor identities remain unauthenticated.
+
+Optional `reviewQueue` entries use the same scope-binding, metric and target keys.
+An entry may specify `severity`, `dependencies` (target IDs), and timezone-aware ISO
+`due` and `created` timestamps. Queue ordering uses severity, dependency count, due
+date and creation date, with unevaluated severity first. Dependencies must be approved
+in the same published metric before approval is recorded. Missing targets remain unresolved.
+Queue order never removes targets from the metric.

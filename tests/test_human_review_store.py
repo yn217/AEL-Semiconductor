@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import tempfile
+import sqlite3
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +11,26 @@ from reference_workbench import scope_binding
 
 
 class HumanReviewStoreTest(unittest.TestCase):
+    def test_dependency_order_and_unresolved(self):
+        scope = dict(coverageScopeId="s", snapshotId="snap", profileId="p", generation=1, documents=[])
+        binding = scope_binding(scope)
+        src, db = sqlite3.connect(":memory:"), sqlite3.connect(":memory:")
+        try:
+            src.execute("CREATE TABLE members(binding,snapshot,id)")
+            src.execute("INSERT INTO members VALUES (?,?,?)", (binding, "m", "T"))
+            db.execute("CREATE TABLE decisions(binding,metric,member,version,body)")
+            cfg = {"U": {"severity": "P0", "dependencies": ["T", "missing"]}, "T": {"severity": "P2"}}
+            pol = {"reviewQueue": {binding: {"m": cfg}}}
+            q = reviews.dependencies(scope, "m", "U", pol, "pd", src, db)
+            self.assertTrue(q["blocked"])
+            self.assertEqual([d["state"] for d in q["dependencies"]], ["PENDING", "UNRESOLVED"])
+            reviews.queue_order(src, cfg)
+            self.assertLess(src.execute("SELECT queue_rank0('U')").fetchone()[0],
+                            src.execute("SELECT queue_rank0('T')").fetchone()[0])
+        finally:
+            src.close()
+            db.close()
+
     def test_bulk_is_bound_and_atomic(self):
         scope = dict(coverageScopeId="s", snapshotId="snap", profileId="p", generation=1,
                      documents=[dict(sourceId="doc")])
