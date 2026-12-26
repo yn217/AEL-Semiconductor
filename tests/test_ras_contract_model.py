@@ -31,6 +31,12 @@ def mod(base, **kw):
 
 
 class RasContract(unittest.TestCase):
+    def test_conflicting_syndrome_classification_is_reported(self):
+        other = mod(ERR, id='EC-2', classification='uncorrectable')
+        self.assertEqual(codes([PROT, ERR, other]), ['RAS-SYNDROME-CONFLICT'])
+        other['instancePath'] = ['top', 'other']
+        self.assertEqual(codes([PROT, ERR, other]), [])
+
     def test_valid_records(self):
         self.assertEqual(codes([PROT, FAULT, ERR]), [])
 
