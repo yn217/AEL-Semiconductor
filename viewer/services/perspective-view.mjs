@@ -1,0 +1,80 @@
+export function setupPerspectiveView(button,{request,snapshot}){
+  const dialog=document.createElement('dialog')
+  dialog.className='decision-preview'
+  dialog.setAttribute('aria-label','原文×抽出観点')
+  dialog.innerHTML='<header><strong>原文×抽出観点</strong><button data-close>閉じる</button></header>'+
+    '<p>処理義務を表示します。処理済みでも要求抽出の完全性は保証されません。</p>'+
+    '<label>対象範囲 <select data-scope></select></label> '+
+    '<label>観点 <select data-perspective><option value="">すべて</option></select></label>'+
+    '<p role="status" data-status></p><div class="decision-scroll"><table><thead></thead><tbody></tbody></table></div>'+
+    '<nav><button data-prev>前へ</button><span data-page></span><button data-next>次へ</button></nav>'+
+    '<pre data-detail tabindex="0">セルを選択すると質問と証跡を表示します。</pre>'
+  document.body.append(dialog)
+  const $=s=>dialog.querySelector(s)
+  let scope=null,offset=0,next=null,active=null
+  async function load(){
+    active?.abort()
+    const controller=active=new AbortController()
+    const params=new URLSearchParams({snapshot:snapshot.snapshotId,offset:String(offset),limit:'60'})
+    if(scope)params.set('scope',scope)
+    if($('[data-perspective]').value)params.set('perspective',$('[data-perspective]').value)
+    $('[data-status]').textContent='取得中…'
+    $('thead').replaceChildren();$('tbody').replaceChildren()
+    $('[data-prev]').disabled=!offset;$('[data-next]').disabled=true
+    try{
+      const response=await request('/api/v1/perspective-workbench?'+params,{
+        signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
+      const body=await response.json()
+      if(!response.ok)throw Error(body.message||'取得できません')
+      const data=body.data
+      if(!scope){
+        const select=$('[data-scope]');select.replaceChildren()
+        for(const item of data.scopes){
+          const option=document.createElement('option')
+          option.value=item.scopeId;option.textContent=item.scopeId;select.append(option)
+        }
+        scope=select.value||null
+        if(scope){load();return}
+        $('[data-status]').textContent='原文カバレッジ範囲が未登録です。';return
+      }
+      const filter=$('[data-perspective]'), chosen=filter.value
+      filter.replaceChildren(new Option('すべて',''))
+      for(const p of data.perspectives)filter.append(new Option(p.id+' '+p.name,p.id))
+      filter.value=chosen
+      const columns=chosen?data.perspectives.filter(p=>p.id===chosen):data.perspectives
+      const head=document.createElement('tr')
+      for(const label of ['原文',...columns.map(p=>p.id+' '+p.name)]){
+        const cell=document.createElement('th');cell.textContent=label;head.append(cell)
+      }
+      $('thead').append(head)
+      const rows=new Map()
+      for(const item of data.items){
+        if(!rows.has(item.occurrenceId)){
+          const tr=document.createElement('tr'), label=document.createElement('th')
+          label.textContent=item.occurrenceId;tr.append(label)
+          const cells=new Map()
+          for(const p of columns){const td=document.createElement('td');tr.append(td);cells.set(p.id,td)}
+          rows.set(item.occurrenceId,cells);$('tbody').append(tr)
+        }
+        const cell=rows.get(item.occurrenceId).get(item.perspectiveId)
+        const action=document.createElement('button')
+        action.textContent=item.result?item.result.disposition+' · '+item.result.reviewState:'未処理'
+        action.onclick=()=>{$('[data-detail]').textContent=JSON.stringify(item,null,2)}
+        cell.append(action)
+      }
+      next=data.nextOffset
+      $('[data-status]').textContent='期待義務 '+data.expected+' · 表示対象 '+data.total+
+        (data.summary?' · 処理 '+data.summary.processed+' · 承認 '+data.summary.approved:' · 結果未登録')+
+        (data.provisional?' · 分母暫定':'')+' · ライブラリ '+data.libraryDigest.slice(0,12)
+      $('[data-page]').textContent=data.total?(offset+1)+'–'+Math.min(offset+60,data.total):'0 件'
+      $('[data-next]').disabled=next==null
+    }catch(error){if(!controller.signal.aborted)$('[data-status]').textContent=error.message}
+  }
+  $('[data-scope]').onchange=()=>{scope=$('[data-scope]').value;offset=0;$('[data-perspective]').value='';load()}
+  $('[data-perspective]').onchange=()=>{offset=0;load()}
+  $('[data-prev]').onclick=()=>{offset=Math.max(0,offset-60);load()}
+  $('[data-next]').onclick=()=>{if(next!=null){offset=next;load()}}
+  $('[data-close]').onclick=()=>dialog.close()
+  dialog.onclose=()=>active?.abort()
+  button.onclick=()=>{scope=null;offset=0;$('[data-perspective]').value='';dialog.showModal();load()}
+}

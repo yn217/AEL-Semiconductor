@@ -3265,6 +3265,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self):
         static_path = urlsplit(self.path).path
+        if static_path == "/api/v1/perspective-workbench":
+            pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=5)
+            params = dict(pairs)
+            if len(params) != len(pairs) or set(params) - {"snapshot", "scope", "offset", "limit", "perspective"}:
+                return self.error(400, "Invalid perspective query")
+            if not self.state.versions or params.get("snapshot") != self.state.versions[0].snapshot_id:
+                return self.error(409, "Reload the snapshot")
+            import perspective_workbench
+            try:
+                data = perspective_workbench.workbench_page(self.state.project, params["snapshot"],
+                    self.state.versions[0].profile, params.get("scope"), int(params.get("offset", "0")),
+                    int(params.get("limit", "50")), params.get("perspective"))
+            except KeyError:
+                return self.error(404, "Perspective scope unavailable")
+            except ValueError:
+                return self.error(400, "Invalid perspective query")
+            return self.send(encode(dict(snapshotId=params["snapshot"], data=data)))
         if static_path == "/api/v1/source-coverage":
             pairs = parse_qsl(urlsplit(self.path).query, keep_blank_values=True, max_num_fields=4)
             params = dict(pairs)

@@ -2076,6 +2076,13 @@ inventoryButton.before(ingestButton)
 const coverageButton=document.createElement('button')
 coverageButton.textContent='原文カバレッジ'
 ingestButton.before(coverageButton)
+const perspectiveButton=document.createElement('button')
+perspectiveButton.textContent='抽出観点'
+coverageButton.before(perspectiveButton)
+bindLazyButton(perspectiveButton,async()=>{
+  const {setupPerspectiveView}=await import('../services/perspective-view.mjs')
+  setupPerspectiveView(perspectiveButton,{request:fetch,snapshot})
+},error=>{$('notice').textContent=error.message})
 bindLazyButton(coverageButton,async()=>{
   const {setupSourceCoverage}=await import('../services/source-coverage-view.mjs')
   setupSourceCoverage(coverageButton,{request:fetch,snapshot})

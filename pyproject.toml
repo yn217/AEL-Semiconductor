@@ -165,6 +165,7 @@ py-modules = [
   "extraction_eval",
   "extraction_expectation",
   "extraction_perspectives",
+  "perspective_workbench",
   "extraction_review",
   "failure_analysis",
   "failure_analysis_model",

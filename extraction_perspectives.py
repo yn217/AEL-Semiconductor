@@ -320,7 +320,7 @@ def _result_errors(result, source_text):
     return errors
 
 
-def check_results(scope_id, occurrences, library, results, input_digests=None, source_texts=None):
+def check_results(scope_id, occurrences, library, results, input_digests=None, source_texts=None, *, include_missing=True):
     """Check each obligation result independently against the expected set.
 
     Returns accepted keys (valid, current revision/digest, latest attempt), and retry candidates:
@@ -359,7 +359,7 @@ def check_results(scope_id, occurrences, library, results, input_digests=None, s
             duplicates.append(key)
         else:
             accepted[key] = latest[0]
-    missing = [k for k in iter_obligations(scope_id, occurrences, library) if k not in accepted]
+    missing = [k for k in iter_obligations(scope_id, occurrences, library) if k not in accepted] if include_missing else []
     retry = sorted(set(missing) | set(duplicates))
     return dict(accepted=accepted, missing=missing, duplicates=duplicates, unknown=unknown, stale=stale, invalid=invalid,
                 superseded=superseded, emptyOutput=not results, retryCandidates=retry)

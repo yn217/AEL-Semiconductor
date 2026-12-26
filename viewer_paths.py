@@ -38,6 +38,7 @@ MOVED = {
     "wait-for-shared.mjs": "services/wait-for-shared.mjs",
     "inventory-ledger.mjs": "services/inventory-ledger.mjs",
     "source-coverage-view.mjs": "services/source-coverage-view.mjs",
+    "perspective-view.mjs": "services/perspective-view.mjs",
     "cooperative-yield.mjs": "services/cooperative-yield.mjs",
     "coverage-dashboard.mjs": "features/coverage/coverage-dashboard.mjs",
     "datapath-numeric.mjs": "features/contracts/datapath-numeric.mjs",
