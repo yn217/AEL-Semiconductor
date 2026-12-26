@@ -66,9 +66,8 @@ def scoped_links(fields, owner, field):
 
 
 def resolved_link(trace, entities):
-    anchors = trace.get("anchors", ())
-    return bool(anchors) and all(
-        entities.get(anchor["anchorId"], {}).get("valid") is True for anchor in anchors)
+    return all(entities.get(anchor["anchorId"], {}).get("valid") is True
+               for anchor in trace.get("anchors", ()))
 
 
 def approved_link(trace, entities):
