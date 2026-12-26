@@ -301,18 +301,20 @@ class ResponsesAdapter:
     context_resolver: Any = field(default=None, compare=False)
     send_logger: Any = field(default=None, compare=False)
 
-    def _guard_send(self, artifact_ids, body, payload):
+    def _guard_send(self, artifact_ids, body, payload, *, required=False, manifest=None):
         """Pre-send enforcement: policy/manifest intersection, forbidden capabilities, log-safe record."""
         sanitized = ai_provider_adapter.sanitize_request(payload)
-        if not self.enforce_send_policy:
+        if not self.enforce_send_policy and not required:
             return sanitized
-        security_confidentiality.require_send(
-            self.send_policy, self.provider_id, sorted(artifact_ids), next(iter(SENSITIVITY)))
+        if not required:
+            security_confidentiality.require_send(
+                self.send_policy, self.provider_id, sorted(artifact_ids), next(iter(SENSITIVITY)))
         sp = self.send_policy
         policy = ai_provider_adapter.Policy(
             sp.id, sp.allowed_provider_ids, sp.allowed_artifact_ids, sp.allowed_classification,
             sp.allow_external, sp.expires_at, sp.approval_ref)
-        manifest = [{"artifactId": a, "classification": next(iter(SENSITIVITY))} for a in sorted(artifact_ids)]
+        if manifest is None:
+            manifest = [{"artifactId": a, "classification": next(iter(SENSITIVITY))} for a in sorted(artifact_ids)]
         decision = ai_provider_adapter.check_send(
             policy, {"providerId": self.provider_id, "locality": "local" if self.is_local else "remote"}, manifest)
         if self.send_logger is not None:
@@ -353,12 +355,16 @@ class ResponsesAdapter:
             return done("blocked", ["provider credentials are not configured"])
         if self.context_resolver is None:
             return done("blocked", ["unknown: contextManifestRef/outputSchemaRef/policyRef cannot be resolved without a resolver"])
+        if self.send_policy is None or self.send_policy.id != request.policyRef:
+            return done("blocked", ["send policy reference is unavailable or does not match"])
         try:
             resolved = self.context_resolver(request)
             prompt = provider_prompt.build_prompt(
                 request.allowedTargetKeys, resolved["materials"], resolved["allowedArtifactIds"],
                 resolved.get("outputSchema"))
             allowed_artifacts = set(resolved["allowedArtifactIds"])
+            manifest = [{"artifactId": m["artifactId"], "classification": m.get("classification")}
+                        for m in resolved["materials"]]
         except (KeyError, TypeError, ValueError, security_confidentiality.SendDenied) as exc:
             return done("blocked", ["context not available or send not permitted: " + type(exc).__name__])
         body = json.dumps(prompt, ensure_ascii=False)
@@ -371,7 +377,7 @@ class ResponsesAdapter:
         if self.reasoning_effort is not None:
             payload["reasoning"] = {"effort": self.reasoning_effort}
         try:
-            self._guard_send(allowed_artifacts, body, payload)
+            self._guard_send(allowed_artifacts, body, payload, required=True, manifest=manifest)
         except (ValueError, security_confidentiality.SendDenied) as exc:
             return done("blocked", ["send not permitted: " + type(exc).__name__])
         http = urllib.request.Request(
@@ -390,8 +396,8 @@ class ResponsesAdapter:
             if isinstance(exc.reason, TimeoutError):
                 return done("timeout", ["provider request timed out"])
             return done("transport_error", ["provider request failed"])
-        except (RuntimeError, OSError) as exc:
-            return done("transport_error", [str(exc) if isinstance(exc, RuntimeError) else "provider request failed"])
+        except (RuntimeError, OSError):
+            return done("transport_error", ["provider request failed"])
         if len(raw) > MAX_OUTPUT_BYTES:
             return done("transport_error", ["provider response exceeded configured limit"])
         try:
