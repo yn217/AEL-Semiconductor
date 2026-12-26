@@ -12,7 +12,13 @@
   {"old_path": "analysis_artifact.py", "new_path": "src/sael/analysis/analysis_artifact.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "project_sessions.py", "new_path": "src/sael/project/project_sessions.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
   {"old_path": "project_write_lock.py", "new_path": "src/sael/project/project_write_lock.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
-  {"old_path": "project_rule_scope.py", "new_path": "src/sael/project/project_rule_scope.py", "old_path_now": "compat-wrapper", "subpackage": "project"}
+  {"old_path": "project_rule_scope.py", "new_path": "src/sael/project/project_rule_scope.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
+  {"old_path": "source_queue.py", "new_path": "src/sael/source/source_queue.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "source_completeness.py", "new_path": "src/sael/source/source_completeness.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "source_coverage_map.py", "new_path": "src/sael/source/source_coverage_map.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "source_evidence_store.py", "new_path": "src/sael/source/source_evidence_store.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "trace_graph.py", "new_path": "src/sael/traceability/trace_graph.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"},
+  {"old_path": "trace_diff.py", "new_path": "src/sael/traceability/trace_diff.py", "old_path_now": "compat-wrapper", "subpackage": "traceability"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
