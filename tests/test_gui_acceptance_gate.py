@@ -72,7 +72,12 @@ class GateTest(unittest.TestCase):
     def test_coverage_separates_sets_and_stale(self):
         obs = [ob("O1"), ob("O2"), ob("O3"), ob("O4")]
         runs = [run(["O1"]), run(["O2"], rev="old"), run(["O3"], "WAIVED")]
-        cov = gate.coverage(obs, runs, [{"obligationId": "O4", "approver": "me", "notApplicable": True}])
+        approval = dict(obligationId="O4", reviewerId="me", reviewerType="human",
+                        provenance="human_approval", result="approved", notApplicable=True,
+                        specRevision="r1", evidenceDigest=D, reason="Outside scope")
+        self.assertFalse(gate.coverage([ob("O4")], [], [dict(approval, specRevision="old")])["closable"])
+        self.assertFalse(gate.coverage([ob("O4")], [], [dict(approval, reviewerType="ai")])["closable"])
+        cov = gate.coverage(obs, runs, [approval])
         self.assertEqual(cov["results"]["O2"], "STALE")
         self.assertEqual(cov["passRate"], 0.25)
         self.assertEqual(cov["executionRate"], 0.5)

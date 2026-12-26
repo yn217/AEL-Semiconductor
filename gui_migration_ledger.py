@@ -1,6 +1,7 @@
 """GUI-030 migration ledger: MigrationRecord validation and L/M/V/X set arithmetic."""
 
 import re
+from release_gate import identified_human_approval
 
 STATUSES = ("INVENTORIED", "MAPPED", "UNRESOLVED", "PLANNED", "IMPLEMENTING", "COMPATIBLE",
             "VERIFIED", "DEPRECATED", "REMOVED", "BLOCKED", "ROLLED_BACK")
@@ -42,8 +43,10 @@ def validate_record(rec):
         dep = rec.get("deprecation")
         if not isinstance(dep, dict) or not all(dep.get(f) for f in DEPRECATION_FIELDS):
             raise ValueError("deprecation needs " + ", ".join(DEPRECATION_FIELDS))
-        if dep["approval"].get("approver") in (None, "", rec["owner"]) if isinstance(
-                dep["approval"], dict) else True:
+        approval = dep["approval"]
+        if (not identified_human_approval(approval) or approval["reviewerId"] == rec["owner"]
+                or approval.get("legacyId") != rec["legacyId"]
+                or approval.get("evidenceDigest") != rec["evidenceDigest"]):
             raise ValueError("deprecation approval must be by a party other than the owner")
     return rec
 

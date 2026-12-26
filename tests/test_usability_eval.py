@@ -55,6 +55,9 @@ class UsabilityEval(unittest.TestCase):
 
     def test_speedup_rejected_when_worse(self):
         base = {"accuracy": 0.8, "critical_rate": 0, "evidence_check_rate": 0.9}
+        self.assertFalse(u.improvement_accepted(dict(base, accuracy=None), base))
+        self.assertFalse(u.improvement_accepted(base, dict(base, evidence_check_rate=None))
+                         )
         self.assertFalse(u.improvement_accepted(base, {"accuracy": 0.7, "critical_rate": 0, "evidence_check_rate": 0.9}))
         self.assertFalse(u.improvement_accepted(base, {"accuracy": 0.9, "critical_rate": 0.1, "evidence_check_rate": 0.9}))
         self.assertFalse(u.improvement_accepted(base, {"accuracy": 0.9, "critical_rate": 0, "evidence_check_rate": 0.5}))

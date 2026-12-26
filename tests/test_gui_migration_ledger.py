@@ -50,10 +50,12 @@ class LedgerTest(unittest.TestCase):
 
     def test_deprecation_needs_independent_approval(self):
         dep = {f: "x" for f in led.DEPRECATION_FIELDS}
-        dep["approval"] = {"approver": "dev"}
+        dep["approval"] = dict(reviewerId="dev", reviewerType="human", provenance="human_approval",
+                               result="approved", legacyId="L1", evidenceDigest=H)
         self.bad(rec(status="DEPRECATED", deprecation=dep))
-        dep["approval"] = {"approver": "lead"}
+        dep["approval"]["reviewerId"] = "lead"
         led.validate_record(rec(status="DEPRECATED", deprecation=dep))
+        self.bad(rec("L2", status="DEPRECATED", deprecation=dep))
         self.bad(rec(status="REMOVED"))
 
     def test_duplicate_ids(self):
@@ -62,7 +64,8 @@ class LedgerTest(unittest.TestCase):
 
     def test_summary_sets(self):
         dep = {f: "x" for f in led.DEPRECATION_FIELDS}
-        dep["approval"] = {"approver": "lead"}
+        dep["approval"] = dict(reviewerId="lead", reviewerType="human", provenance="human_approval",
+                               result="approved", legacyId="C", evidenceDigest=H)
         rs = [rec("A"), rec("B", status="MAPPED", testIds=[]),
               rec("C", status="DEPRECATED", deprecation=dep),
               rec("D", mappingKind="UNKNOWN", status="INVENTORIED")]

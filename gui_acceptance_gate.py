@@ -72,7 +72,7 @@ def effective_result(obligation, run):
     if validate_manifest(run):
         return "UNKNOWN"
     result = run.get("result", "NOT_RUN")
-    if result == "PASS" and run.get("specRevision") != obligation.get("specRevision"):
+    if run.get("specRevision") != obligation.get("specRevision"):
         return "STALE"
     return result
 
@@ -94,11 +94,19 @@ def coverage(obligations, runs, approvals=(), provisional=False):
             continue
         run, valid = latest[oid]
         status = run.get("result", "NOT_RUN") if valid else "UNKNOWN"
-        results[oid] = "STALE" if status == "PASS" and run.get("specRevision") != o.get("specRevision") else status
+        results[oid] = "STALE" if valid and run.get("specRevision") != o.get("specRevision") else status
     executed = {i for i, r in results.items() if r in {"PASS", "FAIL", "STALE", "ERROR", "TIMEOUT"}}
     passed = {i for i, r in results.items() if r == "PASS"}
-    approved = {a["obligationId"] for a in approvals if a.get("approver") and not a.get("notApplicable")} & expected
-    not_applicable = {a["obligationId"] for a in approvals if a.get("approver") and a.get("notApplicable")} & expected
+    from release_gate import identified_human_approval
+    revisions = {o["obligationId"]: o.get("specRevision") for o in obligations}
+    reviewed = [a for a in approvals if identified_human_approval(a)
+                and a.get("obligationId") in revisions
+                and revisions[a["obligationId"]] is not None
+                and a.get("specRevision") == revisions[a["obligationId"]]
+                and isinstance(a.get("evidenceDigest"), str) and DIGEST.fullmatch(a["evidenceDigest"])]
+    approved = {a["obligationId"] for a in reviewed if a.get("notApplicable") is not True}
+    not_applicable = {a["obligationId"] for a in reviewed if a.get("notApplicable") is True
+                      and isinstance(a.get("reason"), str) and a["reason"].strip()}
     n = len(expected)
     rate = lambda s: len(s) / n if n else None
     remaining = expected - (passed | not_applicable)
@@ -142,7 +150,7 @@ def evaluate_gui_gates(obligations, runs, approvals, specs, baseline, human_revi
         raise ValueError("complete GUI baseline required")
     current_runs = [r for r in runs if all(r.get(k) == baseline[k] for k in binding)]
     current_approvals = [a for a in approvals if all(a.get(k) == baseline[k] for k in binding)
-                         and identified_human_approval(a) and a.get("approver")]
+                         and identified_human_approval(a)]
     cov = coverage(obligations, current_runs, current_approvals)
     remaining = set(cov["remaining"])
     results = {}

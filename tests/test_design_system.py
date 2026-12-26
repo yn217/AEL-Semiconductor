@@ -44,6 +44,7 @@ class DesignSystemTests(unittest.TestCase):
     def test_ai_candidate_is_not_approval(self):
         self.assertNotEqual(ds.ai_candidate_badge()["token"],
                             ds.ai_candidate_badge(True)["token"])
+        self.assertEqual(ds.ai_candidate_badge("false")["token"], ds.ai_candidate_badge()["token"])
 
 
 if __name__ == "__main__":

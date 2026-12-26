@@ -100,7 +100,12 @@ def summarize(values, min_n=12):
 
 def improvement_accepted(base, new):
     """Speed gain is never accepted if accuracy/evidence rate worsens or a critical failure occurs."""
-    if new["critical_rate"]:
+    def rate(value):
+        return type(value) in (int, float) and 0 <= value <= 1
+    if not all(rate(sample.get(key)) for sample in (base, new)
+               for key in ("accuracy", "critical_rate", "evidence_check_rate")):
+        return False
+    if new["critical_rate"] or base["critical_rate"]:
         return False
     if base["accuracy"] is not None and (new["accuracy"] is None or new["accuracy"] < base["accuracy"]):
         return False

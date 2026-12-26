@@ -124,5 +124,6 @@ def status_badge(**axes):
 
 def ai_candidate_badge(approved_by_human=False):
     """AI candidates and human approval use distinct tokens (T45)."""
+    approved_by_human = approved_by_human is True
     return {"token": "status.pass" if approved_by_human else "status.ai",
             "label": "approved" if approved_by_human else "ai-candidate"}
