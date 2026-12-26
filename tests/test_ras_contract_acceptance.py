@@ -67,6 +67,11 @@ def codes(findings):
 
 
 class Acceptance(unittest.TestCase):
+    def test_three_bit_oracle_can_miscorrect_outside_guarantee(self):
+        outcomes = [oracle(0b1010, positions) for positions in itertools.combinations(range(8), 3)]
+        self.assertTrue(any(data is not None and data != 0b1010 for _, data in outcomes))
+        self.assertEqual(ras.evaluate_case(PROT, inj([0, 1, 2]))['guarantee'], 'outside_guarantee')
+
     def test_at01_boundary_weights_match_oracle(self):
         for data in range(16):
             self.assertEqual(oracle(data, []), ("no_error", data))
