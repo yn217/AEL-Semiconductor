@@ -32,7 +32,8 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     '<div style="display:flex;gap:1em"><section data-fa-col="first"><h4>最初の観測不一致</h4></section>'+
     '<section data-fa-col="reported"><h4>報告されたFAIL</h4></section>'+
     '<section data-fa-col="candidates"><h4>原因候補</h4></section></div>'+
-    '<div data-fa-prior></div><div data-fa-ranges></div><div data-fa-excluded></div><p data-fa-selected></p>'+
+    '<div data-fa-prior></div><div data-fa-ranges></div><div data-fa-excluded-list></div><p data-fa-selected></p>'+
+    '<nav aria-label="FAIL連続確認" data-fa-navigation></nav><div data-fa-comparison></div>' +
     '<section aria-label="選択対象の根拠"><h4>選択対象の詳細</h4><pre data-fa-detail style="white-space:pre-wrap"></pre>'+
     '<div data-fa-wave-links></div></section>'
   document.body.append(dialog)
@@ -46,9 +47,10 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       const col=q(`[data-fa-col="${s}"]`)
       col.replaceChildren(col.querySelector('h4'))
     }
-    for(const s of ['[data-fa-prior]','[data-fa-ranges]','[data-fa-excluded]'])q(s).replaceChildren()
+    for(const s of ['[data-fa-prior]','[data-fa-ranges]','[data-fa-excluded-list]'])q(s).replaceChildren()
     q('[data-fa-selected]').textContent='';q('[data-fa-detail]').textContent=''
     q('[data-fa-wave-links]').replaceChildren()
+    q('[data-fa-navigation]').replaceChildren();q('[data-fa-comparison]').replaceChildren()
   }
   const add=(parent,tag,label,data,select,detail)=>{
     const el=document.createElement(tag);el.textContent=label
@@ -88,6 +90,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
       nav.append(previous,count,next)
     }
     show(0)
+    return show
   }
   function draw(data){
     clear()
@@ -95,18 +98,53 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     const first=q('[data-fa-col="first"]')
     add(first,'p',`${cols.first.state}${cols.first.eventTime!==undefined?' t='+cols.first.eventTime:''} ${cols.first.refs.join(',')} ${cols.first.reason||''}`.trim(),
       {faFirst:cols.first.state,faFirstTime:text(cols.first.eventTime)})
-    paged(q('[data-fa-col="reported"]'),cols.failures,(list,f)=>add(list,'button',`${f.checkpointRef} t=${text(f.eventTime)} expected ${text(f.expected)} actual ${text(f.actual)}`,
-      {faFailure:f.checkpointRef,faRun:f.runId},'failure:'+f.checkpointRef,
-      ()=>({runId:f.runId,checkpoint:f.checkpointRef,instance:f.instanceRef??'unknown',time:f.eventTime??'unknown',
-        expected:f.expected,actual:f.actual,classification:f.classification,logs:f.logAnchorRefs,waves:f.waveRefs,
-        suggestedWindows:cols.ranges.filter(r=>r.runId===f.runId&&Number.isSafeInteger(f.eventTime)&&
-          r.start<=f.eventTime&&f.eventTime<=r.end)})))
+    let selectedIndex=-1
+    const navigation=q('[data-fa-navigation]'), comparison=q('[data-fa-comparison]')
+    const previous=document.createElement('button'), next=document.createElement('button'), count=document.createElement('span')
+    previous.textContent='前の FAIL';next.textContent='次の FAIL'
+    navigation.append(previous,count,next)
+    function selectFailure(index){
+      if(index<0||index>=cols.failures.length)return
+      if(Math.floor(index/100)!==Math.floor(Math.max(0,selectedIndex)/100)) showFailures(Math.floor(index/100)*100)
+      selectedIndex=index
+      const f=cols.failures[index]
+      const fields=document.createElement('dl')
+      for(const [label,value] of Object.entries({'Run':f.runId,'Checker / 義務':f.checkpointRef,
+        'Instance':f.instanceRef,'時刻':f.eventTime,'期待値':f.expected,'実測値':f.actual,'分類':f.classification})){
+        const term=document.createElement('dt'),valueNode=document.createElement('dd')
+        term.textContent=label;valueNode.textContent=text(value);fields.append(term,valueNode)
+      }
+      comparison.replaceChildren(fields)
+      count.textContent=' '+(index+1)+' / '+cols.failures.length+' '
+      previous.disabled=index===0;next.disabled=index===cols.failures.length-1
+      for(const button of q('[data-fa-col="reported"]').querySelectorAll('[data-fa-index]'))
+        button.setAttribute('aria-pressed',String(Number(button.dataset.faIndex)===index))
+    }
+    const showFailures=paged(q('[data-fa-col="reported"]'),cols.failures,(list,f,index)=>{
+      const button=add(list,'button',`${f.checkpointRef} t=${text(f.eventTime)} expected ${text(f.expected)} actual ${text(f.actual)}`,
+        {faFailure:f.checkpointRef,faRun:f.runId,faIndex:index},'failure:'+f.checkpointRef,
+        ()=>({runId:f.runId,checkpoint:f.checkpointRef,instance:f.instanceRef??'unknown',time:f.eventTime??'unknown',
+          expected:f.expected,actual:f.actual,classification:f.classification,logs:f.logAnchorRefs,waves:f.waveRefs,
+          suggestedWindows:cols.ranges.filter(r=>r.runId===f.runId&&Number.isSafeInteger(f.eventTime)&&
+            r.start<=f.eventTime&&f.eventTime<=r.end)}))
+      button.setAttribute('aria-pressed',String(index===selectedIndex))
+      button.addEventListener('click',()=>selectFailure(index))
+    })
+    function navigate(index){
+      if(index<0||index>=cols.failures.length)return
+      selectFailure(index)
+      const button=q('[data-fa-col="reported"]').querySelector(`[data-fa-index="${index}"]`)
+      button?.click()
+    }
+    previous.onclick=()=>navigate(selectedIndex-1);next.onclick=()=>navigate(selectedIndex+1)
+    previous.disabled=true;next.disabled=!cols.failures.length
+    count.textContent=cols.failures.length?' 未選択 / '+cols.failures.length+' ':' FAIL 記録なし '
     paged(q('[data-fa-col="candidates"]'),cols.candidates,(list,c)=>add(list,'button',`${c.id||c.hypothesis} ${c.displayLabel} (${c.displayState})`,
       {faCandidate:c.id||c.hypothesis,faState:c.displayState},'candidate:'+(c.id||c.hypothesis),c))
     paged(q('[data-fa-prior]'),cols.prior,(list,f)=>add(list,'p',`履歴 ${f.runId} ${f.checkpointRef} expected ${text(f.expected)} actual ${text(f.actual)}`,
       {faPrior:f.runId+':'+f.checkpointRef}))
     paged(q('[data-fa-ranges]'),cols.ranges,(list,r)=>add(list,'p',`波形範囲 ${r.runId} ${r.start}-${r.end}`,{faRange:`${r.start}-${r.end}`}))
-    paged(q('[data-fa-excluded]'),cols.excluded,(list,e,i)=>add(list,'p',`除外 ${e.id||e.checkpointRef||i}`,{faExcluded:e.id||e.checkpointRef||String(i)}))
+    paged(q('[data-fa-excluded-list]'),cols.excluded,(list,e,i)=>add(list,'p',`除外 ${e.id||e.checkpointRef||i}`,{faExcluded:e.id||e.checkpointRef||String(i)}))
   }
   async function load(){
     activeRequest?.abort()
@@ -118,7 +156,7 @@ export function setupFailureAnalysis(button,{request,snapshot,profileId,waveFile
     if(ts)query.set('targetSnapshot',ts)
     status.textContent='取得中…'
     try{
-      const response=await request('/api/v1/failure-analysis?'+query,{signal:controller.signal})
+      const response=await request('/api/v1/failure-analysis?'+query,{signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(ticket!==generation||controller.signal.aborted)return
       if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
       const payload=await response.json()
