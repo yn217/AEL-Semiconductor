@@ -82,6 +82,13 @@ class L2MshrFaultTargetTest(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("verilator"), "Verilator is required for the RTL run")
 class L2MshrSmokeTest(unittest.TestCase):
+    def test_line_offset_and_bank_boundaries(self):
+        with tempfile.TemporaryDirectory() as workdir:
+            code, output = run_smoke(workdir, tb=ROOT / "tests/l2_mshr_line_boundaries_tb.sv",
+                                     top="l2_mshr_line_boundaries_tb")
+        self.assertEqual(code, 0, output)
+        self.assertIn("PASS line offset and bank boundaries", output)
+
     def test_directed_merge_boundaries(self):
         with tempfile.TemporaryDirectory() as workdir:
             code, output = run_smoke(workdir, tb=ROOT / "tests/l2_mshr_merge_boundaries_tb.sv",
