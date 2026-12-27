@@ -250,6 +250,35 @@ class MeasureCandidatesCliTest(unittest.TestCase):
         self.assertEqual(rep['run']['modelVersion'], 'fixture-model')
         self.assertEqual(rep['run']['promptVersion'], 'fixture-prompt')
 
+    def test_repro_command_names_input_pack_and_manifest_actually_used(self):
+        gold = load('gold.json')
+        gold['evidenceClass'] = 'independent_gold'
+        pack = {'units': [{'unitId': 'U1', 'text': 'spec text'}]}
+        _, rep, _ = self.run_cli(gold, load('candidates_normal.json'), manifest=True, input_pack=pack)
+        self.assertIn('--input-pack', rep['reproCommand'])
+        self.assertIn('--manifest', rep['reproCommand'])
+        self.assertEqual(len(rep['inputPackDigest']), 64)
+
+    def test_unrecorded_model_version_is_not_pass_and_not_manifested(self):
+        gold = load('gold.json')
+        gold['evidenceClass'] = 'independent_gold'
+        cands = load('candidates_normal.json')
+        del cands['run']['modelVersion']
+        proc, rep, saved = self.run_cli(gold, cands, manifest=True)
+        self.assertEqual(rep['run']['modelVersion'], 'not_recorded')
+        self.assertEqual(rep['verdict'], 'NOT_RUN')
+        self.assertEqual(proc.returncode, 2)
+        self.assertIsNone(saved)
+
+    def test_goldset_violating_contract_is_rejected(self):
+        flat = load('gold.json')
+        goldset = dict(kind='GoldSet', version='v1', split='evaluation', reviewerRefs=['author'],
+                       cases=[dict(id=flat['cases'][0]['id'], alternatives=[], requiredAnchors=[],
+                                   forbiddenCandidates=[], normalControl=False, disagreements=[],
+                                   authorRef='author')])
+        with self.assertRaises(ValueError):
+            m.load_gold(goldset)
+
     def test_report_marks_missing_run_provenance_as_not_recorded(self):
         cands = load('candidates_normal.json')
         del cands['run']
