@@ -1,7 +1,9 @@
 import {request as fetch} from '../../services/connection.mjs'
 import {createRangeReader,mapConcurrent,readRangePreview} from '../../services/range-reader.mjs'
 import {reconcileRanges} from './review-ranges.mjs'
+import {createReviewHolds} from './review-holds.mjs'
 import {traceCandidateDiff} from './trace-candidate-diff.mjs'
+import {bindResultListNavigation} from '../../components/result-list-navigation.mjs'
 // The server checks the snapshot and target digest again under its write lock.
 const states = {proposed:'候補', approved:'承認済み', rejected:'却下', stale:'要再確認', invalid:'欠損'}
 const endpoint = e => [e.id, e.fieldId].filter(Boolean).join('/')
@@ -215,23 +217,34 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     next.textContent='検証Traceを取得'
   }
   const queue = []
-  const held = new Map()
+  const holds=createReviewHolds({
+    getItem:key=>sessionStorage.getItem(key),setItem:(key,value)=>sessionStorage.setItem(key,value),
+    get length(){return sessionStorage.length},key:i=>sessionStorage.key(i),
+    removeItem:key=>sessionStorage.removeItem(key)
+  },snapshot)
+  const held=new Map(holds.list().map(([id,entry])=>[id,{label:id,...entry,snapshotId}]))
+  window.addEventListener('sael:permission-revoked',()=>{holds.revoke();held.clear()},{once:true})
   function syncQueueSelection(){
     for(const button of el('global-items').querySelectorAll('[data-trace-id]')){
       if(button.dataset.traceId===target.value&&!proposalMode)button.setAttribute('aria-current','true')
       else button.removeAttribute('aria-current')
     }
   }
+  // Search remains editable; arrow keys move through the visible review queue.
+  // Moving focus never selects a trace or records a decision.
+  bindResultListNavigation(el('global-query'),el('global-items'),{
+    enabled:()=>dialog.open&&!el('global-list').hidden&&!writing&&!frozen
+  })
   let globalTicket=0, globalTimer, globalOffset=0
   let selectionTicket=0, selectionController=null
-  const selectTrace=async(id,label,sourceId=null)=>{
+  const selectTrace=async(id,label,sourceId=null,kind='Trace')=>{
     const ticket=++selectionTicket
     selectionController?.abort()
     selectionController=new AbortController()
     try{if(sourceId)await navigateRequirement(sourceId,selectionController.signal)}
     catch(error){if(ticket===selectionTicket&&error.name!=='AbortError')status.textContent=error.message;return}
     if(ticket!==selectionTicket||!dialog.open)return
-    if(snapshot.windowed&&!db.has(id))db.set(id,{id,kind:'Trace'})
+    if(snapshot.windowed&&!db.has(id))db.set(id,{id,kind})
     if(!Array.from(target.options).some(option=>option.value===id))target.add(new Option(label,id))
     target.value=id
     reason.value=''
@@ -242,6 +255,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     el('approve').hidden=el('reject').hidden=false
     el('save').hidden=el('queue').hidden=true
     inspect()
+    return true
   }
   async function loadGlobal(start=0){
     const ticket=++globalTicket, query=el('global-query').value.trim().slice(0,128)
@@ -310,14 +324,16 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   el('filter').oninput=filterTarget
   el('hold').onclick=()=>{
-    if(!target.value||proposal()||!reason.value.trim()||writing||frozen){
+    if(!target.value||!pending||proposal()||!reason.value.trim()||writing||frozen){
       if(!reason.value.trim())status.textContent='理由欄に保留理由を入力してください。'
       return
     }
+    const saved=holds.put(target.value,reason.value.trim(),pending.kind)
+    if(!saved.accepted){status.textContent='保留できません。件数または理由の長さを確認してください。';return}
     held.set(target.value,{label:target.selectedOptions[0]?.textContent||target.value,
-      reason:reason.value.trim(),snapshotId})
+      reason:reason.value.trim(),kind:pending.kind,snapshotId})
     confirm.checked=false;update()
-    status.textContent='保留しました。この画面を閉じるまで保持します。'
+    status.textContent=saved.persisted?'このタブの同じ版で保留を保持します。':'保存領域を利用できないため、この画面内だけで保持します。'
   }
   el('held').onclick=()=>{
     const list=el('held-list')
@@ -325,20 +341,12 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     list.replaceChildren()
     for(const [id,entry] of held){
       const row=add(list,'p',entry.label+' · '+entry.reason+' · '+entry.snapshotId.slice(0,12)+' ')
-      add(row,'button','確認').onclick=()=>{
-        if(!Array.from(target.options).some(option=>option.value===id))target.add(new Option(entry.label,id))
-        target.value=id
+      add(row,'button','確認').onclick=async()=>{
+        if(!await selectTrace(id,entry.label,null,entry.kind))return
         reason.value=entry.reason
-        proposalMode=false
-        revisionSourceStale=false
-        fields.hidden=true
-        target.hidden=false
-        el('approve').hidden=el('reject').hidden=false
-        el('save').hidden=el('queue').hidden=true
-        inspect()
-        status.textContent='保留理由を復元しました。対象と根拠を再確認してください。'
+        confirm.checked=false;update()
       }
-      add(row,'button','保留解除').onclick=()=>{held.delete(id);list.hidden=true}
+      add(row,'button','保留解除').onclick=()=>{held.delete(id);holds.remove(id);list.hidden=true}
     }
     if(!held.size)add(list,'small','保留はありません。')
   }

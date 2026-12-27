@@ -3,7 +3,7 @@ import copy
 import sys
 import unittest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import requirement_atoms as ra
 from requirement_atom_store import Store, intake_human_decomposition
 

@@ -29,7 +29,10 @@ from l2_mshr_oracle import Oracle  # noqa: E402
 import sys as _trace_sys
 from pathlib import Path as _TracePath
 _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
-from test_l2_mshr_rtl import FAULTS, MODULES, RTL_DIR  # noqa: E402
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[2] / "tests"))
+from rtl.test_l2_mshr_rtl import FAULTS, MODULES, RTL_DIR  # noqa: E402
 
 TB = ROOT / "tests/l2_mshr_trace_tb.sv"
 SVA = ROOT / "examples/l2_mshr/verif/l2_mshr_sva.sv"

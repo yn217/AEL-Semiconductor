@@ -1,4 +1,8 @@
 """HTTP integration for compact catalogs, hydration, reverse links and source pages."""
+
+import sys as _fixture_sys
+from pathlib import Path as _FixturePath
+_fixture_sys.path.insert(0, str(_FixturePath(__file__).resolve().parents[1]))
 import json
 import gzip
 import hashlib
@@ -18,7 +22,7 @@ from http.server import ThreadingHTTPServer
 from urllib.request import Request
 from urllib.error import HTTPError
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import model_loader
 import serve
@@ -551,7 +555,7 @@ class BrowseHTTPTest(unittest.TestCase):
         from jsonschema import Draft202012Validator
         from pathlib import Path
         import json
-        api = json.loads((Path(__file__).resolve().parents[1] / 'contracts/api/openapi.json').read_text(encoding='utf8'))
+        api = json.loads((Path(__file__).resolve().parents[2] / 'contracts/api/openapi.json').read_text(encoding='utf8'))
         schema = api['paths']['/api/browse/{snapshot}/pattern-catalog/{requirement}']['get']['responses']['200']['content']['application/json']['schema']
         Draft202012Validator(schema).validate(page)
         self.assertTrue(all('checkpointStates' in p['verification'] for p in page['items']))

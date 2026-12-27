@@ -16,11 +16,11 @@ import sys
 import unittest
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "reference"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "reference"))
 from l2_mshr_oracle import Oracle as DutOracle  # noqa: E402
 from l2_mshr_dut_model import Dut  # noqa: E402
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 N, WAITERS = 4, 2
 FREE, WAIT, RESPOND = "FREE", "WAIT_REFILL", "RESPOND"
 MUTANTS = ("overallocate", "merge_requires_free", "duplicate_line", "lost_merge",

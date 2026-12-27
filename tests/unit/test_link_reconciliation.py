@@ -9,7 +9,7 @@ import tempfile
 from unittest import mock
 import unittest
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import evidence
 import link_reconciliation

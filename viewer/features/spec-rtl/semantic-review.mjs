@@ -1,5 +1,17 @@
 import {searchArtifactPage} from '../../services/artifact-catalog.mjs'
 
+// Only show explicitly recorded fields. An absent field remains unknown.
+export function aspectRequirementEvidence(requirement,aspect){
+  if(!requirement)return []
+  if(aspect==='scope')return requirement.applicability?[{label:'適用条件',value:requirement.applicability}]:[]
+  const fields={guard:'condition',effect:'expected',exception:'exceptions',timing:'timing',width:'width',priority:'priority',clock_reset:'clockReset'}
+  const field=fields[aspect]
+  if(!field)return []
+  return (requirement.acceptance||[]).filter(a=>!requirement.selectedFieldId||a.id===requirement.selectedFieldId)
+    .filter(a=>a[field]!==undefined&&a[field]!==null&&a[field]!=='')
+    .map(a=>({label:a.id,value:a[field]}))
+}
+
 export function setupSemanticReview(button,{request,snapshot,getRequirement,catalog}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
@@ -25,6 +37,7 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
         <section><h3>要求</h3><div data-spec></div></section>
         <section><h3>RTL 根拠</h3><div data-rtl></div></section>
       </div>
+      <section data-aspect-evidence aria-label="判断項目の仕様根拠"></section>
       <form data-judge><label>判断項目 <select data-aspect></select></label>
         <label>意味判断 <select data-state><option>UNKNOWN</option><option>PARTIAL</option>
           <option>MISMATCH</option><option value="MATCH">MATCH</option></select></label>
@@ -184,6 +197,17 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
   }
   function showAspect(){
     if(!current)return
+    const evidence=$('aspect-evidence'), rows=aspectRequirementEvidence(current.context.requirement,$('aspect').value)
+    evidence.replaceChildren()
+    const heading=document.createElement('strong');heading.textContent='選択項目の仕様根拠';evidence.append(heading)
+    if(!rows.length){
+      const note=document.createElement('p');note.textContent='構造化された根拠は未登録です。仕様原文と RTL を確認してください。';evidence.append(note)
+    }
+    for(const row of rows){
+      const line=document.createElement('p')
+      line.textContent=row.label+' · '+(typeof row.value==='string'?row.value:JSON.stringify(row.value))
+      evidence.append(line)
+    }
     preferredAspect=$('aspect').value
     const j=current.judgments[$('aspect').value]
     const draft=drafts.get(draftId($('aspect').value))

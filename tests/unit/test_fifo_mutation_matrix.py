@@ -28,7 +28,7 @@ class MutationMatrix(unittest.TestCase):
         ids = doc_ids()
         self.assertEqual(ids, [f'MUT-{i:02d}' for i in range(1, 13)])
         modes = {r['mode'] for r in self.ev['results']}
-        src = (ROOT / 'tests/test_fifo_analysis_mutations.py').read_text(encoding='utf-8')
+        src = (ROOT / 'tests/unit/test_fifo_analysis_mutations.py').read_text(encoding='utf-8')
         for i in ids:
             if i in BEHAVIOUR:
                 self.assertIn(i, modes, i)

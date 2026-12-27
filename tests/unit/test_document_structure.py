@@ -1,3 +1,7 @@
+
+import sys as _fixture_sys
+from pathlib import Path as _FixturePath
+_fixture_sys.path.insert(0, str(_FixturePath(__file__).resolve().parents[1]))
 from pathlib import Path
 import json
 import sys
@@ -7,7 +11,7 @@ from threading import Event
 from unittest.mock import patch
 import zipfile
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import document_structure as ds
 

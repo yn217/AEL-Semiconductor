@@ -868,6 +868,7 @@ include viewer/features/gap-review/manual-requirement.mjs
 include viewer/features/gap-review/numeric-draft.mjs
 include viewer/features/gap-review/review-comments.mjs
 include viewer/features/gap-review/review-ranges.mjs
+include viewer/features/gap-review/review-holds.mjs
 include viewer/features/gap-review/review.js
 include viewer/features/gap-review/session-draft.mjs
 include viewer/features/gap-review/statement-conversion.mjs
@@ -1005,6 +1006,7 @@ include viewer/state/checkpoint-context.mjs
 include viewer/state/combination-navigation.mjs
 include viewer/state/command-registry.mjs
 include viewer/state/keep-selection.mjs
+include viewer/state/navigation-intents.mjs
 include viewer/state/record-store.mjs
 include viewer/state/related-step-queue.mjs
 include viewer/state/selection-context.mjs

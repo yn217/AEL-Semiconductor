@@ -6,7 +6,10 @@ from threading import Thread
 from playwright.sync_api import expect, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import test_link_reconciliation as fixtures
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[1] / "tests"))
+from unit import test_link_reconciliation as fixtures
 import serve
 
 

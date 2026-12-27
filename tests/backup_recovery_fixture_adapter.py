@@ -18,7 +18,10 @@ def _backup_path(root):
 
 
 def create_backup(project, destination, *, include_dirty=None, interrupt_after=None, free_bytes=None):
-    from test_backup_recovery_acceptance import FILES, SECRET
+    import sys as _test_sys
+    from pathlib import Path as _TestPath
+    _test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[1] / "tests"))
+    from acceptance.test_backup_recovery_acceptance import FILES, SECRET
     project = Path(project)
     entries = [dict(path=rel, kind=kind, dirty=(project / rel).read_bytes() != data)
                for rel, (data, kind) in FILES.items()]
@@ -50,7 +53,10 @@ def verify_backup(root):
 def rebuild_index(root):
     """Fixture source inventory, rebuilt without reading the corrupt derived index."""
     root = Path(root)
-    from test_backup_recovery_acceptance import FILES
+    import sys as _test_sys
+    from pathlib import Path as _TestPath
+    _test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[1] / "tests"))
+    from acceptance.test_backup_recovery_acceptance import FILES
     return {rel: hashlib.sha256((root / rel).read_bytes()).hexdigest()
             for rel in sorted(FILES) if (root / rel).is_file()}
 

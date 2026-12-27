@@ -9,14 +9,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 import model_loader
 import reviews
 import sys as _trace_sys
 from pathlib import Path as _TracePath
-_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[0]))
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
 from integration.test_matrix_coverage_http import matrix_server
 
 APPROVED, STALE, CANDIDATE, UNREGISTERED, MISSING = (
