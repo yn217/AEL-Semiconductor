@@ -19,7 +19,7 @@ LEDGER = contracts_ledger.load()
 ENTRIES = LEDGER["entries"]
 OLD_LITERAL = re.compile(r"^(schemas|db)/[\w.-]+\.(json|sql)$|^api/(openapi|combination-openapi|semantic-trace-openapi)[\w.-]*\.json$")
 HISTORICAL = {"tests/readiness/test_cross_contract_static.py", "tools/validate_cross_contract_static.py",
-              "tests/test_contracts_layout.py", "tests/test_dir_inventory.py"}
+              "tests/unit/test_contracts_layout.py", "tests/regression/test_dir_inventory.py"}
 
 
 def string_literals(path):

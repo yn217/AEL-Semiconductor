@@ -847,9 +847,11 @@ def check_arbitration_contract(records, *, snapshot_id, profile, anchor_ids=None
         if instance_paths is None:
             unresolved.append(dict(id=record["id"], field="instancePath", state="unjudged"))
     ids = Counter(r["id"] for r in valid)
-    for name, count in ids.items():
-        if count > 1:
-            finding("DUPLICATE_ID", {"id": name})
+    duplicates = {name for name, count in ids.items() if count > 1}
+    for name in duplicates:
+        finding("DUPLICATE_ID", {"id": name})
+    valid = [r for r in valid if r["id"] not in duplicates]
+    unresolved = [u for u in unresolved if u["id"] not in duplicates]
     arbiters = {r["id"]: r for r in valid if r["kind"] == "Arbiter"}
     fairness = {r["id"]: r for r in valid if r["kind"] == "Fairness"}
     requesters = {}
@@ -860,6 +862,8 @@ def check_arbitration_contract(records, *, snapshot_id, profile, anchor_ids=None
         for name, field in record.items():
             if isinstance(field, dict) and field.get("state") in ("unknown", "unjudged", "notApplicable"):
                 unresolved.append(dict(id=record["id"], field=name, state=field["state"]))
+        if kind == "Fairness" and not record["assumptions"]:
+            unresolved.append(dict(id=record["id"], field="assumptions", state="unjudged"))
         if kind == "Arbiter":
             ref = _specified(record, "fairnessRef")
             if ref is not None and ref not in fairness:
@@ -887,6 +891,21 @@ def check_arbitration_contract(records, *, snapshot_id, profile, anchor_ids=None
                 if value is not None and known and value >= len(known):
                     finding("POINTER_OUT_OF_RANGE", record, field=name, value=value, requesters=len(known))
     return dict(findings=findings, unresolved=unresolved, accepted=[r["id"] for r in valid])
+
+
+def load_arbitration_contract(path, *, snapshot_id, profile, anchor_ids=None, instance_paths=None):
+    """Read a candidate JSON array with duplicate-key rejection, then run the same check."""
+    data = Path(path).read_bytes()
+    if len(data) > SIDECAR_LIMIT:
+        raise ValueError("sidecar exceeds 4 MiB")
+    def reject_constant(value):
+        raise ValueError("non-finite JSON constant: " + value)
+
+    records = json.loads(data.decode("utf-8-sig"), object_pairs_hook=unique, parse_constant=reject_constant)
+    if not isinstance(records, list):
+        raise ValueError("arbitration contract candidate file must be a JSON array")
+    return check_arbitration_contract(records, snapshot_id=snapshot_id, profile=profile,
+                                      anchor_ids=anchor_ids, instance_paths=instance_paths)
 
 
 def load_register_map_candidate(records, snapshot, profile, *, known_anchor_ids=None):

@@ -11,7 +11,10 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 import serve
 from jsonschema import Draft202012Validator
-import test_rtl_plan_page_responses as plan_page
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from integration import test_rtl_plan_page_responses as plan_page
 API, Base = plan_page.API, plan_page.RtlPlanPageResponses
 
 

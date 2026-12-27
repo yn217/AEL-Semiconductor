@@ -20,8 +20,14 @@ sys.path.insert(0, str(ROOT / 'tests'))
 import model_loader
 import serve
 from task_router import ProviderSpec
-from test_change_impact import ImpactProvider
-from test_checkpoint_task import CheckpointProvider
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_change_impact import ImpactProvider
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_checkpoint_task import CheckpointProvider
 
 API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 CHECKPOINT = '/api/v1/tasks/checkpoints/execute'

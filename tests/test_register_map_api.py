@@ -9,10 +9,10 @@ FIXTURE = ROOT / "examples" / "register_map"
 URL = "/api/v1/register-map"
 
 
-def make_view():
+def make_view(snapshot="fixture"):
     view = api_read.View.__new__(api_read.View)
     view.model = type("M", (), dict(profile="P1", diagnostics=[]))()
-    view.snapshot = "S1"
+    view.snapshot = snapshot
     view.key = os.urandom(32)
     return view
 
@@ -48,24 +48,29 @@ class ReadApi(unittest.TestCase):
 
     def test_route_ok_and_pinning(self):
         view = make_view()
-        code, body = view.get(URL, dict(snapshot="S1", profile="P1"))
+        code, body = view.get(URL, dict(snapshot="fixture", profile="P1"))
         self.assertEqual(code, 200)
-        self.assertEqual((body["snapshotId"], body["profileId"], body["data"]["status"]), ("S1", "P1", "ok"))
+        self.assertEqual((body["snapshotId"], body["profileId"], body["data"]["status"]), ("fixture", "P1", "ok"))
         self.assertEqual(view.get(URL, dict(snapshot="OLD", profile="P1"))[0], 409)
-        self.assertEqual(view.get(URL, dict(snapshot="S1", profile="P2"))[0], 409)
-        self.assertEqual(view.get(URL, dict(snapshot="S1"))[0], 400)
+        self.assertEqual(view.get(URL, dict(snapshot="fixture", profile="P2"))[0], 409)
+        self.assertEqual(view.get(URL, dict(snapshot="fixture"))[0], 400)
+
+    def test_recorded_block_of_other_snapshot_is_not_served_as_current(self):
+        view = make_view(snapshot="S1")
+        code, body = view.get(URL, dict(snapshot="S1", profile="P1"))
+        self.assertEqual((code, body["data"]["status"], body["data"]["rows"]), (200, "snapshot_mismatch", []))
 
     def test_radix_and_bad_radix(self):
         view = make_view()
-        body = view.get(URL, dict(snapshot="S1", profile="P1", radix="dec"))[1]
+        body = view.get(URL, dict(snapshot="fixture", profile="P1", radix="dec"))[1]
         self.assertEqual(body["data"]["rows"][0]["addressText"], "4096")
-        self.assertEqual(view.get(URL, dict(snapshot="S1", profile="P1", radix="oct"))[0], 400)
+        self.assertEqual(view.get(URL, dict(snapshot="fixture", profile="P1", radix="oct"))[0], 400)
 
     def test_target_profile_mismatch_is_reported_not_mixed(self):
         view = make_view()
-        code, body = view.get(URL, dict(snapshot="S1", profile="P1", targetProfile="P2"))
+        code, body = view.get(URL, dict(snapshot="fixture", profile="P1", targetProfile="P2"))
         self.assertEqual((code, body["data"]["status"], body["data"]["rows"]), (200, "profile_mismatch", []))
-        same = view.get(URL, dict(snapshot="S1", profile="P1", targetProfile="P-REGMAP-DEMO"))[1]
+        same = view.get(URL, dict(snapshot="fixture", profile="P1", targetProfile="P-REGMAP-DEMO"))[1]
         self.assertEqual(same["data"]["status"], "ok")
 
 

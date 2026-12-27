@@ -14,7 +14,10 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tests"))
 import model_loader
 import reviews
-from test_matrix_coverage_http import matrix_server
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[0]))
+from integration.test_matrix_coverage_http import matrix_server
 
 APPROVED, STALE, CANDIDATE, UNREGISTERED, MISSING = (
     "REQ-FIFO-001", "REQ-FIFO-002", "REQ-FIFO-003-A", "REQ-FIFO-003-B", "REQ-FIFO-003-C")

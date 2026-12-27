@@ -1,0 +1,207 @@
+from pathlib import Path
+import json
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+from contextlib import closing
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from combination_skeletons import explore, inspect_run, register_page, work_run
+import exploration_queue as queue
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_combination_catalog import fixture
+import model_loader
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class CombinationSkeletonTests(unittest.TestCase):
+    def test_work_rejects_changed_snapshot_and_conflicting_commit_recovery(self):
+        model, entries, _, _ = fixture()
+        model.config = {"projectId": "P"}
+        now = "2026-01-01T00:00:00Z"
+        with closing(queue.open_queue()) as conn:
+            register_page(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", 2)
+            lease = work_run(model, conn, "R", "a1", "acquire", dict(token="t1", leaseSeconds=60), now)["response"]["item"]
+            payload = dict(targetKey=lease["targetKey"], token="t1", status="proposed", output='{"x":1}')
+            work_run(model, conn, "R", "c1", "commit", payload, now)
+            work_run(model, conn, "R", "c2", "commit", payload, now)  # lost receipt, same effect
+            with self.assertRaises(queue.QueueError):
+                work_run(model, conn, "R", "c3", "commit", dict(payload, output='{"x":2}'), now)
+            original_snapshot = model.snapshot_id
+            model.snapshot_id = "changed"
+            with self.assertRaises(queue.QueueError):
+                work_run(model, conn, "R", "a2", "acquire", dict(token="t2", leaseSeconds=60), now)
+            self.assertEqual(queue.progress(conn, "R")["items"], {"stale": 2})
+            model.snapshot_id = original_snapshot
+            with self.assertRaises(queue.QueueError):
+                work_run(model, conn, "R", "c1", "commit", payload, now)
+
+    def test_durable_resume_and_changed_scope(self):
+        model, entries, _, _ = fixture()
+        model.config = {"projectId": "P"}
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "queue.sqlite"
+            with closing(queue.open_queue(path)) as conn:
+                with patch("combination_skeletons.queue.save_page", side_effect=RuntimeError("interrupted")):
+                    with self.assertRaises(RuntimeError):
+                        register_page(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", 2)
+                self.assertEqual(queue.progress(conn, "R")["enumerated"], "0")
+                first = register_page(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", 2)
+                self.assertEqual(first["progress"]["items"], {"queued": 2})
+                view = inspect_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "1", 2)
+                self.assertEqual([r["ordinal"] for r in view["rows"]], ["1"])
+                self.assertEqual(view["rows"][0]["state"], "queued")
+                self.assertEqual(queue.progress(conn, "R")["enumerated"], "2")
+                with self.assertRaises(ValueError):
+                    inspect_run(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R", "3")
+            with closing(queue.open_queue(path)) as conn:
+                second = register_page(model, entries, "ordered_pair", ["OP-WR", "OP-RD"], conn, "R", 2)
+                self.assertTrue(second["progress"]["exhausted"])
+                self.assertEqual(second["progress"]["items"], {"queued": 4})
+                with self.assertRaises(queue.QueueError):
+                    register_page(model, entries, "simultaneous_pair", ["OP-RD", "OP-WR"], conn, "R")
+                self.assertIsNone(register_page(model, entries, "ordered_pair",
+                    ["OP-RD", "OP-WR"], conn, "R")["page"])
+                model.snapshot_id = "changed"
+                with self.assertRaises(queue.QueueError):
+                    register_page(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], conn, "R")
+                self.assertEqual(queue.progress(conn, "R")["items"], {"stale": 4})
+
+    def test_cli_with_real_project_snapshot(self):
+        with TemporaryDirectory() as temp:
+            project = Path(temp) / "fifo"
+            shutil.copytree(ROOT / "examples/sync_fifo", project)
+            model = model_loader.load(project)
+            _, entries, _, _ = fixture()
+            anchors = [r["id"] for r in model.by_kind["Anchor"] if r["id"] in model.resolved]
+            replacements = {"snap-fixture": model.snapshot_id, "COMP-FIFO": "CMP-FIFO",
+                            "ANC-REQ-007": anchors[0], "ANC-REQ-004": anchors[1]}
+
+            def replace(value):
+                if isinstance(value, str):
+                    return replacements.get(value, value)
+                if isinstance(value, list):
+                    return [replace(v) for v in value]
+                if isinstance(value, dict):
+                    return {k: replace(v) for k, v in value.items()}
+                return value
+
+            path = project / "analysis/catalog-test.json"
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(json.dumps(dict(catalog=replace(entries), cases=[])), encoding="utf8")
+            command = [sys.executable, "-B", str(ROOT / "sael.py"), "--project", str(project),
+                       "--format", "json", "combination-explore", "--input", "analysis/catalog-test.json",
+                       "--kind", "ordered_pair", "--all-operations", "--size", "2"]
+
+            def call(extra):
+                return json.loads(subprocess.check_output(command + extra, text=True, encoding="utf8"))["data"]
+
+            first = call([])
+            second = call(["--cursor", json.dumps(first["cursor"])])
+            self.assertEqual(first["total"], "4")
+            self.assertEqual(second["cursor"]["nextOrdinal"], "4")
+            self.assertTrue(second["cursor"]["exhausted"])
+            saved = call(["--run-id", "real-run"])
+            resumed = call(["--run-id", "real-run"])
+            self.assertEqual(saved["progress"]["enumerated"], "2")
+            self.assertEqual(resumed["progress"]["enumerated"], "4")
+            inspected = call(["--run-id", "real-run", "--inspect", "--start", "2"])
+            self.assertEqual([row["ordinal"] for row in inspected["rows"]], ["2", "3"])
+            self.assertEqual(inspected["progress"]["enumerated"], "4")
+            high_command = [sys.executable, "-B", str(ROOT / "sael.py"), "--project", str(project), "--format", "json",
+                            "high-order-plan", "--input", "analysis/catalog-test.json", "--kind", "ordered_k",
+                            "--operation", "OP-RD", "--operation", "OP-WR", "--arity", "4", "--max-arity", "6",
+                            *[arg for _ in range(4) for arg in ("--domain", "CLK-FIFO")],
+                            "--resources", '{"o1":[0,1]}']
+            high = json.loads(subprocess.check_output(high_command, text=True, encoding="utf8"))["data"]
+            self.assertEqual((high["stage"], high["skeletonTotal"], high["resourceAssignments"]), ("M3", "16", "2"))
+            self.assertFalse(high["evaluated"] or high["approved"])
+
+    def test_catalog_paging_and_scope_binding(self):
+        model, entries, _, _ = fixture()
+        first = explore(model, entries, "ordered_pair", ["OP-WR", "OP-RD"], size=2)
+        self.assertEqual(first["total"], "4")
+        self.assertEqual(first["rows"][0]["value"], ("OP-RD", "OP-RD"))
+        self.assertFalse(first["evaluated"])
+        second = explore(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], first["cursor"], 2)
+        self.assertTrue(second["cursor"]["exhausted"])
+        self.assertEqual(second["rows"][-1]["value"], ("OP-WR", "OP-WR"))
+        for kind, operations in (("simultaneous_pair", ["OP-RD", "OP-WR"]),
+                                 ("ordered_pair", ["OP-RD"])):
+            with self.assertRaises(ValueError):
+                explore(model, entries, kind, operations, first["cursor"])
+        model.snapshot_id = "changed"
+        with self.assertRaises(ValueError):
+            explore(model, entries, "ordered_pair", ["OP-RD", "OP-WR"], first["cursor"])
+
+    def test_invalid_catalog_and_selection_are_rejected(self):
+        model, entries, _, _ = fixture()
+        for operations in ([], ["OP-RD", "OP-RD"], ["UNKNOWN"]):
+            with self.assertRaises(ValueError):
+                explore(model, entries, "simultaneous_pair", operations)
+        with self.assertRaises(ValueError):
+            explore(model, entries + [entries[0]], "simultaneous_pair", ["OP-RD"])
+        with self.assertRaises(ValueError):
+            explore(model, entries, "simultaneous_pair", ["OP-RD"], [])
+
+    def test_ai_count_and_self_evaluation_never_end_a_partly_enumerated_run(self):
+        model, entries, _, _ = fixture()
+        model.config = {"projectId": "P"}
+        ops = ["OP-RD", "OP-WR"]
+        t0, t1, t2 = ("2026-12-22T00:00:0%dZ" % n for n in (0, 1, 2))
+        later = "2026-12-22T01:00:00Z"
+        claim = json.dumps(dict(selfEvaluation="complete", generatedCount=999, allCovered=True))
+
+        tokens = iter(range(100))
+
+        def finish_two(conn):
+            for _ in range(2):
+                token = "w%d" % next(tokens)
+                lease = queue.acquire(conn, "R", token, t0, later)
+                queue.commit_item(conn, "R", lease["targetKey"], token, "proposed", t1, claim)
+
+        with closing(queue.open_queue(":memory:")) as conn:
+            first = register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            self.assertEqual(first["progress"]["remaining"], "2")
+            finish_two(conn)
+            self.assertEqual(queue.finalize(conn, "R", t2), "partial")
+            view = inspect_run(model, entries, "ordered_pair", ops, conn, "R")
+            self.assertEqual(view["progress"]["remaining"], "2")
+            self.assertFalse(view["progress"]["exhausted"])
+            register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            self.assertEqual(queue.finalize(conn, "R", t2), "partial")
+            finish_two(conn)
+            self.assertEqual(queue.finalize(conn, "R", t2), "completed")
+
+    def test_product_path_reports_three_separate_completion_stages(self):
+        model, entries, _, _ = fixture()
+        model.config = {"projectId": "P"}
+        ops = ["OP-RD", "OP-WR"]
+        t0, t1, later = "2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z", "2026-01-01T01:00:00Z"
+        with closing(queue.open_queue(":memory:")) as conn:
+            partial = register_page(model, entries, "ordered_pair", ops, conn, "R", 2)["progress"]["completion"]
+            self.assertEqual((partial["state"], partial["remaining"], partial["enumerationComplete"]),
+                             ("partial", 2, False))
+            register_page(model, entries, "ordered_pair", ops, conn, "R", 2)
+            for index, status in enumerate(["blocked", "proposed", "proposed", "proposed"]):
+                token = "w%d" % index
+                lease = queue.acquire(conn, "R", token, t0, later)
+                queue.commit_item(conn, "R", lease["targetKey"], token, status, t1, "{}")
+            blocked = inspect_run(model, entries, "ordered_pair", ops, conn, "R")["progress"]["completion"]
+            self.assertEqual((blocked["state"], blocked["enumerationComplete"], blocked["evaluationComplete"]),
+                             ("enumerated", True, False))
+            self.assertEqual((blocked["blocked"], blocked["evaluated"], blocked["total"]), (1, 3, 4))
+            register_page(model, entries, "ordered_pair", ops, conn, "S", 4)
+            for index in range(4):
+                token = "s%d" % index
+                lease = queue.acquire(conn, "S", token, t0, later)
+                queue.commit_item(conn, "S", lease["targetKey"], token, "proposed", t1, "{}")
+            done = inspect_run(model, entries, "ordered_pair", ops, conn, "S")["progress"]["completion"]
+            self.assertEqual((done["state"], done["evaluationComplete"], done["reviewComplete"]),
+                             ("evaluated", True, False))

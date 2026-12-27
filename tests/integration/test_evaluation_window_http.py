@@ -9,7 +9,10 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 import evaluation_window as ew
 import performance_view as pv
-from test_performance_contract_api import URL, make_view
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_performance_contract_api import URL, make_view
 
 SPEC = dict(pvt=dict(process="TT", voltage="0.8V", temperature="25C"), clock=dict(clockRef="clk0", frequency="1GHz"),
             load="burst-low", environment="soc",

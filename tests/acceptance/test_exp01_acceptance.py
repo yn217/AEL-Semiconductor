@@ -16,7 +16,10 @@ sys.path.insert(0, str(ROOT / "tests"))
 from combination_identity import interaction_canonical
 from combination_skeletons import explore
 from exploration_plan import new_cursor, page, scope_statement, skeleton_at, skeleton_count
-from test_combination_catalog import fixture
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_combination_catalog import fixture
 
 VECTORS = {c["id"]: c for c in json.loads(
     (ROOT / "tests/contracts/combination-identity-vectors.json").read_text("utf8"))["cases"]}

@@ -20,7 +20,10 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tests'))
 import serve
 from project_init import encode, record
-from test_waveform import VCD
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_waveform import VCD
 
 API = json.loads((ROOT / 'contracts' / 'api' / 'openapi.json').read_text(encoding='utf8'))
 SDC_TEXT = ("create_clock -period 10 [get_ports {clk}]\n"

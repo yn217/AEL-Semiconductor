@@ -9,10 +9,12 @@ Usage:
 Exit code: 1 if any stage failed (or, with --strict, was not run).
 """
 import argparse
+from functools import lru_cache
 import importlib.util
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -20,10 +22,20 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PY = sys.executable
+sys.path.insert(0, ROOT)
+from tools.dir08_path_map import current_path, move_map
+
+
+@lru_cache(maxsize=1)
+def test_move_map():
+    return move_map()
 
 
 def unittest_file(name):
-    return [PY, "-m", "unittest", "discover", "-s", "tests", "-p", name]
+    # Discovery rooted at tests alone can silently collect zero tests after a move.
+    path = current_path("tests/" + name, test_move_map())
+    return [PY, "-m", "unittest", "discover", "-s",
+            os.path.dirname(path), "-p", os.path.basename(path)]
 
 
 def need_module(mod):
@@ -92,6 +104,11 @@ def run_stage(stage_id, kind, argv, prereq, timeout):
     except OSError as e:
         return {"id": stage_id, "kind": kind, "status": "not-run", "reason": "cannot launch: %s" % e}
     tail = (p.stdout + p.stderr).strip().splitlines()[-5:]
+    if (argv[1:4] == ["-m", "unittest", "discover"]
+            and re.search(r"\bRan 0 tests?\b", p.stdout + p.stderr)):
+        return {"id": stage_id, "kind": kind, "status": "fail",
+                "reason": "unittest discovery collected no tests",
+                "command": " ".join(argv), "tail": tail}
     return {"id": stage_id, "kind": kind, "status": "pass" if p.returncode == 0 else "fail",
             "returncode": p.returncode, "seconds": round(time.time() - start, 1),
             "command": " ".join(argv), "tail": tail}

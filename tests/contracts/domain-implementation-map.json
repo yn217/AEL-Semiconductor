@@ -322,8 +322,8 @@
     "domain_model.py"
    ],
    "tests": [
-    "tests/test_clock_reset_domain.py",
-    "tests/test_clock_reset_domain_model.py",
+    "tests/unit/test_clock_reset_domain.py",
+    "tests/unit/test_clock_reset_domain_model.py",
     "tests/unit/test_clock_reset_domain_matrix.py",
     "tests/unit/test_clock_reset_domain_exploration.py",
     "tests/unit/test_domain_model.py"
@@ -597,7 +597,7 @@
    ],
    "tests": [
     "tests/unit/test_arbitration_contract.py",
-    "tests/test_arbitration_contract_model.py",
+    "tests/unit/test_arbitration_contract_model.py",
     "tests/unit/test_arbitration_contract_exploration.py"
    ],
    "productImplementation": {
@@ -936,8 +936,8 @@
     "power_exploration.py"
    ],
    "tests": [
-    "tests/test_power_contract_model.py",
-    "tests/test_power_contract_exploration.py"
+    "tests/unit/test_power_contract_model.py",
+    "tests/unit/test_power_contract_exploration.py"
    ],
    "productImplementation": {
     "state": "library_only",
@@ -1016,7 +1016,7 @@
     "performance_view.py"
    ],
    "tests": [
-    "tests/test_performance_contract_model.py",
+    "tests/unit/test_performance_contract_model.py",
     "tests/unit/test_performance_contract_exploration.py",
     "tests/unit/test_performance_contract_view.py",
     "tests/unit/test_performance_summary.py"

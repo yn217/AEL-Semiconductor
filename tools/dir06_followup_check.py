@@ -11,6 +11,17 @@ sys.path.insert(0, str(ROOT))
 from tools.test_inventory import SKIP_PY
 
 
+def legacy_test_id(test_id):
+    """Compare relocated imported TestCase IDs with their pre-move module IDs."""
+    parts = test_id.split(".", 2)
+    if len(parts) == 3 and parts[0] in {
+        "unit", "integration", "acceptance", "security", "regression",
+        "performance", "oracles", "contract", "e2e", "rtl",
+    } and parts[1].startswith("test_"):
+        return parts[1] + "." + parts[2]
+    return test_id
+
+
 def collect(path):
     # Load with the legacy module name so test IDs remain comparable.
     name = path.stem
@@ -28,7 +39,7 @@ def collect(path):
                     yield from walk(child)
             else:
                 cls = type(item)
-                yield dict(id=item.id(), skip=bool(getattr(item, "__unittest_skip__", False)
+                yield dict(id=legacy_test_id(item.id()), skip=bool(getattr(item, "__unittest_skip__", False)
                     or getattr(cls, "__unittest_skip__", False)),
                     reason=getattr(item, "__unittest_skip_why__", getattr(cls, "__unittest_skip_why__", "")))
         return list(walk(suite))

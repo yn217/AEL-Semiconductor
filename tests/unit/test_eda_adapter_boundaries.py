@@ -5,7 +5,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import eda_adapter as adapter
-from test_eda_adapter import make, IMPORT_CAP, CTX
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_eda_adapter import make, IMPORT_CAP, CTX
 
 
 class ImportBoundaries(unittest.TestCase):

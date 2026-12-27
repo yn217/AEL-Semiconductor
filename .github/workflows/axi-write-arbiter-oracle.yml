@@ -28,8 +28,8 @@ jobs:
           AWA_LOG_DIR: ${{ github.workspace }}/awa-logs
           PYTHONDONTWRITEBYTECODE: '1'
         run: |
-          python3 -m unittest discover -s tests -p test_axi_write_arbiter_oracle.py -v
-          python3 -m unittest discover -s tests -p test_axi_write_arbiter_rtl_oracle.py -v
+          python3 -m unittest discover -s tests/oracles -p test_axi_write_arbiter_oracle.py -v
+          python3 -m unittest discover -s tests/oracles -p test_axi_write_arbiter_rtl_oracle.py -v
       - name: Upload normal and fault evidence
         if: always()
         uses: actions/upload-artifact@v4

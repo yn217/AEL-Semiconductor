@@ -25,12 +25,12 @@ ROOT = Path(__file__).resolve().parents[1]
 
 # Focused DEV-001 probes. Product acceptance suites run separately.
 POSITION_PROBES = (
-    'test_sv_adapter.SvAdapterTest.test_fifo_ast_anchor_relocates_after_comments',
-    'test_sv_adapter.SvAdapterTest.test_list_declarators_have_independent_relocatable_anchors',
-    'test_sv_adapter.SvAdapterTest.test_literal_backticks_do_not_disable_source_anchors',
-    'test_sv_unit_stream.UnitStreamTest.test_multiline_design_unit_headers',
-    'test_sv_unit_stream.UnitStreamTest.test_standalone_directives_preserve_source_positions',
-    'test_source_range.SourceRangeTest.test_unicode_crlf_and_limits',
+    'unit.test_sv_adapter.SvAdapterTest.test_fifo_ast_anchor_relocates_after_comments',
+    'unit.test_sv_adapter.SvAdapterTest.test_list_declarators_have_independent_relocatable_anchors',
+    'unit.test_sv_adapter.SvAdapterTest.test_literal_backticks_do_not_disable_source_anchors',
+    'unit.test_sv_unit_stream.UnitStreamTest.test_multiline_design_unit_headers',
+    'unit.test_sv_unit_stream.UnitStreamTest.test_standalone_directives_preserve_source_positions',
+    'unit.test_source_range.SourceRangeTest.test_unicode_crlf_and_limits',
 )
 
 
@@ -44,8 +44,8 @@ def code_digest():
     for directory in ('viewer', 'contracts'):
         paths.extend(p for p in (ROOT / directory).rglob('*') if p.is_file()
                      and p.suffix in {'.py', '.js', '.mjs', '.css', '.html', '.json', '.sql'})
-    paths.extend(ROOT / 'tests' / name for name in ('test_sv_adapter.py', 'test_sv_unit_stream.py',
-                                                   'test_source_range.py'))
+    paths.extend(ROOT / 'tests' / 'unit' / name for name in ('unit.test_sv_adapter.py', 'unit.test_sv_unit_stream.py',
+                                                   'unit.test_source_range.py'))
     paths.extend((Path(__file__).resolve(), ROOT / 'requirements.txt'))
     result = sha256()
     for path in sorted(set(paths), key=lambda p: p.relative_to(ROOT).as_posix()):

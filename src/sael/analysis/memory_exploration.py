@@ -1,105 +1,217 @@
 """Combination exploration cells for a spec-side memory contract (docs/42 §9.3).
 
 Input is a neutral dict taken from the specification (never RTL). Each output cell is a candidate registered for
-the 33-35 exploration plan (see decision_table.memory_candidate_rows) and mapped to the 09 obligation kinds of
-fsm_memory_obligations. Categories with no obligation kind in 09 (read_read, init, reset, bank_conflict,
-ecc_scrub_write) say so with obligationState='no_obligation_kind'; no obligation is invented. Status values:
-unexplored (applicable, no current evidence), explored (a ledger entry for the same snapshot/profile),
-stale (ledger entry for another snapshot/profile), not_applicable (structurally impossible, or the spec states
-the feature is absent with anchors) and unknown (the spec does not say). Nothing is excluded or filled in
-without a stated basis.
+the 33-35 exploration plan (see decision_table.memory_candidate_rows) and mapped to the 09 obligations of
+fsm_memory_obligations. Categories with no obligation kind in 09 say so with obligationState='no_obligation_kind';
+no obligation is invented. expectedDefinition is 'defined' only when a stated obligation (OBL-) is mapped; a gap
+(GAP-) or no mapping leaves it unknown. Status values: unexplored (applicable, no current evidence), explored (a
+ledger entry for the same snapshot/profile/instance), stale (ledger entry for another one), not_applicable
+(structurally impossible, or the spec states the feature is absent with anchors) and unknown (the spec does not
+say, or it both states and denies a feature). Nothing is excluded or filled in without a stated basis.
 """
 from hashlib import sha256
 import json
 
-from fsm_memory_obligations import memory_obligations
+from fsm_memory_obligations import memory_obligations, memory_port_combinations
+
+UNKNOWN = 'unknown'
+REACHABILITY_BASIS = 'the memory model has no initial state or transition relation (docs/35 section 6)'
+OPEN_DEFAULT = 'the inputs this cell depends on'
+PORT_KINDS = ('r', 'w', 'rw')
 
 CATEGORIES = ('read_read', 'read_write', 'write_write', 'mask_all', 'mask_partial', 'mask_none',
               'init', 'reset', 'bank_conflict', 'address_first', 'address_last', 'address_out_of_range',
               'ecc_scrub_write')
 OBLIGATION_KINDS = {
-    'read_read': (), 'read_write': ('mem_same_address', 'mem_same_address_undefined'),
-    'write_write': ('mem_write_collision', 'mem_write_collision_undefined'),
-    'mask_all': ('mem_mask_isolation',), 'mask_partial': ('mem_mask_isolation',), 'mask_none': ('mem_mask_isolation',),
-    'init': (), 'reset': (), 'bank_conflict': (),
+    'read_read': ('mem_port_combination',),
+    'read_write': ('mem_same_address', 'mem_same_address_undefined', 'mem_same_address_update',
+                   'mem_same_address_update_unknown', 'mem_read_output_hold'),
+    'write_write': ('mem_write_collision', 'mem_write_collision_undefined', 'mem_cross_domain_collision_undefined'),
+    'mask_all': (), 'mask_partial': ('mem_mask_isolation', 'mem_retention'), 'mask_none': (),
+    'init': ('mem_initialization',), 'reset': (), 'bank_conflict': ('mem_bank_mapping_undefined',),
     'address_first': ('mem_boundary',), 'address_last': ('mem_boundary',),
     'address_out_of_range': ('mem_boundary', 'mem_out_of_range_undefined'), 'ecc_scrub_write': ()}
+EXPECTATION_KINDS = {
+    'read_write': ('mem_same_address', 'mem_same_address_update'), 'write_write': ('mem_write_collision',),
+    'mask_partial': ('mem_mask_isolation',), 'init': ('mem_initialization',), 'address_first': ('mem_boundary',),
+    'address_last': ('mem_boundary',), 'address_out_of_range': ('mem_boundary',)}
+CONDITION_PORTS = {
+    'read_read': 'reads', 'read_write': 'all', 'write_write': 'writes', 'mask_partial': 'writes',
+    'mask_all': 'writes', 'mask_none': 'writes', 'bank_conflict': 'all', 'ecc_scrub_write': 'writes'}
 
 
-def _cell(category, status, reason, anchors, obligations, snapshot, profile):
-    seed = json.dumps([category, snapshot, profile], ensure_ascii=False)
+def _selected(category, obligation, context):
+    kind, scope = obligation['kind'], obligation['scope']
+    if category == 'read_read':
+        return kind == 'mem_port_combination' and set(scope.get('ports', [])) <= context['readIds']
+    if category in ('address_first', 'address_last', 'address_out_of_range'):
+        address = {'address_first': 0, 'address_last': context['depth'] - 1, 'address_out_of_range': context['depth']}
+        return kind in OBLIGATION_KINDS[category] and scope.get('address') == address[category]
+    return kind in OBLIGATION_KINDS[category]
+
+
+def _cell(category, status, reason, anchors, obligations, context, identity):
+    snapshot, profile, instance = identity
+    seed = json.dumps([category, snapshot, profile, instance], ensure_ascii=False)
+    selected = [o for o in obligations if _selected(category, o, context)]
+    refs = sorted(o['id'] for o in selected)
     kinds = OBLIGATION_KINDS[category]
-    refs = sorted(o['id'] for o in obligations if o['kind'] in kinds)
     state = 'no_obligation_kind' if not kinds else 'mapped' if refs else 'no_obligation_for_this_memory'
+    stated = {o['kind'] for o in selected if o['id'].startswith('OBL-')}
+    expected = EXPECTATION_KINDS.get(category, ())
+    defined = bool(anchors) and bool(expected) and set(expected) <= stated
     return dict(id='MEMX-' + sha256(seed.encode()).hexdigest()[:12].upper(), category=category, status=status,
-                reason=reason, sourceAnchorRefs=sorted(anchors or []),
-                obligationRefs=refs, obligationState=state,
+                reason=reason, sourceAnchorRefs=sorted(anchors or []), snapshot=snapshot, profile=profile,
+                instanceScope=instance, obligationRefs=refs, obligationState=state,
+                reachability=UNKNOWN, reachabilityReason=REACHABILITY_BASIS,
+                expectedDefinition='defined' if defined else UNKNOWN,
+                expectedBasis='stated obligation' if defined else 'no stated expectation for this cell',
                 reviewState='candidate', generated=True)
 
 
+def _check_fields(memory):
+    for key in ('snapshot', 'profile', 'instance', 'initializationPolicy', 'resetPolicy', 'outOfRangePolicy',
+                'writeCollisionPolicy'):
+        if memory.get(key) is not None and not (isinstance(memory[key], str) and memory[key]):
+            raise ValueError(key + ' must be a non-empty string or absent')
+    for key in ('byteMask', 'ecc', 'scrub'):
+        if memory.get(key) is not None and type(memory[key]) is not bool:
+            raise ValueError(key + ' must be true, false or absent')
+    if memory.get('sameAddressPolicy') not in (None, 'old', 'new', 'no_change'):
+        raise ValueError('sameAddressPolicy must be old, new, no_change or absent')
+    if memory.get('sameAddressWriteResult') not in (None, 'written', 'not_written'):
+        raise ValueError('sameAddressWriteResult must be written, not_written or absent')
+    anchors = memory.get('sourceAnchors')
+    if anchors is not None and not (isinstance(anchors, list) and all(isinstance(a, str) and a for a in anchors)):
+        raise ValueError('sourceAnchors must be a list of anchor strings or absent')
+    ports = memory.get('ports', [])
+    for port in ports if isinstance(ports, list) else []:
+        if isinstance(port, dict) and port.get('domainRef') is not None and not isinstance(port['domainRef'], str):
+            raise ValueError('domainRef must be a string or absent')
+
+
 def explore_memory(memory, ledger=None):
-    """ledger: list of {category, snapshot, profile} evidence entries from real runs."""
+    """ledger: list of {category, snapshot, profile, instance?} evidence entries from real runs."""
     if not isinstance(memory, dict):
         raise ValueError('Memory must be an object')
     if ledger is not None and not (isinstance(ledger, list) and all(isinstance(e, dict) for e in ledger)):
         raise ValueError('Ledger must be a list of objects')
     if ledger is not None and any(e.get('category') not in CATEGORIES for e in ledger):
         raise ValueError('Ledger entry has an unknown category')
-    snapshot, profile = memory.get('snapshot'), memory.get('profile')
+    snapshot, profile, instance = memory.get('snapshot'), memory.get('profile'), memory.get('instance')
     absent = memory.get('absentFeatures', {})
     if not isinstance(absent, dict) or any(not isinstance(v, list) or not all(isinstance(a, str) and a for a in v)
                                           for v in absent.values()):
         raise ValueError('absentFeatures must map features to anchor lists')
+    _check_fields(memory)
     count = memory.get('bankCount')
-    obligations = memory_obligations(memory if 'bankCount' not in memory or (type(count) is int and count >= 1)
-                                     else {k: v for k, v in memory.items() if k != 'bankCount'})
+    base = memory if 'bankCount' not in memory or (type(count) is int and count >= 1) else {
+        k: v for k, v in memory.items() if k != 'bankCount'}
+    obligations = memory_obligations(base) + memory_port_combinations(base)
+    depth = memory['depth']
     anchors = memory.get('sourceAnchors')
     ports = memory.get('ports', [])
+    if any(p['kind'] not in PORT_KINDS for p in ports):
+        raise ValueError('Port kind must be r, w or rw')
+    if len({p['id'] for p in ports}) != len(ports):
+        raise ValueError('Port ids must be unique')
+    has_ports = bool(ports)
     reads = [p for p in ports if 'r' in p['kind']]
     writes = [p for p in ports if 'w' in p['kind']]
-
-    def gate(category, applicable, feature=None, why=''):
-        """applicable: True / False (structurally impossible) / None (spec silent)."""
-        if feature and absent.get(feature):
-            return _cell(category, 'not_applicable', 'spec states ' + feature + ' is absent', absent[feature],
-                         obligations, snapshot, profile)
-        if applicable is None:
-            return _cell(category, 'unknown', 'spec does not state ' + why, anchors, obligations, snapshot, profile)
-        if applicable is False:
-            return _cell(category, 'not_applicable', why, anchors, obligations, snapshot, profile)
-        return _cell(category, 'unexplored', '', anchors, obligations, snapshot, profile)
-
+    rw_pair = any(r['id'] != w['id'] for r in reads for w in writes)
+    context = dict(depth=depth, readIds=frozenset(p['id'] for p in reads))
+    identity = (snapshot, profile, instance)
     byte_mask = memory.get('byteMask')
     bank_count = memory.get('bankCount')
     ecc = memory.get('ecc')
+    init_policy = memory.get('initializationPolicy')
+    reset_policy = memory.get('resetPolicy')
+
+    def cell(category, status, reason):
+        return _cell(category, status, reason, anchors, obligations, context, identity)
+
+    def gate(category, applicable, feature=None, why='', open_q=OPEN_DEFAULT, present=False):
+        """applicable: True / False (structurally impossible) / None (the spec does not say)."""
+        if feature and absent.get(feature):
+            if present:
+                return cell(category, 'unknown', 'spec both states and denies ' + feature)
+            return _cell(category, 'not_applicable', 'spec states ' + feature + ' is absent', absent[feature],
+                         obligations, context, identity)
+        if applicable is None:
+            return cell(category, 'unknown', 'spec does not state ' + open_q)
+        if applicable is False:
+            return cell(category, 'not_applicable', why)
+        return cell(category, 'unexplored', '')
+
+    def ports_need(ok):
+        return None if not has_ports else ok
+
+    if not has_ports:
+        read_write = None
+    elif not reads or not writes:
+        read_write = False
+    elif rw_pair:
+        read_write = True
+    else:
+        read_write = None
+
+    if type(bank_count) is not int or bank_count < 1:
+        bank = None
+    elif bank_count == 1:
+        bank = False
+    else:
+        bank = ports_need(len(ports) > 1)
+
+    if ecc is True:
+        ecc_write = ports_need(bool(writes))
+    elif ecc is False:
+        ecc_write = False if memory.get('scrub') is False else None
+    else:
+        ecc_write = None
+
+    mask = None if byte_mask is None else (False if not byte_mask else ports_need(bool(writes)))
     cells = [
-        gate('read_read', len(reads) > 1, why='fewer than two read ports'),
-        gate('read_write', bool(reads and writes), why='needs a read and a write port'),
-        gate('write_write', len(writes) > 1, why='fewer than two write ports'),
-        *[gate(c, None if byte_mask is None else (bool(byte_mask) and bool(writes)), 'byteMask',
-               'byteMask' if byte_mask is None else 'no byte mask or no write port')
+        gate('read_read', ports_need(len(reads) > 1), why='fewer than two read ports'),
+        gate('read_write', read_write, why='no read port or no write port',
+             open_q='whether one rw port can read and write in the same cycle'),
+        gate('write_write', ports_need(len(writes) > 1), why='fewer than two write ports'),
+        *[gate(c, mask, 'byteMask', 'no byte mask or no write port', 'byteMask', bool(byte_mask))
           for c in ('mask_all', 'mask_partial', 'mask_none')],
-        gate('init', None if memory.get('initializationPolicy') is None else True, why='initializationPolicy'),
-        gate('reset', None if memory.get('resetPolicy') is None else True, why='resetPolicy'),
-        gate('bank_conflict', None if type(bank_count) is not int else bank_count > 1, 'bank',
-             'bankCount' if type(bank_count) is not int else 'single bank'),
+        gate('init', None if init_policy is None else True, 'initialization', open_q='initializationPolicy',
+             present=init_policy is not None),
+        gate('reset', None if reset_policy is None else True, 'reset', open_q='resetPolicy',
+             present=reset_policy is not None),
+        gate('bank_conflict', bank, 'bank', 'single bank, or fewer than two ports', 'a valid bankCount',
+             type(bank_count) is int and bank_count > 1),
         gate('address_first', True),
         gate('address_last', True),
         gate('address_out_of_range', True),
-        gate('ecc_scrub_write', None if ecc is None else bool(ecc) and bool(writes), 'ecc',
-             'ecc' if ecc is None else 'no ECC or no write port'),
+        gate('ecc_scrub_write', ecc_write, 'ecc', 'no ECC or no write port', 'ECC and scrub', ecc is True),
     ]
-    for cell in cells:
-        if cell['status'] != 'unexplored':
+    selected_ports = {'reads': [p['id'] for p in reads], 'writes': [p['id'] for p in writes],
+                      'all': [p['id'] for p in ports]}
+    for item in cells:
+        item['division'] = dict(
+            condition=selected_ports[CONDITION_PORTS[item['category']]] if item['category'] in CONDITION_PORTS else [],
+            action=item['category'],
+            resource=dict(bankCount=bank_count if type(bank_count) is int else None, ports=len(ports)),
+            time=dict(readLatency={p['id']: p.get('readLatency') for p in reads}))
+    for item in cells:
+        if item['status'] != 'unexplored':
             continue
-        entries = [e for e in (ledger or []) if e.get('category') == cell['category']]
-        if snapshot and profile and any(e.get('snapshot') == snapshot and e.get('profile') == profile for e in entries):
-            cell['status'] = 'explored'
-        elif entries and snapshot and profile:
-            cell['status'] = 'stale'
-            cell['reason'] = 'evidence belongs to another snapshot or profile'
-        elif entries:
-            cell['reason'] = 'snapshot/profile identity required to match evidence'
+        entries = [e for e in (ledger or []) if e.get('category') == item['category']]
+        if not entries:
+            continue
+        if not (snapshot and profile):
+            item['reason'] = 'snapshot/profile identity required to match evidence'
+        elif any(e.get('snapshot') == snapshot and e.get('profile') == profile and e.get('instance') == instance
+                 for e in entries):
+            item['status'] = 'explored'
+        elif any(e.get('snapshot') and e.get('profile') for e in entries):
+            item['status'] = 'stale'
+            item['reason'] = 'evidence belongs to another snapshot or profile'
+        else:
+            item['reason'] = 'evidence lacks snapshot/profile identity'
     return cells
 
 

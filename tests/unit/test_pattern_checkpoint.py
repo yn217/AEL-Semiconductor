@@ -12,7 +12,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import serve
 from pattern_checkpoint import PatternCheckpoints, _pack
 from task_dispatch_budget import TaskBudgetExhausted
-import test_pattern_job_resume as fixtures
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit import test_pattern_job_resume as fixtures
 
 
 class PatternCheckpointTests(unittest.TestCase):

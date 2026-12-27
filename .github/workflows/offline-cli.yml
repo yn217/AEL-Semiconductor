@@ -49,10 +49,10 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Check import boundaries and viewer static imports
         run: |
-          python tests/test_import_boundary.py
-          python tests/test_viewer_static_imports.py
+          python tests/integration/test_import_boundary.py
+          python tests/integration/test_viewer_static_imports.py
       - name: Check offline CLI on clean and changed fixtures
-        run: python -m unittest discover -s tests -p test_offline_cli_reproducible.py -v
+        run: python -m unittest discover -s tests/acceptance -p test_offline_cli_reproducible.py -v
       - name: Upload reproducibility report
         if: success()
         uses: actions/upload-artifact@v4

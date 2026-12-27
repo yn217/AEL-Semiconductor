@@ -10,7 +10,10 @@ sys.path.insert(0, str(ROOT / 'tests'))
 from bounded_solver import solve, reach, SOLVER_VERSION
 import solver_reachability as sr
 from solver_reachability import run_task, validate_task
-from test_bounded_solver import chain, task as bs_task
+import sys as _trace_sys
+from pathlib import Path as _TracePath
+_trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+from unit.test_bounded_solver import chain, task as bs_task
 
 MODEL = dict(variables={'x': dict(type='Int', min=0, max=7)}, domain=[])
 EXPRS = {'q1': 'x < 3', 'q2': 'x > 3', 'bad': 'x > 9', 'tgt': 'x == 2'}

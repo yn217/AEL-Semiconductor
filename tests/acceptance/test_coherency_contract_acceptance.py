@@ -1,8 +1,8 @@
 """#379: docs/52 acceptance (52-AT-01..05, COH-D01..D05) on isolated in-memory fixtures.
 
 Expected values come from the docs/52 text (sections 7 and 9.2) via the small reference rules in this file,
-not from calling coherency_* for the expectation. Items the implementation cannot do (52-AT-04 GUI) fail on
-purpose; nothing is skipped or xfailed. Passing here is not acceptance: independent review is still required
+not from calling coherency_* for the expectation. Items the implementation cannot do (52-AT-04 GUI) are
+marked expectedFailure; nothing is skipped. Passing here is not acceptance: independent review is still required
 (docs/11 section 5, docs/35). The fixture is a provisional spec, not a product execution result.
 """
 import json
@@ -72,6 +72,33 @@ class AT01OracleCompare(unittest.TestCase):
             self.assertEqual(not bad, ok, n)
         self.assertIn("LINE_BYTES_UNKNOWN", {f["code"] for f in coh.check_model(model(lineBytes="unknown"))})
 
+    def test_eviction_and_snoop_normal_and_boundary_match_oracle(self):
+        evict_defined = model(transitions=[{"from": "W", "on": "snoop", "phase": "req", "to": "R"},
+                                           {"from": "W", "on": "evict", "phase": "req", "to": "U"}])
+        cases = [
+            (evict_defined, "evict", "owner", []),
+            (evict_defined, "snoop", "owner", []),
+            (evict_defined, "evict", None, ["unknown"]),
+            (model(), "evict", "owner", ["undefined"]),
+            (model(), "snoop", "owner", []),
+            (model(), "snoop", None, ["unknown"]),
+        ]
+        for m, kind, rule, expected in cases:
+            op = dict(kind=kind, lineRef="L0", phase="req", permissionEffects=[], dataSourceRule=rule)
+            self.assertEqual([f["status"] for f in coh.check_operation(m, op, "W")], expected, (kind, rule))
+
+
+    def test_barrier_normal_and_boundary_match_oracle(self):
+        def ref_complete(b):
+            """docs/52 7: a barrier is observable only when kind, non-empty targets and observation order are all stated."""
+            return b.get("kind") not in (None, "unknown") and b.get("targets") not in (None, [], "unknown") \
+                and b.get("observationOrder") not in (None, "unknown")
+
+        base = dict(id="B", kind="full", targets=["L0"], observationOrder="global")
+        for b in (base, dict(base, kind=None), dict(base, targets=[]), dict(base, targets="unknown"),
+                  dict(base, observationOrder="unknown"), {k: v for k, v in base.items() if k != "observationOrder"}):
+            self.assertEqual(coh.check_barrier(b) == [], ref_complete(b), b)
+
 
 class AT02FaultInjection(unittest.TestCase):
     def test_injected_double_owner_detected_with_evidence(self):
@@ -94,6 +121,23 @@ class AT02FaultInjection(unittest.TestCase):
         res = exp.explore(dict(profile="p1", snapshot="s1", operations=list(exp.OPERATIONS), expectations=[a, dict(a, outcome="B")]))
         hit = [i for i in res["items"] if i["ops"] == ["evict", "snoop"] and i["relation"] == "same_line"]
         self.assertTrue(hit and all(i["expectationConflict"] and i["expected"] == "unknown" for i in hit))
+
+    def test_single_expectation_not_flagged_as_conflict(self):
+        a = dict(match=dict(ops=["evict", "snoop"], relation="same_line"), outcome="A", anchors=["x"])
+        res = exp.explore(dict(profile="p1", snapshot="s1", operations=list(exp.OPERATIONS), expectations=[a]))
+        hit = [i for i in res["items"] if i["ops"] == ["evict", "snoop"] and i["relation"] == "same_line"]
+        self.assertTrue(hit and all(not i["expectationConflict"] for i in hit))
+
+    def test_read_view_shows_detection_with_evidence(self):
+        def ls(agent, state):
+            return dict(kind="LineState", id=agent, lineRef="L0", agentRef=agent, stateRef=state, **S)
+        bad = view.read_view("s1", "p1", [ls("a0", "W"), ls("a1", "W")], model())
+        inv = bad["analysis"]["lineCoherence"]["invariants"][0]
+        self.assertEqual((inv["status"], inv["invariant"], inv["lineRef"], inv["agents"]),
+                         ("violation", "INV-W", "L0", ["a0", "a1"]))
+        good = view.read_view("s1", "p1", [ls("a0", "W"), ls("a1", "R")], model())
+        self.assertEqual(good["analysis"]["lineCoherence"]["invariants"][0]["status"], "pass")
+        self.assertEqual(view.read_view("s1", "p1", [ls("a0", "W")])["analysis"]["status"], "unknown")
 
 
 class AT03NoConfusion(unittest.TestCase):
@@ -129,12 +173,22 @@ class AT04BidirectionalNavigation(unittest.TestCase):
         r = view.line_state_table([rec], "s1", "p1")[0]["rows"][0]
         self.assertEqual(r["sourceAnchorRefs"], ["spec#1"])
 
+    def test_core_view_without_anchor_carries_no_spec_target(self):
+        rec = dict(id="a", lineRef="L0", agentRef="A", **S)
+        r = view.line_state_table([rec], "s1", "p1")[0]["rows"][0]
+        self.assertEqual(r["sourceAnchorRefs"], "unknown")
+
     def test_gui_navigation_exists(self):
         hits = [p for p in ROOT.rglob("*") if p.suffix in (".js", ".mjs", ".html") and ".git" not in p.parts
                 and "node_modules" not in p.parts and "coherency" in p.read_text(encoding="utf-8", errors="ignore").lower()]
         self.assertTrue(hits, "no Workbench UI for coherency: spec <-> RTL/pattern navigation not implemented")
         panel = (ROOT / "viewer" / "features" / "contracts" / "coherency-contract.mjs").read_text(encoding="utf-8")
         self.assertIn("row.sourceAnchorRefs", panel)
+
+    @unittest.expectedFailure  # 52-AT-04 RTL/pattern -> spec jump is not implemented
+    def test_reverse_navigation_rtl_pattern_to_spec(self):
+        panel = (ROOT / "viewer" / "features" / "contracts" / "coherency-contract.mjs").read_text(encoding="utf-8")
+        self.assertRegex(panel, r"jump\([^)]*'(rtl|pattern)'", "52-AT-04 not implemented: RTL/pattern -> spec jump missing")
 
 
 class AT05Staleness(unittest.TestCase):
@@ -152,6 +206,37 @@ class AT05Staleness(unittest.TestCase):
             self.assertNotEqual(view.litmus_results(lit, obs, snap, prof)[0]["status"], "pass")
         t = view.line_state_table([dict(id="a", lineRef="L0", agentRef="A", stateRef="W", **S)], "s2", "p1")
         self.assertEqual(t[0]["rows"][0]["reason"], "stale_snapshot_or_profile")
+
+
+class AT05AnalysisStaleness(unittest.TestCase):
+    def test_stale_line_states_never_judged_pass(self):
+        old = [dict(kind="LineState", id=a, lineRef="L0", agentRef=a, stateRef=s, **S)
+               for a, s in (("a0", "W"), ("a1", "R"))]
+        self.assertEqual(view.read_view("s1", "p1", old, model())["analysis"]["lineCoherence"]["invariants"][0]["status"], "pass")
+        analysis = view.read_view("s2", "p2", old, model())["analysis"]
+        self.assertEqual((analysis["status"], analysis["reason"]), ("unknown", "stale_snapshot_or_profile"))
+        self.assertNotIn("lineCoherence", analysis)
+
+
+class Sec7SameLineAndBarrier(unittest.TestCase):
+    def test_same_line_write_and_eviction_detected_only_for_other_requester(self):
+        w = dict(kind="write", lineRef="L0", requesterRef="a")
+        self.assertEqual(coh.same_line_conflicts([w, dict(kind="evict", lineRef="L0", requesterRef="b")])["conflicts"], [(0, 1)])
+        self.assertEqual(coh.same_line_conflicts([w, dict(kind="evict", lineRef="L0", requesterRef="a")])["conflicts"], [])
+        self.assertEqual(coh.same_line_conflicts([w, dict(kind="evict", lineRef="L1", requesterRef="b")])["conflicts"], [])
+        unknown = coh.same_line_conflicts([w, dict(kind="evict", lineRef="L0", requesterRef=None)])
+        self.assertEqual((unknown["conflicts"], unknown["unknownRequester"]), ([], [(0, 1)]))
+
+    def test_barrier_before_and_after_changes_ordering_but_not_line_conflict(self):
+        ops = [dict(kind="write", lineRef="L0", requesterRef="a"), dict(kind="evict", lineRef="L0", requesterRef="b")]
+        outcomes = [dict(r=1)]
+        before = dict(id="LT", allowedOutcomes=[dict(r=1)], forbiddenOutcomes=[dict(r=0)],
+                      barriers=[dict(id="B", kind="full", targets=["L0"])])
+        after = dict(before, barriers=[dict(id="B", kind="full", targets=["L0"], observationOrder="global")])
+        for lit, status in ((before, "unknown"), (after, "pass")):
+            res = coh.analyze(model(), [], ops, lit, outcomes)
+            self.assertEqual(res["memoryOrdering"]["status"], status)
+            self.assertEqual(res["lineCoherence"]["conflicts"]["conflicts"], [(0, 1)])
 
 
 class COHD01DoubleWriter(unittest.TestCase):

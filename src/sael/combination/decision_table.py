@@ -153,12 +153,16 @@ def memory_candidate_rows(table_id, profile_id, cells):
     for cell in cells:
         if cell["status"] not in ("unexplored", "stale"):
             continue
-        selections = {"memoryCategory": cell["category"]}
+        selections = {"memoryCategory": cell["category"], "memorySnapshot": cell["snapshot"],
+                      "memoryInstance": cell["instanceScope"]}
         row_id = case_id(table_id, profile_id, selections)
         rows.append(dict(id=row_id, selections=selections, candidateId=cell["id"],
+                         profileId=cell["profile"], snapshot=cell["snapshot"], instanceScope=cell["instanceScope"],
+                         sourceAnchors=cell["sourceAnchorRefs"], reviewState=cell["reviewState"],
                          specificationState="unknown", gapKind=gap_kind("unknown"),
                          candidateValue=None, verified=False,
-                         obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+                         obligationRefs=list(cell["obligationRefs"]), division=cell["division"],
+                         traceRefs=[], evidenceRefs=[]))
         registrations[cell["id"]] = row_id
     return rows, registrations
 

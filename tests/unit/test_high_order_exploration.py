@@ -1,0 +1,64 @@
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".."))
+import high_order_exploration as h
+
+
+def raises(fn, *args):
+    try:
+        fn(*args)
+    except ValueError:
+        return True
+    return False
+
+
+# counts match the contract vectors (n=10)
+assert h.skeleton_count("simultaneous_k", 10, 4, 6) == 715
+assert h.skeleton_count("ordered_k", 10, 4, 6) == 10000
+assert h.skeleton_count("simultaneous_k", 0, 4, 6) == 0
+assert h.skeleton_count("ordered_k", 1, 5, 6) == 1
+
+# M2 arity and over-limit arity are rejected
+assert raises(h.skeleton_count, "simultaneous_k", 5, 3, 6)
+assert raises(h.skeleton_count, "ordered_k", 5, 7, 6)
+assert raises(h.skeleton_count, "bogus", 5, 4, 6)
+
+# unranking is a bijection onto the expected sets
+ops = ["a", "b", "c"]
+sim = [h.skeleton_at("simultaneous_k", ops, 4, i, 6) for i in range(15)]
+assert len(set(sim)) == 15 and all(list(t) == sorted(t) for t in sim)
+assert sim[0] == ("a",) * 4 and sim[-1] == ("c",) * 4
+ordered = [h.skeleton_at("ordered_k", ops, 4, i, 6) for i in range(81)]
+assert len(set(ordered)) == 81 and ordered[0] == ("a",) * 4 and ordered[1] == ("a", "a", "a", "b")
+assert raises(h.skeleton_at, "ordered_k", ops, 4, 81, 6)
+
+# huge counts stay exact
+assert h.skeleton_count("ordered_k", 1000, 6, 6) == 10 ** 18
+
+# transaction identities (restricted growth strings)
+assert h.transaction_identities(3) == ["000", "001", "010", "011", "012"]
+assert h.transaction_identity_count(4) == 15 == len(h.transaction_identities(4))
+assert h.transaction_identities(4, 13, 10) == ["0122", "0123"]
+assert raises(h.transaction_identity_count, 0)
+
+# resources
+r = h.resource_assignments({"o2": ["x", "y"], "o1": [0, 1, 2]})
+assert r["total"] == 6 and r["at"](0) == {"o1": 0, "o2": "x"} and r["at"](5) == {"o1": 2, "o2": "y"}
+assert raises(h.resource_assignments, {"o1": []})
+assert raises(h.resource_assignments, {"o1": [1, 1]})
+
+# clock domains: cross-domain is unknown without an approved schedule
+assert h.classify_time(["clk"])["status"] == "expandable"
+assert h.classify_time(["wclk", "rclk"])["status"] == "unknown"
+assert h.classify_time(["wclk", "rclk"], True)["reason"] == "approved_common_schedule"
+
+# record
+rec = h.build_record("snap", ["b", "a", "c"], "simultaneous_k", 4, 6, {"o1": [0, 1]}, ["wclk", "rclk"])
+assert rec["skeletonTotal"] == "15" and rec["transactionIdentities"] == "15" and rec["resourceAssignments"] == "2"
+assert rec["time"]["status"] == "unknown" and rec["evaluated"] is False and rec["approved"] is False
+assert rec["separateFromM2"] and rec["outOfScope"][0]["count"] is None
+assert rec["inputDigest"] == h.build_record("snap", ["a", "c", "b"], "simultaneous_k", 4, 6, {"o1": [0, 1]},
+                                            ["wclk", "rclk"])["inputDigest"]
+assert raises(h.build_record, "s", ["a", "a"], "ordered_k", 4, 6)
+print("high-order exploration tests passed")

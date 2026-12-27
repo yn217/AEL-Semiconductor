@@ -108,7 +108,10 @@ class Impact(unittest.TestCase):
     def test_real_elaboration_artifact_ids_match_source_ids(self):
         from types import SimpleNamespace
         from tempfile import TemporaryDirectory
-        from test_elaboration import _model
+        import sys as _trace_sys
+        from pathlib import Path as _TracePath
+        _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+        from unit.test_elaboration import _model
         text = {'rtl/top.sv': 'module top; leaf a(); endmodule\n', 'rtl/leaf.sv': 'module leaf; endmodule\n'}
         profile = dict(orderedSources=list(text), includeDirs=[], topModules=['top'], defines={}, parameterOverrides={})
         with TemporaryDirectory() as tmp:
@@ -166,7 +169,10 @@ class Impact(unittest.TestCase):
 
     def test_real_payload_records_the_include_graph_and_an_include_edit_narrows_to_its_includer(self):
         from tempfile import TemporaryDirectory
-        from test_elaboration import _model
+        import sys as _trace_sys
+        from pathlib import Path as _TracePath
+        _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+        from unit.test_elaboration import _model
         text = {'rtl/top.sv': 'module top; leaf a(); mid m(); endmodule\n', 'rtl/leaf.sv': 'module leaf; endmodule\n',
                 'rtl/mid.sv': '`include "defs.svh"\nmodule mid; endmodule\n', 'rtl/defs.svh': '`define W 1\n'}
         profile = dict(orderedSources=['rtl/top.sv', 'rtl/leaf.sv', 'rtl/mid.sv'], includeDirs=[], topModules=['top'],
@@ -238,7 +244,10 @@ class Impact(unittest.TestCase):
 
     def test_real_generate_and_escaped_instances_report_their_real_parents(self):
         from tempfile import TemporaryDirectory
-        from test_elaboration import _model
+        import sys as _trace_sys
+        from pathlib import Path as _TracePath
+        _trace_sys.path.insert(0, str(_TracePath(__file__).resolve().parents[1]))
+        from unit.test_elaboration import _model
         text = {'rtl/top.sv': 'module top; for (genvar i=0;i<2;i++) begin : g mid m(); end leaf \\x.y (); endmodule\n',
                 'rtl/mid.sv': 'module mid; leaf l(); endmodule\n', 'rtl/leaf.sv': 'module leaf; endmodule\n'}
         profile = dict(orderedSources=list(text), includeDirs=[], topModules=['top'], defines={}, parameterOverrides={})

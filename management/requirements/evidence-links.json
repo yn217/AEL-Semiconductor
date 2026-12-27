@@ -6,14 +6,14 @@
       "implementation": {
         "files": [
           "source_index.py",
-          "tests/test_unicode_utf16_reindex.py"
+          "tests/unit/test_unicode_utf16_reindex.py"
         ],
         "completeness": "complete",
         "author": "yn217"
       },
       "tests": [
         {
-          "path": "tests/test_unicode_utf16_reindex.py",
+          "path": "tests/unit/test_unicode_utf16_reindex.py",
           "command": "python -m unittest discover -s tests -p test_unicode_utf16_reindex.py",
           "result": "pass",
           "ranOn": "2026-12-23"
@@ -50,7 +50,7 @@
       "implementation": {
         "files": [
           "tests/contracts/fifo-decision-oracle.json",
-          "tests/test_fifo_decision_oracle_independent.py"
+          "tests/oracles/test_fifo_decision_oracle_independent.py"
         ],
         "completeness": "complete",
         "author": "yn217",
@@ -58,8 +58,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_fifo_decision_oracle_independent.py",
-          "command": "python -m unittest discover -s tests -p test_fifo_decision_oracle_independent.py",
+          "path": "tests/oracles/test_fifo_decision_oracle_independent.py",
+          "command": "python -m unittest discover -s tests/oracles -p test_fifo_decision_oracle_independent.py",
           "result": "not_run",
           "note": "unittest は 0 件を収集し、スクリプト出力が PASS を表示するのみ。合格扱いにしない。"
         }
@@ -125,8 +125,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_matrix_index.py",
-          "command": "python -m unittest discover -s tests -p test_matrix_index.py",
+          "path": "tests/unit/test_matrix_index.py",
+          "command": "python -m unittest discover -s tests/unit -p test_matrix_index.py",
           "result": "not_run"
         },
         {
@@ -170,8 +170,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_checkpoint_task.py",
-          "command": "python -m unittest discover -s tests -p test_checkpoint_task.py",
+          "path": "tests/unit/test_checkpoint_task.py",
+          "command": "python -m unittest discover -s tests/unit -p test_checkpoint_task.py",
           "result": "not_run"
         },
         {
@@ -240,13 +240,13 @@
       },
       "tests": [
         {
-          "path": "tests/test_resolver.py",
-          "command": "python -m unittest discover -s tests -p test_resolver.py",
+          "path": "tests/unit/test_resolver.py",
+          "command": "python -m unittest discover -s tests/unit -p test_resolver.py",
           "result": "not_run"
         },
         {
-          "path": "tests/test_sv_adapter.py",
-          "command": "python -m unittest discover -s tests -p test_sv_adapter.py",
+          "path": "tests/unit/test_sv_adapter.py",
+          "command": "python -m unittest discover -s tests/unit -p test_sv_adapter.py",
           "result": "not_run"
         }
       ],
@@ -270,8 +270,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_sv_adapter.py",
-          "command": "python -m unittest discover -s tests -p test_sv_adapter.py",
+          "path": "tests/unit/test_sv_adapter.py",
+          "command": "python -m unittest discover -s tests/unit -p test_sv_adapter.py",
           "result": "not_run"
         }
       ],
@@ -290,13 +290,13 @@
       },
       "tests": [
         {
-          "path": "tests/test_resolver.py",
-          "command": "python -m unittest discover -s tests -p test_resolver.py",
+          "path": "tests/unit/test_resolver.py",
+          "command": "python -m unittest discover -s tests/unit -p test_resolver.py",
           "result": "not_run"
         },
         {
-          "path": "tests/test_sv_unit_stream.py",
-          "command": "python -m unittest discover -s tests -p test_sv_unit_stream.py",
+          "path": "tests/unit/test_sv_unit_stream.py",
+          "command": "python -m unittest discover -s tests/unit -p test_sv_unit_stream.py",
           "result": "not_run"
         }
       ],
@@ -315,13 +315,13 @@
       },
       "tests": [
         {
-          "path": "tests/test_model_cli.py",
-          "command": "python -m unittest discover -s tests -p test_model_cli.py",
+          "path": "tests/unit/test_model_cli.py",
+          "command": "python -m unittest discover -s tests/unit -p test_model_cli.py",
           "result": "not_run"
         },
         {
-          "path": "tests/test_offline_diagnostics_matrix.py",
-          "command": "python -m unittest discover -s tests -p test_offline_diagnostics_matrix.py",
+          "path": "tests/unit/test_offline_diagnostics_matrix.py",
+          "command": "python -m unittest discover -s tests/unit -p test_offline_diagnostics_matrix.py",
           "result": "not_run"
         }
       ],
@@ -340,8 +340,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_review_candidate_conflict_http.py",
-          "command": "python -m unittest discover -s tests -p test_review_candidate_conflict_http.py",
+          "path": "tests/integration/test_review_candidate_conflict_http.py",
+          "command": "python -m unittest discover -s tests/integration -p test_review_candidate_conflict_http.py",
           "result": "not_run"
         },
         {
@@ -370,8 +370,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_model_cli.py",
-          "command": "python -m unittest discover -s tests -p test_model_cli.py",
+          "path": "tests/unit/test_model_cli.py",
+          "command": "python -m unittest discover -s tests/unit -p test_model_cli.py",
           "result": "not_run"
         }
       ],
@@ -450,8 +450,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_model_cli.py",
-          "command": "python -m unittest discover -s tests -p test_model_cli.py",
+          "path": "tests/unit/test_model_cli.py",
+          "command": "python -m unittest discover -s tests/unit -p test_model_cli.py",
           "result": "not_run"
         }
       ],
@@ -470,8 +470,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_review_candidate_conflict_http.py",
-          "command": "python -m unittest discover -s tests -p test_review_candidate_conflict_http.py",
+          "path": "tests/integration/test_review_candidate_conflict_http.py",
+          "command": "python -m unittest discover -s tests/integration -p test_review_candidate_conflict_http.py",
           "result": "not_run"
         },
         {
@@ -530,13 +530,13 @@
       },
       "tests": [
         {
-          "path": "tests/test_init.py",
-          "command": "python -m unittest discover -s tests -p test_init.py",
+          "path": "tests/unit/test_init.py",
+          "command": "python -m unittest discover -s tests/unit -p test_init.py",
           "result": "not_run"
         },
         {
-          "path": "tests/test_source_preview.py",
-          "command": "python -m unittest discover -s tests -p test_source_preview.py",
+          "path": "tests/unit/test_source_preview.py",
+          "command": "python -m unittest discover -s tests/unit -p test_source_preview.py",
           "result": "not_run"
         }
       ],
@@ -560,18 +560,18 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_source_columns.py",
-          "command": "python -m unittest discover -s tests -p test_source_columns.py",
+          "path": "tests/unit/test_source_columns.py",
+          "command": "python -m unittest discover -s tests/unit -p test_source_columns.py",
           "result": "not_run"
         },
         {
-          "path": "tests/test_source_range.py",
-          "command": "python -m unittest discover -s tests -p test_source_range.py",
+          "path": "tests/unit/test_source_range.py",
+          "command": "python -m unittest discover -s tests/unit -p test_source_range.py",
           "result": "not_run"
         },
         {
-          "path": "tests/test_source_search.py",
-          "command": "python -m unittest discover -s tests -p test_source_search.py",
+          "path": "tests/unit/test_source_search.py",
+          "command": "python -m unittest discover -s tests/unit -p test_source_search.py",
           "result": "not_run"
         },
         {
@@ -595,8 +595,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_theme_contrast.py",
-          "command": "python -m unittest discover -s tests -p test_theme_contrast.py",
+          "path": "tests/unit/test_theme_contrast.py",
+          "command": "python -m unittest discover -s tests/unit -p test_theme_contrast.py",
           "result": "not_run"
         },
         {
@@ -655,8 +655,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_index_jobs.py",
-          "command": "python -m unittest discover -s tests -p test_index_jobs.py",
+          "path": "tests/unit/test_index_jobs.py",
+          "command": "python -m unittest discover -s tests/unit -p test_index_jobs.py",
           "result": "not_run"
         },
         {
@@ -680,13 +680,13 @@
       },
       "tests": [
         {
-          "path": "tests/test_model_cli.py",
-          "command": "python -m unittest discover -s tests -p test_model_cli.py",
+          "path": "tests/unit/test_model_cli.py",
+          "command": "python -m unittest discover -s tests/unit -p test_model_cli.py",
           "result": "not_run"
         },
         {
-          "path": "tests/test_offline_diagnostics_matrix.py",
-          "command": "python -m unittest discover -s tests -p test_offline_diagnostics_matrix.py",
+          "path": "tests/unit/test_offline_diagnostics_matrix.py",
+          "command": "python -m unittest discover -s tests/unit -p test_offline_diagnostics_matrix.py",
           "result": "not_run"
         }
       ],
@@ -710,8 +710,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_matrix_index.py",
-          "command": "python -m unittest discover -s tests -p test_matrix_index.py",
+          "path": "tests/unit/test_matrix_index.py",
+          "command": "python -m unittest discover -s tests/unit -p test_matrix_index.py",
           "result": "not_run"
         }
       ],
@@ -735,8 +735,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_resolver.py",
-          "command": "python -m unittest discover -s tests -p test_resolver.py",
+          "path": "tests/unit/test_resolver.py",
+          "command": "python -m unittest discover -s tests/unit -p test_resolver.py",
           "result": "not_run"
         },
         {
@@ -781,8 +781,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_semiconductor_model.py",
-          "command": "python -m unittest discover -s tests -p test_semiconductor_model.py",
+          "path": "tests/unit/test_semiconductor_model.py",
+          "command": "python -m unittest discover -s tests/unit -p test_semiconductor_model.py",
           "result": "not_run"
         }
       ],
@@ -1114,8 +1114,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_source_range.py",
-          "command": "python -m unittest discover -s tests -p test_source_range.py",
+          "path": "tests/unit/test_source_range.py",
+          "command": "python -m unittest discover -s tests/unit -p test_source_range.py",
           "result": "not_run"
         },
         {
@@ -1141,8 +1141,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_model_cli.py",
-          "command": "python -m unittest discover -s tests -p test_model_cli.py",
+          "path": "tests/unit/test_model_cli.py",
+          "command": "python -m unittest discover -s tests/unit -p test_model_cli.py",
           "result": "not_run"
         },
         {
@@ -1169,8 +1169,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_resolver.py",
-          "command": "python -m unittest discover -s tests -p test_resolver.py",
+          "path": "tests/unit/test_resolver.py",
+          "command": "python -m unittest discover -s tests/unit -p test_resolver.py",
           "result": "not_run"
         },
         {
@@ -1225,8 +1225,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_compact_impact.py",
-          "command": "python -m unittest discover -s tests -p test_compact_impact.py",
+          "path": "tests/unit/test_compact_impact.py",
+          "command": "python -m unittest discover -s tests/unit -p test_compact_impact.py",
           "result": "not_run"
         },
         {
@@ -1276,13 +1276,13 @@
       },
       "tests": [
         {
-          "path": "tests/test_resolver.py",
-          "command": "python -m unittest discover -s tests -p test_resolver.py",
+          "path": "tests/unit/test_resolver.py",
+          "command": "python -m unittest discover -s tests/unit -p test_resolver.py",
           "result": "not_run"
         },
         {
-          "path": "tests/test_sv_adapter.py",
-          "command": "python -m unittest discover -s tests -p test_sv_adapter.py",
+          "path": "tests/unit/test_sv_adapter.py",
+          "command": "python -m unittest discover -s tests/unit -p test_sv_adapter.py",
           "result": "not_run"
         }
       ],
@@ -1384,18 +1384,18 @@
       },
       "tests": [
         {
-          "path": "tests/test_change_impact.py",
-          "command": "python -m unittest discover -s tests -p test_change_impact.py",
+          "path": "tests/unit/test_change_impact.py",
+          "command": "python -m unittest discover -s tests/unit -p test_change_impact.py",
           "result": "not_run"
         },
         {
-          "path": "tests/test_three_kind_change_impact.py",
-          "command": "python -m unittest discover -s tests -p test_three_kind_change_impact.py",
+          "path": "tests/unit/test_three_kind_change_impact.py",
+          "command": "python -m unittest discover -s tests/unit -p test_three_kind_change_impact.py",
           "result": "not_run"
         },
         {
-          "path": "tests/test_verified_load.py",
-          "command": "python -m unittest discover -s tests -p test_verified_load.py",
+          "path": "tests/unit/test_verified_load.py",
+          "command": "python -m unittest discover -s tests/unit -p test_verified_load.py",
           "result": "not_run"
         }
       ],
@@ -1418,8 +1418,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_model_cli.py",
-          "command": "python -m unittest discover -s tests -p test_model_cli.py",
+          "path": "tests/unit/test_model_cli.py",
+          "command": "python -m unittest discover -s tests/unit -p test_model_cli.py",
           "result": "not_run"
         }
       ],
@@ -1441,8 +1441,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_matrix_index.py",
-          "command": "python -m unittest discover -s tests -p test_matrix_index.py",
+          "path": "tests/unit/test_matrix_index.py",
+          "command": "python -m unittest discover -s tests/unit -p test_matrix_index.py",
           "result": "not_run"
         },
         {
@@ -1502,8 +1502,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_providers.py",
-          "command": "python -m unittest discover -s tests -p test_providers.py",
+          "path": "tests/unit/test_providers.py",
+          "command": "python -m unittest discover -s tests/unit -p test_providers.py",
           "result": "not_run"
         }
       ],
@@ -1540,8 +1540,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_elaboration.py",
-          "command": "python -m unittest discover -s tests -p test_elaboration.py",
+          "path": "tests/unit/test_elaboration.py",
+          "command": "python -m unittest discover -s tests/unit -p test_elaboration.py",
           "result": "not_run"
         }
       ],
@@ -1579,8 +1579,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_uvm_adapter.py",
-          "command": "python -m unittest discover -s tests -p test_uvm_adapter.py",
+          "path": "tests/unit/test_uvm_adapter.py",
+          "command": "python -m unittest discover -s tests/unit -p test_uvm_adapter.py",
           "result": "not_run"
         }
       ],
@@ -1599,8 +1599,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_eda_report.py",
-          "command": "python -m unittest discover -s tests -p test_eda_report.py",
+          "path": "tests/unit/test_eda_report.py",
+          "command": "python -m unittest discover -s tests/unit -p test_eda_report.py",
           "result": "not_run"
         }
       ],
@@ -1637,8 +1637,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_mcp.py",
-          "command": "python -m unittest discover -s tests -p test_mcp.py",
+          "path": "tests/unit/test_mcp.py",
+          "command": "python -m unittest discover -s tests/unit -p test_mcp.py",
           "result": "not_run"
         }
       ],
@@ -1659,8 +1659,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_review_export.py",
-          "command": "python -m unittest discover -s tests -p test_review_export.py",
+          "path": "tests/unit/test_review_export.py",
+          "command": "python -m unittest discover -s tests/unit -p test_review_export.py",
           "result": "not_run"
         }
       ],
@@ -1682,13 +1682,13 @@
       },
       "tests": [
         {
-          "path": "tests/test_init.py",
-          "command": "python -m unittest discover -s tests -p test_init.py",
+          "path": "tests/unit/test_init.py",
+          "command": "python -m unittest discover -s tests/unit -p test_init.py",
           "result": "not_run"
         },
         {
-          "path": "tests/test_spec_import.py",
-          "command": "python -m unittest discover -s tests -p test_spec_import.py",
+          "path": "tests/unit/test_spec_import.py",
+          "command": "python -m unittest discover -s tests/unit -p test_spec_import.py",
           "result": "not_run"
         }
       ],
@@ -1710,8 +1710,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_elaboration.py",
-          "command": "python -m unittest discover -s tests -p test_elaboration.py",
+          "path": "tests/unit/test_elaboration.py",
+          "command": "python -m unittest discover -s tests/unit -p test_elaboration.py",
           "result": "not_run"
         }
       ],
@@ -1798,8 +1798,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_uvm_adapter.py",
-          "command": "python -m unittest discover -s tests -p test_uvm_adapter.py",
+          "path": "tests/unit/test_uvm_adapter.py",
+          "command": "python -m unittest discover -s tests/unit -p test_uvm_adapter.py",
           "result": "not_run"
         }
       ],
@@ -1904,8 +1904,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_providers.py",
-          "command": "python -m unittest discover -s tests -p test_providers.py",
+          "path": "tests/unit/test_providers.py",
+          "command": "python -m unittest discover -s tests/unit -p test_providers.py",
           "result": "not_run"
         }
       ],
@@ -1945,8 +1945,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_diagram.py",
-          "command": "python -m unittest discover -s tests -p test_diagram.py",
+          "path": "tests/unit/test_diagram.py",
+          "command": "python -m unittest discover -s tests/unit -p test_diagram.py",
           "result": "not_run"
         }
       ],
@@ -1974,18 +1974,18 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_timing_binding.py",
-          "command": "python -m unittest discover -s tests -p test_timing_binding.py",
+          "path": "tests/unit/test_timing_binding.py",
+          "command": "python -m unittest discover -s tests/unit -p test_timing_binding.py",
           "result": "not_run"
         },
         {
-          "path": "tests/test_timing_binding_http.py",
-          "command": "python -m unittest discover -s tests -p test_timing_binding_http.py",
+          "path": "tests/integration/test_timing_binding_http.py",
+          "command": "python -m unittest discover -s tests/integration -p test_timing_binding_http.py",
           "result": "not_run"
         },
         {
-          "path": "tests/test_waveform.py",
-          "command": "python -m unittest discover -s tests -p test_waveform.py",
+          "path": "tests/unit/test_waveform.py",
+          "command": "python -m unittest discover -s tests/unit -p test_waveform.py",
           "result": "not_run"
         }
       ],
@@ -2006,8 +2006,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_mcp.py",
-          "command": "python -m unittest discover -s tests -p test_mcp.py",
+          "path": "tests/unit/test_mcp.py",
+          "command": "python -m unittest discover -s tests/unit -p test_mcp.py",
           "result": "not_run"
         }
       ],
@@ -2044,8 +2044,8 @@
       },
       "tests": [
         {
-          "path": "tests/test_noc_credit_oracle.py",
-          "command": "python -m unittest discover -s tests -p test_noc_credit_oracle.py",
+          "path": "tests/oracles/test_noc_credit_oracle.py",
+          "command": "python -m unittest discover -s tests/oracles -p test_noc_credit_oracle.py",
           "result": "not_run"
         },
         {
@@ -2136,8 +2136,8 @@
           "result": "not_run"
         },
         {
-          "path": "tests/test_release_bundle.py",
-          "command": "python -m unittest discover -s tests -p test_release_bundle.py",
+          "path": "tests/unit/test_release_bundle.py",
+          "command": "python -m unittest discover -s tests/unit -p test_release_bundle.py",
           "result": "not_run"
         }
       ],

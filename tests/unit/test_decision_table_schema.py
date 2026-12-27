@@ -1,0 +1,145 @@
+"""DecisionTable is a canonical record kind: schema v1 compatibility and loader checks."""
+import copy
+import json
+from pathlib import Path
+import shutil
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+import model_loader
+
+CASES = json.loads((ROOT / "tests/contracts/combination-schema-cases.json").read_text("utf-8"))["cases"]
+TABLES = [c for c in CASES if c["record"].get("kind") == "DecisionTable"]
+LEGACY_KINDS = {"Requirement", "Component", "Artifact", "Anchor", "VerificationObligation",
+                "VerificationPattern", "Trace", "Review", "Waiver", "EvidenceRun"}
+
+
+class Stub:
+    """Minimal Model surface used by check_decision_table."""
+    ref = model_loader.Model.ref
+    check = model_loader.Model.check_decision_table
+
+    def __init__(self, records):
+        self.records = {r["id"]: r for r in records}
+        self.profiles = {"default": {}}
+        self.diagnostics = []
+
+    def report(self, rule, entity, message, **_):
+        self.diagnostics.append((rule, message))
+
+
+def valid_table():
+    return copy.deepcopy(next(c["record"] for c in TABLES if c["valid"]))
+
+
+def anchors_of(table):
+    found = set(table["sourceAnchorRefs"])
+    for c in table["domainConstraints"]:
+        found.update(c["sourceAnchorRefs"])
+    for item in table["axes"] + table["outputs"]:
+        found.update(item["sourceAnchorRefs"])
+    for axis in table["axes"]:
+        for p in axis["partitions"]:
+            found.update(p["sourceAnchorRefs"])
+    for rule in table["rules"]:
+        found.update(rule["sourceAnchorRefs"] + rule["priorityAnchorRefs"])
+    return found
+
+
+def stub_for(table):
+    records = [dict(id=table["componentRef"], kind="Component")]
+    records += [dict(id=a, kind="Anchor") for a in anchors_of(table)]
+    return Stub(records)
+
+
+class DecisionTableSchemaTest(unittest.TestCase):
+    def test_formal_and_malformed_candidate_cases_match_loader_validation(self):
+        self.assertTrue(any(c["valid"] for c in TABLES) and any(not c["valid"] for c in TABLES))
+        for case in TABLES:
+            with self.subTest(case["id"]):
+                if case["valid"]:
+                    model_loader.validate(case["record"])
+                else:
+                    with self.assertRaises(ValueError):
+                        model_loader.validate(case["record"])
+
+    def test_legacy_kinds_remain_registered_and_unknown_kinds_rejected(self):
+        self.assertTrue(LEGACY_KINDS <= set(model_loader.validators()))
+        self.assertIn("DecisionTable", model_loader.validators())
+        for kind in ("OperationDefinition", "InteractionCase", "DomainDefinition", "ResourceDefinition"):
+            self.assertIn(kind, model_loader.validators())
+        for kind in ("Nonexistent",):
+            with self.assertRaisesRegex(ValueError, "unknown record kind"):
+                model_loader.validate(dict(kind=kind))
+
+    def test_wrong_types_are_rejected(self):
+        for mutate in (lambda t: t.update(revision="1"), lambda t: t.update(axes={}),
+                       lambda t: t.update(extra=1), lambda t: t.pop("rules"),
+                       lambda t: t.update(lifecycle="released")):
+            table = valid_table()
+            mutate(table)
+            with self.subTest(str(mutate)), self.assertRaises(ValueError):
+                model_loader.validate(table)
+
+    def test_legacy_example_project_still_loads_without_schema_errors(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder) / "p"
+            shutil.copytree(ROOT / "examples/sync_fifo", project)
+            model = model_loader.load(project)
+            self.assertFalse([d for d in model.diagnostics if d["ruleId"] == "SCH-001"])
+
+    def test_loader_reports_schema_error_for_malformed_table_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder) / "p"
+            shutil.copytree(ROOT / "examples/sync_fifo", project)
+            (project / ".sael").mkdir(exist_ok=True)
+            bad = valid_table()
+            bad["revision"] = "x"
+            (project / ".sael" / "dt.json").write_text(json.dumps(bad), "utf-8")
+            try:
+                model = model_loader.load(project)
+            except ValueError as exc:
+                self.assertIn("revision", str(exc))
+            else:
+                self.assertTrue([d for d in model.diagnostics if d["ruleId"] == "SCH-001"])
+
+    def test_loader_accepts_table_with_resolvable_references(self):
+        table = valid_table()
+        stub = stub_for(table)
+        stub.check(table)
+        self.assertEqual(stub.diagnostics, [])
+
+    def test_loader_reports_dangling_and_inconsistent_references(self):
+        table = valid_table()
+        cases = {
+            "missing component": (lambda s, t: s.records.pop(t["componentRef"]), "REF-001"),
+            "missing anchor": (lambda s, t: s.records.pop(sorted(anchors_of(t))[0]), "REF-001"),
+            "unknown profile": (lambda s, t: s.profiles.clear(), "REF-001"),
+            "duplicate axis": (lambda s, t: t["axes"].append(copy.deepcopy(t["axes"][0])), "ID-001"),
+            "duplicate partition": (lambda s, t: t["axes"][0]["partitions"].append(
+                copy.deepcopy(t["axes"][0]["partitions"][0])), "ID-001"),
+            "selector unknown partition": (lambda s, t: t["rules"].append(
+                dict(id="R-X", selector={t["axes"][0]["id"]: ["NOPE"]},
+                     expectations={t["outputs"][0]["id"]: t["rules"][0]["expectations"][
+                         t["outputs"][0]["id"]]} if t["rules"] else {},
+                     priority=None, priorityAnchorRefs=[], sourceAnchorRefs=[])), "REF-001"),
+            "expectation unknown output": (lambda s, t: t["rules"][0]["expectations"].update(
+                {"NO-OUT": next(iter(t["rules"][0]["expectations"].values()))}), "REF-001"),
+        }
+        for name, (mutate, rule) in cases.items():
+            t = copy.deepcopy(table)
+            stub = stub_for(t)
+            if name in {"selector unknown partition", "expectation unknown output"} and not t["rules"]:
+                continue
+            mutate(stub, t)
+            with self.subTest(name):
+                stub.diagnostics.clear()
+                stub.check(t)
+                self.assertIn(rule, [d[0] for d in stub.diagnostics])
+
+
+if __name__ == "__main__":
+    unittest.main()
