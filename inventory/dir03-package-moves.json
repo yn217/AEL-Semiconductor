@@ -89,6 +89,21 @@
   {"old_path": "formal_verification_model.py", "new_path": "src/sael/verification/formal_verification_model.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
   {"old_path": "formal_verification_view.py", "new_path": "src/sael/verification/formal_verification_view.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
   {"old_path": "formal_workbench_gateway.py", "new_path": "src/sael/verification/formal_workbench_gateway.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
+,
+  {"old_path": "ai_answer_preview.py", "new_path": "src/sael/ai/ai_answer_preview.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_context_collection.py", "new_path": "src/sael/ai/ai_context_collection.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_context_management.py", "new_path": "src/sael/ai/ai_context_management.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_execution_plan.py", "new_path": "src/sael/ai/ai_execution_plan.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_generation_queue.py", "new_path": "src/sael/ai/ai_generation_queue.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_generation_view.py", "new_path": "src/sael/ai/ai_generation_view.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_judgment.py", "new_path": "src/sael/ai/ai_judgment.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_policy_gate.py", "new_path": "src/sael/ai/ai_policy_gate.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_provider_adapter.py", "new_path": "src/sael/ai/ai_provider_adapter.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_qa_thread.py", "new_path": "src/sael/ai/ai_qa_thread.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_review_view.py", "new_path": "src/sael/ai/ai_review_view.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_session_exchange.py", "new_path": "src/sael/ai/ai_session_exchange.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_task_planner.py", "new_path": "src/sael/ai/ai_task_planner.py", "old_path_now": "compat-wrapper", "subpackage": "ai"},
+  {"old_path": "ai_verification_generation_model.py", "new_path": "src/sael/ai/ai_verification_generation_model.py", "old_path_now": "compat-wrapper", "subpackage": "ai"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
