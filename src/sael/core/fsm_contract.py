@@ -186,7 +186,7 @@ def check_reachability(fsm):
     return [_d('unreachable_state', 'warning', dict(state=s), 'no listed transition path from the initial state') for s in ids if s not in seen]
 
 
-def analyze_fsm(fsm, snapshot=None, profile=None):
+def analyze_fsm(fsm, snapshot=None, profile=None, verification=None):
     """Result is bound to snapshot/profile (argument, else the input's snapshotId/profileId); unbound stays None."""
     if not isinstance(fsm, dict) or not isinstance(fsm.get('states'), list) or not fsm['states'] \
             or not all(isinstance(s, dict) and isinstance(s.get('id'), str) for s in fsm['states']):
@@ -196,7 +196,9 @@ def analyze_fsm(fsm, snapshot=None, profile=None):
     for field, requested in (('snapshotId', snapshot), ('profileId', profile)):
         if requested is not None and fsm.get(field) is not None and requested != fsm[field]:
             raise ValueError(field + ' mismatch')
-    return dict(snapshotId=snapshot or fsm.get('snapshotId'), profileId=profile or fsm.get('profileId'),
+    from sael.core.hardware_verification_trace import trace_payload
+    snapshot, profile = snapshot or fsm.get('snapshotId'), profile or fsm.get('profileId')
+    return dict(snapshotId=snapshot, profileId=profile, verificationTrace=trace_payload(verification, snapshot, profile),
                 encoding=check_encoding(fsm), references=check_references(fsm), guards=check_guards(fsm),
                 illegalEncoding=check_illegal_encodings(fsm), reachability=check_reachability(fsm),
                 expectations=expectations(fsm), guardPayloads=guard_payloads(fsm))

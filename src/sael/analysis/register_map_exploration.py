@@ -70,7 +70,7 @@ DERIVED_AXES = ("byte_enable", "old_value", "sw_clear_hw_set")
 NO_RULE_AXES = tuple(a for a in AXES if a not in DERIVED_AXES)   # docs/37 8.3 gives no derivation rule: stay unknown
 
 
-def explore(register, declarations, obligations=None, profile_id=None, spec_version=None):
+def explore(register, declarations, obligations=None, profile_id=None, spec_version=None, verification=None, snapshot=None):
     """Per-axis status, draft cases (33-35 registration) and obligation links (09). Absent axes stay unexplored.
 
     profile_id/spec_version are carried so interaction_cases.register_csr_candidates can reject other profiles/versions.
@@ -103,7 +103,9 @@ def explore(register, declarations, obligations=None, profile_id=None, spec_vers
         axes[axis] = dict(status=status, caseIds=[c["id"] for c in built], obligationRefs=links)
     for axis in AXES:
         axes[axis]["derivation"] = "csr_model" if axis in DERIVED_AXES else "none"
+    from sael.core.hardware_verification_trace import trace_payload
     return dict(profileId=profile_id, specVersion=spec_version, registerFindings=findings, axes=axes, cases=cases,
+                verificationTrace=trace_payload(verification, snapshot, profile_id),
                 unexplored=[a for a in AXES if axes[a]["status"] == "unexplored"],
                 unmappedObligations=[a for a in AXES
                                      if axes[a]["status"] == "explored" and not axes[a]["obligationRefs"]])

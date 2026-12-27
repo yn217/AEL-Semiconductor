@@ -109,7 +109,7 @@ def _cdc_findings(spec, crossing, destination_domain, clocks, relations):
     return f
 
 
-def source_payload(source_id, spec, snapshot, profile, **cross):
+def source_payload(source_id, spec, snapshot, profile, verification=None, **cross):
     """Core judgement for one source, shipped to the API/UI: each rule is `defined` or `unknown`, plus anchored findings."""
     findings = check_source(spec, **cross)
     anchors = _anchors(spec)
@@ -125,7 +125,9 @@ def source_payload(source_id, spec, snapshot, profile, **cross):
         else:
             ok = value is not None
         rules.append(dict(rule=key, state="defined" if ok else UNKNOWN, value=value if ok else None, sourceAnchorRefs=list(anchors)))
-    return dict(id=source_id, snapshot=snapshot, profile=profile, rules=rules, findings=findings, sourceAnchorRefs=list(anchors))
+    from sael.core.hardware_verification_trace import trace_payload
+    return dict(id=source_id, snapshot=snapshot, profile=profile, rules=rules, findings=findings,
+                verificationTrace=trace_payload(verification, snapshot, profile), sourceAnchorRefs=list(anchors))
 
 
 def _active(spec, event):
