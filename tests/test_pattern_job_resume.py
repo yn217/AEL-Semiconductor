@@ -38,6 +38,7 @@ def make(count=160):
     state.provider_slots = {}
     state.provider_load_lock, state.provider_load = Lock(), {}
     state.external_send_enabled = False
+    state.ai_work_policy = None
     state.versions = (SimpleNamespace(snapshot_id="snap"),)
     return state, model, task, plan, ranges
 
@@ -310,6 +311,17 @@ class PatternJobResume(unittest.TestCase):
         with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=execute):
             state._run_pattern_task("JOB", model, task, plan, ranges)
         self.assertEqual([c["id"] for c in state.task_jobs["JOB"]["data"]["proposals"]], ["CAND-SAME"])
+
+    def test_dropped_duplicate_candidates_are_counted_for_the_user(self):
+        state, model, task, plan, ranges = make()
+        def execute(_m, _t, _p, assignment, reader, _a, **_k):
+            context = json.loads(reader(assignment.slices[0]))
+            ids = [ob["obligationId"] for r in context["requirements"] for ob in r["obligations"]]
+            return {"proposals": [{"id": "CAND-SAME", "expected": [{"obligationRefs": ids}]}],
+                    "unresolved": [], "searchedArtifactIds": []}
+        with patch.object(serve.task_router, "execute_pattern_assignment", side_effect=execute):
+            state._run_pattern_task("JOB", model, task, plan, ranges)
+        self.assertEqual(state.task_jobs["JOB"]["data"]["duplicateCandidateCount"], len(plan.assignments) - 1)
 
     def test_a_cancel_requested_while_queued_is_not_lost_when_the_worker_starts(self):
         state, model, task, plan, ranges = make()
