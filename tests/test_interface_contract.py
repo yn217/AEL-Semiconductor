@@ -464,6 +464,33 @@ class ConnectionsTest(unittest.TestCase):
         self.assertEqual(connections({"status": "ambiguous", "items": []})["items"], [])
         self.assertFalse(connections(page([], total=5))["complete"])
 
+    def test_overlapping_packed_slices_are_not_joined(self):
+        result = connections(page([edge("a", "x", [("p", "d[7:0]")]), edge("b", "y", [("q", "d[7:0]")]),
+                                   edge("c", "x", [("r", "d[3:0]")]), edge("e", "y", [("s", "d[3:0]")])]))
+        self.assertEqual(result["items"], [])
+        self.assertEqual({s["reason"] for s in result["skipped"]}, {"overlapping_slice"})
+        self.assertFalse(result["complete"])
+
+    def test_whole_net_with_slice_is_kept_as_before(self):
+        result = connections(page([edge("a", "x", [("p", "d")]), edge("b", "y", [("q", "d")]),
+                                   edge("c", "x", [("r", "d[3:0]")])]))
+        self.assertEqual([i["id"] for i in result["items"]], ["top:d"])
+        self.assertEqual(result["skipped"], [])
+
+    def test_unparsed_expression_is_incomplete_but_other_nets_kept(self):
+        result = connections(page([edge("a", "x", [("p", "n")]), edge("b", "y", [("q", "n")]),
+                                   edge("c", "z", [("r", "f(m)")])]))
+        self.assertEqual([i["net"] for i in result["items"]], ["n"])
+        self.assertEqual(result["skipped"], [{"instance": "c", "port": "r", "reason": "expression_unparsed"}])
+        self.assertFalse(result["complete"])
+
+    def test_tie_off_and_unconnected_are_listed_not_joined(self):
+        result = connections(page([edge("a", "x", [("p", "1'b0"), ("q", ""), ("r", None)])]))
+        self.assertEqual(result["tieOffs"], [{"instance": "a", "port": "p", "value": "1'b0"}])
+        self.assertEqual([u["port"] for u in result["unconnected"]], ["q", "r"])
+        self.assertEqual(result["items"], [])
+        self.assertTrue(result["complete"])
+
 
 if __name__ == "__main__":
     unittest.main()

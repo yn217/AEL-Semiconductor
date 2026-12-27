@@ -4,7 +4,7 @@ Only structural RTL facts are reported by connections(); spec/SVA sides, directi
 compatibility stay "unknown" there because no reviewed contract data is supplied."""
 from collections import OrderedDict
 
-from hierarchy import signal_parts
+from hierarchy import _LITERAL, signal_parts
 
 OK, MISMATCH, UNKNOWN = "ok", "mismatch", "unknown"
 
@@ -514,7 +514,7 @@ def connections(hierarchy_page):
     if hierarchy_page.get("status") != "available":
         return {"status": hierarchy_page.get("status", "unknown"), "items": [], "total": 0}
     nets = OrderedDict()
-    skipped = []
+    skipped, unconnected, tie_offs = [], [], []
     for order, edge in enumerate(hierarchy_page["items"]):
         if edge["connectionMode"] != "named":
             skipped.append({"instance": edge["instance"], "reason": "unsupported connection form"})
@@ -522,15 +522,34 @@ def connections(hierarchy_page):
         if edge["connectionCount"] > len(edge["connections"]):
             skipped.append({"instance": edge["instance"], "reason": "connection list truncated"})
         for port in edge["connections"]:
-            parts = signal_parts(port.get("expression"))
+            expression = port.get("expression")
+            parts = signal_parts(expression)
             if not parts:
+                where = {"instance": edge["instance"], "port": port["name"]}
+                if not isinstance(expression, str) or not expression.strip():
+                    unconnected.append({**where, "reason": "no_expression"})
+                elif _LITERAL.fullmatch(expression.strip()):
+                    tie_offs.append({**where, "value": expression.strip()})
+                else:
+                    skipped.append({**where, "reason": "expression_unparsed"})
                 continue
             for (name, low, high), _ in parts:
                 nets.setdefault((name, low, high), []).append(
                     {**_endpoint(edge, port), "order": order})
+    keys = list(nets)
+    flagged = set()
+    for x, a in enumerate(keys):
+        for b in keys[x + 1:]:
+            if _overlaps(a, b):
+                flagged.update((a, b))
     items = []
-    for (name, low, high), endpoints in nets.items():
-        if len({e["instance"] for e in endpoints}) < 2:
+    for key, endpoints in nets.items():
+        name, low, high = key
+        if key in flagged and len({e["instance"] for e in endpoints}) >= 2:
+            skipped.append({"net": name, "slice": None if low is None else [low, high],
+                            "reason": "overlapping_slice"})
+            continue
+        if len({e["instance"] for e in endpoints}) < 2 or key in flagged:
             continue
         slice_text = name if low is None else f"{name}[{high}:{low}]"
         items.append({
@@ -545,4 +564,12 @@ def connections(hierarchy_page):
     return {"status": "available", "module": hierarchy_page["module"],
             "artifactId": hierarchy_page.get("artifactId"),
             "items": items, "total": len(items), "skipped": skipped,
+            "unconnected": unconnected, "tieOffs": tie_offs,
             "complete": covered and not skipped}
+
+
+def _overlaps(a, b):
+    """Two packed slices of the same net that share a bit. Whole-net keys are not compared."""
+    if a[0] != b[0] or a[1] is None or b[1] is None:
+        return False
+    return max(a[1], b[1]) <= min(a[2], b[2])
