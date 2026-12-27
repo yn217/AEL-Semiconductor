@@ -191,7 +191,12 @@ export function createSelectionHistory(context,limit=64){
   const capacity=Math.max(2,Math.min(256,Number.isSafeInteger(limit)?limit:64))
   function visit(){
     const next=context.checkpoint()
-    if(index>=0&&JSON.stringify(entries[index])===JSON.stringify(next))return false
+    // Scroll, focus and pane preferences update the current visit in place.
+    const visitIdentity=({paneViews,...selection})=>JSON.stringify(selection)
+    if(index>=0&&visitIdentity(entries[index])===visitIdentity(next)){
+      entries[index]=next
+      return false
+    }
     entries=entries.slice(0,index+1);entries.push(next)
     if(entries.length>capacity)entries.shift()
     index=entries.length-1;return true

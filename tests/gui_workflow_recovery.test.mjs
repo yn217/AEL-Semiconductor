@@ -32,3 +32,13 @@ test('selection history restores positions and fences pending requests across co
   assert.equal(history.back(),false)
   assert.equal(s.value().primary,null)
 })
+test('pane scrolling updates the current visit without adding history',()=>{
+  const context=createSelectionContext({project:'P',profile:'F',revisionId:'S'})
+  const history=createSelectionHistory(context)
+  context.select('Requirement','REQ-A')
+  history.visit()
+  context.paneView('rtl',{scrollTop:100})
+  assert.equal(history.visit(),false)
+  assert.equal(history.back(),false)
+})
+
