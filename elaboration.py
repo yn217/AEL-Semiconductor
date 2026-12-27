@@ -545,13 +545,30 @@ def _driver_summary(found):
                 assignments=sorted({a for d in found for a in d["assignments"]}))
 
 
+PROFILE_PARTS = ("tops", "defines", "parameters", "includeDirs")
+
+
 def require_same_profile(*profiles):
-    """Reject combining results elaborated under different profiles; names the parts that differ."""
-    first = profiles[0]
-    for other in profiles[1:]:
-        if config_digest(first) != config_digest(other):
-            parts, now = config_parts(first), config_parts(other)
-            raise ValueError("Profile mismatch: " + ",".join(sorted(k for k in now if parts[k] != now[k]) or ["parser"]))
+    """Reject combining results elaborated under different profiles or source text; names the parts that differ."""
+    records = [dict(configDigest=config_digest(p), configParts=config_parts(p)) for p in profiles]
+    require_parts(records, PROFILE_PARTS + ("sources", "includes"))
+    if any(r["configDigest"] != records[0]["configDigest"] for r in records):
+        raise ValueError("Profile mismatch: parser")
+    return True
+
+
+def require_same_record(*records):
+    """Refuse stored results of a different profile. A changed source text is a new version, see invalidated_by."""
+    return require_parts(records, PROFILE_PARTS)
+
+
+def require_parts(records, keys):
+    first = records[0]
+    for other in records[1:]:
+        parts, now = first.get("configParts") or {}, other.get("configParts") or {}
+        changed = [key for key in keys if parts.get(key) != now.get(key)]
+        if changed:
+            raise ValueError("Profile mismatch: " + ",".join(changed))
     return True
 
 
@@ -796,8 +813,10 @@ def run(model, cancel_event=None, baseline=None):
             raise IndexCancelled("Elaboration canceled")
         try:
             import elaborated_design
-            result["_impact"] = elaborated_design.change_impact(baseline, data, current_items=result["items"])
-        except (ValueError, KeyError, TypeError, OSError):
+            import rtl_semantic_store
+            result["_impact"] = elaborated_design.change_impact(baseline, data, current_items=result["items"],
+                                                                traces=rtl_semantic_store.trace_candidates(model))
+        except (ValueError, KeyError, TypeError, OSError, AttributeError):
             # An unavailable comparison must not discard a successful elaboration.
             pass
     return result

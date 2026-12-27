@@ -1085,8 +1085,8 @@ def reresolution_candidates(stored, current_items):
         if elaboration.identity(row) in present:
             continue
         same = sorted(r["path"] for r in now if row.get("module") is not None and r.get("module") == row.get("module"))
-        rows.append(dict(oldPath=row["path"], oldArtifactId=row.get("artifactId"), status="candidates" if same else "unresolved",
-                         candidates=same, autoReplaced=False))
+        rows.append(dict(oldPath=row["path"], oldPathSegments=row.get("pathSegments"), oldArtifactId=row.get("artifactId"),
+                         status="candidates" if same else "unresolved", candidates=same, autoReplaced=False))
     return rows
 
 
@@ -1095,13 +1095,18 @@ def change_impact(stored, data, current_items=None, traces=None):
     without it the trace stage is 'unknown', not empty. A full re-analysis is always a valid substitute for this narrowing."""
     base = elaboration.impact(stored, data)
     affected = base.get("affectedPaths", [])
+    lower = base.get("lowerBound") is True
+    unknown = list(base.get("unaffectedPaths", [])) if lower else []
     if traces is None:
-        trace = dict(status="unknown", candidates=[])
+        trace = dict(status="unknown", candidates=[], unconfirmed=[])
     else:
         ids = sorted({t for p in affected for t in traces.get(p, [])})
-        trace = dict(status="known", candidates=ids)
+        unconfirmed = sorted({t for p in unknown for t in traces.get(p, [])})
+        trace = dict(status="partial" if unknown else "known", candidates=ids, unconfirmed=unconfirmed)
     return dict(base, stages=list(IMPACT_STAGES), stageResults=_stage_results(stored, data, base, trace),
                 traceCandidates=trace,
+                unknownPaths=unknown,
+                unknownReason="package, macro and typedef dependencies are not traced" if lower else None,
                 reresolution=[] if current_items is None else reresolution_candidates(stored, current_items),
                 incremental="optional")
 
@@ -1114,7 +1119,7 @@ def _include_closure(stored, data, files):
 
 def _stage_results(stored, data, base, trace):
     """Per-stage invalidation in IMPACT_STAGES order; each stage is derived only from the earlier ones.
-    'unknown' stages are not narrowed: the spec names no rule to detect type or dependency (package/macro) changes."""
+    Type and dependency (package/macro/typedef) changes are not traced, so every instance is listed for them."""
     if base.get("scope") == "none":
         return [dict(stage=s, state="none", items=[]) for s in IMPACT_STAGES]
     items = [r for r in (stored or {}).get("items") or [] if isinstance(r, dict) and isinstance(r.get("path"), str)]
@@ -1124,12 +1129,15 @@ def _stage_results(stored, data, base, trace):
     reached = sorted(_include_closure(stored, data, files) - set(files)) if not everything else []
     affected = set(base.get("affectedPaths") or [])
     definitions = sorted({r["module"] for r in items if r["path"] in affected and isinstance(r.get("module"), str)})
+    every = sorted(r["path"] for r in items)
+    connections = sorted(affected) if everything else list(base.get("connectionPaths") or [])
     return [
         dict(stage="changed_file", state="known" if files else "unknown", items=files),
         dict(stage="include_dependency", state="unknown" if everything else "known", items=reached),
         dict(stage="definition", state=state, items=definitions),
         dict(stage="instance", state=state, items=sorted(affected)),
         dict(stage="connection_type_dependency", state="partial",
-             items=dict(connections=list(base.get("connectionPaths") or []), types="unknown", dependencies="unknown")),
-        dict(stage="trace_candidate", state=trace["status"], items=list(trace["candidates"])),
+             items=dict(connections=connections, types=every, dependencies=every, conservative=["types", "dependencies"])),
+        dict(stage="trace_candidate", state=trace["status"], items=list(trace["candidates"]),
+             unconfirmed=list(trace["unconfirmed"])),
     ]
