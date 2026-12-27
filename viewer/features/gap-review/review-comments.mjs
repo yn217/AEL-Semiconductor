@@ -225,12 +225,22 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     kind.value=finding.kind;kind.onchange=()=>finding.kind=kind.value
     const evidence=el('textarea');evidence.setAttribute('aria-label','原文・参照の根拠')
     evidence.placeholder='原文・参照の根拠';evidence.value=finding.evidence;evidence.oninput=()=>finding.evidence=evidence.value
+    const refs=el('div')
+    refs.append(el('p','選択中の原文アンカー'))
+    for(const ref of selection.anchorRefs){
+      refs.append(action('根拠に追加 · '+ref,()=>{
+        const lines=new Set(evidence.value.split('\n').filter(Boolean))
+        lines.add(ref);evidence.value=[...lines].join('\n');finding.evidence=evidence.value
+        status.textContent='原文参照を根拠欄に追加しました。意味の一致を確認してください。'
+      }))
+      if(openAnchor)refs.append(action('原文を確認 · '+ref,()=>openAnchor(ref,snapshot.snapshotId)))
+    }
     const reason=el('textarea');reason.setAttribute('aria-label','指摘理由')
     reason.placeholder='指摘理由';reason.value=finding.reason;reason.oninput=()=>finding.reason=reason.value
     const counter=el('textarea');counter.setAttribute('aria-label','反証・確認事項')
     counter.placeholder='反証・確認事項（任意）';counter.value=finding.counterEvidence||''
     counter.oninput=()=>finding.counterEvidence=counter.value
-    findingBox.append(legend,kind,evidence,reason,counter,action('指摘を登録',()=>{
+    findingBox.append(legend,kind,refs,evidence,reason,counter,action('指摘を登録',()=>{
       const body=specFindingBody(finding)
       if(!body){status.textContent='分類、根拠、指摘理由を入力してください。';return}
       void post('create',{body},true)
@@ -239,7 +249,10 @@ export function setupReviewComments(button,{request=fetch,snapshot,getSelection,
     if(selected){
       controls.append(action('返信'+(replyTo?' · '+replyTo:''),()=>post('reply',{body:draft,...(replyTo?{replyTo}:{})})))
       for(const c of selected.comments)controls.append(action(c.id+' に返信',()=>{replyTo=c.id;render()}))
-      if(selected.status==='open'||selected.status==='reopened')controls.append(action('解決',()=>post('resolve',{reason:draft})))
+      if(selected.status==='open'||selected.status==='reopened')controls.append(action('理由を記録して解決',()=>{
+        if(!draft.trim()){status.textContent='解決理由をコメント欄に入力してください。';return}
+        void post('resolve',{reason:draft})
+      }))
       if(selected.status==='resolved')controls.append(action('再開',()=>post('reopen',{})))
       for(const c of selected.comments)
         controls.append(action(c.id+' を編集',()=>{
