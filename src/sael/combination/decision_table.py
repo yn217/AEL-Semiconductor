@@ -41,10 +41,10 @@ def _resolve(candidates):
         if all(rule.get("priority") is not None and rule.get("priorityAnchorRefs") for rule in rules):
             highest = max(rule["priority"] for rule in rules)
             winners = [value for rule, value in candidates if rule["priority"] == highest]
-            # The M2 contract requires a unique highest-priority rule when
-            # resolving conflicting values. Ties remain for review.
             if len(winners) == 1:
                 values = winners
+            elif len({_value(value) for value in winners}) > 1:
+                return "conflict", winners
         if len({_value(value) for value in values}) > 1:
             kinds = {value["kind"] for value in values}
             # A literal expected value contradicted by another approved expectation is a conflict (DT-02);
