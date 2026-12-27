@@ -173,6 +173,11 @@ class AT04BidirectionalNavigation(unittest.TestCase):
         r = view.line_state_table([rec], "s1", "p1")[0]["rows"][0]
         self.assertEqual(r["sourceAnchorRefs"], ["spec#1"])
 
+    def test_core_view_without_anchor_carries_no_spec_target(self):
+        rec = dict(id="a", lineRef="L0", agentRef="A", **S)
+        r = view.line_state_table([rec], "s1", "p1")[0]["rows"][0]
+        self.assertEqual(r["sourceAnchorRefs"], "unknown")
+
     def test_gui_navigation_exists(self):
         hits = [p for p in ROOT.rglob("*") if p.suffix in (".js", ".mjs", ".html") and ".git" not in p.parts
                 and "node_modules" not in p.parts and "coherency" in p.read_text(encoding="utf-8", errors="ignore").lower()]
