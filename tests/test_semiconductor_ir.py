@@ -21,8 +21,11 @@ def base(nid, kind, **fields):
 
 
 def vtype(nid, left, right, **kw):
-    return base(nid, "Type", typeKind="logic", widthState="known", signedness="unsigned", logicStates=4,
-                dimensions={"packed": [{"left": left, "right": right}]}, **kw)
+    fields = {"typeKind": "Bits", "widthState": "known", "signedness": "unsigned", "logicStates": "4-state",
+              "dimensions": {"packed": [{"left": left, "right": right}], "unpacked": []}, "width": str(abs(left - right) + 1),
+              "unit": None, "domain": None}
+    fields.update(kw)
+    return base(nid, "Type", **fields)
 
 
 def unit(nid="U", ports=(), params=()):
@@ -51,7 +54,8 @@ def endpoint(nid, target, sel=None, instance=None):
 
 
 def conn(nid, src, dst):
-    return base(nid, "Connection", sourceEndpoints=src, targetEndpoints=dst, bitMapping=[], conversion=None,
+    return base(nid, "Connection", sourceEndpoints=src, targetEndpoints=dst, bitMapping=[],
+                conversion={"kind": "none", "sourceWidth": None, "targetWidth": None},
                 sourceSpans=[{"artifactId": "a.sv", "start": 1, "end": 2}])
 
 
@@ -195,8 +199,8 @@ class TypeTest(unittest.TestCase):
         self.assertEqual(ir.packed_width([{"left": 3, "right": 0}, {"left": 0, "right": 1}]), 8)
 
     def test_blackbox_unknown_width_is_never_zero(self):  # IR-D06
-        t = base("T", "Type", typeKind="logic", widthState="unknown", signedness="unsigned", logicStates=4,
-                 dimensions={"packed": []}, width=None, widthReason="blackbox")
+        t = base("T", "Type", typeKind="Bits", widthState="unknown", signedness="unsigned", logicStates="4-state",
+                 dimensions={"packed": [], "unpacked": []}, width=None, widthReason="blackbox")
         zero = dict(t, id="Z", width="0")
         noreason = dict(t, id="N")
         del noreason["widthReason"]
@@ -207,8 +211,9 @@ class TypeTest(unittest.TestCase):
         self.assertIn("IR-TYPE-WIDTH", codes(s, "P1"))
 
     def test_unsupported_width_keeps_unsupported_quality(self):
-        t = base("T", "Type", typeKind="struct", widthState="unsupported", signedness="unsigned", logicStates=4,
-                 dimensions={"packed": []}, widthReason="unpacked union", quality="unsupported")
+        t = base("T", "Type", typeKind="Unknown", widthState="unsupported", signedness="unsigned", logicStates="4-state",
+                 dimensions={"packed": [], "unpacked": []}, width=None, widthReason="unpacked union",
+                 quality="unsupported", diagnosticRefs=[])
         self.assertEqual(build([t])["nodes"]["T"]["quality"], "unsupported")
 
     def test_unpacked_dimension_needs_count_and_direction(self):
@@ -247,8 +252,8 @@ class EndpointTest(unittest.TestCase):
         self.assertIn("IR-SLICE", codes(mk(4), "E"))
 
     def test_undecidable_bounds_are_not_rejected(self):
-        t = base("T", "Type", typeKind="logic", widthState="unknown", signedness="unsigned", logicStates=4,
-                 dimensions={"packed": []}, widthReason="param")
+        t = base("T", "Type", typeKind="Bits", widthState="unknown", signedness="unsigned", logicStates="4-state",
+                 dimensions={"packed": [], "unpacked": []}, widthReason="param")
         s = build([unit("U"), t, signal("S", "U", "T"),
                    endpoint("E", "S", {"kind": "packed_slice", "left": 99, "right": 0})])
         self.assertNotIn("IR-SLICE", codes(s))
@@ -343,8 +348,8 @@ class SpanTest(unittest.TestCase):
         self.assertEqual(s["indexes"]["spanToNodes"]["a.sv:0-10"], ("T", "U"))
 
     def test_intent_layer_needs_no_span(self):
-        n = base("T", "Type", layer="intent", typeKind="logic", widthState="known", signedness="unsigned",
-                 logicStates=4, dimensions={"packed": [{"left": 1, "right": 0}]})
+        n = base("T", "Type", layer="intent", typeKind="Bits", widthState="known", signedness="unsigned",
+                 logicStates="4-state", width="2", dimensions={"packed": [{"left": 1, "right": 0}], "unpacked": []})
         n["origin"] = {"adapter": "manual"}
         self.assertEqual(build([n])["quality"], "complete")
 
@@ -560,6 +565,86 @@ class ConnectionTest(unittest.TestCase):
         self.assertEqual(ir.analyze_drivers("n", None, [{"id": "a"}, {"id": "b"}])["resolution"], "unknown")
         with self.assertRaises(ir.IRError):
             ir.analyze_drivers("n", "wire", [{"id": "a"}, {"id": "a"}])
+
+
+class EnumAndExclusiveFieldTest(unittest.TestCase):
+    def test_invalid_enum_values_are_quarantined_on_format_path(self):
+        cases = {
+            "U": dict(unit("U"), unitKind="class"),
+            "PR": base("PR", "Process", ownerRef="U", processKind="zz", eventRefs=[], assignmentRefs=[]),
+            "AS": base("AS", "Assignment", targetRef="E", exprRef="E", guardRefs=[], updatePhase="zz", processRef=None),
+            "DM": base("DM", "Domain", domainKind="clock", signalRef="S", edge="zz", relationRefs=[]),
+            "RS": base("RS", "Resource", ownerRef="U", resourceKind="zz", identityKeys=["k"]),
+            "DP": base("DP", "Dependency", fromRef="A", toRef="B", dependencyKind="data", certainty="bogus",
+                       guardRefs=[]),
+        }
+        for nid, node in cases.items():
+            self.assertIn(nid, build([node])["quarantined"], nid)
+
+    def test_dependency_certainty_definite_is_accepted_everywhere(self):
+        node = base("DP", "Dependency", fromRef="A", toRef="B", dependencyKind="data", certainty="definite",
+                    guardRefs=[])
+        self.assertEqual(ir.check_format(node, S, P), [])
+        self.assertEqual(ir.validate_node(node), [])
+
+    def test_instance_needs_exactly_one_definition_or_reason(self):
+        both = inst("I", unresolvedReason="blackbox")
+        self.assertIn("I", build([unit("U"), both])["quarantined"])
+        self.assertIn("I", build([unit("U"), inst("I", pathSegments=[])])["quarantined"])
+        self.assertIn("I", build([unit("U"), inst("I", pathSegments=[""])])["quarantined"])
+
+    def test_unsupported_port_needs_reason_on_both_paths(self):
+        bad = base("P", "Port", ownerRef="U", name="p", direction="unsupported", typeRef="T", domainRefs=[])
+        self.assertIn("P", build([vtype("T", 7, 0), bad])["quarantined"])
+        self.assertTrue(ir.validate_node(bad))
+        ok = dict(bad, unsupportedReason="inout bus")
+        self.assertEqual(ir.validate_node(ok), [])
+
+    def test_connection_segment_must_belong_to_connection(self):
+        k = conn("K", ["EA"], ["EB"])
+        k["bitMapping"] = [ir.bit_segment("EX", "EB", 0, 0, 4)]
+        self.assertIn("K", build([k])["quarantined"])
+        self.assertTrue(ir.validate_node(k))
+        k["bitMapping"] = [ir.bit_segment("EA", "EB", 0, 0, 4)]
+        self.assertEqual(ir.validate_node(k), [])
+
+
+class TypeParameterFormatTest(unittest.TestCase):
+    def test_width_must_be_decimal_without_leading_zero(self):
+        self.assertIn("T", build([vtype("T", 7, 0, width="08")])["quarantined"])
+        self.assertIn("T", build([vtype("T", 7, 0, width=None)])["quarantined"])
+        self.assertEqual(build([vtype("T", 7, 0, width="8")])["quarantined"], {})
+
+    def test_unknown_type_kind_and_logic_states_are_quarantined(self):
+        self.assertIn("T", build([vtype("T", 7, 0, typeKind="zzz")])["quarantined"])
+        self.assertIn("T", build([vtype("T", 7, 0, logicStates="zz")])["quarantined"])
+
+    def test_quantity_unit_and_ref_kind_are_checked(self):
+        q = vtype("T", 7, 0, typeKind="Quantity", unit="Hz")
+        self.assertEqual(build([q])["quarantined"], {})
+        self.assertIn("T", build([vtype("T", 7, 0, typeKind="Quantity", unit="furlong")])["quarantined"])
+        self.assertIn("T", build([vtype("T", 7, 0, typeKind="Ref", refKind="Nope")])["quarantined"])
+
+
+class DeclarationRefTest(unittest.TestCase):
+    def test_declaration_refs_elements_must_be_ids(self):
+        for refs in ([123, None], [""], "s0"):
+            node = dict(unit("U"), declarationRefs=refs)
+            self.assertTrue(ir.validate_node(node), refs)
+            self.assertIn("U", build([node])["quarantined"], refs)
+        self.assertEqual(ir.validate_node(dict(unit("U"), declarationRefs=["s0"])), [])
+
+
+class ReferenceKindTest(unittest.TestCase):
+    def test_graph_rejects_reference_of_wrong_kind(self):
+        result = ir.validate_graph([unit("U"), vtype("T", 7, 0), port("P", "U", "U")])
+        self.assertIn(("elaborated", "P"), result["isolated"])
+        result = ir.validate_graph([unit("U"), vtype("T", 7, 0), port("P", "U", "T")])
+        self.assertIn(("elaborated", "P"), result["valid"])
+        result = ir.validate_graph([unit("U"), vtype("T", 7, 0), inst("I", definition="T")])
+        self.assertIn(("elaborated", "I"), result["isolated"])
+        result = ir.validate_graph([unit("U"), vtype("T", 7, 0), inst("I"), inst("J", parent="T")])
+        self.assertIn(("elaborated", "J"), result["isolated"])
 
 
 if __name__ == "__main__":

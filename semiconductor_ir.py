@@ -44,6 +44,10 @@ ENUMS = {
     "indexDirection": ("ascending", "descending"),
 }
 
+# reference field -> node kinds it may point to (only where docs/89 8.3 names the target)
+TARGET_KINDS = {"typeRef": ("Type",), "definitionRef": ("DesignUnit",), "parentRef": ("Instance",),
+                "instanceRef": ("Instance",), "portOrSignalRef": ("Port", "Signal")}
+
 # kind -> (required fields, fields that hold references to other nodes)
 SPECS = {
     "DesignUnit": (("name", "unitKind", "declarationRefs", "parameterRefs", "portRefs"),
@@ -218,6 +222,11 @@ def _connection_errors(node, err):
                 continue
             if not _is_id(seg["sourceEndpointId"]) or not _is_id(seg["targetEndpointId"]):
                 err(p, "endpoint IDs must be IDs")
+            else:
+                if seg["sourceEndpointId"] not in node["sourceEndpoints"]:
+                    err(p + ".sourceEndpointId", "must be one of this connection's sourceEndpoints")
+                if seg["targetEndpointId"] not in node["targetEndpoints"]:
+                    err(p + ".targetEndpointId", "must be one of this connection's targetEndpoints")
             for f in ("sourceLsbOffset", "targetLsbOffset"):
                 if not _is_int(seg[f]) or seg[f] < 0:
                     err(p + "." + f, "must be a non-negative integer")
@@ -325,8 +334,8 @@ def validate_node(node):
             err("name", "must be non-empty")
         if node["unitKind"] not in ENUMS["unitKind"]:
             err("unitKind", "must be one of %s" % ", ".join(ENUMS["unitKind"]))
-        if not isinstance(node["declarationRefs"], list):
-            err("declarationRefs", "must be a list")
+        if not _id_list(node["declarationRefs"]):
+            err("declarationRefs", "must be a list of IDs")
     elif kind == "Instance":
         has_def, has_reason = "definitionRef" in node, "unresolvedReason" in node
         if has_def == has_reason:
@@ -428,6 +437,8 @@ def validate_graph(nodes):
             elif node["layer"] in ANALYSIS_LAYERS and \
                     (target["snapshotId"], target["profileId"]) != (node["snapshotId"], node["profileId"]):
                 problems.append((field, "reference %s crosses snapshot/profile" % ref))
+            elif field in TARGET_KINDS and target["kind"] not in TARGET_KINDS[field]:
+                problems.append((field, "%s refers to a %s, expected %s" % (field, target["kind"], "/".join(TARGET_KINDS[field]))))
         if problems:
             isolated.setdefault(key, []).extend(problems)
 
@@ -1169,13 +1180,14 @@ def check_format(node, snapshot_id, profile_id):
     if errors:
         return errors
     for field in sorted(LIST_REFS & set(KINDS[kind])):
-        if not isinstance(node[field], list) or not all(isinstance(x, str) for x in node[field]):
+        if not _id_list(node[field]):
             errors.append("%s must be a list of ids" % field)
     if kind == "Instance":
-        if node.get("definitionRef") is None and not node.get("unresolvedReason"):
-            errors.append("Instance needs definitionRef or unresolvedReason")
-        if not isinstance(node["pathSegments"], list) or not all(isinstance(x, str) for x in node["pathSegments"]):
-            errors.append("pathSegments must be a list of strings")
+        if ("definitionRef" in node) == ("unresolvedReason" in node):
+            errors.append("Instance needs exactly one of definitionRef or unresolvedReason")
+        if not isinstance(node["pathSegments"], list) or not node["pathSegments"] \
+                or not all(_nonempty(x) for x in node["pathSegments"]):
+            errors.append("pathSegments must be a non-empty list of non-empty strings")
         if not isinstance(node["parameterBindings"], dict):
             errors.append("parameterBindings must be an object")
     elif kind == "Port":
@@ -1183,52 +1195,48 @@ def check_format(node, snapshot_id, profile_id):
             errors.append("invalid port direction")
         elif node["direction"] == "unsupported" and node["quality"] == "complete":
             errors.append("unsupported direction must not be complete")
+        elif (node["direction"] == "unsupported") != ("unsupportedReason" in node) \
+                or ("unsupportedReason" in node and not _nonempty(node["unsupportedReason"])):
+            errors.append("unsupportedReason is required exactly when direction is unsupported")
     elif kind == "Signal" and node["storageKind"] not in STORAGE:
         errors.append("storageKind must be net/variable/parameter")
     elif kind == "Type":
         errors += _check_type(node)
     elif kind == "Endpoint":
         errors += _check_selection(node["selection"])
-    elif kind == "Assignment" and not _is_id(node["exprRef"]):
-        errors.append("exprRef must be an ID")
+    elif kind == "Connection":
+        _connection_errors(node, lambda path, message: errors.append("%s: %s" % (path, message)))
+    elif kind == "DesignUnit" and node["unitKind"] not in ENUMS["unitKind"]:
+        errors.append("unitKind must be one of %s" % ", ".join(ENUMS["unitKind"]))
+    elif kind == "Process" and node["processKind"] not in ENUMS["processKind"]:
+        errors.append("processKind must be one of %s" % ", ".join(ENUMS["processKind"]))
+    elif kind == "Assignment":
+        if not _is_id(node["exprRef"]):
+            errors.append("exprRef must be an ID")
+        if node["updatePhase"] not in ENUMS["updatePhase"]:
+            errors.append("updatePhase must be one of %s" % ", ".join(ENUMS["updatePhase"]))
+    elif kind == "Domain":
+        if node["domainKind"] not in ENUMS["domainKind"]:
+            errors.append("domainKind must be one of %s" % ", ".join(ENUMS["domainKind"]))
+        if node["edge"] not in ENUMS["edge"]:
+            errors.append("edge must be one of %s" % ", ".join(ENUMS["edge"]))
+    elif kind == "Resource":
+        if node["resourceKind"] not in ENUMS["resourceKind"]:
+            errors.append("resourceKind must be one of %s" % ", ".join(ENUMS["resourceKind"]))
+        keys = node["identityKeys"]
+        if not isinstance(keys, list) or not keys or not all(_nonempty(k) for k in keys):
+            errors.append("identityKeys must be a non-empty list of non-empty strings")
     elif kind == "Dependency":
         if node["dependencyKind"] not in DEP_KINDS:
             errors.append("invalid dependencyKind")
-        if node["certainty"] is not None and node["certainty"] not in CERTAINTY:
-            errors.append("invalid dependency certainty")
+        if node["certainty"] not in ENUMS["certainty"]:
+            errors.append("certainty must be one of %s" % ", ".join(ENUMS["certainty"]))
     return errors
 
 
 def _check_type(node):
-    state, dims = node["widthState"], node["dimensions"]
-    if state not in WIDTH_STATES:
-        return ["widthState must be known/unknown/unsupported"]
-    if node["signedness"] not in ENUMS["signedness"]:
-        return ["signedness must be signed/unsigned/unknown"]
-    if not isinstance(dims, dict):
-        return ["dimensions must be an object"]
-    packed = dims.get("packed", [])
-    if not isinstance(packed, list) or not all(
-            isinstance(d, dict) and _isint(d.get("left")) and _isint(d.get("right")) for d in packed):
-        return ["packed dimensions need integer left/right"]
     errors = []
-    for d in dims.get("unpacked", []):
-        if not (isinstance(d, dict) and _isint(d.get("count")) and d["count"] > 0
-                and d.get("direction") in ENUMS["indexDirection"]):
-            errors.append("unpacked dimension needs positive count and direction")
-    width = node.get("width")
-    if state == "known":
-        if not packed:
-            errors.append("known width needs packed dimensions")
-        elif width is not None and (not isinstance(width, str) or not width.isdigit()
-                                    or int(width) != packed_width(packed)):
-            errors.append("width must equal the decimal product of packed dimensions (0 is an error)")
-    else:
-        if width is not None:
-            errors.append("unknown/unsupported width must be null (never 0)")
-        if not node.get("widthReason"):
-            errors.append("unknown/unsupported width needs widthReason")
-    _type_param_errors(node, lambda path, message: errors.append("%s: %s" % (path, message)))
+    _type_errors(node, lambda path, message: errors.append("%s: %s" % (path, message)))
     return errors
 
 
