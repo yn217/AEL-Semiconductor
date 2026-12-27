@@ -143,6 +143,25 @@ class OracleTest(unittest.TestCase):
         o.step(rec(credit_return=[1, 0], credit_violation=[0, 0]))
         self.assertTrue(o.errors)
 
+    def test_halted_vc_is_unknown_until_reset(self):
+        o = orc.Oracle()
+        o.step(rec(credit_return=[0, 1], credit_violation=[0, 1]))
+        o.step(rec(credit_return=[0, 1], credit_violation=[0, 0]))
+        self.assertEqual(o.errors, [])
+        self.assertEqual(o.unknown, [(2, 1)])
+        self.assertEqual(o.credit, [4, 4])
+        o.step(rec(rst_n=0))
+        o.step(rec(credit_return=[0, 1], credit_violation=[0, 0]))
+        self.assertTrue(any(e[1] == "REQ-NOC-002" for e in o.errors), o.errors)
+
+    def test_checking_resumes_after_reset_with_correct_flag(self):
+        o = orc.Oracle()
+        o.step(rec(credit_return=[0, 1], credit_violation=[0, 1]))
+        o.step(rec(rst_n=0))
+        o.step(rec(credit_return=[0, 1], credit_violation=[0, 1]))
+        self.assertEqual(o.env_violations, [(1, 1), (3, 1)])
+        self.assertEqual(o.errors, [])
+
     def test_owner_held_until_tail_accepted(self):
         o = orc.Oracle()
         for t, d in ((orc.HEAD, 1), (orc.TAIL, 2)):
