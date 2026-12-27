@@ -111,6 +111,14 @@ class CombinationSkeletonTests(unittest.TestCase):
             inspected = call(["--run-id", "real-run", "--inspect", "--start", "2"])
             self.assertEqual([row["ordinal"] for row in inspected["rows"]], ["2", "3"])
             self.assertEqual(inspected["progress"]["enumerated"], "4")
+            high_command = [sys.executable, "-B", str(ROOT / "sael.py"), "--project", str(project), "--format", "json",
+                            "high-order-plan", "--input", "analysis/catalog-test.json", "--kind", "ordered_k",
+                            "--operation", "OP-RD", "--operation", "OP-WR", "--arity", "4", "--max-arity", "6",
+                            *[arg for _ in range(4) for arg in ("--domain", "CLK-FIFO")],
+                            "--resources", '{"o1":[0,1]}']
+            high = json.loads(subprocess.check_output(high_command, text=True, encoding="utf8"))["data"]
+            self.assertEqual((high["stage"], high["skeletonTotal"], high["resourceAssignments"]), ("M3", "16", "2"))
+            self.assertFalse(high["evaluated"] or high["approved"])
 
     def test_catalog_paging_and_scope_binding(self):
         model, entries, _, _ = fixture()

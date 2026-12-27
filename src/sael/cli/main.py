@@ -361,7 +361,7 @@ def execute(args):
         plan['catalogDigest'] = input_digest
         plan['planDigest'] = digest([plan['inputDigest'], m.profile, input_digest])
         plan['entryPoint'] = 'high-order-plan'
-        return plan, 0
+        return dict(data=plan, inputDigest=input_digest), 0
     if args.command == "combination-explore":
         from sael.core.combination_catalog import CombinationCatalog
         from sael.combination.combination_skeletons import explore
