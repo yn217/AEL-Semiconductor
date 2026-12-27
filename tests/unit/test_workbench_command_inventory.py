@@ -16,6 +16,19 @@ class InventoryAgainstViewer(unittest.TestCase):
     def test_inventory_matches_viewer(self):
         self.assertEqual(errors_for(), [])
 
+    def test_runtime_buttons_from_audit_are_listed(self):
+        by = {r["key"]: r for r in inv.merged_rows(HTML, CONTRACT)}
+        for key in ("text:データパス数値", "text:FSM", "text:RAS", "text:アドレス空間", "text:クロックドメイン",
+                    "text:コヒーレンシ", "text:Transactionタイムライン", "uvm-environment-open", "text:Code Coverage",
+                    "text:Code Viewer", "formal-verification-open", "text:検証除外", "text:SoC評価",
+                    "text:レジスタマップ", "text:性能契約", "text:Chiplet契約", "failure-analysis-open",
+                    "text:Arbitration契約", "text:DFT契約", "text:検証パタン判定", "text:参照モデル独立性",
+                    "data-source-selection-action"):
+            self.assertIn(key, by)
+            self.assertTrue(by[key]["condition"].strip() and by[key]["destination"].startswith(("menu:", "pane-")))
+        self.assertEqual(by["text:DFT契約"]["destination"], "menu:仕様漏れ探索")
+        self.assertIn("hidden制御なし", by["data-source-selection-action"]["condition"])
+
     def test_every_row_has_destination_target_condition(self):
         rows = inv.merged_rows(HTML, CONTRACT)
         self.assertGreater(len(rows), 60)
@@ -82,6 +95,22 @@ class InventoryDetectsViolations(unittest.TestCase):
         self.assertTrue(any("orphan" in e and "outside any known" in e for e in errors_for(html=html)))
         dup = HTML.replace("<footer>", "<div id=\"work-commands\"><button id=\"swap\">s</button></div><footer>")
         self.assertTrue(any("duplicate static key swap" in e for e in errors_for(html=dup)))
+
+    def test_unlisted_runtime_button_is_reported(self):
+        contract = copy.deepcopy(CONTRACT)
+        contract["dynamic"] = [d for d in contract["dynamic"] if d["key"] != "text:FSM"]
+        self.assertTrue(any("FSM" in e and "runtime-added" in e and "not in inventory" in e
+                            for e in errors_for(contract=contract)))
+
+    def test_duplicate_runtime_label_is_reported(self):
+        contract = copy.deepcopy(CONTRACT)
+        fsm = next(d for d in contract["dynamic"] if d["key"] == "text:FSM")
+        contract["dynamic"].append(dict(fsm, key="text:FSM-copy"))
+        self.assertTrue(any("duplicate dynamic label FSM" in e for e in errors_for(contract=contract)))
+
+    def test_runtime_button_without_handler_is_reported(self):
+        js = JS.replace("bindLazyButton(planButton,", "bindLazyButton(zzUnbound,")
+        self.assertTrue(any("text:検証計画" in e and "no handler" in e for e in errors_for(js=js)))
 
     def test_dynamic_source_must_exist(self):
         contract = copy.deepcopy(CONTRACT)

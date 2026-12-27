@@ -112,7 +112,7 @@ def parse(argv):
     skeletons.add_argument("--compare-current", action="store_true", help="with --inspect, compare frozen and current inputs")
     skeletons.add_argument("--size", type=int, default=100)
     skeletons.add_argument("--max-cases", help="decimal run budget (maxCases) fixed at creation; not the denominator")
-    skeletons.add_argument("--work", choices=["acquire", "commit", "finalize", "retry", "pause", "resume"],
+    skeletons.add_argument("--work", choices=["acquire", "commit", "finalize", "retry", "pause", "resume", "approve", "cancel"],
                            help="work step on --run-id (needs --request-id)")
     skeletons.add_argument("--request-id", help="idempotency ID for --work; resend it after a lost response")
     skeletons.add_argument("--at-ordinal", help="expected enumeration cursor; retry the same ordinal and size after a lost response")
@@ -500,7 +500,7 @@ def execute(args):
                         params = dict(token=args.token, leaseSeconds=args.lease_seconds)
                     elif args.work == "commit":
                         params = dict(targetKey=args.target_key, token=args.token, status=args.result, output=args.work_output)
-                    elif args.work == "retry":
+                    elif args.work in ("retry", "approve", "cancel"):
                         params = dict(targetKey=args.target_key)
                     else:
                         params = dict(budgetStopped=args.budget_stopped)

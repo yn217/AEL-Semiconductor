@@ -37,9 +37,10 @@ tests/contracts/workbench-command-inventory.json と viewer/app/index.html か�
 | data-next | 関連 RTL を確認 | static | work-guide | work-guide | 選択中の要求の次の操作 | 要求が選択されるまで無効(work-guide.mjs 106) | disabled |
 | three-pane | 仕様・RTL・検証 3ペイン | static | work-guide | work-guide | 仕様・RTL・検証の3ペイン表示 | HTML既定で常時有効。実際の表示はワークスペース幅に依存 | enabled |
 | nav-collapse | 関連バーを折り畳む | static | relation-bar | relation-bar | 関連バーの折り畳み | HTML既定で常時有効 | enabled |
-| data-pane=spec | 仕様 | static | pane-switch | pane-switch | 表示ペイン(狭幅で左ペイン) | HTML既定で常時有効 | enabled |
-| data-pane=right | 比較対象 | static | pane-switch | pane-switch | 表示ペイン(狭幅で右ペイン) | HTML既定で常時有効 | enabled |
-| mobile-split | 比較表示 | static | pane-switch | pane-switch | 狭幅での比較(左右同時)表示 | HTML既定で常時有効 | enabled |
+| data-pane=spec | 仕様のみ | static | pane-switch | pane-switch | 表示ペイン(狭幅で左ペイン) | HTML既定で常時有効 | enabled |
+| data-pane=right | 比較対象のみ | static | pane-switch | pane-switch | 表示ペイン(狭幅で右ペイン) | HTML既定で常時有効 | enabled |
+| mobile-split | 両方を表示 | static | pane-switch | pane-switch | 狭幅での比較(左右同時)表示 | HTML既定で常時有効 | enabled |
+| mobile-scroll | 左右を横スクロール | static | pane-switch | pane-switch | 狭幅の比較で左右ペインを横スクロール | 狭幅での比較(左右同時)表示が有効なときのみ表示(app.js 6168) | hidden |
 | mobile-orientation | 上下分割 | static | pane-switch | pane-switch | 狭幅での分割方向 | 狭幅の比較表示が有効なときのみ表示(app.js 5051) | hidden |
 | data-search-pane=spec | 検索 | static | pane-commands | pane-commands | 左ペインに表示中の原文の検索 | 原文(または文書タブ)が表示されているときのみ有効。検証パタン表示中は非表示(app.js 3789/4098) | disabled |
 | source-format | Markdown 原文 | static | pane-commands | menu:仕様の表示 | 左ペインの仕様(Markdown原文/整形の切替) | 原文表示中のみ表示。検証パタン表示・RTL追従・非仕様タブでは非表示(app.js 3784/3795/3852) | enabled |
@@ -82,6 +83,55 @@ tests/contracts/workbench-command-inventory.json と viewer/app/index.html か�
 | trace-list-toggle | 省略された関連を一覧で確認 | dynamic | work-commands | group:移動 | 省略された関連箇所の一覧 | 関連線が省略されたとき(sael:trace-overflow)のみ表示(app.js 3557/3559) | runtime |
 | definition-open | 定義へ | dynamic | pane-commands | menu:比較の補助 | RTL本文または関連行の定義選択(Alt+Enter) | 右ペイン(または手動文書)がRTLのときのみ表示(app.js 3968) | runtime |
 | spec-selection | 仕様範囲の関連 | dynamic | pane-commands | menu:仕様の表示 | 仕様本文・表セルの選択範囲の関連 | source-format が表示されているときのみ表示(app.js 5640) | runtime |
-| data-source-selection-action | 選択範囲の関連 | dynamic | pane-header | pane-header | RTL・SVA・テストコードの選択範囲の関連アンカー | 右ペインの選択範囲に対して実行(app.js 5816)。表示制御は未確認 | runtime |
+| data-source-selection-action | 選択範囲の関連 | dynamic | pane-header | pane-header | RTL・SVA・テストコードの選択範囲の関連アンカー | 常時表示(hidden制御なし)。押下時に直前の右ペイン選択範囲を取得(onpointerdown で記録、app.js 6835-6845) | runtime |
 | text:候補表示を終了 | 候補表示を終了 | dynamic | pane-header | pane-header | 左ペインのRTL候補表示 | 左ペインでRTL候補を表示しているときのみ表示(app.js 3673) | runtime |
 | text:関連仕様ファイル | 関連仕様ファイル | dynamic | pane-body | pane-body | 左ペインの関連仕様ファイル一覧 | 左ペインが原文表示で文書タブが無く、RTL追従・検証パタン表示でないときのみ表示(app.js 3796) | runtime |
+| text:データパス数値 | データパス数値 | dynamic | global-menu | menu:ファイル | データパス数値契約 | 常時表示(hidden制御なし) | runtime |
+| text:FSM | FSM | dynamic | global-menu | menu:ファイル | FSM契約 | 常時表示(hidden制御なし) | runtime |
+| text:RAS | RAS | dynamic | global-menu | menu:ファイル | RAS契約 | 常時表示(hidden制御なし) | runtime |
+| text:アドレス空間 | アドレス空間 | dynamic | global-menu | menu:ファイル | アドレス空間契約 | 常時表示(hidden制御なし) | runtime |
+| text:クロックドメイン | クロックドメイン | dynamic | global-menu | menu:ファイル | クロック・リセットドメインの契約 | 常時表示(hidden制御なし) | runtime |
+| text:コヒーレンシ | コヒーレンシ | dynamic | global-menu | menu:ファイル | コヒーレンシ契約 | 常時表示(hidden制御なし) | runtime |
+| text:Transactionタイムライン | Transactionタイムライン | dynamic | global-menu | menu:ファイル | Transactionタイムライン | 常時表示(hidden制御なし) | runtime |
+| uvm-environment-open | UVM環境 | dynamic | global-menu | menu:ファイル | UVM環境の構成 | UVM/testのSystemVerilog成果物(.sv/.svh)があるときのみ表示(app.js 721-724) | runtime |
+| text:Code Coverage | Code Coverage | dynamic | global-menu | menu:ファイル | コードカバレッジ | RTL成果物があるときのみ表示(app.js 735-737) | runtime |
+| text:Code Viewer | Code Viewer | dynamic | global-menu | menu:ファイル | コードビューア(RTL/UVM/test/SVA) | RTL・UVM・test・SVA成果物があるときのみ表示(app.js 747-749) | runtime |
+| formal-verification-open | Formal Verification | dynamic | global-menu | menu:ファイル | 形式検証 | 常時表示(hidden制御なし) | runtime |
+| text:検証除外 | 検証除外 | dynamic | global-menu | menu:ファイル | 検証除外(waiver) | 常時表示(hidden制御なし) | runtime |
+| text:SoC評価 | SoC評価 | dynamic | global-menu | menu:ファイル | SoC評価 | 常時表示(hidden制御なし) | runtime |
+| text:レジスタマップ | レジスタマップ | dynamic | global-menu | menu:ファイル | レジスタマップ契約 | 常時表示(hidden制御なし) | runtime |
+| text:性能契約 | 性能契約 | dynamic | global-menu | menu:ファイル | 性能契約 | 常時表示(hidden制御なし) | runtime |
+| text:Chiplet契約 | Chiplet契約 | dynamic | global-menu | menu:ファイル | Chiplet契約 | 常時表示(hidden制御なし) | runtime |
+| failure-analysis-open | FAIL原因解析 | dynamic | global-menu | menu:ファイル | FAIL原因解析 | 常時表示(hidden制御なし) | runtime |
+| text:Arbitration契約 | Arbitration契約 | dynamic | global-menu | menu:仕様漏れ探索 | Arbitration契約 | 仕様成果物(artifactKind=spec)が1件以上あるときのみ表示(app.js 2524) | runtime |
+| text:DFT契約 | DFT契約 | dynamic | global-menu | menu:仕様漏れ探索 | DFT契約 | 常時表示(hidden制御なし) | runtime |
+| text:検証パタン判定 | 検証パタン判定 | dynamic | global-menu | menu:仕様漏れ探索 | 検証パタン判定 | 常時表示(hidden制御なし) | runtime |
+| text:参照モデル独立性 | 参照モデル独立性 | dynamic | global-menu | menu:仕様漏れ探索 | 参照モデル独立性 | 常時表示(hidden制御なし) | runtime |
+| text:HW/FW レジスタ照合 | HW/FW レジスタ照合 | dynamic | global-menu | menu:ツール | HW/FW レジスタ照合の契約 | 常時表示(hidden制御なし) | runtime |
+| text:待ち依存・循環 | 待ち依存・循環 | dynamic | global-menu | menu:ツール | 待ち依存・循環の契約 | 常時表示(hidden制御なし) | runtime |
+| text:仕様レビュー | 仕様レビュー | dynamic | global-menu | menu:ファイル | 仕様レビュー(選択中の要求) | 常時表示(hidden制御なし) | runtime |
+| text:RTL 意味レビュー | RTL 意味レビュー | dynamic | global-menu | menu:ファイル | RTL意味レビュー(選択中の要求) | 常時表示(hidden制御なし) | runtime |
+| text:形式検証 | 形式検証 | dynamic | global-menu | menu:仕様漏れ探索 | 形式検証 | 常時表示(hidden制御なし) | runtime |
+| text:回帰管理 | 回帰管理 | dynamic | global-menu | menu:仕様漏れ探索 | 回帰管理 | 常時表示(hidden制御なし) | runtime |
+| text:検証 Sign-off | 検証 Sign-off | dynamic | global-menu | menu:仕様漏れ探索 | 検証 Sign-off | 常時表示(hidden制御なし) | runtime |
+| text:検証パタン作成 | 検証パタン作成 | dynamic | global-menu | menu:仕様漏れ探索 | 検証パタン作成(パタン編集) | 常時表示(hidden制御なし) | runtime |
+| text:仕様書作成エディタ | 仕様書作成エディタ | dynamic | global-menu | menu:仕様漏れ探索 | 仕様書作成エディタ | 常時表示(hidden制御なし) | runtime |
+| text:レビューコメント | レビューコメント | dynamic | global-menu | menu:仕様漏れ探索 | レビューコメント(選択中の要求) | 常時表示(hidden制御なし) | runtime |
+| text:AI検証項目 | AI検証項目 | dynamic | global-menu | menu:仕様漏れ探索 | AI検証項目の表示(生成候補。承認ではない) | 常時表示(hidden制御なし) | runtime |
+| text:仕様書取り込み台帳 | 仕様書取り込み台帳 | dynamic | global-menu | menu:仕様漏れ探索 | 仕様書取り込み台帳 | 常時表示(hidden制御なし) | runtime |
+| text:原文カバレッジ | 原文カバレッジ | dynamic | global-menu | menu:仕様漏れ探索 | 原文カバレッジ | 常時表示(hidden制御なし) | runtime |
+| text:原文版間対応 | 原文版間対応 | dynamic | global-menu | menu:変更レビュー | 原文版間対応 | 常時表示(hidden制御なし) | runtime |
+| text:抽出観点 | 抽出観点 | dynamic | global-menu | menu:仕様漏れ探索 | 抽出観点 | 常時表示(hidden制御なし) | runtime |
+| text:IP別観点 | IP別観点 | dynamic | global-menu | menu:仕様漏れ探索 | IP別観点 | 常時表示(hidden制御なし) | runtime |
+| text:原子要求レビュー | 原子要求レビュー | dynamic | global-menu | menu:仕様漏れ探索 | 原子要求レビュー | 常時表示(hidden制御なし) | runtime |
+| text:要求出自 | 要求出自 | dynamic | global-menu | menu:仕様漏れ探索 | 要求出自 | 常時表示(hidden制御なし) | runtime |
+| text:AIタスク計画 | AIタスク計画 | dynamic | global-menu | menu:仕様漏れ探索 | AIタスク計画(候補のみ。承認ではない) | 常時表示(hidden制御なし) | runtime |
+| text:網羅性ダッシュボード | 網羅性ダッシュボード | dynamic | global-menu | menu:仕様漏れ探索 | 網羅性ダッシュボード | 常時表示(hidden制御なし) | runtime |
+| text:原文 Coverage Map | 原文 Coverage Map | dynamic | global-menu | menu:仕様漏れ探索 | 原文 Coverage Map | 常時表示(hidden制御なし) | runtime |
+| text:人間レビュー | 人間レビュー | dynamic | global-menu | menu:仕様漏れ探索 | 人間レビュー | 常時表示(hidden制御なし) | runtime |
+| text:工程別ツール | 工程別ツール | dynamic | work-tabs | work-tabs | 工程別ツール(選択中の要求を文脈として渡す) | 常時表示(hidden制御なし) | runtime |
+| text:作業対象と根拠 | 作業対象と根拠 | dynamic | work-tabs | work-tabs | 作業対象と根拠(選択中の要求の根拠をダイアログで表示) | 常時表示(hidden制御なし)。要求が選択されていない場合は内容が空 | runtime |
+| text:比較根拠 | 比較根拠 | dynamic | work-tabs | work-tabs | 比較根拠(操作内容は本台帳の範囲外で未確認) | 常時表示(hidden制御なし) | runtime |
+| text:成果物逆引き | 成果物逆引き | dynamic | work-commands | group:移動 | 成果物逆引き(現在の版の対象から関連要求を検索) | 常時表示(hidden制御なし)。対象の有無による無効化は部品側(未確認) | runtime |
+| text:要求の関連成果物 | 要求の関連成果物 | dynamic | work-commands | group:移動 | 要求の関連成果物(選択中の要求から成果物を検索) | 常時表示(hidden制御なし)。要求の有無による無効化は部品側(未確認) | runtime |
+| text:プロファイル階層 | プロファイル階層 | dynamic | pane-commands | menu:比較の補助 | プロファイル階層(トップモジュール一覧) | プロファイルにトップモジュールがあるときのみ表示(app.js 579) | runtime |
