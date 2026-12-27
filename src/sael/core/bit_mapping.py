@@ -124,6 +124,32 @@ def expand(segments):
     return result
 
 
+def mapping_window(segments, widths, target, first=0, size=64):
+    """Inspect a bounded target window without expanding the complete bus."""
+    if type(first) is not int or first < 0 or type(size) is not int or not 1 <= size <= 128:
+        raise ValueError("invalid mapping window")
+    width = widths.get(target)
+    if type(width) is not int or width < 1:
+        raise ValueError("target width unresolved")
+    if first >= width:
+        raise ValueError("window outside target")
+    findings = check(segments, widths, [target])
+    invalid = {f["segment"] for f in findings if f["kind"] in
+               ("invalid_length", "invalid_direction", "invalid_constant", "out_of_range", "unknown_width")
+               and f["segment"] is not None}
+    bits = [{"targetBit": bit, "sources": []} for bit in range(first, min(first + size, width))]
+    for i, seg in enumerate(segments):
+        if i in invalid or seg["targetEndpointId"] != target:
+            continue
+        lo = seg["targetLsbOffset"]
+        for bit in range(max(first, lo), min(first + size, width, lo + seg["length"])):
+            src = ({"constant": seg["constant"]} if seg.get("constant") is not None else
+                   {"endpoint": seg["sourceEndpointId"], "bit": _source_bit(seg, bit - lo)})
+            bits[bit - first]["sources"].append(dict(segment=i, **src))
+    return dict(target=target, width=width, first=first, bits=bits, findings=findings,
+                nextFirst=first + size if first + size < width else None)
+
+
 def apply_bits(segments, target, width, inputs):
     """inputs {endpoint: '1011' (MSB first)}. Returns MSB-first string; undriven bits raise."""
     mapping = expand(segments)

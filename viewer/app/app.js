@@ -2580,9 +2580,16 @@ bindLazyButton(pressureButton,async()=>{
   const {setupPressure}=await import('../features/contracts/backpressure.mjs')
   setupPressure(pressureButton,{request:fetch,snapshot})
 })
+const mappingButton=document.createElement('button')
+mappingButton.textContent='ビット対応'
+pressureButton.after(mappingButton)
+bindLazyButton(mappingButton,async()=>{
+  const {setupMapping}=await import('../features/contracts/bit-mapping.mjs')
+  setupMapping(mappingButton,{request:fetch,snapshot})
+})
 const dftButton=document.createElement('button')
 dftButton.textContent='DFT契約'
-pressureButton.after(dftButton)
+mappingButton.after(dftButton)
 bindLazyButton(dftButton,async()=>{
   const {setupDftContract}=await import('../features/contracts/dft-contract.mjs')
   setupDftContract(dftButton,{request:fetch,snapshot})

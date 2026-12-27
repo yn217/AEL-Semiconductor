@@ -380,6 +380,20 @@ class View:
                 following = cursor(offset + limit)
             data = dict({k: v for k, v in built.items() if k != "pages"}, snapshotId=self.snapshot, profileId=m.profile, contentHash=source.hash,
                         complete=built["complete"] and not unavailable, unavailableArtifacts=unavailable, units=units)
+        elif route == "bit-mapping":
+            from sael.core.bit_mapping import mapping_window
+            raw = p.get("records", "{}")
+            require(len(raw) <= 16000, 400, "Bit mapping input exceeds limit")
+            try:
+                record = json.loads(raw)
+                require(isinstance(record, dict) and isinstance(record.get("segments"), list)
+                        and len(record["segments"]) <= 1000 and isinstance(record.get("widths"), dict),
+                        422, "Invalid bit mapping")
+                data = mapping_window(record["segments"], record["widths"], record["target"],
+                                      record.get("first", 0), record.get("size", 64))
+                data["candidateOnly"] = True
+            except (ValueError, TypeError, KeyError) as exc:
+                raise RequestError(422, "Invalid bit mapping: " + str(exc)) from exc
         elif route == "backpressure":
             from sael.core.backpressure import trace_pressure
             raw = p.get("records", "{}")

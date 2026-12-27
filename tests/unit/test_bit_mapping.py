@@ -14,6 +14,18 @@ def segs_from_map(mapping, src="a", dst="b"):
 
 
 class BitMappingTests(unittest.TestCase):
+    def test_window_reverse_constants_overlap_and_large_width(self):
+        segments = [bm.segment("a", "b", 0, 0, 10**9, direction=bm.REVERSE),
+                    bm.segment(None, "b", 0, 2, 1, constant=1)]
+        result = bm.mapping_window(segments, {"a": 10**9, "b": 10**9}, "b", 1, 3)
+        self.assertEqual(result["bits"][0]["sources"][0]["bit"], 10**9 - 2)
+        self.assertEqual(len(result["bits"][1]["sources"]), 2)
+        self.assertEqual(result["bits"][1]["sources"][1]["constant"], 1)
+        self.assertEqual(result["nextFirst"], 4)
+        self.assertIn("overlapping_target", {f["kind"] for f in result["findings"]})
+        with self.assertRaises(ValueError):
+            bm.mapping_window(segments, {"b": 4}, "b", 0, 129)
+
     def test_large_width_uses_intervals(self):
         width = 10**9
         segments = [bm.segment("a", "b", 0, 0, width - 1)]
