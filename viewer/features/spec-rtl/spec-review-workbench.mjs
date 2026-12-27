@@ -32,7 +32,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       <div><button type="button" data-undo disabled>Draft を元に戻す</button>
       <button type="button" data-redo disabled>Draft をやり直す</button></div>
       <label><input type="checkbox" data-confirm> 対象版・原文・判断範囲を確認</label>
-      <button data-save disabled>判断を記録</button>
+      <p data-blocker id="spec-review-save-reason"></p>
+      <button data-save disabled aria-describedby="spec-review-save-reason">判断を記録</button>
       <button type="button" data-save-next disabled>記録して次へ</button>
     </form>`
   document.body.append(dialog)
@@ -75,6 +76,11 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
     el('keep').disabled = busy || !selected
     el('restore').hidden = !selected || !sessionDrafts.read(selected.obligation)
     el('restore').disabled = busy
+    const reason = busy ? '記録処理中です。' : !selected ? '対象を選択してください。' :
+      el('action').value === 'approve' && !selected.anchors.length ? '承認には解決済みの原文位置が必要です。' :
+      (correctionOf !== null || el('action').value !== 'approve') && !el('reason').value.trim() ? '判断理由を入力してください。' :
+      !el('confirm').checked ? '対象版・原文・判断範囲を確認してください。' : ''
+    el('blocker').textContent = reason
     const availability = history.available(selected?.obligation.id)
     el('undo').disabled = busy || !availability.undo
     el('redo').disabled = busy || !availability.redo
