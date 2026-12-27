@@ -365,7 +365,9 @@ def submit(model, body):
             previousActionId=body['previousActionId'], action=body['action'], reason=body['reason'],
             relatedRefs=[], actorId=body['actorId'], limitedScopeAcknowledged=body['limitedScopeAcknowledged'],
             recheckSnapshotId=model.snapshot_id, evaluationDigest=digest)
-        result, applied = journal.submit(action, verify_review=lambda *a, **kw: True, references={},
+        def verify(_, *, limited_scope_required):
+            return not limited_scope_required or body['limitedScopeAcknowledged']
+        result, applied = journal.submit(action, verify_review=verify, references={},
             snapshot_id=model.snapshot_id, rechecks={digest: (model.snapshot_id, model.profile, state.digest, present)})
         return dict(state=asdict(result), applied=applied)
     gap, candidate = _candidate(model, body['gapId'])

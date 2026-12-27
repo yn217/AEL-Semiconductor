@@ -36362,6 +36362,81 @@
             ],
             "description": "null when the stored action predates actor recording."
           },
+          "at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "UTC time the outcome was recorded; null for rows stored before recording."
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previousState": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "review": {
+                    "enum": [
+                      "candidate",
+                      "confirmed",
+                      "rejected",
+                      "stale"
+                    ]
+                  },
+                  "disposition": {
+                    "enum": [
+                      "open",
+                      "needs_input",
+                      "draft_ready",
+                      "awaiting_change",
+                      "recheck",
+                      "resolved",
+                      "accepted_risk"
+                    ]
+                  },
+                  "head": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/components/schemas/GapId"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "review",
+                  "disposition",
+                  "head"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Review state before this action; null for rows stored before recording."
+          },
+          "nextState": {
+            "$ref": "#/components/schemas/GapApprovalEntry/properties/previousState",
+            "description": "Review state after this action; null for rows stored before recording."
+          },
           "applied": {
             "type": "boolean"
           },
@@ -36405,6 +36480,10 @@
           "previousActionId",
           "action",
           "actorId",
+          "at",
+          "reason",
+          "previousState",
+          "nextState",
           "applied",
           "reviewAfter",
           "dispositionAfter",
