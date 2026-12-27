@@ -182,8 +182,16 @@ def normalize_report(report, snapshot_id, profile_id):
         if (entry.get('snapshotId', snapshot_id), entry.get('profileId', profile_id)) != (snapshot_id, profile_id):
             rejected.append(dict(index=index, taskRef=entry.get('taskRef'), reason='snapshot_or_profile_mismatch'))
             continue
+        if any(entry.get(key) is not None and report.get(key) is not None and entry[key] != report[key]
+               for key in ('tool', 'toolVersion')):
+            rejected.append(dict(index=index, taskRef=entry.get('taskRef'), reason='tool_mismatch'))
+            continue
         try:
-            results.append(_normalize(entry))
+            scoped = dict(entry)
+            for key in ('tool', 'toolVersion'):
+                if scoped.get(key) is None and report.get(key) is not None:
+                    scoped[key] = report[key]
+            results.append(_normalize(scoped))
         except ValueError as error:
             rejected.append(dict(index=index, taskRef=entry.get('taskRef'), reason=str(error)))
     counted = [r for r in results if r['countable']]
