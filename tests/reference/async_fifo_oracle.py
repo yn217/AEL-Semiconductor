@@ -41,12 +41,35 @@ class Oracle:
         self.findings.append((status, req, reason, t))
 
     def run(self, events):
+        # A malformed or reordered trace cannot establish queue ordering.
+        previous = None
+        fields = {"x": ("level",), "w": ("en", "ready", "full", "accept"),
+                  "r": ("en", "ready", "empty", "accept", "valid")}
+        for event in events:
+            if not isinstance(event, dict) or event.get("d") not in fields or type(event.get("t")) is not int or event["t"] < 0:
+                self._add("unknown", "REQ-AF-005", "invalid trace event", None)
+                return self.findings
+            d, t = event["d"], event["t"]
+            numeric = ("data", "gray") if d == "w" else ("rdata", "gray") if d == "r" else ()
+            if (previous is not None and t < previous or
+                    any(type(event.get(k)) is not int or event[k] not in (0, 1) for k in fields[d]) or
+                    any(type(event.get(k)) is not int or event[k] < 0 for k in numeric) or
+                    ("peerReady" in event and (type(event["peerReady"]) is not int or event["peerReady"] not in (0, 1)))):
+                self._add("unknown", "REQ-AF-005", "invalid or unordered trace sample", t)
+                return self.findings
+            previous = t
+        if events and not (events[0]["d"] == "x" and events[0]["level"] == 0):
+            self._add("unknown", "REQ-AF-006", "initial reset not observed", events[0]["t"])
         i = 0
         while i < len(events):
             j = i
             while j < len(events) and events[j]["t"] == events[i]["t"]:
                 j += 1
             group = events[i:j]
+            if any(sum(e["d"] == d for e in group) > 1 for d in ("w", "r", "x")):
+                self._add("environment_violation", "REQ-AF-005", "duplicate domain edge at the same tick", group[0]["t"])
+                i = j
+                continue
             resets = [e for e in group if e["d"] == "x"]
             if resets and len(group) > 1:
                 self._add("environment_violation", "REQ-AF-006",
@@ -106,6 +129,8 @@ class Oracle:
             c["full_write_attempts"] += 1
 
     def _write(self, e, t, pre_len, pre_nw, both_ready):
+        if e["en"] and e.get("peerReady") == 0 and not e.get("probe"):
+            self._add("environment_violation", "REQ-AF-006", "wr_en before read domain ready", t)
         if self.in_reset and (e["ready"] or e["accept"]):
             self._add("fail", "REQ-AF-006", "write ready/accept during reset", t)
         if e["en"] and not e["ready"] and not e.get("probe"):
@@ -125,6 +150,8 @@ class Oracle:
                       f"write gray {e['gray']} != gray({pre_nw % MOD})", t)
 
     def _read(self, e, t, pre_len, pre_head, pre_nr):
+        if e["en"] and e.get("peerReady") == 0 and not e.get("probe"):
+            self._add("environment_violation", "REQ-AF-006", "rd_en before write domain ready", t)
         if self.in_reset and (e["ready"] or e["accept"]):
             self._add("fail", "REQ-AF-006", "read ready/accept during reset", t)
         if e["en"] and not e["ready"] and not e.get("probe"):
@@ -166,7 +193,7 @@ class Oracle:
         unk = [f for f in self.findings if f[0] == "unknown"]
         if bad:
             return "fail"
-        return "unknown" if (unk or env) else "pass"
+        return "unknown" if (unk or env or not (self.checked["FW"] or self.checked["FR"])) else "pass"
 
 
 # ---------------- reference DUT (spec-derived behavioural model) ----------------
@@ -252,7 +279,7 @@ def simulate(stim, fault=None):
                     else int(en and not full)
                 data = (t * 7 + k) & 0xFFFFFFFF
                 events.append({"t": t, "d": "w", "en": int(en), "data": data, "ready": ready,
-                               "full": full, "accept": acc, "gray": pre["wgray"],
+                               "peerReady": pre["rrs"][1], "full": full, "accept": acc, "gray": pre["wgray"],
                                "probe": int(probe and not env_go)})
                 wacc = acc
                 wdata = data
@@ -262,7 +289,7 @@ def simulate(stim, fault=None):
                 empty = 0 if fault == "no_empty" else int(pre["rgray"] == pre["rq"][1])
                 acc = int(ready and en and not empty)
                 events.append({"t": t, "d": "r", "en": int(en), "ready": ready, "empty": empty,
-                               "accept": acc, "valid": pre["valid"], "rdata": pre["rdata"],
+                               "peerReady": pre["wrs"][1], "accept": acc, "valid": pre["valid"], "rdata": pre["rdata"],
                                "gray": pre["rgray"], "probe": int(probe and not env_go)})
                 racc = acc
         if pre["wrs"][1] and pre["rrs"][1]:
@@ -302,7 +329,7 @@ def scenarios():
     def burst(lo, hi):
         return lambda k, t: lo <= k < hi
 
-    base = dict(woff=1, roff=2, horizon=900)
+    base = dict(woff=1, roff=2, horizon=900, resets=[(0.5, 10.5)])
     return {
         "VP-AF-01 write fast, read slow": dict(base, wperiod=5, rperiod=13,
                                               wen=_always(1), ren=_always(1)),
