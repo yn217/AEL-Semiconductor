@@ -1,4 +1,4 @@
-:root{color-scheme:dark;--bg:#090f18;--panel:#101925;--bar:#172433;--line:#29394b;--text:#e1ebf5;--dim:#9bafc3;--a:#5cdeeb;--b:#bba6ff;--c:#6be2b0;--warn:#ffc671}
+:root{color-scheme:dark;--bg:#090f18;--panel:#101925;--bar:#172433;--line:#29394b;--text:#e1ebf5;--dim:#9bafc3;--a:#5cdeeb;--b:#bba6ff;--c:#6be2b0;--warn:#ffc671;--diff-added:#1c382f;--diff-removed:#3a242e}
 #ai-review-dock{background:var(--panel);border-top:1px solid var(--line);min-height:0;overflow:auto;flex:0 0 min(var(--ai-dock-size,240px),45vh);padding:6px 12px}
 #ai-review-dock[hidden]{display:none}
 #ai-review-dock[data-placement=right]:not(.maximized){flex:0 0 max(240px,var(--ai-dock-size,280px));border-left:1px solid var(--line);border-top:0;max-width:480px}
@@ -32,7 +32,7 @@
 #context-inspector [aria-current=true]{border-color:var(--a);color:var(--a)}
 #context-inspector nav{margin:8px 0;padding:4px;flex-wrap:wrap;background:var(--bar)}
 @media(max-width:1499px){#context-inspector{position:fixed;z-index:8;right:8px;top:110px;bottom:38px;width:min(280px,85vw);border:1px solid var(--line);border-radius:6px;box-shadow:0 8px 28px #0005}}
-.light{color-scheme:light;--bg:#edf2f6;--panel:#ffffff;--bar:#f5f8fb;--line:#cad6e0;--text:#182738;--dim:#506379;--a:#007488;--b:#6543b2;--c:#08744d;--warn:#945600}
+.light{color-scheme:light;--bg:#edf2f6;--panel:#ffffff;--bar:#f5f8fb;--line:#cad6e0;--text:#182738;--dim:#506379;--a:#007488;--b:#6543b2;--c:#08744d;--warn:#945600;--diff-added:#e4f4eb;--diff-removed:#fbe8e8}
 *{box-sizing:border-box}
 .link-overlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:hidden}
 .link-overlay path{fill:none;stroke:var(--a);stroke-width:1.5;opacity:.7}
@@ -237,8 +237,8 @@ article button,#links button{font:12px Consolas,monospace;margin:3px 3px 3px 0}
 .impact-evidence-review fieldset{min-width:0;border:1px solid var(--line)}
 .impact-evidence-review pre{max-height:18em;overflow:auto}
 .permission-revoked{max-width:42rem;margin:12vh auto;padding:2rem;background:var(--panel);border:1px solid var(--line);border-radius:8px}
-.diff-cell.removed{background:color-mix(in srgb,#d34c4c 20%,var(--panel))}
-.diff-cell.added{background:color-mix(in srgb,#27a96c 20%,var(--panel))}
+.diff-cell.removed{background:var(--diff-removed)}
+.diff-cell.added{background:var(--diff-added)}
 .interface-card{border-bottom:1px solid var(--line)}
 .interface-card summary{display:flex;align-items:center;gap:10px;padding:6px 10px;cursor:pointer;list-style:none}
 .interface-card summary::-webkit-details-marker{display:none}
