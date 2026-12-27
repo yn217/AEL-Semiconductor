@@ -45,6 +45,17 @@ def main():
                         gap_id = item.get_attribute('data-gap-id')
                         item.focus()
                         page.keyboard.press('Enter')
+                        detail = dialog.locator('[data-detail]')
+                        expect(detail).to_contain_text('未定義の候補')
+                        source = detail.get_by_role('button', name='原文へ').first
+                        source.focus()
+                        page.keyboard.press('Enter')
+                        expect(dialog).to_be_hidden()
+                        if not page.locator('#interaction-preview-open').is_visible():
+                            page.locator('details:has(#interaction-preview-open) > summary').click()
+                        page.locator('#interaction-preview-open').focus()
+                        page.keyboard.press('Enter')
+                        expect(item).to_be_focused(timeout=30000)
                         dialog.get_by_role('button', name='手動レビュー').first.focus()
                         page.keyboard.press('Enter')
                         detail = dialog.locator('[data-detail]')

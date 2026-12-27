@@ -504,7 +504,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
   function conflictCompare(gap){
     const panel=el('detail');panel.replaceChildren()
     panel.append(node('h3',gap.caseRefs[0]+' · 競合する期待'))
-    panel.append(node('p','優先順位の根拠がないため、どちらの期待も採用しません。決定は仕様作成者の判断です（'+(gap.priorityBasis?'根拠あり':'優先順位の根拠: 未記録')+'）。'))
+    panel.append(node('p','期待は自動採用しません。仕様作成者が優先順位の根拠を確認してください（'+(gap.priorityBasis?'根拠あり':'優先順位の根拠: 未記録')+'）。'))
     if(!gap.expectations||!gap.expectations.length){panel.append(node('p','比較できる期待がありません。'));return}
     const table=node('table',''), head=node('tr','')
     for(const e of gap.expectations)head.append(node('th',e.id))
