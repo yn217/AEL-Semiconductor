@@ -91,31 +91,21 @@ def _check_line(model, inv, line, rows):
             return _one(inv, UNKNOWN, lineRef=line, reason="permission unknown")
         return _one(inv, PASS, lineRef=line)
     if kind == "single_owner":
-        owners = sorted({owner for r in rows if (owner := _owner_ref(r)) is not None})
+        if any("owner" not in r or r["owner"] == "unknown" for r in rows):
+            return _one(inv, UNKNOWN, lineRef=line, reason="owner unknown")
+        owners = sorted({r["owner"] for r in rows if r["owner"] is not None})
         if len(owners) >= 2:
             return _one(inv, VIOLATION, lineRef=line, agents=owners)
-        if any(r.get("owner") is None or r.get("owner") == "unknown" for r in rows):
-            return _one(inv, UNKNOWN, lineRef=line, reason="owner unknown")
         return _one(inv, PASS, lineRef=line)
     if any(type(r.get("dirty")) is not bool for r in rows):
         return _one(inv, UNKNOWN, lineRef=line, reason="dirty unknown")
-    dirty_nonowner = [r.get("agentRef") for r in rows if r["dirty"] and
-                      (r.get("owner") is False or (_owner_ref(r) is not None and _owner_ref(r) != r.get("agentRef")))]
-    if dirty_nonowner:
-        return _one(inv, VIOLATION, lineRef=line, agents=dirty_nonowner)
-    if any(r["dirty"] and (r.get("owner") is None or r.get("owner") == "unknown") for r in rows):
+    dirty_rows = [r for r in rows if r["dirty"]]
+    if any(r.get("owner") == "unknown" or "owner" not in r for r in dirty_rows):
         return _one(inv, UNKNOWN, lineRef=line, reason="owner unknown")
+    not_owner = [r["agentRef"] for r in dirty_rows if r["owner"] != r.get("agentRef")]
+    if not_owner:
+        return _one(inv, VIOLATION, lineRef=line, agents=not_owner)
     return _one(inv, PASS, lineRef=line)
-
-
-def _owner_ref(row):
-    """Candidate records name the owner agent; older analysis inputs use a per-row boolean."""
-    owner = row.get("owner")
-    if owner is True:
-        return row.get("agentRef")
-    if isinstance(owner, str) and owner and owner != "unknown":
-        return owner
-    return None
 
 
 def check_operation(model, op, state_ref=None):
@@ -129,9 +119,9 @@ def check_operation(model, op, state_ref=None):
             findings.append(dict(code="TRANSITION_UNDEFINED", status=UNDEFINED, state=state_ref, **label))
         elif len({t.get("to") for t in match}) > 1:
             findings.append(dict(code="TRANSITION_AMBIGUOUS", status=UNKNOWN, state=state_ref, **label))
-    if op.get("kind") in ("snoop", "refill", "evict") and not _present(op.get("dataSourceRule")):
+    if op.get("kind") in ("snoop", "refill", "evict") and op.get("dataSourceRule") in (None, "unknown"):
         findings.append(dict(code="DATA_SOURCE_UNKNOWN", status=UNKNOWN, **label))
-    if op.get("permissionEffects") is None:
+    if op.get("permissionEffects") in (None, "unknown"):
         findings.append(dict(code="PERMISSION_EFFECT_UNKNOWN", status=UNKNOWN, **label))
     return findings
 
@@ -147,7 +137,7 @@ def check_line_declarations(model, line_states):
         if transient is None or transient == "unknown":
             findings.append(dict(code="TRANSIENT_UNKNOWN", status=UNKNOWN, **label))
         elif transient:
-            if declared_transient is None:
+            if declared_transient in (None, "unknown"):
                 findings.append(dict(code="TRANSIENT_NOT_DECLARED_BY_MODEL", status=UNKNOWN, **label))
             else:
                 bad = [t for t in transient if t not in declared_transient]
@@ -173,9 +163,9 @@ def check_snoop_response(model, op):
     label = dict(kind="snoop", lineRef=op.get("lineRef"), phase=op.get("phase"))
     declared = model.get("snoopResponses")
     resp = op.get("snoopResponse")
-    if declared is None:
+    if declared in (None, "unknown"):
         return [dict(code="SNOOP_RESPONSES_NOT_DECLARED", status=UNKNOWN, **label)]
-    if not _present(resp):
+    if resp in (None, "unknown"):
         return [dict(code="SNOOP_RESPONSE_UNKNOWN", status=UNKNOWN, **label)]
     if resp not in declared:
         return [dict(code="SNOOP_RESPONSE_UNDEFINED", status=UNDEFINED, response=resp, **label)]
@@ -202,9 +192,9 @@ def check_barrier(barrier):
     label = _label(barrier)
     if barrier.get("kind") not in BARRIER_KINDS:
         findings.append(dict(code="BARRIER_KIND_UNKNOWN", status=UNKNOWN, **label))
-    if not barrier.get("targets"):
+    if barrier.get("targets") in (None, [], "unknown"):
         findings.append(dict(code="BARRIER_TARGET_UNKNOWN", status=UNKNOWN, **label))
-    if not _present(barrier.get("observationOrder")):
+    if barrier.get("observationOrder") in (None, "unknown"):
         findings.append(dict(code="BARRIER_OBSERVATION_UNKNOWN", status=UNKNOWN, **label))
     return findings
 
@@ -239,3 +229,16 @@ def analyze(model, line_states=(), operations=(), litmus=None, outcomes=()):
         ordering = dict(status=None, barriers=[f for b in litmus.get("barriers", []) for f in check_barrier(b)],
                         outcomes=[dict(outcome=o, **judge_outcome(litmus, o)) for o in outcomes])
     return dict(lineCoherence=line, memoryOrdering=ordering)
+
+
+def analyze_candidate(doc):
+    """Judge a validated 9.1 candidate per model; records of other models are not judged against it."""
+    models = []
+    for model in doc.get("models", []):
+        agents = set(model["agentRefs"])
+        lines = [r for r in doc.get("lineStates", []) if r["agentRef"] in agents]
+        ops = [r for r in doc.get("operations", []) if r["requesterRef"] in agents]
+        models.append(dict(modelId=model["id"], analysis=analyze(model, lines, ops)))
+    litmus = [dict(litmusId=lit["id"], barriers=[f for b in lit["barriers"] for f in check_barrier(b)])
+              for lit in doc.get("litmus", [])]
+    return dict(models=models, litmus=litmus)

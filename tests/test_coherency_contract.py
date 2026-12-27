@@ -66,11 +66,13 @@ class Coherency(unittest.TestCase):
     def test_owner_and_dirty_invariants(self):
         m = dict(MODEL, invariants=[dict(id="O", kind="single_owner", adopted=True),
                                     dict(id="D", kind="dirty_requires_owner", adopted=True)])
-        rows = [dict(lineRef="L", agentRef="a", owner=True, dirty=True), dict(lineRef="L", agentRef="b", owner=True, dirty=False)]
+        rows = [dict(lineRef="L", agentRef="a", owner="a", dirty=True), dict(lineRef="L", agentRef="b", owner="b", dirty=False)]
         self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "violation", "D": "pass"})
-        rows = [dict(lineRef="L", agentRef="a", owner=False, dirty=True)]
+        rows = [dict(lineRef="L", agentRef="a", owner=None, dirty=True)]
         self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "pass", "D": "violation"})
-        rows = [dict(lineRef="L", agentRef="a", owner=None, dirty=None)]
+        rows = [dict(lineRef="L", agentRef="a", owner=None, dirty=False)]
+        self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "pass", "D": "pass"})
+        rows = [dict(lineRef="L", agentRef="a", owner="unknown", dirty="unknown")]
         self.assertEqual(by_inv(coh.check_invariants(m, rows)), {"O": "unknown", "D": "unknown"})
 
     def test_d02_undefined_transition_not_completed(self):
