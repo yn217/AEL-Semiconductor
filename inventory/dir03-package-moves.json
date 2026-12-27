@@ -147,6 +147,20 @@
   {"old_path": "arbitration_exploration.py", "new_path": "src/sael/analysis/arbitration_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "interrupt_exploration.py", "new_path": "src/sael/analysis/interrupt_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
   {"old_path": "memory_exploration.py", "new_path": "src/sael/analysis/memory_exploration.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"}
+,
+  {"old_path": "decision_diff.py", "new_path": "src/sael/combination/decision_diff.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "condition_combination.py", "new_path": "src/sael/combination/condition_combination.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "condition_matrix.py", "new_path": "src/sael/combination/condition_matrix.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "partition_drafts.py", "new_path": "src/sael/combination/partition_drafts.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "partition_frontier.py", "new_path": "src/sael/combination/partition_frontier.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "partition_space.py", "new_path": "src/sael/combination/partition_space.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "integer_partitions.py", "new_path": "src/sael/combination/integer_partitions.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "interaction_cases.py", "new_path": "src/sael/combination/interaction_cases.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "interaction_drafts.py", "new_path": "src/sael/combination/interaction_drafts.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "interaction_preview.py", "new_path": "src/sael/combination/interaction_preview.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "interaction_record.py", "new_path": "src/sael/combination/interaction_record.py", "old_path_now": "compat-wrapper", "subpackage": "combination"},
+  {"old_path": "decision_case_review.py", "new_path": "src/sael/review/decision_case_review.py", "old_path_now": "compat-wrapper", "subpackage": "review"},
+  {"old_path": "decision_rule_review.py", "new_path": "src/sael/review/decision_rule_review.py", "old_path_now": "compat-wrapper", "subpackage": "review"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
