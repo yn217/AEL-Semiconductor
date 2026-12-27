@@ -6,7 +6,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-from pattern_reduction_run import evaluate, save_run, load_run
+from pattern_reduction_run import _sha, evaluate, rerun_matches, save_run, load_run
 
 
 def pattern(pid, covers, cost=1):
@@ -127,6 +127,27 @@ class AbnormalRunTest(unittest.TestCase):
                 json.dump(record, f)
             with self.assertRaises(ValueError):
                 load_run(path)
+
+
+class ReproduceTest(unittest.TestCase):
+    def test_saved_run_stores_input_and_reproduces(self):
+        with tempfile.TemporaryDirectory() as d:
+            record = evaluate(job(snapshotId="snap-1", profileId="prof-1"))
+            self.assertEqual(record["input"]["runId"], "run-1")
+            self.assertEqual((record["snapshotId"], record["profileId"]), ("snap-1", "prof-1"))
+            self.assertTrue(rerun_matches(save_run(record, d)))
+
+    def test_altered_input_with_recomputed_digest_does_not_reproduce(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = save_run(evaluate(job()), d)
+            with open(path, encoding="utf-8") as f:
+                record = json.load(f)
+            record["input"]["patterns"][0]["covers"] = ["o1"]
+            body = {k: v for k, v in record.items() if k != "recordDigest"}
+            record["recordDigest"] = _sha(body)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(record, f)
+            self.assertFalse(rerun_matches(path))
 
 
 if __name__ == "__main__":

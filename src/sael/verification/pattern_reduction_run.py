@@ -50,7 +50,8 @@ def evaluate(job):
     if not isinstance(run_id, str) or not RUN_ID_PATTERN.match(run_id):
         raise ValueError("runId must be 1-64 characters of [A-Za-z0-9_-]")
     scope = job.get("scopeDigest")
-    base = dict(schema=RUN_SCHEMA, runId=run_id, scopeDigest=scope, inputDigest=_sha(job),
+    base = dict(schema=RUN_SCHEMA, runId=run_id, scopeDigest=scope, inputDigest=_sha(job), input=job,
+                snapshotId=job.get("snapshotId"), profileId=job.get("profileId"),
                 engineVersions=dict(patternReduction=PATTERN_REDUCTION_VERSION,
                                     gapRefutation=REFUTATION_ENGINE_VERSION),
                 limitations=list(LIMITATIONS), reproduce=REPRODUCE)
@@ -123,3 +124,11 @@ def load_run(path):
     if record.get("recordDigest") != _sha(body):
         raise ValueError("record digest mismatch: " + path)
     return record
+
+
+def rerun_matches(path):
+    """Re-evaluate the stored input and report whether the saved result is reproduced."""
+    stored = load_run(path)
+    body = {k: v for k, v in stored.items() if k != "recordDigest"}
+    fresh = json.loads(json.dumps(evaluate(stored["input"]), ensure_ascii=False))
+    return fresh == json.loads(json.dumps(body, ensure_ascii=False))
