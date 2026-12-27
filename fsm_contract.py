@@ -111,16 +111,10 @@ def check_guards(fsm):
                 holes += 1
         for ids, examples in sorted(overlaps.items()):
             moves = [t for t in fsm['transitions'] if t['id'] in ids]
-            prios = [m.get('priority') for m in moves]
-            ranked = all(_is_int(p) for p in prios) and len(set(prios)) == len(prios) and all(m.get('priorityAnchors') for m in moves)
             scope = dict(state=state, transitions=list(ids), example=examples[0], count=len(examples))
-            if ranked:
-                diags.append(_d('guard_overlap_ordered', 'info', dict(scope, winner=min(moves, key=lambda m: m['priority'])['id']),
-                                'simultaneous guards ordered by a sourced priority', [a for m in moves for a in m['priorityAnchors']]))
-            else:
-                diags.append(_d('guard_overlap_unresolved', 'error', scope,
-                                'guards hold together and no sourced priority orders them; no winner is chosen',
-                                [a for m in moves for a in m.get('sourceAnchors') or []]))
+            diags.append(_d('guard_overlap_unresolved', 'error', scope,
+                            'guards hold together; the spec states no priority direction, so no winner is chosen',
+                            [a for m in moves for a in m.get('sourceAnchors') or []]))
         if holes:
             if hold == 'implicit_hold':
                 diags.append(_d('guard_hole_held_by_rule', 'info', dict(state=state, count=holes), 'uncovered conditions keep the state by stated rule'))
@@ -164,8 +158,11 @@ def check_illegal_encodings(fsm):
     scope = dict(unused=unused) if unused is not None else dict(unusedRanges=ranges, unusedCount=limit - len(set(enc)))
     policy = fsm.get('illegalStatePolicy')
     if isinstance(policy, dict) and policy.get('recoverTo') in [s['id'] for s in fsm.get('states', [])]:
-        return [_d('illegal_recovery_stated', 'info', dict(scope, recoverTo=policy['recoverTo']),
-                   'recovery from unused encodings is an expectation of its own', policy.get('anchors'))]
+        if policy.get('anchors'):
+            return [_d('illegal_recovery_stated', 'info', dict(scope, recoverTo=policy['recoverTo']),
+                       'recovery from unused encodings is an expectation of its own', policy['anchors'])]
+        return [_d('illegal_recovery_unanchored', 'unknown', scope,
+                   'recovery is named but has no source anchor; it is not taken as a stated rule')]
     return [_d('illegal_recovery_undefined', 'unknown', scope, 'unused encodings exist and recovery is not stated')]
 
 

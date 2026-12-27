@@ -22,7 +22,8 @@ def state(rid, value=None):
 
 def move(rid, src, dst, priority=None, guard=None):
     return rec(rid, "Transition", fromRef=src, toRef=dst, guardRef=guard or {"status": "unknown"},
-               priority={"status": "unknown"} if priority is None else {"status": "defined", "value": priority})
+               priority={"status": "unknown"} if priority is None else {"status": "defined", "value": priority},
+               priorityAnchors=[] if priority is None else ["ANC-2"])
 
 
 def fsm(reset="S-IDLE", **over):
@@ -60,6 +61,20 @@ class ReadViewTests(unittest.TestCase):
         records[3], records[4] = move("T-A", "S-IDLE", "S-RUN", 0), move("T-B", "S-IDLE", "S-RUN", 1)
         entry = fv.read_view(S, P, records)["fsms"][0]
         self.assertEqual(entry["coreDiagnostics"]["priority-missing"]["state"], "ok")
+
+    def test_priority_without_anchor_is_not_shown_as_ok(self):
+        records = good()
+        records[3], records[4] = move("T-A", "S-IDLE", "S-RUN", 0), move("T-B", "S-IDLE", "S-RUN", 1)
+        records[3]["priorityAnchors"] = []
+        entry = fv.read_view(S, P, records)["fsms"][0]
+        self.assertIsNone(entry["fsm"]["transitions"][0]["priority"])
+        self.assertEqual(entry["coreDiagnostics"]["priority-missing"], dict(state="issue", refs=["T-A"]))
+
+    def test_equal_priority_values_are_unresolved(self):
+        records = good()
+        records[3], records[4] = move("T-A", "S-IDLE", "S-RUN", 0), move("T-B", "S-IDLE", "S-RUN", 0)
+        entry = fv.read_view(S, P, records)["fsms"][0]
+        self.assertEqual(entry["coreDiagnostics"]["priority-missing"], dict(state="issue", refs=["T-A", "T-B"]))
 
     def test_reset_unknown_leaves_initial_unresolved(self):
         records = good()

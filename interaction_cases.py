@@ -216,7 +216,7 @@ def numeric_interaction_candidates(table_id, candidates, profile_id, spec_versio
     return numeric_candidate_rows(table_id, profile_id, registered)
 
 
-def register_fsm_candidates(targets, profile_id, snapshot_id=None):
+def register_fsm_candidates(targets, profile_id, snapshot_id=None, guard_payloads=None):
     """Register doc 41 s9.3 FSM exploration targets as 33-35 combination candidates for one profile/snapshot.
 
     Targets bound to another profile/snapshot come back as `rejected` with a reason. Targets without a 09
@@ -240,7 +240,8 @@ def register_fsm_candidates(targets, profile_id, snapshot_id=None):
             id=t["id"], source="fsm_contract", kind=t["kind"], profileId=profile_id, scope=t["scope"],
             axisValues=dict(t["axisValues"]), explorationState=t["status"], reason=t.get("gap"),
             exclusion=t.get("exclusion"), reviewState="candidate", obligationRefs=list(t["obligationRefs"]),
-            unknownChannels=sorted(k for k, v in t["aspects"].items() if v["expected"] == "unknown")))
+            unknownChannels=sorted(k for k, v in t["aspects"].items() if v["expected"] == "unknown"),
+            guardPayloads=None if guard_payloads is None else guard_payloads.get(t["scope"]["state"], [])))
     return dict(registered=sorted(registered, key=lambda r: r["id"]), rejected=sorted(rejected, key=lambda r: r["id"]),
                 behaviorVerified=False)
 

@@ -530,20 +530,34 @@ def check_fsm_records(records):
                 emit("FSM-REF", fid, "illegalStatePolicy stateRef is only valid for recover_to_state")
 
         outgoing = {}
+        broken = len(states) != len(fsm["stateRefs"])
         for tid in fsm["transitionRefs"]:
             tr = ref(fsm, tid, "Transition", "transitionRef")
             if not tr:
+                broken = True
                 continue
             if owned_transitions.setdefault(tid, fid) != fid:
                 emit("FSM-REF", tid, "Transition is shared by FSMs " + owned_transitions[tid] + " and " + fid)
             for side in ("fromRef", "toRef"):
                 if tr[side] not in state_ids:
                     emit("FSM-REF", tid, side + " is not one of the FSM stateRefs: " + tr[side])
+                    broken = True
             if tr["priority"]["status"] == "defined" and not tr["priorityAnchors"]:
                 emit("FSM-PRI", tid, "Defined priority needs priorityAnchors; priority is not inferred")
             if tr["priority"]["status"] == "unknown" and tr["priorityAnchors"]:
                 emit("FSM-PRI", tid, "priorityAnchors given while priority is unknown")
             outgoing.setdefault(tr["fromRef"], []).append(tr)
+
+        if reset["status"] == "defined" and reset["stateRef"] in state_ids and not broken:
+            reached, todo = {reset["stateRef"]}, [reset["stateRef"]]
+            while todo:
+                for tr in outgoing.get(todo.pop(), []):
+                    if tr["toRef"] not in reached:
+                        reached.add(tr["toRef"])
+                        todo.append(tr["toRef"])
+            for sid in fsm["stateRefs"]:
+                if sid not in reached:
+                    emit("FSM-REACH", sid, "No transition path from the reset state; guards are not judged")
 
         priority = {}
         for sid in fsm["stateRefs"]:

@@ -132,6 +132,13 @@ class ExploreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             register_fsm_candidates(r['targets'] * 2, 'p')
 
+    def test_pre_state_guards_are_handed_to_registration(self):
+        r = explore_fsm(dict(FSM, profileId='p'))
+        registered = register_fsm_candidates(r['targets'], 'p', guard_payloads=r['guardPayloads'])['registered']
+        idle = next(x for x in registered if x['scope'].get('state') == 'IDLE')
+        self.assertEqual([p['transition'] for p in idle['guardPayloads']], [p['transition'] for p in r['guardPayloads']['IDLE']])
+        self.assertIsNone(register_fsm_candidates(r['targets'], 'p')['registered'][0]['guardPayloads'])
+
     def test_mapping_to_09_obligations(self):
         r = explore_fsm(dict(FSM, profileId='p'))
         reg = register_fsm_candidates(r['targets'], 'p')['registered']
