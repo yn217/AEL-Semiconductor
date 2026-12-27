@@ -4,6 +4,10 @@ import {setupCombinationNavigation,takeCombinationResume} from '../../state/comb
 const stateLabels={defined:'記述あり',undefined:'未定義',unknown:'未判定',conflict:'競合',needs_review:'要レビュー'}
 const gapLabels={spec_missing:'仕様欠落',evidence_unconfirmed:'根拠未確認',conflict:'競合'}
 export function gapLabel(cell){return cell.gapKind?gapLabels[cell.gapKind]||cell.gapKind:null}
+export function rulePriorityLabel(rule){
+  return rule.priority===null||rule.priority===undefined?'優先順位なし':
+    '優先順位 '+rule.priority+(rule.priorityAnchorRefs?.length?'':' · 根拠未確認')
+}
 export function rowStateText(row,states=[...new Set(row.cells.map(cell=>cell.specificationState))]){
   const parts=[]
   if(row.applicability==='excluded')parts.push('承認済み対象外')
@@ -440,6 +444,15 @@ export function setupDecisionPreview(button,{request,snapshot}){
   let compareTicket=0
   compareDialog.addEventListener('close',()=>compareTicket++)
   compareDialog.querySelector('[data-close]').onclick=()=>compareDialog.close()
+  function jumpFromRule(anchor){
+    if(!anchor?.artifact||!anchor?.span||evidenceJumpBlock(lastData,snapshot))return
+    button.dataset.resumeCombination='1'
+    compareDialog.close();ruleDialog.close();dialog.close()
+    window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
+      artifact:anchor.artifact,span:anchor.span,search:true,
+      sourceContext:{snapshotId:lastData.snapshotId,profileId:lastData.profileId,projectId:snapshot.projectId}
+    }}))
+  }
   async function compareRules(ids){
     const ticket=++compareTicket, cards=compareDialog.querySelector('[data-cards]')
     const status=compareDialog.querySelector('[data-status]')
@@ -455,17 +468,24 @@ export function setupDecisionPreview(button,{request,snapshot}){
         if(ticket!==compareTicket||!compareDialog.open)return
         if(ctx.snapshotId!==snapshot.snapshotId||ctx.previewDigest!==digest)throw Error('候補の版が変わりました。')
         const card=document.createElement('section'), heading=document.createElement('strong')
-        heading.textContent=id+' · 優先順位 '+(ctx.rule.priority??'未定義');card.append(heading)
+        heading.textContent=id+' · '+rulePriorityLabel(ctx.rule);card.append(heading)
         const value=document.createElement('pre');value.textContent=JSON.stringify(ctx.rule.expectations,null,2);card.append(value)
         for(const [anchorId,anchor] of Object.entries(ctx.anchors)){
-          const label=document.createElement('small');label.textContent=anchorId;card.append(label)
+          const label=document.createElement('button');label.type='button';label.textContent=anchorId+' · 原文へ'
+          label.disabled=!anchor.artifact||!anchor.span||!!evidenceJumpBlock(lastData,snapshot)
+          label.onclick=()=>jumpFromRule(anchor);card.append(label)
           if(anchor.excerpt!==undefined){const pre=document.createElement('pre');pre.textContent=anchor.excerpt;card.append(pre)}
+        }
+        if(ctx.unresolved.length){
+          const missing=document.createElement('p')
+          missing.textContent='根拠未解決 · '+ctx.unresolved.join(', ');card.append(missing)
         }
         const review=document.createElement('button');review.textContent='規則をレビュー'
         review.onclick=()=>{compareDialog.close();openRuleReview(id)};card.append(review);cards.append(card)
       }catch(error){if(ticket!==compareTicket)return;status.textContent=id+' · '+error.message;return}
     }
-    status.textContent=ids.length>8?'先頭8件を表示しています。':'規則と根拠を比較してください。'
+    status.textContent=(ids.length>8?'先頭8件を表示しています。':'')+
+      '規則と優先順位の根拠を比較してください。根拠のない順位では競合を解消しません。'
   }
   const ruleEl=name=>ruleDialog.querySelector('[data-'+name+']')
   let ruleContext=null,ruleTicket=0
@@ -492,11 +512,8 @@ export function setupDecisionPreview(button,{request,snapshot}){
       for(const [id,anchor] of Object.entries(ctx.anchors)){
         const item=document.createElement('div')
         const b=document.createElement('button');b.textContent=id+' · 原文へ'
-        b.onclick=()=>{
-          ruleDialog.close();dialog.close()
-          window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
-            artifact:anchor.artifact,span:anchor.span,search:true}}))
-        }
+        b.disabled=!anchor.artifact||!anchor.span||!!evidenceJumpBlock(lastData,snapshot)
+        b.onclick=()=>jumpFromRule(anchor)
         item.append(b)
         if(anchor.excerpt!==undefined){
           const pre=document.createElement('pre');pre.textContent=anchor.excerpt;item.append(pre)
