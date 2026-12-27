@@ -8,7 +8,7 @@ from model_loader import safe_path
 from preview_file import read_preview
 from interaction_cases import (validate_interaction, interaction_diagnostics, sequence_diagnostics,
                                occurrence_labels, resource_pair_state, transaction_label, opc_diagnostics,
-                               OPC_NOT_DERIVED)
+                               classify_interaction_pairs, OPC_NOT_DERIVED)
 from combination_preview import related_links, related_patterns, related_execution_evidence
 from gap_review import GapConflict, candidate_id
 
@@ -64,6 +64,10 @@ def resource_relation_window(relations, index, labels):
                         seen.add(other)
                         pending.append(other)
     return [relations[i] for i in sorted(selected)]
+
+
+def _cross_domain(steps):
+    return len({step['domainRef'] for step in steps}) > 1
 
 
 def _case_index(case):
@@ -129,8 +133,6 @@ def _compile(raw):
         if case['id'] in cases:
             raise ValueError('Duplicate interaction case')
         validate_interaction(case, data['operations'])
-        if len({step['domainRef'] for step in case['steps']}) != 1:
-            raise ValueError('Preview requires a single clock domain per case')
         steps = {s['id'] for s in case['steps']}
         for expectation in case['expectations']:
             if expectation['phase'] not in ('pre', 'sample', 'post') or expectation['stepRef'] not in steps:
@@ -432,7 +434,7 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
             gaps, ids, _ = _gap_index(model, cases, pairs, preview_digest)
         ids = select(ids)
         return dict(common, total=len(ids), next=start+size if start+size < len(ids) else None,
-                    cases=[with_state(dict(id=c['id'], title=c['title'],
+                    cases=[with_state(dict(id=c['id'], title=c['title'], crossDomain=_cross_domain(indexes[c['id']][0]),
                                 gaps=list(gaps[c['id']]) if gaps is not None else case_gaps(model, c)))
                            for c in (cases[key] for key in ids[start:start+size])])
     if case_id not in cases:
@@ -460,6 +462,10 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
                            for key in endpoints}
     labels = {label for occurrence in occurrences for label in occurrence_labels(occurrence)}
     resources = resource_relation_window(case['resourceRelations'], resource_index, labels)
+    cross_domain = None
+    if _cross_domain(steps):
+        cross_domain = dict(domains=sorted({s['domainRef'] for s in steps}), expansion='cross_domain_unexpanded',
+                            classification=classify_interaction_pairs(case, data['operations']))
     visible = dict(id=case['id'], title=case['title'], initial=case['initial'], steps=window,
                    occurrences=occurrences, expectations=observations, relations=relations,
                    relatedOccurrences=related_occurrences, resourceRelations=resources)
@@ -469,7 +475,7 @@ def interaction_page(model, *, start=0, size=50, case_id=None, matrix=None, pair
         record = model.records.get(key)
         if record and record['kind'] == 'Anchor' and key in model.resolved and key in model.anchor_spans:
             anchors[key] = dict(artifact=record['artifact'], span=model.anchor_spans[key])
-    return dict(common, case=visible, anchors=anchors, relatedLinks=related_links(model, anchors),
+    return dict(common, case=visible, crossDomain=cross_domain, anchors=anchors, relatedLinks=related_links(model, anchors),
                 relatedPatterns=related_patterns(model, anchors),
                 relatedEvidence=related_execution_evidence(model, anchors),
                 diagnosticObservations=related_observations,

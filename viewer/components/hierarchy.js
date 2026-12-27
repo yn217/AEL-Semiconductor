@@ -41,7 +41,7 @@ export function elaborationNotes(data){
 
 // A stored result is only current for the configuration it was made from. When the configuration digest of a new
 // result differs from the one the reviewer last saw, name the parts that changed instead of silently swapping results.
-const PART_LABEL={tops:'top',defines:'define',parameters:'parameter',includeDirs:'include ディレクトリ',sources:'ソース(filelist)',includes:'include ファイル'}
+const PART_LABEL={profileId:'profile',tops:'top',defines:'define',parameters:'parameter',includeDirs:'include ディレクトリ',languageMode:'言語モード',toolMode:'ツールモード',sources:'ソース(filelist)',includes:'include ファイル'}
 // One remembered result per project and profile, so opening another project is not reported as a configuration change.
 export function elaborationStorageKey(hash){
   const params=new URLSearchParams(String(hash||'').replace(/^#/,''))

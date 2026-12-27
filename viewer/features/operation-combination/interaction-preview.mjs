@@ -90,6 +90,7 @@ function interactionCsvRow(row,includeStatus){
     ...(includeStatus?[row.status?.specification??'',row.status?.plan??'',row.status?.execution??'']:[])]
     .map(formatDecisionCsvCell).join(',')
 }
+export function crossDomainMarker(c){return c.crossDomain?' · 別domain・時刻未展開':''}
 export function interactionExport(cases,kind,gapsOnly,truncated=false,includeStatus=false){
   const rows=cases.map(c=>interactionExportRow(c,includeStatus))
   if(kind==='json')return JSON.stringify({gapsOnly,verified:false,truncated,count:rows.length,cases:rows},null,2)+'\n'
@@ -497,7 +498,7 @@ export function setupInteractionPreview(button,{request,snapshot,artifactCatalog
     try{
       const data=await get({left,right,relation:kind,start:String(start),size:'20',...(gapsOnly?{gaps:'1'}:{}),...executionQuery()},signal)
       const list=el('cases');list.append(node('h3',left+' / '+right+' · '+data.total+' 件'))
-      for(const c of data.cases)list.append(action(c.id+' · '+c.title+(c.pairs&&c.pairs.length?' · '+c.pairs.map(p=>p.id.slice(p.id.indexOf(':')+1)).join(', '):'')+(c.gaps&&c.gaps.length?' · 不足: '+c.gaps.join(', '):'')+caseStatusText(c.status),()=>detail(c.id)))
+      for(const c of data.cases)list.append(action(c.id+' · '+c.title+crossDomainMarker(c)+(c.pairs&&c.pairs.length?' · '+c.pairs.map(p=>p.id.slice(p.id.indexOf(':')+1)).join(', '):'')+(c.gaps&&c.gaps.length?' · 不足: '+c.gaps.join(', '):'')+caseStatusText(c.status),()=>detail(c.id)))
       if(start)list.append(action('前の候補',()=>cases(left,right,Math.max(0,start-20))))
       if(data.next!==null)list.append(action('次の候補',()=>cases(left,right,data.next)))
     }catch(error){fail(error,signal)}

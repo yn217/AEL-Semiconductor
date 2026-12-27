@@ -798,6 +798,7 @@ class State:
         self.task_providers = tuple(getattr(server, "task_providers", ()))
         self.task_adapters = dict(getattr(server, "task_adapters", {}))
         self.ai_work_policy = getattr(server, "ai_work_policy", None)
+        self.send_policy = getattr(server, "send_policy", None)
         # Injected local adapters may wrap non-thread-safe in-process models.
         # Remote HTTP adapters are stateless and can use the bounded worker pool.
         self.local_adapter_locks = {spec.provider_id: threading.Lock()
@@ -1914,9 +1915,12 @@ class State:
     def _snapshot_task_adapter(self, provider_id, snapshot_id):
         import sael.ai.providers as providers
         adapter = self.task_adapters[provider_id]
-        if self.ai_work_policy is not None and isinstance(adapter, providers.ResponsesAdapter):
-            adapter = replace(adapter, ai_policy=self.ai_work_policy,
-                              ai_policy_external_send_enabled=self.external_send_enabled)
+        if isinstance(adapter, providers.ResponsesAdapter):
+            changes = {"send_policy": self.send_policy, "enforce_send_policy": True}
+            if self.ai_work_policy is not None:
+                changes.update(ai_policy=self.ai_work_policy,
+                               ai_policy_external_send_enabled=self.external_send_enabled)
+            adapter = replace(adapter, **changes)
         return SnapshotTaskAdapter(adapter,
                                    lambda: self._require_current_task_snapshot(snapshot_id),
                                    self.task_dispatch_budget, self.ai_work_policy)
@@ -7260,9 +7264,14 @@ class WorkbenchHTTPServer(ThreadingHTTPServer):
 
 
 def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters=None,
-        external_send_enabled=False,provider_config=None,open_browser=False,project_roots=(),ai_work_policy=None):
+        external_send_enabled=False,provider_config=None,open_browser=False,project_roots=(),ai_work_policy=None,
+        send_policy=None):
     if ai_work_policy is None and os.environ.get('SAEL_AI_WORK_POLICY'):
         ai_work_policy = json.loads(Path(os.environ['SAEL_AI_WORK_POLICY']).read_text(encoding='utf-8'))
+    if send_policy is None and os.environ.get('SAEL_SEND_POLICY'):
+        from sael.integration import security_confidentiality
+        send_policy = security_confidentiality.parse_policy(
+            json.loads(Path(os.environ['SAEL_SEND_POLICY']).read_text(encoding='utf-8')))
     if provider_config is not None:
         import sael.ai.providers as providers
         configured_specs, configured_adapters = providers.load_provider_config(provider_config)
@@ -7273,6 +7282,7 @@ def run(project=PROJECT,port=8765,profile=None,*,task_providers=(),task_adapters
         server.task_providers = tuple(task_providers)
         server.task_adapters = dict(task_adapters or {})
         server.ai_work_policy = ai_work_policy
+        server.send_policy = send_policy
         server.external_send_enabled = external_send_enabled is True
         server.state = State(server)
         from sael.project.project_sessions import ProjectSessions

@@ -157,6 +157,19 @@ class ElabD(unittest.TestCase):
         self.assertEqual([(u["kind"], u["name"]) for u in result["unresolved"]], [("package", "pk")])
         self.assertIn("top.u", by_path(result))
 
+    def test_d06_qualified_unresolved_package_is_partial(self):
+        result = elaborate("module top; logic [nopkg::W-1:0] a; nopkg::t b; endmodule\n")
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual([(u["kind"], u["name"]) for u in result["unresolved"]], [("package", "nopkg")] * 2)
+        self.assertEqual(result["errorCount"], 2)
+        self.assertIn("top", by_path(result))
+
+    def test_d06_unresolved_package_in_assign_is_unknown_not_a_crash(self):
+        result = elaborate("module top; wire q; assign q = nopkg::X; endmodule\n")
+        self.assertEqual(result["status"], "partial")
+        processes = by_path(result)["top"]["processes"]
+        self.assertEqual([(p["kind"], p["lhs"]) for p in processes], [("unknown_statement", None)])
+
     def test_d06_fault_resolved_package_is_not_partial(self):
         result = elaborate("package pk; typedef logic [3:0] t; endpackage\n"
                            "module top; import pk::*; t x; endmodule\n")
@@ -209,6 +222,13 @@ class ElabD(unittest.TestCase):
         new = deepcopy(old)
         new["defines"] = {"X": "1"}
         self.assertEqual(elaboration.invalidated_by(stored, new), ["defines"])
+
+    def test_d09_language_and_tool_mode_change_invalidates_old_result(self):
+        old = dict(profile(WIDTH_OK), languageMode="systemverilog", toolMode="generic")
+        stored = dict(configDigest=elaboration.config_digest(old), configParts=elaboration.config_parts(old))
+        self.assertEqual(elaboration.invalidated_by(stored, deepcopy(old)), [])
+        self.assertEqual(elaboration.invalidated_by(stored, dict(old, languageMode="verilog")), ["languageMode"])
+        self.assertEqual(elaboration.invalidated_by(stored, dict(old, toolMode="vendor")), ["toolMode"])
 
     def test_d09_fault_result_without_digest_is_never_current(self):
         self.assertEqual(elaboration.invalidated_by({}, profile(WIDTH_OK)), ["unknown"])

@@ -57,10 +57,19 @@ def merge(gold, candidates, source_text, source_digest):
     return cases
 
 
-def _gold_needles(gold):
+def load_gold(raw):
+    """Accept a GoldSet (contracts/schemas) or the flat measurement form. Returns (flat gold, disagreements)."""
+    if raw.get('kind') != 'GoldSet':
+        return raw, None
+    flat = dict(goldVersion=raw['version'], evidenceClass='goldset:' + raw['split'],
+                cases=q.gold_set_to_measure_cases(raw))
+    return flat, q.disagreement_summary(raw)
+
+
+def _gold_needles(gold, raw):
     ids = [c['id'] for c in gold['cases']]
     keys = [k for c in gold['cases'] for k in c.get('required', []) + c.get('forbidden', [])]
-    return dict(goldIds=sorted(set(ids + keys)), goldDigest=_digest(gold))
+    return dict(goldIds=sorted(set(ids + keys)), goldDigest=_digest(raw))
 
 
 def main(argv=None):
@@ -72,7 +81,8 @@ def main(argv=None):
     ap.add_argument('--manifest', type=Path)
     ap.add_argument('--input-pack', type=Path, help='model input {units:[{unitId,text}]} checked for gold leakage')
     args = ap.parse_args(argv)
-    gold = json.loads(args.gold.read_text(encoding='utf-8'))
+    raw_gold = json.loads(args.gold.read_text(encoding='utf-8'))
+    gold, disagreements = load_gold(raw_gold)
     candidates = json.loads(args.candidates.read_text(encoding='utf-8'))
     source_raw = args.source.read_bytes()
     source_digest = acq.source_digest(source_raw)
@@ -83,14 +93,15 @@ def main(argv=None):
     leak = 'not_checked'
     if args.input_pack:
         pack = json.loads(args.input_pack.read_text(encoding='utf-8'))
-        leak = q.gold_leaks(pack, _gold_needles(gold))
+        leak = q.gold_leaks(pack, _gold_needles(gold, raw_gold))
         if leak['leaked']:
             measured['verdict'] = 'FAIL'
     repro = REPRO % (args.gold, args.candidates, args.source, args.out)
     report = dict(
         goldVersion=gold.get('goldVersion'),
         evidenceClass=evidence,
-        goldDigest=_digest(gold),
+        goldDigest=_digest(raw_gold),
+        disagreements=disagreements or 'not_recorded',
         candidatesDigest=_digest(candidates),
         sourceDigest=source_digest,
         inputLeak=leak,

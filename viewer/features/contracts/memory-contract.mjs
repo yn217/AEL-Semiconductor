@@ -76,7 +76,7 @@ export function renderMemoryContract(root, payload, context, onSelect, log = [],
     }
     for (const ref of stale ? [] : item.anchorRefs || []) {
       for (const target of moveTargets(ref, context.anchors || [], context.links || [])) {
-        const b = el(doc, 'button', {type: 'button', 'data-move': target.kind, 'data-from': ref}, `${ref} → ${target.kind} ${target.file}:${target.line}`)
+        const b = el(doc, 'button', {type: 'button', 'data-move': target.kind, 'data-from': ref, 'data-target': target.id}, `${ref} → ${target.kind} ${target.file}:${target.line}`)
         b.onclick = () => onMove(target)
         box.append(b)
       }

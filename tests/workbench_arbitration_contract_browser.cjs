@@ -41,7 +41,7 @@ async function run(){
       for(const [id,data,ctx] of [['cur',a,{snapshot:'S1',profile:'P1'}],['old',a,{snapshot:'S2',profile:'P1'}],
         ['none',null,{snapshot:'S1',profile:'P1'}],['nopointer',b,{snapshot:'S1',profile:'P1'}]]){
         const host=document.createElement('div');host.id=id;document.body.append(host)
-        m.renderArbitrationContract(host,data,ctx)
+        m.renderArbitrationContract(host,data,{...ctx,onAnchor:id=>{host.dataset.opened=id}})
       }
     },[payload('S1','P1'),(()=>{const p=payload('S1','P1');p.contract.pointerUpdate=null;return p})()])
     assert.equal(await page.locator('#cur').getAttribute('data-state'),'current')
@@ -57,6 +57,9 @@ async function run(){
     assert.equal(await page.locator('#cur [data-role="unknowns"] li').count(),2)
     assert.match(await page.locator('#cur [data-role="issues"]').innerText(),/complete by non-owner/)
     assert.equal(await page.locator('#old').getAttribute('data-state'),'stale')
+    assert.equal(await page.locator('#old [data-anchor]').count(),0)
+    await page.locator('#cur [data-anchor="REQ-AWA-006"]').click()
+    assert.equal(await page.locator('#cur').getAttribute('data-opened'),'REQ-AWA-006')
     assert.equal(await page.locator('#old [data-role="timeline"] [data-field="pointer"]').first().getAttribute('data-state'),'stale')
     assert.equal(await page.locator('#none [data-status="missing"]').count(),1)
     assert.equal(await page.locator('#nopointer [data-role="pointer-update"]').getAttribute('data-state'),'unknown')

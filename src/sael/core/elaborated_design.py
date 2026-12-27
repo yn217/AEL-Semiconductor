@@ -1067,7 +1067,10 @@ def process_records(slang, bodies, text_of, locate, descend=False):
     def collect(scope):
         for child in scope:
             if isinstance(child, slang.ast.ContinuousAssignSymbol):
-                records.append(assign_record(child.assignment, "continuous", None, None, None))
+                if isinstance(child.assignment, slang.ast.AssignmentExpression):
+                    records.append(assign_record(child.assignment, "continuous", None, None, None))
+                else:
+                    records.append(unknown_record())
             elif isinstance(child, slang.ast.ProceduralBlockSymbol):
                 stmt, events = child.body, []
                 if type(stmt).__name__ == "TimedStatement":

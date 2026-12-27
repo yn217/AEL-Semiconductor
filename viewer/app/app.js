@@ -613,6 +613,22 @@ bindLazyButton(configurationButton,async()=>{
   const {setupConfigurationContract}=await import('../features/contracts/configuration-contract.mjs')
   setupConfigurationContract(configurationButton,{request:fetch,snapshot})
 },error=>{$('notice').textContent=error.message})
+const interruptButton=document.createElement('button')
+interruptButton.textContent='割込み契約'
+diagnosticsButton.before(interruptButton)
+bindLazyButton(interruptButton,async()=>{
+  const {setupInterruptContract}=await import('../features/contracts/interrupt-contract.mjs')
+  setupInterruptContract(interruptButton,{request:fetch,snapshot,onAnchor:id=>
+    window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
+},error=>{$('notice').textContent=error.message})
+const powerButton=document.createElement('button')
+powerButton.textContent='電力契約'
+diagnosticsButton.before(powerButton)
+bindLazyButton(powerButton,async()=>{
+  const {setupPowerContract}=await import('../features/contracts/power-contract.mjs')
+  setupPowerContract(powerButton,{request:fetch,snapshot,onAnchor:id=>
+    window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
+},error=>{$('notice').textContent=error.message})
 const datapathNumericButton=document.createElement('button')
 datapathNumericButton.textContent='データパス数値'
 diagnosticsButton.before(datapathNumericButton)
@@ -2540,7 +2556,8 @@ arbitrationButton.hidden=!files.some(file=>file.artifactKind==='spec')
 inventoryButton.after(arbitrationButton)
 bindLazyButton(arbitrationButton,async()=>{
   const {setupArbitrationContract}=await import('../features/contracts/arbitration-contract.mjs')
-  setupArbitrationContract(arbitrationButton,{request:fetch,snapshot,files})
+  setupArbitrationContract(arbitrationButton,{request:fetch,snapshot,onAnchor:id=>
+    window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
 })
 const designDecisionsButton=document.createElement('button')
 designDecisionsButton.textContent='設計判断'

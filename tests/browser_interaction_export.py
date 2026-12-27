@@ -35,7 +35,7 @@ def main():
                 dialog = page.get_by_role('dialog', name='動作組合せ候補')
                 expect(dialog.locator('[data-matrix] button').first).to_be_visible(timeout=20000)
                 dialog.locator('[data-export-json]').click()
-                expect(dialog.locator('[role=status]')).to_contain_text('件を出力しました')
+                expect(dialog.locator('p[role=status]:not([data-bundle-status])')).to_contain_text('件を出力しました')
                 result = page.evaluate("JSON.parse(window.exports[0].chunks.join(''))")
                 assert result['count'] == len(result['cases']) > 0 and not result['verified']
                 page.evaluate('window.blockWrite=true')
@@ -44,7 +44,7 @@ def main():
                 page.wait_for_function('() => typeof window.releaseWrite === "function"')
                 dialog.locator('[data-export-cancel]').click()
                 page.evaluate('window.releaseWrite()')
-                expect(dialog.locator('[role=status]')).to_contain_text('中止')
+                expect(dialog.locator('p[role=status]:not([data-bundle-status])')).to_contain_text('中止')
                 assert page.evaluate('window.exports[1].aborted && !window.exports[1].closed')
                 browser.close()
         finally:

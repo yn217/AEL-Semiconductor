@@ -9,6 +9,25 @@ export function selectionFor(selected, fsmId) {
   return selected?.fsmId === fsmId ? selected : null
 }
 
+// Resolve a return from an explicitly linked source/RTL/checker to one FSM item.
+// Ambiguous or stale anchors must never select an arbitrary transition.
+export function resolveFsmReveal(result, request) {
+  if (!result || !request || !request.snapshotId || !request.profileId ||
+      result.snapshotId !== request.snapshotId || result.profileId !== request.profileId) return null
+  const matches = []
+  for (const entry of result.fsms || []) {
+    if (entry.status !== 'ok' || !entry.fsm || (request.fsmId && entry.id !== request.fsmId)) continue
+    for (const [kind, items] of [['state', entry.fsm.states], ['edge', entry.fsm.transitions]]) {
+      for (const item of items || []) {
+        const byId = request.kind === kind && request.id === item.id
+        const byAnchor = typeof request.anchorId === 'string' && (item.anchors || []).includes(request.anchorId)
+        if (byId || byAnchor) matches.push({ fsmId: entry.id, kind, id: item.id })
+      }
+    }
+  }
+  return matches.length === 1 ? matches[0] : null
+}
+
 export function acceptResponse(result, snapshot, profile) {
   if (!result || typeof result !== 'object') return {ok: false, reason: 'invalid'}
   if (result.snapshotId !== snapshot) return {ok: false, reason: 'snapshot-mismatch'}
@@ -137,7 +156,9 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
       const localSelection=selectionFor(selected,entry.id)
       const selectItem=selection=>{
         selected={...selection,fsmId:entry.id};render()
-        dialog.dispatchEvent(new CustomEvent('sael:fsm-select',{detail:selectionSync(entry.fsm,selection).event?.detail}))
+        dialog.dispatchEvent(new CustomEvent('sael:fsm-select',{detail:{
+          ...selectionSync(entry.fsm,selection).event?.detail, fsmId:entry.id,
+          snapshotId:result.snapshotId, profileId:result.profileId}}))
       }
       if(mode==='diagram')section.append(diagram(entry.fsm,layout,localSelection,selectItem,l=>saveLayout(entry.id,l)))
       const states = document.createElement('table')
@@ -174,6 +195,7 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
         placeholder.textContent='状態・遷移を選択';placeholder.value='';picker.append(placeholder)
         const choices=[...entry.fsm.states.map(s=>({kind:'state',id:s.id})),...entry.fsm.transitions.map(t=>({kind:'edge',id:t.id}))]
         choices.forEach((s,i)=>{const option=document.createElement('option');option.value=String(i);option.textContent=s.kind+' '+s.id;picker.append(option)})
+        if(localSelection){const i=choices.findIndex(s=>s.kind===localSelection.kind&&s.id===localSelection.id);if(i>=0)picker.value=String(i)}
         picker.onchange=()=>{if(picker.value!=='')selectItem(choices[Number(picker.value)])};section.append(picker)
       }
       const selection=localSelection
@@ -183,7 +205,8 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
         for(const [targetKind,label] of [['rtl','RTLと比較'],['verification','検証パタンと比較']]){
           const open=document.createElement('button');open.textContent=label
           open.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:fsm-select',{
-            detail:{...selectionSync(entry.fsm,selection).event?.detail, targetKind}}))};panel.append(open)
+            detail:{...selectionSync(entry.fsm,selection).event?.detail, targetKind, fsmId:entry.id,
+              snapshotId:result.snapshotId, profileId:result.profileId}}))};panel.append(open)
         }
         for(const anchor of detail.anchors){const link=document.createElement('button');link.textContent='原文 '+anchor
           link.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id:anchor}}))};panel.append(link)}
@@ -236,4 +259,14 @@ export function setupFsmContract(button, {request, snapshot, currentSnapshot = (
   $('[data-close]').onclick = () => dialog.close()
   $('[data-fsm-reload]').onclick = load
   button.onclick = () => { dialog.showModal(); load() }
+  window.addEventListener('sael:fsm-reveal', async event => {
+    const request = event.detail
+    if (!request || request.snapshotId !== currentSnapshot() || request.profileId !== snapshot.profileId) return
+    if (!result || result.snapshotId !== currentSnapshot()) await load()
+    const match = resolveFsmReveal(result, request)
+    if (!match || request.snapshotId !== currentSnapshot()) return
+    selected = match
+    if (!dialog.open) dialog.showModal()
+    render()
+  })
 }

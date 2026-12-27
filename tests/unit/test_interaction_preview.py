@@ -824,6 +824,48 @@ class InteractionPreviewTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'before offset'):
                 interaction_page(model, case_id='OPC-FIFO-02')
 
+    def _cross_domain_case(self, data, relations=()):
+        data['operations']['WRITE']['phases'].append(dict(id='request_b', domainRef='CLK2'))
+        return dict(id='OPC-XD-01', title='cross', initial='', expectations=[],
+                    steps=[dict(id='S0', edge=0, domainRef='CLK', stimuli={}),
+                           dict(id='S1', edge=0, domainRef='CLK2', stimuli={})],
+                    occurrences=[dict(id='R', operationId='READ', phaseId='request', stepRef='S0', resourceLabel='r1'),
+                                 dict(id='W', operationId='WRITE', phaseId='request_b', stepRef='S1', resourceLabel='r2')],
+                    relations=list(relations), resourceBindings=[dict(label='r1'), dict(label='r2')],
+                    resourceRelations=[dict(kind='distinct', leftLabel='r1', rightLabel='r2')])
+
+    def test_cross_domain_case_is_unexpanded_and_resource_stays_separate(self):
+        data = self._fixture()
+        cross = self._cross_domain_case(data)
+        data['cases'] = [cross, data['cases'][0]]
+        with TemporaryDirectory() as folder:
+            model = self._model_for(data, folder)
+            page = interaction_page(model, case_id=cross['id'])
+            listing = interaction_page(model, size=100)
+            same_edge = interaction_page(model, pair=('same_edge', 'READ', 'WRITE'), size=100)
+        self.assertEqual(page['crossDomain']['domains'], ['CLK', 'CLK2'])
+        self.assertEqual(page['crossDomain']['expansion'], 'cross_domain_unexpanded')
+        pair = page['crossDomain']['classification']['pairs']
+        self.assertEqual(pair, [dict(occurrences=['R', 'W'], timing='cross_domain_unexpanded', edgeRelation='unknown',
+                                     transaction='unknown', resource='distinct')])
+        self.assertEqual(page['case']['resourceRelations'], cross['resourceRelations'])
+        flags = {c['id']: c['crossDomain'] for c in listing['cases']}
+        self.assertEqual(flags, {cross['id']: True, 'OPC-FIFO-01': False})
+        self.assertNotIn(cross['id'], [c['id'] for c in same_edge['cases']])
+
+    def test_single_domain_case_has_no_cross_domain_section(self):
+        self.assertIsNone(interaction_page(self.model, case_id='OPC-FIFO-02')['crossDomain'])
+
+    def test_cross_domain_temporal_relation_is_still_rejected(self):
+        data = self._fixture()
+        cross = self._cross_domain_case(data, relations=[dict(kind='before', domainRef='CLK', **{'from': 'R', 'to': 'W'},
+                                                              minOffset=1, maxOffset=1)])
+        data['cases'] = [cross]
+        with TemporaryDirectory() as folder:
+            model = self._model_for(data, folder)
+            with self.assertRaisesRegex(ValueError, 'shared domain'):
+                interaction_page(model)
+
 
 if __name__ == '__main__':
     unittest.main()

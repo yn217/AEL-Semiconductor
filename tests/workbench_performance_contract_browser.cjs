@@ -64,6 +64,8 @@ async function run() {
     assert.equal(counts.reduce((a, b) => a + b, 0), 7)
     const txns = await view.locator('[data-pf-txn]').evaluateAll(els => els.map(e => [e.dataset.pfTxn, e.dataset.pfTxnState]))
     assert.deepEqual(txns, [['T1', 'complete'], ['T2', 'complete'], ['T3', 'incomplete']])
+    assert.equal(await view.locator('[data-pf-interval="T1"]').count(), 1)
+    assert.equal(await view.locator('[data-pf-interval="T3"]').count(), 0)
     assert.equal(await view.locator('[data-pf-txn-unknown="T4"]').count(), 1)
 
     // stall candidates: causality only with evidence

@@ -1,0 +1,11 @@
+{
+  "depthCases": [
+    {"depth": 1, "status": "legal", "pointerWidth": 1},
+    {"depth": 3, "status": "legal", "pointerWidth": 2},
+    {"depth": 5, "status": "legal", "pointerWidth": 3},
+    {"depth": 16, "status": "legal", "pointerWidth": 4},
+    {"depth": 0, "status": "illegal", "pointerWidth": null},
+    {"depth": 17, "status": "illegal", "pointerWidth": null}
+  ],
+  "scope": {"snapshot": "S1", "profile": "P1"}
+}

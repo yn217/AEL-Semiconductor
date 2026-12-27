@@ -68,6 +68,16 @@ export function renderArbitrationContract(host, payload, context) {
   eligibility.dataset.state = contract.eligibility?.rule && contract.eligibility.rule !== UNKNOWN ? (stale ? 'stale' : 'specified') : 'unknown'
   eligibility.textContent = '許可条件: ' + formatEligibility(contract)
   host.append(eligibility)
+  const addAnchor = (parent, id) => {
+    if (stale || typeof id !== 'string' || !id || typeof context.onAnchor !== 'function') return
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.dataset.anchor = id
+    button.textContent = '原文 ' + id
+    button.onclick = () => context.onAnchor(id)
+    parent.append(button)
+  }
+  addAnchor(eligibility, contract.eligibility?.anchor)
 
   const update = document.createElement('p')
   update.dataset.role = 'pointer-update'
@@ -75,6 +85,7 @@ export function renderArbitrationContract(host, payload, context) {
   update.dataset.state = updateKnown ? (stale ? 'stale' : 'specified') : 'unknown'
   update.textContent = 'pointer更新式: ' + formatPointerUpdate(contract)
   host.append(update)
+  addAnchor(update, contract.pointerUpdate?.anchor)
 
   const fair = document.createElement('p')
   fair.dataset.role = 'fairness'
@@ -137,7 +148,7 @@ export function renderArbitrationContract(host, payload, context) {
   host.append(issues)
 }
 
-export function setupArbitrationContract(button, { request, snapshot, files }) {
+export function setupArbitrationContract(button, { request, snapshot, files, onAnchor }) {
   const dialog = document.createElement('dialog')
   dialog.className = 'decision-preview'
   dialog.setAttribute('aria-label', 'Arbitration契約')
@@ -179,7 +190,8 @@ export function setupArbitrationContract(button, { request, snapshot, files }) {
       if (!response.ok) throw Error(result.message || '取得できませんでした')
       if (controller.signal.aborted) return
       $('[data-status]').textContent = ''
-      renderArbitrationContract($('[data-host]'), result.data, { snapshot: snapshot.snapshotId, profile: snapshot.profileId })
+      renderArbitrationContract($('[data-host]'), result.data, { snapshot: snapshot.snapshotId, profile: snapshot.profileId,
+        onAnchor: id => { dialog.close(); onAnchor?.(id) } })
     } catch (error) {
       if (!controller.signal.aborted) { $('[data-status]').textContent = error.message; $('[data-host]').replaceChildren() }
     }
