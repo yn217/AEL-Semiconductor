@@ -46,7 +46,8 @@ ENUMS = {
 
 # kind -> (required fields, fields that hold references to other nodes)
 SPECS = {
-    "DesignUnit": (("name", "unitKind", "declarationRefs", "parameterRefs", "portRefs"), ("portRefs", "parameterRefs")),
+    "DesignUnit": (("name", "unitKind", "declarationRefs", "parameterRefs", "portRefs"),
+                   ("declarationRefs", "portRefs", "parameterRefs")),
     "Instance": (("pathSegments", "parentRef", "parameterBindings"), ("parentRef", "definitionRef")),
     "Port": (("ownerRef", "name", "direction", "typeRef", "domainRefs"), ("ownerRef", "typeRef", "domainRefs")),
     "Signal": (("ownerRef", "name", "typeRef", "storageKind"), ("ownerRef", "typeRef")),
@@ -515,6 +516,9 @@ def validate_store_node(node):
     layer = node.get("layer")
     if layer not in LAYERS:
         raise IRError(f"layer 不正: {layer!r}")
+    for f in APPROVAL_FIELDS:
+        if f in node:
+            raise IRError("承認は Review の鎖から導出する。レコードに承認欄を置かない: " + f)
     if layer == "intent" and kind in SPECS:
         _text(node, "specVersion")
         _text(node, "basis")
@@ -530,6 +534,7 @@ def validate_store_node(node):
         if not isinstance(origin, dict):
             raise IRError("解析レイヤは origin が必須")
         _text(origin, "adapter")
+        _text(origin, "version")
         if not isinstance(origin.get("inputDigest"), str) or DIGEST_PATTERN.fullmatch(origin["inputDigest"]) is None:
             raise IRError("origin.inputDigest は sha256 digest が必要")
         spans, errors = origin.get("sourceSpans"), []
@@ -538,9 +543,6 @@ def validate_store_node(node):
             raise IRError("IR-SPAN", errors[0])
         if not spans and not (_nonempty(origin.get("reason")) or _nonempty(origin.get("generatedReason"))):
             raise IRError("IR-SPAN", "原文位置の無いノードには生成理由が必要")
-        for f in APPROVAL_FIELDS:
-            if f in node:
-                raise IRError("解析出力に承認フラグを付けない")
         if node["quality"] != "complete" and not node.get("diagnosticRefs"):
             raise IRError("品質低下には diagnosticRefs が必要")
         problems = _evidence_problems(node)
@@ -555,19 +557,40 @@ class IRStore:
         self._mappings = {}
         self._traces = frozenset(traces)
 
+    @staticmethod
+    def _key(node):
+        if node["layer"] in ANALYSIS_LAYERS:
+            return (node["layer"], node["snapshotId"], node["profileId"], node["id"])
+        return (node["layer"], None, None, node["id"])
+
+    def _matches(self, layer, node_id):
+        return [k for k in self._nodes if k[0] == layer and k[3] == node_id]
+
+    def _single(self, layer, node_id):
+        keys = self._matches(layer, node_id)
+        if len(keys) > 1:
+            raise IRError(f"解析ID {node_id} は複数の snapshot/profile にある。版を指定して参照する")
+        return keys[0] if keys else None
+
     def add(self, node):
         validate_store_node(node)
-        key = (node["layer"], node["id"])
+        key = self._key(node)
         if key in self._nodes:
-            raise IRError(f"同一レイヤの同名レコードは上書き不可: {key}")
+            raise IRError(f"同一レイヤ・同一版の同名レコードは上書き不可: {key}")
         self._nodes[key] = copy.deepcopy(node)
         return key
 
     def get(self, layer, node_id):
-        return copy.deepcopy(self._nodes.get((layer, node_id)))
+        key = self._single(layer, node_id)
+        return copy.deepcopy(self._nodes[key]) if key else None
 
     def same_id(self, node_id):
-        return {l: copy.deepcopy(self._nodes[(l, node_id)]) for l in LAYERS if (l, node_id) in self._nodes}
+        result = {}
+        for layer in LAYERS:
+            key = self._single(layer, node_id)
+            if key:
+                result[layer] = copy.deepcopy(self._nodes[key])
+        return result
 
     def add_mapping(self, mapping):
         if not isinstance(mapping, dict):
@@ -580,9 +603,10 @@ class IRStore:
         refs = []
         for k in ("fromRef", "toRef"):
             r = mapping.get(k)
-            if not isinstance(r, dict) or (r.get("layer"), r.get("id")) not in self._nodes:
+            key = self._single(r.get("layer"), r.get("id")) if isinstance(r, dict) else None
+            if key is None:
                 raise IRError(f"{k} が存在しないノードを指す")
-            refs.append(self._nodes[(r["layer"], r["id"])])
+            refs.append(self._nodes[key])
         a, b = refs
         if a["layer"] == b["layer"]:
             raise IRError("MappingCandidate はレイヤ間の対応のみ")
@@ -632,7 +656,7 @@ def make_node(kind,sourceSpans=None, reason=None, layer="syntax", snapshotId=Non
     if not spans and not reason:
         raise IRError("IR-SPAN", "原文位置の無いノードには生成理由が必要")
     digest = sha256(json.dumps([kind, layer, snapshotId, profileId, spans, reason], sort_keys=True).encode()).hexdigest()
-    origin = {"adapter": adapter, "inputDigest": digest, "sourceSpans": spans}
+    origin = {"adapter": adapter, "version": "1", "inputDigest": digest, "sourceSpans": spans}
     if reason:
         origin["generatedReason"] = reason
     node = {"id": "N-" + digest[:12], "kind": kind, "layer": layer, "origin": origin}
@@ -1091,6 +1115,14 @@ def check_format(node, snapshot_id, profile_id):
             errors.append("profileId differs from the snapshot being built")
     if not isinstance(node.get("origin"), dict):
         errors.append("origin must be an object")
+    elif node.get("layer") != "intent":
+        origin = node["origin"]
+        for f in ("adapter", "version"):
+            if not _nonempty(origin.get(f)):
+                errors.append("origin.%s must be a non-empty string" % f)
+        if not isinstance(origin.get("inputDigest"), str) or DIGEST_PATTERN.fullmatch(origin["inputDigest"]) is None:
+            errors.append("origin.inputDigest must be a sha256 digest")
+    errors.extend("parser output never carries approval flags: " + f for f in APPROVAL_FIELDS if f in node)
     if not isinstance(node.get("diagnosticRefs", []), list):
         errors.append("diagnosticRefs must be a list")
     for field in KINDS[kind]:
@@ -1519,6 +1551,21 @@ def _analyse(raw, snapshot_id, profile_id, artifacts, cache=None, dirty=None):
         out.append({"id": "IR-DEP-CYCLE:%s:0" % scc[0], "code": "IR-DEP-CYCLE", "severity": "info",
                     "nodeId": scc[0], "message": "dependency cycle kept as SCC: " + ", ".join(scc),
                     "affectedScope": scc})
+    for nid, node in nodes_out.items():
+        if valid[nid].get("diagnosticRefs"):
+            node["quality"] = _worst(node["quality"], "unresolved")
+            out.append({"id": "IR-DIAGREF:%s:0" % nid, "code": "IR-DIAGREF", "severity": "error", "nodeId": nid,
+                        "message": "input diagnosticRefs do not name diagnostics of this snapshot"})
+    by_node = {}
+    for d in out:
+        if d["severity"] != "info":
+            by_node.setdefault(d["nodeId"], []).append(d["id"])
+    for nid, node in nodes_out.items():
+        if node["quality"] != "complete" and nid not in by_node:
+            out.append({"id": "IR-QUALITY:%s:0" % nid, "code": "IR-QUALITY", "severity": "warning", "nodeId": nid,
+                        "message": "quality %s has no specific diagnostic" % node["quality"]})
+            by_node[nid] = ["IR-QUALITY:%s:0" % nid]
+        node["diagnosticRefs"] = by_node.get(nid, []) if node["quality"] != "complete" else []
     scope_cache = {}
     for d in out:
         if "affectedScope" not in d:

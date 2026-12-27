@@ -16,7 +16,7 @@ from semiconductor_ir import IRStore, IRError, validate_record, validate_records
 
 def syn(i="u1", **kw):
     n = {"id": i, "kind": "DesignUnit", "layer": "syntax", "snapshotId": "s1", "profileId": "p1",
-         "origin": {"adapter": "x", "inputDigest": "a" * 64, "sourceSpans": [{"artifactId": "A", "start": 0, "end": 4}]},
+         "origin": {"adapter": "x", "version": "1", "inputDigest": "a" * 64, "sourceSpans": [{"artifactId": "A", "start": 0, "end": 4}]},
          "quality": "complete", "diagnosticRefs": []}
     n.update(kw)
     return n
@@ -73,6 +73,38 @@ class StoreTest(unittest.TestCase):
 
     def test_no_approval_flag_on_parser_output(self):
         with self.assertRaises(IRError): IRStore().add(syn(approved=True))
+
+    def test_no_approval_flag_on_intent_either(self):
+        with self.assertRaises(IRError): IRStore().add(dict(intent(), approved=True))
+
+    def test_origin_version_required(self):
+        n = syn(); del n["origin"]["version"]
+        with self.assertRaises(IRError): IRStore().add(n)
+
+    def test_analysis_id_is_scoped_per_snapshot_and_profile(self):
+        s = IRStore(); s.add(syn("a")); s.add(syn("a", snapshotId="s2"))
+        s.add(syn("a", profileId="p2"))
+        with self.assertRaises(IRError): s.get("syntax", "a")
+        with self.assertRaises(IRError): s.same_id("a")
+        with self.assertRaises(IRError): s.add(syn("a"))
+        self.assertEqual(set(IRStore().same_id("missing")), set())
+
+    def test_single_analysis_id_is_retrievable(self):
+        s = IRStore(); s.add(syn("a"))
+        self.assertEqual(s.get("syntax", "a")["snapshotId"], "s1")
+        self.assertIsNone(s.get("syntax", "zz"))
+
+    def test_intent_id_is_canonical_across_snapshots(self):
+        s = IRStore(); s.add(intent("u1"))
+        with self.assertRaises(IRError): s.add(intent("u1"))
+
+    def test_mapping_to_ambiguous_analysis_id_is_refused(self):
+        s = IRStore(); s.add(intent()); s.add(syn("a")); s.add(syn("a", snapshotId="s2"))
+        with self.assertRaises(IRError):
+            s.add_mapping({"id": "m", "fromRef": ref("intent", "u1"), "toRef": ref("syntax", "a"), "basis": "name"})
+
+    def test_make_node_origin_has_version(self):
+        self.assertEqual(ir.make_node("Signal", [], "gen")["origin"]["version"], "1")
 
     def _two(self):
         s = IRStore(); s.add(intent()); s.add(syn("a")); return s
