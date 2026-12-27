@@ -104,3 +104,31 @@ class AsyncFifoInspectionEvidenceTests(unittest.TestCase):
         rtl = (ROOT / "examples/async_fifo/rtl/async_fifo.sv").read_text(encoding="utf8")
         self.assertTrue(_sync_structure(rtl))
         self.assertFalse(_sync_structure(rtl + "\\nassign bad = rq1_wgray;"))
+
+    def test_evidence_patterns_match_independent_requirement_mapping(self):
+        from contextlib import redirect_stdout
+        import io
+        from sael.cli.main import main
+        expected = {"REQ-AF-003": {"VP-AF-07", "VP-AF-08"}, "REQ-AF-004": {"VP-AF-01", "VP-AF-02"}}
+        with tempfile.TemporaryDirectory() as tmp:
+            project = shutil.copytree(ROOT / "examples/async_fifo", Path(tmp) / "fifo")
+            raw = receipt_bytes(inspect_fifo(model_loader.load(project)))
+            (project / "verif/inspection.log").write_bytes(raw)
+            log = dict(schemaVersion=1, kind="Artifact", id="ART-INSPECTION", title="Inspection receipt",
+                       revision=1, lifecycle="draft", owner="fixture", artifactKind="log",
+                       path="verif/inspection.log", contentHash=hashlib.sha256(raw).hexdigest(), profiles=["default"])
+            (project / ".sael/artifacts/ART-INSPECTION.json").write_text(json.dumps(log), encoding="utf8")
+            manifest = Path(tmp) / "run.json"
+            argv = ["--project", str(project), "--format", "json", "evidence", "fifo-manifest",
+                    "--artifact", "ART-INSPECTION", "--run", "STRUCT-05",
+                    "--started-at", "2026-01-01T00:00:00Z", "--ended-at", "2026-01-01T00:00:01Z",
+                    "--output", str(manifest)]
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(argv), 0)
+            run = json.loads(manifest.read_text(encoding="utf8"))
+            reported = {r["patternId"] for r in run["results"]}
+            allowed = set().union(*expected.values())
+            self.assertTrue(reported <= allowed, reported)
+            self.assertEqual(reported, {"VP-AF-07", "VP-AF-01", "VP-AF-02"})
+            self.assertNotIn("VP-AF-08", reported)
+            self.assertEqual({r["artifactId"] for r in run["results"]}, {"ART-INSPECTION"})

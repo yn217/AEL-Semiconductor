@@ -13,6 +13,7 @@ Flit type: 0 head, 1 body, 2 tail, 3 single. Source s = 2 * input + vc. Payloads
 import random
 
 HEAD, BODY, TAIL, SINGLE = 0, 1, 2, 3
+UNKNOWN = -1
 
 
 class Oracle:
@@ -22,11 +23,13 @@ class Oracle:
         self.errors = []
         self.env_violations = []
         self.packet_env_violations = []
+        self.unknown = []
         self.cycle = 0
         self.accepted = 0
 
     def reset(self):
         self.credit = [self.C, self.C]
+        self.halted = [False, False]
         self.queue = [[] for _ in range(4)]
         self.owner = None
         self.pend = None
@@ -42,8 +45,11 @@ class Oracle:
         for k in range(4):
             s = (self.rr + k) % 4
             q = self.queue[s]
-            if q and q[0][1] in (HEAD, SINGLE) and self.credit[s % 2] > 0:
-                return s
+            if q and q[0][1] in (HEAD, SINGLE):
+                if self.halted[s % 2]:
+                    return UNKNOWN
+                if self.credit[s % 2] > 0:
+                    return s
         return None
 
     def step(self, r):
@@ -67,7 +73,9 @@ class Oracle:
                 self.fail("REQ-NOC-006", "output flit is not the head of exactly one source FIFO")
             else:
                 src = matches[0]
-                if self.credit[r["out_vc"]] <= 0:
+                if self.halted[r["out_vc"]]:
+                    self.unknown.append((self.cycle, r["out_vc"]))
+                elif self.credit[r["out_vc"]] <= 0:
                     self.fail("REQ-NOC-002", "send offered without pre-edge credit")
                 if self.owner is not None:
                     if src != self.owner:
@@ -80,8 +88,12 @@ class Oracle:
                     elif self.pend is not None:
                         if src != self.pend:
                             self.fail("REQ-NOC-003", "pending selection changed")
-                    elif src != self._expected_pick():
-                        self.fail("REQ-NOC-003", "not the round-robin choice among credited heads")
+                    else:
+                        expected = self._expected_pick()
+                        if expected == UNKNOWN:
+                            self.unknown.append((self.cycle, src))
+                        elif src != expected:
+                            self.fail("REQ-NOC-003", "not the round-robin choice among credited heads")
         accept = bool(r["out_valid"]) and bool(r["out_ready"]) and src is not None
         sent = [0, 0]
         if accept:
@@ -102,6 +114,9 @@ class Oracle:
         else:
             self.stall = None
         for v in range(2):
+            if self.halted[v]:
+                self.unknown.append((self.cycle, v))
+                continue
             ret = 1 if r["credit_return"][v] else 0
             expected_violation = (ret and not sent[v] and self.credit[v] == self.C) or \
                                  (sent[v] and not ret and self.credit[v] == 0)
@@ -109,7 +124,9 @@ class Oracle:
                 self.env_violations.append((self.cycle, v))
             if bool(r["credit_violation"][v]) != bool(expected_violation):
                 self.fail("REQ-NOC-002", "credit_violation does not match the ledger on VC%d" % v)
-            if not expected_violation:
+            if expected_violation:
+                self.halted[v] = True
+            else:
                 self.credit[v] += ret - sent[v]
         for i in range(2):
             if r["in_valid"][i] and r["in_ready"][i]:
