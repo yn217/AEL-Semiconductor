@@ -68,8 +68,10 @@ def main():
                         dialog.get_by_role('button', name='手動レビュー').first.focus()
                         page.keyboard.press('Enter')
                         detail = dialog.locator('[data-detail]')
+                        expect(detail.locator('form')).to_be_visible()
                         detail.locator('summary').first.focus()
-                        page.keyboard.press('Enter')
+                        if not detail.locator('details').first.evaluate('e => e.open'):
+                            page.keyboard.press('Enter')
                         detail.get_by_role('button', name='原文へ').first.focus()
                         page.keyboard.press('Enter')
                         expect(dialog).to_be_hidden()
