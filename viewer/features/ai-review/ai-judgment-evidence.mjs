@@ -1,4 +1,5 @@
 import {compareJudgments,conclusionLabel,judgmentScopeKey} from './ai-judgment-compare.mjs'
+import {restoreDecisionFocus} from '../../components/accessibility.mjs'
 
 const list=value=>Array.isArray(value)?value:[]
 const text=value=>typeof value==='string'?value:''
@@ -124,8 +125,10 @@ export function renderAiEvidenceComparison(doc,results,{session,onEvidence}={}){
     select.onchange=change;reason.oninput=change
     save.disabled=!draft.decision||!draft.reason.trim()
     save.onclick=()=>{
+      const origin=doc.activeElement===save?save:null
       try{session.record(key,result,claim);status.textContent='判断をセッションに記録しました。外部送信や原本変更はありません。'
         save.disabled=true;renderBody(false)
+        restoreDecisionFocus(origin,status,doc)
       }catch(error){status.textContent=error.message}
     }
     band.append(select,reason,save,status)

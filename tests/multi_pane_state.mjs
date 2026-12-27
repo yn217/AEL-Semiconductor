@@ -17,6 +17,12 @@ assert.equal(rej.error,'pinned');assert.equal(rej.ws.panes[1].tabs.length,2)
 ws=m.setRelated(ws,[{id:'req-1'}]);assert.deepEqual(ws.related,[{id:'req-1'}])
 assert.equal(m.applyReveal(ws,'R',t('other'),{scrollTop:5}).applied,false)
 assert.equal(m.applyReveal(ws,'R',t('tb'),{scrollTop:5}).ws.panes[1].viewState.scrollTop,5)
+// A user choice can open a separate tab without replacing the pinned one.
+const explicit=m.applyReveal(m.setFollow(ws,'R',false),'R',t('other'),{scrollTop:7},{explicit:true})
+assert.equal(explicit.applied,true)
+assert.ok(explicit.ws.panes[1].tabs.some(tab=>m.tabKey(tab)===m.tabKey(t('tb'))))
+assert.ok(explicit.ws.panes[1].pinned.includes(m.tabKey(t('tb'))))
+assert.equal(m.applyReveal(ws,'R',t('other','s2'),{scrollTop:7},{explicit:true}).applied,false)
 assert.equal(m.replaceActiveTab(base(),'R',t('other')).ws.panes[1].activeTab,m.tabKey(t('other')))
 assert.equal(m.setPinned(base(),'R','nope').error,'unknown-tab')
 

@@ -1,6 +1,7 @@
 import {renderReviewHistory} from './spec-review-history.mjs'
 import {createReviewDraftHistory} from './review-draft-history.mjs'
 import {createReviewSessionDrafts, clearReviewSessionDrafts} from './review-session-drafts.mjs'
+import {restoreDecisionFocus} from '../../components/accessibility.mjs'
 
 export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   const dialog = document.createElement('dialog')
@@ -315,6 +316,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
   }
   async function saveDecision(advance) {
     if (el('save').disabled || !selected) return
+    const origin = dialog.contains(document.activeElement) ? document.activeElement : null
+    let moved = false
     const ob = selected.obligation, action = el('action').value
     const draft = drafts.get(ob.id) || {action, reason:el('reason').value, key:crypto.randomUUID()}
     drafts.set(ob.id, draft)
@@ -333,11 +336,13 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       if (advance) {
         const index = page.items.findIndex(entry => entry.obligation.id === ob.id)
         if (index >= 0 && index + 1 < page.items.length) {
+          moved = true
           choose(page.items[index + 1])
           el('status').textContent = '判断を記録しました。次の対象を表示しています。'
           return
         }
         if (next !== null) {
+          moved = true
           const destination = next
           await load(destination)
           if (accessLost) return
@@ -360,6 +365,8 @@ export function setupSpecReview(button, {request, snapshot, getRequirement}) {
       el('confirm').checked = false
     } finally {
       busy = false; dialog.inert = false; update()
+      const destination = moved ? el('queue').querySelector('[aria-current="true"]') : null
+      restoreDecisionFocus(origin, el('status'), document, destination)
     }
   }
   button.onclick = () => { dialog.showModal(); queueId = null; load() }

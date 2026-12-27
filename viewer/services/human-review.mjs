@@ -1,6 +1,7 @@
 import {statusBadge} from '../components/status-badge.mjs'
 import {renderReviewEvidenceChecklist} from './review-evidence-checklist.mjs'
 import {createReviewDraftHistory} from './review-draft-history.mjs'
+import {restoreDecisionFocus} from '../components/accessibility.mjs'
 
 // Preserve the page's target order across decisions. A following page must be
 // captured before committing at the boundary, while the policy is unchanged.
@@ -315,6 +316,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
   }
   async function commitReview(advance=false){
     if(!token||!chosen||!queuePage)return
+    const origin=d.contains(document.activeElement)?document.activeElement:null
     const p=token,key=chosenKey,page=queuePage,target=chosen.target,scope=sc.value,m=metric.value
     let committed=false,focusNext=false
     clear();d.inert=true
@@ -356,6 +358,7 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     finally{
       d.inert=false
       if(focusNext)$('[data-list] button[aria-current="true"]')?.focus()
+      else restoreDecisionFocus(origin,status)
     }
   }
   $('[data-commit]').onclick=()=>commitReview(false)
@@ -386,10 +389,11 @@ export function setupHumanReview(button,{request,snapshot,resolveEvidence,jumpEv
     if(!targets||bulkBusy)return
     const {targets:ignored,...payload}=bulkToken
     const p={...payload,commonConfirmed:true,confirmedTargets:targets}
+    const origin=d.contains(document.activeElement)?document.activeElement:null
     bulkBusy=true;d.inert=true
     try{await post('bulk-commit',p);clearBulk();await load()}
     catch(e){status.textContent=e.message+' · 同じ確認内容と記録キーを保持しています。再試行できます。'}
-    finally{bulkBusy=false;d.inert=false}
+    finally{bulkBusy=false;d.inert=false;restoreDecisionFocus(origin,status)}
   }
   $('[data-gate-read]').onclick=async()=>{
     const m=metric.value,s=sc.value,g=$('[data-gate]').value
