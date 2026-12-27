@@ -7,7 +7,8 @@
   "owner": "fixture",
   "kind": "VerificationPattern",
   "requirements": [
-    "REQ-AWA-005"
+    "REQ-AWA-005",
+    "REQ-AWA-006"
   ],
   "viewpoints": [
     "FUNC"
@@ -40,7 +41,8 @@
         "handshake信号"
       ],
       "obligationRefs": [
-        "OB-AWA-07"
+        "OB-AWA-07",
+        "OB-AWA-11"
       ]
     }
   ]

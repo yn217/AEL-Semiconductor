@@ -102,10 +102,13 @@ def main():
             if ids:
                 trace(f'TR-{prefix}-{suffix}', req, artifact, ids, relation)
 
-    # Clock-stop progress and reset scenarios need an executable sequence.
-    # The source table provides the condition and expected result.
-    for number, req, viewpoint in ((4, 'REQ-AF-007', 'CLK'), (5, 'REQ-AF-007', 'CLK'),
-                                  (6, 'REQ-AF-006', 'RST')):
+    # The source table provides each condition and expected result. The
+    # requirement and viewpoint mapping is a draft choice for review.
+    patterns = {1: ('REQ-AF-004', 'BND', 'simulation'), 2: ('REQ-AF-004', 'BND', 'simulation'),
+                3: ('REQ-AF-002', 'CDC', 'simulation'), 4: ('REQ-AF-007', 'CLK', 'simulation'),
+                5: ('REQ-AF-007', 'CLK', 'simulation'), 6: ('REQ-AF-006', 'RST', 'simulation'),
+                7: ('REQ-AF-003', 'CDC', 'static'), 8: ('REQ-AF-003', 'CDC', 'inspection')}
+    for number, (req, viewpoint, method) in patterns.items():
         row = re.search(rf'^\|VP-AF-{number:02d}\|([^|]+)\|([^|]+)\|', spec, re.M)
         if not row:
             raise ValueError('missing pattern')
@@ -114,7 +117,7 @@ def main():
             acceptanceId='AC-01', viewpoint=viewpoint, viewpointVersion=1, profileId='default',
             condition=row.group(1), applicability='applicable', reason='仕様表に基づくレビュー前の候補。', reviewId=None))
         write('patterns', dict(base(pattern, 'VerificationPattern', row.group(1)), requirements=[req],
-            viewpoints=[viewpoint], profiles=['default'], method='simulation',
+            viewpoints=[viewpoint], profiles=['default'], method=method,
             preconditions=[dict(id='PRE-01', text='仕様表の前提条件を参照')],
             stimulus=[dict(id='ST-01', event='各domainのedge', repeat=1, action=row.group(1))],
             expected=[dict(id='CP-01', stimulusRef='ST-01', timing='仕様の対象edgeと再開後',
@@ -123,14 +126,17 @@ def main():
         write('traces', dict(base(tid, 'Trace'), **{'from': dict(id=req)}, relation='verified_by',
             to=dict(id=pattern), anchors=[], role='verification', rationale='仕様表に基づく未承認パタン候補。',
             scope=['default'], origin='manual'))
-        stimulus = {4: '@(negedge rclk); r_run = 0; stopped_count = reads;',
+        stimulus = {1: 'write_pct = 100; read_pct = 20;', 2: 'write_pct = 15; read_pct = 100;',
+                    3: 'write_pct = 60; read_pct = 60;',
+                    4: '@(negedge rclk); r_run = 0; stopped_count = reads;',
                     5: '@(negedge wclk); w_run = 0; stopped_count = writes;',
-                    6: '#2 arst_n = 0;'}[number]
-        aid = anchor(f'ANC-TEST-{number:02d}', 'ART-TEST', stimulus)
-        write('traces', dict(base(f'TR-TEST-{number:02d}', 'Trace'),
-            **{'from': dict(id=pattern, fieldId='ST-01')}, relation='realized_by', to=dict(id='ART-TEST'),
-            anchors=[dict(anchorId=aid, role='stimulus', order=0)], role='stimulus',
-            rationale='シミュレーション刺激の一部。独立レビュー前。', scope=['default'], origin='manual'))
+                    6: '#2 arst_n = 0;'}.get(number)
+        if stimulus:
+            aid = anchor(f'ANC-TEST-{number:02d}', 'ART-TEST', stimulus)
+            write('traces', dict(base(f'TR-TEST-{number:02d}', 'Trace'),
+                **{'from': dict(id=pattern, fieldId='ST-01')}, relation='realized_by', to=dict(id='ART-TEST'),
+                anchors=[dict(anchorId=aid, role='stimulus', order=0)], role='stimulus',
+                rationale='シミュレーション刺激の一部。独立レビュー前。', scope=['default'], origin='manual'))
 
 
 if __name__ == '__main__':

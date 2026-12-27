@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "VP-AF-03",
+  "title": "非整数clock比、位相差、pointer wrap",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationPattern",
+  "requirements": [
+    "REQ-AF-002"
+  ],
+  "viewpoints": [
+    "CDC"
+  ],
+  "profiles": [
+    "default"
+  ],
+  "method": "simulation",
+  "preconditions": [
+    {
+      "id": "PRE-01",
+      "text": "仕様表の前提条件を参照"
+    }
+  ],
+  "stimulus": [
+    {
+      "id": "ST-01",
+      "event": "各domainのedge",
+      "repeat": 1,
+      "action": "非整数clock比、位相差、pointer wrap"
+    }
+  ],
+  "expected": [
+    {
+      "id": "CP-01",
+      "stimulusRef": "ST-01",
+      "timing": "仕様の対象edgeと再開後",
+      "expected": "順序、送信Gray変化",
+      "observables": [
+        "full",
+        "empty"
+      ],
+      "obligationRefs": [
+        "OB-AF-03"
+      ]
+    }
+  ]
+}

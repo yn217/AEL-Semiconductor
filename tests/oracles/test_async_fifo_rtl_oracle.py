@@ -5,6 +5,8 @@ The normal run and each RTL fault run are judged by tests/reference/async_fifo_o
 and written to separate logs. The RTL runs need Verilator; the trace parser is
 also tested without it.
 """
+import hashlib
+import os
 from pathlib import Path
 import re
 import shutil
@@ -19,6 +21,7 @@ import async_fifo_oracle as oracle  # noqa: E402
 ROOT = Path(__file__).resolve().parents[2]
 RTL = ROOT / "examples/async_fifo/rtl/async_fifo.sv"
 TB = Path(__file__).resolve().parents[1] / "async_fifo_trace_tb.sv"
+LOG_DIR = Path(os.environ.get("SAEL_RTL_LOG_DIR", ROOT / "build/async_fifo_rtl"))
 
 SCENARIOS = {
     "VP-AF-01 write fast, read slow": ["+WP=5", "+RP=13"],
@@ -104,13 +107,15 @@ class TraceParserTest(unittest.TestCase):
 class RtlOracleTest(unittest.TestCase):
     def test_normal_and_fault_logs_are_separate(self):
         text = RTL.read_text(encoding="utf8")
-        normal_log, fault_log = [], []
+        header = f"rtl_sha256={hashlib.sha256(RTL.read_bytes()).hexdigest()} " \
+                 f"tb_sha256={hashlib.sha256(TB.read_bytes()).hexdigest()}"
+        normal_log, fault_log = [header], [header]
         with tempfile.TemporaryDirectory() as workdir:
             traces = run_rtl(text, SCENARIOS, workdir)
         for name, trace in traces.items():
             o = oracle.evaluate(parse_trace(trace))
             normal_log.append(f"{name}: verdict={o.verdict()} FW={o.checked['FW']} "
-                              f"FR={o.checked['FR']} findings={o.findings[:2]}")
+                              f"FR={o.checked['FR']} findings={o.findings[:2]}\n{trace}")
             with self.subTest(name):
                 self.assertEqual(o.verdict(), "pass", o.findings[:3])
                 self.assertGreater(o.checked["FW"], 0)
@@ -122,8 +127,12 @@ class RtlOracleTest(unittest.TestCase):
             killed = [n for n, t in faulty.items()
                       if oracle.evaluate(parse_trace(t)).verdict() == "fail"]
             fault_log.append(f"{fault}: {'KILLED' if killed else 'SURVIVED'} by {len(killed)}")
+            fault_log.extend(f"{fault} / {n}\n{t}" for n, t in faulty.items())
             with self.subTest(fault):
                 self.assertTrue(killed, f"RTL fault {fault} survived the oracle")
+        LOG_DIR.mkdir(parents=True, exist_ok=True)
+        (LOG_DIR / "normal_control.log").write_text("\n".join(normal_log) + "\n", encoding="utf8")
+        (LOG_DIR / "fault_control.log").write_text("\n".join(fault_log) + "\n", encoding="utf8")
         self.assertFalse(any("KILLED" in line for line in normal_log))
         self.assertFalse(any("verdict" in line for line in fault_log))
 

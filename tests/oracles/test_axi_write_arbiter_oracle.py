@@ -68,6 +68,7 @@ FAULTS = {
     "early W accepted": (mutate(2, s_wready=[1, 0]), 2, "no-w-before-target-aw"),
     "W ready to non-owner": (mutate(5, s_wready=[1, 1]), 5, "w-ready-owner-only"),
     "released on WLAST presented": (mutate(6, s_wready=[1, 0]), 6, "w-ready-owner-only"),
+    "B released before final beat accepted": (mutate(6, s_bvalid=[1, 0]), 6, "w-phase-no-b-or-aw"),
     "B routed to wrong initiator": (mutate(8, s_bvalid=[0, 1]), 8, "b-routed-to-owner"),
     "next AW accepted during B stall": (mutate(8, s_awready=[0, 1]), 8, "next-aw-refused-until-b"),
     "handshake during reset": (mutate(15, m_awvalid=1), 15, "reset-handshakes-held-off"),

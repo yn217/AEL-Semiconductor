@@ -47,6 +47,12 @@ class ApiErrorContract(unittest.TestCase):
         self.rejected(400, 'patterns', unknown='\x00')
         self.rejected(404, 'entities/NO-SUCH-RECORD')
 
+    def test_snapshot_is_required_on_every_route_except_current(self):
+        code, body = self.view.get('/api/v1/patterns', {'profile': self.model.profile})
+        self.assertEqual(code, 400, body)
+        ERROR.validate(body)
+        self.assertEqual(self.view.get('/api/v1/snapshots/current', {'profile': self.model.profile})[0], 200)
+
     def test_cursor_is_bound_to_route_filters_signature_and_offset(self):
         first = self.call('patterns', limit='1')[1]
         cursor = first['nextCursor']

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "OB-AF-08",
+  "title": "OB-AF-08",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "VerificationObligation",
+  "requirementId": "REQ-AF-003",
+  "acceptanceId": "AC-01",
+  "viewpoint": "CDC",
+  "viewpointVersion": 1,
+  "profileId": "default",
+  "condition": "Gray bus制約/CDC証跡の欠落",
+  "applicability": "applicable",
+  "reason": "仕様表に基づくレビュー前の候補。",
+  "reviewId": null
+}
