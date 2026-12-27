@@ -1,5 +1,7 @@
 """Condition splitting for docs/90 §8.5. Results are candidates, never verified facts."""
+import hashlib
 import itertools
+import json
 
 MAX_CELLS = 100000
 UNDEFINED = "undefined_candidate"
@@ -62,7 +64,7 @@ def _is_unknown(value):
     return value is None or value == UNKNOWN or (isinstance(value, dict) and value.get("status") == "unknown")
 
 
-def apply_updates(pre, updates, resolution=None):
+def apply_updates(pre, updates, resolution=None, *, phase=None, domain=None):
     """All updates read the same pre. Differing writes to one target stay undefined
     unless resolution[target] names a winning update id. A writer whose value is unknown
     (None, "unknown" or {status: unknown}) makes the target unknown unless the named
@@ -87,19 +89,21 @@ def apply_updates(pre, updates, resolution=None):
             else:
                 post[target] = chosen
             continue
+        known = {repr(v) for v in values.values() if not _is_unknown(v)}
+        if len(known) > 1:
+            post[target] = UNDEFINED
+            conflicts.append(dict(target=target, writers=sorted(values), status=UNDEFINED))
+            continue
         if any(_is_unknown(v) for v in values.values()):
             post[target] = UNKNOWN
             unknowns.append(dict(target=target, writers=sorted(values)))
             continue
-        if len(set(map(repr, values.values()))) == 1:
-            post[target] = next(iter(values.values()))
-            continue
-        post[target] = UNDEFINED
-        conflicts.append(dict(target=target, writers=sorted(values), status=UNDEFINED))
-    return dict(post=post, conflicts=conflicts, unknowns=unknowns)
+        post[target] = next(iter(values.values()))
+    return dict(post=post, conflicts=conflicts, unknowns=unknowns, phase=phase, domain=domain)
 
 
-def split_condition(text, domains, *, language=None, expected_context=None, actual_context=None):
+def split_condition(text, domains, *, language=None, expected_context=None, actual_context=None,
+                    phase=None, domain=None):
     """Split a condition per docs/90 §8.5 and evaluate every cell on the sael-expr-v1 path.
 
     domains: {ref: {kind: bool} | {kind: int, k, lower, upper} | {kind: enum, values}}.
@@ -130,13 +134,22 @@ def split_condition(text, domains, *, language=None, expected_context=None, actu
         return stop("unknown", "NO_DOMAIN", "no domain declared for: " + ", ".join(missing))
     tree = engine._parse(text)
 
+    def int_constant(node):
+        if node["kind"] == "literal":
+            text = node["text"]
+            if (text[1:] if text.startswith("-") else text).isdigit():
+                return int(text)
+        if node["kind"] == "neg" and node["operand"]["kind"] == "literal" and node["operand"]["text"].isdigit():
+            return -int(node["operand"]["text"])
+        return None
+
     def boundaries(ref):
         found = set()
         for item, _ in engine._walk(tree):
             if item["kind"] in COMPARE_KINDS:
                 for a, b in ((item["left"], item["right"]), (item["right"], item["left"])):
-                    if a["kind"] == "ref" and a["text"] == ref and b["kind"] == "literal":
-                        found.add(int(b["text"]) if b["text"].isdigit() else None)
+                    if a["kind"] == "ref" and a["text"] == ref:
+                        found.add(int_constant(b))
         return found
 
     atoms, ranges = {}, {}
@@ -178,8 +191,24 @@ def split_condition(text, domains, *, language=None, expected_context=None, actu
         if result["status"] == "value":
             cell["value"] = result["value"]
         cells.append(cell)
-    return dict(status="split", cells=cells, refs=refs, ranges=ranges,
-                rangesEvaluated=False, diagnostics=[])
+    snapshot_id = expected_context.get("snapshotId") if expected_context else None
+    profile_id = expected_context.get("profileId") if expected_context else None
+    digest = input_digest(text, domains, language=engine.GRAMMAR, phase=phase, domain=domain,
+                          snapshot_id=snapshot_id, profile_id=profile_id)
+    return dict(status="split", cells=cells, refs=refs, ranges=ranges, rangesEvaluated=False,
+                diagnostics=[], partitionId=digest, inputDigest=digest, phase=phase, domain=domain,
+                snapshotId=snapshot_id, profileId=profile_id,
+                provenance=dict(grammar=engine.GRAMMAR, text=text))
+
+
+def input_digest(text, domains, *, language, phase, domain, snapshot_id, profile_id):
+    payload = dict(text=text, domains=domains, language=language, phase=phase, domain=domain,
+                   snapshotId=snapshot_id, profileId=profile_id)
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def is_stale(result, current_digest):
+    return result.get("inputDigest") != current_digest
 
 
 def sample_at(series, domain, point, want_domain):

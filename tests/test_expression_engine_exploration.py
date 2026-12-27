@@ -204,5 +204,61 @@ class SplitRegistrationTest(unittest.TestCase):
         self.assertFalse(any(x["passed"] or x["evaluated"] for x in r["rows"]))
 
 
+class NegativeBoundaryAndConflictTest(unittest.TestCase):
+    BOOL = {"kind": "bool"}
+
+    def test_negative_boundary_is_extracted(self):
+        r = es.split_condition("n >= -1", dict(n=dict(kind="int", k=-1, lower=-5, upper=5)))
+        self.assertEqual(r["status"], "split")
+        values = {c["selections"]["n"]: c["value"]["value"] for c in r["cells"]}
+        self.assertEqual(values, {"-2": False, "-1": True, "0": True})
+        self.assertEqual([x["kind"] for x in r["ranges"]["n"]], ["below", "at", "above"])
+
+    def test_negative_boundary_mismatch_is_unknown(self):
+        r = es.split_condition("n >= -1", dict(n=dict(kind="int", k=5, lower=-5, upper=5)))
+        self.assertEqual((r["status"], r["cells"]), ("unknown", []))
+        self.assertEqual(r["diagnostics"][0]["code"], "BOUNDARY_MISMATCH")
+
+    def test_known_conflict_reported_despite_unknown_writer(self):
+        ups = [dict(id="u1", target="q", expr=lambda s: 1), dict(id="u2", target="q", expr=lambda s: 2),
+               dict(id="u3", target="q", expr=lambda s: None)]
+        r = es.apply_updates(dict(q=0), ups)
+        self.assertEqual(r["post"]["q"], es.UNDEFINED)
+        self.assertEqual(r["conflicts"][0]["writers"], ["u1", "u2", "u3"])
+        self.assertEqual(r["unknowns"], [])
+
+    def test_unknown_writer_with_single_known_value_stays_unknown(self):
+        ups = [dict(id="u1", target="q", expr=lambda s: 1), dict(id="u2", target="q", expr=lambda s: None)]
+        r = es.apply_updates(dict(q=0), ups)
+        self.assertEqual((r["post"]["q"], r["conflicts"]), (es.UNKNOWN, []))
+
+    def test_result_carries_phase_domain_and_digest(self):
+        r = es.split_condition("a", dict(a=self.BOOL), phase="sample", domain="clk")
+        self.assertEqual((r["phase"], r["domain"]), ("sample", "clk"))
+        self.assertEqual(r["partitionId"], r["inputDigest"])
+        self.assertEqual(r["provenance"]["text"], "a")
+        again = es.split_condition("a", dict(a=self.BOOL), phase="sample", domain="clk")
+        self.assertEqual(again["inputDigest"], r["inputDigest"])
+        self.assertFalse(es.is_stale(r, again["inputDigest"]))
+
+    def test_version_change_makes_split_stale(self):
+        def split(ctx=_ctx(), **kwargs):
+            options = dict(phase="sample", domain="clk")
+            options.update(kwargs)
+            return es.split_condition("a", dict(a=self.BOOL), expected_context=ctx, actual_context=ctx, **options)
+
+        base = split()
+        self.assertEqual(base["status"], "split")
+        for changed in (split(phase="post"), split(domain="clk_b"), split(ctx=_ctx(snapshotId="s2"))):
+            self.assertTrue(es.is_stale(base, changed["inputDigest"]))
+        self.assertFalse(es.is_stale(base, split()["inputDigest"]))
+        self.assertTrue(es.is_stale(base, es.split_condition("a && a", dict(a=self.BOOL))["inputDigest"]))
+
+    def test_apply_updates_echoes_phase_and_domain(self):
+        r = es.apply_updates(dict(q=0), [dict(id="u1", target="q", expr=lambda s: 1)],
+                             phase="post", domain="clk")
+        self.assertEqual((r["phase"], r["domain"]), ("post", "clk"))
+
+
 if __name__ == "__main__":
     unittest.main()
