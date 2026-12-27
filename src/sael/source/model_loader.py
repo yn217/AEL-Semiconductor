@@ -2129,6 +2129,7 @@ class Model:
                 if obj["kind"] == "DecisionTable":
                     deps.extend(item["observable"]["componentRef"] for group in ("axes", "outputs")
                                 for item in obj[group])
+                    deps.extend(item["domainRef"] for group in ("axes", "outputs") for item in obj[group])
                 elif obj["kind"] == "OperationDefinition":
                     deps.extend(obj["resourceRefs"])
                     deps.extend(p["domainRef"] for p in obj["phases"])
@@ -2454,6 +2455,10 @@ class Model:
         rid = r["id"]
         if r["profileId"] not in self.profiles:
             self.report("REF-001", rid, "Unknown profile: " + r["profileId"])
+        for domain_id in dict.fromkeys(item["domainRef"] for group in ("axes", "outputs") for item in r[group]):
+            domain = self.ref(rid, domain_id, "DomainDefinition")
+            if domain and (domain.get("lifecycle") == "deprecated" or domain["profileId"] != r["profileId"]):
+                self.report("REF-001", rid, "Domain unavailable for table profile: " + domain_id)
         component_refs = [r["componentRef"]] + [item["observable"]["componentRef"]
                                               for group in ("axes", "outputs") for item in r[group]]
         for component_id in dict.fromkeys(component_refs):
