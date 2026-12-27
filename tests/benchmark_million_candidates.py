@@ -31,7 +31,7 @@ import serve
 from workbench_scale import summarize
 
 AXES = 3
-BOUNDARIES = 50  # 2 cuts each + domain ends -> 101 intervals per axis; 101**3 = 1,030,301
+BOUNDARIES = 50  # Boundary singletons plus the four endpoint values exceed one million combinations.
 PAGE = 50
 FINGERPRINTED = ("tests/benchmark_million_candidates.py", "partition_space.py", "exploration_plan.py", "serve.py",
                  "viewer/features/verification-plan/verification-plan.mjs", "viewer/styles/style.css")
@@ -40,7 +40,8 @@ REPRODUCE = "python -B tests/benchmark_million_candidates.py --channel msedge --
 
 def expected_intervals(boundaries, lower=0, upper=1000):
     """Independent fixture oracle: singleton cuts and intervening closed intervals."""
-    points = sorted({int(b) for b in boundaries if lower <= int(b) <= upper})
+    points = sorted({int(b) for b in (*boundaries, lower, lower + 1, upper - 1, upper)
+                     if lower <= int(b) <= upper})
     intervals, cursor = [], lower
     for point in points:
         if cursor < point:
@@ -169,7 +170,7 @@ def browser_run(server, model, key, channel, steps, total, seed, screenshots=Non
             dialog = page.locator("dialog.verification-plan")
             label = f"{key['requirementId']} {key['acceptanceId']} BND"
             dialog.locator(f'button[aria-label^="{label}"]').first.click(timeout=60000)
-            dialog.locator("details > summary").filter(has_text="整数条件の分割候補").click(timeout=60000)
+            dialog.locator("[data-detail] details > summary").filter(has_text="整数条件の分割候補").click(timeout=60000)
             dialog.locator("[data-saved] input[type=checkbox]").nth(AXES - 1).wait_for(timeout=60000)
             boxes = dialog.locator("[data-saved] input[type=checkbox]")
             for i in range(boxes.count()):
