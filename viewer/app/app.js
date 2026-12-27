@@ -24,7 +24,7 @@ import {fieldPage,tracesForField,itemPosition,checkpointEntries,observedSummarie
 import {anchorsAt,anchorsPageAt,anchorsInSelection,selectionAnchorPage,buildSpanIndexes,buildHighlightIndex,visibleHighlights,columnHighlights,hasAnchorAt,highlightLinesInWindow,createArtifactGroups,nextHighlightColumn,paintAnchorsInWindow} from '../rendering/span-index.js'
 import {createDeferredTopology} from '../features/spec-rtl/deferred-topology.mjs'
 import {setupHierarchy,ancestors} from '../components/hierarchy.js'
-import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache} from '../rendering/markdown-line.js'
+import {markdownLine,markdownFenceRows,markdownTableRows,diagramReference,projectReference,createMarkdownRenderCache,markdownRenderKey} from '../rendering/markdown-line.js'
 import {mathExpressions,extractMathBlock,openMathPreview} from '../rendering/math-preview.mjs'
 import {setupDiagramPreviews} from '../features/spec-rtl/diagram-preview.mjs'
 import {createLazySourceSearch} from '../components/lazy-source-search.mjs'
@@ -2264,6 +2264,13 @@ function cycle(){
   pendingJump=null
   const started=renderMetrics?performance.now():0
   render(jump)
+  if(renderMetrics){
+    const epoch=metricSelectionEpoch, id=current?.id
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(renderMetrics&&epoch===metricSelectionEpoch&&id===current?.id)
+        window.dispatchEvent(new CustomEvent('sael:selection-painted',{detail:{id,epoch}}))
+    }))
+  }
   if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:render-phase',{
     detail:{phase:'render',ms:performance.now()-started}}))
 }
@@ -2289,7 +2296,7 @@ function choose(r,keepIntent=null){
   matrixGap=null
   current=r
   publishSelectionContext(selectionContext.select(r.kind,r.id))
-  if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:selection-start',{detail:{id:r.id}}))
+  if(renderMetrics)window.dispatchEvent(new CustomEvent('sael:selection-start',{detail:{id:r.id,epoch:++metricSelectionEpoch}}))
   window.dispatchEvent(new CustomEvent('sael:requirement-change'))
   for(const [id,request] of requests)if(id!=='rtl'||!pinned)request.abort()
   // Start the resolved specification read while the relationship window is
@@ -2665,7 +2672,7 @@ const pages=createSourcePageCache({maxPages:64,maxBytes:8*1024*1024}), requests=
 // WeakMap keeps old graph revisions collectible when their cache entries age out.
 const rangeRenderCache=new WeakMap()
 const rangeArtifactGroups=createArtifactGroups()
-let renderMetrics=false
+let renderMetrics=false, metricSelectionEpoch=0
 async function enableRenderMetrics(initialStartup){
   const {setupRenderMetrics}=await import('../rendering/render-metrics.mjs')
   if(renderMetrics)return
@@ -3530,7 +3537,8 @@ function source(art,active,rows,first,selectedIndex,mappedLines=null,truncated=n
       const length=columns?.length??sourceColumnLength(text)
       const intervals=matched.map(s=>[s.startLine===n?s.startColumn-1:0,s.endLine===n?s.endColumn-1:length])
       const inFence=!!fenced?.has(n), inTable=!!tables?.has(n), commentEnd=fenced?.comments?.get(n)??null
-      const cacheKey=!matched.length?JSON.stringify([art,n,inFence,inTable,commentEnd,text]):null
+      const cacheKey=!matched.length?markdownRenderKey(snapshot.snapshotId,art,db.get(art)?.path||'',
+        text,inFence,inTable,commentEnd):null
       let rendered=cacheKey?markdownRenderCache.get(cacheKey):null
       if(!rendered){
         rendered=markdownLine(text,intervals,inFence,
