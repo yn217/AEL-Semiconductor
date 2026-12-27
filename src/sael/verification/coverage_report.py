@@ -38,6 +38,7 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                 (record.get("kind") != "Trace" or key in model.valid_traces) and
                 all(a in model.resolved for a in record.get("sourceAnchors", [])))
     patterns, obligations, runs = (defaultdict(list) for _ in range(3))
+    observed = defaultdict(set)
     verified, implemented_links = defaultdict(list), defaultdict(set)
     for trace in model.by_kind["Trace"]:
         if (trace["id"] in model.valid_traces and profile in trace["scope"]
@@ -45,6 +46,8 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
             owner, target = trace["from"], trace["to"]
             if trace["relation"] == "verified_by":
                 verified[(owner["id"], target["id"])].append((owner.get("fieldId"), target.get("fieldId")))
+            elif trace["relation"] == "observed_by":
+                observed[(owner["id"], owner.get("fieldId"))].add(target["id"])
             elif trace["relation"] == "implemented_by":
                 implemented_links[owner["id"]].add(owner.get("fieldId"))
     for pattern in model.by_kind["VerificationPattern"]:
@@ -101,6 +104,13 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
             add_gaps(gaps, row)
         return count_metrics(counts, gaps)
 
+    # These populations have different units. Deduplicate each before calculating
+    # rates, so a shared pattern or checker is never counted once per obligation.
+    dimension_patterns, linked_patterns, checkpoint_keys = set(), set(), set()
+    linked_checkers = set()
+    checker_ids = {a["id"] for a in model.by_kind.get("Artifact", [])
+                   if a.get("artifactKind") in ("sva", "checker")
+                   and a.get("lifecycle") != "deprecated" and profile in a.get("profiles", [])}
     rows, pattern_groups = [], defaultdict(list)
     summary_counts, summary_gaps = empty_counts(), gap_counts()
     requirements = sorted((r for r in model.by_kind["Requirement"]
@@ -154,6 +164,14 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
                         applicability=state, plan=bool(plan), implementation=bool(implementation),
                         evaluated=bool(evaluated), passed=bool(passed), reasons=issues)
                 row = classify(mapped)
+                dimension_patterns.update(candidate_ids)
+                if state == "applicable" and approved(req["id"]):
+                    linked_patterns.update(p["id"] for p, _ in mapped)
+                    for pattern, cp in mapped:
+                        key = (pattern["id"], cp["id"])
+                        checkpoint_keys.add(key)
+                        linked_checkers.update(a for a in observed[key]
+                                               if a in checker_ids and approved(a))
                 add_count(summary_counts, row)
                 add_gaps(summary_gaps, row)
                 if not summary_only:
@@ -171,6 +189,26 @@ def report(model, by="requirement", run_id=None, *, summary_only=False, requirem
     count = sum(1 for _ in measured) if summary_only else len(measured_rows)
     summary_result = count_metrics(summary_counts, summary_gaps)
     summary_result["functionalCoverage"] = dict(measurements=count)
+    def dimension(numerator, denominator):
+        return dict(numerator=numerator, denominator=denominator,
+                    percent=round(100 * numerator / denominator, 2) if denominator else None)
+    evaluated_keys, passed_keys, failed_keys, ambiguous_keys = set(), set(), set(), set()
+    for key in checkpoint_keys:
+        outcomes = runs[key]
+        if len({rid for rid, _ in outcomes}) > 1:
+            ambiguous_keys.add(key)
+        elif outcomes and outcomes[0][1] in ("pass", "fail"):
+            evaluated_keys.add(key)
+            (passed_keys if outcomes[0][1] == "pass" else failed_keys).add(key)
+    summary_result["dimensions"] = dict(
+        obligations=dimension(summary_counts["passed"], summary_counts["applicable"]),
+        patterns=dimension(len(linked_patterns), len(dimension_patterns)),
+        checkers=dimension(len(linked_checkers), len(checker_ids)),
+        checkpointEvidence=dimension(len(evaluated_keys), len(checkpoint_keys)),
+        checkpointPass=dimension(len(passed_keys), len(checkpoint_keys)),
+        evidenceStates=dict(failed=len(failed_keys), ambiguous=len(ambiguous_keys),
+                            insufficient_or_unexecuted=len(checkpoint_keys - evaluated_keys - ambiguous_keys)),
+        scope="Registered patterns for scoped obligations; profile checkers; approved linked applicable checkpoints")
     if summary_only:
         return dict(summary=summary_result)
     groups = defaultdict(list)
