@@ -1,0 +1,277 @@
+"""Build db/index-v1.sql into a staging DB and publish it atomically (docs/20, docs/28 §3)."""
+
+from sael.project.resources import RESOURCE_ROOT
+import base64
+import hashlib
+import hmac
+import json
+import os
+import shutil
+from itertools import islice
+import sqlite3
+from pathlib import Path
+
+DDL_PATH = RESOURCE_ROOT / "contracts" / "db" / "index-v1.sql"
+M2_DDL_PATH = DDL_PATH.with_name("combination-index-v2.sql")
+USER_VERSION = 1
+TABLES = ("snapshot", "record", "artifact", "anchor", "anchor_span", "trace", "trace_anchor",
+          "pattern_checkpoint", "obligation", "checkpoint_obligation", "evidence_result", "diagnostic")
+
+
+class IndexBuildError(Exception):
+    pass
+
+
+class IndexBusy(IndexBuildError):
+    pass
+
+
+class SnapshotGone(IndexBuildError):
+    """Requested snapshot is not current or the retained previous one (HTTP 404, reindex hint)."""
+
+
+class CursorRejected(IndexBuildError):
+    """Cursor does not belong to this snapshot/filter/sort (HTTP 400/409)."""
+
+
+def _prev(db_path):
+    return db_path.with_name(db_path.name + ".prev")
+
+
+def _status(db_path):
+    return db_path.with_name(db_path.name + ".status")
+
+
+def _record_attempt(db_path, outcome, snapshot_id, reason=None):
+    tmp = _status(db_path).with_suffix(".status.tmp")
+    tmp.write_text(json.dumps({"outcome": outcome, "snapshotId": snapshot_id, "reason": reason}), encoding="utf8")
+    os.replace(tmp, _status(db_path))
+
+
+def _retain_image(source, destination):
+    """Retain an immutable published database without moving the live path."""
+    try:
+        os.link(source, destination)
+    except OSError:
+        created = False
+        try:
+            with source.open("rb") as src, destination.open("xb") as dst:
+                created = True
+                shutil.copyfileobj(src, dst, 1024 * 1024)
+                dst.flush()
+                os.fsync(dst.fileno())
+        except BaseException:
+            if created:
+                destination.unlink(missing_ok=True)
+            raise
+
+
+def _publish(staging, live):
+    """Keep the live pathname continuously available, including on replace failure."""
+    previous = _prev(live)
+    old_live = live.with_name(live.name + ".publish-live")
+    old_previous = live.with_name(live.name + ".publish-prev")
+    for path in (old_live, old_previous):
+        if path.exists():
+            path.unlink()
+    rotated = False
+    try:
+        if live.exists():
+            _retain_image(live, old_live)
+            if previous.exists():
+                _retain_image(previous, old_previous)
+            os.replace(old_live, previous)
+            rotated = True
+        try:
+            os.replace(staging, live)
+        except BaseException:
+            if rotated:
+                if old_previous.exists():
+                    os.replace(old_previous, previous)
+                else:
+                    previous.unlink()
+            raise
+    finally:
+        for path in (old_live, old_previous):
+            if path.exists():
+                path.unlink()
+
+
+def _insert(db, table, rows, cancel=None):
+    rows = iter(rows)
+    first = next(rows, None)
+    if first is None:
+        return
+    cols = list(first)
+    sql = f"INSERT INTO {table}({','.join(cols)}) VALUES({','.join('?' * len(cols))})"
+    db.execute(sql, [first[c] for c in cols])
+    while batch := list(islice(rows, 1024)):
+        if cancel and cancel():
+            raise IndexBuildError("canceled")
+        db.executemany(sql, ([row[c] for c in cols] for row in batch))
+
+
+def _write(path, snapshot, tables, cancel, force_m2=False):
+    db = sqlite3.connect(path, isolation_level=None)
+    try:
+        db.executescript(DDL_PATH.read_text(encoding="utf8"))
+        from combination_index import KINDS, populate
+        m2 = force_m2 or any(r["kind"] in KINDS for r in tables.get("record", ()))
+        if m2:
+            db.executescript(M2_DDL_PATH.read_text(encoding="utf8"))
+        if db.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+            raise IndexBuildError("foreign_keys could not be enabled")
+        db.execute("BEGIN")
+        _insert(db, "snapshot", [dict(snapshot, state="indexing")])
+        sid = snapshot["snapshot_id"]
+        for table in TABLES[1:]:
+            _insert(db, table, (dict(r, snapshot_id=sid) for r in tables.get(table, [])), cancel)
+            if cancel and cancel():
+                raise IndexBuildError("canceled")
+        for r in tables.get("search_fts", []):
+            db.execute("INSERT INTO search_fts(snapshot_id,entity_id,title,body,identifiers) VALUES(?,?,?,?,?)",
+                       (sid, r["entity_id"], r["title"], r.get("body", ""), r.get("identifiers", "")))
+        if m2:
+            try:
+                populate(db, sid, cancel)
+            except InterruptedError:
+                raise IndexBuildError("canceled") from None
+        bad = db.execute("PRAGMA foreign_key_check").fetchall()
+        if bad:
+            raise IndexBuildError(f"foreign_key_check failed: {bad[:5]}")
+        db.execute("UPDATE snapshot SET state=? WHERE snapshot_id=?", (snapshot.get("state", "ready"), sid))
+        db.execute("COMMIT")
+        if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise IndexBuildError("integrity_check failed")
+        db.execute(f"PRAGMA user_version = {2 if m2 else USER_VERSION}")
+    finally:
+        db.close()
+    fd = os.open(path, os.O_RDWR)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def build_index(db_path, snapshot, tables, cancel=None, before_publish=None, *, force_m2=False):
+    """Write a complete DB beside db_path and os.replace it in. On any failure the old DB stays."""
+    db_path = Path(db_path)
+    lock = db_path.with_name(db_path.name + ".lock")
+    staging = db_path.with_name(db_path.name + ".staging")
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        raise IndexBusy("another index build is running") from None
+    os.close(fd)
+    try:
+        if staging.exists():
+            staging.unlink()
+        try:
+            _write(staging, snapshot, tables, cancel, force_m2)
+            if before_publish:
+                before_publish()
+            if cancel and cancel():
+                raise IndexBuildError("canceled")
+            _publish(staging, db_path)
+            _record_attempt(db_path, "published", snapshot["snapshot_id"])
+        except BaseException as exc:
+            if db_path.exists() or _prev(db_path).exists():
+                _record_attempt(db_path, "failed", snapshot["snapshot_id"], type(exc).__name__)
+            for suffix in ("", "-journal", "-wal", "-shm"):
+                p = staging.with_name(staging.name + suffix)
+                if p.exists():
+                    p.unlink()
+            raise
+    finally:
+        lock.unlink()
+    return db_path
+
+
+def logical_dump(db_path):
+    """Content of every table except snapshot.created_at, order-independent, for rebuild comparison."""
+    db = sqlite3.connect(f"file:{Path(db_path).as_posix()}?mode=ro", uri=True)
+    try:
+        out = {}
+        for t in TABLES + ("search_fts",):
+            cur = db.execute(f"SELECT * FROM {t}")
+            cols = [d[0] for d in cur.description]
+            rows = [dict(zip(cols, r)) for r in cur]
+            if t == "snapshot":
+                for r in rows:
+                    r.pop("created_at")
+            out[t] = sorted(json.dumps(r, sort_keys=True) for r in rows)
+        out["user_version"] = db.execute("PRAGMA user_version").fetchone()[0]
+        return out
+    finally:
+        db.close()
+
+
+def _open_ro(path):
+    return sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
+
+
+def _find(db_path, snapshot_id):
+    db_path = Path(db_path)
+    for p in (db_path, _prev(db_path)):
+        if p.exists():
+            db = _open_ro(p)
+            row = db.execute("SELECT state FROM snapshot WHERE snapshot_id=?", (snapshot_id,)).fetchone()
+            if row:
+                return db, row[0]
+            db.close()
+    raise SnapshotGone(f"snapshot {snapshot_id} is no longer retained; reindex")
+
+
+def status(db_path):
+    """Current published snapshot plus the last build attempt; a failed attempt is never shown as latest success."""
+    db_path = Path(db_path)
+    current = None
+    if db_path.exists():
+        db = _open_ro(db_path)
+        try:
+            row = db.execute("SELECT snapshot_id,state FROM snapshot").fetchone()
+            current = {"snapshotId": row[0], "state": row[1]} if row else None
+        finally:
+            db.close()
+    last = json.loads(_status(db_path).read_text(encoding="utf8")) if _status(db_path).exists() else None
+    return {"current": current, "lastAttempt": last,
+            "latestSucceeded": bool(last and last["outcome"] == "published" and current
+                                    and current["snapshotId"] == last["snapshotId"])}
+
+
+def _sign(secret, payload):
+    return hmac.new(secret, payload.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def list_records(db_path, snapshot_id, secret, kind=None, cursor=None, limit=100):
+    """Stable entity_id-ordered page pinned to one snapshot; cursor is bound to snapshot+filter+sort."""
+    if not 1 <= limit <= 500:
+        raise ValueError("limit must be 1..500")
+    binding = json.dumps([snapshot_id, kind, "entity_id"])
+    after = ""
+    if cursor:
+        try:
+            raw = base64.urlsafe_b64decode(cursor.encode()).decode()
+            sig, after = raw.split(":", 1)
+        except (ValueError, UnicodeError):
+            raise CursorRejected("malformed cursor") from None
+        if not hmac.compare_digest(sig, _sign(secret, binding + after)):
+            raise CursorRejected("cursor belongs to another snapshot or filter")
+    db, _ = _find(db_path, snapshot_id)
+    try:
+        sql = "SELECT entity_id,kind,title,revision FROM record WHERE snapshot_id=? AND entity_id>?"
+        args = [snapshot_id, after]
+        if kind:
+            sql += " AND kind=?"
+            args.append(kind)
+        rows = db.execute(sql + " ORDER BY entity_id LIMIT ?", args + [limit + 1]).fetchall()
+    finally:
+        db.close()
+    nxt = None
+    if len(rows) > limit:
+        rows = rows[:limit]
+        last = rows[-1][0]
+        nxt = base64.urlsafe_b64encode(f"{_sign(secret, binding + last)}:{last}".encode()).decode()
+    return {"snapshotId": snapshot_id,
+            "items": [dict(zip(("entityId", "kind", "title", "revision"), r)) for r in rows],
+            "nextCursor": nxt}

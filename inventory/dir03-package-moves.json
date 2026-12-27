@@ -474,6 +474,16 @@
   {"old_path": "provider_prompt.py", "new_path": "src/sael/integration/provider_prompt.py", "old_path_now": "compat-wrapper", "subpackage": "integration"},
   {"old_path": "sva_adapter.py", "new_path": "src/sael/verification/sva_adapter.py", "old_path_now": "compat-wrapper", "subpackage": "verification"},
   {"old_path": "unittest_evidence.py", "new_path": "src/sael/verification/unittest_evidence.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
+,
+  {"old_path": "ip_perspective_packs.py", "new_path": "src/sael/core/ip_perspective_packs.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "hwfw_view.py", "new_path": "src/sael/core/hwfw_view.py", "old_path_now": "compat-wrapper", "subpackage": "core"},
+  {"old_path": "model_loader.py", "new_path": "src/sael/source/model_loader.py", "old_path_now": "compat-wrapper", "subpackage": "source"},
+  {"old_path": "snapshot_index.py", "new_path": "src/sael/server/snapshot_index.py", "old_path_now": "compat-wrapper", "subpackage": "server"},
+  {"old_path": "m2_trace_map.py", "new_path": "src/sael/analysis/m2_trace_map.py", "old_path_now": "compat-wrapper", "subpackage": "analysis"},
+  {"old_path": "soc_eval_manifest.py", "new_path": "src/sael/project/soc_eval_manifest.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
+  {"old_path": "soc_fixture_inventory.py", "new_path": "src/sael/project/soc_fixture_inventory.py", "old_path_now": "compat-wrapper", "subpackage": "project"},
+  {"old_path": "plugin_host.py", "new_path": "src/sael/integration/plugin_host.py", "old_path_now": "compat-wrapper", "subpackage": "integration"},
+  {"old_path": "verify_workbench_evidence.py", "new_path": "src/sael/verification/verify_workbench_evidence.py", "old_path_now": "compat-wrapper", "subpackage": "verification"}
  ],
  "not_moved": "All other root-level modules remain in place and are shipped via py-modules in pyproject.toml. Which subpackage each belongs to is not specified, so no assignment is guessed."
 }
