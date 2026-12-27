@@ -166,12 +166,15 @@ def memory_update(write_result, old, new):
 
 def collide(rule, old, new, previous_output):
     """Read response and memory update are separate judgments for one same-address read/write collision."""
-    return dict(read=read_response(rule.get("readResult"), old, new, previous_output),
-                update=memory_update(rule.get("writeResult"), old, new))
+    read = read_response(rule.get("readResult"), old, new, previous_output)
+    update = memory_update(rule.get("writeResult"), old, new)
+    if not rule.get("sourceAnchors"):
+        return dict(read=dict(status=UNKNOWN, value=None), update=dict(status=UNKNOWN, value=None))
+    return dict(read=read, update=update)
 
 
-def diagnose_write_write(memory, a, b, priority=None, port_a=None, port_b=None):
-    """Duplicate write needs an explicit priority when addresses match and masks overlap; never pick a winner."""
+def diagnose_write_write(memory, a, b, priority=None, port_a=None, port_b=None, anchors=None):
+    """Duplicate write needs a sourced priority when addresses match and masks overlap; never pick a winner."""
     rel = classify_pair(memory, a, b, port_a, port_b)
     if rel["addressRelation"] == UNKNOWN or (rel["addressRelation"] == "same_address" and rel["maskRelation"] == UNKNOWN):
         return dict(status=UNKNOWN, **rel)
@@ -179,6 +182,8 @@ def diagnose_write_write(memory, a, b, priority=None, port_a=None, port_b=None):
         return dict(status="no_conflict", **rel)
     if priority in (None, "", UNKNOWN):
         return dict(status="diagnostic", code="MISSING_WRITE_PRIORITY", **rel)
+    if not anchors:
+        return dict(status=UNKNOWN, code="PRIORITY_UNSOURCED", **rel)
     return dict(status="resolved", priority=priority, **rel)
 
 
@@ -257,10 +262,14 @@ def port_combinations(memory):
             for r in relations]
 
 
-def _rule_for(memory, pair, relation, operations=None, mask_relation=None):
+def _rule_for(memory, pair, relation, operations=None, mask_relation=None, snapshot=None, profile=None):
     def matches(r):
         ports = r.get('portPair', [])
         if sorted(ports) != sorted(pair) or r.get('addressRelation') != relation:
+            return False
+        if 'snapshotId' in r and r['snapshotId'] != snapshot:
+            return False
+        if 'profiles' in r and profile not in r['profiles']:
             return False
         if operations and 'operationPair' in r:
             actual = list(zip(pair, operations))
@@ -289,10 +298,11 @@ def _collision_domain(group, ports):
     return 'different' if len(set(domains)) > 1 else 'same'
 
 
-def expected_cycle(memory, pre, accesses, previous_output=None):
+def expected_cycle(memory, pre, accesses, previous_output=None, snapshot=None, profile=None):
     """Expected post memory and read responses of one cycle from the spec rules; `unknown` where the spec is silent.
 
     pre: {address: value}; accesses: [{port, op: read|write, address, data?, mask?, domain?}].
+    Rules bound to a snapshotId or profiles apply only when the same snapshot/profile is given.
     """
     _check_memory(memory)
     ports = {p['id']: p for p in memory['ports']}
@@ -333,7 +343,8 @@ def expected_cycle(memory, pre, accesses, previous_output=None):
                 continue
             pair = [g['port'] for g in group[:2]]
             overlap = any(x['bits'] & y['bits'] for x, y in combinations(group, 2))
-            rule = _rule_for(memory, pair, SAME, ['write', 'write'], 'overlap' if overlap else 'disjoint') if len(group) == 2 else None
+            rule = _rule_for(memory, pair, SAME, ['write', 'write'], 'overlap' if overlap else 'disjoint',
+                             snapshot, profile) if len(group) == 2 else None
             if not overlap:
                 merged = current if current is not None else 0
                 for g in group:
@@ -357,16 +368,19 @@ def expected_cycle(memory, pre, accesses, previous_output=None):
     written = dict(post)
     # A read/write collision takes effect only as its sourced writeResult says; without one the update is unknown.
     for addr, group in by_addr.items():
-        policies = set()
+        policies, crossed = set(), False
         for r in (r for r in reads_in if r['address'] == addr):
             for w in group:
                 domain = _collision_domain([r, w], ports)
                 if domain == 'different':
+                    crossed = True
                     continue
-                rule = _rule_for(memory, [r['port'], w['port']], SAME, ['read', 'write'])
+                rule = _rule_for(memory, [r['port'], w['port']], SAME, ['read', 'write'], 'not_applicable', snapshot, profile)
                 sourced = bool(rule and rule.get('sourceAnchors') and 'writeResult' in rule)
                 policies.add(rule['writeResult'] if sourced and domain and len(group) == 1 else UNKNOWN)
-        if len(policies) > 1:
+        if crossed:
+            post[addr] = ('undefined', 'different clock domains collide: timing not defined')
+        elif len(policies) > 1:
             post[addr] = ('unknown', 'conflicting write-result policies')
         elif policies:
             policy = next(iter(policies))
@@ -391,7 +405,7 @@ def expected_cycle(memory, pre, accesses, previous_output=None):
             reads[key] = ('unknown', 'several writes to the same address: read result not stated')
             notes.append(dict(kind='read_result_multiple_writers', address=addr, ports=sorted(g['port'] for g in same)))
             continue
-        rule = _rule_for(memory, [r['port'], same[0]['port']], SAME, ['read', 'write'])
+        rule = _rule_for(memory, [r['port'], same[0]['port']], SAME, ['read', 'write'], 'not_applicable', snapshot, profile)
         result = rule.get('readResult') if rule and rule.get('sourceAnchors') else None
         if result == 'old':
             reads[key] = ('value', pre[addr]) if addr in pre else ('unknown', 'pre value not given')
@@ -446,7 +460,7 @@ def _expectation(pair):
 
 def comparison_payload(memory, pre, accesses, observations, snapshot, profile, previous_output=None):
     """Read-API payload for the viewer: port combinations, pre/post memory, read responses and spec/macro/RTL verdicts."""
-    cycle = expected_cycle(memory, pre, accesses, previous_output)
+    cycle = expected_cycle(memory, pre, accesses, previous_output, snapshot, profile)
     compared = compare_views(memory, cycle, observations, snapshot, profile)
     return dict(
         snapshot=snapshot, profile=profile,

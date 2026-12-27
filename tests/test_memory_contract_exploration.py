@@ -25,6 +25,13 @@ class MemoryExplorationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             explore_memory(dict(MEM, absentFeatures={'ecc': 'A-NOECC'}))
 
+    def test_reachability_is_unknown_and_independent_of_expected_definition(self):
+        cells = by(explore_memory(MEM))
+        self.assertTrue(all(c['reachability'] == 'unknown' for c in cells.values()))
+        self.assertEqual(cells['write_write']['expectedDefinition'], 'defined')
+        self.assertEqual(cells['read_read']['expectedDefinition'], 'unknown')
+        self.assertEqual(cells['read_write']['status'], 'unexplored')
+
     def test_all_categories_registered_and_mapped_to_obligations(self):
         cells = by(explore_memory(MEM))
         self.assertEqual(set(cells), set(CATEGORIES))

@@ -14,6 +14,9 @@ import json
 
 from fsm_memory_obligations import memory_obligations
 
+UNKNOWN = 'unknown'
+REACHABILITY_BASIS = 'the memory model has no initial state or transition relation (docs/35 section 6)'
+
 CATEGORIES = ('read_read', 'read_write', 'write_write', 'mask_all', 'mask_partial', 'mask_none',
               'init', 'reset', 'bank_conflict', 'address_first', 'address_last', 'address_out_of_range',
               'ecc_scrub_write')
@@ -34,6 +37,8 @@ def _cell(category, status, reason, anchors, obligations, snapshot, profile):
     return dict(id='MEMX-' + sha256(seed.encode()).hexdigest()[:12].upper(), category=category, status=status,
                 reason=reason, sourceAnchorRefs=sorted(anchors or []),
                 obligationRefs=refs, obligationState=state,
+                reachability=UNKNOWN, reachabilityReason=REACHABILITY_BASIS,
+                expectedDefinition='defined' if state == 'mapped' else UNKNOWN,
                 reviewState='candidate', generated=True)
 
 

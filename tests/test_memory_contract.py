@@ -58,27 +58,33 @@ class MemoryContract(unittest.TestCase):
         self.assertEqual(mc.read_timing(1, -1)["status"], "unknown")
 
     def test_d01_d03_read_response_and_update_are_separate(self):
-        wr = dict(writeResult="written")
+        wr = dict(writeResult="written", sourceAnchors=A)
         old = mc.collide(dict(readResult="old", **wr), 0x12, 0x34, 0x99)
         self.assertEqual((old["read"]["value"], old["update"]["value"]), (0x12, 0x34))     # D01
         new = mc.collide(dict(readResult="new", **wr), 0x12, 0x34, 0x99)
         self.assertEqual(new["read"]["value"], 0x34)                                      # D02
         hold = mc.collide(dict(readResult="no_change", **wr), 0x12, 0x34, 0x99)
         self.assertEqual((hold["read"]["value"], hold["update"]["value"]), (0x99, 0x34))   # D03
-        blocked = mc.collide(dict(readResult="old", writeResult="not_written"), 0x12, 0x34, 0)
+        blocked = mc.collide(dict(readResult="old", writeResult="not_written", sourceAnchors=A), 0x12, 0x34, 0)
         self.assertEqual(blocked["update"]["value"], 0x12)
-        und = mc.collide(dict(readResult="undefined", writeResult="undefined"), 1, 2, 3)
+        und = mc.collide(dict(readResult="undefined", writeResult="undefined", sourceAnchors=A), 1, 2, 3)
         self.assertEqual((und["read"]["status"], und["update"]["status"]), ("undefined", "undefined"))
-        unk = mc.collide(dict(readResult="unknown"), 1, 2, 3)
+        unk = mc.collide(dict(readResult="unknown", sourceAnchors=A), 1, 2, 3)
         self.assertEqual((unk["read"]["status"], unk["update"]["status"]), ("unknown", "unknown"))
         with self.assertRaises(ValueError):
             mc.collide({}, 1, 2, 3)
+
+    def test_unsourced_collision_rule_is_unknown_for_read_and_update(self):
+        for rule in (dict(readResult="old", writeResult="written"), dict(readResult="old", writeResult="written", sourceAnchors=[])):
+            out = mc.collide(rule, 0x12, 0x34, 0x99)
+            self.assertEqual((out["read"]["status"], out["update"]["status"]), ("unknown", "unknown"))
 
     def test_d04_duplicate_write_priority(self):
         a, b = dict(address=5, mask=3), dict(address=5, mask=6)
         diag = lambda *args, **kw: mc.diagnose_write_write(MEM, *args, port_a=BIT_PORT, port_b=BIT_PORT, **kw)
         self.assertEqual(diag(a, b)["code"], "MISSING_WRITE_PRIORITY")
-        self.assertEqual(diag(a, b, "port_b")["status"], "resolved")
+        self.assertEqual(diag(a, b, "port_b", anchors=A)["status"], "resolved")
+        self.assertEqual(diag(a, b, "port_b")["code"], "PRIORITY_UNSOURCED")
         self.assertEqual(diag(a, dict(address=5, mask=4))["status"], "no_conflict")
         self.assertEqual(diag(a, dict(address=6, mask=3))["status"], "no_conflict")
         self.assertEqual(diag(dict(address=5), b)["status"], "unknown")
@@ -234,6 +240,26 @@ class ExpectedTests(unittest.TestCase):
             out = expected_cycle(m, {3: 0}, order)
             self.assertEqual(out['reads']['R'][0], 'unknown')
             self.assertEqual(out['notes'][-1]['kind'], 'read_result_multiple_writers')
+
+    def test_rule_bound_to_other_profile_or_snapshot_is_not_applied(self):
+        for extra in (dict(profiles=['OTHER']), dict(snapshotId='OLD')):
+            m = mem(collisionRules=[rule('new', **extra)])
+            self.assertEqual(expected_cycle(m, {3: 0x12}, CYCLE, snapshot='NEW', profile='P')['reads']['R'][0], 'unknown')
+        bound = mem(collisionRules=[rule('new', profiles=['P'], snapshotId='NEW')])
+        self.assertEqual(expected_cycle(bound, {3: 0x12}, CYCLE, snapshot='NEW', profile='P')['reads']['R'], ('value', 0x34))
+        self.assertEqual(expected_cycle(bound, {3: 0x12}, CYCLE)['reads']['R'][0], 'unknown')
+        payload = mc.comparison_payload(mem(collisionRules=[rule('new', profiles=['OTHER'])]), {3: 0x12}, CYCLE, {}, 'NEW', 'P')
+        self.assertEqual(payload['reads'][0]['state'], 'unknown')
+
+    def test_mask_relation_rule_is_not_applied_to_read_write(self):
+        m = mem(collisionRules=[rule('new', maskRelation='disjoint')])
+        self.assertEqual(expected_cycle(m, {3: 0x12}, CYCLE)['reads']['R'][0], 'unknown')
+
+    def test_cross_domain_read_write_makes_memory_undefined(self):
+        ports = [dict(id='R', kind='r', domainRef='a'), dict(id='W', kind='w', domainRef='b', writeMaskGranularity=1)]
+        out = expected_cycle(mem(ports=ports, collisionRules=[rule('new', writeResult='written')]), {3: 0x12}, CYCLE)
+        self.assertEqual(out['reads']['R'][0], 'undefined')
+        self.assertEqual(out['post'][3][0], 'undefined')
 
     def test_invalid_input_is_rejected(self):
         for bad in (dict(port='X', op='read', address=0), dict(port='R', op='read', address=16),
