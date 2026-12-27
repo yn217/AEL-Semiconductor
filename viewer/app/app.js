@@ -613,6 +613,14 @@ bindLazyButton(configurationButton,async()=>{
   const {setupConfigurationContract}=await import('../features/contracts/configuration-contract.mjs')
   setupConfigurationContract(configurationButton,{request:fetch,snapshot})
 },error=>{$('notice').textContent=error.message})
+const interruptButton=document.createElement('button')
+interruptButton.textContent='割込み契約'
+diagnosticsButton.before(interruptButton)
+bindLazyButton(interruptButton,async()=>{
+  const {setupInterruptContract}=await import('../features/contracts/interrupt-contract.mjs')
+  setupInterruptContract(interruptButton,{request:fetch,snapshot,onAnchor:id=>
+    window.dispatchEvent(new CustomEvent('sael:anchor-jump',{detail:{id}}))})
+},error=>{$('notice').textContent=error.message})
 const datapathNumericButton=document.createElement('button')
 datapathNumericButton.textContent='データパス数値'
 diagnosticsButton.before(datapathNumericButton)

@@ -37,6 +37,22 @@ function el(doc, tag, attrs = {}, text) {
   return node
 }
 
+// Draw only observed binary values. Unknown samples break the waveform.
+export function interruptWavePaths(trace, limit = 256) {
+  const samples = (trace || []).slice(0, limit)
+  return ['rawEvent', 'mask', 'ack', 'pending', 'irq'].map(key => {
+    let path = '', previous = null
+    samples.forEach((sample, index) => {
+      const value = key === 'rawEvent' ? sample.rawEvent : sample.observed?.[key]
+      if (value !== 0 && value !== 1) { previous = null; return }
+      const x = index * 20, y = value === 1 ? 4 : 16
+      path += previous === null ? `M${x} ${y}h20` : `V${y}h20`
+      previous = value
+    })
+    return {key, path}
+  })
+}
+
 export function renderInterruptContract(root, payload, context, onSelect, log = []) {
   const doc = root.ownerDocument
   root.replaceChildren()
@@ -77,6 +93,23 @@ export function renderInterruptContract(root, payload, context, onSelect, log = 
     const trace = item.trace || []
     if (!trace.length) box.append(el(doc, 'small', {'data-trace-status': 'unknown'}, 'イベント表 未判定'))
     else {
+      if (!stale) {
+        const ns = 'http://www.w3.org/2000/svg'
+        const svg = doc.createElementNS(ns, 'svg')
+        svg.setAttribute('viewBox', `0 0 ${Math.max(20, Math.min(trace.length, 256) * 20) + 70} 120`)
+        svg.setAttribute('aria-label', '割込みイベント波形')
+        svg.style.cssText = 'width:100%;max-height:220px'
+        interruptWavePaths(trace).forEach(({key, path}, index) => {
+          const label = doc.createElementNS(ns, 'text')
+          label.setAttribute('x', '0'); label.setAttribute('y', String(index * 24 + 14))
+          label.setAttribute('font-size', '10'); label.setAttribute('fill', 'currentColor'); label.textContent = key
+          const line = doc.createElementNS(ns, 'path')
+          line.setAttribute('d', path); line.setAttribute('transform', `translate(70 ${index * 24})`)
+          line.setAttribute('fill', 'none'); line.setAttribute('stroke', '#3889bf'); line.setAttribute('stroke-width', '1.5')
+          svg.append(label, line)
+        })
+        box.append(svg)
+      }
       const table = el(doc, 'table', {'data-trace': String(item.id)})
       const header = el(doc, 'tr')
       for (const title of ['サイクル', 'event', 'pending', '期待pending', 'pending判定', 'IRQ', '期待IRQ', 'IRQ判定', '原文'])
@@ -112,4 +145,46 @@ export function renderInterruptContract(root, payload, context, onSelect, log = 
     root.append(box)
   })
   return log
+}
+
+export function setupInterruptContract(button, {request, snapshot, onAnchor}) {
+  const dialog = document.createElement('dialog')
+  dialog.className = 'decision-preview'
+  dialog.setAttribute('aria-label', '割込み契約')
+  dialog.innerHTML = '<header><strong>割込み契約</strong><button data-close>閉じる</button></header>' +
+    '<p role="status" data-status></p><div data-links></div><div data-host></div>'
+  document.body.append(dialog)
+  const $ = selector => dialog.querySelector(selector)
+  let active = null
+  $('[data-close]').onclick = () => dialog.close()
+  dialog.onclose = () => { active?.abort(); active = null }
+  button.onclick = async () => {
+    active?.abort()
+    const controller = active = new AbortController()
+    dialog.showModal()
+    $('[data-host]').replaceChildren(); $('[data-links]').replaceChildren()
+    $('[data-status]').textContent = '取得中…'
+    try {
+      const response = await request('/api/v1/interrupt-contract/analysis?' + new URLSearchParams({snapshot: snapshot.snapshotId}),
+        {signal: controller.signal, headers: {'X-SAEL-Session': snapshot.session || ''}})
+      if (!response.ok) throw Error(response.status === 409 ? '版を再読込してください' : '取得できません')
+      const result = await response.json()
+      if (controller.signal.aborted) return
+      if (result.snapshotId !== snapshot.snapshotId || (result.data?.status === 'available' && result.data.profile !== snapshot.profileId))
+        throw Error('版またはprofileが一致しません')
+      $('[data-status]').textContent = ''
+      renderInterruptContract($('[data-host]'), result.data, {snapshot: snapshot.snapshotId, profile: snapshot.profileId}, selection => {
+        const links = $('[data-links]')
+        links.replaceChildren()
+        for (const id of new Set(selection.anchors || [])) {
+          const link = document.createElement('button')
+          link.textContent = '原文 ' + id
+          link.onclick = () => { dialog.close(); onAnchor?.(id) }
+          links.append(link)
+        }
+      })
+    } catch (error) {
+      if (!controller.signal.aborted) $('[data-status]').textContent = error.message
+    }
+  }
 }
