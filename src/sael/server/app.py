@@ -6927,15 +6927,15 @@ class Handler(BaseHTTPRequestHandler):
                         tick = rev.get("tick")
                         base_fields = {"waveSignalId", "tick", "domainId"}
                         version_fields = {'timingId', 'revision', 'contentHash'}
-                        if (set(rev) not in (base_fields, base_fields | version_fields)
-                                or any(not isinstance(rev[k], str) or not rev[k] for k in set(rev) & version_fields)
+                        if (set(rev) != base_fields | version_fields
+                                or any(not isinstance(rev[k], str) or not rev[k] for k in version_fields)
                                 or type(rev["waveSignalId"]) is not int
                                 or not isinstance(tick, str) or not re.fullmatch(r"[0-9]{1,19}", tick)
                                 or not isinstance(rev["domainId"], str)):
                             return self.error(400, "Invalid timing binding request")
                         result = timing_binding.reverse(body["binding"], meta, wave_signals,
                                                         rev["waveSignalId"], int(tick), rev["domainId"],
-                                                        {k: rev[k] for k in version_fields} if version_fields <= set(rev) else None)
+                                                        {k: rev[k] for k in version_fields})
                 except (sqlite3.Error, AttributeError, TypeError):
                     return self.error(400, "Invalid timing binding request")
                 return self.send(encode(dict(state="ready", **result)))

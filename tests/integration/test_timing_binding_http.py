@@ -116,14 +116,13 @@ class TimingBindingHttp(unittest.TestCase):
         ids = [s["waveSignalId"] for s in result["signals"]]
         window = self.get_window(ids, result["start"], result["end"])
         self.assertEqual(window["signals"][0]["changes"], [["10", "1010"], ["20", "1"]])
-        status, back = self.call(reverse=dict(waveSignalId=ids[0], tick="20", domainId="core"))
-        self.assertEqual((status, back["status"], back["signalId"], back["cycle"], back["exact"]),
-                         (200, "ok", "S-DATA", 2, True))
-        _, off = self.call(reverse=dict(waveSignalId=ids[0], tick="25", domainId="core"))
-        self.assertEqual((off["cycle"], off["exact"]), (2, False))
         versioned = dict(waveSignalId=ids[0], tick="20", domainId="core", timingId="T1",
                          revision="r2", contentHash="c2")
-        self.assertTrue(self.call(reverse=versioned)[1]['chartVersionChecked'])
+        status, back = self.call(reverse=versioned)
+        self.assertEqual((status, back["status"], back["signalId"], back["cycle"], back["exact"]),
+                         (200, "ok", "S-DATA", 2, True))
+        _, off = self.call(reverse=dict(versioned, tick="25"))
+        self.assertEqual((off["cycle"], off["exact"]), (2, False))
         self.assertEqual(self.call(reverse=dict(versioned, revision='old'))[1]['status'], 'versionMismatch')
         stale = dict(snapshotId='old', artifactId='ART-WAVE', binding=self.binding, reverse=versioned)
         self.assertEqual(self.post(stale)[1]['reason'], 'snapshot')
@@ -139,7 +138,8 @@ class TimingBindingHttp(unittest.TestCase):
                 self.assertNotIn("signals", result if expected != "ok" else {})
         self.binding["waveHash"] = "other"
         self.assertEqual(self.call(request=self.request)[1]["status"], "versionMismatch")
-        self.assertEqual(self.call(reverse=dict(waveSignalId=1, tick="0", domainId="core"))[1]["status"],
+        self.assertEqual(self.call(reverse=dict(waveSignalId=1, tick="0", domainId="core", timingId="T1",
+                                                revision="r2", contentHash="c2"))[1]["status"],
                          "versionMismatch")
 
     def test_malformed_bodies_and_unknown_artifacts_are_rejected(self):
@@ -149,7 +149,9 @@ class TimingBindingHttp(unittest.TestCase):
         self.assertEqual(self.post({k: v for k, v in good.items() if k != "binding"})[0], 400)
         self.assertEqual(self.post({**good, "binding": []})[0], 400)
         self.assertEqual(self.post({**good, "artifactId": "ART-NOPE"})[0], 404)
-        self.assertEqual(self.call(reverse=dict(waveSignalId=1, tick=20, domainId="core"))[0], 400)
+        self.assertEqual(self.call(reverse=dict(waveSignalId=1, tick=20, domainId="core", timingId="T1",
+                                                revision="r2", contentHash="c2"))[0], 400)
+        self.assertEqual(self.call(reverse=dict(waveSignalId=1, tick="20", domainId="core"))[0], 400)
         self.assertEqual(self.call(request={**self.request, "signalIds": [{}]})[0], 400)
         self.binding["clockDomains"] = []
         self.assertEqual(self.call(request=self.request)[0], 400)

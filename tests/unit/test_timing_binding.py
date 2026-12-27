@@ -32,8 +32,8 @@ class TimingBindingTests(unittest.TestCase):
     def test_versioned_reverse_and_ambiguous_or_wrong_width_signals(self):
         version = dict(timingId='T1', revision='r2', contentHash='c2')
         sid = next(sid for sid, name, _ in self.signals if name == 'top.data')
-        self.assertTrue(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, 'core', version)
-                        ['chartVersionChecked'])
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, 'core', version)
+                         ['status'], 'ok')
         self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, sid, 20, 'core',
                          dict(version, revision='old'))['status'], 'versionMismatch')
         self.binding['signals'][0]['width'] = 8
@@ -72,9 +72,10 @@ class TimingBindingTests(unittest.TestCase):
         ids = [s["waveSignalId"] for s in result["signals"]]
         window = waveform.query(self.db, signals=ids, start=result["start"], end=result["end"])
         self.assertEqual(window["signals"][0]["changes"], [(10, "1010"), (20, "1")])
-        back = timing_binding.reverse(self.binding, self.meta, self.signals, ids[0], 20, "core")
+        version = dict(timingId="T1", revision="r2", contentHash="c2")
+        back = timing_binding.reverse(self.binding, self.meta, self.signals, ids[0], 20, "core", version)
         self.assertEqual(back, dict(status="ok", signalId="S-DATA", cycle=2, exact=True, domainId="core"))
-        off = timing_binding.reverse(self.binding, self.meta, self.signals, ids[0], 25, "core")
+        off = timing_binding.reverse(self.binding, self.meta, self.signals, ids[0], 25, "core", version)
         self.assertEqual((off["cycle"], off["exact"]), (2, False))
 
     def test_stale_versions_are_rejected(self):
@@ -82,10 +83,14 @@ class TimingBindingTests(unittest.TestCase):
             self.assertEqual(self.resolve(**change)["status"], "versionMismatch")
         self.binding["waveHash"] = "other"
         self.assertEqual(self.resolve()["status"], "versionMismatch")
-        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, 1, 0, "core")["status"],
+        version = dict(timingId="T1", revision="r2", contentHash="c2")
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, 1, 0, "core", version)["status"],
                          "versionMismatch")
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, 1, 0, "core",
+                         dict(version, contentHash="old"))["reason"], "chart")
 
     def test_domain_and_signal_mismatches_are_not_guessed(self):
+        version = dict(timingId="T1", revision="r2", contentHash="c2")
         self.assertEqual(self.resolve(domainId="slow")["status"], "domainOrSignalMismatch")
         self.assertEqual(self.resolve(domainId="unknown")["status"], "unsupported")
         self.assertEqual(self.resolve(signalIds=["S-NONE"])["status"], "missing")
@@ -94,7 +99,7 @@ class TimingBindingTests(unittest.TestCase):
         self.assertEqual(self.resolve()["status"], "domainOrSignalMismatch")
         data["width"], data["wavePath"] = 4, "top.absent"
         self.assertEqual(self.resolve()["status"], "missing")
-        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, 1, 0, "slow")["status"],
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, 1, 0, "slow", version)["status"],
                          "domainOrSignalMismatch")
 
     def test_time_unit_and_range_checks(self):
@@ -105,9 +110,11 @@ class TimingBindingTests(unittest.TestCase):
         self.assertEqual(self.resolve(cycleStart=3, cycleEnd=1)["status"], "invalidRequest")
         self.assertEqual(self.resolve(signalIds=[])["status"], "invalidRequest")
         self.assertEqual(self.resolve(signalIds=["S-DATA", "S-DATA"])["status"], "invalidRequest")
-        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, 2, 5, "core")["status"], "ok")
+        version = dict(timingId="T1", revision="r2", contentHash="c2")
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, 2, 5, "core", version)["status"],
+                         "ok")
         self.binding["clockDomains"]["core"]["origin"] = 10
-        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, 2, 5, "core")["status"],
+        self.assertEqual(timing_binding.reverse(self.binding, self.meta, self.signals, 2, 5, "core", version)["status"],
                          "outOfRange")
 
 
