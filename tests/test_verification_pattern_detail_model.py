@@ -168,6 +168,40 @@ class PatternDetailTests(unittest.TestCase):
         params = model_loader.inspect_pattern_detail.__code__.co_varnames[:2]
         self.assertEqual(params, ("pattern", "detail"))
 
+    def test_tbd_in_extension_is_draft_unknown_and_rejected_when_approved(self):
+        base = {"id": "VP-1", "stimulus": [{"id": "A"}],
+                "expected": [{"id": "CP1", "expected": "wr_accept=0", "observables": ["x"]}]}
+        detail = {"stepSchedules": [step("A", domainRef="TBD")],
+                  "observationBindings": [bind(signalRefs=["TBD"])]}
+        r, c = codes(detail, base)
+        self.assertTrue({"tbd-draft"} <= c)
+        self.assertEqual(r["status"], "unknown")
+        r, c = codes(detail, dict(base, lifecycle="approved"))
+        self.assertIn("tbd-approved", c)
+        self.assertEqual(r["status"], "invalid")
+
+    def test_missing_expected_value_is_unknown_and_zero_is_kept(self):
+        r, c = codes({"observationBindings": [bind()]},
+                     {"id": "VP-1", "stimulus": [{"id": "A"}], "expected": [{"id": "CP1"}]})
+        self.assertIn("expected-value-missing", c)
+        self.assertEqual(r["status"], "unknown")
+        _, c = codes({"observationBindings": [bind()]},
+                     {"id": "VP-1", "stimulus": [{"id": "A"}], "expected": [{"id": "CP1", "expected": 0}]})
+        self.assertNotIn("expected-value-missing", c)
+
+    def test_natural_repeat_needs_end_condition(self):
+        _, c = codes({"stepSchedules": [step("A", repeat="until full")]})
+        self.assertIn("end-condition-missing", c)
+        _, c = codes({"stepSchedules": [step("A", repeat="until full", endCondition="full")]})
+        self.assertNotIn("end-condition-missing", c)
+
+    def test_provenance_fields_are_typed(self):
+        prov = {"instanceRef": "u0", "artifactDigest": "sha256:ab", "sourceRef": "SRC-1",
+                "approvalState": "draft", "sourceAnchorRefs": ["SRC-1"]}
+        r, _ = codes({"stepSchedules": [step("A", **prov)], "observationBindings": [bind(instanceRef="u0")]})
+        self.assertEqual((r["status"], r["unknownAttributes"]), ("checked", []))
+        self.assert_invalid({"observationBindings": [bind(instanceRef=3)]})
+
     def test_schema_is_valid_json(self):
         p = Path(__file__).resolve().parents[1] / "contracts" / "schemas" / "verification-pattern-detail-candidate.schema.json"
         self.assertIn("stepSchedules", json.loads(p.read_text(encoding="utf-8"))["properties"])

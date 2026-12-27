@@ -1036,16 +1036,25 @@ def missing_pattern_expectation(record):
         for cp in expected))
 
 
-STEP_KEYS = {"stepRef", "domainRef", "eventRef", "offset", "repeat", "dependsOn", "parallelGroup"}
+PROVENANCE_KEYS = {"instanceRef", "artifactDigest", "sourceRef", "approvalState", "sourceAnchorRefs"}
+STEP_KEYS = {"stepRef", "domainRef", "eventRef", "offset", "repeat", "dependsOn", "parallelGroup",
+             "endCondition"} | PROVENANCE_KEYS
 BINDING_KEYS = {"patternRef", "checkpointRef", "signalRefs", "phase", "checkerAnchorRefs",
-                "expectedOrigin", "sourceAnchorRefs"}
+                "expectedOrigin", "sourceAnchorRefs"} | PROVENANCE_KEYS
 DETAIL_KEYS = {"patternRef", "snapshotId", "profileId", "stepSchedules", "observationBindings"}
 BASIS_UNSTATED = {"", "guess", "unknown"}
 INVALID_DETAIL_CODES = {"pattern-ref-mismatch", "unknown-checkpoint", "unknown-step", "duplicate-step",
                         "dependency-cycle", "repeat-not-positive", "tbd-approved",
                         "snapshot-mismatch", "profile-mismatch"}
 UNKNOWN_DETAIL_CODES = {"stimulus-only", "observation-only", "expected-time-missing", "unknown-phase",
-                        "missing-basis", "cross-domain-offset", "snapshot-missing", "profile-missing"}
+                        "missing-basis", "cross-domain-offset", "snapshot-missing", "profile-missing",
+                        "tbd-draft", "expected-value-missing", "end-condition-missing"}
+
+
+def _has_tbd(value):
+    if isinstance(value, list):
+        return any(_has_tbd(v) for v in value)
+    return isinstance(value, str) and is_tbd(value)
 
 
 @lru_cache(maxsize=1)
@@ -1088,9 +1097,16 @@ def inspect_pattern_detail(pattern, detail, *, snapshot=None, profile=None):
     for e in expected.values():
         if is_tbd(e.get("expected")):
             diag("tbd-approved" if approved else "expected-tbd-draft", e.get("id"))
+        elif e.get("expected") in (None, ""):
+            diag("expected-value-missing", e.get("id"))
     known_steps = {s.get("id") for s in pattern.get("stimulus", []) if isinstance(s, dict)}
     steps = detail.get("stepSchedules", [])
     bindings = detail.get("observationBindings", [])
+
+    def tbd_in_extension(item, ref):
+        if any(_has_tbd(v) for v in item.values()):
+            diag("tbd-approved" if approved else "tbd-draft", ref)
+
     by_step = {}
     for s in steps:
         if s.get("stepRef") in by_step:
@@ -1099,11 +1115,16 @@ def inspect_pattern_detail(pattern, detail, *, snapshot=None, profile=None):
     for s in steps:
         ref = s.get("stepRef")
         unknown += [{"ref": ref, "attribute": k} for k in s if k not in STEP_KEYS]
+        tbd_in_extension(s, ref)
         if ref not in known_steps:
             diag("unknown-step", ref)
+        if isinstance(s.get("endCondition"), str):
+            manual.append({"ref": ref, "field": "endCondition", "value": s["endCondition"]})
         rep = s.get("repeat")
         if isinstance(rep, str):
             manual.append({"ref": ref, "field": "repeat", "value": rep})
+            if not s.get("endCondition"):
+                diag("end-condition-missing", ref)
         elif isinstance(rep, bool) or not isinstance(rep, int) or rep <= 0:
             diag("repeat-not-positive", ref)
         for dep in s.get("dependsOn", []):
@@ -1130,6 +1151,7 @@ def inspect_pattern_detail(pattern, detail, *, snapshot=None, profile=None):
     for b in bindings:
         ref = b.get("checkpointRef")
         unknown += [{"ref": ref, "attribute": k} for k in b if k not in BINDING_KEYS]
+        tbd_in_extension(b, ref)
         if b.get("patternRef") != pid:
             diag("pattern-ref-mismatch", ref)
         if ref not in expected:
