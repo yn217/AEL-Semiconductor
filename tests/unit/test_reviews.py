@@ -88,6 +88,16 @@ class ReviewTests(unittest.TestCase):
     def write(self, body, path=REVIEW):
         return reviews.write(self.project, self.model, path, body)
 
+    def test_group_approval_requires_all_confirmed_targets(self):
+        member = {k: self.body[k] for k in ('targetId', 'targetDigest', 'decision', 'reason')}
+        group = dict(self.request, reviews=[member], confirmedIds=[])
+        with self.assertRaises(ValueError):
+            self.write(group)
+        group['confirmedIds'] = [member['targetId']]
+        ids = self.write(group)
+        self.reload()
+        self.assertEqual(self.model.records[ids[0]]['decision'], 'approved')
+
     def test_incremental_snapshot_reuses_anchor_spans_with_resolution_state(self):
         warm = model_loader.load(self.project, previous=self.model)
         self.assertEqual(warm.resolved, self.model.resolved)

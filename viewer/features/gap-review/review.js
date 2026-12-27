@@ -87,6 +87,10 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     <label>保留理由の入力補助 <select id="review-reason-template"><option value="">選択してください</option><option>原文の根拠が不足しています</option><option>対象の版を確認する必要があります</option><option>検証結果の確認が必要です</option></select></label>
     <label>理由（必須）<textarea id="review-reason" rows="2"></textarea></label>
     <label><input type="checkbox" id="review-confirm"> 対象・版・理由を確認しました。関連の承認と機能検証の合否は別です。</label>
+    <button id="review-group-add" disabled>確認済み対象をグループに追加</button>
+    <section id="review-group" hidden><strong>グループ承認対象</strong><div id="review-group-items"></div>
+      <label><input type="checkbox" id="review-group-confirm"> 表示された全対象と理由を確認しました。</label>
+      <button id="review-group-save" disabled>全対象を承認</button></section>
     <div class="review-actions">
       <button id="review-approve">承認する</button><button id="review-reject">却下する</button>
       <button id="review-save" hidden>草案を保存</button>
@@ -131,6 +135,31 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   window.addEventListener('sael:requirement-change',()=>{if(dialog.open)updateOwner()})
   const target = el('target'), preview = el('preview'), history = el('history')
   const reason = el('reason'), confirm = el('confirm'), status = el('status')
+  const group=new Map()
+  function renderGroup(){
+    const list=el('group-items');list.replaceChildren();el('group').hidden=!group.size
+    for(const [id,m] of group){const row=add(list,'p',id+' · '+m.targetDigest+' · '+m.reason+' ')
+      const remove=add(row,'button','削除');remove.onclick=()=>{group.delete(id);renderGroup()}}
+    el('group-confirm').checked=false;el('group-save').disabled=true
+  }
+  el('group-add').onclick=()=>{
+    if(!pending?.canApprove||!confirm.checked||!reason.value.trim()||writing||frozen||revisionSourceStale||group.size>=100)return
+    group.set(pending.id,{targetId:pending.id,targetDigest:pending.targetDigest,decision:'approved',reason:reason.value.trim()})
+    renderGroup();confirm.checked=false;update()
+  }
+  el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!group.size||writing||frozen}
+  el('group-save').onclick=async()=>{
+    if(writing||frozen||!group.size||!el('group-confirm').checked)return
+    writing=true;update()
+    try{
+      const reviews=[...group.values()]
+      const res=await fetch('/api/v1/reviews',{method:'POST',headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({expectedSnapshotId:snapshotId,profileId,reviews,confirmedIds:reviews.map(r=>r.targetId)})})
+      if(!res.ok)throw Error('グループ承認を保存できません。版を再確認してください。')
+      group.clear();renderGroup();frozen=true;status.textContent='グループ承認を保存しました。最新版を読み込んでください。'
+    }catch(e){status.textContent=e.message;el('group-confirm').checked=false}
+    finally{writing=false;update()}
+  }
   el('reason-template').onchange = () => {
     const picker=el('reason-template')
     if(picker.value&&!reason.value.trim()){reason.value=picker.value;confirm.checked=false;update()}
@@ -406,6 +435,8 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       if(keep)button.setAttribute('aria-disabled','true')
     }
     const ready = !writing && !frozen && !revisionSourceStale && pending && reason.value.trim() && confirm.checked
+    el('group-add').disabled=!ready||!pending?.canApprove||!!proposal()||group.size>=100
+    el('group-save').disabled=writing||frozen||!group.size||!el('group-confirm').checked
     disable(el('approve'),!ready || !pending.canApprove)
     disable(el('reject'),!ready)
     disable(el('save'),!ready||!!queue.length)
