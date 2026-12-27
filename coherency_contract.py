@@ -62,12 +62,19 @@ def _one(inv, status, **extra):
     return dict(invariant=inv.get("id"), kind=inv.get("kind"), status=status, **extra)
 
 
+def _scope(record):
+    return (record.get("snapshotId"), record.get("profileId"))
+
+
 def check_invariants(model, line_states):
     """Check each invariant separately per line. Only adopted invariants are judged; others stay unknown."""
     results = []
     lines = {}
     for ls in line_states:
         lines.setdefault(ls.get("lineRef"), []).append(ls)
+    scopes = {_scope(ls) for ls in line_states}
+    mixed = len(scopes) > 1 or (bool(scopes) and model.get("snapshotId") is not None
+                                and scopes != {_scope(model)})
     for inv in model.get("invariants", []):
         if not inv.get("adopted"):
             results.append(_one(inv, UNKNOWN, reason="not adopted"))
@@ -75,6 +82,8 @@ def check_invariants(model, line_states):
             results.append(_one(inv, UNKNOWN, reason="unsupported kind"))
         elif not lines:
             results.append(_one(inv, UNKNOWN, reason="no line state"))
+        elif mixed:
+            results.append(_one(inv, UNKNOWN, reason="snapshot/profile mixed or differs from model"))
         else:
             for line, rows in sorted(lines.items(), key=lambda kv: str(kv[0])):
                 results.append(_check_line(model, inv, line, rows))
@@ -178,17 +187,20 @@ def check_snoop_response(model, op):
 
 def same_line_conflicts(ops):
     """Line coherence scope: only operations naming the same lineRef conflict; different lines never do."""
-    conflicts, unknown = [], []
+    conflicts, unknown, unknown_requester = [], [], []
     for i, a in enumerate(ops):
         if not _present(a.get("lineRef")):
             unknown.append(i)
             continue
         for j in range(i + 1, len(ops)):
             b = ops[j]
-            if a["lineRef"] == b.get("lineRef") and a.get("requesterRef") != b.get("requesterRef") \
-                    and "write" in (a.get("kind"), b.get("kind")):
+            if a["lineRef"] != b.get("lineRef") or "write" not in (a.get("kind"), b.get("kind")):
+                continue
+            if not _present(a.get("requesterRef")) or not _present(b.get("requesterRef")):
+                unknown_requester.append((i, j))
+            elif a["requesterRef"] != b["requesterRef"]:
                 conflicts.append((i, j))
-    return dict(conflicts=conflicts, unknownLine=unknown)
+    return dict(conflicts=conflicts, unknownLine=unknown, unknownRequester=unknown_requester)
 
 
 def check_barrier(barrier):
@@ -230,8 +242,20 @@ def analyze(model, line_states=(), operations=(), litmus=None, outcomes=()):
     if litmus is None:
         ordering = dict(status=UNKNOWN, barriers=[], outcomes=[])
     else:
-        ordering = dict(status=None, barriers=[f for b in litmus.get("barriers", []) for f in check_barrier(b)],
-                        outcomes=[dict(outcome=o, **judge_outcome(litmus, o)) for o in outcomes])
+        barriers = [f for b in litmus.get("barriers", []) for f in check_barrier(b)]
+        judged = [dict(outcome=o, **judge_outcome(litmus, o)) for o in outcomes]
+        if barriers:
+            for item in judged:
+                if item["status"] == PASS:
+                    item.update(status=UNKNOWN, reason="barrier observation rules incomplete")
+        statuses = [item["status"] for item in judged]
+        if VIOLATION in statuses:
+            status = VIOLATION
+        elif barriers or not statuses or any(s != PASS for s in statuses):
+            status = UNKNOWN
+        else:
+            status = PASS
+        ordering = dict(status=status, barriers=barriers, outcomes=judged)
     return dict(lineCoherence=line, memoryOrdering=ordering)
 
 

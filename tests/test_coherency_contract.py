@@ -112,7 +112,7 @@ class Coherency(unittest.TestCase):
         self.assertEqual(res["memoryOrdering"]["status"], "unknown")
         lit = dict(allowedOutcomes=["a"], forbiddenOutcomes=[], barriers=[dict(kind="full")])
         res = coh.analyze(MODEL, litmus=lit, outcomes=["a"])
-        self.assertEqual(res["memoryOrdering"]["outcomes"][0]["status"], "pass")
+        self.assertEqual(res["memoryOrdering"]["outcomes"][0]["status"], "unknown")
         self.assertEqual(len(res["memoryOrdering"]["barriers"]), 2)
 
     def test_transient_declared_by_model(self):
