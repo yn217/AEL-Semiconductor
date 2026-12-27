@@ -33,6 +33,13 @@ ordered = [h.skeleton_at("ordered_k", ops, 4, i, 6) for i in range(81)]
 assert len(set(ordered)) == 81 and ordered[0] == ("a",) * 4 and ordered[1] == ("a", "a", "a", "b")
 assert raises(h.skeleton_at, "ordered_k", ops, 4, 81, 6)
 
+# ordered triples are M3 (not M2): n^3 distinct sequences, simultaneous triples stay M2
+assert h.skeleton_count("ordered_k", 3, 3, 6) == 27
+ordered3 = [h.skeleton_at("ordered_k", ops, 3, i, 6) for i in range(27)]
+assert len(set(ordered3)) == 27 and ordered3[1] == ("a", "a", "b") and ordered3[-1] == ("c", "c", "c")
+assert raises(h.skeleton_at, "ordered_k", ops, 3, 27, 6)
+assert raises(h.skeleton_count, "simultaneous_k", 3, 3, 6)
+
 # huge counts stay exact
 assert h.skeleton_count("ordered_k", 1000, 6, 6) == 10 ** 18
 

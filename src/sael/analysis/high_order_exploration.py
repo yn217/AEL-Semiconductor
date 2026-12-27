@@ -21,17 +21,17 @@ EVIDENCE_CLASS = dict(
 )
 
 
-def _arity(n, k, max_arity):
+def _arity(kind, n, k, max_arity):
     if type(n) is not int or n < 0 or type(k) is not int or type(max_arity) is not int:
         raise ValueError("Invalid operation count or arity")
-    if k <= M2_MAX_ARITY:
-        raise ValueError("Arity up to 3 is the M2 manual enumeration")
+    if k <= M2_MAX_ARITY and not (kind == "ordered_k" and k == M2_MAX_ARITY):
+        raise ValueError("Arity up to 3 is the M2 manual enumeration; ordered triples are M3")
     if k > max_arity:
         raise ValueError("Arity exceeds maxArity")
 
 
 def skeleton_count(kind, n, k, max_arity):
-    _arity(n, k, max_arity)
+    _arity(kind, n, k, max_arity)
     if kind not in KINDS:
         raise ValueError("Unknown skeleton kind")
     if n == 0:

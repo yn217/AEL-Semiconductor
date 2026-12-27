@@ -1,6 +1,6 @@
 import unittest
 
-from sael.analysis.solver_task_adapter import execute
+from sael.analysis.solver_task_adapter import execute, execute_reference
 
 
 BOOL = {"kind": "bool"}
@@ -89,6 +89,38 @@ class SolverTaskAdapterTests(unittest.TestCase):
         gap = any(not any(evaluate(g, x) for g in guards) for x in values)
         self.assertEqual(execute(task(kind="gap", terms=dict(guards=guards)))["status"],
                          "sat" if gap else "unsat")
+
+    def test_reference_task_resolves_refs(self):
+        result = execute_reference(reference_task(), EXPRS, MODELS)
+        self.assertEqual((result["status"], result["witnessReplay"]), ("sat", "CONFIRMED"), result)
+        disjoint = execute_reference(reference_task(queryExprRef=["Q-A", "Q-C"]), EXPRS, MODELS)
+        self.assertEqual(disjoint["status"], "unsat")
+
+    def test_reference_task_rejects_mixed_scope_and_unresolved_refs(self):
+        cases = [
+            (reference_task(snapshotId="SNAP-2"), EXPRS, MODELS, "MODEL_SCOPE_MISMATCH"),
+            (reference_task(profileId="P-2"), EXPRS, MODELS, "MODEL_SCOPE_MISMATCH"),
+            (reference_task(modelDigest="model-2"), EXPRS, MODELS, "MODEL_UNRESOLVED"),
+            (reference_task(queryExprRef=["Q-A", "Q-MISSING"]), EXPRS, MODELS, "QUERY_UNRESOLVED"),
+            (reference_task(queryExprRef=["Q-A"]), EXPRS, MODELS, "QUERY_ARITY_MISMATCH"),
+            (reference_task(kind="invariant_bounded"), EXPRS, MODELS, "REFERENCE_KIND_UNSUPPORTED"),
+        ]
+        for request, exprs, models, reason in cases:
+            result = execute_reference(request, exprs, models)
+            self.assertEqual((result["status"], result["diagnostics"]), ("unsupported", [reason]), request)
+            self.assertEqual(result["executionEvidence"], False)
+
+
+EXPRS = {"Q-A": op("lt", var("x"), lit(U8, 4)), "Q-B": op("lt", var("x"), lit(U8, 2)),
+         "Q-C": op("lt", lit(U8, 5), var("x"))}
+MODELS = {"model-1": dict(snapshotId="SNAP-1", profileId="P-1", types={"x": U8}, domain=lit(BOOL, True))}
+
+
+def reference_task(**changes):
+    base = dict(id="TASK-R", snapshotId="SNAP-1", profileId="P-1", modelDigest="model-1",
+                adapterVersion="candidate-1", kind="overlap", assumptions=[],
+                queryExprRef=["Q-A", "Q-B"], timeoutMs=1000, resourceLimit=100000)
+    return dict(base, **changes)
 
 
 def evaluate(expr, x):
