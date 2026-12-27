@@ -1,5 +1,17 @@
 import assert from 'node:assert/strict'
-import {nextGlobalSourcePage,nextBatchedGlobalSourcePage} from '../viewer/features/spec-rtl/global-source-search.mjs'
+import {nextGlobalSourcePage,nextBatchedGlobalSourcePage,rememberSourcePage} from '../viewer/features/spec-rtl/global-source-search.mjs'
+
+// Saving a deep search does not copy its page history. Navigating back and
+// branching must leave the saved position intact.
+let history=null
+for(let index=0;index<100000;index++)history=rememberSourcePage(history,{index})
+const saved=history
+history=rememberSourcePage(history.previous,{index:100001})
+assert.equal(saved.position.index,99999)
+assert.equal(history.previous,saved.previous)
+let count=0
+for(let page=saved;page;page=page.previous)count++
+assert.equal(count,100000)
 
 const files=['a','b','c','d','e'].map(id=>({id}))
 let active=0, peak=0

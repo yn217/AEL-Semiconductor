@@ -1,6 +1,6 @@
 import {request as fetch} from '../../services/connection.mjs'
-import {createWaveCursorReader,signalEvents} from './waveform-values.mjs'
-import {moveWindow,zoomWindow,waveTickAt} from './wave-window.mjs'
+import {createWaveCursorReader,signalEventPreview} from './waveform-values.mjs'
+import {moveWindow,zoomWindow,waveTickAt,waveLaneAt,waveLaneViewport} from './wave-window.mjs'
 import {formatWaveValue} from './wave-radix.mjs'
 import {createWaveRenderCache} from '../../rendering/wave-pixels.mjs'
 import {buildSignalTable} from '../../components/accessibility.mjs'
@@ -27,9 +27,9 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     '<button type="button" data-zoom>カーソル付近を拡大</button>'+
     '<label>バス表示 <select data-radix><option value="binary">2進</option><option value="hex">16進</option>'+
     '<option value="unsigned">符号なし10進</option><option value="signed">符号付き10進</option></select></label></form>'+
-    '<p data-status role="status"></p><div class="wave-canvas"><div class="wave-surface"><canvas role="img" aria-label="VCD 波形。同じ内容は下の表で確認できます"></canvas><i data-wave-cursor hidden></i></div></div>'+
+    '<p data-status role="status"></p><div class="wave-canvas"><div class="wave-surface"><canvas role="img" aria-label="VCD 波形。同じ内容は下の表で確認できます"></canvas><i data-wave-lane hidden></i><i data-wave-cursor hidden></i></div></div>'+
     '<details data-wave-table><summary>波形の値変化を表で確認</summary><div data-wave-table-body></div></details>'+
-    '<form data-cursor-form><button type="button" data-prev-change>元信号の前の変化</button>' +
+    '<form data-cursor-form><label>カーソル対象 <select data-cursor-signal><option value="">全選択信号</option></select></label><button type="button" data-prev-change>元信号の前の変化</button>' +
     '<label>カーソル tick <input data-tick inputmode="numeric" maxlength="19"></label><button>移動</button>' +
     '<button type="button" data-next-change>元信号の次の変化</button></form>' +
     '<div class="wave-controls"><label>マーカー名 <input data-marker-name maxlength="80" placeholder="CP-01"></label>'+ 
@@ -41,11 +41,11 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   document.body.append(panel)
   const $=s=>panel.querySelector('[data-'+s+']')
   const canvas=panel.querySelector('canvas'), ctx=canvas.getContext('2d')
-  let cursorGeometry=null
+  let cursorGeometry=null, paintedViewport=null, scrollFrame=null, linksWave=null
   const renderSignal=createWaveRenderCache()
   const cursorValue=createWaveCursorReader(), formattedValues=new WeakMap()
   const cursorTick=document.createElement('span'), cursorValues=document.createElement('span')
-  let cursorSummary=null, cursorWave=null
+  let cursorSummary=null, cursorWave=null, summarySignal=null, activeSignal=null, signalOptionsKey=''
   const select=$('file'), chosen=new Map()
   const headers={'X-SAEL-Session':snapshot.session||''}
   let generation=0, current=null, wave=null, rawWave=null, offset=0, search='', cursor=null, pendingSignalId=null, pendingSignalName=null
@@ -227,7 +227,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     updateWindowControls();loadWave(true)
   }
   function reset(initial=null){
-    stopPolling();chosen.clear();slices.clear();wave=null;rawWave=null;current=null;cursor=null;pendingCursor=null;offset=0;search=''
+    stopPolling();chosen.clear();slices.clear();wave=null;rawWave=null;current=null;cursor=null;pendingCursor=null;offset=0;search='';activeSignal=null
     showMarkers();showExpected();$('expected-signal').replaceChildren()
     $('add-marker').disabled=$('add-expected').disabled=true
     pendingSignalId=initial?.signalId??null;pendingSignalName=initial?.name||null;search=(initial?.name||'').slice(-256)
@@ -237,35 +237,78 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     if(select.value)request(search?{search,after:0}:{},'signals')
     else $('status').textContent='プロファイルに登録済みの VCD がありません。'
   }
-  function draw(){
-    $('cursor').setAttribute('aria-live','polite')
+  let tableWave=null,tableRadix=null
+  function renderSignalTable(){
+    const body=$('wave-table-body'),radix=$('radix').value
+    if(!wave){body.replaceChildren();tableWave=null;return}
+    if(tableWave===wave&&tableRadix===radix)return
+    const start=BigInt(wave.start),end=BigInt(wave.end)
+    body.replaceChildren(buildSignalTable(wave.signals.map(signal=>({
+      name:signal.name,width:signal.width,...signalEventPreview(signal,start,end,20)
+    })),(value,width)=>formatWaveValue(value,width,radix)))
+    tableWave=wave;tableRadix=radix
+  }
+  function draw(viewportOnly=false){
+    if(viewportOnly!==true)$('cursor').setAttribute('aria-live','polite')
     canvas.onclick=null
     canvas.onpointerdown=canvas.onpointermove=canvas.onpointerup=canvas.onpointercancel=null
     cursorGeometry=null
+    if(viewportOnly!==true)syncCursorSignals()
     $('wave-cursor').hidden=true
+    $('wave-lane').hidden=true
     const width=Math.max(480,canvas.parentElement.parentElement.clientWidth||700), lane=42, label=180
-    const expectedIds=[...new Set(expectedRows().map(e=>e.id))].filter(id=>chosen.has(id))
-    const height=Math.max(70,32+((wave?.signals.length||0)+expectedIds.length)*lane), dpr=window.devicePixelRatio||1
-    canvas.style.width=width+'px';canvas.style.height=height+'px'
-    canvas.width=width*dpr;canvas.height=height*dpr;ctx.scale(dpr,dpr)
-    ctx.fillStyle='#111b25';ctx.fillRect(0,0,width,height)
-    if(!wave){$('wave-table-body').replaceChildren();return}
+    const expectedBySignal=new Map()
+    for(const row of expectedRows()){
+      if(!chosen.has(row.id))continue
+      if(!expectedBySignal.has(row.id))expectedBySignal.set(row.id,[])
+      expectedBySignal.get(row.id).push(row)
+    }
+    const expectedIds=[...expectedBySignal.keys()]
+    const scroller=canvas.parentElement.parentElement
+    const viewport=waveLaneViewport(scroller.scrollTop,scroller.clientHeight||400,
+      (wave?.signals.length||0)+expectedIds.length)
+    paintedViewport=viewport
+    const {height,top:offset,bottom,first,last}=viewport
+    const canvasHeight=bottom-offset, dpr=window.devicePixelRatio||1
+    canvas.parentElement.style.height=height+'px'
+    canvas.parentElement.style.width=width+'px'
+    canvas.style.position='absolute';canvas.style.top=offset+'px'
+    canvas.style.width=width+'px';canvas.style.height=canvasHeight+'px'
+    // Assigning canvas dimensions clears its backing store and resets the
+    // context even when the dimensions are unchanged.
+    const pixelWidth=Math.floor(width*dpr),pixelHeight=Math.floor(canvasHeight*dpr)
+    if(canvas.width!==pixelWidth)canvas.width=pixelWidth
+    if(canvas.height!==pixelHeight)canvas.height=pixelHeight
+    ctx.setTransform(dpr,0,0,dpr,0,-offset*dpr)
+    ctx.fillStyle='#111b25';ctx.fillRect(0,offset,width,canvasHeight)
+    if(!wave){renderSignalTable();return}
     const start=BigInt(wave.start), end=BigInt(wave.end), span=end-start||1n
-    if($('wave-table').open)$('wave-table-body').replaceChildren(buildSignalTable(wave.signals.map(sig=>({name:sig.name,width:sig.width,events:signalEvents(sig,start,end)})),(v,w)=>formatWaveValue(v,w,$('radix').value)))
+    if($('wave-table').open)renderSignalTable()
     const px=t=>label+Number((BigInt(t)-start)*1000000n/span)/1000000*(width-label-12)
     ctx.font='12px monospace'
     for(let i=0;i<=5;i++){
       const t=start+span*BigInt(i)/5n,x=px(t)
-      ctx.strokeStyle='#344653';ctx.beginPath();ctx.moveTo(x,22);ctx.lineTo(x,height);ctx.stroke()
+      ctx.strokeStyle='#344653';ctx.beginPath();ctx.moveTo(x,22);ctx.lineTo(x,bottom);ctx.stroke()
       ctx.fillStyle='#b6c8d4';ctx.fillText(String(t),Math.min(x,width-65),15)
     }
     for(const [name,tick] of markers.get(select.value)||[]){
       if(tick<start||tick>end)continue
       const x=px(tick)
-      ctx.strokeStyle='#e8b85c';ctx.beginPath();ctx.moveTo(x,20);ctx.lineTo(x,height);ctx.stroke()
+      ctx.strokeStyle='#e8b85c';ctx.beginPath();ctx.moveTo(x,20);ctx.lineTo(x,bottom);ctx.stroke()
       ctx.fillStyle='#e8b85c';ctx.fillText(name,Math.min(x,width-65),26)
     }
-    wave.signals.forEach((signal,i)=>{
+    const displayRadix=$('radix').value
+    const signalEnd=Math.min(last,wave.signals.length)
+    for(let i=first;i<signalEnd;i++){
+      const signal=wave.signals[i]
+      const labels=new Map()
+      function valueLabel(value){
+        if(labels.has(value))return labels.get(value)
+        const label=formatWaveValue(value,signal.width,displayRadix)
+        // Bound retained labels for wide buses and high-entropy traces.
+        if(labels.size<64&&label.length<=4096)labels.set(value,label)
+        return label
+      }
       const y=26+i*lane
       ctx.fillStyle='#dceaf2';ctx.fillText(signal.name.slice(-24),5,y+20)
       const {events,buckets}=renderSignal(signal,start,end,width-label-12)
@@ -282,7 +325,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
             ctx.rect(left,y+7,right-left,21)
             if(right-left>30){
               ctx.fillStyle='#dceaf2'
-              ctx.fillText(formatWaveValue(v,signal.width,$('radix').value),left+3,y+22,Math.max(1,right-left-6))
+              ctx.fillText(valueLabel(v),left+3,y+22,Math.max(1,right-left-6))
             }
           }
           ctx.stroke()
@@ -304,7 +347,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           from=x+1;value=bucket.last
         }
         segment(from,width-12,value)
-        return
+        continue
       }
       for(let j=0;j<events.length-1;j++){
         const [t,value]=events[j], x=px(t), right=px(events[j+1][0])
@@ -316,29 +359,34 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
           ctx.moveTo(x,y+5);ctx.lineTo(x,y+29);ctx.moveTo(x,level);ctx.lineTo(right,level)
         }else{
           ctx.rect(x,y+7,right-x,21)
-          if(right-x>30){ctx.fillStyle='#dceaf2';ctx.fillText(formatWaveValue(value,signal.width,$('radix').value),x+3,y+22,Math.max(1,right-x-6))}
+          if(right-x>30){ctx.fillStyle='#dceaf2';ctx.fillText(valueLabel(value),x+3,y+22,Math.max(1,right-x-6))}
         }
         ctx.stroke()
       }
-    })
-    expectedIds.forEach((id,i)=>{
-      const y=26+(wave.signals.length+i)*lane
+    }
+    for(let i=Math.max(0,first-wave.signals.length);i<Math.min(expectedIds.length,last-wave.signals.length);i++){
+      const id=expectedIds[i], y=26+(wave.signals.length+i)*lane
       ctx.fillStyle='#e8b85c';ctx.fillText(('期待 '+chosen.get(id).name).slice(-24),5,y+20)
-      for(const e of expectedRows().filter(e=>e.id===id&&e.tick>=start&&e.tick<=end)){
+      for(const e of expectedBySignal.get(id).filter(e=>e.tick>=start&&e.tick<=end)){
         const x=px(e.tick);ctx.strokeStyle='#e8b85c';ctx.strokeRect(x-3,y+8,6,18)
         ctx.fillText(e.value,x+5,y+20,Math.max(1,width-x-6))
       }
-    })
+    }
     cursorGeometry={px,width,height}
     paintCursor()
-    if(cursor!==null)setCursor(cursor)
-    else updateCursorControls()
+    if(viewportOnly!==true){
+      if(cursor!==null)setCursor(cursor)
+      else updateCursorControls()
+    }
     const geometry=cursorGeometry
     let pointer=null, left=0, pending=null, frame=false
     const selectAt=x=>setCursor(waveTickAt(x-left,label,width,start,end))
     canvas.onpointerdown=e=>{
       if(e.button!==0)return
-      left=canvas.getBoundingClientRect().left
+      const rect=canvas.getBoundingClientRect()
+      left=rect.left
+      const index=waveLaneAt(offset+(e.clientY-rect.top)*canvasHeight/rect.height,26,lane,wave.signals.length)
+      if(index!==null)setCursorSignal(wave.signals[index].id)
       if(e.clientX-left<label)return
       $('cursor').setAttribute('aria-live','off')
       pointer=e.pointerId;canvas.setPointerCapture(pointer);selectAt(e.clientX)
@@ -362,17 +410,49 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     canvas.onpointercancel=()=>{
       pointer=null;pending=null;$('cursor').setAttribute('aria-live','polite')
     }
-    const links=$('links');links.replaceChildren()
-    for(const signal of wave.signals){
-      const name=signal.name.split('.').pop().replace(/\[.*$/, '')
-      if(!/^[A-Za-z_][A-Za-z0-9_$]*$/.test(name))continue
-      const link=node('button',signal.name+' → RTL検索')
-      link.onclick=()=>searchRtl(name);links.append(link)
+    if(linksWave!==wave){
+      linksWave=wave
+      const links=$('links');links.replaceChildren()
+      let position=0
+      const more=node('button','RTL検索リンクをさらに表示')
+      function appendLinks(){
+        more.remove()
+        const fragment=document.createDocumentFragment()
+        const stop=Math.min(position+100,wave.signals.length)
+        for(;position<stop;position++){
+          const signal=wave.signals[position]
+          const name=signal.name.split('.').pop().replace(/\[.*$/, '')
+          if(!/^[A-Za-z_][A-Za-z0-9_$]*$/.test(name))continue
+          const link=node('button',signal.name+' → RTL検索')
+          link.onclick=()=>searchRtl(name);fragment.append(link)
+        }
+        links.append(fragment)
+        if(position<wave.signals.length)links.append(more)
+      }
+      more.onclick=appendLinks;appendLinks()
     }
   }
   function updateCursorControls(){
     $('prev-change').disabled=!wave||cursor===0n
     $('next-change').disabled=!wave||cursor===BigInt(current.end)
+  }
+  function syncCursorSignals(){
+    if(activeSignal!==null&&!chosen.has(activeSignal))activeSignal=null
+    const select=$('cursor-signal')
+    const key=JSON.stringify([...chosen].map(([id,s])=>[id,s.name]))
+    if(key!==signalOptionsKey){
+      signalOptionsKey=key;select.replaceChildren(new Option('全選択信号',''))
+      for(const [id,signal] of chosen)select.add(new Option(signal.name,String(id)))
+    }
+    select.value=activeSignal===null?'':String(activeSignal)
+    select.disabled=!chosen.size
+  }
+  function setCursorSignal(id){
+    activeSeek?.abort();activeSeek=null;seekGeneration++
+    activeSignal=id!==null&&chosen.has(id)?id:null
+    $('cursor-signal').value=activeSignal===null?'':String(activeSignal)
+    if(cursor!==null)setCursor(cursor)
+    else paintCursor()
   }
   async function moveToChange(direction){
     if(!wave)return
@@ -381,7 +461,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     const controller=activeSeek=new AbortController()
     const base=cursor??(direction>0?BigInt(wave.start)-1n:BigInt(wave.end)+1n)
     try{
-      const response=await fetch(url({signals:[...chosen.keys()].join(','),seekTick:String(base),
+      const signals=activeSignal===null?[...chosen.keys()]:[activeSignal]
+      const response=await fetch(url({signals:signals.join(','),seekTick:String(base),
         direction:direction>0?'next':'previous'}),{headers,signal:controller.signal})
       if(!response.ok)throw Error('波形の変化点を取得できません。')
       const data=await response.json()
@@ -396,6 +477,20 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     }catch(error){if(!controller.signal.aborted&&ticket===seekGeneration)$('cursor').textContent=error.message}
     finally{if(activeSeek===controller)activeSeek=null}
   }
+  const cursorSignalIndexes=new WeakMap()
+  function cursorSignalIndex(){
+    let index=cursorSignalIndexes.get(wave)
+    if(!index){
+      index=new Map(wave.signals.map((signal,position)=>[signal.id,position]))
+      cursorSignalIndexes.set(wave,index)
+    }
+    return index
+  }
+  function cursorSignals(){
+    if(activeSignal===null)return wave.signals
+    const position=cursorSignalIndex().get(activeSignal)
+    return position===undefined?[]:[wave.signals[position]]
+  }
   function setCursor(tick){
     if(!wave||tick<BigInt(wave.start)||tick>BigInt(wave.end))return
     cursor=tick
@@ -403,9 +498,10 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     $('add-expected').disabled=!chosen.size
     $('tick').value=String(tick)
     const status=$('cursor'), radix=$('radix').value
-    let changed=cursorWave!==wave
-    cursorWave=wave
-    for(const signal of wave.signals){
+    let changed=cursorWave!==wave||summarySignal!==activeSignal
+    cursorWave=wave;summarySignal=activeSignal
+    const signals=cursorSignals()
+    for(const signal of signals){
       const value=cursorValue(signal,tick)
       let formatted=formattedValues.get(signal)
       if(!formatted||formatted.value!==value||formatted.radix!==radix){
@@ -418,7 +514,7 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
     const tickText='tick '+tick
     if(cursorTick.textContent!==tickText)cursorTick.textContent=tickText
     if(changed||!attached||cursorSummary===null){
-      const text=' · '+wave.signals.map(signal=>formattedValues.get(signal).label).join(' · ')
+      const text=' · '+signals.map(signal=>formattedValues.get(signal).label).join(' · ')
       if(text!==cursorSummary||!attached)cursorValues.textContent=text
       cursorSummary=text
     }
@@ -427,6 +523,10 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   }
   function paintCursor(){
     const mark=$('wave-cursor')
+    const laneMark=$('wave-lane')
+    const index=wave&&activeSignal!==null?(cursorSignalIndex().get(activeSignal)??-1):-1
+    laneMark.hidden=!cursorGeometry||index<0
+    if(!laneMark.hidden)laneMark.style.top=(26+index*42)+'px'
     mark.hidden=!cursorGeometry||cursor===null
     if(!mark.hidden)mark.style.transform='translateX('+cursorGeometry.px(cursor)+'px)'
   }
@@ -453,9 +553,24 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   button.onclick=()=>open()
   $('close').onclick=()=>panel.close()
   const resize=createWaveResizeScheduler(
-    ()=>panel.open?[canvas.parentElement.parentElement.clientWidth,window.devicePixelRatio||1]:null,
+    ()=>panel.open?[canvas.parentElement.parentElement.clientWidth,
+      canvas.parentElement.parentElement.clientHeight,window.devicePixelRatio||1]:null,
     draw)
-  panel.onclose=()=>{resize.reset();stopPolling()}
+  const waveScroller=canvas.parentElement.parentElement
+  waveScroller.addEventListener('scroll',()=>{
+    if(!panel.open||scrollFrame!==null)return
+    scrollFrame=requestAnimationFrame(()=>{
+      scrollFrame=null
+      if(!panel.open||!paintedViewport)return
+      const next=waveLaneViewport(waveScroller.scrollTop,waveScroller.clientHeight||400,
+        paintedViewport.count)
+      if(next.top!==paintedViewport.top||next.bottom!==paintedViewport.bottom)draw(true)
+    })
+  },{passive:true})
+  panel.onclose=()=>{
+    if(scrollFrame!==null)cancelAnimationFrame(scrollFrame)
+    scrollFrame=null;resize.reset();stopPolling()
+  }
   window.addEventListener('sael:source-trace',()=>{if(panel.open)panel.close()})
   select.onchange=()=>reset()
   let debounce
@@ -466,7 +581,8 @@ export function setupWaveform(files,snapshot,{requirement,searchRtl,requirementC
   $('end').oninput=()=>{$('end').dataset.edited='yes';updateWindowControls()}
   $('window').onsubmit=e=>{e.preventDefault();loadWave(true)}
   $('radix').onchange=draw
-  $('wave-table').ontoggle=draw
+  $('cursor-signal').onchange=()=>setCursorSignal($('cursor-signal').value===''?null:Number($('cursor-signal').value))
+  $('wave-table').ontoggle=()=>{if($('wave-table').open)renderSignalTable()}
   $('cursor-form').onsubmit=e=>{
     e.preventDefault()
     const text=$('tick').value

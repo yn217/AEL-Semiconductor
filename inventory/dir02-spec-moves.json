@@ -1,0 +1,1341 @@
+{
+  "schema": "dir02-spec-moves/v1",
+  "status": "in-progress",
+  "entries": [
+    {
+      "old_path": "docs/01-product-requirements.md",
+      "new_path": "specifications/product/01-product-requirements.md",
+      "category": "product"
+    },
+    {
+      "old_path": "docs/02-trace-model.md",
+      "new_path": "specifications/traceability/02-trace-model.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/03-workbench.md",
+      "new_path": "specifications/workbench/03-workbench.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/04-architecture.md",
+      "new_path": "specifications/architecture/04-architecture.md",
+      "category": "architecture"
+    },
+    {
+      "old_path": "docs/05-acceptance.md",
+      "new_path": "specifications/acceptance/05-acceptance.md",
+      "category": "acceptance"
+    },
+    {
+      "old_path": "docs/06-viewer-wireframes.md",
+      "new_path": "specifications/workbench/06-viewer-wireframes.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/07-workbench-interaction-detail.md",
+      "new_path": "specifications/workbench/07-workbench-interaction-detail.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/08-specification-authoring.md",
+      "new_path": "specifications/specification-authoring/08-specification-authoring.md",
+      "category": "specification-authoring"
+    },
+    {
+      "old_path": "docs/09-verification-planning.md",
+      "new_path": "specifications/verification/09-verification-planning.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/10-link-resolution-and-impact.md",
+      "new_path": "specifications/traceability/10-link-resolution-and-impact.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/100-product-integration-acceptance.md",
+      "new_path": "specifications/acceptance/100-product-integration-acceptance.md",
+      "category": "acceptance"
+    },
+    {
+      "old_path": "docs/11-mvp-implementation-plan.md",
+      "new_path": "specifications/acceptance/11-mvp-implementation-plan.md",
+      "category": "acceptance"
+    },
+    {
+      "old_path": "docs/12-semiconductor-language.md",
+      "new_path": "specifications/hardware/12-semiconductor-language.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/13-sv-ingestion-contract.md",
+      "new_path": "specifications/hardware/13-sv-ingestion-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/14-ai-harness.md",
+      "new_path": "specifications/ai-harness/14-ai-harness.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/15-hardware-verification-library.md",
+      "new_path": "specifications/verification/15-hardware-verification-library.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/16-document-import-and-viewer.md",
+      "new_path": "specifications/traceability/16-document-import-and-viewer.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/17-diagram-timing-and-diff-viewer.md",
+      "new_path": "specifications/workbench/17-diagram-timing-and-diff-viewer.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/18-project-and-team-operation.md",
+      "new_path": "specifications/architecture/18-project-and-team-operation.md",
+      "category": "architecture"
+    },
+    {
+      "old_path": "docs/19-schema-contract.md",
+      "new_path": "specifications/data-model/19-schema-contract.md",
+      "category": "data-model"
+    },
+    {
+      "old_path": "docs/20-api-index-cli-contract.md",
+      "new_path": "specifications/integration/20-api-index-cli-contract.md",
+      "category": "integration"
+    },
+    {
+      "old_path": "docs/21-workbench-component-contract.md",
+      "new_path": "specifications/workbench/21-workbench-component-contract.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/22-fixture-test-oracles.md",
+      "new_path": "specifications/product/22-fixture-test-oracles.md",
+      "category": "product"
+    },
+    {
+      "old_path": "docs/23-workbench-visual-system.md",
+      "new_path": "specifications/workbench/23-workbench-visual-system.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/24-verification-completeness-algorithm.md",
+      "new_path": "specifications/verification/24-verification-completeness-algorithm.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/25-eda-constraints-and-evidence.md",
+      "new_path": "specifications/verification/25-eda-constraints-and-evidence.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/26-evaluation-and-authoring-review.md",
+      "new_path": "specifications/acceptance/26-evaluation-and-authoring-review.md",
+      "category": "acceptance"
+    },
+    {
+      "old_path": "docs/27-browser-workbench-runtime.md",
+      "new_path": "specifications/workbench/27-browser-workbench-runtime.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/28-search-and-snapshot-engine.md",
+      "new_path": "specifications/performance/28-search-and-snapshot-engine.md",
+      "category": "performance"
+    },
+    {
+      "old_path": "docs/29-browser-comparison-workflows.md",
+      "new_path": "specifications/workbench/29-browser-comparison-workflows.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/30-link-review-and-diff-detail.md",
+      "new_path": "specifications/traceability/30-link-review-and-diff-detail.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/31-evaluation-ip-fixtures.md",
+      "new_path": "specifications/product/31-evaluation-ip-fixtures.md",
+      "category": "product"
+    },
+    {
+      "old_path": "docs/33-decision-table-workbench.md",
+      "new_path": "specifications/combination-analysis/33-decision-table-workbench.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/34-operation-combination-workbench.md",
+      "new_path": "specifications/combination-analysis/34-operation-combination-workbench.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/34-workbench-runtime.md",
+      "new_path": "specifications/workbench/34-workbench-runtime.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/35-acceptance-audit.md",
+      "new_path": "specifications/acceptance/35-acceptance-audit.md",
+      "category": "acceptance"
+    },
+    {
+      "old_path": "docs/35-operation-extraction-and-exploration.md",
+      "new_path": "specifications/combination-analysis/35-operation-extraction-and-exploration.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/36-fifo-simulation.md",
+      "new_path": "specifications/verification/36-fifo-simulation.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/36-specification-gap-review-workbench.md",
+      "new_path": "specifications/specification-authoring/36-specification-gap-review-workbench.md",
+      "category": "specification-authoring"
+    },
+    {
+      "old_path": "docs/37-mvp-readiness.md",
+      "new_path": "specifications/acceptance/37-mvp-readiness.md",
+      "category": "acceptance"
+    },
+    {
+      "old_path": "docs/37-register-map-workbench.md",
+      "new_path": "specifications/hardware/37-register-map-workbench.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/38-datapath-numeric-contract.md",
+      "new_path": "specifications/hardware/38-datapath-numeric-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/38-technology-spike.md",
+      "new_path": "specifications/proposals/38-technology-spike.md",
+      "category": "proposals"
+    },
+    {
+      "old_path": "docs/39-interface-contract-workbench.md",
+      "new_path": "specifications/hardware/39-interface-contract-workbench.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/40-clock-reset-domain-workbench.md",
+      "new_path": "specifications/hardware/40-clock-reset-domain-workbench.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/41-fsm-contract.md",
+      "new_path": "specifications/hardware/41-fsm-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/42-memory-contract.md",
+      "new_path": "specifications/hardware/42-memory-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/43-arbitration-contract.md",
+      "new_path": "specifications/hardware/43-arbitration-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/44-configuration-contract.md",
+      "new_path": "specifications/hardware/44-configuration-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/45-interrupt-contract.md",
+      "new_path": "specifications/hardware/45-interrupt-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/46-ras-contract.md",
+      "new_path": "specifications/hardware/46-ras-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/47-power-contract.md",
+      "new_path": "specifications/hardware/47-power-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/48-performance-contract.md",
+      "new_path": "specifications/hardware/48-performance-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/49-dft-contract.md",
+      "new_path": "specifications/hardware/49-dft-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/50-address-space-contract.md",
+      "new_path": "specifications/hardware/50-address-space-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/51-transaction-ordering-contract.md",
+      "new_path": "specifications/hardware/51-transaction-ordering-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/52-coherency-contract.md",
+      "new_path": "specifications/hardware/52-coherency-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/53-chiplet-contract.md",
+      "new_path": "specifications/hardware/53-chiplet-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/54-soc-consistency-contract.md",
+      "new_path": "specifications/hardware/54-soc-consistency-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/55-uvm-environment.md",
+      "new_path": "specifications/verification/55-uvm-environment.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/56-verification-pattern-detail.md",
+      "new_path": "specifications/verification/56-verification-pattern-detail.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/57-functional-coverage.md",
+      "new_path": "specifications/verification/57-functional-coverage.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/58-code-coverage.md",
+      "new_path": "specifications/verification/58-code-coverage.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/59-sva-assertion.md",
+      "new_path": "specifications/verification/59-sva-assertion.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/60-formal-verification.md",
+      "new_path": "specifications/verification/60-formal-verification.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/61-waveform-analysis.md",
+      "new_path": "specifications/verification/61-waveform-analysis.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/62-failure-analysis.md",
+      "new_path": "specifications/verification/62-failure-analysis.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/63-regression-management.md",
+      "new_path": "specifications/verification/63-regression-management.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/64-reference-model-scoreboard.md",
+      "new_path": "specifications/verification/64-reference-model-scoreboard.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/65-verification-waiver.md",
+      "new_path": "specifications/verification/65-verification-waiver.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/66-verification-signoff.md",
+      "new_path": "specifications/verification/66-verification-signoff.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/67-spec-editor.md",
+      "new_path": "specifications/traceability/67-spec-editor.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/68-pattern-editor.md",
+      "new_path": "specifications/verification/68-pattern-editor.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/69-rtl-viewer.md",
+      "new_path": "specifications/workbench/69-rtl-viewer.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/70-multi-pane.md",
+      "new_path": "specifications/workbench/70-multi-pane.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/71-trace-graph.md",
+      "new_path": "specifications/traceability/71-trace-graph.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/72-coverage-dashboard.md",
+      "new_path": "specifications/workbench/72-coverage-dashboard.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/73-fsm-editor.md",
+      "new_path": "specifications/workbench/73-fsm-editor.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/74-transaction-timeline.md",
+      "new_path": "specifications/workbench/74-transaction-timeline.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/75-signal-dataflow.md",
+      "new_path": "specifications/workbench/75-signal-dataflow.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/76-review-comments.md",
+      "new_path": "specifications/traceability/76-review-comments.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/77-workspace-layout.md",
+      "new_path": "specifications/workbench/77-workspace-layout.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/78-accessibility.md",
+      "new_path": "specifications/workbench/78-accessibility.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/79-ai-spec-authoring.md",
+      "new_path": "specifications/ai-harness/79-ai-spec-authoring.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/80-ai-spec-review.md",
+      "new_path": "specifications/ai-harness/80-ai-spec-review.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/81-ai-verification-generation.md",
+      "new_path": "specifications/ai-harness/81-ai-verification-generation.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/82-verification-equivalence.md",
+      "new_path": "specifications/verification/82-verification-equivalence.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/83-spec-completeness.md",
+      "new_path": "specifications/traceability/83-spec-completeness.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/84-rtl-intent-extraction.md",
+      "new_path": "specifications/traceability/84-rtl-intent-extraction.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/85-agent-orchestration.md",
+      "new_path": "specifications/ai-harness/85-agent-orchestration.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/86-ai-context-management.md",
+      "new_path": "specifications/ai-harness/86-ai-context-management.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/87-ai-provider-adapter.md",
+      "new_path": "specifications/ai-harness/87-ai-provider-adapter.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/88-ai-quality-regression.md",
+      "new_path": "specifications/ai-harness/88-ai-quality-regression.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/89-semiconductor-ir.md",
+      "new_path": "specifications/data-model/89-semiconductor-ir.md",
+      "category": "data-model"
+    },
+    {
+      "old_path": "docs/90-expression-engine.md",
+      "new_path": "specifications/architecture/90-expression-engine.md",
+      "category": "architecture"
+    },
+    {
+      "old_path": "docs/91-solver-reachability.md",
+      "new_path": "specifications/architecture/91-solver-reachability.md",
+      "category": "architecture"
+    },
+    {
+      "old_path": "docs/92-elaborated-design.md",
+      "new_path": "specifications/architecture/92-elaborated-design.md",
+      "category": "architecture"
+    },
+    {
+      "old_path": "docs/93-eda-adapter.md",
+      "new_path": "specifications/integration/93-eda-adapter.md",
+      "category": "integration"
+    },
+    {
+      "old_path": "docs/94-schema-migration.md",
+      "new_path": "specifications/data-model/94-schema-migration.md",
+      "category": "data-model"
+    },
+    {
+      "old_path": "docs/95-external-integration.md",
+      "new_path": "specifications/integration/95-external-integration.md",
+      "category": "integration"
+    },
+    {
+      "old_path": "docs/96-performance-scale.md",
+      "new_path": "specifications/performance/96-performance-scale.md",
+      "category": "performance"
+    },
+    {
+      "old_path": "docs/97-security-confidentiality.md",
+      "new_path": "specifications/security/97-security-confidentiality.md",
+      "category": "security"
+    },
+    {
+      "old_path": "docs/98-backup-recovery.md",
+      "new_path": "specifications/security/98-backup-recovery.md",
+      "category": "security"
+    },
+    {
+      "old_path": "docs/99-soc-evaluation-fixture.md",
+      "new_path": "specifications/acceptance/99-soc-evaluation-fixture.md",
+      "category": "acceptance"
+    },
+    {
+      "old_path": "docs/ael-interoperability.md",
+      "new_path": "specifications/integration/ael-interoperability.md",
+      "category": "integration"
+    },
+    {
+      "old_path": "docs/ai-change-gate-contract.md",
+      "new_path": "specifications/ai-harness/ai-change-gate-contract.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/ai-evidence-reliability-contract.md",
+      "new_path": "specifications/ai-harness/ai-evidence-reliability-contract.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/ai-extraction-inspection.md",
+      "new_path": "specifications/ai-harness/ai-extraction-inspection.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/ai-harness-prompt-contract.md",
+      "new_path": "specifications/ai-harness/ai-harness-prompt-contract.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/ai-planner-workbench.md",
+      "new_path": "specifications/ai-harness/ai-planner-workbench.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/ai-question-target-selection.md",
+      "new_path": "specifications/ai-harness/ai-question-target-selection.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/ai-review-workbench-contract.md",
+      "new_path": "specifications/ai-harness/ai-review-workbench-contract.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/ai-work-policy-operator.md",
+      "new_path": "specifications/ai-harness/ai-work-policy-operator.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/architecture-design-space-exploration-contract.md",
+      "new_path": "specifications/analysis-engine/architecture-design-space-exploration-contract.md",
+      "category": "analysis-engine"
+    },
+    {
+      "old_path": "docs/async-fifo-event-oracle-contract.md",
+      "new_path": "specifications/verification/async-fifo-event-oracle-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/async-fifo-exploration-contract.md",
+      "new_path": "specifications/hardware/async-fifo-exploration-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/atomic-requirement-workbench.md",
+      "new_path": "specifications/traceability/atomic-requirement-workbench.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/backpressure-propagation-contract.md",
+      "new_path": "specifications/combination-analysis/backpressure-propagation-contract.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/bit-mapping-trace-contract.md",
+      "new_path": "specifications/traceability/bit-mapping-trace-contract.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/change-impact-review-actions.md",
+      "new_path": "specifications/traceability/change-impact-review-actions.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/checker-correctness-contract.md",
+      "new_path": "specifications/verification/checker-correctness-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/clock-power-physical-consistency-contract.md",
+      "new_path": "specifications/hardware/clock-power-physical-consistency-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/combination-api-detail.md",
+      "new_path": "specifications/combination-analysis/combination-api-detail.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/combination-api-storage-contract.md",
+      "new_path": "specifications/combination-analysis/combination-api-storage-contract.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/combination-catalog-contract.md",
+      "new_path": "specifications/combination-analysis/combination-catalog-contract.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/combination-digest-impact-contract.md",
+      "new_path": "specifications/combination-analysis/combination-digest-impact-contract.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/combination-fast-exploration-contract.md",
+      "new_path": "specifications/combination-analysis/combination-fast-exploration-contract.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/combination-identity-review-contract.md",
+      "new_path": "specifications/combination-analysis/combination-identity-review-contract.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/combination-record-contract.md",
+      "new_path": "specifications/combination-analysis/combination-record-contract.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/condition-partition-exploration-contract.md",
+      "new_path": "specifications/combination-analysis/condition-partition-exploration-contract.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/context-dependency-contract.md",
+      "new_path": "specifications/ai-harness/context-dependency-contract.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/continuous-consistency-audit-contract.md",
+      "new_path": "specifications/analysis-engine/continuous-consistency-audit-contract.md",
+      "category": "analysis-engine"
+    },
+    {
+      "old_path": "docs/contract-execution-manifest-contract.md",
+      "new_path": "specifications/verification/contract-execution-manifest-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/contract-harness-isolated-execution-contract.md",
+      "new_path": "specifications/verification/contract-harness-isolated-execution-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/contract-harness-preflight-reference.md",
+      "new_path": "specifications/verification/contract-harness-preflight-reference.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/contract-independent-oracle-comparison.md",
+      "new_path": "specifications/verification/contract-independent-oracle-comparison.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/contract-oracle-bit-comparison-detail.md",
+      "new_path": "specifications/verification/contract-oracle-bit-comparison-detail.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/contract-oracle-clock-temporal-detail.md",
+      "new_path": "specifications/verification/contract-oracle-clock-temporal-detail.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/contract-oracle-numeric-comparison-detail.md",
+      "new_path": "specifications/verification/contract-oracle-numeric-comparison-detail.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/contract-runner-plan-validation-contract.md",
+      "new_path": "specifications/verification/contract-runner-plan-validation-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/contract-test-harness-ci-contract.md",
+      "new_path": "specifications/verification/contract-test-harness-ci-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/counterexample-minimization-contract.md",
+      "new_path": "specifications/verification/counterexample-minimization-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/coverage-delta-analysis-contract.md",
+      "new_path": "specifications/verification/coverage-delta-analysis-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/coverage-resolution-workbench.md",
+      "new_path": "specifications/workbench/coverage-resolution-workbench.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/cross-contract-static-audit.md",
+      "new_path": "specifications/analysis-engine/cross-contract-static-audit.md",
+      "category": "analysis-engine"
+    },
+    {
+      "old_path": "docs/cycle-accurate-temporal-contract.md",
+      "new_path": "specifications/hardware/cycle-accurate-temporal-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/deadlock-livelock-analysis-contract.md",
+      "new_path": "specifications/combination-analysis/deadlock-livelock-analysis-contract.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/decision-combination-preview.md",
+      "new_path": "specifications/combination-analysis/decision-combination-preview.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/decision-rule-review-candidate.md",
+      "new_path": "specifications/proposals/decision-rule-review-candidate.md",
+      "category": "proposals"
+    },
+    {
+      "old_path": "docs/defect-knowledge-regression-contract.md",
+      "new_path": "specifications/verification/defect-knowledge-regression-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/design-intent-rule-contract.md",
+      "new_path": "specifications/hardware/design-intent-rule-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/deterministic-check-engine-contract.md",
+      "new_path": "specifications/analysis-engine/deterministic-check-engine-contract.md",
+      "category": "analysis-engine"
+    },
+    {
+      "old_path": "docs/eco-change-impact-contract.md",
+      "new_path": "specifications/traceability/eco-change-impact-contract.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/eda-compatibility-contract.md",
+      "new_path": "specifications/integration/eda-compatibility-contract.md",
+      "category": "integration"
+    },
+    {
+      "old_path": "docs/extraction-perspective-workbench.md",
+      "new_path": "specifications/workbench/extraction-perspective-workbench.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/graph-fast-search-contract.md",
+      "new_path": "specifications/performance/graph-fast-search-contract.md",
+      "category": "performance"
+    },
+    {
+      "old_path": "docs/gui-foundation-review.md",
+      "new_path": "specifications/workbench/gui-foundation-review.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/gui-workflow-navigation.md",
+      "new_path": "specifications/workbench/gui-workflow-navigation.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/hardware-domain-integration-detail.md",
+      "new_path": "specifications/hardware/hardware-domain-integration-detail.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/hw-fw-consistency-contract.md",
+      "new_path": "specifications/hardware/hw-fw-consistency-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/implicit-specification-gap-contract.md",
+      "new_path": "specifications/specification-authoring/implicit-specification-gap-contract.md",
+      "category": "specification-authoring"
+    },
+    {
+      "old_path": "docs/incremental-rtl-analysis-contract.md",
+      "new_path": "specifications/hardware/incremental-rtl-analysis-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/independent-interpretation-contract.md",
+      "new_path": "specifications/ai-harness/independent-interpretation-contract.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/ip-cross-consistency-contract.md",
+      "new_path": "specifications/hardware/ip-cross-consistency-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/ip-independent-oracle-contract.md",
+      "new_path": "specifications/verification/ip-independent-oracle-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/ip-integration-review-contract.md",
+      "new_path": "specifications/hardware/ip-integration-review-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/ip-perspective-workbench.md",
+      "new_path": "specifications/workbench/ip-perspective-workbench.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/ip-reuse-product-variant-contract.md",
+      "new_path": "specifications/hardware/ip-reuse-product-variant-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/legacy-design-onboarding-contract.md",
+      "new_path": "specifications/integration/legacy-design-onboarding-contract.md",
+      "category": "integration"
+    },
+    {
+      "old_path": "docs/long-line-comparison.md",
+      "new_path": "specifications/workbench/long-line-comparison.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/long-running-agent-recovery-contract.md",
+      "new_path": "specifications/ai-harness/long-running-agent-recovery-contract.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/m2-combination-integration-review.md",
+      "new_path": "specifications/combination-analysis/m2-combination-integration-review.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/m2-error-diagnostic-ui-contract.md",
+      "new_path": "specifications/workbench/m2-error-diagnostic-ui-contract.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/m2-evidence-approval-integration-contract.md",
+      "new_path": "specifications/verification/m2-evidence-approval-integration-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/m2-migration-compatibility-recovery-contract.md",
+      "new_path": "specifications/data-model/m2-migration-compatibility-recovery-contract.md",
+      "category": "data-model"
+    },
+    {
+      "old_path": "docs/m2-request-publication-contract.md",
+      "new_path": "specifications/data-model/m2-request-publication-contract.md",
+      "category": "data-model"
+    },
+    {
+      "old_path": "docs/m2-request-registry-ddl-candidate.md",
+      "new_path": "specifications/proposals/m2-request-registry-ddl-candidate.md",
+      "category": "proposals"
+    },
+    {
+      "old_path": "docs/m2-trace-review.md",
+      "new_path": "specifications/traceability/m2-trace-review.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/m2-type-state-storage-contract.md",
+      "new_path": "specifications/data-model/m2-type-state-storage-contract.md",
+      "category": "data-model"
+    },
+    {
+      "old_path": "docs/m2-typed-reference-storage-contract.md",
+      "new_path": "specifications/data-model/m2-typed-reference-storage-contract.md",
+      "category": "data-model"
+    },
+    {
+      "old_path": "docs/m2-work-effect-receipt-candidate.md",
+      "new_path": "specifications/proposals/m2-work-effect-receipt-candidate.md",
+      "category": "proposals"
+    },
+    {
+      "old_path": "docs/markdown-fence-performance.md",
+      "new_path": "specifications/workbench/markdown-fence-performance.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/multi-cycle-operation-exploration-contract.md",
+      "new_path": "specifications/combination-analysis/multi-cycle-operation-exploration-contract.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/operation-history-contract.md",
+      "new_path": "specifications/architecture/operation-history-contract.md",
+      "category": "architecture"
+    },
+    {
+      "old_path": "docs/oracle-event-execution-contract.md",
+      "new_path": "specifications/verification/oracle-event-execution-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/parallel-agent-conflict-contract.md",
+      "new_path": "specifications/ai-harness/parallel-agent-conflict-contract.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/parameter-variant-exploration-contract.md",
+      "new_path": "specifications/hardware/parameter-variant-exploration-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/pattern-checkpoint-runtime.md",
+      "new_path": "specifications/verification/pattern-checkpoint-runtime.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/performance-model-execution-contract.md",
+      "new_path": "specifications/hardware/performance-model-execution-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/plugin-sdk-contract.md",
+      "new_path": "specifications/integration/plugin-sdk-contract.md",
+      "category": "integration"
+    },
+    {
+      "old_path": "docs/project-design-rule-contract.md",
+      "new_path": "specifications/architecture/project-design-rule-contract.md",
+      "category": "architecture"
+    },
+    {
+      "old_path": "docs/project-worktree-contract.md",
+      "new_path": "specifications/integration/project-worktree-contract.md",
+      "category": "integration"
+    },
+    {
+      "old_path": "docs/reachability-exclusion-contract.md",
+      "new_path": "specifications/verification/reachability-exclusion-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/readiness-detail-obligations.md",
+      "new_path": "specifications/acceptance/readiness-detail-obligations.md",
+      "category": "acceptance"
+    },
+    {
+      "old_path": "docs/readiness-trace-matrix.md",
+      "new_path": "specifications/traceability/readiness-trace-matrix.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/rendering-advanced-optimization-contract.md",
+      "new_path": "specifications/workbench/rendering-advanced-optimization-contract.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/rendering-performance-contract.md",
+      "new_path": "specifications/workbench/rendering-performance-contract.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/requirement-origin-workbench.md",
+      "new_path": "specifications/traceability/requirement-origin-workbench.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/residual-transaction-drain-contract.md",
+      "new_path": "specifications/verification/residual-transaction-drain-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/resource-ownership-contract.md",
+      "new_path": "specifications/hardware/resource-ownership-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/review-export-contract.md",
+      "new_path": "specifications/workbench/review-export-contract.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/rtl-candidate-api-contract-review.md",
+      "new_path": "specifications/integration/rtl-candidate-api-contract-review.md",
+      "category": "integration"
+    },
+    {
+      "old_path": "docs/rtl-result-paging.md",
+      "new_path": "specifications/performance/rtl-result-paging.md",
+      "category": "performance"
+    },
+    {
+      "old_path": "docs/rtl-semantic-dependency-index-contract.md",
+      "new_path": "specifications/hardware/rtl-semantic-dependency-index-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/rtl-semantic-review-local.md",
+      "new_path": "specifications/hardware/rtl-semantic-review-local.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/sec-021-combination-workbench.md",
+      "new_path": "specifications/combination-analysis/sec-021-combination-workbench.md",
+      "category": "combination-analysis"
+    },
+    {
+      "old_path": "docs/sec-022-sequence-workbench.md",
+      "new_path": "specifications/workbench/sec-022-sequence-workbench.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/sec-023-formal-workbench.md",
+      "new_path": "specifications/workbench/sec-023-formal-workbench.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/sec-024-finding-workbench.md",
+      "new_path": "specifications/workbench/sec-024-finding-workbench.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/sec-025-coverage-workbench.md",
+      "new_path": "specifications/workbench/sec-025-coverage-workbench.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/sec-026-completion-workbench.md",
+      "new_path": "specifications/workbench/sec-026-completion-workbench.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/sec-027-retry-workbench.md",
+      "new_path": "specifications/workbench/sec-027-retry-workbench.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/sec-028-change-workbench.md",
+      "new_path": "specifications/traceability/sec-028-change-workbench.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/sec-029-evaluation-workbench.md",
+      "new_path": "specifications/workbench/sec-029-evaluation-workbench.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/sec-030-golden-workbench.md",
+      "new_path": "specifications/workbench/sec-030-golden-workbench.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/sec-031-mutation-workbench.md",
+      "new_path": "specifications/workbench/sec-031-mutation-workbench.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/sec-032-coverage-dashboard.md",
+      "new_path": "specifications/verification/sec-032-coverage-dashboard.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/sec-034-human-review-store.md",
+      "new_path": "specifications/workbench/sec-034-human-review-store.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/sec-035-session-exchange.md",
+      "new_path": "specifications/ai-harness/sec-035-session-exchange.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/sec-036-index-benchmark.md",
+      "new_path": "specifications/performance/sec-036-index-benchmark.md",
+      "category": "performance"
+    },
+    {
+      "old_path": "docs/semiconductor-rule-dsl-contract.md",
+      "new_path": "specifications/hardware/semiconductor-rule-dsl-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/signal-validity-contract.md",
+      "new_path": "specifications/hardware/signal-validity-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/source-coverage-workbench.md",
+      "new_path": "specifications/traceability/source-coverage-workbench.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/source-identity-workbench.md",
+      "new_path": "specifications/traceability/source-identity-workbench.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/source-search-concurrent-scans.md",
+      "new_path": "specifications/traceability/source-search-concurrent-scans.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/spec-change-consistency-contract.md",
+      "new_path": "specifications/traceability/spec-change-consistency-contract.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/spec-rtl-candidate-search-ranking-contract.md",
+      "new_path": "specifications/traceability/spec-rtl-candidate-search-ranking-contract.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/spec-rtl-change-tracking-impact-contract.md",
+      "new_path": "specifications/traceability/spec-rtl-change-tracking-impact-contract.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/spec-rtl-cross-contract-review.md",
+      "new_path": "specifications/hardware/spec-rtl-cross-contract-review.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/spec-rtl-integration-implementation-contract.md",
+      "new_path": "specifications/integration/spec-rtl-integration-implementation-contract.md",
+      "category": "integration"
+    },
+    {
+      "old_path": "docs/spec-rtl-link-review-ai-exchange-contract.md",
+      "new_path": "specifications/ai-harness/spec-rtl-link-review-ai-exchange-contract.md",
+      "category": "ai-harness"
+    },
+    {
+      "old_path": "docs/spec-rtl-machine-readable-schema-contract.md",
+      "new_path": "specifications/hardware/spec-rtl-machine-readable-schema-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/spec-rtl-openapi-contract.md",
+      "new_path": "specifications/hardware/spec-rtl-openapi-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/spec-rtl-semantic-comparison-contract.md",
+      "new_path": "specifications/hardware/spec-rtl-semantic-comparison-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/spec-rtl-semantic-trace-contract.md",
+      "new_path": "specifications/traceability/spec-rtl-semantic-trace-contract.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/spec-rtl-sqlite-storage-contract.md",
+      "new_path": "specifications/hardware/spec-rtl-sqlite-storage-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/spec-rtl-sync-fifo-fixture-contract.md",
+      "new_path": "specifications/hardware/spec-rtl-sync-fifo-fixture-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/spec-rtl-trace-benchmark-contract.md",
+      "new_path": "specifications/traceability/spec-rtl-trace-benchmark-contract.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/spec-semantic-ir-contract.md",
+      "new_path": "specifications/data-model/spec-semantic-ir-contract.md",
+      "category": "data-model"
+    },
+    {
+      "old_path": "docs/stimulus-conformance-contract.md",
+      "new_path": "specifications/verification/stimulus-conformance-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/sv-analysis-budget.md",
+      "new_path": "specifications/performance/sv-analysis-budget.md",
+      "category": "performance"
+    },
+    {
+      "old_path": "docs/sv-batch-range-binding.md",
+      "new_path": "specifications/performance/sv-batch-range-binding.md",
+      "category": "performance"
+    },
+    {
+      "old_path": "docs/sv-worker-reuse.md",
+      "new_path": "specifications/performance/sv-worker-reuse.md",
+      "category": "performance"
+    },
+    {
+      "old_path": "docs/template-ip-catalog-contract.md",
+      "new_path": "specifications/hardware/template-ip-catalog-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/trace-dock-page-performance.md",
+      "new_path": "specifications/traceability/trace-dock-page-performance.md",
+      "category": "traceability"
+    },
+    {
+      "old_path": "docs/transaction-lifecycle-contract.md",
+      "new_path": "specifications/hardware/transaction-lifecycle-contract.md",
+      "category": "hardware"
+    },
+    {
+      "old_path": "docs/unified-analysis-engine-contract.md",
+      "new_path": "specifications/analysis-engine/unified-analysis-engine-contract.md",
+      "category": "analysis-engine"
+    },
+    {
+      "old_path": "docs/unified-api-contract.md",
+      "new_path": "specifications/integration/unified-api-contract.md",
+      "category": "integration"
+    },
+    {
+      "old_path": "docs/unified-data-model-contract.md",
+      "new_path": "specifications/data-model/unified-data-model-contract.md",
+      "category": "data-model"
+    },
+    {
+      "old_path": "docs/unified-implementation-task-contract.md",
+      "new_path": "specifications/architecture/unified-implementation-task-contract.md",
+      "category": "architecture"
+    },
+    {
+      "old_path": "docs/unified-performance-benchmark-contract.md",
+      "new_path": "specifications/performance/unified-performance-benchmark-contract.md",
+      "category": "performance"
+    },
+    {
+      "old_path": "docs/unified-storage-contract.md",
+      "new_path": "specifications/data-model/unified-storage-contract.md",
+      "category": "data-model"
+    },
+    {
+      "old_path": "docs/unified-test-oracle-contract.md",
+      "new_path": "specifications/verification/unified-test-oracle-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/unified-workbench-contract.md",
+      "new_path": "specifications/workbench/unified-workbench-contract.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/verification-code-generation-contract.md",
+      "new_path": "specifications/verification/verification-code-generation-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/verification-evidence-integration-detail.md",
+      "new_path": "specifications/verification/verification-evidence-integration-detail.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/verification-gap-refutation-contract.md",
+      "new_path": "specifications/verification/verification-gap-refutation-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/verification-obligation-discovery-contract.md",
+      "new_path": "specifications/verification/verification-obligation-discovery-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/verification-pattern-reduction-contract.md",
+      "new_path": "specifications/verification/verification-pattern-reduction-contract.md",
+      "category": "verification"
+    },
+    {
+      "old_path": "docs/wave-cursor-rendering.md",
+      "new_path": "specifications/workbench/wave-cursor-rendering.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/waveform-pixel-rendering.md",
+      "new_path": "specifications/workbench/waveform-pixel-rendering.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/workbench-command-grouping-implementation.md",
+      "new_path": "specifications/workbench/workbench-command-grouping-implementation.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/workbench-command-grouping-ribbon-contract.md",
+      "new_path": "specifications/workbench/workbench-command-grouping-ribbon-contract.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/workbench-pattern-catalog-review.md",
+      "new_path": "specifications/workbench/workbench-pattern-catalog-review.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/workbench-task-centered-redesign-v1.md",
+      "new_path": "specifications/workbench/workbench-task-centered-redesign-v1.md",
+      "category": "workbench"
+    },
+    {
+      "old_path": "docs/workbench-task-flow-proposal.md",
+      "new_path": "specifications/proposals/workbench-task-flow-proposal.md",
+      "category": "proposals"
+    },
+    {
+      "old_path": "docs/workbench-ui-implementation-detail.md",
+      "new_path": "specifications/workbench/workbench-ui-implementation-detail.md",
+      "category": "workbench"
+    }
+  ]
+}

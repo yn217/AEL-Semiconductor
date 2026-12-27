@@ -1,5 +1,17 @@
 import {searchArtifactPage} from '../../services/artifact-catalog.mjs'
 
+// Only show explicitly recorded fields. An absent field remains unknown.
+export function aspectRequirementEvidence(requirement,aspect){
+  if(!requirement)return []
+  if(aspect==='scope')return requirement.applicability?[{label:'適用条件',value:requirement.applicability}]:[]
+  const fields={guard:'condition',effect:'expected',exception:'exceptions',timing:'timing',width:'width',priority:'priority',clock_reset:'clockReset'}
+  const field=fields[aspect]
+  if(!field)return []
+  return (requirement.acceptance||[]).filter(a=>!requirement.selectedFieldId||a.id===requirement.selectedFieldId)
+    .filter(a=>a[field]!==undefined&&a[field]!==null&&a[field]!=='')
+    .map(a=>({label:a.id,value:a[field]}))
+}
+
 export function setupSemanticReview(button,{request,snapshot,getRequirement,catalog}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
@@ -25,7 +37,10 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
         <section><h3>要求</h3><div data-spec></div></section>
         <section><h3>RTL 根拠</h3><div data-rtl></div></section>
       </div>
+      <section data-aspect-evidence aria-label="判断項目の仕様根拠"></section>
       <form data-judge><label>判断項目 <select data-aspect></select></label>
+        <button type="button" data-next-unresolved>次の未一致・未判断項目</button>
+        <small data-aspect-progress role="status"></small>
         <label>意味判断 <select data-state><option>UNKNOWN</option><option>PARTIAL</option>
           <option>MISMATCH</option><option value="MATCH">MATCH</option></select></label>
         <label>根拠・理由 <textarea data-reason required maxlength="2000"></textarea></label>
@@ -182,8 +197,37 @@ export function setupSemanticReview(button,{request,snapshot,getRequirement,cata
     const anchor=anchors.find(a=>a.id===saved?.anchor)||anchors[0]
     parent.append(nav,preview);show(anchor,Math.max(anchor.span.startLine,Math.min(anchor.span.endLine,saved?.first??anchor.span.startLine)))
   }
+  function unresolvedAspects(){
+    return current?current.context.aspects.filter(aspect=>{
+      const judgment=current.judgments[aspect]
+      return judgment.freshness!=='CURRENT'||judgment.state!=='MATCH'
+    }):[]
+  }
+  $('next-unresolved').onclick=()=>{
+    if(!current||busy)return
+    const aspects=current.context.aspects, index=aspects.indexOf($('aspect').value)
+    const unresolved=new Set(unresolvedAspects())
+    for(let step=1;step<=aspects.length;step++){
+      const aspect=aspects[(index+step)%aspects.length]
+      if(unresolved.has(aspect)){$('aspect').value=aspect;showAspect();return}
+    }
+  }
   function showAspect(){
     if(!current)return
+    const evidence=$('aspect-evidence'), rows=aspectRequirementEvidence(current.context.requirement,$('aspect').value)
+    evidence.replaceChildren()
+    const heading=document.createElement('strong');heading.textContent='選択項目の仕様根拠';evidence.append(heading)
+    if(!rows.length){
+      const note=document.createElement('p');note.textContent='構造化された根拠は未登録です。仕様原文と RTL を確認してください。';evidence.append(note)
+    }
+    for(const row of rows){
+      const line=document.createElement('p')
+      line.textContent=row.label+' · '+(typeof row.value==='string'?row.value:JSON.stringify(row.value))
+      evidence.append(line)
+    }
+    const unresolved=unresolvedAspects()
+    $('aspect-progress').textContent='一致未確認 '+unresolved.length+' / '+current.context.aspects.length
+    $('next-unresolved').disabled=!unresolved.length
     preferredAspect=$('aspect').value
     const j=current.judgments[$('aspect').value]
     const draft=drafts.get(draftId($('aspect').value))

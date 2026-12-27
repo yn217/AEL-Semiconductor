@@ -1,14 +1,13 @@
 import assert from 'node:assert/strict'
-import {verdictState, expectationText, renderMemoryContract} from '../viewer/features/contracts/memory-contract.mjs'
+import {verdictState, expectationText, renderMemoryContract, moveTargets} from '../viewer/features/contracts/memory-contract.mjs'
 
 const ctx = {snapshot: 'S1', profile: 'P1'}
-assert.equal(verdictState('match', null, ctx), 'match')
-assert.equal(verdictState('mismatch', null, ctx), 'mismatch')
-assert.equal(verdictState('probably-match', null, ctx), 'unknown')
-assert.equal(verdictState(undefined, null, ctx), 'unknown')
-assert.equal(verdictState('toString', null, ctx), 'unknown')
-assert.equal(verdictState('match', {snapshot: 'S0', profile: 'P1'}, ctx), 'stale')
-assert.equal(verdictState('match', {snapshot: 'S1', profile: 'P2'}, ctx), 'stale')
+assert.equal(verdictState('match'), 'match')
+assert.equal(verdictState('mismatch'), 'mismatch')
+assert.equal(verdictState('stale'), 'stale')
+assert.equal(verdictState('probably-match'), 'unknown')
+assert.equal(verdictState(undefined), 'unknown')
+assert.equal(verdictState('toString'), 'unknown')
 assert.equal(expectationText({state: 'value', value: 18}), '18')
 assert.equal(expectationText({state: 'unknown', value: null}), '未判定')
 assert.equal(expectationText({state: 'undefined'}), '仕様上未定義')
@@ -59,7 +58,42 @@ assert.equal(selected[0].source, 'rtl')
 assert.equal(selected[0].snapshot, 'S1')
 
 root = new Node('div')
-renderMemoryContract(root, {status: 'available', items: [item]}, {snapshot: 'S2', profile: 'P1'}, () => {})
+renderMemoryContract(root, {status: 'available', items: [item]}, {snapshot: 'S1', profile: null}, () => {})
+const nullContext = root.all().filter(n => n.attrs['data-source'] && n.attrs['data-kind']).map(r => r.attrs['data-state'])
+assert.deepEqual(nullContext, ['unknown', 'match', 'unknown'], 'a row Core judged match must not be re-judged stale by the viewer')
+
+root = new Node('div')
+const coreStale = {...item, rows: [{...item.rows[1], status: 'stale'}]}
+renderMemoryContract(root, {status: 'available', items: [coreStale]}, {snapshot: 'S2', profile: 'P1'}, () => {})
 const stale = root.all().filter(n => n.attrs['data-source'] && n.attrs['data-kind']).map(r => r.attrs['data-state'])
-assert.deepEqual(stale, ['stale', 'stale', 'stale'])
+assert.deepEqual(stale, ['stale'])
+
+const anchors = [
+  {id: 'A-MEM-SAME', kind: 'spec', file: 'specs/sram.md', line: 8},
+  {id: 'A-RTL-READ', kind: 'rtl', file: 'rtl/sram.sv', line: 13},
+  {id: 'A-VP-SAME', kind: 'pattern', file: 'verif/sram_pattern.md', line: 3}]
+const links = [
+  {from: 'A-MEM-SAME', to: 'A-RTL-READ'}, {from: 'A-MEM-SAME', to: 'A-VP-SAME'},
+  {from: 'A-RTL-READ', to: 'A-MEM-SAME'}, {from: 'A-VP-SAME', to: 'A-MEM-SAME'}]
+assert.deepEqual(moveTargets('A-MEM-SAME', anchors, links).map(t => t.kind), ['rtl', 'pattern'])
+assert.deepEqual(moveTargets('A-RTL-READ', anchors, links).map(t => t.id), ['A-MEM-SAME'])
+assert.deepEqual(moveTargets('A-MISSING', anchors, links), [])
+assert.deepEqual(moveTargets('A-MEM-SAME', anchors, [{from: 'A-MEM-SAME', to: 'A-GONE'}]), [])
+
+const moving = {...item, anchorRefs: ['A-MEM-SAME'], notes: [{kind: 'read_result_missing', anchors: ['A-MEM-SAME']}]}
+const moved = []
+root = new Node('div')
+renderMemoryContract(root, {status: 'available', items: [moving]}, {...ctx, anchors, links}, () => {}, [], t => moved.push(t))
+const moves = root.all().filter(n => n.attrs['data-move'])
+assert.deepEqual(moves.map(n => n.attrs['data-move']), ['rtl', 'pattern'])
+moves[1].onclick()
+assert.equal(moved[0].id, 'A-VP-SAME')
+assert.ok(texts(root).some(t => /read_result_missing.*根拠: A-MEM-SAME/.test(t)))
+
+root = new Node('div')
+renderMemoryContract(root, {status: 'available', items: [{...moving, anchorRefs: ['A-MISSING']}]}, {...ctx, anchors, links}, () => {})
+assert.equal(root.all().filter(n => n.attrs['data-move']).length, 0)
+root = new Node('div')
+renderMemoryContract(root, {status: 'available', items: [moving]}, ctx, () => {})
+assert.equal(root.all().filter(n => n.attrs['data-move']).length, 0, 'no anchor data means no move target')
 console.log('memory_contract ok')

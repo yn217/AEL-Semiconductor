@@ -39,7 +39,7 @@ const panes=new WeakMap()
 export function syncMarkdownCellTabStops(pane){
   let state=panes.get(pane)
   if(!state){
-    state={cells:new WeakMap()}
+    state={cells:new WeakMap(),layout:[]}
     panes.set(pane,state)
     pane.addEventListener('focusin',event=>{
       const position=state.cells.get(event.target)
@@ -64,10 +64,21 @@ export function syncMarkdownCellTabStops(pane){
       group.rows[next.row][next.column].focus()
     })
   }
+  // Reused source rows keep their cells attached while scrolling or changing
+  // traces. Preserve their keyboard groups and tab stops if topology is unchanged.
+  const cells=[...pane.querySelectorAll('[data-cell-start]')]
+  const layout=cells.map(cell=>{
+    const row=cell.closest('[data-source-line]')
+    return {cell,row,before:row?.previousElementSibling,prior:row?.previousElementSibling?.previousElementSibling}
+  })
+  if(layout.length===state.layout.length&&layout.every((item,i)=>{
+    const old=state.layout[i]
+    return item.cell===old.cell&&item.row===old.row&&item.before===old.before&&item.prior===old.prior
+  }))return
+  state.layout=layout
   state.cells=new WeakMap()
   const rows=new Map()
-  for(const cell of pane.querySelectorAll('[data-cell-start]')){
-    const row=cell.closest('[data-source-line]')
+  for(const {cell,row} of layout){
     if(!row)continue
     if(!rows.has(row))rows.set(row,[])
     rows.get(row).push(cell)

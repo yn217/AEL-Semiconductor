@@ -1,0 +1,212 @@
+import sqlite3
+import sys
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import snapshot_index as si
+
+
+def snap(sid, created="2026-01-01"):
+    return dict(snapshot_id=sid, project_id="p", revision="r", dirty=0, profile_id="mvp",
+                profile_digest="d", parser_version="1", schema_version=1, created_at=created)
+
+
+def rec(eid, kind="requirement"):
+    return dict(entity_id=eid, kind=kind, title=eid, revision=1, content_digest="x",
+                source_path="a.md", json="{}")
+
+
+def tables(n=3):
+    return {"record": [rec(f"R{i}") for i in range(n)],
+            "trace": [dict(trace_id="R2", from_id="R0", to_id="R1", relation="x", role="r",
+                           review_state="s", resolution_state="ok", target_digest="t")],
+            "diagnostic": [dict(diagnostic_id="D1", rule_id="r", severity="warn", blocking=0, json="{}")],
+            "search_fts": [dict(entity_id="R0", title="fifo depth", body="b", identifiers="R0")]}
+
+
+def sids(path):
+    db = sqlite3.connect(path)
+    try:
+        return [r[0] for r in db.execute("SELECT snapshot_id FROM snapshot")]
+    finally:
+        db.close()
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.TemporaryDirectory()
+        self.p = Path(self.d.name) / "index.db"
+
+    def tearDown(self):
+        self.d.cleanup()
+
+    def files(self):
+        return [x.name for x in self.p.parent.iterdir()]
+
+    def test_retention_copy_failure_does_not_leave_or_overwrite_backup(self):
+        source = self.p
+        source.write_bytes(b"live")
+        backup = source.with_suffix(".prev")
+        with patch("snapshot_index.os.link", side_effect=OSError), \
+                patch("snapshot_index.shutil.copyfileobj", side_effect=OSError):
+            with self.assertRaises(OSError):
+                si._retain_image(source, backup)
+        self.assertFalse(backup.exists())
+        backup.write_bytes(b"existing")
+        with patch("snapshot_index.os.link", side_effect=OSError):
+            with self.assertRaises(FileExistsError):
+                si._retain_image(source, backup)
+        self.assertEqual(backup.read_bytes(), b"existing")
+
+    def test_build_records_version_fk_and_state(self):
+        si.build_index(self.p, snap("S1"), tables())
+        db = sqlite3.connect(self.p)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 1)
+        self.assertEqual(db.execute("SELECT state FROM snapshot").fetchone()[0], "ready")
+        self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+        self.assertEqual(db.execute("SELECT count(*) FROM search_fts WHERE search_fts MATCH 'fifo'").fetchone()[0], 1)
+        db.close()
+        self.assertEqual([f for f in self.files() if f not in ("index.db.prev", "index.db.status")], ["index.db"])
+
+    def test_fk_violation_keeps_old_snapshot(self):
+        si.build_index(self.p, snap("S1"), tables())
+        bad = tables()
+        bad["trace"][0]["to_id"] = "MISSING"
+        with self.assertRaises(sqlite3.IntegrityError):
+            si.build_index(self.p, snap("S2"), bad)
+        self.assertEqual(sids(self.p), ["S1"])
+        self.assertEqual([f for f in self.files() if f not in ("index.db.prev", "index.db.status")], ["index.db"])
+
+    def test_constraint_error_and_cancel_keep_old(self):
+        si.build_index(self.p, snap("S1"), tables())
+        dup = tables()
+        dup["record"].append(rec("R0"))
+        with self.assertRaises(sqlite3.IntegrityError):
+            si.build_index(self.p, snap("S2"), dup)
+        with self.assertRaises(si.IndexBuildError):
+            si.build_index(self.p, snap("S2"), tables(), cancel=lambda: True)
+        self.assertEqual(sids(self.p), ["S1"])
+        self.assertEqual([f for f in self.files() if f not in ("index.db.prev", "index.db.status")], ["index.db"])
+
+    def test_reader_sees_old_during_build_then_new_only(self):
+        si.build_index(self.p, snap("S1"), tables())
+        seen = []
+        si.build_index(self.p, snap("S2"), tables(5), before_publish=lambda: seen.append(sids(self.p)))
+        self.assertEqual(seen, [["S1"]])
+        self.assertEqual(sids(self.p), ["S2"])
+        db = sqlite3.connect(self.p)
+        self.assertEqual(db.execute("SELECT count(*) FROM record").fetchone()[0], 5)
+        self.assertEqual(db.execute("SELECT count(DISTINCT snapshot_id) FROM record").fetchone()[0], 1)
+        db.close()
+
+    def test_publish_failure_preserves_live_and_previous(self):
+        si.build_index(self.p, snap("S1"), tables())
+        si.build_index(self.p, snap("S2"), tables())
+        replace = si.os.replace
+        observed = []
+
+        def fail_live_replace(source, destination):
+            if Path(destination) == self.p:
+                observed.append(sids(self.p))
+                raise OSError("publication interrupted")
+            return replace(source, destination)
+
+        with patch.object(si.os, "replace", side_effect=fail_live_replace):
+            with self.assertRaises(OSError):
+                si.build_index(self.p, snap("S3"), tables())
+        self.assertEqual(observed, [["S2"]])
+        self.assertEqual(sids(self.p), ["S2"])
+        self.assertEqual(sids(si._prev(self.p)), ["S1"])
+        self.assertFalse(any("publish-" in name for name in self.files()))
+
+    def test_live_path_exists_at_atomic_replace(self):
+        si.build_index(self.p, snap("S1"), tables())
+        replace = si.os.replace
+        observed = []
+
+        def observe_replace(source, destination):
+            if Path(destination) == self.p:
+                observed.append(sids(self.p))
+            return replace(source, destination)
+
+        with patch.object(si.os, "replace", side_effect=observe_replace):
+            si.build_index(self.p, snap("S2"), tables())
+        self.assertEqual(observed, [["S1"]])
+        self.assertEqual(sids(self.p), ["S2"])
+        self.assertEqual(sids(si._prev(self.p)), ["S1"])
+
+    def test_concurrent_build_rejected_without_mixing(self):
+        si.build_index(self.p, snap("S1"), tables())
+        inside, go, errs = threading.Event(), threading.Event(), []
+
+        def first():
+            si.build_index(self.p, snap("S2"), tables(), before_publish=lambda: (inside.set(), go.wait(5)))
+        t = threading.Thread(target=first)
+        t.start()
+        inside.wait(5)
+        try:
+            si.build_index(self.p, snap("S3"), tables())
+        except si.IndexBusy as e:
+            errs.append(e)
+        go.set()
+        t.join()
+        self.assertEqual(len(errs), 1)
+        self.assertEqual(sids(self.p), ["S2"])
+
+    def test_rebuild_is_equivalent(self):
+        si.build_index(self.p, snap("S1", "t1"), tables())
+        a = si.logical_dump(self.p)
+        si.build_index(self.p, snap("S1", "t2"), tables())
+        self.assertEqual(a, si.logical_dump(self.p))
+
+    def test_paging_pinned_to_snapshot_and_previous_retained(self):
+        key = b"k"
+        si.build_index(self.p, snap("S1"), tables(5))
+        page = si.list_records(self.p, "S1", key, limit=2)
+        self.assertEqual([i["entityId"] for i in page["items"]], ["R0", "R1"])
+        si.build_index(self.p, snap("S2"), tables(3))
+        rest = si.list_records(self.p, "S1", key, cursor=page["nextCursor"], limit=10)
+        self.assertEqual([i["entityId"] for i in rest["items"]], ["R2", "R3", "R4"])
+        self.assertIsNone(rest["nextCursor"])
+        with self.assertRaises(si.CursorRejected):
+            si.list_records(self.p, "S2", key, cursor=page["nextCursor"])
+        with self.assertRaises(si.CursorRejected):
+            si.list_records(self.p, "S1", key, kind="x", cursor=page["nextCursor"])
+        with self.assertRaises(si.CursorRejected):
+            si.list_records(self.p, "S1", key, cursor="garbage")
+        si.build_index(self.p, snap("S3"), tables(3))
+        with self.assertRaises(si.SnapshotGone):
+            si.list_records(self.p, "S1", key)
+
+    def test_failed_reindex_is_not_reported_as_latest_success(self):
+        si.build_index(self.p, snap("S1"), tables())
+        self.assertTrue(si.status(self.p)["latestSucceeded"])
+        with self.assertRaises(si.IndexBuildError):
+            si.build_index(self.p, snap("S2"), tables(), cancel=lambda: True)
+        st = si.status(self.p)
+        self.assertEqual(st["current"]["snapshotId"], "S1")
+        self.assertEqual(st["lastAttempt"]["outcome"], "failed")
+        self.assertEqual(st["lastAttempt"]["snapshotId"], "S2")
+        self.assertFalse(st["latestSucceeded"])
+        self.assertEqual(si.list_records(self.p, "S1", b"k")["snapshotId"], "S1")
+
+    def test_source_deleted_during_build_keeps_old(self):
+        si.build_index(self.p, snap("S1"), tables())
+        src = Path(self.d.name) / "a.sv"
+        src.write_text("x")
+
+        def gone():
+            src.unlink()
+            raise si.IndexBuildError("source deleted during build")
+        with self.assertRaises(si.IndexBuildError):
+            si.build_index(self.p, snap("S2"), tables(), before_publish=gone)
+        self.assertEqual(sids(self.p), ["S1"])
+        self.assertFalse(si.status(self.p)["latestSucceeded"])
+
+
+if __name__ == "__main__":
+    unittest.main()

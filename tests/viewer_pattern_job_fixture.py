@@ -18,7 +18,7 @@ work = Path(sys.argv[2]); port = int(sys.argv[3]); hold = sys.argv[4] == 'hold'
 def main():
     import serve, model_loader
     from task_router import ProviderSpec
-    from test_pattern_task import LocalPatternProvider
+    from test_pattern_task import LocalPatternProvider, approved_offline_policy
     project = work / 'project'
     if not project.exists():
         shutil.copytree(ROOT / 'examples/sync_fifo', project, ignore=shutil.ignore_patterns('.sael-cache', '.sael-workbench'))
@@ -40,7 +40,7 @@ def main():
     srv = ThreadingHTTPServer(('127.0.0.1', port), H)
     srv.state = serve.State(SimpleNamespace(project=project, profile=None, server_port=port, task_cache=work / 'jobs.sqlite',
         task_providers=(ProviderSpec('MODEL-B', p.model_id, frozenset({'propose_pattern'}), 500_000, frozenset({'internal'}), is_local=True),),
-        task_adapters={'MODEL-B': p}, external_send_enabled=False))
+        task_adapters={'MODEL-B': p}, external_send_enabled=False, ai_work_policy=approved_offline_policy()))
     srv.project = srv.state.project
     srv.state.publish(model_loader.load(project))
     print('READY', port, flush=True)

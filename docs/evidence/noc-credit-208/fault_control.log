@@ -1,0 +1,32 @@
+{
+  "kind": "fault",
+  "entries": {
+    "send_charged_to_both_vcs": {
+      "verdict": "DETECTED",
+      "result": {
+        "edges": 5421,
+        "accepted": 33,
+        "oracle_errors": 31,
+        "first_oracle_error": [
+          11,
+          "REQ-NOC-002",
+          "credit_violation does not match the ledger on VC0"
+        ],
+        "env_violations": 1,
+        "packet_env_violations": 0,
+        "done": {
+          "cycles": "5420",
+          "bad_returns": "1"
+        },
+        "sim_returncode": 0,
+        "traceLogSha256": "d9f09055de2757fc2e5a0f1b1951d34c7a6fa195ad05d9e13b8a50038fb90a52",
+        "sva_failed": true,
+        "sva_first_failure": "[550] %Error: noc_credit_sva.sv:33: Assertion failed in noc_credit_trace_tb.u_sva.g_vc[0].a_update: 'assert' failed.",
+        "sva_env_violations": 0,
+        "sva_returncode": 1,
+        "svaLogSha256": "e7d3c381c30eeb73e2462ed8a0f8820bb1f3ae6add2607d911435ba212ac2e17",
+        "fault": "noc_credit.sv"
+      }
+    }
+  }
+}

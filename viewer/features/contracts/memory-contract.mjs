@@ -2,8 +2,7 @@
 // Judgement stays in Core. Anything Core did not confirm is shown as 未判定, never as a value.
 const LABEL = {match: '一致', mismatch: '不一致', stale: '版違い', unknown: '未判定', undefined_by_spec: '仕様上未定義', not_observed: '未観測'}
 
-export function verdictState(status, itemContext, context) {
-  if (itemContext && (itemContext.snapshot !== context.snapshot || itemContext.profile !== context.profile)) return 'stale'
+export function verdictState(status) {
   return Object.hasOwn(LABEL, status) ? status : 'unknown'
 }
 
@@ -27,7 +26,13 @@ function table(doc, name, head, rows) {
   return t
 }
 
-export function renderMemoryContract(root, payload, context, onSelect, log = []) {
+export function moveTargets(anchorId, anchors, links) {
+  const byId = new Map(anchors.map(a => [a.id, a]))
+  if (!byId.has(anchorId)) return []
+  return links.filter(l => l.from === anchorId && byId.has(l.to)).map(l => byId.get(l.to))
+}
+
+export function renderMemoryContract(root, payload, context, onSelect, log = [], onMove = () => {}) {
   const doc = root.ownerDocument
   root.replaceChildren()
   root.dataset.snapshot = context.snapshot
@@ -38,8 +43,6 @@ export function renderMemoryContract(root, payload, context, onSelect, log = [])
   }
   payload.items.forEach((item, index) => {
     const box = el(doc, 'div', {'data-memory-item': String(index)})
-    const state = verdictState('match', {snapshot: item.snapshot, profile: item.profile}, context)
-    if (state === 'stale') box.append(el(doc, 'small', {'data-state': 'stale'}, LABEL.stale))
     box.append(table(doc, 'ports', ['port組合せ', 'address関係'], item.portCombinations.map(c =>
       el(doc, 'tr', {'data-ports': c.portPair.join('+'), 'data-relation': c.addressRelation}, `${c.portPair.join('+')} | ${c.addressRelation === 'unknown' ? '未判定' : c.addressRelation}`))))
     box.append(table(doc, 'pre', ['pre address', 'value'], item.pre.map(p =>
@@ -49,7 +52,7 @@ export function renderMemoryContract(root, payload, context, onSelect, log = [])
     box.append(table(doc, 'reads', ['read port', 'response'], item.reads.map(r =>
       el(doc, 'tr', {'data-port': String(r.port), 'data-state': r.state}, `${r.port} | ${expectationText(r)}`))))
     for (const r of item.rows) {
-      const st = verdictState(r.status, {snapshot: item.snapshot, profile: item.profile}, context)
+      const st = verdictState(r.status)
       const row = el(doc, 'div', {'data-source': r.source, 'data-kind': r.kind, 'data-key': String(r.key), 'data-state': st},
         `${r.source} ${r.kind} ${r.key}: ${LABEL[st]}` + (st === 'match' || st === 'mismatch' ? ` (期待 ${expectationText(r.expected)} / 観測 ${r.observed})` : ''))
       const b = el(doc, 'button', {type: 'button', 'data-source': r.source}, '比較')
@@ -61,7 +64,17 @@ export function renderMemoryContract(root, payload, context, onSelect, log = [])
       row.append(b)
       box.append(row)
     }
-    for (const n of item.notes) box.append(el(doc, 'small', {'data-note': n.kind}, `${n.kind}: 仕様に記載なし (未判定)`))
+    for (const ref of item.anchorRefs || []) {
+      for (const target of moveTargets(ref, context.anchors || [], context.links || [])) {
+        const b = el(doc, 'button', {type: 'button', 'data-move': target.kind, 'data-from': ref}, `${ref} → ${target.kind} ${target.file}:${target.line}`)
+        b.onclick = () => onMove(target)
+        box.append(b)
+      }
+    }
+    for (const n of item.notes) {
+      const evidence = n.anchors?.length ? n.anchors.join(', ') : 'なし'
+      box.append(el(doc, 'small', {'data-note': n.kind}, `${n.kind}: 仕様に記載なし (未判定) 根拠: ${evidence}`))
+    }
     root.append(box)
   })
   return log

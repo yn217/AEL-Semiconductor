@@ -49,7 +49,7 @@
 
 ## 3. 派生DBの候補選択
 
-[型付き index DDL](../db/combination-index-typed-candidate.sql) は従来候補の**置換案**。新規隔離DBに index-v1.sql を適用後、旧 combination-index-candidate.sql の代わりに適用する。旧候補と重ねて実行してはならない。本番 DB・正式 loader は変更しない。
+[型付き index DDL](../contracts/db/combination-index-typed-candidate.sql) は従来候補の**置換案**。新規隔離DBに index-v1.sql を適用後、旧 combination-index-candidate.sql の代わりに適用する。旧候補と重ねて実行してはならない。本番 DB・正式 loader は変更しない。
 
 |対象|候補制約|
 |---|---|
@@ -64,7 +64,7 @@ DBが検査するのは索引行間の一致であり json 本体の kind/revisi
 
 ## 4. 永続作業DB
 
-[scope 付き作業DDL](../db/combination-work-scope-candidate.sql) は別の空 DB 用置換案。work_request が別 project の run を指せる旧候補に対し (project_id, run_id) 複合 FK を追加。plan_revision / run_revision / item revision / attempt_no / attempts の格納範囲も制約する。request ID 共通受付は v0.94 の durable registry が責任を負う。work_request はローカル結果であり registry の代用ではない。
+[scope 付き作業DDL](../contracts/db/combination-work-scope-candidate.sql) は別の空 DB 用置換案。work_request が別 project の run を指せる旧候補に対し (project_id, run_id) 複合 FK を追加。plan_revision / run_revision / item revision / attempt_no / attempts の格納範囲も制約する。request ID 共通受付は v0.94 の durable registry が責任を負う。work_request はローカル結果であり registry の代用ではない。
 別DBの snapshot/profile/plan revision/input digest は Core が凍結入力と照合。run の再起動、lease、依存グラフ循環、request予約、世代公開は従来契約どおり別受入で確認する。作業DBは派生索引のように削除・再構築してはならない。
 
 ## 5. ロード・公開・巻戻し候補

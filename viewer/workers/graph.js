@@ -3,9 +3,10 @@
 self.onmessage=async()=>{
   try{
     // Fetch the catalog while the worker's own modules are loading.
-    const [initial,matrix,spansModule,search,filesModule,navigator]=await Promise.all([
+    const [initial,matrix,spansModule,search,filesModule,navigator,palette]=await Promise.all([
       fetch('/api/snapshot'),import('../features/trace-graph/matrix-data.js'),import('../rendering/span-index.js'),
-      import('../services/requirement-search.mjs'),import('../features/spec-rtl/file-search.mjs'),import('../services/navigator-search.mjs')
+      import('../services/requirement-search.mjs'),import('../features/spec-rtl/file-search.mjs'),import('../services/navigator-search.mjs'),
+      import('../state/palette-scope.mjs')
     ])
     const {matrixQuery}=matrix,{buildSpanIndexes}=spansModule,{createRequirementSearcher}=search
     const {fileCatalog,scopedFileCatalog,searchFiles,searchKey}=filesModule,{buildNavigatorCatalog,navigatorPage}=navigator
@@ -96,9 +97,11 @@ self.onmessage=async()=>{
     const files=fileCatalog(snapshot.records), diffFiles=fileCatalog(snapshot.records,true),
       fileTickets=new Map(), fileCaches=new Map(), fileScopes=new Map()
     const paletteRows=snapshot.records.filter(r=>['Requirement','VerificationPattern'].includes(r.kind))
-      .map(r=>({id:r.id,text:searchKey(r.id+' '+r.title)})).concat(files)
+      .map(r=>({id:r.id,category:r.kind==='Requirement'?'requirements':'patterns',text:searchKey(r.id+' '+r.title)}))
+      .concat(files.map(file=>({...file,category:'files'})))
+    const paletteScopes=new Map([['all',paletteRows]])
     let paletteTicket=-1
-    const paletteCache={}
+    const paletteCaches=new Map()
     let query
     let matrixController
     let matrixSearchId
@@ -129,10 +132,13 @@ self.onmessage=async()=>{
         return
       }
       if(event.data?.type==='palette-search'){
-        const {ticket,term=''}=event.data
+        const {ticket,term='',scope='all',offset=0}=event.data
         paletteTicket=ticket
-        const result=await searchFiles(paletteRows,term,()=>paletteTicket===ticket,undefined,paletteCache)
-        if(result&&paletteTicket===ticket)self.postMessage({type:'palette-search',ticket,...result})
+        if(!['all','requirements','patterns','files'].includes(scope))return
+        if(!paletteScopes.has(scope))paletteScopes.set(scope,palette.paletteRowsInScope(paletteRows,scope))
+        if(!paletteCaches.has(scope))paletteCaches.set(scope,{})
+        const result=await searchFiles(paletteScopes.get(scope),term,()=>paletteTicket===ticket,undefined,paletteCaches.get(scope),offset)
+        if(result&&paletteTicket===ticket)self.postMessage({type:'palette-search',ticket,scope,offset,...result})
         return
       }
       if(event.data?.type==='file-search-cancel'){
@@ -169,11 +175,11 @@ self.onmessage=async()=>{
         return
       }
       if(snapshot.windowed){
-        const {term='',flag='',start=0,size=100,ticket=0}=event.data
+        const {term='',flag='',flags='',match='all',start=0,size=100,ticket=0}=event.data
         cancelMatrix()
         matrixController=new AbortController()
         const current=matrixController
-        const params=new URLSearchParams({term,flag,start:String(start),size:String(size),ticket:String(ticket)})
+        const params=new URLSearchParams({term,flag,flags,match,start:String(start),size:String(size),ticket:String(ticket)})
         const searchId=term?crypto.randomUUID().replaceAll('-',''):null
         matrixSearchId=searchId
         if(searchId)params.set('searchId',searchId)

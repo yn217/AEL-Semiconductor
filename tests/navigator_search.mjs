@@ -1,6 +1,36 @@
 import assert from 'node:assert/strict'
 import {buildNavigatorCatalog,navigatorPage} from '../viewer/services/navigator-search.mjs'
 
+// Paging a filtered large catalog must not recheck every row's text.
+{
+  let reads=0
+  const rows=Array.from({length:100000},(_,i)=>({id:'R'+i,
+    get text(){reads++;return i%2?'other':'needle'}}))
+  const data={catalog:new Map([['spec',rows]])}
+  const first=await navigatorPage(data,{tab:'spec',term:'needle'})
+  assert.equal(first.total,50000)
+  reads=0
+  const next=await navigatorPage(data,{tab:'spec',term:'needle',start:60})
+  assert.equal(next.items[0].id,'R120')
+  assert.equal(next.total,50000)
+  assert.equal(reads,0)
+  assert.equal(await navigatorPage(data,{tab:'spec',term:'needle'},()=>false),null)
+}
+
+// Extending a cached query should inspect only its complete match set.
+{
+  let reads=0
+  const rows=Array.from({length:100000},(_,i)=>({id:'R'+i,
+    get text(){reads++;return i%4===0?'needle alpha':i%2===0?'needle beta':'other'}}))
+  const data={catalog:new Map([['spec',rows]])}
+  assert.equal((await navigatorPage(data,{tab:'spec',term:'needle'})).total,50000)
+  reads=0
+  const narrowed=await navigatorPage(data,{tab:'spec',term:'needle alpha',start:60})
+  assert.equal(narrowed.total,25000)
+  assert.equal(narrowed.items[0].id,'R240')
+  assert.equal(reads,50000)
+}
+
 const records=[
   {id:'R-0',kind:'Requirement',title:'FIFO'},
   {id:'R-1',kind:'Requirement',parent:'R-0',title:'Write'},

@@ -161,6 +161,8 @@ def _solve(request):
     c = Compiler(request["types"])
     s = z3.Solver()
     s.set(timeout=request.get("timeoutMs", 1000), random_seed=0)
+    if request.get("resourceLimit") is not None:
+        s.set(rlimit=request["resourceLimit"])
     env = c.env()
     kind = request["kind"]
     if kind != "bmc":
@@ -179,7 +181,13 @@ def _solve(request):
         s.add(c.boolean(request["initial"], frames[0]))
         # Check each prefix separately so a dead end cannot hide a shorter witness.
         started = time.monotonic()
+        deadline = started + request.get('timeoutMs', 1000) / 1000
         for i in range(bound+1):
+            remaining_ms = int((deadline - time.monotonic()) * 1000)
+            if remaining_ms <= 0:
+                return dict(result='TIMEOUT', reason='bounded query deadline', exploredThrough=i-1,
+                            inputDigest=digest(request))
+            s.set(timeout=remaining_ms)
             s.push()
             s.add(c.boolean(request["bad"], frames[i]))
             r = s.check()
@@ -299,6 +307,9 @@ def solve(request):
     timeout = request.get("timeoutMs", 1000)
     if type(timeout) is not int or not 1 <= timeout <= 30000:
         return dict(result="BLOCKED", reason="timeoutMs must be 1..30000")
+    limit = request.get("resourceLimit")
+    if limit is not None and (type(limit) is not int or not 1 <= limit <= 2**31-1):
+        return dict(result="BLOCKED", reason="resourceLimit must be 1..2147483647")
     ctx = multiprocessing.get_context("spawn")
     parent, child = ctx.Pipe(duplex=False)
     p = ctx.Process(target=_worker, args=(child, request), daemon=True)

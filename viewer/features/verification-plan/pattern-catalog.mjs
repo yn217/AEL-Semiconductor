@@ -1,5 +1,5 @@
 import {request as fetch} from '../../services/connection.mjs'
-import {catalogWindow,CATALOG_ROW_HEIGHT as HEIGHT,CATALOG_PAGE_SIZE as PAGE} from '../../services/catalog-window.mjs'
+import {catalogWindow,catalogRowDestination,catalogFocusTarget,CATALOG_ROW_HEIGHT as HEIGHT,CATALOG_PAGE_SIZE as PAGE} from '../../services/catalog-window.mjs'
 
 export function setupPatternCatalog(button,{snapshot,owner,select}){
   const dialog=document.createElement('dialog')
@@ -17,7 +17,7 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
   const scroller=dialog.querySelector('.pattern-catalog-scroll')
   const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
   let requirement=null,query='',sort='id',desc=false,total=0,generation=0,controller=null
-  let pages=new Map(),pending=new Map(),errors=new Set(),frame=0,renderKey='',activeRequests=0
+  let pages=new Map(),pending=new Map(),errors=new Set(),frame=0,renderKey='',activeRequests=0,focusIndex=null
   const columns=[['id','ID',160],['title','タイトル',200],['method','手法',110],['viewpoints','観点',120],
     ['profiles','Profile',120],['preconditions','前提（先頭2件）',180],['stimulus','刺激（先頭2件）',180],
     ['expected','期待結果',250],['verification','実装・実行証跡',220],['lifecycle','状態',100]]
@@ -55,7 +55,7 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
   }
   function reset(){
     controller?.abort();cancelPending();controller=new AbortController();generation++
-    pages=new Map();pending=new Map();errors=new Set();total=0;renderKey=''
+    pages=new Map();pending=new Map();errors=new Set();total=0;renderKey='';focusIndex=null
     body.replaceChildren();scroller.scrollTop=0
     load(0)
   }
@@ -99,6 +99,7 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
       content.className='catalog-cell'
       if(key==='id'){
         const link=document.createElement('button');link.textContent=item.id
+        link.dataset.catalogId=item.id;link.dataset.catalogIndex=String(i);link.tabIndex=-1
         link.onclick=async()=>{
           if(owner()!==requirement){status.textContent='対象要求が変わりました。開き直してください。';return}
           link.disabled=true
@@ -132,7 +133,7 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
     const key=[generation,start,end,[...needed].map(n=>pages.has(n)?'1':errors.has(n)?'E':'0').join('')].join(':')
     if(key===renderKey)return
     renderKey=key
-    const focused=body.contains(document.activeElement)?document.activeElement.textContent:null
+    const focused=body.contains(document.activeElement)?document.activeElement.dataset.catalogId:null
     const fragment=document.createDocumentFragment()
     if(top)fragment.append(spacer(top))
     for(let i=start;i<end;i++){
@@ -144,7 +145,19 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
     }
     if(bottom)fragment.append(spacer(bottom))
     body.replaceChildren(fragment)
-    if(focused){for(const b of body.querySelectorAll('button'))if(b.textContent===focused){b.focus({preventScroll:true});break}}
+    const links=[...body.querySelectorAll('[data-catalog-id]')]
+    const restore=catalogFocusTarget(links.map(node=>({id:node.dataset.catalogId,node})),focused)?.node
+    const destination=focusIndex===null?null:links.find(node=>Number(node.dataset.catalogIndex)===focusIndex)
+    const target=destination||restore
+    if(target)target.tabIndex=0
+    else if(links.length)links[0].tabIndex=0
+    // A pending keyboard move may complete after its page has loaded. Never
+    // take focus back from a user who has moved to another control.
+    if(destination&&(document.activeElement===scroller||document.activeElement===document.body)){
+      focusIndex=null;destination.focus({preventScroll:true})
+    }else if(restore&&document.activeElement===document.body)restore.focus({preventScroll:true})
+    else if(focused&&document.activeElement===document.body)scroller.focus({preventScroll:true})
+    if(focusIndex!==null&&errors.has(Math.floor(focusIndex/PAGE)*PAGE))focusIndex=null
     if(!errors.size)status.textContent=requirement+' · '+total+' 件'+(total?' · 表示 '+(start+1)+'–'+end:'')
     prev.disabled=scroller.scrollTop===0;next.disabled=end>=total
     scroller.querySelector('table').setAttribute('aria-rowcount',String(total+1))
@@ -157,6 +170,33 @@ export function setupPatternCatalog(button,{snapshot,owner,select}){
   dialog.querySelector('form').onsubmit=e=>{e.preventDefault();query=input.value.trim();reset()}
   dialog.querySelector('[data-all]').onchange=()=>{query=input.value.trim();reset()}
   scroller.addEventListener('scroll',schedule,{passive:true})
+  scroller.addEventListener('focusin',event=>{
+    const link=event.target.closest('[data-catalog-id]')
+    if(link)for(const node of body.querySelectorAll('[data-catalog-id]'))node.tabIndex=node===link?0:-1
+  })
+  dialog.addEventListener('focusin',event=>{
+    if(!scroller.contains(event.target))focusIndex=null
+  })
+  scroller.addEventListener('pointerdown',()=>{focusIndex=null})
+  scroller.addEventListener('keydown',event=>{
+    if(event.isComposing||event.keyCode===229||event.ctrlKey||event.altKey||event.metaKey||event.shiftKey)return
+    const link=event.target.closest('[data-catalog-id]')
+    if(!link&&event.target!==scroller)return
+    const index=focusIndex??(link?Number(link.dataset.catalogIndex):
+      Math.min(total-1,Math.max(0,Math.floor((scroller.scrollTop-head.getBoundingClientRect().height)/HEIGHT))))
+    const next=catalogRowDestination(index,event.key,total,scroller.clientHeight/HEIGHT)
+    if(next===null)return
+    event.preventDefault()
+    focusIndex=next
+    const header=head.getBoundingClientRect().height
+    const top=header+next*HEIGHT, bottom=top+HEIGHT
+    if(top<scroller.scrollTop+header)scroller.scrollTop=top-header
+    else if(bottom>scroller.scrollTop+scroller.clientHeight)scroller.scrollTop=bottom-scroller.clientHeight
+    // Move focus to the scroll region while an unmounted row is loading.
+    const mounted=[...body.querySelectorAll('[data-catalog-id]')].find(node=>Number(node.dataset.catalogIndex)===next)
+    if(mounted){focusIndex=null;mounted.focus({preventScroll:true})}
+    else {scroller.focus({preventScroll:true});schedule()}
+  })
   new ResizeObserver(schedule).observe(scroller)
   prev.onclick=()=>scroller.scrollBy(0,-PAGE*HEIGHT)
   next.onclick=()=>scroller.scrollBy(0,PAGE*HEIGHT)

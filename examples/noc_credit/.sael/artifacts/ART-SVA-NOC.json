@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-SVA-NOC",
+  "title": "verif/noc_credit_sva.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "sva",
+  "path": "verif/noc_credit_sva.sv",
+  "contentHash": "53d475979c57c467469f1b96f8cb079306171fc244dc3286e5214e8bcae04470",
+  "profiles": [
+    "default"
+  ]
+}

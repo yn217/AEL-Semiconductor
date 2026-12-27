@@ -41,13 +41,15 @@ def _resolve(candidates):
         if all(rule.get("priority") is not None and rule.get("priorityAnchorRefs") for rule in rules):
             highest = max(rule["priority"] for rule in rules)
             winners = [value for rule, value in candidates if rule["priority"] == highest]
-            # The M2 contract requires a unique highest-priority rule when
-            # resolving conflicting values. Ties remain for review.
             if len(winners) == 1:
                 values = winners
+            elif len({_value(value) for value in winners}) > 1:
+                return "conflict", winners
         if len({_value(value) for value in values}) > 1:
             kinds = {value["kind"] for value in values}
-            return ("conflict" if kinds == {"literal"} else "needs_review"), values
+            # A literal expected value contradicted by another approved expectation is a conflict (DT-02);
+            # other differences among expressions, holds, don't-cares and unconfirmed expectations need review.
+            return ("conflict" if "literal" in kinds else "needs_review"), values
     kind = values[0]["kind"]
     merged = dict(values[0])
     merged["sourceAnchorRefs"] = sorted({anchor for value in values for anchor in value["sourceAnchorRefs"]})
@@ -130,9 +132,11 @@ def interface_candidate_rows(table_id, profile_id, items):
     for item in items:
         if item["status"] not in ("unexplored", "registered"):
             continue
-        selections = {"channel": item["channelId"], "category": item["category"]}
+        selections = {"channel": item["channelId"], "category": item["category"], "variant": item["variant"]}
         row_id = case_id(table_id, profile_id, selections)
         rows.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                         profileId=item["profile"], snapshot=item["snapshot"],
+                         sourceAnchors=item["sourceAnchors"], reviewState=item["reviewState"],
                          specificationState="unknown", gapKind=gap_kind("unknown"),
                          candidateValue=None, verified=False,
                          obligationRefs=[], traceRefs=[], evidenceRefs=[]))
@@ -149,12 +153,16 @@ def memory_candidate_rows(table_id, profile_id, cells):
     for cell in cells:
         if cell["status"] not in ("unexplored", "stale"):
             continue
-        selections = {"memoryCategory": cell["category"]}
+        selections = {"memoryCategory": cell["category"], "memorySnapshot": cell["snapshot"],
+                      "memoryInstance": cell["instanceScope"]}
         row_id = case_id(table_id, profile_id, selections)
         rows.append(dict(id=row_id, selections=selections, candidateId=cell["id"],
+                         profileId=cell["profile"], snapshot=cell["snapshot"], instanceScope=cell["instanceScope"],
+                         sourceAnchors=cell["sourceAnchorRefs"], reviewState=cell["reviewState"],
                          specificationState="unknown", gapKind=gap_kind("unknown"),
                          candidateValue=None, verified=False,
-                         obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+                         obligationRefs=list(cell["obligationRefs"]), division=cell["division"],
+                         traceRefs=[], evidenceRefs=[]))
         registrations[cell["id"]] = row_id
     return rows, registrations
 
@@ -202,17 +210,23 @@ def power_candidate_rows(table_id, profile_id, candidates):
 def ordering_candidate_rows(table_id, profile_id, snapshot, candidates):
     """Register transaction-ordering candidates (transaction_ordering.register_candidates()) as unverified rows.
 
-    Only applicable candidates that are unexplored, or registered under another profile or
-    snapshot (stale), are registered; explored, unknown and not_applicable ones are skipped.
+    Unknown (unprocessed) and unexplored conditions are registered, as are conditions registered under
+    another profile or snapshot (stale), including not_applicable ones. Explored and not_applicable
+    conditions of the current profile and snapshot are skipped.
     Returns (rows, registrations) with candidate id -> row id."""
     rows, registrations = [], {}
     for item in candidates:
         stale = item["profileId"] != profile_id or item["snapshot"] != snapshot
-        if item["applicability"] != "applicable" or not (item["progress"] == "unexplored" or stale):
+        if not stale and (item["applicability"] == "not_applicable" or (
+                item["applicability"] == "applicable" and item["progress"] == "explored")):
             continue
-        selections = {"orderingContract": item["contractId"], "orderingCategory": item["category"]}
+        selections = {"orderingContract": item["contractId"], "orderingCategory": item["category"],
+                      "orderingCase": item["case"]}
         row_id = case_id(table_id, profile_id, selections)
         rows.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                         profileId=item["profileId"], snapshot=item["snapshot"],
+                         instanceScope=item["instanceScope"], sourceAnchors=list(item["sourceAnchors"]),
+                         approvalState=item["approvalState"],
                          specificationState="unknown", gapKind=gap_kind("unknown"),
                          candidateValue=None, verified=False,
                          obligationRefs=[], traceRefs=[], evidenceRefs=[]))
@@ -295,6 +309,68 @@ def numeric_candidate_rows(table_id, profile_id, registered):
                         specificationState="unknown", gapKind=gap_kind("unknown"),
                         candidateValue=None, verified=False,
                         obligationRefs=list(item["obligationRefs"]), traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return out, registrations
+
+
+def configuration_candidate_rows(table_id, profile_id, candidates):
+    """Register 44 s9.3 configuration candidates (configuration_exploration.explore()) as unverified rows.
+
+    Only unexplored and stale candidates are registered; explored and not_applicable ones are
+    skipped. unknown legalStatus is kept as unknown, never turned into a legal row.
+    Returns (rows, registrations) with candidate id -> row id."""
+    out, registrations = [], {}
+    for item in candidates:
+        if item["explorationState"] not in ("unexplored", "stale"):
+            continue
+        selections = {"configurationKind": item["kind"], "configurationSubject": item["subjectRef"],
+                      "configurationCandidate": item["id"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                        legalStatus=item["legalStatus"],
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=[], traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return out, registrations
+
+
+def ras_candidate_rows(table_id, profile_id, registered):
+    """Register docs/46 s9.3 RAS candidates that are not yet explored, or whose expectation is unknown, as unverified rows.
+
+    Explored and not_applicable candidates are skipped. Returns (rows, registrations) with candidate id -> row id.
+    """
+    out, registrations = [], {}
+    for item in registered:
+        if item["explorationState"] not in ("not_explored", "unknown"):
+            continue
+        selections = {"rasAxis": item["kind"], "rasCandidate": item["id"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=list(item.get("obligationRefs", [])), traceRefs=[], evidenceRefs=[]))
+        registrations[item["id"]] = row_id
+    return out, registrations
+
+
+def performance_candidate_rows(table_id, profile_id, registered):
+    """Register docs/48 s9.3 performance candidates that still need exploration or confirmation as unverified rows.
+
+    Explored-and-confirmed and not_applicable candidates are skipped. Returns (rows, registrations) with candidate id -> row id.
+    """
+    out, registrations = [], {}
+    for item in registered:
+        if item["explorationState"] == "not_applicable":
+            continue
+        if item["explorationState"] == "registered" and item.get("caseRegistration") == "registered":
+            continue
+        selections = {"performanceKind": item["kind"], "performanceCandidate": item["id"]}
+        row_id = case_id(table_id, profile_id, selections)
+        out.append(dict(id=row_id, selections=selections, candidateId=item["id"],
+                        specificationState="unknown", gapKind=gap_kind("unknown"),
+                        candidateValue=None, verified=False,
+                        obligationRefs=list(item.get("obligationRefs", [])), traceRefs=[], evidenceRefs=[]))
         registrations[item["id"]] = row_id
     return out, registrations
 

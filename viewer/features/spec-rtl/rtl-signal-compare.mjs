@@ -1,0 +1,54 @@
+export function validSignalName(name) {
+  return typeof name === 'string' && /^[A-Za-z_][A-Za-z0-9_$]{0,255}$/.test(name)
+}
+
+// A bounded, module-local syntax lookup. Registered links are not semantic matches.
+export function renderSignalCompare(host, {snapshotId,profileId,session,artifactId,module,symbol,openSource}) {
+  let generation = 0
+  const element = (tag,text) => {
+    const node = document.createElement(tag)
+    if (text != null) node.textContent = text
+    return node
+  }
+  async function load(offset=0) {
+    const ticket=++generation
+    host.textContent='取得中…'
+    try {
+      const response=await fetch('/api/v1/rtl-semantic-review',{method:'POST',
+        headers:{'Content-Type':'application/json','X-SAEL-Session':session||'','X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({operation:'signal',snapshotId,profileId,artifactId,module,symbol,offset})})
+      if(!response.ok)throw Error(response.status===409?'版が変わりました。再取得してください。':'信号を取得できません。')
+      const result=await response.json()
+      if(ticket!==generation||!host.isConnected)return
+      const data=result.data
+      host.replaceChildren(element('strong',module+'.'+symbol+' · RTL代入 '+data.total+' 件'),
+        element('p','モジュール内の構文上の代入と登録済み関連です。instance の意味一致は未判定です。'))
+      for(const row of data.items) {
+        const section=element('section')
+        const jump=element('button','RTL L'+row.span.startLine+' · '+row.symbol)
+        jump.onclick=()=>openSource?.(artifactId,row.span.startLine)
+        section.append(jump)
+        if(!row.links.length)section.append(element('p','登録済み関連との範囲重複なし。仕様の不存在は未確認です。'))
+        for(const link of row.links) {
+          const detail=element('details')
+          detail.append(element('summary',link.requirementId+' · '+link.traceId+' · '+link.reviewState),
+            element('p',link.title||'名称未記録'),element('pre',link.statement||'要求本文未記録'))
+          if(link.statementTruncated)detail.append(element('small','要求本文の一部を省略しています。'))
+          section.append(detail)
+        }
+        if(row.linksTruncated)section.append(element('small','関連の一部を省略しています。'))
+        host.append(section)
+      }
+      const nav=element('nav')
+      const prev=element('button','前へ'), next=element('button','次へ')
+      prev.disabled=offset===0;next.disabled=data.next===null
+      prev.onclick=()=>load(Math.max(0,offset-50));next.onclick=()=>load(data.next)
+      nav.append(prev,next);host.append(nav)
+    } catch(error) {if(ticket===generation&&host.isConnected)host.textContent=error.message}
+  }
+  if(!validSignalName(symbol)||!artifactId||!profileId) {
+    host.textContent='信号または対象構成が未解決です。'
+    return
+  }
+  load()
+}

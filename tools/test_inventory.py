@@ -110,6 +110,9 @@ def load_moves(path=MOVES):
     followup = ROOT / "inventory" / "dir06-followup-moves.json"
     if Path(path) == MOVES and followup.is_file():
         paths.append(followup)
+    batch = ROOT / "inventory" / "dir06-batch-moves.json"
+    if Path(path) == MOVES and batch.is_file():
+        paths.append(batch)
     return {m["old_path"]: m["new_path"] for ledger in paths
             for m in json.loads(ledger.read_text(encoding="utf-8"))["entries"]}
 

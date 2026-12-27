@@ -9,6 +9,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   root.append(heading,status,controls,body,actions,detail);host.replaceChildren(root)
   let mode='residual',view='remaining',offset=0,next=null,controller=null,downloadController=null,dead=false
   let choices=[],selected=new Set(),history=[],old=null,group=null,selectedGroups=new Set()
+  let residualReady=false
   const choose=el('select');choose.setAttribute('aria-label','残件の分類')
   for(const [v,label] of Object.entries({remaining:'承認・除外の残件',unprocessed:'未処理',unmet:'指標未達',
     unapproved:'未承認',excluded:'承認済み除外',all:'元の分母全体'})){
@@ -48,7 +49,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   csv.hidden=!downloadCsv
   actions.append(prev,following,previewButton,clear,csv)
   function updateActions(){
-    previewButton.disabled=mode!=='residual'||!selected.size
+    previewButton.disabled=mode!=='residual'||!residualReady||!selected.size
     previewButton.textContent='再処理プレビュー ('+selected.size+'/200)'
     clear.disabled=!selected.size
     csv.hidden=!downloadCsv||mode!=='residual'
@@ -76,6 +77,8 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
   }
   async function load(){
     const signal=begin();status.textContent='取得中…';next=null;prev.disabled=following.disabled=true
+    residualReady=false
+    detail.replaceChildren()
     updateActions()
     try{
       const args=mode==='compare'?{oldBinding:old.binding,oldId:old.snapshotId,newBinding:binding,newId:metricId,offset}:
@@ -105,11 +108,17 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
         for(const x of data.items){const r=el('tr');cell(r,x.id);cell(r,x.change)
           cell(r,x.before?JSON.stringify(x.before):'なし');cell(r,x.after?JSON.stringify(x.after):'なし');b.append(r)}
       }else{
+        residualReady=data.fresh===true&&!['UNKNOWN','SUPERSEDED'].includes(data.denominatorState)
+        if(!residualReady)selected.clear()
+        for(const x of data.items)if(x.approved||x.excluded)selected.delete(x.id)
+        updateActions()
         root.dataset.family=data.family;root.dataset.axis=data.axis
         status.textContent=data.family+' / '+data.axis+' · '+data.denominatorState+' · '+
           (data.fresh?'入力版一致':'入力版変更あり')+' · 元分母 '+(data.originalDenominator??'不明')+
           ' · 承認 '+data.approved+' · 除外 '+data.excluded+' · 残件 '+(data.remaining??'不明')+
-          ' · 表示対象 '+data.filteredCount+(group?' · グループ '+group:'')
+          ' · 表示対象 '+data.filteredCount+(group?' · グループ '+group:'')+
+          (data.processed!=null?' · 処理済み '+data.processed:'')+
+          (data.approvedOfProcessed!=null?' · 処理済みの承認 '+data.approvedOfProcessed:'')
         const b=table(['選択','ID','状態','根拠'])
         for(const x of data.items){const r=el('tr'),check=el('input');check.type='checkbox'
           check.setAttribute('aria-label',x.id+' を選択');check.checked=selected.has(x.id)
@@ -123,6 +132,7 @@ export function mountCoverageResolution(host,{api,metricId,binding,openTarget=()
     }catch(error){if(!signal.aborted)status.textContent=error.message+' · 再取得できます。'}
   }
   async function preview(){
+    if(!residualReady||mode!=='residual'||!selected.size)return
     const signal=begin();detail.replaceChildren(el('p','プレビュー取得中…'))
     try{
       const data=await api('preview',{snapshotId:metricId,ids:[...selected]},signal)

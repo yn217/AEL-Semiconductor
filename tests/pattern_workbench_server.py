@@ -14,7 +14,10 @@ import browse
 import model_loader
 import reviews
 from task_router import ProviderSpec
-from test_pattern_task import LocalPatternProvider
+import sys as _test_sys
+from pathlib import Path as _TestPath
+_test_sys.path.insert(0, str(_TestPath(__file__).resolve().parents[1] / "tests"))
+from unit.test_pattern_task import LocalPatternProvider
 
 
 def main():

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createSpecEditor,diffView,threeWay} from '../viewer/features/spec-rtl/spec-editor.mjs'
+import {createSpecEditor,diffView,threeWay,applyDraftToSource} from '../viewer/features/spec-rtl/spec-editor.mjs'
 const mk=()=>createSpecEditor({draftId:'d1',artifactId:'a',baseSnapshotId:'s',baseDigest:'x'})
 const op=(id,s,e)=>({id,kind:'replace_span',range:{start:s,end:e},replacement:'z'})
 
@@ -57,3 +57,38 @@ test('diff view reports unknown impact; digest change => no auto merge',()=>{
   const t=threeWay({base:'a',theirs:'b',mine:'c',baseDigest:'x',currentDigest:'y'})
   assert.equal(t.conflict,true);assert.equal(t.autoMerge,false)
 })
+
+
+// Session retention is isolated by project, profile, snapshot and artifact.
+{
+  const {createSessionSpecDrafts}=await import('../viewer/features/spec-rtl/spec-editor.mjs')
+  const store=createSessionSpecDrafts({maxEntries:1,maxBytes:1024})
+  const scope={projectId:'P',profileId:'F',snapshotId:'S',artifactId:'A'}
+  const draft={artifactId:'A',baseSnapshotId:'S',operations:[{replacement:'text'}]}
+  assert.equal(store.write(scope,draft),true)
+  draft.operations[0].replacement='changed'
+  assert.equal(store.read(scope).operations[0].replacement,'text')
+  assert.equal(store.read({...scope,profileId:'OTHER'}),null)
+  assert.equal(store.write({...scope,artifactId:'B'},{...draft,artifactId:'B'}),false)
+  assert.equal(store.write({...scope,snapshotId:'OTHER'},draft),false)
+  store.remove(scope)
+  assert.equal(store.has(scope),false)
+}
+
+{
+  const {createResponseGate}=await import('../viewer/features/spec-rtl/spec-editor.mjs')
+  const gate=createResponseGate('A'), old=gate.request()
+  gate.setVersion('B');gate.setVersion('A')
+  assert.equal(gate.accept(old).accepted,false)
+  const current=gate.request()
+  gate.setVersion('A')
+  assert.equal(gate.accept(current).accepted,true)
+}
+test('draft preview applies UTF-8 byte ranges and preserves insert context',()=>{
+  assert.equal(applyDraftToSource('あBC',[
+    {kind:'insert_before',range:{start:3,end:4},replacement:'X'},
+    {kind:'delete_span',range:{start:4,end:5}}
+  ]),'あXB')
+  assert.throws(()=>applyDraftToSource('あ',[{kind:'delete_span',range:{start:1,end:3}}]))
+})
+

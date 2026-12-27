@@ -63,13 +63,13 @@ while(pauses.length){
 }
 assert.deepEqual([...targetIndex.windowTargets(targets,'RTL',{first:9999,last:10000})]
   .map(t=>t.anchor.id),['D9998','D9999'])
-assert.equal(refReads,targets.length*2)
+assert.equal(refReads,targets.length+2,'spatial indexing reads only visible references')
 const cancelledTargets=createTraceSourceIndex(lookup,{
   yieldControl:()=>new Promise(resolve=>pauses.push(resolve)),onReady:()=>targetEvents.push(['unexpected'])
 })
 cancelledTargets.targets(targets,'REQ');cancelledTargets.dispose();pauses.shift()()
 await new Promise(resolve=>setImmediate(resolve))
-assert.equal(refReads,targets.length*2)
+assert.equal(refReads,targets.length+2,'cancelled indexing does not read references')
 assert.deepEqual(targetEvents,[['start',1],['ready',0],['start',1],['ready',0]])
 // A composite requirement must not rescan unrelated links that overlap its
 // visible RTL lines. Include a child and a cyclic, unrelated hierarchy.
@@ -87,9 +87,14 @@ assert.deepEqual(targetEvents,[['start',1],['ready',0],['start',1],['ready',0]])
   assert.deepEqual(scoped.windowTargets(overlap,'RTL',window,'ROOT'),[])
   assert.equal(reads,0)
   while(pauses.length){pauses.shift()();await new Promise(resolve=>setImmediate(resolve))}
-  assert.equal(reads,overlap.length)
+  assert.equal(reads,0,'spatial indexing does not inspect references')
+  // Dense windows build a filtered index cooperatively after the first query.
+  assert.deepEqual([...scoped.windowTargets(overlap,'RTL',window,'ROOT')],[])
+  while(pauses.length){pauses.shift()();await new Promise(resolve=>setImmediate(resolve))}
+  const builtReads=reads
+  assert.equal(builtReads,overlap.length+512,'one bounded query followed by one cooperative index build')
   assert.deepEqual([...scoped.windowTargets(overlap,'RTL',window,'ROOT')].map(t=>t.anchor.id),['A9999'])
-  assert.equal(reads,overlap.length)
+  assert.equal(reads,builtReads,'dense index reuses filtered references')
 }
 // One destination can contain a very large number of repeated references.
 // It must take the cooperative path and retain only distinct visual traces.
@@ -106,8 +111,10 @@ assert.deepEqual(targetEvents,[['start',1],['ready',0],['start',1],['ready',0]])
   assert.deepEqual(index.targets(targets,'REQ')[0].refs,[ref,other])
   assert.deepEqual(index.windowTargets(targets,'RTL',{first:1,last:1},'REQ'),[])
   while(pauses.length){pauses.shift()();await new Promise(resolve=>setImmediate(resolve))}
+  assert.deepEqual([...index.windowTargets(targets,'RTL',{first:1,last:1},'REQ')],[])
+  while(pauses.length){pauses.shift()();await new Promise(resolve=>setImmediate(resolve))}
   assert.deepEqual([...index.windowTargets(targets,'RTL',{first:1,last:1},'REQ')][0].refs,[ref])
-  assert.deepEqual(index.windowTargets(targets,'RTL',{first:1,last:1},'REQ',true),[])
+  assert.deepEqual([...index.windowTargets(targets,'RTL',{first:1,last:1},'REQ',true)],[])
   while(pauses.length){pauses.shift()();await new Promise(resolve=>setImmediate(resolve))}
   assert.deepEqual([...index.windowTargets(targets,'RTL',{first:1,last:1},'REQ',true)][0].refs,[ref,other])
 }
@@ -131,6 +138,9 @@ assert.deepEqual(targetEvents,[['start',1],['ready',0],['start',1],['ready',0]])
   const prepared=new Promise(resolve=>ready=resolve)
   assert.equal(traceEndpointGroups({targets},owner,()=>null,options).groups.length,0)
   await prepared
+  const filtered=new Promise(resolve=>ready=resolve)
+  assert.equal(traceEndpointGroups({targets},owner,()=>null,options).groups.length,0)
+  await filtered
   reads=0
   for(let i=0;i<100;i++)assert.equal(traceEndpointGroups({targets},owner,()=>null,options).groups[0].trace,'APPROVED')
   assert.equal(reads,0)
@@ -159,6 +169,30 @@ assert.deepEqual(targetEvents,[['start',1],['ready',0],['start',1],['ready',0]])
   for(let i=0;i<10000;i++)if(i%100!==1){
     assert.equal(anchorReads[i],0);assert.equal(refReads[i],0)
   }
+  index.dispose()
+}
+// Many moderately dense visible rows must not multiply the synchronous
+// per-row reference budget. The filtered index completes cooperatively.
+{
+  let stateReads=0
+  const targets=Array.from({length:200},(_,i)=>({
+    anchor:{id:'D'+i,artifact:'RTL',snapshot:{span:{startLine:1,endLine:1}}},
+    refs:Array.from({length:32},(_,j)=>({node:{id:'REQ'},t:{id:`T${i}-${j}`,
+      get reviewState(){stateReads++;return i===199&&j===31?'approved':'proposed'}}}))
+  }))
+  const index=createTraceSourceIndex(()=>null,{
+    yieldControl:()=>new Promise(resolve=>pauses.push(resolve)),onReady:()=>{}
+  })
+  const window={first:1,last:1}
+  const drain=async()=>{while(pauses.length){pauses.shift()();await new Promise(resolve=>setImmediate(resolve))}}
+  assert.deepEqual(index.windowTargets(targets,'RTL',window,'REQ'),[])
+  await drain()
+  assert.deepEqual([...index.windowTargets(targets,'RTL',window,'REQ')],[])
+  assert.equal(stateReads,2048,'synchronous reference filtering is bounded')
+  await drain()
+  assert.equal(stateReads,2048+200*32,'remaining filtering runs in the cooperative build')
+  assert.deepEqual([...index.windowTargets(targets,'RTL',window,'REQ')].map(t=>t.anchor.id),['D199'])
+  assert.equal(stateReads,2048+200*32,'cached queries do not rescan references')
   index.dispose()
 }
 console.log('Cooperative trace source and target indexes: PASS')

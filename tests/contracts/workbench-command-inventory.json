@@ -6,6 +6,7 @@
   "scopeExcluded": "Buttons rendered inside dialogs, dock tables, notices and per-row lists (e.g. candidate/retry buttons in notices) are not command surfaces and are not inventoried.",
   "conditionNote": "condition = when the command is shown/enabled, as read from viewer scripts. 'HTML既定で常時有効' means the button has no disabled/hidden attribute and no script toggling it was found.",
   "static": {
+    "workflow-navigator-open": {"surface":"work-tabs","destination":"work-tabs","target":"現在のプロジェクトの作業ナビ","condition":"ワークフローの初期化後に有効(app.js bindLazyButton)","initial":"disabled"},
     "fresh": {"surface":"header","destination":"header","target":"索引・ビュー全体(新版/再接続/索引停止)","condition":"既定は非表示。新版あり・索引の問題・索引作成中・キャンセル後・接続断のとき表示(app.js 5531/5537, bootstrap.js)","initial":"hidden"},
     "index-preview-open": {"surface":"header","destination":"header","target":"索引の原文プレビュー","condition":"常時表示(app.js 322 で hidden=false)","initial":"enabled"},
     "project-open": {"surface":"global-menu","destination":"menu:ファイル","target":"プロジェクト設定全体","condition":"HTML既定で常時有効","initial":"enabled"},

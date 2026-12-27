@@ -15,6 +15,8 @@ KNOWN_SCOPES = {'MVP', 'MVP_PARTIAL', 'LATER'}
 KINDS = [('requirements', '要求'), ('acceptance', '受入'), ('devTasks', 'DEV'), ('remaining', 'REM')]
 MATRIX = 'docs/readiness-trace-matrix.json'
 LINKS = 'management/requirements/evidence-links.json'
+SPEC_MOVES = 'inventory/dir02-spec-moves.json'
+SCENARIOS = 'tests/contracts/workbench-scenarios.json'
 OUTPUTS = {
     'management/requirements/requirements-ledger.json': 'ledger',
     'management/milestones/milestones.json': 'milestones',
@@ -39,7 +41,9 @@ def item_state(entry, root, problems):
     for f in files:
         if not (root / f).is_file():
             problems.append({'id': iid, 'problem': 'implementation file missing', 'path': f})
-    if not files or any(not (root / f).is_file() for f in files):
+    if not files:
+        return '部分' if any((root / t.get('path', '')).is_file() for t in entry.get('tests', [])) else '未着手'
+    if any(not (root / f).is_file() for f in files):
         return '未着手'
     state = '実装' if impl.get('completeness') == 'complete' else '部分'
     tests = entry.get('tests') or []
@@ -54,7 +58,7 @@ def item_state(entry, root, problems):
         state = '試験合格'
     acc = entry.get('acceptance')
     if acc:
-        valid = (state == '試験合格' and acc.get('reviewer') and acc.get('reviewer') != impl.get('author')
+        valid = (state == '試験合格' and impl.get('author') and acc.get('reviewer') and acc.get('reviewer') != impl.get('author')
                  and acc.get('decision') == 'approved')
         if valid:
             state = '受入完了'
@@ -66,6 +70,13 @@ def item_state(entry, root, problems):
 def build(root):
     matrix = load(root, MATRIX)
     links = load(root, LINKS) if (root / LINKS).is_file() else {'entries': []}
+    spec_moves = ({e['old_path']: e['new_path'] for e in load(root, SPEC_MOVES)['entries']}
+                  if (root / SPEC_MOVES).is_file() else {})
+    designs = defaultdict(list)
+    if (root / SCENARIOS).is_file():
+        for scenario in load(root, SCENARIOS)['scenarios']:
+            for iid in sorted(set(scenario.get('covers', []))):
+                designs[iid].append({'path': SCENARIOS, 'scenarioId': scenario['id'], 'state': 'design_only'})
     problems, findings = [], []
     entries = {}
     for e in links.get('entries', []):
@@ -88,6 +99,8 @@ def build(root):
                 cls = 'N/A'
             rows.append({
                 'id': iid, 'kind': label, 'source': item['source'], 'scope': cls,
+                'specificationPath': spec_moves.get(item['source']['path'], item['source']['path']),
+                'designEvidence': designs.get(iid, []),
                 'sourceScope': scope, 'stage': item.get('stage'),
                 'state': item_state(entries.get(iid), root, problems),
                 'refs': {r: sorted(item.get(r) or []) for r in ('acceptanceRefs', 'devRefs', 'remRefs')},
@@ -99,6 +112,11 @@ def build(root):
         if iid not in seen:
             findings.append({'kind': 'link-entry-for-unknown-id', 'id': iid})
     for r in rows:
+        # Related records provide navigation only. Their evidence never promotes
+        # this row's state or becomes a direct issue/PR assignment.
+        related = sorted({ref for refs in r['refs'].values() for ref in refs if ref in entries and ref != r['id']})
+        r['relatedEvidence'] = [{'id': ref, 'issues': entries[ref].get('issues', []),
+                                 'prs': entries[ref].get('prs', [])} for ref in related]
         for ref_key in ('acceptanceRefs', 'devRefs', 'remRefs'):
             for ref in r['refs'][ref_key]:
                 if ref not in seen:
@@ -134,7 +152,11 @@ def build(root):
                      key=lambda r: (r['stage'] or '', r['id']))
     backlog = [{'id': r['id'], 'stage': r['stage'], 'state': r['state']} for r in backlog]
 
+    summary['designCoverage'] = {'linkedIds': sum(bool(r['designEvidence']) for r in rows),
+                                 'note': 'Scenario design references only; execution is tracked separately.'}
     audit = {'findings': findings, 'evidenceProblems': problems,
+             'unmatchedDesignRefs': [{'id': iid, 'scenarios': [d['scenarioId'] for d in refs]}
+                                     for iid, refs in sorted(designs.items()) if iid not in seen],
              'note': '証跡の無い項目は未着手。試験合格は成功した実行コマンド付き試験記録、受入完了は実装者と別のレビュー承認が必要。'}
     ledger = {'source': MATRIX, 'links': LINKS, 'rows': rows}
     return {'ledger': ledger, 'milestones': milestones, 'summary': summary, 'backlog': backlog,
@@ -149,7 +171,8 @@ def render_md(summary, audit):
     for label, d in summary['kinds'].items():
         lines.append(f"|{label}|{d['denominator']}|" + '|'.join(str(d['byState'][s]) for s in STATES)
                      + f"|{len(d['unclassified'])}|")
-    lines += ['', f"監査所見 {len(audit['findings'])} 件、証跡問題 {len(audit['evidenceProblems'])} 件。", '']
+    lines += ['', f"シナリオ設計参照 {summary['designCoverage']['linkedIds']} ID。実行結果は別管理。",
+              f"監査所見 {len(audit['findings'])} 件、証跡問題 {len(audit['evidenceProblems'])} 件。", '']
     return '\n'.join(lines)
 
 

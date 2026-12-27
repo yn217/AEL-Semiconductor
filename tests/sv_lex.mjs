@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {svWindowTokens,svWindowAnalysis,renderSvSlice,packSvAnalysis,unpackSvAnalysis} from '../viewer/rendering/sv-lex.mjs'
+import {svWindowTokens,svWindowAnalysis,svLineTokens,renderSvSlice,packSvAnalysis,unpackSvAnalysis} from '../viewer/rendering/sv-lex.mjs'
 
 const rows=['module fifo; /* assign','logic */ assign x = "if // text"; // begin',
   'logic [7:0] x = 8\'hff; $display("😀");']
@@ -22,6 +22,18 @@ const tail=svWindowAnalysis(['logic','*/ assign x = 1;'],full.states[1])
 assert.deepEqual(tail.tokens,full.tokens.slice(1))
 assert.equal(full.states[1].block,true)
 const unpacked=unpackSvAnalysis(packSvAnalysis(full))
+assert.deepEqual(unpacked.finalState,full.finalState)
+assert.deepEqual(svWindowAnalysis(['/* open']).finalState,{block:true,string:false})
+// Repeated text in different lexical states must retain its own coloring.
+const repeated=['logic x;','/* open','logic x;','logic x;','*/','logic x;']
+const state={block:false,string:false}, independent=repeated.map(row=>svLineTokens(row,state))
+const cached=svWindowAnalysis(repeated)
+assert.deepEqual(cached.tokens,independent)
+assert.deepEqual(cached.finalState,state)
+const wire=unpackSvAnalysis(packSvAnalysis(cached))
+for(let i=0;i<repeated.length;i++)
+  assert.equal(renderSvSlice(repeated[i],wire.tokens[i],0,repeated[i].length,escape),
+    renderSvSlice(repeated[i],independent[i],0,repeated[i].length,escape))
 assert.deepEqual(unpacked.states,full.states)
 for(let i=0;i<3;i++)for(let start=0;start<20;start++)
   assert.equal(renderSvSlice(['/* open','logic','*/ assign x = 1;'][i],unpacked.tokens[i],start,start+5,escape),

@@ -65,6 +65,7 @@ def main():
                         held.append((route, route.fetch()))
 
                     page.route("**/api/**", hold)
+                    page.evaluate("() => { window.__jumpChanges = 0; document.querySelector('#jump').addEventListener('change', () => window.__jumpChanges++) }")
                     for step in range(1, 101):
                         page.locator("#jump").select_option(IDS[0] if step % 2 else final)
                     page.wait_for_timeout(1500)
@@ -72,6 +73,8 @@ def main():
                     assert all(r.status < 500 for _, r in held)
                     paths = sorted({r.url.split("/api/")[1].split("/")[0].split("?")[0] for _, r in held})
                     page.unroute("**/api/**", hold)
+                    api_requests = []
+                    page.on("request", lambda r: api_requests.append(r.url) if "/api/" in r.url else None)
                     aborted = 0
                     for route, response in reversed(held):
                         try:
@@ -84,6 +87,10 @@ def main():
                     actual = settle(page, final)
                     assert actual == expected, (actual, expected)
                     assert not errors, errors
+                    requests_after_settle, changes_after_settle = len(api_requests), page.evaluate("() => window.__jumpChanges")
+                    page.wait_for_timeout(1500)
+                    assert len(api_requests) == requests_after_settle, api_requests[requests_after_settle:]
+                    assert page.evaluate("() => window.__jumpChanges") == changes_after_settle, "selection events kept firing"
                     print(json.dumps({"case": "AT-007", "selections": 100, "heldApiResponses": len(held), "abortedByApp": aborted,
                                       "apiKinds": paths, "final": final, "browser": browser.version,
                                       "passed": True}, ensure_ascii=False))

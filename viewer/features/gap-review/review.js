@@ -1,8 +1,11 @@
 import {request as fetch} from '../../services/connection.mjs'
 import {createRangeReader,mapConcurrent,readRangePreview} from '../../services/range-reader.mjs'
 import {reconcileRanges} from './review-ranges.mjs'
+import {createReviewHolds} from './review-holds.mjs'
+import {traceCandidateDiff} from './trace-candidate-diff.mjs'
+import {bindResultListNavigation} from '../../components/result-list-navigation.mjs'
 // The server checks the snapshot and target digest again under its write lock.
-const states = {proposed:'候補', approved:'承認済み', rejected:'却下', stale:'要再確認'}
+const states = {proposed:'候補', approved:'承認済み', rejected:'却下', stale:'要再確認', invalid:'欠損'}
 const endpoint = e => [e.id, e.fieldId].filter(Boolean).join('/')
 const uid = prefix => prefix + '-' + crypto.randomUUID().toUpperCase()
 
@@ -36,18 +39,22 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     <div id="review-resize" role="separator" aria-label="レビュー領域の高さ"
       aria-orientation="horizontal" tabindex="0"></div>
     <div class="review-head"><strong>関連付けのレビュー</strong><small id="review-owner" role="status"></small><small id="review-version"></small>
-      <button id="review-close">閉じる　Esc</button></div>
+      <button id="review-close">閉じる　Esc</button>
+      <div id="review-status" role="status" aria-live="polite"></div></div>
     <p id="review-source-context" hidden></p>
     <button id="review-capture" type="button">現在の原文選択を取得</button>
     <div class="review-bar"><select id="review-target" aria-label="対象リンク"></select>
       <button id="review-new">関連付けを提案</button></div>
     <div class="review-bar"><label>候補を絞込 <input id="review-filter" type="search" placeholder="ID・種別・状態"></label>
-      <button id="review-global">全要求の候補</button><button id="review-hold">保留</button><button id="review-held">保留一覧</button></div>
+      <button id="review-global">全要求の候補</button><button id="review-hold" title="理由欄に保留理由を入力してください">理由付きで保留</button><button id="review-held">保留一覧</button></div>
     <section id="review-global-list" hidden>
       <label>要求・ID・担当・理由 <input id="review-global-query" type="search"></label>
       <label>状態 <select id="review-global-state"><option value="proposed">候補</option>
         <option value="stale">要再確認</option><option value="all">すべて</option></select></label>
-      <div id="review-global-items"></div>
+      <button id="review-global-refresh">候補一覧を更新</button>
+      <div id="review-global-items" tabindex="-1" aria-label="レビュー候補一覧"></div>
+      <button id="review-global-target-prev">一覧内の前の対象を確認</button>
+      <button id="review-global-target-next">一覧内の次の対象を確認</button>
       <button id="review-global-prev">前へ</button><small id="review-global-count"></small>
       <button id="review-global-next">次へ</button>
     </section>
@@ -79,8 +86,20 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     </div>
     <div id="review-preview"></div>
     <details id="review-history"><summary>レビュー履歴</summary></details>
+    <label>保留理由の入力補助 <select id="review-reason-template"><option value="">選択してください</option><option>原文の根拠が不足しています</option><option>対象の版を確認する必要があります</option><option>検証結果の確認が必要です</option></select></label>
     <label>理由（必須）<textarea id="review-reason" rows="2"></textarea></label>
     <label><input type="checkbox" id="review-confirm"> 対象・版・理由を確認しました。関連の承認と機能検証の合否は別です。</label>
+    <button id="review-group-add" disabled>確認済み対象をグループに追加</button>
+    <section id="review-group" hidden><strong>グループ承認対象</strong><div id="review-group-items"></div>
+      <button id="review-group-clear">グループ草案を破棄</button><label><input type="checkbox" id="review-group-clear-confirm"> 草案の破棄を確認</label>
+      <label>抜取 seed <input id="review-sample-seed" maxlength="128"></label>
+      <label>抜取件数 <input id="review-sample-size" type="number" min="1" max="100" value="1"></label>
+      <button id="review-sample-preview">抜取対象を確認</button><button id="review-sample-clear">全件に戻す</button>
+      <p id="review-sample-status" role="status"></p>
+      <button id="review-group-preview">対象と版をサーバーで確認</button>
+      <div id="review-group-preview-result" role="status"></div>
+      <label><input type="checkbox" id="review-group-confirm"> 表示された全対象と理由を確認しました。</label>
+      <button id="review-group-save" disabled>全対象を承認</button></section>
     <div class="review-actions">
       <button id="review-approve">承認する</button><button id="review-reject">却下する</button>
       <button id="review-save" hidden>草案を保存</button>
@@ -91,8 +110,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       <strong>関連付けの保存待ち</strong><div id="review-batch-list"></div>
       <label><input type="checkbox" id="review-batch-confirm"> 保存待ちの全草案を確認しました。</label>
       <button id="review-batch-save">まとめて保存</button>
-    </section>
-    <div id="review-status" role="alert"></div>`
+    </section>`
   document.body.append(dialog)
   const el = key => dialog.querySelector('#review-' + key)
   const handle=el('resize')
@@ -126,6 +144,109 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   window.addEventListener('sael:requirement-change',()=>{if(dialog.open)updateOwner()})
   const target = el('target'), preview = el('preview'), history = el('history')
   const reason = el('reason'), confirm = el('confirm'), status = el('status')
+  function moveQueueTarget(delta){
+    if(writing||frozen)return
+    const rows=[...el('global-items').querySelectorAll('button[data-trace-id]')]
+    const index=rows.findIndex(b=>b.dataset.traceId===target.value)
+    if(index<0){status.textContent='一覧から対象を選択してください。';return}
+    const next=rows[index+delta]
+    if(!next){status.textContent='このページの端です。ページを切り替えてください。';return}
+    next.click()
+  }
+  el('global-target-prev').onclick=()=>moveQueueTarget(-1)
+  el('global-target-next').onclick=()=>moveQueueTarget(1)
+  const group=new Map(),groupDetails=new Map()
+  let samplePlan=null,sampleVersion=0,groupPreview=null,previewVersion=0
+  function clearGroupPreview(){groupPreview=null;previewVersion++;el('group-preview-result').replaceChildren();el('group-confirm').checked=false;el('group-save').disabled=true}
+  function groupRequest(){
+    const reviews=samplePlan?samplePlan.ids.map(id=>group.get(id)):[...group.values()]
+    return {expectedSnapshotId:snapshotId,profileId,reviews,confirmedIds:reviews.map(r=>r.targetId),
+      ...(samplePlan?{sampleAudit:{seed:samplePlan.seed,size:samplePlan.size,population:samplePlan.population}}:{})}
+  }
+  function clearSample(){clearGroupPreview();samplePlan=null;sampleVersion++;el('sample-status').textContent='';el('group-confirm').checked=false;el('group-save').disabled=true
+    for(const badge of el('group-items').querySelectorAll('[data-sample-badge]'))badge.textContent=''}
+  el('sample-seed').oninput=el('sample-size').oninput=clearSample
+  el('sample-clear').onclick=clearSample
+  el('sample-preview').onclick=async()=>{
+    clearSample();const version=sampleVersion,seed=el('sample-seed').value,size=Number(el('sample-size').value)
+    if(!seed||!Number.isInteger(size)||size<1||size>group.size){el('sample-status').textContent='seed と有効な件数を入力してください。';return}
+    const population=[...group.values()].map(m=>({id:m.targetId,digest:m.targetDigest}))
+    try{
+      const ranked=await Promise.all(population.map(async p=>{
+        const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(seed+'\n'+p.id))
+        return {id:p.id,rank:[...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,'0')).join('')}
+      }))
+      if(version!==sampleVersion)return
+      ranked.sort((a,b)=>a.rank<b.rank?-1:a.rank>b.rank?1:a.id<b.id?-1:1)
+      const ids=ranked.slice(0,size).map(p=>p.id)
+      samplePlan={seed,size,population,ids};el('sample-status').textContent='抽出 '+size+'/'+population.length+' · '+ids.join(', ')+'。非抽出は承認しません。'
+      for(const badge of el('group-items').querySelectorAll('[data-sample-badge]'))
+        badge.textContent=ids.includes(badge.dataset.sampleBadge)?' [抽出対象] ':' [対象外・承認なし] '
+    }catch(e){el('sample-status').textContent='抜取計算を利用できません。'}
+  }
+  function renderGroup(){
+    clearSample()
+    el('group-clear-confirm').checked=false;el('group-clear').disabled=true
+    const list=el('group-items');list.replaceChildren();el('group').hidden=!group.size
+    for(const [id,m] of group){const detail=groupDetails.get(id)
+      const row=add(list,'p',id+' · '+(detail?.caption||'')+' · '+m.targetDigest+' ')
+      const badge=add(row,'span','');badge.dataset.sampleBadge=id
+      const label=add(row,'label','判断理由 '),editor=add(label,'input','')
+      editor.value=m.reason;editor.maxLength=2000
+      editor.oninput=()=>{m.reason=editor.value;clearGroupPreview()}
+      const revisit=add(row,'button','対象を再確認');revisit.onclick=()=>{
+        el('group-confirm').checked=false;el('group-save').disabled=true
+        selectTrace(id,id,detail?.sourceId||null,detail?.kind||'Trace')
+      }
+      const remove=add(row,'button','削除');remove.onclick=()=>{group.delete(id);groupDetails.delete(id);renderGroup()}}
+    el('group-confirm').checked=false;el('group-save').disabled=true
+  }
+  el('group-clear-confirm').onchange=()=>{el('group-clear').disabled=!el('group-clear-confirm').checked||writing||frozen||!group.size}
+  el('group-clear').onclick=()=>{
+    if(writing||frozen||!el('group-clear-confirm').checked)return
+    group.clear();groupDetails.clear();renderGroup();update();status.textContent='グループ草案を破棄しました。保存済み判断は変更していません。'
+  }
+  el('group-add').onclick=()=>{
+    if(!pending?.canApprove||!confirm.checked||!reason.value.trim()||writing||frozen||revisionSourceStale||group.size>=100)return
+    const signature=JSON.stringify([pending.kind,pending.relation??null,pending.role??null])
+    if([...groupDetails.values()].some(d=>d.signature!==signature)){
+      status.textContent='グループには同じ種別・関係・役割の対象を追加してください。';return
+    }
+    group.set(pending.id,{targetId:pending.id,targetDigest:pending.targetDigest,decision:'approved',reason:reason.value.trim()})
+    groupDetails.set(pending.id,{signature,kind:pending.kind,sourceId:pending.from?.id,
+      caption:[pending.kind,pending.relation,pending.from?.id,pending.to?.id].filter(Boolean).join(' → ')})
+    renderGroup();confirm.checked=false;update()
+  }
+  el('group-preview').onclick=async()=>{
+    if(writing||frozen||!group.size||[...group.values()].some(m=>!m.reason.trim()))return
+    clearGroupPreview();const version=previewVersion,body=JSON.stringify(groupRequest())
+    try{
+      const res=await fetch('/api/v1/review-group-preview',{method:'POST',headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},body})
+      const result=await res.json()
+      if(version!==previewVersion||body!==JSON.stringify(groupRequest()))return
+      if(!res.ok)throw Error(result.message||'対象を確認できません。最新版を確認してください。')
+      groupPreview={digest:result.data.previewDigest,body}
+      const panel=el('group-preview-result');add(panel,'p','確認対象 '+result.data.targets.length+' 件 · '+groupPreview.digest)
+      for(const t of result.data.targets)add(panel,'p',t.id+' · '+t.digest+' · 前回 '+(t.previousReviewId||'なし')+' · '+t.reason)
+    }catch(e){if(version===previewVersion)el('group-preview-result').textContent=e.message}
+  }
+  el('group-confirm').onchange=()=>{el('group-save').disabled=!el('group-confirm').checked||!groupPreview||!group.size||[...group.values()].some(m=>!m.reason.trim())||writing||frozen}
+  el('group-save').onclick=async()=>{
+    if(writing||frozen||!group.size||!groupPreview||groupPreview.body!==JSON.stringify(groupRequest())||!el('group-confirm').checked||[...group.values()].some(m=>!m.reason.trim()))return
+    writing=true;update()
+    try{
+      const res=await fetch('/api/v1/reviews',{method:'POST',headers:{'Content-Type':'application/json','X-SAEL-Session':session,'X-SAEL-Confirm':'yes'},
+        body:JSON.stringify({...groupRequest(),previewDigest:groupPreview.digest})})
+      if(!res.ok)throw Error('グループ承認を保存できません。版を再確認してください。')
+      group.clear();groupDetails.clear();renderGroup();frozen=true;status.textContent='グループ承認を保存しました。最新版を読み込んでください。'
+    }catch(e){status.textContent=e.message;clearGroupPreview()}
+    finally{writing=false;update()}
+  }
+  el('reason-template').onchange = () => {
+    const picker=el('reason-template')
+    if(picker.value&&!reason.value.trim()){reason.value=picker.value;confirm.checked=false;update()}
+    picker.value=''
+  }
   const fields = el('fields'), relation = el('relation'), from = el('from'), to = el('to')
   const anchors = el('anchors'), spans = el('spans')
   let rangeDrafts=[]
@@ -157,7 +278,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   // Update the range rows while typing. A blur-time layout change can move
   // the preview button between pointerdown and click.
   spans.oninput=refreshRangeOrder
-  let current, related, pending, generation = 0, writing = false, frozen = false, revisionOf=null
+  let current, related, pending, generation = 0, writing = false, frozen = false, revisionOf=null, revisionBase=null
   let readController=new AbortController()
   let extract=createRangeReader(readController.signal)
   let proposalMode = false, revisionSourceStale = false
@@ -213,17 +334,34 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     next.textContent='検証Traceを取得'
   }
   const queue = []
-  const held = new Map()
+  const holds=createReviewHolds({
+    getItem:key=>sessionStorage.getItem(key),setItem:(key,value)=>sessionStorage.setItem(key,value),
+    get length(){return sessionStorage.length},key:i=>sessionStorage.key(i),
+    removeItem:key=>sessionStorage.removeItem(key)
+  },snapshot)
+  const held=new Map(holds.list().map(([id,entry])=>[id,{label:id,...entry,snapshotId}]))
+  window.addEventListener('sael:permission-revoked',()=>{holds.revoke();held.clear()},{once:true})
+  function syncQueueSelection(){
+    for(const button of el('global-items').querySelectorAll('[data-trace-id]')){
+      if(button.dataset.traceId===target.value&&!proposalMode)button.setAttribute('aria-current','true')
+      else button.removeAttribute('aria-current')
+    }
+  }
+  // Search remains editable; arrow keys move through the visible review queue.
+  // Moving focus never selects a trace or records a decision.
+  bindResultListNavigation(el('global-query'),el('global-items'),{
+    enabled:()=>dialog.open&&!el('global-list').hidden&&!writing&&!frozen
+  })
   let globalTicket=0, globalTimer, globalOffset=0
   let selectionTicket=0, selectionController=null
-  const selectTrace=async(id,label,sourceId=null)=>{
+  const selectTrace=async(id,label,sourceId=null,kind='Trace')=>{
     const ticket=++selectionTicket
     selectionController?.abort()
     selectionController=new AbortController()
     try{if(sourceId)await navigateRequirement(sourceId,selectionController.signal)}
     catch(error){if(ticket===selectionTicket&&error.name!=='AbortError')status.textContent=error.message;return}
     if(ticket!==selectionTicket||!dialog.open)return
-    if(snapshot.windowed&&!db.has(id))db.set(id,{id,kind:'Trace'})
+    if(snapshot.windowed&&!db.has(id))db.set(id,{id,kind})
     if(!Array.from(target.options).some(option=>option.value===id))target.add(new Option(label,id))
     target.value=id
     reason.value=''
@@ -234,16 +372,22 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     el('approve').hidden=el('reject').hidden=false
     el('save').hidden=el('queue').hidden=true
     inspect()
+    return true
   }
   async function loadGlobal(start=0){
     const ticket=++globalTicket, query=el('global-query').value.trim().slice(0,128)
     const state=el('global-state').value, list=el('global-items')
-    list.textContent='取得中…'
+    el('global-count').textContent='候補を取得中…'
     try{
       let page
       if(snapshot.windowed){
         const params=new URLSearchParams({q:query,state,start:String(start),size:'20'})
         const response=await fetch('/api/browse/'+snapshotId+'/review-traces?'+params,{signal:readController.signal})
+        if(ticket!==globalTicket)return
+        if([401,403,409].includes(response.status)){
+          list.replaceChildren()
+          throw Error('認可または版が変わりました。最新版を読み込んでください。')
+        }
         if(!response.ok)throw Error('候補を取得できません。')
         page=await response.json()
       } else {
@@ -254,16 +398,32 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       }
       if(ticket!==globalTicket)return
       globalOffset=start
-      list.replaceChildren()
+      // Reuse rows by stable ID so a refresh does not displace keyboard focus
+      // or reset the queue's scroll position.
+      const old=new Map([...list.querySelectorAll('button[data-trace-id]')].map(b=>[b.dataset.traceId,b]))
+      const focused=list.contains(document.activeElement)?document.activeElement:null
+      const scroll=list.scrollTop
+      let cursor=list.firstElementChild
       for(const row of page.items){
-        const button=add(list,'button',[row.id,row.from.id+' → '+row.to.id,row.relation,
-          row.owner||'担当未設定','v'+row.revision,row.rationale||''].join(' · '))
+        const button=old.get(row.id)||document.createElement('button')
+        old.delete(row.id)
+        button.dataset.traceId=row.id
+        const caption=[row.id,row.from.id+' → '+row.to.id,row.relation,
+          row.owner||'担当未設定','v'+row.revision,row.rationale||''].join(' · ')
+        if(button.textContent!==caption)button.textContent=caption
         button.onclick=()=>selectTrace(row.id,row.id+' → '+endpoint(row.to),row.from.id)
+        if(button!==cursor)list.insertBefore(button,cursor)
+        cursor=button.nextElementSibling
       }
+      for(const button of old.values())button.remove()
+      syncQueueSelection()
+      if(focused&&focused!==list&&!list.contains(focused))list.focus({preventScroll:true})
+      else if(focused&&document.activeElement!==focused)focused.focus({preventScroll:true})
+      list.scrollTop=scroll
       el('global-count').textContent=page.total ? (start+1)+'–'+(start+page.items.length)+' / '+page.total : '0 件'
       el('global-prev').disabled=start===0
       el('global-next').disabled=start+20>=page.total
-    }catch(error){if(ticket===globalTicket)list.textContent=error.message}
+    }catch(error){if(ticket===globalTicket)el('global-count').textContent=error.message}
   }
   el('global').onclick=()=>{
     const section=el('global-list')
@@ -272,6 +432,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   el('global-query').oninput=()=>{globalTicket++;clearTimeout(globalTimer);globalTimer=setTimeout(()=>loadGlobal(),250)}
   el('global-state').onchange=()=>loadGlobal()
+  el('global-refresh').onclick=()=>loadGlobal(globalOffset)
   el('global-prev').onclick=()=>loadGlobal(Math.max(0,globalOffset-20))
   el('global-next').onclick=()=>loadGlobal(globalOffset+20)
   const filterTarget=()=>{
@@ -280,29 +441,29 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
   el('filter').oninput=filterTarget
   el('hold').onclick=()=>{
-    if(!target.value||proposal())return
-    held.set(target.value,target.selectedOptions[0]?.textContent||target.value)
-    status.textContent='保留しました。この画面を閉じるまで保持します。'
+    if(!target.value||!pending||proposal()||!reason.value.trim()||writing||frozen){
+      if(!reason.value.trim())status.textContent='理由欄に保留理由を入力してください。'
+      return
+    }
+    const saved=holds.put(target.value,reason.value.trim(),pending.kind)
+    if(!saved.accepted){status.textContent='保留できません。件数または理由の長さを確認してください。';return}
+    held.set(target.value,{label:target.selectedOptions[0]?.textContent||target.value,
+      reason:reason.value.trim(),kind:pending.kind,snapshotId})
+    confirm.checked=false;update()
+    status.textContent=saved.persisted?'このタブの同じ版で保留を保持します。':'保存領域を利用できないため、この画面内だけで保持します。'
   }
   el('held').onclick=()=>{
     const list=el('held-list')
     list.hidden=!list.hidden
     list.replaceChildren()
-    for(const [id,label] of held){
-      const row=add(list,'p',label+' ')
-      add(row,'button','確認').onclick=()=>{
-        if(!Array.from(target.options).some(option=>option.value===id))target.add(new Option(label,id))
-        target.value=id
-        reason.value=''
-        proposalMode=false
-        revisionSourceStale=false
-        fields.hidden=true
-        target.hidden=false
-        el('approve').hidden=el('reject').hidden=false
-        el('save').hidden=el('queue').hidden=true
-        inspect()
+    for(const [id,entry] of held){
+      const row=add(list,'p',entry.label+' · '+entry.reason+' · '+entry.snapshotId.slice(0,12)+' ')
+      add(row,'button','確認').onclick=async()=>{
+        if(!await selectTrace(id,entry.label,null,entry.kind))return
+        reason.value=entry.reason
+        confirm.checked=false;update()
       }
-      add(row,'button','保留解除').onclick=()=>{held.delete(id);list.hidden=true}
+      add(row,'button','保留解除').onclick=()=>{held.delete(id);holds.remove(id);list.hidden=true}
     }
     if(!held.size)add(list,'small','保留はありません。')
   }
@@ -330,19 +491,51 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     selectionTicket++;selectionController?.abort();readController.abort()
     anchorTicket++;anchorRequest?.abort();clearTimeout(anchorSearchTimer);anchorLoading=false
   })
+  el('global-items').addEventListener('keydown',e=>{
+    if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing||e.keyCode===229)return
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(e.key))return
+    const rows=[...el('global-items').querySelectorAll('button[data-trace-id]')]
+    const i=rows.indexOf(document.activeElement)
+    if(i<0)return
+    const next=e.key==='Home'?0:e.key==='End'?rows.length-1:Math.max(0,Math.min(rows.length-1,i+(e.key==='ArrowDown'?1:-1)))
+    e.preventDefault();rows[next].focus()
+  })
   dialog.addEventListener('keydown',e=>{
     if(e.key==='Escape'&&!writing){e.preventDefault();dialog.close()}
   })
   el('reload').onclick = () => location.reload()
 
+  let savingAction=null
   function update() {
+    if(savingAction&&(!(writing||frozen)||document.activeElement!==savingAction)){
+      savingAction.removeAttribute('aria-disabled')
+      savingAction=null
+    }
+    const disable=(button,disabled)=>{
+      const keep=button===savingAction&&(writing||frozen)&&document.activeElement===button
+      button.disabled=keep?false:disabled
+      if(keep)button.setAttribute('aria-disabled','true')
+    }
     const ready = !writing && !frozen && !revisionSourceStale && pending && reason.value.trim() && confirm.checked
-    el('approve').disabled = !ready || !pending.canApprove
-    el('reject').disabled = el('save').disabled = !ready
-    if (queue.length) el('save').disabled = true
+    el('group-add').disabled=!ready||!pending?.canApprove||!!proposal()||group.size>=100
+    el('group-save').disabled=writing||frozen||!group.size||!groupPreview||!el('group-confirm').checked||[...group.values()].some(m=>!m.reason.trim())
+    disable(el('approve'),!ready || !pending.canApprove)
+    disable(el('reject'),!ready)
+    disable(el('save'),!ready||!!queue.length)
     el('queue').disabled = !ready || queue.length >= 100
-    el('batch-save').disabled = writing || frozen || !queue.length || !el('batch-confirm').checked
+    disable(el('batch-save'),writing || frozen || !queue.length || !el('batch-confirm').checked)
     confirm.disabled = !pending || !reason.value.trim() || writing || frozen
+    // Disabling the focused native button drops keyboard focus in browsers.
+    // Keep that action focusable while the write is pending or finalized.
+    if(savingAction){
+      if((writing||frozen)&&document.activeElement===savingAction){
+        savingAction.disabled=false
+        savingAction.setAttribute('aria-disabled','true')
+      }else{
+        savingAction.removeAttribute('aria-disabled')
+        savingAction=null
+      }
+    }
   }
 
   function reset() {
@@ -366,6 +559,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   async function beginRangeRevision(trace, selectedSpans=null, sourceStale=false){
     mode(true)
     revisionOf=trace.id
+    revisionBase=structuredClone(trace)
     relation.value=trace.relation
     destinations()
     if(!Array.from(from.options).some(option=>option.value===endpoint(trace.from)))
@@ -398,9 +592,35 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
       const item = db.get(id)
       add(history, 'p', [states[item.decision], item.reviewer, item.reviewedAt, item.reason,
         item.id, item.targetDigest.slice(0,12)].join(' · '))
+      const audit=item.extensions?.sampleAudit
+      if(audit){const details=add(history,'details','');add(details,'summary','抜取監査の記録')
+        add(details,'p','seed '+audit.seed+' · 抽出 '+audit.size+' / 母集団 '+audit.population.length)
+        for(const p of audit.population)add(details,'p',p.id+' · '+p.digest)}
       id = item.previousReviewId
     }
     title.textContent = 'レビュー履歴　' + seen.size + ' 件'
+  }
+
+  function showReviewChanges(panel, trace) {
+    if (!('reviewChanges' in trace)) return
+    const details = add(panel, 'details', '')
+    details.open = true
+    add(details, 'summary', '直近のレビューからの変更')
+    if (!trace.reviewChanges) {
+      add(details, 'p', '旧レビューに比較用の記録がありません。履歴と現行の根拠を確認してください。')
+      return
+    }
+    const labels = {fields:'関連付け', dependencies:'参照レコードのハッシュ', sources:'原文と範囲の解決状態'}
+    let count = 0
+    for (const [section, changes] of Object.entries(trace.reviewChanges)) {
+      for (const [key, change] of Object.entries(changes)) {
+        count++
+        add(details, 'strong', labels[section] + ' · ' + key)
+        add(details, 'pre', 'レビュー時\n' + JSON.stringify(change.previous, null, 2) +
+          '\n現在\n' + JSON.stringify(change.current, null, 2))
+      }
+    }
+    if (!count) add(details, 'p', '記録された項目に差分はありません。プロファイルと範囲を確認してください。')
   }
 
   async function loadTracePreview(id,offset=0) {
@@ -686,6 +906,18 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     if (ticket !== generation) return
     if (proposal()) {
       if(revisionSourceStale)add(panel,'p','保存には登録 Artifact の contentHash 更新と最新版の読み込みが必要です。')
+      if(revisionBase&&revisionOf===revisionBase.id){
+        const comparison=add(panel,'section','')
+        comparison.dataset.candidateDiff=''
+        add(comparison,'strong','修正元と候補の差分 · '+revisionOf)
+        const changes=traceCandidateDiff(revisionBase,trace)
+        if(!changes.length)add(comparison,'p','関連付けフィールドの変更はありません。')
+        for(const change of changes){
+          add(comparison,'strong',change.field)
+          add(comparison,'pre','修正元\n'+JSON.stringify(change.old,null,2)+'\n候補\n'+JSON.stringify(change.new,null,2))
+        }
+        add(comparison,'small','保存すると新しい候補を作成します。元リンクの承認状態は変更しません。')
+      }
       const matches = (snapshot.grouped.get(trace.from.id)||[]).filter(t => endpoint(t.from) === endpoint(trace.from) &&
         t.relation === trace.relation && endpoint(t.to) === endpoint(trace.to))
       if (matches.length) add(panel, 'p', '同じ起点・関連先のリンク　' + matches.map(t => t.id).join('、'))
@@ -693,6 +925,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     } else {
       add(panel, 'small', states[trace.reviewState] + ' · ' + trace.targetDigest.slice(0,12))
       if(trace.reviewReason) add(panel,'p','直近の判断理由 · '+trace.reviewReason)
+      showReviewChanges(panel, trace)
       if(trace.reproposalOrigin) add(panel,'p','再提案元 · '+trace.reproposalOrigin.targetId+
         ' · '+trace.reproposalOrigin.id+' · 却下理由 '+trace.reproposalOrigin.reason)
       if(trace.kind==='Trace'){
@@ -736,6 +969,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
 
   async function inspect() {
+    syncQueueSelection()
     reset()
     const ticket = generation
     try {
@@ -910,6 +1144,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   function mode(newLink) {
     revisionSourceStale=false
     revisionOf=null
+    revisionBase=null
     if(newLink)verifiedRequest++
     el('verified-pages').hidden=newLink||!verifiedOwner
     proposalMode = newLink
@@ -928,9 +1163,16 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
   }
 
   function lock(busy, finished) {
+    if(busy){
+      const focused=document.activeElement
+      if([el('approve'),el('reject'),el('save'),el('batch-save')].includes(focused))savingAction=focused
+    }
     writing = busy
     frozen = finished
-    for (const input of dialog.querySelectorAll('button, input, select, textarea')) input.disabled = busy || finished
+    for (const input of dialog.querySelectorAll('button, input, select, textarea')) {
+      if(input===savingAction&&document.activeElement===input)continue
+      input.disabled = busy || finished
+    }
     el('reload').hidden = !finished
     el('reload').disabled = el('close').disabled = busy
     update()
@@ -979,6 +1221,7 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
             add(diff,'pre','当初\n'+display(previous[key])+'\n現在\n'+display(item[key]))
           }
           status.append(diff)
+          showReviewChanges(status, item)
         } else add(status,'p','最新版に対象がありません。最新版を読み込んでください。')
         confirm.checked=false
       } else {
@@ -989,10 +1232,6 @@ export function setupReview(snapshot, getCurrent, db, getSelection, navigateRequ
     } catch {
       if (!frozen) status.textContent = '保存結果を確認できません。再読み込みして履歴をご確認ください。'
       lock(false, true)
-    } finally {
-      const box=status.getBoundingClientRect(), bounds=dialog.getBoundingClientRect()
-      if(box.top<bounds.top)dialog.scrollTop+=box.top-bounds.top
-      else if(box.bottom>bounds.bottom)dialog.scrollTop+=box.bottom-bounds.bottom
     }
   }
 

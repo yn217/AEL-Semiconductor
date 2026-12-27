@@ -1,0 +1,22 @@
+{
+  "metric": "posedge_antecedent_hits",
+  "counts": {
+    "a_full_reject": 6,
+    "a_empty_reject": 2,
+    "a_write_hold": 14,
+    "a_read_hold": 60,
+    "a_mem_hold": 14,
+    "a_full_simultaneous": 1,
+    "a_empty_simultaneous": 1,
+    "a_occ_update": 88,
+    "a_reset": 14,
+    "a_reset_admission": 14,
+    "a_write_wrap": 7,
+    "a_read_wrap": 2,
+    "a_read_valid": 88,
+    "a_read_data_hold": 60
+  },
+  "unreached": [],
+  "rawArtifactId": "ART-FIFO-SVA-RAW-COVERAGE",
+  "rawSha256": "6d87a6836d5b87b6208c3ba9ca625429d01a1052dd7176b4e06d6cb38820bc7c"
+}

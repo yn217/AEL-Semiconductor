@@ -57,10 +57,24 @@ export function exploreTraceGraph(graph,query){
   const adjacent=new Map()
   const neighbors=k=>{
     if(!adjacent.has(k)){
-      const edges=[...(query.direction==='in'?[]:out.get(k)||[]),
-        ...(query.direction==='out'?[]:incoming.get(k)||[])]
-      edges.sort((a,b)=>byText(String(a.traceId),String(b.traceId)))
-      adjacent.set(k,edges.filter(e=>(!kinds||kinds.has(e.relation))&&(!states||states.has(e.reviewState))))
+      const outgoing=query.direction==='in'?[]:out.get(k)||[]
+      const entering=query.direction==='out'?[]:incoming.get(k)||[]
+      if(!kinds&&!states&&(!outgoing.length||!entering.length)){
+        adjacent.set(k,outgoing.length?outgoing:entering)
+        return adjacent.get(k)
+      }
+      const edges=[]
+      let outIndex=0,inIndex=0
+      // Both indexes are already ordered by trace ID at construction.
+      while(outIndex<outgoing.length||inIndex<entering.length){
+        let edge
+        if(inIndex===entering.length||(outIndex<outgoing.length&&
+          byText(String(outgoing[outIndex].traceId),String(entering[inIndex].traceId))<=0)){
+          edge=outgoing[outIndex++]
+        }else edge=entering[inIndex++]
+        if((!kinds||kinds.has(edge.relation))&&(!states||states.has(edge.reviewState)))edges.push(edge)
+      }
+      adjacent.set(k,edges)
     }
     return adjacent.get(k)
   }

@@ -10,6 +10,14 @@ def main():
         try:
             page = browser.new_page()
             page.goto(url)
+            page.locator('#jump option[value="REQ-FIFO-002"]').wait_for(state='attached')
+            for mode in ('snapshot', 'profile'):
+                page.evaluate("mode => {const q=new URLSearchParams(location.hash.slice(1));"
+                              "const context={snapshotId:mode==='snapshot'?'stale':q.get('rev'),"
+                              "profileId:mode==='profile'?'other':q.get('profile')};"
+                              "window.dispatchEvent(new CustomEvent('sael:source-jump',"
+                              "{detail:{sourceContext:context}}))}", mode)
+                expect(page.locator('#notice')).to_contain_text('再読込')
             menu = page.locator("details:has(#decision-preview-open) > summary")
             menu.click()
             page.locator("#decision-preview-open").click()

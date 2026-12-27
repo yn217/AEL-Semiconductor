@@ -1,3 +1,6 @@
+import {renderRunLedger} from './run-ledger-view.mjs'
+import {mountChangeImpactPanel} from './change-impact-panel.mjs'
+
 export function setupPlannerWorkbench(button,{request,snapshot}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
@@ -25,7 +28,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   dialog.insertAdjacentHTML('beforeend','<details><summary>永続実行台帳・再開</summary>'+
     '<p>選択タスクの状態を取得してから操作します。手動引継ぎは外部送信を行いません。</p>'+
     '<button data-run-load>状態を取得</button> <button data-run-package>引継ぎ JSON</button>'+
-    '<div data-run-summary role="status"></div><details><summary>台帳・checkpoint 詳細</summary><pre data-run-state></pre></details>'+
+    '<div data-run-summary role="status"></div><div data-run-ledger></div><details><summary>台帳・checkpoint 詳細</summary><pre data-run-state></pre></details>'+
     '<label>担当 <input data-run-actor></label> '+
     '<label>理由 <input data-run-reason></label> '+
     '<select data-run-op><option value="initialize">台帳作成</option><option value="claim">取得・開始</option>'+
@@ -302,6 +305,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
     const body=await res.json();if(!res.ok)throw Error(body.message||'グラフ処理に失敗しました')
     return body.data
   }
+  mountChangeImpactPanel(dialog.querySelector('[data-ch-op]').closest('details'),graphRequest)
   const cgVal=k=>$('[data-cg-'+k+']').value.trim()
   const cgShow=r=>{
     if(r.policyId)$('[data-cg-pid]').value=r.policyId
@@ -1246,7 +1250,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   $('[data-ev-manual]').value=JSON.stringify({requirementDraftId:'',fieldPath:'/statement',
     documentRevisionId:'',occurrenceId:'',start:0,end:0,role:'PRIMARY'},null,2)
   $('[data-ev-save]').onclick=()=>{if(evidenceRequest)evidenceAction(null,null,true)}
-  let runView=null
+  let runView=null,runReadSeq=0
   function runImpact(){
     const op=$('[data-run-op]').value, d=runView
     const labels={initialize:'shard の実行台帳を作成します',claim:'選択タスクの未処理義務を worker に割り当てます',
@@ -1259,17 +1263,26 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
   $('[data-run-op]').onchange=runImpact
   async function runRead(pkg=false){
     if(!task)return
-    const selected=task
+    const selected=task,seq=++runReadSeq
+    runDigest=null;runView=null
+    $('[data-run-apply]').disabled=true
+    $('[data-run-ledger]').replaceChildren()
+    $('[data-run-summary]').textContent='選択タスクの台帳を取得中…'
     try{
       const q=new URLSearchParams({snapshot:snapshot.snapshotId,task:selected,...(pkg?{package:'1'}:{})})
       const res=await request('/api/v1/run-workbench?'+q,{headers:{'X-SAEL-Session':snapshot.session||''}})
       const body=await res.json()
       if(!res.ok)throw Error(body.message||'台帳を取得できません')
-      if(task!==selected)return
+      if(task!==selected||seq!==runReadSeq)return
       const d=body.data
       runView=d
       runDigest=d.shardDigest
       const summary=$('[data-run-summary]');summary.replaceChildren()
+      renderRunLedger($('[data-run-ledger]'),d,selected,{onSelectAction:op=>{
+        $('[data-run-op]').value=op
+        runImpact()
+        $('[data-run-actor]').focus()
+      }})
       for(const value of [d.initialized?'状態 '+d.state:'台帳未作成',
         '確定 '+(d.committed?.length??0)+' · 残存 '+(d.remaining?.length??'—'),
         'checkpoint '+(d.checkpoints?.length??0),
@@ -1287,7 +1300,7 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
         $('[data-run-op]').value.includes('output')?
           {attempt:d.attempt,generation:d.generation,raw:'',finish:null,usage:null}:
           {attempt:d.attempt,generation:d.generation,inputDigest:d.inputDigest,results:{}},null,2)
-    }catch(e){$('[data-run-state]').textContent=e.message}
+    }catch(e){if(seq===runReadSeq&&task===selected)$('[data-run-state]').textContent=e.message}
   }
   $('[data-run-load]').onclick=()=>runRead()
   $('[data-run-package]').onclick=()=>runRead(true)
@@ -1316,13 +1329,13 @@ export function setupPlannerWorkbench(button,{request,snapshot}){
           ' · 受理候補 '+d.acceptedCount+' · 残存 '+(d.remaining?.length??'未確定')+
           ' · 要レビュー '+(d.review?.length??'未確定')+' · 構造完了 '+String(d.structuralComplete)
       }else $('[data-run-summary]').textContent='操作結果を保存しました。状態を再取得してください。'
-      runView=null;runImpact()
+      runView=null;runReadSeq++;$('[data-run-ledger]').replaceChildren();runImpact()
       runDigest=null;$('[data-run-apply]').disabled=true
     }catch(e){$('[data-run-state]').textContent=e.message}
   }
   async function load(){
     for(const n of ['source','compare','result'])$('[data-gap-'+n+']').textContent=''
-    runDigest=null;runView=null;$('[data-run-apply]').disabled=true
+    runDigest=null;runView=null;runReadSeq++;$('[data-run-ledger]').replaceChildren();$('[data-run-apply]').disabled=true
     $('[data-run-summary]').replaceChildren();runImpact()
     evidenceRequest=null;$('[data-ev-save]').disabled=true
     negativeRequest=null;$('[data-neg-save]').disabled=true

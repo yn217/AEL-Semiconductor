@@ -69,18 +69,43 @@ function connectionPart(impact){
     connectionText:'ポート接続の再確認対象（親インスタンス、自身のテキストは変更なし）: '+total+' 件'+(total>paths.length?'（先頭 '+paths.length+' 件のみ表示）':'')}
 }
 
+const STAGE_LABELS={changed_file:'変更ファイル',include_dependency:'include依存',definition:'definition',instance:'instance',
+  connection_type_dependency:'接続/型/依存',trace_candidate:'trace候補'}
+
+function staged(impact){
+  const stages=Array.isArray(impact.stageResults)?impact.stageResults.filter(s=>s&&STAGE_LABELS[s.stage]):[]
+  const stageText=stages.length?'無効化の段階: '+stages.map(s=>STAGE_LABELS[s.stage]+' '+s.state).join(' · '):''
+  const unknown=Array.isArray(impact.unknownPaths)?impact.unknownPaths.filter(path=>typeof path==='string'):[]
+  const unknownTotal=Number.isInteger(impact.unknownPathsTotal)?impact.unknownPathsTotal:unknown.length
+  const unknownText=unknownTotal?'他の定義への依存を追跡できず、影響の有無が未確認のインスタンス: '+unknownTotal+' 件':''
+  const reresolution=Array.isArray(impact.reresolution)?impact.reresolution.filter(row=>row&&typeof row.oldPath==='string'):[]
+  const reresolutionTotal=Number.isInteger(impact.reresolutionTotal)?impact.reresolutionTotal:reresolution.length
+  const reresolutionText=reresolutionTotal?'前の版にあり今の版にないインスタンス: '+reresolutionTotal+' 件（自動では置き換えず、再解決候補として表示）':''
+  const trace=impact.traceCandidates||{}
+  const traceText=trace.status==='known'
+    ?'実装 trace 候補: '+(trace.candidates||[]).length+' 件'
+    :trace.status==='partial'
+      ?'実装 trace 候補: '+(trace.candidates||[]).length+' 件（未確認のインスタンスの trace '+(trace.unconfirmed||[]).length+' 件は含まず、未判定）'
+      :'trace候補: 未確認（対応表がないため）'
+  return {stageText,unknownText,reresolutionText,traceText}
+}
+
 export function impactNote(impact){
-  if(!impact||typeof impact!=='object'||!['all','instances'].includes(impact.scope))return null
+  if(!impact||typeof impact!=='object')return null
+  if(impact.status==='unavailable')return {paths:[],connectionPaths:[],connectionText:'',...staged({}),
+    text:'前の版からの影響範囲は計算できませんでした（'+String(impact.reason||'不明')+'）。影響がないという意味ではありません。'}
+  if(!['all','instances'].includes(impact.scope))return null
   const listed=Array.isArray(impact.affectedPaths)?impact.affectedPaths.filter(path=>typeof path==='string').slice(0,100):[]
   const total=Number.isInteger(impact.affectedPathsTotal)?impact.affectedPathsTotal:listed.length
   const files=Array.isArray(impact.changedFiles)?impact.changedFiles.length:0
   const cut=total>listed.length?'（先頭 '+listed.length+' 件のみ表示）':''
   const connection=connectionPart(impact)
-  if(total===0)return {paths:[],...connection,text:'前回の版のインスタンスのうち、影響を受けるものは見つかりませんでした。'+
+  const extra=staged(impact)
+  if(total===0)return {paths:[],...connection,...extra,text:'前回の版のインスタンスのうち、影響を受けるものは見つかりませんでした。'+
     (impact.scope==='instances'?'パッケージやマクロなど他の定義が依存するファイルは追跡していません。':'')}
-  if(impact.scope==='all')return {paths:listed,...connection,
+  if(impact.scope==='all')return {paths:listed,...connection,...extra,
     text:'変更を局所化できないため、前回の版のすべてのインスタンス（'+total+' 件）が影響を受けうるものとして扱います。'+cut}
-  return {paths:listed,...connection,
+  return {paths:listed,...connection,...extra,
     text:'変更されたファイル '+files+' 件から、影響を受けうるインスタンスは '+total+' 件です。パッケージやマクロなど他の定義が依存するファイルは追跡していないため、これより多い可能性があります。'+cut}
 }
 
@@ -139,12 +164,28 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
       const params=new URLSearchParams({snapshot:snapshotId,module,signal,start:String(start),size:'50'})
       const response=await fetch('/api/v1/hierarchy/net?'+params,{headers})
       if(!response.ok)throw Error('接続先を取得できません。')
-      const {data}=await response.json()
+      const {data,profileId,snapshotId:returnedSnapshot}=await response.json()
       if(!container.isConnected||container.ticket!==ticket)return
+      if(returnedSnapshot!==snapshotId)throw Error('スナップショットが一致しません。')
       container.replaceChildren(element('strong',signal+' · 同名の接続先 '+data.total+' 件'))
       container.append(signalDiagram(signal,data.items))
-      for(const item of data.items)container.append(element('div',item.instance+'.'+item.port+' · '+item.module+
-        ' · '+item.expression+(item.match==='width_unknown'?'（全幅との重なりは未確定）':'')))
+      for(const item of data.items){
+        const line=element('div',item.instance+'.'+item.port+' · '+item.module+
+          ' · '+item.expression+(item.match==='width_unknown'?'（全幅との重なりは未確定）':''))
+        const symbol=item.segment?.match(/^([A-Za-z_][A-Za-z0-9_$]{0,255})(?:\s*\[|$)/)?.[1]
+        if(symbol&&profileId&&data.artifactId){
+          const compare=element('button','親モジュールの仕様と照合'),host=element('div')
+          compare.onclick=async()=>{
+            if(host.childElementCount){host.replaceChildren();return}
+            try{
+              const {renderSignalCompare}=await import('../features/spec-rtl/rtl-signal-compare.mjs')
+              renderSignalCompare(host,{snapshotId,profileId,session,artifactId:data.artifactId,module,symbol,openSource})
+            }catch(error){host.textContent=error.message}
+          }
+          line.append(' ',compare,host)
+        }
+        container.append(line)
+      }
       const nav=element('div')
       if(start){const prev=element('button','前へ');prev.onclick=()=>net(container,module,signal,Math.max(0,start-50));nav.append(prev)}
       if(start+50<data.total){const next=element('button','次へ');next.onclick=()=>net(container,module,signal,start+50);nav.append(next)}
@@ -204,6 +245,8 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
           list.append(element('p',impactInfo.connectionText))
           for(const path of impactInfo.connectionPaths)list.append(element('div',path))
         }
+        for(const line of [impactInfo.stageText,impactInfo.unknownText,impactInfo.reresolutionText,impactInfo.traceText])
+          if(line)list.append(element('p',line))
         container.append(list)
       }
       if(notes.partial)container.append(element('p',notes.partialText))
@@ -230,6 +273,11 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
       }
       for(const item of data.items){
         const row=element('details'), title=element('summary',item.path+' · '+item.module)
+        const parameters=Object.entries(item.parameters||{})
+        if(parameters.length){
+          const values=parameters.slice(0,8).map(([key,value])=>key+' = '+String(value).slice(0,80)).join(' · ')
+          title.append(element('small',' · '+values+(parameters.length>8?' · …':'')))
+        }
         row.append(title)
         let shown=false
         row.ontoggle=()=>{
@@ -281,7 +329,7 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
             if(!response.ok)throw Error('接続一覧を取得できません。')
             const body=await response.json()
             const {renderInterfaceContract}=await import('/interface-contract.mjs')
-            renderInterfaceContract(result,body.data,{snapshot:body.snapshotId,profile:'rtl-structure'},selection=>{
+            renderInterfaceContract(result,body.data,{snapshot:body.snapshotId,profile:body.profileId},selection=>{
               if(selection.role==='rtl'){
                 const hit=selection.endpoint || (selection.endpoints.length===1 ? selection.endpoints[0] : null)
                 if(hit?.artifactId)openSource(hit.artifactId,1)
@@ -347,7 +395,7 @@ export function setupHierarchy(panel,snapshotId,session,openSource,profileId=nul
             if(body.data.status!=='available'){result.textContent='未判定: '+(body.data.reason||'順序契約なし');return}
             for(const item of body.data.items){
               const host=element('div');host.dataset.orderingItem=item.id;result.append(host)
-              renderOrdering(host,item,{snapshot:body.snapshotId,profile:item.profile})
+              renderOrdering(host,item,{snapshot:body.snapshotId,profile:body.profileId},a=>window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{artifact:a.file,span:{startLine:a.line,startColumn:1,endLine:a.line,endColumn:2},search:true}})))
             }
           }catch(error){result.textContent=error.message}
         }

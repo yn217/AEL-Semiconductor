@@ -6,7 +6,7 @@ export function setupUvm(files,snapshot,trigger=null){
   const dialog=document.createElement('dialog');dialog.className='uvm-dialog'
   dialog.setAttribute('aria-label','UVM 構造')
   dialog.innerHTML='<header><strong>UVM 構造</strong><button data-close>閉じる</button></header>'+
-    '<p>構文上の宣言と呼出候補。factory、virtual dispatch、マクロ展開は未解決です。</p>'+
+    '<p>構文上の宣言と呼出候補。マクロは未展開です。実行時の階層や接続を示す証跡ではありません。</p>'+
     '<div class="uvm-controls"><select data-file aria-label="検証ファイル"></select>'+
     '<select data-kind aria-label="種類"><option value="">全種類</option>'+
     ['class','task','function','covergroup','coverpoint','property','sequence','call','macro'].map(k=>'<option>'+k+'</option>').join('')+
@@ -44,10 +44,11 @@ export function setupUvm(files,snapshot,trigger=null){
       for(const row of data.items){
         const card=node('article','')
         card.append(node('strong',row.kind+' · '+(row.name||'')+' · L'+row.span.startLine),
-          node('small',[row.scope,row.base?'extends '+row.base:'',row.role,row.category,row.callArguments||row.arguments].filter(Boolean).join(' · ')))
+          node('small',[row.scope,row.label?'label '+row.label:'',row.base?'extends '+row.base:'',row.role,row.category,row.callArguments||row.arguments].filter(Boolean).join(' · ')))
+        const artifact=$('file').value
         const jump=node('button','原文へ')
         jump.onclick=()=>{dialog.close();window.dispatchEvent(new CustomEvent('sael:source-jump',{detail:{
-          artifact:$('file').value,span:row.span}}))}
+          artifact,span:row.span,search:true}}))}
         card.append(jump);$('rows').append(card)
       }
     }catch(e){if(t===ticket)$('status').textContent=e.message}

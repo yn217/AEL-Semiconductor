@@ -5,6 +5,8 @@ import json
 import os
 import sys
 import tempfile
+import platform
+import subprocess
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -13,6 +15,7 @@ import serve
 
 
 def main():
+    observations = []
     with tempfile.TemporaryDirectory() as temp, serve.ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler) as server, sync_playwright() as pw:
         extension = Path(temp) / "extension"
         extension.mkdir()
@@ -28,13 +31,22 @@ def main():
         thread.start()
         try:
             for width, height in ((1280, 720), (1920, 1080), (2560, 1440)):
-                check_window(pw, temp, extension, server.server_port, width, height)
+                observations.extend(check_window(pw, temp, extension, server.server_port, width, height))
         finally:
             server.shutdown()
             thread.join()
+    if report := os.environ.get("SAEL_ZOOM_REPORT"):
+        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        Path(report).parent.mkdir(parents=True, exist_ok=True)
+        Path(report).write_text(json.dumps({"baseSha": sha,
+            "trackedWorkingTreeDirty": subprocess.run(["git", "diff", "--quiet", "HEAD"], check=False).returncode != 0,
+            "os": platform.platform(),
+            "scope": "Actual tab zoom; requested window sizes. Physical display resolutions are unchanged.",
+            "observations": observations}, indent=2) + "\n", encoding="utf8")
 
 
 def check_window(pw, temp, extension, port, width, height):
+    observations = []
     context = pw.chromium.launch_persistent_context(
         str(Path(temp) / f"profile-{width}-{height}"), channel="msedge", headless=True,
         no_viewport=True, ignore_default_args=["--disable-extensions"],
@@ -94,6 +106,9 @@ def check_window(pw, temp, extension, port, width, height):
                     page.locator('[data-pane="spec"]').click()
                 else:
                     assert min(metrics["spec"], metrics["rtl"]) >= 300, (width, zoom, theme, metrics)
+                observations.append({"requestedWindow": [width, height], "zoom": actual, "theme": theme,
+                    "viewport": [metrics["width"], page.evaluate("innerHeight")],
+                    "screenCss": page.evaluate("[screen.width, screen.height]"), "layout": metrics})
                 if output := os.environ.get("SAEL_UI_EVIDENCE"):
                     directory = Path(output)
                     directory.mkdir(parents=True, exist_ok=True)
@@ -101,6 +116,7 @@ def check_window(pw, temp, extension, port, width, height):
         print(f"Window {base_width}x{base_height}: 100/125/150%, dark/light")
     finally:
         context.close()
+    return observations
 
 
 if __name__ == "__main__":

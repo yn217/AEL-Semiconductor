@@ -3,6 +3,7 @@ import argparse
 import json
 from pathlib import Path
 import platform
+import re
 import subprocess
 from time import monotonic
 import sys
@@ -13,6 +14,57 @@ sys.path.insert(0, str(ROOT))
 from workbench_scale import summarize
 import serve
 from acceptance_audit import evidence_fingerprint
+
+
+def probe_scale_windows(base, snapshot, samples=30):
+    """Measure Core window construction and HTTP separately after browser sampling."""
+    from urllib.request import urlopen
+    from time import perf_counter
+
+    result = {"firstPass": [], "reuse": []}
+    for phase in result:
+        for i in range(samples):
+            url = f"{base}/api/browse/{snapshot}/window/REQ-SCALE-{1000+i:06d}?compact=1"
+            started = perf_counter()
+            with urlopen(url, timeout=120) as response:
+                timing = response.headers.get("Server-Timing", "")
+                response.read()
+            elapsed = (perf_counter() - started) * 1000
+            match = re.search(r"window-core;dur=([\d.]+)", timing)
+            if not match:
+                raise RuntimeError("Window Core timing missing")
+            result[phase].append({"coreMs": float(match.group(1)), "httpTotalMs": elapsed,
+                                  "wireCacheHit": "wire-cache-hit" in timing})
+    return result
+
+
+def union_ms(spans):
+    total, end = 0.0, float("-inf")
+    for start, stop in sorted(span for span in spans if span[1] > span[0]):
+        if stop <= end:
+            continue
+        total += stop - max(start, end)
+        end = stop
+    return total
+
+
+def follow_breakdown(entries, start, now):
+    """Python oracle for the browser split; zero timings count as missing, as in the JS `||` fallback."""
+    api = [e for e in entries if e["path"].startswith("/api/") and e["startTime"] >= start and e["responseEnd"] <= now]
+    def first(*values):
+        return next((v for v in values[:-1] if v), values[-1])
+    wait = union_ms((first(e.get("requestStart"), e["startTime"]), first(e.get("responseStart"), e["responseEnd"])) for e in api)
+    transfer = union_ms((first(e.get("responseStart"), e["responseEnd"]), e["responseEnd"]) for e in api)
+    everything = union_ms((e["startTime"], e["responseEnd"]) for e in api)
+    cores = [t["duration"] for e in api for t in e.get("serverTiming", []) if t["name"] == "window-core"]
+    return {"httpWait": wait, "httpTransfer": transfer, "render": max(0.0, now - start - everything),
+            "windowCoreMs": sum(cores) if cores else None}
+
+
+def window_core_summary(values):
+    """Summarize samples that had a window request; samples without one are reported separately."""
+    present = [v for v in values if isinstance(v, (int, float))]
+    return summarize(present) if present else None
 
 
 def selection_report(selection, auto_follow, warm_selection=False):
@@ -26,7 +78,9 @@ def selection_report(selection, auto_follow, warm_selection=False):
         report["approvedFollowBreakdown"] = {
             "scope": "Approved follow only; excludes explicit candidate clicks. Wait is request-to-first-byte (Core and server handler), transfer is first-to-last byte, render is the remainder",
             "reuse": {key: summarize(selection[key]) for key in ("httpWait", "httpTransfer", "render")},
-            "windowCore": measured(selection.get("windowCoreMs", [])),
+            "windowCore": window_core_summary(selection["windowCoreMs"]) if "windowCoreMs" in selection else None,
+            "windowCoreMissingSamples": (sum(1 for v in selection["windowCoreMs"] if not isinstance(v, (int, float)))
+                                         if "windowCoreMs" in selection else None),
             "firstPass": ({key: summarize(selection["firstPass"][key]) for key in ("httpWait", "httpTransfer", "render")}
                           if warm_selection else None)}
         report["firstPass"] = ({key: measured(values) for key, values in selection["firstPass"].items()}
@@ -45,7 +99,7 @@ def selection_report(selection, auto_follow, warm_selection=False):
 
 
 def run(project, samples, channel=None, allow_bundles=False, url=None, auto_follow=False, warm_selection=False,
-        startup_samples=0):
+        startup_samples=0, core_probe=False, selection_only=False):
     from playwright.sync_api import sync_playwright
     if samples < 1:
         raise ValueError("samples must be positive")
@@ -150,7 +204,9 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         const sample=await new Promise((resolve,reject)=>{
                           const start=performance.now()
                           let specMs=null,rtlMs=null,done=false
-                          const timer=setTimeout(()=>finish(Error('Follow timeout '+id)),15000)
+                          const timer=setTimeout(()=>finish(Error('Follow timeout '+JSON.stringify({id,specMs,rtlMs,
+                            follow:document.querySelector('#follow')?.getAttribute('aria-pressed'),
+                            notice:document.querySelector('#notice')?.textContent}))),15000)
                           function finish(error){
                             if(done)return
                             done=true;clearTimeout(timer);window.removeEventListener('sael:pane-rendered',on)
@@ -160,16 +216,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                             const d=e.detail
                             if(d.requirementId!==id||!d.hydrated)return
                             if(d.pane==='spec'&&!d.windowMove&&d.linked&&specMs===null)specMs=performance.now()-start
-                            if(d.pane==='rtl'&&d.linked){
-                              const bar=document.querySelector('#links')
-                              const link=[...bar.querySelectorAll('button[data-id]')].find(b=>b.textContent.includes('承認済'))
-                              const line=Number(link?.textContent.match(/ L([0-9]+)/)?.[1]||0)
-                              const pane=document.querySelector('#rtl')
-                              const row=pane.querySelector('[data-source-line="'+line+'"][data-linked="1"]')
-                              const r=row?.getBoundingClientRect(),p=pane.getBoundingClientRect()
-                              if(bar.dataset.owner===id&&line&&r&&r.bottom>p.top&&r.top<p.bottom)
-                                rtlMs=performance.now()-start
-                            }
+                            if(d.pane==='rtl'&&d.linked&&d.painted)rtlMs=performance.now()-start
                             if(specMs!==null&&rtlMs!==null)finish()
                           }
                           window.addEventListener('sael:pane-rendered',on)
@@ -251,7 +298,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                       text:x.textContent.slice(0,35),hidden:x.hidden,height:x.getBoundingClientRect().height,
                       width:x.getBoundingClientRect().width}))""")
                     raise RuntimeError(f"RTL pane is too small: {pane_geometry}; guide={children}")
-                scrolling = page.evaluate("""async (samples) => {
+                scrolling = [] if selection_only else page.evaluate("""async (samples) => {
                   const pane=document.querySelector('#rtl'),times=[]
                   for(let i=0;i<samples;i++){
                     const ms=await new Promise((resolve,reject)=>{
@@ -278,7 +325,9 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                     capture_output=True, text=True, check=False)
                 if source_fingerprint and evidence_fingerprint() != source_fingerprint:
                     raise RuntimeError("Source changed during benchmark; discard measurements")
+                windows = probe_scale_windows(base, revision, samples) if core_probe else None
                 return {"snapshotId": revision, "browser": browser.version, "channel": channel,
+                        "scaleWindowProbe": windows,
                         "sourceFingerprint": source_fingerprint,
                         "sourceUnchanged": True if source_fingerprint else None,
                         "implementationBaseCommit": revision_info.stdout.strip() if revision_info.returncode == 0 else None,
@@ -286,7 +335,7 @@ def run(project, samples, channel=None, allow_bundles=False, url=None, auto_foll
                         "startupBenchmark": startup,
                         "os": platform.platform(), "viewport": [1920, 1080],
                         **selection_report(selection, auto_follow, warm_selection),
-                        "scrollWindowToPaint": summarize(scrolling),
+                        "scrollWindowToPaint": summarize(scrolling) if scrolling else None,
                         "rawMs": {"selection": selection, "scrollWindow": scrolling},
                         "jsHeapBefore": before, "jsHeapAfter": after, "domCounters": dom, "paneGeometry": pane_geometry,
                         "longTasks": {"count": len(long_tasks), "maxMs": max(long_tasks, default=0)}}
@@ -307,13 +356,15 @@ if __name__ == "__main__":
     parser.add_argument("--auto-follow", action="store_true", help="Measure approved automatic RTL follow")
     parser.add_argument("--warm-selection", action="store_true", help="Measure first pass and revisits for approved follow")
     parser.add_argument("--startup-samples", type=int, default=0, help="Measure fresh-page startup on the indexed server")
+    parser.add_argument("--core-probe", action="store_true", help="Probe generated scale window IDs from 1000 onward after browser sampling")
+    parser.add_argument("--selection-only", action="store_true", help="Measure selection without scrolling the RTL pane")
     parser.add_argument("--url", help="Reuse an already indexed local benchmark server")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     if args.warm_selection and not args.auto_follow:
         parser.error("--warm-selection requires --auto-follow")
     report = run(args.project, args.samples, args.channel, args.allow_bundles, args.url,
-                 args.auto_follow, args.warm_selection, args.startup_samples)
+                 args.auto_follow, args.warm_selection, args.startup_samples, args.core_probe, args.selection_only)
     result = json.dumps(report, indent=2, ensure_ascii=False)
     if args.report:
         args.report.write_text(result + "\n", encoding="utf8")

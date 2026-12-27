@@ -47,6 +47,7 @@ module noc_credit_smoke_tb;
   // ---------------- downstream model ----------------
   int occ [2];                             // flits sent and not yet returned
   bit inject_bad_return;
+  int traffic_cycles = 0;
 
   // ---------------- oracle ----------------
   bit o_owner_valid;
@@ -88,6 +89,7 @@ module noc_credit_smoke_tb;
     if (!rst_n) begin
       in_valid = 0; out_ready = 0; credit_return = 0;
     end else begin
+      traffic_cycles++;
       for (int i = 0; i < 2; i++) begin
         int s;
         choose[i] = $urandom_range(0, 1);
@@ -107,7 +109,9 @@ module noc_credit_smoke_tb;
       end
       out_ready = $urandom_range(0, 2) != 0;
       for (int v = 0; v < 2; v++)
-        credit_return[v] = occ[v] > 0 && $urandom_range(0, 2) == 0;
+        // Fill the credit windows before allowing returns, so the full-credit
+        // boundary is exercised independently of the simulator's random stream.
+        credit_return[v] = traffic_cycles > 100 && occ[v] > 0 && $urandom_range(0, 2) == 0;
       if (inject_bad_return) credit_return = 2'b01;
     end
   end

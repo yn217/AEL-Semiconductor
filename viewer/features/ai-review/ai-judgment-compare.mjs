@@ -2,11 +2,15 @@
 // are listed as separate groups; no majority vote or approval is derived.
 const spanKey=f=>JSON.stringify([f.artifactId,f.span?.startLine,f.span?.startColumn,f.span?.endLine,f.span?.endColumn])
 
+export function judgmentScopeKey(result,index){
+  const scope=[result?.snapshotId,result?.profileId,result?.requirementId,result?.targetId,result?.inputDigest]
+  return scope.every(v=>typeof v==='string'&&v.trim())?JSON.stringify([...scope,result?.instanceId??null]):'invalid:'+index
+}
+
 export function compareJudgments(results){
   const groups=new Map()
   for(const [index,result] of results.entries()){
-    const scope=[result?.snapshotId,result?.profileId,result?.requirementId,result?.targetId,result?.inputDigest]
-    const key=scope.every(v=>typeof v==='string'&&v.trim())?JSON.stringify(scope):'invalid:'+index
+    const key=judgmentScopeKey(result,index)
     if(!groups.has(key))groups.set(key,[])
     groups.get(key).push(result||{})
   }

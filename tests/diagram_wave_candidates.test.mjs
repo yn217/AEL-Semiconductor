@@ -22,7 +22,7 @@ test('diagram search only offers matching VCD names and passes the selected real
   globalThis.document={createElement:tag=>new Element(tag)}
   globalThis.Option=class {constructor(text,value){this.text=text;this.value=value}}
   try{
-    const host=new Element('aside'),calls=[],opened=[]
+    const host=new Element('aside'),calls=[],opened=[],sources=[]
     const request=async path=>{
       calls.push(path)
       if(path.startsWith('/api/range/'))return {ok:true,json:async()=>({text:'assign rd_accept = rd_en;'})}
@@ -32,7 +32,7 @@ test('diagram search only offers matching VCD names and passes the selected real
     const mount=mountDiagramWaveCandidates(host,{request,snapshot:{snapshotId:'snap'},
       files:[{id:'RTL',artifactKind:'rtl',hash:'hash'},{id:'VCD',path:'run.vcd'}],
       anchors:[{artifactId:'RTL',span:{startLine:2,startColumn:1,endLine:2,endColumn:27}}],
-      openSignal:signal=>opened.push(signal)})
+      openSignal:signal=>opened.push(signal),openSource:source=>sources.push(source)})
     await new Promise(resolve=>setTimeout(resolve,0))
     const root=host.children[0], search=root.children[4], list=root.children[7]
     assert.equal(search.disabled,false)
@@ -40,6 +40,9 @@ test('diagram search only offers matching VCD names and passes the selected real
     assert.equal(list.children.length,1)
     list.children[0].onclick()
     assert.deepEqual(opened,[{artifactId:'VCD',signalId:17,name:'top.fifo.rd_accept'}])
+    root.children[9].onclick()
+    assert.deepEqual(sources,[{artifact:'RTL',hash:'hash',search:true,
+      span:{startLine:2,startColumn:8,endLine:2,endColumn:17}}])
     assert.match(calls[1],/search=rd_accept/)
     mount.dispose()
     assert.equal(root.removed,true)

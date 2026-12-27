@@ -1,3 +1,13 @@
+// A matching quotation is a location aid. Semantic support is a separate review.
+export function extractionEvidenceCards(item){
+  const evidence=Array.isArray(item?.result?.sourceEvidence)?item.result.sourceEvidence:[]
+  return evidence.filter(e=>e&&typeof e==='object').map(e=>({
+    quote:typeof e.quote==='string'?e.quote:'',
+    occurrenceId:typeof e.occurrenceId==='string'?e.occurrenceId:null,
+    locatorRef:typeof e.locatorRef==='string'?e.locatorRef:null,
+    revisionId:typeof e.revisionId==='string'?e.revisionId:null
+  }))
+}
 export function setupPerspectiveView(button,{request,snapshot}){
   const dialog=document.createElement('dialog')
   dialog.className='decision-preview'
@@ -101,19 +111,36 @@ export function setupPerspectiveView(button,{request,snapshot}){
           for(const [title,value] of [
             ['原文',item.sourceId+' · '+item.occurrenceId+'\n'+JSON.stringify(item.locator??null)],
             ['質問',item.question],
-            ['回答',item.result?JSON.stringify(item.result,null,2):'処理結果未登録'],
-            ['根拠',item.result?.sourceEvidence?.length?JSON.stringify(item.result.sourceEvidence,null,2):'根拠未登録']
+            ['要求候補 ID',item.result?.requirementRefs?.length?item.result.requirementRefs.join(' · '):'要求候補未登録'],
+            ['回答',item.result?JSON.stringify(item.result,null,2):'処理結果未登録']
           ]){
             const heading=document.createElement('h3'), body=document.createElement('pre')
             heading.textContent=title;body.textContent=value;detail.append(heading,body)
           }
-          const jump=document.createElement('button');jump.textContent='原文マップへ'
-          jump.onclick=()=>{
+          const evidenceHeading=document.createElement('h3')
+          evidenceHeading.textContent='要求の原文根拠';detail.append(evidenceHeading)
+          const evidence=extractionEvidenceCards(item)
+          if(!evidence.length){const missing=document.createElement('p');missing.textContent='根拠未登録';detail.append(missing)}
+          const openSource=reference=>{
             const target=document.getElementById('source-map-open')
-            if(!target)return
-            target.dataset.mapScope=scope;target.dataset.mapReference=item.occurrenceId
+            if(!target||!reference)return
+            target.dataset.mapScope=scope;target.dataset.mapReference=reference
             dialog.close();target.click()
           }
+          for(const e of evidence){
+            const card=document.createElement('section'), quote=document.createElement('blockquote'), meta=document.createElement('p')
+            quote.textContent=e.quote||'引用文未登録'
+            meta.textContent='位置 '+(e.locatorRef??'未登録')+' · 版 '+(e.revisionId??'不明')+
+              ' · 引用一致と意味的支持は別途確認'
+            card.append(quote,meta)
+            if(e.occurrenceId){
+              const jump=document.createElement('button');jump.textContent='根拠原文へ · '+e.occurrenceId
+              jump.onclick=()=>openSource(e.occurrenceId);card.append(jump)
+            }
+            detail.append(card)
+          }
+          const jump=document.createElement('button');jump.textContent='原文マップへ'
+          jump.onclick=()=>openSource(item.occurrenceId)
           detail.append(jump)
           const form=document.createElement('form')
           const actor=document.createElement('input'), reason=document.createElement('input')

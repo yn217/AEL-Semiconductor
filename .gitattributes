@@ -15,3 +15,16 @@ tests/rtl/fifo_verilator.cpp text eol=lf
 examples/axi_write_arbiter/specs/*.md text eol=lf
 examples/axi_write_arbiter/rtl/*.sv text eol=lf
 examples/axi_write_arbiter/verif/*.sv text eol=lf
+# Records made on Windows hold the SHA-256 of these files with CRLF line ends (anchors, digests,
+# evidence). Check them out with CRLF everywhere so the same bytes are hashed on Linux too.
+examples/sync_fifo/rtl/*.sv text eol=crlf
+examples/sync_fifo/specs/* text eol=crlf
+examples/sync_fifo/verif/*.sv text eol=crlf
+examples/sync_fifo/analysis/*.json text eol=crlf
+examples/noc_credit/README.md text eol=crlf
+examples/noc_credit/rtl/*.sv text eol=crlf
+examples/noc_credit/specs/*.md text eol=crlf
+examples/noc_credit/verif/* text eol=crlf
+examples/noc_credit/oracles/* text eol=crlf
+tests/contracts/fifo-decision-oracle.json text eol=crlf
+tests/fixtures/fake_plugin/fake_plugin.py text eol=crlf

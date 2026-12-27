@@ -1,0 +1,237 @@
+"""Snapshot-bound human review of registered specification requirements."""
+from contextlib import closing
+import json
+import sqlite3
+import time
+import uuid
+from collections import OrderedDict
+from threading import Lock
+
+_base_cache_lock = Lock()
+
+from sael.review import spec_review_decision as decisions
+from sael.source.model_loader import profiles
+from sael.integration.security_confidentiality import check_relative_path
+
+
+def database(model):
+    path = check_relative_path(model.root, ".sael-workbench/spec-review.sqlite3")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, timeout=15, isolation_level=None)
+    db.execute("CREATE TABLE IF NOT EXISTS decisions (id TEXT, version INTEGER, request_key TEXT UNIQUE, digest TEXT, body TEXT, PRIMARY KEY(id,version))")
+    db.execute("""CREATE INDEX IF NOT EXISTS decisions_target ON decisions (
+        json_extract(body,'$.targetId'), json_extract(body,'$.profileId'),
+        json_extract(body,'$.reviewKind'), json_extract(body,'$.scope'))""")
+    db.execute("""CREATE INDEX IF NOT EXISTS decisions_queue_scope ON decisions (
+        json_extract(body,'$.profileId'), json_extract(body,'$.reviewKind'), json_extract(body,'$.scope'))""")
+    db.execute("CREATE TABLE IF NOT EXISTS review_queues (id TEXT PRIMARY KEY, created REAL, binding TEXT, members TEXT)")
+    return db
+
+
+def obligation(model, target, kind):
+    record = model.records.get(target, {})
+    if record.get("kind") != "Requirement" or model.profile not in profiles(record):
+        raise ValueError("Active requirement required")
+    anchors = [a for a in record.get("sourceAnchors", ()) if a in model.resolved]
+    digest = decisions.digest([record, [(a, model.anchor_spans.get(a)) for a in anchors]])
+    priority = record.get("priority")
+    return decisions.make_obligation(target, digest, model.snapshot_id, model.profile, model.profile,
+                                     kind, anchors or ["unresolved"],
+                                     priority=priority if priority in decisions.PRIORITIES else "P2")
+
+
+def latest(db, ob):
+    row = db.execute("SELECT body FROM decisions WHERE id=? ORDER BY version DESC LIMIT 1", (ob["id"],)).fetchone()
+    if row:
+        return json.loads(row[0])
+    # A previous snapshot's approval is evidence for re-review, never a current approval.
+    prior = db.execute("""SELECT body FROM decisions
+        WHERE json_extract(body,'$.targetId')=? AND json_extract(body,'$.profileId')=?
+          AND json_extract(body,'$.reviewKind')=? AND json_extract(body,'$.scope')=?
+        ORDER BY rowid DESC LIMIT 1""",
+        (ob["targetId"], ob["profileId"], ob["reviewKind"], ob["scope"])).fetchone()
+    if prior:
+        previous = json.loads(prior[0])
+        if previous["state"] == "approved":
+            return dict(ob, state="expired", previousObligationId=previous["id"],
+                        previousSnapshotId=previous["snapshotId"])
+    return ob
+
+
+def latest_many(db, obligations):
+    """Resolve a queue with one indexed query for its profile and review kind."""
+    if not obligations:
+        return []
+    first = obligations[0]
+    rows = db.execute("""SELECT d.rowid, d.body FROM decisions d
+        JOIN (SELECT id, MAX(version) AS version FROM decisions
+              WHERE json_extract(body,'$.profileId')=? AND json_extract(body,'$.reviewKind')=?
+                AND json_extract(body,'$.scope')=? GROUP BY id) latest
+          ON d.id=latest.id AND d.version=latest.version ORDER BY d.rowid""",
+        (first["profileId"], first["reviewKind"], first["scope"])).fetchall()
+    by_id, by_target = {}, {}
+    for _, body in rows:
+        decision = json.loads(body)
+        by_id[decision["id"]] = decision
+        by_target[decision["targetId"]] = decision
+    result = []
+    for ob in obligations:
+        current = by_id.get(ob["id"])
+        previous = by_target.get(ob["targetId"])
+        if current:
+            result.append(current)
+        elif previous and previous["state"] == "approved":
+            result.append(dict(ob, state="expired", previousObligationId=previous["id"],
+                               previousSnapshotId=previous["snapshotId"]))
+        else:
+            result.append(ob)
+    return result
+
+
+def source_order(model, record):
+    positions = []
+    for anchor in record.get("sourceAnchors", ()):
+        span = model.anchor_spans.get(anchor)
+        if span:
+            artifact = model.records[anchor].get("artifact", "")
+            path = model.records.get(artifact, {}).get("path") or artifact
+            positions.append((path, span["startLine"], span["startColumn"]))
+    return (not bool(positions), min(positions) if positions else ("", 0, 0), record["id"])
+
+
+def base_queue(model, kind):
+    """Cache immutable snapshot-derived obligations; decisions remain live in SQLite."""
+    key = (model.snapshot_id, model.profile, kind)
+    with _base_cache_lock:
+        cache = getattr(model, "_spec_review_bases", None)
+        if cache is None:
+            cache = model._spec_review_bases = OrderedDict()
+        if key in cache:
+            cache.move_to_end(key)
+            return cache[key]
+    records = sorted((r for r in model.by_kind.get("Requirement", ()) if model.profile in profiles(r)),
+                     key=lambda r: source_order(model, r))
+    obligations = [obligation(model, record["id"], kind) for record in records]
+    with _base_cache_lock:
+        cache[key] = (records, obligations)
+        cache.move_to_end(key)
+        while len(cache) > 2:
+            cache.popitem(last=False)
+        return cache[key]
+
+
+def page(model, kind, offset=0, *, order="source", state="all", priority="all", queue_id=None):
+    if kind not in decisions.REVIEW_KINDS or type(offset) is not int or offset < 0:
+        raise ValueError("Invalid review page")
+    if order not in ("source", "priority") or state not in ("all", *decisions.STATES) or priority not in ("all", *decisions.PRIORITIES):
+        raise ValueError("Invalid review filter")
+    if queue_id is not None and (not isinstance(queue_id, str) or len(queue_id) != 32):
+        raise ValueError("Queue changed or expired")
+    binding = json.dumps([model.snapshot_id, model.profile, kind, order, state, priority])
+    records, obligations = base_queue(model, kind)
+    with closing(database(model)) as db:
+        queue = list(zip(records, latest_many(db, obligations)))
+        # The registered requirement set does not establish complete source extraction.
+        counts = decisions.aggregate((ob["id"] for _, ob in queue), (ob for _, ob in queue),
+                                     source_fully_analyzed=False)
+        counts["unprocessedCount"] = counts["counts"]["pending"] + counts["counts"]["unprocessed"]
+        if queue_id is None:
+            if order == "priority":
+                queue.sort(key=lambda pair: decisions.PRIORITIES.index(pair[1]["priority"]))
+            queue = [(r, ob) for r, ob in queue if (state == "all" or ob["state"] == state)
+                     and (priority == "all" or ob["priority"] == priority)]
+            queue_id = uuid.uuid4().hex
+            now = time.time()
+            db.execute("DELETE FROM review_queues WHERE created < ?", (now - 7200,))
+            db.execute("INSERT INTO review_queues VALUES (?,?,?,?)",
+                       (queue_id, now, binding, json.dumps([ob["id"] for _, ob in queue])))
+            db.execute("DELETE FROM review_queues WHERE id IN (SELECT id FROM review_queues ORDER BY created DESC LIMIT -1 OFFSET 1000)")
+        else:
+            frozen = db.execute("SELECT created,binding,members FROM review_queues WHERE id=?", (queue_id,)).fetchone()
+            if not frozen or frozen[0] < time.time() - 7200 or frozen[1] != binding:
+                raise ValueError("Queue changed or expired")
+            by_id = {ob["id"]: (r, ob) for r, ob in queue}
+            members = json.loads(frozen[2])
+            if any(i not in by_id for i in members):
+                raise ValueError("Queue changed or expired")
+            queue = [by_id[i] for i in members]
+        items = []
+        for record, ob in queue[offset:offset + 50]:
+            items.append(dict(obligation=ob, title=record.get("title"), statement=record.get("statement"),
+                              prioritySource="record" if record.get("priority") in decisions.PRIORITIES else "default",
+                              anchors=[dict(id=a, span=model.anchor_spans[a],
+                                            artifact=model.records[a].get("artifact"),
+                                            hash=getattr(model.sources.get(model.records[a].get("artifact")), "hash", None))
+                                       for a in ob["expectedBasis"] if a in model.anchor_spans]))
+    return dict(snapshotId=model.snapshot_id, profileId=model.profile, kinds=decisions.REVIEW_KINDS,
+                total=len(queue), queueId=queue_id, summary=counts, filters=dict(order=order, state=state, priority=priority),
+                items=items, next=offset+50 if offset+50 < len(queue) else None)
+
+
+def history(model, target, kind, target_digest, before=None):
+    ob = obligation(model, target, kind)
+    if target_digest != ob["targetDigest"]:
+        raise ValueError("Target changed")
+    if before is not None and (type(before) is not int or before < 1):
+        raise ValueError("Invalid history cursor")
+    with closing(database(model)) as db:
+        rows = db.execute(
+            "SELECT body FROM decisions WHERE id=? AND version<? ORDER BY version DESC LIMIT 51",
+            (ob["id"], before if before is not None else 9223372036854775807)).fetchall()
+    items = [json.loads(row[0]) for row in rows[:50]]
+    return dict(items=items, next=items[-1]["version"] if len(rows) > 50 else None)
+
+
+def write(model, payload, actor):
+    required = {"snapshotId", "profileId", "targetId", "targetDigest", "kind", "version", "action",
+                "reason", "approvedScope", "key", "confirmed"}
+    if (not isinstance(payload, dict) or set(payload) not in (required, required | {"correctionOf"})
+            or payload["confirmed"] is not True):
+        raise ValueError("Explicit confirmation required")
+    if (payload["snapshotId"], payload["profileId"]) != (model.snapshot_id, model.profile):
+        raise ValueError("Snapshot changed")
+    if not isinstance(payload["reason"], str) or len(payload["reason"]) > 2000:
+        raise ValueError("Invalid reason")
+    if payload["action"] == "approve" and payload["approvedScope"] != [payload["kind"]]:
+        raise ValueError("Explicit review scope required")
+    if type(payload["version"]) is not int or payload["version"] < 0:
+        raise ValueError("Invalid version")
+    if not isinstance(payload["key"], str) or not 16 <= len(payload["key"]) <= 128:
+        raise ValueError("Invalid request key")
+    if "correctionOf" in payload and (type(payload["correctionOf"]) is not int
+            or payload["correctionOf"] < 1 or payload["correctionOf"] != payload["version"]
+            or not payload["reason"].strip()):
+        raise ValueError("Correction requires current version and reason")
+    ob = obligation(model, payload["targetId"], payload["kind"])
+    if payload["action"] == "approve" and not any(a in model.anchor_spans for a in ob["expectedBasis"]):
+        raise ValueError("Resolved source basis required")
+    fingerprint = decisions.digest([payload, actor])
+    with closing(database(model)) as db:
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            prior = db.execute("SELECT digest,body FROM decisions WHERE request_key=?", (payload["key"],)).fetchone()
+            if prior:
+                if prior[0] != fingerprint:
+                    raise ValueError("Request key conflict")
+                db.execute("COMMIT")
+                return json.loads(prior[1])
+            current = latest(db, ob)
+            updated = decisions.decide(current, payload["action"], expected_version=payload["version"],
+                current_digest=ob["targetDigest"], approved_scope=payload["approvedScope"], reason=payload["reason"])
+            if payload["targetDigest"] != ob["targetDigest"]:
+                raise ValueError("Target changed")
+            updated.pop("correctionOf", None)
+            from datetime import datetime, timezone
+            updated["reviewer"] = actor
+            updated["action"] = payload["action"]
+            updated["recordedAt"] = datetime.now(timezone.utc).isoformat()
+            updated["previousVersion"] = current["version"]
+            if "correctionOf" in payload:
+                updated["correctionOf"] = payload["correctionOf"]
+            db.execute("INSERT INTO decisions VALUES (?,?,?,?,?)",
+                       (ob["id"], updated["version"], payload["key"], fingerprint, json.dumps(updated, ensure_ascii=False)))
+            db.execute("COMMIT")
+            return updated
+        except BaseException:
+            db.execute("ROLLBACK")
+            raise

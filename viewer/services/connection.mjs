@@ -19,7 +19,7 @@ const persistentRoutes=new Set([
   '/api/v1/partition-review','/api/v1/partition-drafts','/api/v1/human-review-action',
   '/api/v1/rtl-semantic-review','/api/v1/verification-semantic-review','/api/v1/spec-import',
   '/api/v1/tasks/patterns/save','/api/v1/tasks/checkpoints/save','/api/v1/tasks/requirements/save',
-  '/api/v1/impact-evidence-review'
+  '/api/v1/spec-review','/api/v1/impact-evidence-review'
 ])
 export function isPersistentRequest(input,method){return method==='POST'&&typeof input==='string'&&persistentRoutes.has(input)}
 export function validChangeNotice(raw){

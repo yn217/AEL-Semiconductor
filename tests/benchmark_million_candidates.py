@@ -31,11 +31,39 @@ import serve
 from workbench_scale import summarize
 
 AXES = 3
-BOUNDARIES = 50  # 2 cuts each + domain ends -> 101 intervals per axis; 101**3 = 1,030,301
+BOUNDARIES = 50  # Boundary singletons plus the four endpoint values exceed one million combinations.
 PAGE = 50
 FINGERPRINTED = ("tests/benchmark_million_candidates.py", "partition_space.py", "exploration_plan.py", "serve.py",
                  "viewer/features/verification-plan/verification-plan.mjs", "viewer/styles/style.css")
 REPRODUCE = "python -B tests/benchmark_million_candidates.py --channel msedge --report <new-output.json>"
+
+
+def expected_intervals(boundaries, lower=0, upper=1000):
+    """Independent fixture oracle: singleton cuts and intervening closed intervals."""
+    points = sorted({int(b) for b in (*boundaries, lower, lower + 1, upper - 1, upper)
+                     if lower <= int(b) <= upper})
+    intervals, cursor = [], lower
+    for point in points:
+        if cursor < point:
+            intervals.append((cursor, point - 1))
+        intervals.append((point, point))
+        cursor = point + 1
+    if cursor <= upper:
+        intervals.append((cursor, upper))
+    return intervals
+
+
+def check_selections(rows, intervals, axes=AXES):
+    """Check mixed-radix values without using the product's index decoder."""
+    for row in rows:
+        ordinal = int(row['ordinal'])
+        expected = []
+        for axis in reversed(range(axes)):
+            ordinal, index = divmod(ordinal, len(intervals))
+            expected.append((f'axis{axis}', *intervals[index]))
+        actual = [(s['axis'], int(s['lower']), int(s['upper'])) for s in row['selections']]
+        if ordinal or actual != list(reversed(expected)):
+            raise RuntimeError(f"Wrong selections at ordinal {row['ordinal']}: {actual}")
 
 
 def provenance():
@@ -142,7 +170,7 @@ def browser_run(server, model, key, channel, steps, total, seed, screenshots=Non
             dialog = page.locator("dialog.verification-plan")
             label = f"{key['requirementId']} {key['acceptanceId']} BND"
             dialog.locator(f'button[aria-label^="{label}"]').first.click(timeout=60000)
-            dialog.locator("details > summary").filter(has_text="整数条件の分割候補").click(timeout=60000)
+            dialog.locator("[data-detail] details > summary").filter(has_text="整数条件の分割候補").click(timeout=60000)
             dialog.locator("[data-saved] input[type=checkbox]").nth(AXES - 1).wait_for(timeout=60000)
             boxes = dialog.locator("[data-saved] input[type=checkbox]")
             for i in range(boxes.count()):
@@ -244,6 +272,9 @@ def main():
             if total < 1_000_000:
                 raise RuntimeError(f"Scope has only {total} combinations")
             starts = pick_starts(total, args.samples + 1, args.seed)
+            intervals = expected_intervals([10 + 19 * i for i in range(BOUNDARIES)])
+            if len(intervals) ** AXES != total:
+                raise RuntimeError('Independent fixture cardinality mismatch')
             seen = []
 
             def check(start, result):
@@ -252,6 +283,7 @@ def main():
                     raise RuntimeError(f"Wrong ordinals at {start}")
                 if result["total"] != str(total) or result["status"] != "enumerated_intervals_only":
                     raise RuntimeError("Unexpected page header")
+                check_selections(result['rows'], intervals)
                 seen.append(len(ordinals))
 
             rss0 = rss_bytes()
@@ -281,7 +313,7 @@ def main():
                 partitionsPerAxis=round(total ** (1 / AXES)), pageSize=PAGE, samples=args.samples,
                 os=platform.platform(), python=platform.python_version(), cpuCount=__import__("os").cpu_count(),
                 snapshotId=model.snapshot_id, core=core, http=http, browser=browser,
-                correctness="Each page's ordinals were checked against the requested start; total checked across layers",
+                correctness="Sampled page ordinals and interval selections checked against independent fixture arithmetic; total checked across layers",
                 limits=["Candidates are enumerated as intervals; none is evaluated, executed or approved.",
                         "Browser seeks are seeded; only the selected pages are rendered.",
                         "Synthetic sync_fifo fixture with benchmark approvals; not a real SoC.",

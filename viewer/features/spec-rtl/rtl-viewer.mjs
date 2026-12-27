@@ -169,6 +169,23 @@ export function resolveSpan(map,span){
 // Layers stay separate. A line's `primary` flag wins display; secondary and
 // search are not ranked against each other (the specification gives no order).
 export const decorationLayers=['primary','secondary','search']
+// Index only the requested viewport. A decoration ending at column 1 does
+// not cover its final line. Preserve input order for overlapping layers.
+export function indexDecorations(ranges,first,last){
+  const byLine=new Map()
+  if(!Number.isSafeInteger(first)||!Number.isSafeInteger(last)||last<first)return byLine
+  for(const range of ranges){
+    const s=range?.span
+    if(!decorationLayers.includes(range?.layer)||!s||!Number.isSafeInteger(s.startLine)||
+      !Number.isSafeInteger(s.endLine)||s.endLine<s.startLine)continue
+    const end=s.endLine-(s.endLine>s.startLine&&s.endColumn===1?1:0)
+    for(let n=Math.max(first,s.startLine);n<=Math.min(last,end);n++){
+      if(!byLine.has(n))byLine.set(n,[])
+      byLine.get(n).push(range)
+    }
+  }
+  return byLine
+}
 export function decorateLines(ranges,first,last){
   const lines=new Map()
   for(const range of ranges){

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-TEST-07-ST",
+  "title": "TR-TEST-07-ST",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "VP-AWA-07",
+    "fieldId": "ST-01"
+  },
+  "relation": "realized_by",
+  "to": {
+    "id": "ART-TEST"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-TEST-07-1",
+      "role": "stimulus",
+      "order": 0
+    }
+  ],
+  "role": "stimulus",
+  "rationale": "B受理側のBREADYを作る刺激。未実行・独立レビュー前。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

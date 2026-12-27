@@ -1,5 +1,38 @@
 // View model for docs/60 §9.3: formal counterexample, assumptions, property and result side by side.
 // Formal (solver) steps and simulated waveform samples are kept in separate lanes and never merged.
+// Interpret only the solver's recorded interpretation, with its model scope.
+export function formalResultSummary(result,obligation={}){
+  const labels={
+    MODEL_SATISFIABLE:'モデル内で充足可能',MODEL_UNSATISFIABLE:'モデル内で充足不能',
+    OVERLAP_CANDIDATE:'重複候補あり',NO_OVERLAP_IN_MODEL:'モデル内で重複なし',
+    DIFFERENCE_OR_GAP_CANDIDATE:'差分・不足の候補あり',NO_DIFFERENCE_IN_MODEL:'モデル内で差分なし',
+    MODEL_COUNTEREXAMPLE:'モデル反例あり',NO_COUNTEREXAMPLE_WITHIN_BOUND:'指定 bound 内で反例なし',
+    UNDECIDED:'未判定'
+  }
+  const meaning=labels[result?.interpretation]||'意味は未判定です'
+  const scope=obligation.mode==='BMC'?'BMC · bound '+(obligation.bound??'不明'):'静的モデル'
+  return {meaning,scope,status:result?.result||'NOT_RUN'}
+}
+
+// Only the solver's recorded depth identifies the target frame.
+export function renderBmcWitness(doc,host,result){
+  if(!Array.isArray(result.witness)||!result.witness.length)return false
+  const frames=result.witness,last=frames.length-1
+  const target=Number.isInteger(result.depth)&&result.depth>=0&&result.depth<=last?result.depth:null
+  let index=target??0
+  const make=(tag,text)=>{const el=doc.createElement(tag);el.textContent=text;return el}
+  const prev=make('button','前の時点'),next=make('button','次の時点'),jump=make('button','検出時点へ')
+  const range=make('input','');range.type='range';range.min='0';range.max=String(last)
+  range.setAttribute('aria-label','形式反例の時点')
+  const status=make('p',''),frame=make('pre','');status.setAttribute('role','status')
+  function show(i){index=Math.max(0,Math.min(last,i));range.value=String(index)
+    status.textContent='T'+index+' / T'+last+(index===target?' · Solver 検出時点':'')
+    frame.textContent=JSON.stringify(frames[index],null,2);prev.disabled=index===0;next.disabled=index===last}
+  prev.onclick=()=>show(index-1);next.onclick=()=>show(index+1);jump.onclick=()=>show(target??0)
+  jump.disabled=target===null;range.oninput=()=>show(Number(range.value))
+  host.append(prev,range,next,jump,status,frame);show(index);return true
+}
+
 export function formalLane(result){
   const cx=result&&result.counterexample
   if(!cx)return {origin:'formal',available:false,steps:[],unknown:['counterexample']}
@@ -65,6 +98,7 @@ export function setupFormalVerification(button,{request,snapshot,currentSnapshot
     active?.abort()
     const controller=active=new AbortController(),asked=currentSnapshot()
     status.textContent='取得中…';dialog.dataset.fvStale='true'
+    body.replaceChildren()
     try{
       const response=await request(`/api/formal-verification/${asked}`,{signal:controller.signal,headers:{'X-SAEL-Session':snapshot.session||''}})
       if(!response.ok)throw new Error(response.status===409?'スナップショットを再読込してください':'取得できません')
@@ -77,10 +111,13 @@ export function setupFormalVerification(button,{request,snapshot,currentSnapshot
       status.textContent=`取得済み (profile ${data.profileId})`
       body.append(renderFormal(document,data.report))
     }catch(error){
-      if(error.name!=='AbortError'){status.textContent=error.message;body.replaceChildren()}
+      if(!controller.signal.aborted&&controller===active&&error.name!=='AbortError'){
+        status.textContent=error.message;body.replaceChildren()
+      }
     }
   }
   dialog.querySelector('[data-close]').onclick=()=>dialog.close()
+  dialog.addEventListener('close',()=>{active?.abort();active=null})
   dialog.querySelector('[data-fv-reload]').onclick=load
   const local=setupLocalFormal({request,snapshot})
   dialog.querySelector('[data-local-formal]').onclick=local.open
@@ -103,7 +140,7 @@ export function setupLocalFormal({request,snapshot}){
   dialog.innerHTML='<header><strong>ローカル形式検査 Workbench</strong><button data-close>閉じる</button></header>'+
     '<p>登録原文に固定したモデルを独立承認して検査します。Solver の結果は元 RTL 全体の証明を示しません。</p>'+
     '<label>原文範囲 <select data-scope></select></label> <button data-refresh>モデル更新</button>'+
-    '<p data-version></p><label>担当者（自己申告） <input data-actor maxlength="128"></label> '+
+    '<p data-version></p><p data-progress role="status"></p><label>担当者（自己申告） <input data-actor maxlength="128"></label> '+
     '<label>操作理由 <input data-reason maxlength="2000"></label><p data-status role="status"></p>'+
     '<details><summary>モデルを登録</summary><p>types、evidence、assumptions、obligations、approximation を明示してください。</p>'+
     '<textarea data-spec rows="8" style="width:100%" placeholder="形式モデル JSON"></textarea>'+
@@ -117,17 +154,31 @@ export function setupLocalFormal({request,snapshot}){
     '<h4>仮定監査</h4><button data-assumption-check disabled>仮定整合性を検査</button>'+
     '<pre data-assumption-status style="white-space:pre-wrap;max-height:15vh;overflow:auto"></pre>'+
     '<pre data-assumptions style="white-space:pre-wrap;max-height:20vh;overflow:auto"></pre>'+
-    '<h4>Solver 結果・範囲</h4><pre data-result style="white-space:pre-wrap;max-height:35vh;overflow:auto"></pre>'+
+    '<label>除外する仮定 <select data-without disabled></select></label> <button data-what-preview disabled>比較を確認</button> '+
+    '<section data-what-confirm hidden><pre data-what-plan style="white-space:pre-wrap;max-height:20vh;overflow:auto"></pre>'+
+    '<button data-what-run>仮定を除いて検査</button> <button data-what-cancel>取消</button></section><pre data-what-result style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
+    '<h4>Solver 結果・範囲</h4><p data-result-summary role="status"></p><pre data-result style="white-space:pre-wrap;max-height:35vh;overflow:auto"></pre>'+
+    '<details><summary>Solver 入力（SMT-LIB）</summary><pre data-smtlib style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre></details>'+
     '<div data-witness></div><button data-review>独立承認を確認</button> <button data-approve disabled>承認</button> '+
-    '<button data-run disabled>次の義務を実行</button> <button data-diagnose disabled>仮定感度</button> '+
-    '<button data-retry disabled>未決着を再実行</button></section></div>'
+    '<button data-export disabled>選択義務の証跡 JSON を保存</button> '+
+    '<button data-run disabled>次の義務を実行確認</button> <button data-diagnose disabled>仮定感度</button> '+
+    '<section data-run-confirm hidden><h4>実行範囲の確認</h4><pre data-run-plan style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
+    '<button data-run-execute>この義務を実行</button> <button data-run-cancel>取り消し</button></section>'+
+    '<button data-retry disabled>未決着を再実行確認</button> '+
+    '<button data-attempts disabled>過去の試行を表示</button> <button data-attempts-next disabled>次の試行</button>'+
+    '<pre data-attempt-history style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
+    '<section data-check-confirm hidden><h4>形式検査の操作範囲</h4><pre data-check-plan style="white-space:pre-wrap;max-height:25vh;overflow:auto"></pre>'+
+    '<button data-check-execute>実行する</button> <button data-check-cancel>取り消し</button></section></section></div>'
   document.body.append(dialog)
   const $=k=>dialog.querySelector('[data-'+k+']')
   const node=(tag,text)=>{const n=document.createElement(tag);n.textContent=text;return n}
   const pretty=v=>JSON.stringify(v,null,2)
   let generation=0,editVersion=0,controller=null,model=null,offset=0,modelNext=null,selected=null,preview=null,approval=null
-  let busy=false,translationNext=null
-  function invalidate(){editVersion++;preview=approval=null;$('save').disabled=$('approve').disabled=true}
+  let busy=false,translationNext=null,runPreview=null,whatPreview=null,checkPreview=null,attemptNext=null
+  function clearCheck(){checkPreview=null;$('check-confirm').hidden=true;$('check-plan').textContent=''}
+  function clearRunPreview(){runPreview=null;$('run-confirm').hidden=true;$('run-plan').textContent=''}
+  function clearWhat(){whatPreview=null;$('what-confirm').hidden=true;$('what-plan').textContent=''}
+  function invalidate(){editVersion++;preview=approval=null;clearRunPreview();clearWhat();clearCheck();$('save').disabled=$('approve').disabled=true}
   function identity(){
     const actor=$('actor').value.trim(),reason=$('reason').value.trim()
     if(!actor||!reason)throw Error('担当者と操作理由を入力してください。')
@@ -153,31 +204,49 @@ export function setupLocalFormal({request,snapshot}){
     finally{busy=false}
   }}
   function clearDetail(){
-    selected=null;for(const k of ['source','assumptions','result','witness'])$(k).replaceChildren()
+    clearCheck();attemptNext=null;$('attempts').disabled=$('attempts-next').disabled=true;$('attempt-history').textContent=''
+    selected=null;for(const k of ['source','assumptions','result','witness','smtlib'])$(k).replaceChildren()
     $('diagnose').disabled=$('retry').disabled=true
+    $('export').disabled=true
     $('assumption-status').textContent=''
+    $('result-summary').textContent=''
     $('mapping').textContent='';$('translation-next').disabled=true;translationNext=null
+    clearWhat();$('without').replaceChildren();$('without').disabled=$('what-preview').disabled=true;$('what-result').textContent=''
   }
   async function inspect(index){
     if(!model)return
+    clearCheck();attemptNext=null;$('attempts').disabled=$('attempts-next').disabled=true;$('attempt-history').textContent=''
+    clearWhat();$('what-result').textContent='';$('without').replaceChildren();$('without').disabled=$('what-preview').disabled=true
     const d=await scoped('inspect',{modelDigest:model.modelDigest,index});selected=index
     const refs=new Set(d.obligation.evidenceRefs||[])
     $('source').textContent=pretty({obligation:d.obligation,types:d.types,evidence:Object.fromEntries([...refs].map(k=>[k,d.evidence[k]]))})
     $('assumptions').textContent=pretty(d.assumptions.map(a=>({...a,evidence:(a.evidenceRefs||[]).map(k=>d.evidence[k])})))
     $('assumption-status').textContent=d.assumptionAudit?pretty(d.assumptionAudit):'未検査'
     const r=d.result||{}
-    $('result').textContent=pretty({result:{...r,smtlib:r.smtlib?'SMT-LIB は証跡として保持':undefined},diagnostics:d.diagnostics,
+    $('export').disabled=!d.result
+    const summary=formalResultSummary(r,d.obligation)
+    $('result-summary').textContent=summary.status+' · '+summary.meaning+' · '+summary.scope+
+      ' · Solver '+(r.solver||'未取得')+' · 元 RTL 全体の証明ではありません。'
+    const {smtlib,...result}=r
+    $('smtlib').textContent=smtlib||'Solver 入力は未取得です。'
+    $('result').textContent=pretty({result,diagnostics:d.diagnostics,approximation:d.approximation,timeoutMs:d.timeoutMs,
       scope:d.obligation.mode||'STATIC',bound:d.obligation.bound??null})
     const lane=$('witness');lane.replaceChildren(node('strong','形式反例 / Solver witness'))
-    if(Array.isArray(r.witness))r.witness.forEach((frame,i)=>lane.append(node('p','T'+i+' · '+pretty(frame))))
+    if(Array.isArray(r.witness))renderBmcWitness(document,lane,r)
     else if(r.witness)lane.append(node('pre',pretty(r.witness)))
     else lane.append(node('p','反例なし、または未取得'))
     lane.append(node('small','シミュレーション波形は別の実行証跡です。'))
     $('diagnose').disabled=!model.approval||!d.result||d.obligation.mode==='BMC'||d.obligation.kind==='REPLAY'
     $('retry').disabled=!model.approval||!d.result||['SAT','UNSAT'].includes(r.result)
+    $('attempts').disabled=!d.result
+    if(model.approval&&d.result&&d.obligation.mode!=='BMC'&&d.obligation.kind!=='REPLAY'){
+      for(const a of d.assumptions)$('without').add(new Option(a.id+' · '+a.origin,a.id))
+      $('without').disabled=$('what-preview').disabled=!d.assumptions.length
+    }
   }
   async function obligations(start=0){
     if(!model)return
+    clearRunPreview()
     const d=await scoped('obligations',{modelDigest:model.modelDigest,offset:start})
     model=d.model;offset=start;clearDetail();const host=$('obligations');host.replaceChildren()
     for(const o of d.items){
@@ -190,8 +259,12 @@ export function setupLocalFormal({request,snapshot}){
     $('review').disabled=!!model.approval
     $('translation').disabled=false
     $('assumption-check').disabled=false
-    $('version').textContent=model.modelDigest+' · '+model.approximation+' · 実行 '+model.completed+'/'+model.total+
+    $('version').textContent='Snapshot '+snapshot.snapshotId+' · Profile '+snapshot.profileId+' · 原文範囲 '+$('scope').value+
+      ' · Model '+model.modelDigest+' · '+model.approximation+' · 実行 '+model.completed+'/'+model.total+
       ' · '+(model.approval?'承認 '+model.approval.reviewer:'未承認')
+    const p=model.progress
+    $('progress').textContent=p?'SAT/UNSAT 判定済み '+p.decided+'/'+model.total+' · 未判定 '+p.remaining+
+      ' · 結果内訳 '+JSON.stringify(p.statuses)+' · 結果承認率は未評価。判定済み件数は証明成功数を示しません。':''
   }
   async function models(start=0){
     if(!$('scope').value)return
@@ -206,7 +279,7 @@ export function setupLocalFormal({request,snapshot}){
   }
   async function resetScope(){
     model=null;invalidate();clearDetail();$('models').replaceChildren();$('obligations').replaceChildren()
-    $('version').textContent='';$('review').disabled=$('run').disabled=$('prev').disabled=$('next').disabled=true
+    $('version').textContent=$('progress').textContent='';$('review').disabled=$('run').disabled=$('prev').disabled=$('next').disabled=true
     $('translation').disabled=true
     $('assumption-check').disabled=true;$('assumption-status').textContent=''
     await models()
@@ -223,11 +296,16 @@ export function setupLocalFormal({request,snapshot}){
   }
   action('translation',()=>translation())
   action('translation-next',()=>translation(translationNext))
-  action('assumption-check',async()=>{
+  async function checkPlan(operation,index=null){
     if(!model)return
-    const r=await scoped('formal-assumption-audit',{modelDigest:model.modelDigest},true)
-    $('assumption-status').textContent=pretty(r)
-  })
+    clearCheck();const dg=model.modelDigest,version=editVersion
+    const plan=await scoped(operation==='audit'?'assumption-audit-preview':'retry-preview',
+      {modelDigest:dg,...(operation==='retry'?{index}:{})})
+    if(version!==editVersion||dg!==model?.modelDigest||(operation==='retry'&&index!==selected))return
+    checkPreview={operation,dg,index,token:plan.previewDigest}
+    $('check-plan').textContent=pretty(plan);$('check-confirm').hidden=false;$('check-execute').focus()
+  }
+  action('assumption-check',()=>checkPlan('audit'))
   action('evidence',async()=>{const spec=JSON.parse($('spec').value)
     const r=await scoped('formal-evidence-preview',{evidence:spec.evidence},true);$('source').textContent=pretty(r.evidence)})
   action('preview',async()=>{invalidate();const version=editVersion,spec=JSON.parse($('spec').value)
@@ -243,12 +321,55 @@ export function setupLocalFormal({request,snapshot}){
   action('approve',async()=>{if(!approval||approval.digest!==model?.modelDigest)throw Error('承認対象を確認してください。')
     await scoped('formal-approve',{modelDigest:model.modelDigest,previewDigest:approval.token},true)
     invalidate();await obligations();await models();$('status').textContent='承認を記録しました。'})
-  action('run',async()=>{if(!model)return;await scoped('formal-run',{modelDigest:model.modelDigest},true)
+  action('run',async()=>{if(!model)return;clearRunPreview();const dg=model.modelDigest,version=editVersion
+    const plan=await scoped('run-preview',{modelDigest:dg})
+    if(dg!==model?.modelDigest||version!==editVersion)return
+    runPreview={digest:dg,token:plan.previewDigest};$('run-plan').textContent=pretty(plan)
+    $('run-confirm').hidden=false;$('run-execute').focus()})
+  action('run-cancel',async()=>{clearRunPreview();$('run').focus()})
+  action('run-execute',async()=>{if(!runPreview||runPreview.digest!==model?.modelDigest)throw Error('実行範囲を再確認してください。')
+    const p=runPreview;clearRunPreview()
+    await scoped('formal-run',{modelDigest:p.digest,previewDigest:p.token},true)
     await obligations(offset);$('status').textContent='次の義務の実行を記録しました。'})
   action('diagnose',async()=>{if(!model||selected===null)return
     await scoped('formal-diagnose',{modelDigest:model.modelDigest,index:selected},true);await inspect(selected)})
-  action('retry',async()=>{if(!model||selected===null)return;const i=selected
-    await scoped('formal-retry',{modelDigest:model.modelDigest,index:i},true);await obligations(offset);await inspect(i)})
+  action('export',async()=>{if(!model||selected===null)return
+    const i=selected,d=await scoped('evidence-bundle',{modelDigest:model.modelDigest,index:i})
+    const url=URL.createObjectURL(new Blob([pretty(d)],{type:'application/json'}))
+    const a=document.createElement('a');a.href=url;a.download='formal-evidence-'+model.modelDigest.slice(0,12)+'-'+i+'.json'
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)})
+  $('without').onchange=clearWhat
+  action('what-preview',async()=>{if(!model||selected===null||!$('without').value)return
+    clearWhat();const dg=model.modelDigest,i=selected,aid=$('without').value,version=editVersion
+    const p=await scoped('sensitivity-preview',{modelDigest:dg,index:i,assumptionId:aid})
+    if(version!==editVersion||dg!==model?.modelDigest||i!==selected||aid!==$('without').value)return
+    whatPreview={dg,i,aid,token:p.previewDigest};$('what-plan').textContent=pretty(p);$('what-confirm').hidden=false})
+  action('what-cancel',async()=>clearWhat())
+  action('what-run',async()=>{const p=whatPreview
+    if(!p||p.dg!==model?.modelDigest||p.i!==selected||p.aid!==$('without').value)throw Error('比較を再確認してください。')
+    clearWhat();const r=await scoped('formal-sensitivity',{modelDigest:p.dg,index:p.i,assumptionId:p.aid,previewDigest:p.token},true)
+    $('what-result').textContent='未承認の仮定変更による比較\n'+pretty(r)})
+  action('retry',()=>selected===null?undefined:checkPlan('retry',selected))
+  action('check-cancel',async()=>clearCheck())
+  action('check-execute',async()=>{
+    const p=checkPreview
+    if(!p||p.dg!==model?.modelDigest||(p.operation==='retry'&&p.index!==selected))throw Error('操作範囲を再確認してください。')
+    clearCheck()
+    const payload={modelDigest:p.dg,previewDigest:p.token}
+    if(p.operation==='audit'){
+      const r=await scoped('formal-assumption-audit',payload,true);$('assumption-status').textContent=pretty(r)
+    }else{
+      await scoped('formal-retry',{...payload,index:p.index},true);await obligations(offset);await inspect(p.index)
+    }
+  })
+  async function attempts(start=0){
+    if(!model||selected===null)return
+    const d=await scoped('attempts',{modelDigest:model.modelDigest,index:selected,offset:start})
+    attemptNext=d.next;$('attempts-next').disabled=d.next===null
+    $('attempt-history').textContent=d.items.length?pretty(d.items):'過去の試行はありません。'
+  }
+  action('attempts',()=>attempts())
+  action('attempts-next',()=>attempts(attemptNext))
   for(const k of ['actor','reason','spec'])$(k).oninput=invalidate
   $('scope').onchange=()=>{generation++;controller?.abort();controller=new AbortController();busy=false
     resetScope().catch(e=>{$('status').textContent=e.message})}

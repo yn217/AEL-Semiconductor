@@ -16,12 +16,21 @@ int main(int argc, char** argv) {
         Vsync_fifo dut;
         edge(dut, false, false, false, 0);
         for (int i = 0; i < row.pre; ++i) edge(dut, true, true, false, 0x100 + i);
+        const int pre = DUT_INTERNAL(occupancy);
+        if (pre != row.pre) {
+            std::cerr << "FAIL " << row.id << " pre state\n"; return 1;
+        }
         dut.clk = 0; dut.rst_n = row.rst; dut.wr_en = row.wr; dut.rd_en = row.rd; dut.eval();
-        if (dut.wr_accept != row.wa || dut.rd_accept != row.ra) {
+        const int wa = dut.wr_accept, ra = dut.rd_accept;
+        dut.clk = 1; dut.eval();
+        const int post = DUT_INTERNAL(occupancy), valid = dut.rd_valid;
+        std::cout << "ROW_OBS " << row.id << ' ' << row.rst << ' ' << pre << ' '
+                  << row.wr << ' ' << row.rd << ' ' << wa << ' ' << ra << ' '
+                  << post << ' ' << valid << '\n';
+        if (wa != row.wa || ra != row.ra) {
             std::cerr << "FAIL " << row.id << " acceptance\n"; return 1;
         }
-        dut.clk = 1; dut.eval();
-        if (DUT_INTERNAL(occupancy) != row.post || dut.rd_valid != row.valid) {
+        if (post != row.post || valid != row.valid) {
             std::cerr << "FAIL " << row.id << " post state\n"; return 1;
         }
         dut.final();

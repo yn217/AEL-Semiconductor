@@ -208,9 +208,66 @@ export function renderSpecEditorShell(doc, host, input = {}, handlers = {}){
     }
     root.append(bar)
   }
+  if(handlers.restoreDraft&&input.draftState==='editing'&&!input.editing){
+    const label=doc.createElement('label'),file=doc.createElement('input')
+    label.textContent='保存した Draft を再開 '
+    file.type='file';file.accept='.json,application/json'
+    file.addEventListener('change',()=>{if(file.files[0])handlers.restoreDraft(file.files[0])})
+    label.append(file);root.append(label)
+  }
   renderPanes(doc, root, model, input, handlers)
   host.replaceChildren(root)
   return model
+}
+
+// Session-only drafts remain in memory and are scoped to the exact workspace
+// identity. Never evict a user's retained draft silently.
+export function createSessionSpecDrafts({maxEntries=8,maxBytes=2_000_000}={}){
+  const entries=new Map()
+  const key=scope=>JSON.stringify([scope.projectId,scope.profileId,scope.snapshotId,scope.artifactId])
+  return {
+    has(scope){return entries.has(key(scope))},
+    read(scope){const value=entries.get(key(scope));return value?structuredClone(value):null},
+    write(scope,draft){
+      if(!scope.projectId||!scope.profileId||!scope.snapshotId||!scope.artifactId||
+        draft?.artifactId!==scope.artifactId||draft.baseSnapshotId!==scope.snapshotId)return false
+      const id=key(scope),encoded=JSON.stringify(draft)
+      if(new TextEncoder().encode(encoded).length>maxBytes||(!entries.has(id)&&entries.size>=maxEntries))return false
+      entries.set(id,JSON.parse(encoded));return true
+    },
+    remove(scope){entries.delete(key(scope))},
+    clear(){entries.clear()}
+  }
+}
+
+// Restore only into a clean editor after rechecking the current source anchors.
+export async function restoreSpecDraft(editor,saved,check){
+  const current=editor.draft
+  if(editor.state!=='editing'||current.operations.length)throw Error('空の編集画面で再開してください')
+  if(!saved||saved.artifactId!==current.artifactId||saved.baseSnapshotId!==current.baseSnapshotId||
+    saved.baseDigest!==current.baseDigest)throw Error('Draft の対象または版が一致しません')
+  if(!Array.isArray(saved.operations)||!saved.operations.length||saved.operations.length>1000)
+    throw Error('Draft の編集内容が不正です')
+  const operations=saved.operations.map((op,i)=>{
+    if(!op||!['replace_span','insert_before','insert_after','delete_span'].includes(op.kind)||
+      !validSpan(op.range)||typeof op.targetAnchorRef!=='string'||!op.targetAnchorRef||
+      !/^[a-f0-9]{64}$/.test(op.expectedOldDigest??'')||
+      (op.kind!=='delete_span'&&typeof op.replacement!=='string'))
+      throw Error('Draft の編集範囲が不正です')
+    return {id:'draft:op-'+(i+1),kind:op.kind,range:{start:op.range.start,end:op.range.end},
+      targetAnchorRef:op.targetAnchorRef,expectedOldDigest:op.expectedOldDigest,
+      ...(op.kind==='delete_span'?{}:{replacement:op.replacement}),
+      affectedEntityRefs:Array.isArray(op.affectedEntityRefs)?op.affectedEntityRefs.filter(x=>typeof x==='string'):[]}
+  })
+  const ranges=operations.map(op=>op.range).sort((a,b)=>a.start-b.start)
+  if(ranges.some((r,i)=>i>0&&r.start<ranges[i-1].end))throw Error('Draft の編集範囲が重複しています')
+  const result=await check({...current,operations})
+  if(result.status===409)throw Error('原文の版が変わりました。Draft を再確認してください')
+  if(result.ok!==true||result.diagnostics?.length)throw Error('原文アンカーの検査に失敗しました')
+  if(editor.state!=='editing'||editor.draft.revision!==current.revision||editor.draft.operations.length)
+    throw Error('検査中に編集状態が変わりました')
+  for(const op of operations)editor.apply(op)
+  return editor.draft
 }
 
 // Mounts the shell as a CompareWorkspace viewer and wires toolbar and selection to a real editor.
@@ -221,7 +278,23 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
     tab, snapshotId, rightKind: right, rightText, elements:currentElements(),
     sourceText:tab==='source'?sourceText:undefined, diff, threeWay: merge, draftState: editor.state,
     selectedId:lastSelection?.id,editing,error:lastError,canEditSource:typeof sourceText==='string'
-  }, {select, action, tab:id=>{tab=id;lastSelection=null;editing=null;draw()},
+  }, {select, action, tab:id=>{
+    if(editing&&id!==tab){lastError='編集中の原文を Draft に反映するか取り消してください。';draw();return}
+    tab=id;lastSelection=null;draw()
+  },
+    restoreDraft:typeof check==='function'?async file=>{
+      try{
+        if(file.size>2_000_000)throw Error('Draft ファイルが大きすぎます')
+        const saved=JSON.parse(await file.text())
+        await restoreSpecDraft(editor,saved,async draft=>{
+          const result=await check(draft)
+          if(editing)throw Error('原文の編集中です。反映または取消の後に再開してください')
+          return result
+        })
+        lastError=null
+      }catch(error){lastError=error.message}
+      draw()
+    }:null,
     editText:value=>{if(editing)editing.text=value},
     cancelEdit:()=>{editing=null;draw()},
     applyEdit:()=>{
@@ -245,23 +318,41 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
       draw()
     }})
   function select(kind, source, id){
+    if(editing){lastError='編集中の原文を Draft に反映するか取り消してください。';return {accepted:false,reason:'pending_edit'}}
     const r = acceptSelection(kind, source, id)
     if(r.accepted){ lastSelection = r.selection; onSelect?.(r.selection) }
     return r
   }
   function action(id){
+    if(editing){lastError='編集中の原文を Draft に反映するか取り消してください。';draw();return}
     lastError = null
     try {
       const sel = currentElements().find(e => lastSelection && String(e.id) === lastSelection.id)
-      if(id === 'undo') editor.undo()
-      else if(id === 'redo') editor.redo()
+      if(id === 'undo' || id === 'redo'){
+        if(id==='undo')editor.undo()
+        else editor.redo()
+        diff=null;merge=null;right='diff'
+        const remaining=editor.draft.operations
+        const selected=sel?remaining.find(op=>op.targetAnchorRef===sel.sourceMap?.anchorRef):remaining.at(-1)
+        if(selected){action('diff');return}
+      }
       else if(id === 'diff'){
-        const op = editor.draft.operations.at(-1)
+        const op = sel ? editor.draft.operations.find(item=>item.targetAnchorRef===sel.sourceMap?.anchorRef) : editor.draft.operations.at(-1)
+        if(!op)throw Error('差分を表示する Draft 編集を選択してください')
         const t = typeof currentDigest === 'string'
-          ? threeWay({base: baseText, theirs: currentText, mine: op?.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
+          ? threeWay({base: baseText??sourceText, theirs: currentText, mine: typeof sourceText==='string'
+            ? applyDraftToSource(sourceText,operations) : op.replacement, baseDigest: editor.draft.baseDigest, currentDigest})
           : {conflict: false}
         if(t.conflict){ right = 'merge'; merge = t }
-        else { right = 'diff'; merge = null; diff = diffView({oldText: sel?.text ?? '', candidate: op?.replacement ?? '', impact: impact ?? {}}) }
+        else {
+          const original=typeof sourceText==='string'&&op.range
+            ? new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(new TextEncoder().encode(sourceText).slice(op.range.start,op.range.end))
+            : sel?.text??''
+          const hasSource=typeof sourceText==='string'
+          const candidate=op.kind==='delete_span'?'':hasSource&&op.kind==='insert_before'?(op.replacement??'')+original:
+            hasSource&&op.kind==='insert_after'?original+(op.replacement??''):op.replacement??''
+          right='diff'; merge=null; diff=diffView({oldText:original,candidate,impact:impact??{}})
+        }
       }
       else if(id === 'validate') return editor.validate(check ?? (async () => ({ok:false, diagnostics:['check_unavailable']}))).then(draw)
       else if(id==='add'&&typeof sourceText==='string'){
@@ -295,6 +386,7 @@ export function mountSpecEditor(doc, host, {editor, elements = [], snapshotId, t
   }
   draw()
   return {select: (k, s, i) => { const r = select(k, s, i); draw(); return r }, action, redraw: draw,
+    hasPendingEdit:()=>!!editing,
     get error(){ return lastError }, get selection(){ return lastSelection }}
 }
 
@@ -403,7 +495,7 @@ export function createResponseGate(initialSnapshotId){
   let current=initialSnapshotId,seq=0
   return {
     get snapshotId(){return current},
-    setVersion(id){current=id},
+    setVersion(id){if(current!==id){current=id;seq++}},
     request(){return {snapshotId:current,seq:++seq}},
     accept(ticket){
       if(!ticket||ticket.snapshotId!==current)return {accepted:false,reason:'stale_version'}
@@ -430,6 +522,29 @@ export function createNavigator(links=[]){
     back(){if(index<=0)return {ok:false,reason:'no_history'};index--;return {ok:true,...history[index]}},
     forward(){if(index>=history.length-1)return {ok:false,reason:'no_history'};index++;return {ok:true,...history[index]}}
   }
+}
+
+// Draft ranges are UTF-8 byte offsets in the original document.
+export function applyDraftToSource(source, operations){
+  const bytes=new TextEncoder().encode(source)
+  const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
+  const ordered=operations.slice().sort((a,b)=>a.range.start-b.range.start)
+  const parts=[]
+  let offset=0
+  for(const op of ordered){
+    const {start,end}=op.range
+    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start<offset||end<start||end>bytes.length)
+      throw Error('Draft の原文範囲が不正です')
+    parts.push(decoder.decode(bytes.slice(offset,start)))
+    const original=decoder.decode(bytes.slice(start,end))
+    if(op.kind==='insert_before')parts.push(op.replacement??'',original)
+    else if(op.kind==='insert_after')parts.push(original,op.replacement??'')
+    else if(op.kind==='replace_span')parts.push(op.replacement??'')
+    else if(op.kind!=='delete_span')throw Error('未知の Draft 操作です')
+    offset=end
+  }
+  parts.push(decoder.decode(bytes.slice(offset)))
+  return parts.join('')
 }
 
 export function diffView({oldText,candidate,impact={}}){

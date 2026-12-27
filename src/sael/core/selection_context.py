@@ -1,0 +1,269 @@
+"""GUI-006 selection context, pane sync decisions and session manifest restore.
+
+Pure model (no I/O, no rendering). Nothing here approves a relation; relations
+stay candidates until a separate review action.
+"""
+import json
+
+KINDS = ("Document", "SourceOccurrence", "Requirement", "RTLAnchor", "Signal", "ConditionCell",
+         "State", "Event", "Sequence", "Pattern", "Checker", "Run", "Failure", "Finding",
+         "ReviewObligation", "Gate", "GraphNode", "DiagramElement")
+SELECTION_STATES = ("selected", "null", "unresolved", "not-applicable", "stale", "forbidden")
+SYNC_MODES = ("S01", "S02", "S03", "S04", "S05")
+USER_INTERACTIONS = ("click", "keyboard", "reveal")
+RESTORE_ORDER = ("permission", "project-snapshot", "profile", "layout", "target",
+                 "filter", "anchor-scroll", "focus")
+SCHEMA_VERSION = 1
+SECRET_KEYS = ("credential", "password", "token", "secret", "sourceText", "apiKey")
+
+
+class SelectionError(ValueError):
+    pass
+
+
+def make_selection(kind, stable_id, scope, revision, state="selected"):
+    if kind not in KINDS:
+        raise SelectionError("unknown kind: %r" % (kind,))
+    if state not in SELECTION_STATES:
+        raise SelectionError("unknown state: %r" % (state,))
+    if state == "selected" and (not stable_id or not scope):
+        raise SelectionError("selected target needs stableId and scope")
+    return dict(kind=kind, stableId=stable_id, scope=dict(scope or {}), revision=revision, state=state)
+
+
+def same_target(a, b):
+    """Module vs instance, REQ vs ACCEPT etc. never compare equal: scope is part of identity."""
+    return all(a[k] == b[k] for k in ("kind", "stableId", "scope"))
+
+
+class SelectionStore:
+    def __init__(self, project_id, snapshot_id, profile_id, workflow_id=None):
+        self.ctx = dict(projectId=project_id, snapshotId=snapshot_id, profileId=profile_id,
+                        workflowId=workflow_id, primarySelection=None, relatedSelections=[],
+                        originPaneId=None, selectionRevision=0, conditionAssignment=None,
+                        timebase=None)
+        self.hover = None
+        self.pins = {}
+        self.panes = {}
+        self.drafts = {}
+        self.modes = {"S01"}
+        self.seen_events = set()
+        self.pending = {}
+        self.log = []
+
+    def set_modes(self, modes):
+        modes = set(modes)
+        if not modes <= set(SYNC_MODES):
+            raise SelectionError("unknown sync mode")
+        if "S05" in modes and len(modes) > 1:
+            raise SelectionError("S05 (independent) excludes other modes")
+        self.modes = modes
+
+    def hover_target(self, target):
+        """Hover is transient and never changes the persistent context."""
+        self.hover = target
+        return self.ctx["selectionRevision"]
+
+    def select(self, event_id, origin_pane, target, interaction, related=(), multi=False):
+        """Returns the SelectionChanged event, or None if eventId was already applied."""
+        if event_id in self.seen_events:
+            return None
+        if interaction not in USER_INTERACTIONS:
+            raise SelectionError("selection must come from a user interaction")
+        if target["state"] == "selected" and target["kind"] not in KINDS:
+            raise SelectionError("unknown kind")
+        self.seen_events.add(event_id)
+        c = self.ctx
+        if multi and c["primarySelection"] is not None:
+            if not any(same_target(r, target) for r in c["relatedSelections"]):
+                c["relatedSelections"].append(target)
+        else:
+            c["primarySelection"] = target
+            c["relatedSelections"] = [r for r in related]
+        c["originPaneId"] = origin_pane
+        c["selectionRevision"] += 1
+        self.hover = None
+        return dict(type="SelectionChanged", eventId=event_id, originPaneId=origin_pane,
+                    contextRevision=c["selectionRevision"], target=target, interactionKind=interaction)
+
+    def request_relations(self, request_id):
+        rev = self.ctx["selectionRevision"]
+        self.pending[request_id] = rev
+        return dict(requestId=request_id, contextRevision=rev)
+
+    def accept_relations(self, request_id, context_revision, relations, completeness):
+        """A->B->A: a reply for an older revision or unknown request is discarded."""
+        if self.pending.pop(request_id, None) != context_revision or context_revision != self.ctx["selectionRevision"]:
+            return None
+        if completeness not in ("complete", "partial"):
+            raise SelectionError("completeness must be complete or partial")
+        marked = [dict(r, status="candidate") if r.get("status") not in ("approved", "stale", "unresolved")
+                  else dict(r) for r in relations]
+        return dict(type="RelationResolved", requestId=request_id, contextRevision=context_revision,
+                    relations=marked, completeness=completeness,
+                    unexplored=completeness == "partial")
+
+    def pin(self, pane_id, anchor):
+        self.pins[pane_id] = anchor
+
+    def unpin(self, pane_id):
+        self.pins.pop(pane_id, None)
+
+    def pane_action(self, pane_id, relation_anchor, interaction="derived", explicit_reveal=False,
+                    same_timebase=True):
+        """Decide what a pane does for the current selection: highlight/badge/scroll/none."""
+        if interaction == "ai-complete":
+            return dict(action="none", reason="no-focus-steal")
+        if "S05" in self.modes:
+            return dict(action="none", reason="independent")
+        highlight = "S01" in self.modes or "S02" in self.modes
+        if pane_id in self.pins:
+            return dict(action="badge", anchor=self.pins[pane_id], candidate=relation_anchor,
+                        reason="pinned")
+        if "S03" in self.modes and not same_timebase and "S02" not in self.modes and not highlight:
+            return dict(action="none", reason="timebase-mismatch")
+        if explicit_reveal or ("S02" in self.modes and interaction in USER_INTERACTIONS):
+            if relation_anchor is None:
+                return dict(action="none", reason="no-relation")
+            return dict(action="scroll", anchor=relation_anchor)
+        if highlight and relation_anchor is not None:
+            return dict(action="highlight", anchor=relation_anchor)
+        return dict(action="none", reason="no-relation" if relation_anchor is None else "mode")
+
+    def sync_time(self, source, target):
+        """source/target={runId, domain, timebase, cycle}. cycles of other clocks are not equal."""
+        if "S03" not in self.modes:
+            return dict(status="off")
+        if source["runId"] != target["runId"]:
+            return dict(status="unsupported", reason="different-run")
+        if source["domain"] != target["domain"] or source["timebase"] != target["timebase"]:
+            return dict(status="unsupported", reason="clock-or-timebase-mismatch")
+        return dict(status="synced", cycle=source["cycle"])
+
+    def sync_condition(self, assignment, profile_id):
+        if "S04" not in self.modes:
+            return dict(status="off")
+        if profile_id != self.ctx["profileId"]:
+            return dict(status="unsupported", reason="profile-mismatch")
+        self.ctx["conditionAssignment"] = dict(assignment)
+        return dict(status="synced", assignment=dict(assignment))
+
+    def save_draft(self, draft_id, draft):
+        self.drafts[draft_id] = draft
+
+    def has_unsaved_draft(self, draft_id):
+        return draft_id in self.drafts
+
+    def discard_draft(self, draft_id):
+        return self.drafts.pop(draft_id, None)
+
+    def set_pane_state(self, pane_id, **state):
+        self.panes.setdefault(pane_id, {}).update(state)
+
+
+def edge_summary(endpoints, visible, limit=20):
+    """Off-screen link ends: direction + count; many-to-many keeps the selection centre."""
+    hidden = [e for e in endpoints if e["id"] not in visible]
+    out = dict(above=sum(1 for e in hidden if e["direction"] == "above"),
+               below=sum(1 for e in hidden if e["direction"] == "below"),
+               shown=[e for e in endpoints if e["id"] in visible][:limit])
+    out["hiddenCount"] = len(endpoints) - len(out["shown"])
+    return out
+
+
+def build_manifest(store):
+    c = store.ctx
+    return dict(schemaVersion=SCHEMA_VERSION, projectId=c["projectId"], snapshotId=c["snapshotId"],
+                profileId=c["profileId"], workflowId=c["workflowId"],
+                primarySelection=c["primarySelection"], relatedSelections=list(c["relatedSelections"]),
+                panes={k: dict(v) for k, v in store.panes.items()},
+                pins=dict(store.pins), modes=sorted(store.modes))
+
+
+def _contains_secret(obj):
+    if isinstance(obj, dict):
+        return any(str(k).lower() in {s.lower() for s in SECRET_KEYS} or _contains_secret(v) for k, v in obj.items())
+    if isinstance(obj, list):
+        return any(_contains_secret(v) for v in obj)
+    return False
+
+
+def dump_manifest(manifest):
+    if _contains_secret(manifest):
+        raise SelectionError("manifest must not contain credentials or source text")
+    return json.dumps(manifest, sort_keys=True)
+
+
+def safe_initial(project_id, snapshot_id, profile_id, notice):
+    return dict(state="initial", notice=notice, store=SelectionStore(project_id, snapshot_id, profile_id))
+
+
+def restore(text, env):
+    """env={permitted:bool, snapshots:{id:{lineage:{oldTargetId:[newIds]}, targets:set}},
+    profiles:set, current:{projectId,snapshotId,profileId}}. Never auto-approves a mapping."""
+    cur = env["current"]
+    try:
+        m = json.loads(text)
+        if not isinstance(m, dict) or m.get("schemaVersion") != SCHEMA_VERSION:
+            raise ValueError("schema")
+        for k in ("projectId", "snapshotId", "profileId", "panes", "pins"):
+            if k not in m:
+                raise ValueError(k)
+        if (_contains_secret(m) or not isinstance(m["panes"], dict) or
+                any(not isinstance(v, dict) for v in m["panes"].values()) or
+                not isinstance(m["pins"], dict) or not isinstance(m.get("relatedSelections", []), list)):
+            raise ValueError("invalid view state")
+        modes = set(m.get("modes") or ["S01"])
+        if not modes <= set(SYNC_MODES) or "S05" in modes and len(modes) > 1:
+            raise ValueError("invalid sync modes")
+        for target in [m.get("primarySelection"), *m.get("relatedSelections", [])]:
+            if target is not None:
+                make_selection(target["kind"], target["stableId"], target["scope"], target["revision"], target["state"])
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return safe_initial(cur["projectId"], cur["snapshotId"], cur["profileId"],
+                            "manifest-corrupt: started from a safe initial state")
+    steps = []
+    if not env.get("permitted"):
+        return dict(state="forbidden", steps=steps)
+    steps.append("permission")
+    snap = env["snapshots"].get(m["snapshotId"])
+    if m["projectId"] != cur["projectId"] or snap is None:
+        return dict(state="unresolved", steps=steps, reason="snapshot-or-project")
+    steps.append("project-snapshot")
+    if m["profileId"] not in env["profiles"]:
+        return dict(state="not-applicable", steps=steps, reason="profile")
+    steps.append("profile")
+    store = SelectionStore(m["projectId"], m["snapshotId"], m["profileId"], m.get("workflowId"))
+    store.panes = {k: dict(v) for k, v in m["panes"].items()}
+    store.pins = dict(m["pins"])
+    store.set_modes(modes)
+    steps.append("layout")
+    primary = m.get("primarySelection")
+    result = dict(state="restored", store=store, steps=steps)
+    if primary:
+        stable = primary["stableId"]
+        if stable in snap["targets"]:
+            store.ctx["primarySelection"] = primary
+            related = m.get("relatedSelections", [])
+            store.ctx["relatedSelections"] = [r for r in related if r["stableId"] in snap["targets"]]
+            if len(store.ctx["relatedSelections"]) != len(related):
+                result["state"] = "unresolved"
+                result["notice"] = "Some related targets are unavailable"
+        else:
+            cands = snap.get("lineage", {}).get(stable, [])
+            result["state"] = "unresolved"
+            result["lineageCandidates"] = list(cands)
+            result["choices"] = ["open-old-snapshot", "choose-new-target", "cancel"]
+            result["autoApproved"] = False
+    steps.extend(["target", "filter", "anchor-scroll", "focus"])
+    return result
+
+
+def deep_link(ids, env):
+    """Deep link carries minimal IDs only; permission is re-checked on open."""
+    allowed = {"projectId", "snapshotId", "profileId", "kind", "stableId"}
+    if set(ids) - allowed:
+        raise SelectionError("deep link may carry only IDs")
+    if not env.get("permitted"):
+        return dict(state="forbidden")
+    return dict(state="open", ids=dict(ids))

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "id": "ART-DIRECTED",
+  "title": "verif/l2_mshr_merge_boundaries_tb.sv",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Artifact",
+  "artifactKind": "test",
+  "path": "verif/l2_mshr_merge_boundaries_tb.sv",
+  "contentHash": "63e0317aae69be89ff8587c01bdb176af241eb0e2cc241dd1108b96dcc0c6a7f",
+  "profiles": [
+    "default"
+  ]
+}

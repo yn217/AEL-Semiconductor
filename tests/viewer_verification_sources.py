@@ -39,6 +39,7 @@ def main():
                     print("REVIEW STATUS", ascii(dialog.locator("[data-review]").inner_text()))
                     raise
                 expect(dialog.get_by_role("button", name="判断を保存")).to_be_disabled()
+                expect(dialog.locator("[data-review]")).to_contain_text("観測対象")
                 expect(dialog.locator("[data-review] pre")).not_to_have_text("取得中…", timeout=15000)
                 expect(dialog.locator("[data-review] pre")).not_to_contain_text("取得できません")
                 anchor = dialog.locator("[data-rows]").get_by_role("button", name="ANC-SVA-A-EMPTY-REJECT", exact=False)

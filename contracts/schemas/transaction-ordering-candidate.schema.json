@@ -111,7 +111,12 @@
         "kind": {"const": "OrderingRule"},
         "scope": {"$ref": "#/$defs/text"},
         "relation": {"$ref": "#/$defs/text"},
-        "exceptions": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+        "exceptions": {
+          "oneOf": [
+            {"type": "array", "items": {"$ref": "#/$defs/text"}},
+            {"$ref": "#/$defs/unknown"}
+          ]
+        },
         "sourceAnchorRefs": {"$ref": "#/$defs/anchorRefs"}
       },
       "required": ["schemaVersion", "id", "revision", "lifecycle", "profileId", "baseSnapshotId", "instancePath", "kind",

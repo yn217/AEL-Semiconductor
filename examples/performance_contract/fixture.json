@@ -5,13 +5,13 @@
   "snapshot": "SNAP-PERF-1",
   "budgets": [
     {"id": "B-BW", "metricRef": "M-BW", "limit": 16, "comparison": ">=", "aggregation": "mean", "unit": "GB/s"},
-    {"id": "B-LAT", "metricRef": "M-LAT", "limit": 100, "comparison": "<=", "aggregation": "max", "unit": "ns"},
+    {"id": "B-LAT", "metricRef": "M-LAT", "limit": 100, "comparison": "<=", "aggregation": "max", "unit": "ns", "latencyBasis": "request-response"},
     {"id": "B-NOLIMIT", "metricRef": "M-X", "limit": null, "comparison": ">=", "aggregation": "mean", "unit": "GB/s"},
     {"id": "B-NOMEAS", "metricRef": "M-NONE", "limit": 1, "comparison": ">=", "aggregation": "mean", "unit": "GB/s"}
   ],
   "measurements": [
     {"id": "X-BW", "metricRef": "M-BW", "value": 8, "aggregation": "mean", "unit": "GB/s", "sampleCount": 1000, "snapshot": "SNAP-PERF-1", "profile": "P-PERF-DEMO"},
-    {"id": "X-LAT", "metricRef": "M-LAT", "value": 90, "aggregation": "mean", "unit": "ns", "sampleCount": 1000, "snapshot": "SNAP-PERF-1", "profile": "P-PERF-DEMO"},
+    {"id": "X-LAT", "metricRef": "M-LAT", "value": 90, "aggregation": "mean", "unit": "ns", "latencyBasis": "request-response", "sampleCount": 1000, "snapshot": "SNAP-PERF-1", "profile": "P-PERF-DEMO"},
     {"id": "X-X", "metricRef": "M-X", "value": 16, "aggregation": "mean", "unit": "GB/s", "sampleCount": 10, "snapshot": "SNAP-PERF-1", "profile": "P-PERF-DEMO"}
   ],
   "samples": [10, 12, 12, 15, 40, 41, 90],

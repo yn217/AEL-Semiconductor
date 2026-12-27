@@ -2,6 +2,7 @@
 export const KINDS=Object.freeze(['direct','candidate','indirect'])
 export const OUTCOME_LABEL=Object.freeze({
   reveal:'移動',missing:'対応なし','tab-mismatch':'対象タブ不一致','follow-off':'Follow OFF（移動せず）',
+  pinned:'固定中（タブを維持）',
   'candidate-only':'候補のみ（移動せず）','indirect-only':'間接のみ（移動せず）',ambiguous:'曖昧（移動せず）',unknown:'未判定'})
 const KIND_LABEL=Object.freeze({direct:'直接',candidate:'候補',indirect:'間接'})
 
@@ -38,7 +39,9 @@ export function createCoordinator(snapshotId,profileId){
         const known=tabLinks.filter(l=>KINDS.includes(l.kind))
         const direct=known.filter(l=>l.kind==='direct')
         if(!links.length)outcomes[paneId]='missing'
-        else if(!tabLinks.length)outcomes[paneId]='tab-mismatch'
+        else if(!tabLinks.length)outcomes[paneId]=current&&pane.pinned===true&&links.some(l=>
+          l.kind==='direct'&&Array.isArray(l.tabKey)&&l.tabKey[2]===ctx.snapshotId&&l.tabKey[3]===ctx.profileId)
+          ?'pinned':'tab-mismatch'
         else if(known.length!==tabLinks.length)outcomes[paneId]='unknown'
         else if(direct.length>1||(direct.length&&new Set(known.map(l=>l.target)).size>1))outcomes[paneId]='ambiguous'
         else if(direct.length===1){

@@ -18,6 +18,13 @@ test('tables render Core results and keep unknown/unassigned visible',()=>{
   assert.deepEqual(t.chains.rows[0].cells[4],'shift, capture')
   assert.ok(t.findings.some(f=>f.code==='MEMORY_UNASSIGNED'))
 })
+
+test('report keeps applicability and execution separate from the result',()=>{
+  const t=dftTables({...view,report:{rows:[{id:'T-A',result:'outOfScope',applicability:'not_applicable',execution:'notRecorded'}],findings:[]}})
+  const row=t.report.rows[0]
+  assert.equal(row.cells[t.report.columns.indexOf('applicability')],'not_applicable')
+  assert.equal(row.cells[t.report.columns.indexOf('execution')],'notRecorded')
+})
 test('missing cell shows unknown, not blank',()=>{
   const e={rows:[],findings:[]}
   const t=dftTables({modes:{rows:[{id:'M'}],findings:[]},chains:e,memories:e,report:e})

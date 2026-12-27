@@ -1,0 +1,45 @@
+"""Run the L2 directed RTL checks and emit a portable, source-bound test bundle.
+
+Use stdout as the bundle file for viewer_l2_mshr_evidence.py. No project
+records are modified by this command.
+"""
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import subprocess
+from tempfile import TemporaryDirectory
+
+from rtl.test_l2_mshr_rtl import MODULES, ROOT, RTL_DIR, run_smoke
+
+TB = RTL_DIR.parent / "verif/l2_mshr_merge_boundaries_tb.sv"
+EXPECTED = [(f"VP-MSHR-{n}", "CP-01", "PASS") for n in ("02", "03", "09")]
+
+
+def source_hashes(root):
+    paths = [*(f"rtl/{name}" for name in MODULES)]
+    return {name: sha256((root / name).read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+            for name in paths}
+
+
+def run_directed():
+    now = lambda: datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    hashes = source_hashes(RTL_DIR.parent)
+    tb_hash = sha256(TB.read_bytes().replace(b"\r\n", b"\n")).hexdigest()
+    started = now()
+    with TemporaryDirectory() as workdir:
+        code, output = run_smoke(workdir, tb=TB, top="l2_mshr_merge_boundaries_tb")
+    ended = now()
+    checks = re.findall(r"^CHECK (VP-MSHR-\d+) (CP-\d+) (PASS)$", output, re.M)
+    if code or checks != EXPECTED:
+        raise RuntimeError("Directed RTL checks failed:\n" + output)
+    if hashes != source_hashes(RTL_DIR.parent) or tb_hash != sha256(TB.read_bytes().replace(b"\r\n", b"\n")).hexdigest():
+        raise RuntimeError("RTL or testbench sources changed during simulation")
+    return dict(sourceHashes=hashes, testbenchHash=tb_hash,
+                startedAt=started, endedAt=ended, checks=checks, output=output,
+                toolVersion=subprocess.check_output(["verilator", "--version"], text=True).strip())
+
+
+if __name__ == "__main__":
+    print(json.dumps(run_directed(), ensure_ascii=False))

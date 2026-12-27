@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "TR-SVA-002-002-1",
+  "title": "TR-SVA-002-002-1",
+  "revision": 1,
+  "lifecycle": "draft",
+  "owner": "fixture",
+  "kind": "Trace",
+  "from": {
+    "id": "REQ-NOC-002"
+  },
+  "relation": "verified_by",
+  "to": {
+    "id": "ART-SVA-NOC"
+  },
+  "anchors": [
+    {
+      "anchorId": "ANC-SVA-002-1",
+      "role": "verification",
+      "order": 0
+    }
+  ],
+  "role": "verification",
+  "rationale": "SVAの対応箇所の候補。要求全体の充足は未承認。",
+  "scope": [
+    "default"
+  ],
+  "origin": "manual"
+}

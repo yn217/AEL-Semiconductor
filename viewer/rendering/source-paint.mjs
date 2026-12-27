@@ -1,5 +1,5 @@
 import {sourceColumns} from '../features/spec-rtl/source-window.mjs'
-import {visibleHighlights} from './span-index.js'
+import {visibleHighlights,packedHighlightSpans} from './span-index.js'
 
 // Packed indexes are immutable snapshots. Reuse the decoded spans for repeated
 // viewport paints without retaining source text or entire artifact revisions.
@@ -10,10 +10,12 @@ function cachedRows(index){
   return rows
 }
 function rememberPaint(rows,key,spans){
-  if(!spans.length||spans.length>128)return
+  // Dense source lines are expensive to decode on every scroll. Retain them
+  // within the same global span budget instead of excluding them entirely.
+  if(!spans.length||spans.length>2048)return
   const value=Object.freeze(spans.map(span=>Object.freeze(span)))
   rows.entries.set(key,value);rows.count+=value.length
-  while(rows.entries.size>512||rows.count>2048){
+  while(rows.entries.size>512||rows.count>16384){
     const oldest=rows.entries.keys().next().value
     rows.count-=rows.entries.get(oldest).length;rows.entries.delete(oldest)
   }
@@ -32,11 +34,12 @@ export function sourcePaintSpans(index,line,text){
     rows.entries.delete(key);rows.entries.set(key,cached)
     return {spans:cached,columns:sourceColumns(text)}
   }
-  let visible=visibleHighlights(index,line,limit)
-  if(!visible.length)return {spans:[],columns:null}
+  const spansAt=columns=>index?.packed?packedHighlightSpans(index,line,columns):
+    visibleHighlights(index,line,columns).map(anchor=>anchor.snapshot.span)
+  let spans=spansAt(limit)
+  if(!spans.length)return {spans:[],columns:null}
   const columns=sourceColumns(text)
-  if(columns.length<limit)visible=visibleHighlights(index,line,columns.length)
-  const spans=visible.map(anchor=>anchor.snapshot.span)
+  if(columns.length<limit)spans=spansAt(columns.length)
   if(rows){
     rememberPaint(rows,key,spans)
     return {spans:rows.entries.get(key)||spans,columns}

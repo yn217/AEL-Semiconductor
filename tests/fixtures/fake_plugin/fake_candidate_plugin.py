@@ -20,6 +20,10 @@ def main():
         result["approvedLinks"] = [{"a": 1}]
     elif mode == "other_capability":
         result["capability"] = "rtl.write"
+    elif mode == "lone_surrogate":
+        result["results"][0]["message"] = "\ud800"
+    elif mode == "missing_reference":
+        result["results"][0]["references"] = [{"type": "rtl", "entityId": "SIG-9"}]
     sys.stdout.write(json.dumps({"jsonrpc": "2.0", "id": req.get("id"), "result": result}) + "\n")
     sys.stdout.flush()
 

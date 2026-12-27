@@ -94,4 +94,31 @@ right.scroll()
 sync.setPair(null,null)
 assert.equal(button.disabled,true)
 assert.equal(button['aria-pressed'],'false')
+
+// A new selection may render after synchronization was enabled. Retry when
+// its actual rows mount, and disconnect the observer once they are available.
+let mounted=false, observed=null, disconnected=0
+globalThis.MutationObserver=class{
+  constructor(callback){observed=callback}
+  observe(){}
+  disconnect(){disconnected++}
+}
+const deferredLeft=pane(0,50),deferredRight=pane(0,90)
+const queryRight=deferredRight.querySelector
+deferredRight.querySelector=()=>mounted?queryRight():null
+const deferredButton={setAttribute(){}}
+const deferred=setupAnchorScrollSync(deferredButton,[deferredLeft,deferredRight])
+deferred.setPair(anchor('L1'),anchor('R1'))
+deferredButton.onclick()
+assert.match(deferredButton.textContent,/待機/)
+mounted=true
+observed();frame()
+assert.equal(deferredRight.scrollTop,40)
+assert.ok(disconnected>0)
+deferredRight.scrollTop=0
+deferred.setPair(anchor('L2'),anchor('R2'))
+frame()
+assert.equal(deferredRight.scrollTop,40,'changing the selected pair realigns the panes')
+deferredButton.onclick()
+delete globalThis.MutationObserver
 console.log('Anchor scroll synchronization passed')

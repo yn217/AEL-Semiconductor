@@ -9,6 +9,9 @@ for(const w of workflows){
   assert.ok(w.next.every(id=>workflows.some(v=>v.id===id)))
 }
 for(const s of scenarios)assert.ok(s.goal&&s.actions.length)
+assert.deepEqual(scenarios.find(s=>s.id==='SC-02').actions.map(([,id])=>id),[
+  'project-open','specification-inventory-open','source-inventory-open','mode-spec'
+])
 assert.equal(scenarioPane(12),'sva')
 assert.equal(scenarioPane(13),'evidence')
 assert.equal(scenarioPane(19),null)

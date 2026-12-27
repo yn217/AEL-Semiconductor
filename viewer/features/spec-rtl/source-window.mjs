@@ -193,6 +193,33 @@ export function dirtyRowRuns(lines,first,count){
   return runs
 }
 
+// Compare packed paint intervals in place. Expanding every visible interval
+// into an anchor object can dominate a dense line even in a small viewport.
+export function samePackedHighlightLine(before,after,line,columns){
+  if(!before?.packed||!after?.packed)return null
+  const a=before.packed,b=after.packed
+  function seek(p){
+    let lo=0,hi=p.length/4
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2),i=mid*4
+      if(p[i+2]<line||(p[i+2]===line&&p[i+3]<=1))lo=mid+1
+      else hi=mid
+    }
+    return lo*4
+  }
+  function present(p,i){
+    return i<p.length&&(p[i]<line||(p[i]===line&&p[i+1]<columns+1))
+  }
+  let i=seek(a),j=seek(b)
+  while(present(a,i)&&present(b,j)){
+    const startA=a[i]===line?a[i+1]:0,startB=b[j]===line?b[j+1]:0
+    const endA=a[i+2]===line?a[i+3]:columns+1,endB=b[j+2]===line?b[j+3]:columns+1
+    if(startA!==startB||endA!==endB)return false
+    i+=4;j+=4
+  }
+  return !present(a,i)&&!present(b,j)
+}
+
 // Compare paint coverage only in the mounted window. Indexes may contain
 // millions of spans, while the window contains only a few hundred rows.
 export function changedHighlightRows(before,after,first,rows,truncated,visibleHighlights,candidateLines=null){
@@ -202,6 +229,8 @@ export function changedHighlightRows(before,after,first,rows,truncated,visibleHi
     if(i<0||i>=rows.length)return
     const line=first+i, columns=truncated?.has(line)?Number.MAX_SAFE_INTEGER:
       Math.min(sourceColumnLength(rows[i]),4096)
+    const same=samePackedHighlightLine(before,after,line,columns)
+    if(same!==null){if(!same)dirty.add(line);return}
     const a=visibleHighlights(before,line,columns), b=visibleHighlights(after,line,columns)
     if(a.length!==b.length){dirty.add(line);return}
     for(let j=0;j<a.length;j++){
@@ -480,6 +509,37 @@ export function sourceWindowFirst(target,lines,page){
   return Math.max(1,Math.min(lines-page+1,Math.floor((target-1)/step)*step-lead))
 }
 
+// Source maps are immutable within the viewer snapshot. Sliding windows
+// overlap heavily, so reuse covered lines and request only the gaps.
+export function sourceMapCoverage(cache,artifact,first,count){
+  const end=first+count, windows=[]
+  for(const [key,lines] of cache){
+    const [owner,a,n]=key.split('/')
+    const start=Number(a), stop=start+Number(n)
+    if(owner===artifact&&start<end&&stop>first&&Number.isSafeInteger(start)&&Number.isSafeInteger(stop))
+      windows.push({start,stop,lines})
+  }
+  windows.sort((a,b)=>a.start-b.start||b.stop-a.stop)
+  const lines=new Set(), missing=[]
+  let cursor=first, i=0
+  while(cursor<end){
+    let best=null
+    while(i<windows.length&&windows[i].start<=cursor){
+      const window=windows[i++]
+      if(window.stop>cursor&&(!best||window.stop>best.stop))best=window
+    }
+    if(!best){
+      const next=Math.min(end,windows[i]?.start??end)
+      missing.push([cursor,next]);cursor=next
+      continue
+    }
+    const stop=Math.min(end,best.stop)
+    for(const line of best.lines)if(line>=cursor&&line<stop)lines.add(line)
+    cursor=stop
+  }
+  return {lines,missing}
+}
+
 // Only small, explicit sets can safely identify a reusable rendered window.
 export function sourceWindowKey(artifact,hash,first,active,formatted,index,search){
   if(index?.packed||search||active.length>16)return null
@@ -677,18 +737,83 @@ export function createSvContextCache(fetchContext,{maxEntries=16,maxPending=3}={
   return {read,warm}
 }
 
+// Bound source transports across navigation and speculative reads. Foreground
+// work takes the next free slot; canceled transports keep their slot until
+// they actually settle, even if the transport ignores its abort signal.
+export function createSourceReadScheduler({limit=8,backgroundLimit=3,maxQueued=64}={}){
+  if(!Number.isSafeInteger(limit)||limit<1||!Number.isSafeInteger(backgroundLimit)||backgroundLimit<1||
+     backgroundLimit>limit||!Number.isSafeInteger(maxQueued)||maxQueued<0)throw RangeError('Invalid source read limits')
+  const queue=new Set()
+  let active=0,backgroundActive=0
+  const abortError=signal=>signal?.reason||new DOMException('Aborted','AbortError')
+  function start(job){
+    queue.delete(job);job.started=true;active++
+    if(job.background)backgroundActive++
+    let result
+    try{result=job.task()}catch(error){result=Promise.reject(error)}
+    Promise.resolve(result).then(job.resolve,job.reject).finally(()=>{
+      job.signal.removeEventListener('abort',job.abort)
+      job.finished=true
+      active--
+      if(job.background)backgroundActive--
+      pump()
+    })
+  }
+  function pump(){
+    while(active<limit&&queue.size){
+      let next
+      for(const job of queue)if(!job.background){next=job;break}
+      if(!next&&backgroundActive<backgroundLimit)next=queue.values().next().value
+      if(!next)break
+      start(next)
+    }
+  }
+  return {
+    schedule(task,signal,background=false){
+      let resolve,reject
+      const promise=new Promise((yes,no)=>{resolve=yes;reject=no})
+      const job={task,signal,background,resolve,reject,started:false}
+      const abort=()=>{
+        if(!job.started&&queue.delete(job))reject(abortError(signal))
+      }
+      job.abort=abort
+      if(signal.aborted)reject(abortError(signal))
+      else{
+        const mustQueue=active>=limit||background&&backgroundActive>=backgroundLimit
+        if(mustQueue&&queue.size>=maxQueued){
+          // A queued speculative read must never block a user navigation.
+          const victim=!background?[...queue].reverse().find(item=>item.background):null
+          if(!victim){reject(Error('Source read queue is full'));return {promise,promote(){}}}
+          queue.delete(victim);victim.signal.removeEventListener('abort',victim.abort)
+          victim.reject(Error('Speculative source read displaced'))
+        }
+        signal.addEventListener('abort',abort,{once:true})
+        queue.add(job);pump()
+      }
+      return {promise,promote(){
+        if(!job.background)return
+        job.background=false
+        if(job.started&&!job.finished)backgroundActive--
+        pump()
+      }}
+    }
+  }
+}
+
 // Warm reads are shared with navigation. Canceling a navigation leaves the
 // bounded warm read available to another consumer of the same immutable URL.
 export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxOversized=128}={}){
   const pending=new Map(), flights=new Map(), oversized=new Set()
-  function sharedRead(url,signal){
+  const scheduler=createSourceReadScheduler({backgroundLimit:Math.max(1,Math.min(3,maxWarm))})
+  function sharedRead(url,signal,background=false){
     if(signal?.aborted)return Promise.reject(signal.reason||new DOMException('Aborted','AbortError'))
     let flight=flights.get(url)
     if(!flight){
       const controller=new AbortController()
       flight={controller,users:0,done:false}
       flights.set(url,flight)
-      try{flight.promise=Promise.resolve(fetchRows(url,controller.signal)).then(result=>{
+      flight.scheduled=scheduler.schedule(()=>fetchRows(url,controller.signal),controller.signal,background)
+      try{flight.promise=flight.scheduled.promise.then(result=>{
         // URLs include the source hash and first line. A size rejection is
         // stable for that version, so subsequent reads can use the preview.
         if(result?.status===422&&maxOversized>0){
@@ -704,6 +829,7 @@ export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxOversized=12
       }
       flight.promise.then(finish,finish)
     }
+    if(!background)flight.scheduled.promote()
     flight.users++
     return new Promise((resolve,reject)=>{
       let released=false
@@ -749,7 +875,7 @@ export function createSourceRowLoader(pages,fetchRows,{maxWarm=3,maxOversized=12
       if(oversized.has(url))return Promise.resolve(null)
       if(pending.has(url))return pending.get(url)
       if(pending.size>=maxWarm)return Promise.resolve(null)
-      const task=sharedRead(url,signal).then(result=>{
+      const task=sharedRead(url,signal,true).then(result=>{
         const {status,rows}=result
         if(status===422||!Array.isArray(rows)||rows.some(row=>row.length>4096))return null
         pages.set(url,rows)

@@ -30,20 +30,25 @@ def main():
         try:
             page = browser.new_page()
             page.goto(f'http://127.0.0.1:{server.server_port}/')
+            seeks = []
             def route_wave(route):
                 query = parse_qs(urlsplit(route.request.url).query)
                 meta = dict(hash='a' * 64, scale='1ns', end='100', skipped='0')
                 signal = dict(id=1, name='top.clk', width=1)
                 if 'seekTick' in query:
+                    seeks.append(query)
                     tick = '80' if query['direction'][0] == 'next' else '5'
                     route.fulfill(json=dict(state='ready', tick=tick))
                 elif 'start' in query:
                     start, end = query['start'][0], query['end'][0]
-                    lane = dict(**signal, initial='0', changes=[[start, '1']], validBefore=None)
-                    route.fulfill(json=dict(state='ready', meta=meta, signals=[lane],
+                    lanes = [dict(id=int(s), name='top.clk' if s == '1' else 'top.data', width=1,
+                                  initial='0', changes=[[start, '1']], validBefore=None)
+                             for s in query['signals'][0].split(',')]
+                    route.fulfill(json=dict(state='ready', meta=meta, signals=lanes,
                                             start=start, end=end, truncated=start == '0'))
                 else:
-                    route.fulfill(json=dict(state='ready', meta=meta, signals=[dict(**signal, type='wire')],
+                    route.fulfill(json=dict(state='ready', meta=meta, signals=[dict(**signal, type='wire'),
+                                            dict(id=2, name='top.data', width=1, type='wire')],
                                             nextOffset=None, runs=[]))
             page.route('**/api/v1/waveform/**', route_wave)
             page.evaluate("""async () => {
@@ -53,7 +58,7 @@ def main():
                 {requirement:()=>'',searchRtl:()=>{}},button);button.click();
             }""")
             panel = page.locator('.wave-panel')
-            panel.locator('[data-signals] input').check()
+            panel.locator('[data-signals] input').first.check()
             expect(panel.locator('[data-status]')).to_contain_text('上限')
             panel.get_by_role('button', name='次の変化').click()
             expect(panel.locator('[data-tick]')).to_have_value('80')
@@ -61,6 +66,22 @@ def main():
             panel.get_by_role('button', name='前の変化').click()
             expect(panel.locator('[data-tick]')).to_have_value('5')
             expect(panel.locator('[data-start]')).to_have_value('5')
+            panel.locator('[data-signals] input').nth(1).check()
+            expect(panel.locator('[data-cursor-signal] option')).to_have_count(3)
+            panel.locator('[data-cursor-signal]').select_option('2')
+            panel.get_by_role('button', name='次の変化').click()
+            expect(panel.locator('[data-tick]')).to_have_value('80')
+            assert seeks[-1]['signals'] == ['2']
+            expect(panel.locator('[data-wave-lane]')).not_to_have_attribute('hidden', '')
+            panel.locator('[data-end]').fill('95')
+            panel.locator('[data-window]').get_by_role('button', name='表示', exact=True).click()
+            expect(panel.locator('[data-tick]')).to_have_value('80')
+            expect(panel.locator('[data-cursor-signal]')).to_have_value('2')
+            canvas = panel.locator('canvas')
+            canvas.click(position={'x': 20, 'y': 40})
+            expect(panel.locator('[data-cursor-signal]')).to_have_value('1')
+            panel.locator('[data-cursor-signal]').select_option('')
+            expect(panel.locator('[data-wave-lane]')).to_be_hidden()
             # Supply dense, ordered transitions and exercise the canvas aggregation path.
             def dense_wave(route):
                 meta = dict(hash='a' * 64, scale='1ns', end='10000', skipped='0')

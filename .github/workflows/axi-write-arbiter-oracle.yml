@@ -1,0 +1,40 @@
+name: AXI write arbiter RTL oracle
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'examples/axi_write_arbiter/**'
+      - 'tests/*axi_write_arbiter*'
+      - '.github/workflows/axi-write-arbiter-oracle.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  oracle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and verify simulator
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator g++ make
+          verilator --version
+          python3 -c 'import shutil; assert shutil.which("verilator"), "Verilator required"'
+      - name: Run focused oracle and RTL controls
+        env:
+          AWA_LOG_DIR: ${{ github.workspace }}/awa-logs
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          python3 -m unittest discover -s tests/oracles -p test_axi_write_arbiter_oracle.py -v
+          python3 -m unittest discover -s tests/oracles -p test_axi_write_arbiter_rtl_oracle.py -v
+      - name: Upload normal and fault evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: axi-write-arbiter-oracle-controls
+          path: awa-logs/
+          if-no-files-found: error
+          retention-days: 14

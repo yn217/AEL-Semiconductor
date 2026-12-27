@@ -1,0 +1,397 @@
+"""Local, version-bound human decisions over published SEC-025 members."""
+import json
+import sqlite3
+import time
+from datetime import datetime
+
+import human_review as review
+import coverage_dashboard as dashboard
+import coverage_workbench as coverage
+from ai_task_planner import digest
+from reference_workbench import scope_binding
+from security_confidentiality import check_relative_path
+
+
+def policy(root):
+    path = check_relative_path(root, ".sael/human-review-policy.json")
+    if not path.exists():
+        raise ValueError("local human review policy is required")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data.get("revision"), str) or not isinstance(data.get("actors"), dict) or not isinstance(data.get("families"), dict):
+        raise ValueError("invalid human review policy")
+    return data, digest(data)
+
+
+def store(root):
+    path = check_relative_path(root, ".sael/coverage/human-reviews.sqlite3")
+    for suffix in ("-wal", "-shm", "-journal"):
+        check_relative_path(root, ".sael/coverage/human-reviews.sqlite3" + suffix)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path, timeout=30, isolation_level=None)
+    db.executescript("""
+      CREATE TABLE IF NOT EXISTS decisions(binding TEXT, metric TEXT, member TEXT, version INTEGER,
+        key TEXT UNIQUE, body TEXT NOT NULL, at REAL, PRIMARY KEY(binding,metric,member,version));
+      CREATE INDEX IF NOT EXISTS decision_member ON decisions(binding,metric,member,version);
+    """)
+    return db
+
+
+def obligation(scope, sid, member, refs, flags, pol, pd, family):
+    rule = pol["families"].get(family)
+    if not isinstance(rule, dict) or rule.get("kind") not in review.KINDS or not rule.get("roles"):
+        raise ValueError("review policy does not cover this metric")
+    roles = rule["roles"]
+    evidence = rule.get("evidence", [])
+    count = rule.get("decisions", 1)
+    if not isinstance(roles, list) or not isinstance(evidence, list) or type(count) is not int or count < 1:
+        raise ValueError("invalid review rule")
+    present = []
+    if refs: present.append("SOURCE_REFS")
+    present.extend(k.upper() for k, v in flags.items() if v)
+    oid = digest([scope_binding(scope), sid, member, pd])
+    return review.make_obligation(id=oid, target_id=member, target_revision=sid, review_kind=rule["kind"],
+        scope=scope["coverageScopeId"], policy_revision=pol["revision"], required_roles=roles,
+        required_evidence=tuple(evidence), evidence_present=tuple(present),
+        expected_decisions=count, author=pol.get("targetAuthors", {}).get(member))
+
+
+def replay(base, rows):
+    from dataclasses import replace
+    records = tuple(json.loads(body) for _, body in rows)
+    if not records: return base
+    last = records[-1]
+    decisions = []
+    for r in records:
+        record = r["record"]
+        if record["decision"] == "REOPEN":
+            decisions = [dict(x, revoked=True) if x["decision"] == "APPROVE" else x for x in decisions]
+        decisions.append(record)
+    return replace(base, decisions=tuple(decisions), state=last["state"],
+                   version=rows[-1][0], seen_keys=tuple(r["key"] for r in records))
+
+
+def dependencies(scope, sid, target, pol, pd, src, db):
+    """Resolve only declared dependencies against the same published metric."""
+    binding = scope_binding(scope)
+    config = pol.get("reviewQueue", {}).get(binding, {}).get(sid, {}).get(target, {})
+    if not isinstance(config, dict):
+        raise ValueError("invalid review queue entry")
+    deps = config.get("dependencies", [])
+    if (not isinstance(deps, list) or len(deps) > 100 or
+        any(not isinstance(d, str) or not d or d == target for d in deps) or len(set(deps)) != len(deps)):
+        raise ValueError("invalid review dependencies")
+    result = []
+    for dep in deps:
+        exists = src.execute("SELECT 1 FROM members WHERE binding=? AND snapshot=? AND id=?",
+                             (binding, sid, dep)).fetchone()
+        oid = digest([binding, sid, dep, pd])
+        history = db.execute("SELECT version,body FROM decisions WHERE binding=? AND metric=? AND member=? ORDER BY version",
+                             (binding, sid, oid)).fetchall() if exists else []
+        state = json.loads(history[-1][1])["state"] if history else ("PENDING" if exists else "UNRESOLVED")
+        result.append(dict(target=dep, state=state))
+    return dict(severity=config.get("severity") if config.get("severity") in review.PRIORITIES else "UNEVALUATED",
+                due=config.get("due"), dependencies=result,
+                blocked=any(d["state"] != "APPROVED" for d in result))
+
+
+def queue_order(src, configs):
+    """Order the entire metric before paging. Unknown severity remains visible first."""
+    ranks = {}
+    def timestamp(value):
+        if value is None: return None
+        try:
+            dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if dt.tzinfo is None: raise ValueError()
+            return dt.timestamp()
+        except (ValueError, AttributeError, OverflowError):
+            raise ValueError("queue dates require an ISO timestamp with timezone") from None
+    for target, cfg in configs.items():
+        if not isinstance(cfg, dict): raise ValueError("invalid review queue entry")
+        severity = cfg.get("severity")
+        ranks[target] = (review.PRIORITIES.index(severity) if severity in review.PRIORITIES else -1,
+                         -len(cfg.get("dependencies", [])),
+                         timestamp(cfg.get("due")) or float("inf"),
+                         timestamp(cfg.get("created")) or float("inf"))
+    default = (-1, 0, float("inf"), float("inf"))
+    for i in range(4):
+        src.create_function("queue_rank" + str(i), 1, lambda target, i=i: ranks.get(target, default)[i])
+
+
+def bulk_classification(pol, binding, sid, family, target):
+    """Validate the policy's evidence-backed classification before offering a group."""
+    a = pol.get("bulkTargets", {}).get(binding, {}).get(sid, {}).get(target)
+    rule = pol["families"].get(family, {})
+    if not isinstance(a, dict) or a.get("equivalence") != "proven" or not a.get("evidenceRefs"):
+        raise ValueError("bulk equivalence evidence unavailable: " + target)
+    if a.get("severity") not in ("P2", "P3") or any(a.get(k) for k in review.BULK_BLOCKERS):
+        raise ValueError("bulk target blocked: " + target)
+    if any(k not in a for k in review.GROUP_KEY):
+        raise ValueError("incomplete bulk classification: " + target)
+    if (a["scope"] != binding or a["targetRevision"] != sid or a["reviewKind"] != rule.get("kind") or
+            a["policyRevision"] != pol["revision"] or not isinstance(a["evidenceRefs"], list) or
+            any(not isinstance(ref, str) or not ref.strip() for ref in a["evidenceRefs"])):
+        raise ValueError("bulk classification revision mismatch: " + target)
+    return a
+
+
+def read_page(root, scope, sid, offset=0, limit=50):
+    if offset < 0 or not 1 <= limit <= 100: raise ValueError("invalid review page")
+    pol, pd = policy(root)
+    snap, fresh = dashboard.selected(root, scope, sid)
+    if snap["status"] != "PUBLISHED": raise ValueError("published metric required")
+    src = dashboard.readonly(root, "metrics.sqlite3")
+    db = store(root)
+    try:
+        configs = pol.get("reviewQueue", {}).get(scope_binding(scope), {}).get(sid, {})
+        queue_order(src, configs)
+        rows = src.execute("""SELECT id,refs,processed,defined,approved,reachable,passed,decided,executed
+            FROM members WHERE binding=? AND snapshot=?
+            ORDER BY queue_rank0(id),queue_rank1(id),queue_rank2(id),queue_rank3(id),ordinal LIMIT ? OFFSET ?""",
+            (scope_binding(scope), sid, limit+1, offset)).fetchall()
+        out = []
+        for mid, refs, *values in rows[:limit]:
+            flags = dict(zip(("processed", "defined", "approved", "reachable", "passed", "decided", "executed"), values))
+            base = obligation(scope, sid, mid, json.loads(refs), flags, pol, pd, snap["family"])
+            history = db.execute("SELECT version,body FROM decisions WHERE binding=? AND metric=? AND member=? ORDER BY version",
+                                 (scope_binding(scope), sid, base.id)).fetchall()
+            o = replay(base, history)
+            queue = dependencies(scope, sid, mid, pol, pd, src, db)
+            try:
+                a = bulk_classification(pol, scope_binding(scope), sid, snap["family"], mid)
+                if not fresh or queue["blocked"] or not o.author or o.missing_evidence or o.state in ("APPROVED", "CANCELLED"):
+                    raise ValueError("失効・依存未承認・根拠/作成者不足・判断済み")
+                bulk = dict(eligible=True, group=digest([a[k] for k in review.GROUP_KEY]))
+            except ValueError as exc:
+                bulk = dict(eligible=False, reason=str(exc))
+            followup = None
+            if o.state == "DEFERRED" and o.decisions:
+                last = o.decisions[-1]
+                due = last.get("due")
+                if isinstance(due, str) and last.get("owner"):
+                    from datetime import date
+                    followup = dict(due=due, owner=last["owner"], overdue=due < date.today().isoformat())
+            out.append(dict(id=o.id, target=mid, version=o.version, state=o.state, bulk=bulk,
+                            followup=followup,
+                            missingEvidence=o.missing_evidence, roles=o.required_roles, refs=json.loads(refs),
+                            queue=queue))
+        return dict(items=out, fresh=fresh, policy=pol["revision"], nextOffset=offset+limit if len(rows)>limit else None)
+    finally:
+        src.close()
+        db.close()
+
+
+def decide(root, scope, sid, target, actor, decision, reason, version, key, preview=None, commit=False, *, due=None, owner=None, _db=None):
+    if not isinstance(key, str) or not key or not isinstance(reason, str) or not reason.strip():
+        raise ValueError("reason and idempotency key required")
+    pol, pd = policy(root)
+    roles = pol["actors"].get(actor)
+    if not isinstance(roles, list) or not actor or actor.upper().startswith("AI"):
+        raise ValueError("registered local human reviewer required")
+    snap, fresh = dashboard.selected(root, scope, sid)
+    if not fresh or snap["status"] != "PUBLISHED": raise ValueError("metric is stale or unpublished")
+    src = dashboard.readonly(root, "metrics.sqlite3")
+    try:
+        row = src.execute("""SELECT refs,processed,defined,approved,reachable,passed,decided,executed FROM members
+            WHERE binding=? AND snapshot=? AND id=?""", (scope_binding(scope), sid, target)).fetchone()
+    finally:
+        src.close()
+    if not row: raise ValueError("review target unavailable")
+    flags = dict(zip(("processed", "defined", "approved", "reachable", "passed", "decided", "executed"), row[1:]))
+    base = obligation(scope, sid, target, json.loads(row[0]), flags, pol, pd, snap["family"])
+    db = _db if _db is not None else store(root)
+    try:
+        if _db is None: db.execute("BEGIN IMMEDIATE")
+        history = db.execute("SELECT version,body FROM decisions WHERE binding=? AND metric=? AND member=? ORDER BY version",
+                             (scope_binding(scope), sid, base.id)).fetchall()
+        current = replay(base, history)
+        if decision == "APPROVE":
+            src = dashboard.readonly(root, "metrics.sqlite3")
+            try:
+                queue = dependencies(scope, sid, target, pol, pd, src, db)
+            finally:
+                src.close()
+            if queue["blocked"]:
+                raise ValueError("review dependencies are not approved")
+        extra = {}
+        if decision == "DEFER":
+            from datetime import date
+            try:
+                if not isinstance(due, str) or date.fromisoformat(due).isoformat() != due:
+                    raise ValueError()
+            except ValueError:
+                raise ValueError("有効な保留期限が必要です。") from None
+            if not isinstance(owner, str) or not owner.strip():
+                raise ValueError("保留担当が必要です。")
+            extra = dict(due=due, owner=owner.strip())
+        token = digest([base.id, actor, decision, reason, version, key, pd] + ([extra] if extra else []))
+        existing = db.execute("SELECT body FROM decisions WHERE key=?", (key,)).fetchone()
+        if existing:
+            if json.loads(existing[0]).get("preview") != token: raise ValueError("idempotency key reused")
+            if _db is None: db.commit()
+            return dict(applied=False, version=current.version, state=current.state)
+        if commit and preview != token: raise ValueError("preview changed")
+        if decision == "APPROVE" and not base.author:
+            raise ValueError("target author must be identified before approval")
+        updated, _ = review.apply_decision(current, dict(decision=decision, actor=actor, reason=reason, **extra),
+            actor_roles=roles, idempotency_key=key, expected_version=version, now=time.time())
+        if not commit:
+            if _db is None: db.rollback()
+            return dict(previewDigest=token, state=updated.state, version=updated.version)
+        body = dict(key=key, preview=token, record=updated.decisions[-1], state=updated.state)
+        db.execute("INSERT INTO decisions VALUES (?,?,?,?,?,?,?)",
+                   (scope_binding(scope), sid, base.id, updated.version, key, json.dumps(body), time.time()))
+        if _db is None: db.commit()
+        return dict(applied=True, version=updated.version, state=updated.state)
+    except BaseException:
+        if _db is None: db.rollback()
+        raise
+    finally:
+        if _db is None: db.close()
+
+
+def review_summary(root, scope, sid):
+    """Count obligations against the published expected set, never against a page."""
+    pol, pd = policy(root)
+    snap, fresh = dashboard.selected(root, scope, sid)
+    if snap["status"] != "PUBLISHED":
+        raise ValueError("published metric required")
+    if not fresh or snap["state"] != "FIXED":
+        return dict(denominatorState="UNKNOWN", fresh=fresh, expected=None, valid=None,
+                    approved=None, excluded=None, remaining=None, processedRate=None, approvalRate=None)
+    binding = scope_binding(scope)
+    src = dashboard.readonly(root, "metrics.sqlite3")
+    db = store(root)
+    expected = valid = approved = 0
+    states = {}
+    try:
+        # Read both sets consistently while decisions are being recorded.
+        db.execute("BEGIN")
+        for (target,) in src.execute("SELECT id FROM members WHERE binding=? AND snapshot=?",
+                                     (binding, sid)):
+            expected += 1
+            oid = digest([binding, sid, target, pd])
+            row = db.execute("""SELECT body FROM decisions WHERE binding=? AND metric=? AND member=?
+                                ORDER BY version DESC LIMIT 1""", (binding, sid, oid)).fetchone()
+            if not row:
+                states["PENDING"] = states.get("PENDING", 0) + 1
+                continue
+            body = json.loads(row[0])
+            state = body["state"]
+            if state == "APPROVED" and dependencies(scope, sid, target, pol, pd, src, db)["blocked"]:
+                state = "BLOCKED"
+            states[state] = states.get(state, 0) + 1
+            if body["record"]["decision"] != "REOPEN" and state != "BLOCKED":
+                valid += 1
+            if state == "APPROVED":
+                approved += 1
+        if policy(root)[1] != pd:
+            raise ValueError("review policy changed")
+        # This workflow does not grant exclusions. Proposals are not approved exclusions.
+        return dict(denominatorState="FIXED", fresh=True, expected=expected, valid=valid,
+                    approved=approved, excluded=0, remaining=expected-approved, states=states,
+                    processedRate=valid/expected if expected else None,
+                    approvalRate=approved/expected if expected else None)
+    finally:
+        db.rollback()
+        db.close()
+        src.close()
+
+
+def bulk_approve(root, scope, sid, members, actor, reason, key, preview=None, commit=False,
+                 confirmed_targets=(), common_confirmed=False):
+    """Approve only explicitly classified, equivalent members in one local transaction."""
+    if not isinstance(members, list) or not 2 <= len(members) <= 100:
+        raise ValueError("select between 2 and 100 targets")
+    if any(not isinstance(m, dict) or set(m) != {"target", "version"} or
+           not isinstance(m["target"], str) or type(m["version"]) is not int for m in members):
+        raise ValueError("invalid bulk targets")
+    members = sorted(members, key=lambda m: m["target"])
+    ids = [m["target"] for m in members]
+    if len(set(ids)) != len(ids) or not isinstance(key, str) or not key:
+        raise ValueError("unique targets and request key required")
+    pol, pd = policy(root)
+    binding = scope_binding(scope)
+    snap, fresh = dashboard.selected(root, scope, sid)
+    if not fresh or snap["status"] != "PUBLISHED":
+        raise ValueError("metric is stale or unpublished")
+    classifications = {target: bulk_classification(pol, binding, sid, snap["family"], target) for target in ids}
+    attrs = [[classifications[target][k] for k in review.GROUP_KEY] for target in ids]
+    if any(a != attrs[0] for a in attrs[1:]):
+        raise ValueError("bulk targets are not equivalent")
+    token = digest([binding, sid, pd, members, actor, reason, key, attrs[0],
+                    [classifications[t]["evidenceRefs"] for t in ids]])
+    if commit and (preview != token or not common_confirmed or set(confirmed_targets) != set(ids)):
+        raise ValueError("bulk preview and explicit confirmation required")
+    db = store(root)
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        results = []
+        for member in members:
+            target = member["target"]
+            item_key = digest(["bulk", key, target])
+            args = (root, scope, sid, target, actor, "APPROVE", reason, member["version"], item_key)
+            p = decide(*args, _db=db)
+            if commit:
+                results.append(decide(*args, preview=p.get("previewDigest"), commit=True, _db=db))
+            else:
+                results.append(p)
+        if policy(root)[1] != pd:
+            raise ValueError("bulk policy changed")
+        if commit:
+            db.commit()
+        else:
+            db.rollback()
+        return dict(previewDigest=token, targets=ids, results=results, applied=commit,
+                    evidence={t: classifications[t]["evidenceRefs"] for t in ids},
+                    classification=dict(zip(review.GROUP_KEY, attrs[0])))
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
+def gate_input(root, scope, sid, gate_id):
+    """Produce approval evidence for an explicitly mapped completion gate.
+
+    The gate snapshot is the scope binding. No final approval or waiver is inferred.
+    """
+    import completion_gate
+    pol, pd = policy(root)
+    binding = scope_binding(scope)
+    mapping = pol.get("gateBindings", {}).get(binding, {}).get(gate_id)
+    if (gate_id not in completion_gate.GATE_IDS or gate_id in ("GATE-029", "GATE-030")
+        or not isinstance(mapping, dict) or mapping.get("metric") != sid):
+        raise ValueError("explicit review gate binding required")
+    snap, fresh = dashboard.selected(root, scope, sid)
+    if snap["family"] != mapping.get("family"):
+        raise ValueError("review gate family mismatch")
+    if not fresh or snap["status"] != "PUBLISHED" or snap["state"] != "FIXED":
+        return dict(snapshotDigest=binding, denominatorState="UNKNOWN", partial=True,
+                    expectedSetRef=sid, unknownItems=True)
+    src = dashboard.readonly(root, "metrics.sqlite3")
+    db = store(root)
+    expected, approved = [], []
+    try:
+        latest = {}
+        for member, body in db.execute("""SELECT d.member,d.body FROM decisions d JOIN
+            (SELECT member,MAX(version) version FROM decisions WHERE binding=? AND metric=? GROUP BY member) m
+            ON d.member=m.member AND d.version=m.version WHERE d.binding=? AND d.metric=?""",
+            (binding, sid, binding, sid)):
+            latest[member] = json.loads(body)["state"]
+        queue = pol.get("reviewQueue", {}).get(binding, {}).get(sid, {})
+        for (target,) in src.execute("SELECT id FROM members WHERE binding=? AND snapshot=? ORDER BY id",
+                                     (binding, sid)):
+            expected.append(target)
+            oid = digest([binding, sid, target, pd])
+            if latest.get(oid) == "APPROVED":
+                if target not in queue or not dependencies(scope, sid, target, pol, pd, src, db)["blocked"]:
+                    approved.append(target)
+        if policy(root)[1] != pd:
+            raise ValueError("review policy changed")
+        return dict(snapshotDigest=binding, denominatorState="FIXED", expectedSetRef=sid,
+                    expectedSetDigest=completion_gate.set_digest(expected), expected=expected,
+                    valid=approved, approved=approved, evidenceRefs=["human-review:" + sid + ":" + pd])
+    finally:
+        src.close()
+        db.close()

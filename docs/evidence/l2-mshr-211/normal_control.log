@@ -1,0 +1,63 @@
+{
+  "kind": "normal",
+  "verdict": "PASS",
+  "result": {
+    "runs": {
+      "full/1": {
+        "edges": 683,
+        "checks": 887,
+        "requests": 114,
+        "responses": 114,
+        "merges": 23,
+        "stalls": 477,
+        "oracle_errors": 0,
+        "failed_checkpoints": [],
+        "first_oracle_error": null,
+        "env_violations": 0,
+        "env_unflagged": 0,
+        "ended": true,
+        "sim_returncode": 0,
+        "sva_returncode": 0,
+        "sva_failed": []
+      },
+      "merge/1": {
+        "edges": 683,
+        "checks": 896,
+        "requests": 143,
+        "responses": 143,
+        "merges": 58,
+        "stalls": 440,
+        "oracle_errors": 0,
+        "failed_checkpoints": [],
+        "first_oracle_error": null,
+        "env_violations": 0,
+        "env_unflagged": 0,
+        "ended": true,
+        "sim_returncode": 0,
+        "sva_returncode": 0,
+        "sva_failed": []
+      },
+      "respstall/1": {
+        "edges": 683,
+        "checks": 742,
+        "requests": 59,
+        "responses": 59,
+        "merges": 11,
+        "stalls": 528,
+        "oracle_errors": 0,
+        "failed_checkpoints": [],
+        "first_oracle_error": null,
+        "env_violations": 0,
+        "env_unflagged": 0,
+        "ended": true,
+        "sim_returncode": 0,
+        "sva_returncode": 0,
+        "sva_failed": []
+      }
+    },
+    "oracle_errors": 0,
+    "env_violations": 0,
+    "env_unflagged": 0,
+    "sva_failures": []
+  }
+}

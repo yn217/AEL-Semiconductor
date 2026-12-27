@@ -35,9 +35,11 @@
         "checkBits": {"type": "integer", "minimum": 0},
         "guaranteedDetection": {"$ref": "#/$defs/count"},
         "guaranteedCorrection": {"$ref": "#/$defs/count"},
-        "layoutRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/unknown"}]}
+        "layoutRef": {"oneOf": [{"$ref": "#/$defs/id"}, {"$ref": "#/$defs/unknown"}]},
+        "undetectableRange": {"$ref": "#/$defs/rule"},
+        "scrub": {"$ref": "#/$defs/rule"}
       },
-      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "sourceAnchorRefs", "approval", "protectedRefs", "codeKind", "dataBits", "checkBits", "guaranteedDetection", "guaranteedCorrection", "layoutRef"],
+      "required": ["id", "kind", "snapshotId", "profileId", "instancePath", "sourceAnchorRefs", "approval", "protectedRefs", "codeKind", "dataBits", "checkBits", "guaranteedDetection", "guaranteedCorrection", "layoutRef", "undetectableRange", "scrub"],
       "additionalProperties": false
     },
     "faultInjection": {

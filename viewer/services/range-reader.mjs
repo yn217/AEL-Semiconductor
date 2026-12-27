@@ -22,7 +22,10 @@ export function createRangeReader(signal) {
     if(!file||lo<1||hi<lo||hi>file.lines||hi-lo>=page||a<1||b<1||(lo===hi&&a>=b))
       return Promise.reject(Error('行・列の範囲を確認してください。'))
     const key=[file.id,file.hash,lo,a,hi,b].join('/')
-    if(!pending.has(key)){
+    if(pending.has(key)){
+      const cached=pending.get(key)
+      pending.delete(key);pending.set(key,cached)
+    }else{
       const request=(async()=>{
         const response=await fetch('/api/range/'+key,{signal})
         if(!response.ok){

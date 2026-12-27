@@ -32,13 +32,18 @@ export function setupSourceInventory(button,{request,snapshot,files}){
     const option=document.createElement('option')
     option.value=item.id;option.textContent=item.path||item.id;file.append(option)
   }
-  let active=null, previewRequest=null,cursors=[null], index=0, next=null
+  let active=null, previewRequest=null,cursors=[null], index=0, next=null, returnUnit=null
   async function preview(unit,artifact){
     previewRequest?.abort();const controller=previewRequest=new AbortController()
     const panel=$('[data-preview]'), heading=document.createElement('h3'), text=document.createElement('pre')
     heading.textContent=artifact.path+' · L'+unit.startLine+'–'+unit.endLine
     text.style.cssText='white-space:pre-wrap;overflow:auto;max-height:24vh';text.textContent='取得中…'
-    panel.replaceChildren(heading,text)
+    const state=document.createElement('p')
+    state.textContent='抽出状態 · '+(states[unit.disposition]||unit.disposition)+
+      ' · 根拠 '+((unit.anchorRefs||[]).join(' / ')||'未関連')+
+      (unit.empty?' · 空の原文単位':'')+(unit.opaque?' · 構造未解析':'')+
+      (unit.diagnostics?.length?' · 要確認 '+unit.diagnostics.join(' / '):'')
+    panel.replaceChildren(heading,state,text)
     const span=inventorySpan(unit)
     if(!span||!artifact.hash){text.textContent='原文範囲未解決';return}
     const end=Math.min(span.endLine,span.startLine+7)
@@ -92,20 +97,34 @@ export function setupSourceInventory(button,{request,snapshot,files}){
         const inspect=document.createElement('button');inspect.type='button';inspect.textContent='原文を確認'
         const artifact=filesById.get(data.artifactId)
         inspect.disabled=!span||!artifact?.hash;inspect.onclick=()=>preview(unit,artifact)
+        inspect.dataset.inspect=''
+        inspect.dataset.unit=unit.id
+        inspect.addEventListener('keydown',event=>{
+          if(event.isComposing||!['ArrowUp','ArrowDown'].includes(event.key))return
+          const rows=[...body.querySelectorAll('button[data-inspect]')]
+          const index=rows.indexOf(inspect)+(event.key==='ArrowUp'?-1:1)
+          if(rows[index]&&!rows[index].disabled){event.preventDefault();rows[index].focus();rows[index].click()}
+        })
         jump.onclick=()=>{
+          returnUnit={id:unit.id,artifact:data.artifactId}
           dialog.close()
           window.dispatchEvent(new CustomEvent('sael:source-jump',{
-            detail:{artifact:data.artifactId,span,search:true}}))
+          detail:{artifact:data.artifactId,span,search:true}}))
         }
         cell.append(inspect,jump);row.append(cell);body.append(row)
       }
       if(!body.children.length)status.textContent+=' · このページに該当なし'
       $('[data-next]').disabled=!next
+      if(returnUnit&&returnUnit.artifact===file.value){
+        const target=[...body.querySelectorAll('[data-unit]')].find(item=>item.dataset.unit===returnUnit.id)
+        if(target){target.focus();target.click()}
+      }
+      returnUnit=null
     }catch(error){
       if(!controller.signal.aborted)status.textContent=error.message
     }
   }
-  function reset(){cursors=[null];index=0;page()}
+  function reset(){returnUnit=null;cursors=[null];index=0;page()}
   file.onchange=reset
   filter.onchange=()=>{body.replaceChildren();reset()}
   $('[data-close]').onclick=()=>dialog.close()

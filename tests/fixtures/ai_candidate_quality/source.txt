@@ -1,0 +1,1 @@
+synthetic source for candidate measurement: anchor-R1 anchor-R2 anchor-R3 anchor-X1 anchor-CTL

@@ -28,7 +28,7 @@
 | DEV-011 | CLI・rule engine | [#21](https://github.com/yn217/AEL--Semiconductor/issues/21) | 製品CLIあり | [sael.py](../sael.py) | 同一入力の2回比較とオフラインログ |
 | DEV-012 | snapshot API | [#20](https://github.com/yn217/AEL--Semiconductor/issues/20) | 製品APIあり | [browse.py](../browse.py) | 取消・版公開・競合を実APIで受入 |
 | DEV-013 | Workbench実API接続 | [#16](https://github.com/yn217/AEL--Semiconductor/issues/16) | 製品API接続・限定試験 | PR #9/#12 | 各比較経路を同じ対象版で再実行 |
-| DEV-014 | matrix・検証計画 | [#23](https://github.com/yn217/AEL--Semiconductor/issues/23) | 製品マトリクスあり | [viewer/matrix.js](../viewer/matrix.js) | 不足・NA・未決・空分母の混在 |
+| DEV-014 | matrix・検証計画 | [#23](https://github.com/yn217/AEL--Semiconductor/issues/23) | 製品マトリクスあり | [viewer/matrix.js](../viewer/features/trace-graph/matrix.js) | 不足・NA・未決・空分母の混在 |
 | DEV-015 | レビュー・リンク提案 | [#25](https://github.com/yn217/AEL--Semiconductor/issues/25) | 製品レビュー・画面証拠 | [レビュー取得](../evidence/browser/review-capture.json) | 承認・拒否・競合をHTTPとUIで照合 |
 | DEV-016 | 証跡manifest取り込み | [#24](https://github.com/yn217/AEL--Semiconductor/issues/24) | 製品取り込み・実行記録 | [実RTL/SVA](36-fifo-simulation.md)、[証跡画面](../evidence/browser/evidence-pane-probe.json) | DEMO/旧版/実FAIL/未実行を混在させる |
 | DEV-017 | 安全・性能・UI回帰 | [#30](https://github.com/yn217/AEL--Semiconductor/issues/30) | 限定UI・性能測定 | [性能記録](../evidence/browser/README.md)、PR #3/#7/#12 | 実ズーム、初見、承認リンク経路の性能 |
@@ -76,13 +76,13 @@
 | AT-009 | MVP | [#25](https://github.com/yn217/AEL--Semiconductor/issues/25) | [test_sv_adapter.py](../tests/test_sv_adapter.py)、[test_reviews.py](../tests/test_reviews.py) | 受入条件全体への適合は独立確認が必要 |
 | AT-010 | MVP | [#19](https://github.com/yn217/AEL--Semiconductor/issues/19) | [test_resolver.py](../tests/test_resolver.py)、[test_sv_unit_stream.py](../tests/test_sv_unit_stream.py) | 受入条件全体への適合は独立確認が必要 |
 | AT-011 | MVP | [#21](https://github.com/yn217/AEL--Semiconductor/issues/21) | [test_model_cli.py](../tests/test_model_cli.py)、[test_offline_diagnostics_matrix.py](../tests/test_offline_diagnostics_matrix.py) | CLIとマトリクスを同じ未リンク入力で突合。#142でRTLリンク・パターンリンクの削除をTRC-001とマトリクスの「RTL 不足」「パターン未リンク」で照合。 |
-| AT-012 | MVP | [#25](https://github.com/yn217/AEL--Semiconductor/issues/25) | [test_reviews.py](../tests/test_reviews.py)、[viewer_smoke.py](../tests/viewer_smoke.py) | 受入条件全体への適合は独立確認が必要 |
+| AT-012 | MVP | [#25](https://github.com/yn217/AEL--Semiconductor/issues/25) | [test_reviews.py](../tests/test_reviews.py)、[viewer_smoke.py](../tests/viewer_smoke.py)、[test_review_candidate_conflict_http.py](../tests/test_review_candidate_conflict_http.py) | #146でAI候補だけのリンクが実装件数とcoverage CLIに入らず、承認後にだけ入ることを確認。受入条件全体への適合は独立確認が必要 |
 | AT-013 | MVP | [#18](https://github.com/yn217/AEL--Semiconductor/issues/18) | [test_model_cli.py](../tests/test_model_cli.py) | 受入条件全体への適合は独立確認が必要 |
 | AT-014 | MVP | [#24](https://github.com/yn217/AEL--Semiconductor/issues/24) | [test_evidence.py](../tests/test_evidence.py) | 現行FAIL・未実行・旧版PASSの混在を確認。not_run単発とは別。 |
 | AT-015 | MVP | [#24](https://github.com/yn217/AEL--Semiconductor/issues/24) | [test_evidence.py](../tests/test_evidence.py) | 受入条件全体への適合は独立確認が必要 |
 | AT-016 | MVP | [#24](https://github.com/yn217/AEL--Semiconductor/issues/24) | [test_evidence.py](../tests/test_evidence.py) | 受入条件全体への適合は独立確認が必要 |
 | AT-017 | MVP | [#18](https://github.com/yn217/AEL--Semiconductor/issues/18) | [test_model_cli.py](../tests/test_model_cli.py) | 受入条件全体への適合は独立確認が必要 |
-| AT-018 | MVP | [#25](https://github.com/yn217/AEL--Semiconductor/issues/25) | [test_reviews.py](../tests/test_reviews.py)、[viewer_review.py](../tests/viewer_review.py) | 旧版409と無断上書きなしを、同一のHTTP・画面証拠で照合。 |
+| AT-018 | MVP | [#25](https://github.com/yn217/AEL--Semiconductor/issues/25) | [test_reviews.py](../tests/test_reviews.py)、[viewer_review.py](../tests/viewer_review.py)、[test_review_candidate_conflict_http.py](../tests/test_review_candidate_conflict_http.py) | 旧版409と無断上書きなしを、同一のHTTP・画面証拠で照合。#146でHTTP側（旧snapshot・旧digest・既存候補の上書き・承認後の旧版却下）を確認。画面表示は未照合。 |
 | AT-019 | MVP | [#17](https://github.com/yn217/AEL--Semiconductor/issues/17) | [viewer_smoke.py](../tests/viewer_smoke.py)、[viewer_source_search.py](../tests/viewer_source_search.py)、[browser_search_matrix_history.py](../tests/browser_search_matrix_history.py) | Edgeで検索→マトリクス→比較→戻る/進むを実行。要求、比較種別、仕様タブ、profileの保持を確認。独立承認は未実施。 |
 | AT-020 | MVP | [#30](https://github.com/yn217/AEL--Semiconductor/issues/30) | [test_source_preview.py](../tests/test_source_preview.py)、[test_init.py](../tests/test_init.py) | 受入条件全体への適合は独立確認が必要 |
 | AT-021 | MVP | [#19](https://github.com/yn217/AEL--Semiconductor/issues/19) | [test_source_range.py](../tests/test_source_range.py)、[test_source_columns.py](../tests/test_source_columns.py)、[test_source_search.py](../tests/test_source_search.py)、[viewer_markdown.py](../tests/viewer_markdown.py)、[browser_long_line_unicode.py](../tests/browser_long_line_unicode.py) | Windows Edgeで日本語・絵文字・CRLFを含む長行の関連列、列表示、左右交換後の保持を確認。独立承認は未実施。 |

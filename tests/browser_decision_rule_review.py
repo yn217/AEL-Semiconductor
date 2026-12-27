@@ -96,12 +96,13 @@ def main():
                         row = dialog.locator('tbody tr').filter(has=page.locator('td:text-is("full")')).filter(
                             has=page.locator('td:text-is("0")')).first
                         row.locator('td button').first.click()
-                        compare = dialog.get_by_role('button', name='適用規則と根拠を比較')
+                        compare = dialog.get_by_role('button', name='この出力の規則・根拠を比較')
                         expect(compare).to_be_visible()
                         compare.click()
                         comparison = page.get_by_role('dialog', name='適用規則の比較')
                         expect(comparison.locator('[data-cards] section')).to_have_count(2)
                         expect(comparison.locator('[data-cards] section pre').first).to_be_visible()
+                        expect(comparison.locator('[data-cards] section pre').first).to_contain_text('wr_accept')
                         comparison.get_by_role('button', name='閉じる').click()
                         cell = dialog.locator("tbody td button").first
                         expect(cell).to_be_visible(timeout=30000)

@@ -33,7 +33,7 @@ const view = { snapshotId: 's1', profileId: 'p1', status: 'ok', reason: null, fi
   spaces: [{ id: 'SP', status: 'ok', reason: null,
     regions: [{ id: 'a', status: 'ok', reason: null, base: 0, end: 16, decodeAnchor: null, errorSpecAnchor: null, sourceAnchorRefs: ['ANC-1'] },
       { id: 'b', status: 'unknown', reason: 'base/size missing', decodeAnchor: null, errorSpecAnchor: null, sourceAnchorRefs: [] }],
-    overlaps: [{ regions: ['a', 'c'], kind: 'overlap', decodeWinner: 'unknown', aliasVerdict: null, evidence: [ev, ev], sourceAnchorRefs: ['ANC-1'] }],
+    overlaps: [{ regions: ['a', 'c'], kind: 'overlap', decodeWinner: 'unknown', aliasVerdict: null, aliasReasons: [], start: 0x10, end: 0x20, evidence: [ev, ev], sourceAnchorRefs: ['ANC-1'] }],
     accesses: [{ id: 'ACC', result: 'unknown', reason: 'burst', regions: [], snapshot: 's1', profile: 'p1', sourceAnchorRefs: [] }] }] }
 const host = new El('div')
 const jumps = []
@@ -43,6 +43,19 @@ const rowOf = (kind, id) => host.all(e => e.dataset.row === kind && (id === unde
 assert.match(rowOf('region', 'b').textContent, /未判定/)
 assert.doesNotMatch(rowOf('region', 'b').textContent, /\d+\.\.\d+/)
 assert.match(rowOf('overlap').textContent, /優先=未判定 alias=未判定/)
+assert.match(rowOf('overlap').textContent, /範囲 16\.\.32/)
+assert.doesNotMatch(rowOf('overlap').textContent, /理由/)
+// injected faults: a missing alias anchor and an invalid region are shown with their reason and range
+const faultHost = new El('div')
+const faultView = { snapshotId: 's1', profileId: 'p1', status: 'ok', reason: null, findings: [],
+  spaces: [{ id: 'SP', status: 'ok', reason: null,
+    regions: [{ id: 'x', status: 'invalid', reason: 'base<0 or size<=0', base: -1, end: 0, decodeAnchor: null, errorSpecAnchor: null, sourceAnchorRefs: [] }],
+    overlaps: [{ regions: ['a', 'b'], kind: 'alias', decodeWinner: 'unknown', aliasVerdict: 'unknown', aliasReasons: ['alias evidence (anchor) missing'], start: 4, end: 8, evidence: [ev, ev], sourceAnchorRefs: [] }],
+    accesses: [] }] }
+renderAddressSpace(doc, faultHost, faultView, { current: 's1' })
+assert.match(faultHost.all(e => e.dataset.row === 'region')[0].textContent, /範囲不正/)
+assert.doesNotMatch(faultHost.all(e => e.dataset.row === 'region')[0].textContent, /未判定/)
+assert.match(faultHost.all(e => e.dataset.row === 'overlap')[0].textContent, /範囲 4\.\.8 .*理由: alias evidence \(anchor\) missing/)
 assert.match(rowOf('access', 'ACC').textContent, /アクセス ACC: 未判定/)
 assert.doesNotMatch(rowOf('access', 'ACC').textContent, /hit|ok/)
 // jump buttons: missing decode/error-spec anchors are disabled and say so; source anchor jumps

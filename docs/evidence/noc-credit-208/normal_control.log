@@ -1,0 +1,24 @@
+{
+  "kind": "normal",
+  "verdict": "PASS",
+  "result": {
+    "edges": 5421,
+    "accepted": 2691,
+    "oracle_errors": 0,
+    "first_oracle_error": null,
+    "env_violations": 1,
+    "packet_env_violations": 0,
+    "done": {
+      "cycles": "5420",
+      "bad_returns": "1"
+    },
+    "sim_returncode": 0,
+    "traceLogSha256": "500149944fed5ec59ffe87709b06489d0a15d816452b1883d27aecef973bd3cc",
+    "sva_failed": false,
+    "sva_first_failure": null,
+    "sva_env_violations": 1,
+    "sva_returncode": 0,
+    "svaLogSha256": "e235cb90dee6e2f61dab4c4809cb020ffab8fcf9fed749db2e15c0323819609a",
+    "fault": null
+  }
+}
