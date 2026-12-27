@@ -437,13 +437,19 @@ export function setupDecisionPreview(button,{request,snapshot}){
   }
   const status=dialog.querySelector('[role=status]'), head=dialog.querySelector('thead')
   const body=dialog.querySelector('tbody'), detail=dialog.querySelector('[data-detail]')
+  detail.id='decision-cell-detail'
+  let detailOrigin=null
   dialog.addEventListener('keydown',event=>{
     if(event.key!=='Escape'||!detail.childNodes.length)return
     event.preventDefault();event.stopPropagation()
     const current=body.querySelector('[aria-selected="true"]')
     for(const cell of body.querySelectorAll('[aria-selected="true"]'))cell.setAttribute('aria-selected','false')
     selected.clear();pivot=null;retainedCell=null;detail.replaceChildren()
-    current?.focus()
+    if(detailOrigin?.isConnected){
+      if(detailOrigin.hasAttribute('aria-expanded'))detailOrigin.setAttribute('aria-expanded','false')
+      detailOrigin.focus()
+    }else current?.focus()
+    detailOrigin=null
   })
   const prev=dialog.querySelector('[data-prev]'), next=dialog.querySelector('[data-next]')
   const gapsOnly=dialog.querySelector('[data-gaps-only]'), exportCsv=dialog.querySelector('[data-export-csv]'), cancelCsv=dialog.querySelector('[data-cancel-csv]')
@@ -684,10 +690,12 @@ export function setupDecisionPreview(button,{request,snapshot}){
     for(const cell of body.querySelectorAll('td'))cell.setAttribute('aria-selected','false')
     for(const cell of selected.values())cell.setAttribute('aria-selected','true')
     if(selected.size===1&&selected.has(key)){
+      detailOrigin=td
       show()
       retainedCell={id:td.parentElement.dataset.caseId,col,nodes:[...detail.childNodes]}
     }
     else{
+      detailOrigin=null
       retainedCell=null
       detail.replaceChildren()
       const summary=document.createElement('strong');summary.textContent=selected.size+' セル選択中';detail.append(summary)
@@ -828,6 +836,7 @@ export function setupDecisionPreview(button,{request,snapshot}){
   }
   function renderRows(data,start){
     head.replaceChildren();body.replaceChildren();cols.replaceChildren();detail.replaceChildren()
+    detailOrigin=null
     table.classList.toggle('decision-case-table',!(matrixToggle.checked&&data.axes.length>=2&&data.outputs.length>=1))
     axisNav.hidden=true
     selected.clear();pivot=null
@@ -870,8 +879,13 @@ export function setupDecisionPreview(button,{request,snapshot}){
           const bucket=cells.get(rVal+'\0'+cVal)
           if(!bucket){td.textContent='—';tr.append(td);continue}
           const btn=document.createElement('button')
+          btn.type='button'
           btn.textContent=bucket.count+' 件'+(bucket.gapCount?'（不足 '+bucket.gapCount+'）':'')
+          btn.setAttribute('aria-label',rAxis+'='+rVal+' × '+cAxis+'='+cVal+' · '+out+' · '+btn.textContent)
+          btn.setAttribute('aria-controls',detail.id);btn.setAttribute('aria-expanded','false')
           btn.onclick=()=>{
+            if(detailOrigin?.hasAttribute('aria-expanded'))detailOrigin.setAttribute('aria-expanded','false')
+            detailOrigin=btn;btn.setAttribute('aria-expanded','true')
             detail.replaceChildren()
             const heading=document.createElement('strong')
             heading.textContent=rAxis+'='+rVal+' × '+cAxis+'='+cVal+' · '+out+'（'+bucket.count+' 件）'
