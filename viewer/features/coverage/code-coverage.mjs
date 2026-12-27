@@ -17,12 +17,12 @@ export function jumpTarget(region,lineCounts){
 
 const hasToolAttributes=o=>!!o?.toolAttributes&&Object.keys(o.toolAttributes).length>0
 
-function regionState(r,m,located,exclusions){
+function regionState(r,m,located,exclusions,waivers){
   if(hasToolAttributes(r)||hasToolAttributes(m))return 'unknown'
   if(!m||m.status==='unmeasured')return 'unmeasured'
   if(m.exclusionRef){
     const ex=exclusions.get(m.exclusionRef)
-    return ex?.approval==='approved'&&!(m.hitCount>0)?'excluded':'unknown'
+    return ex?.approval==='approved'&&waivers.has(m.exclusionRef)&&!(m.hitCount>0)?'excluded':'unknown'
   }
   if(m.status!=='measured'||!Number.isSafeInteger(m.hitCount)||m.hitCount<0||!located)return 'unknown'
   return m.hitCount>0?'hit':'hit0'
@@ -46,15 +46,20 @@ export function gutterState(states){
 
 export const GUTTER_MARK={hit:'✓ hit',miss:'✗ hit 0',unmeasured:'– 未計測',excluded:'⊘ 除外',unknown:'? 不明'}
 
-export function buildCoverageView(report,{snapshot,profile,lineCounts={}}={}){
-  const rejected=[], regions=new Map(), seen=new Set(), measures=new Map()
+export function buildCoverageView(report,{snapshot,profile,lineCounts={},waiverIds=[]}={}){
+  const rejected=[], regions=new Map(), seen=new Map(), measures=new Map(), conflicts=new Set()
+  const waivers=new Set(waiverIds)
   const context=report?.snapshot===snapshot&&report?.profile===profile
   const exclusions=new Map(context?(report.exclusions||[]).map(e=>[e.id,e]):[])
   if(!context)rejected.push({reason:'snapshot-or-profile-mismatch',snapshot:report?.snapshot,profile:report?.profile})
   for(const m of context?report.measurements||[]:[]){
     const key=report.runId+'\0'+m.regionRef
-    if(seen.has(key)){rejected.push({reason:'duplicate-measurement',regionRef:m.regionRef});continue}
-    seen.add(key);measures.set(m.regionRef,m)
+    if(seen.has(key)){
+      rejected.push({reason:'duplicate-measurement',regionRef:m.regionRef})
+      if(JSON.stringify(seen.get(key))!==JSON.stringify(m))conflicts.add(m.regionRef)
+      continue
+    }
+    seen.set(key,m);measures.set(m.regionRef,m)
   }
   for(const r of context?report.regions||[]:[]){
     if(!METRICS.includes(r.metricKind)){rejected.push({reason:'unknown-metric',regionRef:r.id});continue}
@@ -67,16 +72,16 @@ export function buildCoverageView(report,{snapshot,profile,lineCounts={}}={}){
     return rows.get(path).cells[metric]
   }
   for(const r of regions.values()){
-    const target=jumpTarget(r,lineCounts), m=measures.get(r.id)
-    const state=regionState(r,m,!!target,exclusions)
+    const target=jumpTarget(r,lineCounts), m=measures.get(r.id), conflict=conflicts.has(r.id)
+    const state=conflict?'unknown':regionState(r,m,!!target,exclusions,waivers)
     const inst=typeof r.instanceRef==='string'&&r.instanceRef?r.instanceRef:null
     const parts=inst?inst.split('.'):['(instance unknown)']
     for(let i=1;i<=parts.length;i++)cellOf(parts.slice(0,i).join('.'),r.metricKind)[state]++
     items.push({id:r.id,metric:r.metricKind,instance:inst,state,detail:OUTCOME[r.metricKind]?r[OUTCOME[r.metricKind]]??null:null,
-      exclusionRef:m?.exclusionRef??null,hitCount:m?.hitCount??null,jump:target})
-    if(target){
-      const lines=(raw[target.artifactRef]??={})
-      for(let l=r.sourceSpans[0].startLine;l<=r.sourceSpans[0].endLine;l++)((lines[l]??={})[r.metricKind]??=[]).push(state)
+      exclusionRef:m?.exclusionRef??null,hitCount:conflict?null:m?.hitCount??null,jump:target})
+    if(target)for(const span of r.sourceSpans){
+      const lines=(raw[span.artifactRef]??={})
+      for(let l=span.startLine;l<=span.endLine;l++)((lines[l]??={})[r.metricKind]??=[]).push(state)
     }
   }
   for(const row of rows.values())for(const k of METRICS)finish(row.cells[k])
@@ -182,9 +187,9 @@ export function setupCodeCoverage(button,{request,snapshot,currentSnapshot=()=>s
       body.replaceChildren();waiverHost.replaceChildren()
       if(data.status!=='ok'||!data.report){status.textContent=`${UNDECIDED}: ${data.reason||''}`;return}
       status.textContent=`取得済み (profile ${data.profileId})`
-      const view=buildCoverageView(data.report,{snapshot:data.snapshotId,profile:data.profileId,lineCounts:data.lineCounts})
+      const view=buildCoverageView(data.report,{snapshot:data.snapshotId,profile:data.profileId,lineCounts:data.lineCounts,waiverIds:waivers().map(w=>w.id)})
       body.append(renderCodeCoverage(document,view,{
-        onJump:target=>{jumpLog.push(target);dialog.dataset.ccJumpLog=JSON.stringify(jumpLog);jump?.(target)},
+        onJump:target=>{jumpLog.push(target);dialog.dataset.ccJumpLog=JSON.stringify(jumpLog);dialog.close();jump?.(target)},
         onExclusion:showWaiver}))
     }catch(error){
       if(error.name!=='AbortError'){status.textContent=error.message;body.replaceChildren()}

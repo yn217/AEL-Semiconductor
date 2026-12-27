@@ -17,7 +17,7 @@ const report={runId:'r1',snapshot:'S',profile:'P',regions:[
  measurements:[{regionRef:'l1',status:'measured',hitCount:3},{regionRef:'b1',status:'measured',hitCount:1},
   {regionRef:'b2',status:'measured',hitCount:0},{regionRef:'t1',status:'excluded',exclusionRef:'EX-1'},
   {regionRef:'f1',status:'unmeasured'},{regionRef:'bad',status:'measured',hitCount:5},{regionRef:'b3',status:'measured',hitCount:1}]}
-const ctx={snapshot:'S',profile:'P',lineCounts:{'rtl/f.sv':10}}
+const ctx={snapshot:'S',profile:'P',lineCounts:{'rtl/f.sv':10},waiverIds:['EX-1']}
 const q=(host,f)=>host.all(f)
 const render=(rep=report,c=ctx,opts={})=>renderCodeCoverage(doc,buildCoverageView(rep,c),opts)
 
