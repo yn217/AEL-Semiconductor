@@ -144,6 +144,23 @@ class IndexJobResilienceTest(unittest.TestCase):
         self.wait_job(job_id, "completed")
         self.assertEqual(self.state.versions[0].snapshot_id, self.first_snapshot_id)
 
+    def test_failed_reindex_is_reported_by_v1_current_snapshot(self):
+        profile = self.first_model.profile
+        url = f"/api/v1/snapshots/current?profile={profile}"
+        before = self.get(url)["data"]["indexState"]
+        rtl_path = self.project / "rtl" / "sync_fifo.sv"
+        original = rtl_path.read_bytes()
+        rtl_path.unlink()
+        job_id = self.state._start_index_job(force=True, verify=True)
+        self.wait_job(job_id, "failed")
+        current = self.get(url)["data"]
+        self.assertEqual(current["snapshotId"], self.first_snapshot_id)
+        self.assertEqual(current["indexState"], "failed")
+        rtl_path.write_bytes(original)
+        job_id = self.state._start_index_job(force=True, verify=True)
+        self.wait_job(job_id, "completed")
+        self.assertEqual(self.get(url)["data"]["indexState"], before)
+
     def test_successful_reindex_switches_snapshot_only_after_publish(self):
         rtl_path = self.project / "rtl" / "sync_fifo.sv"
         rtl_path.write_text(rtl_path.read_text(encoding="utf8") + "\n// cosmetic change for C13\n",
