@@ -52,17 +52,20 @@ def convert(pattern, bindings):
                               sourceMap=dict(patternRef=pattern.get("id"), **sm)))
         return True
 
+    action_text_sids = set()
     for st in stimuli:
         sid = st.get("id")
         if not _ident(item_type):
             needs_input.append(dict(stimulusRef=sid, reason="sequence_item type binding missing"))
             unconverted.append(dict(stimulusRef=sid, text=st.get("action")))
+            action_text_sids.add(sid)
             continue
         asg = _assignments((stim_bind.get(sid) or {}).get("assignments"))
         rep = st.get("repeat")
         if asg is None:
             needs_input.append(dict(stimulusRef=sid, reason="typed assignments missing; action text is not converted"))
             unconverted.append(dict(stimulusRef=sid, text=st.get("action")))
+            action_text_sids.add(sid)
             continue
         if not isinstance(rep, int) or isinstance(rep, bool) or not 1 <= rep <= MAX_REPEAT:
             unsupported.append(dict(stimulusRef=sid, reason="repeat must be an integer in 1.." + str(MAX_REPEAT)))
@@ -77,6 +80,12 @@ def convert(pattern, bindings):
                    preconditionRefs=[p.get("id") for p in pattern.get("preconditions", [])], obligationRefs=ob,
                    sourceAnchorRefs=[]):
             unsupported.append(dict(stimulusRef=sid, reason="generated identifier invalid or colliding"))
+    for st in stimuli:
+        sid = st.get("id")
+        for key in st:
+            if key in ("id", "repeat") or (key == "action" and sid in action_text_sids):
+                continue
+            unconverted.append(dict(stimulusRef=sid, field=key, text=st[key]))
     if stimuli:
         drv_id = "drv_" + re.sub(r"[^A-Za-z0-9_]", "_", str(pattern.get("id")))
         add(drv_id, "driver_adapter",
@@ -118,12 +127,15 @@ def convert(pattern, bindings):
         mon = _name("mon_", cid)
         text = (f"class {mon} extends uvm_monitor;\n  virtual {vif_type} vif;\n  task run_phase(uvm_phase phase);\n"
                 f"    // sample at each applicable edge; check is not implemented here\n{sample}  endtask\nendclass")
-        if not add(mon, "monitor_adapter", text, "draft", checkpointRef=cid, stimulusRef=cp["stimulusRef"],
-                   checkpointPreconditionRefs=pre, observationRefs=obs,
-                   obligationRefs=list(cp.get("obligationRefs", [])), sourceAnchorRefs=anchors):
+        if add(mon, "monitor_adapter", text, "draft", checkpointRef=cid, stimulusRef=cp["stimulusRef"],
+               checkpointPreconditionRefs=pre, observationRefs=obs,
+               obligationRefs=list(cp.get("obligationRefs", [])), sourceAnchorRefs=anchors):
+            unconverted.append(dict(checkpointRef=cid, field="expected", text=cp.get("expected")))
+        else:
             reject(unsupported, "generated identifier invalid or colliding")
 
-    mapped = {a["sourceMap"].get("checkpointRef") for a in artifacts}
+    partial_cps = {u.get("checkpointRef") for u in unconverted}
+    mapped = {a["sourceMap"].get("checkpointRef") for a in artifacts} - partial_cps
     unmapped = [c.get("id") for c in pattern.get("expected", []) if c.get("id") not in mapped]
     drafts = [a for a in artifacts if a["status"] == "draft"]
     if not drafts:

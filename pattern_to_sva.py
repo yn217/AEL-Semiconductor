@@ -38,7 +38,7 @@ def _label(cp_id):
 def convert(pattern, bindings):
     """bindings: {checkpointId: {clock, resetSignal?, antecedent:[term], result:[term], offset:0|1,
     inputsStable: true, sourceAnchorRefs?}}. Returns a GenerationResult-like dict."""
-    artifacts, unsupported, needs_input, seen = [], [], [], set()
+    artifacts, unsupported, needs_input, unconverted, seen = [], [], [], [], set()
     stim_ids = {s.get("id") for s in pattern.get("stimulus", [])}
     checkpoints = pattern.get("expected", [])
     for cp in checkpoints:
@@ -63,7 +63,11 @@ def convert(pattern, bindings):
         if b.get("inputsStable") is not True:
             reject(needs_input, "input stability is not approved")
             continue
-        if b.get("resetSignal") is not None and not _ident(b["resetSignal"]):
+        reset = b.get("resetSignal")
+        if reset is None:
+            reject(needs_input, "reset binding is required")
+            continue
+        if not _ident(reset):
             reject(unsupported, "invalid reset signal identifier")
             continue
         ante, err = _terms(b.get("antecedent"))
@@ -88,8 +92,11 @@ def convert(pattern, bindings):
             reject(needs_input, "precondition binding is incomplete")
             continue
         seen.add(label)
-        if b.get("resetSignal"):
-            ante = f"{b['resetSignal']} && {ante}"
+        covered = {t["signal"] for t in b["result"]}
+        for o in cp.get("observables", []):
+            if o not in covered:
+                unconverted.append(dict(checkpointRef=cid, field="observables", text=o))
+        ante = f"{reset} && {ante}"
         text = f"{label}: assert property (@(posedge {b['clock']}) ({ante}) {OFFSET_OP[b['offset']]} {res});"
         artifacts.append(dict(
             id=label, role="assertion", text=text, status="draft",
@@ -100,14 +107,15 @@ def convert(pattern, bindings):
                            observationRefs=list(cp.get("observables", [])),
                            obligationRefs=list(cp.get("obligationRefs", [])),
                            sourceAnchorRefs=list(b.get("sourceAnchorRefs", [])))))
-    mapped = {a["sourceMap"]["checkpointRef"] for a in artifacts}
+    partial_cps = {u["checkpointRef"] for u in unconverted}
+    mapped = {a["sourceMap"]["checkpointRef"] for a in artifacts} - partial_cps
     unmapped = [c.get("id") for c in checkpoints if c.get("id") not in mapped]
     if not artifacts:
         status = "unsupported" if unsupported and not needs_input else "needs_input"
     else:
         status = "partial" if unmapped else "draft"
     return dict(planRef=pattern.get("id"), status=status, artifacts=artifacts, unmappedCheckpointRefs=unmapped,
-                unsupported=unsupported, needsInput=needs_input,
+                unsupported=unsupported, needsInput=needs_input, unconvertedSyntax=unconverted,
                 autoApproved=False, autoExecuted=False, compileRefs=[], controlRunRefs=[], reviewRef=None,
                 limitations=["known-binary scope only", "no compile/simulation performed",
                              "same-template re-extraction is not independent semantic validation"])
