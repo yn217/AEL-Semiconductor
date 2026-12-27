@@ -1,6 +1,7 @@
 // 68章 6.1 PatternEditor layout. Only explicit fields and explicit references are used.
 import {createEditorSession,registerPatternEditorCommands,buildReviewModel,renderReview} from './pattern-editor-commands.mjs'
 import {createCommandRegistry} from '../../state/command-registry.mjs'
+import {relatedPatternCandidates} from './pattern-comparison.mjs'
 const UNKNOWN='未判定'
 
 function text(value){return typeof value==='string'&&value!==''?value:null}
@@ -235,7 +236,28 @@ export function setupPatternWorkbench(button,{records,profileId,onAnchor=()=>{}}
     if(dirty&&!window.confirm('現在のローカル Draft を破棄して切り替えますか？')){select.value=currentId;return}
     load()
   }
-  reviewButton.onclick=()=>{if(session)renderReview(review,buildReviewModel(session,{obligations}))}
+  reviewButton.onclick=()=>{
+    if(!session)return
+    renderReview(review,buildReviewModel(session,{obligations}))
+    const section=el('section'), candidates=relatedPatternCandidates(session.draft,patterns)
+    section.append(el('strong','重複候補との比較'))
+    section.append(el('p','共通義務を持つ登録済みパタンの先頭20件を比較します。記録上の一致は意味の同等性を保証しません。'))
+    if(!candidates.length)section.append(el('p','共通義務の候補はありません。義務未設定のパタンは比較対象外です。'))
+    for(const {pattern,comparison} of candidates){
+      const detail=el('details')
+      detail.append(el('summary',pattern.id+' · '+pattern.title))
+      for(const item of comparison){
+        const row=el('div',item.field+' · '+(item.equal?'一致':'相違'))
+        if(!item.equal){
+          row.append(el('pre','Draft: '+JSON.stringify(item.left,null,2)),
+            el('pre',pattern.id+': '+JSON.stringify(item.right,null,2)))
+        }
+        detail.append(row)
+      }
+      section.append(detail)
+    }
+    review.append(section)
+  }
   download.onclick=()=>{
     if(!session)return
     const url=URL.createObjectURL(new Blob([JSON.stringify({expectedRevision:session.revision,pattern:session.draft},null,2)],{type:'application/json'}))
